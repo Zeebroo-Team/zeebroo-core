@@ -38,6 +38,7 @@ class UserManagementService
             ->when($role, fn ($q) => $q->whereHas('roles', fn ($r) => $r->where('name', $role)))
             ->when($status === 'active', fn ($q) => $q->where('is_active', true))
             ->when($status === 'inactive', fn ($q) => $q->where('is_active', false))
+            ->when($status === 'deletion_requested', fn ($q) => $q->whereNotNull('deletion_requested_at'))
             ->when($package === 'none', fn ($q) => $q->whereDoesntHave('businesses', fn ($b) => $b->whereNotNull('package_id')))
             ->when($package && $package !== 'none', fn ($q) => $q->whereHas('businesses', fn ($b) => $b->where('package_id', $package)))
             ->when($owns === 'business', fn ($q) => $q->has('businesses'))

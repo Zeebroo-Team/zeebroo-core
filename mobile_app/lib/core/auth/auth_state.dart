@@ -156,6 +156,17 @@ class AuthState extends ChangeNotifier {
     },
   );
 
+  /// Profile > Delete account. The server closes the account (signed out everywhere,
+  /// subscription set to cancel) and deletes it within 30 days. Call [logout] afterwards.
+  Future<String?> requestAccountDeletion({required String password}) async {
+    final res = await ApiClient.instance.post(
+      ApiEndpoints.accountDeletion,
+      data: {'password': password},
+    );
+    final body = res.data;
+    return body is Map ? body['message'] as String? : null;
+  }
+
   // ── Logout ───────────────────────────────────────────────────────────────
   Future<void> logout() async {
     try {

@@ -35,6 +35,9 @@ final class EnsureWebSubscriptionSettled
         'logout',
         'privacy-policy',
         'terms-of-service',
+        // Deleting the account must work even with an unpaid subscription (Google Play requirement).
+        'account-deletion',
+        'account-deletion.request',
     ];
 
     public function handle(Request $request, Closure $next): Response

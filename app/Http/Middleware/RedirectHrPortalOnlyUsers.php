@@ -40,7 +40,7 @@ final class RedirectHrPortalOnlyUsers
                 return true;
             }
 
-            if ($name === 'logout') {
+            if (in_array($name, ['logout', 'account-deletion', 'account-deletion.request'], true)) {
                 return true;
             }
 

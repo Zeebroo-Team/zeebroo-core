@@ -119,6 +119,8 @@ Route::middleware(['auth:sanctum', EnsureSubscriptionSettled::class, \Modules\Po
     Route::delete('auth/profile/avatar', [PosAuthApiController::class, 'deleteAvatar'])->name('auth.profile.avatar.delete')->withoutMiddleware(EnsureSubscriptionSettled::class);
     Route::put ('auth/password', [PosAuthApiController::class, 'updatePassword'])->name('auth.password.update')->withoutMiddleware(EnsureSubscriptionSettled::class);
     Route::post('auth/revoke',   [PosAuthApiController::class, 'revoke'])->name('auth.revoke')->withoutMiddleware(EnsureSubscriptionSettled::class);
+    // Self-service "Delete account" (mobile Profile screen; Google Play requirement). Works while a payment is overdue too.
+    Route::post('auth/account/deletion', [PosAuthApiController::class, 'requestAccountDeletion'])->middleware('throttle:5,1')->name('auth.account.deletion')->withoutMiddleware(EnsureSubscriptionSettled::class);
     // Sign-up email verification: 6-digit code emailed at registration ("Verify your email" banner)
     Route::post('auth/email/verify', [PosAuthApiController::class, 'verifyEmail'])->middleware('throttle:10,1')->name('auth.email.verify')->withoutMiddleware(EnsureSubscriptionSettled::class);
     Route::post('auth/email/resend', [PosAuthApiController::class, 'resendEmailVerification'])->middleware('throttle:5,1')->name('auth.email.resend')->withoutMiddleware(EnsureSubscriptionSettled::class);

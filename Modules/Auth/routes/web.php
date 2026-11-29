@@ -2,6 +2,7 @@
 
 use Illuminate\Support\Facades\Route;
 use Modules\AppConnection\Http\Controllers\Admin\AppReleaseController;
+use Modules\Auth\Http\Controllers\AccountDeletionController;
 use Modules\Auth\Http\Controllers\AdminAffiliateController;
 use Modules\Auth\Http\Controllers\AdminLogController;
 use Modules\Auth\Http\Controllers\AffiliateController;
@@ -26,6 +27,11 @@ use Modules\Package\Http\Controllers\Admin\PackageController;
 // callback through it. Same callback URL, so nothing changes in Google Cloud.
 Route::get('/auth/google/desktop', [GoogleAuthController::class, 'desktopRedirect'])->middleware('throttle:20,1')->name('auth.google.desktop');
 Route::get('/auth/google/callback', [GoogleAuthController::class, 'callback'])->name('auth.google.callback');
+
+// Public "Delete your account" page - the web link Google Play requires next to the
+// mobile app's in-app option. Signed-in users confirm on the page itself.
+Route::get('/account-deletion', [AccountDeletionController::class, 'show'])->name('account-deletion');
+Route::post('/account-deletion', [AccountDeletionController::class, 'store'])->middleware(['auth', 'throttle:5,1'])->name('account-deletion.request');
 
 Route::middleware('guest')->group(function (): void {
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');

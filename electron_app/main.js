@@ -24,6 +24,7 @@ function loadConfig() {
     business_id: null,
     branch_id: null,
     dark_mode: false,
+    pos_layout: 'default', // 'default' | 'touch' (Touch POS layout)
   };
 }
 

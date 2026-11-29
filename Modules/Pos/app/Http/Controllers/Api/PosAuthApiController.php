@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
+use Modules\Auth\Services\AccountDeletionService;
 use Modules\Auth\Services\AffiliateService;
 use Modules\Auth\Services\AuthService;
 use Modules\Auth\Services\DesktopGoogleHandoffService;
@@ -352,6 +353,32 @@ class PosAuthApiController extends Controller
 
         return response()->json([
             'message' => 'Password updated.',
+        ]);
+    }
+
+    /** Mobile app Profile > Delete account: closes the account now; an admin finishes the deletion. */
+    public function requestAccountDeletion(Request $request, AccountDeletionService $deletion): JsonResponse
+    {
+        $user = $request->user();
+
+        $validated = $request->validate([
+            'password' => ['required', 'string'],
+        ]);
+
+        if (! Hash::check($validated['password'], (string) $user->password)) {
+            throw ValidationException::withMessages([
+                'password' => ['The password is incorrect.'],
+            ]);
+        }
+
+        if ($reason = $deletion->cannotRequestReason($user)) {
+            return response()->json(['message' => $reason], 403);
+        }
+
+        $deletion->request($user);
+
+        return response()->json([
+            'message' => 'Your account has been closed and will be permanently deleted within 30 days.',
         ]);
     }
 

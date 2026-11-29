@@ -41,6 +41,7 @@ class User extends Authenticatable
             'email_verification_sent_at' => 'datetime',
             'password' => 'hashed',
             'is_active' => 'boolean',
+            'deletion_requested_at' => 'datetime',
             'marketing_opt_out_at' => 'datetime',
             'last_seen_at' => 'datetime',
         ];

@@ -1,0 +1,294 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   Touch POS layout
+   ───────────────────────────────────────────────────────────────────────────
+   Turned on per device in POS Settings > General > POS Layout (or the profile
+   menu), which adds body.touch-layout. With the Default layout this file does
+   nothing: every rule is scoped to body.touch-layout.
+
+   Two layers:
+   1. Global floor - low-specificity (:where) MIN sizes for every button, field,
+      checkbox and table row, so nothing in the app is smaller than a fingertip.
+      Only min-* / transform are used here, so no component loses its own look.
+   2. Screen tuning - the POS till, checkout, navigation, menus and settings get
+      larger type, bigger tap targets and more spacing between targets.
+   Targets follow the common 44-48 px touch guideline.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ── 1. Global floor ─────────────────────────────────────────────────────── */
+
+body.touch-layout {
+  --titlebar-h: 48px;
+  --ribbon-body-h: 116px;
+  touch-action: manipulation;          /* no double-tap zoom delay */
+  -webkit-tap-highlight-color: transparent;
+}
+
+:where(body.touch-layout) :where(button, [role="button"]) {
+  min-height: 40px;
+  min-width: 40px;
+}
+
+:where(body.touch-layout) :where(
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):not([type="hidden"]),
+  select
+) {
+  min-height: 42px;
+}
+
+:where(body.touch-layout) :where(textarea) { min-height: 84px; }
+
+/* Scale instead of resize: custom switches hide a zero-size checkbox, which must stay hidden. */
+:where(body.touch-layout) :where(input[type="checkbox"], input[type="radio"]) {
+  transform: scale(1.35);
+  transform-origin: center;
+}
+
+/* Table rows: a row height acts as a minimum, so cells keep their own padding. */
+:where(body.touch-layout) :where(tbody tr) { height: 48px; }
+
+/* Wider scrollbars that a finger can grab. */
+body.touch-layout ::-webkit-scrollbar { width: 12px; height: 12px; }
+
+/* Keyboard hints (Alt+1, F12, ?) take space and mean nothing on a touch screen. */
+body.touch-layout :is(button, .ribbon-btn-sm, .ribbon-btn-lg, .tpm-item) kbd { display: none; }
+
+/* No accidental text selection while tapping or swiping. */
+body.touch-layout :is(button, .product-card, .cat-chip, .pos-tab, .ribbon-tab, .ribbon-btn-lg,
+  .ribbon-btn-sm, .sb-nav-item, .sb-sub-item, .cart-item, .co-key, .co-pay-method) {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* Things that only showed on mouse hover are always visible on touch. */
+body.touch-layout :is(.pos-tab-close, .lv-act-btn.del, .bill-delete-btn, .qt-tbl-cust-btn,
+  .qt-tbl-chevron, .guide-history-item-delete, .crm-relation-card-delete, .mp-w-icon-btn,
+  .pm-task-card-move, .mp-row-del, .mp-cal-add-day, .evt-card-actions, .tag-chip-x) {
+  opacity: 1 !important;
+}
+body.touch-layout .hog-card-arrow { opacity: 1; transform: none; }
+
+/* Press feedback on the big targets (there is no hover on touch). */
+body.touch-layout :is(.product-card, .cat-chip, .co-pay-method, .ribbon-btn-lg, .cart-hdr-btn,
+  .ci-qty-btn, .pos-mode-btn, .hog-card, .svc-chip):active {
+  transform: scale(.96);
+}
+
+/* ── 2a. Common controls used across the app ─────────────────────────────── */
+
+/* Text fields */
+body.touch-layout :is(.po-field-input, .bf-input, .cm-input, .psm-input, .psm-select, .svc-form-input,
+  .rt-form-input, .qt-input) {
+  font-size: 15px;
+  min-height: 46px;
+}
+body.touch-layout .finance-search-wrap input { font-size: 15px; min-height: 46px; }
+
+/* Buttons with text */
+body.touch-layout :is(.po-btn-ghost, .po-btn-primary, .po-add-btn, .svc-form-btn, .psm-btn-cancel,
+  .btn-primary, .btn-secondary, .finance-create-btn, .bill-save-btn, .eod-settle-btn, .rt-btn,
+  .rt-btn-outline, .grn-pf-btn, .qap-btn-save, .pf-type-btn, .sc-ft-btn) {
+  min-height: 46px;
+  font-size: 14px;
+  padding-left: 18px;
+  padding-right: 18px;
+}
+
+/* Close buttons on modals and panels */
+body.touch-layout :is(.psm-close, .mac-close-btn, .bill-modal-close, .co-close, .inv-back-btn, .qt-back-btn) {
+  min-width: 44px;
+  min-height: 44px;
+  font-size: 18px;
+}
+
+/* Sub-navigation tabs */
+body.touch-layout .fin-subnav-btn { min-height: 46px; font-size: 14px; padding: 8px 18px; }
+body.touch-layout .inv-tab { min-height: 48px; font-size: 14px; padding: 12px 18px; }
+
+/* Settings modal */
+body.touch-layout .psm-nav-item { min-height: 48px; font-size: 14.5px; }
+body.touch-layout .psm-switch { transform: scale(1.25); margin: 4px 6px; }
+
+/* ── 2b. Title bar, ribbon, sidebar, profile menu ───────────────────────── */
+
+body.touch-layout .tb-icon-btn { width: 42px; height: 42px; font-size: 16px; }
+
+body.touch-layout .ribbon-tab { font-size: 14px; padding: 0 20px; min-height: 42px; }
+
+body.touch-layout .ribbon-btn-lg {
+  min-width: 74px;
+  min-height: 86px;
+  padding: 10px 12px 8px;
+  font-size: 12.5px;
+  gap: 7px;
+}
+body.touch-layout .ribbon-btn-lg i { font-size: 28px; }
+body.touch-layout .ribbon-btn-sm { height: 34px; font-size: 13.5px; padding: 0 10px; gap: 9px; }
+body.touch-layout .ribbon-btn-sm i { font-size: 15px; width: 18px; }
+
+body.touch-layout .sb-nav-item { min-height: 48px; font-size: 14.5px; padding: 0 12px; gap: 12px; }
+body.touch-layout .sb-sub-item { min-height: 44px; font-size: 14px; }
+body.touch-layout .sb-sub-item i { font-size: 14px; width: 18px; }
+
+body.touch-layout .tpm-item { min-height: 48px; font-size: 14.5px; padding: 10px 16px; gap: 12px; }
+body.touch-layout .tpm-item #toggle-dark,
+body.touch-layout .tpm-item #toggle-touch-layout { width: 20px !important; height: 20px !important; }
+
+/* ── 2c. POS till ────────────────────────────────────────────────────────── */
+
+/* Sale tabs */
+body.touch-layout #pos-tab-bar { height: 54px; }
+body.touch-layout .pos-tab { min-width: 160px; padding: 0 8px 0 16px; gap: 10px; }
+body.touch-layout .pos-tab-icon { font-size: 15px; }
+body.touch-layout .pos-tab-name { font-size: 14.5px; }
+body.touch-layout .pos-tab-count { font-size: 12px; padding: 2px 7px; }
+body.touch-layout .pos-tab-close { width: 34px; height: 34px; min-width: 34px; min-height: 34px; font-size: 15px; }
+body.touch-layout #pos-tab-add { width: 54px; height: 54px; font-size: 19px; }
+
+/* Products / Services / Rental / Dynamic */
+body.touch-layout .pos-mode-btn { min-height: 50px; padding: 0 20px; font-size: 14.5px; gap: 8px; }
+
+/* Search bars */
+body.touch-layout :is(#product-search-bar, #service-search-bar, #rental-search-bar, #dynamic-search-bar) { padding: 10px 12px; gap: 10px; }
+body.touch-layout :is(#product-search-bar, #service-search-bar, #rental-search-bar, #dynamic-search-bar) input {
+  height: 50px;
+  font-size: 16px;
+  padding: 0 16px;
+  border-radius: 12px;
+}
+body.touch-layout .sb-icon-btn { width: 50px; height: 50px; font-size: 17px; border-radius: 12px; }
+
+/* Categories */
+body.touch-layout :is(#category-filter, #service-category-filter) { gap: 8px; padding: 10px; }
+body.touch-layout .cat-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 46px;
+  padding: 0 20px;
+  font-size: 14.5px;
+  font-weight: 600;
+  border-radius: 24px;
+  border-width: 1.5px;
+}
+body.touch-layout .cat-scroll-arrow { width: 44px; height: 44px; font-size: 15px; }
+
+/* Product tiles */
+body.touch-layout :is(#product-grid, #service-grid, #rental-grid, #dynamic-grid) {
+  grid-template-columns: repeat(auto-fill, minmax(172px, 1fr));
+  gap: 14px;
+  padding: 14px;
+}
+body.touch-layout .product-card { padding: 12px; gap: 8px; border-radius: 14px; border-width: 1.5px; }
+body.touch-layout .product-card .p-name { font-size: 15px; }
+body.touch-layout .product-card .p-meta { font-size: 12px; }
+body.touch-layout .product-card .p-price { font-size: 17px; }
+body.touch-layout .product-card .p-price-orig { font-size: 13px; }
+body.touch-layout .product-card .p-icon { font-size: 32px; }
+body.touch-layout #pos-pagination { padding: 10px 12px; gap: 8px; }
+body.touch-layout #pos-pagination button { min-width: 46px; min-height: 46px; font-size: 15px; }
+
+/* Cart */
+body.touch-layout #cart-area { width: 400px; }
+/* Cart header: the session name is already on the sale tab above, so the row
+   is given to six evenly spread, finger-sized action buttons. */
+body.touch-layout #cart-header { padding: 10px 12px; gap: 8px; font-size: 16px; }
+body.touch-layout #cart-session-name { display: none; }
+body.touch-layout .cart-hdr-btn { flex: 1 1 0; width: auto; height: 46px; margin-left: 0; font-size: 18px; border-radius: 12px; }
+body.touch-layout .park-badge { min-width: 20px; height: 20px; font-size: 11px; border-radius: 10px; top: -6px; right: -6px; }
+body.touch-layout #cart-customer-bar { font-size: 14px; padding: 10px 14px; }
+body.touch-layout #cart-items { padding: 6px 10px; }
+
+/* Each cart line: name and price on top, large quantity controls underneath. */
+body.touch-layout .cart-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "name   price"
+    "qty    remove";
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 8px;
+}
+body.touch-layout .cart-item .ci-name   { grid-area: name; font-size: 15px; }
+body.touch-layout .cart-item .ci-layer  { font-size: 12px; }
+body.touch-layout .cart-item .ci-price  { grid-area: price; font-size: 16px; }
+body.touch-layout .cart-item .ci-qty    { grid-area: qty; gap: 8px; }
+body.touch-layout .cart-item .ci-remove { grid-area: remove; justify-self: end; }
+body.touch-layout .ci-badge { font-size: 11.5px; padding: 2px 8px; }
+body.touch-layout .ci-qty-btn { width: 48px; height: 48px; font-size: 24px; border-radius: 12px; }
+body.touch-layout .ci-qty-input { width: 64px; height: 48px; font-size: 18px; border-radius: 12px; }
+body.touch-layout .ci-remove {
+  width: 48px;
+  height: 48px;
+  font-size: 19px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+body.touch-layout .cart-item--selected { padding-left: 5px; }
+
+body.touch-layout #cart-footer { padding: 12px 14px; }
+body.touch-layout .cart-totals { margin-bottom: 10px; }
+body.touch-layout .cart-totals .row { font-size: 14.5px; margin-bottom: 5px; }
+body.touch-layout .cart-totals .row.total { font-size: 21px; padding-top: 8px; margin-top: 4px; }
+body.touch-layout #checkout-btn { min-height: 58px; font-size: 19px; border-radius: 14px; }
+body.touch-layout .cart-quick-create { gap: 8px; margin-top: 8px; }
+body.touch-layout .cart-quick-create button { min-height: 46px; font-size: 14px; border-radius: 12px; }
+
+/* Search suggestions under the product search */
+body.touch-layout #search-suggest > * { min-height: 52px; font-size: 15px; }
+
+/* ── 2d. Checkout ────────────────────────────────────────────────────────── */
+
+/* Payment column: on short screens it scrolls instead of squeezing the keypad,
+   and Complete Sale stays pinned to the bottom so it is always one tap away. */
+body.touch-layout .co-right { overflow-y: auto; overscroll-behavior: contain; }
+body.touch-layout .co-pay-methods { gap: 10px; }
+body.touch-layout .co-pay-method { min-height: 60px; padding: 12px 6px; font-size: 15px; border-radius: 14px; }
+body.touch-layout .co-pay-method i { font-size: 22px; }
+body.touch-layout .co-amount-input { min-height: 62px; font-size: 32px; }
+body.touch-layout .co-calc-row { font-size: 14px; padding: 10px 14px; }
+body.touch-layout .co-calc-row strong { font-size: 17px; }
+
+/* Keypad keeps filling the free space, but a key never gets shorter than 50 px. */
+body.touch-layout .co-right > #co-numpad-section { flex: 1 0 auto; }
+body.touch-layout .co-numpad { flex: 1 0 auto; max-height: none; gap: 8px; grid-auto-rows: minmax(50px, 1fr); }
+body.touch-layout .co-key { min-height: 50px; font-size: 24px; border-radius: 12px; }
+body.touch-layout .co-key[data-key="back"] { font-size: 20px; }
+body.touch-layout .co-key[data-key="exact"],
+body.touch-layout .co-key[data-key="clear"] { font-size: 15px; }
+body.touch-layout .co-key:active { transform: scale(.94); }
+body.touch-layout .co-notes textarea { min-height: 50px; font-size: 14.5px; }
+body.touch-layout .co-complete-btn {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  min-height: 62px;
+  font-size: 19px;
+  border-radius: 14px;
+}
+
+/* Bill discount: the % / $ switch and amount move onto their own line. */
+body.touch-layout .co-disc-top { flex-wrap: wrap; gap: 8px; }
+body.touch-layout .co-disc-right { flex: 1 1 100%; }
+body.touch-layout .co-disc-type-btn { min-height: 44px; min-width: 48px; font-size: 15px; }
+body.touch-layout .co-disc-input-wrap { flex: 1; }
+body.touch-layout .co-disc-input { flex: 1; width: auto; min-height: 44px; font-size: 17px; }
+
+/* Per-item discount on the order list (wider column for the larger field + toggle) */
+body.touch-layout :is(.co-mid-col-hdr, .co-ir) { grid-template-columns: 30px 1fr 46px 80px 112px 84px; }
+body.touch-layout .co-mid.co-has-tax :is(.co-mid-col-hdr, .co-ir) { grid-template-columns: 30px 1fr 46px 80px 112px 90px 84px; }
+body.touch-layout .co-ir-name { font-size: 14.5px; }
+body.touch-layout :is(.co-ir-qty, .co-ir-price, .co-ir-total) { font-size: 14px; }
+body.touch-layout .co-ir-disc { gap: 6px; }
+body.touch-layout .co-ir-disc-inp { width: 60px; min-height: 42px; font-size: 15px; }
+body.touch-layout .co-ir-disc-type { min-width: 42px; min-height: 42px; font-size: 14px; }
+body.touch-layout .co-cust-trigger { min-height: 50px; font-size: 15px; }
+body.touch-layout .co-cust-dd-row { padding: 14px 16px; font-size: 15px; }
+body.touch-layout .cat-combo-item { padding: 14px 16px; font-size: 15px; }
+
+/* ── 2e. Cards and chips used on the Home and service screens ─────────── */
+
+body.touch-layout .svc-chip { min-height: 44px; font-size: 14px; padding: 0 16px; }
+body.touch-layout .hrp-action-btn { min-height: 48px; font-size: 14px; }

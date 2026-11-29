@@ -266,6 +266,34 @@ $('#toggle-dark').addEventListener('change', async (e) => {
   await window.electronAPI.setConfig({ dark_mode: dark });
 });
 
+// ── POS layout (per device) ────────────────────────────────────────────────
+// 'default' keeps the regular layout; 'touch' turns on the Touch POS layout
+// (css/touch.css, scoped to body.touch-layout): large, finger-friendly buttons,
+// fields and tiles everywhere. Like the navigation layout it is a device
+// setting saved in the local config, so a touch-screen till and an office PC
+// can each keep their own. Set from POS Settings > General or the profile menu.
+function normalizePosLayout(layout) {
+  return layout === 'touch' ? 'touch' : 'default';
+}
+
+function applyPosLayout(layout) {
+  const touch = normalizePosLayout(layout) === 'touch';
+  document.body.classList.toggle('touch-layout', touch);
+  const toggle = document.getElementById('toggle-touch-layout');
+  if (toggle) toggle.checked = touch;
+}
+
+async function setPosLayout(layout) {
+  const value = normalizePosLayout(layout);
+  if (state.config) state.config.pos_layout = value;
+  applyPosLayout(value);
+  await window.electronAPI.setConfig({ pos_layout: value });
+}
+
+document.getElementById('toggle-touch-layout')?.addEventListener('change', (e) => {
+  setPosLayout(e.target.checked ? 'touch' : 'default');
+});
+
 // Business-level "Display Theme" setting ('light' | 'dark' | 'inherit') — applies
 // the resolved theme to the window and persists it as the local dark-mode config,
 // mirroring the manual toggle above.
@@ -6476,6 +6504,7 @@ function _soSyncFields(panel) {
 async function init() {
   state.config = await window.electronAPI.getConfig();
   applyDarkMode(state.config.dark_mode || false);
+  applyPosLayout(state.config.pos_layout);
 
   if (state.config.token && state.config.business_id) {
     showApp();
@@ -33855,6 +33884,7 @@ async function openPosSettings() {
   $('#psm-receipt-mode').value       = s.receipt_mode ?? 'bill';
   _psmUpdateReceiptModeRow();
   $('#psm-layout-mode').value        = state.config?.layout_mode || 'ribbon';
+  $('#psm-pos-layout').value         = normalizePosLayout(state.config?.pos_layout);
   $('#psm-discount-field').checked   = !!s.discount_field_enabled;
   $('#psm-checkout-modal').checked   = !!s.checkout_modal_enabled;
   $('#psm-service-products').checked = !!s.show_service_bound_products;
@@ -34601,6 +34631,12 @@ $('#psm-save').addEventListener('click', async () => {
     if (state.config) state.config.layout_mode = newLayout;
     _applyLayoutMode(newLayout);
     await window.electronAPI.setConfig({ layout_mode: newLayout });
+  }
+
+  // POS layout (Default / Touch POS) is a device setting as well
+  const newPosLayout = normalizePosLayout($('#psm-pos-layout').value);
+  if (newPosLayout !== normalizePosLayout(state.config?.pos_layout)) {
+    await setPosLayout(newPosLayout);
   }
 
   $('#pos-settings-modal').style.display = 'none';

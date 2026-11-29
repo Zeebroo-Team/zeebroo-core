@@ -1,7 +1,10 @@
+import 'package:flutter/foundation.dart';
+
 /// All API endpoint paths.
 ///
-/// Development (default):  http://localhost:8000/api
-/// Production APK build:   flutter build apk --dart-define=BASE_URL=https://platform.zeebroo.com/api
+/// Debug / profile runs (default):  http://localhost:8000/api
+/// Release builds (default):        https://platform.zeebroo.com/api  (the Play Store build)
+/// Override either with:           `--dart-define=BASE_URL=https://...`
 ///
 /// - Android emulator reaching the host machine's server: use `http://10.0.2.2:8000/api`.
 /// - iOS simulator / physical device on the same LAN: use the machine's LAN IP.
@@ -10,7 +13,7 @@ class ApiEndpoints {
 
   static const String baseUrl = String.fromEnvironment(
     'BASE_URL',
-    defaultValue: 'http://localhost:8000/api',
+    defaultValue: kReleaseMode ? 'https://platform.zeebroo.com/api' : 'http://localhost:8000/api',
   );
 
   // Auth (public)
@@ -24,6 +27,7 @@ class ApiEndpoints {
   static const String profile = '/v1/pos/auth/profile';
   static const String password = '/v1/pos/auth/password';
   static const String revoke = '/v1/pos/auth/revoke';
+  static const String accountDeletion = '/v1/pos/auth/account/deletion';
 
   // Billing & Payments (same endpoints as the desktop app's billing modal)
   static const String paymentHistory = '/v1/pos/auth/payment/history';

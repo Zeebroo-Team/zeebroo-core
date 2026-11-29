@@ -3149,6 +3149,8 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 .crm-fm-empty p{margin:0;font-size:12.5px;color:var(--mac-muted)}
 .crm-rd-desc{padding:12px 16px 14px;border-top:1px solid var(--mac-line);font-size:13px;line-height:1.5;color:var(--mac-text)}
 </style>
+<!-- Touch POS layout (body.touch-layout) - POS Settings > General > POS Layout -->
+<link rel="stylesheet" href="css/touch.css">
 <script src="js/react.min.js"></script>
 <script src="js/react-dom.min.js"></script>
 <script src="js/reactflow.umd.js"></script>
@@ -3769,6 +3771,10 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <label class="tpm-item" style="cursor:pointer;display:flex;align-items:center;gap:8px;">
             <i class="fa fa-moon"></i> Dark Mode
             <input type="checkbox" id="toggle-dark" style="margin-left:auto;width:16px;height:16px;accent-color:var(--accent);">
+          </label>
+          <label class="tpm-item" style="cursor:pointer;display:flex;align-items:center;gap:8px;" title="Large, finger-friendly buttons for touch-screen tills (this device only)">
+            <i class="fa fa-hand-pointer"></i> Touch POS Layout
+            <input type="checkbox" id="toggle-touch-layout" style="margin-left:auto;width:16px;height:16px;accent-color:var(--accent);">
           </label>
 
           <div class="tpm-divider"></div>
@@ -20779,6 +20785,14 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
                 <option value="ribbon">Ribbon (top bar with tabs &amp; buttons)</option>
                 <option value="sidebar">Sidebar (left-side navigation panel)</option>
               </select>
+            </div>
+            <div class="psm-field-row">
+              <label class="psm-field-label" for="psm-pos-layout">POS Layout</label>
+              <select id="psm-pos-layout" class="psm-select">
+                <option value="default">Default (current layout, for mouse &amp; keyboard)</option>
+                <option value="touch">Touch POS (large, finger-friendly buttons for touch screens)</option>
+              </select>
+              <span class="psm-hint">Saved on this device only, so a touch-screen till and an office PC can each use their own layout.</span>
             </div>
             <div class="psm-field-row" id="psm-receipt-mode-row">
               <label class="psm-field-label" for="psm-receipt-mode">POS Receipt / Invoice Mode</label>

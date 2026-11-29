@@ -59,6 +59,7 @@
 .adu-status-text{font-size:12px;font-weight:700;white-space:nowrap;}
 .adu-status-text.is-active{color:#16a34a;}
 .adu-status-text.is-inactive{color:#ef4444;}
+.adu-deletion-flag{margin-top:4px;font-size:11px;font-weight:700;color:#b91c1c;background:#fee2e2;border-radius:6px;padding:2px 6px;display:inline-block;white-space:nowrap;}
 .adu-empty{padding:48px 24px;text-align:center;}
 .adu-empty-icon{width:52px;height:52px;border-radius:14px;margin:0 auto 14px;display:grid;place-items:center;font-size:22px;background:color-mix(in srgb,var(--primary) 10%,transparent);color:var(--primary);}
 .adu-empty-title{margin:0 0 6px;font-size:16px;font-weight:700;}
@@ -156,6 +157,7 @@
             <option value="">All statuses</option>
             <option value="active" @selected(request('status') === 'active')>Active</option>
             <option value="inactive" @selected(request('status') === 'inactive')>Inactive</option>
+            <option value="deletion_requested" @selected(request('status') === 'deletion_requested')>Deletion requested</option>
         </select>
         <select name="package" onchange="this.form.submit()">
             <option value="">All packages</option>
@@ -279,6 +281,12 @@
                                     </label>
                                     <span class="adu-status-text {{ $u->is_active ? 'is-active' : 'is-inactive' }}">{{ $u->is_active ? 'Active' : 'Inactive' }}</span>
                                 </form>
+                            @endif
+                            @if($u->deletion_requested_at)
+                                {{-- Self-service "Delete account" (mobile app or /account-deletion). Finish it with Delete. --}}
+                                <div class="adu-deletion-flag" title="Requested {{ $u->deletion_requested_at->format('d M Y, H:i') }}. Privacy policy: profile deleted within 30 days.">
+                                    Deletion requested {{ $u->deletion_requested_at->diffForHumans() }}
+                                </div>
                             @endif
                         </td>
                         <td>

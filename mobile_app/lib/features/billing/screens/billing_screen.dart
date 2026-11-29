@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/api/api_client.dart';
 import '../../../core/api/api_endpoints.dart';
+import '../../../core/app_config.dart';
 import '../../../core/theme/app_theme.dart';
 
 /// Billing & Payments — the business's Zeebroo subscription, its payment
@@ -225,7 +226,8 @@ class _BillingScreenState extends State<BillingScreen> with WidgetsBindingObserv
                 'Next renewal on ${formatBillingDate(nextRenewal)}',
                 style: const TextStyle(fontSize: 12.5, color: AppColors.textMuted),
               ),
-            if (canManage) ...[
+            // Undoing a cancellation restarts website billing, so store builds only offer Cancel.
+            if (canManage && (!cancelling || AppConfig.inAppPayments)) ...[
               const SizedBox(height: 14),
               SizedBox(
                 width: double.infinity,
@@ -293,7 +295,7 @@ class _BillingScreenState extends State<BillingScreen> with WidgetsBindingObserv
         _PaymentRow(
           payment: p,
           onTap: () => _openDetail(p),
-          payState: !_isDue(p)
+          payState: !_isDue(p) || !AppConfig.inAppPayments
               ? null
               : _startingCheckoutId == p['id']
               ? _PayState.starting
@@ -448,7 +450,7 @@ class _BillingPaymentDetailScreenState extends State<BillingPaymentDetailScreen>
         ('Failure reason', _value(_p['failure_reason'] as String)),
       ('Created', _value(formatBillingDate(_p['created_at'] as String?, withTime: true))),
     ];
-    final canPay = _kDueStatuses.contains(status);
+    final canPay = AppConfig.inAppPayments && _kDueStatuses.contains(status);
     final canDownload = status == 'succeeded';
 
     return ListView(

@@ -6,8 +6,8 @@ import '../../../core/auth/auth_state.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/app_button.dart';
 
-/// Account screen — edit name/email (PUT /auth/profile) and change password
-/// (PUT /auth/password), the only two things the backend exposes for a user.
+/// Account screen — edit name/email (PUT /auth/profile), change password
+/// (PUT /auth/password) and delete the account (POST /auth/account/deletion).
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
 
@@ -30,6 +30,8 @@ class ProfileScreen extends StatelessWidget {
         _ProfileInfoCard(),
         SizedBox(height: 28),
         _ChangePasswordCard(),
+        SizedBox(height: 28),
+        _DeleteAccountCard(),
       ],
     ),
   );
@@ -274,6 +276,166 @@ class _ChangePasswordCardState extends State<_ChangePasswordCard> {
         ],
       ),
     ),
+  );
+}
+
+/// Delete account (Google Play requires an in-app way to delete an account created in the app).
+/// The same request can be made on the web at /account-deletion.
+class _DeleteAccountCard extends StatelessWidget {
+  const _DeleteAccountCard();
+
+  Future<void> _confirm(BuildContext context) async {
+    final auth = context.read<AuthState>();
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+
+    final message = await showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _DeleteAccountDialog(auth: auth),
+    );
+    if (message == null) return;
+
+    navigator.popUntil((route) => route.isFirst);
+    await auth.logout();
+    messenger.showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  @override
+  Widget build(BuildContext context) => _Card(
+    title: 'Delete account',
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text(
+          'Permanently delete your Zeebroo account and your business data. '
+          'You will be signed out on every device straight away, any subscription '
+          'will stop renewing, and the data is deleted within 30 days '
+          '(business records within 90 days).',
+          style: TextStyle(fontSize: 13, height: 1.45, color: AppColors.textMid),
+        ),
+        const SizedBox(height: 16),
+        OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(
+            foregroundColor: AppColors.error,
+            side: const BorderSide(color: AppColors.error),
+            minimumSize: const Size.fromHeight(48),
+          ),
+          onPressed: () => _confirm(context),
+          icon: const Icon(Icons.delete_forever_outlined, size: 20),
+          label: const Text(
+            'Delete my account',
+            style: TextStyle(fontWeight: FontWeight.w700),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Asks for the password, calls the API and pops the server's message on success.
+class _DeleteAccountDialog extends StatefulWidget {
+  const _DeleteAccountDialog({required this.auth});
+  final AuthState auth;
+
+  @override
+  State<_DeleteAccountDialog> createState() => _DeleteAccountDialogState();
+}
+
+class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
+  final _password = TextEditingController();
+  bool _obscure = true;
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_password.text.isEmpty) {
+      setState(() => _error = 'Enter your password to confirm.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final message = await widget.auth.requestAccountDeletion(
+        password: _password.text,
+      );
+      if (mounted) {
+        Navigator.of(context).pop(
+          message ?? 'Your account has been closed and will be deleted within 30 days.',
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = apiErrorMessage(e);
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Delete your account?'),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'This closes your account now and cannot be undone from the app. '
+          'Enter your password to confirm.',
+          style: TextStyle(fontSize: 13.5, height: 1.4),
+        ),
+        const SizedBox(height: 14),
+        TextField(
+          controller: _password,
+          obscureText: _obscure,
+          enabled: !_busy,
+          autofocus: true,
+          onSubmitted: (_) => _submit(),
+          decoration: InputDecoration(
+            labelText: 'Password',
+            prefixIcon: const Icon(Icons.lock_outline, size: 18),
+            suffixIcon: IconButton(
+              icon: Icon(
+                _obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                size: 18,
+              ),
+              onPressed: () => setState(() => _obscure = !_obscure),
+            ),
+          ),
+        ),
+        if (_error != null) ...[
+          const SizedBox(height: 12),
+          _ErrorBanner(message: _error!),
+        ],
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: _busy ? null : () => Navigator.of(context).pop(),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        style: FilledButton.styleFrom(backgroundColor: AppColors.error),
+        onPressed: _busy ? null : _submit,
+        child: _busy
+            ? const SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+              )
+            : const Text('Delete account'),
+      ),
+    ],
   );
 }
 

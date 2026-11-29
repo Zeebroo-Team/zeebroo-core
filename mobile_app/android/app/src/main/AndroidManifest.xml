@@ -3,7 +3,7 @@
     <!-- Add customer: fill the form from a picked phone-book contact -->
     <uses-permission android:name="android.permission.READ_CONTACTS"/>
     <application
-        android:label="zeebroo_mobile"
+        android:label="Zeebroo"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
