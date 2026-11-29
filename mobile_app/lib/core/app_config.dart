@@ -15,4 +15,7 @@ class AppConfig {
     'IN_APP_PAYMENTS',
     defaultValue: !kReleaseMode,
   );
+
+  /// Public privacy policy (also set in Play Console > App content > Privacy policy).
+  static const String privacyPolicyUrl = 'https://platform.zeebroo.com/privacy-policy';
 }

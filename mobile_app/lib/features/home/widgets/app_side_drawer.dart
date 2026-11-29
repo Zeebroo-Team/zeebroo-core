@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../../core/auth/auth_state.dart';
 import '../../../core/business/business_state.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/privacy_policy_link.dart';
 import '../../../core/offline/offline_sales.dart';
 import '../../billing/screens/billing_screen.dart';
 import '../../pos/screens/offline_sales_screen.dart';
@@ -214,6 +215,14 @@ class AppSideDrawer extends StatelessWidget {
                         },
                       ),
                       _Row(
+                        icon: Icons.privacy_tip_outlined,
+                        label: 'Privacy Policy',
+                        onTap: () {
+                          Navigator.of(context).pop();
+                          openPrivacyPolicy(context);
+                        },
+                      ),
+                      _Row(
                         icon: Icons.help_outline_rounded,
                         label: 'Help & Support',
                         onTap: () {
@@ -225,7 +234,7 @@ class AppSideDrawer extends StatelessWidget {
                                   key: 'help',
                                   label: 'Help & Support',
                                   description:
-                                      "We're here to help — reach out any time.",
+                                      "We're here to help - reach out any time.",
                                   icon: Icons.help_outline_rounded,
                                   activeIcon: Icons.help_rounded,
                                 ),

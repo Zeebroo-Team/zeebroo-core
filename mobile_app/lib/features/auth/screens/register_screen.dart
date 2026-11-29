@@ -6,6 +6,7 @@ import '../../../core/api/api_client.dart';
 import '../../../core/auth/auth_state.dart';
 import '../../../core/business/business_state.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/privacy_policy_link.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -339,6 +340,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     )
                   : const SizedBox(key: ValueKey('password-no-match')),
             ),
+            const SizedBox(height: 14),
+            const PrivacyPolicyNotice(),
           ],
         ),
         illustration: const _SignupIllustration(

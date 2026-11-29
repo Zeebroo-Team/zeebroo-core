@@ -3,6 +3,23 @@
 Copy-paste text and form answers for Play Console. Check the Data safety answers against
 how you actually run the service before submitting - you are the one attesting to them.
 
+## Status in Play Console (29 Nov 2026, developer account "Xelenic")
+
+Done (saved, not yet sent for review):
+- Main store listing: name, short and full description, app icon, feature graphic (saved as draft)
+- Store settings: category Business, email support@zeebroo.com, website platform.zeebroo.com
+- App content: Privacy policy, Ads (No), Advertising ID (No), Government apps (No),
+  Financial features (none), Health (none)
+
+Still to do (needs you):
+- Phone screenshots (2-8) on the store listing
+- Sign in details: demo login for reviewers (not a free trial - they can't use trials)
+- Content rating questionnaire (starting it accepts IARC's terms)
+- Target audience (unlocks after Sign in details) - 18 and over
+- Data safety (answers below)
+- Trader status (EU): whether you act as a trader; a trader's address and phone are shown publicly
+- Internal testing release: upload `build/app/outputs/bundle/release/app-release.aab`
+
 ## Store listing (Grow > Store presence > Main store listing)
 
 **App name** (max 30): `Zeebroo: POS & Business`
