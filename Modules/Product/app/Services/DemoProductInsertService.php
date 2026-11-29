@@ -21,7 +21,7 @@ class DemoProductInsertService
     {
         return [
             [
-                'name' => 'Office Chair — Ergonomic',
+                'name' => 'Office Chair - Ergonomic',
                 'description' => 'Demo product. Adjustable height, mesh back.',
                 'unit_price' => 18500.00,
                 'stock_quantity' => 12.000,

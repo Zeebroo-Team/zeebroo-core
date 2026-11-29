@@ -5,20 +5,18 @@ how you actually run the service before submitting - you are the one attesting t
 
 ## Status in Play Console (29 Nov 2026, developer account "Xelenic")
 
-Done (saved, not yet sent for review):
-- Main store listing: name, short and full description, app icon, feature graphic (saved as draft)
+All 12 setup tasks are done (saved, not yet sent for review):
+- Main store listing: name, descriptions, icon, feature graphic, 6 screenshots in the phone,
+  7-inch and 10-inch tablet slots (`screenshots/`, 1080x1920, local demo shop data)
 - Store settings: category Business, email support@zeebroo.com, website platform.zeebroo.com
-- App content: Privacy policy, Ads (No), Advertising ID (No), Government apps (No),
-  Financial features (none), Health (none)
+- App content: Privacy policy, Sign in details, Ads (No), Advertising ID (No), Content rating
+  (Everyone / IARC 3+), Target audience (18+), Data safety, Government apps (No),
+  Financial features (none), Health (none), Trader status (applies)
 
 Still to do (needs you):
-- Phone screenshots (2-8) on the store listing
-- Sign in details: demo login for reviewers (not a free trial - they can't use trials)
-- Content rating questionnaire (starting it accepts IARC's terms)
-- Target audience (unlocks after Sign in details) - 18 and over
-- Data safety (answers below)
-- Trader status (EU): whether you act as a trader; a trader's address and phone are shown publicly
-- Internal testing release: upload `build/app/outputs/bundle/release/app-release.aab`
+- Closed testing: pick countries, add 12+ testers, upload
+  `build/app/outputs/bundle/release/app-release.aab`, send the release for review
+- Keep 12+ testers opted in for 14 days, then Apply for production on the dashboard
 
 ## Store listing (Grow > Store presence > Main store listing)
 

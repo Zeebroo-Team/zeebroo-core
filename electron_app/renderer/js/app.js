@@ -281,6 +281,7 @@ function applyPosLayout(layout) {
   document.body.classList.toggle('touch-layout', touch);
   const toggle = document.getElementById('toggle-touch-layout');
   if (toggle) toggle.checked = touch;
+  window.tposRefresh?.(); // tile layout (js/touch-pos.js)
 }
 
 async function setPosLayout(layout) {
@@ -7984,6 +7985,9 @@ function applyFeatureVisibility() {
   if (newBody) _buildSections(newBody, _bsNewSections.filter(s => newFeat[s.title]?.[0] !== false));
   const openBody = $('#bs-open-body');
   if (openBody) _buildSections(openBody, _bsOpenSections.filter(s => openFeat[s.title]?.[0] !== false));
+
+  // Touch layout tiles mirror the buttons gated above (js/touch-pos.js)
+  window.tposRefresh?.();
 }
 
 // Feature/permission loading must fail CLOSED: a network error (status 0) or a
@@ -27141,7 +27145,7 @@ function bindProductCardClicks(container) {
     card.addEventListener('click', () => {
       _setFlySource(card);
       if (p) handleProductClick(p);
-      else addToCart({ id: Number(card.dataset.id), name: card.dataset.name, price: parseFloat(card.dataset.price), stock: card.dataset.stock !== '' ? Number(card.dataset.stock) : null, layerId: null, layerLabel: null });
+      else addToCart({ id: Number(card.dataset.id), name: card.dataset.name, price: parseFloat(card.dataset.price), stock: card.dataset.stock !== '' ? Number(card.dataset.stock) : null, layerId: null, layerLabel: null, _sku: card.dataset.sku || null });
     });
   });
 }
@@ -28229,7 +28233,7 @@ function openDiscountModal() {
   const input = $('#ci-discount-input');
   if (!modal || !input) return;
 
-  $('#ci-discount-title').textContent = `Discount — ${item.name}`;
+  $('#ci-discount-title').textContent = `Discount - ${item.name}`;
   input.value = item._discountPct != null ? item._discountPct : '';
   modal.style.display = 'flex';
   requestAnimationFrame(() => { input.focus(); input.select(); });
@@ -28277,7 +28281,7 @@ function openNoteModal() {
   const input = $('#ci-note-input');
   if (!modal || !input) return;
 
-  $('#ci-note-title').textContent = `Note — ${item.name}`;
+  $('#ci-note-title').textContent = `Note - ${item.name}`;
   input.value = item._note ?? '';
   modal.style.display = 'flex';
   requestAnimationFrame(() => { input.focus(); });
@@ -28323,12 +28327,56 @@ function undoLastCartItem() {
   toast('Last item undone', 'info');
 }
 
+// ── One-line text question ──────────────────────────────────────────────────
+// In-app replacement for window.prompt(), which Electron does not support (it
+// throws). Resolves with the typed text, or null when cancelled.
+let _askTextResolve = null;
+
+function _askText({ title, label, value = '', placeholder = '', icon = 'fa-pen', confirm = 'OK' }) {
+  if (_askTextResolve) _finishAskText(null);
+  return new Promise(resolve => {
+    _askTextResolve = resolve;
+    $('#ask-text-title').textContent = title;
+    $('#ask-text-label').textContent = label;
+    $('#ask-text-ok-label').textContent = confirm;
+    $('#ask-text-icon').className = `fa ${icon}`;
+    const input = $('#ask-text-input');
+    input.value = value;
+    input.placeholder = placeholder;
+    $('#ask-text-modal').style.display = 'flex';
+    requestAnimationFrame(() => { input.focus(); input.select(); });
+  });
+}
+
+function _finishAskText(result) {
+  $('#ask-text-modal').style.display = 'none';
+  const resolve = _askTextResolve;
+  _askTextResolve = null;
+  if (resolve) resolve(result);
+}
+
+$('#ask-text-ok')?.addEventListener('click', () => _finishAskText($('#ask-text-input').value));
+$('#ask-text-cancel')?.addEventListener('click', () => _finishAskText(null));
+$('#ask-text-close')?.addEventListener('click', () => _finishAskText(null));
+$('#ask-text-modal')?.addEventListener('click', e => { if (e.target === e.currentTarget) _finishAskText(null); });
+$('#ask-text-input')?.addEventListener('keydown', e => {
+  if (e.key === 'Enter')  { e.preventDefault(); _finishAskText(e.target.value); }
+  if (e.key === 'Escape') { e.preventDefault(); _finishAskText(null); }
+});
+
 // ── Park / Hold sale ────────────────────────────────────────────────────────
-function parkCurrentSale() {
+async function parkCurrentSale() {
   const tab = activeTab();
-  if (!tab || !tab.cart.length) { toast('Cart is empty — nothing to park', 'info'); return; }
-  const label = prompt(`Name this held sale:`, `Hold ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`);
+  if (!tab || !tab.cart.length) { toast('Cart is empty - nothing to park', 'info'); return; }
+  const label = await _askText({
+    title: 'Hold sale',
+    label: 'Name this held sale',
+    value: `Hold ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`,
+    icon: 'fa-pause',
+    confirm: 'Hold sale',
+  });
   if (label === null) return; // cancelled
+  if (!tab.cart.length) return; // emptied while the dialog was open
   state.parkedSales.push({
     id: state._nextParkedId++,
     label: label.trim() || `Hold ${state._nextParkedId}`,
@@ -28349,6 +28397,7 @@ function updateParkedBadge() {
   const badge = $('#park-badge');
   if (badge) badge.textContent = state.parkedSales.length || '';
   badge && (badge.style.display = state.parkedSales.length ? '' : 'none');
+  window.tposRefresh?.(); // Touch layout "Held sales" tile badge
 }
 
 function openParkedSalesModal() {
@@ -28464,6 +28513,7 @@ function renderCartCustomer() {
     bar.style.display = 'none';
     bar.innerHTML = '';
   }
+  window.tposRefresh?.(); // Touch layout customer card
 }
 
 // Optional one-shot hook fired when the customer modal closes, whether a
@@ -35935,11 +35985,11 @@ function renderPosTabBar() {
   container.querySelectorAll('.pos-tab').forEach(el => {
     const id = Number(el.dataset.id);
     el.addEventListener('click', e => { if (!e.target.closest('.pos-tab-close')) switchPosTab(id); });
-    el.addEventListener('dblclick', e => {
+    el.addEventListener('dblclick', async e => {
       if (e.target.closest('.pos-tab-close')) return;
       const t = state.posTabs.find(t => t.id === id);
       if (!t) return;
-      const name = prompt('Rename session:', t.name);
+      const name = await _askText({ title: 'Rename session', label: 'Session name', value: t.name, icon: 'fa-pen', confirm: 'Rename' });
       if (name && name.trim()) { t.name = name.trim(); renderPosTabBar(); }
     });
   });
@@ -36401,6 +36451,9 @@ async function handleProductClick(p) {
     };
   }
 
+  // Shown in the Touch layout's cart Code column (client-only, not sent at checkout)
+  cartItem._sku = p.sku || null;
+
   // Changeable-price products: cashier confirms / edits the selling price first
   if (p.is_changeable_price) {
     if (!(await _applyChangeablePrice(cartItem))) return;
@@ -36525,7 +36578,10 @@ function _flyToCart(productId) {
   if (Date.now() - src.at > 60000) return;
   if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
 
-  const target = $('#cart-header .fa-cart-shopping');
+  // The Touch layout hides the cart header; its cart table header has the icon instead
+  const target = document.body.classList.contains('touch-layout')
+    ? $('#tpos-cart-head .fa-cart-shopping')
+    : $('#cart-header .fa-cart-shopping');
   const visual = src.card.querySelector('img, .p-icon');
   if (!target || !visual) return;
 
@@ -36664,6 +36720,11 @@ function renderCart() {
     footer.style.display = 'none';
     items.innerHTML = '';
     items.appendChild(empty);
+    // The Touch layout keeps the totals on screen, so zero them for an empty cart
+    $('#cart-subtotal').textContent = '0.00';
+    $('#cart-discount').textContent = '0.00';
+    $('#cart-total').textContent    = '0.00';
+    window.tposRefresh?.();
     return;
   }
 
@@ -36696,6 +36757,7 @@ function renderCart() {
         ${item.layerLabel ? `<div class="ci-layer">${escHtml(item.layerLabel)}</div>` : ''}
         ${extras}
       </div>
+      <div class="ci-code">${escHtml(item._sku || '')}</div>
       <div class="ci-qty">
         <button class="ci-qty-btn" data-action="dec" data-idx="${idx}">-</button>
         <input class="ci-qty-input" type="number" data-idx="${idx}" value="${item.qty}" min="1"${item._dynLinked ? ' step="any"' : ''} data-key="${escHtml(item._key)}">
@@ -36754,6 +36816,7 @@ function renderCart() {
   $('#cart-subtotal').textContent = baseTotal.toFixed(2);
   $('#cart-discount').textContent = discountAmt > 0 ? `-${discountAmt.toFixed(2)}` : '0.00';
   $('#cart-total').textContent = subtotal.toFixed(2);
+  window.tposRefresh?.();
 }
 
 function clearCart() {
@@ -36936,6 +36999,7 @@ function setPosQuoteMode(on, { silent = false } = {}) {
 
   const banner = $('#cart-quote-banner');
   if (banner) banner.style.display = on ? 'flex' : 'none';
+  window.tposRefresh?.(); // Touch layout Pay tile + Quote mode tile
 
   const rb = $('#rb-checkout');
   if (rb) {
@@ -38061,6 +38125,7 @@ $('#checkout-confirm').addEventListener('click', async () => {
   const sale = res.body?.data;
   if (sale) {
     if (_taxSnap.length > 0) sale._taxBreakdown = _taxSnap;
+    state._lastPosSale = sale; // Touch layout "Last receipt" tile
     // Offline, the invoice is saved on this PC and prints with the offline sale's
     // number; it gets its real invoice number when it uploads (offline.js).
     if ((state.receiptSettings?.receipt_mode || 'bill') === 'invoice') {
@@ -38792,8 +38857,8 @@ $('#rb-close-session').addEventListener('click', () => {
   if (tab) closePosTab(tab.id);
 });
 $('#rb-barcode').addEventListener('click', async () => {
-  const sku = prompt('Enter barcode / SKU:');
-  if (!sku) return;
+  const sku = await _askText({ title: 'Enter barcode', label: 'Barcode / SKU', icon: 'fa-barcode', confirm: 'Add to cart' });
+  if (!sku || !sku.trim()) return;
   // Try local product-level match first (fast path)
   if (_trySkuAdd(sku.trim())) return;
   // Fall back to API — handles batch SKUs like PRD-IIW3ZFGK-02

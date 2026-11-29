@@ -9,8 +9,10 @@
    1. Global floor - low-specificity (:where) MIN sizes for every button, field,
       checkbox and table row, so nothing in the app is smaller than a fingertip.
       Only min-* / transform are used here, so no component loses its own look.
-   2. Screen tuning - the POS till, checkout, navigation, menus and settings get
-      larger type, bigger tap targets and more spacing between targets.
+   2. Screen tuning - the POS till becomes a tile screen (2c: cart on the left,
+      category / product / action tiles and a Pay bar on the right); checkout,
+      navigation, menus and settings get larger type, bigger tap targets and
+      more spacing between targets.
    Targets follow the common 44-48 px touch guideline.
    ═══════════════════════════════════════════════════════════════════════════ */
 
@@ -133,7 +135,38 @@ body.touch-layout .tpm-item { min-height: 48px; font-size: 14.5px; padding: 10px
 body.touch-layout .tpm-item #toggle-dark,
 body.touch-layout .tpm-item #toggle-touch-layout { width: 20px !important; height: 20px !important; }
 
-/* ── 2c. POS till ────────────────────────────────────────────────────────── */
+/* ── 2c. POS till: tile layout ──────────────────────────────────────────────
+   Cart, customer card and totals on the left; category tiles, product tiles,
+   action tiles and the Pay bar on the right. Markup is in index.html (#tpos-*),
+   tile actions in js/touch-pos.js. #product-grid-area turns into
+   display:contents so its search bar can sit in the left column while its
+   product grid fills the right one. */
+
+body.touch-layout {
+  --tp-left: clamp(340px, 36vw, 580px);
+  --tp-gap: 8px;
+  --tp-tile-h: 66px;
+  --tp-cat-h: 64px;
+  --tp-pay-h: 78px;
+  --tp-prod-h: 148px;
+  --tp-row-h: 58px;
+  /* --accent-light has no dark-mode value, so selected/filled states mix the accent into the surface */
+  --tp-tint: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  --tp-fn:   #3b8dc2;  --tp-fn-ink:   #ffffff;
+  --tp-soft: #c6e5f5;  --tp-soft-ink: #0c3a56;
+  --tp-go:   #8cc63f;  --tp-go-ink:   #142a06;
+  --tp-stop: #e2484c;  --tp-stop-ink: #ffffff;
+  --tp-warn: #f4c331;  --tp-warn-ink: #3b2b00;
+  --tp-band: #d3ecf8;  --tp-band-ink: #0c3a56;
+}
+body.dark.touch-layout {
+  --tp-fn:   #2c6f9c;
+  --tp-soft: #1d3e53;  --tp-soft-ink: #cfe8f6;
+  --tp-go:   #79b236;  --tp-go-ink:   #0f2004;
+  --tp-stop: #c93d41;
+  --tp-warn: #d9a923;  --tp-warn-ink: #2b1f00;
+  --tp-band: #1d3e53;  --tp-band-ink: #dcefff;
+}
 
 /* Sale tabs */
 body.touch-layout #pos-tab-bar { height: 54px; }
@@ -144,97 +177,550 @@ body.touch-layout .pos-tab-count { font-size: 12px; padding: 2px 7px; }
 body.touch-layout .pos-tab-close { width: 34px; height: 34px; min-width: 34px; min-height: 34px; font-size: 15px; }
 body.touch-layout #pos-tab-add { width: 54px; height: 54px; font-size: 19px; }
 
-/* Products / Services / Rental / Dynamic */
-body.touch-layout .pos-mode-btn { min-height: 50px; padding: 0 20px; font-size: 14.5px; gap: 8px; }
-
-/* Search bars */
-body.touch-layout :is(#product-search-bar, #service-search-bar, #rental-search-bar, #dynamic-search-bar) { padding: 10px 12px; gap: 10px; }
-body.touch-layout :is(#product-search-bar, #service-search-bar, #rental-search-bar, #dynamic-search-bar) input {
-  height: 50px;
-  font-size: 16px;
-  padding: 0 16px;
-  border-radius: 12px;
-}
-body.touch-layout .sb-icon-btn { width: 50px; height: 50px; font-size: 17px; border-radius: 12px; }
-
-/* Categories */
-body.touch-layout :is(#category-filter, #service-category-filter) { gap: 8px; padding: 10px; }
-body.touch-layout .cat-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  min-height: 46px;
-  padding: 0 20px;
-  font-size: 14.5px;
-  font-weight: 600;
-  border-radius: 24px;
-  border-width: 1.5px;
-}
-body.touch-layout .cat-scroll-arrow { width: 44px; height: 44px; font-size: 15px; }
-
-/* Product tiles */
-body.touch-layout :is(#product-grid, #service-grid, #rental-grid, #dynamic-grid) {
-  grid-template-columns: repeat(auto-fill, minmax(172px, 1fr));
-  gap: 14px;
-  padding: 14px;
-}
-body.touch-layout .product-card { padding: 12px; gap: 8px; border-radius: 14px; border-width: 1.5px; }
-body.touch-layout .product-card .p-name { font-size: 15px; }
-body.touch-layout .product-card .p-meta { font-size: 12px; }
-body.touch-layout .product-card .p-price { font-size: 17px; }
-body.touch-layout .product-card .p-price-orig { font-size: 13px; }
-body.touch-layout .product-card .p-icon { font-size: 32px; }
-body.touch-layout #pos-pagination { padding: 10px 12px; gap: 8px; }
-body.touch-layout #pos-pagination button { min-width: 46px; min-height: 46px; font-size: 15px; }
-
-/* Cart */
-body.touch-layout #cart-area { width: 400px; }
-/* Cart header: the session name is already on the sale tab above, so the row
-   is given to six evenly spread, finger-sized action buttons. */
-body.touch-layout #cart-header { padding: 10px 12px; gap: 8px; font-size: 16px; }
-body.touch-layout #cart-session-name { display: none; }
-body.touch-layout .cart-hdr-btn { flex: 1 1 0; width: auto; height: 46px; margin-left: 0; font-size: 18px; border-radius: 12px; }
-body.touch-layout .park-badge { min-width: 20px; height: 20px; font-size: 11px; border-radius: 10px; top: -6px; right: -6px; }
-body.touch-layout #cart-customer-bar { font-size: 14px; padding: 10px 14px; }
-body.touch-layout #cart-items { padding: 6px 10px; }
-
-/* Each cart line: name and price on top, large quantity controls underneath. */
-body.touch-layout .cart-item {
+/* Screen grid */
+body.touch-layout #pos-body {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: calc(var(--tp-left) * .42) calc(var(--tp-left) * .58) minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr) auto auto auto;
   grid-template-areas:
-    "name   price"
-    "qty    remove";
-  align-items: center;
-  gap: 8px 12px;
-  padding: 10px 8px;
+    "cust psearch modes"
+    "cart cart    cats"
+    "cart cart    grid"
+    "cart cart    pager"
+    "cart cart    actions"
+    "cart cart    pay";
+  background: var(--bg);
 }
-body.touch-layout .cart-item .ci-name   { grid-area: name; font-size: 15px; }
-body.touch-layout .cart-item .ci-layer  { font-size: 12px; }
-body.touch-layout .cart-item .ci-price  { grid-area: price; font-size: 16px; }
-body.touch-layout .cart-item .ci-qty    { grid-area: qty; gap: 8px; }
-body.touch-layout .cart-item .ci-remove { grid-area: remove; justify-self: end; }
-body.touch-layout .ci-badge { font-size: 11.5px; padding: 2px 8px; }
-body.touch-layout .ci-qty-btn { width: 48px; height: 48px; font-size: 24px; border-radius: 12px; }
-body.touch-layout .ci-qty-input { width: 64px; height: 48px; font-size: 18px; border-radius: 12px; }
-body.touch-layout .ci-remove {
-  width: 48px;
-  height: 48px;
-  font-size: 19px;
-  border-radius: 12px;
+/* One white panel behind the whole left column (search row + cart) */
+body.touch-layout #pos-body::before {
+  content: '';
+  grid-column: 1 / 3;
+  grid-row: 1 / -1;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+}
+body.touch-layout #product-grid-area { display: contents; }
+
+/* Customer field + product search (left, top) */
+body.touch-layout #tpos-cust-field {
+  grid-area: cust;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 50px;
+  margin: 10px 0 10px 10px;
+  padding: 0 14px;
+  border: 1.5px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface2);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 15px;
+  text-align: left;
+  cursor: pointer;
+}
+body.touch-layout #tpos-cust-field span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.touch-layout #tpos-cust-field.has-value { color: var(--text); font-weight: 600; border-color: var(--accent); background: var(--tp-tint); }
+body.touch-layout #tpos-cust-field:active { transform: scale(.98); }
+/* No product search (another mode, or hidden by permission): the customer field takes the row */
+body.touch-layout #pos-body:has(#product-search-bar[style*="none"]) #tpos-cust-field { grid-column: 1 / 3; margin-right: 10px; }
+
+body.touch-layout #product-search-bar {
+  grid-area: psearch;
+  min-width: 0;
+  padding: 10px;
+  gap: 8px;
+  border-bottom: 0;
+  background: transparent;
+}
+body.touch-layout #product-search-bar > .fa-magnifying-glass,
+body.touch-layout #btn-refresh-products { display: none; }
+body.touch-layout #product-search-bar input {
+  height: 50px;
+  font-size: 15px;
+  padding: 0 14px;
+  border-width: 1.5px;
+  border-radius: 10px;
+}
+
+/* Products / Services / Rental / Dynamic (right, top) */
+body.touch-layout #pos-mode-bar {
+  grid-area: modes;
+  align-items: center;
+  gap: 6px;
+  padding: 10px;
+  border-bottom: 0;
+  background: transparent;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+body.touch-layout .pos-mode-btn {
+  min-height: 50px;
+  margin: 0;
+  padding: 0 20px;
+  gap: 8px;
+  border: 1.5px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  font-size: 14.5px;
+  white-space: nowrap;
+}
+body.touch-layout .pos-mode-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+/* Category tiles, with the green "+" (Add product) first */
+body.touch-layout #category-filter-wrap {
+  grid-area: cats;
+  gap: 6px;
+  padding: 0 10px 8px;
+  border-bottom: 0;
+  background: transparent;
+}
+body.touch-layout #tpos-add-product {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 var(--tp-cat-h);
+  height: var(--tp-cat-h);
+  border: 0;
+  border-radius: 6px;
+  background: var(--tp-go);
+  color: var(--tp-go-ink);
+  font-size: 26px;
+  cursor: pointer;
+}
+body.touch-layout #tpos-add-product:active { transform: scale(.95); }
+body.touch-layout #category-filter { gap: 6px; padding: 0; scrollbar-width: none; }
+body.touch-layout #category-filter::-webkit-scrollbar { display: none; }
+body.touch-layout .cat-scroll-arrow {
+  width: 40px;
+  height: var(--tp-cat-h);
+  border-radius: 6px;
+  border-width: 1.5px;
+  font-size: 15px;
+}
+body.touch-layout :is(.cat-chip, .cat-chip:hover) {
+  flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 7px;
+  min-width: 108px;
+  max-width: 190px;
+  height: var(--tp-cat-h);
+  padding: 0 14px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 6px;
+  background: var(--tp-fn);
+  color: var(--tp-fn-ink);
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  white-space: normal;
 }
-body.touch-layout .cart-item--selected { padding-left: 5px; }
+body.touch-layout :is(.cat-chip-recent, .cat-chip-recent:hover)     { background: #d97706; color: #fff; }
+body.touch-layout :is(.cat-chip-discount, .cat-chip-discount:hover) { background: #16a34a; color: #fff; }
+body.touch-layout :is(.cat-chip-campaign, .cat-chip-campaign:hover) { background: #7c3aed; color: #fff; }
+body.touch-layout .cat-chip.active { box-shadow: inset 0 0 0 3px rgba(255,255,255,.9); filter: brightness(.86); }
 
-body.touch-layout #cart-footer { padding: 12px 14px; }
-body.touch-layout .cart-totals { margin-bottom: 10px; }
-body.touch-layout .cart-totals .row { font-size: 14.5px; margin-bottom: 5px; }
-body.touch-layout .cart-totals .row.total { font-size: 21px; padding-top: 8px; margin-top: 4px; }
-body.touch-layout #checkout-btn { min-height: 58px; font-size: 19px; border-radius: 14px; }
-body.touch-layout .cart-quick-create { gap: 8px; margin-top: 8px; }
-body.touch-layout .cart-quick-create button { min-height: 46px; font-size: 14px; border-radius: 12px; }
+/* Product tiles: picture on top, name and price on a band underneath */
+body.touch-layout #product-grid {
+  grid-area: grid;
+  min-height: 0;
+  grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
+  grid-auto-rows: var(--tp-prod-h);   /* fixed tile height: a short grid scrolls instead of squashing tiles */
+  gap: var(--tp-gap);
+  padding: 0 10px 8px;
+  background: transparent;
+}
+body.touch-layout .campaign-section-grid {
+  grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
+  grid-auto-rows: var(--tp-prod-h);
+  gap: var(--tp-gap);
+}
+body.touch-layout :is(#product-grid, .campaign-section-grid) .product-card {
+  position: relative;
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 6px;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--border-light);
+}
+body.touch-layout :is(#product-grid, .campaign-section-grid) .product-card:hover { transform: none; box-shadow: 0 0 0 2px var(--tp-fn); }
+body.touch-layout :is(#product-grid, .campaign-section-grid) .product-card.kbd-selected { transform: none; box-shadow: 0 0 0 3px var(--accent); }
+body.touch-layout :is(#product-grid, .campaign-section-grid) .product-card :is(img, .p-icon) {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  aspect-ratio: auto;
+  border-radius: 0;
+}
+body.touch-layout :is(#product-grid, .campaign-section-grid) .product-card .p-icon { font-size: 30px; }
+body.touch-layout :is(#product-grid, .campaign-section-grid) .product-card :is(.p-name, .p-price) {
+  padding: 0 8px;
+  background: var(--tp-band);
+  color: var(--tp-band-ink);
+  text-align: center;
+}
+body.touch-layout :is(#product-grid, .campaign-section-grid) .product-card .p-name {
+  padding-top: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+body.touch-layout :is(#product-grid, .campaign-section-grid) .product-card .p-price { padding-bottom: 7px; font-size: 16px; }
+body.touch-layout :is(#product-grid, .campaign-section-grid) .product-card .p-price-orig { font-size: 12px; color: inherit; opacity: .65; }
+body.touch-layout :is(#product-grid, .campaign-section-grid) .product-card :is(.p-meta, .p-campaign-tag) { display: none; }
+/* Unpriced products keep their "Tap to set price & stock" hint, over the picture */
+body.touch-layout :is(#product-grid, .campaign-section-grid) .product-card.needs-setup { box-shadow: 0 0 0 2px var(--accent); }
+body.touch-layout :is(#product-grid, .campaign-section-grid) .product-card.needs-setup .p-meta {
+  display: block;
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  right: 6px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  background: var(--surface);
+  font-size: 11px;
+  box-shadow: var(--shadow-sm);
+}
+
+body.touch-layout #pos-pagination { grid-area: pager; padding: 0 10px 8px; gap: 8px; border-top: 0; background: transparent; }
+body.touch-layout #pos-pagination button { min-width: 46px; min-height: 46px; font-size: 15px; }
+
+/* Services, Rental and Dynamic take the category + product area */
+body.touch-layout :is(#pos-service-section, #pos-rental-section, #pos-dynamic-section) {
+  grid-column: 3;
+  grid-row: 2 / 5;
+  min-height: 0;
+}
+body.touch-layout :is(#service-search-bar, #rental-search-bar, #dynamic-search-bar) { padding: 0 10px 10px; gap: 10px; border-bottom: 0; background: transparent; }
+body.touch-layout :is(#service-search-bar, #rental-search-bar, #dynamic-search-bar) input {
+  height: 50px;
+  font-size: 15px;
+  padding: 0 14px;
+  border-radius: 10px;
+}
+body.touch-layout #service-category-filter-wrap { padding: 0 10px 8px; border-bottom: 0; background: transparent; }
+body.touch-layout #service-category-filter { gap: 6px; padding: 0; }
+body.touch-layout :is(#service-grid, #rental-grid, #dynamic-grid) {
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: var(--tp-gap);
+  padding: 0 10px 8px;
+  background: transparent;
+}
+body.touch-layout .sb-icon-btn { width: 50px; height: 50px; font-size: 17px; border-radius: 10px; }
+
+/* Left column: customer card, cart table, totals */
+body.touch-layout #cart-area {
+  grid-area: cart;
+  width: auto;
+  min-width: 0;
+  min-height: 0;
+  border-left: 0;
+  background: transparent;
+  container: tpcart / inline-size;
+}
+body.touch-layout #cart-header { display: none; }
+body.touch-layout #cart-customer-bar { display: none !important; } /* replaced by the customer card */
+
+body.touch-layout #tpos-cust-card { display: block; padding: 6px 14px 14px; border-bottom: 1px solid var(--border-light); }
+body.touch-layout .tpos-cust-top { display: flex; align-items: center; gap: 12px; }
+body.touch-layout .tpos-cust-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: var(--tp-tint);
+  color: var(--accent);
+  font-size: 19px;
+  font-weight: 800;
+}
+body.touch-layout .tpos-cust.is-empty .tpos-cust-avatar { background: var(--surface2); color: var(--text-light); }
+body.touch-layout .tpos-cust-id { flex: 1; min-width: 0; }
+body.touch-layout :is(.tpos-cust-name, .tpos-cust-sub) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.touch-layout .tpos-cust-name { font-size: 19px; font-weight: 700; color: var(--text); }
+body.touch-layout .tpos-cust.is-empty .tpos-cust-name { font-size: 16px; color: var(--text-muted); }
+body.touch-layout .tpos-cust-sub { margin-top: 2px; font-size: 13.5px; color: var(--text-muted); }
+body.touch-layout .tpos-cust-tag { color: #b45309; font-weight: 700; }
+body.touch-layout .tpos-cust-x {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 44px;
+  height: 44px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface2);
+  color: var(--text-muted);
+  font-size: 17px;
+  cursor: pointer;
+}
+body.touch-layout .tpos-cust-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 14px; }
+body.touch-layout .tpos-cust-stats > div { min-width: 0; padding: 0 12px; border-left: 1px solid var(--border-light); }
+body.touch-layout .tpos-cust-stats > div:first-child { padding-left: 0; border-left: 0; }
+body.touch-layout .tpos-cust-stats span {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+body.touch-layout .tpos-cust-stats strong {
+  display: block;
+  margin-top: 4px;
+  overflow: hidden;
+  font-size: 20px;
+  font-weight: 700;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+body.touch-layout .tpos-cust-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
+body.touch-layout .tpos-cust-btn {
+  min-height: 46px;
+  border: 0;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+body.touch-layout .tpos-cust-btn:active { transform: scale(.97); }
+body.touch-layout .tpos-cust-btn--card { background: var(--tp-warn); color: var(--tp-warn-ink); font-size: 20px; }
+body.touch-layout .tpos-cust-btn--purch { background: var(--tp-soft); color: var(--tp-soft-ink); }
+body.touch-layout .tpos-cust-btn--purch.is-on { box-shadow: inset 0 0 0 2px var(--tp-fn); }
+body.touch-layout .tpos-cust-purchases {
+  max-height: 176px;
+  margin-top: 8px;
+  overflow-y: auto;
+  border: 1px solid var(--border-light);
+  border-radius: 8px;
+}
+body.touch-layout .tpos-cust-prow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 12px;
+  padding: 10px 12px;
+  font-size: 13.5px;
+}
+body.touch-layout .tpos-cust-prow:nth-child(even) { background: var(--surface2); }
+body.touch-layout .tpos-cust-pno { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+body.touch-layout .tpos-cust-pdate { color: var(--text-muted); }
+body.touch-layout .tpos-cust-ptotal { font-weight: 700; text-align: right; }
+body.touch-layout .tpos-cust-pempty { padding: 14px; text-align: center; color: var(--text-muted); }
+
+/* Cart as a table: Item | Code | Qty | Price | remove */
+body.touch-layout :is(#tpos-cart-head, .cart-item) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 92px 140px 92px 40px;
+  align-items: center;
+  gap: 8px;
+}
+body.touch-layout #tpos-cart-head {
+  min-height: 40px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--border-light);
+  background: var(--surface2);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+body.touch-layout #tpos-cart-head .fa-cart-shopping { margin-right: 4px; color: var(--accent); }
+body.touch-layout .tpos-col-qty { text-align: center; }
+body.touch-layout .tpos-col-price { text-align: right; }
+body.touch-layout #cart-items { padding: 0; }
+body.touch-layout .cart-item {
+  min-height: var(--tp-row-h);
+  padding: 8px 12px;
+  border-bottom: 0;
+  border-radius: 0;
+}
+body.touch-layout .cart-item:nth-child(even) { background: var(--surface2); }
+body.touch-layout .cart-item.cart-item--selected { background: var(--tp-tint); box-shadow: inset 4px 0 0 var(--accent); padding-left: 12px; border-left: 0; }
+body.touch-layout .cart-item .ci-name  { font-size: 15px; }
+body.touch-layout .cart-item .ci-layer { font-size: 12px; }
+body.touch-layout .cart-item .ci-code {
+  display: block;
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+body.touch-layout .cart-item .ci-qty   { justify-content: center; gap: 4px; }
+body.touch-layout .cart-item .ci-price { font-size: 16px; text-align: right; color: var(--text); }
+body.touch-layout .ci-badge { font-size: 11.5px; padding: 2px 8px; }
+body.touch-layout .ci-qty-btn { width: 40px; height: 40px; font-size: 20px; border-radius: 8px; }
+body.touch-layout .ci-qty-input { width: 52px; height: 40px; font-size: 16px; border-radius: 8px; }
+body.touch-layout .ci-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  justify-self: end;
+  width: 40px;
+  height: 40px;
+  font-size: 17px;
+  border-radius: 8px;
+}
+/* A narrow cart drops the Code column */
+@container tpcart (max-width: 560px) {
+  body.touch-layout :is(#tpos-cart-head, .cart-item) { grid-template-columns: minmax(0, 1fr) 140px 84px 40px; }
+  body.touch-layout :is(.tpos-col-code, .cart-item .ci-code) { display: none; }
+}
+
+/* Totals stay on screen (also at 0.00); Pay and the invoice/quote/order buttons are tiles now */
+body.touch-layout #cart-footer {
+  display: block !important;
+  padding: 12px 16px 14px;
+  border-top: 2px solid var(--border);
+  background: transparent;
+}
+body.touch-layout .cart-totals { display: flex; flex-direction: column; margin: 0; }
+body.touch-layout .cart-totals .row { margin-bottom: 3px; font-size: 14px; }
+body.touch-layout .cart-totals .row.total {
+  order: -1;
+  margin: 0 0 6px;
+  padding: 0 0 6px;
+  border-top: 0;
+  border-bottom: 1px solid var(--border-light);
+  font-size: 28px;
+  font-weight: 800;
+  text-transform: uppercase;
+  color: var(--text);
+}
+body.touch-layout :is(#checkout-btn, .cart-quick-create) { display: none; }
+
+/* Action tiles: one row of till functions, one row of sale actions. A row that
+   does not fit scrolls sideways instead of wrapping. */
+body.touch-layout #tpos-actions {
+  grid-area: actions;
+  display: flex;
+  flex-direction: column;
+  gap: var(--tp-gap);
+  min-width: 0;
+  padding: 0 10px 8px;
+}
+body.touch-layout .tpos-tiles {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(86px, 1fr);
+  gap: var(--tp-gap);
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+body.touch-layout .tpos-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: var(--tp-tile-h);
+  padding: 8px 6px;
+  border: 0;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+  transition: transform .08s, filter .12s;
+}
+body.touch-layout .tpos-tile i { font-size: 20px; }
+body.touch-layout .tpos-tile:hover { filter: brightness(1.06); }
+body.touch-layout .tpos-tile:active { transform: scale(.96); filter: brightness(.9); }
+body.touch-layout .tpos-tiles--fn .tpos-tile   { background: var(--tp-fn);   color: var(--tp-fn-ink); }
+body.touch-layout .tpos-tiles--soft .tpos-tile { background: var(--tp-soft); color: var(--tp-soft-ink); }
+body.touch-layout .tpos-tile.is-on { box-shadow: inset 0 0 0 3px var(--tp-warn); }
+body.touch-layout .tpos-badge {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 11px;
+  background: #ef4444;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 22px;
+}
+
+/* Pay bar: Customers | Close register | Clear sale | PAY */
+body.touch-layout #tpos-paybar {
+  grid-area: pay;
+  display: flex;
+  gap: var(--tp-gap);
+  min-width: 0;
+  padding: 0 10px 10px;
+}
+body.touch-layout #tpos-paybar .tpos-tile { flex: 1 1 0; min-height: var(--tp-pay-h); font-size: 13.5px; }
+body.touch-layout .tpos-tile--warn { background: var(--tp-warn); color: var(--tp-warn-ink); }
+body.touch-layout #tpos-paybar .tpos-tile--stop {
+  flex-grow: 2;
+  flex-direction: row;
+  gap: 10px;
+  background: var(--tp-stop);
+  color: var(--tp-stop-ink);
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+body.touch-layout #tpos-paybar #tpos-pay {
+  flex-grow: 3;
+  flex-direction: row;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 24px;
+  background: var(--tp-go);
+  color: var(--tp-go-ink);
+}
+body.touch-layout .tpos-pay-label { font-size: 24px; font-weight: 800; letter-spacing: .06em; white-space: nowrap; }
+body.touch-layout .tpos-pay-total { overflow: hidden; font-size: 21px; font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
+body.touch-layout #tpos-pay.is-empty { opacity: .6; }
+
+/* The floating guide sits bottom-right, on top of the Pay tile, so it stays
+   off the till screen in this layout (it still shows on every other screen). */
+body.touch-layout:has(#panel-pos.active) #guide-char-wrap { display: none !important; }
+
+/* Short screens: smaller tiles so the product grid keeps some room */
+@media (max-height: 860px) {
+  body.touch-layout { --tp-tile-h: 52px; --tp-cat-h: 52px; --tp-pay-h: 62px; --tp-prod-h: 124px; --tp-row-h: 50px; }
+  body.touch-layout .tpos-tile { gap: 4px; font-size: 12px; }
+  body.touch-layout .tpos-tile i { font-size: 17px; }
+  body.touch-layout #tpos-cust-card { padding-bottom: 10px; }
+  body.touch-layout .tpos-cust-avatar { flex-basis: 42px; height: 42px; font-size: 16px; }
+  body.touch-layout .tpos-cust-name { font-size: 16.5px; }
+  body.touch-layout .tpos-cust-stats { margin-top: 8px; }
+  body.touch-layout .tpos-cust-stats strong { margin-top: 2px; font-size: 16px; }
+  body.touch-layout .tpos-cust-btns { margin-top: 8px; }
+  body.touch-layout .tpos-cust-btn { min-height: 40px; }
+  body.touch-layout .cart-item { padding-top: 5px; padding-bottom: 5px; }
+  body.touch-layout .cart-totals .row.total { font-size: 24px; }
+  body.touch-layout #cart-footer { padding-top: 8px; padding-bottom: 8px; }
+}
 
 /* Search suggestions under the product search */
 body.touch-layout #search-suggest > * { min-height: 52px; font-size: 15px; }

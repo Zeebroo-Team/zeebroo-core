@@ -5730,6 +5730,10 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <button id="pos-tab-add" title="New session (Ctrl+T)"><i class="fa fa-plus"></i></button>
       </div>
       <div id="pos-body">
+        <!-- Touch POS layout only (css/touch.css + js/touch-pos.js): customer field beside the product search -->
+        <button type="button" id="tpos-cust-field" class="tpos-field" data-tpos="customer" data-src="#btn-customer">
+          <i class="fa fa-user"></i><span id="tpos-cust-field-text">Customer</span><i class="fa fa-magnifying-glass tpos-field-ic"></i>
+        </button>
         <div id="product-grid-area">
           <!-- POS mode switcher: Products | Services -->
           <div id="pos-mode-bar">
@@ -5747,6 +5751,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <button class="sb-icon-btn" id="btn-refresh-products" title="Refresh"><i class="fa fa-arrows-rotate"></i></button>
           </div>
           <div id="category-filter-wrap">
+            <button type="button" id="tpos-add-product" class="tpos-add-tile" data-tpos="add-product" data-src="#rb-add-product" title="Add product"><i class="fa fa-plus"></i></button>
             <button class="cat-scroll-arrow cat-scroll-left" id="cat-scroll-left" type="button" title="Scroll left"><i class="fa fa-chevron-left"></i></button>
             <div id="category-filter">
               <div class="cat-chip active" data-cat="0">All</div>
@@ -5833,6 +5838,15 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <button type="button" id="cart-quote-banner-off" title="Turn quotation mode off">Turn off</button>
           </div>
           <div id="cart-customer-bar" style="display:none"></div>
+          <!-- Touch POS layout only: customer card and the cart table header -->
+          <div id="tpos-cust-card" class="tpos-cust is-empty"></div>
+          <div id="tpos-cart-head">
+            <span><i class="fa fa-cart-shopping"></i> Item</span>
+            <span class="tpos-col-code">Code</span>
+            <span class="tpos-col-qty">Qty</span>
+            <span class="tpos-col-price">Price</span>
+            <span></span>
+          </div>
           <div id="cart-items">
             <div id="cart-empty"><i class="fa fa-cart-plus"></i><span>Cart is empty</span></div>
           </div>
@@ -5849,6 +5863,41 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
               <button id="pos-to-sales-order" title="Create sales order from cart"><i class="fa fa-box"></i> Sales Order</button>
             </div>
           </div>
+        </div>
+        <!-- Touch POS layout only: action tiles. Each tile runs an existing till action and
+             shows only while its source button (data-src) is allowed by permissions. -->
+        <div id="tpos-actions">
+          <div class="tpos-tiles tpos-tiles--fn">
+            <button type="button" class="tpos-tile" data-tpos="add-customer" data-src="#btn-customer"><i class="fa fa-user-plus"></i><span>Add customer</span></button>
+            <button type="button" class="tpos-tile" data-tpos="held" data-src="#btn-recall"><i class="fa fa-inbox"></i><span>Held sales</span><b class="tpos-badge" id="tpos-held-badge" style="display:none"></b></button>
+            <button type="button" class="tpos-tile" data-tpos="return" data-src="#rb-return"><i class="fa fa-rotate-left"></i><span>Return / Refund</span></button>
+            <button type="button" class="tpos-tile" data-tpos="recent" data-src='#rb-sal-pos|.ribbon-tab[data-tab="sales"]'><i class="fa fa-receipt"></i><span>Recent sales</span></button>
+            <button type="button" class="tpos-tile" data-tpos="eod" data-src="#rb-eod-open"><i class="fa fa-calendar-check"></i><span>End of day</span></button>
+            <button type="button" class="tpos-tile" data-tpos="gift-card" data-src="#btn-gift-card"><i class="fa fa-gift"></i><span>Gift card balance</span></button>
+            <button type="button" class="tpos-tile" data-tpos="coupon" data-src="#btn-coupon"><i class="fa fa-ticket"></i><span>Check coupon</span></button>
+            <button type="button" class="tpos-tile" data-tpos="scan" data-src="#rb-barcode"><i class="fa fa-barcode"></i><span>Enter barcode</span></button>
+            <button type="button" class="tpos-tile" data-tpos="quote" data-src="#rb-quote-toggle" id="tpos-quote-tile"><i class="fa fa-file-signature"></i><span>Quote mode</span></button>
+          </div>
+          <div class="tpos-tiles tpos-tiles--soft">
+            <button type="button" class="tpos-tile" data-tpos="new-sale" data-src="#rb-new-session"><i class="fa fa-cart-plus"></i><span>New sale</span></button>
+            <button type="button" class="tpos-tile" data-tpos="hold" data-src="#btn-park"><i class="fa fa-pause"></i><span>Hold sale</span></button>
+            <button type="button" class="tpos-tile" data-tpos="discount" data-src="#checkout-btn"><i class="fa fa-percent"></i><span>Discount</span></button>
+            <button type="button" class="tpos-tile" data-tpos="note" data-src="#checkout-btn"><i class="fa fa-note-sticky"></i><span>Item note</span></button>
+            <button type="button" class="tpos-tile" data-tpos="last-receipt" data-src="#checkout-btn"><i class="fa fa-print"></i><span>Last receipt</span></button>
+            <button type="button" class="tpos-tile" data-tpos="invoice" data-src="#pos-to-invoice"><i class="fa fa-file-invoice"></i><span>Invoice</span></button>
+            <button type="button" class="tpos-tile" data-tpos="quotation" data-src="#pos-to-quote"><i class="fa fa-file-lines"></i><span>Quotation</span></button>
+            <button type="button" class="tpos-tile" data-tpos="sales-order" data-src="#pos-to-sales-order"><i class="fa fa-box"></i><span>Sales order</span></button>
+            <button type="button" class="tpos-tile" data-tpos="refresh" data-src="#rb-pos-refresh"><i class="fa fa-arrows-rotate"></i><span>Refresh</span></button>
+          </div>
+        </div>
+        <div id="tpos-paybar">
+          <button type="button" class="tpos-tile tpos-tile--warn" data-tpos="customers" data-src="#rb-customers"><i class="fa fa-users"></i><span>Customers</span></button>
+          <button type="button" class="tpos-tile tpos-tile--warn" data-tpos="lock" data-src="#rb-lock-register"><i class="fa fa-lock"></i><span>Close register</span></button>
+          <button type="button" class="tpos-tile tpos-tile--stop" data-tpos="clear" data-src="#btn-clear-cart"><i class="fa fa-trash"></i><span>Clear sale</span></button>
+          <button type="button" class="tpos-tile tpos-tile--go" data-tpos="pay" data-src="#checkout-btn" id="tpos-pay">
+            <span class="tpos-pay-label" id="tpos-pay-label">PAY</span>
+            <span class="tpos-pay-total" id="tpos-pay-total">0.00</span>
+          </button>
         </div>
       </div>
     </div>
@@ -20790,7 +20839,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
               <label class="psm-field-label" for="psm-pos-layout">POS Layout</label>
               <select id="psm-pos-layout" class="psm-select">
                 <option value="default">Default (current layout, for mouse &amp; keyboard)</option>
-                <option value="touch">Touch POS (large, finger-friendly buttons for touch screens)</option>
+                <option value="touch">Touch POS (tile screen with large buttons for touch screens)</option>
               </select>
               <span class="psm-hint">Saved on this device only, so a touch-screen till and an office PC can each use their own layout.</span>
             </div>
@@ -22244,6 +22293,25 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
     <div class="ci-popup-footer">
       <button class="psm-btn-cancel" id="ci-note-cancel"><i class="fa fa-xmark"></i> Cancel</button>
       <button class="qap-btn-save" id="ci-note-apply"><i class="fa fa-check"></i> Apply</button>
+    </div>
+  </div>
+</div>
+
+<!-- One-line text question (_askText in app.js). Electron has no window.prompt(). -->
+<div id="ask-text-modal" class="modal-overlay" style="display:none">
+  <div class="ci-popup-shell">
+    <div class="ci-popup-header">
+      <i class="fa fa-pen" id="ask-text-icon" style="color:var(--accent)"></i>
+      <span id="ask-text-title"></span>
+      <button class="psm-close" id="ask-text-close"><i class="fa fa-xmark"></i></button>
+    </div>
+    <div class="ci-popup-body">
+      <label class="ci-popup-label" for="ask-text-input" id="ask-text-label"></label>
+      <input type="text" id="ask-text-input" class="ci-popup-input" maxlength="120" autocomplete="off">
+    </div>
+    <div class="ci-popup-footer">
+      <button class="psm-btn-cancel" id="ask-text-cancel"><i class="fa fa-xmark"></i> Cancel</button>
+      <button class="qap-btn-save" id="ask-text-ok"><i class="fa fa-check"></i> <span id="ask-text-ok-label">OK</span></button>
     </div>
   </div>
 </div>
@@ -26141,6 +26209,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 <script src="js/jsbarcode.min.js"></script>
 <script src="js/api.js"></script>
 <script src="js/app.js"></script>
+<script src="js/touch-pos.js"></script>
 <script src="js/trial-plan.js"></script>
 <script src="js/ecommerce.js"></script>
 <script src="js/ribbon-customize.js"></script>
