@@ -89,8 +89,20 @@ const API = (() => {
       if (filters?.dynamicOnly)  p.set('dynamic_only',  '1');
       if (filters?.perPage)      p.set('per_page',      filters.perPage);
       if (filters?.sort && filters.sort !== 'name_asc') p.set('sort', filters.sort);
+      // 'group': main products only, variants picked in a popup (POS grid, Inventory list)
+      if (filters?.variants)     p.set('variants',      filters.variants);
       return request('GET', `/online/bootstrap?${p.toString()}`);
     },
+    // Product variants
+    productVariantCards:   (parentId)       => request('GET',    `/online/products?parent=${parentId}&per_page=100`),
+    productVariants:       (id)             => request('GET',    `/online/products/${id}/variants`),
+    saveProductVariants:   (id, body)       => request('PUT',    `/online/products/${id}/variants`, body),
+    deleteProductVariant:  (id, variantId)  => request('DELETE', `/online/products/${id}/variants/${variantId}`),
+    productAttributes:     ()               => request('GET',    '/product-attributes'),
+    productAttributeProducts:(id)           => request('GET',    `/product-attributes/${id}/products`),
+    createProductAttribute:(body)           => request('POST',   '/product-attributes', body),
+    updateProductAttribute:(id, body)       => request('PATCH',  `/product-attributes/${id}`, body),
+    deleteProductAttribute:(id)             => request('DELETE', `/product-attributes/${id}`),
     campaignProducts: () => request('GET', '/online/sale-campaigns/products'),
     productSearch:(q, perPage)    => request('GET', `/online/products?q=${encodeURIComponent(q || '')}&per_page=${perPage || 20}`),
     barcodeProducts:(q)           => request('GET', `/online/barcodes/products${q ? `?q=${encodeURIComponent(q)}` : ''}`),
@@ -472,7 +484,9 @@ const API = (() => {
 
     // Product Discounts
     discounts:             (q, status)     => request('GET',    `/discounts?q=${encodeURIComponent(q||'')}&status=${status||''}`),
-    discountProductOpts:   (q)             => request('GET',    `/discounts/product-options?q=${encodeURIComponent(q||'')}`),
+    // includeMain: also list main products ("Polo (all variants)") - discount and
+    // campaign pickers only; the stock transfer picker leaves it off.
+    discountProductOpts:   (q, includeMain = false) => request('GET', `/discounts/product-options?q=${encodeURIComponent(q||'')}${includeMain ? '&include_main=1' : ''}`),
     createDiscount:        (body)          => request('POST',   '/discounts', body),
     updateDiscount:        (id, body)      => request('PATCH',  `/discounts/${id}`, body),
     deleteDiscount:        (id)            => request('DELETE', `/discounts/${id}`),

@@ -56,6 +56,10 @@ class Product extends Model
         'is_dynamic_pricing',
         'dynamic_price_qty_linked',
         'is_changeable_price',
+        'parent_product_id',
+        'has_variants',
+        'variant_label',
+        'variant_attribute_ids',
     ];
 
     protected function casts(): array
@@ -88,7 +92,33 @@ class Product extends Model
             'is_dynamic_pricing'         => 'boolean',
             'dynamic_price_qty_linked'   => 'boolean',
             'is_changeable_price'        => 'boolean',
+            'parent_product_id'          => 'integer',
+            'has_variants'               => 'boolean',
+            'variant_attribute_ids'      => 'array',
         ];
+    }
+
+    /** The main product of a variant row ("Polo T-Shirt" for "Polo T-Shirt - Red / M"). */
+    public function parent(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'parent_product_id');
+    }
+
+    /** Variant rows of a main product. */
+    public function variants(): HasMany
+    {
+        return $this->hasMany(self::class, 'parent_product_id')->orderBy('id');
+    }
+
+    /** Attribute values of a variant row (Color = Red, Size = M). */
+    public function variantValues(): HasMany
+    {
+        return $this->hasMany(ProductVariantValue::class)->orderBy('id');
+    }
+
+    public function isVariant(): bool
+    {
+        return $this->parent_product_id !== null;
     }
 
     public function business(): BelongsTo

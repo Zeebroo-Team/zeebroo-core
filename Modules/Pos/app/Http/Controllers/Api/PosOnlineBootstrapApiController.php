@@ -39,6 +39,11 @@ class PosOnlineBootstrapApiController extends Controller
         $discountOnly = filter_var($request->query('discount_only', false), FILTER_VALIDATE_BOOLEAN);
         $rentalOnly  = filter_var($request->query('rental_only', false), FILTER_VALIDATE_BOOLEAN);
         $dynamicOnly = filter_var($request->query('dynamic_only', false), FILTER_VALIDATE_BOOLEAN);
+        // ?variants=group -> main products only, variants picked in a popup (desktop app).
+        // Default = flat list, unchanged for older apps.
+        $variantMode = $request->query('variants') === 'group'
+            ? \Modules\Pos\Services\PosCatalogService::VARIANTS_GROUP
+            : \Modules\Pos\Services\PosCatalogService::VARIANTS_FLAT;
 
         // PosCashier tokens are not App\Models\User — pass null so the service
         // skips user-scoped account filtering and returns all business accounts.
@@ -60,6 +65,7 @@ class PosOnlineBootstrapApiController extends Controller
                 $discountOnly,
                 $rentalOnly,
                 $dynamicOnly,
+                $variantMode,
             ),
         ]);
     }

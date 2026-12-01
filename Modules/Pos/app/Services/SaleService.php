@@ -15,6 +15,7 @@ use Modules\Pos\Models\SaleItem;
 use Modules\Product\Models\Product;
 use Modules\Product\Models\ProductStockLayer;
 use Modules\Product\Services\ProductDiscountService;
+use Modules\Product\Services\ProductPricingCandidatesService;
 use Modules\Product\Services\SaleCampaignService;
 use Modules\Product\Support\PricingCandidates;
 use Modules\Service\Models\ServiceItem;
@@ -37,6 +38,7 @@ class SaleService
         private readonly GiftCardService $giftCards,
         private readonly CouponService $coupons,
         private readonly CustomerCreditService $customerCredit,
+        private readonly ProductPricingCandidatesService $pricing,
     ) {
     }
 
@@ -294,10 +296,11 @@ class SaleService
             $creditAccountId = $posSettings['default_deposit_account_id'];
         }
 
-        // Load active discounts for all products in the cart in one query
+        // Load active discounts for all products in the cart in one query. Same
+        // resolver as the POS card, so a variant is charged its main product's
+        // discount exactly as the card showed it.
         $cartProductIds = array_map(fn ($l) => (int) $l['product']->id, $productLines);
-        $activeDiscounts = $this->discountService->activeForProducts($business, $cartProductIds)
-            ->concat($this->campaignService->activeForProducts($business, $cartProductIds));
+        $activeDiscounts = $this->pricing->activeForProducts($business, $cartProductIds);
 
         $sale = DB::transaction(function () use ($business, $user, $productLines, $serviceLines, $paymentMethod, $creditAccountId, $amountPaid, $notes, $channel, $discountPercent, $discountFlat, $amountTendered, $customerId, $deferSettlement, $branchId, $branchStockSeparate, $activeDiscounts, $scheduledAt, $posCounterId, $creditDueDate, $giftCardCode, $giftCardAmount, $couponCode, $soldAt, $clientUuid, $offlineRef, $cheque) {
             $sale = $business->sales()->create([

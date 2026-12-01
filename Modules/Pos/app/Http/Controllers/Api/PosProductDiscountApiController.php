@@ -56,10 +56,15 @@ class PosProductDiscountApiController extends Controller
 
         $q       = (string) $request->query('q', '');
         $perPage = 30;
+        // Discount / campaign pickers send include_main=1: a main product then
+        // applies its discount to every variant. Without the flag (stock transfer
+        // picker, older apps) main products stay out - they never hold stock.
+        $includeMain = $request->boolean('include_main');
 
         $query = $business->products()
             ->with('sellingUnits')
             ->where('is_active', true)
+            ->when(! $includeMain, fn ($q) => $q->where('has_variants', false))
             ->orderBy('name');
 
         if ($q !== '') {
@@ -69,16 +74,27 @@ class PosProductDiscountApiController extends Controller
         $products = $query->limit($perPage)->get();
 
         return response()->json([
-            'data' => $products->map(fn ($p) => [
-                'id'           => $p->id,
-                'name'         => $p->name,
-                'selling_price'=> (float) ($p->unit_price ?? 0),
-                'selling_units' => $p->sellingUnits->map(fn ($su) => [
-                    'id'           => $su->id,
-                    'label'        => $su->label ?? $su->name,
-                    'selling_price'=> (float) ($su->selling_price ?? 0),
-                ]),
-            ]),
+            'data' => $products->map(function ($p) use ($includeMain) {
+                $row = [
+                    'id'           => $p->id,
+                    'name'         => $p->name,
+                    'selling_price'=> (float) ($p->unit_price ?? 0),
+                    'selling_units' => $p->has_variants ? [] : $p->sellingUnits->map(fn ($su) => [
+                        'id'           => $su->id,
+                        'label'        => $su->label ?? $su->name,
+                        'selling_price'=> (float) ($su->selling_price ?? 0),
+                    ]),
+                ];
+                if ($includeMain) {
+                    $row['sku'] = $p->sku;
+                    $row['is_main'] = (bool) $p->has_variants;
+                    if ($p->has_variants) {
+                        $row['name'] = $p->name.' (all variants)';
+                    }
+                }
+
+                return $row;
+            }),
         ]);
     }
 
@@ -101,6 +117,9 @@ class PosProductDiscountApiController extends Controller
         $product = $business->products()->find($data['product_id']);
         if (! $product) {
             return response()->json(['message' => 'Product not found.'], 404);
+        }
+        if ($error = $this->mainProductUnitError($product, $data['product_selling_unit_id'] ?? null)) {
+            return $error;
         }
 
         $discount = $this->service->create($business, $data);
@@ -131,6 +150,16 @@ class PosProductDiscountApiController extends Controller
             'is_active'              => 'boolean',
         ]);
 
+        $targetProductId = $data['product_id'] ?? $discount->product_id;
+        $targetProduct   = $business->products()->find($targetProductId);
+        if (array_key_exists('product_id', $data) && ! $targetProduct) {
+            return response()->json(['message' => 'Product not found.'], 404);
+        }
+        $targetUnitId = array_key_exists('product_selling_unit_id', $data) ? $data['product_selling_unit_id'] : $discount->product_selling_unit_id;
+        if ($targetProduct && ($error = $this->mainProductUnitError($targetProduct, $targetUnitId))) {
+            return $error;
+        }
+
         $this->service->update($discount, $data);
         $discount->refresh()->load(['product', 'sellingUnit']);
 
@@ -153,6 +182,22 @@ class PosProductDiscountApiController extends Controller
         return response()->json(['message' => 'Discount deleted.']);
     }
 
+    /**
+     * A main product's selling units are not shared with its variants, so a
+     * discount on a main product is always on the base price.
+     */
+    private function mainProductUnitError($product, mixed $sellingUnitId): ?JsonResponse
+    {
+        if ($product->has_variants && ! empty($sellingUnitId)) {
+            return response()->json([
+                'message' => 'A discount on a product with variants applies to the base price of every variant. Leave the selling unit empty.',
+                'errors'  => ['product_selling_unit_id' => ['Leave the selling unit empty for a product with variants.']],
+            ], 422);
+        }
+
+        return null;
+    }
+
     private function format(ProductDiscount $d): array
     {
         $isActive = $d->isCurrentlyActive();
@@ -161,7 +206,9 @@ class PosProductDiscountApiController extends Controller
             'id'                     => $d->id,
             'name'                   => $d->name,
             'product_id'             => $d->product_id,
-            'product_name'           => $d->product?->name ?? '—',
+            'product_name'           => $d->product
+                ? $d->product->name.($d->product->has_variants ? ' (all variants)' : '')
+                : '-',
             'product_selling_unit_id'=> $d->product_selling_unit_id,
             'selling_unit_label'     => $d->sellingUnit ? ($d->sellingUnit->label ?? $d->sellingUnit->name) : null,
             'discount_type'          => $d->discount_type,

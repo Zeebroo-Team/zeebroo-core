@@ -156,7 +156,10 @@ Route::middleware(['auth:sanctum', EnsureSubscriptionSettled::class, \Modules\Po
     Route::patch('online/products/{id}/stock-layers/{layerId}/barcode',         [PosCatalogApiController::class, 'updateLayerBarcode'])->where(['id' => '[0-9]+', 'layerId' => '[0-9]+'])->name('online.products.stock-layers.barcode');
     Route::get('online/products/{id}/sales-chart', \Modules\Pos\Http\Controllers\Api\PosProductSalesChartApiController::class)->where('id', '[0-9]+')->name('online.products.sales-chart');
     Route::get('online/products/sku/{sku}', [PosCatalogApiController::class, 'productBySku'])->name('online.products.sku');
-    Route::post('online/products/{id}/backfill-batch-skus', [PosCatalogApiController::class, 'backfillBatchSkus'])->where('id', '[0-9]+')->name('online.products.backfill-batch-skus');
+    Route::get   ('online/products/{id}/variants',             [\Modules\Pos\Http\Controllers\Api\PosProductVariantApiController::class, 'index'])  ->where('id', '[0-9]+')->name('online.products.variants.index');
+    Route::put   ('online/products/{id}/variants',             [\Modules\Pos\Http\Controllers\Api\PosProductVariantApiController::class, 'sync'])   ->where('id', '[0-9]+')->name('online.products.variants.sync');
+    Route::delete('online/products/{id}/variants/{variantId}', [\Modules\Pos\Http\Controllers\Api\PosProductVariantApiController::class, 'destroy'])->where(['id' => '[0-9]+', 'variantId' => '[0-9]+'])->name('online.products.variants.destroy');
+    Route::post('online/products/{id}/backfill-batch-skus',[PosCatalogApiController::class, 'backfillBatchSkus'])->where('id', '[0-9]+')->name('online.products.backfill-batch-skus');
 
     Route::post('online/products',        [PosProductApiController::class, 'store']  )->name('online.products.store');
     Route::post('online/products/import', [PosProductApiController::class, 'import'] )->name('online.products.import');
@@ -295,6 +298,14 @@ Route::middleware(['auth:sanctum', EnsureSubscriptionSettled::class, \Modules\Po
     Route::post('units', [PosProductUnitApiController::class, 'store'])->name('units.store');
     Route::patch('units/{productUnit}', [PosProductUnitApiController::class, 'update'])->name('units.update');
     Route::delete('units/{productUnit}', [PosProductUnitApiController::class, 'destroy'])->name('units.destroy');
+
+    // Product variant attributes (Color, Size ...) and their values
+    Route::get   ('product-attributes',              [\Modules\Pos\Http\Controllers\Api\PosProductAttributeApiController::class, 'index'])      ->name('product-attributes.index');
+    Route::post  ('product-attributes/suggest-code', [\Modules\Pos\Http\Controllers\Api\PosProductAttributeApiController::class, 'suggestCode'])->name('product-attributes.suggest-code');
+    Route::get   ('product-attributes/{attribute}/products', [\Modules\Pos\Http\Controllers\Api\PosProductAttributeApiController::class, 'products'])->whereNumber('attribute')->name('product-attributes.products');
+    Route::post  ('product-attributes',              [\Modules\Pos\Http\Controllers\Api\PosProductAttributeApiController::class, 'store'])      ->name('product-attributes.store');
+    Route::patch ('product-attributes/{attribute}',  [\Modules\Pos\Http\Controllers\Api\PosProductAttributeApiController::class, 'update'])     ->whereNumber('attribute')->name('product-attributes.update');
+    Route::delete('product-attributes/{attribute}',  [\Modules\Pos\Http\Controllers\Api\PosProductAttributeApiController::class, 'destroy'])    ->whereNumber('attribute')->name('product-attributes.destroy');
 
     // Product Brands
     Route::get('brands', [PosProductBrandApiController::class, 'index'])->name('brands.index');

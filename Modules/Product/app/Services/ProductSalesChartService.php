@@ -75,9 +75,14 @@ class ProductSalesChartService
      */
     private function saleRows(Product $product, Carbon $rangeStart): Collection
     {
+        // A main product with variants is never sold itself - count its variants' sales
+        $productIds = $product->has_variants
+            ? $product->variants()->pluck('id')->push($product->id)->all()
+            : [$product->id];
+
         return SaleItem::query()
             ->join('pos_sales', 'pos_sales.id', '=', 'pos_sale_items.pos_sale_id')
-            ->where('pos_sale_items.product_id', $product->id)
+            ->whereIn('pos_sale_items.product_id', $productIds)
             ->where('pos_sales.business_id', $product->business_id)
             ->where('pos_sales.status', Sale::STATUS_COMPLETED)
             ->where('pos_sales.sold_at', '>=', $rangeStart)

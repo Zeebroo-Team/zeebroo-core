@@ -39,6 +39,7 @@ class PosOnlineApiService
         bool $discountOnly = false,
         bool $rentalOnly = false,
         bool $dynamicOnly = false,
+        string $variantMode = PosCatalogService::VARIANTS_FLAT,
     ): array {
         $currency = (string) (get_settings('business.currency', '', $business) ?: '');
         $catalogOptions = $this->catalogOptions->optionsForBusiness($business);
@@ -65,6 +66,7 @@ class PosOnlineApiService
             $discountOnly,
             $rentalOnly,
             $dynamicOnly,
+            $variantMode,
         );
 
         $branches = $business->branches()->get()
@@ -186,7 +188,7 @@ class PosOnlineApiService
      */
     public function formatSale(Sale $sale): array
     {
-        $sale->loadMissing(['items.product', 'items.productRental', 'creditAccount', 'user', 'branch', 'customer', 'returns.items', 'giftCard', 'coupon', 'revert.user', 'cheque']);
+        $sale->loadMissing(['items.product', 'items.stockLayer', 'items.productRental','creditAccount', 'user', 'branch', 'customer', 'returns.items', 'giftCard', 'coupon', 'revert.user', 'cheque']);
 
         // Build returned-quantity map keyed by sale item id
         $returnedQtys = [];
@@ -272,6 +274,11 @@ class PosOnlineApiService
                     : null,
                 'product_name' => $item->product_name,
                 'sku' => $item->sku,
+                // Barcode of the exact product sold (a variant has its own SKU),
+                // falling back to the product's current SKU for older rows.
+                'barcode' => $item->sku ?: $item->product?->sku,
+                // Barcode of the stock batch the unit came from, when it has one
+                'batch_barcode' => $item->stockLayer?->batch_sku,
                 'quantity' => round((float) $item->quantity, 3),
                 'unit_cost' => $item->unit_cost !== null ? round((float) $item->unit_cost, 2) : null,
                 'discount_amount' => round((float) ($item->discount_amount ?? 0), 2),

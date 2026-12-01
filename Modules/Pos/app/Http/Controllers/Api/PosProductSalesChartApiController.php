@@ -48,10 +48,18 @@ class PosProductSalesChartApiController extends Controller
             default   => $now->copy()->subWeeks(11)->startOfWeek(),
         };
 
+        // A main product with variants is never sold itself - count its variants' sales
+        $productIds = DB::table('products')
+            ->where('business_id', $business->id)
+            ->where('parent_product_id', $productId)
+            ->pluck('id')
+            ->push($productId)
+            ->all();
+
         $rows = DB::table('pos_sale_items as si')
             ->join('pos_sales as s', 's.id', '=', 'si.pos_sale_id')
             ->where('s.business_id', $business->id)
-            ->where('si.product_id', $productId)
+            ->whereIn('si.product_id', $productIds)
             ->where('s.status', 'completed')
             ->where('s.sold_at', '>=', $start)
             ->selectRaw("{$bucketExpr} as bucket, SUM(si.quantity) as qty")

@@ -2258,6 +2258,12 @@ async function _salSelectSale(id) {
     const wtyBadge = i.warranty_type
       ? `<br><span class="warranty-badge"><i class="fa fa-shield-halved"></i> ${escHtml(_warrantyLabel(i.warranty_type, i.warranty_expires_at, i.warranty_days))}</span>`
       : '';
+    // Barcode of the exact product sold, plus the batch barcode when the unit came from a coded batch
+    const barcode  = i.barcode || i.sku || '';
+    const batchBc  = i.batch_barcode && i.batch_barcode !== barcode ? i.batch_barcode : '';
+    const codes    = (barcode || batchBc)
+      ? `<div class="sal-item-codes">${barcode ? `<span class="sal-item-code" title="Product barcode"><i class="fa fa-barcode"></i> ${escHtml(barcode)}</span>` : ''}${batchBc ? `<span class="sal-item-code" title="Batch barcode"><i class="fa fa-layer-group"></i> ${escHtml(batchBc)}</span>` : ''}</div>`
+      : '';
     const qty      = parseFloat(i.quantity || 0);
     const hasCost  = i.unit_cost !== null && i.unit_cost !== undefined;
     const lineCost = hasCost ? parseFloat(i.unit_cost) * qty : 0;
@@ -2265,7 +2271,7 @@ async function _salSelectSale(id) {
     costTotal += lineCost;
     if (!hasCost) missingCost = true;
     return `<tr>
-    <td>${escHtml(i.product_name || '—')}${wtyBadge}</td>
+    <td>${escHtml(i.product_name || '-')}${codes}${wtyBadge}</td>
     <td class="td-r">${qty % 1 === 0 ? parseInt(qty) : qty.toFixed(2)}</td>
     <td class="td-r">${formatMoney(parseFloat(i.unit_sell_price || 0), {currency: cur})}</td>
     <td class="td-r td-muted">${hasCost ? formatMoney(parseFloat(i.unit_cost), {currency: cur}) : '—'}${hasCost ? '' : ' ' + warnIcon}</td>
@@ -7570,6 +7576,7 @@ function applyFeatureVisibility() {
   // Inventory Catalog group: Products (main) vs sub-buttons
   btn('#rb-inv-categories', inv_products);
   btn('#rb-inv-units',      inv_products);
+  btn('#rb-inv-variants',   inv_products);
 
   // Inventory Stock group: Audit vs Brands/Discounts
   btn('#rb-inv-brands',    inv_discounts);
@@ -7771,6 +7778,7 @@ function applyFeatureVisibility() {
   btn('#rb-clear-filters', mp('inv_btn_clear'));
   btn('#rb-inv-categories',mp('inv_btn_categories'));
   btn('#rb-inv-units',     mp('inv_btn_units'));
+  btn('#rb-inv-variants',  mp('inv_btn_units'));
   btn('#rb-inv-audit',     mp('inv_btn_audit'));
   // Brands & Discounts need product_management specifically — the enclosing
   // ribbon group can also be shown by stock_management alone (inv_audit),
@@ -8165,7 +8173,7 @@ async function _syncTick() {
     // would undo the display:none that switchPosMode() applies when the
     // user is on the Services/Rental tab and make it reappear underneath.
     if (state.posMode === 'products') {
-      const r2 = await API.bootstrap(state.searchQuery || '', state.activeCategory || 0, state.activePage || 1, {});
+      const r2 = await API.bootstrap(state.searchQuery || '', state.activeCategory || 0, state.activePage || 1, { variants: 'group' });
       if (r2.status === 200 && state.posMode === 'products') {
         const { products = [], categories = [], currency = '' } = r2.body?.data || r2.body || {};
         state.products      = products;
@@ -16492,6 +16500,7 @@ async function loadInventory(search = invState.search, catId = invState.catId, p
     stockStatus: invState.stockStatus || null,
     brandId:     invState.brandId     || null,
     sort:        invState.sort        || 'name_asc',
+    variants:    'group', // a product with variants is one row (stock = all variants)
   };
   const res = await API.bootstrap(search, catId, page, filters);
   if (res.status !== 200) {
@@ -16557,13 +16566,16 @@ async function loadInventory(search = invState.search, catId = invState.catId, p
     const catId0 = Array.isArray(p.category_ids) ? p.category_ids[0] : p.category_id;
     const catName = catMap[catId0] || p.category?.name || '—';
     const price = p.discounted_sell_price ?? p.unit_sell_price ?? p.price ?? 0;
+    // Product with variants: one row, stock of all its variants, price range
+    const variantBadge = window.Variants ? Variants.inventoryBadgeHtml(p) : '';
+    const priceText = window.Variants && p.has_variants ? Variants.priceRangeText(p) : parseFloat(price).toFixed(2);
     return `
       <tr class="inv-row" data-id="${p.id}">
         <td class="inv-td-check"><input type="checkbox" class="inv-row-check inv-chk" data-id="${p.id}"></td>
         <td>${img}</td>
-        <td><span class="inv-name">${escHtml(p.name)}</span>${p.sku ? `<br><span class="inv-sku">${escHtml(p.sku)}</span>` : ''}</td>
+        <td><span class="inv-name">${escHtml(p.name)}</span>${variantBadge}${p.sku ? `<br><span class="inv-sku">${escHtml(p.sku)}</span>` : ''}</td>
         <td class="inv-cat">${escHtml(catName)}</td>
-        <td class="inv-price">${parseFloat(price).toFixed(2)}</td>
+        <td class="inv-price">${priceText}</td>
         <td class="inv-stock-cell">${hasStock ? stock : '—'}</td>
         <td><span class="inv-status ${statusClass}">${hasStock ? statusText : '—'}</span></td>
       </tr>`;
@@ -16685,6 +16697,11 @@ const PEX_COLUMNS = [
   { key: 'created_at',         label: 'Created At' },
   { key: 'updated_at',         label: 'Updated At' },
   { key: 'id',                 label: 'Product ID' },
+  // Product variants - optional (off by default). Tick all three to re-import
+  // variants: a variant row carries its main product's SKU and "Color=Red;Size=M".
+  { key: 'parent_sku',         label: 'Parent SKU' },
+  { key: 'variant_label',      label: 'Variant Label' },
+  { key: 'variant_options',    label: 'Variant Options' },
 ];
 const PEX_COLS_STORAGE = 'zb.productExport.columns';
 const PEX_RENDER_LIMIT = 1500;   // rows drawn in the picker at once — search narrows the rest
@@ -20989,7 +21006,7 @@ async function _discLoadSellingUnits(productId, selectedId) {
   const sel = $('#disc-f-selling-unit');
   sel.innerHTML = '<option value="">— Base price —</option>';
   if (!productId) return;
-  const res = await API.discountProductOpts('');
+  const res = await API.discountProductOpts('', true);
   if (res.status !== 200) return;
   const products = res.body?.data || [];
   const product = products.find(p => p.id === productId);
@@ -21011,14 +21028,14 @@ function _discSearchProducts(q) {
   _discProdTimer = setTimeout(async () => {
     dd.innerHTML = '<div style="padding:8px 12px;font-size:12px;color:var(--text-muted)"><i class="fa fa-spinner fa-spin"></i></div>';
     dd.style.display = 'block';
-    const res = await API.discountProductOpts(q);
+    const res = await API.discountProductOpts(q, true);
     if (res.status !== 200) { dd.style.display = 'none'; return; }
     const products = res.body?.data || [];
     if (!products.length) {
       dd.innerHTML = '<div style="padding:8px 12px;font-size:12px;color:var(--text-muted)">No products found</div>';
       return;
     }
-    dd.innerHTML = products.map(p => `<div class="po-aim-dd-item" data-id="${p.id}" data-name="${escHtml(p.name)}">${escHtml(p.name)}</div>`).join('');
+    dd.innerHTML = products.map(p => `<div class="po-aim-dd-item" data-id="${p.id}" data-name="${escHtml(p.name)}">${p.is_main ? '<i class="fa fa-layer-group" style="color:var(--accent);margin-right:6px" title="Applies to every variant"></i>' : ''}${escHtml(p.name)}</div>`).join('');
     dd.querySelectorAll('.po-aim-dd-item').forEach(item => {
       item.addEventListener('click', () => {
         const pid = parseInt(item.dataset.id);
@@ -21476,7 +21493,7 @@ function _scWireItemSearch() {
     const q = inp.value.trim();
     if (!q) { hide(); return; }
 
-    const res = await API.discountProductOpts(q);
+    const res = await API.discountProductOpts(q, true);
     if (res.status !== 200) { hide(); return; }
     if (inp.value.trim() !== q) return;
 
@@ -24937,6 +24954,9 @@ async function _prodOpenModal(editId) {
     _prodBatchRender();
   }
 
+  // Product variants section (Pricing & Stock tab)
+  if (window.Variants) await Variants.onProductModalOpen(isEdit ? _prodActiveData : null);
+
   // Reset to Basic tab
   $$('#product-modal .prod-modal-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === 'basic'));
   $$('#product-modal .prod-modal-pane').forEach(p => p.classList.toggle('active', p.dataset.pane === 'basic'));
@@ -25097,7 +25117,14 @@ async function _prodLoadFormOptions() {
 
 async function _prodSave(andNew = false) {
   const name  = $('#prod-f-name').value.trim();
-  const price = parseFloat($('#prod-f-price').value);
+  // Product with variants: each variant has its own price, so the main price
+  // follows the lowest variant price.
+  const withVariants = !!(window.Variants && Variants.formActive());
+  if (withVariants) {
+    const problem = Variants.formProblem();
+    if (problem) { toast(problem, 'error'); return; }
+  }
+  const price = withVariants ? Variants.formMinPrice() : parseFloat($('#prod-f-price').value);
   if (!name)                    { toast('Product name is required', 'error'); return; }
   if (isNaN(price) || price < 0) { toast('Selling price must be 0 or more', 'error'); return; }
 
@@ -25195,7 +25222,11 @@ async function _prodSave(andNew = false) {
     item_wise_discount:    $('#prod-f-item-discount').checked,
   };
   if (_prod.imageFileId) body.file_manager_file_ids = [_prod.imageFileId];
-  if (!_prod.editingId) {
+  if (withVariants) {
+    // The main product holds no stock - each variant gets its own opening stock
+    delete body.stock_quantity;
+    body.opening_batches = [];
+  } else if (!_prod.editingId) {
     body.opening_batches = _prod.batches
       .filter(b => parseFloat(b.qty) > 0)
       .map(b => ({
@@ -25209,6 +25240,25 @@ async function _prodSave(andNew = false) {
   const res = _prod.editingId
     ? await API.updateProduct(_prod.editingId, body)
     : await API.createProduct(body);
+
+  // Then save the variants of the (now existing) main product
+  if (withVariants && (res.status === 200 || res.status === 201)) {
+    const productId = _prod.editingId || res.body?.data?.id;
+    const saved = productId ? await Variants.saveForm(productId) : false;
+    if (!saved) {
+      // The product itself is saved; keep the form open as an edit of it so
+      // the user can fix the variants and save again.
+      btn.disabled = false;
+      if (btnNew) btnNew.disabled = false;
+      if (productId && !_prod.editingId) {
+        _prod.editingId = productId;
+        $('#prod-modal-title').textContent = 'Edit Product';
+        invState.loaded = false;
+        loadInventory('', 0, 1);
+      }
+      return;
+    }
+  }
 
   btn.disabled = false;
   if (btnNew) btnNew.disabled = false;
@@ -25664,8 +25714,26 @@ const _CSV_SAMPLE = [
   'Office Chair,CHAIR-ERG-01,299.00,,15,Furniture,,Ergonomic adjustable office chair,,,Yes',
 ].join('\n');
 
+// Product variants: the main product row (no stock) is followed by its variants.
+// A variant row names its main product in parent_sku and its options in attribute
+// order (Color=Red;Size=M). A blank variant SKU is generated (TSHIRT-RED-M).
+const _CSV_VARIANT_SAMPLE = [
+  'name,sku,price,wholesale_price,stock,category,brand,description,parent_sku,variant_options',
+  'Polo T-Shirt,TSHIRT,1500.00,,0,Clothing,Acme,Cotton polo t-shirt,,',
+  'Polo T-Shirt - Red / M,,1500.00,1200.00,10,,,,TSHIRT,Color=Red;Size=M',
+  'Polo T-Shirt - Red / L,,1600.00,1250.00,8,,,,TSHIRT,Color=Red;Size=L',
+  'Polo T-Shirt - Blue / M,TSHIRT-BLUE-M,1500.00,1200.00,5,,,,TSHIRT,Color=Blue;Size=M',
+  'Coffee Mug,MUG-01,450.00,,25,Kitchen,,Ceramic mug,,',
+].join('\n');
+
 // Column name aliases → canonical key
 const _CSV_COL_MAP = {
+  // Product variants (optional) - also the labels of Export Products, so an
+  // exported file imports back as it is.
+  'parent_sku': 'parent_sku', 'parent sku': 'parent_sku', 'main product sku': 'parent_sku',
+  'variant_options': 'variant_options', 'variant options': 'variant_options', 'options': 'variant_options',
+  'variant_label': 'variant_label', 'variant label': 'variant_label',
+  'selling price': 'unit_price', 'stock qty': 'stock_quantity',
   'name': 'name', 'product': 'name', 'product name': 'name', 'item': 'name', 'item name': 'name',
   'sku': 'sku', 'code': 'sku', 'barcode': 'sku', 'product code': 'sku',
   'price': 'unit_price', 'unit_price': 'unit_price', 'sell_price': 'unit_price',
@@ -25730,6 +25798,15 @@ function _csvParseFile(text) {
     } else { row.wholesale_price = null; }
     Object.assign(row, _importParseWarranty(row.warranty));
 
+    // Product variants: a variant row needs both its main product SKU and its options
+    if (row.parent_sku || row.variant_options) {
+      if (!row.parent_sku) row._errors.push('Enter the main product SKU in parent_sku');
+      else if (!row.variant_options) row._errors.push('Enter the variant options (e.g. Color=Red;Size=M)');
+      else if (!row.variant_options.split(';').filter(p => p.trim()).every(p => /^[^=]+=.+$/.test(p.trim()))) {
+        row._errors.push('Variant options must look like Color=Red;Size=M');
+      }
+    }
+
     rows.push(row);
   }
   return { headers: Object.keys(colMap), rows };
@@ -25775,13 +25852,21 @@ function _csvShowPreview(rows) {
     ${bad.length ? `<span class="csv-preview-badge error"><i class="fa fa-triangle-exclamation"></i> ${bad.length} with errors</span>` : ''}
     ${rows.length > 100 ? `<span class="csv-preview-badge warn"><i class="fa fa-eye"></i> Showing first 100 rows</span>` : ''}`;
 
-  // Table
+  // Table (the Variant column only shows when the file has variant rows)
   const display = rows.slice(0, 100);
+  const mainSkus = new Set(rows.filter(r => r.parent_sku).map(r => String(r.parent_sku).toLowerCase()));
+  const hasVariants = mainSkus.size > 0;
   $('#csv-preview-thead').innerHTML = `<tr>
     <th>#</th><th>Name</th><th>SKU</th><th>Price</th><th>Wholesale</th><th>Stock</th>
-    <th>Category</th><th>Brand</th><th>Origin</th><th>Manufacture</th><th>Warranty</th><th>Status</th>
+    <th>Category</th><th>Brand</th><th>Origin</th><th>Manufacture</th><th>Warranty</th>${hasVariants ? '<th>Variant</th>' : ''}<th>Status</th>
   </tr>`;
   $('#csv-preview-tbody').innerHTML = display.map(r => {
+    const variantCell = !hasVariants ? ''
+      : r.parent_sku
+        ? `<td><span style="font-size:11px">${escHtml(r.variant_options || '')}</span><br><span style="color:var(--text-muted);font-size:10.5px">of ${escHtml(r.parent_sku)}</span></td>`
+        : mainSkus.has(String(r.sku || '').toLowerCase())
+          ? '<td><span style="color:var(--accent);font-size:11px"><i class="fa fa-layer-group"></i> Main product</span></td>'
+          : '<td style="color:var(--text-muted)">-</td>';
     const isErr = r._errors.length > 0;
     const status = isErr
       ? `<span class="csv-row-error-msg"><i class="fa fa-triangle-exclamation"></i> ${escHtml(r._errors.join('; '))}</span>`
@@ -25798,6 +25883,7 @@ function _csvShowPreview(rows) {
       <td>${escHtml(r.origin_country || '—')}</td>
       <td>${escHtml(r.manufacture_country || '—')}</td>
       <td>${r.has_warranty ? escHtml(r.warranty_duration || 'Yes') : '—'}</td>
+      ${variantCell}
       <td>${status}</td>
     </tr>`;
   }).join('');
@@ -25868,12 +25954,12 @@ function _csvCloseModal() {
   _bwzCheckResume();
 }
 
-function _csvDownloadSample() {
-  const blob = new Blob([_CSV_SAMPLE], { type: 'text/csv' });
+function _csvDownloadSample(content = _CSV_SAMPLE, filename = 'products-sample.csv') {
+  const blob = new Blob([content], { type: 'text/csv' });
   const url  = URL.createObjectURL(blob);
   const a    = document.createElement('a');
   a.href     = url;
-  a.download = 'products-sample.csv';
+  a.download = filename;
   a.click();
   URL.revokeObjectURL(url);
 }
@@ -25902,7 +25988,8 @@ if (_csvDz) {
   });
 }
 $('#csv-file-input')?.addEventListener('change', e => _csvHandleFile(e.target.files[0]));
-$('#csv-download-sample')?.addEventListener('click', _csvDownloadSample);
+$('#csv-download-sample')?.addEventListener('click', () => _csvDownloadSample());
+$('#csv-download-variant-sample')?.addEventListener('click', () => _csvDownloadSample(_CSV_VARIANT_SAMPLE, 'products-variants-sample.csv'));
 $('#csv-import-close')?.addEventListener('click',  _csvCloseModal);
 $('#csv-import-modal')?.addEventListener('click',  e => { if (e.target === e.currentTarget) _csvCloseModal(); });
 $('#csv-back-btn')?.addEventListener('click',      _csvReset);
@@ -25947,6 +26034,10 @@ $('#csv-import-btn')?.addEventListener('click', async () => {
     manufacture_country: r.manufacture_country || undefined,
     has_warranty:        r.has_warranty || undefined,
     warranty_duration:   r.has_warranty ? (r.warranty_duration || undefined) : undefined,
+    // Product variants (only sent when the file has them)
+    parent_sku:          r.parent_sku      || undefined,
+    variant_label:       r.variant_label   || undefined,
+    variant_options:     r.variant_options || undefined,
   }));
 
   const res = await API.importProducts(payload, branchIds);
@@ -26188,7 +26279,15 @@ $('#prod-tags-wrap')?.addEventListener('click',  () => $('#prod-tags-input').foc
 // ── End Product CRUD ──────────────────────────────────────────────────────
 
 // ── Product detail ────────────────────────────────────────────────────────
+// Batch id -> product id. A product with variants lists its variants' batches,
+// and each batch must be saved through the variant that owns it.
+let _invLayerProductIds = {};
+function _layerOwnerId(layerId, productId) {
+  return _invLayerProductIds[String(layerId)] || productId;
+}
+
 async function _saveLayerSellingPrice(productId, layerId, price) {
+  productId = _layerOwnerId(layerId, productId);
   const statusEl = $(`.inv-layer-price-status[data-layer-id="${layerId}"]`);
   const saveBtn  = $(`.inv-layer-price-save[data-layer-id="${layerId}"]`);
   if (saveBtn) { saveBtn.disabled = true; saveBtn.innerHTML = '<i class="fa fa-spinner fa-spin"></i>'; }
@@ -26213,6 +26312,7 @@ async function _saveLayerSellingPrice(productId, layerId, price) {
 }
 
 async function _saveLayerCostPrice(productId, layerId, cost) {
+  productId = _layerOwnerId(layerId, productId);
   const statusEl = $(`.inv-layer-cost-status[data-layer-id="${layerId}"]`);
   const saveBtn  = $(`.inv-layer-cost-save[data-layer-id="${layerId}"]`);
   if (saveBtn) { saveBtn.disabled = true; saveBtn.innerHTML = '<i class="fa fa-spinner fa-spin"></i>'; }
@@ -26237,6 +26337,7 @@ async function _saveLayerCostPrice(productId, layerId, cost) {
 }
 
 async function _saveLayerBarcode(productId, layerId, barcode) {
+  productId = _layerOwnerId(layerId, productId);
   const statusEl = $(`.inv-layer-barcode-status[data-layer-id="${layerId}"]`);
   const saveBtn  = $(`.inv-layer-barcode-save[data-layer-id="${layerId}"]`);
   if (saveBtn) { saveBtn.disabled = true; saveBtn.innerHTML = '<i class="fa fa-spinner fa-spin"></i>'; }
@@ -26327,6 +26428,7 @@ function _bindLayerPriceSave(productId, stockHistory) {
 }
 
 async function _saveLayerWholesalePrice(productId, layerId, price) {
+  productId = _layerOwnerId(layerId, productId);
   const statusEl = $(`.inv-layer-ws-status[data-layer-id="${layerId}"]`);
   const saveBtn  = $(`.inv-layer-ws-save[data-layer-id="${layerId}"]`);
   if (saveBtn) { saveBtn.disabled = true; saveBtn.innerHTML = '<i class="fa fa-spinner fa-spin"></i>'; }
@@ -26447,7 +26549,9 @@ function renderProductDetail(p, stockHistory = []) {
   // ── Overview tab ──
   const statusLabel = (p.is_active === false) ? 'Inactive' : 'Active';
   const statusClass = (p.is_active === false) ? 'inv-badge-gray' : 'inv-badge-green';
-  const typeLabel   = p.is_bundle ? 'Bundle' : 'Single';
+  const typeLabel   = p.is_bundle ? 'Bundle'
+    : p.has_variants ? `With variants (${(p.variants || []).length || p.variant_count || 0})`
+    : p.parent_product_id ? 'Variant' : 'Single';
 
   const categories = p.category
     ? [p.category]
@@ -26540,22 +26644,64 @@ function renderProductDetail(p, stockHistory = []) {
   const _fmt = v => v != null ? formatMoney(parseFloat(v), {currency: cur}) : null;
 
   const priceRows = [
-    ['Cost Price',       costPrice    != null ? `<strong style="font-size:16px">${_fmt(costPrice)}</strong>` : '<span style="color:var(--text-muted)">—</span>'],
-    ['Selling Price',    sellingPrice != null ? `<strong style="font-size:18px;color:var(--accent)">${_fmt(sellingPrice)}</strong>` : '<span style="color:var(--text-muted)">—</span>'],
-    ['Wholesale Price',  wholesalePrice != null ? `<span style="color:#d97706;font-weight:600"><i class="fa fa-tags"></i> ${_fmt(wholesalePrice)}</span>` : '<span style="color:var(--text-muted)">—</span>'],
+    ['Cost Price',       costPrice    != null ? `<strong style="font-size:16px">${_fmt(costPrice)}</strong>` : '<span style="color:var(--text-muted)">-</span>'],
+    ['Selling Price',    sellingPrice != null ? `<strong style="font-size:18px;color:var(--accent)">${_fmt(sellingPrice)}</strong>` : '<span style="color:var(--text-muted)">-</span>'],
+    ['Wholesale Price',  wholesalePrice != null ? `<span style="color:#d97706;font-weight:600"><i class="fa fa-tags"></i> ${_fmt(wholesalePrice)}</span>` : '<span style="color:var(--text-muted)">-</span>'],
     ['Profit',           profit != null
       ? `<span style="font-weight:700;color:${profit >= 0 ? '#16a34a' : '#dc2626'}">${profit >= 0 ? '+' : ''}${_fmt(profit)}${marginPct != null ? ` <span style="font-size:11px;opacity:.8;">(${marginPct >= 0 ? '+' : ''}${marginPct}% margin)</span>` : ''}</span>`
-      : '<span style="color:var(--text-muted)">— set cost &amp; selling price</span>'],
+      : '<span style="color:var(--text-muted)">- set cost &amp; selling price</span>'],
   ];
+
+  // Product with variants: each variant has its own prices - show the ranges
+  // and a per-variant table instead of the main product's (unused) prices.
+  let variantPricingHtml = '';
+  const pricedVariants = (p.variants || []).filter(v => v.is_active !== false);
+  if (p.has_variants && pricedVariants.length) {
+    const range = (vals, style) => {
+      const nums = vals.filter(v => v != null && !isNaN(v)).map(Number);
+      if (!nums.length) return '<span style="color:var(--text-muted)">-</span>';
+      const lo = Math.min(...nums), hi = Math.max(...nums);
+      return `<span style="${style}">${_fmt(lo)}${hi - lo > 0.004 ? ` - ${_fmt(hi)}` : ''}</span>`;
+    };
+    const profits = pricedVariants
+      .filter(v => v.unit_price != null && v.cost_price != null)
+      .map(v => Number(v.unit_price) - Number(v.cost_price));
+    priceRows.length = 0;
+    priceRows.push(
+      ['Cost Price',      range(pricedVariants.map(v => v.cost_price), 'font-weight:700;font-size:16px')],
+      ['Selling Price',   range(pricedVariants.map(v => v.unit_price), 'font-weight:700;font-size:18px;color:var(--accent)')],
+      ['Wholesale Price', range(pricedVariants.map(v => v.wholesale_price), 'color:#d97706;font-weight:600')],
+      ['Profit',          profits.length ? range(profits, 'font-weight:700;color:#16a34a') : '<span style="color:var(--text-muted)">- set cost &amp; selling price on the variants</span>'],
+    );
+    variantPricingHtml = `
+    <div class="inv-section" style="margin-top:14px">
+      <div class="inv-section-title"><i class="fa fa-swatchbook"></i> Variant Prices (${pricedVariants.length})</div>
+      <div class="inv-variant-price-wrap">
+      <table class="inv-detail-table inv-variant-price-table">
+        <tr><th class="inv-dt-label" style="text-align:left">Variant</th><th style="text-align:right">Cost</th><th style="text-align:right">Selling</th><th style="text-align:right">Wholesale</th><th style="text-align:right">Profit</th></tr>
+        ${pricedVariants.map(v => {
+          const pr = v.unit_price != null && v.cost_price != null ? Number(v.unit_price) - Number(v.cost_price) : null;
+          return `<tr>
+            <td class="inv-dt-label">${escHtml(v.name || '')}</td>
+            <td style="text-align:right">${v.cost_price != null ? _fmt(v.cost_price) : '-'}</td>
+            <td style="text-align:right;font-weight:600;color:var(--accent)">${v.unit_price != null ? _fmt(v.unit_price) : '-'}</td>
+            <td style="text-align:right">${v.wholesale_price != null ? _fmt(v.wholesale_price) : '-'}</td>
+            <td style="text-align:right;font-weight:600;color:${pr == null ? 'inherit' : pr >= 0 ? '#16a34a' : '#dc2626'}">${pr != null ? _fmt(pr) : '-'}</td>
+          </tr>`;
+        }).join('')}
+      </table>
+      </div>
+    </div>`;
+  }
 
   $('#inv-pane-pricing').innerHTML = `
     <div class="inv-section">
-      <div class="inv-section-title"><i class="fa fa-tag"></i> Pricing</div>
+      <div class="inv-section-title"><i class="fa fa-tag"></i> Pricing${p.has_variants ? ' <span style="font-weight:500;font-size:11px;color:var(--text-muted);text-transform:none">(range of all variants)</span>' : ''}</div>
       <table class="inv-detail-table">
         ${priceRows.map(([label, val]) => `
           <tr><td class="inv-dt-label">${label}</td><td class="inv-dt-val">${val}</td></tr>`).join('')}
       </table>
-    </div>`;
+    </div>${variantPricingHtml}`;
 
   // ── Stock tab ──
   const locations      = p.stock_locations || p.warehouses || [];
@@ -26599,6 +26745,8 @@ function renderProductDetail(p, stockHistory = []) {
         <div class="inv-stock-kpi-label">GRN Remaining</div>
       </div>
     </div>`;
+
+  _invLayerProductIds = Object.fromEntries(stockHistory.filter(h => h.product_id).map(h => [String(h.id), h.product_id]));
 
   const grnHistHtml = (() => {
     if (!stockHistory.length) {
@@ -26665,6 +26813,7 @@ function renderProductDetail(p, stockHistory = []) {
       <div class="srh-row">
         <div class="srh-row-info">
           ${badgeHtml}
+          ${h.variant_label ? `<span class="srh-ref-chip srh-ref-ref" title="Variant"><i class="fa fa-swatchbook"></i> ${escHtml(h.variant_label)}</span>` : ''}
           ${refHtml}
           <span class="srh-qty-pill ${qtyStatusCls}">
             <span class="srh-qty-mini-bar"><span class="srh-qty-mini-fill ${barCls}" style="width:${pct.toFixed(1)}%"></span></span>
@@ -26733,12 +26882,32 @@ function renderProductDetail(p, stockHistory = []) {
 
   // Shortcut: open the Stock Transfer modal with this product already selected
   $('#stock-tab-transfer-btn')?.addEventListener('click', () => {
-    _transferOpenModal({ id: p.id, name: p.name });
+    // A product with variants holds no stock itself: the user picks the variant
+    // (search "polo red") in the transfer form instead.
+    _transferOpenModal(p.has_variants ? null : { id: p.id, name: p.name });
+    if (p.has_variants) {
+      const search = $('#transfer-f-product-search');
+      if (search) { search.value = p.name; search.dispatchEvent(new Event('input', { bubbles: true })); search.focus(); }
+    }
   });
 
   // ── Images tab ──
-  if (images.length) {
-    $('#inv-pane-images').innerHTML = `
+  // Variant images (each variant may have its own; it uses the main image otherwise)
+  const variantImages = (p.variants || []).filter(v => v.image_url);
+  const variantImagesHtml = variantImages.length ? `
+      <div class="inv-section">
+        <div class="inv-section-title"><i class="fa fa-swatchbook"></i> Variant Images (${variantImages.length})</div>
+        <div class="inv-images-grid">
+          ${variantImages.map(v => `<div class="inv-img-card" title="${escHtml(v.name || '')}">
+              <img src="${v.image_url}" alt="${escHtml(v.name || '')}" loading="lazy">
+              <div style="font-size:11px;font-weight:600;text-align:center;padding:4px">${escHtml(v.name || '')}</div>
+            </div>`).join('')}
+        </div>
+      </div>` : '';
+  if (!images.length && variantImagesHtml) {
+    $('#inv-pane-images').innerHTML = variantImagesHtml;
+  } else if (images.length) {
+    $('#inv-pane-images').innerHTML = variantImagesHtml + `
       <div class="inv-section">
         <div class="inv-section-title"><i class="fa fa-images"></i> Product Images (${images.length})</div>
         <div class="inv-images-grid">
@@ -26987,6 +27156,7 @@ async function loadProducts(search = '', catId = 0, page = 1) {
     sort: applyRecent ? 'recent_sales' : 'name_asc',
     recentSales: applyRecent,
     discountOnly: applyDiscount,
+    variants: 'group', // main products only; a variant is picked in a popup
   });
   if (state.posMode !== 'products') return;
   // A newer request (e.g. the reset after a barcode scan) superseded this one
@@ -27009,6 +27179,11 @@ async function loadProducts(search = '', catId = 0, page = 1) {
   // Apply purchase-order mode based on setting (default: enabled)
   _applyPurchaseOrderMode(_resolvePurchasingMode(settings));
   _applyRentalMode(settings.rental_enabled !== false);
+  // Product variants: ribbon "Variants" button + product form switch
+  if (window.Variants) {
+    if (settings && 'product_variants_enabled' in settings) Variants.setEnabled(!!settings.product_variants_enabled);
+    else Variants.refreshEnabled();
+  }
 
   state.productsQuery   = state.activePage === 1 ? search.trim() : null;
   state.productsTotal   = products_meta.total ?? products.length;
@@ -27098,7 +27273,7 @@ function buildCategoryBar(categories, active) {
 // A product with no price and no stock (e.g. fresh from the SQL dump import) —
 // clicking it in the POS asks for a selling price + opening stock instead of being blocked.
 function _needsQuickSetup(p) {
-  return !p.is_dynamic_pricing && !p.is_bundle && !p.is_rental && !p.is_subscription
+  return !p.is_dynamic_pricing && !p.is_bundle && !p.is_rental && !p.is_subscription && !p.has_variants
     && (parseFloat(p.unit_sell_price) || 0) <= 0
     && (parseFloat(p.stock_quantity) || 0) <= 0;
 }
@@ -27123,9 +27298,12 @@ function productCardHtml(p) {
   } else {
     priceHtml = parseFloat(effectivePrice).toFixed(2);
   }
+  // Product with variants: price range of its variants
+  if (p.has_variants && window.Variants) priceHtml = Variants.priceRangeText(p);
 
   const metaParts = [];
   if (p.sku) metaParts.push(escHtml(p.sku));
+  if (p.has_variants) metaParts.push(`<span class="p-variant-tag"><i class="fa fa-swatchbook"></i> ${p.variant_count || 0} variant${p.variant_count === 1 ? '' : 's'}</span>`);
   if (needsSetup) metaParts.push('<span class="p-setup-tag"><i class="fa fa-tag"></i> Tap to set price &amp; stock</span>');
   else if (p.stock_quantity != null) metaParts.push(`${p.stock_quantity} in stock`);
   const campaignName = discount && discount.campaign_id ? discount.name : null;
@@ -27287,6 +27465,8 @@ function _ssOpen() {
 
 // Add product directly to cart without showing layer picker (barcode scanner mode)
 async function _addToCartDirectly(p) {
+  // Scanned the main product's SKU: ask which variant
+  if (p.has_variants) { await handleProductClick(p); return; }
   // Dynamic-pricing products always ask for the amount first
   if (p.is_dynamic_pricing) { await handleDynamicProductClick(p); return; }
   const layers = p.layers || [];
@@ -27372,6 +27552,9 @@ function _scheduleScanAdd(q) {
     if (_trySkuAdd(q)) return;
     const lower = q.toLowerCase();
     if (state.products.some(p => _hasBatchSku(p, lower, true))) await _tryBatchSkuApiAdd(q);
+    // A variant's SKU / barcode (123-RED-M) finds its main product in the grid;
+    // look the exact code up so the variant itself goes to the cart.
+    else if (state.products.some(p => p.has_variants)) await _tryBatchSkuApiAdd(q);
   }, 250);
 }
 
@@ -27532,8 +27715,9 @@ async function _tryBatchSkuApiAdd(q) {
   if (res.status !== 200) return false;
   const p = res.body?.data || res.body;
   if (!p || !p.id) return false;
-  if (p.is_dynamic_pricing) {
-    await handleDynamicProductClick(p);
+  if (p.is_dynamic_pricing || p.has_variants) {
+    if (p.has_variants) await handleProductClick(p); // ask which variant
+    else await handleDynamicProductClick(p);
     _resetSearchAfterScan();
     return true;
   }
@@ -34003,6 +34187,11 @@ async function openPosSettings() {
   const rentalToggle  = $('#psm-rental-enabled');
   if (rentalToggle) rentalToggle.checked = rentalEnabled;
   _applyRentalMode(rentalEnabled);
+
+  // Product variants (off by default)
+  const variantsToggle = $('#psm-product-variants');
+  if (variantsToggle) variantsToggle.checked = !!s.product_variants_enabled;
+  if (window.Variants) Variants.setEnabled(!!s.product_variants_enabled);
 }
 
 function psmShowTab(tab) {
@@ -34644,6 +34833,7 @@ $('#psm-save').addEventListener('click', async () => {
     ),
     purchasing_mode:             $('#psm-purchasing-mode')?.value || 'po_only',
     rental_enabled:              $('#psm-rental-enabled')?.checked !== false,
+    product_variants_enabled:    !!$('#psm-product-variants')?.checked,
   };
 
   const res = await API.settingsUpdate(payload);
@@ -34660,6 +34850,9 @@ $('#psm-save').addEventListener('click', async () => {
 
   // Apply rental mode immediately from the toggle
   _applyRentalMode($('#psm-rental-enabled')?.checked !== false);
+
+  // Product variants on / off (product form section, ribbon button)
+  if (window.Variants) Variants.setEnabled(!!$('#psm-product-variants')?.checked);
 
   // Apply display theme immediately from the dropdown
   await applyDisplayTheme($('#psm-theme').value);
@@ -36377,6 +36570,14 @@ function posPickStockLayer(product, layers) {
 }
 
 async function handleProductClick(p) {
+  // Product with variants: pick the variant (Red / M ...) first, then add that
+  if (p.has_variants) {
+    if (window.Variants) {
+      const variant = await Variants.pickVariant(p);
+      if (variant) await handleProductClick(variant);
+    }
+    return;
+  }
   // Unpriced, unstocked product — set it up first, then add it to the cart
   if (_needsQuickSetup(p)) {
     const ready = await openPosQuickSetup(p);
@@ -38865,6 +39066,7 @@ $('#rb-barcode').addEventListener('click', async () => {
   const res = await API.productBySku(sku.trim());
   if (res.status !== 200) { toast('Product not found', 'error'); return; }
   const p = res.body?.data || res.body;
+  if (p.has_variants) { await handleProductClick(p); return; } // ask which variant
   if (p.is_dynamic_pricing) { await handleDynamicProductClick(p); return; }
   const layerId = p.matched_layer_id ?? null;
   const matchedLayer = layerId && p.layers ? p.layers.find(l => l.id === layerId) : null;
@@ -39144,6 +39346,12 @@ $('#rb-loans').addEventListener('click',      () => { activateTab('finance'); sw
 $('#rb-rentals').addEventListener('click',    () => { activateTab('finance'); switchFinView('rentals'); });
 $('#rb-properties').addEventListener('click', () => { activateTab('finance'); switchFinView('properties'); });
 $('#rb-fin-sales')?.addEventListener('click', () => openSalesReport());
+// Reload whichever Finance sub-view is active (falls back to the overview)
+$('#rb-fin-refresh')?.addEventListener('click', () => {
+  activateTab('finance');
+  const active = $('#panel-finance .fin-subnav-btn[data-fin].active');
+  switchFinView(active ? active.dataset.fin : 'overview');
+});
 $('#rb-return').addEventListener('click', () => openRefundModal());
 
 // ── Finance Panel ──────────────────────────────────────────────────────────
@@ -49381,6 +49589,12 @@ $('#rb-hr-payroll').addEventListener('click',  () => { activateTab('hr'); switch
 $('#rb-positions').addEventListener('click',   () => { activateTab('hr'); switchHrView('positions'); });
 $('#rb-attendance').addEventListener('click',  () => { activateTab('hr'); switchHrView('attendance'); });
 $('#rb-leave-rules').addEventListener('click', () => { activateTab('hr'); switchHrView('leave-rules'); });
+// Reload whichever HR sub-view is active (falls back to Employees)
+$('#rb-hr-refresh')?.addEventListener('click', () => {
+  activateTab('hr');
+  const active = $('#panel-hr > .fin-subnav .fin-subnav-btn[data-hr].active');
+  switchHrView(active ? active.dataset.hr : 'employees');
+});
 
 // ── Employees list ──────────────────────────────────────────────────────────
 
@@ -57272,6 +57486,11 @@ $('#dst-hero-search').addEventListener('input', () => {
 // ── Design: ribbon buttons ─────────────────────────────────────────────────
 $('#rb-design-new').addEventListener('click', () => { activateTab('design'); openDsCreateModal(); });
 $('#rb-design-all').addEventListener('click', () => { activateTab('design'); switchDesignView('all'); });
+// Reload whichever Design sub-view is active (falls back to the studio)
+$('#rb-design-refresh')?.addEventListener('click', () => {
+  activateTab('design');
+  switchDesignView(_dsActiveType || 'studio');
+});
 // Singletons: ribbon buttons open/create directly in the editor
 $('#rb-design-letterhead').addEventListener('click',      () => { activateTab('design'); openSingletonDesign('letterhead'); });
 $('#rb-design-company-profile')?.addEventListener('click', () => { activateTab('design'); openSingletonDesign('company-profile'); });

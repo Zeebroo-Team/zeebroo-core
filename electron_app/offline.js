@@ -216,6 +216,8 @@ const TEMP_ID_IN_PATH = /\/-\d{12,}(?=\/|$|\?)/;
 // backups, imports that report per-row results, …): answered "needs internet".
 const ONLINE_ONLY_WRITES = new RegExp([
   '^/(auth|backup|guide|businesses|developers|online/barcodes)(/|$)',
+  // Product variants: created with real ids, SKU checks and batch barcodes on the server
+  '^/(product-attributes|online/products/\\d+/variants)(/|$)',
   '^/mail/(send|sync|test|verify-credentials)$',
   '/(generate-ai|ai-chat|ai-content|ai-fill|scan|preview|stock-check|generate-skus|enable-share|notify|import|install|force-delete)$',
 ].join('|'));
@@ -725,6 +727,26 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
     return list.sort(cmp);
   }
 
+  // Product variants - same rules as the server (PosCatalogService):
+  //  ?parent=ID     -> the variants of one main product
+  //  ?variants=group -> main products only (a main product also matches a
+  //                    search through its variants' names / SKUs / barcodes)
+  //  default (flat)  -> variants as normal products, main products hidden
+  function variantView(s, params, words) {
+    const parent = Number(params.get('parent')) || 0;
+    if (parent) return { keep: c => Number(c.parent_product_id) === parent, match: c => matchesWords(c, words) };
+    if (params.get('variants') === 'group') {
+      const viaVariant = new Set();
+      if (words.length) {
+        for (const c of Object.values(s.catalog.products)) {
+          if (c.parent_product_id && matchesWords(c, words)) viaVariant.add(Number(c.parent_product_id));
+        }
+      }
+      return { keep: c => !c.parent_product_id, match: c => matchesWords(c, words) || viaVariant.has(Number(c.id)) };
+    }
+    return { keep: c => !c.has_variants, match: c => matchesWords(c, words) };
+  }
+
   function localBootstrap(s, params) {
     if (!s.meta.bootstrap || !Object.keys(s.catalog.products).length) return null;
     const words    = (params.get('q') || '').toLowerCase().split(/\s+/).filter(Boolean);
@@ -732,9 +754,10 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
     const perPage  = Math.max(1, Math.min(100, Number(params.get('per_page')) || 40));
     const stockSt  = params.get('stock_status');
     const lastSold = s.meta.last_sold || {};
+    const view     = variantView(s, params, words);
 
     let list = Object.values(s.catalog.products).filter(c =>
-      matchesWords(c, words) &&
+      view.keep(c) && view.match(c) &&
       (!category || (c.category_ids || []).includes(category)) &&
       (params.get('discount_only') !== '1' || c.discount) &&
       (params.get('rental_only')   !== '1' || c.is_rental) &&
@@ -793,7 +816,11 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
   function localProductSearch(s, params) {
     const words   = (params.get('q') || '').toLowerCase().split(/\s+/).filter(Boolean);
     const perPage = Math.max(1, Math.min(100, Number(params.get('per_page')) || 20));
-    const list = sortCards(Object.values(s.catalog.products).filter(c => matchesWords(c, words)), 'name_asc', {});
+    const view    = variantView(s, params, words);
+    const list = sortCards(Object.values(s.catalog.products).filter(c => view.keep(c) && view.match(c)), 'name_asc', {});
+    // Variants just created on this PC may not be in the local copy yet: let
+    // the server answer the POS variant picker instead of showing none.
+    if (Number(params.get('parent')) && !list.length) return null;
     return {
       status: 200,
       offline: true,
@@ -3088,7 +3115,9 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
     if (isUnreachable(boot.status)) { setOnline(false); return false; }
     if (boot.status === 200) remember('/online/bootstrap', boot.body);
 
-    const idx = await bgNet('GET', '/online/products/sync-index', null, { timeout: 120000 });
+    // variants=group: main products are cached too, so the POS can group
+    // variants under them (and pick one) while offline.
+    const idx = await bgNet('GET', '/online/products/sync-index?variants=group', null, { timeout: 120000 });
     if (isUnreachable(idx.status)) { setOnline(false); return false; }
     if (idx.status !== 200) throw new Error(idx.body?.message || `sync-index failed (${idx.status})`);
     const { version, items = [] } = idx.body.data || {};
@@ -3107,7 +3136,7 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
     emit();
     for (let k = 0; k < changed.length; k += BY_IDS_CHUNK) {
       const chunk = changed.slice(k, k + BY_IDS_CHUNK);
-      const res = await bgNet('GET', `/online/products/by-ids?ids=${chunk.map(i => i.id).join(',')}`, null, { timeout: 120000 });
+      const res = await bgNet('GET', `/online/products/by-ids?variants=group&ids=${chunk.map(i => i.id).join(',')}`, null, { timeout: 120000 });
       if (isUnreachable(res.status)) { save('catalog'); setOnline(false); return false; }
       if (res.status !== 200) throw new Error(res.body?.message || `by-ids failed (${res.status})`);
       const fps = Object.fromEntries(chunk.map(i => [i.id, i.fp]));

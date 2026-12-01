@@ -322,6 +322,10 @@ class GoodsReceiveNoteService
             if (!$product) {
                 throw ValidationException::withMessages(['items' => "Product #{$productId} not found."]);
             }
+            if ($product->has_variants) {
+                // Stock is received into a variant (Red / M), never the main product
+                throw ValidationException::withMessages(['items' => "Choose a variant of {$product->name} to receive stock."]);
+            }
 
             $sellingUnitPrice = $this->stockLayers->resolveSellingUnitPrice($business, $product, $unitCost, null);
             $gross            = $qty * $unitCost;

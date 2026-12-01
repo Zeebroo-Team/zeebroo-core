@@ -3974,14 +3974,14 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <!-- Tools group -->
         <div class="ribbon-group">
           <div class="ribbon-group-content">
-            <button class="ribbon-btn-lg" id="rb-home-refresh" title="Refresh dashboard data">
-              <i class="fa fa-arrows-rotate"></i>Refresh
-            </button>
             <button class="ribbon-btn-lg" id="rb-home-settings">
               <i class="fa fa-gear"></i>Settings
             </button>
             <button class="ribbon-btn-lg" id="rb-home-help">
               <i class="fa fa-circle-question"></i>Help
+            </button>
+            <button class="ribbon-btn-lg" id="rb-home-refresh" title="Refresh dashboard data">
+              <i class="fa fa-arrows-rotate"></i>Refresh
             </button>
           </div>
           <div class="ribbon-group-label">Tools</div>
@@ -4123,9 +4123,6 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <div class="ribbon-group">
           <div class="ribbon-group-content">
             <div class="ribbon-small-stack">
-              <button class="ribbon-btn-sm" id="rb-sal-refresh">
-                <i class="fa fa-rotate"></i> Refresh
-              </button>
               <button class="ribbon-btn-sm" id="rb-sal-invoice-setup">
                 <i class="fa fa-sliders"></i> Invoice Setup
               </button>
@@ -4172,6 +4169,15 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <div class="ribbon-group-label">Customers</div>
         </div>
 
+        <div class="ribbon-group">
+          <div class="ribbon-group-content">
+            <button class="ribbon-btn-lg" id="rb-sal-refresh">
+              <i class="fa fa-arrows-rotate"></i>Refresh
+            </button>
+          </div>
+          <div class="ribbon-group-label">Data</div>
+        </div>
+
       </div><!-- /sales ribbon page -->
 
       <!-- ── Inventory page ── -->
@@ -4182,20 +4188,18 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <button class="ribbon-btn-lg" id="rb-inv-products">
               <i class="fa fa-boxes-stacked"></i>Products
             </button>
-            <div class="ribbon-small-stack">
-              <button class="ribbon-btn-sm" id="rb-refresh">
-                <i class="fa fa-arrows-rotate"></i> Refresh
-              </button>
-              <button class="ribbon-btn-sm" id="rb-clear-filters">
-                <i class="fa fa-filter-circle-xmark"></i> Clear Filters
-              </button>
-            </div>
+            <button class="ribbon-btn-lg" id="rb-clear-filters">
+              <i class="fa fa-filter-circle-xmark"></i>Clear<br>Filters
+            </button>
             <div class="ribbon-small-stack">
               <button class="ribbon-btn-sm" id="rb-inv-categories">
                 <i class="fa fa-tags"></i> Categories
               </button>
               <button class="ribbon-btn-sm" id="rb-inv-units">
                 <i class="fa fa-ruler"></i> Units
+              </button>
+              <button class="ribbon-btn-sm" id="rb-inv-variants">
+                <i class="fa fa-swatchbook"></i> Variants
               </button>
             </div>
           </div>
@@ -4266,6 +4270,15 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <div class="ribbon-group-label">Print</div>
         </div>
 
+        <div class="ribbon-group">
+          <div class="ribbon-group-content">
+            <button class="ribbon-btn-lg" id="rb-refresh">
+              <i class="fa fa-arrows-rotate"></i>Refresh
+            </button>
+          </div>
+          <div class="ribbon-group-label">Data</div>
+        </div>
+
       </div><!-- /inventory page -->
 
       <!-- ── Finance page ── -->
@@ -4312,6 +4325,15 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <div class="ribbon-group-label">Reports</div>
         </div>
 
+        <div class="ribbon-group">
+          <div class="ribbon-group-content">
+            <button class="ribbon-btn-lg" id="rb-fin-refresh" title="Refresh finance data">
+              <i class="fa fa-arrows-rotate"></i>Refresh
+            </button>
+          </div>
+          <div class="ribbon-group-label">Data</div>
+        </div>
+
       </div><!-- /finance page -->
 
       <!-- ── HR page ── -->
@@ -4345,6 +4367,15 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             </button>
           </div>
           <div class="ribbon-group-label">Compensation</div>
+        </div>
+
+        <div class="ribbon-group">
+          <div class="ribbon-group-content">
+            <button class="ribbon-btn-lg" id="rb-hr-refresh" title="Refresh HR data">
+              <i class="fa fa-arrows-rotate"></i>Refresh
+            </button>
+          </div>
+          <div class="ribbon-group-label">Data</div>
         </div>
 
       </div><!-- /hr page -->
@@ -4436,6 +4467,15 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             </div>
           </div>
           <div class="ribbon-group-label">Types</div>
+        </div>
+
+        <div class="ribbon-group">
+          <div class="ribbon-group-content">
+            <button class="ribbon-btn-lg" id="rb-design-refresh" title="Refresh designs">
+              <i class="fa fa-arrows-rotate"></i>Refresh
+            </button>
+          </div>
+          <div class="ribbon-group-label">Data</div>
         </div>
 
       </div><!-- /design page -->
@@ -4597,11 +4637,11 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 
         <div class="ribbon-group">
           <div class="ribbon-group-content">
-            <button class="ribbon-btn-lg" id="rb-mail-refresh">
-              <i class="fa fa-rotate"></i>Refresh
-            </button>
             <button class="ribbon-btn-lg" id="rb-mail-sync">
               <i class="fa fa-cloud-arrow-down"></i>Sync<br>Mailbox
+            </button>
+            <button class="ribbon-btn-lg" id="rb-mail-refresh">
+              <i class="fa fa-arrows-rotate"></i>Refresh
             </button>
           </div>
           <div class="ribbon-group-label">Actions</div>
@@ -6763,7 +6803,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 
             <!-- Pane 2: Pricing & Stock -->
             <div class="prod-modal-pane" data-pane="pricing">
-              <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px">
+              <div id="prod-price-grid" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px">
                 <div class="po-field">
                   <label class="po-field-label">Cost Price</label>
                   <input type="number" id="prod-f-cost-price" class="po-field-input" min="0" step="0.01" placeholder="0.00">
@@ -7058,6 +7098,18 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
                     <div class="prod-adv-card-text">
                       <span class="prod-adv-card-name">Item Wise Discount</span>
                       <span class="prod-adv-card-desc">Discount is applied to each item individually</span>
+                    </div>
+                    <div class="prod-adv-card-sw"><div class="prod-adv-card-knob"></div></div>
+                  </label>
+                </div>
+                <!-- Product Variants (shown by variants.js when the variants setting is on) -->
+                <div class="prod-adv-card" id="prod-adv-variants-card" style="display:none">
+                  <input type="checkbox" id="prod-f-has-variants" class="prod-adv-card-chk">
+                  <label class="prod-adv-card-top" for="prod-f-has-variants">
+                    <div class="prod-adv-card-icon"><i class="fa fa-swatchbook"></i></div>
+                    <div class="prod-adv-card-text">
+                      <span class="prod-adv-card-name">Product Variants</span>
+                      <span class="prod-adv-card-desc">Sell in options like color, size or gang. Set them up in Pricing &amp; Stock</span>
                     </div>
                     <div class="prod-adv-card-sw"><div class="prod-adv-card-knob"></div></div>
                   </label>
@@ -20122,10 +20174,12 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <div class="csv-info-item"><i class="fa fa-circle-check"></i> First row must be column headers</div>
         <div class="csv-info-item"><i class="fa fa-circle-check"></i> Required columns: <strong>name</strong>, <strong>price</strong></div>
         <div class="csv-info-item"><i class="fa fa-circle-check"></i> Optional: sku, stock, category, brand, description, country_of_origin, country_of_manufacture, warranty (e.g. 1 Year)</div>
+        <div class="csv-info-item"><i class="fa fa-circle-check"></i> Variants (optional): <strong>parent_sku</strong> + <strong>variant_options</strong> like Color=Red;Size=M. Variants must be turned on in Settings.</div>
         <div class="csv-info-item"><i class="fa fa-circle-check"></i> Max 500 rows per import</div>
       </div>
       <div class="csv-import-footer">
         <button class="csv-sample-btn" id="csv-download-sample"><i class="fa fa-download"></i> Download Sample CSV</button>
+        <button class="csv-sample-btn" id="csv-download-variant-sample"><i class="fa fa-layer-group"></i> Sample with Variants</button>
       </div>
     </div>
 
@@ -20907,6 +20961,13 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
                 <span class="psm-toggle-desc">Show products that are linked to a service offering</span>
               </div>
               <label class="psm-switch"><input type="checkbox" id="psm-service-products"><span class="psm-switch-track"></span></label>
+            </div>
+            <div class="psm-toggle-row">
+              <div class="psm-toggle-info">
+                <span class="psm-toggle-name">Product variants</span>
+                <span class="psm-toggle-desc">Sell one product in options like color, size or gang (Polo T-Shirt - Red / M). Each variant has its own SKU, prices and stock. The POS shows the main product and asks which variant.</span>
+              </div>
+              <label class="psm-switch"><input type="checkbox" id="psm-product-variants"><span class="psm-switch-track"></span></label>
             </div>
           </div>
 
@@ -22626,7 +22687,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 <div id="toast-container"></div>
 
 <!-- ── Generic Confirm Dialog (replaces native confirm()) ────────────────── -->
-<div id="app-confirm-modal" class="modal-overlay" style="display:none;z-index:2100">
+<div id="app-confirm-modal" class="modal-overlay" style="display:none;z-index:10050">
   <div class="app-confirm-box" id="app-confirm-box">
     <div class="app-confirm-body">
       <div class="app-confirm-icon" id="app-confirm-icon"><i class="fa fa-circle-question"></i></div>
@@ -26209,6 +26270,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 <script src="js/jsbarcode.min.js"></script>
 <script src="js/api.js"></script>
 <script src="js/app.js"></script>
+<script src="js/variants.js"></script>
 <script src="js/touch-pos.js"></script>
 <script src="js/trial-plan.js"></script>
 <script src="js/ecommerce.js"></script>

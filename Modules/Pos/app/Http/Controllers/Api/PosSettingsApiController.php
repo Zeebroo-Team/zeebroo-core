@@ -214,6 +214,8 @@ class PosSettingsApiController extends Controller
             'grn_payment_source'         => ['nullable', 'string', 'in:account,expense'],
             // Rentals
             'rental_enabled'             => ['nullable', 'boolean'],
+            // Product variants
+            'product_variants_enabled'   => ['nullable', 'boolean'],
             // Customers
             'customer_require_phone'     => ['nullable', 'boolean'],
             'customer_require_email'     => ['nullable', 'boolean'],
