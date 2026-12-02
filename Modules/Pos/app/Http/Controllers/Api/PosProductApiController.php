@@ -16,6 +16,7 @@ use Modules\Product\Models\ProductCategory;
 use Modules\Product\Services\ProductCountryService;
 use Modules\Product\Services\ProductService;
 use Modules\Product\Services\ProductStockLayerService;
+use Modules\Product\Services\ProductVariantService;
 
 class PosProductApiController extends Controller
 {
@@ -28,6 +29,8 @@ class PosProductApiController extends Controller
         private readonly PosSettingsService $posSettings,
         private readonly PosProductExportService $exporter,
         private readonly ProductCountryService $countries,
+        private readonly ProductVariantService $variants,
+        private readonly \Modules\Pos\Services\PosProductImportService $importer,
     ) {
     }
 
@@ -312,9 +315,28 @@ class PosProductApiController extends Controller
         if ($request->has('dynamic_price_qty_linked')) $data['dynamic_price_qty_linked'] = $request->boolean('dynamic_price_qty_linked');
         if ($request->has('is_changeable_price'))    $data['is_changeable_price']  = $request->boolean('is_changeable_price');
 
+        // A main product with variants holds no stock and can't become a
+        // bundle / rental / subscription / dynamic-pricing product.
+        if ($product->has_variants) {
+            unset($data['stock_quantity'], $data['bundle_items']);
+            foreach (['is_bundle' => 'Bundle', 'is_rental' => 'Rental', 'is_subscription' => 'Subscription', 'is_dynamic_pricing' => 'Dynamic Pricing'] as $flag => $label) {
+                if (! empty($data[$flag])) {
+                    return response()->json([
+                        'message' => "A product with variants cannot be a $label product.",
+                        'errors'  => [$flag => ["A product with variants cannot be a $label product."]],
+                    ], 422);
+                }
+            }
+        }
+
         $oldPrice = (float) $product->unit_price;
 
         $this->productService->update($product, $data);
+
+        // Keep variants' name, category, brand and shared options in step with the main product
+        if ($product->has_variants) {
+            $this->variants->propagateFromParent($product);
+        }
 
         // Only after a price change: products priced per batch on purpose shouldn't prompt on every save.
         $otherPriced = (float) $product->unit_price !== $oldPrice ? $this->stockLayers->batchesOnOtherPrice($product) : collect();
@@ -373,6 +395,26 @@ class PosProductApiController extends Controller
 
         if (! $this->productService->productForBusiness($business, $product)) {
             return response()->json(['message' => 'Not found.'], 404);
+        }
+
+        // Product variants: a main product can't be deleted while it has variants
+        // (that would cascade into their sales), and a variant only without history.
+        if ($product->has_variants && $product->variants()->exists()) {
+            return response()->json([
+                'message' => 'This product has variants. Delete or deactivate its variants first, or deactivate the product.',
+            ], 422);
+        }
+        if ($product->isVariant()) {
+            try {
+                $this->variants->deleteVariant($product);
+            } catch (ValidationException $e) {
+                return response()->json([
+                    'message' => collect($e->errors())->flatten()->first(),
+                    'errors'  => $e->errors(),
+                ], 422);
+            }
+
+            return response()->json(['message' => 'Product deleted.']);
         }
 
         $this->productService->delete($product);
@@ -438,6 +480,10 @@ class PosProductApiController extends Controller
             'rows.*.manufacture_country' => ['nullable', 'string', 'max:120'],
             'rows.*.has_warranty'        => ['nullable', 'boolean'],
             'rows.*.warranty_duration'   => ['nullable', 'string', 'max:120'],
+            // Product variants (optional): see PosProductImportService
+            'rows.*.parent_sku'          => ['nullable', 'string', 'max:120'],
+            'rows.*.variant_label'       => ['nullable', 'string', 'max:255'],
+            'rows.*.variant_options'     => ['nullable', 'string', 'max:1000'],
             // Branches that receive each row's opening stock (the full quantity per branch).
             'branch_ids'            => ['nullable', 'array'],
             'branch_ids.*'          => [
@@ -446,94 +492,9 @@ class PosProductApiController extends Controller
             ],
         ]);
 
-        $rows       = $request->input('rows');
-        $branchIds  = array_values(array_unique(array_map('intval', (array) $request->input('branch_ids', []))));
-        $imported   = 0;
-        $skipped    = 0;
-        $errors     = [];
-        $catCache   = [];
-        $brandCache = [];
-        $countryCache = [];
+        $branchIds = array_values(array_unique(array_map('intval', (array) $request->input('branch_ids', []))));
 
-        foreach ($rows as $idx => $row) {
-            try {
-                $result  = $this->quickCreate->create($business, [
-                    'name'           => $row['name'],
-                    'sku'            => $row['sku'] ?? null,
-                    'unit_price'     => (float) $row['unit_price'],
-                    'stock_quantity' => isset($row['stock_quantity']) ? (float) $row['stock_quantity'] : 0,
-                    'branch_ids'     => $branchIds,
-                ]);
-
-
-                $product = $business->products()->find($result['id'] ?? null);
-
-                if ($product) {
-                    $fill2 = [];
-                    if (!empty($row['description']))    $fill2['description']    = $row['description'];
-                    if (isset($row['wholesale_price']) && $row['wholesale_price'] !== '') {
-                        $fill2['wholesale_price'] = (float) $row['wholesale_price'];
-                    }
-                    if (! empty($row['has_warranty'])) {
-                        $fill2['has_warranty']      = true;
-                        $fill2['warranty_duration'] = trim((string) ($row['warranty_duration'] ?? '')) ?: null;
-                    }
-                    foreach (['origin_country' => 'origin_country_id', 'manufacture_country' => 'manufacture_country_id'] as $nameKey => $idKey) {
-                        $countryName = trim((string) ($row[$nameKey] ?? ''));
-                        if ($countryName === '') continue;
-                        $cacheKey = mb_strtolower($countryName);
-                        $countryCache[$cacheKey] ??= $this->countries->findOrCreateByName($business, $countryName)?->id;
-                        if ($countryCache[$cacheKey]) $fill2[$idKey] = $countryCache[$cacheKey];
-                    }
-                    if ($fill2) $product->fill($fill2)->save();
-
-                    if (!empty($row['category'])) {
-                        $catName = trim($row['category']);
-                        if (!isset($catCache[$catName])) {
-                            $cat = ProductCategory::firstOrCreate(
-                                ['business_id' => $business->id, 'name' => $catName],
-                                ['is_active' => true],
-                            );
-                            $catCache[$catName] = $cat->id;
-                        }
-                        $product->categories()->syncWithoutDetaching([$catCache[$catName]]);
-                    }
-
-                    if (!empty($row['brand'])) {
-                        $brandName = trim($row['brand']);
-                        if (!isset($brandCache[$brandName])) {
-                            $brand = ProductBrand::firstOrCreate(
-                                ['business_id' => $business->id, 'name' => $brandName],
-                                ['is_active' => true],
-                            );
-                            $brandCache[$brandName] = $brand->id;
-                        }
-                        $product->brands()->syncWithoutDetaching([$brandCache[$brandName]]);
-                    }
-                }
-
-                $imported++;
-            } catch (\Illuminate\Validation\ValidationException $e) {
-                $skipped++;
-                $errors[] = [
-                    'row'     => $idx + 1,
-                    'name'    => $row['name'] ?? '',
-                    'message' => collect($e->errors())->flatten()->first() ?? 'Validation failed.',
-                ];
-            } catch (\Throwable $e) {
-                $skipped++;
-                $errors[] = [
-                    'row'     => $idx + 1,
-                    'name'    => $row['name'] ?? '',
-                    'message' => $e->getMessage(),
-                ];
-            }
-        }
-
-        return response()->json([
-            'imported' => $imported,
-            'skipped'  => $skipped,
-            'errors'   => $errors,
-        ]);
+        // {imported, skipped, errors[]} - same shape as always
+        return response()->json($this->importer->import($business, array_values($request->input('rows')), $branchIds));
     }
 }

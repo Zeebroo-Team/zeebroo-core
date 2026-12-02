@@ -198,6 +198,13 @@ class ProductStockLayerService
             ]);
         }
 
+        if ($product->has_variants) {
+            // A main product with variants never holds stock - its variants do
+            throw ValidationException::withMessages([
+                'stock_quantity' => 'Add stock to a variant of '.$product->name.', not to the main product.',
+            ]);
+        }
+
         $unitCost = round(max(0, $unitCost), 2);
         $sell = $this->resolveSellingUnitPrice($business, $product, $unitCost, $sellingUnitPrice);
         $wholesale = $wholesaleUnitPrice !== null ? round(max(0, $wholesaleUnitPrice), 2) : null;

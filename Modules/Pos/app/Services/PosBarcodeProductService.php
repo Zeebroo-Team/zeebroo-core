@@ -66,6 +66,7 @@ class PosBarcodeProductService
             ->where('business_id', $business->id)
             ->where('is_active', true)
             ->where('is_bundle', false)
+            ->where('has_variants', false) // labels are printed per variant, never for the main product
             ->when($branchProductSeparate && $branchId !== null, fn ($q) => $q->where(function ($q) use ($branchId) {
                 $q->where('branch_id', $branchId)->orWhereNull('branch_id');
             }))

@@ -41,6 +41,7 @@ class SaleStockConsumptionService
         return DB::transaction(function () use ($product, $layerId, $quantity, $branchId, $branchStockSeparate) {
             $product = Product::query()->whereKey($product->id)->lockForUpdate()->firstOrFail();
             $product->loadMissing('business');
+            $this->assertNotVariantParent($product);
 
             $layer = ProductStockLayer::query()
                 ->whereKey($layerId)
@@ -157,6 +158,7 @@ class SaleStockConsumptionService
         return DB::transaction(function () use ($product, $quantity, $branchId, $branchStockSeparate) {
             $product = Product::query()->whereKey($product->id)->lockForUpdate()->firstOrFail();
             $product->loadMissing('business');
+            $this->assertNotVariantParent($product);
 
             $layers = ProductStockLayer::query()
                 ->where('product_id', $product->id)
@@ -295,6 +297,16 @@ class SaleStockConsumptionService
 
         $product->stock_quantity = round((float) $product->stock_quantity + $quantity, 3);
         $product->save();
+    }
+
+    /** A main product with variants holds no stock - one of its variants must be sold. */
+    private function assertNotVariantParent(Product $product): void
+    {
+        if ($product->has_variants) {
+            throw ValidationException::withMessages([
+                'items' => 'Choose a variant of '.$product->name.' (for example a color or size) before selling it.',
+            ]);
+        }
     }
 
     private function resolveLayerSellPrice(Product $product, ProductStockLayer $layer): float

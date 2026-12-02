@@ -44,6 +44,7 @@ class StockAuditService
             ->where('business_id', $business->id)
             ->where('is_active', true)
             ->where('is_bundle', false)
+            ->where('has_variants', false) // stock is counted per variant
             ->count();
     }
 
@@ -66,6 +67,7 @@ class StockAuditService
                 ->where('business_id', $business->id)
                 ->where('is_active', true)
                 ->where('is_bundle', false)
+                ->where('has_variants', false) // stock is counted per variant
                 ->orderBy('name')
                 ->get(['id', 'name', 'sku', 'unit', 'stock_quantity']);
 

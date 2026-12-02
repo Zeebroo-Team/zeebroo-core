@@ -6,8 +6,8 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Modules\Business\Models\Business;
 use Modules\Product\Models\Product;
-use Modules\Product\Services\ProductDiscountService;
-use Modules\Product\Services\SaleCampaignService;
+use Modules\Product\Services\ProductPricingCandidatesService;
+use Modules\Product\Services\ProductVariantService;
 
 /**
  * Feeds the mobile app's on-device product cache ("Offline products").
@@ -29,8 +29,8 @@ class PosProductSyncService
 
     public function __construct(
         private readonly PosCatalogService $catalog,
-        private readonly ProductDiscountService $discountService,
-        private readonly SaleCampaignService $campaignService,
+        private readonly ProductPricingCandidatesService $pricing,
+        private readonly ProductVariantService $variantService,
     ) {
     }
 
@@ -42,41 +42,61 @@ class PosProductSyncService
         ?int $branchId,
         bool $branchProductSeparate,
         bool $branchStockSeparate,
+        bool $withVariantParents = false,
     ): array {
-        $products = $this->sellableQuery($business, $branchId, $branchProductSeparate)
+        $products = $this->sellableQuery($business, $branchId, $branchProductSeparate, $withVariantParents)
             ->orderBy('id')
-            ->get(['id', 'updated_at', 'stock_quantity']);
+            ->get(['id', 'updated_at', 'stock_quantity', 'parent_product_id', 'has_variants']);
 
         $ids = $products->pluck('id')->map(fn ($id) => (int) $id)->all();
         $parts = $this->fingerprintParts($business, $ids, $branchId, $branchStockSeparate);
+
+        // A main product's card (stock / price range) changes whenever one of its
+        // variants changes, so its fingerprint includes its variants' fingerprints.
+        $own = [];
+        foreach ($products as $product) {
+            $id = (int) $product->id;
+            $own[$id] = substr(md5(implode('|', [
+                $product->updated_at?->getTimestamp() ?? 0,
+                (string) $product->stock_quantity,
+                $parts['layers'][$id] ?? '',
+                $parts['units'][$id] ?? '',
+                $parts['categories'][$id] ?? '',
+                $parts['discounts'][$id] ?? '',
+                $parts['reserved'][$id] ?? '',
+            ])), 0, 16);
+        }
+
+        $childFps = [];
+        foreach ($products as $product) {
+            if ($product->parent_product_id !== null) {
+                $childFps[(int) $product->parent_product_id][] = $own[(int) $product->id];
+            }
+        }
 
         $items = [];
         foreach ($products as $product) {
             $id = (int) $product->id;
             $items[] = [
                 'id' => $id,
-                'fp' => substr(md5(implode('|', [
-                    $product->updated_at?->getTimestamp() ?? 0,
-                    (string) $product->stock_quantity,
-                    $parts['layers'][$id] ?? '',
-                    $parts['units'][$id] ?? '',
-                    $parts['categories'][$id] ?? '',
-                    $parts['discounts'][$id] ?? '',
-                    $parts['reserved'][$id] ?? '',
-                ])), 0, 16),
+                'fp' => $product->has_variants
+                    ? substr(md5($own[$id].'|'.implode(',', $childFps[$id] ?? [])), 0, 16)
+                    : $own[$id],
             ];
         }
 
         return [
             // Anything that changes every card at once (pricing markup,
             // branch mode, card format) — a new version means "resync all".
-            'version' => substr(md5(implode('|', [
+            // (the 'group' part is only added for grouped clients, so the version
+            // older apps see is unchanged and they don't re-download everything)
+            'version' => substr(md5(implode('|', array_merge([
                 self::CARD_FORMAT_VERSION,
                 (string) get_settings('product.stock_selling_markup_percent', 25, $business),
                 $branchId ?? '',
                 $branchProductSeparate ? 1 : 0,
                 $branchStockSeparate ? 1 : 0,
-            ])), 0, 16),
+            ], $withVariantParents ? ['group'] : []))), 0, 16),
             'items' => $items,
         ];
     }
@@ -94,23 +114,26 @@ class PosProductSyncService
         ?int $branchId,
         bool $branchProductSeparate,
         bool $branchStockSeparate,
+        bool $withVariantParents = false,
     ): array {
         if ($ids === []) {
             return [];
         }
 
-        $items = $this->sellableQuery($business, $branchId, $branchProductSeparate)
+        $items = $this->sellableQuery($business, $branchId, $branchProductSeparate, $withVariantParents)
             ->whereIn('id', $ids)
-            ->with(['productUnit', 'imageFile', 'categories'])
+            ->with(['productUnit', 'imageFile', 'categories', 'parent.imageFile'])
             ->orderBy('name')
             ->get();
 
         $productIds = $items->pluck('id')->all();
-        $activeDiscounts = $this->discountService->activeForProducts($business, $productIds)
-            ->concat($this->campaignService->activeForProducts($business, $productIds));
+        $activeDiscounts = $this->pricing->activeForProducts($business, $productIds);
+
+        $parentIds = $items->filter(fn (Product $p) => $p->has_variants)->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $variantSummaries = $this->variantService->parentSummaries($business, $parentIds, $branchId, $branchStockSeparate);
 
         $cards = $items
-            ->map(fn (Product $product) => $this->catalog->productCardForProduct($product, $branchId, $branchStockSeparate, $activeDiscounts))
+            ->map(fn (Product $product) => $this->catalog->productCardForProduct($product, $branchId, $branchStockSeparate, $activeDiscounts, $variantSummaries))
             ->values()
             ->all();
 
@@ -130,13 +153,18 @@ class PosProductSyncService
         return $cards;
     }
 
-    /** Same product filter as the POS product list (no search/category). */
-    private function sellableQuery(Business $business, ?int $branchId, bool $branchProductSeparate): Builder
+    /**
+     * Same product filter as the POS product list (no search/category).
+     * Variants are always included (they are what is sold and scanned); main
+     * products only when the client groups variants under them.
+     */
+    private function sellableQuery(Business $business, ?int $branchId, bool $branchProductSeparate, bool $withVariantParents = false): Builder
     {
         $query = Product::query()
             ->where('business_id', $business->id)
             ->where('is_active', true)
-            ->where('is_bundle', false);
+            ->where('is_bundle', false)
+            ->when(! $withVariantParents, fn ($q) => $q->where('has_variants', false));
 
         if ($branchProductSeparate && $branchId !== null) {
             $query->where(function ($q) use ($branchId) {
@@ -194,8 +222,10 @@ class PosProductSyncService
                     $parts['categories'][(int) $productId] = $rows->pluck('product_category_id')->implode(',');
                 });
 
-            $this->discountService->activeForProducts($business, $chunk)
-                ->concat($this->campaignService->activeForProducts($business, $chunk))
+            // Includes a main product's discounts copied onto its variants, so a
+            // variant's fingerprint changes (and offline caches refresh) when the
+            // main product's discount changes.
+            $this->pricing->activeForProducts($business, $chunk)
                 ->groupBy('product_id')
                 ->each(function ($discounts, $productId) use (&$parts) {
                     $parts['discounts'][(int) $productId] = $discounts

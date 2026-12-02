@@ -195,6 +195,8 @@ function productPriceController(): PosProductApiController
         app(\Modules\Pos\Services\PosSettingsService::class),
         app(\Modules\Pos\Services\PosProductExportService::class),
         app(\Modules\Product\Services\ProductCountryService::class),
+        app(\Modules\Product\Services\ProductVariantService::class),
+        app(\Modules\Pos\Services\PosProductImportService::class),
     ) extends PosProductApiController {
         protected function businessOrAbort(Request $request): Business
         {

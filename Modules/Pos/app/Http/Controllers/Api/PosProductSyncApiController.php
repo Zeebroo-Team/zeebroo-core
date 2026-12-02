@@ -30,8 +30,14 @@ class PosProductSyncApiController extends Controller
         [$branchId, $productSeparate, $stockSeparate] = $this->branchScope($request, $business);
 
         return response()->json([
-            'data' => $this->sync->index($business, $branchId, $productSeparate, $stockSeparate),
+            'data' => $this->sync->index($business, $branchId, $productSeparate, $stockSeparate, $this->withVariantParents($request)),
         ]);
+    }
+
+    /** ?variants=group: also send main products (the desktop app groups variants under them). */
+    private function withVariantParents(Request $request): bool
+    {
+        return $request->query('variants') === 'group';
     }
 
     /** GET online/products/by-ids?ids=1,2,3 — full POS cards (max 100). */
@@ -52,7 +58,7 @@ class PosProductSyncApiController extends Controller
         }
 
         return response()->json([
-            'data' => $this->sync->cardsByIds($business, $ids->all(), $branchId, $productSeparate, $stockSeparate),
+            'data' => $this->sync->cardsByIds($business, $ids->all(), $branchId, $productSeparate, $stockSeparate, $this->withVariantParents($request)),
         ]);
     }
 

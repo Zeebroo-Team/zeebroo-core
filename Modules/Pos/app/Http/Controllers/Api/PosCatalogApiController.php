@@ -21,6 +21,7 @@ class PosCatalogApiController extends Controller
         private readonly PosCatalogService $catalog,
         private readonly PosOnlineApiService $api,
         private readonly ProductStockLayerService $stockLayerService,
+        private readonly \Modules\Product\Services\ProductVariantService $variantService,
     ) {
     }
 
@@ -64,6 +65,14 @@ class PosCatalogApiController extends Controller
         $filter      = $request->query('filter');
         $rentalOnly  = $filter === 'rental';
         $dynamicOnly = $filter === 'dynamic';
+        // Product variants: ?variants=group -> main products only (desktop app);
+        // ?parent={id} -> the variants of one main product. Default = flat list
+        // (variants as normal products) so older apps keep working unchanged.
+        $variantMode = $request->query('variants') === 'group'
+            ? \Modules\Pos\Services\PosCatalogService::VARIANTS_GROUP
+            : \Modules\Pos\Services\PosCatalogService::VARIANTS_FLAT;
+        $parentId    = $request->query('parent');
+        $parentId    = is_numeric($parentId) && (int) $parentId > 0 ? (int) $parentId : null;
 
         $branchPosSeparate     = (bool) get_settings('business.branch_pos_separate', false, $business);
         $branchProductSeparate = (bool) get_settings('business.branch_product_separate', false, $business);
@@ -86,6 +95,8 @@ class PosCatalogApiController extends Controller
             discountOnly: false,
             rentalOnly: $rentalOnly,
             dynamicOnly: $dynamicOnly,
+            variantMode: $variantMode,
+            parentId: $parentId,
         );
 
         $data = $paginated['data'];
@@ -207,11 +218,21 @@ class PosCatalogApiController extends Controller
                 'is_dynamic_pricing'       => (bool) $product->is_dynamic_pricing,
                 'dynamic_price_qty_linked' => (bool) $product->dynamic_price_qty_linked,
                 'is_changeable_price'      => (bool) $product->is_changeable_price,
+                'variant_attribute_ids'    => array_map('intval', (array) ($product->variant_attribute_ids ?? [])),
+                // Variants of a main product (Inventory detail -> Variants tab)
+                'variants'                 => $product->has_variants
+                    ? $product->variants()->with(['variantValues', 'imageFile'])->get()
+                        ->map(fn ($v) => array_merge($this->variantService->formatVariant($v), [
+                            'name'  => $v->variant_label ?: $v->name,
+                            'price' => $v->unit_price !== null ? (float) $v->unit_price : null,
+                        ]))->values()->all()
+                    : [],
                 'unit_price'   => (float) $product->unit_price,
                 'cost_price'   => $product->cost_price !== null
                     ? (float) $product->cost_price
                     : ($product->stockLayers->isNotEmpty() ? (float) $product->stockLayers->first()->unit_cost : null),
-                'total_stock'  => (float) $totalStock,
+                // A main product's stock is held by its variants
+                'total_stock'  => $product->has_variants ? (float) $card['stock_quantity'] : (float) $totalStock,
                 'category'      => $product->categories->first()
                     ? ['id' => $product->categories->first()->id, 'name' => $product->categories->first()->name]
                     : null,
@@ -263,7 +284,17 @@ class PosCatalogApiController extends Controller
         $branchId = is_numeric($branchId) ? (int) $branchId : null;
         $branchStockSeparate = (bool) get_settings('business.branch_stock_separate', false, $business);
 
-        $layers = $product->stockLayers()
+        // A main product holds no stock: show the batches of its variants
+        $variantLabels = $product->has_variants
+            ? $product->variants()->pluck('variant_label', 'id')->all()
+            : [];
+        $layerQuery = $product->has_variants
+            ? ProductStockLayer::query()
+                ->where('business_id', $business->id)
+                ->whereIn('product_id', array_keys($variantLabels) ?: [0])
+            : $product->stockLayers();
+
+        $layers = $layerQuery
             ->when(
                 $branchStockSeparate && $branchId !== null,
                 fn ($q) => $q->where('branch_id', $branchId),
@@ -278,7 +309,7 @@ class PosCatalogApiController extends Controller
             ->orderByDesc('id')
             ->get();
 
-        $data = $layers->map(function ($layer) {
+        $data = $layers->map(function ($layer) use ($variantLabels) {
             $grnItem  = $layer->goodsReceiveNoteItem;
             $grn      = $grnItem?->goodsReceiveNote;
             $po       = $grn?->purchase;
@@ -297,6 +328,9 @@ class PosCatalogApiController extends Controller
             return [
                 'id'                 => $layer->id,
                 'batch_sku'          => $layer->batch_sku,
+                // Main product's history: which variant the batch belongs to (Red / M)
+                'product_id'         => (int) $layer->product_id,
+                'variant_label'      => $variantLabels[$layer->product_id] ?? null,
                 'received_at'        => $layer->received_at?->toDateString(),
                 'quantity_received'  => (float) $layer->quantity_received,
                 'quantity_remaining' => (float) $layer->quantity_remaining,

@@ -119,6 +119,9 @@ class PosSettingsService
     /** When false, product rentals are hidden across POS, Sales, and the product form. */
     public const KEY_RENTAL_ENABLED = 'pos.rental_enabled';
 
+    /** When true, products can have variants (Color / Size ...). Off by default. */
+    public const KEY_PRODUCT_VARIANTS_ENABLED = 'pos.product_variants_enabled';
+
     public const KEY_CUSTOMER_REQUIRE_PHONE = 'pos.customer_require_phone';
 
     public const KEY_CUSTOMER_REQUIRE_EMAIL = 'pos.customer_require_email';
@@ -248,6 +251,8 @@ class PosSettingsService
             'grn_payment_source'     => $this->grnPaymentSettlement->defaultPaymentSource($business),
             // Rentals
             'rental_enabled' => (bool) $business->getSetting(self::KEY_RENTAL_ENABLED, true),
+            // Product variants
+            'product_variants_enabled' => (bool) $business->getSetting(self::KEY_PRODUCT_VARIANTS_ENABLED, false),
             // Customers
             'customer_require_phone'   => (bool) $business->getSetting(self::KEY_CUSTOMER_REQUIRE_PHONE, false),
             'customer_require_email'   => (bool) $business->getSetting(self::KEY_CUSTOMER_REQUIRE_EMAIL, false),
@@ -548,6 +553,11 @@ class PosSettingsService
         // Rentals
         if (array_key_exists('rental_enabled', $data)) {
             $business->setSetting(self::KEY_RENTAL_ENABLED, filter_var($data['rental_enabled'], FILTER_VALIDATE_BOOLEAN));
+        }
+
+        // Product variants
+        if (array_key_exists('product_variants_enabled', $data)) {
+            $business->setSetting(self::KEY_PRODUCT_VARIANTS_ENABLED, filter_var($data['product_variants_enabled'], FILTER_VALIDATE_BOOLEAN));
         }
 
         // Customers

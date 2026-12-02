@@ -47,7 +47,13 @@ class PosProductExportService
         $page     = min(max(1, $page), $lastPage);
 
         $products = $query
-            ->with(['productUnit:id,name,abbreviation', 'categories:id,name', 'brands:id,name', 'branch:id,name'])
+            ->with([
+                'productUnit:id,name,abbreviation', 'categories:id,name', 'brands:id,name', 'branch:id,name',
+                // Product variants: the main product's SKU + attribute order, and the variant's options
+                'parent:id,sku,variant_attribute_ids',
+                'variantValues.attribute:id,name',
+                'variantValues.value:id,name',
+            ])
             ->skip(($page - 1) * $perPage)
             ->take($perPage)
             ->get();
@@ -176,6 +182,31 @@ class PosProductExportService
             'branch'             => $p->branch?->name,
             'created_at'         => $p->created_at?->toDateTimeString(),
             'updated_at'         => $p->updated_at?->toDateTimeString(),
+            // Product variants (new columns, appended so existing exports are unchanged).
+            // A variant row carries its main product's SKU and its options in attribute
+            // order ("Color=Red;Size=M"); the main product row leaves them empty.
+            // POST online/products/import reads the same three columns back.
+            'parent_sku'         => $p->parent_product_id !== null ? $p->parent?->sku : null,
+            'variant_label'      => $p->parent_product_id !== null ? $p->variant_label : null,
+            'variant_options'    => $p->parent_product_id !== null ? $this->variantOptions($p) : null,
         ];
+    }
+
+    /** "Color=Red;Size=M" in the main product's attribute order. */
+    public function variantOptions(Product $variant): ?string
+    {
+        $order = array_map('intval', (array) ($variant->parent?->variant_attribute_ids ?? []));
+        $pairs = $variant->variantValues
+            ->filter(fn ($vv) => $vv->attribute !== null && $vv->value !== null)
+            ->sortBy(function ($vv) use ($order) {
+                $pos = array_search((int) $vv->product_attribute_id, $order, true);
+
+                return $pos === false ? PHP_INT_MAX : $pos;
+            })
+            ->map(fn ($vv) => $vv->attribute->name.'='.$vv->value->name)
+            ->values()
+            ->all();
+
+        return $pairs === [] ? null : implode(';', $pairs);
     }
 }

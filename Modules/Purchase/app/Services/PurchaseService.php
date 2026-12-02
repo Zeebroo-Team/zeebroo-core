@@ -259,6 +259,12 @@ class PurchaseService
                     'items' => 'One or more products are invalid for this business.',
                 ]);
             }
+            if ($product->has_variants) {
+                // Variants are ordered individually (Red / M), never the main product
+                throw ValidationException::withMessages([
+                    'items' => "Choose a variant of {$product->name} to order.",
+                ]);
+            }
             $lineTotal = round($quantity * $unitCost, 2);
             $normalized[] = [
                 'product_id' => $productId,

@@ -145,8 +145,15 @@ class PosSaleCampaignApiController extends Controller
             // the desktop client pre-fills newly added items with it, but each
             // item still stores (and can override) its own discount.
             foreach ($data['items'] ?? [] as $item) {
-                if (! $business->products()->whereKey($item['product_id'])->exists()) {
+                $product = $business->products()->whereKey($item['product_id'])->first(['id', 'name', 'has_variants']);
+                if (! $product) {
                     abort(response()->json(['message' => "Product #{$item['product_id']} not found."], 404));
+                }
+                // A main product's campaign price applies to the base price of every variant
+                if ($product->has_variants && ! empty($item['product_selling_unit_id'])) {
+                    abort(response()->json([
+                        'message' => "{$product->name} has variants. Leave its selling unit empty - the campaign applies to every variant.",
+                    ], 422));
                 }
             }
         } else {
@@ -186,7 +193,10 @@ class PosSaleCampaignApiController extends Controller
                 ? $c->items->map(fn ($item) => [
                     'id'                       => $item->id,
                     'product_id'               => $item->product_id,
-                    'product_name'             => $item->product?->name ?? '—',
+                    'product_name'             => $item->product
+                        ? $item->product->name.($item->product->has_variants ? ' (all variants)' : '')
+                        : '-',
+                    'is_main'                  => (bool) $item->product?->has_variants,
                     'product_selling_unit_id'  => $item->product_selling_unit_id,
                     'product_price'            => (float) ($item->product_selling_unit_id
                                                     ? ($item->sellingUnit?->selling_price ?? 0)

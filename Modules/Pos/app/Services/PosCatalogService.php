@@ -12,17 +12,30 @@ use Modules\Product\Models\ProductDiscount;
 use Modules\Product\Models\ProductSellingUnit;
 use Modules\Product\Models\ProductStockLayer;
 use Modules\Product\Services\ProductDiscountService;
+use Modules\Product\Services\ProductPricingCandidatesService;
 use Modules\Product\Services\ProductStockLayerService;
+use Modules\Product\Services\ProductVariantService;
 use Modules\Product\Services\SaleCampaignService;
 use Modules\Product\Support\CampaignDiscountCandidate;
 use Modules\Product\Support\PricingCandidates;
 
 class PosCatalogService
 {
+    /** Variants listed as normal products, main products hidden (default, older apps). */
+    public const VARIANTS_FLAT = 'flat';
+
+    /** Main products only; variants are chosen in a popup (desktop app). */
+    public const VARIANTS_GROUP = 'group';
+
+    /** Stock of a row in grouped mode: a main product counts its active variants. */
+    private const GROUPED_STOCK_SQL = '(CASE WHEN products.has_variants = 1 THEN COALESCE((SELECT SUM(vc.stock_quantity) FROM products vc WHERE vc.parent_product_id = products.id AND vc.is_active = 1), 0) ELSE products.stock_quantity END)';
+
     public function __construct(
         private readonly ProductStockLayerService $stockLayers,
         private readonly ProductDiscountService $discountService,
         private readonly SaleCampaignService $campaignService,
+        private readonly ProductVariantService $variantService,
+        private readonly ProductPricingCandidatesService $pricing,
     ) {
     }
 
@@ -34,6 +47,7 @@ class PosCatalogService
         $query = $business->products()
             ->where('is_active', true)
             ->where('is_bundle', false)
+            ->where('has_variants', false) // main products hold no stock; their variants are listed
             ->with(['productUnit', 'imageFile', 'categories'])
             ->orderBy('name');
 
@@ -95,22 +109,45 @@ class PosCatalogService
         bool $discountOnly = false,
         bool $rentalOnly = false,
         bool $dynamicOnly = false,
+        string $variantMode = self::VARIANTS_FLAT,
+        ?int $parentId = null,
     ): array {
         $page    = max(1, $page);
         $perPage = max(1, min(100, $perPage));
+        $grouped = $variantMode === self::VARIANTS_GROUP && $parentId === null;
 
         $query = $business->products()
             ->where('is_active', true)
             ->where('is_bundle', false)
-            ->with(['productUnit', 'imageFile', 'categories']);
+            ->with(['productUnit', 'imageFile', 'categories', 'parent.imageFile']);
+
+        // Product variants:
+        //  - parent filter: the variants of one main product (POS variant picker)
+        //  - grouped (new desktop app): main products only, variants are picked in a popup
+        //  - flat (default, what older apps get): variants listed as normal products,
+        //    main products hidden (they never hold stock). Identical to before for
+        //    every product that has no variants.
+        if ($parentId !== null) {
+            $query->where('parent_product_id', $parentId);
+        } elseif ($grouped) {
+            $query->whereNull('parent_product_id');
+        } else {
+            $query->where('has_variants', false);
+        }
+
+        // Stock of a main product is the stock of its active variants
+        $stockExpr = $grouped ? self::GROUPED_STOCK_SQL : 'products.stock_quantity';
 
         // Sort
         if ($sort === 'recent_sales') {
+            $soldMatch = $grouped
+                ? '(psi.product_id = products.id OR psi.product_id IN (SELECT c.id FROM products c WHERE c.parent_product_id = products.id))'
+                : 'psi.product_id = products.id';
             $query->selectRaw('products.*, (
                 SELECT MAX(ps.sold_at)
                 FROM pos_sale_items psi
                 INNER JOIN pos_sales ps ON ps.id = psi.pos_sale_id
-                WHERE psi.product_id = products.id
+                WHERE '.$soldMatch.'
                   AND ps.business_id = ?
             ) as last_sold_at', [$business->id])
                 ->orderByRaw('(last_sold_at IS NULL), last_sold_at DESC, products.name ASC');
@@ -119,8 +156,8 @@ class PosCatalogService
                 'name_desc'  => $query->orderByDesc('name'),
                 'price_asc'  => $query->orderBy('unit_sell_price')->orderBy('name'),
                 'price_desc' => $query->orderByDesc('unit_sell_price')->orderBy('name'),
-                'stock_asc'  => $query->orderBy('stock_quantity')->orderBy('name'),
-                'stock_desc' => $query->orderByDesc('stock_quantity')->orderBy('name'),
+                'stock_asc'  => $query->orderByRaw($stockExpr.' ASC')->orderBy('name'),
+                'stock_desc' => $query->orderByRaw($stockExpr.' DESC')->orderBy('name'),
                 default      => $query->orderBy('name'),
             };
         }
@@ -146,7 +183,15 @@ class PosCatalogService
                 ->selectRaw('1')
                 ->from('pos_sale_items as psi')
                 ->join('pos_sales as ps', 'ps.id', '=', 'psi.pos_sale_id')
-                ->whereColumn('psi.product_id', 'products.id')
+                ->where(function ($m) use ($grouped) {
+                    $m->whereColumn('psi.product_id', 'products.id');
+                    if ($grouped) {
+                        $m->orWhereIn('psi.product_id', fn ($c) => $c
+                            ->select('c.id')
+                            ->from('products as c')
+                            ->whereColumn('c.parent_product_id', 'products.id'));
+                    }
+                })
                 ->where('ps.business_id', $businessId)
             );
         }
@@ -158,7 +203,22 @@ class PosCatalogService
             if ($campaignProductIds !== true) {
                 $discountedProductIds = $this->discountService->activeDiscountedProductIds($business);
                 $eligibleIds = array_values(array_unique(array_merge($campaignProductIds, $discountedProductIds)));
-                $query->whereIn('id', $eligibleIds ?: [0]);
+                if ($grouped) {
+                    // A main product shows when it is discounted itself (id in the
+                    // list) or when any of its variants is discounted
+                    $query->where(fn ($q) => $q
+                        ->whereIn('id', $eligibleIds ?: [0])
+                        ->orWhereIn('id', Product::query()
+                            ->select('parent_product_id')
+                            ->whereIn('id', $eligibleIds ?: [0])
+                            ->whereNotNull('parent_product_id')));
+                } else {
+                    // A variant also shows when its main product is discounted (the
+                    // discount applies to every variant). Rows without a parent: unchanged.
+                    $query->where(fn ($q) => $q
+                        ->whereIn('id', $eligibleIds ?: [0])
+                        ->orWhereIn('parent_product_id', $eligibleIds ?: [0]));
+                }
             }
             // If true, an active storewide campaign discounts every product — no filter needed.
         }
@@ -173,21 +233,31 @@ class PosCatalogService
             $query->where('is_dynamic_pricing', true);
         }
 
-        // Stock status filter (uses the stock_quantity column directly)
+        // Stock status filter (uses the stock_quantity column directly; for a main
+        // product in grouped mode, the stock of its variants)
         match ($stockStatus) {
-            'in_stock'    => $query->where('stock_quantity', '>', 5),
-            'low_stock'   => $query->where('stock_quantity', '>', 0)->where('stock_quantity', '<=', 5),
-            'out_of_stock'=> $query->where('stock_quantity', '<=', 0),
+            'in_stock'    => $query->whereRaw($stockExpr.' > 5'),
+            'low_stock'   => $query->whereRaw($stockExpr.' > 0')->whereRaw($stockExpr.' <= 5'),
+            'out_of_stock'=> $query->whereRaw($stockExpr.' <= 0'),
             default       => null,
         };
 
         // Every word must match the name, SKU or a batch SKU (barcode), in any order ("activewear 3252").
+        // Grouped: a main product also matches through its variants' names / SKUs / barcodes.
         foreach (preg_split('/\s+/', trim((string) $search), -1, PREG_SPLIT_NO_EMPTY) as $word) {
             $like = '%'.addcslashes($word, '%_\\').'%';
-            $query->where(function ($builder) use ($like) {
+            $query->where(function ($builder) use ($like, $grouped) {
                 $builder->where('name', 'like', $like)
                     ->orWhere('sku', 'like', $like)
                     ->orWhereHas('stockLayers', fn ($l) => $l->where('batch_sku', 'like', $like));
+                if ($grouped) {
+                    $builder->orWhereHas('variants', fn ($v) => $v
+                        ->where('is_active', true)
+                        ->where(fn ($m) => $m
+                            ->where('name', 'like', $like)
+                            ->orWhere('sku', 'like', $like)
+                            ->orWhereHas('stockLayers', fn ($l) => $l->where('batch_sku', 'like', $like))));
+                }
             });
         }
 
@@ -197,12 +267,14 @@ class PosCatalogService
         $items    = $query->skip(($page - 1) * $perPage)->take($perPage)->get();
 
         $productIds      = $items->pluck('id')->all();
-        $activeDiscounts = $this->discountService->activeForProducts($business, $productIds)
-            ->concat($this->campaignService->activeForProducts($business, $productIds));
+        $activeDiscounts = $this->pricing->activeForProducts($business, $productIds);
+
+        $parentIds = $items->filter(fn (Product $p) => $p->has_variants)->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $variantSummaries = $this->variantService->parentSummaries($business, $parentIds, $branchId, $branchStockSeparate);
 
         return [
             'data' => $items
-                ->map(fn (Product $product) => $this->productCardForProduct($product, $branchId, $branchStockSeparate, $activeDiscounts))
+                ->map(fn (Product $product) => $this->productCardForProduct($product, $branchId, $branchStockSeparate, $activeDiscounts, $variantSummaries))
                 ->values()
                 ->all(),
             'meta' => [
@@ -245,7 +317,8 @@ class PosCatalogService
                 if ($storewideProductIds === null) {
                     $query = $business->products()
                         ->where('is_active', true)
-                        ->where('is_bundle', false);
+                        ->where('is_bundle', false)
+                        ->where('has_variants', false);
                     if ($branchProductSeparate && $branchId !== null) {
                         $query->where(function ($q) use ($branchId) {
                             $q->where('branch_id', $branchId)->orWhereNull('branch_id');
@@ -280,8 +353,12 @@ class PosCatalogService
                 ->sortBy(fn (Product $p) => array_search((int) $p->id, $pageIds, true))
                 ->values();
 
-            $activeDiscounts = $this->discountService->activeForProducts($business, $pageIds)
-                ->concat($this->campaignService->activeForProducts($business, $pageIds));
+            $activeDiscounts = $this->pricing->activeForProducts($business, $pageIds);
+
+            // An individual campaign item on a main product lists that one main
+            // product card (the cashier picks the variant), not every variant.
+            $parentIds = $products->filter(fn (Product $p) => $p->has_variants)->pluck('id')->map(fn ($id) => (int) $id)->all();
+            $variantSummaries = $this->variantService->parentSummaries($business, $parentIds, $branchId, $branchStockSeparate);
 
             $groups[] = [
                 'id'             => (int) $campaign->id,
@@ -291,7 +368,7 @@ class PosCatalogService
                 'discount_value' => $campaign->discount_value !== null ? (float) $campaign->discount_value : null,
                 'product_count'  => count($productIds),
                 'products'       => $products
-                    ->map(fn (Product $product) => $this->productCardForProduct($product, $branchId, $branchStockSeparate, $activeDiscounts))
+                    ->map(fn (Product $product) => $this->productCardForProduct($product, $branchId, $branchStockSeparate, $activeDiscounts, $variantSummaries))
                     ->values()
                     ->all(),
             ];
@@ -302,6 +379,7 @@ class PosCatalogService
 
     /**
      * @param  Collection|null  $activeDiscounts  Pre-loaded discount candidates (ProductDiscount rows + CampaignDiscountCandidate) for a batch; null triggers single-product fetch.
+     * @param  array<int, array<string, mixed>>|null  $variantSummaries  Pre-loaded ProductVariantService::parentSummaries() for a batch.
      * @return array<string, mixed>
      */
     public function productCardForProduct(
@@ -309,6 +387,58 @@ class PosCatalogService
         ?int $branchId = null,
         bool $branchStockSeparate = false,
         ?Collection $activeDiscounts = null,
+        ?array $variantSummaries = null,
+    ): array {
+        $card = $this->baseProductCard($product, $branchId, $branchStockSeparate, $activeDiscounts);
+
+        // Product variants - extra keys only; cards of normal products keep their shape.
+        $card['parent_product_id'] = $product->parent_product_id !== null ? (int) $product->parent_product_id : null;
+        $card['variant_label'] = $product->variant_label;
+        $card['has_variants'] = (bool) $product->has_variants;
+
+        if ($card['image_url'] === null && $product->parent_product_id !== null) {
+            $card['image_url'] = $product->parent?->imageUrl();
+        }
+
+        if ($product->has_variants) {
+            $summary = $variantSummaries[(int) $product->id]
+                ?? ($this->variantService->parentSummaries($product->business, [(int) $product->id], $branchId, $branchStockSeparate)[(int) $product->id] ?? null);
+
+            $card['variant_count'] = (int) ($summary['variant_count'] ?? 0);
+            $card['stock_quantity'] = (float) ($summary['stock_quantity'] ?? 0);
+            $card['price_min'] = $summary['price_min'] ?? null;
+            $card['price_max'] = $summary['price_max'] ?? null;
+            $card['unit_sell_price'] = $summary['price_min'] ?? $card['unit_sell_price'];
+
+            // A discount on the main product applies to every variant: show it
+            // on the lowest variant price ("from" price), like the variants get it.
+            if ($card['discount'] !== null && $card['unit_sell_price'] !== null) {
+                $raw = (float) $card['unit_sell_price'];
+                $off = $card['discount']['type'] === 'percentage'
+                    ? round($raw * ((float) $card['discount']['value'] / 100), 2)
+                    : min((float) $card['discount']['value'], $raw);
+                $final = round(max(0.0, $raw - $off), 2);
+                $card['discount']['amount'] = round($off, 2);
+                $card['discount']['final_price'] = $final;
+                $card['discounted_sell_price'] = $final;
+            }
+
+            $card['requires_variant_pick'] = true;
+            $card['requires_layer_pick'] = false;
+            $card['has_multiple_prices'] = false;
+        }
+
+        return $card;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function baseProductCard(
+        Product $product,
+        ?int $branchId,
+        bool $branchStockSeparate,
+        ?Collection $activeDiscounts,
     ): array {
         $product->loadMissing(['productUnit', 'imageFile', 'categories', 'business', 'sellingUnits']);
         $layers = $this->sellableLayersForProduct($product, $branchId, $branchStockSeparate);
@@ -322,8 +452,7 @@ class PosCatalogService
         // Resolve discounts — use pre-loaded batch or fetch for this single product
         if ($activeDiscounts === null) {
             $product->loadMissing('business');
-            $activeDiscounts = $this->discountService->activeForProducts($product->business, [$product->id])
-                ->concat($this->campaignService->activeForProducts($product->business, [$product->id]));
+            $activeDiscounts = $this->pricing->activeForProducts($product->business, [$product->id]);
         }
 
         $productDiscounts = $activeDiscounts->where('product_id', $product->id);

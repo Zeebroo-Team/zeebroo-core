@@ -66,9 +66,9 @@
         {
           "label": "Tools",
           "items": [
-            { "type": "lg", "id": "rb-home-refresh",      "icon": "fa-arrows-rotate",      "label": "Refresh", "title": "Refresh dashboard data" },
             { "type": "lg", "id": "rb-home-settings",     "icon": "fa-gear",               "label": "Settings" },
-            { "type": "lg", "id": "rb-home-help",         "icon": "fa-circle-question",    "label": "Help" }
+            { "type": "lg", "id": "rb-home-help",         "icon": "fa-circle-question",    "label": "Help" },
+            { "type": "lg", "id": "rb-home-refresh",      "icon": "fa-arrows-rotate",      "label": "Refresh", "title": "Refresh dashboard data" }
           ]
         }
       ]
@@ -142,7 +142,6 @@
           "label": "Transactions",
           "items": [
             { "type": "stack", "items": [
-              { "type": "sm", "id": "rb-sal-refresh",       "icon": "fa-rotate",           "label": "Refresh" },
               { "type": "sm", "id": "rb-sal-invoice-setup", "icon": "fa-sliders",          "label": "Invoice Setup" },
               { "type": "sm", "id": "rb-sal-quotation-setup", "icon": "fa-file-pen",       "label": "Quotation Setup" }
             ]},
@@ -169,6 +168,12 @@
           "items": [
             { "type": "lg", "id": "rb-sal-customers",     "icon": "fa-users",              "label": "Customers" }
           ]
+        },
+        {
+          "label": "Data",
+          "items": [
+            { "type": "lg", "id": "rb-sal-refresh",       "icon": "fa-arrows-rotate",      "label": "Refresh" }
+          ]
         }
       ]
     },
@@ -180,13 +185,11 @@
           "label": "Catalog",
           "items": [
             { "type": "lg", "id": "rb-inv-products",      "icon": "fa-boxes-stacked",      "label": "Products" },
-            { "type": "stack", "items": [
-              { "type": "sm", "id": "rb-refresh",           "icon": "fa-rotate",           "label": "Refresh" },
-              { "type": "sm", "id": "rb-clear-filters",     "icon": "fa-filter-circle-xmark","label": "Clear Filters" }
-            ]},
+            { "type": "lg", "id": "rb-clear-filters",     "icon": "fa-filter-circle-xmark","label": "Clear\nFilters" },
             { "type": "stack", "items": [
               { "type": "sm", "id": "rb-inv-categories",    "icon": "fa-layer-group",      "label": "Categories" },
-              { "type": "sm", "id": "rb-inv-units",         "icon": "fa-weight-scale",     "label": "Units" }
+              { "type": "sm", "id": "rb-inv-units",         "icon": "fa-weight-scale",     "label": "Units" },
+              { "type": "sm", "id": "rb-inv-variants",      "icon": "fa-swatchbook",       "label": "Variants" }
             ]}
           ]
         },
@@ -225,6 +228,12 @@
             { "type": "lg", "id": "rb-inv-gift-cards",    "icon": "fa-gift",               "label": "Gift\nCards" },
             { "type": "lg", "id": "rb-inv-coupons",       "icon": "fa-ticket",             "label": "Coupons" }
           ]
+        },
+        {
+          "label": "Data",
+          "items": [
+            { "type": "lg", "id": "rb-refresh",           "icon": "fa-arrows-rotate",            "label": "Refresh" }
+          ]
         }
       ]
     },
@@ -255,6 +264,12 @@
             { "type": "lg", "id": "rb-fin-profit",        "icon": "fa-chart-bar",          "label": "Profit\nReport" },
             { "type": "lg", "id": "rb-fin-sales",         "icon": "fa-chart-line",         "label": "Sales\nReport" }
           ]
+        },
+        {
+          "label": "Data",
+          "items": [
+            { "type": "lg", "id": "rb-fin-refresh",       "icon": "fa-arrows-rotate",      "label": "Refresh", "title": "Refresh finance data" }
+          ]
         }
       ]
     },
@@ -276,6 +291,12 @@
             { "type": "lg", "id": "rb-positions",         "icon": "fa-briefcase",          "label": "Positions" },
             { "type": "lg", "id": "rb-attendance",        "icon": "fa-calendar-check",     "label": "Attendance" },
             { "type": "lg", "id": "rb-leave-rules",       "icon": "fa-umbrella-beach",     "label": "Leave Rules" }
+          ]
+        },
+        {
+          "label": "Data",
+          "items": [
+            { "type": "lg", "id": "rb-hr-refresh",        "icon": "fa-arrows-rotate",      "label": "Refresh", "title": "Refresh HR data" }
           ]
         }
       ]
@@ -340,6 +361,12 @@
             { "type": "stack", "items": [
               { "type": "sm", "id": "rb-design-letterhead",    "icon": "fa-envelope-open-text","label": "Letterhead" }
             ]}
+          ]
+        },
+        {
+          "label": "Data",
+          "items": [
+            { "type": "lg", "id": "rb-design-refresh",    "icon": "fa-arrows-rotate",      "label": "Refresh", "title": "Refresh designs" }
           ]
         }
       ]
@@ -449,8 +476,8 @@
         {
           "label": "Actions",
           "items": [
-            { "type": "lg", "id": "rb-mail-refresh",      "icon": "fa-rotate",             "label": "Refresh" },
-            { "type": "lg", "id": "rb-mail-sync",         "icon": "fa-cloud-arrow-down",   "label": "Sync" }
+            { "type": "lg", "id": "rb-mail-sync",         "icon": "fa-cloud-arrow-down",   "label": "Sync" },
+            { "type": "lg", "id": "rb-mail-refresh",      "icon": "fa-arrows-rotate",      "label": "Refresh" }
           ]
         }
       ]
