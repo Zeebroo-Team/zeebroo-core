@@ -5,6 +5,7 @@ namespace Modules\Pos\Services;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Modules\Account\Models\Account;
 use Modules\Business\Models\Business;
 use Modules\Purchase\Services\GrnPaymentSettlementService;
@@ -121,6 +122,15 @@ class PosSettingsService
 
     /** When true, products can have variants (Color / Size ...). Off by default. */
     public const KEY_PRODUCT_VARIANTS_ENABLED = 'pos.product_variants_enabled';
+
+    /**
+     * Services module areas. "Services" = requests, catalog and categories;
+     * "Jobs" = repair job orders (Services → Jobs and the POS Jobs tab).
+     * Both default on, and at least one must stay on.
+     */
+    public const KEY_SERVICES_ENABLED = 'services.services_enabled';
+
+    public const KEY_JOBS_ENABLED = 'services.jobs_enabled';
 
     public const KEY_CUSTOMER_REQUIRE_PHONE = 'pos.customer_require_phone';
 
@@ -253,6 +263,9 @@ class PosSettingsService
             'rental_enabled' => (bool) $business->getSetting(self::KEY_RENTAL_ENABLED, true),
             // Product variants
             'product_variants_enabled' => (bool) $business->getSetting(self::KEY_PRODUCT_VARIANTS_ENABLED, false),
+            // Services module areas
+            'services_enabled' => (bool) $business->getSetting(self::KEY_SERVICES_ENABLED, true),
+            'jobs_enabled'     => (bool) $business->getSetting(self::KEY_JOBS_ENABLED, true),
             // Customers
             'customer_require_phone'   => (bool) $business->getSetting(self::KEY_CUSTOMER_REQUIRE_PHONE, false),
             'customer_require_email'   => (bool) $business->getSetting(self::KEY_CUSTOMER_REQUIRE_EMAIL, false),
@@ -287,6 +300,36 @@ class PosSettingsService
         }
 
         return (int) round(min(self::RECEIPT_LOGO_SIZE_MAX, max(self::RECEIPT_LOGO_SIZE_MIN, (float) $value)));
+    }
+
+    /**
+     * The Services / Repair Jobs on-off state after applying $data, or null when
+     * $data touches neither. At least one of the two has to stay on.
+     *
+     * @return array{services: bool, jobs: bool}|null
+     *
+     * @throws ValidationException
+     */
+    private function resolveServiceAreas(Business $business, array $data): ?array
+    {
+        if (! array_key_exists('services_enabled', $data) && ! array_key_exists('jobs_enabled', $data)) {
+            return null;
+        }
+
+        $services = array_key_exists('services_enabled', $data)
+            ? filter_var($data['services_enabled'], FILTER_VALIDATE_BOOLEAN)
+            : (bool) $business->getSetting(self::KEY_SERVICES_ENABLED, true);
+        $jobs = array_key_exists('jobs_enabled', $data)
+            ? filter_var($data['jobs_enabled'], FILTER_VALIDATE_BOOLEAN)
+            : (bool) $business->getSetting(self::KEY_JOBS_ENABLED, true);
+
+        if (! $services && ! $jobs) {
+            throw ValidationException::withMessages([
+                'jobs_enabled' => "Services and Repair Jobs can't both be turned off. Keep at least one on.",
+            ]);
+        }
+
+        return ['services' => $services, 'jobs' => $jobs];
     }
 
     /** Current purchasing mode, falling back to the legacy purchase_order_enabled flag. */
@@ -326,6 +369,9 @@ class PosSettingsService
      */
     public function saveForBusiness(Business $business, array $data): void
     {
+        // Validate first so a rejected change doesn't leave other settings half-saved
+        $serviceAreas = $this->resolveServiceAreas($business, $data);
+
         if (array_key_exists('default_deposit_account_id', $data)) {
             $rawAccount = $data['default_deposit_account_id'];
             if ($rawAccount === null || $rawAccount === '') {
@@ -558,6 +604,12 @@ class PosSettingsService
         // Product variants
         if (array_key_exists('product_variants_enabled', $data)) {
             $business->setSetting(self::KEY_PRODUCT_VARIANTS_ENABLED, filter_var($data['product_variants_enabled'], FILTER_VALIDATE_BOOLEAN));
+        }
+
+        // Services module areas (checked at the top of this method)
+        if ($serviceAreas !== null) {
+            $business->setSetting(self::KEY_SERVICES_ENABLED, $serviceAreas['services']);
+            $business->setSetting(self::KEY_JOBS_ENABLED, $serviceAreas['jobs']);
         }
 
         // Customers

@@ -47,9 +47,11 @@ class PosCheckoutApiController extends Controller
 
         $validated = $request->validate([
             'items'                          => ['required', 'array', 'min:1'],
-            'items.*.item_type'              => ['nullable', 'string', 'in:product,service'],
+            'items.*.item_type'              => ['nullable', 'string', 'in:product,service,job'],
             'items.*.product_id'             => ['nullable', 'integer', 'min:1'],
             'items.*.service_item_id'        => ['nullable', 'integer', 'min:1'],
+            // Repair job handed back (Services → Jobs); priced from the job, its advance comes off the bill
+            'items.*.job_order_id'           => ['nullable', 'required_if:items.*.item_type,job', 'integer', 'min:1'],
             'items.*.quantity'               => ['required', 'numeric', 'min:0.001'],
             'items.*.product_stock_layer_id' => ['nullable', 'integer', 'min:1'],
             'items.*.product_selling_unit_id'=> ['nullable', 'integer', 'min:1'],

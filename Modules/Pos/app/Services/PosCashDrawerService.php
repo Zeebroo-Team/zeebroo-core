@@ -17,11 +17,17 @@ class PosCashDrawerService
             ->whereDate('register_date', $date)
             ->first();
 
+        // A repair job's advance was counted in the drawer the day it was taken,
+        // so its hand-over sale only adds the balance paid that day.
         $cashSales = (float) Sale::where('business_id', $business->id)
             ->where('payment_method', Sale::PAYMENT_CASH)
             ->where('status', Sale::STATUS_COMPLETED)
             ->whereDate('sold_at', $date)
-            ->sum('total');
+            ->sum(\Illuminate\Support\Facades\DB::raw('total - job_advance_amount'));
+
+        // Cash advances taken for repair jobs, less any advance handed back in cash.
+        $jobCash   = app(\Modules\Service\Services\JobOrderService::class)->cashForDate($business, $date);
+        $cashSales = round($cashSales + $jobCash, 2);
 
         $withdrawals = PosCashWithdrawal::where('business_id', $business->id)
             ->whereDate('register_date', $date)
@@ -40,6 +46,7 @@ class PosCashDrawerService
             'is_opened'         => $opening !== null,
             'opening_float'     => $openingFloat,
             'cash_sales'        => round($cashSales, 2),
+            'job_cash'          => $jobCash,
             'total_withdrawals' => round($totalWithdrawals, 2),
             'balance'           => $balance,
             'withdrawals'       => $withdrawals->map(fn ($w) => [

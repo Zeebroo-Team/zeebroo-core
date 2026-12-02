@@ -106,6 +106,37 @@ test('edits get the same clean-up as the apps', function () {
         ->and(($this->stored)('pos.show_business_name')->value)->toBe('0');
 });
 
+test('services and repair jobs are both on until changed, and either can be turned off', function () {
+    $pos = app(PosSettingsService::class);
+
+    expect($pos->forBusiness($this->business))
+        ->services_enabled->toBeTrue()
+        ->jobs_enabled->toBeTrue();
+
+    $pos->saveForBusiness($this->business, ['jobs_enabled' => false]);
+    expect($pos->forBusiness($this->business))->services_enabled->toBeTrue()->jobs_enabled->toBeFalse();
+
+    $pos->saveForBusiness($this->business, ['services_enabled' => false, 'jobs_enabled' => true]);
+    expect($pos->forBusiness($this->business))->services_enabled->toBeFalse()->jobs_enabled->toBeTrue();
+});
+
+test('services and repair jobs can not both be off, and nothing else is saved when that is tried', function () {
+    $pos = app(PosSettingsService::class);
+
+    expect(fn () => $pos->saveForBusiness($this->business, [
+        'receipt_footer' => 'Changed',
+        'services_enabled' => false,
+        'jobs_enabled' => false,
+    ]))->toThrow(ValidationException::class);
+    expect(($this->stored)('pos.receipt_footer'))->toBeNull();
+
+    // Turning off the one still on, one request at a time, is refused too
+    $this->service->update($this->business, 'jobs_enabled', false);
+    expect(fn () => $this->service->update($this->business, 'services_enabled', false))
+        ->toThrow(ValidationException::class);
+    expect($pos->forBusiness($this->business))->services_enabled->toBeTrue()->jobs_enabled->toBeFalse();
+});
+
 test('the system default theme can be chosen again', function () {
     $this->service->update($this->business, 'display_theme', 'dark');
     $this->service->update($this->business, 'display_theme', 'inherit');

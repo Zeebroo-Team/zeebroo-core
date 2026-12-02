@@ -216,6 +216,9 @@ class PosSettingsApiController extends Controller
             'rental_enabled'             => ['nullable', 'boolean'],
             // Product variants
             'product_variants_enabled'   => ['nullable', 'boolean'],
+            // Services module areas (at least one stays on, checked in the service)
+            'services_enabled'           => ['nullable', 'boolean'],
+            'jobs_enabled'               => ['nullable', 'boolean'],
             // Customers
             'customer_require_phone'     => ['nullable', 'boolean'],
             'customer_require_email'     => ['nullable', 'boolean'],

@@ -18,7 +18,9 @@ use Modules\Product\Services\ProductDiscountService;
 use Modules\Product\Services\ProductPricingCandidatesService;
 use Modules\Product\Services\SaleCampaignService;
 use Modules\Product\Support\PricingCandidates;
+use Modules\Service\Models\JobOrder;
 use Modules\Service\Models\ServiceItem;
+use Modules\Service\Services\JobOrderService;
 use Modules\Service\Services\ServiceRequestService;
 
 class SaleService
@@ -39,6 +41,7 @@ class SaleService
         private readonly CouponService $coupons,
         private readonly CustomerCreditService $customerCredit,
         private readonly ProductPricingCandidatesService $pricing,
+        private readonly JobOrderService $jobOrders,
     ) {
     }
 
@@ -265,17 +268,26 @@ class SaleService
     ): Sale {
         $rawProductItems = array_values(array_filter(
             $items,
-            fn ($i) => ($i['item_type'] ?? 'product') !== 'service' && !empty($i['product_id']),
+            fn ($i) => !in_array($i['item_type'] ?? 'product', ['service', 'job'], true) && !empty($i['product_id']),
         ));
         $rawServiceItems = array_values(array_filter(
             $items,
             fn ($i) => ($i['item_type'] ?? '') === 'service' && !empty($i['service_item_id']),
         ));
+        // Repair jobs handed back: priced from the job itself (locked and checked inside the transaction).
+        $jobLines = array_values(array_filter(
+            $items,
+            fn ($i) => ($i['item_type'] ?? '') === 'job' && !empty($i['job_order_id']),
+        ));
+        $jobIds = array_map(fn ($i) => (int) $i['job_order_id'], $jobLines);
+        if (count($jobIds) !== count(array_unique($jobIds))) {
+            throw ValidationException::withMessages(['items' => 'The same job is in the cart twice.']);
+        }
 
         $productLines = $rawProductItems !== [] ? $this->normalizeCartItems($business, $rawProductItems, $honourClientPrices, $soldAt) : [];
         $serviceLines = $this->normalizeServiceCartItems($business, $rawServiceItems);
 
-        if ($productLines === [] && $serviceLines === []) {
+        if ($productLines === [] && $serviceLines === [] && $jobLines === []) {
             throw ValidationException::withMessages(['items' => 'Add at least one item to the cart.']);
         }
 
@@ -302,7 +314,7 @@ class SaleService
         $cartProductIds = array_map(fn ($l) => (int) $l['product']->id, $productLines);
         $activeDiscounts = $this->pricing->activeForProducts($business, $cartProductIds);
 
-        $sale = DB::transaction(function () use ($business, $user, $productLines, $serviceLines, $paymentMethod, $creditAccountId, $amountPaid, $notes, $channel, $discountPercent, $discountFlat, $amountTendered, $customerId, $deferSettlement, $branchId, $branchStockSeparate, $activeDiscounts, $scheduledAt, $posCounterId, $creditDueDate, $giftCardCode, $giftCardAmount, $couponCode, $soldAt, $clientUuid, $offlineRef, $cheque) {
+        $sale = DB::transaction(function () use ($business, $user, $productLines, $serviceLines, $jobLines, $paymentMethod, $creditAccountId, $amountPaid, $notes, $channel, $discountPercent, $discountFlat, $amountTendered, $customerId, $deferSettlement, $branchId, $branchStockSeparate, $activeDiscounts, $scheduledAt, $posCounterId, $creditDueDate, $giftCardCode, $giftCardAmount, $couponCode, $soldAt, $clientUuid, $offlineRef, $cheque) {
             $sale = $business->sales()->create([
                 'branch_id'       => $branchId,
                 'pos_counter_id'  => $posCounterId,
@@ -529,6 +541,47 @@ class SaleService
                 }
             }
 
+            // Repair jobs handed back: one line each at the job's selling price
+            // (the job cost is the line's cost, so profit reports include it).
+            // The advance they hold is used up below, like a gift card.
+            /** @var list<JobOrder> $jobs */
+            $jobs = [];
+            $jobAdvanceHeld = 0.0;
+            foreach ($jobLines as $jobLine) {
+                $job   = $this->jobOrders->lockForIssue($business, (int) $jobLine['job_order_id']);
+                $price = round((float) $job->selling_price, 2);
+                $jobDiscPct = isset($jobLine['item_discount_percent']) ? min(100.0, max(0.0, (float) $jobLine['item_discount_percent'])) : 0.0;
+                $jobDisc    = $jobDiscPct > 0.0 ? round($price * $jobDiscPct / 100, 2) : 0.0;
+                $sellPrice  = round(max(0.0, $price - $jobDisc), 2);
+                $subtotal   = round($subtotal + $sellPrice, 2);
+
+                $warrantyExpiresAt = $job->warranty_days
+                    ? $sale->sold_at->copy()->startOfDay()->addDays((int) $job->warranty_days)->toDateString()
+                    : null;
+
+                SaleItem::query()->create([
+                    'pos_sale_id'         => $sale->id,
+                    'job_order_id'        => $job->id,
+                    'product_id'          => null,
+                    'service_item_id'     => null,
+                    'product_name'        => mb_substr($job->job_number.' - '.$job->title, 0, 255),
+                    'sku'                 => $job->job_number,
+                    'quantity'            => 1,
+                    'unit_cost'           => $job->cost_amount !== null ? round((float) $job->cost_amount, 2) : null,
+                    'discount_amount'     => $jobDisc,
+                    'unit_sell_price'     => $sellPrice,
+                    'line_total'          => $sellPrice,
+                    'sort_order'          => $sortOrder++,
+                    'warranty_type'       => $warrantyExpiresAt ? 'date' : null,
+                    'warranty_days'       => $job->warranty_days ?: null,
+                    'warranty_expires_at' => $warrantyExpiresAt,
+                    'custom_requirement_values' => $job->field_values ?: null,
+                ]);
+
+                $jobs[] = $job;
+                $jobAdvanceHeld = round($jobAdvanceHeld + (float) $job->advance_amount, 2);
+            }
+
             if ($discountFlat !== null && $discountFlat > 0) {
                 $discountAmount       = round(min($discountFlat, $subtotal), 2);
                 $discountPercentValue = null; // flat discount — don't store a derived percent
@@ -559,19 +612,35 @@ class SaleService
             $tendered = null;
             $change = null;
 
+            // Job advances already paid come off first. An advance bigger than the
+            // bill is handed back (cash) so each job ends up holding what it used.
+            $advanceApplied = round(min($jobAdvanceHeld, $total), 2);
+            $advanceExcess  = round($jobAdvanceHeld - $advanceApplied, 2);
+            if ($advanceExcess > self::MONEY_TOLERANCE) {
+                $refundAt = $soldAt ?? now();
+                foreach (array_reverse($jobs) as $job) {
+                    if ($advanceExcess <= self::MONEY_TOLERANCE) {
+                        break;
+                    }
+                    $back = round(min((float) $job->advance_amount, $advanceExcess), 2);
+                    $this->jobOrders->refundExcess($business, $job, $user, $back, $sale, $refundAt);
+                    $advanceExcess = round($advanceExcess - $back, 2);
+                }
+            }
+
             // Gift card covers part (or all) of the total; payment_method pays the rest.
             // Clamped to the total so a card is never charged more than the sale costs.
             $giftApplied = 0.0;
             $giftCard = null;
             if (filled($giftCardCode) && $giftCardAmount !== null && $giftCardAmount > self::MONEY_TOLERANCE) {
-                $giftApplied = round(min($giftCardAmount, $total), 2);
+                $giftApplied = round(min($giftCardAmount, $total - $advanceApplied), 2);
                 if ($giftApplied > self::MONEY_TOLERANCE) {
                     $giftCard = $this->giftCards->redeemForSale($business, (string) $giftCardCode, $giftApplied, $sale, $user, $soldAt);
                 } else {
                     $giftApplied = 0.0;
                 }
             }
-            $due = round(max(0, $total - $giftApplied), 2);
+            $due = round(max(0, $total - $advanceApplied - $giftApplied), 2);
 
             // The unpaid part of a credit sale counts against the customer's credit limit.
             // Offline sales being replayed ($soldAt set) already happened, so they're not blocked.
@@ -595,7 +664,7 @@ class SaleService
 
             $paid = match ($paymentMethod) {
                 Sale::PAYMENT_CASH, Sale::PAYMENT_CARD, Sale::PAYMENT_CHEQUE => $total,
-                default => $giftApplied,
+                default => round($giftApplied + $advanceApplied, 2),
             };
 
             $sale->update([
@@ -607,10 +676,15 @@ class SaleService
                 'total' => $total,
                 'amount_paid' => $paid,
                 'gift_card_amount' => $giftApplied,
+                'job_advance_amount' => $advanceApplied,
                 'pos_gift_card_id' => $giftCard?->id,
                 'amount_tendered' => $tendered,
                 'change_amount' => $change,
             ]);
+
+            foreach ($jobs as $job) {
+                $this->jobOrders->markIssued($job, $sale, $user, $soldAt ?? now());
+            }
 
             // Only the non-gift-card portion is new money into the deposit account.
             if (!$deferSettlement && $due > self::MONEY_TOLERANCE && in_array($paymentMethod, [Sale::PAYMENT_CASH, Sale::PAYMENT_CARD], true)) {
@@ -694,6 +768,8 @@ class SaleService
 
             $this->giftCards->refundForSale($sale);
             $this->coupons->reverseForSale($sale);
+            // Repair jobs on it go back to the shop, ready to hand over again (their advance stays held).
+            $this->jobOrders->releaseFromSale($sale);
 
             // An unclaimed cheque is simply handed back
             $sale->cheque()

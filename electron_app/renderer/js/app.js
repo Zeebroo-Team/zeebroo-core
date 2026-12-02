@@ -354,7 +354,7 @@ const _sbToolViews = [
   ['.inv-subnav-btn[data-inv-view', { 'rb-inv-products':'products', 'rb-inv-categories':'categories', 'rb-inv-audit':'audit', 'rb-inv-brands':'brands', 'rb-inv-countries':'countries', 'rb-inv-discounts':'discounts', 'rb-orders':'po', 'rb-inv-grn':'grn', 'rb-inv-cheques':'cheques', 'rb-inv-barcodes':'barcodes' }],
   ['.fin-subnav-btn[data-fin', { 'rb-bills-list':'bills', 'rb-loans':'loans', 'rb-rentals':'rentals', 'rb-properties':'properties' }],
   ['.fin-subnav-btn[data-hr', { 'rb-employees':'employees', 'rb-departments':'departments', 'rb-hr-payroll':'payroll', 'rb-positions':'positions', 'rb-attendance':'attendance' }],
-  ['.fin-subnav-btn[data-svc', { 'rb-svc-requests':'requests', 'rb-svc-catalog':'catalog', 'rb-svc-categories':'categories' }],
+  ['.fin-subnav-btn[data-svc', { 'rb-svc-requests':'requests', 'rb-svc-catalog':'catalog', 'rb-svc-categories':'categories', 'rb-svc-jobs':'jobs', 'rb-svc-job-templates':'job-templates', 'rb-svc-job-statuses':'job-statuses' }],
   ['.fin-subnav-btn[data-ds', { 'rb-design-all':'all', 'rb-design-social-media':'social-media', 'rb-design-business-card':'business-card' }],
   ['.fin-subnav-btn[data-rst', { 'rb-rst-orders':'orders', 'rb-rst-tables':'tables', 'rb-rst-reservations':'reservations', 'rb-rst-menu-items':'menu-items', 'rb-rst-menu-categories':'menu-categories', 'rb-rst-ingredients':'ingredients' }],
   ['.fin-subnav-btn[data-mail', { 'rb-mail-inbox':'inbox', 'rb-mail-compose':'compose', 'rb-mail-sent':'sent', 'rb-mail-templates':'templates', 'rb-mail-filters':'filters', 'rb-mail-scheduled':'scheduled' }],
@@ -690,7 +690,8 @@ function _buildRibbonItem(item) {
 /** Build a single ribbon-group element from a group descriptor. */
 function _buildRibbonGroupHtml(group) {
   const items = (group.items || []).map(_buildRibbonItem).join('');
-  return `<div class="ribbon-group">`
+  const cls = group.class ? ' ' + group.class : '';
+  return `<div class="ribbon-group${cls}">`
        + `<div class="ribbon-group-content">${items}</div>`
        + `<div class="ribbon-group-label">${group.label || ''}</div>`
        + `</div>`;
@@ -770,7 +771,7 @@ function activateTab(tabName) {
   if (tabName === 'inventory')  { if (typeof switchInvView === 'function') switchInvView('products'); else loadInventory(); }
   if (tabName === 'finance')    { switchFinView('overview'); }
   if (tabName === 'hr')         { switchHrView('employees'); }
-  if (tabName === 'services')   { switchSvcView('requests'); }
+  if (tabName === 'services')   { switchSvcView(_svcDefaultView()); }
   if (tabName === 'design')     { _dsAllData = []; switchDesignView('studio'); }
   if (tabName === 'restaurant') { switchRstView('orders'); }
   if (tabName === 'rst-pos')    { rstPosInit(); }
@@ -2320,10 +2321,15 @@ async function _salSelectSale(id) {
   if (giftAmt > 0) {
     totalsHTML += `<div class="sal-total-row"><span class="label">Gift card${sale.gift_card?.code ? ' (' + escHtml(sale.gift_card.code) + ')' : ''}</span><span>-${formatMoney(giftAmt, {currency: cur})}</span></div>`;
   }
+  // Repair job advance, paid when the job was taken in
+  const jobAdvAmt = parseFloat(sale.job_advance_amount || 0);
+  if (jobAdvAmt > 0.005) {
+    totalsHTML += `<div class="sal-total-row"><span class="label">Job advance</span><span>-${formatMoney(jobAdvAmt, {currency: cur})}</span></div>`;
+  }
   const isCreditSale = sale.payment_method === 'credit';
   if (isCreditSale) {
-    // Credit: amount_paid = gift card + payments received later
-    const paidLater = Math.max(0, parseFloat(sale.amount_paid || 0) - giftAmt);
+    // Credit: amount_paid = gift card + job advance + payments received later
+    const paidLater = Math.max(0, parseFloat(sale.amount_paid || 0) - giftAmt - jobAdvAmt);
     const dueAmt    = Number(sale.due_amount) || 0;
     totalsHTML += `
     <div class="sal-total-row"><span class="label">Paid</span><span style="color:#16a34a">${formatMoney(paidLater, {currency: cur})}</span></div>
@@ -7516,16 +7522,9 @@ function applyFeatureVisibility() {
   grp('#rb-eod-open',       sal_eod);                                // Settlement
   grp('#rb-qt-new',         sal_qt_new);                             // Quotations
 
-  // ── Services ribbon groups ──
-  grp('#rb-svc-requests',   svc_requests);
-  grp('#rb-svc-catalog',    svc_catalog);
-  grp('#rb-svc-new-item',   svc_catalog);
-  grp('#rb-svc-categories', svc_categories);
-  grp('#rb-svc-refresh',    svc_any);
-
-  // ── POS mode: services button ──
-  const svcModeBtn = $('.pos-mode-btn[data-mode="services"]');
-  if (svcModeBtn) svcModeBtn.style.display = svc_any ? '' : 'none';
+  // ── Services / Repair Jobs (permissions + Settings → General on/off switches) ──
+  state._svcPerms = { svc_requests, svc_catalog, svc_categories, pos_checkout };
+  _applyServiceAreas();
 
   // ── If currently on a hidden tab, go home (or the first tab still allowed) ──
   if (!home_any  && _activeTab() === 'home')     activateTab('home');
@@ -7890,6 +7889,10 @@ function applyFeatureVisibility() {
   btn('#rb-svc-new-item',    svc_catalog);
   btn('#rb-svc-categories',  svc_categories);
   btn('#rb-svc-refresh',     svc_any);
+  btn('#rb-svc-new-job',       svc_requests);
+  btn('#rb-svc-jobs',          svc_requests);
+  btn('#rb-svc-job-templates', svc_catalog);
+  btn('#rb-svc-job-statuses',  svc_catalog);
 
   // ── Design tab: per-button fine-grained gating ──
   btn('#rb-design-new',            design_all);
@@ -27195,6 +27198,10 @@ async function loadProducts(search = '', catId = 0, page = 1) {
   // Apply purchase-order mode based on setting (default: enabled)
   _applyPurchaseOrderMode(_resolvePurchasingMode(settings));
   _applyRentalMode(settings.rental_enabled !== false);
+  // Services / Repair Jobs on-off (Settings → General)
+  if ('services_enabled' in settings || 'jobs_enabled' in settings) {
+    _applyServiceAreas(settings.services_enabled !== false, settings.jobs_enabled !== false);
+  }
   // Product variants: ribbon "Variants" button + product form switch
   if (window.Variants) {
     if (settings && 'product_variants_enabled' in settings) Variants.setEnabled(!!settings.product_variants_enabled);
@@ -27858,9 +27865,18 @@ function switchPosMode(mode) {
   const svcSection    = $('#pos-service-section');
   const rentalSection = $('#pos-rental-section');
   const dynamicSection = $('#pos-dynamic-section');
+  const jobsSection   = $('#pos-jobs-section');
   if (dynamicSection) dynamicSection.style.display = 'none';
+  if (jobsSection) jobsSection.style.display = 'none';
 
-  if (mode === 'products') {
+  if (mode === 'jobs') {
+    // Repair jobs: take in / find / hand back (js/jobs.js)
+    productEls.forEach(el => el && (el.style.display = 'none'));
+    if (svcSection) svcSection.style.display = 'none';
+    if (rentalSection) rentalSection.style.display = 'none';
+    if (jobsSection) { jobsSection.style.display = 'flex'; jobsSection.style.flexDirection = 'column'; }
+    window.Jobs?.showPos();
+  } else if (mode === 'products') {
     productEls.forEach(el => el && (el.style.display = ''));
     if (svcSection) svcSection.style.display = 'none';
     if (rentalSection) rentalSection.style.display = 'none';
@@ -31024,8 +31040,12 @@ function _posWizardKey() {
 let _pswStep = 1;
 const _PSW_STEPS = 5;
 
+// "Show later" snoozes the wizard for the rest of this app session only
+const _pswSnoozed = new Set();
+
 function _maybePosSetupWizard() {
   if (localStorage.getItem(_posWizardKey())) return;
+  if (_pswSnoozed.has(_posWizardKey())) return;
   openPosSetupWizard();
 }
 
@@ -31119,7 +31139,10 @@ function _pswSetStep(n) {
 
   // Back button
   const backBtn = $('#psw-back');
-  if (backBtn) backBtn.style.visibility = n === 1 ? 'hidden' : 'visible';
+  if (backBtn) {
+    backBtn.style.visibility = 'visible';
+    backBtn.style.display = n === 1 ? 'none' : '';
+  }
 
   // Next/Finish button
   const nextBtn = $('#psw-next');
@@ -31186,6 +31209,11 @@ $('#psw-next')?.addEventListener('click', () => {
 });
 $('#psw-back')?.addEventListener('click', () => {
   if (_pswStep > 1) _pswSetStep(_pswStep - 1);
+});
+$('#psw-show-later')?.addEventListener('click', () => {
+  _pswSnoozed.add(_posWizardKey());
+  const wiz = $('#pos-setup-wizard');
+  if (wiz) wiz.style.display = 'none';
 });
 $('#psw-skip-all')?.addEventListener('click', () => {
   localStorage.setItem(_posWizardKey(), '1');
@@ -34204,6 +34232,14 @@ async function openPosSettings() {
   if (rentalToggle) rentalToggle.checked = rentalEnabled;
   _applyRentalMode(rentalEnabled);
 
+  // Services / Repair Jobs (both on by default, at least one stays on)
+  { const el = $('#psm-section-svc-areas'); if (el) el.style.display = hasFeature('service_management') ? '' : 'none'; }
+  const svcAreaOn  = s.services_enabled !== false;
+  const jobsAreaOn = s.jobs_enabled     !== false;
+  if ($('#psm-services-enabled')) $('#psm-services-enabled').checked = svcAreaOn;
+  if ($('#psm-jobs-enabled'))     $('#psm-jobs-enabled').checked     = jobsAreaOn;
+  _applyServiceAreas(svcAreaOn, jobsAreaOn);
+
   // Product variants (off by default)
   const variantsToggle = $('#psm-product-variants');
   if (variantsToggle) variantsToggle.checked = !!s.product_variants_enabled;
@@ -34374,6 +34410,85 @@ function _applyPurchaseOrderMode(mode) {
 }
 
 // ── Product Rental feature toggle ──────────────────────────────────────────
+/**
+ * Services module areas: "Services" (requests, catalog, categories) and "Repair Jobs".
+ * Settings → General can switch either off (never both). Combined with the member's
+ * permissions from applyFeatureVisibility (state._svcPerms) to show or hide the
+ * ribbon groups, the Services sub-tabs and the POS Services / Jobs mode buttons.
+ * Pass the two flags to change them; call with no args to just re-apply.
+ */
+function _applyServiceAreas(servicesEnabled, jobsEnabled) {
+  if (servicesEnabled !== undefined) state.servicesEnabled = servicesEnabled !== false;
+  if (jobsEnabled     !== undefined) state.jobsEnabled     = jobsEnabled     !== false;
+  const svcOn  = state.servicesEnabled !== false;
+  const jobsOn = state.jobsEnabled     !== false;
+
+  const p = state._svcPerms || { svc_requests: true, svc_catalog: true, svc_categories: true, pos_checkout: true };
+  const show = (el, on) => { if (el) el.style.display = on ? '' : 'none'; };
+  const grp  = (sel, on) => show($(sel)?.closest('.ribbon-group'), on);
+
+  // What each area may show for this member
+  const svcReq  = svcOn  && p.svc_requests;
+  const svcCat  = svcOn  && p.svc_catalog;
+  const svcCats = svcOn  && p.svc_categories;
+  const jobList = jobsOn && p.svc_requests;
+  const jobSet  = jobsOn && p.svc_catalog;
+  const anyHere = svcReq || svcCat || svcCats || jobList || jobSet;
+
+  // Ribbon groups
+  grp('#rb-svc-requests',   svcReq);
+  grp('#rb-svc-catalog',    svcCat);
+  grp('#rb-svc-new-item',   svcCat);
+  grp('#rb-svc-categories', svcCats || svcCat);
+  grp('#rb-svc-jobs',       jobList || jobSet);
+  grp('#rb-svc-refresh',    anyHere);
+  // Inside the Repair Jobs ribbon group
+  show($('#rb-svc-new-job'),       jobList);
+  show($('#rb-svc-jobs'),          jobList);
+  show($('#rb-svc-job-templates'), jobSet);
+  show($('#rb-svc-job-statuses'),  jobSet);
+
+  // Services panel sub-tabs (buttons and their group label / divider)
+  const sub = v => $(`#panel-services .fin-subnav-btn[data-svc="${v}"]`);
+  show(sub('requests'),      svcReq);
+  show(sub('catalog'),       svcCat);
+  show(sub('categories'),    svcCats);
+  show(sub('jobs'),          jobList);
+  show(sub('job-templates'), jobSet);
+  show(sub('job-statuses'),  jobSet);
+  show($('#panel-services .svc-subnav-group--services'), svcReq || svcCat || svcCats);
+  show($('#svc-subnav-jobs-group'),                      jobList || jobSet);
+
+  // POS mode buttons (repair jobs are taken in and handed back by cashiers too).
+  // Cashier mode skips the permission pass (no state._svcPerms), so there the
+  // switches only hide a button and never bring back one hidden elsewhere.
+  const posBtn = (sel, on) => {
+    const el = $(sel);
+    if (!el) return;
+    if (state._svcPerms) el.style.display = on ? '' : 'none';
+    else if (!on) el.style.display = 'none';
+    else if (el.dataset.svcAreaHidden) el.style.display = '';
+    el.dataset.svcAreaHidden = on ? '' : '1';
+  };
+  posBtn('.pos-mode-btn[data-mode="services"]', svcReq || svcCat || svcCats);
+  posBtn('.pos-mode-btn[data-mode="jobs"]',     jobsOn && (p.svc_requests || p.pos_checkout));
+  if (!jobsOn && state.posMode === 'jobs')     switchPosMode('products');
+  if (!svcOn  && state.posMode === 'services') switchPosMode('products');
+
+  // If the open Services view was just hidden, move to the first one still shown
+  const active = $('#panel-services .fin-subnav-btn[data-svc].active');
+  if (active && active.style.display === 'none' && typeof switchSvcView === 'function') {
+    const first = [...$$('#panel-services .fin-subnav-btn[data-svc]')].find(b => b.style.display !== 'none');
+    if (first) switchSvcView(first.dataset.svc);
+  }
+}
+
+/** First Services sub-view this member can open, given the Services / Repair Jobs switches. */
+function _svcDefaultView() {
+  const first = [...$$('#panel-services .fin-subnav-btn[data-svc]')].find(b => b.style.display !== 'none');
+  return first ? first.dataset.svc : 'requests';
+}
+
 function _applyRentalMode(enabled) {
   state.rentalEnabled = enabled;
   // POS: Rental mode button
@@ -34385,6 +34500,18 @@ function _applyRentalMode(enabled) {
   // Product Add/Edit modal → Advanced tab: Rental field
   if (typeof _applyProdTabPrefs === 'function') _applyProdTabPrefs();
 }
+
+// Services / Repair Jobs: at least one must stay on. Switching one off while the
+// other is already off turns the other back on.
+['#psm-services-enabled', '#psm-jobs-enabled'].forEach((sel, i, all) => {
+  $(sel)?.addEventListener('change', e => {
+    const other = $(all[1 - i]);
+    if (!e.target.checked && other && !other.checked) {
+      other.checked = true;
+      toast('Services and Repair Jobs can not both be off, so the other one was turned on.', 'info');
+    }
+  });
+});
 
 $('#psm-close').addEventListener('click',  () => { $('#pos-settings-modal').style.display = 'none'; _bwzCheckResume(); });
 $('#psm-cancel').addEventListener('click', () => { $('#pos-settings-modal').style.display = 'none'; _bwzCheckResume(); });
@@ -34851,6 +34978,11 @@ $('#psm-save').addEventListener('click', async () => {
     rental_enabled:              $('#psm-rental-enabled')?.checked !== false,
     product_variants_enabled:    !!$('#psm-product-variants')?.checked,
   };
+  // Only send the Services / Repair Jobs switches when the business has the Services feature
+  if (hasFeature('service_management')) {
+    payload.services_enabled = $('#psm-services-enabled')?.checked !== false;
+    payload.jobs_enabled     = $('#psm-jobs-enabled')?.checked     !== false;
+  }
 
   const res = await API.settingsUpdate(payload);
   btn.disabled = false;
@@ -34866,6 +34998,14 @@ $('#psm-save').addEventListener('click', async () => {
 
   // Apply rental mode immediately from the toggle
   _applyRentalMode($('#psm-rental-enabled')?.checked !== false);
+
+  // Services / Repair Jobs on-off, from what the server saved
+  {
+    const sv = res.body?.data || {};
+    if ('services_enabled' in sv || 'jobs_enabled' in sv) {
+      _applyServiceAreas(sv.services_enabled !== false, sv.jobs_enabled !== false);
+    }
+  }
 
   // Product variants on / off (product form section, ribbon button)
   if (window.Variants) Variants.setEnabled(!!$('#psm-product-variants')?.checked);
@@ -35210,7 +35350,8 @@ const _RCPT_SAMPLE = {
 // Amount shown on the "Paid (method)" row: for cash it's what the customer handed over
 // (amount_tendered, e.g. 10000), otherwise what the payment method covered after any gift card.
 function _rcptPaidAmount(sale) {
-  const giftAmt  = parseFloat(sale?.gift_card_amount || 0);
+  // Gift card and a repair job's advance (paid at intake) both come off what the method paid
+  const giftAmt  = parseFloat(sale?.gift_card_amount || 0) + parseFloat(sale?.job_advance_amount || 0);
   const tendered = sale?.amount_tendered;
   if (sale?.payment_method === 'cash' && tendered != null && tendered !== '') {
     return parseFloat(tendered) || 0;
@@ -35301,6 +35442,10 @@ function buildReceiptHTML(sale, overrides = {}) {
     if (sale.gift_card) {
       totalsHTML += `<div class="rcpt-total-row"><span>Gift card balance</span><span>${formatMoney(sale.gift_card.balance)}</span></div>`;
     }
+  }
+  const jobAdvAmt = parseFloat(sale.job_advance_amount || 0);
+  if (jobAdvAmt > 0.005) {
+    totalsHTML += `<div class="rcpt-total-row"><span>Advance paid</span><span>-${formatMoney(jobAdvAmt)}</span></div>`;
   }
   if (showAcct) {
     const paidVia = _rcptPaidAmount(sale);
@@ -35547,6 +35692,7 @@ function _buildEscposReceiptData(sale, s = state.receiptSettings || {}) {
     giftCardAmount:  parseFloat(sale?.gift_card_amount || 0),
     giftCardCode:    sale?.gift_card?.code || '',
     giftCardBalance: sale?.gift_card ? parseFloat(sale.gift_card.balance) : null,
+    jobAdvanceAmount: parseFloat(sale?.job_advance_amount || 0),
     change:        parseFloat(sale?.change_amount || 0),
     paymentMethod: sale?.payment_method_label || sale?.payment_method || '',
     notes:         sale?.notes || '',
@@ -36024,9 +36170,9 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault(); return;
   }
 
-  // ── POS mode tabs (Alt+1…4) ───────────────────────────────────────────────
+  // ── POS mode tabs (Alt+1…5) ───────────────────────────────────────────────
   if (e.altKey && !mod && !e.shiftKey) {
-    const posModeMap = { '1': 'products', '2': 'services', '3': 'rentals', '4': 'dynamic' };
+    const posModeMap = { '1': 'products', '2': 'services', '3': 'rentals', '4': 'dynamic', '5': 'jobs' };
     const mode = posModeMap[e.key];
     if (mode) {
       const modeBtn = $(`.pos-mode-btn[data-mode="${mode}"]`);
@@ -36956,7 +37102,10 @@ function renderCart() {
     const noteBadge = item._note
       ? `<span class="ci-badge ci-badge--note"><i class="fa fa-pen-to-square"></i> ${escHtml(item._note)}</span>` : '';
     const typeBadge = item._type === 'service'
-      ? `<span class="ci-badge ci-badge--service"><i class="fa fa-screwdriver-wrench"></i> Service</span>` : '';
+      ? `<span class="ci-badge ci-badge--service"><i class="fa fa-screwdriver-wrench"></i> Service</span>`
+      : item._type === 'job'
+        ? `<span class="ci-badge ci-badge--service"><i class="fa fa-toolbox"></i> Job${item._jobAdvance > 0 ? ` · Advance ${Number(item._jobAdvance).toFixed(2)}` : ''}</span>`
+        : '';
     const warrantyBadge = item.warrantyType
       ? `<span class="warranty-badge"><i class="fa fa-shield-halved"></i> ${escHtml(_warrantyLabel(item.warrantyType, item.warrantyDate, null))}</span>` : '';
     const creqBadge = (item.customRequirementValues && item.customRequirementValues.length)
@@ -36998,6 +37147,8 @@ function renderCart() {
       const t = activeTab();
       if (!t) return;
       const idx = Number(btn.dataset.idx);
+      // A repair job is handed back once: its quantity stays 1
+      if (t.cart[idx]?._type === 'job' && btn.dataset.action !== 'remove') return;
       if (btn.dataset.action === 'inc')    { t.cart[idx].qty += 1; }
       if (btn.dataset.action === 'dec')    { t.cart[idx].qty = Math.max(1, t.cart[idx].qty - 1); }
       if (btn.dataset.action === 'remove') { t.cart.splice(idx, 1); renderCart(); renderPosTabBar(); return; }
@@ -37012,6 +37163,7 @@ function renderCart() {
       const t = activeTab();
       if (!t) return;
       const idx = Number(input.dataset.idx);
+      if (t.cart[idx]?._type === 'job') { renderCart(); return; } // always 1
       const val = t.cart[idx]._dynLinked
         ? Math.round((parseFloat(input.value) || 1) * 1000) / 1000
         : parseInt(input.value) || 1;
@@ -37691,16 +37843,25 @@ function _coGetAfterCoupon() {
   return Math.max(0, Math.round((afterDisc - _coCouponDiscount(afterDisc)) * 100) / 100);
 }
 
+// Advance already paid on the repair jobs in the cart (Services → Jobs). It comes off
+// first, before any gift card, the same order the server uses (SaleService::checkout).
+function _coJobAdvance(total = _coGetTotal()) {
+  const held = (activeTab()?.cart || [])
+    .filter(i => i._type === 'job')
+    .reduce((s, i) => s + (parseFloat(i._jobAdvance) || 0), 0);
+  return Math.round(Math.max(0, Math.min(held, total)) * 100) / 100;
+}
+
 // Portion of the total covered by the applied gift card (never more than its balance).
 function _coGiftApplied(total = _coGetTotal()) {
   if (!_coGift) return 0;
-  return Math.round(Math.min(_coGift.balance, total) * 100) / 100;
+  return Math.round(Math.max(0, Math.min(_coGift.balance, total - _coJobAdvance(total))) * 100) / 100;
 }
 
-// What the selected payment method still has to cover after the gift card.
+// What the selected payment method still has to cover after job advances and the gift card.
 function _coGetDue() {
   const total = _coGetTotal();
-  return Math.max(0, Math.round((total - _coGiftApplied(total)) * 100) / 100);
+  return Math.max(0, Math.round((total - _coJobAdvance(total) - _coGiftApplied(total)) * 100) / 100);
 }
 
 function _itemEffectivePct(item) {
@@ -37745,7 +37906,7 @@ function _coRenderItems() {
   if (midEl) midEl.classList.toggle('co-has-tax', taxRules.length > 0);
 
   list.innerHTML = items.map((i, idx) => {
-    const svc      = i._type === 'service';
+    const svc      = i._type === 'service' || i._type === 'job';
     const qty      = i.qty % 1 === 0 ? parseInt(i.qty) : parseFloat(i.qty).toFixed(2);
     const price    = parseFloat(i.price).toFixed(2);
     const discType = i.itemDiscType || 'pct';
@@ -37777,7 +37938,7 @@ function _coRenderItems() {
       : '<div class="co-ir-tax"></div>';
     return `<div class="co-ir" data-idx="${idx}">
       <div class="co-ir-icon ${svc ? 'is-service' : 'is-product'}">
-        <i class="fa ${svc ? 'fa-screwdriver-wrench' : 'fa-box'}"></i>
+        <i class="fa ${i._type === 'job' ? 'fa-toolbox' : svc ? 'fa-screwdriver-wrench' : 'fa-box'}"></i>
       </div>
       <div class="co-ir-name" title="${escHtml(i.name)}">${escHtml(i.name)}</div>
       <div class="co-ir-qty">${qty}</div>
@@ -37876,9 +38037,24 @@ function _coRefresh() {
       $('#co-cp-applied-amt').textContent  = '-' + formatMoney(couponAmt);
     }
   }
-  const due       = Math.max(0, Math.round((total - giftAmt) * 100) / 100);
+  const jobAdv    = _coJobAdvance(total);
+  const due       = Math.max(0, Math.round((total - jobAdv - giftAmt) * 100) / 100);
   const amount    = parseFloat(_coAmount) || 0;
   const change    = Math.round((amount - due) * 100) / 100;
+
+  // Repair job advance row, under the taxes (created on first use)
+  let advRow = $('#co-job-adv-row');
+  if (!advRow && $('#co-tax-rows')) {
+    advRow = document.createElement('div');
+    advRow.id = 'co-job-adv-row';
+    advRow.className = 'co-sum-row';
+    $('#co-tax-rows').after(advRow);
+  }
+  if (advRow) {
+    advRow.style.display = jobAdv > 0 ? '' : 'none';
+    advRow.innerHTML = `<span style="color:var(--text-muted);font-size:12px"><i class="fa fa-screwdriver-wrench"></i> Job advance paid</span>`
+      + `<strong style="color:#16a34a;font-size:12px">-${formatMoney(jobAdv)}</strong>`;
+  }
 
   const gcApplied = $('#co-gc-applied');
   if (gcApplied) {
@@ -37963,7 +38139,8 @@ function openCheckout() {
   _coGcShowEntry(false);
   _coCoupon = null;
   _coCpShowEntry(false);
-  _coAmount = _coGetTotal().toFixed(2);
+  // What is still to pay (a repair job's advance is already paid)
+  _coAmount = _coGetDue().toFixed(2);
 
   // Reset payment method to cash
   $$('.co-pay-method').forEach(b => b.classList.remove('active'));
@@ -38493,7 +38670,7 @@ $('#checkout-confirm').addEventListener('click', async () => {
   }
 
   // Block checkout if subscription products are in the cart but no customer is assigned
-  if (cart.some(i => state.products.find(p => p.id === i.id)?.is_subscription) && !tab?._customer) {
+  if (cart.some(i => i._type !== 'service' && i._type !== 'job' && state.products.find(p => p.id === i.id)?.is_subscription) && !tab?._customer) {
     showAlert(alertEl, 'Subscription products require a customer. Please assign a customer or add a customer to this bill before completing the sale.');
     setTimeout(() => $('#co-cust-input')?.focus(), 60);
     return;
@@ -38516,8 +38693,10 @@ $('#checkout-confirm').addEventListener('click', async () => {
   btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Processing…';
   alertEl.style.display = 'none';
 
-  const productItems = cart.filter(i => i._type !== 'service');
+  const productItems = cart.filter(i => i._type !== 'service' && i._type !== 'job');
   const serviceItems = cart.filter(i => i._type === 'service');
+  const jobItems     = cart.filter(i => i._type === 'job');
+  const jobAdvance   = _coJobAdvance(total);
   const _discRaw    = parseFloat($('#co-discount-pct')?.value) || 0;
   const discountPct  = _coDiscType === 'pct' ? Math.min(100, Math.max(0, _discRaw)) : 0;
   const discountFlat = _coDiscType === 'flat' ? Math.max(0, _discRaw) : 0;
@@ -38567,6 +38746,15 @@ $('#checkout-confirm').addEventListener('click', async () => {
         offline_unit_price:     i.price,
         offline_name:           i.name,
       })),
+      // Repair jobs handed back: the server prices them from the job and takes their advance off
+      ...jobItems.map(i => ({
+        item_type:              'job',
+        job_order_id:           i.id,
+        quantity:               1,
+        item_discount_percent:  _itemEffectivePct(i) > 0 ? _itemEffectivePct(i) : undefined,
+        offline_unit_price:     i.price,
+        offline_name:           i.name,
+      })),
     ],
     // Offline mode only: totals for the receipt printed before the sale is uploaded
     offline_summary: {
@@ -38574,6 +38762,7 @@ $('#checkout-confirm').addEventListener('click', async () => {
       discount_amount:  Math.max(0, Math.round((_coComputeSubtotal() - _coGetAfterDiscount()) * 100) / 100),
       coupon_discount:  _coCoupon ? _coCouponDiscount(_coGetAfterDiscount()) : 0,
       gift_card_amount: _coGift && giftAmt > 0 ? giftAmt : 0,
+      job_advance_amount: jobAdvance,
       total,
       cashier_name:     state._userName || null,
     },
@@ -38599,6 +38788,7 @@ $('#checkout-confirm').addEventListener('click', async () => {
   // Reload catalogs
   if (productItems.length) loadProducts(state.searchQuery, state.activeCategory);
   if (serviceItems.length && state.posMode === 'services') loadServices(state.serviceSearchQuery, state.serviceActiveCategory);
+  if (jobItems.length) window.Jobs?.afterSale?.(jobItems.map(i => i.id));
 
   const sale = res.body?.data;
   if (sale) {
@@ -38669,7 +38859,7 @@ function _osmModuleOf(r) {
     ['inventory', /^\/(online\/products|categories|brands|discounts|sale-campaigns|gift-card-groups|stock-audits|stock-transfers|cheques|grns|grn-permissions|purchase-orders|suppliers|supplier-categories|units)(\/|$)/],
     ['finance',   /^\/(expenses|loans|rentals|properties|budgets)(\/|$)/],
     ['hr',        /^\/hr(\/|$)/],
-    ['services',  /^\/service(\/|$)/],
+    ['services',  /^\/(service|jobs)(\/|$)/],
     ['crm',       /^\/crm(\/|$)/],
   ];
   return (rules.find(([, re]) => re.test(p)) || ['other'])[0];
@@ -54975,10 +55165,16 @@ function switchSvcView(view) {
   $('#svc-catalog-view').style.display    = view === 'catalog'    ? 'flex' : 'none';
   $('#svc-item-detail').style.display     = 'none';
   $('#svc-categories-view').style.display = view === 'categories' ? 'flex' : 'none';
+  // Repair / job orders (js/jobs.js)
+  ['jobs', 'job-templates', 'job-statuses'].forEach(v => {
+    const el = $(`#svc-${v}-view`);
+    if (el) el.style.display = view === v ? 'flex' : 'none';
+  });
 
   if (view === 'requests')   loadSvcRequests();
   if (view === 'catalog')    loadSvcCatalog();
   if (view === 'categories') loadSvcCategories();
+  if (['jobs', 'job-templates', 'job-statuses'].includes(view)) window.Jobs?.showSvcView(view);
 }
 
 // ── Requests ────────────────────────────────────────────────────────────────

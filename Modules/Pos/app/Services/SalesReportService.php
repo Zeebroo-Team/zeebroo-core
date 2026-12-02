@@ -107,8 +107,14 @@ class SalesReportService
             if ($gift > 0) {
                 $this->bump($byPayment, 'gift_card', $gift);
             }
-            if ($amt - $gift > 0 || $gift <= 0) {
-                $this->bump($byPayment, (string) $s->payment_method, $amt - $gift);
+            // A repair job's advance, paid when the job was taken in
+            $advance = min($amt - $gift, (float) ($s->job_advance_amount ?? 0));
+            if ($advance > 0) {
+                $this->bump($byPayment, 'job_advance', $advance);
+            }
+            $rest = $amt - $gift - $advance;
+            if ($rest > 0 || ($gift <= 0 && $advance <= 0)) {
+                $this->bump($byPayment, (string) $s->payment_method, $rest);
             }
 
             $this->bump($byBranch, $s->branch_id === null ? 'none' : (string) $s->branch_id, $amt);
@@ -791,7 +797,7 @@ class SalesReportService
             ->select([
                 'pos_sales.id', 'pos_sales.branch_id', 'pos_sales.pos_counter_id', 'pos_sales.user_id',
                 'pos_sales.pos_customer_id', 'pos_sales.status', 'pos_sales.payment_method', 'pos_sales.channel',
-                'pos_sales.discount_amount', 'pos_sales.coupon_discount', 'pos_sales.gift_card_amount',
+                'pos_sales.discount_amount', 'pos_sales.coupon_discount', 'pos_sales.gift_card_amount', 'pos_sales.job_advance_amount',
                 'pos_sales.total', 'pos_sales.amount_paid', 'pos_sales.is_settled', 'pos_sales.sold_at',
             ])
             ->when($this->hasTable('pos_sale_items'), fn ($q) => $q->selectRaw(
@@ -1230,6 +1236,7 @@ class SalesReportService
     {
         $labels = Sale::paymentMethodLabels() + [
             'gift_card'     => 'Gift card',
+            'job_advance'   => 'Job advance',
             'bank_transfer' => 'Bank transfer',
             'cheque'        => 'Cheque',
             'invoice'       => 'Invoice (unspecified)',
