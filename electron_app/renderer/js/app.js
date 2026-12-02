@@ -37264,17 +37264,57 @@ function _pqCartItems(tab) {
   });
 }
 
+// Extra per-line discount entered in the quote modal, by row index: { type: 'amt' | 'pct', value }
+let _pqLineDisc = [];
+
+const _pqRound = n => Math.round(n * 100) / 100;
+
+// Discount amount for one quote line (capped at the line gross) — mirrors QuotationService on the server.
+function _pqLineDiscAmount(item, idx) {
+  const d     = _pqLineDisc[idx];
+  const gross = _pqRound(item.unit_price * item.quantity);
+  if (!d || !(d.value > 0)) return 0;
+  const raw = d.type === 'pct' ? gross * Math.min(100, d.value) / 100 : d.value;
+  return _pqRound(Math.min(gross, Math.max(0, raw)));
+}
+
+// Quote items with the modal's per-line discounts applied.
+function _pqQuoteItems(tab) {
+  return _pqCartItems(tab).map((i, idx) => {
+    const disc = _pqLineDiscAmount(i, idx);
+    return disc > 0 ? { ...i, discount_amount: disc } : i;
+  });
+}
+
 function _pqRecalc() {
   const tab = activeTab();
   if (!tab) return;
-  const cur      = state.currency || '';
-  const subtotal = _pqCartItems(tab).reduce((s, i) => s + Math.round(i.unit_price * i.quantity * 100) / 100, 0);
-  const disc     = Math.min(subtotal, Math.max(0, parseFloat($('#pq-discount').value) || 0));
-  const tax      = Math.max(0, parseFloat($('#pq-tax').value) || 0);
-  $('#pq-subtotal').textContent      = formatMoney(subtotal, { currency: cur });
-  $('#pq-discount-show').textContent = '− ' + formatMoney(disc, { currency: cur });
-  $('#pq-tax-show').textContent      = formatMoney(tax, { currency: cur });
-  $('#pq-total').textContent         = formatMoney(Math.max(0, subtotal - disc + tax), { currency: cur });
+  const cur   = state.currency || '';
+  const items = _pqCartItems(tab);
+  let subtotal = 0, itemDisc = 0;
+  items.forEach((i, idx) => {
+    const gross = _pqRound(i.unit_price * i.quantity);
+    const disc  = _pqLineDiscAmount(i, idx);
+    subtotal += gross;
+    itemDisc += disc;
+    const cell = $(`#pq-rows tr[data-idx="${idx}"] .pq-line-total`);
+    if (cell) {
+      cell.innerHTML = disc > 0
+        ? `<span class="pq-line-was">${formatMoney(gross, { currency: cur })}</span>${formatMoney(gross - disc, { currency: cur })}`
+        : formatMoney(gross, { currency: cur });
+    }
+  });
+  subtotal = _pqRound(subtotal);
+  itemDisc = _pqRound(itemDisc);
+  const afterItems = Math.max(0, subtotal - itemDisc);
+  const disc = Math.min(afterItems, Math.max(0, parseFloat($('#pq-discount').value) || 0));
+  const tax  = Math.max(0, parseFloat($('#pq-tax').value) || 0);
+  $('#pq-subtotal').textContent       = formatMoney(subtotal, { currency: cur });
+  $('#pq-item-disc-row').style.display = itemDisc > 0 ? '' : 'none';
+  $('#pq-item-disc-show').textContent = '- ' + formatMoney(itemDisc, { currency: cur });
+  $('#pq-discount-show').textContent  = '- ' + formatMoney(disc, { currency: cur });
+  $('#pq-tax-show').textContent       = formatMoney(tax, { currency: cur });
+  $('#pq-total').textContent          = formatMoney(Math.max(0, afterItems - disc + tax), { currency: cur });
 }
 
 function _pqSyncPresets() {
@@ -37292,15 +37332,23 @@ async function openPosQuoteModal() {
 
   $('#pq-alert').style.display = 'none';
 
-  // Items
-  $('#pq-rows').innerHTML = _pqCartItems(tab).map(i => {
+  // Items — each line gets its own optional discount (amount or %)
+  const cartItems = _pqCartItems(tab);
+  _pqLineDisc = cartItems.map(() => ({ type: 'amt', value: 0 }));
+  const curLabel = escHtml(cur || 'Amt');
+  $('#pq-rows').innerHTML = cartItems.map((i, idx) => {
     const qtyStr = i.quantity % 1 === 0 ? i.quantity : i.quantity.toFixed(3).replace(/\.?0+$/, '');
-    const line   = Math.round(i.unit_price * i.quantity * 100) / 100;
-    return `<tr>
+    return `<tr data-idx="${idx}">
       <td>${escHtml(i.description)}</td>
       <td class="r">${qtyStr}</td>
       <td class="r">${formatMoney(i.unit_price, { currency: cur })}</td>
-      <td class="r">${formatMoney(line, { currency: cur })}</td>
+      <td class="r">
+        <div class="pq-line-disc">
+          <input type="number" class="pq-line-disc-input" min="0" step="0.01" placeholder="0" data-idx="${idx}" aria-label="Line discount">
+          <button type="button" class="pq-line-disc-type" data-idx="${idx}" title="Switch between amount and percent">${curLabel}</button>
+        </div>
+      </td>
+      <td class="r pq-line-total"></td>
     </tr>`;
   }).join('');
 
@@ -37317,31 +37365,207 @@ async function openPosQuoteModal() {
   _pqSyncPresets();
   _pqRecalc();
 
-  // Customer list — the cart's customer is pre-selected
-  const sel = $('#pq-customer');
-  const renderCustomers = list => {
-    const cartCust = tab._customer;
-    const all = [...(list || [])];
-    if (cartCust?.id && !all.some(c => c.id == cartCust.id)) all.unshift(cartCust);
-    sel.innerHTML = '<option value="">— Walk-in —</option>'
-      + all.map(c => `<option value="${c.id}">${escHtml(c.name || '')}${c.phone ? ' · ' + escHtml(c.phone) : ''}</option>`).join('');
-    sel.value = cartCust?.id ? String(cartCust.id) : '';
-  };
-  renderCustomers(_pqCustomersCache);
+  // Customer — the cart's customer is pre-selected
+  _pqSetCustomer(tab._customer?.id ? tab._customer : null);
+  _pqCustHide();
 
   $('#pq-modal').style.display = 'flex';
   setTimeout(() => $('#pq-expiry').focus(), 30);
 
   if (!_pqCustomersCache) {
     const cr = await API.customers('', 1);
-    if (cr.status === 200) {
-      _pqCustomersCache = cr.body?.data || [];
-      renderCustomers(_pqCustomersCache);
-    }
+    if (cr.status === 200) _pqCustomersCache = cr.body?.data || [];
   }
 }
 
-function _pqClose() { $('#pq-modal').style.display = 'none'; }
+// ── Quote customer combobox (search + pick + quick add) ─────────────────────
+let _pqCustTimer   = null;
+let _pqCustResults = [];
+let _pqCustActive  = -1;
+let _pqCustSeq     = 0;
+
+function _pqCustLabel(c) {
+  return c ? `${c.name || ''}${c.phone ? ' · ' + c.phone : ''}` : '';
+}
+
+function _pqSetCustomer(c) {
+  $('#pq-customer').value    = c?.id ? String(c.id) : '';
+  $('#pq-cust-search').value = _pqCustLabel(c);
+  $('#pq-cust-clear').style.display = c?.id ? '' : 'none';
+  $('#pq-cust-combo').classList.toggle('has-value', !!c?.id);
+}
+
+function _pqCustHide() {
+  $('#pq-cust-list').style.display = 'none';
+  _pqCustActive = -1;
+}
+
+function _pqCustRender(list, q) {
+  _pqCustResults = list;
+  _pqCustActive  = list.length ? 0 : -1;
+  const el = $('#pq-cust-list');
+  const selId = $('#pq-customer').value;
+  let html = `<div class="pq-cust-opt pq-cust-walkin" data-idx="-1"><i class="fa fa-user-slash"></i> Walk-in customer</div>`;
+  if (list.length) {
+    html += list.map((c, idx) => `<div class="pq-cust-opt${idx === 0 ? ' active' : ''}${String(c.id) === selId ? ' selected' : ''}" data-idx="${idx}">
+        <span class="pq-cust-opt-name">${escHtml(c.name || '')}</span>
+        ${c.phone ? `<span class="pq-cust-opt-meta">${escHtml(c.phone)}</span>` : ''}
+        ${c.customer_type === 'wholesale' ? '<span class="pq-cust-opt-tag">Wholesale</span>' : ''}
+      </div>`).join('');
+  } else {
+    html += `<div class="pq-cust-empty">No customers found${q ? ` for "${escHtml(q)}"` : ''}.
+      <a href="#" class="pq-cust-create">Add "${escHtml(q || 'new customer')}"</a></div>`;
+  }
+  el.innerHTML = html;
+  el.style.display = '';
+}
+
+async function _pqCustSearch(q) {
+  const seq = ++_pqCustSeq;
+  if (!q) {
+    if (!_pqCustomersCache) {
+      const cr = await API.customers('', 1);
+      if (cr.status === 200) _pqCustomersCache = cr.body?.data || [];
+    }
+    if (seq === _pqCustSeq) _pqCustRender(_pqCustomersCache || [], '');
+    return;
+  }
+  const res = await API.customers(q, 1);
+  if (seq !== _pqCustSeq) return; // a newer search is in flight
+  _pqCustRender(res.status === 200 ? (res.body?.data || []) : [], q);
+}
+
+function _pqCustPick(idx) {
+  if (idx === -1) _pqSetCustomer(null);
+  else if (_pqCustResults[idx]) _pqSetCustomer(_pqCustResults[idx]);
+  _pqCustHide();
+}
+
+function _pqCustMove(step) {
+  const opts = $$('#pq-cust-list .pq-cust-opt:not(.pq-cust-walkin)');
+  if (!opts.length) return;
+  _pqCustActive = (_pqCustActive + step + opts.length) % opts.length;
+  opts.forEach((o, i) => o.classList.toggle('active', i === _pqCustActive));
+  opts[_pqCustActive].scrollIntoView({ block: 'nearest' });
+}
+
+$('#pq-cust-search')?.addEventListener('focus', e => {
+  e.target.select();
+  _pqCustSearch('');
+});
+$('#pq-cust-search')?.addEventListener('input', e => {
+  // Typing clears the current pick until a new one is chosen
+  $('#pq-customer').value = '';
+  $('#pq-cust-clear').style.display = e.target.value ? '' : 'none';
+  $('#pq-cust-combo').classList.remove('has-value');
+  clearTimeout(_pqCustTimer);
+  const q = e.target.value.trim();
+  _pqCustTimer = setTimeout(() => _pqCustSearch(q), q ? 250 : 0);
+});
+$('#pq-cust-search')?.addEventListener('keydown', e => {
+  const open = $('#pq-cust-list').style.display !== 'none';
+  if (e.key === 'ArrowDown') { e.preventDefault(); open ? _pqCustMove(1) : _pqCustSearch(e.target.value.trim()); }
+  else if (e.key === 'ArrowUp' && open) { e.preventDefault(); _pqCustMove(-1); }
+  else if (e.key === 'Enter' && open) { e.preventDefault(); if (_pqCustActive >= 0) _pqCustPick(_pqCustActive); }
+  else if (e.key === 'Escape' && open) { e.preventDefault(); e.stopPropagation(); _pqCustHide(); }
+});
+$('#pq-cust-search')?.addEventListener('blur', () => {
+  // Leave time for a click on a list option to land first
+  setTimeout(() => {
+    _pqCustHide();
+    if (!$('#pq-customer').value) _pqSetCustomer(null); // unfinished text → walk-in
+  }, 180);
+});
+$('#pq-cust-list')?.addEventListener('mousedown', e => {
+  e.preventDefault(); // keep focus in the input
+  if (e.target.closest('.pq-cust-create')) {
+    _pqCustHide();
+    _pqOpenNewCustomer($('#pq-cust-search').value.trim());
+    return;
+  }
+  const opt = e.target.closest('.pq-cust-opt');
+  if (opt) { _pqCustPick(+opt.dataset.idx); $('#pq-cust-search').blur(); }
+});
+$('#pq-cust-clear')?.addEventListener('click', () => {
+  _pqSetCustomer(null);
+  $('#pq-cust-search').focus();
+});
+$('#pq-cust-add')?.addEventListener('click', () => {
+  const typed = $('#pq-customer').value ? '' : $('#pq-cust-search').value.trim();
+  _pqOpenNewCustomer(typed);
+});
+
+// Quick add customer — creates via POST /customers and selects it on the quote
+function _pqOpenNewCustomer(prefill) {
+  $('#pq-newcust-alert').style.display = 'none';
+  // A typed phone number goes to the phone field, anything else to the name
+  const isPhone = /^[+\d][\d\s-]{5,}$/.test(prefill || '');
+  $('#pq-newcust-name').value    = isPhone ? '' : (prefill || '');
+  $('#pq-newcust-phone').value   = isPhone ? prefill : '';
+  $('#pq-newcust-email').value   = '';
+  $('#pq-newcust-address').value = '';
+  const retail = $('input[name="pq-newcust-type"][value="retail"]');
+  if (retail) retail.checked = true;
+  const syncRequired = () => {
+    const tag = (id, req) => { const el = $(id); if (el) { el.textContent = req ? '*' : '(optional)'; el.className = req ? 'pq-req' : 'pq-opt'; } };
+    tag('#pq-newcust-phone-tag',   _custCfg.requirePhone);
+    tag('#pq-newcust-email-tag',   _custCfg.requireEmail);
+    tag('#pq-newcust-address-tag', _custCfg.requireAddress);
+  };
+  syncRequired();
+  _loadCustomerConfig()?.then?.(syncRequired);
+  $('#pq-newcust-modal').style.display = 'flex';
+  setTimeout(() => (isPhone ? $('#pq-newcust-name') : ($('#pq-newcust-name').value ? $('#pq-newcust-phone') : $('#pq-newcust-name'))).focus(), 30);
+}
+
+function _pqCloseNewCustomer() { $('#pq-newcust-modal').style.display = 'none'; }
+
+function _pqNewCustError(msg, focusSel) {
+  const el = $('#pq-newcust-alert');
+  el.textContent = msg;
+  el.style.display = '';
+  if (focusSel) $(focusSel)?.focus();
+}
+
+$('#pq-newcust-close')?.addEventListener('click', _pqCloseNewCustomer);
+$('#pq-newcust-cancel')?.addEventListener('click', _pqCloseNewCustomer);
+$('#pq-newcust-modal')?.addEventListener('click', e => { if (e.target === e.currentTarget) _pqCloseNewCustomer(); });
+$('#pq-newcust-modal')?.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); _pqCloseNewCustomer(); }
+  if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.type !== 'radio') { e.preventDefault(); $('#pq-newcust-save').click(); }
+});
+
+$('#pq-newcust-save')?.addEventListener('click', async () => {
+  const name    = $('#pq-newcust-name').value.trim();
+  const phone   = $('#pq-newcust-phone').value.trim();
+  const email   = $('#pq-newcust-email').value.trim();
+  const address = $('#pq-newcust-address').value.trim();
+  const customer_type = $('input[name="pq-newcust-type"]:checked')?.value || 'retail';
+  if (!name) return _pqNewCustError('Name is required.', '#pq-newcust-name');
+  if (_custCfg.requirePhone && !phone)     return _pqNewCustError('Phone number is required.', '#pq-newcust-phone');
+  if (_custCfg.requireEmail && !email)     return _pqNewCustError('Email is required.', '#pq-newcust-email');
+  if (_custCfg.requireAddress && !address) return _pqNewCustError('Address is required.', '#pq-newcust-address');
+
+  const btn = $('#pq-newcust-save');
+  btn.disabled = true;
+  btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Saving...';
+  const res = await API.createCustomer({ name, phone: phone || null, email: email || null, address: address || null, customer_type });
+  btn.disabled = false;
+  btn.innerHTML = '<i class="fa fa-check"></i> Save Customer';
+
+  if (res.status !== 201 && res.status !== 200) {
+    const msg = res.body?.errors ? Object.values(res.body.errors).flat().join(' ') : (res.body?.message || 'Failed to create customer.');
+    return _pqNewCustError(msg);
+  }
+  const c = res.body?.data;
+  if (!c) return _pqNewCustError('Failed to create customer.');
+  if (_pqCustomersCache) _pqCustomersCache.unshift(c);
+  _pqSetCustomer(c);
+  _pqCloseNewCustomer();
+  toast(`Customer "${c.name}" added`, 'success');
+});
+
+function _pqClose() { _pqCustHide(); _pqCloseNewCustomer(); $('#pq-modal').style.display = 'none'; }
 
 function _pqShowError(msg) {
   const el = $('#pq-alert');
@@ -37355,6 +37579,29 @@ $('#pq-cancel')?.addEventListener('click', _pqClose);
 $('#pq-modal')?.addEventListener('click', e => { if (e.target === e.currentTarget) _pqClose(); });
 $('#pq-discount')?.addEventListener('input', _pqRecalc);
 $('#pq-tax')?.addEventListener('input', _pqRecalc);
+$('#pq-rows')?.addEventListener('input', e => {
+  const inp = e.target.closest('.pq-line-disc-input');
+  if (!inp) return;
+  const d = _pqLineDisc[+inp.dataset.idx];
+  if (!d) return;
+  d.value = Math.max(0, parseFloat(inp.value) || 0);
+  if (d.type === 'pct' && d.value > 100) { d.value = 100; inp.value = '100'; }
+  _pqRecalc();
+});
+$('#pq-rows')?.addEventListener('click', e => {
+  const btn = e.target.closest('.pq-line-disc-type');
+  if (!btn) return;
+  const idx = +btn.dataset.idx;
+  const d   = _pqLineDisc[idx];
+  if (!d) return;
+  d.type = d.type === 'pct' ? 'amt' : 'pct';
+  btn.textContent = d.type === 'pct' ? '%' : (state.currency || 'Amt');
+  btn.classList.toggle('is-pct', d.type === 'pct');
+  const inp = $(`#pq-rows .pq-line-disc-input[data-idx="${idx}"]`);
+  if (d.type === 'pct' && d.value > 100) { d.value = 100; if (inp) inp.value = '100'; }
+  _pqRecalc();
+  inp?.focus();
+});
 $('#pq-date')?.addEventListener('change', _pqSyncPresets);
 $('#pq-expiry')?.addEventListener('change', _pqSyncPresets);
 $$('#pq-expiry-presets button').forEach(b => b.addEventListener('click', () => {
@@ -37382,7 +37629,7 @@ $('#pq-submit')?.addEventListener('click', async () => {
     notes:           $('#pq-notes').value.trim() || null,
     discount_amount: Math.max(0, parseFloat($('#pq-discount').value) || 0),
     tax_amount:      Math.max(0, parseFloat($('#pq-tax').value) || 0),
-    items:           _pqCartItems(tab),
+    items:           _pqQuoteItems(tab),
   };
 
   const btn = $('#pq-submit');

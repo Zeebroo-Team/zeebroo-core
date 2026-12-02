@@ -22794,23 +22794,31 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 <!-- ── POS Quotation Mode — save quotation modal ──────────────────────── -->
 <div id="pq-modal" class="modal-overlay" style="display:none;z-index:1050">
   <div class="so-confirm-box pq-box">
-    <div class="so-confirm-header">
-      <div class="so-confirm-icon pq-icon"><i class="fa fa-file-signature"></i></div>
-      <div>
-        <div class="so-confirm-title">Save as Quotation</div>
-        <div class="so-confirm-sub">This is not a sale. No payment or stock movement is recorded.</div>
+    <div class="pq-header">
+      <div class="pq-header-text">
+        <div class="pq-title">Save as Quotation</div>
+        <div class="pq-sub">Not a sale - no payment or stock movement is recorded.</div>
       </div>
-      <button class="co-close" id="pq-close"><i class="fa fa-xmark"></i></button>
+      <button type="button" class="pq-close" id="pq-close" title="Close" aria-label="Close"><i class="fa fa-xmark"></i></button>
     </div>
-    <div class="so-confirm-body">
-      <div id="pq-alert" class="alert alert-danger" style="display:none"></div>
+    <div class="so-confirm-body pq-body">
+      <div id="pq-alert" class="alert alert-danger pq-alert-row" style="display:none"></div>
 
+      <div class="pq-col pq-col-main">
       <div class="pq-grid">
         <div class="so-confirm-field pq-span-2">
           <label class="so-confirm-label">Customer</label>
-          <select id="pq-customer" class="so-confirm-input">
-            <option value="">— Walk-in —</option>
-          </select>
+          <div class="pq-cust-row">
+            <div class="pq-cust-combo" id="pq-cust-combo">
+              <i class="fa fa-magnifying-glass pq-cust-icon"></i>
+              <input type="text" id="pq-cust-search" class="so-confirm-input pq-cust-input" autocomplete="off"
+                     placeholder="Walk-in customer - type to search by name or phone">
+              <button type="button" class="pq-cust-clear" id="pq-cust-clear" title="Clear customer" style="display:none"><i class="fa fa-xmark"></i></button>
+              <input type="hidden" id="pq-customer" value="">
+              <div class="pq-cust-list" id="pq-cust-list" style="display:none"></div>
+            </div>
+            <button type="button" class="pq-cust-add" id="pq-cust-add" title="Add new customer" aria-label="Add new customer"><i class="fa fa-plus"></i></button>
+          </div>
         </div>
         <div class="so-confirm-field">
           <label class="so-confirm-label">Quote Date</label>
@@ -22833,21 +22841,24 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         </div>
       </div>
 
-      <table class="so-confirm-table">
+      <table class="so-confirm-table pq-items">
         <thead>
           <tr>
             <th>Item</th>
             <th class="r">Qty</th>
             <th class="r">Unit Price</th>
+            <th class="r pq-disc-th">Discount</th>
             <th class="r">Total</th>
           </tr>
         </thead>
         <tbody id="pq-rows"></tbody>
       </table>
+      </div>
 
+      <div class="pq-col pq-col-side">
       <div class="pq-grid">
         <div class="so-confirm-field">
-          <label class="so-confirm-label">Discount <span class="pq-opt">(amount)</span></label>
+          <label class="so-confirm-label">Bill Discount <span class="pq-opt">(amount)</span></label>
           <input type="number" id="pq-discount" class="so-confirm-input" min="0" step="0.01" value="0">
         </div>
         <div class="so-confirm-field">
@@ -22858,7 +22869,8 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 
       <div class="so-confirm-totals">
         <div class="so-confirm-total-row"><span>Subtotal</span><span id="pq-subtotal">0.00</span></div>
-        <div class="so-confirm-total-row"><span>Discount</span><span id="pq-discount-show">0.00</span></div>
+        <div class="so-confirm-total-row" id="pq-item-disc-row" style="display:none"><span>Item Discounts</span><span id="pq-item-disc-show">0.00</span></div>
+        <div class="so-confirm-total-row"><span>Bill Discount</span><span id="pq-discount-show">0.00</span></div>
         <div class="so-confirm-total-row"><span>Tax</span><span id="pq-tax-show">0.00</span></div>
         <div class="so-confirm-total-row grand"><span>Quote Total</span><strong id="pq-total">0.00</strong></div>
       </div>
@@ -22873,12 +22885,58 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <label><input type="checkbox" id="pq-mark-sent"> Mark as sent to the customer</label>
         <label><input type="checkbox" id="pq-print"> Print / preview after saving</label>
       </div>
+      </div>
     </div>
     <div class="so-confirm-footer">
       <button class="so-confirm-cancel" id="pq-cancel">Cancel</button>
       <button class="so-confirm-submit pq-submit" id="pq-submit">
         <i class="fa fa-floppy-disk"></i> Save Quotation
       </button>
+    </div>
+  </div>
+</div>
+
+<!-- ── POS Quotation Mode — quick add customer ─────────────────────────── -->
+<div id="pq-newcust-modal" class="modal-overlay" style="display:none;z-index:1060">
+  <div class="so-confirm-box pq-newcust-box">
+    <div class="pq-header">
+      <div class="pq-header-text">
+        <div class="pq-title">New Customer</div>
+        <div class="pq-sub">The new customer is selected on this quotation.</div>
+      </div>
+      <button type="button" class="pq-close" id="pq-newcust-close" title="Close" aria-label="Close"><i class="fa fa-xmark"></i></button>
+    </div>
+    <div class="so-confirm-body">
+      <div id="pq-newcust-alert" class="alert alert-danger" style="display:none;margin:0"></div>
+      <div class="pq-grid">
+        <div class="so-confirm-field pq-span-2">
+          <label class="so-confirm-label">Full Name <span class="pq-req">*</span></label>
+          <input type="text" id="pq-newcust-name" class="so-confirm-input" maxlength="190">
+        </div>
+        <div class="so-confirm-field">
+          <label class="so-confirm-label">Phone <span class="pq-opt" id="pq-newcust-phone-tag">(optional)</span></label>
+          <input type="text" id="pq-newcust-phone" class="so-confirm-input" maxlength="40">
+        </div>
+        <div class="so-confirm-field">
+          <label class="so-confirm-label">Email <span class="pq-opt" id="pq-newcust-email-tag">(optional)</span></label>
+          <input type="email" id="pq-newcust-email" class="so-confirm-input" maxlength="190">
+        </div>
+        <div class="so-confirm-field pq-span-2">
+          <label class="so-confirm-label">Address <span class="pq-opt" id="pq-newcust-address-tag">(optional)</span></label>
+          <input type="text" id="pq-newcust-address" class="so-confirm-input" maxlength="500">
+        </div>
+        <div class="so-confirm-field pq-span-2">
+          <label class="so-confirm-label">Type</label>
+          <div class="cm-type-toggle">
+            <label class="cm-type-opt"><input type="radio" name="pq-newcust-type" value="retail" checked> <i class="fa fa-user"></i> Retail</label>
+            <label class="cm-type-opt"><input type="radio" name="pq-newcust-type" value="wholesale"> <i class="fa fa-boxes-stacked"></i> Wholesale</label>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="so-confirm-footer">
+      <button class="so-confirm-cancel" id="pq-newcust-cancel">Cancel</button>
+      <button class="so-confirm-submit pq-submit" id="pq-newcust-save"><i class="fa fa-check"></i> Save Customer</button>
     </div>
   </div>
 </div>
