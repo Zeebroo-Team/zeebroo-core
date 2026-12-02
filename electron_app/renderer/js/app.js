@@ -2252,7 +2252,7 @@ async function _salSelectSale(id) {
 
   // Cost / profit — items with no recorded unit_cost count as zero cost and get flagged
   const warnIcon = '<i class="fa fa-triangle-exclamation sal-profit-warn" title="No cost price recorded — counted as zero"></i>';
-  let costTotal = 0, missingCost = false;
+  let costTotal = 0, missingCost = false, itemDiscTotal = 0;
 
   const itemsRows = (sale.items || []).map(i => {
     const wtyBadge = i.warranty_type
@@ -2270,10 +2270,21 @@ async function _salSelectSale(id) {
     const lineProf = parseFloat(i.line_total || 0) - lineCost;
     costTotal += lineCost;
     if (!hasCost) missingCost = true;
+    // discount_amount = per-unit discount recorded at sale time (product discount /
+    // campaign + any per-item discount). Show the original price struck through.
+    const unitSell  = parseFloat(i.unit_sell_price || 0);
+    const unitDisc  = parseFloat(i.discount_amount || 0);
+    const unitOrig  = unitSell + unitDisc;
+    if (unitDisc > 0) itemDiscTotal += unitDisc * qty;
+    const priceCell = unitDisc > 0
+      ? `<div class="td-muted" style="font-size:11px;white-space:nowrap"><span style="text-decoration:line-through">${formatMoney(unitOrig, {currency: cur})}</span>`
+        + ` <span style="padding:0 4px;border-radius:4px;background:#fef3c7;color:#b45309;font-weight:600">-${Math.round(unitDisc / unitOrig * 1000) / 10}%</span></div>`
+        + formatMoney(unitSell, {currency: cur})
+      : formatMoney(unitSell, {currency: cur});
     return `<tr>
     <td>${escHtml(i.product_name || '-')}${codes}${wtyBadge}</td>
     <td class="td-r">${qty % 1 === 0 ? parseInt(qty) : qty.toFixed(2)}</td>
-    <td class="td-r">${formatMoney(parseFloat(i.unit_sell_price || 0), {currency: cur})}</td>
+    <td class="td-r">${priceCell}</td>
     <td class="td-r td-muted">${hasCost ? formatMoney(parseFloat(i.unit_cost), {currency: cur}) : '—'}${hasCost ? '' : ' ' + warnIcon}</td>
     <td class="td-r"><strong>${formatMoney(parseFloat(i.line_total || 0), {currency: cur})}</strong></td>
     <td class="td-r ${lineProf < 0 ? 'sal-profit-neg' : 'sal-profit-pos'}"><strong>${formatMoney(lineProf, {currency: cur})}</strong></td>
@@ -2288,7 +2299,12 @@ async function _salSelectSale(id) {
   const discount = parseFloat(sale.discount_amount || 0);
   const change   = parseFloat(sale.change_amount || 0);
 
-  let totalsHTML = `
+  // Item discounts are already inside the subtotal: show what they took off
+  const itemDisc = Math.round(itemDiscTotal * 100) / 100;
+  let totalsHTML = itemDisc > 0 ? `
+    <div class="sal-total-row"><span class="label">Original price</span><span>${formatMoney(parseFloat(sale.subtotal || 0) + itemDisc, {currency: cur})}</span></div>
+    <div class="sal-total-row"><span class="label">Product discounts</span><span style="color:#16a34a">-${formatMoney(itemDisc, {currency: cur})}</span></div>` : '';
+  totalsHTML += `
     <div class="sal-total-row"><span class="label">Subtotal</span><span>${formatMoney(parseFloat(sale.subtotal || 0), {currency: cur})}</span></div>`;
   if (discount > 0) {
     totalsHTML += `<div class="sal-total-row"><span class="label">Discount</span><span>-${formatMoney(discount, {currency: cur})}</span></div>`;
@@ -37491,6 +37507,15 @@ function _coRenderItems() {
       : (Math.min(100, Math.max(0, parseFloat(i.itemDiscountPct) || 0)));
     const hasDisc  = discVal > 0;
     const line     = _itemLineNet(i).toFixed(2);
+    // Product discount / campaign already in the price: show the original price
+    // struck through and the % off, like the cart does (display only).
+    const basePrice = parseFloat(i._basePrice);
+    const catPct    = !svc && basePrice > parseFloat(i.price)
+      ? Math.round((1 - parseFloat(i.price) / basePrice) * 1000) / 10 : 0;
+    const priceHtml = catPct > 0
+      ? `<div style="font-size:10.5px;line-height:1.2;white-space:nowrap"><span style="text-decoration:line-through;color:var(--text-muted)">${basePrice.toFixed(2)}</span>`
+        + ` <span style="padding:0 3px;border-radius:3px;background:#fef3c7;color:#b45309;font-weight:600">-${catPct}%</span></div>${price}`
+      : price;
     const typeLbl  = discType === 'flat' ? escHtml(state.currency || '¤') : '%';
     const taxOpts  = taxRules.map((r, ri) => {
       const isSel = i.itemTaxRule
@@ -37509,7 +37534,7 @@ function _coRenderItems() {
       </div>
       <div class="co-ir-name" title="${escHtml(i.name)}">${escHtml(i.name)}</div>
       <div class="co-ir-qty">${qty}</div>
-      <div class="co-ir-price">${price}</div>
+      <div class="co-ir-price">${priceHtml}</div>
       <div class="co-ir-disc">
         <input type="number" class="co-ir-disc-inp${hasDisc ? ' has-discount' : ''}"
                data-idx="${idx}" value="${discVal || ''}"
@@ -37585,7 +37610,12 @@ function _coRefresh() {
   const taxes     = _coGetTaxBreakdown(afterCp);
   const taxTotal  = Math.round(taxes.reduce((s, t) => s + t.amount, 0) * 100) / 100;
   const total     = Math.round((afterCp + taxTotal) * 100) / 100;
-  const saved     = Math.round((_coSubtotal - afterCp) * 100) / 100;
+  // Savings also count product discounts / campaigns already in the item prices
+  const catalogSaved = (activeTab()?.cart || []).reduce((s, i) => {
+    const base = parseFloat(i._basePrice);
+    return s + (i._type !== 'service' && base > i.price ? (base - i.price) * i.qty : 0);
+  }, 0);
+  const saved     = Math.round((catalogSaved + _coSubtotal - afterCp) * 100) / 100;
   const giftAmt   = _coGiftApplied(total);
 
   const cpApplied = $('#co-cp-applied');
@@ -37615,7 +37645,7 @@ function _coRefresh() {
   }
 
   if ($('#co-subtotal')) $('#co-subtotal').textContent = formatMoney(_coSubtotal);
-  if ($('#co-saved'))    $('#co-saved').textContent    = saved > 0 ? formatMoney(saved) : '—';
+  if ($('#co-saved'))    $('#co-saved').textContent    = saved > 0 ? formatMoney(saved) : '-';
 
   const taxRowsEl = $('#co-tax-rows');
   if (taxRowsEl) {

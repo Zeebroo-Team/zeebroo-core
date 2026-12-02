@@ -756,10 +756,20 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
     const lastSold = s.meta.last_sold || {};
     const view     = variantView(s, params, words);
 
+    // Discount filter, grouped view: a main product also shows when any of its
+    // variants is discounted (same as PosCatalogService on the server).
+    const discountOnly = params.get('discount_only') === '1';
+    const discountedParents = new Set();
+    if (discountOnly && params.get('variants') === 'group') {
+      for (const c of Object.values(s.catalog.products)) {
+        if (c.parent_product_id && c.discount) discountedParents.add(Number(c.parent_product_id));
+      }
+    }
+
     let list = Object.values(s.catalog.products).filter(c =>
       view.keep(c) && view.match(c) &&
       (!category || (c.category_ids || []).includes(category)) &&
-      (params.get('discount_only') !== '1' || c.discount) &&
+      (!discountOnly || c.discount || discountedParents.has(Number(c.id))) &&
       (params.get('rental_only')   !== '1' || c.is_rental) &&
       (params.get('dynamic_only')  !== '1' || c.is_dynamic_pricing) &&
       (params.get('recent_sales')  !== '1' || lastSold[c.id]) &&
