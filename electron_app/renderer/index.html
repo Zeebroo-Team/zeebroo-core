@@ -10803,20 +10803,36 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
       <div id="svc-categories-view" style="display:none;flex-direction:column;flex:1;overflow:hidden">
 
         <!-- Toolbar -->
-        <div class="finance-toolbar">
-          <div class="finance-search-wrap">
+        <div class="po-toolbar">
+          <div class="po-search-wrap">
             <i class="fa fa-magnifying-glass"></i>
             <input type="text" id="svc-cat-q" placeholder="Search categories…" autocomplete="off">
           </div>
-          <button class="finance-create-btn" id="btn-new-category">
+          <div class="grn-payment-filter" id="svc-cat-status-filter">
+            <button class="grn-pf-btn active" data-svc-cat-status="">All</button>
+            <button class="grn-pf-btn" data-svc-cat-status="active">Active</button>
+            <button class="grn-pf-btn" data-svc-cat-status="inactive">Inactive</button>
+          </div>
+          <button class="po-add-btn cat-add-btn" id="btn-new-category">
             <i class="fa fa-plus"></i> New Category
           </button>
         </div>
 
-        <!-- Card grid -->
-        <div style="flex:1;overflow-y:auto;padding:20px 22px">
-          <div class="svc-cat-grid" id="svc-cat-grid">
-            <div class="svc-tbl-placeholder"><i class="fa fa-spinner fa-spin"></i> Loading…</div>
+        <!-- Table -->
+        <div class="cat-body">
+          <table class="po-table cat-table">
+            <thead><tr>
+              <th>Name</th>
+              <th style="text-align:center">Status</th>
+              <th style="text-align:right">Services</th>
+              <th style="text-align:center">Actions</th>
+            </tr></thead>
+            <tbody id="svc-cat-tbody">
+              <tr><td colspan="4" class="inv-loading"><i class="fa fa-spinner fa-spin"></i> Loading…</td></tr>
+            </tbody>
+          </table>
+          <div class="po-footer">
+            <span id="svc-cat-count">-</span>
           </div>
         </div>
 
@@ -10826,7 +10842,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
       <div class="modal-overlay" id="svc-new-cat-modal" style="display:none">
         <div class="svc-new-modal-box" style="width:420px">
           <div class="svc-new-modal-header">
-            <div class="svc-new-modal-title"><i class="fa fa-tags"></i> New Category</div>
+            <div class="svc-new-modal-title"><i class="fa fa-tags"></i> <span id="svc-cat-modal-title">New Category</span></div>
             <button class="svc-new-modal-close" id="svc-new-cat-modal-close"><i class="fa fa-xmark"></i></button>
           </div>
           <div class="svc-new-modal-body">

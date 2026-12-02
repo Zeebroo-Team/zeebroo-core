@@ -671,6 +671,7 @@ const API = (() => {
     deleteServiceCategory:     (id)        => request('DELETE', `/service/categories/${id}`),
     serviceMgmtCategories:     ()          => request('GET',   '/service/categories'),
     createServiceCategory:     (body)      => request('POST',  '/service/categories', body),
+    updateServiceCategory:     (id, body)  => request('PUT',   `/service/categories/${id}`, body),
 
     guideChat:  (message, conversationId)          => request('POST', '/guide/chat',  { message, conversation_id: conversationId || null }),
     guideVoice: (audio, mime_type, conversationId) => request('POST', '/guide/voice', { audio, mime_type, conversation_id: conversationId || null }),

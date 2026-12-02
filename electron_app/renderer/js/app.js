@@ -56192,67 +56192,85 @@ $('#btn-new-service')?.addEventListener('click', openNewServiceModal);
 $('#rb-svc-new-item')?.addEventListener('click', () => { activateTab('services'); switchSvcView('catalog'); openNewServiceModal(); });
 
 // ── Categories ───────────────────────────────────────────────────────────────
-const _SVC_CAT_PALETTE = ['#6366f1','#ec4899','#f59e0b','#10b981','#3b82f6','#8b5cf6','#ef4444','#06b6d4','#84cc16','#f97316','#14b8a6','#a855f7'];
-
-function _svcCatColor(name) {
-  let h = 0;
-  for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) % _SVC_CAT_PALETTE.length;
-  return _SVC_CAT_PALETTE[Math.abs(h)];
-}
+const _svcCatState = { list: [], q: '', status: '' };
 
 async function loadSvcCategories() {
-  const grid = $('#svc-cat-grid');
-  grid.innerHTML = `<div class="svc-tbl-placeholder"><i class="fa fa-spinner fa-spin"></i> Loading…</div>`;
+  const tbody = $('#svc-cat-tbody');
+  if (!tbody) return;
+  tbody.innerHTML = `<tr><td colspan="4" class="inv-loading"><i class="fa fa-spinner fa-spin"></i> Loading…</td></tr>`;
 
   const res = await API.serviceMgmtCategories();
   if (res.status !== 200) {
-    grid.innerHTML = `<div class="svc-tbl-placeholder" style="color:#e74c3c"><i class="fa fa-circle-exclamation"></i> Failed to load categories</div>`;
+    tbody.innerHTML = `<tr><td colspan="4" class="inv-loading" style="color:#ef4444"><i class="fa fa-triangle-exclamation"></i> Failed to load categories</td></tr>`;
+    $('#svc-cat-count').textContent = '-';
     return;
   }
 
-  const cats = res.body?.data || [];
+  _svcCatState.list = res.body?.data || [];
+  _svcRenderCategories();
+}
 
-  if (!cats.length) {
-    grid.innerHTML = `<div class="svc-tbl-placeholder"><i class="fa fa-tags svc-tbl-empty-icon"></i>No categories yet</div>`;
+function _svcRenderCategories() {
+  const tbody = $('#svc-cat-tbody');
+  if (!tbody) return;
+
+  const q      = _svcCatState.q.trim().toLowerCase();
+  const status = _svcCatState.status;
+  const list   = _svcCatState.list.filter(c => {
+    if (status === 'active'   && !c.is_active) return false;
+    if (status === 'inactive' &&  c.is_active) return false;
+    if (q && !`${c.name} ${c.description || ''}`.toLowerCase().includes(q)) return false;
+    return true;
+  });
+
+  const total = list.length;
+  $('#svc-cat-count').textContent = `${total} categor${total !== 1 ? 'ies' : 'y'}`;
+
+  if (!total) {
+    const msg = _svcCatState.list.length ? 'No matching categories' : 'No categories yet';
+    tbody.innerHTML = `<tr><td colspan="4" class="inv-loading" style="color:var(--text-muted)"><i class="fa fa-inbox"></i> ${msg}</td></tr>`;
     return;
   }
 
-  grid.innerHTML = cats.map(c => {
-    const color   = _svcCatColor(c.name);
-    const initial = c.name.trim().charAt(0).toUpperCase();
-    const count   = c.service_items_count || 0;
-    const badge   = c.is_active
-      ? `<span class="svc-cat-badge svc-cat-badge--active"><i class="fa fa-circle" style="font-size:6px"></i> Active</span>`
-      : `<span class="svc-cat-badge svc-cat-badge--inactive"><i class="fa fa-circle" style="font-size:6px"></i> Inactive</span>`;
-    const inactiveClass = c.is_active ? '' : ' svc-cat-card--inactive';
-    return `<div class="svc-cat-card${inactiveClass}" style="--cat-c:${color}" data-cat-id="${c.id}" data-cat-name="${escHtml(c.name)}">
-      <div class="svc-cat-card-bar"></div>
-      <div class="svc-cat-card-inner">
-        <div class="svc-cat-card-header">
-          <div class="svc-cat-avatar">${escHtml(initial)}</div>
-          <div class="svc-cat-name">${escHtml(c.name)}</div>
-          <button class="svc-delete-btn svc-cat-delete-btn" data-cat-id="${c.id}" data-cat-name="${escHtml(c.name)}" title="Delete"><i class="fa fa-trash"></i></button>
+  tbody.innerHTML = list.map(c => `
+    <tr>
+      <td>
+        <strong>${escHtml(c.name)}</strong>
+        ${c.description ? `<div style="font-size:10px;color:var(--text-muted);margin-top:2px">${escHtml(c.description)}</div>` : ''}
+      </td>
+      <td style="text-align:center">
+        <span class="cat-status-badge ${c.is_active ? 'cat-status-active' : 'cat-status-inactive'}">${c.is_active ? 'Active' : 'Inactive'}</span>
+      </td>
+      <td style="text-align:right;color:var(--text-muted)">${c.service_items_count || 0}</td>
+      <td style="text-align:center">
+        <div style="display:flex;justify-content:center;gap:6px">
+          <button class="cat-action-btn svc-cat-edit-btn" data-cat-id="${c.id}"><i class="fa fa-pen"></i> Edit</button>
+          <button class="cat-action-btn danger svc-cat-del-btn" data-cat-id="${c.id}" title="Delete"><i class="fa fa-trash"></i></button>
         </div>
-        <div class="svc-cat-card-footer">
-          <div class="svc-cat-count">
-            <i class="fa fa-screwdriver-wrench"></i>
-            <span class="svc-cat-count-num">${count}</span>
-            <span>${count === 1 ? 'service' : 'services'}</span>
-          </div>
-          ${badge}
-        </div>
-      </div>
-    </div>`;
-  }).join('');
+      </td>
+    </tr>`).join('');
 
-  // Wire delete buttons
-  grid.querySelectorAll('.svc-cat-delete-btn').forEach(btn => {
-    btn.addEventListener('click', e => {
-      e.stopPropagation();
-      _svcDeleteCategory(Number(btn.dataset.catId), btn.dataset.catName);
+  tbody.querySelectorAll('.svc-cat-edit-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const cat = _svcCatState.list.find(x => x.id === Number(btn.dataset.catId));
+      if (cat) openNewCategoryModal(false, cat);
+    });
+  });
+  tbody.querySelectorAll('.svc-cat-del-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const cat = _svcCatState.list.find(x => x.id === Number(btn.dataset.catId));
+      if (cat) _svcDeleteCategory(cat.id, cat.name);
     });
   });
 }
+
+$$('#svc-cat-status-filter [data-svc-cat-status]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    $$('#svc-cat-status-filter .grn-pf-btn').forEach(b => b.classList.toggle('active', b === btn));
+    _svcCatState.status = btn.dataset.svcCatStatus;
+    _svcRenderCategories();
+  });
+});
 
 // ── Delete helpers ────────────────────────────────────────────────────────────
 async function _svcDeleteItem(id, name) {
@@ -56285,14 +56303,24 @@ async function _svcDeleteCategory(id, name) {
 // ── New Category Modal ────────────────────────────────────────────────────────
 let _svcCatFormActive = true;
 let _svcCatFormFromServiceModal = false;
+let _svcCatEditingId = null;
 
-function openNewCategoryModal(fromServiceModal = false) {
-  _svcCatFormActive = true;
+function _svcCatSubmitLabel() {
+  return _svcCatEditingId
+    ? '<i class="fa fa-check"></i> Save Changes'
+    : '<i class="fa fa-plus"></i> Create Category';
+}
+
+function openNewCategoryModal(fromServiceModal = false, editCat = null) {
+  _svcCatEditingId = editCat ? editCat.id : null;
+  _svcCatFormActive = editCat ? !!editCat.is_active : true;
   _svcCatFormFromServiceModal = fromServiceModal;
-  $('#svc-cat-form-name').value = '';
-  $('#svc-cat-form-desc').value = '';
+  $('#svc-cat-form-name').value = editCat?.name || '';
+  $('#svc-cat-form-desc').value = editCat?.description || '';
   $('#svc-cat-form-alert').style.display = 'none';
-  $('#svc-cat-toggle-ui')?.classList.add('on');
+  $('#svc-cat-toggle-ui')?.classList.toggle('on', _svcCatFormActive);
+  $('#svc-cat-modal-title').textContent = editCat ? 'Edit Category' : 'New Category';
+  $('#svc-cat-form-submit').innerHTML = _svcCatSubmitLabel();
   $('#svc-new-cat-modal').style.display = 'flex';
   setTimeout(() => $('#svc-cat-form-name')?.focus(), 60);
 }
@@ -56324,16 +56352,23 @@ $('#svc-cat-form-submit')?.addEventListener('click', async () => {
   btn.disabled = true;
   btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Saving…';
 
-  const res = await API.createServiceCategory({
+  const payload = {
     name,
     description: $('#svc-cat-form-desc').value.trim() || null,
     is_active:   _svcCatFormActive,
-  });
+  };
+  const res = _svcCatEditingId
+    ? await API.updateServiceCategory(_svcCatEditingId, payload)
+    : await API.createServiceCategory(payload);
 
   btn.disabled = false;
-  btn.innerHTML = '<i class="fa fa-plus"></i> Create Category';
+  btn.innerHTML = _svcCatSubmitLabel();
 
-  if (res.status === 201) {
+  if (_svcCatEditingId && res.status === 200) {
+    closeNewCategoryModal();
+    toast('Category updated', 'success');
+    loadSvcCategories();
+  } else if (res.status === 201) {
     closeNewCategoryModal();
     toast('Category created', 'success');
     if (_svcCatFormFromServiceModal) {
@@ -56373,11 +56408,8 @@ $('#svc-cat-search')?.addEventListener('input', function () {
   loadSvcCatalog();
 });
 $('#svc-cat-q')?.addEventListener('input', function () {
-  const q = this.value.toLowerCase();
-  $$('#svc-cat-grid .svc-cat-card').forEach(card => {
-    const name = card.querySelector('.svc-cat-name')?.textContent?.toLowerCase() || '';
-    card.style.display = name.includes(q) ? '' : 'none';
-  });
+  _svcCatState.q = this.value;
+  _svcRenderCategories();
 });
 
 // ── New Service Request Modal ────────────────────────────────────────────────

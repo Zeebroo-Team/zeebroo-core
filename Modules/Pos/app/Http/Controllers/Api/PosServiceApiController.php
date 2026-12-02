@@ -492,6 +492,35 @@ class PosServiceApiController extends Controller
         ], 201);
     }
 
+    public function updateCategory(Request $request, ServiceCategory $serviceCategory): JsonResponse
+    {
+        $business = $this->businessOrAbort($request);
+        $this->abortUnlessPerm($request, $business, 'svc_catalog');
+
+        if ($serviceCategory->business_id !== $business->id) {
+            abort(404);
+        }
+
+        $validated = $request->validate([
+            'name'        => ['required', 'string', 'max:255'],
+            'description' => ['nullable', 'string', 'max:1000'],
+            'is_active'   => ['boolean'],
+            'sort_order'  => ['nullable', 'integer', 'min:0'],
+        ]);
+
+        $serviceCategory->update([
+            'name'        => $validated['name'],
+            'description' => $validated['description'] ?? null,
+            'is_active'   => $validated['is_active'] ?? $serviceCategory->is_active,
+            'sort_order'  => $validated['sort_order'] ?? $serviceCategory->sort_order,
+        ]);
+
+        return response()->json([
+            'data'    => $this->formatCategory($serviceCategory->loadCount('serviceItems')),
+            'message' => 'Category updated.',
+        ]);
+    }
+
     public function destroyCategory(Request $request, ServiceCategory $serviceCategory): JsonResponse
     {
         $business = $this->businessOrAbort($request);
