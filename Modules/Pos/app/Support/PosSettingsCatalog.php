@@ -118,6 +118,7 @@ final class PosSettingsCatalog
             ]],
             ['choose_price', [Pos::KEY_CHOOSE_PRICE], 'Point of sale', 'Allow price override at checkout', 'toggle', ['desktop', 'lite'], false],
             ['rental_enabled', [Pos::KEY_RENTAL_ENABLED], 'Point of sale', 'Enable product rentals', 'toggle', ['desktop'], true],
+            ['product_variants_enabled', [Pos::KEY_PRODUCT_VARIANTS_ENABLED], 'Point of sale', 'Enable product variants', 'toggle', ['desktop'], false],
 
             // ── Payments ────────────────────────────────────────────────────
             ['default_deposit_account_id', [Pos::KEY_DEFAULT_DEPOSIT_ACCOUNT], 'Payments', 'Default deposit account', 'account', self::ALL, null, [
