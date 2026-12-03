@@ -7539,6 +7539,10 @@ function applyFeatureVisibility() {
   // ── Developers (account dropdown entry) ──
   const tpmDev = $('#tpm-developers');
   if (tpmDev) tpmDev.style.display = dev_enabled ? '' : 'none';
+
+  // ── Business Profile (account dropdown entry → js/business-profile.js) ──
+  const tpmBp = $('#tpm-business-profile');
+  if (tpmBp) tpmBp.style.display = mp('business_profile_access') ? '' : 'none';
   if (!dev_enabled) { const d = $('#dev-dialog'); if (d?.style.display !== 'none') d.style.display = 'none'; }
 
   // ── Automations tab ──
@@ -58758,6 +58762,9 @@ async function submitDsCreate() {
     { key: 'ecommerce', label: 'E-Commerce', icon: 'fa-store', color: '#7c3aed', items: [
       { key: 'ecom_access', label: 'Manage Online Store', desc: 'E-Commerce tab: website settings, online products and web orders' },
     ]},
+    { key: 'business_profile', label: 'Business Profile', icon: 'fa-id-card', color: '#0ea5e9', items: [
+      { key: 'business_profile_access', label: 'Manage Business Profile page', desc: 'Account menu: public page design, banners, products shown, contact, location and QR code' },
+    ]},
   ];
 
   // Tab structure: which accordion groups belong to each app-section tab
@@ -58777,6 +58784,7 @@ async function submitDsCreate() {
     { key: 'projects',   label: 'Project Management', icon: 'fa-diagram-project', groups: ['projects'] },
     { key: 'event',      label: 'Event',      icon: 'fa-calendar-days',      groups: ['event'] },
     { key: 'ecommerce',  label: 'E-Commerce', icon: 'fa-store',              groups: ['ecommerce'] },
+    { key: 'business_profile', label: 'Business Profile', icon: 'fa-id-card', groups: ['business_profile'] },
   ];
 
   let PERM_GROUPS = PERM_GROUPS_DEFAULT.slice();  // never starts empty

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self' https://cdnjs.cloudflare.com; script-src 'self'; img-src 'self' http: https: data: file:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://fonts.googleapis.com; font-src 'self' https://cdnjs.cloudflare.com https://fonts.gstatic.com; script-src 'self'; img-src 'self' http: https: data: file:">
 <title>Zeebroo POS</title>
 <link rel="icon" type="image/x-icon"  href="favicons/favicon.ico">
 <link rel="icon" type="image/png" sizes="32x32" href="favicons/favicon-32x32.png">
@@ -16,6 +16,7 @@
 <link rel="stylesheet" href="css/reactflow.css">
 <link rel="stylesheet" href="css/ecommerce.css">
   <link rel="stylesheet" href="css/jobs.css">
+  <link rel="stylesheet" href="css/business-profile.css">
 <style>
 /* ── Mail: thread list ─────────────────────────────────────────────── */
 .mail-thread-list{display:flex;flex-direction:column;gap:0;border:1px solid var(--border,#e5e7eb);border-radius:10px;overflow:hidden}
@@ -3734,6 +3735,10 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <div class="tpm-divider"></div>
 
           <div class="tpm-section-label">Business</div>
+          <button class="tpm-item" id="tpm-business-profile">
+            <i class="fa fa-id-card"></i> Business Profile
+            <span class="tpm-bp-pill" id="tpm-bp-pill"></span>
+          </button>
           <button class="tpm-item" id="tpm-switch-branch">
             <i class="fa fa-code-branch"></i> Switch Branch
           </button>
@@ -26399,6 +26404,8 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 <script src="js/app.js"></script>
 <script src="js/variants.js"></script>
 <script src="js/jobs.js"></script>
+<script src="js/qrcode.js"></script>
+<script src="js/business-profile.js"></script>
 <script src="js/touch-pos.js"></script>
 <script src="js/trial-plan.js"></script>
 <script src="js/ecommerce.js"></script>

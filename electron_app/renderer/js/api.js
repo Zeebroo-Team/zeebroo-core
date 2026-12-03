@@ -1048,6 +1048,13 @@ const API = (() => {
     // Store logo / banner / slide images upload through the existing File Manager endpoint (multipart "files[]").
     ecomImageUploadPath:   '/online/file-manager/upload',
 
+    // Business Profile (account menu) - public single page /{slug}. Modules/Business/routes/api.php
+    // Images upload through the File Manager endpoint (fileManagerUploadPath).
+    businessProfile:         ()     => request('GET',   '/business-profile'),
+    businessProfileUpdate:   (body) => request('PATCH', '/business-profile', body),
+    businessProfileProducts: (q)    => request('GET',   `/business-profile/products?q=${encodeURIComponent(q || '')}`),
+    businessProfileTemplatePreviews: (params) => request('GET', `/business-profile/template-previews?${new URLSearchParams(params || {}).toString()}`),
+
     // Brand Management
     brands:       (q)          => request('GET',    `/brand-mgmt/brands?q=${encodeURIComponent(q||'')}`),
     brandCreate:  (body)       => request('POST',   '/brand-mgmt/brands', body),
