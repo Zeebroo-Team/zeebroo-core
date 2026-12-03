@@ -551,6 +551,70 @@ class SaleService
                 $job   = $this->jobOrders->lockForIssue($business, (int) $jobLine['job_order_id']);
                 $price = round((float) $job->selling_price, 2);
                 $jobDiscPct = isset($jobLine['item_discount_percent']) ? min(100.0, max(0.0, (float) $jobLine['item_discount_percent'])) : 0.0;
+
+                // A job with a bill: one sale line per job line, so parts show with
+                // their own warranty and product sales reports count them. Parts
+                // taken from stock on the job are not taken again; parts left
+                // to be taken at the sale come out of stock here.
+                if ($job->lines->isNotEmpty()) {
+                    $jobWarranty = $job->warranty_days ? $job->warranty_days.' days' : null;
+                    $tookStock   = false;
+                    foreach ($job->lines as $jl) {
+                        $qty       = max(0.001, (float) $jl->quantity);
+                        if ($jl->isProduct() && ! $jl->holdsStock() && $jl->product !== null) {
+                            $this->jobOrders->takeLineStock($jl, $jl->product, $qty, $branchId, $branchStockSeparate);
+                            $jl->take_stock_now = true;
+                            $jl->save();
+                            $tookStock = true;
+                        }
+                        $listTotal = round($qty * (float) $jl->unit_price, 2);
+                        $lineTotal = round((float) $jl->line_total, 2);
+                        if ($jobDiscPct > 0.0) {
+                            $lineTotal = round(max(0.0, $lineTotal - round($lineTotal * $jobDiscPct / 100, 2)), 2);
+                        }
+                        $subtotal = round($subtotal + $lineTotal, 2);
+                        $wty = $this->jobOrders->warrantyFrom(
+                            $jl->warranty ?? ($jl->isProduct() ? null : $jobWarranty),
+                            $sale->sold_at,
+                        );
+                        $allocations = (array) ($jl->stock_allocations ?? []);
+
+                        SaleItem::query()->create([
+                            'pos_sale_id'            => $sale->id,
+                            'job_order_id'           => $job->id,
+                            'product_id'             => $jl->isProduct() ? $jl->product_id : null,
+                            'product_stock_layer_id' => count($allocations) === 1 ? ($allocations[0]['product_stock_layer_id'] ?? null) : null,
+                            'service_item_id'        => null,
+                            'product_name'           => mb_substr($jl->description.($jl->is_free ? ' (Free)' : ''), 0, 255),
+                            'sku'                    => $jl->isProduct() && $jl->product?->sku ? $jl->product->sku : $job->job_number,
+                            'quantity'               => $qty,
+                            'unit_cost'              => $jl->unit_cost !== null ? round((float) $jl->unit_cost, 2) : null,
+                            'discount_amount'        => round(max(0.0, $listTotal - $lineTotal) / $qty, 2),
+                            'unit_sell_price'        => round($lineTotal / $qty, 2),
+                            'line_total'             => $lineTotal,
+                            'sort_order'             => $sortOrder++,
+                            'warranty_type'          => $wty['type'],
+                            'warranty_days'          => $wty['days'],
+                            'warranty_expires_at'    => $wty['expires_at'],
+                            // The job's intake details (serial no, model…) ride on its first line
+                            'custom_requirement_values' => $jl->is($job->lines->first()) ? ($job->field_values ?: null) : null,
+                        ]);
+                    }
+
+                    // The job's cost follows what the stock taken at the sale cost
+                    if ($tookStock) {
+                        $costed = $job->lines->filter(fn ($l) => $l->unit_cost !== null);
+                        if ($costed->isNotEmpty()) {
+                            $job->forceFill(['cost_amount' => round((float) $costed->sum(fn ($l) => (float) $l->unit_cost * (float) $l->quantity), 2)])->save();
+                        }
+                    }
+
+                    $jobs[] = $job;
+                    $jobAdvanceHeld = round($jobAdvanceHeld + (float) $job->advance_amount, 2);
+
+                    continue;
+                }
+
                 $jobDisc    = $jobDiscPct > 0.0 ? round($price * $jobDiscPct / 100, 2) : 0.0;
                 $sellPrice  = round(max(0.0, $price - $jobDisc), 2);
                 $subtotal   = round($subtotal + $sellPrice, 2);
@@ -743,6 +807,10 @@ class SaleService
             foreach ($sale->items as $item) {
                 // Product line — restore directly
                 if ($item->product instanceof Product) {
+                    // A repair job's part stays with the job (it was taken from stock on the job)
+                    if ($item->job_order_id !== null) {
+                        continue;
+                    }
                     $this->stockConsumption->restoreSaleItem(
                         $item->product_stock_layer_id !== null ? (int) $item->product_stock_layer_id : null,
                         (float) $item->quantity,

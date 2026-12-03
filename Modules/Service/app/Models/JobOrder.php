@@ -33,6 +33,7 @@ class JobOrder extends Model
         'title',
         'field_values',
         'problem',
+        'remark',
         'notes',
         'estimate_min',
         'estimate_max',
@@ -101,6 +102,11 @@ class JobOrder extends Model
     public function payments(): HasMany
     {
         return $this->hasMany(JobOrderPayment::class)->orderBy('paid_at')->orderBy('id');
+    }
+
+    public function lines(): HasMany
+    {
+        return $this->hasMany(JobOrderLine::class)->orderBy('sort_order')->orderBy('id');
     }
 
     public function logs(): HasMany

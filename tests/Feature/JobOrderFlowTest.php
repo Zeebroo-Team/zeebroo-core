@@ -44,9 +44,24 @@ beforeEach(function () {
         $t->timestamps();
     });
     // Eager-loaded by the sale (all empty here)
-    foreach (['products', 'service_items', 'accounts'] as $table) {
+    foreach (['service_items', 'accounts'] as $table) {
         Schema::create($table, fn (Blueprint $t) => $t->id());
     }
+    // Parts used on a job's bill
+    Schema::create('products', function (Blueprint $t) {
+        $t->id();
+        $t->unsignedBigInteger('business_id')->nullable();
+        $t->string('name')->nullable();
+        $t->string('sku')->nullable();
+        $t->decimal('stock_quantity', 14, 3)->default(0);
+        $t->decimal('cost_price', 14, 2)->nullable();
+        $t->boolean('has_warranty')->default(false);
+        $t->string('warranty_duration')->nullable();
+        foreach (['is_rental', 'is_subscription', 'has_variants'] as $c) {
+            $t->boolean($c)->default(false);
+        }
+        $t->timestamps();
+    });
     Schema::create('pos_customers', function (Blueprint $t) {
         $t->id();
         $t->unsignedBigInteger('business_id');
@@ -98,6 +113,9 @@ beforeEach(function () {
     Schema::disableForeignKeyConstraints();
     $migration->up();
     (require base_path('Modules/Service/database/migrations/2026_12_02_100200_add_customer_email_to_job_orders.php'))->up();
+    (require base_path('Modules/Service/database/migrations/2026_12_03_100000_add_remark_to_job_orders.php'))->up();
+    (require base_path('Modules/Service/database/migrations/2026_12_03_110000_create_job_order_lines_table.php'))->up();
+    (require base_path('Modules/Service/database/migrations/2026_12_03_120000_add_take_stock_now_to_job_order_lines.php'))->up();
 
     DB::table('users')->insert(['id' => 1, 'name' => 'Owner', 'email' => 'owner@example.test']);
     DB::table('businesses')->insert(['id' => 12, 'user_id' => 1, 'name' => 'Fix It']);
@@ -114,15 +132,15 @@ function jobBusiness(): Business
 }
 
 /** No deposit account set: payments are recorded without ledger entries. */
-function jobService(): JobOrderService
+function jobService(?SaleStockConsumptionService $stock = null): JobOrderService
 {
     $settings = Mockery::mock(PosSettingsService::class);
-    $settings->shouldReceive('forBusiness')->andReturn(['default_deposit_account_id' => null]);
+    $settings->shouldReceive('forBusiness')->andReturn(['default_deposit_account_id' => null, 'branch_stock_separate' => false]);
 
-    return new JobOrderService(Mockery::mock(AccountService::class), $settings);
+    return new JobOrderService(Mockery::mock(AccountService::class), $settings, $stock ?? Mockery::mock(SaleStockConsumptionService::class));
 }
 
-function jobSaleService(JobOrderService $jobs, SalePaymentSettlementService $payments, ?CustomerCreditService $credit = null): SaleService
+function jobSaleService(JobOrderService $jobs, SalePaymentSettlementService $payments, ?CustomerCreditService $credit = null, ?SaleStockConsumptionService $stock = null): SaleService
 {
     $settings = Mockery::mock(PosSettingsService::class);
     $settings->shouldReceive('forBusiness')->andReturn(['default_deposit_account_id' => 5, 'branch_stock_separate' => false]);
@@ -136,7 +154,7 @@ function jobSaleService(JobOrderService $jobs, SalePaymentSettlementService $pay
     $coupons->shouldReceive('reverseForSale');
 
     return new SaleService(
-        Mockery::mock(SaleStockConsumptionService::class),
+        $stock ?? Mockery::mock(SaleStockConsumptionService::class),
         $payments,
         Mockery::mock(ProductDiscountService::class),
         Mockery::mock(SaleCampaignService::class),
@@ -347,3 +365,161 @@ test('voiding the hand-over sale puts the job back, still holding its advance', 
         ->and($job->status->name)->toBe('Completed')
         ->and((float) $job->advance_amount)->toBe(3000.0);
 });
+
+// ── Billing lines ───────────────────────────────────────────────────────────
+// A laptop comes in for a board repair. The board is fine but the hard disk is
+// dead: a new disk is fitted from stock, the OS is installed free and the
+// board is cleaned (typed line).
+
+function boardRepairBill(JobTemplate $board, JobTemplate $os): array
+{
+    return [
+        ['uid' => 'l-board', 'line_type' => 'job_type', 'job_template_id' => $board->id, 'description' => 'Laptop board repair', 'quantity' => 1, 'unit_price' => 0, 'is_free' => true],
+        ['uid' => 'l-hdd', 'line_type' => 'product', 'product_id' => 70, 'description' => 'HDD 1TB', 'quantity' => 1, 'unit_price' => 12000],
+        ['uid' => 'l-os', 'line_type' => 'job_type', 'job_template_id' => $os->id, 'description' => 'OS installation', 'quantity' => 1, 'unit_price' => 2500, 'is_free' => true],
+        ['uid' => 'l-clean', 'line_type' => 'manual', 'description' => 'Board cleaning', 'quantity' => 1, 'unit_price' => 1000, 'discount_percent' => 10, 'unit_cost' => 100],
+    ];
+}
+
+function billSetup(): array
+{
+    DB::table('products')->insert(['id' => 70, 'business_id' => 12, 'name' => 'HDD 1TB', 'sku' => 'HDD-1T', 'stock_quantity' => 5, 'has_warranty' => true, 'warranty_duration' => '1 year']);
+    $board = JobTemplate::query()->create(['business_id' => 12, 'name' => 'Laptop board repair', 'default_price' => 8000, 'default_cost' => 2000]);
+    $os    = JobTemplate::query()->create(['business_id' => 12, 'name' => 'OS installation', 'default_price' => 2500, 'default_cost' => 0, 'warranty_days' => 30]);
+
+    return [$board, $os];
+}
+
+function stockTakingOneDisk(): SaleStockConsumptionService
+{
+    $stock = Mockery::mock(SaleStockConsumptionService::class);
+    $stock->shouldReceive('consumeFifo')->once()
+        ->withArgs(fn ($product, $qty) => (int) $product->id === 70 && $qty === 1.0)
+        ->andReturn([['product_stock_layer_id' => 9, 'quantity' => 1.0, 'unit_cost' => 9000.0, 'unit_sell_price' => 12000.0]]);
+
+    return $stock;
+}
+
+test('the bill takes the part from stock once and prices the job from its lines', function () {
+    [$board, $os] = billSetup();
+    $jobs = jobService(stockTakingOneDisk());
+    $job  = $jobs->create(jobBusiness(), jobUser(), ['customer_name' => 'Chamara', 'job_template_id' => $board->id]);
+
+    $job = $jobs->update(jobBusiness(), $job, ['lines' => boardRepairBill($board, $os)]);
+    // Saved again (an offline save replayed): the disk is not taken twice
+    $job = $jobs->update(jobBusiness(), $job, ['lines' => boardRepairBill($board, $os)]);
+
+    $lines = $job->lines->keyBy('uid');
+    expect($job->lines)->toHaveCount(4)
+        ->and((float) $job->selling_price)->toBe(12900.0)          // 12000 disk + 900 cleaning; board and OS free
+        ->and((float) $job->cost_amount)->toBe(11100.0)            // 2000 board + 9000 disk + 0 OS + 100 cleaning
+        ->and((float) $lines['l-hdd']->unit_cost)->toBe(9000.0)
+        ->and($lines['l-hdd']->warranty)->toBe('1 year')          // the product's warranty
+        ->and($lines['l-os']->warranty)->toBe('30 days')          // the job type's warranty
+        ->and((float) $lines['l-os']->line_total)->toBe(0.0)
+        ->and((float) $lines['l-clean']->line_total)->toBe(900.0);
+});
+
+test('taking a part off the bill puts it back into stock', function () {
+    [$board, $os] = billSetup();
+    $stock = stockTakingOneDisk();
+    $stock->shouldReceive('restoreSaleItem')->once()->withArgs(fn ($layerId, $qty, $product) => $layerId === 9 && $qty === 1.0 && (int) $product->id === 70);
+    $jobs = jobService($stock);
+    $job  = $jobs->create(jobBusiness(), jobUser(), ['customer_name' => 'Chamara']);
+
+    $job = $jobs->update(jobBusiness(), $job, ['lines' => boardRepairBill($board, $os)]);
+    $job = $jobs->update(jobBusiness(), $job, ['lines' => array_values(array_filter(boardRepairBill($board, $os), fn ($l) => $l['uid'] !== 'l-hdd'))]);
+
+    expect($job->lines)->toHaveCount(3)
+        ->and((float) $job->selling_price)->toBe(900.0);
+});
+
+test('the hand-over sale has a line for each part and job on the bill', function () {
+    [$board, $os] = billSetup();
+    $jobs = jobService(stockTakingOneDisk());
+    $job  = $jobs->create(jobBusiness(), jobUser(), ['customer_name' => 'Chamara', 'advance_amount' => 2000]);
+    $job  = $jobs->update(jobBusiness(), $job, ['lines' => boardRepairBill($board, $os)]);
+    $ready = JobStatus::query()->where('business_id', 12)->where('name', 'Completed')->firstOrFail();
+    $job  = $jobs->changeStatus(jobBusiness(), $job, jobUser(), $ready->id);
+
+    $payments = Mockery::mock(SalePaymentSettlementService::class);
+    $payments->shouldReceive('settle')->once()->withArgs(fn ($sale, $b, $u, $acct, $amount) => $amount === 10900.0);
+    // The SaleService's own stock mock has no expectations: the disk is not taken again.
+    $pos  = jobSaleService($jobs, $payments);
+    $sale = $pos->checkout(jobBusiness(), jobUser(), [['item_type' => 'job', 'job_order_id' => $job->id, 'quantity' => 1]], 'cash', null, null, null, amountTendered: 10900);
+
+    $items = $sale->items->keyBy('product_name');
+    expect($sale->items)->toHaveCount(4)
+        ->and((float) $sale->total)->toBe(12900.0)
+        ->and((int) $items['HDD 1TB']->product_id)->toBe(70)
+        ->and($items['HDD 1TB']->warranty_type)->toBe('date')
+        ->and($items['HDD 1TB']->sku)->toBe('HDD-1T')
+        ->and((float) $items['OS installation (Free)']->line_total)->toBe(0.0)
+        ->and($sale->items->pluck('job_order_id')->unique()->all())->toBe([$job->id]);
+
+    // Voiding the sale: the job is back in the shop and the disk stays in the laptop
+    $pos->void($sale, jobBusiness());
+    expect($job->refresh()->pos_sale_id)->toBeNull();
+});
+
+function billTakingDiskAtSale(JobTemplate $board, JobTemplate $os): array
+{
+    return array_map(fn ($l) => $l['uid'] === 'l-hdd' ? $l + ['take_stock_now' => false] : $l, boardRepairBill($board, $os));
+}
+
+test('a part left to be taken at the sale stays in stock until the job is sold', function () {
+    [$board, $os] = billSetup();
+    DB::table('products')->where('id', 70)->update(['cost_price' => 8500]);
+    // The job's own stock service must not be asked for the disk at all
+    $jobs = jobService(Mockery::mock(SaleStockConsumptionService::class));
+    $job  = $jobs->create(jobBusiness(), jobUser(), ['customer_name' => 'Chamara']);
+    $job  = $jobs->update(jobBusiness(), $job, ['lines' => billTakingDiskAtSale($board, $os)]);
+
+    $hdd = $job->lines->keyBy('uid')['l-hdd'];
+    expect($hdd->take_stock_now)->toBeFalse()
+        ->and($hdd->stock_allocations)->toBeNull()
+        ->and((float) $hdd->unit_cost)->toBe(8500.0); // the product's cost price until the sale
+});
+
+test('the hand-over sale takes a part that was left to be taken at the sale', function () {
+    [$board, $os] = billSetup();
+    $stock = stockTakingOneDisk(); // shared by the job and the sale: the disk is taken exactly once
+    $jobs  = jobService($stock);
+    $job   = $jobs->create(jobBusiness(), jobUser(), ['customer_name' => 'Chamara']);
+    $job   = $jobs->update(jobBusiness(), $job, ['lines' => billTakingDiskAtSale($board, $os)]);
+
+    $payments = Mockery::mock(SalePaymentSettlementService::class);
+    $payments->shouldReceive('settle');
+    $sale = jobSaleService($jobs, $payments, null, $stock)
+        ->checkout(jobBusiness(), jobUser(), [['item_type' => 'job', 'job_order_id' => $job->id, 'quantity' => 1]], 'cash', null, null, null, amountTendered: 12900);
+
+    $hdd = $job->refresh()->lines()->where('uid', 'l-hdd')->first();
+    expect($hdd->take_stock_now)->toBeTrue()
+        ->and($hdd->stock_allocations)->toHaveCount(1)
+        ->and((float) $sale->items->firstWhere('product_name', 'HDD 1TB')->unit_cost)->toBe(9000.0)
+        ->and((int) $sale->items->firstWhere('product_name', 'HDD 1TB')->product_stock_layer_id)->toBe(9);
+});
+
+test('switching a taken part to "take at sale" puts it back into stock', function () {
+    [$board, $os] = billSetup();
+    $stock = stockTakingOneDisk();
+    $stock->shouldReceive('restoreSaleItem')->once()->withArgs(fn ($layerId, $qty) => $layerId === 9 && $qty === 1.0);
+    $jobs = jobService($stock);
+    $job  = $jobs->create(jobBusiness(), jobUser(), ['customer_name' => 'Chamara']);
+
+    $job = $jobs->update(jobBusiness(), $job, ['lines' => boardRepairBill($board, $os)]);
+    $job = $jobs->update(jobBusiness(), $job, ['lines' => billTakingDiskAtSale($board, $os)]);
+
+    expect($job->lines->keyBy('uid')['l-hdd']->stock_allocations)->toBeNull();
+});
+
+test('a handed-over job bill cannot change', function () {
+    [$board, $os] = billSetup();
+    $jobs = jobService(); // refused before any stock moves
+    $job  = readyJob($jobs, advance: 0, price: 1000);
+    $payments = Mockery::mock(SalePaymentSettlementService::class);
+    $payments->shouldReceive('settle');
+    jobSaleService($jobs, $payments)->checkout(jobBusiness(), jobUser(), [['item_type' => 'job', 'job_order_id' => $job->id, 'quantity' => 1]], 'cash', null, null, null);
+
+    $jobs->update(jobBusiness(), $job->refresh(), ['lines' => boardRepairBill($board, $os)]);
+})->throws(ValidationException::class, 'can no longer change');

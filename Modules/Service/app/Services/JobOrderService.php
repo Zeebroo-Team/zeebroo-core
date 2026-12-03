@@ -3,10 +3,12 @@
 namespace Modules\Service\Services;
 
 use App\Models\User;
+use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Modules\Account\Models\Account;
 use Modules\Account\Services\AccountService;
@@ -14,7 +16,10 @@ use Modules\Business\Models\Business;
 use Modules\Pos\Models\Customer;
 use Modules\Pos\Models\Sale;
 use Modules\Pos\Services\PosSettingsService;
+use Modules\Pos\Services\SaleStockConsumptionService;
+use Modules\Product\Models\Product;
 use Modules\Service\Models\JobOrder;
+use Modules\Service\Models\JobOrderLine;
 use Modules\Service\Models\JobOrderPayment;
 use Modules\Service\Models\JobStatus;
 use Modules\Service\Models\JobStatusLog;
@@ -32,6 +37,7 @@ class JobOrderService
     public function __construct(
         private readonly AccountService $accounts,
         private readonly PosSettingsService $posSettings,
+        private readonly SaleStockConsumptionService $stockConsumption,
     ) {}
 
     // ── Statuses ────────────────────────────────────────────────────────────
@@ -240,7 +246,7 @@ class JobOrderService
     /**
      * Same shape as service custom requirement fields, with unique keys.
      *
-     * @return list<array{key: string, label: string, type: string, options: list<string>, required: bool}>
+     * @return list<array{key: string, label: string, type: string, options: list<string>, required: bool, print: bool}>
      */
     private function normalizeFields(mixed $fields): array
     {
@@ -273,6 +279,8 @@ class JobOrderService
                 'type'     => $type,
                 'options'  => in_array($type, ['select', 'radio'], true) ? $options : [],
                 'required' => (bool) ($f['required'] ?? false),
+                // Older templates have no flag: they always printed, so keep that.
+                'print'    => (bool) ($f['print'] ?? true),
             ];
         }
 
@@ -367,12 +375,12 @@ class JobOrderService
             abort(404, 'Job not found.');
         }
 
-        return $job->load(['status', 'template.issueStatus', 'sale:id,sale_number,sold_at,total', 'user:id,name', 'payments.user:id,name', 'logs.user:id,name']);
+        return $job->load(['status', 'template.issueStatus', 'sale:id,sale_number,sold_at,total', 'user:id,name', 'payments.user:id,name', 'logs.user:id,name', 'lines.product:id,sku,stock_quantity']);
     }
 
     /**
      * Take a job in. $data: job_template_id?, pos_customer_id?, customer_name?, customer_phone?, customer_email?,
-     * title?, field_values?, problem?, notes?, estimate_min?, estimate_max?, promised_at?,
+     * title?, field_values?, problem?, remark?, notes?, estimate_min?, estimate_max?, promised_at?,
      * cost_amount?, selling_price?, advance_amount?, advance_method?, offline_ref?
      *
      * $occurredAt: when it happened on a till that was offline (null = now).
@@ -440,6 +448,7 @@ class JobOrderService
                         'title'           => mb_substr($title, 0, 191),
                         'field_values'    => $this->normalizeValues($data['field_values'] ?? [], $template),
                         'problem'         => $data['problem'] ?? null,
+                        'remark'          => $data['remark'] ?? null,
                         'notes'           => $data['notes'] ?? null,
                         'estimate_min'    => $data['estimate_min'] ?? $template?->estimate_min,
                         'estimate_max'    => $data['estimate_max'] ?? $template?->estimate_max,
@@ -479,6 +488,14 @@ class JobOrderService
         if ($job->isIssued() && array_key_exists('selling_price', $data) && round((float) $data['selling_price'], 2) !== round((float) $job->selling_price, 2)) {
             throw ValidationException::withMessages(['selling_price' => 'This job was already handed over on sale '.$job->sale?->sale_number.'. Its price can no longer change.']);
         }
+        if ($job->isIssued() && array_key_exists('lines', $data)) {
+            throw ValidationException::withMessages(['lines' => 'This job was already handed over on sale '.$job->sale?->sale_number.'. Its bill can no longer change.']);
+        }
+        // With billing lines the price and cost are worked out from the lines.
+        $lines = array_key_exists('lines', $data) && is_array($data['lines']) ? $data['lines'] : null;
+        if ($lines !== null && $lines !== []) {
+            unset($data['selling_price'], $data['cost_amount']);
+        }
 
         if (array_key_exists('pos_customer_id', $data) && $data['pos_customer_id']) {
             $customer = Customer::query()->where('business_id', $business->id)->whereKey((int) $data['pos_customer_id'])->first();
@@ -493,12 +510,229 @@ class JobOrderService
             $data['field_values'] = $this->normalizeValues($data['field_values'], $job->template);
         }
 
-        $job->fill(array_intersect_key($data, array_flip([
-            'pos_customer_id', 'customer_name', 'customer_phone', 'customer_email', 'title', 'field_values', 'problem', 'notes',
-            'estimate_min', 'estimate_max', 'cost_amount', 'selling_price', 'promised_at', 'warranty_days',
-        ])))->save();
+        DB::transaction(function () use ($business, $job, $data, $lines) {
+            $job = JobOrder::query()->whereKey($job->id)->lockForUpdate()->first();
+
+            $job->fill(array_intersect_key($data, array_flip([
+                'pos_customer_id', 'customer_name', 'customer_phone', 'customer_email', 'title', 'field_values', 'problem', 'remark', 'notes',
+                'estimate_min', 'estimate_max', 'cost_amount', 'selling_price', 'promised_at', 'warranty_days',
+            ])))->save();
+
+            if ($lines !== null) {
+                $this->syncLines($business, $job, $lines);
+            }
+        });
 
         return $this->find($business, $job->id);
+    }
+
+    // ── Billing lines ───────────────────────────────────────────────────────
+
+    /**
+     * Make the job's bill match $lines (the whole list, matched on uid).
+     *
+     * A part's stock is taken from inventory when its line is first saved and
+     * given back when the line is removed; a changed quantity or product gives
+     * the old stock back and takes the new. Lines saved twice (an offline save
+     * replayed) change nothing the second time.
+     *
+     * A line without "unit_cost" keeps the cost it had (people who cannot see
+     * the job cost never send it).
+     *
+     * @param list<array<string, mixed>> $lines
+     */
+    private function syncLines(Business $business, JobOrder $job, array $lines): void
+    {
+        $existing       = JobOrderLine::query()->where('job_order_id', $job->id)->lockForUpdate()->get()->keyBy('uid');
+        $branchSeparate = (bool) ($this->posSettings->forBusiness($business)['branch_stock_separate'] ?? false);
+        $branchId       = $job->branch_id !== null ? (int) $job->branch_id : null;
+        $seen           = [];
+
+        foreach (array_values($lines) as $i => $in) {
+            $uid = mb_substr(trim((string) ($in['uid'] ?? '')), 0, 64) ?: (string) Str::uuid();
+            if (isset($seen[$uid])) {
+                throw ValidationException::withMessages(['lines' => 'The same line is on the bill twice.']);
+            }
+            $seen[$uid] = true;
+
+            $type = in_array($in['line_type'] ?? null, JobOrderLine::TYPES, true) ? $in['line_type'] : JobOrderLine::TYPE_MANUAL;
+            /** @var JobOrderLine $line */
+            $line = $existing->get($uid) ?? new JobOrderLine([
+                'business_id'  => $business->id,
+                'job_order_id' => $job->id,
+                'uid'          => $uid,
+            ]);
+            $isNew       = ! $line->exists;
+            $typeChanged = ! $isNew && $line->line_type !== $type;
+
+            $template = null;
+            $product  = null;
+            if ($type === JobOrderLine::TYPE_JOB_TYPE && ! empty($in['job_template_id'])) {
+                $template = JobTemplate::query()->where('business_id', $business->id)->whereKey((int) $in['job_template_id'])->first();
+                // A job type deleted since the line was added: the line stays as it is.
+                if ($template === null && (int) $line->job_template_id !== (int) $in['job_template_id']) {
+                    throw ValidationException::withMessages(['lines' => 'A job type on the bill no longer exists.']);
+                }
+            }
+            $productId = null;
+            if ($type === JobOrderLine::TYPE_PRODUCT) {
+                $productId = (int) ($in['product_id'] ?? 0);
+                $product   = $productId > 0 ? Product::query()->where('business_id', $business->id)->whereKey($productId)->first() : null;
+                if ($product === null && ($isNew || (int) $line->product_id !== $productId)) {
+                    throw ValidationException::withMessages(['lines' => 'A product on the bill no longer exists. Remove it and add it again.']);
+                }
+                if ($product !== null && ($product->is_rental || $product->is_subscription)) {
+                    throw ValidationException::withMessages(['lines' => $product->name.' is a rental or subscription product and cannot be used as a part.']);
+                }
+            }
+
+            $description = trim((string) ($in['description'] ?? '')) ?: ($template?->name ?? $product?->name ?? '');
+            if ($description === '') {
+                throw ValidationException::withMessages(['lines' => 'Every line on the bill needs a description.']);
+            }
+            $qty = round((float) ($in['quantity'] ?? 1), 3);
+            if ($qty <= 0) {
+                throw ValidationException::withMessages(['lines' => 'The quantity of "'.$description.'" must be more than zero.']);
+            }
+            $price    = round(max(0, (float) ($in['unit_price'] ?? 0)), 2);
+            $discount = round(min(100, max(0, (float) ($in['discount_percent'] ?? 0))), 2);
+            $free     = (bool) ($in['is_free'] ?? false);
+
+            // Stock: a part is taken now (take_stock_now) or only when the job is
+            // sold at the POS. Give the old part back and take the new one when
+            // anything about it changed, or when "take now" was switched.
+            $isPart   = $type === JobOrderLine::TYPE_PRODUCT;
+            $takeNow  = $isPart && (bool) ($in['take_stock_now'] ?? ($isNew || $line->take_stock_now === null ? true : $line->take_stock_now));
+            $held     = ! $isNew && $line->holdsStock();
+            $partMoved = $isPart && ($isNew || $typeChanged || (int) $line->product_id !== $productId || abs((float) $line->quantity - $qty) > 0.0005);
+            if ($isPart && ($partMoved || $takeNow !== $held) && $product === null) {
+                throw ValidationException::withMessages(['lines' => 'A product on the bill no longer exists. Remove it and add it again.']);
+            }
+            if ($held && (! $isPart || $partMoved || ! $takeNow)) {
+                $this->returnLineStock($line);
+                $line->stock_allocations = null;
+                $held = false;
+            }
+            if ($isPart && $takeNow && ! $held) {
+                $this->takeLineStock($line, $product, $qty, $branchId, $branchSeparate);
+            } elseif ($isPart && ! $takeNow && ($partMoved || $line->unit_cost === null)) {
+                // Not taken yet: the product's cost price stands in until the sale takes the stock.
+                $line->unit_cost = (float) $product?->cost_price > 0 ? round((float) $product->cost_price, 2) : null;
+            } elseif (! $isPart) {
+                if (array_key_exists('unit_cost', $in)) {
+                    $line->unit_cost = $in['unit_cost'] !== null && $in['unit_cost'] !== '' ? round(max(0, (float) $in['unit_cost']), 2) : null;
+                } elseif ($isNew || $typeChanged) {
+                    $line->unit_cost = $template?->default_cost;
+                }
+            }
+
+            // Warranty: what was typed, else (new line) the product's or the job type's.
+            if (array_key_exists('warranty', $in)) {
+                $warranty = trim((string) ($in['warranty'] ?? ''));
+                $line->warranty = $warranty !== '' ? mb_substr($warranty, 0, 120) : null;
+            } elseif ($isNew || $typeChanged) {
+                $line->warranty = $product?->has_warranty
+                    ? ($product->warranty_duration ?: 'Lifetime')
+                    : ($template?->warranty_days ? $template->warranty_days.' days' : null);
+            }
+
+            $line->fill([
+                'line_type'        => $type,
+                'job_template_id'  => $type === JobOrderLine::TYPE_JOB_TYPE ? ($template?->id ?? $line->job_template_id) : null,
+                'product_id'       => $type === JobOrderLine::TYPE_PRODUCT ? $productId : null,
+                'description'      => mb_substr($description, 0, 255),
+                'quantity'         => $qty,
+                'unit_price'       => $price,
+                'discount_percent' => $discount,
+                'is_free'          => $free,
+                'take_stock_now'   => $isPart ? $takeNow : true,
+                'line_total'       => $free ? 0 : round($qty * $price * (1 - $discount / 100), 2),
+                'sort_order'       => $i + 1,
+            ])->save();
+        }
+
+        // Lines taken off the bill: their parts go back into stock.
+        foreach ($existing as $uid => $line) {
+            if (! isset($seen[$uid])) {
+                if ($line->holdsStock()) {
+                    $this->returnLineStock($line);
+                }
+                $line->delete();
+            }
+        }
+
+        $saved = JobOrderLine::query()->where('job_order_id', $job->id)->get();
+        if ($saved->isNotEmpty()) {
+            $costed = $saved->filter(fn ($l) => $l->unit_cost !== null);
+            $job->forceFill([
+                'selling_price' => round((float) $saved->sum('line_total'), 2),
+                'cost_amount'   => $costed->isNotEmpty()
+                    ? round((float) $costed->sum(fn ($l) => (float) $l->unit_cost * (float) $l->quantity), 2)
+                    : $job->cost_amount,
+            ])->save();
+        }
+    }
+
+    /**
+     * Take a part's stock (FIFO) and keep the batches on the line, so removing
+     * it puts the same stock back. The line's cost becomes what the stock cost.
+     * Also used by the hand-over sale for parts left to be taken at the sale.
+     */
+    public function takeLineStock(JobOrderLine $line, Product $product, float $qty, ?int $branchId, bool $branchSeparate): void
+    {
+        $allocations = $this->stockConsumption->consumeFifo($product, $qty, $branchId, $branchSeparate);
+        $line->stock_allocations = array_map(fn ($a) => [
+            'product_stock_layer_id' => $a['product_stock_layer_id'],
+            'quantity'               => (float) $a['quantity'],
+            'unit_cost'              => $a['unit_cost'],
+        ], $allocations);
+        $costTotal = array_sum(array_map(fn ($a) => (float) ($a['unit_cost'] ?? 0) * (float) $a['quantity'], $allocations));
+        $hasCost   = array_filter($allocations, fn ($a) => $a['unit_cost'] !== null) !== [];
+        $line->unit_cost = $hasCost ? round($costTotal / $qty, 2) : null;
+    }
+
+    /** Put a part's stock back into the batches it was taken from. */
+    private function returnLineStock(JobOrderLine $line): void
+    {
+        $product = $line->product_id ? Product::query()->whereKey($line->product_id)->first() : null;
+        if ($product === null) {
+            return;
+        }
+        foreach ((array) ($line->stock_allocations ?? []) as $a) {
+            $this->stockConsumption->restoreSaleItem(
+                isset($a['product_stock_layer_id']) ? (int) $a['product_stock_layer_id'] : null,
+                (float) ($a['quantity'] ?? 0),
+                $product,
+            );
+        }
+    }
+
+    /**
+     * A warranty text ("1 year", "6 months", "30 days", "Lifetime") from a
+     * start date, in the shape a sale line stores.
+     *
+     * @return array{type: ?string, days: ?int, expires_at: ?string}
+     */
+    public function warrantyFrom(?string $text, CarbonInterface $from): array
+    {
+        $text = trim((string) $text);
+        if ($text === '') {
+            return ['type' => null, 'days' => null, 'expires_at' => null];
+        }
+        if (! preg_match('/^(\d+(?:\.\d+)?)\s*(day|days|week|weeks|month|months|year|years)$/i', $text, $m)) {
+            return ['type' => 'lifetime', 'days' => null, 'expires_at' => null];
+        }
+        $n     = (float) $m[1];
+        $unit  = strtolower($m[2]);
+        $start = Carbon::instance($from)->startOfDay();
+        $end   = match (true) {
+            str_starts_with($unit, 'day')   => $start->copy()->addDays((int) round($n)),
+            str_starts_with($unit, 'week')  => $start->copy()->addDays((int) round($n * 7)),
+            str_starts_with($unit, 'month') => $start->copy()->addMonthsNoOverflow((int) round($n)),
+            default                         => $start->copy()->addYearsNoOverflow((int) round($n)),
+        };
+
+        return ['type' => 'date', 'days' => (int) $start->diffInDays($end), 'expires_at' => $end->toDateString()];
     }
 
     /**
@@ -648,10 +882,20 @@ class JobOrderService
      * Values entered for the template's fields, each with its label kept so the
      * job reads right after the template changes.
      *
-     * @return list<array{key: string, label: string, type: string, value: string}>
+     * The "print on the ticket" flag comes from the template field when it still
+     * exists, else from what the client sent, else true (older jobs printed all).
+     *
+     * @return list<array{key: string, label: string, type: string, value: string, print: bool}>
      */
     private function normalizeValues(mixed $values, ?JobTemplate $template): array
     {
+        $printByKey = [];
+        foreach ((array) ($template?->fields ?? []) as $f) {
+            if (is_array($f) && isset($f['key'])) {
+                $printByKey[(string) $f['key']] = (bool) ($f['print'] ?? true);
+            }
+        }
+
         $out = [];
         foreach (is_array($values) ? $values : [] as $v) {
             if (! is_array($v)) {
@@ -667,6 +911,7 @@ class JobOrderService
                 'label' => mb_substr($label !== '' ? $label : $key, 0, 255),
                 'type'  => mb_substr((string) ($v['type'] ?? 'text'), 0, 20),
                 'value' => mb_substr(is_scalar($v['value'] ?? null) ? (string) $v['value'] : '', 0, 2000),
+                'print' => $printByKey[$key] ?? (bool) ($v['print'] ?? true),
             ];
         }
 
@@ -687,7 +932,7 @@ class JobOrderService
         if ($job === null) {
             throw ValidationException::withMessages(['items' => 'A job in the cart no longer exists.']);
         }
-        $job->load(['status', 'template', 'sale:id,sale_number']);
+        $job->load(['status', 'template', 'sale:id,sale_number', 'lines.product']);
 
         if ($job->isIssued()) {
             throw ValidationException::withMessages(['items' => "Job {$job->job_number} was already handed over on sale {$job->sale?->sale_number}."]);
@@ -843,6 +1088,7 @@ class JobOrderService
             'customer_email'  => $j->customer_email,
             'field_values'    => $j->field_values ?? [],
             'problem'         => $j->problem,
+            'remark'          => $j->remark,
             'notes'           => $j->notes,
             'estimate_min'    => $j->estimate_min !== null ? (float) $j->estimate_min : null,
             'estimate_max'    => $j->estimate_max !== null ? (float) $j->estimate_max : null,
@@ -870,6 +1116,25 @@ class JobOrderService
                 'note'           => $p->note,
                 'paid_at'        => $p->paid_at?->toIso8601String(),
                 'received_by'    => $p->user?->name,
+            ])->values()->all();
+            $out['lines'] = $j->lines->map(fn (JobOrderLine $l) => [
+                'id'               => (int) $l->id,
+                'uid'              => $l->uid,
+                'line_type'        => $l->line_type,
+                'job_template_id'  => $l->job_template_id !== null ? (int) $l->job_template_id : null,
+                'product_id'       => $l->product_id !== null ? (int) $l->product_id : null,
+                'sku'              => $l->product?->sku,
+                'stock_quantity'   => $l->product ? (float) $l->product->stock_quantity : null,
+                'description'      => $l->description,
+                'quantity'         => (float) $l->quantity,
+                'unit_price'       => (float) $l->unit_price,
+                'discount_percent' => (float) $l->discount_percent,
+                'is_free'          => (bool) $l->is_free,
+                'line_total'       => (float) $l->line_total,
+                'unit_cost'        => $showCost && $l->unit_cost !== null ? (float) $l->unit_cost : null,
+                'warranty'         => $l->warranty,
+                'take_stock_now'   => $l->isProduct() ? (bool) ($l->take_stock_now ?? true) : null,
+                'stock_taken'      => $l->holdsStock(),
             ])->values()->all();
             $out['logs'] = $j->logs->map(fn (JobStatusLog $l) => [
                 'id'        => (int) $l->id,

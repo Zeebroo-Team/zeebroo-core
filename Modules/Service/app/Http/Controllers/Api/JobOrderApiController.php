@@ -162,6 +162,7 @@ class JobOrderApiController extends Controller
             'fields.*.type'     => ['nullable', 'string', 'in:text,textarea,select,number,date,checkbox,radio'],
             'fields.*.options'  => ['nullable'],
             'fields.*.required' => ['nullable', 'boolean'],
+            'fields.*.print'    => ['nullable', 'boolean'],
             'estimate_min'      => ['sometimes', 'nullable', 'numeric', 'min:0'],
             'estimate_max'      => ['sometimes', 'nullable', 'numeric', 'min:0'],
             'advance_type'      => ['sometimes', 'string', 'in:none,fixed,percent'],
@@ -244,9 +245,27 @@ class JobOrderApiController extends Controller
         $business = $this->businessOrAbort($request);
         $this->abortUnlessJobAccess($request, $business);
 
-        $data = $request->validate($this->jobRules(partial: true));
+        $data = $request->validate(array_merge($this->jobRules(partial: true), [
+            // The bill: the whole list each time, matched on uid
+            'lines'                    => ['sometimes', 'array', 'max:100'],
+            'lines.*.uid'              => ['required', 'string', 'max:64'],
+            'lines.*.line_type'        => ['required', 'string', 'in:job_type,product,manual'],
+            'lines.*.job_template_id'  => ['nullable', 'integer', 'min:1'],
+            'lines.*.product_id'       => ['nullable', 'required_if:lines.*.line_type,product', 'integer', 'min:1'],
+            'lines.*.description'      => ['nullable', 'string', 'max:255'],
+            'lines.*.quantity'         => ['required', 'numeric', 'min:0.001', 'max:100000'],
+            'lines.*.unit_price'       => ['nullable', 'numeric', 'min:0'],
+            'lines.*.discount_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'lines.*.is_free'          => ['nullable', 'boolean'],
+            'lines.*.unit_cost'        => ['nullable', 'numeric', 'min:0'],
+            'lines.*.warranty'         => ['nullable', 'string', 'max:120'],
+            'lines.*.take_stock_now'   => ['nullable', 'boolean'],
+        ]));
         if (! $this->canSeeCost($request, $business)) {
             unset($data['cost_amount']);
+            foreach ($data['lines'] ?? [] as $i => $line) {
+                unset($data['lines'][$i]['unit_cost']);
+            }
         }
 
         $model = JobOrder::query()->where('business_id', $business->id)->findOrFail($job);
@@ -334,7 +353,9 @@ class JobOrderApiController extends Controller
             'field_values.*.label' => ['nullable', 'string', 'max:255'],
             'field_values.*.type'  => ['nullable', 'string', 'max:20'],
             'field_values.*.value' => ['nullable'],
+            'field_values.*.print' => ['nullable', 'boolean'],
             'problem'              => ['sometimes', 'nullable', 'string', 'max:5000'],
+            'remark'               => ['sometimes', 'nullable', 'string', 'max:5000'],
             'notes'                => ['sometimes', 'nullable', 'string', 'max:5000'],
             'estimate_min'         => ['sometimes', 'nullable', 'numeric', 'min:0'],
             'estimate_max'         => ['sometimes', 'nullable', 'numeric', 'min:0'],

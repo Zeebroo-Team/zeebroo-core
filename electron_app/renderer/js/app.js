@@ -37097,6 +37097,10 @@ function renderCart() {
   footer.style.display = '';
 
   items.innerHTML = cart.map((item, idx) => {
+    // A repair job: its number on top and each bill line under it (js/jobs.js)
+    if (item._type === 'job' && window.JobsCart) {
+      return `<div class="cart-item cart-item--job" data-key="${escHtml(item._key)}">${window.JobsCart.html(item, idx)}</div>`;
+    }
     const discountBadge = item._discountPct > 0
       ? `<span class="ci-badge ci-badge--discount"><i class="fa fa-tag"></i> ${item._discountPct}%</span>` : '';
     const noteBadge = item._note
@@ -37940,7 +37944,9 @@ function _coRenderItems() {
       <div class="co-ir-icon ${svc ? 'is-service' : 'is-product'}">
         <i class="fa ${i._type === 'job' ? 'fa-toolbox' : svc ? 'fa-screwdriver-wrench' : 'fa-box'}"></i>
       </div>
-      <div class="co-ir-name" title="${escHtml(i.name)}">${escHtml(i.name)}</div>
+      <div class="co-ir-name" title="${escHtml(i.name)}">${escHtml(i.name)}${i._type === 'job' && i._jobLines?.length
+        ? `<div class="co-ir-joblines">${i._jobLines.map(l => `<div><span>${escHtml(l.description)}${l.qty !== 1 ? ` × ${l.qty}` : ''}</span><b>${l.free ? 'FREE' : Number(l.total).toFixed(2)}</b></div>`).join('')}</div>`
+        : ''}</div>
       <div class="co-ir-qty">${qty}</div>
       <div class="co-ir-price">${priceHtml}</div>
       <div class="co-ir-disc">

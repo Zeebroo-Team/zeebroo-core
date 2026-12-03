@@ -90,7 +90,9 @@ class SaleRevertService
                 $saleCost   += (float) ($item->unit_cost ?? 0) * $soldQty;
 
                 if ($item->product instanceof Product) {
-                    if ($remaining > self::QTY_TOLERANCE) {
+                    // A part on a repair job stays in the customer's device: the job goes
+                    // back to the shop still holding it (remove it from the job to restock).
+                    if ($remaining > self::QTY_TOLERANCE && $item->job_order_id === null) {
                         $this->stockConsumption->restoreSaleItem(
                             $item->product_stock_layer_id !== null ? (int) $item->product_stock_layer_id : null,
                             $remaining,
