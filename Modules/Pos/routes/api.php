@@ -579,6 +579,7 @@ Route::middleware(['auth:sanctum', EnsureSubscriptionSettled::class, \Modules\Po
     Route::put   ('service/catalog/{serviceItem}/products', [\Modules\Pos\Http\Controllers\Api\PosServiceApiController::class, 'syncProducts'])->name('service.catalog.products.sync');
     Route::get ('service/categories',                       [\Modules\Pos\Http\Controllers\Api\PosServiceApiController::class, 'categories'])->name('service.categories.index');
     Route::post('service/categories',                       [\Modules\Pos\Http\Controllers\Api\PosServiceApiController::class, 'storeCategory'])->name('service.categories.store');
+    Route::put('service/categories/{serviceCategory}',      [\Modules\Pos\Http\Controllers\Api\PosServiceApiController::class, 'updateCategory'])->name('service.categories.update');
     Route::delete('service/categories/{serviceCategory}',   [\Modules\Pos\Http\Controllers\Api\PosServiceApiController::class, 'destroyCategory'])->name('service.categories.destroy');
 
     Route::get('stock-audits', [PosStockAuditApiController::class, 'index'])->name('stock-audits.index');

@@ -15,6 +15,7 @@
 <link rel="stylesheet" href="css/home-subnav-customize.css">
 <link rel="stylesheet" href="css/reactflow.css">
 <link rel="stylesheet" href="css/ecommerce.css">
+  <link rel="stylesheet" href="css/jobs.css">
 <style>
 /* ── Mail: thread list ─────────────────────────────────────────────── */
 .mail-thread-list{display:flex;flex-direction:column;gap:0;border:1px solid var(--border,#e5e7eb);border-radius:10px;overflow:hidden}
@@ -4407,17 +4408,27 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <button class="ribbon-btn-lg primary" id="rb-svc-new-item">
               <i class="fa fa-plus"></i>New Service
             </button>
-          </div>
-          <div class="ribbon-group-label">Services</div>
-        </div>
-
-        <div class="ribbon-group">
-          <div class="ribbon-group-content">
             <button class="ribbon-btn-lg" id="rb-svc-categories">
               <i class="fa fa-tags"></i>Categories
             </button>
           </div>
-          <div class="ribbon-group-label">Organise</div>
+          <div class="ribbon-group-label">Services</div>
+        </div>
+
+        <div class="ribbon-group ribbon-group--section">
+          <div class="ribbon-group-content">
+            <button class="ribbon-btn-lg primary" id="rb-svc-new-job">
+              <i class="fa fa-plus"></i>New Job
+            </button>
+            <button class="ribbon-btn-lg" id="rb-svc-jobs">
+              <i class="fa fa-toolbox"></i>Job Orders
+            </button>
+            <div class="ribbon-small-stack">
+              <button class="ribbon-btn-sm" id="rb-svc-job-templates"><i class="fa fa-clone"></i> Job Types</button>
+              <button class="ribbon-btn-sm" id="rb-svc-job-statuses"><i class="fa fa-list-ol"></i> Job Statuses</button>
+            </div>
+          </div>
+          <div class="ribbon-group-label">Repair Jobs</div>
         </div>
 
         <div class="ribbon-group">
@@ -5781,7 +5792,10 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <button class="pos-mode-btn" data-mode="services" title="Services (Alt+2)"><i class="fa fa-screwdriver-wrench"></i> Services <kbd>Alt+2</kbd></button>
             <button class="pos-mode-btn" data-mode="rentals" title="Rental (Alt+3)"><i class="fa fa-calendar-days"></i> Rental <kbd>Alt+3</kbd></button>
             <button class="pos-mode-btn" data-mode="dynamic" title="Dynamic (Alt+4)"><i class="fa fa-wand-magic-sparkles"></i> Dynamic <kbd>Alt+4</kbd></button>
+            <button class="pos-mode-btn" data-mode="jobs" title="Jobs (Alt+5)"><i class="fa fa-toolbox"></i> Jobs <kbd>Alt+5</kbd></button>
           </div>
+          <!-- Repair jobs section (hidden until mode=jobs, filled by js/jobs.js) -->
+          <div id="pos-jobs-section" style="display:none"></div>
           <div id="product-search-bar">
             <i class="fa fa-magnifying-glass" style="color:var(--text-muted)"></i>
             <div id="search-suggest-wrap">
@@ -10209,11 +10223,25 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
     <div class="content-panel" id="panel-services" style="flex-direction:column">
 
       <!-- Subnav -->
-      <div class="fin-subnav">
-        <button class="fin-subnav-btn active" data-svc="requests"><i class="fa fa-clipboard-list"></i> Requests</button>
-        <button class="fin-subnav-btn"         data-svc="catalog"><i class="fa fa-screwdriver-wrench"></i> Catalog</button>
-        <button class="fin-subnav-btn"         data-svc="categories"><i class="fa fa-tags"></i> Categories</button>
+      <div class="fin-subnav svc-subnav">
+        <div class="svc-subnav-group svc-subnav-group--services">
+          <span class="svc-subnav-label"><i class="fa fa-screwdriver-wrench"></i>Services</span>
+          <button class="fin-subnav-btn active" data-svc="requests"><i class="fa fa-clipboard-list"></i> Requests</button>
+          <button class="fin-subnav-btn"         data-svc="catalog"><i class="fa fa-screwdriver-wrench"></i> Catalog</button>
+          <button class="fin-subnav-btn"         data-svc="categories"><i class="fa fa-tags"></i> Categories</button>
+        </div>
+        <div class="svc-subnav-group svc-subnav-group--jobs" id="svc-subnav-jobs-group">
+          <span class="svc-subnav-label"><i class="fa fa-toolbox"></i>Repair Jobs</span>
+          <button class="fin-subnav-btn"         data-svc="jobs"><i class="fa fa-toolbox"></i> Jobs</button>
+          <button class="fin-subnav-btn"         data-svc="job-templates"><i class="fa fa-clone"></i> Job Types</button>
+          <button class="fin-subnav-btn"         data-svc="job-statuses"><i class="fa fa-list-ol"></i> Job Statuses</button>
+        </div>
       </div>
+
+      <!-- ── Repair / job orders (filled by js/jobs.js) ── -->
+      <div id="svc-jobs-view" class="job-view" style="display:none"></div>
+      <div id="svc-job-templates-view" class="job-view" style="display:none"></div>
+      <div id="svc-job-statuses-view" class="job-view" style="display:none"></div>
 
       <!-- ── Requests view ── -->
       <div id="svc-requests-view" style="display:flex;flex-direction:column;flex:1;overflow:hidden">
@@ -10803,20 +10831,36 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
       <div id="svc-categories-view" style="display:none;flex-direction:column;flex:1;overflow:hidden">
 
         <!-- Toolbar -->
-        <div class="finance-toolbar">
-          <div class="finance-search-wrap">
+        <div class="po-toolbar">
+          <div class="po-search-wrap">
             <i class="fa fa-magnifying-glass"></i>
             <input type="text" id="svc-cat-q" placeholder="Search categories…" autocomplete="off">
           </div>
-          <button class="finance-create-btn" id="btn-new-category">
+          <div class="grn-payment-filter" id="svc-cat-status-filter">
+            <button class="grn-pf-btn active" data-svc-cat-status="">All</button>
+            <button class="grn-pf-btn" data-svc-cat-status="active">Active</button>
+            <button class="grn-pf-btn" data-svc-cat-status="inactive">Inactive</button>
+          </div>
+          <button class="po-add-btn cat-add-btn" id="btn-new-category">
             <i class="fa fa-plus"></i> New Category
           </button>
         </div>
 
-        <!-- Card grid -->
-        <div style="flex:1;overflow-y:auto;padding:20px 22px">
-          <div class="svc-cat-grid" id="svc-cat-grid">
-            <div class="svc-tbl-placeholder"><i class="fa fa-spinner fa-spin"></i> Loading…</div>
+        <!-- Table -->
+        <div class="cat-body">
+          <table class="po-table cat-table">
+            <thead><tr>
+              <th>Name</th>
+              <th style="text-align:center">Status</th>
+              <th style="text-align:right">Services</th>
+              <th style="text-align:center">Actions</th>
+            </tr></thead>
+            <tbody id="svc-cat-tbody">
+              <tr><td colspan="4" class="inv-loading"><i class="fa fa-spinner fa-spin"></i> Loading…</td></tr>
+            </tbody>
+          </table>
+          <div class="po-footer">
+            <span id="svc-cat-count">-</span>
           </div>
         </div>
 
@@ -10826,7 +10870,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
       <div class="modal-overlay" id="svc-new-cat-modal" style="display:none">
         <div class="svc-new-modal-box" style="width:420px">
           <div class="svc-new-modal-header">
-            <div class="svc-new-modal-title"><i class="fa fa-tags"></i> New Category</div>
+            <div class="svc-new-modal-title"><i class="fa fa-tags"></i> <span id="svc-cat-modal-title">New Category</span></div>
             <button class="svc-new-modal-close" id="svc-new-cat-modal-close"><i class="fa fa-xmark"></i></button>
           </div>
           <div class="svc-new-modal-body">
@@ -20994,6 +21038,25 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
               <label class="psm-switch"><input type="checkbox" id="psm-rental-enabled" checked><span class="psm-switch-track"></span></label>
             </div>
           </div>
+
+          <div class="psm-section" id="psm-section-svc-areas">
+            <div class="psm-section-label"><i class="fa fa-screwdriver-wrench"></i> Services &amp; Repair Jobs</div>
+            <div class="psm-toggle-row">
+              <div class="psm-toggle-info">
+                <span class="psm-toggle-name">Services</span>
+                <span class="psm-toggle-desc">Service requests, the service catalog and categories. Turn off to hide them from the Services tab, the ribbon and the POS Services tab.</span>
+              </div>
+              <label class="psm-switch"><input type="checkbox" id="psm-services-enabled" checked><span class="psm-switch-track"></span></label>
+            </div>
+            <div class="psm-toggle-row">
+              <div class="psm-toggle-info">
+                <span class="psm-toggle-name">Repair Jobs</span>
+                <span class="psm-toggle-desc">Job orders for repairs (take in, track status, hand back). Turn off to hide Jobs, Job Types and Job Statuses from the Services tab, the ribbon and the POS Jobs tab.</span>
+              </div>
+              <label class="psm-switch"><input type="checkbox" id="psm-jobs-enabled" checked><span class="psm-switch-track"></span></label>
+            </div>
+            <span class="psm-hint">At least one of Services or Repair Jobs must stay on.</span>
+          </div>
         </div>
 
         <!-- Accounts panel -->
@@ -25657,7 +25720,6 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <div class="psw-header-title">POS Setup</div>
         <div class="psw-header-sub">Let's configure your point of sale in a few quick steps</div>
       </div>
-      <button class="psw-skip-all" id="psw-skip-all" title="Skip setup">Skip <i class="fa fa-forward"></i></button>
     </div>
 
     <!-- Step indicator -->
@@ -25820,9 +25882,16 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 
     <!-- Footer -->
     <div class="psw-footer">
-      <button class="psw-btn psw-btn--back" id="psw-back" style="visibility:hidden"><i class="fa fa-arrow-left"></i> Back</button>
-      <span class="psw-step-counter" id="psw-step-counter">Step 1 of 5</span>
-      <button class="psw-btn psw-btn--next" id="psw-next">Next <i class="fa fa-arrow-right"></i></button>
+      <div class="psw-footer-left">
+        <button class="psw-link-btn" id="psw-show-later" title="Close and remind me next time"><i class="fa fa-clock"></i> Show later</button>
+        <span class="psw-link-sep"></span>
+        <button class="psw-link-btn" id="psw-skip-all" title="Never show this setup again"><i class="fa fa-ban"></i> Don't show again</button>
+      </div>
+      <div class="psw-footer-right">
+        <span class="psw-step-counter" id="psw-step-counter">Step 1 of 5</span>
+        <button class="psw-btn psw-btn--back" id="psw-back" style="visibility:hidden"><i class="fa fa-arrow-left"></i> Back</button>
+        <button class="psw-btn psw-btn--next" id="psw-next">Next <i class="fa fa-arrow-right"></i></button>
+      </div>
     </div>
 
   </div>
@@ -26329,6 +26398,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 <script src="js/api.js"></script>
 <script src="js/app.js"></script>
 <script src="js/variants.js"></script>
+<script src="js/jobs.js"></script>
 <script src="js/touch-pos.js"></script>
 <script src="js/trial-plan.js"></script>
 <script src="js/ecommerce.js"></script>

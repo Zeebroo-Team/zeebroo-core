@@ -48,6 +48,8 @@ const WARM_PATHS = [
   '/online/sale-campaigns/products', '/service/pos/catalog?q=&category=',
   '/gift-cards?q=&status=', '/coupons?q=&status=',
   '/product-rentals?q=&status=all', '/product-rentals?q=&status=active', '/product-rentals?q=&status=overdue',
+  // Repair jobs (POS → Jobs, Services → Jobs)
+  '/jobs/statuses', '/jobs/templates', '/jobs/orders?q=&status=ready&page=1', '/jobs/orders?q=&status=open&page=1', '/jobs/orders?q=&status=&page=1',
   // Home dashboard
   '/finance/flow', '/finance/overview', '/business-flow/summary', '/expenses/overview', '/expenses/bills',
   '/hr/employees', '/hr/departments', '/hr/payroll/cycles', '/crm/projects', '/notifications/settings',
@@ -84,6 +86,7 @@ const DETAIL_WARM_LISTS = [
   '/invoices?q=&status=all', '/quotations?q=&status=all', '/sales-orders?q=&status=all',
   '/purchase-orders?q=&status=', '/grns?q=&payment=all', '/suppliers?q=&page=1',
   '/stock-audits?page=1', '/stock-transfers?page=1&q=', '/service/catalog?q=',
+  '/jobs/orders?q=&status=open&page=1',
 ];
 const DETAIL_WARM_MAX = 25;
 const DETAIL_WARM_MS  = 6 * 3600 * 1000;
@@ -1014,6 +1017,169 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
     return { status: 200, offline: true, cachedAt: best.hit.at, body };
   }
 
+  // ── Repair jobs offline ────────────────────────────────────────────────
+  // Every job this PC knows (all downloaded lists + opened jobs + jobs taken
+  // in offline), searched and filtered the way JobOrderService::list() does.
+  const JOBS = '/jobs/orders';
+  const jobR2 = v => Math.round((Number(v) || 0) * 100) / 100;
+
+  function jobStatusBrief(st) {
+    return st ? { id: st.id, name: st.name, color: st.color, can_issue: !!st.can_issue, is_closed: !!st.is_closed, is_cancelled: !!st.is_cancelled } : null;
+  }
+
+  function knownJobs(s) {
+    const byId = new Map();
+    for (const [key, hit] of Object.entries(s.cache)) {
+      const [kPath] = splitPath(key);
+      if (kPath === JOBS) {
+        const found = findRows(hit.body);
+        (found ? found.holder[found.key] : []).forEach(r => {
+          const prev = byId.get(String(r.id));
+          if (!prev || (hit.at || 0) >= prev.at) byId.set(String(r.id), { row: r, at: hit.at || 0 });
+        });
+      } else if (new RegExp(`^${JOBS}/-?\\d+$`).test(kPath) && hit.body?.data?.id != null) {
+        // An opened job is the most complete copy
+        byId.set(String(hit.body.data.id), { row: hit.body.data, at: Number.MAX_SAFE_INTEGER });
+      }
+    }
+    return [...byId.values()].map(x => x.row);
+  }
+
+  function localJobsList(s, params) {
+    const q = String(params.get('q') || '').toLowerCase().trim();
+    const digits = q.replace(/\D+/g, '');
+    const status = params.get('status') || '';
+    let rows = knownJobs(s);
+    if (q) {
+      rows = rows.filter(j => {
+        const hay = [j.job_number, j.offline_ref, j.customer_name, j.customer_phone, j.title].map(v => String(v || '').toLowerCase()).join(' ');
+        if (hay.includes(q)) return true;
+        return digits.length >= 4 && String(j.customer_phone || '').replace(/\D+/g, '').includes(digits);
+      });
+    }
+    const counts = { all: 0, open: 0, ready: 0 };
+    rows.forEach(j => {
+      counts.all += 1;
+      if (!j.status?.is_closed) counts.open += 1;
+      if (j.status?.can_issue && !j.is_issued) counts.ready += 1;
+      const k = String(j.job_status_id ?? 'none');
+      counts[k] = (counts[k] || 0) + 1;
+    });
+    if (status === 'open') rows = rows.filter(j => !j.status?.is_closed);
+    else if (status === 'ready') rows = rows.filter(j => j.status?.can_issue && !j.is_issued);
+    else if (status === 'closed') rows = rows.filter(j => j.status?.is_closed);
+    else if (/^\d+$/.test(status)) rows = rows.filter(j => String(j.job_status_id) === status);
+    rows.sort((a, b) => String(b.received_at || '').localeCompare(String(a.received_at || '')));
+    const canSeeCost = Object.entries(s.cache).find(([k]) => splitPath(k)[0] === JOBS)?.[1]?.body?.can_see_cost ?? false;
+    return {
+      status: 200, offline: true,
+      body: { data: rows.slice(0, 200), meta: { total: rows.length, page: 1, last_page: 1 }, counts, can_see_cost: canSeeCost },
+    };
+  }
+
+  function localJobDetail(s, id) {
+    const row = knownJobs(s).find(j => String(j.id) === String(id));
+    return row ? { status: 200, offline: true, body: { data: { payments: [], logs: [], ...row } } } : null;
+  }
+
+  // Status / advance changes made offline, shown on every downloaded copy of the job.
+  function jobLocalEffect(s, t, body) {
+    const action = t.rest[0] || null;
+    if (action && action !== 'status' && action !== 'payments') return null;
+    const statuses = s.cache['/jobs/statuses']?.body?.data || [];
+    const now = new Date().toISOString();
+    const apply = r => {
+      if (action === 'status') {
+        const to = statuses.find(x => Number(x.id) === Number(body.job_status_id));
+        if (!to) return;
+        const fromName = r.status?.name || null;
+        r.job_status_id = to.id;
+        r.status = jobStatusBrief(to);
+        if (Array.isArray(r.logs)) r.logs.push({ id: null, from_name: fromName, to_name: to.name, note: body.note || null, user: null, at: now });
+        if (to.is_cancelled && body.refund_advance && Number(r.advance_amount) > 0) {
+          if (Array.isArray(r.payments)) r.payments.push({ id: null, type: 'refund', amount: Number(r.advance_amount), payment_method: body.refund_method || 'cash', note: 'Advance refunded: job cancelled', paid_at: now, received_by: null });
+          r.advance_amount = 0;
+        }
+      } else if (action === 'payments') {
+        const amount = Number(body.amount) || 0;
+        const sign = body.type === 'refund' ? -1 : 1;
+        r.advance_amount = Math.max(0, jobR2(Number(r.advance_amount || 0) + sign * amount));
+        if (Array.isArray(r.payments)) r.payments.push({ id: null, type: body.type, amount, payment_method: body.payment_method || 'cash', note: body.note || null, paid_at: now, received_by: null });
+      }
+      r.balance_due = r.selling_price != null && r.selling_price !== '' ? jobR2(Number(r.selling_price) - Number(r.advance_amount || 0)) : null;
+    };
+    let view = null;
+    const keys = eachCachedList(s, JOBS, rows => {
+      const r = rows.find(x => String(x.id) === String(t.id));
+      if (!r) return false;
+      apply(r);
+      view = view || r;
+    });
+    const detailKey = `${JOBS}/${t.id}`;
+    const detail = s.cache[detailKey]?.body?.data;
+    if (detail && typeof detail === 'object') { apply(detail); keys.push(detailKey); view = detail; }
+    return { keys, view: view ? JSON.parse(JSON.stringify(view)) : null };
+  }
+
+  // A job taken in offline: the number on its printed ticket, its start status and advance.
+  function jobCreateExtras(body, s) {
+    const statuses = s.cache['/jobs/statuses']?.body?.data || [];
+    const templates = s.cache['/jobs/templates']?.body?.data || [];
+    const tpl = templates.find(t => Number(t.id) === Number(body.job_template_id)) || null;
+    const start = statuses.find(x => tpl?.initial_status_id && Number(x.id) === Number(tpl.initial_status_id))
+      || statuses.find(x => x.is_initial && x.is_active)
+      || statuses.find(x => x.is_active && !x.is_closed) || null;
+    const customer = body.pos_customer_id != null ? s.customers.items.find(c => String(c.id) === String(body.pos_customer_id)) : null;
+    const advance = jobR2(body.advance_amount);
+    const price = body.selling_price != null && body.selling_price !== '' ? Number(body.selling_price) : (tpl?.default_price ?? null);
+    const now = body.occurred_at || new Date().toISOString();
+    const row = {
+      job_number: body.offline_ref, offline_ref: body.offline_ref,
+      template_name: tpl?.name ?? null, job_status_id: start?.id ?? null, status: jobStatusBrief(start),
+      issue_status: tpl?.issue_status ?? null,
+      customer_name: body.customer_name || customer?.name || null, customer_phone: body.customer_phone || customer?.phone || null,
+      customer_email: body.customer_email || customer?.email || null,
+      field_values: body.field_values || [], estimate_min: body.estimate_min ?? tpl?.estimate_min ?? null, estimate_max: body.estimate_max ?? tpl?.estimate_max ?? null,
+      advance_amount: advance, selling_price: price, cost_amount: null,
+      balance_due: price != null ? jobR2(price - advance) : null,
+      warranty_days: tpl?.warranty_days ?? null,
+      received_at: now, promised_at: body.promised_at || null, completed_at: null, issued_at: null,
+      is_issued: false, sale: null, received_by: null,
+    };
+    return {
+      row,
+      detail: {
+        payments: advance > 0 ? [{ id: null, type: 'advance', amount: advance, payment_method: body.advance_method || 'cash', note: 'Advance at intake', paid_at: now, received_by: null }] : [],
+        logs: [{ id: null, from_name: null, to_name: start?.name || null, note: 'Job received', user: null, at: now }],
+      },
+    };
+  }
+
+  // Jobs on a sale saved offline are handed over on this PC straight away.
+  function markJobsIssued(s, body, entry) {
+    const ids = (body.items || []).filter(i => i.item_type === 'job').map(i => String(i.job_order_id));
+    if (!ids.length) return;
+    const statuses = s.cache['/jobs/statuses']?.body?.data || [];
+    const closed = statuses.find(x => x.is_active && x.is_closed && !x.is_cancelled) || null;
+    const issue = r => {
+      const to = r.issue_status || jobStatusBrief(closed) || r.status;
+      r.is_issued = true;
+      r.issued_at = entry.sold_at;
+      r.sale = { id: entry.local_id, sale_number: entry.offline_ref };
+      if (to) { r.status = to; r.job_status_id = to.id; }
+    };
+    const keys = eachCachedList(s, JOBS, rows => {
+      let hit = false;
+      rows.forEach(r => { if (ids.includes(String(r.id))) { issue(r); hit = true; } });
+      return hit;
+    });
+    ids.forEach(id => {
+      const d = s.cache[`${JOBS}/${id}`]?.body?.data;
+      if (d) { issue(d); keys.push(`${JOBS}/${id}`); }
+    });
+    if (keys.length) saveCacheKeys(keys);
+  }
+
   // Gift card / coupon "Generate" offline: same format as the server, not
   // already in the downloaded list (the server re-checks on upload).
   function localCode(s, pathname) {
@@ -1054,6 +1220,10 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
     if (pathname === '/coupons')    { const l = localCodeList(s, COUPON_LIST, params, couponView); if (l) return l; }
     if (pathname === '/cash-drawer') return { status: 200, offline: true, body: { data: localCashDrawer(s) } };
     if (pathname === '/eod' && s.cache['/eod']) return localEod(s, s.cache['/eod']);
+
+    if (pathname === JOBS) return localJobsList(s, params);
+    const jobMatch = pathname.match(/^\/jobs\/orders\/(-?\d+)$/);
+    if (jobMatch && !s.cache[p]) { const local = localJobDetail(s, jobMatch[1]); if (local) return local; }
 
     if (pathname === '/today-summary' && s.cache[p]) return localTodaySummary(s, s.cache[p]);
     if (pathname === '/service/pos/catalog' && !s.cache[p]) {
@@ -1183,6 +1353,7 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
       return {
         id: -(idx + 1),
         product_id: i.product_id || null,
+        job_order_id: i.item_type === 'job' ? i.job_order_id : null,
         product_stock_layer_id: i.product_stock_layer_id || null,
         product_name: i.offline_name || card?.name || 'Item',
         sku: card?.sku || null,
@@ -1224,11 +1395,14 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
       total: Math.round(total * 100) / 100,
       amount_paid: Math.round(paid * 100) / 100,
       gift_card_amount: Math.round(giftAmt * 100) / 100,
+      // Repair job advances paid when the jobs came in
+      job_advance_amount: Math.round(Number(summary.job_advance_amount || 0) * 100) / 100,
       gift_card: gift ? { id: gift.id, code: gift.code, name: gift.name, balance: Math.max(0, Math.round((Number(gift.balance) - giftAmt) * 100) / 100) } : null,
       coupon_discount: Math.round(Number(summary.coupon_discount || 0) * 100) / 100,
       coupon: coupon ? { id: coupon.id, code: coupon.code, name: coupon.name, discount_type: coupon.discount_type, discount_value: Number(coupon.discount_value) } : null,
       amount_tendered: tendered,
-      change_amount: tendered != null ? Math.max(0, Math.round((tendered - total) * 100) / 100) : null,
+      // Change is worked out on what was still due after a job advance
+      change_amount: tendered != null ? Math.max(0, Math.round((tendered - (total - Number(summary.job_advance_amount || 0))) * 100) / 100) : null,
       notes: body.notes || null,
       customer_name: customer?.name || null,
       pos_customer_id: body.pos_customer_id || null,
@@ -1302,7 +1476,8 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
     replay.offline_ref = entry.offline_ref;
     replay.items = replay.items.map((i, idx) => {
       const src = body.items[idx];
-      if (i.item_type === 'service' || i.custom_unit_price != null || src.offline_unit_price == null) return i;
+      // Services and repair jobs are priced on the server (a job from its own selling price)
+      if (i.item_type === 'service' || i.item_type === 'job' || i.custom_unit_price != null || src.offline_unit_price == null) return i;
       return { ...i, custom_unit_price: Number(src.offline_unit_price) };
     });
     entry.body = replay;
@@ -1310,6 +1485,7 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
 
     s.outbox.push(entry);
     save('outbox');
+    markJobsIssued(s, body, entry);
     logEvent('saved', `Sale saved on this PC: ${entry.offline_ref} · ${Number(entry.receipt.total || 0).toFixed(2)}`, { ref: entry.client_uuid });
     consumeLocalStock(s, body);
     // Spend the gift card / coupon on this PC's copy too, so it can't be
@@ -1352,6 +1528,11 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
       return { ...rest, product_id: productMap[i.product_id] };
     });
     if (body.items.some(i => i.product_id < 0)) return queueSale(body, s);
+    // And a repair job taken in offline.
+    const jobMap = s.meta.generic_id_map || {};
+    body.items = body.items.map(i => (i.item_type === 'job' && i.job_order_id < 0 && jobMap[i.job_order_id]
+      ? { ...i, job_order_id: jobMap[i.job_order_id] } : i));
+    if (body.items.some(i => i.item_type === 'job' && i.job_order_id < 0)) return queueSale(body, s);
 
     if (st.online) {
       const res = await net('POST', '/online/checkout', stripOfflineKeys(body), { timeout: 30000 });
@@ -1803,8 +1984,20 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
     if (!data || data.date !== today) {
       data = { date: today, is_opened: false, opening_float: null, cash_sales: 0, total_withdrawals: 0, balance: null, withdrawals: [] };
     }
-    const extra = unsyncedSince(s, hit?.at || 0, e => e.body?.payment_method === 'cash')
-      .reduce((a, e) => a + Number(e.receipt?.total || 0), 0);
+    // A job advance on an offline sale was already counted the day it was taken
+    let extra = unsyncedSince(s, hit?.at || 0, e => e.body?.payment_method === 'cash')
+      .reduce((a, e) => a + Number(e.receipt?.total || 0) - Number(e.receipt?.job_advance_amount || 0), 0);
+    // Cash advances for repair jobs taken (or refunded) offline today
+    const at = hit?.at || 0;
+    const todayStr = new Date().toDateString();
+    for (const w of s.writes) {
+      if (w.method !== 'POST' || new Date(w.created_at).toDateString() !== todayStr) continue;
+      if (!(w.status !== 'synced' || new Date(w.synced_at).getTime() > at)) continue;
+      const path = splitPath(w.path || '')[0];
+      const b = w.body || {};
+      if (path === JOBS && (b.advance_method || 'cash') === 'cash') extra += Number(b.advance_amount || 0);
+      else if (/^\/jobs\/orders\/-?\d+\/payments$/.test(path) && (b.payment_method || 'cash') === 'cash') extra += (b.type === 'refund' ? -1 : 1) * Number(b.amount || 0);
+    }
     data.cash_sales = Math.round((Number(data.cash_sales || 0) + extra) * 100) / 100;
     data.balance = data.opening_float != null
       ? Math.round((Number(data.opening_float) + data.cash_sales - Number(data.total_withdrawals || 0)) * 100) / 100
@@ -1835,7 +2028,7 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
     body.summary = body.summary || { total_count: 0, total_amount: 0, by_method: {} };
     body.summary.by_method = body.summary.by_method || {};
     for (const e of rows) {
-      const net = Math.round((Number(e.receipt.total) - Number(e.receipt.gift_card_amount || 0)) * 100) / 100;
+      const net = Math.round((Number(e.receipt.total) - Number(e.receipt.gift_card_amount || 0) - Number(e.receipt.job_advance_amount || 0)) * 100) / 100;
       body.unsettled.unshift({ id: e.local_id, sale_number: e.offline_ref, payment_method: e.body.payment_method, total: net, sold_at: e.sold_at, account_label: null });
       body.summary.total_count += 1;
       body.summary.total_amount = Math.round((body.summary.total_amount + net) * 100) / 100;
@@ -1885,7 +2078,7 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
         let settled = pending.length;
         if (hit?.body) {
           settled += Number(hit.body.summary?.total_count || 0);
-          const amount = Number(hit.body.summary?.total_amount || 0) + pending.reduce((a, e) => a + Number(e.receipt.total) - Number(e.receipt.gift_card_amount || 0), 0);
+          const amount = Number(hit.body.summary?.total_amount || 0) + pending.reduce((a, e) => a + Number(e.receipt.total) - Number(e.receipt.gift_card_amount || 0) - Number(e.receipt.job_advance_amount || 0), 0);
           hit.body.history = [{ date: todayYmd(), sale_count: settled, total: Math.round(amount * 100) / 100 }, ...(hit.body.history || [])];
           hit.body.unsettled = [];
           hit.body.summary = { total_count: 0, total_amount: 0, by_method: { cash: { count: 0, total: 0 }, card: { count: 0, total: 0 } } };
@@ -2080,6 +2273,14 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
       }
       save('catalog');
     }
+    // Repair jobs: what the server would work out for a status change or an advance
+    if (t.collection === JOBS && t.id !== null) {
+      const job = jobLocalEffect(s, t, body);
+      if (job) {
+        saveCacheKeys([...touched, ...job.keys]);
+        return ok(job.view || { id: t.id, ...fields });
+      }
+    }
     if (touched.length) saveCacheKeys(touched);
     return ok(row || (detail && typeof detail === 'object' ? detail : { id: t.id, ...fields }));
   }
@@ -2089,6 +2290,7 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
   // (ModulesSalesServicesInvoiceService::recalculateTotals). Its number is
   // the offline sale's until the server gives it a real one on upload.
   function offlineRecordExtras(collection, body, s) {
+    if (collection === JOBS) return jobCreateExtras(body, s);
     if (collection !== '/invoices') return { row: {}, detail: {} };
     const r2 = v => Math.round(v * 100) / 100;
     const items = (body.items || []).map((i, idx) => {
@@ -2120,11 +2322,28 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
   function queueGeneric(m, p, body, s, key) {
     const t = parseTarget(m, splitPath(p)[0]);
     const tempId = t.create ? newTempId() : null;
+    // Repair jobs: dated when they happened (cash drawer, history); a job taken
+    // in offline gets the number printed on its ticket, kept by the server too.
+    if (t.collection === JOBS) {
+      body = { ...body, occurred_at: body.occurred_at || new Date().toISOString() };
+      if (t.create) body.offline_ref = body.offline_ref || `OFF-JOB-${randomCode(6)}`;
+    }
     addWrite(s, {
       id: key, kind: 'generic', method: m, path: p, body,
-      temp_id: tempId, collection: t.collection, label: genericLabel(m, t, body),
+      temp_id: tempId, collection: t.collection,
+      label: t.collection === JOBS && t.create ? `New job: ${body.offline_ref} · ${body.customer_name || body.title || ''}` : genericLabel(m, t, body),
     });
-    return applyGenericEffect(m, t, body, s, tempId);
+    const res = applyGenericEffect(m, t, body, s, tempId);
+    // A new job is not ready to collect yet: keep it off the "ready" lists
+    if (t.collection === JOBS && tempId != null) {
+      const keys = Object.keys(s.cache).filter(k => splitPath(k)[0] === JOBS && ['ready', 'closed'].includes(splitPath(k)[1].get('status')));
+      keys.forEach(k => {
+        const found = findRows(s.cache[k].body);
+        if (found) found.holder[found.key] = found.holder[found.key].filter(r => r.id !== tempId);
+      });
+      if (keys.length) saveCacheKeys(keys);
+    }
+    return res;
   }
 
   let lastTempId = 0;
@@ -2970,6 +3189,24 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
                 item.error = 'Waiting for its new customer to upload first.';
               }
               continue;
+            }
+            // A repair job taken in offline: its real id once uploaded (it was queued first)
+            const tempJobs = (item.body?.items || []).filter(i => i.item_type === 'job' && i.job_order_id < 0);
+            if (tempJobs.length) {
+              const jobMap = boxMeta(box).generic_id_map || {};
+              const waiting = tempJobs.filter(i => !jobMap[i.job_order_id]);
+              if (waiting.length) {
+                const create = box.writes.find(w => w.temp_id === waiting[0].job_order_id);
+                if (!create || create.status === 'failed') {
+                  item.status = 'failed';
+                  item.error = 'A job on this sale could not upload.';
+                } else {
+                  item.error = 'Waiting for its job to upload first.';
+                }
+                continue;
+              }
+              item.body.items = item.body.items.map(i => (i.item_type === 'job' && jobMap[i.job_order_id] ? { ...i, job_order_id: jobMap[i.job_order_id] } : i));
+              saveOutbox(box);
             }
             const newProduct = (item.body?.items || []).find(i => i.product_id < 0);
             if (newProduct) {

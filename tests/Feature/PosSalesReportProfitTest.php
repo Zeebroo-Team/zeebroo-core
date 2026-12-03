@@ -34,6 +34,7 @@ beforeEach(function () {
         $t->decimal('discount_amount', 12, 2)->default(0);
         $t->decimal('coupon_discount', 12, 2)->default(0);
         $t->decimal('gift_card_amount', 12, 2)->default(0);
+        $t->decimal('job_advance_amount', 12, 2)->default(0);
         $t->decimal('total', 12, 2);
         $t->decimal('amount_paid', 12, 2)->default(0);
         $t->boolean('is_settled')->default(true);

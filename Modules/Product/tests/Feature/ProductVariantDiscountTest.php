@@ -152,6 +152,14 @@ function vdRunSaleMigrations(): void
     ] as $file) {
         (require $dir.$file)->up();
     }
+
+    // Job order columns (the real migration adds an FK to job_orders, which this test does not need).
+    \Illuminate\Support\Facades\Schema::table('pos_sales', function (\Illuminate\Database\Schema\Blueprint $t) {
+        $t->decimal('job_advance_amount', 14, 2)->default(0);
+    });
+    \Illuminate\Support\Facades\Schema::table('pos_sale_items', function (\Illuminate\Database\Schema\Blueprint $t) {
+        $t->unsignedBigInteger('job_order_id')->nullable();
+    });
 }
 
 function vdCards(Business $business, ...$args): \Illuminate\Support\Collection

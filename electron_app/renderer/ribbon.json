@@ -320,13 +320,20 @@
           "label": "Services",
           "items": [
             { "type": "lg", "id": "rb-svc-catalog",       "icon": "fa-screwdriver-wrench", "label": "Services" },
-            { "type": "lg", "id": "rb-svc-new-item",      "icon": "fa-plus",               "label": "New Service",     "primary": true }
+            { "type": "lg", "id": "rb-svc-new-item",      "icon": "fa-plus",               "label": "New Service",     "primary": true },
+            { "type": "lg", "id": "rb-svc-categories",    "icon": "fa-tags",               "label": "Categories" }
           ]
         },
         {
-          "label": "Organise",
+          "label": "Repair Jobs",
+          "class": "ribbon-group--section",
           "items": [
-            { "type": "lg", "id": "rb-svc-categories",    "icon": "fa-layer-group",        "label": "Categories" }
+            { "type": "lg", "id": "rb-svc-new-job",       "icon": "fa-plus",               "label": "New Job",         "primary": true },
+            { "type": "lg", "id": "rb-svc-jobs",          "icon": "fa-toolbox",            "label": "Job Orders" },
+            { "type": "stack", "items": [
+              { "type": "sm", "id": "rb-svc-job-templates", "icon": "fa-clone",            "label": "Job Types" },
+              { "type": "sm", "id": "rb-svc-job-statuses",  "icon": "fa-list-ol",          "label": "Job Statuses" }
+            ]}
           ]
         },
         {

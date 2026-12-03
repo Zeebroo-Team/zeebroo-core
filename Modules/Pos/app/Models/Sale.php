@@ -56,6 +56,7 @@ class Sale extends Model
         'total',
         'amount_paid',
         'gift_card_amount',
+        'job_advance_amount',
         'amount_tendered',
         'change_amount',
         'notes',
@@ -73,6 +74,7 @@ class Sale extends Model
             'total' => 'decimal:2',
             'amount_paid' => 'decimal:2',
             'gift_card_amount' => 'decimal:2',
+            'job_advance_amount' => 'decimal:2',
             'coupon_discount' => 'decimal:2',
             'amount_tendered' => 'decimal:2',
             'change_amount' => 'decimal:2',
@@ -142,10 +144,13 @@ class Sale extends Model
         return $this->belongsTo(Coupon::class, 'pos_coupon_id');
     }
 
-    /** Amount paid through payment_method itself — i.e. the total less any gift card portion. */
+    /**
+     * Amount paid through payment_method itself — the total less any gift card
+     * portion and any repair-job advance taken (and banked) when the job came in.
+     */
     public function netPaymentAmount(): float
     {
-        return round(max(0, (float) $this->total - (float) $this->gift_card_amount), 2);
+        return round(max(0, (float) $this->total - (float) $this->gift_card_amount - (float) $this->job_advance_amount), 2);
     }
 
     public function items(): HasMany

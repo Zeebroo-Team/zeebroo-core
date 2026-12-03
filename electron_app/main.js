@@ -639,15 +639,74 @@ function _escposBuffer(receipt, paperWidth, margins = {}, logo = null) {
 
   alignL(); line();
 
+  // Document title, e.g. a repair job ticket: "JOB TICKET - CUSTOMER COPY"
+  if (receipt.title) {
+    alignC(); boldOn(); println(ctr(String(receipt.title))); boldOff();
+    alignL(); line();
+  }
+
   // Metadata
-  rowLR('Receipt No.:', String(receipt.saleNumber || ''));
+  rowLR(receipt.numberLabel || 'Receipt No.:', String(receipt.saleNumber || ''));
   // Printed while offline: the number on the customer's first receipt
   if (receipt.offlineRef) rowLR('Offline No.:', String(receipt.offlineRef));
   rowLR('Date:',        String(receipt.date        || ''));
   if (receipt.customer) rowLR('Customer:', String(receipt.customer));
   if (receipt.cashier)  rowLR('Cashier:',  String(receipt.cashier));
+  // Extra label / value rows (job ticket: phone, device details, promised date…)
+  for (const row of (receipt.extraRows || [])) {
+    const label = String(row[0] || '') + ':';
+    const value = String(row[1] ?? '');
+    if (label.length + value.length + 1 <= COL) rowLR(label, value);
+    else { println(label.slice(0, COL)); for (let i = 0; i < value.length; i += COL - 2) println('  ' + value.slice(i, i + COL - 2)); }
+  }
 
   line();
+
+  // CODE128 barcode (GS k, function B), centred, with the text printed under it
+  const barcode = (data) => {
+    const s = _escposAscii(String(data || '')).replace(/[^\x20-\x7E]/g, '').slice(0, 60);
+    if (!s) return;
+    push(0x1B, 0x61, 0x01);                       // centre (the code is one block, not a padded text line)
+    push(0x1D, 0x68, 60);                         // height in dots
+    push(0x1D, 0x77, paperWidth === 58 ? 2 : 3);  // module width
+    push(0x1D, 0x48, 0x02);                       // human-readable text below
+    const payload = '{B' + s;
+    push(0x1D, 0x6B, 73, payload.length);
+    for (const ch of payload) push(ch.charCodeAt(0));
+    push(0x0A);
+    alignL();
+  };
+
+  // A ticket (repair job intake) has no item table: free text lines, a few totals and a barcode.
+  if (receipt.ticket) {
+    for (const l of (receipt.ticketLines || [])) {
+      const txt = String(l || '');
+      if (!txt) { println(''); continue; }
+      for (let i = 0; i < txt.length; i += COL) println(txt.slice(i, i + COL));
+    }
+    const tMoney = (amount) => {
+      const num = parseFloat(amount || 0).toFixed(2);
+      if (!receipt.currency) return num;
+      return receipt.currencyPosition === 'before' ? `${receipt.currency} ${num}` : `${num} ${receipt.currency}`;
+    };
+    if ((receipt.ticketTotals || []).length) {
+      line();
+      for (const [label, amount, bold] of receipt.ticketTotals) {
+        if (bold) boldOn();
+        rowLR(String(label) + ':', typeof amount === 'number' ? tMoney(amount) : String(amount ?? ''));
+        if (bold) boldOff();
+      }
+    }
+    if (receipt.barcode) { feed(1); barcode(receipt.barcode); }
+    feed(1);
+    alignC(); boldOn();
+    println(ctr(String(receipt.footer || '')));
+    boldOff();
+    feed(3);
+    feedMm(mg.bottom);
+    cut();
+    return Buffer.from(buf);
+  }
 
   // Items header
   const ih = 'ITEM'.padEnd(NAMW) + 'QTY'.padStart(QTYF) +
@@ -700,6 +759,10 @@ function _escposBuffer(receipt, paperWidth, margins = {}, logo = null) {
   if (parseFloat(receipt.giftCardAmount) > 0.005) {
     rowLR('Gift card' + (receipt.giftCardCode ? ' ' + receipt.giftCardCode : '') + ':', '-' + money(receipt.giftCardAmount));
     if (receipt.giftCardBalance != null) rowLR('Gift card balance:', money(receipt.giftCardBalance));
+  }
+  // Repair job advance paid when the job was taken in
+  if (parseFloat(receipt.jobAdvanceAmount) > 0.005) {
+    rowLR('Advance paid:', '-' + money(receipt.jobAdvanceAmount));
   }
   rowLR('Paid (' + (receipt.paymentMethod || 'Cash') + '):', money(receipt.paid));
   if (parseFloat(receipt.change) > 0.005) {

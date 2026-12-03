@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Modules\Product\Models\Product;
 use Modules\Product\Models\ProductStockLayer;
+use Modules\Service\Models\JobOrder;
 use Modules\Service\Models\ServiceItem;
 
 class SaleItem extends Model
@@ -17,6 +18,7 @@ class SaleItem extends Model
         'pos_sale_id',
         'product_id',
         'service_item_id',
+        'job_order_id',
         'product_stock_layer_id',
         'product_name',
         'sku',
@@ -67,6 +69,12 @@ class SaleItem extends Model
     public function serviceItem(): BelongsTo
     {
         return $this->belongsTo(ServiceItem::class);
+    }
+
+    /** A repair job handed back on this line. */
+    public function jobOrder(): BelongsTo
+    {
+        return $this->belongsTo(JobOrder::class, 'job_order_id');
     }
 
     public function productRental(): HasOne

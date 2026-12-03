@@ -216,6 +216,8 @@ class PosOnlineApiService
             'total' => round((float) $sale->total, 2),
             'amount_paid' => round((float) $sale->amount_paid, 2),
             'gift_card_amount' => round((float) $sale->gift_card_amount, 2),
+            // Part of the total covered by repair-job advances paid when the jobs were taken in
+            'job_advance_amount' => round((float) $sale->job_advance_amount, 2),
             'gift_card' => $sale->giftCard ? [
                 'id' => (int) $sale->giftCard->id,
                 'code' => $sale->giftCard->code,
@@ -269,6 +271,7 @@ class PosOnlineApiService
             'items' => $sale->items->map(fn ($item) => [
                 'id' => (int) $item->id,
                 'product_id' => (int) $item->product_id,
+                'job_order_id' => $item->job_order_id !== null ? (int) $item->job_order_id : null,
                 'product_stock_layer_id' => $item->product_stock_layer_id !== null
                     ? (int) $item->product_stock_layer_id
                     : null,

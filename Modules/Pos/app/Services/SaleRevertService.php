@@ -16,6 +16,7 @@ use Modules\Pos\Models\Sale;
 use Modules\Pos\Models\SaleCheque;
 use Modules\Pos\Models\SaleRevert;
 use Modules\Product\Models\Product;
+use Modules\Service\Services\JobOrderService;
 
 /**
  * Reverts a POS bill that was entered by mistake: the sale is voided and every
@@ -36,6 +37,7 @@ class SaleRevertService
         private readonly GiftCardService $giftCards,
         private readonly CouponService $coupons,
         private readonly AccountService $accounts,
+        private readonly JobOrderService $jobOrders,
     ) {
     }
 
@@ -88,7 +90,9 @@ class SaleRevertService
                 $saleCost   += (float) ($item->unit_cost ?? 0) * $soldQty;
 
                 if ($item->product instanceof Product) {
-                    if ($remaining > self::QTY_TOLERANCE) {
+                    // A part on a repair job stays in the customer's device: the job goes
+                    // back to the shop still holding it (remove it from the job to restock).
+                    if ($remaining > self::QTY_TOLERANCE && $item->job_order_id === null) {
                         $this->stockConsumption->restoreSaleItem(
                             $item->product_stock_layer_id !== null ? (int) $item->product_stock_layer_id : null,
                             $remaining,
@@ -130,6 +134,8 @@ class SaleRevertService
 
             $this->giftCards->refundForSale($sale, $user);
             $this->coupons->reverseForSale($sale);
+            // Repair jobs on the bill go back to the shop; their advance stays held for the next hand-over.
+            $this->jobOrders->releaseFromSale($sale, $user);
 
             CustomerSubscription::query()
                 ->where('pos_sale_id', $sale->id)
@@ -154,8 +160,9 @@ class SaleRevertService
 
             // What the customer is owed back: everything paid through the payment method
             // (the gift card part goes back on the card) less what Returns already refunded.
+            // A repair job's advance is not given back here: the job still holds it.
             $giftAmount   = round((float) $sale->gift_card_amount, 2);
-            $paidByMethod = round(max(0.0, (float) $sale->amount_paid - $giftAmount), 2);
+            $paidByMethod = round(max(0.0, (float) $sale->amount_paid - $giftAmount - (float) $sale->job_advance_amount), 2);
             $refundDue    = round(max(0.0, $paidByMethod - $returnedTotal), 2);
 
             // A cheque that was never claimed is handed back, so no money is owed

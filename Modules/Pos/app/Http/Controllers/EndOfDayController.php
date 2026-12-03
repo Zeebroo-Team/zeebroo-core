@@ -40,7 +40,7 @@ class EndOfDayController extends Controller
             ->where('is_settled', true)
             ->whereNotNull('settled_at')
             ->whereIn('payment_method', [Sale::PAYMENT_CASH, Sale::PAYMENT_CARD])
-            ->selectRaw('DATE(settled_at) as settle_date, COUNT(*) as sale_count, SUM(total - gift_card_amount) as total_amount')
+            ->selectRaw('DATE(settled_at) as settle_date, COUNT(*) as sale_count, SUM(total - gift_card_amount - job_advance_amount) as total_amount')
             ->groupBy('settle_date')
             ->orderByDesc('settle_date')
             ->limit(14)
