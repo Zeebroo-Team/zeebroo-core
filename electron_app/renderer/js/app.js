@@ -16563,6 +16563,18 @@ async function loadInventory(search = invState.search, catId = invState.catId, p
   // Count & pagination
   const totalItems = total || products.length;
   $('#inv-count').textContent = `${totalItems} product${totalItems !== 1 ? 's' : ''}`;
+  const countEl = $('#inv-result-count-text');
+  if (countEl) {
+    const fmt = n => Number(n).toLocaleString();
+    if (!products.length) {
+      countEl.textContent = '0 products';
+    } else {
+      const perPage = Number(meta.per_page) || products.length;
+      const from = Number(meta.from) || ((page - 1) * perPage + 1);
+      const to   = Number(meta.to)   || (from + products.length - 1);
+      countEl.innerHTML = `Showing <strong>${fmt(from)}-${fmt(to)}</strong> of <strong>${fmt(totalItems)}</strong> product${totalItems !== 1 ? 's' : ''}`;
+    }
+  }
   buildInvPagination(page, last_page);
 
   // Table rows
@@ -24874,6 +24886,10 @@ async function _prodOpenModal(editId) {
   $('#prod-f-expiry').checked             = false;
   $('#prod-f-exp-date').value             = '';
   $('#prod-f-loyalty').checked            = false;
+  $('#prod-f-loyalty-price').value           = '';
+  $('#prod-f-loyalty-wholesale-price').value = '';
+  $('#prod-f-loyalty-offer-type').value      = '';
+  $('#prod-f-loyalty-offer-value').value     = '';
   $('#prod-f-model-no').value             = '';
   $('#prod-f-size').value                 = '';
   $('#prod-f-mfg-date').value             = '';
@@ -24957,6 +24973,10 @@ async function _prodOpenModal(editId) {
     $('#prod-f-expiry').checked             = !!p.track_expiry;
     $('#prod-f-exp-date').value             = p.exp_date  || '';
     $('#prod-f-loyalty').checked            = !!p.loyalty_redeemable;
+    $('#prod-f-loyalty-price').value           = p.loyalty_price != null ? p.loyalty_price : '';
+    $('#prod-f-loyalty-wholesale-price').value = p.loyalty_wholesale_price != null ? p.loyalty_wholesale_price : '';
+    $('#prod-f-loyalty-offer-type').value      = p.loyalty_offer_type || '';
+    $('#prod-f-loyalty-offer-value').value     = p.loyalty_offer_value != null ? p.loyalty_offer_value : '';
     $('#prod-f-model-no').value             = p.model_no  || '';
     $('#prod-f-size').value                 = p.size      || '';
     $('#prod-f-mfg-date').value             = p.mfg_date  || '';
@@ -25012,6 +25032,8 @@ async function _prodOpenModal(editId) {
     _prod.batches.push({ qty: '', cost: '', selling: '', wholesale: '' });
     _prodBatchRender();
   }
+
+  _prodSyncLoyaltyPricing();
 
   // Product variants section (Pricing & Stock tab)
   if (window.Variants) await Variants.onProductModalOpen(isEdit ? _prodActiveData : null);
@@ -25234,6 +25256,14 @@ async function _prodSave(andNew = false) {
     return;
   }
 
+  const loyalty = _prodLoyaltyBody();
+  if (loyalty.error) {
+    toast(loyalty.error, 'error');
+    btn.disabled = false;
+    if (btnNew) btnNew.disabled = false;
+    return;
+  }
+
   const body = {
     name,
     sku:                   $('#prod-f-sku').value.trim()         || null,
@@ -25259,6 +25289,7 @@ async function _prodSave(andNew = false) {
         price: parseFloat($(`#prod-delivery-price-${chk.dataset.deliveryKey}`).value) || 0,
       })),
     loyalty_redeemable:    $('#prod-f-loyalty').checked,
+    ...loyalty.fields,
     model_no:              $('#prod-f-model-no').value.trim()  || null,
     size:                  $('#prod-f-size').value.trim()      || null,
     origin_country_id:     parseInt($('#prod-f-origin-country').value)      || null,
@@ -25724,6 +25755,85 @@ $('#prod-f-dynamic-pricing')?.addEventListener('change', function () {
 });
 $('#prod-f-changeable-price')?.addEventListener('change', function () {
   if (this.checked) { $('#prod-f-dynamic-pricing').checked = false; $('#prod-f-dynamic-linked').checked = false; }
+});
+
+// Loyalty customer pricing block on the Pricing & Stock tab: only shown while
+// Advanced > Loyalty Redeemable is on; the amount field only for flat / % offers.
+const _PROD_LOYALTY_NOTES = {
+  '':           'A customer selected at POS pays the loyalty price. Leave a price empty to use the normal one.',
+  flat:         'This amount is taken off the loyalty price of each unit.',
+  percentage:   'This percentage is taken off the loyalty price.',
+  free:         'A customer selected at POS gets this product for 0.00.',
+  not_for_sale: 'This product cannot be added to the cart while a customer is selected at POS.',
+};
+function _prodSyncLoyaltyPricing() {
+  const box = $('#prod-loyalty-pricing');
+  if (!box) return;
+  box.style.display = $('#prod-f-loyalty').checked ? 'flex' : 'none';
+  const type = $('#prod-f-loyalty-offer-type').value;
+  const needsValue = type === 'flat' || type === 'percentage';
+  // Variants each have their own price, so there is no single loyalty price:
+  // the offer is applied to every variant's own selling / wholesale price.
+  const withVariants = _prodLoyaltyWithVariants();
+  const noPrice    = withVariants || type === 'free' || type === 'not_for_sale';
+  $('#prod-loyalty-offer-value-field').style.display = needsValue ? '' : 'none';
+  $('#prod-loyalty-price-grid').style.display = noPrice ? 'none' : 'grid';
+  $('#prod-loyalty-offer-value-label').textContent = type === 'percentage' ? 'Discount (%)' : 'Discount Amount';
+  const valueInput = $('#prod-f-loyalty-offer-value');
+  if (type === 'percentage') valueInput.max = '100'; else valueInput.removeAttribute('max');
+  valueInput.placeholder = type === 'percentage' ? '0 - 100' : '0.00';
+  $('#prod-loyalty-offer-note').textContent = withVariants
+    ? (_PROD_LOYALTY_VARIANT_NOTES[type] ?? '')
+    : (_PROD_LOYALTY_NOTES[type] ?? '');
+  // Variants set their own loyalty prices in a separate modal
+  const variantPrices = withVariants && type !== 'free' && type !== 'not_for_sale';
+  $('#prod-loyalty-variant-row').style.display = variantPrices ? 'flex' : 'none';
+  if (variantPrices) $('#prod-loyalty-variant-summary').textContent = Variants.loyaltySummary();
+}
+const _PROD_LOYALTY_VARIANT_NOTES = {
+  '':           'Each variant can have its own loyalty price. Variants without one use their normal price.',
+  flat:         'This amount is taken off each variant\'s loyalty price.',
+  percentage:   'This percentage is taken off each variant\'s loyalty price.',
+  free:         'A customer selected at POS gets every variant for 0.00.',
+  not_for_sale: 'No variant can be added to the cart while a customer is selected at POS.',
+};
+function _prodLoyaltyWithVariants() {
+  return !!(window.Variants && Variants.formActive());
+}
+
+// Loyalty fields for the save body, or { error } when they don't add up.
+function _prodLoyaltyBody() {
+  const cleared = { loyalty_price: null, loyalty_wholesale_price: null, loyalty_offer_type: null, loyalty_offer_value: null };
+  if (!$('#prod-f-loyalty').checked) return { fields: cleared };
+  const num = sel => { const v = $(sel).value.trim(); return v === '' ? null : parseFloat(v); };
+  const type = $('#prod-f-loyalty-offer-type').value || null;
+  // Free / Not for sale charge no loyalty price, and variants use their own prices, so none is kept.
+  const noPrice   = _prodLoyaltyWithVariants() || type === 'free' || type === 'not_for_sale';
+  const price     = noPrice ? null : num('#prod-f-loyalty-price');
+  const wholesale = noPrice ? null : num('#prod-f-loyalty-wholesale-price');
+  for (const v of [price, wholesale]) {
+    if (v != null && (isNaN(v) || v < 0)) return { error: 'Loyalty prices must be 0 or more' };
+  }
+  let value = null;
+  if (type === 'flat' || type === 'percentage') {
+    value = num('#prod-f-loyalty-offer-value');
+    if (value == null || isNaN(value) || value <= 0) {
+      return { error: type === 'flat' ? 'Enter the loyalty discount amount' : 'Enter the loyalty discount percentage' };
+    }
+    if (type === 'percentage' && value > 100) return { error: 'Loyalty discount cannot be more than 100%' };
+  }
+  return { fields: { loyalty_price: price, loyalty_wholesale_price: wholesale, loyalty_offer_type: type, loyalty_offer_value: value } };
+}
+
+$('#prod-f-loyalty')?.addEventListener('change', _prodSyncLoyaltyPricing);
+$('#prod-loyalty-variant-btn')?.addEventListener('click', () => { if (window.Variants) Variants.openLoyaltyModal(); });
+$('#prod-f-loyalty-offer-type')?.addEventListener('change', function () {
+  if (this.value !== 'flat' && this.value !== 'percentage') $('#prod-f-loyalty-offer-value').value = '';
+  if (this.value === 'free' || this.value === 'not_for_sale') {
+    $('#prod-f-loyalty-price').value = '';
+    $('#prod-f-loyalty-wholesale-price').value = '';
+  }
+  _prodSyncLoyaltyPricing();
 });
 $('#prod-f-warranty-duration')?.addEventListener('input', _prodSyncWarrantyChips);
 $$('#prod-warranty-duration-row .warranty-chip').forEach(chip => {
@@ -26711,6 +26821,39 @@ function renderProductDetail(p, stockHistory = []) {
       : '<span style="color:var(--text-muted)">- set cost &amp; selling price</span>'],
   ];
 
+  // Loyalty pricing: what a customer selected in the POS cart pays. Mirrors
+  // ProductLoyaltyPricingService::unitPriceFor (loyalty price, else the normal
+  // price, with the offer applied on top).
+  const loyaltyOn    = !!p.loyalty_redeemable;
+  const loyaltyOffer = p.loyalty_offer_type || null;
+  const loyaltyValue = p.loyalty_offer_value != null ? Number(p.loyalty_offer_value) : 0;
+  const _num = v => (v != null && v !== '' && !isNaN(v)) ? Number(v) : null;
+  const _applyOffer = base => {
+    if (base == null) return null;
+    if (loyaltyOffer === 'free') return 0;
+    if (loyaltyOffer === 'flat') return Math.max(0, base - loyaltyValue);
+    if (loyaltyOffer === 'percentage') return base * (1 - Math.min(100, loyaltyValue) / 100);
+    return base;
+  };
+  // Returns { retail, wholesale } final unit prices, or null when not for sale.
+  const _loyaltyPays = (sell, whole, lSell, lWhole) => {
+    if (loyaltyOffer === 'not_for_sale') return null;
+    return {
+      retail:    _applyOffer(_num(lSell) ?? _num(sell)),
+      wholesale: _applyOffer(_num(lWhole) ?? _num(whole) ?? _num(sell)),
+    };
+  };
+  const _offerLabel = () => {
+    switch (loyaltyOffer) {
+      case 'flat':         return `<span class="inv-loy-offer">${_fmt(loyaltyValue)} off</span>`;
+      case 'percentage':   return `<span class="inv-loy-offer">${+loyaltyValue.toFixed(2)}% off</span>`;
+      case 'free':         return '<span class="inv-loy-offer inv-loy-offer--free"><i class="fa fa-gift"></i> Free</span>';
+      case 'not_for_sale': return '<span class="inv-loy-offer inv-loy-offer--nfs"><i class="fa fa-ban"></i> Not for sale</span>';
+      default:             return '<span style="color:var(--text-muted)">No offer</span>';
+    }
+  };
+  const _muted = t => `<span style="color:var(--text-muted)">${t}</span>`;
+
   // Product with variants: each variant has its own prices - show the ranges
   // and a per-variant table instead of the main product's (unused) prices.
   let variantPricingHtml = '';
@@ -26737,19 +26880,90 @@ function renderProductDetail(p, stockHistory = []) {
       <div class="inv-section-title"><i class="fa fa-swatchbook"></i> Variant Prices (${pricedVariants.length})</div>
       <div class="inv-variant-price-wrap">
       <table class="inv-detail-table inv-variant-price-table">
-        <tr><th class="inv-dt-label" style="text-align:left">Variant</th><th style="text-align:right">Cost</th><th style="text-align:right">Selling</th><th style="text-align:right">Wholesale</th><th style="text-align:right">Profit</th></tr>
+        <tr><th class="inv-dt-label" style="text-align:left">Variant</th><th style="text-align:right">Cost</th><th style="text-align:right">Selling</th><th style="text-align:right">Wholesale</th><th style="text-align:right">Profit</th>${loyaltyOn ? '<th style="text-align:right">Loyalty Pays</th><th style="text-align:right">Loyalty Wholesale Pays</th>' : ''}</tr>
         ${pricedVariants.map(v => {
           const pr = v.unit_price != null && v.cost_price != null ? Number(v.unit_price) - Number(v.cost_price) : null;
+          let loyCells = '';
+          if (loyaltyOn) {
+            const pays = _loyaltyPays(v.unit_price, v.wholesale_price, v.loyalty_price, v.loyalty_wholesale_price);
+            const cell = val => pays == null ? _muted('Not for sale') : val != null ? _fmt(val) : '-';
+            loyCells = `<td style="text-align:right;font-weight:600;color:#16a34a">${cell(pays?.retail)}</td>
+            <td style="text-align:right">${cell(pays?.wholesale)}</td>`;
+          }
           return `<tr>
             <td class="inv-dt-label">${escHtml(v.name || '')}</td>
             <td style="text-align:right">${v.cost_price != null ? _fmt(v.cost_price) : '-'}</td>
             <td style="text-align:right;font-weight:600;color:var(--accent)">${v.unit_price != null ? _fmt(v.unit_price) : '-'}</td>
             <td style="text-align:right">${v.wholesale_price != null ? _fmt(v.wholesale_price) : '-'}</td>
             <td style="text-align:right;font-weight:600;color:${pr == null ? 'inherit' : pr >= 0 ? '#16a34a' : '#dc2626'}">${pr != null ? _fmt(pr) : '-'}</td>
+            ${loyCells}
           </tr>`;
         }).join('')}
       </table>
       </div>
+    </div>`;
+  }
+
+  // ── Loyalty price list ──
+  let loyaltyPricingHtml = '';
+  if (loyaltyOn) {
+    const isVariantParent = p.has_variants && pricedVariants.length;
+    const nfs = loyaltyOffer === 'not_for_sale';
+    const free = loyaltyOffer === 'free';
+    const loyRows = [['Offer', _offerLabel()]];
+
+    if (isVariantParent) {
+      // Per-variant amounts are in the variant table; show ranges here.
+      const lRange = (vals, style) => {
+        const nums = vals.filter(v => v != null && !isNaN(v)).map(Number);
+        if (!nums.length) return _muted('-');
+        const lo = Math.min(...nums), hi = Math.max(...nums);
+        return `<span style="${style}">${_fmt(lo)}${hi - lo > 0.004 ? ` - ${_fmt(hi)}` : ''}</span>`;
+      };
+      const pays = pricedVariants.map(v => _loyaltyPays(v.unit_price, v.wholesale_price, v.loyalty_price, v.loyalty_wholesale_price));
+      if (!nfs && !free) {
+        loyRows.push(
+          ['Loyalty Selling Price',   lRange(pricedVariants.map(v => v.loyalty_price), 'font-weight:600')],
+          ['Loyalty Wholesale Price', lRange(pricedVariants.map(v => v.loyalty_wholesale_price), 'font-weight:600;color:#d97706')],
+        );
+      }
+      loyRows.push(
+        ['Customer Pays',           nfs ? _muted('Not for sale to loyalty customers') : lRange(pays.map(x => x?.retail), 'font-weight:700;font-size:18px;color:#16a34a')],
+        ['Wholesale Customer Pays', nfs ? _muted('Not for sale to loyalty customers') : lRange(pays.map(x => x?.wholesale), 'font-weight:700;color:#16a34a')],
+      );
+    } else {
+      const pays = _loyaltyPays(sellingPrice, wholesalePrice, p.loyalty_price, p.loyalty_wholesale_price);
+      const lSell  = _num(p.loyalty_price);
+      const lWhole = _num(p.loyalty_wholesale_price);
+      if (!nfs && !free) {
+        loyRows.push(
+          ['Loyalty Selling Price',   lSell  != null ? `<strong>${_fmt(lSell)}</strong>`  : _muted('- same as selling price')],
+          ['Loyalty Wholesale Price', lWhole != null ? `<strong style="color:#d97706">${_fmt(lWhole)}</strong>` : _muted(wholesalePrice != null ? '- same as wholesale price' : '- same as selling price')],
+        );
+      }
+      const paysCell = (val, normal, big) => {
+        if (nfs) return _muted('Not for sale to loyalty customers');
+        if (val == null) return _muted('-');
+        const saved = normal != null ? normal - val : 0;
+        return `<span style="font-weight:700;color:#16a34a;${big ? 'font-size:18px' : ''}">${_fmt(val)}</span>${saved > 0.004 ? ` <span class="inv-loy-save">Saves ${_fmt(saved)}</span>` : ''}`;
+      };
+      loyRows.push(
+        ['Customer Pays',           paysCell(pays?.retail, sellingPrice, true)],
+        ['Wholesale Customer Pays', paysCell(pays?.wholesale, wholesalePrice ?? sellingPrice, false)],
+      );
+      if (!nfs && pays?.retail != null && costPrice != null) {
+        const lp = pays.retail - costPrice;
+        loyRows.push(['Loyalty Profit', `<span style="font-weight:700;color:${lp >= 0 ? '#16a34a' : '#dc2626'}">${lp >= 0 ? '+' : ''}${_fmt(lp)}</span>`]);
+      }
+    }
+
+    loyaltyPricingHtml = `
+    <div class="inv-section" style="margin-top:14px">
+      <div class="inv-section-title"><i class="fa fa-star" style="color:#16a34a"></i> Loyalty Pricing${isVariantParent ? ' <span style="font-weight:500;font-size:11px;color:var(--text-muted);text-transform:none">(range of all variants)</span>' : ''}</div>
+      <table class="inv-detail-table">
+        ${loyRows.map(([label, val]) => `
+          <tr><td class="inv-dt-label">${label}</td><td class="inv-dt-val">${val}</td></tr>`).join('')}
+      </table>
     </div>`;
   }
 
@@ -26760,7 +26974,7 @@ function renderProductDetail(p, stockHistory = []) {
         ${priceRows.map(([label, val]) => `
           <tr><td class="inv-dt-label">${label}</td><td class="inv-dt-val">${val}</td></tr>`).join('')}
       </table>
-    </div>${variantPricingHtml}`;
+    </div>${loyaltyPricingHtml}${variantPricingHtml}`;
 
   // ── Stock tab ──
   const locations      = p.stock_locations || p.warehouses || [];
@@ -27377,7 +27591,26 @@ function productCardHtml(p) {
     ${metaParts.length ? `<div class="p-meta">${metaParts.join(' · ')}</div>` : ''}
     ${campaignName ? `<div class="p-campaign-tag"><i class="fa fa-bullhorn"></i> ${escHtml(campaignName)}</div>` : ''}
     <div class="p-price">${priceHtml}</div>
+    ${p.has_variants || needsSetup ? '' : _loyaltyCardTag(p, parseFloat(effectivePrice))}
   </div>`;
+}
+
+// "★ Loyalty 400.00" line on a POS card: what a selected (retail) customer pays.
+// Empty when the product has no loyalty pricing or the price is the same.
+function _loyaltyCardTag(p, retailPrice) {
+  const loyalty = _loyaltyFromProduct(p);
+  if (!loyalty) return '';
+  if (loyalty.offer === 'not_for_sale') {
+    return `<div class="p-loyalty-tag is-blocked" title="Cannot be sold while a customer is selected"><i class="fa fa-ban"></i> Not for loyalty customers</div>`;
+  }
+  if (loyalty.offer === 'free') {
+    return `<div class="p-loyalty-tag" title="Free for a selected customer"><i class="fa fa-star"></i> Loyalty: Free</div>`;
+  }
+  const wholesale = p.wholesale_price != null ? parseFloat(p.wholesale_price) : null;
+  const price = _loyaltyCartPrice(loyalty, { customer_type: 'retail' }, retailPrice, wholesale);
+  if (price == null || Math.abs(price - retailPrice) < 0.005) return '';
+  const off = loyalty.offer === 'percentage' ? ` (-${Math.round(loyalty.value)}%)` : '';
+  return `<div class="p-loyalty-tag" title="Price for a selected customer"><i class="fa fa-star"></i> Loyalty ${price.toFixed(2)}${off}</div>`;
 }
 
 function bindProductCardClicks(container) {
@@ -27689,7 +27922,7 @@ function _ssFooterHtml() {
   if (_ss.list.length >= _ss.total) return '';
   return `<div class="ss-footer">${_ss.loading
     ? '<i class="fa fa-spinner fa-spin"></i> Loading more…'
-    : `<i class="fa fa-ellipsis"></i> Showing ${_ss.list.length} of ${_ss.total} — scroll for more`}</div>`;
+    : `<i class="fa fa-ellipsis"></i> Showing ${_ss.list.length} of ${_ss.total} - scroll for more`}</div>`;
 }
 
 function _ssSetFooter() {
@@ -28513,9 +28746,11 @@ $('#ci-discount-apply')?.addEventListener('click', () => {
     toast('Enter a discount between 0 and 100', 'error'); return;
   }
   item._discountPct = pct;
+  // A loyalty-priced line takes the % off its loyalty price, not the list price
+  const discBase = item._custPrice ?? item._basePrice;
   item.price = pct > 0
-    ? parseFloat((item._basePrice * (1 - pct / 100)).toFixed(2))
-    : item._basePrice;
+    ? parseFloat((discBase * (1 - pct / 100)).toFixed(2))
+    : discBase;
   _closeDiscountModal();
   renderCart();
   toast(pct > 0 ? `${pct}% discount applied` : 'Discount removed', 'success');
@@ -28726,27 +28961,107 @@ $('#park-modal-close')?.addEventListener('click', () => { $('#park-modal').style
 // ── Customer selection (F10) ─────────────────────────────────────────────────
 let _custSearchTimer = null;
 
+// Loyalty pricing of a loyalty-redeemable product, kept on the cart item.
+function _loyaltyFromProduct(p) {
+  if (!p?.loyalty_redeemable) return null;
+  const n = v => (v != null && v !== '' ? parseFloat(v) : null);
+  return {
+    price:     n(p.loyalty_price),
+    wholesale: n(p.loyalty_wholesale_price),
+    offer:     p.loyalty_offer_type || null,
+    value:     n(p.loyalty_offer_value),
+  };
+}
+
+// Unit price a selected customer pays for a loyalty product: the loyalty
+// (wholesale) price, falling back to the normal one, with the offer on top.
+// null when no customer is selected (walk-in keeps the normal price).
+function _loyaltyCartPrice(loyalty, customer, retailPrice, wholesalePrice) {
+  if (!loyalty || !customer) return null;
+  if (loyalty.offer === 'free') return 0;
+  let base = customer.customer_type === 'wholesale'
+    ? (loyalty.wholesale ?? wholesalePrice ?? retailPrice)
+    : (loyalty.price ?? retailPrice);
+  if (base == null || isNaN(base)) return null;
+  if (loyalty.offer === 'flat')       base = Math.max(0, base - (loyalty.value || 0));
+  if (loyalty.offer === 'percentage') base = base * (1 - Math.min(100, loyalty.value || 0) / 100);
+  return Math.round(base * 100) / 100;
+}
+
+// Re-prices the items already in the cart for the active tab's customer.
+// Runs when a customer is picked, changed or removed after products were added:
+//  - loyalty products  -> loyalty price / offer (walk-in goes back to normal)
+//  - wholesale customer -> wholesale price where the product has one
+// _basePrice stays the list price, so a loyalty saving shows in the cart's
+// Discount line; a manual % discount on the line is kept on top of the new price.
 function _applyCustomerPricing() {
   const tab = activeTab();
   if (!tab) return;
-  const isWholesale = tab._customer?.customer_type === 'wholesale';
+  const customer    = tab._customer || null;
+  const isWholesale = customer?.customer_type === 'wholesale';
   let changed = false;
+  let loyaltyCount = 0;
+  const blocked = [];
   tab.cart.forEach(item => {
-    if (item._type === 'service') return; // services don't have wholesale price
-    const target = (isWholesale && item._wholesalePrice != null)
+    // Services, repair jobs and dynamic (amount-entered) lines keep their price
+    if (item._type === 'service' || item._type === 'job' || item._isDynamic) return;
+    if (item._retailPrice == null) return;
+    if (customer && item._loyalty?.offer === 'not_for_sale') { blocked.push(item); return; }
+
+    const loyaltyP = _loyaltyCartPrice(item._loyalty, customer, item._retailPrice, item._wholesalePrice);
+    const normalP  = (isWholesale && item._wholesalePrice != null) ? item._wholesalePrice : item._retailPrice;
+    const unitP    = loyaltyP != null ? loyaltyP : normalP;
+    // List price shown as Subtotal: catalog price for retail, wholesale price for wholesale
+    const listP    = (isWholesale && item._wholesalePrice != null)
       ? item._wholesalePrice
-      : item._retailPrice;
-    if (target != null && Math.abs(item.price - target) > 0.001) {
-      item.price      = target;
-      item._basePrice = target;
+      : (item._originalPrice ?? item._retailPrice);
+    const baseP    = Math.max(listP ?? unitP, unitP);
+    const pct      = item._discountPct > 0 ? item._discountPct : 0;
+    const finalP   = pct ? parseFloat((unitP * (1 - pct / 100)).toFixed(2)) : unitP;
+
+    const wasLoyalty = !!item._loyaltyApplied;
+    item._loyaltyApplied = loyaltyP != null;
+    item._custPrice      = loyaltyP != null ? loyaltyP : null; // manual % discount base
+    if (item._loyaltyApplied) loyaltyCount++;
+
+    if (Math.abs(item.price - finalP) > 0.001 || Math.abs((item._basePrice ?? 0) - baseP) > 0.001
+        || wasLoyalty !== item._loyaltyApplied) {
+      item.price      = finalP;
+      item._basePrice = baseP;
       changed = true;
     }
   });
-  if (changed) renderCart();
+  if (blocked.length) {
+    tab.cart = tab.cart.filter(i => !blocked.includes(i));
+    toast(`Removed from cart - not for sale to loyalty customers: ${blocked.map(i => i.name).join(', ')}`, 'warning');
+    changed = true;
+  }
+  if (changed) {
+    renderCart();
+    renderPosTabBar();
+    if (customer && loyaltyCount) {
+      toast(`Loyalty price applied to ${loyaltyCount} item${loyaltyCount > 1 ? 's' : ''}`, 'success');
+    }
+  }
+}
+
+// Reflect the active tab's customer on the cart header "Assign customer" button.
+function _syncCustomerButton() {
+  const btn = $('#btn-customer');
+  if (!btn) return;
+  const c = activeTab()?._customer || null;
+  btn.classList.toggle('is-active', !!c);
+  btn.title = c
+    ? `Customer: ${c.name}${c.phone ? ' (' + c.phone + ')' : ''} - click to change (F10)`
+    : 'Assign customer (F10)';
+  btn.innerHTML = c
+    ? `<i class="fa fa-user-check"></i>`
+    : `<i class="fa fa-user"></i>`;
 }
 
 function renderCartCustomer() {
   const tab = activeTab();
+  _syncCustomerButton();
   const bar = $('#cart-customer-bar');
   if (!bar) return;
   if (tab?._customer) {
@@ -28781,13 +29096,50 @@ let _custModalOnResolve = null;
 function openCustomerModal(onResolve) {
   const modal = $('#cust-modal');
   if (!modal) return;
-  _custModalOnResolve = onResolve || null;
+  // Also bound directly as a click handler, so ignore the Event argument.
+  _custModalOnResolve = typeof onResolve === 'function' ? onResolve : null;
   modal.style.display = 'flex';
   const input = $('#cust-search-input');
   if (input) { input.value = ''; input.focus(); }
   $('#cust-results').innerHTML = '';
   $('#cust-new-form').style.display = 'none';
+  _renderCustModalCurrent();
   _loadCustomerConfig();
+}
+
+// Shows the customer already assigned to the active sale at the top of the
+// customer modal, with a Remove action. Hidden when no customer is assigned.
+function _renderCustModalCurrent() {
+  const box = $('#cust-current');
+  if (!box) return;
+  const tab = activeTab();
+  const c = tab?._customer || null;
+  // Only for the POS cart flow - other callers (rental etc.) pass their own resolver.
+  if (!c || _custModalOnResolve) { box.style.display = 'none'; box.innerHTML = ''; return; }
+  const wsBadge = c.customer_type === 'wholesale'
+    ? `<span class="cart-cust-wholesale"><i class="fa fa-boxes-stacked"></i> Wholesale</span>` : '';
+  box.innerHTML = `
+    <div class="cust-current-label">Current customer</div>
+    <div class="cust-current-row">
+      <i class="fa fa-user-check cust-current-icon"></i>
+      <div class="cust-current-main">
+        <div class="cust-current-name">${escHtml(c.name)} ${wsBadge}</div>
+        ${c.phone ? `<div class="cust-row-meta">${escHtml(c.phone)}</div>` : ''}
+      </div>
+      <button type="button" class="cust-current-remove" id="cust-current-remove" title="Remove customer from this sale">
+        <i class="fa fa-xmark"></i> Remove
+      </button>
+    </div>`;
+  box.style.display = '';
+  $('#cust-current-remove')?.addEventListener('click', () => {
+    const t = activeTab();
+    if (t) t._customer = null;
+    renderCartCustomer();
+    _applyCustomerPricing();
+    _renderCustModalCurrent();
+    toast('Customer removed from sale', 'info');
+    $('#cust-search-input')?.focus();
+  });
 }
 
 function _closeCustModalWith(customerOrNull) {
@@ -28805,10 +29157,12 @@ async function _searchCustomers(q) {
     $('#cust-create-link')?.addEventListener('click', e => { e.preventDefault(); _showCustomerCreateForm(q); });
     return;
   }
+  const currentId = activeTab()?._customer?.id ?? null;
   el.innerHTML = list.map(c => {
     const wsBadge = c.customer_type === 'wholesale'
       ? `<span class="cart-cust-wholesale" style="margin-left:auto"><i class="fa fa-boxes-stacked"></i> Wholesale</span>` : '';
-    return `<div class="cust-row" data-id="${c.id}">
+    const isCur = currentId != null && c.id === currentId;
+    return `<div class="cust-row${isCur ? ' is-current' : ''}" data-id="${c.id}">
       <div class="cust-row-name" style="display:flex;align-items:center;gap:6px">${escHtml(c.name)}${wsBadge}</div>
       ${c.phone ? `<div class="cust-row-meta">${escHtml(c.phone)}</div>` : ''}
     </div>`;
@@ -28902,8 +29256,10 @@ const _cm = {
 let _cmReturnToSaleWizard = false;
 
 // Optional customerId pre-selects that customer (also used as a raw click handler, so ignore Events).
-function openCustomersModal(customerId) {
+// opts.edit opens the customer's edit form; opts.zIndex lifts the window over another one (Business Profile)
+function openCustomersModal(customerId, opts = {}) {
   const preselectId = typeof customerId === 'number' && customerId > 0 ? customerId : null;
+  $('#customers-modal').style.zIndex = opts.zIndex ? String(opts.zIndex) : '';
   $('#customers-modal').style.display = 'flex';
   _cmReturnToSaleWizard = false;
   _cm.page = 1; _cm.searchQ = ''; _cm.categoryId = ''; _cm.selectedId = null; _cm.editingId = null;
@@ -28912,8 +29268,11 @@ function openCustomersModal(customerId) {
   _cmShowDetail(false); _cmShowForm(false);
   const listReady = _cmLoadList();
   _loadCustomerConfig().then(_cmRenderCategoryFilterOptions);
-  if (preselectId) listReady.then(() => _cmSelectCustomer(preselectId));
-  else requestAnimationFrame(() => $('#cm-search').focus());
+  if (preselectId) {
+    listReady.then(() => _cmSelectCustomer(preselectId)).then(() => {
+      if (opts.edit && _cm.selectedId === preselectId) $('#cm-btn-edit')?.click();
+    });
+  } else requestAnimationFrame(() => $('#cm-search').focus());
 }
 
 function _cmRenderCategoryFilterOptions() {
@@ -29439,6 +29798,24 @@ function _cmShowDetail(show) {
   $('#cm-detail-view').style.display  = show ? 'flex' : 'none';
 }
 
+// Under Login password: whether the customer can sign in on the business page, with a link to Business Profile → Customer accounts
+function _cmRenderPwHint(customer) {
+  const el = $('#cm-pw-hint');
+  if (!el) return;
+  const has = !!customer?.has_password;
+  const canBp = typeof window.openBusinessProfile === 'function' && $('#tpm-business-profile')?.style.display !== 'none';
+  el.innerHTML = `<i class="fa ${has ? 'fa-circle-check' : 'fa-circle-info'}" style="color:${has ? '#16a34a' : 'inherit'}"></i>`
+    + `<span>${has ? 'Has an account - signs in on your business page with this phone number and password.' : 'Set a password so this customer can sign in on your business page.'}</span>`
+    + (canBp ? '<a href="#" id="cm-pw-hint-link" style="color:var(--accent);font-weight:600;text-decoration:none">Customer accounts <i class="fa fa-arrow-right" style="font-size:10px"></i></a>' : '');
+  $('#cm-pw-hint-link')?.addEventListener('click', e => {
+    e.preventDefault();
+    const bpOpen = document.body.classList.contains('bp-open');
+    _cmClose();
+    // Opened from Business Profile: it is still open underneath, so just go back to it
+    if (!bpOpen) window.openBusinessProfile('customers');
+  });
+}
+
 function _cmShowForm(show, customer = null) {
   $('#cm-form-view').style.display   = show ? 'flex' : 'none';
   $('#cm-detail-empty').style.display = (!show && !_cm.selectedId) ? '' : 'none';
@@ -29450,6 +29827,12 @@ function _cmShowForm(show, customer = null) {
     $('#cm-f-name').value    = customer?.name    ?? '';
     $('#cm-f-phone').value   = customer?.phone   ?? '';
     $('#cm-f-email').value   = customer?.email   ?? '';
+    const pwEl = $('#cm-f-password');
+    if (pwEl) {
+      pwEl.value = '';
+      pwEl.placeholder = customer?.has_password ? 'Leave empty to keep the current password' : 'At least 6 characters';
+    }
+    _cmRenderPwHint(customer);
     $('#cm-f-address').value = customer?.address ?? '';
     $('#cm-f-industry').value = customer?.industry ?? '';
     $('#cm-f-notes').value   = customer?.notes   ?? '';
@@ -29468,6 +29851,7 @@ async function _cmSave() {
   const name          = $('#cm-f-name').value.trim();
   const phone         = $('#cm-f-phone').value.trim() || null;
   const email         = $('#cm-f-email').value.trim() || null;
+  const password      = $('#cm-f-password')?.value || '';
   const address       = $('#cm-f-address').value.trim() || null;
   const industry      = $('#cm-f-industry').value.trim() || null;
   const notes         = $('#cm-f-notes').value.trim() || null;
@@ -29483,6 +29867,7 @@ async function _cmSave() {
   if (_custCfg.requirePhone && !phone) { toast('Phone number is required', 'error'); $('#cm-f-phone').focus(); return; }
   if (_custCfg.requireEmail && !email) { toast('Email is required', 'error'); $('#cm-f-email').focus(); return; }
   if (_custCfg.requireAddress && !address) { toast('Address is required', 'error'); $('#cm-f-address').focus(); return; }
+  if (password && password.length < 6) { toast('Password must be at least 6 characters', 'error'); $('#cm-f-password').focus(); return; }
 
   const btn = $('#cm-form-save');
   btn.disabled = true; btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Saving…';
@@ -29497,6 +29882,7 @@ async function _cmSave() {
   }
 
   const payload = { name, phone, email, address, industry, notes, customer_type, customer_category_id, credit_limit };
+  if (password) payload.password = password;
   let res;
   if (_cm.editingId) {
     res = await API.updateCustomer(_cm.editingId, payload);
@@ -29507,7 +29893,7 @@ async function _cmSave() {
   btn.disabled = false; btn.innerHTML = '<i class="fa fa-check"></i> Save';
 
   if (res.status !== 200 && res.status !== 201) {
-    const msg = res.body?.errors?.name?.[0] || res.body?.message || 'Failed to save';
+    const msg = res.body?.errors?.name?.[0] || res.body?.errors?.password?.[0] || res.body?.message || 'Failed to save';
     toast(msg, 'error'); return;
   }
 
@@ -29606,7 +29992,7 @@ $('#cm-category-filter')?.addEventListener('change', e => {
   _cmLoadList();
 });
 
-['#cm-f-name','#cm-f-phone','#cm-f-email','#cm-f-address','#cm-f-industry','#cm-f-notes','#cm-f-credit-limit'].forEach(sel => {
+['#cm-f-name','#cm-f-phone','#cm-f-email','#cm-f-password','#cm-f-address','#cm-f-industry','#cm-f-notes','#cm-f-credit-limit'].forEach(sel => {
   $(sel)?.addEventListener('keydown', e => { if (e.key === 'Enter' && sel !== '#cm-f-notes') _cmSave(); if (e.key === 'Escape') $('#cm-form-cancel')?.click(); });
 });
 
@@ -37037,6 +37423,22 @@ async function handleProductClick(p) {
   // Shown in the Touch layout's cart Code column (client-only, not sent at checkout)
   cartItem._sku = p.sku || null;
 
+  // Loyalty customer pricing: a selected customer pays the loyalty price / offer
+  const _loyalty = _loyaltyFromProduct(p);
+  if (_loyalty) {
+    if (_tab?._customer && _loyalty.offer === 'not_for_sale') {
+      toast(`"${p.name}" is not for sale to loyalty customers`, 'error');
+      return;
+    }
+    cartItem._loyalty = _loyalty;
+    const _loyaltyP = _loyaltyCartPrice(_loyalty, _tab?._customer, cartItem._retailPrice, _wholesalePrice);
+    if (_loyaltyP != null) {
+      cartItem.price           = _loyaltyP;
+      cartItem._loyaltyApplied = true;
+      cartItem._custPrice      = _loyaltyP;
+    }
+  }
+
   // Changeable-price products: cashier confirms / edits the selling price first
   if (p.is_changeable_price) {
     if (!(await _applyChangeablePrice(cartItem))) return;
@@ -37338,8 +37740,10 @@ function renderCart() {
       ? `<span class="ci-badge ci-badge--rental"><i class="fa fa-calendar-days"></i> Return: ${escHtml(item._rentalReturnDate || '')} (${item._rentalDays || 1}d)</span>` : '';
     const dynamicBadge = item._isDynamic
       ? `<span class="ci-badge ci-badge--service"><i class="fa fa-wand-magic-sparkles"></i> Dynamic · ${Number(item.price).toFixed(2)} × ${item.qty}</span>` : '';
-    const extras = (discountBadge || noteBadge || typeBadge || warrantyBadge || creqBadge || rentalBadge || dynamicBadge)
-      ? `<div class="ci-badges">${typeBadge}${dynamicBadge}${discountBadge}${noteBadge}${warrantyBadge}${creqBadge}${rentalBadge}</div>` : '';
+    const loyaltyBadge = item._loyaltyApplied
+      ? `<span class="ci-badge ci-badge--loyalty" title="Loyalty customer price"><i class="fa fa-star"></i> Loyalty${item.price === 0 ? ' · Free' : ''}</span>` : '';
+    const extras = (discountBadge || noteBadge || typeBadge || warrantyBadge || creqBadge || rentalBadge || dynamicBadge || loyaltyBadge)
+      ? `<div class="ci-badges">${typeBadge}${dynamicBadge}${loyaltyBadge}${discountBadge}${noteBadge}${warrantyBadge}${creqBadge}${rentalBadge}</div>` : '';
     return `
     <div class="cart-item" data-key="${escHtml(item._key)}">
       <div class="ci-name">
@@ -37426,7 +37830,7 @@ $('#checkout-btn').addEventListener('click', openCheckout);
 $('#rb-checkout').addEventListener('click', () => { const t = activeTab(); if (t && t.cart.length) openCheckout(); });
 $('#btn-park')?.addEventListener('click', parkCurrentSale);
 $('#btn-recall')?.addEventListener('click', openParkedSalesModal);
-$('#btn-customer')?.addEventListener('click', openCustomerModal);
+$('#btn-customer')?.addEventListener('click', () => openCustomerModal());
 
 function _posCartPrefill() {
   const tab = activeTab();
@@ -37436,7 +37840,7 @@ function _posCartPrefill() {
     items: tab.cart.map(i => ({
       description: i.name,
       quantity:    i.qty,
-      unit_price:  i._basePrice ?? i.price,
+      unit_price:  i._custPrice ?? i._basePrice ?? i.price,
     })),
   };
 }
@@ -37480,7 +37884,7 @@ $('#pos-to-quote')?.addEventListener('click', () => {
     // Populate items table
     let subtotal = 0;
     $('#so-confirm-rows').innerHTML = tab.cart.map(i => {
-      const price = i._basePrice ?? i.price ?? 0;
+      const price = i._custPrice ?? i._basePrice ?? i.price ?? 0;
       const line  = Math.round(price * i.qty * 100) / 100;
       subtotal   += line;
       const qtyStr = i.qty % 1 === 0 ? i.qty : i.qty.toFixed(3).replace(/\.?0+$/, '');
@@ -37539,7 +37943,7 @@ $('#pos-to-quote')?.addEventListener('click', () => {
       items: tab.cart.map(i => ({
         description: i.name,
         quantity:    i.qty,
-        unit_price:  i._basePrice ?? i.price,
+        unit_price:  i._custPrice ?? i._basePrice ?? i.price,
       })),
     };
 

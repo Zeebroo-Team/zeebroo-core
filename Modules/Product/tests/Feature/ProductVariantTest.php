@@ -303,3 +303,74 @@ test('a value used by a variant keeps its code and cannot be removed', function 
 
     expect(fn () => $service->delete($a['color']))->toThrow(ValidationException::class);
 });
+
+test('each variant keeps its own loyalty prices', function () {
+    $business = variantTestBusiness();
+    $a = variantTestAttributes($business);
+    $polo = variantTestProduct($business, ['loyalty_redeemable' => true]);
+    $service = app(ProductVariantService::class);
+
+    $variants = $service->sync($business, $polo, [$a['color']->id], [
+        ['value_ids' => [$a['red']->id], 'unit_price' => 1500, 'loyalty_price' => 1400, 'loyalty_wholesale_price' => 1300],
+        ['value_ids' => [$a['blue']->id], 'unit_price' => 1800, 'loyalty_price' => null],
+    ]);
+    $red = $variants->firstWhere('variant_label', 'Red');
+    $blue = $variants->firstWhere('variant_label', 'Blue');
+
+    expect((float) $red->loyalty_price)->toBe(1400.0)
+        ->and((float) $red->loyalty_wholesale_price)->toBe(1300.0)
+        ->and($blue->loyalty_price)->toBeNull()
+        ->and($service->formatVariant($red)['loyalty_price'])->toBe(1400.0);
+
+    // A save that does not send loyalty prices (older app) leaves them alone
+    $service->sync($business, $polo, [$a['color']->id], [
+        ['value_ids' => [$a['red']->id], 'unit_price' => 1550],
+    ]);
+    expect((float) $red->fresh()->loyalty_price)->toBe(1400.0);
+
+    // The POS card of the variant carries its loyalty price
+    $card = collect(app(PosCatalogService::class)->productCardsForPos($business)['data'])->firstWhere('id', $red->id);
+    expect($card['loyalty_price'])->toBe(1400.0);
+});
+
+test('variant loyalty prices are dropped when the main product charges no loyalty price', function (array $parent) {
+    $business = variantTestBusiness();
+    $a = variantTestAttributes($business);
+    $polo = variantTestProduct($business, $parent);
+
+    $variants = app(ProductVariantService::class)->sync($business, $polo, [$a['color']->id], [
+        ['value_ids' => [$a['red']->id], 'unit_price' => 1500, 'loyalty_price' => 1400],
+    ]);
+
+    expect($variants->first()->loyalty_price)->toBeNull();
+})->with([
+    'loyalty off'  => [['loyalty_redeemable' => false]],
+    'free offer'   => [['loyalty_redeemable' => true, 'loyalty_offer_type' => 'free']],
+    'not for sale' => [['loyalty_redeemable' => true, 'loyalty_offer_type' => 'not_for_sale']],
+]);
+
+test('turning loyalty off on the main product clears its variants loyalty prices', function () {
+    $business = variantTestBusiness();
+    $a = variantTestAttributes($business);
+    $polo = variantTestProduct($business, ['loyalty_redeemable' => true]);
+    $service = app(ProductVariantService::class);
+    $red = $service->sync($business, $polo, [$a['color']->id], [
+        ['value_ids' => [$a['red']->id], 'unit_price' => 1500, 'loyalty_price' => 1400],
+    ])->first();
+
+    $polo->refresh()->forceFill(['loyalty_redeemable' => false])->save();
+    $service->propagateFromParent($polo);
+
+    expect($red->fresh()->loyalty_price)->toBeNull()
+        ->and($red->fresh()->loyalty_redeemable)->toBeFalse();
+});
+
+test('a negative variant loyalty price is rejected', function () {
+    $business = variantTestBusiness();
+    $a = variantTestAttributes($business);
+    $polo = variantTestProduct($business, ['loyalty_redeemable' => true]);
+
+    app(ProductVariantService::class)->sync($business, $polo, [$a['color']->id], [
+        ['value_ids' => [$a['red']->id], 'unit_price' => 1500, 'loyalty_price' => -5],
+    ]);
+})->throws(ValidationException::class);

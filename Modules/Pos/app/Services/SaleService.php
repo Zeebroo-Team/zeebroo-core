@@ -314,7 +314,14 @@ class SaleService
         $cartProductIds = array_map(fn ($l) => (int) $l['product']->id, $productLines);
         $activeDiscounts = $this->pricing->activeForProducts($business, $cartProductIds);
 
-        $sale = DB::transaction(function () use ($business, $user, $productLines, $serviceLines, $jobLines, $paymentMethod, $creditAccountId, $amountPaid, $notes, $channel, $discountPercent, $discountFlat, $amountTendered, $customerId, $deferSettlement, $branchId, $branchStockSeparate, $activeDiscounts, $scheduledAt, $posCounterId, $creditDueDate, $giftCardCode, $giftCardAmount, $couponCode, $soldAt, $clientUuid, $offlineRef, $cheque) {
+        // Loyalty customer pricing: a sale with a customer pays the loyalty price /
+        // offer on loyalty-redeemable products (walk-in sales keep the normal price).
+        $loyaltyPricing = app(\Modules\Product\Services\ProductLoyaltyPricingService::class);
+        $loyaltyCustomerType = $customerId !== null
+            ? Customer::query()->whereKey($customerId)->where('business_id', $business->id)->value('customer_type') ?? 'retail'
+            : null;
+
+        $sale = DB::transaction(function () use ($business, $user, $productLines, $serviceLines, $jobLines, $paymentMethod, $creditAccountId, $amountPaid, $notes, $channel, $discountPercent, $discountFlat, $amountTendered, $customerId, $deferSettlement, $branchId, $branchStockSeparate, $activeDiscounts, $scheduledAt, $posCounterId, $creditDueDate, $giftCardCode, $giftCardAmount, $couponCode, $soldAt, $clientUuid, $offlineRef, $cheque, $loyaltyPricing, $loyaltyCustomerType) {
             $sale = $business->sales()->create([
                 'branch_id'       => $branchId,
                 'pos_counter_id'  => $posCounterId,
@@ -398,6 +405,16 @@ class SaleService
                             : min((float) $discount->discount_value, $rawPrice);
                     }
                     $finalSellPrice = round(max(0.0, $rawPrice - $discountPerUnit), 2);
+
+                    // Loyalty customer price replaces the catalog price; the saving
+                    // is recorded as the line's discount. Cashier-set prices win.
+                    if ($loyaltyCustomerType !== null && ! $isRentalLine && $customUnitPrice === null) {
+                        $loyaltyPrice = $loyaltyPricing->unitPriceFor($product, $loyaltyCustomerType, $finalSellPrice);
+                        if ($loyaltyPrice !== null) {
+                            $finalSellPrice  = $loyaltyPrice;
+                            $discountPerUnit = round(max(0.0, $rawPrice - $loyaltyPrice), 2);
+                        }
+                    }
 
                     // Apply optional cashier-entered per-item discount on top of catalog price
                     $itemDiscPct = isset($line['item_discount_percent']) ? (float) $line['item_discount_percent'] : 0.0;

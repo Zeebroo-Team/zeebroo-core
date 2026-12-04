@@ -246,17 +246,26 @@ class PosCatalogService
         // Grouped: a main product also matches through its variants' names / SKUs / barcodes.
         foreach (preg_split('/\s+/', trim((string) $search), -1, PREG_SPLIT_NO_EMPTY) as $word) {
             $like = '%'.addcslashes($word, '%_\\').'%';
-            $query->where(function ($builder) use ($like, $grouped) {
+            $query->where(function ($builder) use ($like, $grouped, $business) {
                 $builder->where('name', 'like', $like)
                     ->orWhere('sku', 'like', $like)
                     ->orWhereHas('stockLayers', fn ($l) => $l->where('batch_sku', 'like', $like));
                 if ($grouped) {
-                    $builder->orWhereHas('variants', fn ($v) => $v
+                    // Non-correlated "id IN (parents of matching variants)": evaluated once,
+                    // instead of a whereHas('variants') EXISTS per product row, which took
+                    // ~20s on a 5k-product catalog (SQLite has no parent_product_id index).
+                    $builder->orWhereIn('products.id', Product::query()
+                        ->select('parent_product_id')
+                        ->whereNotNull('parent_product_id')
+                        ->where('business_id', $business->id)
                         ->where('is_active', true)
                         ->where(fn ($m) => $m
                             ->where('name', 'like', $like)
                             ->orWhere('sku', 'like', $like)
-                            ->orWhereHas('stockLayers', fn ($l) => $l->where('batch_sku', 'like', $like))));
+                            ->orWhereIn('id', fn ($l) => $l
+                                ->select('product_id')
+                                ->from('product_stock_layers')
+                                ->where('batch_sku', 'like', $like))));
                 }
             });
         }
@@ -530,6 +539,7 @@ class PosCatalogService
             'track_expiry'       => (bool) $product->track_expiry,
             'courier_delivery'   => (bool) $product->courier_delivery,
             'loyalty_redeemable' => (bool) $product->loyalty_redeemable,
+            ...app(\Modules\Product\Services\ProductLoyaltyPricingService::class)->toArray($product),
             'is_subscription'              => (bool) $product->is_subscription,
             'subscription_recurring_period' => $product->subscription_recurring_period,
             'subscription_free_trial'      => (bool) $product->subscription_free_trial,

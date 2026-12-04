@@ -9,6 +9,7 @@ use Modules\Business\Http\Controllers\BusinessLogoGenerationController;
 use Modules\Business\Http\Controllers\BusinessRoleController;
 use Modules\Business\Http\Controllers\BusinessUserController;
 use Modules\Business\Http\Controllers\GetStartedController;
+use Modules\Business\Http\Controllers\PublicCustomerController;
 use Modules\Business\Http\Controllers\PublicPageController;
 
 // Public business profile page managed from the desktop account menu → Business Profile.
@@ -25,6 +26,23 @@ Route::get('/{slug}/preview', [PublicPageController::class, 'preview'])
     ->middleware('signed')
     ->fallback()
     ->name('business.public-page.preview');
+// Customer accounts on the public page: sign up / in with name, phone and password,
+// profile, password and complaints. Fallback for the same reason as the page itself.
+Route::prefix('/{slug}/account')
+    ->where(['slug' => '[a-z0-9-]+'])
+    ->controller(PublicCustomerController::class)
+    ->name('business.public-page.account.')
+    ->group(function (): void {
+        Route::post('register',  'register') ->middleware('throttle:10,1')->fallback()->name('register');
+        Route::post('login',     'login')    ->middleware('throttle:10,1')->fallback()->name('login');
+        Route::post('logout',    'logout')   ->fallback()->name('logout');
+        Route::post('profile',   'profile')  ->middleware('throttle:20,1')->fallback()->name('profile');
+        Route::post('password',  'password') ->middleware('throttle:10,1')->fallback()->name('password');
+        Route::post('complaint', 'complaint')->middleware('throttle:5,1')->fallback()->name('complaint');
+        // Complaint chat: the window polls for new messages and sends new ones
+        Route::get ('complaints/{complaint}/messages', 'messages')   ->whereNumber('complaint')->middleware('throttle:60,1')->fallback()->name('complaint.messages');
+        Route::post('complaints/{complaint}/messages', 'sendMessage')->whereNumber('complaint')->middleware('throttle:20,1')->fallback()->name('complaint.messages.send');
+    });
 
 // Team invitation link from the email — public: the invitee may not have an account yet.
 Route::get('/invitations/{token}', [BusinessInvitationController::class, 'show'])

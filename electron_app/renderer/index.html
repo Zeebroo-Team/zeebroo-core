@@ -6671,6 +6671,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
               <option value="stock_desc">Stock High–Low</option>
             </select>
           </div>
+          <span class="inv-result-count" id="inv-result-count"><i class="fa fa-boxes-stacked"></i> <span id="inv-result-count-text">-</span></span>
           <button class="inv-filter-clear" id="inv-filter-clear" title="Clear filters"><i class="fa fa-xmark"></i> Clear</button>
         </div>
         <div class="inv-bulk-bar" id="inv-bulk-bar" style="display:none">
@@ -6841,6 +6842,46 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
                 <select id="prod-f-unit" class="po-field-input">
                   <option value="">— No unit —</option>
                 </select>
+              </div>
+              <!-- Loyalty customer pricing (shown when Advanced > Loyalty Redeemable is on) -->
+              <div id="prod-loyalty-pricing" class="prod-loyalty-pricing" style="display:none">
+                <div class="prod-loyalty-pricing-hdr">
+                  <i class="fa fa-star"></i> Loyalty Customer Pricing
+                  <span class="prod-loyalty-pricing-hint">Used when a customer is selected at POS. Walk-in sales keep the normal price.</span>
+                </div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+                  <div class="po-field">
+                    <label class="po-field-label">Loyalty Offer</label>
+                    <select id="prod-f-loyalty-offer-type" class="po-field-input">
+                      <option value="">No offer</option>
+                      <option value="flat">Flat discount</option>
+                      <option value="percentage">Percentage discount</option>
+                      <option value="free">Free</option>
+                      <option value="not_for_sale">Not for sale</option>
+                    </select>
+                  </div>
+                  <div class="po-field" id="prod-loyalty-offer-value-field" style="display:none">
+                    <label class="po-field-label" id="prod-loyalty-offer-value-label">Discount Amount</label>
+                    <input type="number" id="prod-f-loyalty-offer-value" class="po-field-input" min="0" step="0.01" placeholder="0.00">
+                  </div>
+                </div>
+                <!-- Hidden for Free / Not for sale: no price is charged to loyalty customers -->
+                <div id="prod-loyalty-price-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+                  <div class="po-field">
+                    <label class="po-field-label">Loyalty Selling Price</label>
+                    <input type="number" id="prod-f-loyalty-price" class="po-field-input" min="0" step="0.01" placeholder="same as selling price">
+                  </div>
+                  <div class="po-field">
+                    <label class="po-field-label">Loyalty Wholesale Price</label>
+                    <input type="number" id="prod-f-loyalty-wholesale-price" class="po-field-input" min="0" step="0.01" placeholder="same as wholesale price">
+                  </div>
+                </div>
+                <!-- Products with variants: each variant gets its own loyalty price in a modal -->
+                <div id="prod-loyalty-variant-row" class="prod-loyalty-variant-row" style="display:none">
+                  <button type="button" id="prod-loyalty-variant-btn" class="po-btn-ghost" style="width:fit-content"><i class="fa fa-star" style="color:#f59e0b"></i> Set loyalty price per variant</button>
+                  <span id="prod-loyalty-variant-summary"></span>
+                </div>
+                <div id="prod-loyalty-offer-note" class="prod-loyalty-pricing-note"></div>
               </div>
               <!-- Edit mode: single stock quantity -->
               <div class="po-field" id="prod-stock-field" style="display:none;max-width:220px">
@@ -22172,6 +22213,9 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <input type="text" id="cm-f-phone"   class="cm-input" placeholder="+1 234 567 8900">
             <label class="cm-label">Email <span id="cm-req-email" style="color:#ef4444;display:none">*</span></label>
             <input type="email" id="cm-f-email"  class="cm-input" placeholder="john@example.com">
+            <label class="cm-label">Login Password <span style="font-weight:400;opacity:.7">(optional)</span></label>
+            <input type="password" id="cm-f-password" class="cm-input" placeholder="At least 6 characters" autocomplete="new-password" maxlength="255">
+            <div id="cm-pw-hint" class="cm-pw-hint" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:-2px 0 8px;font-size:11.5px;color:var(--text-muted)"></div>
             <label class="cm-label">Address <span id="cm-req-address" style="color:#ef4444;display:none">*</span></label>
             <input type="text" id="cm-f-address" class="cm-input" placeholder="Street, City">
             <label class="cm-label">Industry <span style="font-weight:400;opacity:.7">(optional)</span></label>
@@ -22352,6 +22396,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
       <span>Select Customer</span>
       <button class="psm-close" id="cust-modal-close"><i class="fa fa-xmark"></i></button>
     </div>
+    <div id="cust-current" class="cust-current" style="display:none"></div>
     <div class="cust-search-row">
       <i class="fa fa-magnifying-glass cust-search-icon"></i>
       <input type="text" id="cust-search-input" class="cust-search-input" placeholder="Search by name, phone or email…">

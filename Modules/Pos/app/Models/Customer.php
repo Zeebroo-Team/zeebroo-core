@@ -12,12 +12,15 @@ class Customer extends Model
 {
     protected $table = 'pos_customers';
 
-    protected $fillable = ['business_id', 'client_uuid', 'name', 'phone', 'email', 'address', 'industry', 'notes', 'customer_type', 'customer_category_id', 'credit_limit'];
+    protected $fillable = ['business_id', 'client_uuid', 'name', 'phone', 'email', 'address', 'industry', 'notes', 'customer_type', 'customer_category_id', 'credit_limit', 'password'];
+
+    protected $hidden = ['password'];
 
     protected function casts(): array
     {
         return [
             'credit_limit' => 'decimal:2',
+            'password'     => 'hashed',
         ];
     }
 

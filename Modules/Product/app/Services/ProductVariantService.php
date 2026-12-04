@@ -48,6 +48,8 @@ class ProductVariantService
         'courier_delivery',
         'delivery_methods',
         'loyalty_redeemable',
+        'loyalty_offer_type',
+        'loyalty_offer_value',
         'is_customer_required',
         'item_wise_tax',
         'item_wise_discount',
@@ -196,6 +198,18 @@ class ProductVariantService
                     continue;
                 }
 
+                // Per-variant loyalty prices: only when sent, so older clients leave them alone.
+                $loyalty = [];
+                foreach (['loyalty_price', 'loyalty_wholesale_price'] as $key) {
+                    if (array_key_exists($key, $row)) {
+                        $loyalty[$key] = $this->nullableMoney($row[$key]);
+                    }
+                }
+                if (in_array(false, $loyalty, true)) {
+                    $errors["variants.$i.loyalty_price"] = "Loyalty prices for $label must be 0 or more.";
+                    continue;
+                }
+
                 $fileId = ! empty($row['file_manager_file_id']) ? (int) $row['file_manager_file_id'] : null;
                 if ($fileId !== null && ! FileManagerFile::query()->whereKey($fileId)->where('business_id', $business->id)->exists()) {
                     $errors["variants.$i.file_manager_file_id"] = 'The selected image is not available.';
@@ -218,6 +232,7 @@ class ProductVariantService
                     'unit_price' => round((float) $price, 2),
                     'cost_price' => $cost,
                     'wholesale'  => $wholesale,
+                    'loyalty'    => $loyalty,
                     'is_active'  => array_key_exists('is_active', $row) ? filter_var($row['is_active'], FILTER_VALIDATE_BOOLEAN) : true,
                     'file_id'    => $fileId,
                     'keep_file'  => ! array_key_exists('file_manager_file_id', $row),
@@ -236,6 +251,7 @@ class ProductVariantService
             }
 
             $inherited = $this->inheritedValues($parent);
+            $loyaltyPriced = $this->loyaltyPriced($parent);
             $categoryIds = $parent->categories()->pluck('product_categories.id')->all();
             $brandIds = $parent->brands()->pluck('product_brands.id')->all();
 
@@ -250,7 +266,9 @@ class ProductVariantService
                     'cost_price'      => $plan['cost_price'],
                     'wholesale_price' => $plan['wholesale'],
                     'is_active'       => $plan['is_active'],
-                ]);
+                ], $loyaltyPriced
+                    ? $plan['loyalty']
+                    : ['loyalty_price' => null, 'loyalty_wholesale_price' => null]);
                 if (! $plan['keep_file'] || $variant === null) {
                     $fill['file_manager_file_id'] = $plan['file_id'];
                 }
@@ -328,6 +346,10 @@ class ProductVariantService
             foreach ($parent->variants()->get() as $variant) {
                 $fill = $inherited;
                 $fill['name'] = $parent->name.(filled($variant->variant_label) ? ' - '.$variant->variant_label : '');
+                if (! $this->loyaltyPriced($parent)) {
+                    $fill['loyalty_price'] = null;
+                    $fill['loyalty_wholesale_price'] = null;
+                }
                 $variant->fill($fill)->save();
                 $variant->categories()->sync($categoryIds);
                 $variant->brands()->sync($brandIds);
@@ -465,6 +487,8 @@ class ProductVariantService
             'unit_price'           => $variant->unit_price !== null ? (float) $variant->unit_price : null,
             'cost_price'           => $variant->cost_price !== null ? (float) $variant->cost_price : null,
             'wholesale_price'      => $variant->wholesale_price !== null ? (float) $variant->wholesale_price : null,
+            'loyalty_price'           => $variant->loyalty_price !== null ? (float) $variant->loyalty_price : null,
+            'loyalty_wholesale_price' => $variant->loyalty_wholesale_price !== null ? (float) $variant->loyalty_wholesale_price : null,
             'stock_quantity'       => round((float) $variant->stock_quantity, 3),
             'is_active'            => (bool) $variant->is_active,
             'file_manager_file_id' => $variant->file_manager_file_id,
@@ -606,6 +630,16 @@ class ProductVariantService
     }
 
     /** null for blank, the rounded amount, or false when negative / not a number. */
+    /**
+     * Variant loyalty prices only mean something while the main product is loyalty
+     * redeemable with an offer that charges a price (not Free / Not for sale).
+     */
+    private function loyaltyPriced(Product $parent): bool
+    {
+        return (bool) $parent->loyalty_redeemable
+            && ! in_array($parent->loyalty_offer_type, [ProductLoyaltyPricingService::OFFER_FREE, ProductLoyaltyPricingService::OFFER_NOT_FOR_SALE], true);
+    }
+
     private function nullableMoney(mixed $value): float|null|false
     {
         if ($value === null || $value === '') {

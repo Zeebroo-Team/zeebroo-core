@@ -44,6 +44,7 @@ beforeEach(function () {
     (require base_path('Modules/Business/database/migrations/2026_12_03_110000_add_theme_colors_to_business_public_pages_table.php'))->up();
     (require base_path('Modules/Business/database/migrations/2026_12_03_120000_make_opening_hours_text_on_business_public_pages_table.php'))->up();
     (require base_path('Modules/Business/database/migrations/2026_12_04_100000_add_layout_to_business_public_pages_table.php'))->up();
+    (require base_path('Modules/Business/database/migrations/2026_12_04_140100_add_customer_accounts_to_business_public_pages_table.php'))->up();
 });
 
 function bppBusiness(string $name = 'Abc Solution'): Business
@@ -122,6 +123,42 @@ it('shows every running discount by default and only the picked ones after a sel
     // The picked product shows its discounted price
     $page = $svc->update($page, ['product_ids' => [$prod->id]]);
     expect($svc->selectedProducts($page)[0])->toMatchArray(['sale_price' => 500.0, 'discount_label' => '50% OFF']);
+});
+
+it('shows a product with variants with its price range, stock and options', function () {
+    $svc    = app(BusinessPublicPageService::class);
+    $biz    = bppBusiness();
+    $parent = bppProduct($biz, ['name' => 'Polo', 'sku' => 'PLO', 'has_variants' => true, 'stock_quantity' => 0, 'unit_price' => 3000]);
+    $red    = bppProduct($biz, ['name' => 'Polo - Red / M', 'variant_label' => 'Red / M', 'sku' => 'PLO-RED-M', 'parent_product_id' => $parent->id, 'unit_price' => 3000, 'stock_quantity' => 0]);
+    $blue   = bppProduct($biz, ['name' => 'Polo - Blue / L', 'variant_label' => 'Blue / L', 'sku' => 'PLO-BLU-L', 'parent_product_id' => $parent->id, 'unit_price' => 3500, 'stock_quantity' => 4]);
+    bppProduct($biz, ['name' => 'Polo - Off', 'variant_label' => 'Off', 'parent_product_id' => $parent->id, 'is_active' => false]);
+    // 10% off the main product applies to each variant's own price
+    ProductDiscount::create(['business_id' => $biz->id, 'product_id' => $parent->id, 'name' => 'Ten', 'discount_type' => 'percentage', 'discount_value' => 10, 'is_active' => true]);
+
+    // The picker lists the main product only, found by a variant's SKU too
+    $opts = $svc->productOptions($biz, 'BLU');
+    expect($opts)->toHaveCount(1)
+        ->and($opts[0])->toMatchArray(['id' => $parent->id, 'price' => 3000.0, 'price_max' => 3500.0, 'in_stock' => true, 'variant_count' => 2]);
+
+    $page = $svc->update($svc->forBusiness($biz), ['product_ids' => [$parent->id], 'is_published' => true, 'whatsapp' => '+94 77 123 4567']);
+    $row  = $svc->selectedProducts($page)[0];
+    expect($row['in_stock'])->toBeTrue()
+        ->and($row['sale_price'])->toBe(2700.0)
+        ->and($row['discount_label'])->toBe('10% OFF')
+        ->and(collect($row['variants'])->pluck('label')->all())->toBe(['Red / M', 'Blue / L'])
+        ->and(collect($row['variants'])->pluck('sale_price')->all())->toBe([2700.0, 3150.0])
+        ->and($row['variants'][0]['in_stock'])->toBeFalse()
+        ->and($row['option_groups'])->toBe([['name' => null, 'values' => ['Red', 'Blue']], ['name' => null, 'values' => ['M', 'L']]]);
+
+    $this->get('/'.$page->slug)
+        ->assertOk()
+        ->assertSee('From 2,700.00', false)
+        ->assertSee('class="pc-var oos"', false)
+        ->assertSee('data-g="0" data-v="Blue"', false)
+        ->assertSee('data-g="1" data-v="L"', false)
+        ->assertSee('2 options')
+        ->assertSee('Choose options')
+        ->assertDontSee('Out of stock</span>', false);
 });
 
 it('lists only campaigns running today', function () {
@@ -244,7 +281,12 @@ it('uses the template parts until the owner picks their own, and cleans the layo
     expect($page->layout)->toMatchArray([
         'header' => 'minimal', 'hero' => 'banner', 'card' => 'list', 'footer' => 'columns',
         'hero_height' => 'large', 'card_cols' => '1', 'mobile_bar' => false, 'header_sticky' => true,
+        // Block parts the template does not name use the part default
+        'banners' => 'slider', 'campaigns' => 'wide', 'deals' => 'grid', 'about' => 'card', 'contact' => 'cards', 'map' => 'card',
     ])->and($page->layout)->not->toHaveKey('junk');
+
+    $page = $svc->update($page, ['layout' => ['header' => 'tabs', 'footer' => 'statement', 'about' => 'quote', 'map' => 'nope']]);
+    expect($page->layout)->toMatchArray(['header' => 'tabs', 'footer' => 'statement', 'about' => 'quote', 'map' => 'card']);
 });
 
 it('renders the chosen parts and options on the public page', function () {
@@ -271,6 +313,29 @@ it('renders the chosen parts and options on the public page', function () {
         // WhatsApp order link names the product
         ->assertSee('https://wa.me/94771234567?text=Hi%20Abc%20Solution%2C%20I%20would%20like%20to%20order%3A%20Gaming%20Mouse', false);
 
+    // The new header, footer and block styles render on the live page too
+    $svc->update($page, [
+        'about' => 'We fix computers.', 'opening_hours' => 'Mon - Fri 9 - 5', 'address' => '12 Main Street', 'phone' => '0771234567',
+        'layout' => ['header' => 'tabs', 'footer' => 'card', 'about' => 'split', 'contact' => 'panel', 'map' => 'split', 'deals' => 'spotlight'],
+    ]);
+    $this->get('/'.$page->slug)->assertOk()
+        ->assertSee('hdr-tabs', false)->assertSee('ftr-card', false)->assertSee('about-split', false)
+        ->assertSee('ct-panel', false)->assertSee('map-split', false)->assertSee('<iframe', false);
+
+    $svc->update($page, ['layout' => ['header' => 'colour', 'footer' => 'tiles', 'about' => 'quote', 'contact' => 'tiles', 'map' => 'wide']]);
+    $this->get('/'.$page->slug)->assertOk()
+        ->assertSee('hdr-colour', false)->assertSee('ftr-tiles', false)->assertSee('about-quote', false)
+        ->assertSee('ct-tiles', false)->assertSee('mp-wide', false);
+
+    $svc->update($page, ['layout' => ['header' => 'pill', 'footer' => 'statement']]);
+    $this->get('/'.$page->slug)->assertOk()->assertSee('hdr-pill', false)->assertSee('ftr-stmt-name', false);
+
+    // Sign in window style: the template's own by default, the owner's pick once chosen
+    $svc->update($page, ['template' => 'luxe', 'layout' => []]);
+    $this->get('/'.$page->slug)->assertOk()->assertSee('acct acct-v-fashion', false);
+    $svc->update($page, ['layout' => ['account' => 'glass']]);
+    $this->get('/'.$page->slug)->assertOk()->assertSee('acct acct-v-glass', false)->assertSee('name="_token"', false);
+
     $svc->update($page, ['layout' => ['card_button' => false, 'mobile_bar' => false]]);
 
     $this->get('/'.$page->slug)->assertOk()
@@ -278,11 +343,44 @@ it('renders the chosen parts and options on the public page', function () {
         ->assertDontSee('class="abar"', false);
 });
 
+it('renders every header and hero style, and the website style templates', function () {
+    $svc  = app(BusinessPublicPageService::class);
+    $biz  = bppBusiness();
+    $prod = bppProduct($biz, ['name' => 'Oak Chair']);
+    $page = $svc->forBusiness($biz);
+    $svc->update($page, [
+        'is_published' => true, 'title' => 'Festela Handmade', 'tagline' => 'Handmade collection',
+        'phone' => '0771234567', 'address' => '12 Main Street', 'product_ids' => [$prod->id],
+    ]);
+
+    foreach (array_keys(BusinessPublicPage::PARTS['header']['variants']) as $hdr) {
+        $svc->update($page, ['layout' => ['header' => $hdr]]);
+        $this->get('/'.$page->slug)->assertOk()->assertSee('site-hdr hdr-'.$hdr, false);
+    }
+    foreach (array_keys(BusinessPublicPage::PARTS['hero']['variants']) as $hero) {
+        $svc->update($page, ['layout' => ['hero' => $hero]]);
+        $this->get('/'.$page->slug)->assertOk()->assertSee('hero hero-'.$hero, false)->assertSee('<h1', false);
+    }
+
+    // Two colour headline, tagline under the name, over-photo bar light on a dark hero
+    $svc->update($page, ['layout' => ['header' => 'brand', 'hero' => 'frame']]);
+    $this->get('/'.$page->slug)->assertSee('<span class="h1-hl">Handmade</span>', false)->assertSee('class="brand-sub"', false);
+    $svc->update($page, ['layout' => ['header' => 'overlay', 'hero' => 'poster']]);
+    $this->get('/'.$page->slug)->assertSee('hdr-overlay on-dark', false)->assertSee('class="hero-big"', false);
+
+    foreach (['chic', 'agency', 'kids', 'interior', 'handmade', 'cellar', 'gallery'] as $tpl) {
+        $svc->update($page, ['template' => $tpl, 'layout' => []]);
+        $parts = BusinessPublicPage::templateParts($tpl);
+        $this->get('/'.$page->slug)->assertOk()->assertSee('tpl-'.$tpl, false)
+            ->assertSee('hdr-'.$parts['header'], false)->assertSee('hero-'.$parts['hero'], false);
+    }
+});
+
 it('previews every variant of a part, and the whole page, with unsaved choices', function () {
     $svc  = app(BusinessPublicPageService::class);
     $page = $svc->forBusiness(bppBusiness());
 
-    foreach (['header', 'hero', 'card', 'footer'] as $part) {
+    foreach (array_keys(BusinessPublicPage::PARTS) as $part) {
         $pages = $svc->partPreviews($page, $part, ['template' => 'luxe', 'primary_color' => '#16a34a']);
 
         expect(array_keys($pages))->toBe(array_keys(BusinessPublicPage::PARTS[$part]['variants']));
@@ -294,6 +392,33 @@ it('previews every variant of a part, and the whole page, with unsaved choices',
 
     // No products picked yet: the card previews fall back to samples
     expect($svc->partPreviews($page, 'card')['list'])->toContain('cards-list')->toContain('Sample product');
+
+    // Block parts with nothing added yet still preview every style, with sample content
+    $banners = $svc->partPreviews($page, 'banners');
+    expect($banners['grid'])->toContain('bn-grid')->toContain('data:image/svg+xml')
+        ->and($banners['peek'])->toContain('bn-peek');
+    expect($svc->partPreviews($page, 'campaigns')['poster'])->toContain('cp-poster')->toContain('Weekend sale');
+    expect($svc->partPreviews($page, 'deals')['row'])->toContain('deals-row')->toContain('15% OFF');
+    $about = $svc->partPreviews($page, 'about');
+    expect($about['quote'])->toContain('about-quote')
+        ->and($about['band'])->toContain('about-band')
+        ->and($about['backdrop'])->toContain('about-backdrop')
+        ->and($about['magazine'])->toContain('about-mag')
+        ->and($about['editorial'])->toContain('about-ed')
+        ->and($about['plain'])->toContain('about-plain');
+    expect($svc->partPreviews($page, 'contact')['tiles'])->toContain('ct-tiles')->toContain('Opening hours');
+    expect($svc->partPreviews($page, 'map')['split'])->toContain('map-split');
+    // Sign in window: every style shows the window open on the Sign in tab, with no session data
+    $acct = $svc->partPreviews($page, 'account');
+    expect($acct)->toHaveCount(count(BusinessPublicPage::PARTS['account']['variants']));
+    foreach ($acct as $av => $html) {
+        expect($html)->toContain('acct acct-v-' . $av . ' is-guest open')->toContain('id="acct-t-login" value="login" checked')
+            ->not->toContain('name="_token"');
+    }
+    foreach (['card', 'tiles', 'statement'] as $fv) {
+        expect($svc->partPreviews($page, 'footer')[$fv])->toContain('ftr-' . $fv)->toContain('only-ph');
+    }
+    expect($page->fresh()->phone)->toBeNull();
 
     $one = $svc->partPreviews($page, 'page', ['layout' => ['footer' => 'simple']]);
     expect(array_keys($one))->toBe(['page'])->and($one['page'])->toContain('ftr-simple');
@@ -311,7 +436,7 @@ it('serves part previews to the desktop editor', function () {
     ]);
 
     // Skip the auth / permission plumbing: resolve straight to the business
-    $mock = Mockery::mock(\Modules\Business\Http\Controllers\Api\BusinessPublicPageApiController::class, [$svc])
+    $mock = Mockery::mock(\Modules\Business\Http\Controllers\Api\BusinessPublicPageApiController::class, [$svc, app(\Modules\Business\Services\BusinessPageCustomerService::class)])
         ->makePartial()->shouldAllowMockingProtectedMethods();
     $mock->shouldReceive('businessOrAbort')->andReturn($biz);
     $mock->shouldReceive('abortUnlessPerm')->andReturnNull();

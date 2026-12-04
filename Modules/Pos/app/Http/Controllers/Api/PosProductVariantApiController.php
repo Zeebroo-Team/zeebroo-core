@@ -52,6 +52,8 @@ class PosProductVariantApiController extends Controller
             'variants.*.unit_price'           => ['required', 'numeric', 'min:0'],
             'variants.*.cost_price'           => ['nullable', 'numeric', 'min:0'],
             'variants.*.wholesale_price'      => ['nullable', 'numeric', 'min:0'],
+            'variants.*.loyalty_price'           => ['nullable', 'numeric', 'min:0'],
+            'variants.*.loyalty_wholesale_price' => ['nullable', 'numeric', 'min:0'],
             'variants.*.is_active'            => ['nullable', 'boolean'],
             'variants.*.file_manager_file_id' => ['nullable', 'integer'],
             'variants.*.opening_quantity'     => ['nullable', 'numeric', 'min:0'],
