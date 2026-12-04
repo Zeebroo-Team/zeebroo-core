@@ -606,19 +606,25 @@ function _escposBuffer(receipt, paperWidth, margins = {}, logo = null) {
   push(0x1B, 0x40);  // ESC @ — initialize printer
   feedMm(mg.top);
 
-  // Logo — centred inside the margins by left-padding each raster row with blank bytes
-  if (logo) {
-    const headDots = paperWidth === 58 ? 384 : 576;
+  // 1-bit raster image ({ width, height, bytesPerRow, bits }), centred inside the margins
+  // by left-padding each raster row with blank bytes (GS v 0)
+  const headDots = paperWidth === 58 ? 384 : 576;
+  const raster = (img) => {
     const areaL    = LPAD * 12;
     const areaW    = headDots - LPAD * 12 - RPAD * 12;
-    const padBytes = Math.max(0, Math.floor((areaL + Math.max(0, (areaW - logo.width) / 2)) / 8));
-    const rowBytes = Math.min(Math.ceil(headDots / 8), padBytes + logo.bytesPerRow);
+    const padBytes = Math.max(0, Math.floor((areaL + Math.max(0, (areaW - img.width) / 2)) / 8));
+    const rowBytes = Math.min(Math.ceil(headDots / 8), padBytes + img.bytesPerRow);
     const copy     = rowBytes - padBytes;
-    push(0x1D, 0x76, 0x30, 0x00, rowBytes & 0xFF, rowBytes >> 8, logo.height & 0xFF, logo.height >> 8);
-    for (let y = 0; y < logo.height; y++) {
+    push(0x1D, 0x76, 0x30, 0x00, rowBytes & 0xFF, rowBytes >> 8, img.height & 0xFF, img.height >> 8);
+    for (let y = 0; y < img.height; y++) {
       for (let p = 0; p < padBytes; p++) buf.push(0);
-      for (let b = 0; b < copy; b++) buf.push(logo.bits[y * logo.bytesPerRow + b]);
+      for (let b = 0; b < copy; b++) buf.push(img.bits[y * img.bytesPerRow + b]);
     }
+  };
+
+  // Logo
+  if (logo) {
+    raster(logo);
     const gap = Math.min(20, Math.max(0, parseFloat(receipt.logoGap)));
     feedMm(Number.isFinite(gap) ? gap : 2);
   }
@@ -675,6 +681,40 @@ function _escposBuffer(receipt, paperWidth, margins = {}, logo = null) {
     for (const ch of payload) push(ch.charCodeAt(0));
     push(0x0A);
     alignL();
+  };
+
+  // QR code as a raster image, so it prints on any ESC/POS printer (not every model has
+  // the native GS ( k QR command). qr: { size: n, dark: '0101…' (n × n, row-major), text }
+  const qrCode = (qr) => {
+    const n = parseInt(qr?.size, 10);
+    const dark = String(qr?.dark || '');
+    if (!n || n < 21 || n > 177 || dark.length !== n * n) return;
+    // ≈21 / 26 mm at 8 dots per mm, times the size % set in the layout editor (50–200),
+    // never wider than the printable area inside the margins
+    const scale  = Math.min(2, Math.max(0.5, (parseFloat(qr.sizePct) || 100) / 100));
+    const areaW  = headDots - LPAD * 12 - RPAD * 12;
+    const target = Math.min(areaW, Math.round((paperWidth === 58 ? 168 : 208) * scale));
+    const m = Math.max(2, Math.min(16, Math.floor(target / n)));
+    const width = n * m;
+    const bytesPerRow = Math.ceil(width / 8);
+    const bits = Buffer.alloc(bytesPerRow * width);
+    for (let r = 0; r < n; r++) {
+      for (let c = 0; c < n; c++) {
+        if (dark.charCodeAt(r * n + c) !== 49) continue;     // '1'
+        for (let dy = 0; dy < m; dy++) {
+          const row = (r * m + dy) * bytesPerRow;
+          for (let dx = 0; dx < m; dx++) {
+            const x = c * m + dx;
+            bits[row + (x >> 3)] |= 0x80 >> (x & 7);
+          }
+        }
+      }
+    }
+    feedMm(2);
+    raster({ width, height: width, bytesPerRow, bits });
+    feedMm(1);
+    const txt = _escposAscii(String(qr.text || '')).trim();
+    for (let i = 0; i < txt.length; i += COL) { alignC(); println(ctr(txt.slice(i, i + COL))); }
   };
 
   // A ticket (repair job intake) has no item table: free text lines, a few totals and a barcode.
@@ -775,6 +815,9 @@ function _escposBuffer(receipt, paperWidth, margins = {}, logo = null) {
     alignL();
     for (const l of receipt.notes.split('\n')) println(l.slice(0, COL));
   }
+
+  // QR code (and optionally its link) above the thank-you line
+  if (receipt.qr) qrCode(receipt.qr);
 
   // Footer
   feed(1);
@@ -950,7 +993,10 @@ function _thermalHtml(html, paperWidth, margins = {}, { leftAlign = false } = {}
   .rcpt-payment-badge{ display:inline-block; padding:1px 8px; border:1px solid #333; font-size:8.5pt; font-weight:700; text-transform:uppercase; letter-spacing:.04em; }
   .rcpt-footer       { text-align:center; font-size:8pt; color:#555; margin-top:10px; line-height:1.5; }
   .rcpt-thank        { text-align:center; font-size:10pt; font-weight:700; margin:8px 0 3px; }
-  .rcpt-note         { font-size:8.5pt; color:#444; margin:4px 0; font-style:italic; white-space:pre-wrap; }
+  .rcpt-qr           { text-align:center; margin:8px 0 2px; }
+  .rcpt-qr-img       { display:block; width:min(100%, calc(${paperMm === 58 ? 22 : 26}mm * var(--rcpt-qr-scale, 1))); aspect-ratio:1; height:auto; margin:0 auto; image-rendering:pixelated; }
+  .rcpt-qr-url       { font-size:8pt; margin-top:2px; word-break:break-all; }
+  .rcpt-note        { font-size:8.5pt; color:#444; margin:4px 0; font-style:italic; white-space:pre-wrap; }
   .rcpt-customer     { display:flex; justify-content:space-between; gap:6px; font-size:8.5pt; color:#333; margin:1px 0; }
   .rcpt-item-disc    { display:flex; font-size:8pt; font-style:italic; padding:0 0 2px 8px; }
   .rcpt-item-disc .rid-label { flex:1; }

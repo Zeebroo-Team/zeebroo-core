@@ -4,6 +4,8 @@
  * A macOS-style editor for the business's public single page (/{slug}):
  *  - Branding: page name, tagline, about, logo and background photo
  *  - Design: page template and brand colours
+ *  - Customise parts: swap the header, hero, product card and footer styles
+ *    one by one (with options), live previews on desktop and phone
  *  - Page layout: drag the blocks into order and switch each one on or off
  *  - Products: pick which products show, drag to reorder
  *  - Discounts / Sale campaigns: show all running ones or pick which
@@ -12,7 +14,8 @@
  *  - Location: address and a Google Maps share link
  *  - Publish & share: publish switch, web address, QR code (PNG / poster), SEO
  *
- * Server: GET/PATCH /business-profile, GET /business-profile/products
+ * Server: GET/PATCH /business-profile, GET /business-profile/products,
+ * GET /business-profile/template-previews, GET /business-profile/part-previews
  * (Modules/Business/routes/api.php). Images upload through the File Manager.
  *
  * Uses globals from app.js / api.js: API, $, escHtml, toast, formatMoney,
@@ -31,9 +34,11 @@
     campaigns: [],
     discAuto: true,    // discount_ids === null → every running discount shows
     campAuto: true,
-    options: { templates: [], sections: [], max_banners: 10, max_products: 60 },
+    options: { templates: [], sections: [], parts: [], max_banners: 10, max_products: 60 },
     qr: { color: 'dark', size: 1024 },
     tab: 'branding',   // the section shown on the right (sidebar picks it)
+    partTab: 'header', // the part shown in Customise parts
+    device: 'desktop', // previews shown as on a computer or a phone
     saving: false,
     flash: false,      // show the green "Saved" state on the save button
     flashTimer: null,
@@ -448,6 +453,7 @@
     // Banners are uploaded pictures only; older text-only banners are dropped.
     S.page.banners = (S.page.banners || []).filter(b => b.image_url).map(b => ({ ...b }));
     S.page.social_links = Array.isArray(S.page.social_links) ? {} : (S.page.social_links || {});
+    S.page.layout = S.page.layout && !Array.isArray(S.page.layout) ? { ...S.page.layout } : {};
     S.products = d.products || [];
     S.discounts = d.discounts || [];
     S.campaigns = d.campaigns || [];
@@ -497,6 +503,7 @@
     ['Look', [
       ['branding', 'fa-image', 'Branding', 'Name, logo and background', () => secBranding()],
       ['design', 'fa-palette', 'Template & colours', 'Page design and brand colours', () => secDesign()],
+      ['parts', 'fa-puzzle-piece', 'Customise parts', 'Header, hero, cards and footer', () => secParts()],
     ]],
     ['Content', [
       ['layout', 'fa-layer-group', 'Page layout', 'What shows and in which order', () => secLayout()],
@@ -703,40 +710,59 @@
     return `--bp-primary:${c.primary};--bp-accent:${c.accent};--bp-bg:${c.bg};--bp-text:${c.text}`;
   }
 
-  // ── Live template previews ────────────────────────────────────────────────
-  // Each card shows the real page, rendered by the server in that design with the
-  // editor's current (even unsaved) colours and branding, scaled down - so the
-  // thumbnail is exactly what visitors will see.
-  const LIVE = { key: null, pages: null, pending: null, timer: null, ro: null };
-  const LIVE_W = 1280; // page width the thumbnails are rendered at
+  // ── Live previews ─────────────────────────────────────────────────────────
+  // Each card shows the real page, rendered by the server with the editor's current
+  // (even unsaved) design, scaled down - so the thumbnail is exactly what visitors see.
+  // Kinds: 'tpl' (every template), 'header' / 'hero' / 'card' / 'footer' (every
+  // variant of that part) and 'page' (the whole page, for the phone preview).
+  const LIVE = { cache: {}, ro: null, io: null };
+  const LIVE_W = { desktop: 1280, phone: 390 }; // page widths the previews are rendered at
   const LIVE_FIELDS = ['primary_color', 'accent_color', 'background_color', 'text_color', 'title', 'tagline', 'logo_url', 'background_url'];
+  const PART_KEYS = ['header', 'hero', 'card', 'footer'];
 
-  function templateThumb(key) {
+  // `device` fixes the width (the phone preview); otherwise the Desktop / Phone switch decides
+  function liveBox(kind, variant, device = '') {
     return `
-      <div class="bp-live" data-bp-live="${esc(key)}" aria-hidden="true">
+      <div class="bp-live" data-bp-live="${esc(kind)}" data-bp-variant="${esc(variant)}"${device ? ` data-device="${device}"` : ''} aria-hidden="true">
         <div class="bp-live-skel"><i class="fa fa-spinner fa-spin"></i></div>
       </div>`;
+  }
+
+  const boxDevice = box => box.dataset.device || S.device;
+
+  function liveParams(kind) {
+    const p = S.page;
+    const params = Object.fromEntries(LIVE_FIELDS.map(k => [k, p[k] || '']));
+    const layout = { ...(p.layout || {}) };
+    // Template thumbnails show each template's own parts - only the options apply
+    if (kind === 'tpl') PART_KEYS.forEach(k => delete layout[k]);
+    else { params.part = kind; params.template = p.template; }
+    params.layout = JSON.stringify(layout);
+    return params;
   }
 
   function sizeLiveFrame(box, frame) {
     const w = box.clientWidth, h = box.clientHeight;
     if (!w) return;
-    const scale = w / LIVE_W;
-    frame.style.width = `${LIVE_W}px`;
+    const W = LIVE_W[boxDevice(box)] || LIVE_W.desktop;
+    const scale = w / W;
+    frame.style.width = `${W}px`;
     frame.style.height = `${Math.ceil(h / scale)}px`;
     frame.style.transform = `scale(${scale})`;
   }
 
   // Put the preview page into one card. Shown at once - pictures fill in as they arrive.
   function paintLive(box) {
-    const html = LIVE.pages?.[box.dataset.bpLive];
-    if (!html || box.dataset.ver === LIVE.key || !box.isConnected) return;
-    box.dataset.ver = LIVE.key;
+    const c = LIVE.cache[box.dataset.bpLive];
+    const html = c?.pages?.[box.dataset.bpVariant];
+    const ver = `${c?.key}|${boxDevice(box)}`;
+    if (!html || box.dataset.ver === ver || !box.isConnected) return;
+    box.dataset.ver = ver;
     box.classList.remove('err');
     const old = [...box.querySelectorAll('.bp-live-frame')];
     const frame = document.createElement('iframe');
     frame.className = 'bp-live-frame on';
-    frame.setAttribute('sandbox', '');          // no scripts, no navigation
+    frame.setAttribute('sandbox', '');          // no scripts, no leaving the page
     frame.setAttribute('tabindex', '-1');
     frame.srcdoc = html;
     box.appendChild(frame);
@@ -747,7 +773,6 @@
   }
 
   function fillLive(boxes) {
-    if (!LIVE.pages) return;
     if (!LIVE.ro) {
       LIVE.ro = new ResizeObserver(entries => entries.forEach(e => {
         e.target.querySelectorAll('.bp-live-frame').forEach(f => sizeLiveFrame(e.target, f));
@@ -760,28 +785,33 @@
       }), { rootMargin: '300px 0px' });
     }
     boxes.forEach(box => {
-      if (box.dataset.ver === LIVE.key) return;
+      if (!LIVE.cache[box.dataset.bpLive]?.pages) return;
       LIVE.io.unobserve(box);
       LIVE.io.observe(box); // fires right away for visible cards
     });
   }
 
   function mountLivePreviews(root) {
-    const boxes = root.querySelectorAll('[data-bp-live]');
+    const boxes = [...root.querySelectorAll('[data-bp-live]')];
     if (!boxes.length || !S.page) return;
-    const params = Object.fromEntries(LIVE_FIELDS.map(k => [k, S.page[k] || '']));
-    const key = JSON.stringify(params);
     LIVE.io?.disconnect(); // the window was redrawn - the old cards are gone
     fillLive(boxes); // show the last previews straight away
-    if ((LIVE.key === key && LIVE.pages) || LIVE.pending === key) return;
-    clearTimeout(LIVE.timer);
+    [...new Set(boxes.map(b => b.dataset.bpLive))].forEach(loadLive);
+  }
+
+  function loadLive(kind) {
+    const c = LIVE.cache[kind] || (LIVE.cache[kind] = { key: null, pages: null, pending: null, timer: null });
+    const params = liveParams(kind);
+    const key = JSON.stringify(params);
+    if ((c.key === key && c.pages) || c.pending === key) return;
+    clearTimeout(c.timer);
     // Short wait so quick colour clicks only fetch once
-    LIVE.timer = setTimeout(async () => {
-      LIVE.pending = key;
-      const res = await API.businessProfileTemplatePreviews(params);
-      if (LIVE.pending !== key) return; // a newer request is on its way
-      LIVE.pending = null;
-      const live = document.querySelectorAll('[data-bp-live]');
+    c.timer = setTimeout(async () => {
+      c.pending = key;
+      const res = await (kind === 'tpl' ? API.businessProfileTemplatePreviews(params) : API.businessProfilePartPreviews(params));
+      if (c.pending !== key) return; // a newer request is on its way
+      c.pending = null;
+      const live = [...document.querySelectorAll(`[data-bp-live="${kind}"]`)];
       if (res.status !== 200 || !res.body?.data?.pages) {
         live.forEach(b => {
           if (b.querySelector('.bp-live-frame')) return;
@@ -791,10 +821,18 @@
         });
         return;
       }
-      LIVE.key = key;
-      LIVE.pages = res.body.data.pages;
+      c.key = key;
+      c.pages = res.body.data.pages;
       fillLive(live);
-    }, LIVE.pages ? 350 : 0);
+    }, c.pages ? 350 : 0);
+  }
+
+  function deviceSwitch() {
+    return `
+      <div class="crm-rep-ranges bp-seg bp-device" role="group" aria-label="Preview on">
+        <button type="button" data-bp-device="desktop" class="${S.device === 'desktop' ? 'active' : ''}"><i class="fa fa-desktop"></i> Desktop</button>
+        <button type="button" data-bp-device="phone" class="${S.device === 'phone' ? 'active' : ''}"><i class="fa fa-mobile-screen"></i> Phone</button>
+      </div>`;
   }
 
   function colorSlot(slot) {
@@ -849,7 +887,7 @@
       && (p.background_color || null) === t[3] && (p.text_color || null) === t[4];
     return `
       <section class="jt-sec bp-design" data-sec="design" style="${colorVars()}">
-        ${secHead('fa-palette', 'Page template', 'Pick a page design. You can switch any time - your content stays the same.')}
+        ${secHead('fa-palette', 'Page template', 'Pick a page design. You can switch any time - your content stays the same. Then fine-tune each part in Customise parts.', deviceSwitch())}
         ${(S.options.industries || []).length ? `
         <div class="bp-tpl-filter" role="tablist">
           ${[{ key: 'all', name: 'All designs' }, ...S.options.industries].map(ind => {
@@ -857,10 +895,10 @@
             return `<button type="button" class="bp-tpl-chip${(S.tplFilter || 'all') === ind.key ? ' on' : ''}" data-bp-tplfilter="${esc(ind.key)}">${esc(ind.name)} <small>${n}</small></button>`;
           }).join('')}
         </div>` : ''}
-        <div class="bp-tpl-grid${p.background_color ? ' custom-bg' : ''}">
+        <div class="bp-tpl-grid is-${S.device}${p.background_color ? ' custom-bg' : ''}">
           ${S.options.templates.filter(t => (S.tplFilter || 'all') === 'all' || (t.for || []).includes(S.tplFilter)).map(t => `
             <button type="button" class="bp-tpl${p.template === t.key ? ' active' : ''}" data-bp-template="${esc(t.key)}">
-              ${templateThumb(t.key)}
+              ${liveBox('tpl', t.key)}
               <b>${esc(t.name)}${p.template === t.key ? ' <i class="fa fa-circle-check"></i>' : ''}</b>
               <small>${esc(t.description)}</small>
             </button>`).join('')}
@@ -890,6 +928,90 @@
       </section>`;
   }
 
+  // ── Sections: Customise parts (header, hero, product cards, footer) ──────
+  const tplParts = key => (S.options.templates.find(t => t.key === key) || {}).parts || {};
+  const partMeta = key => (S.options.parts || []).find(x => x.key === key);
+
+  // The part / option value in effect: the owner's choice, else the template's part, else the option default
+  function layoutVal(key, def) {
+    const v = (S.page.layout || {})[key];
+    if (v !== undefined && v !== null) return v;
+    if (PART_KEYS.includes(key)) return tplParts(S.page.template)[key] ?? def;
+    return def;
+  }
+
+  function partOption(o) {
+    const val = layoutVal(o.key, o.default);
+    if (o.type === 'bool') {
+      return `
+        <label class="jt-toggle-row bp-opt">
+          <span><b>${esc(o.name)}</b></span>
+          <input type="checkbox" class="mac-switch" data-bp-opt="${esc(o.key)}"${val ? ' checked' : ''}>
+        </label>`;
+    }
+    return `
+      <div class="jt-toggle-row bp-opt">
+        <span><b>${esc(o.name)}</b></span>
+        <div class="crm-rep-ranges bp-seg" role="group" aria-label="${esc(o.name)}">
+          ${(o.choices || []).map(c => `<button type="button" data-bp-opt-set="${esc(o.key)}" data-val="${esc(c.key)}" class="${String(val) === c.key ? 'active' : ''}">${esc(c.name)}</button>`).join('')}
+        </div>
+      </div>`;
+  }
+
+  function secParts() {
+    const parts = S.options.parts || [];
+    if (!parts.length) {
+      return `<section class="jt-sec" data-sec="parts">${secHead('fa-puzzle-piece', 'Customise parts', 'Update the server to customise the parts of your page.')}</section>`;
+    }
+    const part = partMeta(S.partTab) || parts[0];
+    S.partTab = part.key;
+    const current = layoutVal(part.key);
+    const tplDefault = tplParts(S.page.template)[part.key];
+    const custom = PART_KEYS.some(k => layoutVal(k) !== tplParts(S.page.template)[k]);
+    const tplName = (S.options.templates.find(t => t.key === S.page.template) || {}).name || 'template';
+    return `
+      <section class="jt-sec bp-parts" data-sec="parts">
+        ${secHead('fa-puzzle-piece', 'Customise parts', `Pick a style for each part of your page. Your ${esc(tplName)} colours and fonts stay the same, and every style works on phones.`,
+          custom ? `<button type="button" class="po-btn-ghost" id="bp-parts-reset" title="Use the parts of the ${esc(tplName)} template again"><i class="fa fa-rotate-left"></i> Template parts</button>` : '')}
+        <div class="bp-parts-wrap">
+          <div class="bp-parts-main">
+            <div class="bp-part-tabs" role="tablist">
+              ${parts.map(pt => {
+                const v = (pt.variants || []).find(x => x.key === layoutVal(pt.key));
+                return `
+                  <button type="button" role="tab" class="bp-part-tab${pt.key === part.key ? ' on' : ''}" data-bp-part="${esc(pt.key)}">
+                    <i class="fa ${esc(pt.icon)}"></i>
+                    <span><b>${esc(pt.name)}</b><small>${esc(v ? v.name : '')}</small></span>
+                  </button>`;
+              }).join('')}
+            </div>
+            <div class="bp-part-bar">
+              <span class="bp-help"><i class="fa fa-circle-info"></i> ${esc(part.description)} - tap a style to use it.</span>
+              ${deviceSwitch()}
+            </div>
+            <div class="bp-var-grid is-${S.device}" data-part="${esc(part.key)}">
+              ${(part.variants || []).map(v => `
+                <button type="button" class="bp-tpl bp-var${current === v.key ? ' active' : ''}" data-bp-variant-pick="${esc(v.key)}">
+                  ${liveBox(part.key, v.key)}
+                  <b>${esc(v.name)}${current === v.key ? ' <i class="fa fa-circle-check"></i>' : ''}${tplDefault === v.key ? ' <span class="bp-var-tag">Template</span>' : ''}</b>
+                  <small>${esc(v.description)}</small>
+                </button>`).join('')}
+            </div>
+            ${(part.options || []).length ? `
+              <div class="svc-form-label bp-opts-label">${esc(part.name)} options</div>
+              <div class="bp-part-opts">${part.options.map(partOption).join('')}</div>` : ''}
+          </div>
+          <aside class="bp-phone" aria-label="Phone preview">
+            <div class="bp-phone-frame">
+              <span class="bp-phone-notch"></span>
+              ${liveBox('page', 'page', 'phone')}
+            </div>
+            <small><i class="fa fa-mobile-screen"></i> How your page looks on a phone. Scroll inside it and tap the menu.</small>
+          </aside>
+        </div>
+      </section>`;
+  }
+
   // ── Sections: Layout (drag & drop blocks) ─────────────────────────────────
   function secLayout() {
     const rows = S.page.sections || [];
@@ -900,7 +1022,8 @@
           <div class="bp-sort-row fixed">
             <span class="bp-grip"><i class="fa fa-lock"></i></span>
             <span class="bp-row-icon"><i class="fa fa-heading"></i></span>
-            <span class="bp-row-text"><b>Header</b><small>Logo, name, tagline and background photo</small></span>
+            <span class="bp-row-text"><b>Header and hero</b><small>Logo, menu, name, tagline and background photo</small></span>
+            <button type="button" class="po-btn-ghost bp-row-link" data-bp-tab="parts"><i class="fa fa-puzzle-piece"></i> Change style</button>
             <span class="bp-row-tag">Always first</span>
           </div>
           ${rows.map((s, i) => {
@@ -1236,9 +1359,37 @@
     el.querySelectorAll('[data-bp-upload]').forEach(b => b.addEventListener('click', () => uploadInto(b, url => { p[`${b.dataset.bpUpload}_url`] = url; render(); })));
     el.querySelectorAll('[data-bp-remove]').forEach(b => b.addEventListener('click', () => { p[`${b.dataset.bpRemove}_url`] = null; render(); }));
 
-    // Design
-    el.querySelectorAll('[data-bp-template]').forEach(b => b.addEventListener('click', () => { p.template = b.dataset.bpTemplate; render(); }));
+    // Design: a template brings its own parts (the part options stay)
+    el.querySelectorAll('[data-bp-template]').forEach(b => b.addEventListener('click', () => {
+      p.template = b.dataset.bpTemplate;
+      p.layout = { ...(p.layout || {}), ...tplParts(p.template) };
+      render();
+    }));
     bindColors(el);
+
+    // Customise parts
+    el.querySelectorAll('[data-bp-device]').forEach(b => b.addEventListener('click', () => {
+      if (S.device === b.dataset.bpDevice) return;
+      S.device = b.dataset.bpDevice;
+      render();
+    }));
+    el.querySelectorAll('[data-bp-part]').forEach(b => b.addEventListener('click', () => { S.partTab = b.dataset.bpPart; render(); }));
+    el.querySelectorAll('[data-bp-variant-pick]').forEach(b => b.addEventListener('click', () => {
+      p.layout = { ...(p.layout || {}), [S.partTab]: b.dataset.bpVariantPick };
+      render();
+    }));
+    el.querySelectorAll('[data-bp-opt]').forEach(c => c.addEventListener('change', () => {
+      p.layout = { ...(p.layout || {}), [c.dataset.bpOpt]: c.checked };
+      render();
+    }));
+    el.querySelectorAll('[data-bp-opt-set]').forEach(b => b.addEventListener('click', () => {
+      p.layout = { ...(p.layout || {}), [b.dataset.bpOptSet]: b.dataset.val };
+      render();
+    }));
+    $('#bp-parts-reset')?.addEventListener('click', () => {
+      p.layout = { ...(p.layout || {}), ...tplParts(p.template) };
+      render();
+    });
 
     // Layout
     el.querySelectorAll('[data-bp-sec-vis]').forEach(c => c.addEventListener('change', () => {
@@ -1746,6 +1897,7 @@
       accent_color: p.accent_color,
       background_color: p.background_color || null,
       text_color: p.text_color || null,
+      layout: { ...(p.layout || {}) },
       sections: (p.sections || []).map(s => ({ key: s.key, visible: !!s.visible })),
       product_ids: S.products.map(x => x.id),
       discount_ids: S.discAuto ? null : S.discounts.filter(d => d.visible).map(d => d.id),
@@ -1792,7 +1944,7 @@
 
   const ERR_SECTION = [
     [/^(title|tagline|about|logo_url|background_url)/, 'branding'], [/^(template|primary_color|accent_color|background_color|text_color)/, 'design'],
-    [/^sections/, 'layout'], [/^banners/, 'banners'], [/^product_ids/, 'products'], [/^discount_ids/, 'discounts'],
+    [/^layout/, 'parts'], [/^sections/, 'layout'], [/^banners/, 'banners'], [/^product_ids/, 'products'], [/^discount_ids/, 'discounts'],
     [/^campaign_ids/, 'campaigns'], [/^(phone|whatsapp|email|website|opening_hours|social_links)/, 'contact'],
     [/^(address|map_url)/, 'location'], [/^(slug|seo_|is_published)/, 'share'],
   ];

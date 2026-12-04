@@ -66,6 +66,8 @@ class BusinessPublicPageApiController extends Controller
             'accent_color'           => $hex,
             'background_color'       => $hex,
             'text_color'             => $hex,
+            'layout'                 => 'sometimes|nullable|array',
+            ...$this->layoutRules('layout.'),
             'sections'             => 'sometimes|array|max:20',
             'sections.*.key'         => ['required', 'string', Rule::in(array_keys(BusinessPublicPage::SECTIONS))],
             'sections.*.visible'     => 'required|boolean',
@@ -138,16 +140,35 @@ class BusinessPublicPageApiController extends Controller
         return response()->json(['data' => $this->pages->productOptions($business, trim((string) $request->query('q', '')))->values()]);
     }
 
-    /**
-     * The real page rendered in every design, for the template picker thumbnails.
-     * Colours and branding come from the query (the editor's unsaved values); nothing is saved.
-     */
-    public function templatePreviews(Request $request): JsonResponse
+    /** Rules for a layout object (part choices and part options) under the given prefix. */
+    private function layoutRules(string $prefix): array
     {
-        $business = $this->pageBusiness($request);
-        $hex      = ['nullable', 'string', 'regex:/^#[0-9a-fA-F]{6}$/'];
+        $rules = [];
+        foreach (BusinessPublicPage::PARTS as $part => $meta) {
+            $rules[$prefix . $part] = ['sometimes', 'string', Rule::in(array_keys($meta['variants']))];
+        }
+        foreach (BusinessPublicPage::PART_OPTIONS as $key => $opt) {
+            $rules[$prefix . $key] = $opt['type'] === 'bool'
+                ? 'sometimes|boolean'
+                : ['sometimes', Rule::in(array_map('strval', array_keys($opt['choices'])))];
+        }
 
-        $overrides = $request->validate([
+        return $rules;
+    }
+
+    /**
+     * The editor's unsaved design from the query string: colours, branding, template and
+     * layout (sent as a JSON string, since a query string can't hold an object).
+     */
+    private function previewOverrides(Request $request): array
+    {
+        if (is_string($request->query('layout'))) {
+            $request->merge(['layout' => json_decode($request->query('layout'), true) ?: []]);
+        }
+        $hex = ['nullable', 'string', 'regex:/^#[0-9a-fA-F]{6}$/'];
+
+        return $request->validate([
+            'template'         => ['nullable', Rule::in(array_keys(BusinessPublicPage::TEMPLATES))],
             'primary_color'    => $hex,
             'accent_color'     => $hex,
             'background_color' => $hex,
@@ -156,10 +177,38 @@ class BusinessPublicPageApiController extends Controller
             'tagline'          => 'nullable|string|max:200',
             'logo_url'         => 'nullable|url|max:500',
             'background_url'   => 'nullable|url|max:500',
+            'layout'           => 'nullable|array',
+            ...$this->layoutRules('layout.'),
         ]);
+    }
+
+    /**
+     * The real page rendered in every design, for the template picker thumbnails.
+     * Colours and branding come from the query (the editor's unsaved values); nothing is saved.
+     */
+    public function templatePreviews(Request $request): JsonResponse
+    {
+        $business  = $this->pageBusiness($request);
+        $overrides = $this->previewOverrides($request);
+        unset($overrides['template']);
 
         return response()->json([
             'data' => ['pages' => $this->pages->templatePreviews($this->pages->forBusiness($business), $overrides)],
+        ]);
+    }
+
+    /**
+     * One page part (header, hero, card, footer) rendered in every variant for the part
+     * picker, or `part=page` for the whole page in the phone preview. Nothing is saved.
+     */
+    public function partPreviews(Request $request): JsonResponse
+    {
+        $business = $this->pageBusiness($request);
+        $request->validate(['part' => ['required', Rule::in(BusinessPublicPageService::PREVIEW_PARTS)]]);
+        $overrides = $this->previewOverrides($request);
+
+        return response()->json([
+            'data' => ['pages' => $this->pages->partPreviews($this->pages->forBusiness($business), (string) $request->query('part'), $overrides)],
         ]);
     }
 
@@ -183,6 +232,7 @@ class BusinessPublicPageApiController extends Controller
                 'accent_color'    => $p->accent_color,
                 'background_color' => $p->background_color,
                 'text_color'      => $p->text_color,
+                'layout'          => $p->layout(),
                 'sections'        => $p->orderedSections(),
                 'product_ids'     => array_values(array_map('intval', (array) ($p->product_ids ?? []))),
                 'discount_ids'    => $p->discount_ids,
@@ -212,6 +262,21 @@ class BusinessPublicPageApiController extends Controller
                 'templates'      => collect(BusinessPublicPage::TEMPLATES)->map(fn ($t, $k) => ['key' => $k] + $t)->values(),
                 'industries'     => collect(BusinessPublicPage::INDUSTRIES)->map(fn ($name, $k) => ['key' => $k, 'name' => $name])->values(),
                 'sections'       => collect(BusinessPublicPage::SECTIONS)->map(fn ($s, $k) => ['key' => $k] + $s)->values(),
+                'parts'          => collect(BusinessPublicPage::PARTS)->map(fn ($p, $k) => [
+                    'key'         => $k,
+                    'name'        => $p['name'],
+                    'icon'        => $p['icon'],
+                    'description' => $p['description'],
+                    'variants'    => collect($p['variants'])->map(fn ($v, $vk) => ['key' => $vk] + $v)->values(),
+                    'options'     => collect(BusinessPublicPage::PART_OPTIONS)->filter(fn ($o) => $o['part'] === $k)
+                        ->map(fn ($o, $ok) => [
+                            'key'     => $ok,
+                            'name'    => $o['name'],
+                            'type'    => $o['type'],
+                            'default' => $o['default'],
+                            'choices' => isset($o['choices']) ? collect($o['choices'])->map(fn ($label, $ck) => ['key' => (string) $ck, 'name' => $label])->values() : null,
+                        ])->values(),
+                ])->values(),
                 'max_banners'    => BusinessPublicPage::MAX_BANNERS,
                 'max_products'   => BusinessPublicPage::MAX_PRODUCTS,
             ],

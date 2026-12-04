@@ -1054,6 +1054,8 @@ const API = (() => {
     businessProfileUpdate:   (body) => request('PATCH', '/business-profile', body),
     businessProfileProducts: (q)    => request('GET',   `/business-profile/products?q=${encodeURIComponent(q || '')}`),
     businessProfileTemplatePreviews: (params) => request('GET', `/business-profile/template-previews?${new URLSearchParams(params || {}).toString()}`),
+    // One page part in every variant (part = header|hero|card|footer), or part=page for the phone preview
+    businessProfilePartPreviews:     (params) => request('GET', `/business-profile/part-previews?${new URLSearchParams(params || {}).toString()}`),
 
     // Brand Management
     brands:       (q)          => request('GET',    `/brand-mgmt/brands?q=${encodeURIComponent(q||'')}`),

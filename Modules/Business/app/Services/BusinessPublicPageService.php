@@ -50,6 +50,10 @@ class BusinessPublicPageService
             $page->sections = $data['sections'];
             $data['sections'] = $page->orderedSections();
         }
+        if (array_key_exists('layout', $data)) {
+            $template       = $data['template'] ?? $page->templateKey();
+            $data['layout'] = $data['layout'] === null ? null : BusinessPublicPage::cleanLayout((array) $data['layout'], $template);
+        }
         if (array_key_exists('product_ids', $data)) {
             $data['product_ids'] = $this->validProductIds($page->business_id, (array) $data['product_ids']);
         }
@@ -461,37 +465,126 @@ class BusinessPublicPageService
         ];
     }
 
+    /** Parts whose previews show the top of the page / the product grid / the footer. */
+    public const PREVIEW_PARTS = ['header', 'hero', 'card', 'footer', 'page'];
+
     /**
      * The page rendered once per design (template key => HTML) with unsaved overrides applied
-     * to an in-memory copy. Thumbnail mode leaves out the map, scripts and floating buttons.
+     * to an in-memory copy. Each design shows its own parts with the owner's part options.
+     * Thumbnail mode leaves out the map, scripts and floating buttons.
      */
     public function templatePreviews(BusinessPublicPage $page, array $overrides = []): array
     {
+        $layoutIn = $overrides['layout'] ?? (array) ($page->layout ?? []);
+        $options  = array_diff_key((array) $layoutIn, BusinessPublicPage::PARTS);
+        $data     = $this->thumbData($this->previewCopy($page, $overrides));
+
+        $out = [];
+        foreach (array_keys(BusinessPublicPage::TEMPLATES) as $key) {
+            $out[$key] = $this->renderThumb($data, $key, BusinessPublicPage::cleanLayout($options, $key));
+        }
+
+        return $out;
+    }
+
+    /**
+     * One part rendered in every variant (variant key => HTML), or the whole page once
+     * (`page` => HTML) for the phone preview - all with the editor's unsaved design.
+     * Header and hero previews show the top of the page, product cards a product grid
+     * (sample products when none are picked yet) and footers the bottom of the page.
+     */
+    public function partPreviews(BusinessPublicPage $page, string $part, array $overrides = []): array
+    {
+        $copy     = $this->previewCopy($page, $overrides);
+        $template = isset(BusinessPublicPage::TEMPLATES[$overrides['template'] ?? '']) ? $overrides['template'] : $page->templateKey();
+        $layout   = BusinessPublicPage::cleanLayout((array) ($overrides['layout'] ?? $page->layout ?? []), $template);
+
+        if ($part === 'page') {
+            $data = $this->publicData($copy) + ['isPreview' => false, 'thumb' => true];
+
+            return ['page' => $this->renderThumb($data, $template, $layout)];
+        }
+
+        $data = $this->thumbData($copy);
+        $data['only'] = ['header' => 'top', 'hero' => 'top', 'card' => 'products', 'footer' => 'footer'][$part];
+        if ($part === 'card') {
+            $data['sections'] = ['products'];
+            $data['products'] = $data['products'] ?: $this->sampleProducts($page);
+        }
+
+        $out = [];
+        foreach (array_keys(BusinessPublicPage::PARTS[$part]['variants']) as $variant) {
+            $out[$variant] = $this->renderThumb($data, $template, [$part => $variant] + $layout);
+        }
+
+        return $out;
+    }
+
+    /** An in-memory copy of the page with the editor's unsaved values on it. */
+    private function previewCopy(BusinessPublicPage $page, array $overrides): BusinessPublicPage
+    {
         $copy = clone $page;
         $copy->setRawAttributes($page->getAttributes());
+        $copy->setRelation('business', $page->business);
         foreach ($overrides as $field => $value) {
-            if ($field === 'title' && ! filled($value)) {
+            if ($field === 'layout' || ($field === 'title' && ! filled($value))) {
+                continue;
+            }
+            if ($field === 'template') {
+                if (isset(BusinessPublicPage::TEMPLATES[$value])) {
+                    $copy->template = $value;
+                }
                 continue;
             }
             $copy->{$field} = filled($value) ? $value : null;
         }
 
-        $data = $this->publicData($copy) + ['isPreview' => false, 'thumb' => true];
-        // A thumbnail only shows the top of the page: the first two blocks and a few products are plenty
-        $data['navSections'] = $data['sections'];
-        $data['sections'] = array_slice($data['sections'], 0, 3);
-        $data['products'] = array_slice($data['products'], 0, 8);
-        $data['discounts'] = array_slice($data['discounts'], 0, 8);
-        $data['campaigns'] = array_slice($data['campaigns'], 0, 2);
+        return $copy;
+    }
 
-        $out = [];
-        foreach (array_keys(BusinessPublicPage::TEMPLATES) as $key) {
-            $html = view('business::public-page', ['template' => $key] + $data)->render();
-            // Drop the other designs' style rules - keeps each thumbnail page small
-            $out[$key] = preg_replace_callback('/^[ \t]*body\.tpl-[^\n]*\n/m', fn ($m) => str_contains($m[0], "tpl-{$key} ") || str_contains($m[0], "tpl-{$key}{") ? $m[0] : '', $html);
+    /** Page data for a thumbnail: only the top of the page shows, so a few blocks and products are plenty. */
+    private function thumbData(BusinessPublicPage $page): array
+    {
+        $data = $this->publicData($page) + ['isPreview' => false, 'thumb' => true];
+        $data['navSections'] = $data['sections'];
+        $data['sections']    = array_slice($data['sections'], 0, 3);
+        $data['products']    = array_slice($data['products'], 0, 8);
+        $data['discounts']   = array_slice($data['discounts'], 0, 8);
+        $data['campaigns']   = array_slice($data['campaigns'], 0, 2);
+
+        return $data;
+    }
+
+    private function renderThumb(array $data, string $template, array $layout): string
+    {
+        $html = view('business::public-page', ['template' => $template, 'layout' => $layout] + $data)->render();
+
+        // Drop the other designs' style rules - keeps each thumbnail page small
+        return preg_replace_callback(
+            '/^[ \t]*body\.tpl-[^\n]*\n/m',
+            fn ($m) => preg_match('/tpl-' . preg_quote($template, '/') . '(?![\w-])/', $m[0]) ? $m[0] : '',
+            $html
+        );
+    }
+
+    /** The business's own products (with photos first) or placeholders, for the product card previews. */
+    private function sampleProducts(BusinessPublicPage $page): array
+    {
+        $rows = $this->productOptions($page->business, '', 40)
+            ->sortBy(fn ($p) => $p['image_url'] ? 0 : 1)
+            ->take(4)->values()->all();
+
+        if ($rows) {
+            return $rows;
         }
 
-        return $out;
+        return collect([['Sample product', 2500, 1990], ['Best seller', 1800, null], ['New arrival', 3200, null], ['Gift set', 4500, 3990]])
+            ->map(fn ($s, $i) => [
+                'id' => -1 - $i, 'name' => $s[0], 'sku' => null, 'description' => 'A short line about this product.',
+                'price' => (float) $s[1], 'sale_price' => $s[2] !== null ? (float) $s[2] : null,
+                'discount_label' => $s[2] !== null ? round(100 - $s[2] / $s[1] * 100) . '% OFF' : null,
+                'image_url' => null, 'in_stock' => true, 'has_variants' => false,
+            ])->all();
     }
 
     /** Everything public-page.blade.php needs, with hidden sections left empty. */
@@ -503,6 +596,7 @@ class BusinessPublicPageService
         return [
             'page'      => $page,
             'template'  => $page->templateKey(),
+            'layout'    => $page->layout(),
             'sections'  => $visible,
             'banners'   => $has('banners') ? $this->liveBanners($page) : [],
             'campaigns' => $has('campaigns') ? $this->campaigns($page)->where('visible', true)->values()->all() : [],

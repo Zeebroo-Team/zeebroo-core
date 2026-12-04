@@ -13766,10 +13766,11 @@ body.dark .pc-modal-head {
 }
 /* Language picker in the editor panel */
 .rcpt-lang-group { display: flex; gap: 0; border: 1px solid var(--border); border-radius: 7px; overflow: hidden; }
-.rcpt-lang-opt { flex: 1; }
+.rcpt-lang-opt { flex: 1 1 auto; display: flex; }
 .rcpt-lang-opt input[type="radio"] { display: none; }
 .rcpt-lang-opt label {
-  display: block; text-align: center; padding: 7px 4px;
+  flex: 1; display: flex; align-items: center; justify-content: center;
+  text-align: center; padding: 7px 8px; white-space: nowrap;
   font-size: 11.5px; font-weight: 600; cursor: pointer; color: var(--text-muted);
   background: var(--surface2); transition: all .12s;
   border-right: 1px solid var(--border);
@@ -13778,6 +13779,22 @@ body.dark .pc-modal-head {
 .rcpt-lang-opt input:checked + label {
   background: var(--accent); color: #fff;
 }
+.rcpt-lang-opt input:disabled + label { opacity: .45; cursor: not-allowed; }
+/* QR code on bill (editor options + printed block) */
+.rcpt-ed-qr-opts { display: flex; flex-direction: column; gap: 7px; margin-top: 8px; }
+.rcpt-ed-qr-opts[hidden] { display: none; }
+.rcpt-ed-sublabel { font-size: 11.5px; font-weight: 600; color: var(--text-muted); margin-top: 2px; }
+.rcpt-ed-qr-link { font-size: 11.5px; line-height: 1.4; color: var(--text-muted); word-break: break-all; }
+.rcpt-ed-qr-link.warn { color: #b45309; }
+.rcpt-ed-qr-link.err  { color: #dc2626; }
+.rcpt-ed-qr-link i { margin-right: 4px; }
+.rcpt-qr { text-align: center; margin: 10px 0 2px; }
+.rcpt-qr-img {
+  display: block; margin: 0 auto; image-rendering: pixelated;
+  width: min(100%, calc(110px * var(--rcpt-qr-scale, 1))); aspect-ratio: 1; height: auto;
+}
+.rcpt-qr-url { font-size: 10px; margin-top: 3px; word-break: break-all; }
+.rcpt-paper[data-paper="58"] .rcpt-qr-img { width: min(100%, calc(90px * var(--rcpt-qr-scale, 1))); }
 /* ── End Receipt Modal ────────────────────────────────── */
 
 /* ── Print media: only show the receipt ──────────────── */

@@ -21,4 +21,5 @@ Route::middleware([
     Route::patch('business-profile',          [$c, 'update'])  ->name('business-profile.update');
     Route::get  ('business-profile/products', [$c, 'products'])->name('business-profile.products');
     Route::get  ('business-profile/template-previews', [$c, 'templatePreviews'])->name('business-profile.template-previews');
+    Route::get  ('business-profile/part-previews',     [$c, 'partPreviews'])    ->name('business-profile.part-previews');
 });

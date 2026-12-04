@@ -35365,6 +35365,94 @@ function _rcptPaidAmount(sale) {
     : parseFloat(sale?.amount_paid || sale?.total || 0);
 }
 
+// ── Receipt QR code ─────────────────────────────────────────────────────────
+// Printed above the thank-you line. The link is the Business Profile page, the
+// E-Commerce store (only while E-Commerce is on) or a custom address; the server
+// sends the first two as receipt_qr_links with the settings.
+function _rcptQrNormUrl(v) {
+  let url = String(v || '').trim();
+  if (!url) return '';
+  if (!/^https?:\/\//i.test(url)) url = 'https://' + url.replace(/^\/+/, '');
+  try {
+    const u = new URL(url);
+    return u.hostname.includes('.') || u.hostname === 'localhost' ? url.slice(0, 500) : '';
+  } catch { return ''; }
+}
+
+function _rcptQrEcomOn(links = (state.receiptSettings || {}).receipt_qr_links || {}) {
+  return !!links.ecommerce_enabled && hasFeature('ecommerce');
+}
+
+// o: saved settings or the layout editor's overrides → { url, showUrl } or null (nothing to print)
+function _rcptQrResolve(o = state.receiptSettings || {}) {
+  if (!o.receipt_qr_enabled) return null;
+  const links = (state.receiptSettings || {}).receipt_qr_links || {};
+  const src   = o.receipt_qr_source || 'profile';
+  let url = '';
+  if (src === 'custom')         url = _rcptQrNormUrl(o.receipt_qr_custom_url);
+  else if (src === 'ecommerce') url = _rcptQrEcomOn(links) ? (links.ecommerce_url || '') : '';
+  else                          url = links.profile_url || '';
+  if (!url) return null;
+  return { url, showUrl: (o.receipt_qr_mode || 'qr_url') === 'qr_url', sizePct: _rcptQrSize(o) };
+}
+
+// Receipt QR code size as a % of the default (50–200, default 100)
+function _rcptQrSize(s = state.receiptSettings || {}) {
+  const v = parseFloat(s.receipt_qr_size);
+  return Number.isFinite(v) ? Math.round(Math.min(200, Math.max(50, v))) : 100;
+}
+
+const _rcptQrCache = new Map();
+function _rcptQrMatrix(url) {
+  if (_rcptQrCache.has(url)) return _rcptQrCache.get(url);
+  let qr = null;
+  try {
+    if (typeof qrcode === 'function') {
+      qr = qrcode(0, 'M');
+      qr.addData(url);
+      qr.make();
+    }
+  } catch { qr = null; }
+  if (_rcptQrCache.size > 20) _rcptQrCache.clear();
+  _rcptQrCache.set(url, qr);
+  return qr;
+}
+
+// PNG data URL (2-module quiet zone, sharp pixels) for the HTML receipt
+function _rcptQrDataUrl(url) {
+  const qr = _rcptQrMatrix(url);
+  if (!qr) return '';
+  const n = qr.getModuleCount(), px = 6, q = 2;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = (n + q * 2) * px;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.fillStyle = '#000';
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+    if (qr.isDark(r, c)) ctx.fillRect((c + q) * px, (r + q) * px, px, px);
+  }
+  return cv.toDataURL('image/png');
+}
+
+const _rcptQrShortUrl = url => String(url || '').replace(/^https?:\/\//i, '').replace(/\/$/, '');
+
+function _rcptQrHTML(qr) {
+  const src = qr ? _rcptQrDataUrl(qr.url) : '';
+  if (!src) return '';
+  return `<div class="rcpt-qr" style="--rcpt-qr-scale:${(qr.sizePct || 100) / 100}"><img class="rcpt-qr-img" src="${src}" alt="QR code">${
+    qr.showUrl ? `<div class="rcpt-qr-url">${escHtml(_rcptQrShortUrl(qr.url))}</div>` : ''}</div>`;
+}
+
+// ESC/POS payload: the module grid as a '0'/'1' string, rasterised in main.js
+function _rcptQrEscpos(qr) {
+  const m = qr ? _rcptQrMatrix(qr.url) : null;
+  if (!m) return null;
+  const n = m.getModuleCount();
+  let dark = '';
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) dark += m.isDark(r, c) ? '1' : '0';
+  return { size: n, dark, text: qr.showUrl ? _rcptQrShortUrl(qr.url) : '', sizePct: qr.sizePct || 100 };
+}
+
 function buildReceiptHTML(sale, overrides = {}) {
   const s   = state.receiptSettings || {};
 
@@ -35384,6 +35472,7 @@ function buildReceiptHTML(sale, overrides = {}) {
   const logoScale    = _rcptLogoSize('receipt_logo_size' in overrides ? overrides : s) / 100;
   const customerName = 'customer_name'          in overrides ? overrides.customer_name          : (sale.customer?.name || sale.customer_name || '');
   const noteText     = 'note'                   in overrides ? overrides.note                   : (sale.notes || '');
+  const qrHTML       = _rcptQrHTML(_rcptQrResolve('receipt_qr_enabled' in overrides ? overrides : s));
 
   const dateStr = sale.sold_at
     ? new Date(sale.sold_at).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })
@@ -35486,6 +35575,7 @@ function buildReceiptHTML(sale, overrides = {}) {
     <hr class="rcpt-divider">
     <div class="rcpt-totals">${totalsHTML}</div>
     ${noteText ? `<div class="rcpt-note">${escHtml(noteText)}</div>` : ''}
+    ${qrHTML}
     <div class="rcpt-thank">${escHtml(footerText)}</div>
     <hr class="rcpt-divider">
     <div class="rcpt-footer">
@@ -35700,6 +35790,7 @@ function _buildEscposReceiptData(sale, s = state.receiptSettings || {}) {
     change:        parseFloat(sale?.change_amount || 0),
     paymentMethod: sale?.payment_method_label || sale?.payment_method || '',
     notes:         sale?.notes || '',
+    qr:            _rcptQrEscpos(_rcptQrResolve(s)),
   };
 }
 
@@ -35983,10 +36074,50 @@ function _rcptEdOverrides() {
     receipt_logo_url:      _rcptLogoUrl,
     receipt_logo_gap:      _rcptLogoGap({ receipt_logo_gap: $('#rcpt-ed-logo-gap').value }),
     receipt_logo_size:     _rcptLogoSize({ receipt_logo_size: $('#rcpt-ed-logo-size').value }),
+    receipt_qr_enabled:    $('#rcpt-ed-qr-on').checked,
+    receipt_qr_source:     ($('input[name="rcpt-qr-src"]:checked') || {}).value || 'profile',
+    receipt_qr_custom_url: $('#rcpt-ed-qr-url').value.trim(),
+    receipt_qr_mode:       ($('input[name="rcpt-qr-mode"]:checked') || {}).value || 'qr_url',
+    receipt_qr_size:       _rcptQrSize({ receipt_qr_size: $('#rcpt-ed-qr-size').value }),
   };
 }
 
+// QR code options: show / hide, the custom link box, and what the code will open
+function _rcptEdQrUi() {
+  const links  = (state.receiptSettings || {}).receipt_qr_links || {};
+  const ecomOn = _rcptQrEcomOn(links);
+  const ecomRadio = $('#rcpt-qr-src-ecommerce');
+  ecomRadio.disabled = !ecomOn;
+  $('#rcpt-qr-src-ecom-opt').title = ecomOn ? '' : 'E-Commerce is turned off';
+  if (!ecomOn && ecomRadio.checked) $('#rcpt-qr-src-profile').checked = true;
+
+  const on  = $('#rcpt-ed-qr-on').checked;
+  const src = ($('input[name="rcpt-qr-src"]:checked') || {}).value || 'profile';
+  $('#rcpt-ed-qr-opts').hidden = !on;
+  $('#rcpt-ed-qr-url').style.display = src === 'custom' ? '' : 'none';
+
+  const box  = $('#rcpt-ed-qr-link');
+  const show = (cls, icon, msg) => { box.className = 'rcpt-ed-qr-link' + (cls ? ' ' + cls : ''); box.innerHTML = `<i class="fa ${icon}"></i>${msg}`; };
+  const live = url => show('', 'fa-link', escHtml(_rcptQrShortUrl(url)));
+
+  if (src === 'custom') {
+    const url = _rcptQrNormUrl($('#rcpt-ed-qr-url').value);
+    if (url) live(url);
+    else show('err', 'fa-circle-exclamation', 'Type the web address the QR code should open. Nothing prints until it is set.');
+  } else if (src === 'ecommerce') {
+    if (!ecomOn)                 show('err', 'fa-circle-exclamation', 'E-Commerce is turned off. Turn it on to use your online store link.');
+    else if (!links.ecommerce_url) show('err', 'fa-circle-exclamation', 'You have no online store yet. Set it up in the E-Commerce tab first.');
+    else if (!links.ecommerce_published) show('warn', 'fa-triangle-exclamation', `${escHtml(_rcptQrShortUrl(links.ecommerce_url))} - your store is offline, so customers will not see it yet.`);
+    else live(links.ecommerce_url);
+  } else {
+    if (!links.profile_url)      show('err', 'fa-circle-exclamation', 'You have no business profile page yet. Set it up in Account menu > Business Profile first.');
+    else if (!links.profile_published) show('warn', 'fa-triangle-exclamation', `${escHtml(_rcptQrShortUrl(links.profile_url))} - your page is not published, so customers will not see it yet.`);
+    else live(links.profile_url);
+  }
+}
+
 function _syncEditorPreview() {
+  _rcptEdQrUi();
   const result = buildReceiptHTML(_RCPT_SAMPLE, _rcptEdOverrides());
   const paper  = $('#rcpt-ed-paper');
   paper.dataset.lang = result.lang;
@@ -36011,11 +36142,31 @@ function showReceiptEditor() {
   _rcptLogoUrl = s.receipt_logo_url || '';
   $('#rcpt-ed-logo-gap').value = _rcptLogoGap(s);
   $('#rcpt-ed-logo-size').value = $('#rcpt-ed-logo-size-range').value = _rcptLogoSize(s);
+  $('#rcpt-ed-qr-on').checked = !!s.receipt_qr_enabled;
+  const qrSrc = $(`#rcpt-qr-src-${s.receipt_qr_source || 'profile'}`) || $('#rcpt-qr-src-profile');
+  qrSrc.checked = true;
+  $('#rcpt-ed-qr-url').value = s.receipt_qr_custom_url || '';
+  const qrMode = $(`#rcpt-qr-mode-${s.receipt_qr_mode || 'qr_url'}`) || $('#rcpt-qr-mode-qr_url');
+  qrMode.checked = true;
+  $('#rcpt-ed-qr-size').value = $('#rcpt-ed-qr-size-range').value = _rcptQrSize(s);
   _rcptEdLogoRender();
   _buildReceiptTemplates();
   _syncEditorPreview();
   _rcptApplyPaperWidth($('#rcpt-ed-paper'));
   $('#receipt-editor-modal').style.display = 'flex';
+  _rcptEdRefreshQrLinks();
+}
+
+// The profile page / online store may have been set up or published since the
+// settings were loaded: fetch the current links (skipped quietly when offline).
+async function _rcptEdRefreshQrLinks() {
+  try {
+    const res   = await API.settingsGet();
+    const links = res?.status === 200 ? res.body?.data?.receipt_qr_links : null;
+    if (!links) return;
+    state.receiptSettings = { ...state.receiptSettings, receipt_qr_links: links };
+    if ($('#receipt-editor-modal').style.display !== 'none') _syncEditorPreview();
+  } catch { /* offline - keep the cached links */ }
 }
 
 $('#rcpt-ed-close').addEventListener('click', () => { $('#receipt-editor-modal').style.display = 'none'; _bwzCheckResume(); });
@@ -36036,7 +36187,7 @@ $('#rcpt-logo-remove').addEventListener('click', () => {
   _syncEditorPreview();
 });
 
-['rcpt-ed-address', 'rcpt-ed-header', 'rcpt-ed-footer', 'rcpt-ed-logo-gap',
+['rcpt-ed-address', 'rcpt-ed-header', 'rcpt-ed-footer', 'rcpt-ed-logo-gap', 'rcpt-ed-qr-url',
  'rcpt-ed-mg-top', 'rcpt-ed-mg-right', 'rcpt-ed-mg-bottom', 'rcpt-ed-mg-left'].forEach(id => {
   $('#' + id).addEventListener('input', _syncEditorPreview);
 });
@@ -36052,6 +36203,20 @@ $('#rcpt-ed-logo-size').addEventListener('input', (e) => {
 });
 $('#rcpt-ed-logo-size').addEventListener('change', (e) => {
   e.target.value = $('#rcpt-ed-logo-size-range').value = _rcptLogoSize({ receipt_logo_size: e.target.value });
+  _syncEditorPreview();
+});
+// QR code size: slider and % box mirror each other
+$('#rcpt-ed-qr-size-range').addEventListener('input', (e) => {
+  $('#rcpt-ed-qr-size').value = e.target.value;
+  _syncEditorPreview();
+});
+$('#rcpt-ed-qr-size').addEventListener('input', (e) => {
+  const v = parseFloat(e.target.value);
+  if (Number.isFinite(v)) $('#rcpt-ed-qr-size-range').value = v;
+  _syncEditorPreview();
+});
+$('#rcpt-ed-qr-size').addEventListener('change', (e) => {
+  e.target.value = $('#rcpt-ed-qr-size-range').value = _rcptQrSize({ receipt_qr_size: e.target.value });
   _syncEditorPreview();
 });
 $('#rcpt-ed-mg-reset').addEventListener('click', () => {
@@ -36080,16 +36245,25 @@ $('#rcpt-ed-test').addEventListener('click', async () => {
   }
 });
 ['rcpt-ed-show-biz', 'rcpt-ed-show-addr', 'rcpt-ed-show-cashier', 'rcpt-ed-show-acct',
- 'rcpt-lang-en', 'rcpt-lang-si', 'rcpt-lang-ta'].forEach(id => {
+ 'rcpt-lang-en', 'rcpt-lang-si', 'rcpt-lang-ta',
+ 'rcpt-ed-qr-on', 'rcpt-qr-src-profile', 'rcpt-qr-src-ecommerce', 'rcpt-qr-src-custom',
+ 'rcpt-qr-mode-qr', 'rcpt-qr-mode-qr_url'].forEach(id => {
   $('#' + id).addEventListener('change', _syncEditorPreview);
 });
 
 $('#rcpt-ed-save').addEventListener('click', async () => {
   const btn = $('#rcpt-ed-save');
+  const ov = _rcptEdOverrides();
+  const qrCustomUrl = _rcptQrNormUrl(ov.receipt_qr_custom_url);
+  if (ov.receipt_qr_enabled && ov.receipt_qr_source === 'custom' && !qrCustomUrl) {
+    toast('Type a valid web address for the QR code, e.g. www.yourshop.com', 'error');
+    $('#rcpt-ed-qr-url').focus();
+    return;
+  }
+
   btn.disabled = true;
   btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Saving…';
 
-  const ov = _rcptEdOverrides();
   const res = await API.settingsUpdate({
     receipt_language:      ov.receipt_language,
     show_business_name:    ov.show_business_name,
@@ -36101,6 +36275,11 @@ $('#rcpt-ed-save').addEventListener('click', async () => {
     receipt_logo_url:      ov.receipt_logo_url || null,
     receipt_logo_gap:      ov.receipt_logo_gap,
     receipt_logo_size:     ov.receipt_logo_size,
+    receipt_qr_enabled:    ov.receipt_qr_enabled,
+    receipt_qr_source:     ov.receipt_qr_source,
+    receipt_qr_custom_url: qrCustomUrl,
+    receipt_qr_mode:       ov.receipt_qr_mode,
+    receipt_qr_size:       ov.receipt_qr_size,
     ..._rcptEdMarginSettings(),
   });
 
@@ -36116,6 +36295,7 @@ $('#rcpt-ed-save').addEventListener('click', async () => {
   const saved = res.body?.data || {};
   ['receipt_language','show_business_name','show_business_address','receipt_address_line',
    'receipt_header','receipt_footer','show_account_info','receipt_logo_url','receipt_logo_gap','receipt_logo_size',
+   'receipt_qr_enabled','receipt_qr_source','receipt_qr_custom_url','receipt_qr_mode','receipt_qr_size','receipt_qr_links',
    ...RCPT_MARGIN_SIDES.map(side => 'receipt_margin_' + side)].forEach(k => {
     if (saved[k] !== undefined) state.receiptSettings = { ...state.receiptSettings, [k]: saved[k] };
   });

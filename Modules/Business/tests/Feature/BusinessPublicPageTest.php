@@ -43,6 +43,7 @@ beforeEach(function () {
     (require base_path('Modules/Business/database/migrations/2026_12_03_100000_create_business_public_pages_table.php'))->up();
     (require base_path('Modules/Business/database/migrations/2026_12_03_110000_add_theme_colors_to_business_public_pages_table.php'))->up();
     (require base_path('Modules/Business/database/migrations/2026_12_03_120000_make_opening_hours_text_on_business_public_pages_table.php'))->up();
+    (require base_path('Modules/Business/database/migrations/2026_12_04_100000_add_layout_to_business_public_pages_table.php'))->up();
 });
 
 function bppBusiness(string $name = 'Abc Solution'): Business
@@ -225,6 +226,99 @@ it('renders every template for the picker with unsaved colours and nothing saved
     }
     expect($page->fresh()->primary_color)->toBe('#2563eb')
         ->and($page->fresh()->title)->not->toBe('Draft Name');
+});
+
+it('uses the template parts until the owner picks their own, and cleans the layout', function () {
+    $svc  = app(BusinessPublicPageService::class);
+    $page = $svc->forBusiness(bppBusiness());
+    $page = $svc->update($page, ['template' => 'market']);
+
+    // No layout saved: the template's own parts with default options
+    expect($page->layout())->toMatchArray(BusinessPublicPage::TEMPLATES['market']['parts'] + ['card_cols' => '2', 'mobile_bar' => true]);
+
+    $page = $svc->update($page, ['layout' => [
+        'header' => 'minimal', 'hero' => 'bogus', 'card' => 'list',
+        'hero_height' => 'large', 'card_cols' => '1', 'mobile_bar' => false, 'junk' => 'x',
+    ]]);
+
+    expect($page->layout)->toMatchArray([
+        'header' => 'minimal', 'hero' => 'banner', 'card' => 'list', 'footer' => 'columns',
+        'hero_height' => 'large', 'card_cols' => '1', 'mobile_bar' => false, 'header_sticky' => true,
+    ])->and($page->layout)->not->toHaveKey('junk');
+});
+
+it('renders the chosen parts and options on the public page', function () {
+    $svc  = app(BusinessPublicPageService::class);
+    $biz  = bppBusiness();
+    $prod = bppProduct($biz, ['name' => 'Gaming Mouse']);
+    $page = $svc->forBusiness($biz);
+
+    $svc->update($page, [
+        'is_published' => true,
+        'whatsapp'     => '+94 77 123 4567',
+        'product_ids'  => [$prod->id],
+        'layout'       => ['header' => 'store', 'hero' => 'boxed', 'card' => 'overlay', 'footer' => 'cta', 'card_cols' => '1'],
+    ]);
+
+    $this->get('/'.$page->slug)
+        ->assertOk()
+        ->assertSee('hdr-store', false)
+        ->assertSee('hero-boxed', false)
+        ->assertSee('cards-overlay', false)
+        ->assertSee('mcols-1', false)
+        ->assertSee('ftr-cta', false)
+        ->assertSee('class="abar"', false)
+        // WhatsApp order link names the product
+        ->assertSee('https://wa.me/94771234567?text=Hi%20Abc%20Solution%2C%20I%20would%20like%20to%20order%3A%20Gaming%20Mouse', false);
+
+    $svc->update($page, ['layout' => ['card_button' => false, 'mobile_bar' => false]]);
+
+    $this->get('/'.$page->slug)->assertOk()
+        ->assertDontSee('class="pc-btn"', false)
+        ->assertDontSee('class="abar"', false);
+});
+
+it('previews every variant of a part, and the whole page, with unsaved choices', function () {
+    $svc  = app(BusinessPublicPageService::class);
+    $page = $svc->forBusiness(bppBusiness());
+
+    foreach (['header', 'hero', 'card', 'footer'] as $part) {
+        $pages = $svc->partPreviews($page, $part, ['template' => 'luxe', 'primary_color' => '#16a34a']);
+
+        expect(array_keys($pages))->toBe(array_keys(BusinessPublicPage::PARTS[$part]['variants']));
+        foreach ($pages as $html) {
+            expect($html)->toContain('tpl-luxe')->toContain('--p:#16a34a')->not->toContain('<script')
+                ->not->toContain('body.tpl-studio');
+        }
+    }
+
+    // No products picked yet: the card previews fall back to samples
+    expect($svc->partPreviews($page, 'card')['list'])->toContain('cards-list')->toContain('Sample product');
+
+    $one = $svc->partPreviews($page, 'page', ['layout' => ['footer' => 'simple']]);
+    expect(array_keys($one))->toBe(['page'])->and($one['page'])->toContain('ftr-simple');
+
+    expect($page->fresh()->template)->not->toBe('luxe');
+});
+
+it('serves part previews to the desktop editor', function () {
+    $svc  = app(BusinessPublicPageService::class);
+    $biz  = bppBusiness();
+    $page = $svc->forBusiness($biz);
+
+    $request = \Illuminate\Http\Request::create('/api/v1/pos/business-profile/part-previews', 'GET', [
+        'part' => 'footer', 'template' => 'tech', 'layout' => json_encode(['footer_social' => false]),
+    ]);
+
+    // Skip the auth / permission plumbing: resolve straight to the business
+    $mock = Mockery::mock(\Modules\Business\Http\Controllers\Api\BusinessPublicPageApiController::class, [$svc])
+        ->makePartial()->shouldAllowMockingProtectedMethods();
+    $mock->shouldReceive('businessOrAbort')->andReturn($biz);
+    $mock->shouldReceive('abortUnlessPerm')->andReturnNull();
+
+    $data = $mock->partPreviews($request)->getData(true)['data']['pages'];
+    expect(array_keys($data))->toBe(array_keys(BusinessPublicPage::PARTS['footer']['variants']))
+        ->and($data['columns'])->toContain('tpl-tech');
 });
 
 it('keeps safe formatting in rich text fields and strips the rest', function () {

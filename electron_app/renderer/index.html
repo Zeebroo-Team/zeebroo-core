@@ -22681,6 +22681,48 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <hr class="rcpt-ed-divider">
 
         <div class="rcpt-ed-section">
+          <div class="rcpt-ed-label"><i class="fa fa-qrcode"></i> QR code on bill</div>
+          <label class="rcpt-ed-check"><input type="checkbox" id="rcpt-ed-qr-on"> Print a QR code above the thank-you line</label>
+          <div class="rcpt-ed-qr-opts" id="rcpt-ed-qr-opts">
+            <div class="rcpt-ed-sublabel">QR code opens</div>
+            <div class="rcpt-lang-group">
+              <div class="rcpt-lang-opt">
+                <input type="radio" name="rcpt-qr-src" id="rcpt-qr-src-profile" value="profile" checked>
+                <label for="rcpt-qr-src-profile" title="Your Business Profile page">Business profile</label>
+              </div>
+              <div class="rcpt-lang-opt" id="rcpt-qr-src-ecom-opt">
+                <input type="radio" name="rcpt-qr-src" id="rcpt-qr-src-ecommerce" value="ecommerce">
+                <label for="rcpt-qr-src-ecommerce" title="Your E-Commerce online store">Online store</label>
+              </div>
+              <div class="rcpt-lang-opt">
+                <input type="radio" name="rcpt-qr-src" id="rcpt-qr-src-custom" value="custom">
+                <label for="rcpt-qr-src-custom" title="Any web address you type">Custom link</label>
+              </div>
+            </div>
+            <input type="url" id="rcpt-ed-qr-url" class="rcpt-ed-input" maxlength="500" placeholder="https://your-website.com" style="display:none">
+            <div class="rcpt-ed-qr-link" id="rcpt-ed-qr-link"></div>
+            <div class="rcpt-ed-sublabel">Print as</div>
+            <div class="rcpt-lang-group">
+              <div class="rcpt-lang-opt">
+                <input type="radio" name="rcpt-qr-mode" id="rcpt-qr-mode-qr" value="qr">
+                <label for="rcpt-qr-mode-qr">QR code only</label>
+              </div>
+              <div class="rcpt-lang-opt">
+                <input type="radio" name="rcpt-qr-mode" id="rcpt-qr-mode-qr_url" value="qr_url" checked>
+                <label for="rcpt-qr-mode-qr_url">QR code + link</label>
+              </div>
+            </div>
+            <div class="rcpt-ed-logo-gap rcpt-ed-logo-size">
+              <label for="rcpt-ed-qr-size">QR code size</label>
+              <span class="rcpt-ed-mg-field"><input type="number" id="rcpt-ed-qr-size" min="50" max="200" step="10" value="100"><em>%</em></span>
+            </div>
+            <input type="range" id="rcpt-ed-qr-size-range" class="rcpt-ed-logo-range" min="50" max="200" step="5" value="100" aria-label="QR code size">
+          </div>
+        </div>
+
+        <hr class="rcpt-ed-divider">
+
+        <div class="rcpt-ed-section">
           <div class="rcpt-ed-label"><i class="fa fa-eye"></i> Show on every receipt</div>
           <div class="rcpt-ed-checks">
             <label class="rcpt-ed-check"><input type="checkbox" id="rcpt-ed-show-cashier"> Cashier name</label>
