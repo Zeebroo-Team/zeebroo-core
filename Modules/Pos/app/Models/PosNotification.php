@@ -51,6 +51,9 @@ class PosNotification extends Model
 
     public const TYPE_TASK_DELETE_DECIDED = 'task_delete_decided';
 
+    /** A customer sent a complaint, or wrote again in one, from the public business page. */
+    public const TYPE_PAGE_COMPLAINT = 'page_complaint';
+
     protected $table = 'pos_notifications';
 
     protected $fillable = [

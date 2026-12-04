@@ -320,6 +320,40 @@ class PosNotificationService
         }
     }
 
+    /**
+     * A customer sent a complaint from the public page, or wrote again in one. One row per
+     * complaint for the whole business, re-surfaced (unread, on top) on every new customer
+     * message instead of stacking - like a chat thread in a messaging app.
+     */
+    public function notifyPageComplaint(\Modules\Business\Models\BusinessPageComplaint $complaint, bool $isNew, string $text): void
+    {
+        $business = $complaint->business;
+        if (! $business) {
+            return;
+        }
+        $name    = $complaint->customer_name ?: 'A customer';
+        $snippet = mb_strimwidth(preg_replace('/\s+/', ' ', trim($text)), 0, 120, '...');
+
+        $this->upsert(
+            business: $business,
+            branchId: null,
+            type: PosNotification::TYPE_PAGE_COMPLAINT,
+            referenceType: 'business_page_complaint',
+            referenceId: (int) $complaint->id,
+            title: $isNew ? "New complaint from {$name}" : "New message from {$name}",
+            message: "{$complaint->subject} - {$snippet}",
+            payload: ['complaint_id' => (int) $complaint->id, 'subject' => $complaint->subject, 'at' => now()->toIso8601String()],
+        );
+
+        // A new message makes an already read row unread again and moves it to the top
+        PosNotification::query()
+            ->where('business_id', $business->id)
+            ->where('type', PosNotification::TYPE_PAGE_COMPLAINT)
+            ->where('reference_type', 'business_page_complaint')
+            ->where('reference_id', $complaint->id)
+            ->update(['read_at' => null, 'dismissed_at' => null, 'created_at' => now()]);
+    }
+
     /** Asks the task owner to approve or reject a teammate's request to delete the task. */
     public function notifyTaskDeleteRequested(TaskDeleteRequest $request): void
     {

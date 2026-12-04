@@ -6,12 +6,16 @@ use App\Http\Controllers\Controller;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
 use Modules\Business\Models\BusinessPublicPage;
+use Modules\Business\Services\BusinessPageCustomerService;
 use Modules\Business\Services\BusinessPublicPageService;
 
 /** Public, unauthenticated business profile page: /{slug}. */
 class PublicPageController extends Controller
 {
-    public function __construct(private readonly BusinessPublicPageService $pages) {}
+    public function __construct(
+        private readonly BusinessPublicPageService $pages,
+        private readonly BusinessPageCustomerService $customers,
+    ) {}
 
     public function show(Request $request, string $slug): View
     {
@@ -24,7 +28,17 @@ class PublicPageController extends Controller
             $page->increment('view_count');
         }
 
-        return view('business::public-page', $this->pages->publicData($page) + ['isPreview' => false]);
+        $customer = $this->customers->current($request, $page);
+
+        return view('business::public-page', $this->pages->publicData($page, $customer) + [
+            'isPreview' => false,
+            // Sign in / account window (see public-page/account.blade.php)
+            'account'   => $page->customer_accounts ? [
+                'complaints' => $customer ? $this->customers->customerComplaints($customer) : collect(),
+                'tab'        => session('acct_tab'),
+                'ok'         => session('acct_ok'),
+            ] : null,
+        ]);
     }
 
     /** Signed preview from the desktop editor - works while the page is still unpublished. */

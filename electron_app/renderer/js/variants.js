@@ -245,6 +245,16 @@
   .var-pick-label { font-weight:700; font-size:13px; }
   .var-pick-meta { font-size:11px; color:var(--text-muted); }
   .var-pick-price { font-weight:700; color:var(--accent); font-size:13px; }
+  .var-pick-item .p-loyalty-tag { font-size:10.5px; }
+
+  /* Loyalty prices per variant modal */
+  .var-loy-shell { width:min(820px, 94vw); display:flex; flex-direction:column; }
+  .var-loy-hint { font-size:12px; color:var(--text-muted); }
+  .var-loy-grid-wrap { max-height:52vh; overflow:auto; }
+  .var-loy-ref { color:var(--text-muted); font-variant-numeric:tabular-nums; }
+  .var-loy-foot { display:flex; justify-content:flex-end; padding:12px 16px; border-top:1px solid var(--border); }
+  .prod-loyalty-variant-row { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+  .prod-loyalty-variant-row span { font-size:12px; color:var(--text-muted); }
   .var-pick-filter { display:flex; flex-direction:column; gap:8px; }
 
   .p-variant-tag { color:var(--accent); font-weight:600; }
@@ -1171,6 +1181,7 @@
             id: v.id, key, include: true, existing: true,
             valueIds: V.form.attributeIds.map(a => Number(v.value_ids?.[a])),
             sku: v.sku || '', cost: money(v.cost_price), price: money(v.unit_price), wholesale: money(v.wholesale_price),
+            loyalty: money(v.loyalty_price), loyaltyWholesale: money(v.loyalty_wholesale_price),
             qty: '', stock: v.stock_quantity, active: v.is_active !== false,
             fileId: v.file_manager_file_id || null, imageUrl: v.image_url || null,
           });
@@ -1202,6 +1213,8 @@
     if (section) section.style.display = on ? '' : 'none';
     const body = document.getElementById('var-body');
     if (body) body.style.display = on ? '' : 'none';
+    // Loyalty prices are per product; with variants only the loyalty offer applies
+    if (typeof _prodSyncLoyaltyPricing === 'function') _prodSyncLoyaltyPricing();
   }
 
   const comboKey = ids => ids.join('-');
@@ -1232,6 +1245,7 @@
         f.rows.set(key, {
           id: null, key, include: true, existing: false, valueIds: ids,
           sku: '', cost: f.bulk.cost, price: f.bulk.price, wholesale: f.bulk.wholesale, qty: f.bulk.qty,
+          loyalty: '', loyaltyWholesale: '',
           stock: null, active: true, fileId: null, imageUrl: null,
         });
       }
@@ -1568,6 +1582,128 @@
     });
   }
 
+  // ══════════════════════════════════════════════════════════════════════════
+  //  Loyalty prices per variant (own modal, opened from the loyalty block)
+  // ══════════════════════════════════════════════════════════════════════════
+
+  /** True while variant loyalty prices apply: loyalty on, offer is not Free / Not for sale. */
+  function loyaltyPricesOn() {
+    if (!document.getElementById('prod-f-loyalty')?.checked) return false;
+    const type = document.getElementById('prod-f-loyalty-offer-type')?.value || '';
+    return type !== 'free' && type !== 'not_for_sale';
+  }
+
+  /** "2 of 4 variants have a loyalty price" for the loyalty block. */
+  function loyaltySummary() {
+    const rows = includedRows();
+    if (!rows.length) return 'Add variants first, then set a loyalty price for each one.';
+    const set = rows.filter(r => num(r.loyalty) !== null || num(r.loyaltyWholesale) !== null).length;
+    return set
+      ? `${set} of ${rows.length} variant${rows.length === 1 ? ' has' : 's have'} a loyalty price. The others use their normal price.`
+      : 'No variant has a loyalty price yet. Variants without one use their normal price.';
+  }
+
+  function ensureLoyaltyDom() {
+    if (document.getElementById('var-loy-modal')) return;
+    const el = document.createElement('div');
+    el.id = 'var-loy-modal';
+    el.className = 'modal-overlay';
+    el.style.display = 'none';
+    el.innerHTML = `
+      <div class="po-aim-shell var-modal-shell var-loy-shell">
+        <div class="po-aim-header">
+          <i class="fa fa-star" style="color:#f59e0b"></i>
+          <span>Loyalty Prices per Variant</span>
+          <button class="psm-close" id="var-loy-close" type="button"><i class="fa fa-xmark"></i></button>
+        </div>
+        <div class="var-modal-body">
+          <div class="var-loy-hint">A customer selected at POS pays the loyalty price of the variant. Leave a box empty to use the normal price. The loyalty offer is applied on top.</div>
+          <div class="var-bulk var-loy-bulk">
+            <div class="po-field"><label class="po-field-label">Loyalty selling</label><input type="number" min="0" step="0.01" class="po-field-input" id="var-loy-bulk-price" placeholder="0.00"></div>
+            <div class="po-field"><label class="po-field-label">Loyalty wholesale</label><input type="number" min="0" step="0.01" class="po-field-input" id="var-loy-bulk-wholesale" placeholder="0.00"></div>
+            <button class="po-btn-ghost" type="button" id="var-loy-bulk-apply" style="padding:7px 12px"><i class="fa fa-arrow-down"></i> Apply to all rows</button>
+            <button class="po-btn-ghost" type="button" id="var-loy-clear" style="padding:7px 12px"><i class="fa fa-eraser"></i> Clear all</button>
+          </div>
+          <div class="var-grid-wrap var-loy-grid-wrap" id="var-loy-list"></div>
+        </div>
+        <div class="var-loy-foot">
+          <button class="po-btn-primary" type="button" id="var-loy-done"><i class="fa fa-check"></i> Done</button>
+        </div>
+      </div>`;
+    document.body.appendChild(el);
+    const close = () => { el.style.display = 'none'; if (typeof _prodSyncLoyaltyPricing === 'function') _prodSyncLoyaltyPricing(); };
+    el.querySelector('#var-loy-close').addEventListener('click', close);
+    el.querySelector('#var-loy-done').addEventListener('click', close);
+    el.addEventListener('mousedown', e => { if (e.target === el) close(); });
+    el.addEventListener('keydown', e => {
+      if (e.key === 'Escape') { e.preventDefault(); close(); return; }
+      // Enter moves to the same column on the next row (Shift+Enter goes up)
+      const inp = e.target;
+      if (e.key !== 'Enter' || !inp.matches?.('tr[data-key] input[data-lf]')) return;
+      e.preventDefault();
+      const trs = [...el.querySelectorAll('tr[data-key]')];
+      const i = trs.indexOf(inp.closest('tr')) + (e.shiftKey ? -1 : 1);
+      const next = trs[i]?.querySelector(`input[data-lf="${inp.dataset.lf}"]`);
+      if (next) { next.focus(); next.select(); }
+    });
+    el.querySelector('#var-loy-bulk-apply').addEventListener('click', () => {
+      const p = el.querySelector('#var-loy-bulk-price').value.trim();
+      const w = el.querySelector('#var-loy-bulk-wholesale').value.trim();
+      for (const r of includedRows()) {
+        if (p !== '') r.loyalty = p;
+        if (w !== '') r.loyaltyWholesale = w;
+      }
+      renderLoyaltyList();
+    });
+    el.querySelector('#var-loy-clear').addEventListener('click', () => {
+      for (const r of includedRows()) { r.loyalty = ''; r.loyaltyWholesale = ''; }
+      renderLoyaltyList();
+    });
+  }
+
+  function renderLoyaltyList() {
+    const list = document.getElementById('var-loy-list');
+    if (!list) return;
+    const rows = sortedRows().filter(r => r.include);
+    if (!rows.length) {
+      list.innerHTML = '<div class="var-empty">Add variants on the Pricing & Stock tab first.</div>';
+      return;
+    }
+    list.innerHTML = `
+      <table class="var-grid">
+        <thead><tr>
+          <th>Variant</th><th class="var-c-num">Selling</th><th class="var-c-num">Wholesale</th>
+          <th class="var-c-num">Loyalty selling</th><th class="var-c-num">Loyalty wholesale</th>
+        </tr></thead>
+        <tbody>${rows.map(r => `
+          <tr data-key="${r.key}">
+            <td class="var-c-label">${esc(rowLabel(r))}${r.existing ? '' : '<span class="var-new">NEW</span>'}</td>
+            <td class="var-c-num var-loy-ref">${num(r.price) !== null ? money(r.price) : '-'}</td>
+            <td class="var-c-num var-loy-ref">${num(r.wholesale) !== null ? money(r.wholesale) : '-'}</td>
+            <td class="var-c-num"><input type="number" min="0" step="0.01" class="po-field-input" data-lf="loyalty" value="${esc(r.loyalty ?? '')}" placeholder="${esc(num(r.price) !== null ? money(r.price) : '0.00')}"></td>
+            <td class="var-c-num"><input type="number" min="0" step="0.01" class="po-field-input" data-lf="loyaltyWholesale" value="${esc(r.loyaltyWholesale ?? '')}" placeholder="${esc(num(r.wholesale) !== null ? money(r.wholesale) : '-')}"></td>
+          </tr>`).join('')}
+        </tbody>
+      </table>`;
+    list.querySelectorAll('tr[data-key]').forEach(tr => {
+      const row = V.form.rows.get(tr.dataset.key);
+      if (!row) return;
+      tr.querySelectorAll('input[data-lf]').forEach(inp => inp.addEventListener('input', () => { row[inp.dataset.lf] = inp.value; }));
+    });
+  }
+
+  function openLoyaltyModal() {
+    if (!V.form?.on) return;
+    ensureLoyaltyDom();
+    syncRows();
+    const el = document.getElementById('var-loy-modal');
+    el.querySelector('#var-loy-bulk-price').value = '';
+    el.querySelector('#var-loy-bulk-wholesale').value = '';
+    renderLoyaltyList();
+    el.style.display = 'flex';
+    setTimeout(() => el.querySelector('input[data-lf]')?.focus(), 30);
+  }
+
   // ── Hooks used by _prodSave() in app.js ─────────────────────────────────
   function formActive() { return !!(V.form && V.form.on); }
 
@@ -1591,6 +1727,12 @@
       for (const k of ['cost', 'wholesale', 'qty']) {
         const v = num(r[k]);
         if (v !== null && v < 0) return `Values for ${rowLabel(r)} must be 0 or more.`;
+      }
+      if (loyaltyPricesOn()) {
+        for (const k of ['loyalty', 'loyaltyWholesale']) {
+          const v = num(r[k]);
+          if (v !== null && v < 0) return `Loyalty prices for ${rowLabel(r)} must be 0 or more.`;
+        }
       }
     }
     const skus = new Set();
@@ -1622,6 +1764,9 @@
           unit_price: num(r.price) ?? 0,
           cost_price: num(r.cost),
           wholesale_price: num(r.wholesale),
+          // Per-variant loyalty prices; cleared when loyalty is off or the offer is Free / Not for sale
+          loyalty_price: loyaltyPricesOn() ? num(r.loyalty) : null,
+          loyalty_wholesale_price: loyaltyPricesOn() ? num(r.loyaltyWholesale) : null,
           is_active: !!r.active,
           file_manager_file_id: r.fileId || null,
         };
@@ -1719,6 +1864,7 @@
         <span class="var-pick-label">${esc(c.variant_label || c.name)}</span>
         <span class="var-pick-meta">${esc(c.sku || '')}${c.sku ? ' - ' : ''}${out ? 'Out of stock' : `${parseFloat(c.stock_quantity)} in stock`}</span>
         <span class="var-pick-price">${orig != null ? `<s style="opacity:.6;font-weight:500">${money(orig)}</s> ` : ''}${money(price)}</span>
+        ${typeof _loyaltyCardTag === 'function' ? _loyaltyCardTag(c, parseFloat(price)) : ''}
       </button>`;
     }).join('')}</div>`;
     list.querySelectorAll('.var-pick-item:not(.out)').forEach(b => b.addEventListener('click', () => {
@@ -1807,6 +1953,8 @@
     openManager,
     onProductModalOpen,
     formActive,
+    openLoyaltyModal,
+    loyaltySummary,
     formProblem,
     formMinPrice,
     saveForm,

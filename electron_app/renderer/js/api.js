@@ -1056,6 +1056,14 @@ const API = (() => {
     businessProfileTemplatePreviews: (params) => request('GET', `/business-profile/template-previews?${new URLSearchParams(params || {}).toString()}`),
     // One page part in every variant (part = header|hero|card|footer), or part=page for the phone preview
     businessProfilePartPreviews:     (params) => request('GET', `/business-profile/part-previews?${new URLSearchParams(params || {}).toString()}`),
+    // Complaints customers sent from the public page (status = new|in_progress|resolved|closed|open|all)
+    businessProfileCustomers:        (q) => request('GET', `/business-profile/customers?q=${encodeURIComponent(q || '')}`),
+    businessProfileComplaints:       (status) => request('GET', `/business-profile/complaints?status=${encodeURIComponent(status || 'all')}`),
+    businessProfileComplaintUpdate:  (id, body) => request('PATCH', `/business-profile/complaints/${id}`, body),
+    businessProfileComplaintCustomer:(id)       => request('GET', `/business-profile/complaints/${id}/customer`),
+    // Conversation on one complaint: all messages, or only those after message id `after` (also marks them read)
+    businessProfileComplaintMessages:(id, after) => request('GET', `/business-profile/complaints/${id}/messages?after=${encodeURIComponent(after || 0)}`),
+    businessProfileComplaintSend:    (id, body)  => request('POST', `/business-profile/complaints/${id}/messages`, { body }),
 
     // Brand Management
     brands:       (q)          => request('GET',    `/brand-mgmt/brands?q=${encodeURIComponent(q||'')}`),

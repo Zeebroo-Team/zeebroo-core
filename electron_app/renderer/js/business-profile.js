@@ -4,7 +4,8 @@
  * A macOS-style editor for the business's public single page (/{slug}):
  *  - Branding: page name, tagline, about, logo and background photo
  *  - Design: page template and brand colours
- *  - Customise parts: swap the header, hero, product card and footer styles
+ *  - Customise parts: swap the header, hero and footer styles, and the style of each
+ *    page block (banners, campaigns, deals, product cards, about, contact, map)
  *    one by one (with options), live previews on desktop and phone
  *  - Page layout: drag the blocks into order and switch each one on or off
  *  - Products: pick which products show, drag to reorder
@@ -13,9 +14,13 @@
  *  - Contact, social links, opening hours
  *  - Location: address and a Google Maps share link
  *  - Publish & share: publish switch, web address, QR code (PNG / poster), SEO
+ *  - Customers: switch customer sign up / sign in on the page (member prices for
+ *    signed-in customers), and work through the complaints they send
+ *    (new -> in progress -> resolved / closed, with a reply the customer sees)
  *
  * Server: GET/PATCH /business-profile, GET /business-profile/products,
- * GET /business-profile/template-previews, GET /business-profile/part-previews
+ * GET /business-profile/template-previews, GET /business-profile/part-previews,
+ * GET /business-profile/complaints, PATCH /business-profile/complaints/{id}
  * (Modules/Business/routes/api.php). Images upload through the File Manager.
  *
  * Uses globals from app.js / api.js: API, $, escHtml, toast, formatMoney,
@@ -39,10 +44,15 @@
     tab: 'branding',   // the section shown on the right (sidebar picks it)
     partTab: 'header', // the part shown in Customise parts
     device: 'desktop', // previews shown as on a computer or a phone
+    pageDevice: 'phone', // the whole-page preview beside Customise parts: phone or laptop
     saving: false,
     flash: false,      // show the green "Saved" state on the save button
     flashTimer: null,
     searchSeq: 0,
+    customers: { accounts: 0, complaints: {} }, // account count + complaints per status (from the server)
+    // Complaints tab: list, or one complaint (`current`) with its customer (`cust`, per complaint id)
+    cmp: { list: null, filter: 'open', loading: false, seq: 0, busy: {}, current: null, idx: 0, drafts: {}, editing: {}, cust: {}, thread: {}, timer: null, pendingOpen: null, histTab: 'sales', histOpen: false, saleOpen: {} },
+    acct: { list: null, q: '', loading: false, seq: 0, timer: null }, // Customer accounts tab: account holders
   };
 
   // ── Helpers ───────────────────────────────────────────────────────────────
@@ -425,14 +435,23 @@
   }
 
   // ── Open / load ───────────────────────────────────────────────────────────
-  async function open() {
+  async function open(tab) {
     $('#tb-profile-menu')?.classList.remove('open');
+    if (typeof tab === 'string' && NAV_FLAT.some(n => n[0] === tab)) S.tab = tab;
     showWindow(`${titlebar('Loading...')}
       <div class="bp-loading"><i class="fa fa-spinner fa-spin"></i><span>Loading your business profile...</span></div>`);
     await load();
   }
 
   async function load() {
+    S.cmp.list = null; // complaints load fresh when their tab opens
+    S.cmp.loading = false;
+    S.cmp.current = null;
+    S.cmp.cust = {};
+    S.cmp.busy = {};
+    S.cmp.thread = {}; // conversations reload too
+    S.acct.list = null; // account holders load fresh too
+    S.acct.loading = false;
     const res = await API.businessProfile();
     if (res.status !== 200 || !res.body?.data) {
       showWindow(`${titlebar('Could not load')}
@@ -460,6 +479,8 @@
     S.discAuto = d.page.discount_ids === null || d.page.discount_ids === undefined;
     S.campAuto = d.page.campaign_ids === null || d.page.campaign_ids === undefined;
     S.options = d.options || S.options;
+    S.customers = d.customers || S.customers;
+    S.page.customer_accounts = d.page.customer_accounts !== false;
     S.saved = JSON.stringify(buildBody());
     syncPill();
   }
@@ -503,7 +524,7 @@
     ['Look', [
       ['branding', 'fa-image', 'Branding', 'Name, logo and background', () => secBranding()],
       ['design', 'fa-palette', 'Template & colours', 'Page design and brand colours', () => secDesign()],
-      ['parts', 'fa-puzzle-piece', 'Customise parts', 'Header, hero, cards and footer', () => secParts()],
+      ['parts', 'fa-puzzle-piece', 'Customise parts', 'Header, footer and block styles', () => secParts()],
     ]],
     ['Content', [
       ['layout', 'fa-layer-group', 'Page layout', 'What shows and in which order', () => secLayout()],
@@ -511,6 +532,10 @@
       ['products', 'fa-box-open', 'Products', 'Products you pick to show', () => secProducts()],
       ['discounts', 'fa-tags', 'Discounts', 'Discounted products shown', () => secDiscounts()],
       ['campaigns', 'fa-bullhorn', 'Sale campaigns', 'Running campaigns shown', () => secCampaigns()],
+    ]],
+    ['Customers', [
+      ['customers', 'fa-user-group', 'Customer accounts', 'Sign up, sign in, member prices', () => secCustomers()],
+      ['complaints', 'fa-comment-dots', 'Complaints', 'What customers reported', () => secComplaints()],
     ]],
     ['Reach', [
       ['contact', 'fa-address-card', 'Contact us', 'Phone, email, social, hours', () => secContact()],
@@ -542,6 +567,8 @@
   function render() {
     const p = S.page;
     const scroll = $('#bp-content')?.scrollTop || 0;
+    // The sidebar is redrawn too - remember where it was so picking a tab low in the list doesn't jump it back to the top
+    const sideScroll = document.querySelector('.bp-window .crm-rep-side-scroll')?.scrollTop || 0;
     const current = NAV_FLAT.find(n => n[0] === S.tab) || NAV_FLAT[0];
     S.tab = current[0];
     const el = showWindow(`${titlebar(subtitle())}
@@ -575,8 +602,18 @@
       </div>`);
 
     bindAll(el);
-    el.querySelectorAll('.jt-nav-item, [data-bp-tab]').forEach(b => b.addEventListener('click', () => goTab(b.dataset.sec || b.dataset.bpTab)));
+    el.querySelectorAll('.jt-nav-item, [data-bp-tab]').forEach(b => b.addEventListener('click', () => {
+      // "Change style" on a Page layout row opens Customise parts on that block's part
+      if (b.dataset.bpPartGo) S.partTab = b.dataset.bpPartGo;
+      goTab(b.dataset.sec || b.dataset.bpTab);
+    }));
     $('#bp-content').scrollTop = scroll;
+    const side = el.querySelector('.crm-rep-side-scroll');
+    if (side) {
+      side.scrollTop = sideScroll;
+      // Pager buttons can pick a tab that is off screen in the sidebar - bring it into view without jumping
+      side.querySelector('.jt-nav-item.active')?.scrollIntoView({ block: 'nearest' });
+    }
     markDirty();
     mountLivePreviews(el);
   }
@@ -587,10 +624,13 @@
   }
 
   function navItem(sec, icon, title, sub, active = false) {
+    // Complaints that still need the owner show as a count on their tab
+    const open = sec === 'complaints' ? (S.customers.complaints?.open || 0) : 0;
     return `
       <button type="button" class="crm-rep-group-btn jt-nav-item${active ? ' active' : ''}" data-sec="${sec}">
         <i class="fa ${icon}"></i>
-        <span style="min-width:0">${title}<small>${sub}</small></span>
+        <span style="min-width:0;flex:1">${title}<small>${sub}</small></span>
+        ${open ? `<span class="bp-nav-badge" title="${open} open">${open > 99 ? '99+' : open}</span>` : ''}
       </button>`;
   }
 
@@ -685,7 +725,9 @@
     organic: ['#f3efe6', '#2f3a2f'], boutique: ['#fbf6f3', '#1c1917'], market: ['#f3f4f6', '#111827'],
     editorial: ['#f7f5f0', '#141414'], pharmacy: ['#f3f8fb', '#0f2a3d'], hardware: ['#f1f0ed', '#1a1a1a'],
     mobile: ['#f4f5fb', '#0b1020'], electro: ['#eef2f7', '#0f172a'], bistro: ['#f6efe3', '#2b1d14'],
-    auto: ['#0f1115', '#e8eaee'],
+    auto: ['#0f1115', '#e8eaee'], chic: ['#ffffff', '#111111'], agency: ['#ffffff', '#1f1f2e'],
+    kids: ['#fffdf8', '#1d1b33'], interior: ['#ffffff', '#1b1b1b'], handmade: ['#ffffff', '#1f2340'],
+    cellar: ['#0e0e10', '#efe9e1'], gallery: ['#ffffff', '#161616'],
   };
 
   const HEX_RE = /^#[0-9a-f]{6}$/i;
@@ -718,7 +760,8 @@
   const LIVE = { cache: {}, ro: null, io: null };
   const LIVE_W = { desktop: 1280, phone: 390 }; // page widths the previews are rendered at
   const LIVE_FIELDS = ['primary_color', 'accent_color', 'background_color', 'text_color', 'title', 'tagline', 'logo_url', 'background_url'];
-  const PART_KEYS = ['header', 'hero', 'card', 'footer'];
+  // Every swappable part the server offers (header, hero, footer and the block parts)
+  const partKeys = () => (S.options.parts || []).map(pt => pt.key);
 
   // `device` fixes the width (the phone preview); otherwise the Desktop / Phone switch decides
   function liveBox(kind, variant, device = '') {
@@ -730,12 +773,22 @@
 
   const boxDevice = box => box.dataset.device || S.device;
 
+  // Page blocks (campaigns, deals, about...) show at a narrower desktop width - still above the
+  // phone breakpoint (860px) - so their content is bigger and fills the small card evenly
+  const LIVE_BLOCK_W = 960;
+  function liveWidth(box) {
+    const device = boxDevice(box);
+    if (device === 'phone') return LIVE_W.phone;
+    const pt = (S.options.parts || []).find(x => x.key === box.dataset.bpLive);
+    return pt && pt.group === 'blocks' ? LIVE_BLOCK_W : LIVE_W.desktop;
+  }
+
   function liveParams(kind) {
     const p = S.page;
     const params = Object.fromEntries(LIVE_FIELDS.map(k => [k, p[k] || '']));
     const layout = { ...(p.layout || {}) };
     // Template thumbnails show each template's own parts - only the options apply
-    if (kind === 'tpl') PART_KEYS.forEach(k => delete layout[k]);
+    if (kind === 'tpl') partKeys().forEach(k => delete layout[k]);
     else { params.part = kind; params.template = p.template; }
     params.layout = JSON.stringify(layout);
     return params;
@@ -744,7 +797,7 @@
   function sizeLiveFrame(box, frame) {
     const w = box.clientWidth, h = box.clientHeight;
     if (!w) return;
-    const W = LIVE_W[boxDevice(box)] || LIVE_W.desktop;
+    const W = liveWidth(box);
     const scale = w / W;
     frame.style.width = `${W}px`;
     frame.style.height = `${Math.ceil(h / scale)}px`;
@@ -764,7 +817,10 @@
     frame.className = 'bp-live-frame on';
     frame.setAttribute('sandbox', '');          // no scripts, no leaving the page
     frame.setAttribute('tabindex', '-1');
-    frame.srcdoc = html;
+    // In a srcdoc frame "#account" / "#products" would resolve against the app's own URL and
+    // load the app inside the frame - this base keeps them as jumps within the preview, so the
+    // menu links and the Sign in button work (CSS :target, no scripts needed).
+    frame.srcdoc = html.replace(/<head([^>]*)>/i, '<head$1><base href="about:srcdoc">');
     box.appendChild(frame);
     sizeLiveFrame(box, frame);
     LIVE.ro.observe(box);
@@ -833,6 +889,37 @@
         <button type="button" data-bp-device="desktop" class="${S.device === 'desktop' ? 'active' : ''}"><i class="fa fa-desktop"></i> Desktop</button>
         <button type="button" data-bp-device="phone" class="${S.device === 'phone' ? 'active' : ''}"><i class="fa fa-mobile-screen"></i> Phone</button>
       </div>`;
+  }
+
+  // The whole page beside Customise parts, in a phone or a laptop frame
+  function pagePreview() {
+    const laptop = S.pageDevice === 'laptop';
+    const seg = `
+      <div class="crm-rep-ranges bp-seg bp-page-device" role="group" aria-label="Page preview on">
+        <button type="button" data-bp-page-device="phone" class="${laptop ? '' : 'active'}"><i class="fa fa-mobile-screen"></i> Phone</button>
+        <button type="button" data-bp-page-device="laptop" class="${laptop ? 'active' : ''}"><i class="fa fa-laptop"></i> Laptop</button>
+      </div>`;
+    if (laptop) {
+      return `
+        <aside class="bp-phone bp-laptop" aria-label="Laptop preview">
+          ${seg}
+          <div class="bp-laptop-lid">
+            <span class="bp-laptop-cam"></span>
+            ${liveBox('page', 'page', 'desktop')}
+          </div>
+          <div class="bp-laptop-base"><span></span></div>
+          <small><i class="fa fa-laptop"></i> How your page looks on a laptop or desktop. Scroll inside it to see the whole page.</small>
+        </aside>`;
+    }
+    return `
+      <aside class="bp-phone" aria-label="Phone preview">
+        ${seg}
+        <div class="bp-phone-frame">
+          <span class="bp-phone-notch"></span>
+          ${liveBox('page', 'page', 'phone')}
+        </div>
+        <small><i class="fa fa-mobile-screen"></i> How your page looks on a phone. Scroll inside it and tap the menu.</small>
+      </aside>`;
   }
 
   function colorSlot(slot) {
@@ -936,8 +1023,21 @@
   function layoutVal(key, def) {
     const v = (S.page.layout || {})[key];
     if (v !== undefined && v !== null) return v;
-    if (PART_KEYS.includes(key)) return tplParts(S.page.template)[key] ?? def;
+    const pt = partMeta(key);
+    if (pt) return tplParts(S.page.template)[key] ?? pt.default ?? def;
     return def;
+  }
+
+  // The part that styles a page block (e.g. discounts -> Deals), for the Page layout rows
+  const partForSection = key => (S.options.parts || []).find(pt => (pt.sections || []).includes(key));
+
+  function partTabBtn(pt, active) {
+    const v = (pt.variants || []).find(x => x.key === layoutVal(pt.key));
+    return `
+      <button type="button" role="tab" class="bp-part-tab${pt.key === active ? ' on' : ''}" data-bp-part="${esc(pt.key)}">
+        <i class="fa ${esc(pt.icon)}"></i>
+        <span><b>${esc(pt.name)}</b><small>${esc(v ? v.name : '')}</small></span>
+      </button>`;
   }
 
   function partOption(o) {
@@ -967,24 +1067,23 @@
     S.partTab = part.key;
     const current = layoutVal(part.key);
     const tplDefault = tplParts(S.page.template)[part.key];
-    const custom = PART_KEYS.some(k => layoutVal(k) !== tplParts(S.page.template)[k]);
+    const custom = parts.some(pt => layoutVal(pt.key) !== (tplParts(S.page.template)[pt.key] ?? pt.default));
+    // Older servers send no groups - then every part shows in one row
+    const groups = [['frame', 'Top and bottom of the page'], ['blocks', 'Page blocks'], ['account', 'Customer sign in']]
+      .map(([g, label]) => [label, parts.filter(pt => (pt.group || 'frame') === g)])
+      .filter(([, list]) => list.length);
     const tplName = (S.options.templates.find(t => t.key === S.page.template) || {}).name || 'template';
     return `
       <section class="jt-sec bp-parts" data-sec="parts">
         ${secHead('fa-puzzle-piece', 'Customise parts', `Pick a style for each part of your page. Your ${esc(tplName)} colours and fonts stay the same, and every style works on phones.`,
           custom ? `<button type="button" class="po-btn-ghost" id="bp-parts-reset" title="Use the parts of the ${esc(tplName)} template again"><i class="fa fa-rotate-left"></i> Template parts</button>` : '')}
-        <div class="bp-parts-wrap">
+        <div class="bp-parts-wrap is-${S.pageDevice}">
           <div class="bp-parts-main">
-            <div class="bp-part-tabs" role="tablist">
-              ${parts.map(pt => {
-                const v = (pt.variants || []).find(x => x.key === layoutVal(pt.key));
-                return `
-                  <button type="button" role="tab" class="bp-part-tab${pt.key === part.key ? ' on' : ''}" data-bp-part="${esc(pt.key)}">
-                    <i class="fa ${esc(pt.icon)}"></i>
-                    <span><b>${esc(pt.name)}</b><small>${esc(v ? v.name : '')}</small></span>
-                  </button>`;
-              }).join('')}
-            </div>
+            ${groups.map(([label, list]) => `
+              <div class="bp-part-group">
+                ${groups.length > 1 ? `<div class="bp-part-group-label">${esc(label)}</div>` : ''}
+                <div class="bp-part-tabs" role="tablist">${list.map(pt => partTabBtn(pt, part.key)).join('')}</div>
+              </div>`).join('')}
             <div class="bp-part-bar">
               <span class="bp-help"><i class="fa fa-circle-info"></i> ${esc(part.description)} - tap a style to use it.</span>
               ${deviceSwitch()}
@@ -1001,13 +1100,7 @@
               <div class="svc-form-label bp-opts-label">${esc(part.name)} options</div>
               <div class="bp-part-opts">${part.options.map(partOption).join('')}</div>` : ''}
           </div>
-          <aside class="bp-phone" aria-label="Phone preview">
-            <div class="bp-phone-frame">
-              <span class="bp-phone-notch"></span>
-              ${liveBox('page', 'page', 'phone')}
-            </div>
-            <small><i class="fa fa-mobile-screen"></i> How your page looks on a phone. Scroll inside it and tap the menu.</small>
-          </aside>
+          ${pagePreview()}
         </div>
       </section>`;
   }
@@ -1023,16 +1116,19 @@
             <span class="bp-grip"><i class="fa fa-lock"></i></span>
             <span class="bp-row-icon"><i class="fa fa-heading"></i></span>
             <span class="bp-row-text"><b>Header and hero</b><small>Logo, menu, name, tagline and background photo</small></span>
-            <button type="button" class="po-btn-ghost bp-row-link" data-bp-tab="parts"><i class="fa fa-puzzle-piece"></i> Change style</button>
+            <button type="button" class="po-btn-ghost bp-row-link" data-bp-tab="parts" data-bp-part-go="header"><i class="fa fa-puzzle-piece"></i> Change style</button>
             <span class="bp-row-tag">Always first</span>
           </div>
           ${rows.map((s, i) => {
             const m = sectionMeta(s.key);
+            const pt = partForSection(s.key);
+            const v = pt && (pt.variants || []).find(x => x.key === layoutVal(pt.key));
             return `
               <div class="bp-sort-row${s.visible ? '' : ' off'}" draggable="true" data-idx="${i}">
                 <span class="bp-grip" title="Drag to reorder"><i class="fa fa-grip-vertical"></i></span>
                 <span class="bp-row-icon"><i class="fa ${esc(m.icon)}"></i></span>
                 <span class="bp-row-text"><b>${esc(m.name)}</b><small>${esc(m.description)}</small></span>
+                ${pt ? `<button type="button" class="po-btn-ghost bp-row-link" data-bp-tab="parts" data-bp-part-go="${esc(pt.key)}" title="Change how this block looks"><i class="fa fa-puzzle-piece"></i> ${esc(v ? v.name : 'Style')}</button>` : ''}
                 <span class="bp-row-move">
                   <button type="button" class="job-icon-btn" data-bp-sec-move="${i}:-1" title="Move up"${i === 0 ? ' disabled' : ''}><i class="fa fa-chevron-up"></i></button>
                   <button type="button" class="job-icon-btn" data-bp-sec-move="${i}:1" title="Move down"${i === rows.length - 1 ? ' disabled' : ''}><i class="fa fa-chevron-down"></i></button>
@@ -1107,16 +1203,33 @@
   }
 
   // ── Sections: Products ────────────────────────────────────────────────────
+  // "1,500.00" or "1,500.00 - 2,200.00" for a product whose variants have different prices
+  const priceText = pr => {
+    const max = Number(pr.price_max ?? pr.price);
+    return pr.variants?.length && max > Number(pr.price) ? `${money(pr.price)} - ${money(max)}` : money(pr.price);
+  };
+
+  // Up to `limit` variant chips (out of stock ones struck through) and a "+N more" chip
+  function variantChips(pr, limit = 4) {
+    const vs = pr.variants || [];
+    if (!vs.length) return '';
+    const shown = vs.slice(0, limit).map(v => `<span class="bp-vchip${v.in_stock ? '' : ' oos'}" title="${esc(v.label)}${v.in_stock ? '' : ' - out of stock'}">${esc(v.label)}</span>`).join('');
+    return `<span class="bp-vchips">${shown}${vs.length > limit ? `<span class="bp-vchip more">+${vs.length - limit} more</span>` : ''}</span>`;
+  }
+
   function productRow(pr, i, count) {
     const sale = pr.sale_price !== null && pr.sale_price !== undefined && Number(pr.sale_price) < Number(pr.price);
+    const nv = pr.variants?.length || 0;
     return `
       <div class="bp-sort-row bp-prod" draggable="true" data-idx="${i}">
         <span class="bp-grip" title="Drag to reorder"><i class="fa fa-grip-vertical"></i></span>
         <span class="bp-thumb">${pr.image_url ? `<img src="${esc(pr.image_url)}" alt="">` : '<i class="fa fa-box"></i>'}</span>
         <span class="bp-row-text">
           <b>${esc(pr.name)}</b>
-          <small>${pr.sku ? `${esc(pr.sku)} · ` : ''}${sale ? `<s>${money(pr.price)}</s> <span class="bp-sale">${money(pr.sale_price)}</span>` : money(pr.price)}${pr.in_stock === false ? ' · <span class="bp-out">Out of stock</span>' : ''}</small>
+          <small>${pr.sku ? `${esc(pr.sku)} · ` : ''}${sale ? `<s>${priceText(pr)}</s> <span class="bp-sale">${nv > 1 ? 'From ' : ''}${money(pr.sale_price)}</span>` : priceText(pr)}${pr.in_stock === false ? ` · <span class="bp-out">${nv ? 'All options out of stock' : 'Out of stock'}</span>` : ''}</small>
+          ${nv ? variantChips(pr) : ''}
         </span>
+        ${nv ? `<span class="bp-row-tag var" title="Customers pick an option on your page"><i class="fa fa-layer-group"></i> ${nv} ${nv === 1 ? 'option' : 'options'}</span>` : ''}
         ${sale && pr.discount_label ? `<span class="bp-row-tag sale">${esc(pr.discount_label)}</span>` : ''}
         <span class="bp-row-move">
           <button type="button" class="job-icon-btn" data-bp-prod-move="${i}:-1" title="Move up"${i === 0 ? ' disabled' : ''}><i class="fa fa-chevron-up"></i></button>
@@ -1131,12 +1244,17 @@
     return `
       <section class="jt-sec" data-sec="products">
         ${secHead('fa-box-open', 'Products', `Choose which products appear on your page and drag them into order. Up to ${max} products.`, `<span class="bp-count">${S.products.length} / ${max}</span>`)}
-        <div class="bp-search-wrap">
-          <div class="mac-search bp-search"><i class="fa fa-magnifying-glass"></i><input type="search" id="bp-prod-search" placeholder="Search products by name or SKU to add" autocomplete="off"></div>
-          <div class="bp-search-results" id="bp-prod-results" style="display:none"></div>
-        </div>
-        ${S.products.length ? `<div class="bp-sort-list" id="bp-products">${S.products.map((pr, i) => productRow(pr, i, S.products.length)).join('')}</div>`
-          : `<div class="jt-fields-empty"><i class="fa fa-box-open"></i><b>No products picked</b><span>Search above and add your best sellers or new arrivals.</span></div>`}
+        ${S.products.length ? `
+          <div class="bp-prod-bar">
+            <button type="button" class="po-btn-primary" data-bp-prod-pick${S.products.length >= max ? ' disabled title="You have reached the limit"' : ''}><i class="fa fa-plus"></i> Add products</button>
+            <span class="bp-help"><i class="fa fa-hand-pointer"></i> Drag rows to change the order on your page. Products with options show them as choices.</span>
+          </div>
+          <div class="bp-sort-list" id="bp-products">${S.products.map((pr, i) => productRow(pr, i, S.products.length)).join('')}</div>`
+          : `<button type="button" class="bp-banner-drop bp-prod-drop" data-bp-prod-pick>
+              <i class="fa fa-boxes-stacked"></i>
+              <b>Add products to your page</b>
+              <span>Browse your items, tick the ones you want and add them in one go. Sizes and colours show as options.</span>
+            </button>`}
       </section>`;
   }
 
@@ -1188,6 +1306,672 @@
         </label>
         ${pickList('camp', S.campaigns, S.campAuto)}
       </section>`;
+  }
+
+  // ── Sections: Customer accounts ───────────────────────────────────────────
+  function secCustomers() {
+    const p = S.page;
+    const on = p.customer_accounts !== false;
+    const loyaltyRow = (p.sections || []).find(s => s.key === 'loyalty');
+    const c = S.customers.complaints || {};
+    if (S.acct.list === null && !S.acct.loading) { S.acct.loading = true; setTimeout(loadAccounts, 0); }
+    return `
+      <section class="jt-sec" data-sec="customers">
+        ${secHead('fa-user-group', 'Customer accounts', 'Customers sign up on your page with their name, phone number and a password. Signed-in customers see their member prices and can send you complaints.')}
+        <label class="jt-toggle-row bp-publish${on ? ' on' : ''}">
+          <span><b>${on ? 'Customers can sign up and sign in' : 'Customer sign in is off'}</b><small>${on ? 'A Sign in button shows in the header of your page.' : 'Switch on to add a Sign in button to your page header.'}</small></span>
+          <input type="checkbox" class="mac-switch" data-bp="customer_accounts"${on ? ' checked' : ''}>
+        </label>
+        <div class="bp-cust-stats">
+          <div class="bp-cust-stat"><i class="fa fa-user-check"></i><b>${Number(S.customers.accounts || 0).toLocaleString()}</b><small>With an account</small></div>
+          <button type="button" class="bp-cust-stat" data-bp-tab="complaints"><i class="fa fa-comment-dots"></i><b>${Number(c.open || 0).toLocaleString()}</b><small>Open complaints</small></button>
+          <div class="bp-cust-stat"><i class="fa fa-circle-check"></i><b>${Number(c.resolved || 0).toLocaleString()}</b><small>Resolved</small></div>
+        </div>
+        <div class="bp-acct">
+          <div class="bp-acct-head">
+            <b>Customers with an account</b>
+            <div class="mac-search bp-search bp-acct-search"><i class="fa fa-magnifying-glass"></i><input type="search" id="bp-acct-q" placeholder="Search name, phone or email" autocomplete="off" value="${esc(S.acct.q)}"></div>
+            <button type="button" class="po-btn-ghost" id="bp-acct-reload" title="Reload the list"><i class="fa fa-rotate"></i></button>
+          </div>
+          <div id="bp-acct-list">${acctListHtml()}</div>
+        </div>
+        <div class="bp-cust-info">
+          ${partMeta('account') ? (() => {
+            const pt = partMeta('account');
+            const v = (pt.variants || []).find(x => x.key === layoutVal('account'));
+            return `<div><span class="bp-row-icon"><i class="fa fa-right-to-bracket"></i></span><span class="bp-row-text"><b>Sign in window style</b><small>How the sign in and create account window looks${v ? ` - now ${esc(v.name)}` : ''}.</small></span>
+              <button type="button" class="po-btn-ghost bp-row-link" data-bp-tab="parts" data-bp-part-go="account"><i class="fa fa-puzzle-piece"></i> Change style</button></div>`;
+          })() : ''}
+          <div><span class="bp-row-icon"><i class="fa fa-crown"></i></span><span class="bp-row-text"><b>Member prices</b><small>Products marked as loyalty products in Inventory show with their loyalty price, only to signed-in customers.${loyaltyRow && !loyaltyRow.visible ? ' <span class="bp-out">The Member prices block is switched off in Page layout.</span>' : ''}</small></span>
+            <button type="button" class="po-btn-ghost bp-row-link" data-bp-tab="layout"><i class="fa fa-layer-group"></i> Page layout</button></div>
+          <div><span class="bp-row-icon"><i class="fa fa-address-book"></i></span><span class="bp-row-text"><b>One customer list</b><small>Accounts are your POS customers. A customer who already shops with you signs up with the same phone number and keeps their history.</small></span></div>
+          <div><span class="bp-row-icon"><i class="fa fa-key"></i></span><span class="bp-row-text"><b>Profile and password</b><small>Customers update their name, phone number and password themselves from the account window on your page.</small></span></div>
+        </div>
+      </section>`;
+  }
+
+  // Account holders list (Customer accounts tab). Edit opens the customer in the main Customers window.
+  function acctListHtml() {
+    if (S.acct.list === null) return '<div class="bp-loading bp-cmp-loading"><i class="fa fa-spinner fa-spin"></i><span>Loading customers...</span></div>';
+    if (!S.acct.list.length) {
+      return S.acct.q
+        ? '<div class="jt-fields-empty"><i class="fa fa-magnifying-glass"></i><b>No match</b><span>No customer with an account matches your search.</span></div>'
+        : '<div class="jt-fields-empty"><i class="fa fa-user-plus"></i><b>No accounts yet</b><span>Customers who sign up on your page, or get a login password in Customers, show here.</span></div>';
+    }
+    const joined = iso => { const d = new Date(iso); return !iso || isNaN(d) ? '' : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }); };
+    return `<div class="bp-acct-list">${S.acct.list.map(x => `
+      <div class="bp-acct-row">
+        <span class="bp-cmp-av">${esc((x.name || '?').slice(0, 1).toUpperCase())}</span>
+        <span class="bp-row-text">
+          <b>${esc(x.name || 'Customer')}${x.customer_type === 'wholesale' ? ' <span class="bp-acct-tag">Wholesale</span>' : ''}</b>
+          <small>${[x.phone, x.email].filter(Boolean).map(esc).join(' · ') || '-'}</small>
+        </span>
+        <span class="bp-acct-meta">
+          ${x.open_complaints ? `<button type="button" class="bp-acct-cmp" data-bp-tab="complaints" title="Open complaints"><i class="fa fa-comment-dots"></i> ${x.open_complaints}</button>` : ''}
+          <small>${x.created_at ? `Joined ${esc(joined(x.created_at))}` : ''}</small>
+        </span>
+        <button type="button" class="po-btn-ghost bp-row-link" data-bp-acct-edit="${x.id}" title="Edit in Customers"><i class="fa fa-pen"></i> Edit</button>
+      </div>`).join('')}
+    </div>${S.acct.list.length >= 100 ? '<small class="bp-help">Showing the newest 100. Search to find others.</small>' : ''}`;
+  }
+
+  async function loadAccounts() {
+    const seq = ++S.acct.seq;
+    S.acct.loading = true;
+    const res = await API.businessProfileCustomers(S.acct.q);
+    if (seq !== S.acct.seq) return;
+    S.acct.loading = false;
+    if (res.status === 200 && Array.isArray(res.body?.data)) {
+      S.acct.list = res.body.data;
+      if (typeof res.body.total === 'number') S.customers.accounts = res.body.total;
+    } else {
+      S.acct.list = [];
+      toast(res.status === 0 ? 'You are offline. The customer list needs an internet connection.' : firstError(res, 'Could not load the customers.'), 'error');
+    }
+    if (isOpen() && S.tab === 'customers') render();
+  }
+
+  /** Open the customer's edit form in the main Customers window, on top of this one. Reload the list when it closes. */
+  function editAccount(id) {
+    if (typeof window.openCustomersModal !== 'function') return;
+    const z = (parseInt(getComputedStyle(overlay()).zIndex, 10) || 1000) + 1;
+    window.openCustomersModal(id, { edit: true, zIndex: z });
+    const cm = document.getElementById('customers-modal');
+    if (!cm) return;
+    const obs = new MutationObserver(() => {
+      if (cm.style.display !== 'none') return;
+      obs.disconnect();
+      if (isOpen() && S.tab === 'customers') { S.acct.list = null; S.acct.loading = false; render(); }
+    });
+    obs.observe(cm, { attributes: true, attributeFilter: ['style'] });
+  }
+
+  function bindAccounts(el) {
+    const q = el.querySelector('#bp-acct-q');
+    if (q) {
+      q.addEventListener('input', () => {
+        clearTimeout(S.acct.timer);
+        S.acct.timer = setTimeout(async () => {
+          S.acct.q = q.value.trim();
+          await loadAccounts();
+          const again = document.getElementById('bp-acct-q');
+          if (again) { again.focus(); again.setSelectionRange(again.value.length, again.value.length); }
+        }, 300);
+      });
+    }
+    el.querySelector('#bp-acct-reload')?.addEventListener('click', () => { S.acct.list = null; S.acct.loading = false; render(); });
+    el.querySelectorAll('[data-bp-acct-edit]').forEach(b => b.addEventListener('click', () => editAccount(+b.dataset.bpAcctEdit)));
+  }
+
+  // ── Sections: Complaints (live - changes save straight away) ──────────────
+  // A list first; clicking a complaint opens its own page with the conversation,
+  // the next sensible actions, and the customer (details, complaints, POS purchases).
+  const CMP_FILTERS = [['open', 'To do', 'fa-inbox'], ['done', 'Done', 'fa-circle-check'], ['all', 'All', 'fa-list']];
+  const CMP_STATUS_CLS = { new: 'new', in_progress: 'prog', resolved: 'done', closed: 'closed' };
+  const CMP_OPEN = ['new', 'in_progress'];
+  const PAY_LABEL = { cash: 'Cash', card: 'Card', credit: 'Credit', cheque: 'Cheque' };
+  const fmtWhen = iso => { if (!iso) return ''; const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }); };
+  const fmtDay = iso => { if (!iso) return ''; const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }); };
+  const fmtAgo = iso => {
+    const d = new Date(iso); if (!iso || isNaN(d)) return '';
+    const m = Math.round((Date.now() - d) / 60000);
+    if (m < 1) return 'just now';
+    if (m < 60) return `${m} min ago`;
+    if (m < 1440) return `${Math.round(m / 60)} h ago`;
+    if (m < 10080) { const n = Math.round(m / 1440); return n === 1 ? 'yesterday' : `${n} days ago`; }
+    return fmtDay(iso);
+  };
+  const cmpFirst = x => esc(((x.customer || {}).name || 'the customer').split(' ')[0]);
+  const cmpPill = x => `<span class="bp-cmp-st ${CMP_STATUS_CLS[x.status] || ''}">${esc(x.status_label || x.status)}</span>`;
+  const cmpAv = (name, cls = '') => `<span class="bp-cmp-av ${cls}">${esc((name || '?').slice(0, 1).toUpperCase())}</span>`;
+
+  function secComplaints() {
+    if (S.cmp.list === null && !S.cmp.loading) { S.cmp.loading = true; setTimeout(loadComplaints, 0); }
+    const cur = S.cmp.current;
+    return `
+      <section class="jt-sec" data-sec="complaints">
+        ${cur ? '' : secHead('fa-comment-dots', 'Complaints', 'Click a complaint to open it, reply to the customer and mark it resolved. The customer sees the status and your reply when they sign in to your page.',
+          '<button type="button" class="po-btn-ghost" id="bp-cmp-reload" title="Check for new complaints"><i class="fa fa-rotate"></i> Refresh</button>')}
+        ${!cur && S.page.customer_accounts === false ? '<div class="bp-cmp-warn"><i class="fa fa-circle-info"></i> Customer sign in is off, so customers cannot send new complaints. <button type="button" class="po-btn-ghost" data-bp-tab="customers">Turn it on</button></div>' : ''}
+        <div id="bp-cmp-list">${complaintsHtml()}</div>
+      </section>`;
+  }
+
+  function complaintsHtml() {
+    if (S.cmp.current) return complaintDetail(S.cmp.current);
+    const c = S.customers.complaints || {};
+    const filters = `
+      <div class="crm-rep-ranges bp-seg bp-cmp-filters" role="group" aria-label="Show complaints">
+        ${CMP_FILTERS.map(([k, label, ic]) => `<button type="button" data-bp-cmp-filter="${k}" class="${S.cmp.filter === k ? 'active' : ''}"><i class="fa ${ic}"></i> ${label}${c[k] ? ` <span>${c[k]}</span>` : ''}</button>`).join('')}
+      </div>`;
+    if (S.cmp.list === null) return `${filters}<div class="bp-loading bp-cmp-loading"><i class="fa fa-spinner fa-spin"></i><span>Loading complaints...</span></div>`;
+    if (!S.cmp.list.length) {
+      const msg = S.cmp.filter === 'open' ? ['All caught up', 'No complaints waiting for you. New ones from your page appear here.']
+        : S.cmp.filter === 'done' ? ['Nothing done yet', 'Complaints you resolve or close move here.']
+          : ['No complaints yet', 'When a signed-in customer sends a complaint from your page, it shows here.'];
+      return `${filters}<div class="jt-fields-empty"><i class="fa fa-face-smile"></i><b>${msg[0]}</b><span>${msg[1]}</span></div>`;
+    }
+    return `${filters}<div class="bp-cmp-list">${S.cmp.list.map(complaintRow).join('')}</div>`;
+  }
+
+  function complaintRow(x) {
+    const cust = x.customer || {};
+    const unread = +x.unread || 0;
+    const last = String(x.last_message || x.message || '').replace(/\s+/g, ' ');
+    const when = x.last_message_at || x.created_at;
+    return `
+      <button type="button" class="bp-cmp${unread ? ' unread' : ''}" data-bp-cmp-open="${x.id}">
+        ${cmpAv(cust.name)}
+        <span class="bp-cmp-sum">
+          <span class="bp-cmp-line"><b>${esc(x.subject)}</b><small class="${unread ? 'bp-cmp-new' : ''}" title="${esc(fmtWhen(when))}">${esc(fmtAgo(when))}</small></span>
+          <span class="bp-cmp-line bp-cmp-sub">
+            <span class="bp-cmp-prev"><span class="bp-cmp-who">${esc(cust.name || 'Customer')}:</span> ${x.last_sender === 'business' ? '<i class="fa fa-check-double bp-cmp-tick" title="You"></i> You: ' : ''}${esc(last)}</span>
+            ${cmpPill(x)}
+            ${unread ? `<span class="bp-cmp-unread" title="${unread} unread">${unread > 99 ? '99+' : unread}</span>` : ''}
+          </span>
+        </span>
+        <i class="fa fa-chevron-right bp-cmp-chev"></i>
+      </button>`;
+  }
+
+  // ── One complaint ─────────────────────────────────────────────────────────
+  function complaintDetail(x) {
+    const busy = !!S.cmp.busy[x.id];
+    const list = S.cmp.list || [];
+    const pos = list.findIndex(r => r.id === x.id);
+    const prev = pos > 0 ? list[pos - 1] : null;
+    const next = pos >= 0 ? list[pos + 1] : list[Math.min(S.cmp.idx, list.length - 1)];
+    const steps = [['new', 'Received'], ['in_progress', 'Working on it'], ['resolved', 'Resolved']];
+    const at = x.status === 'closed' ? -1 : steps.findIndex(s => s[0] === x.status);
+    const active = CMP_OPEN.includes(x.status);
+    const dis = busy ? ' disabled' : '';
+
+    return `
+      <div class="bp-cmpd-bar">
+        <button type="button" class="po-btn-ghost" data-bp-cmp-back><i class="fa fa-chevron-left"></i> All complaints</button>
+        <span class="bp-cmpd-nav">
+          ${pos >= 0 ? `<small>${pos + 1} of ${list.length}</small>` : ''}
+          <button type="button" class="po-btn-ghost bp-cmpd-arrow" data-bp-cmp-go="${prev ? prev.id : ''}"${prev ? '' : ' disabled'} title="Previous complaint"><i class="fa fa-chevron-up"></i></button>
+          <button type="button" class="po-btn-ghost bp-cmpd-arrow" data-bp-cmp-go="${next ? next.id : ''}"${next ? '' : ' disabled'} title="Next complaint"><i class="fa fa-chevron-down"></i></button>
+        </span>
+      </div>
+      <div class="bp-cmpd">
+        <div class="bp-cmpd-main${busy ? ' busy' : ''}" data-cmp="${x.id}">
+          <div class="bp-cmpd-head">
+            <div>
+              <h3>${esc(x.subject)}</h3>
+              <small>Sent ${esc(fmtWhen(x.created_at))}</small>
+            </div>
+            <div class="bp-cmpd-acts">
+              ${cmpPill(x)}
+              ${active
+                ? `<button type="button" class="bp-cmp-link" data-bp-cmp-act="close"${dis} title="Close without fixing (e.g. spam or not your shop)"><i class="fa fa-ban"></i> Close</button>
+                   <button type="button" class="po-btn-primary bp-cmp-resolve" data-bp-cmp-act="resolve"${dis}><i class="fa fa-check"></i> Mark resolved</button>`
+                : `<button type="button" class="po-btn-ghost" data-bp-cmp-act="reopen"${dis}><i class="fa fa-rotate-left"></i> Reopen</button>`}
+            </div>
+          </div>
+          ${x.status === 'closed'
+            ? '<div class="bp-cmpd-closed"><i class="fa fa-ban"></i> Closed without a fix. The customer can still write - that reopens it.</div>'
+            : `<ol class="bp-cmpd-steps">${steps.map(([k, label], i) => `<li class="${i < at ? 'done' : i === at ? 'now' : ''}"><span>${i < at || (i === at && k === 'resolved') ? '<i class="fa fa-check"></i>' : i + 1}</span>${label}</li>`).join('')}</ol>`}
+          ${complaintChat(x)}
+        </div>
+        ${customerPanel(x)}
+      </div>
+      ${S.cmp.histOpen ? customerHistory(x) : ''}
+      ${!active && next && S.cmp.filter === 'open' ? `
+        <button type="button" class="bp-cmpd-next" data-bp-cmp-go="${next.id}"><i class="fa fa-arrow-right"></i> Next complaint: <b>${esc(next.subject)}</b></button>` : ''}`;
+  }
+
+  // ── Chat: the whole conversation, newest at the bottom ────────────────────
+  const fmtTime = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }); };
+  const dayLabel = iso => {
+    const d = new Date(iso); if (isNaN(d)) return '';
+    const today = new Date(); const y = new Date(); y.setDate(today.getDate() - 1);
+    if (d.toDateString() === today.toDateString()) return 'Today';
+    if (d.toDateString() === y.toDateString()) return 'Yesterday';
+    return fmtDay(iso);
+  };
+
+  /** Bubbles for messages; `prevAt` is the message before them, so day separators are not repeated. */
+  function chatBubbles(x, msgs, prevAt) {
+    let lastDay = prevAt ? new Date(prevAt).toDateString() : '';
+    return msgs.map(m => {
+      const day = new Date(m.created_at).toDateString();
+      const sep = day !== lastDay ? `<div class="bp-chat-day"><span>${esc(dayLabel(m.created_at))}</span></div>` : '';
+      lastDay = day;
+      const me = m.sender === 'business';
+      return `${sep}<div class="bp-chat-msg ${me ? 'me' : 'them'}" data-msg="${m.id}">
+          <p>${esc(m.body)}</p>
+          <small>${esc(fmtTime(m.created_at))}${me ? ' <i class="fa fa-check-double"></i>' : ''}</small>
+        </div>`;
+    }).join('');
+  }
+
+  function complaintChat(x) {
+    const t = S.cmp.thread[x.id];
+    const draft = S.cmp.drafts[x.id] ?? '';
+    let body;
+    if (!t || !t.loaded) body = t && t.error
+      ? '<div class="bp-chat-note">Could not load the messages. <button type="button" class="bp-cmp-link" data-bp-chat-retry>Try again</button></div>'
+      : '<div class="bp-chat-note"><i class="fa fa-spinner fa-spin"></i> Loading messages...</div>';
+    else body = chatBubbles(x, t.msgs, null);
+
+    return `
+      <div class="bp-chat">
+        <div class="bp-chat-scroll" data-bp-chat>${body}</div>
+        <div class="bp-chat-bar">
+          <textarea rows="1" maxlength="2000" data-bp-cmp-reply placeholder="Message ${cmpFirst(x)}..."${t && t.sending ? ' disabled' : ''}>${esc(draft)}</textarea>
+          <button type="button" class="bp-chat-send" data-bp-chat-send title="Send (Enter)"${draft.trim() && !(t && t.sending) ? '' : ' disabled'}><i class="fa ${t && t.sending ? 'fa-spinner fa-spin' : 'fa-paper-plane'}"></i></button>
+        </div>
+        <small class="bp-help bp-chat-help"><i class="fa fa-eye"></i> ${cmpFirst(x)} sees your messages on your page and can write back. Enter sends, Shift + Enter adds a new line.</small>
+      </div>`;
+  }
+
+  // ── The customer behind the complaint ─────────────────────────────────────
+  function customerPanel(x) {
+    const d = S.cmp.cust[x.id];
+    const base = x.customer || {};
+    if (d === undefined) setTimeout(() => loadComplaintCustomer(x.id), 0);
+    const cu = (d && d.customer) || base;
+    const st = d && d.stats;
+    const stat = (v, label, cls = '') => `<div class="bp-cmpc-stat ${cls}"><b>${v}</b><small>${label}</small></div>`;
+
+    return `
+      <aside class="bp-cmpc">
+        <div class="bp-cmpc-who">
+          ${cmpAv(cu.name, 'lg')}
+          <div>
+            <b>${esc(cu.name || 'Customer')}</b>
+            <small>${d && cu.has_account ? '<i class="fa fa-circle-check"></i> Page account' : 'Customer'}${cu.category ? ` · ${esc(cu.category)}` : ''}</small>
+          </div>
+        </div>
+        <div class="bp-cmpc-lines">
+          ${cu.phone ? `<a href="#" data-bp-cmp-call="${esc(cu.phone)}" title="Call"><i class="fa fa-phone"></i> ${esc(cu.phone)}</a>` : ''}
+          ${cu.email ? `<span><i class="fa fa-envelope"></i> ${esc(cu.email)}</span>` : ''}
+          ${cu.address ? `<span><i class="fa fa-location-dot"></i> ${esc(cu.address)}</span>` : ''}
+          ${cu.member_since ? `<span><i class="fa fa-calendar"></i> Customer since ${esc(fmtDay(cu.member_since))}</span>` : ''}
+        </div>
+        ${d === 'loading' || d === undefined ? '<div class="bp-cmpc-load"><i class="fa fa-spinner fa-spin"></i> Loading customer...</div>'
+          : d === 'error' ? '<div class="bp-cmpc-load">Could not load this customer. <button type="button" class="bp-cmp-link" data-bp-cmp-cust-retry>Try again</button></div>'
+          : `
+        <div class="bp-cmpc-stats">
+          ${stat(st.sales_count.toLocaleString(), 'Purchases')}
+          ${stat(esc(money(st.total_spent)), 'Total spent')}
+          ${stat(st.complaints_count.toLocaleString(), st.complaints_count === 1 ? 'Complaint' : 'Complaints', st.complaints_count > 1 ? 'warn' : '')}
+          ${stat(st.outstanding > 0 ? esc(money(st.outstanding)) : '-', 'Credit due', st.outstanding > 0 ? 'bad' : '')}
+        </div>
+        ${st.last_sale_at ? `<small class="bp-help"><i class="fa fa-bag-shopping"></i> Last purchase ${esc(fmtAgo(st.last_sale_at))}</small>` : '<small class="bp-help"><i class="fa fa-bag-shopping"></i> No purchases yet</small>'}
+        ${!d.customer.exists ? '<small class="bp-help"><i class="fa fa-circle-info"></i> This customer was removed from your customer list.</small>' : ''}
+        <button type="button" class="po-btn-ghost bp-cmpc-more" data-bp-cmp-hist>
+          <i class="fa ${S.cmp.histOpen ? 'fa-chevron-up' : 'fa-clock-rotate-left'}"></i> ${S.cmp.histOpen ? 'Hide history' : 'View purchases and complaints'}
+        </button>`}
+      </aside>`;
+  }
+
+  function customerHistory(x) {
+    const d = S.cmp.cust[x.id];
+    if (!d || typeof d !== 'object') return '';
+    const tab = S.cmp.histTab;
+    const tabs = [['sales', 'fa-receipt', 'Purchases', d.sales.length], ['complaints', 'fa-comment-dots', 'Complaints', d.complaints.length]];
+    let body;
+    if (tab === 'sales') {
+      body = !d.sales.length
+        ? '<div class="jt-fields-empty"><i class="fa fa-receipt"></i><b>No purchases yet</b><span>POS sales to this customer show here.</span></div>'
+        : `<div class="bp-cmph-list">${d.sales.map(s => {
+          const open = !!S.cmp.saleOpen[s.id];
+          const due = s.payment_method === 'credit' && s.status === 'completed' ? s.total - s.amount_paid : 0;
+          const names = s.items.map(i => i.name).filter(Boolean);
+          return `
+            <div class="bp-cmph-sale${s.status === 'void' ? ' void' : ''}${open ? ' open' : ''}">
+              <button type="button" class="bp-cmph-row" data-bp-cmp-sale="${s.id}">
+                <span class="bp-cmph-ic"><i class="fa fa-receipt"></i></span>
+                <span class="bp-cmp-sum">
+                  <span class="bp-cmp-line"><b>${esc(s.sale_number || `Sale #${s.id}`)}</b><span class="bp-cmph-amt">${esc(money(s.total))}</span></span>
+                  <span class="bp-cmp-line bp-cmp-sub">
+                    <span class="bp-cmp-prev">${esc(fmtWhen(s.sold_at))} · ${esc(PAY_LABEL[s.payment_method] || s.payment_method || '')}${s.branch ? ` · ${esc(s.branch)}` : ''}${names.length ? ` · ${esc(names.slice(0, 3).join(', '))}${names.length > 3 ? ` +${names.length - 3}` : ''}` : ''}</span>
+                    ${s.status === 'void' ? '<span class="bp-cmp-st closed">Void</span>' : due > 0 ? `<span class="bp-cmp-st prog">Due ${esc(money(due))}</span>` : ''}
+                  </span>
+                </span>
+                <i class="fa fa-chevron-down bp-cmp-chev"></i>
+              </button>
+              ${open ? `
+              <table class="bp-cmph-items">
+                <thead><tr><th>Item</th><th>Qty</th><th>Price</th><th>Total</th></tr></thead>
+                <tbody>${s.items.map(i => `<tr><td>${esc(i.name)}</td><td>${esc(String(+i.quantity))}${i.unit ? ` ${esc(i.unit)}` : ''}</td><td>${esc(money(i.unit_price))}</td><td>${esc(money(i.line_total))}</td></tr>`).join('') || '<tr><td colspan="4">-</td></tr>'}</tbody>
+                <tfoot><tr><td colspan="3">Paid ${esc(money(s.amount_paid))}</td><td>${esc(money(s.total))}</td></tr></tfoot>
+              </table>` : ''}
+            </div>`;
+        }).join('')}</div>${d.sales.length >= 30 ? '<small class="bp-help">Showing the latest 30 purchases.</small>' : ''}`;
+    } else {
+      body = `<div class="bp-cmp-list">${d.complaints.map(c => `
+        <button type="button" class="bp-cmp${c.id === x.id ? ' current' : ''}" data-bp-cmp-pick="${c.id}"${c.id === x.id ? ' disabled' : ''}>
+          <span class="bp-cmph-ic"><i class="fa fa-comment-dots"></i></span>
+          <span class="bp-cmp-sum">
+            <span class="bp-cmp-line"><b>${esc(c.subject)}</b><small>${esc(fmtDay(c.created_at))}</small></span>
+            <span class="bp-cmp-line bp-cmp-sub">
+              <span class="bp-cmp-prev">${c.id === x.id ? 'This complaint' : esc(String(c.message || '').replace(/\s+/g, ' '))}</span>
+              ${c.reply ? '<span class="bp-cmp-replied"><i class="fa fa-reply"></i> Replied</span>' : ''}
+              ${cmpPill(c)}
+            </span>
+          </span>
+          ${c.id === x.id ? '' : '<i class="fa fa-chevron-right bp-cmp-chev"></i>'}
+        </button>`).join('')}</div>`;
+    }
+    return `
+      <div class="bp-cmph">
+        <div class="bp-cmph-head">
+          <b><i class="fa fa-clock-rotate-left"></i> ${esc((d.customer.name || 'Customer').split(' ')[0])}'s history</b>
+          <div class="crm-rep-ranges bp-seg" role="group">
+            ${tabs.map(([k, ic, label, n]) => `<button type="button" data-bp-cmp-htab="${k}" class="${tab === k ? 'active' : ''}"><i class="fa ${ic}"></i> ${label} <span>${n}</span></button>`).join('')}
+          </div>
+        </div>
+        ${body}
+      </div>`;
+  }
+
+  async function loadComplaintCustomer(id) {
+    if (S.cmp.cust[id] === 'loading') return;
+    S.cmp.cust[id] = 'loading';
+    const res = await API.businessProfileComplaintCustomer(id);
+    if (res.status === 200 && res.body?.data) S.cmp.cust[id] = res.body.data;
+    else {
+      S.cmp.cust[id] = 'error';
+      if (res.status === 0) toast('You are offline. Customer details need an internet connection.', 'error');
+    }
+    if (isOpen() && S.tab === 'complaints' && S.cmp.current?.id === id) paintComplaints();
+  }
+
+  function openComplaint(row) {
+    if (!row) return;
+    const list = S.cmp.list || [];
+    S.cmp.current = row;
+    S.cmp.idx = Math.max(0, list.findIndex(r => r.id === row.id));
+    S.cmp.saleOpen = {};
+    // Opening a complaint from another one keeps the customer already loaded
+    const prevCust = Object.values(S.cmp.cust).find(c => c && typeof c === 'object' && c.complaints.some(k => k.id === row.id));
+    if (prevCust && S.cmp.cust[row.id] === undefined) S.cmp.cust[row.id] = prevCust;
+    paintComplaints();
+    $('#bp-cmp-list')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    $('#bp-cmp-list [data-bp-cmp-reply]')?.focus({ preventScroll: true });
+    loadThread(row.id);
+    startCmpPoll();
+  }
+
+  /** Update a complaint everywhere it shows (list, open complaint, customer history). */
+  function cmpMerge(row) {
+    if (!row) return;
+    const i = (S.cmp.list || []).findIndex(r => r.id === row.id);
+    if (i >= 0) S.cmp.list[i] = row;
+    if (S.cmp.current?.id === row.id) S.cmp.current = row;
+    Object.values(S.cmp.cust).forEach(c => {
+      if (!c || typeof c !== 'object') return;
+      const k = c.complaints.findIndex(r => r.id === row.id);
+      if (k >= 0) c.complaints[k] = row;
+    });
+  }
+
+  /** Load the conversation (all of it, or only what is new) and mark it read. */
+  async function loadThread(id, quiet = false) {
+    const t = S.cmp.thread[id] || (S.cmp.thread[id] = { msgs: [], loaded: false });
+    if (t.loading) return;
+    t.loading = true;
+    const after = t.loaded && t.msgs.length ? t.msgs[t.msgs.length - 1].id : 0;
+    const res = await API.businessProfileComplaintMessages(id, t.loaded ? after : 0);
+    t.loading = false;
+    if (res.status !== 200 || !Array.isArray(res.body?.data)) {
+      if (!t.loaded) { t.error = true; if (S.cmp.current?.id === id) paintComplaints(); }
+      return;
+    }
+    t.error = false;
+    const before = S.cmp.current?.status;
+    const fresh = res.body.data.filter(m => !t.msgs.some(o => o.id === m.id));
+    const firstLoad = !t.loaded;
+    if (firstLoad) t.msgs = res.body.data; else t.msgs.push(...fresh);
+    t.loaded = true;
+    const countsBefore = JSON.stringify(S.customers.complaints || {});
+    if (res.body.counts) S.customers.complaints = res.body.counts;
+    cmpMerge(res.body.complaint);
+    if (!isOpen() || S.tab !== 'complaints' || S.cmp.current?.id !== id) return;
+    // The customer writing on a finished complaint reopens it: redraw the header and steps
+    if (firstLoad || (res.body.complaint && res.body.complaint.status !== before)) { paintComplaints(); return; }
+    if (fresh.length) appendBubbles(id, fresh);
+    // Sidebar badge and filter counts follow the read marks
+    if (countsBefore !== JSON.stringify(S.customers.complaints || {})) refreshCmpBadge();
+  }
+
+  function appendBubbles(id, msgs) {
+    const box = $('#bp-cmp-list [data-bp-chat]');
+    const t = S.cmp.thread[id];
+    if (!box || !t) return;
+    const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+    const prevAt = t.msgs.length > msgs.length ? t.msgs[t.msgs.length - msgs.length - 1].created_at : null;
+    box.insertAdjacentHTML('beforeend', chatBubbles(S.cmp.current, msgs, prevAt));
+    if (nearBottom || msgs.some(m => m.sender === 'business')) box.scrollTop = box.scrollHeight;
+  }
+
+  async function sendChat(id) {
+    const ta = $('#bp-cmp-list [data-bp-cmp-reply]');
+    const body = (ta?.value || '').trim();
+    const t = S.cmp.thread[id];
+    if (!body || !t || t.sending) return;
+    t.sending = true;
+    const btn = $('#bp-cmp-list [data-bp-chat-send]');
+    if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i>'; }
+    const res = await API.businessProfileComplaintSend(id, body);
+    t.sending = false;
+    if ((res.status === 201 || res.status === 200) && res.body?.data) {
+      delete S.cmp.drafts[id];
+      const before = S.cmp.current?.status;
+      if (!t.msgs.some(m => m.id === res.body.data.id)) t.msgs.push(res.body.data);
+      if (res.body.counts) S.customers.complaints = res.body.counts;
+      cmpMerge(res.body.complaint);
+      if (res.body.complaint && res.body.complaint.status !== before) { render(); return; } // new -> in progress
+      if (ta) { ta.value = ''; ta.style.height = ''; ta.focus(); }
+      if (btn) btn.innerHTML = '<i class="fa fa-paper-plane"></i>';
+      appendBubbles(id, [res.body.data]);
+      return;
+    }
+    if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa fa-paper-plane"></i>'; }
+    toast(res.status === 0 ? 'You are offline. Connect to the internet to send messages.' : firstError(res, 'Could not send the message.'), 'error');
+  }
+
+  /** Sidebar badge (open complaints) without redrawing the window. */
+  function refreshCmpBadge() {
+    const n = S.customers.complaints?.open || 0;
+    document.querySelectorAll('.jt-nav-item[data-sec="complaints"]').forEach(btn => {
+      btn.querySelector('.bp-nav-badge')?.remove();
+      if (n) btn.insertAdjacentHTML('beforeend', `<span class="bp-nav-badge" title="${n} open">${n > 99 ? '99+' : n}</span>`);
+    });
+  }
+
+  // While the window shows complaints, keep them live: the open chat checks for new
+  // messages every few seconds, the list for new complaints every half minute.
+  const CMP_POLL_MS = 5000;
+  function startCmpPoll() {
+    if (S.cmp.timer) return;
+    let tick = 0;
+    S.cmp.timer = setInterval(() => {
+      if (!isOpen()) { clearInterval(S.cmp.timer); S.cmp.timer = null; return; }
+      if (S.tab !== 'complaints' || document.hidden) return;
+      tick++;
+      if (S.cmp.current) loadThread(S.cmp.current.id, true);
+      else if (tick % 6 === 0 && S.cmp.list !== null && !S.cmp.loading) loadComplaints(true);
+    }, CMP_POLL_MS);
+  }
+
+  async function loadComplaints(quiet = false) {
+    const seq = ++S.cmp.seq;
+    S.cmp.loading = true;
+    const res = await API.businessProfileComplaints(S.cmp.filter);
+    if (seq !== S.cmp.seq) return;
+    S.cmp.loading = false;
+    if (res.status === 200 && Array.isArray(res.body?.data)) {
+      const same = quiet && JSON.stringify(S.cmp.list) === JSON.stringify(res.body.data);
+      S.cmp.list = res.body.data;
+      if (res.body.counts) S.customers.complaints = res.body.counts;
+      // Keep the open complaint fresh after a refresh
+      if (S.cmp.current) S.cmp.current = S.cmp.list.find(r => r.id === S.cmp.current.id) || S.cmp.current;
+      if (same) return;
+    } else {
+      if (quiet) return;
+      S.cmp.list = [];
+      toast(res.status === 0 ? 'You are offline. Complaints need an internet connection.' : firstError(res, 'Could not load the complaints.'), 'error');
+    }
+    startCmpPoll();
+    // Opened from a notification: go straight to that complaint
+    const want = S.cmp.pendingOpen;
+    if (want) {
+      S.cmp.pendingOpen = null;
+      let row = S.cmp.list.find(r => r.id === want);
+      if (!row) {
+        const r = await API.businessProfileComplaintMessages(want, 0);
+        if (r.status === 200 && r.body?.complaint) {
+          row = r.body.complaint;
+          S.cmp.thread[want] = { msgs: r.body.data, loaded: true };
+        }
+      }
+      if (row && isOpen() && S.tab === 'complaints') { render(); openComplaint(row); return; }
+    }
+    if (!isOpen() || S.tab !== 'complaints') return;
+    if (quiet && !S.cmp.current) { paintComplaints(); refreshCmpBadge(); return; }
+    render();
+  }
+
+  async function updateComplaint(id, body, okMsg) {
+    if (S.cmp.busy[id]) return;
+    S.cmp.busy[id] = true;
+    paintComplaints();
+    const res = await API.businessProfileComplaintUpdate(id, body);
+    delete S.cmp.busy[id];
+    if (res.status === 200 && res.body?.data) {
+      const row = res.body.data;
+      if (res.body.counts) S.customers.complaints = res.body.counts;
+      if (S.cmp.current?.id === id) S.cmp.current = row;
+      const i = S.cmp.list.findIndex(x => x.id === id);
+      // A complaint that no longer matches the filter (e.g. resolved while on To do) leaves the list
+      const keep = S.cmp.filter === 'all' || S.cmp.filter === row.status
+        || (S.cmp.filter === 'open' && CMP_OPEN.includes(row.status))
+        || (S.cmp.filter === 'done' && !CMP_OPEN.includes(row.status));
+      if (i >= 0) { if (keep) S.cmp.list[i] = row; else { S.cmp.list.splice(i, 1); S.cmp.idx = i; } }
+      // The customer's complaint history shows the new status too
+      Object.values(S.cmp.cust).forEach(c => {
+        if (!c || typeof c !== 'object') return;
+        const k = c.complaints.findIndex(r => r.id === id);
+        if (k >= 0) { c.complaints[k] = row; c.stats.open_complaints = c.complaints.filter(r => CMP_OPEN.includes(r.status)).length; }
+      });
+      toast(okMsg, 'info');
+      render(); // filter counts and sidebar badge; drafts live in S.cmp.drafts
+      return;
+    }
+    paintComplaints();
+    toast(res.status === 0 ? 'You are offline. Connect to the internet to update complaints.' : firstError(res, 'Could not update the complaint.'), 'error');
+  }
+
+  /** Redraw only the complaints area. */
+  function paintComplaints() {
+    const box = $('#bp-cmp-list');
+    if (!box) return;
+    // The section head (title, Refresh) shows only on the list, so switching views redraws the section
+    const head = !!box.closest('[data-sec="complaints"]')?.querySelector('#bp-cmp-reload');
+    if (head === !!S.cmp.current) { render(); return; }
+    box.innerHTML = complaintsHtml();
+    bindComplaints(box);
+  }
+
+  function bindComplaints(root) {
+    const findRow = id => (S.cmp.list || []).find(r => r.id === id)
+      || Object.values(S.cmp.cust).reduce((f, c) => f || (c && typeof c === 'object' ? c.complaints.find(r => r.id === id) : null), null);
+
+    // List
+    root.querySelectorAll('[data-bp-cmp-filter]').forEach(b => b.addEventListener('click', () => {
+      if (S.cmp.filter === b.dataset.bpCmpFilter) return;
+      S.cmp.filter = b.dataset.bpCmpFilter;
+      S.cmp.list = null;
+      S.cmp.loading = false; // a load still running for the old filter is ignored (seq)
+      render();
+    }));
+    root.querySelectorAll('[data-bp-cmp-open]').forEach(b => b.addEventListener('click', () => openComplaint(findRow(+b.dataset.bpCmpOpen))));
+
+    // Detail: navigation
+    root.querySelector('[data-bp-cmp-back]')?.addEventListener('click', () => { S.cmp.current = null; render(); });
+    root.querySelectorAll('[data-bp-cmp-go]').forEach(b => b.addEventListener('click', () => { if (b.dataset.bpCmpGo) openComplaint(findRow(+b.dataset.bpCmpGo)); }));
+    root.querySelectorAll('[data-bp-cmp-pick]').forEach(b => b.addEventListener('click', () => openComplaint(findRow(+b.dataset.bpCmpPick))));
+
+    // Detail: customer panel and history
+    root.querySelector('[data-bp-cmp-hist]')?.addEventListener('click', () => {
+      S.cmp.histOpen = !S.cmp.histOpen;
+      paintComplaints();
+      if (S.cmp.histOpen) $('#bp-cmp-list .bp-cmph')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    });
+    root.querySelector('[data-bp-cmp-cust-retry]')?.addEventListener('click', () => {
+      if (S.cmp.current) { delete S.cmp.cust[S.cmp.current.id]; paintComplaints(); }
+    });
+    root.querySelectorAll('[data-bp-cmp-htab]').forEach(b => b.addEventListener('click', () => { S.cmp.histTab = b.dataset.bpCmpHtab; paintComplaints(); }));
+    root.querySelectorAll('[data-bp-cmp-sale]').forEach(b => b.addEventListener('click', () => {
+      const id = b.dataset.bpCmpSale;
+      S.cmp.saleOpen[id] = !S.cmp.saleOpen[id];
+      paintComplaints();
+    }));
+    root.querySelectorAll('[data-bp-cmp-call]').forEach(a => a.addEventListener('click', e => {
+      e.preventDefault();
+      openExternal(`tel:${e.currentTarget.dataset.bpCmpCall.replace(/[^\d+]/g, '')}`);
+    }));
+
+    // Detail: chat and status
+    const card = root.querySelector('.bp-cmpd-main[data-cmp]');
+    if (!card) return;
+    const id = +card.dataset.cmp;
+    const chat = card.querySelector('[data-bp-chat]');
+    if (chat) chat.scrollTop = chat.scrollHeight;
+    card.querySelector('[data-bp-chat-retry]')?.addEventListener('click', () => {
+      if (S.cmp.thread[id]) S.cmp.thread[id].error = false;
+      paintComplaints();
+      loadThread(id);
+    });
+
+    const ta = card.querySelector('[data-bp-cmp-reply]');
+    const send = card.querySelector('[data-bp-chat-send]');
+    const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 140) + 'px'; };
+    if (ta) {
+      grow();
+      ta.addEventListener('input', () => {
+        S.cmp.drafts[id] = ta.value;
+        if (send && !S.cmp.thread[id]?.sending) send.disabled = !ta.value.trim();
+        grow();
+      });
+      ta.addEventListener('keydown', e => {
+        if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendChat(id); }
+      });
+    }
+    send?.addEventListener('click', () => sendChat(id));
+
+    card.querySelectorAll('[data-bp-cmp-act]').forEach(b => b.addEventListener('click', () => {
+      switch (b.dataset.bpCmpAct) {
+        case 'resolve': updateComplaint(id, { status: 'resolved' }, 'Marked resolved.'); return;
+        case 'close':   updateComplaint(id, { status: 'closed' }, 'Complaint closed.'); return;
+        case 'reopen':  updateComplaint(id, { status: 'in_progress' }, 'Complaint reopened.');
+      }
+    }));
   }
 
   // ── Sections: Contact ─────────────────────────────────────────────────────
@@ -1333,7 +2117,7 @@
       inp.addEventListener(evt, () => {
         p[key] = inp.type === 'checkbox' ? inp.checked : inp.value;
         if (key === 'slug') { inp.value = inp.value.toLowerCase().replace(/[^a-z0-9-]/g, '-'); p.slug = inp.value; drawQrPreview(); }
-        if (key === 'primary_color' || key === 'accent_color' || key === 'is_published') { render(); return; }
+        if (key === 'primary_color' || key === 'accent_color' || key === 'is_published' || key === 'customer_accounts') { render(); return; }
         markDirty();
       });
       if (inp.type === 'color') inp.addEventListener('input', () => {
@@ -1371,6 +2155,11 @@
     el.querySelectorAll('[data-bp-device]').forEach(b => b.addEventListener('click', () => {
       if (S.device === b.dataset.bpDevice) return;
       S.device = b.dataset.bpDevice;
+      render();
+    }));
+    el.querySelectorAll('[data-bp-page-device]').forEach(b => b.addEventListener('click', () => {
+      if (S.pageDevice === b.dataset.bpPageDevice) return;
+      S.pageDevice = b.dataset.bpPageDevice;
       render();
     }));
     el.querySelectorAll('[data-bp-part]').forEach(b => b.addEventListener('click', () => { S.partTab = b.dataset.bpPart; render(); }));
@@ -1428,10 +2217,7 @@
     makeSortable($('#bp-banners'), p.banners, '.bp-banner');
 
     // Products
-    const search = $('#bp-prod-search');
-    let t = null;
-    search?.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => searchProducts(search.value), 250); });
-    search?.addEventListener('focus', () => searchProducts(search.value));
+    el.querySelectorAll('[data-bp-prod-pick]').forEach(b => b.addEventListener('click', openProductPicker));
     bindProductRows();
 
     // Discounts / campaigns
@@ -1477,6 +2263,12 @@
     $('#bp-qr-png')?.addEventListener('click', downloadQr);
     $('#bp-qr-poster')?.addEventListener('click', downloadPoster);
     drawQrPreview();
+
+    // Complaints
+    $('#bp-cmp-reload')?.addEventListener('click', () => { S.cmp.list = null; S.cmp.loading = false; S.cmp.cust = {}; render(); });
+    const cmpBox = $('#bp-cmp-list');
+    if (cmpBox) bindComplaints(cmpBox);
+    bindAccounts(el);
 
     bindRichEditors(el);
 
@@ -1636,51 +2428,174 @@
     else toast(firstError(res, 'Upload failed.'), 'error');
   }
 
-  // ── Product search ────────────────────────────────────────────────────────
-  document.addEventListener('mousedown', e => {
-    const box = $('#bp-prod-results');
-    if (box && !e.target.closest('.bp-search-wrap')) box.style.display = 'none';
-  });
+  // ── Product picker (in-window sheet) ──────────────────────────────────────
+  // Browse and search products as tiles, tick several, then add them in one go.
+  // Ticked = on the page: unticking a product that is already shown removes it.
+  const PICK_FILTERS = [['all', 'All'], ['stock', 'In stock'], ['variants', 'With options']];
 
-  async function searchProducts(q) {
-    const box = $('#bp-prod-results');
-    if (!box) return;
-    const seq = ++S.searchSeq;
-    box.style.display = '';
-    box.innerHTML = '<div class="bp-res-empty"><i class="fa fa-spinner fa-spin"></i> Searching...</div>';
-    const res = await API.businessProfileProducts(q);
-    if (seq !== S.searchSeq) return;
-    if (res.status !== 200) { box.innerHTML = `<div class="bp-res-empty">${esc(firstError(res, 'Search failed.'))}</div>`; return; }
-    const rows = res.body?.data || [];
-    const picked = new Set(S.products.map(x => x.id));
-    box.innerHTML = rows.length ? rows.map(r => `
-      <button type="button" class="bp-res" data-bp-add-prod="${r.id}"${picked.has(r.id) ? ' disabled' : ''}>
-        <span class="bp-thumb">${r.image_url ? `<img src="${esc(r.image_url)}" alt="">` : '<i class="fa fa-box"></i>'}</span>
-        <span class="bp-row-text"><b>${esc(r.name)}</b><small>${r.sku ? `${esc(r.sku)} · ` : ''}${money(r.price)}</small></span>
-        <span class="bp-res-add">${picked.has(r.id) ? '<i class="fa fa-check"></i> Added' : '<i class="fa fa-plus"></i> Add'}</span>
-      </button>`).join('') : `<div class="bp-res-empty">No products found${q ? ` for "${esc(q)}"` : ''}.</div>`;
-    box.querySelectorAll('[data-bp-add-prod]').forEach(b => b.addEventListener('click', () => {
-      if (S.products.length >= S.options.max_products) { toast(`You can show up to ${S.options.max_products} products.`, 'error'); return; }
-      const r = rows.find(x => x.id === +b.dataset.bpAddProd);
-      if (!r || S.products.some(x => x.id === r.id)) return;
-      S.products.push(r);
-      b.disabled = true;
-      b.querySelector('.bp-res-add').innerHTML = '<i class="fa fa-check"></i> Added';
-      // Refresh the picked list in place so the search keeps focus and results
-      const sec = document.querySelector('.jt-sec[data-sec="products"]');
-      const list = $('#bp-products');
-      const html = `<div class="bp-sort-list" id="bp-products">${S.products.map((pr, i) => productRow(pr, i, S.products.length)).join('')}</div>`;
-      if (list) {
-        list.outerHTML = html;
-      } else {
-        const empty = sec.querySelector('.jt-fields-empty');
-        empty?.insertAdjacentHTML('afterend', html);
-        empty?.remove();
+  function openProductPicker() {
+    const win = document.querySelector(`#${MODAL_ID} .mac-window`);
+    if (!win) return;
+    win.querySelector('.bp-sheet-wrap')?.remove();
+    const max = S.options.max_products;
+    const P = {
+      q: '', filter: 'all', rows: null, seq: 0, timer: null,
+      picked: new Map(S.products.map(p => [p.id, p])),   // id => product, insertion order kept
+    };
+    const wrap = document.createElement('div');
+    wrap.className = 'bp-sheet-wrap';
+    wrap.innerHTML = `
+      <div class="bp-picker" role="dialog" aria-modal="true" aria-label="Add products">
+        <div class="bp-picker-head">
+          <span class="bp-sheet-icon bp-picker-icon"><i class="fa fa-boxes-stacked"></i></span>
+          <div class="bp-row-text"><b>Add products</b><small>Tick the products you want on your page. Up to ${max} products.</small></div>
+          <button type="button" class="mac-close-btn" data-pk-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
+        </div>
+        <div class="bp-picker-tools">
+          <div class="mac-search bp-search"><i class="fa fa-magnifying-glass"></i><input type="search" data-pk-q placeholder="Search by name or SKU" autocomplete="off"></div>
+          <div class="crm-rep-ranges bp-seg" role="group" aria-label="Show">
+            ${PICK_FILTERS.map(([k, l]) => `<button type="button" data-pk-filter="${k}" class="${k === 'all' ? 'active' : ''}">${l}</button>`).join('')}
+          </div>
+        </div>
+        <div class="bp-picker-grid" data-pk-grid></div>
+        <div class="bp-picker-foot">
+          <span class="bp-picker-sum" data-pk-sum></span>
+          <button type="button" class="po-btn-ghost" data-pk-close>Cancel</button>
+          <button type="button" class="po-btn-primary" data-pk-done></button>
+        </div>
+      </div>`;
+
+    const grid = wrap.querySelector('[data-pk-grid]');
+    const input = wrap.querySelector('[data-pk-q]');
+
+    const visibleRows = () => (P.rows || []).filter(r =>
+      P.filter === 'stock' ? r.in_stock !== false : P.filter === 'variants' ? (r.variants?.length || 0) > 0 : true);
+
+    const tile = r => {
+      const on = P.picked.has(r.id);
+      const nv = r.variants?.length || 0;
+      const sale = r.sale_price !== null && r.sale_price !== undefined && Number(r.sale_price) < Number(r.price);
+      return `
+        <button type="button" class="bp-ptile${on ? ' on' : ''}${r.in_stock === false ? ' oos' : ''}" data-pk-id="${r.id}" aria-pressed="${on}">
+          <span class="bp-ptile-check"><i class="fa fa-check"></i></span>
+          <span class="bp-ptile-img">${r.image_url ? `<img src="${esc(r.image_url)}" alt="" loading="lazy">` : '<i class="fa fa-box"></i>'}
+            ${nv ? `<span class="bp-ptile-tag"><i class="fa fa-layer-group"></i> ${nv} ${nv === 1 ? 'option' : 'options'}</span>` : ''}
+          </span>
+          <span class="bp-ptile-body">
+            <b title="${esc(r.name)}">${esc(r.name)}</b>
+            <small>${r.sku ? esc(r.sku) : '&nbsp;'}</small>
+            <span class="bp-ptile-price">${sale ? `<span class="bp-sale">${money(r.sale_price)}</span> <s>${money(r.price)}</s>` : priceText(r)}</span>
+            ${nv ? variantChips(r, 3) : ''}
+            ${r.in_stock === false ? `<span class="bp-out bp-ptile-stock">${nv ? 'All options out of stock' : 'Out of stock'}</span>` : ''}
+          </span>
+        </button>`;
+    };
+
+    const paintGrid = () => {
+      if (P.rows === null) {
+        grid.innerHTML = '<div class="bp-res-empty bp-picker-empty"><i class="fa fa-spinner fa-spin"></i> Loading your products...</div>';
+        return;
       }
-      sec.querySelector('.bp-count').textContent = `${S.products.length} / ${S.options.max_products}`;
-      bindProductRows();
+      if (P.rows === false) {
+        grid.innerHTML = `<div class="bp-res-empty bp-picker-empty"><i class="fa fa-triangle-exclamation"></i> ${esc(P.error)}</div>`;
+        return;
+      }
+      const rows = visibleRows();
+      grid.innerHTML = rows.length ? rows.map(tile).join('')
+        : `<div class="bp-res-empty bp-picker-empty"><i class="fa fa-box-open"></i> No products found${P.q ? ` for "${esc(P.q)}"` : ''}${P.filter !== 'all' ? ' with this filter' : ''}.</div>`;
+    };
+
+    const paintFoot = () => {
+      const ids = [...P.picked.keys()];
+      const before = new Set(S.products.map(p => p.id));
+      const add = ids.filter(id => !before.has(id)).length;
+      const remove = [...before].filter(id => !P.picked.has(id)).length;
+      const over = ids.length > max;
+      wrap.querySelector('[data-pk-sum]').innerHTML = over
+        ? `<span class="bp-out"><i class="fa fa-circle-exclamation"></i> ${ids.length} ticked - you can show up to ${max}. Untick ${ids.length - max}.</span>`
+        : `<b>${ids.length}</b> / ${max} on your page${add ? ` · <span class="bp-sale">+${add} new</span>` : ''}${remove ? ` · <span class="bp-out">${remove} to remove</span>` : ''}`;
+      const done = wrap.querySelector('[data-pk-done]');
+      done.disabled = over || (!add && !remove);
+      done.innerHTML = add && !remove ? `<i class="fa fa-plus"></i> Add ${add} ${add === 1 ? 'product' : 'products'}`
+        : `<i class="fa fa-check"></i> ${add || remove ? 'Update page products' : 'Done'}`;
+    };
+
+    const load = async () => {
+      const seq = ++P.seq;
+      P.rows = null;
+      paintGrid();
+      const res = await API.businessProfileProducts(P.q);
+      if (seq !== P.seq) return;
+      if (res.status === 200) {
+        P.rows = res.body?.data || [];
+        // Keep fresh details (price, stock, options) for products already on the page
+        P.rows.forEach(r => { if (P.picked.has(r.id)) P.picked.set(r.id, r); });
+      } else {
+        P.rows = false;
+        P.error = res.status === 0 ? 'You are offline. Adding products needs an internet connection.' : firstError(res, 'Could not load your products.');
+      }
+      paintGrid();
+    };
+
+    const close = () => {
+      document.removeEventListener('keydown', onKey, true);
+      clearTimeout(P.timer);
+      wrap.classList.add('out');
+      setTimeout(() => wrap.remove(), 140);
+    };
+
+    const apply = () => {
+      const fresh = P.picked;
+      // Products already shown keep their place; new ones go to the end in the order ticked
+      const kept = S.products.filter(p => fresh.has(p.id)).map(p => fresh.get(p.id));
+      const keptIds = new Set(kept.map(p => p.id));
+      const added = [...fresh.values()].filter(p => !keptIds.has(p.id));
+      S.products = kept.concat(added).slice(0, max);
+      close();
+      render();
       markDirty();
+      if (added.length) toast(`${added.length} ${added.length === 1 ? 'product' : 'products'} added. Save to update your page.`, 'success');
+    };
+
+    const onKey = e => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
+    };
+
+    grid.addEventListener('click', e => {
+      const t = e.target.closest('[data-pk-id]');
+      if (!t) return;
+      const id = +t.dataset.pkId;
+      if (P.picked.has(id)) {
+        P.picked.delete(id);
+      } else {
+        const r = (P.rows || []).find(x => x.id === id);
+        if (!r) return;
+        if (P.picked.size >= max) { toast(`You can show up to ${max} products.`, 'error'); return; }
+        P.picked.set(id, r);
+      }
+      const on = P.picked.has(id);
+      t.classList.toggle('on', on);
+      t.setAttribute('aria-pressed', String(on));
+      paintFoot();
+    });
+    input.addEventListener('input', () => {
+      clearTimeout(P.timer);
+      P.timer = setTimeout(() => { P.q = input.value.trim(); load(); }, 250);
+    });
+    wrap.querySelectorAll('[data-pk-filter]').forEach(b => b.addEventListener('click', () => {
+      P.filter = b.dataset.pkFilter;
+      wrap.querySelectorAll('[data-pk-filter]').forEach(x => x.classList.toggle('active', x === b));
+      paintGrid();
     }));
+    wrap.querySelectorAll('[data-pk-close]').forEach(b => b.addEventListener('click', close));
+    wrap.querySelector('[data-pk-done]').addEventListener('click', apply);
+    wrap.addEventListener('mousedown', e => { if (e.target === wrap) close(); });
+    document.addEventListener('keydown', onKey, true);
+
+    win.appendChild(wrap);
+    paintFoot();
+    load();
+    setTimeout(() => input.focus(), 30);
   }
 
   function bindProductRows() {
@@ -1917,6 +2832,7 @@
       seo_title: strOrNull(p.seo_title),
       seo_description: strOrNull(p.seo_description),
       is_published: !!p.is_published,
+      customer_accounts: p.customer_accounts !== false,
     };
   }
 
@@ -1946,7 +2862,7 @@
     [/^(title|tagline|about|logo_url|background_url)/, 'branding'], [/^(template|primary_color|accent_color|background_color|text_color)/, 'design'],
     [/^layout/, 'parts'], [/^sections/, 'layout'], [/^banners/, 'banners'], [/^product_ids/, 'products'], [/^discount_ids/, 'discounts'],
     [/^campaign_ids/, 'campaigns'], [/^(phone|whatsapp|email|website|opening_hours|social_links)/, 'contact'],
-    [/^(address|map_url)/, 'location'], [/^(slug|seo_|is_published)/, 'share'],
+    [/^(address|map_url)/, 'location'], [/^(slug|seo_|is_published)/, 'share'], [/^customer_accounts/, 'customers'],
   ];
 
   async function save() {

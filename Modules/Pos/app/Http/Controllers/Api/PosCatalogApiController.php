@@ -204,6 +204,7 @@ class PosCatalogApiController extends Controller
                 'courier_delivery'   => (bool) $product->courier_delivery,
                 'delivery_methods'   => $product->delivery_methods ?? [],
                 'loyalty_redeemable' => (bool) $product->loyalty_redeemable,
+                ...app(\Modules\Product\Services\ProductLoyaltyPricingService::class)->toArray($product),
                 'is_customer_required' => (bool) $product->is_customer_required,
                 'is_rental'                  => (bool) $product->is_rental,
                 'rental_daily_rate'          => $product->rental_daily_rate !== null ? (float) $product->rental_daily_rate : null,

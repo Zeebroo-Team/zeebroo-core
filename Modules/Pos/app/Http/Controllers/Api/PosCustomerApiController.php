@@ -265,6 +265,11 @@ class PosCustomerApiController extends Controller
 
         $validated = $request->validate($rules);
 
+        // A blank password on edit keeps the current one
+        if (empty($validated['password'])) {
+            unset($validated['password']);
+        }
+
         $customer->update($validated);
         $customer->loadCount('sales');
         $customer->load('category:id,name');
@@ -381,6 +386,7 @@ class PosCustomerApiController extends Controller
             'notes'                => ['nullable', 'string', 'max:1000'],
             'customer_type'       => ['nullable', 'string', 'in:retail,wholesale'],
             'credit_limit'         => ['nullable', 'numeric', 'min:0', 'max:9999999999'],
+            'password'             => ['nullable', 'string', 'min:6', 'max:255'],
             'customer_category_id' => [
                 'nullable', 'integer',
                 Rule::exists('pos_customer_categories', 'id')->where('business_id', $business->id),
@@ -402,6 +408,7 @@ class PosCustomerApiController extends Controller
             'customer_category_id' => $c->customer_category_id,
             'category_name'        => $c->relationLoaded('category') ? $c->category?->name : null,
             'sales_count'          => $c->sales_count ?? 0,
+            'has_password'         => $c->password !== null && $c->password !== '',
         ];
 
         // credit_limit / credit_outstanding / credit_available

@@ -1646,6 +1646,8 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
       layers, selling_units: [], batch_skus: [], category_ids: body.product_category_ids || [],
       wholesale_price: body.wholesale_price ?? null, has_warranty: !!body.has_warranty, warranty_duration: body.warranty_duration ?? null,
       track_expiry: !!body.track_expiry, courier_delivery: false, loyalty_redeemable: !!body.loyalty_redeemable,
+      loyalty_price: body.loyalty_price ?? null, loyalty_wholesale_price: body.loyalty_wholesale_price ?? null,
+      loyalty_offer_type: body.loyalty_offer_type ?? null, loyalty_offer_value: body.loyalty_offer_value ?? null,
       is_subscription: !!body.is_subscription, subscription_recurring_period: body.subscription_recurring_period ?? null,
       subscription_free_trial: !!body.subscription_free_trial,
       is_rental: !!body.is_rental, rental_daily_rate: body.rental_daily_rate ?? null, rental_max_days: body.rental_max_days ?? null,

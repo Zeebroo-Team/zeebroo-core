@@ -1,5 +1,5 @@
 @php
-    // Footer part: columns / cta / centered / simple (BusinessPublicPage::PARTS)
+    // Footer part: columns / cta / centered / simple / card / tiles / statement (BusinessPublicPage::PARTS)
     $fv = $layout['footer'];
     $showSocial  = $layout['footer_social'] && $social;
     $showContact = $layout['footer_contact'];
@@ -63,10 +63,73 @@
       @endif
       @if ($showSocial){!! $socialRow() !!}@endif
     </div>
+  @elseif ($fv === 'card')
+    <div class="wrap">
+      <div class="ftr-panel">
+        <div class="ftr-panel-main">
+          <a class="brand" href="#top">@if ($page->logo_url)<img class="brand-logo" src="{{ $page->logo_url }}" alt="">@else<span class="brand-mark">{{ $initial }}</span>@endif<span class="brand-name">{{ $page->title }}</span></a>
+          @if ($page->tagline)<p>{{ $page->tagline }}</p>@endif
+          @if ($showContact && ($telHref || $waHref))
+            <div class="ftr-band-btns">
+              @if ($telHref)<a class="btn btn-light" href="{{ $telHref }}"><i class="fa fa-phone"></i> Call us</a>@endif
+              @if ($waHref)<a class="btn btn-wa" href="{{ $waHref }}" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i> WhatsApp</a>@endif
+            </div>
+          @endif
+        </div>
+        <div class="ftr-panel-side">
+          @if ($navLinks)<nav class="ftr-panel-nav" aria-label="Footer menu">@foreach ($navLinks as [$href, $label])<a href="{{ $href }}">{{ $label }}</a>@endforeach</nav>@endif
+          @if ($showContact && ($page->email || $page->address))
+            <ul class="ftr-links ftr-contact">
+              @if ($page->email)<li><i class="fa fa-envelope"></i><a href="mailto:{{ $page->email }}">{{ $page->email }}</a></li>@endif
+              @if ($page->address)<li><i class="fa fa-location-dot"></i>@if ($mapOpen)<a href="{{ $mapOpen }}" target="_blank" rel="noopener">{{ $page->address }}</a>@else<span>{{ $page->address }}</span>@endif</li>@endif
+            </ul>
+          @endif
+          @if ($showSocial){!! $socialRow() !!}@endif
+        </div>
+      </div>
+    </div>
+  @elseif ($fv === 'tiles')
+    @php
+        $tiles = $showContact ? array_values(array_filter([
+            $telHref ? [$telHref, 'fa fa-phone', 'Call us', $page->phone, false] : null,
+            $waHref ? [$waHref, 'fa-brands fa-whatsapp', 'WhatsApp', $page->whatsapp, true] : null,
+            $page->email ? ['mailto:' . $page->email, 'fa fa-envelope', 'Email', $page->email, false] : null,
+            ($page->address || $mapOpen) ? [$mapOpen, 'fa fa-location-dot', 'Visit us', $page->address ?: 'Get directions', true] : null,
+        ])) : [];
+    @endphp
+    <div class="wrap ftr-tiles-wrap">
+      <div class="ftr-tiles-head">
+        <a class="brand" href="#top">@if ($page->logo_url)<img class="brand-logo" src="{{ $page->logo_url }}" alt="">@else<span class="brand-mark">{{ $initial }}</span>@endif<span class="brand-name">{{ $page->title }}</span></a>
+        @if ($navLinks)<nav class="ftr-nav" aria-label="Footer menu">@foreach ($navLinks as [$href, $label])<a href="{{ $href }}">{{ $label }}</a>@endforeach</nav>@endif
+      </div>
+      @if ($tiles)
+        <div class="ftr-tiles">
+          @foreach ($tiles as [$href, $icon, $label, $value, $blank])
+            <a class="ftr-tile" @if ($href) href="{{ $href }}" @endif @if ($blank) target="_blank" rel="noopener" @endif>
+              <i class="{{ $icon }}"></i><span><b>{{ $label }}</b><small>{{ $value }}</small></span>
+            </a>
+          @endforeach
+        </div>
+      @endif
+    </div>
+  @elseif ($fv === 'statement')
+    @php $nameLen = max(6, mb_strlen((string) $page->title)); @endphp
+    <div class="wrap">
+      <div class="ftr-stmt-top">
+        @if ($navLinks)<nav class="ftr-nav" aria-label="Footer menu">@foreach ($navLinks as [$href, $label])<a href="{{ $href }}">{{ $label }}</a>@endforeach</nav>@endif
+        @if ($showContact && ($page->phone || $page->email))
+          <div class="ftr-line">
+            @if ($page->phone)<a href="{{ $telHref }}"><i class="fa fa-phone"></i> {{ $page->phone }}</a>@endif
+            @if ($page->email)<a href="mailto:{{ $page->email }}"><i class="fa fa-envelope"></i> {{ $page->email }}</a>@endif
+          </div>
+        @endif
+      </div>
+      <div class="ftr-stmt-name" style="font-size:min(190px,{{ round(150 / $nameLen, 2) }}vw)">{{ $page->title }}</div>
+    </div>
   @endif
   <div class="wrap ftr-bottom">
     <span>&copy; {{ now()->year }} {{ $page->title }}</span>
-    @if ($showSocial && in_array($fv, ['simple', 'cta'], true)){!! $socialRow() !!}@endif
+    @if ($showSocial && in_array($fv, ['simple', 'cta', 'tiles', 'statement'], true)){!! $socialRow() !!}@endif
     <span class="pw">Powered by Zeebroo</span>
   </div>
 </footer>

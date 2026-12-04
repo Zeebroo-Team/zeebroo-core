@@ -7,7 +7,10 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Modules\Business\Models\Business;
+use Modules\Business\Models\BusinessPageComplaint;
+use Modules\Business\Models\BusinessPageComplaintMessage;
 use Modules\Business\Models\BusinessPublicPage;
+use Modules\Business\Services\BusinessPageCustomerService;
 use Modules\Business\Services\BusinessPublicPageService;
 use Modules\Pos\Http\Controllers\Api\Concerns\ResolvesPosBusinessForApi;
 
@@ -19,7 +22,10 @@ class BusinessPublicPageApiController extends Controller
 {
     use ResolvesPosBusinessForApi;
 
-    public function __construct(private readonly BusinessPublicPageService $pages) {}
+    public function __construct(
+        private readonly BusinessPublicPageService $pages,
+        private readonly BusinessPageCustomerService $customers,
+    ) {}
 
     private function pageBusiness(Request $request): Business
     {
@@ -101,6 +107,7 @@ class BusinessPublicPageApiController extends Controller
             'seo_title'              => 'nullable|string|max:160',
             'seo_description'        => 'nullable|string|max:320',
             'is_published'           => 'sometimes|boolean',
+            'customer_accounts'      => 'sometimes|boolean',
         ], [
             'slug.regex'                    => 'The web address may only contain lowercase letters, numbers and single dashes.',
             'map_url.regex'                 => 'Paste a Google Maps link (google.com/maps or maps.app.goo.gl).',
@@ -204,12 +211,101 @@ class BusinessPublicPageApiController extends Controller
     public function partPreviews(Request $request): JsonResponse
     {
         $business = $this->pageBusiness($request);
-        $request->validate(['part' => ['required', Rule::in(BusinessPublicPageService::PREVIEW_PARTS)]]);
+        $request->validate(['part' => ['required', Rule::in(BusinessPublicPageService::previewParts())]]);
         $overrides = $this->previewOverrides($request);
 
         return response()->json([
             'data' => ['pages' => $this->pages->partPreviews($this->pages->forBusiness($business), (string) $request->query('part'), $overrides)],
         ]);
+    }
+
+    /** Customers who have an account on the page (newest first), searchable by name, phone or email. */
+    public function accountCustomers(Request $request): JsonResponse
+    {
+        $business = $this->pageBusiness($request);
+        $q        = trim((string) $request->query('q', ''));
+
+        return response()->json([
+            'data'  => $this->customers->accountHolders($business->id, $q)->values(),
+            'total' => $this->customers->accountCount($business->id),
+        ]);
+    }
+
+    /** Complaints customers sent from the public page: `status` = new / in_progress / resolved / closed / open / done / all. */
+    public function complaints(Request $request): JsonResponse
+    {
+        $business = $this->pageBusiness($request);
+        $status   = (string) $request->query('status', 'all');
+
+        return response()->json([
+            'data'   => $this->customers->businessComplaints($business->id, $status === 'all' ? null : $status)
+                ->map(fn (BusinessPageComplaint $c) => $this->customers->fmtComplaint($c))->values(),
+            'counts' => $this->customers->complaintCounts($business->id),
+        ]);
+    }
+
+    /** Move a complaint along the workflow and / or reply to the customer (they see the reply on the page). */
+    public function updateComplaint(Request $request, int $complaint): JsonResponse
+    {
+        $business = $this->pageBusiness($request);
+        $row      = BusinessPageComplaint::where('business_id', $business->id)->findOrFail($complaint);
+
+        $data = $request->validate([
+            'status' => ['sometimes', 'required', Rule::in(array_keys(BusinessPageComplaint::STATUSES))],
+            'reply'  => 'sometimes|nullable|string|max:' . BusinessPageComplaint::REPLY_MAX,
+        ]);
+
+        $this->customers->updateComplaint($row, $data, $request->user()?->id);
+
+        return response()->json([
+            'data'   => $this->customers->fmtComplaint($this->customers->ownerComplaint($business->id, $row->id)),
+            'counts' => $this->customers->complaintCounts($business->id),
+        ]);
+    }
+
+    /**
+     * The conversation of a complaint (only messages after `after` when given, for polling).
+     * Opening it marks the customer's messages as read.
+     */
+    public function complaintMessages(Request $request, int $complaint): JsonResponse
+    {
+        $business = $this->pageBusiness($request);
+        $row      = BusinessPageComplaint::where('business_id', $business->id)->findOrFail($complaint);
+        $after    = max(0, (int) $request->query('after', 0));
+
+        $messages = $this->customers->thread($row, $after);
+        $this->customers->markRead($row, BusinessPageComplaintMessage::FROM_BUSINESS);
+
+        return response()->json([
+            'data'      => $messages,
+            'complaint' => $this->customers->fmtComplaint($this->customers->ownerComplaint($business->id, $row->id)),
+            'counts'    => $this->customers->complaintCounts($business->id),
+        ]);
+    }
+
+    /** The business writes in the conversation; the customer sees it on the page. */
+    public function sendComplaintMessage(Request $request, int $complaint): JsonResponse
+    {
+        $business = $this->pageBusiness($request);
+        $row      = BusinessPageComplaint::where('business_id', $business->id)->findOrFail($complaint);
+        $data     = $request->validate(['body' => 'required|string|max:' . BusinessPageComplaintMessage::BODY_MAX], ['body.required' => 'Write a message first.']);
+
+        $message = $this->customers->addMessage($row, BusinessPageComplaintMessage::FROM_BUSINESS, $data['body'], $request->user()?->id);
+
+        return response()->json([
+            'data'      => $this->customers->fmtMessage($message),
+            'complaint' => $this->customers->fmtComplaint($this->customers->ownerComplaint($business->id, $row->id)),
+            'counts'    => $this->customers->complaintCounts($business->id),
+        ], 201);
+    }
+
+    /** The customer behind a complaint: details, all their complaints and their POS purchases. */
+    public function complaintCustomer(Request $request, int $complaint): JsonResponse
+    {
+        $business = $this->pageBusiness($request);
+        $row      = BusinessPageComplaint::where('business_id', $business->id)->findOrFail($complaint);
+
+        return response()->json(['data' => $this->customers->complaintCustomer($row)]);
     }
 
     private function payload(BusinessPublicPage $p): array
@@ -250,6 +346,7 @@ class BusinessPublicPageApiController extends Controller
                 'seo_title'       => $p->seo_title,
                 'seo_description' => $p->seo_description,
                 'is_published'    => $p->is_published,
+                'customer_accounts' => (bool) ($p->customer_accounts ?? true),
                 'published_at'    => $p->published_at?->toIso8601String(),
                 'view_count'      => (int) $p->view_count,
                 'updated_at'      => $p->updated_at?->toIso8601String(),
@@ -258,8 +355,13 @@ class BusinessPublicPageApiController extends Controller
             'discounts' => $this->pages->discounts($p),
             'campaigns' => $this->pages->campaigns($p),
             'currency'  => $this->pages->currency($business),
+            'customers' => [
+                'accounts'   => $this->customers->accountCount($business->id),
+                'complaints' => $this->customers->complaintCounts($business->id),
+            ],
             'options'   => [
-                'templates'      => collect(BusinessPublicPage::TEMPLATES)->map(fn ($t, $k) => ['key' => $k] + $t)->values(),
+                // Each template with every part filled in (parts it does not name use the part default)
+                'templates'      => collect(BusinessPublicPage::TEMPLATES)->map(fn ($t, $k) => ['key' => $k, 'parts' => BusinessPublicPage::templateParts($k)] + $t)->values(),
                 'industries'     => collect(BusinessPublicPage::INDUSTRIES)->map(fn ($name, $k) => ['key' => $k, 'name' => $name])->values(),
                 'sections'       => collect(BusinessPublicPage::SECTIONS)->map(fn ($s, $k) => ['key' => $k] + $s)->values(),
                 'parts'          => collect(BusinessPublicPage::PARTS)->map(fn ($p, $k) => [
@@ -267,6 +369,9 @@ class BusinessPublicPageApiController extends Controller
                     'name'        => $p['name'],
                     'icon'        => $p['icon'],
                     'description' => $p['description'],
+                    'group'       => $p['group'],
+                    'default'     => $p['default'],
+                    'sections'    => $p['sections'] ?? [],
                     'variants'    => collect($p['variants'])->map(fn ($v, $vk) => ['key' => $vk] + $v)->values(),
                     'options'     => collect(BusinessPublicPage::PART_OPTIONS)->filter(fn ($o) => $o['part'] === $k)
                         ->map(fn ($o, $ok) => [
@@ -279,6 +384,7 @@ class BusinessPublicPageApiController extends Controller
                 ])->values(),
                 'max_banners'    => BusinessPublicPage::MAX_BANNERS,
                 'max_products'   => BusinessPublicPage::MAX_PRODUCTS,
+                'complaint_statuses' => collect(BusinessPageComplaint::STATUSES)->map(fn ($name, $k) => ['key' => $k, 'name' => $name])->values(),
             ],
         ];
     }
