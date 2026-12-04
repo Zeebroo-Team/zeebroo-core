@@ -40,8 +40,9 @@ beforeEach(function () {
 });
 
 test('every setting the POS apps receive is in the admin catalog', function () {
-    // slug is worked out from the name; purchase_order_enabled follows purchasing_mode.
-    $appFields = array_diff(array_keys(app(PosSettingsService::class)->forBusiness($this->business)), ['slug', 'purchase_order_enabled']);
+    // slug is worked out from the name; purchase_order_enabled follows purchasing_mode;
+    // receipt_qr_links is read from the business profile page and online store.
+    $appFields = array_diff(array_keys(app(PosSettingsService::class)->forBusiness($this->business)), ['slug', 'purchase_order_enabled', 'receipt_qr_links']);
 
     expect(array_values(array_diff($appFields, array_keys(PosSettingsCatalog::definitions()))))->toBe([]);
 });
@@ -135,6 +136,41 @@ test('services and repair jobs can not both be off, and nothing else is saved wh
     expect(fn () => $this->service->update($this->business, 'services_enabled', false))
         ->toThrow(ValidationException::class);
     expect($pos->forBusiness($this->business))->services_enabled->toBeTrue()->jobs_enabled->toBeFalse();
+});
+
+test('the receipt QR code is off by default and has no links without a profile page or store', function () {
+    $values = app(PosSettingsService::class)->forBusiness($this->business);
+
+    expect($values['receipt_qr_enabled'])->toBeFalse()
+        ->and($values['receipt_qr_source'])->toBe('profile')
+        ->and($values['receipt_qr_mode'])->toBe('qr_url')
+        ->and($values['receipt_qr_custom_url'])->toBe('')
+        ->and($values['receipt_qr_links'])->toBe([
+            'profile_url' => null, 'profile_published' => false,
+            'ecommerce_enabled' => false, 'ecommerce_url' => null, 'ecommerce_published' => false,
+        ]);
+});
+
+test('receipt QR code settings are saved and cleaned up', function () {
+    $pos = app(PosSettingsService::class);
+
+    $pos->saveForBusiness($this->business, [
+        'receipt_qr_enabled' => true, 'receipt_qr_source' => 'custom',
+        'receipt_qr_custom_url' => '  www.myshop.lk/offers ', 'receipt_qr_mode' => 'qr', 'receipt_qr_size' => 150,
+    ]);
+    expect($pos->forBusiness($this->business))
+        ->receipt_qr_size->toBe(150)
+        ->receipt_qr_enabled->toBeTrue()
+        ->receipt_qr_source->toBe('custom')
+        ->receipt_qr_custom_url->toBe('https://www.myshop.lk/offers')
+        ->receipt_qr_mode->toBe('qr');
+
+    $pos->saveForBusiness($this->business, ['receipt_qr_source' => 'somewhere', 'receipt_qr_custom_url' => 'not a link', 'receipt_qr_mode' => 'big', 'receipt_qr_size' => 999]);
+    expect($pos->forBusiness($this->business))
+        ->receipt_qr_size->toBe(200)
+        ->receipt_qr_source->toBe('profile')
+        ->receipt_qr_custom_url->toBe('')
+        ->receipt_qr_mode->toBe('qr_url');
 });
 
 test('the system default theme can be chosen again', function () {

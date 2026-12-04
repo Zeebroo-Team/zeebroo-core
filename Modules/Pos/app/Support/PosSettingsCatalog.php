@@ -166,6 +166,17 @@ final class PosSettingsCatalog
             ['receipt_logo_gap', [Pos::KEY_RECEIPT_LOGO_GAP], 'Receipt', 'Gap below logo', 'number', ['desktop', 'lite', 'web'], Pos::RECEIPT_LOGO_GAP_DEFAULT_MM, [
                 'min' => 0, 'max' => Pos::RECEIPT_MARGIN_MAX_MM, 'step' => 0.5, 'unit' => 'mm',
             ]],
+            ['receipt_qr_enabled', [Pos::KEY_RECEIPT_QR_ENABLED], 'Receipt', 'Print QR code on bill', 'toggle', ['desktop'], false],
+            ['receipt_qr_source', [Pos::KEY_RECEIPT_QR_SOURCE], 'Receipt', 'QR code opens', 'select', ['desktop'], 'profile', [
+                'options' => self::options(['profile' => 'Business profile page', 'ecommerce' => 'Online store (E-Commerce)', 'custom' => 'Custom link']),
+            ]],
+            ['receipt_qr_custom_url', [Pos::KEY_RECEIPT_QR_CUSTOM_URL], 'Receipt', 'QR code custom link', 'url', ['desktop'], ''],
+            ['receipt_qr_mode', [Pos::KEY_RECEIPT_QR_MODE], 'Receipt', 'QR code style', 'select', ['desktop'], 'qr_url', [
+                'options' => self::options(['qr' => 'QR code only', 'qr_url' => 'QR code and link']),
+            ]],
+            ['receipt_qr_size', [Pos::KEY_RECEIPT_QR_SIZE], 'Receipt', 'QR code size', 'number', ['desktop'], Pos::RECEIPT_QR_SIZE_DEFAULT, [
+                'min' => Pos::RECEIPT_QR_SIZE_MIN, 'max' => Pos::RECEIPT_QR_SIZE_MAX, 'integer' => true, 'unit' => '%',
+            ]],
             ...array_map(fn (string $side) => ['receipt_margin_'.$side, ['pos.receipt_margin_'.$side], 'Receipt', ucfirst($side).' margin', 'number', ['desktop', 'lite', 'web'], 0, [
                 'min' => 0, 'max' => Pos::RECEIPT_MARGIN_MAX_MM, 'step' => 0.5, 'unit' => 'mm',
             ]], Pos::RECEIPT_MARGIN_SIDES),

@@ -3,11 +3,14 @@
 namespace Modules\Pos\Services;
 
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Modules\Account\Models\Account;
 use Modules\Business\Models\Business;
+use Modules\Business\Models\BusinessPublicPage;
+use Modules\Ecommerce\Models\Store as EcomStore;
 use Modules\Purchase\Services\GrnPaymentSettlementService;
 
 class PosSettingsService
@@ -78,6 +81,32 @@ class PosSettingsService
     public const RECEIPT_LOGO_SIZE_MIN = 50;
 
     public const RECEIPT_LOGO_SIZE_MAX = 300;
+
+    /** Print a QR code (and optionally its link) above the receipt's thank-you line. */
+    public const KEY_RECEIPT_QR_ENABLED = 'pos.receipt_qr_enabled';
+
+    /** @var string `profile` | `ecommerce` | `custom` — which link the receipt QR code opens */
+    public const KEY_RECEIPT_QR_SOURCE = 'pos.receipt_qr_source';
+
+    public const RECEIPT_QR_SOURCES = ['profile', 'ecommerce', 'custom'];
+
+    public const KEY_RECEIPT_QR_CUSTOM_URL = 'pos.receipt_qr_custom_url';
+
+    public const RECEIPT_QR_CUSTOM_URL_MAX = 500;
+
+    /** @var string `qr` (code only) | `qr_url` (code and the link printed under it) */
+    public const KEY_RECEIPT_QR_MODE = 'pos.receipt_qr_mode';
+
+    public const RECEIPT_QR_MODES = ['qr', 'qr_url'];
+
+    /** Receipt QR code size as a percentage (50–200) of the default size. */
+    public const KEY_RECEIPT_QR_SIZE = 'pos.receipt_qr_size';
+
+    public const RECEIPT_QR_SIZE_DEFAULT = 100;
+
+    public const RECEIPT_QR_SIZE_MIN = 50;
+
+    public const RECEIPT_QR_SIZE_MAX = 200;
 
     public const KEY_BUSINESS_LOGO_URL = 'business.logo_url';
 
@@ -222,6 +251,13 @@ class PosSettingsService
             'receipt_margin_left'        => $this->receiptMargin($business, 'left'),
             'receipt_logo_gap'           => $this->clampReceiptMargin($business->getSetting(self::KEY_RECEIPT_LOGO_GAP, self::RECEIPT_LOGO_GAP_DEFAULT_MM)),
             'receipt_logo_size'          => $this->clampReceiptLogoSize($business->getSetting(self::KEY_RECEIPT_LOGO_SIZE, self::RECEIPT_LOGO_SIZE_DEFAULT)),
+            'receipt_qr_enabled'         => (bool) $business->getSetting(self::KEY_RECEIPT_QR_ENABLED, false),
+            'receipt_qr_source'          => $this->oneOf($business->getSetting(self::KEY_RECEIPT_QR_SOURCE, 'profile'), self::RECEIPT_QR_SOURCES, 'profile'),
+            'receipt_qr_custom_url'      => (string) ($business->getSetting(self::KEY_RECEIPT_QR_CUSTOM_URL, '') ?: ''),
+            'receipt_qr_mode'            => $this->oneOf($business->getSetting(self::KEY_RECEIPT_QR_MODE, 'qr_url'), self::RECEIPT_QR_MODES, 'qr_url'),
+            'receipt_qr_size'            => $this->clampReceiptQrSize($business->getSetting(self::KEY_RECEIPT_QR_SIZE, self::RECEIPT_QR_SIZE_DEFAULT)),
+            // Worked out, not stored: the links the receipt QR code can point at
+            'receipt_qr_links'           => $this->receiptQrLinks($business),
             // Branch / warehouse
             'multi_warehouse_branch'   => (bool) $business->getSetting('business.multi_warehouse_branch', false),
             'branch_product_separate'  => (bool) $business->getSetting('business.branch_product_separate', false),
@@ -300,6 +336,92 @@ class PosSettingsService
         }
 
         return (int) round(min(self::RECEIPT_LOGO_SIZE_MAX, max(self::RECEIPT_LOGO_SIZE_MIN, (float) $value)));
+    }
+
+    private function clampReceiptQrSize(mixed $value): int
+    {
+        if (! is_numeric($value)) {
+            return self::RECEIPT_QR_SIZE_DEFAULT;
+        }
+
+        return (int) round(min(self::RECEIPT_QR_SIZE_MAX, max(self::RECEIPT_QR_SIZE_MIN, (float) $value)));
+    }
+
+    private function oneOf(mixed $value, array $allowed, string $default): string
+    {
+        $v = strtolower(trim((string) ($value ?? '')));
+
+        return in_array($v, $allowed, true) ? $v : $default;
+    }
+
+    /**
+     * The links a receipt QR code can open: the business profile page and the online
+     * store. Read only - nothing is created when the business has no page or store yet.
+     *
+     * @return array{profile_url: ?string, profile_published: bool, ecommerce_enabled: bool, ecommerce_url: ?string, ecommerce_published: bool}
+     */
+    public function receiptQrLinks(Business $business): array
+    {
+        $links = [
+            'profile_url'         => null,
+            'profile_published'   => false,
+            'ecommerce_enabled'   => $this->ecommerceEnabled($business),
+            'ecommerce_url'       => null,
+            'ecommerce_published' => false,
+        ];
+
+        try {
+            $page = Schema::hasTable('business_public_pages')
+                ? BusinessPublicPage::where('business_id', $business->id)->first()
+                : null;
+            if ($page && filled($page->slug)) {
+                $links['profile_url']       = $page->publicUrl();
+                $links['profile_published'] = (bool) $page->is_published;
+            }
+        } catch (\Throwable) {
+            // Business profile pages not installed - the option just shows as unavailable
+        }
+
+        if ($links['ecommerce_enabled'] && class_exists(EcomStore::class) && Schema::hasTable('ecom_stores')) {
+            try {
+                $store = EcomStore::where('business_id', $business->id)->first();
+                if ($store && filled($store->slug)) {
+                    $links['ecommerce_url']       = $store->publicUrl();
+                    $links['ecommerce_published'] = (bool) $store->is_published;
+                }
+            } catch (\Throwable) {
+                // E-commerce module not installed
+            }
+        }
+
+        return $links;
+    }
+
+    /** E-commerce is on when the business's package allows it and the business switched it on. */
+    private function ecommerceEnabled(Business $business): bool
+    {
+        try {
+            $stored = $business->getSetting('business.features') ?? [];
+            $stored = is_array($stored) ? $stored : (is_string($stored) ? (json_decode($stored, true) ?? []) : []);
+
+            return ! empty($stored['ecommerce']) && in_array('ecommerce', $business->effectiveFeatureKeys(), true);
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    /** Trimmed http(s) link, `https://` added when the scheme is missing; '' when it is not a link. */
+    private function normalizeReceiptQrUrl(mixed $value): string
+    {
+        $url = trim((string) ($value ?? ''));
+        if ($url === '') {
+            return '';
+        }
+        if (! preg_match('#^https?://#i', $url)) {
+            $url = 'https://'.ltrim($url, '/');
+        }
+
+        return filter_var($url, FILTER_VALIDATE_URL) ? substr($url, 0, self::RECEIPT_QR_CUSTOM_URL_MAX) : '';
     }
 
     /**
@@ -505,6 +627,22 @@ class PosSettingsService
 
         if (array_key_exists('receipt_logo_size', $data)) {
             $business->setSetting(self::KEY_RECEIPT_LOGO_SIZE, $this->clampReceiptLogoSize($data['receipt_logo_size'] ?? self::RECEIPT_LOGO_SIZE_DEFAULT));
+        }
+
+        if (array_key_exists('receipt_qr_enabled', $data)) {
+            $business->setSetting(self::KEY_RECEIPT_QR_ENABLED, filter_var($data['receipt_qr_enabled'], FILTER_VALIDATE_BOOLEAN));
+        }
+        if (array_key_exists('receipt_qr_source', $data)) {
+            $business->setSetting(self::KEY_RECEIPT_QR_SOURCE, $this->oneOf($data['receipt_qr_source'], self::RECEIPT_QR_SOURCES, 'profile'));
+        }
+        if (array_key_exists('receipt_qr_custom_url', $data)) {
+            $business->setSetting(self::KEY_RECEIPT_QR_CUSTOM_URL, $this->normalizeReceiptQrUrl($data['receipt_qr_custom_url']));
+        }
+        if (array_key_exists('receipt_qr_mode', $data)) {
+            $business->setSetting(self::KEY_RECEIPT_QR_MODE, $this->oneOf($data['receipt_qr_mode'], self::RECEIPT_QR_MODES, 'qr_url'));
+        }
+        if (array_key_exists('receipt_qr_size', $data)) {
+            $business->setSetting(self::KEY_RECEIPT_QR_SIZE, $this->clampReceiptQrSize($data['receipt_qr_size'] ?? self::RECEIPT_QR_SIZE_DEFAULT));
         }
 
         if (array_key_exists('business_logo_url', $data)) {

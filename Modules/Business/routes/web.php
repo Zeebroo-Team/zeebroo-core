@@ -9,6 +9,22 @@ use Modules\Business\Http\Controllers\BusinessLogoGenerationController;
 use Modules\Business\Http\Controllers\BusinessRoleController;
 use Modules\Business\Http\Controllers\BusinessUserController;
 use Modules\Business\Http\Controllers\GetStartedController;
+use Modules\Business\Http\Controllers\PublicPageController;
+
+// Public business profile page managed from the desktop account menu → Business Profile.
+// Lives at the site root (/{slug}). ->fallback() makes the router try these only after
+// every other route, so app URLs (/login, /business/...) always win; slugs that clash
+// with a top-level app path are refused by BusinessPublicPageService::isReservedSlug().
+Route::get('/{slug}', [PublicPageController::class, 'show'])
+    ->where('slug', '[a-z0-9-]+')
+    ->fallback()
+    ->name('business.public-page');
+// Signed preview link from the desktop editor (shows the page before it is published).
+Route::get('/{slug}/preview', [PublicPageController::class, 'preview'])
+    ->where('slug', '[a-z0-9-]+')
+    ->middleware('signed')
+    ->fallback()
+    ->name('business.public-page.preview');
 
 // Team invitation link from the email — public: the invitee may not have an account yet.
 Route::get('/invitations/{token}', [BusinessInvitationController::class, 'show'])

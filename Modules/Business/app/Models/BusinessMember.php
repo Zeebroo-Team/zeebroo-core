@@ -411,6 +411,15 @@ class BusinessMember extends Model
                     ['key' => 'ecom_access', 'label' => 'Manage Online Store', 'desc' => 'E-Commerce tab: website settings, online products and web orders'],
                 ],
             ],
+            [
+                'key'   => 'business_profile',
+                'label' => 'Business Profile',
+                'icon'  => 'fa-id-card',
+                'color' => '#0ea5e9',
+                'items' => [
+                    ['key' => 'business_profile_access', 'label' => 'Manage Business Profile page', 'desc' => 'Account menu: public page design, banners, products shown, contact, location and QR code'],
+                ],
+            ],
         ];
     }
 
