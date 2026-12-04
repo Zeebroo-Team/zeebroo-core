@@ -38,7 +38,7 @@ class PosProductUnitApiController extends Controller
             ],
             'abbreviation' => ['nullable', 'string', 'max:20'],
             'is_active'    => ['boolean'],
-        ]);
+        ], $this->validationMessages());
 
         $unit = $this->service->create($business, $data);
 
@@ -60,7 +60,7 @@ class PosProductUnitApiController extends Controller
             ],
             'abbreviation' => ['nullable', 'string', 'max:20'],
             'is_active'    => ['boolean'],
-        ]);
+        ], $this->validationMessages());
 
         $unit = $this->service->update($productUnit, $data);
 
@@ -75,13 +75,26 @@ class PosProductUnitApiController extends Controller
 
         if ($productUnit->products()->exists()) {
             return response()->json([
-                'message' => 'Cannot delete a unit that is assigned to products.',
+                'message' => 'This unit is used by products, so it can\'t be deleted. Change the unit on those products first, or deactivate it instead.',
             ], 422);
         }
 
         $this->service->delete($productUnit);
 
         return response()->json(['message' => 'Unit deleted.']);
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function validationMessages(): array
+    {
+        return [
+            'name.required'    => 'Enter a unit name.',
+            'name.max'         => 'Unit name must be 80 characters or less. Use a short unit like pcs, kg or box.',
+            'name.unique'      => 'A unit with this name already exists.',
+            'abbreviation.max' => 'Unit abbreviation must be 20 characters or less.',
+        ];
     }
 
     private function format(ProductUnit $u): array

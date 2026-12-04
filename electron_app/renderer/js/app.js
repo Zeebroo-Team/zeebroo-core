@@ -17167,11 +17167,12 @@ function _sstCancelEditCategory() {
 // ── Generic confirm dialog (custom, replaces window.confirm) ───────────────
 let _sstConfirmResolve = null;
 
-function _sstConfirm(message, title = 'Are you sure?') {
+function _sstConfirm(message, title = 'Are you sure?', okHtml = '<i class="fa fa-trash"></i> Delete') {
   return new Promise(resolve => {
     _sstConfirmResolve = resolve;
     $('#sst-confirm-title').textContent = title;
     $('#sst-confirm-msg').textContent   = message;
+    $('#sst-confirm-ok').innerHTML      = okHtml;
     $('#sst-confirm-modal').style.display = 'flex';
   });
 }
@@ -20651,7 +20652,7 @@ async function _catSave(andAnother = false) {
 
 async function _catDelete(id, name, childrenCount) {
   if (childrenCount > 0) {
-    toast(`Cannot delete "${name}" — it has sub-categories. Remove them first.`, 'error');
+    toast(`"${_shortName(name)}" has sub-categories, so it can't be deleted. Move or delete its sub-categories first.`, 'warning');
     return;
   }
   if (!confirm(`Delete category "${name}"?`)) return;
@@ -20697,6 +20698,14 @@ $('#cat-next-btn')?.addEventListener('click', () => { if (_cat.page < _cat.lastP
 
 // ── Product Units (Suppliers-style master/detail modal) ────────────────────
 const _um = { list: [], q: '', selectedId: null, editingId: null };
+
+// Keep long names from flooding toasts and dialogs.
+function _shortName(name, max = 40) {
+  const s = String(name ?? '').trim();
+  return s.length > max ? `${s.slice(0, max - 3).trimEnd()}...` : s;
+}
+
+const _plural = (n, word) => `${n} ${word}${n !== 1 ? 's' : ''}`;
 
 function openUnitsModal() {
   $('#units-modal').style.display = 'flex';
@@ -20766,7 +20775,11 @@ function _umSelectUnit(id) {
 
   const init = (u.abbreviation || u.name || '?')[0].toUpperCase();
   $('#um-dv-avatar').textContent = init;
-  $('#um-dv-name').textContent   = u.name;
+  const nameEl = $('#um-dv-name');
+  nameEl.textContent = u.name;
+  nameEl.title       = u.name;
+  Object.assign(nameEl.style, { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: '0', maxWidth: '100%' });
+  if (nameEl.parentElement) nameEl.parentElement.style.minWidth = '0';
   $('#um-dv-products-badge').textContent = `${u.products_count ?? 0} product${(u.products_count ?? 0) !== 1 ? 's' : ''}`;
   const statusBadge = $('#um-dv-status-badge');
   statusBadge.className = `sup-status-badge ${u.is_active ? 'active' : 'inactive'}`;
@@ -20780,7 +20793,7 @@ function _umSelectUnit(id) {
   $('#um-dv-fields').innerHTML = fields.map(f => `
     <div class="cm-dv-field">
       <div class="cm-dv-field-label">${f.label}</div>
-      <div class="cm-dv-field-val${f.val ? '' : ' empty'}">${f.val ? escHtml(f.val) : '—'}</div>
+      <div class="cm-dv-field-val${f.val ? '' : ' empty'}">${f.val ? escHtml(f.val) : '-'}</div>
     </div>`).join('');
 }
 
@@ -20806,7 +20819,12 @@ function _umShowForm(show, unit = null) {
 
 async function _umSave() {
   const name = $('#um-f-name').value.trim();
-  if (!name) { toast('Unit name is required', 'error'); $('#um-f-name').focus(); return; }
+  if (!name) { toast('Enter a unit name.', 'error'); $('#um-f-name').focus(); return; }
+  if (name.length > QAP_UNIT_MAX) {
+    toast(`Unit name is too long (max ${QAP_UNIT_MAX} characters). Use a short unit like pcs, kg or box.`, 'error');
+    $('#um-f-name').focus();
+    return;
+  }
 
   const btn = $('#um-form-save');
   btn.disabled = true; btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Saving…';
@@ -20824,8 +20842,9 @@ async function _umSave() {
   btn.disabled = false; btn.innerHTML = '<i class="fa fa-check"></i> Save';
 
   if (res.status !== 200 && res.status !== 201) {
-    const msg = Object.values(res.body?.errors || {}).flat().join(', ') || res.body?.message || 'Failed to save';
-    toast(msg, 'error'); return;
+    toast(friendlyApiError(res, 'save the unit'), 'error');
+    $('#um-f-name').focus();
+    return;
   }
 
   const u = res.body?.data;
@@ -20843,9 +20862,10 @@ async function _umToggleActive() {
   const u = _um.list.find(x => x.id === _um.selectedId);
   if (!u) return;
 
+  const action = u.is_active ? 'deactivate' : 'activate';
   const res = await API.updateUnit(_um.selectedId, { is_active: !u.is_active });
-  if (res.status !== 200) { toast(`Failed to ${u.is_active ? 'deactivate' : 'activate'} unit`, 'error'); return; }
-  toast(`"${u.name}" ${u.is_active ? 'deactivated' : 'activated'}`, 'success');
+  if (res.status !== 200) { toast(friendlyApiError(res, `${action} the unit`), 'error'); return; }
+  toast(`"${_shortName(u.name)}" ${u.is_active ? 'deactivated' : 'activated'}`, 'success');
   await _umLoadList();
   _umSelectUnit(_um.selectedId);
 }
@@ -20855,16 +20875,32 @@ async function _umDelete() {
   const u = _um.list.find(x => x.id === _um.selectedId);
   if (!u) return;
 
-  if ((u.products_count ?? 0) > 0) {
-    toast(`Cannot delete "${u.name}" — it is used by ${u.products_count} product${u.products_count !== 1 ? 's' : ''}.`, 'error');
+  const short = _shortName(u.name);
+  const used  = u.products_count ?? 0;
+
+  // A unit in use can't be deleted - explain why and offer the safe alternative.
+  if (used > 0) {
+    if (!u.is_active) {
+      toast(`"${short}" is used by ${_plural(used, 'product')}, so it can't be deleted. Change the unit on those products first.`, 'warning');
+      return;
+    }
+    const deactivate = await _sstConfirm(
+      `"${short}" is used by ${_plural(used, 'product')}, so it can't be deleted. ` +
+      `You can deactivate it instead - it stays on those products but is hidden when adding new ones. ` +
+      `To delete it, change the unit on those products first.`,
+      'Unit is in use',
+      '<i class="fa fa-ban"></i> Deactivate instead',
+    );
+    if (deactivate) await _umToggleActive();
     return;
   }
-  const ok = await _sstConfirm(`Delete unit "${u.name}"? This cannot be undone.`, 'Delete Unit');
+
+  const ok = await _sstConfirm(`Delete unit "${short}"? This cannot be undone.`, 'Delete Unit');
   if (!ok) return;
 
   const res = await API.deleteUnit(_um.selectedId);
-  if (res.status !== 200) { toast(res.body?.message || 'Failed to delete', 'error'); return; }
-  toast('Unit deleted', 'success');
+  if (res.status !== 200) { toast(friendlyApiError(res, 'delete the unit'), 'error'); return; }
+  toast(`"${short}" deleted`, 'success');
   _um.selectedId = null;
   _umShowDetail(false);
   await _umLoadList();
@@ -39786,6 +39822,34 @@ async function openAddProductModal() {
   });
 }
 
+const QAP_UNIT_MAX = 80;
+
+// Turn an API response into a short message a cashier can act on.
+function friendlyApiError(res, action) {
+  const status = res?.status || 0;
+  const body   = res?.body || {};
+  if (status === 422) {
+    const first = body.errors ? Object.values(body.errors)[0]?.[0] : null;
+    return first || body.message || `Please check the details and try again.`;
+  }
+  if (!status) return `Could not reach the server to ${action}. Check your internet connection and try again.`;
+  if (status === 401) return 'Your session has expired. Please sign in again.';
+  if (status === 403) return body.message && body.message !== 'Forbidden'
+    ? body.message
+    : `You do not have permission to ${action}.`;
+  if (status >= 500) return `Something went wrong on the server while trying to ${action}. Please try again. If it keeps happening, contact support.`;
+  return body.message || `Could not ${action}. Please try again.`;
+}
+
+// Read the unit from the input itself: the blur handler runs on a timer, so
+// clicking Add right after typing can happen before _qapUnit is updated.
+function _qapResolveUnit() {
+  const v = ($('#qap-unit-input').value || '').trim();
+  if (!v) return { id: null, name: '', _new: false };
+  const m = (state.productUnits || []).find(u => (u.name || '').toLowerCase() === v.toLowerCase());
+  return m ? { id: m.id, name: m.name, _new: false } : { id: null, name: v, _new: true };
+}
+
 async function submitAddProduct(andAnother = false) {
   const name  = $('#qap-name').value.trim();
   const price = parseFloat($('#qap-price').value);
@@ -39793,6 +39857,14 @@ async function submitAddProduct(andAnother = false) {
 
   alertEl.style.display = 'none';
   alertEl.classList.remove('qap-alert-success');
+
+  _qapUnit = _qapResolveUnit();
+  if (_qapUnit._new && _qapUnit.name.length > QAP_UNIT_MAX) {
+    alertEl.textContent = `Unit name is too long (${_qapUnit.name.length} characters, max ${QAP_UNIT_MAX}). Use a short unit like pcs, kg or box.`;
+    alertEl.style.display = 'block';
+    $('#qap-unit-input').focus();
+    return;
+  }
 
   if (!name) {
     alertEl.textContent = 'Product name is required.';
@@ -39818,8 +39890,8 @@ async function submitAddProduct(andAnother = false) {
   let _unitId = _qapUnit.id || undefined;
   if (_qapUnit._new && _qapUnit.name) {
     const uRes = await API.createUnit({ name: _qapUnit.name });
-    if (uRes.status !== 201) {
-      alertEl.textContent = `Failed to create unit "${_qapUnit.name}"`;
+    if (uRes.status !== 201 && uRes.status !== 200) {
+      alertEl.textContent = `Could not create the unit: ${friendlyApiError(uRes, 'create the unit')}`;
       alertEl.style.display = 'block';
       btn.disabled = false;
       anotherBtn.disabled = false;
@@ -39846,8 +39918,7 @@ async function submitAddProduct(andAnother = false) {
   anotherBtn.innerHTML = '<i class="fa fa-plus"></i> Save & add another';
 
   if (res.status !== 201 && res.status !== 200) {
-    const firstError = res.body?.errors ? Object.values(res.body.errors)[0]?.[0] : null;
-    alertEl.textContent = firstError || res.body?.message || 'Failed to add product.';
+    alertEl.textContent = friendlyApiError(res, 'add the product');
     alertEl.style.display = 'block';
     return;
   }
