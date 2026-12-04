@@ -127,6 +127,12 @@ class PosProductApiController extends Controller
                 'message' => $e->getMessage() ?: 'Could not save product.',
                 'errors'  => $e->errors(),
             ], 422);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return response()->json([
+                'message' => 'Could not save the product because of a server problem. Please try again. If it keeps happening, contact support.',
+            ], 500);
         }
 
         // Sync extended fields when provided
