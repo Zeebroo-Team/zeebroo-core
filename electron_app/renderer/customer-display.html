@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Customer Display</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+  <link rel="stylesheet" href="css/customer-display.css">
+</head>
+<body class="theme-dark">
+  <!--
+    Customer display (second monitor). Everything on it is drawn by
+    js/customer-display.js from what the POS window sends:
+      idle      photos / videos while nobody is being served
+      cart      the cashier's cart (normal mode)
+      screens   welcome, thank you, next customer
+      so-*      self order: start, shop, review, order sent (self order mode)
+    Opened with ?preview=1 it is the live preview inside the manager.
+  -->
+  <main id="cd-root">
+    <section class="cd-layer" id="ly-idle">
+      <div id="idle-stage"></div>
+      <div class="cd-slides" id="idle-slides"></div>
+      <div class="cd-overlay" id="idle-overlay" hidden></div>
+      <div class="cd-idle-start" id="idle-start" hidden></div>
+    </section>
+    <section class="cd-layer" id="ly-screen"></section>
+    <section class="cd-layer" id="ly-cart"></section>
+    <section class="cd-layer" id="ly-so"></section>
+  </main>
+
+  <!-- Copyright and "Powered by Zeebroo" - js/customer-display.js renderCredit() -->
+  <footer class="cd-credit" id="cd-credit"></footer>
+
+  <div class="cd-still" id="cd-still" hidden>
+    <div class="cd-still-card">
+      <i class="fa fa-hand-pointer"></i>
+      <h3>Are you still there?</h3>
+      <p>Your order will be cleared in <b id="cd-still-count">15</b> seconds.</p>
+      <button type="button" class="cd-btn cd-btn-primary" id="cd-still-yes">I'm still here</button>
+    </div>
+  </div>
+
+  <div class="cd-waiting" id="cd-waiting">
+    <i class="fa fa-display"></i>
+    <span>Getting ready...</span>
+  </div>
+
+  <script src="js/customer-display.js"></script>
+</body>
+</html>

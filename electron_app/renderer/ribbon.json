@@ -120,6 +120,7 @@
           "items": [
             { "type": "lg", "id": "rb-pos-settings",      "icon": "fa-gear",               "label": "POS\nSettings" },
             { "type": "lg", "id": "rb-receipt-editor",    "icon": "fa-file-lines",         "label": "Receipt\nEditor" },
+            { "type": "lg", "id": "rb-customer-display",  "icon": "fa-display",            "label": "Customer\nDisplay" },
             { "type": "lg", "id": "rb-pos-refresh",       "icon": "fa-rotate",             "label": "Refresh" }
           ]
         }

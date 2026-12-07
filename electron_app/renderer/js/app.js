@@ -7512,6 +7512,7 @@ function applyFeatureVisibility() {
   grp('#rb-customers',      pos_customers);                          // Customers
   grp('#rb-pos-settings',   pos_checkout || pos_session);            // Configure
   grp('#rb-receipt-editor', pos_checkout || pos_session);            // Receipt editor
+  grp('#rb-customer-display', pos_checkout || pos_session);          // Customer display (second monitor)
   grp('#rb-pos-refresh',    pos_checkout || pos_session);            // Refresh products
   // Within the Sales group: individual button gating (btn declared below)
   // (defined after btn helper in Sales Create section)
@@ -7731,6 +7732,8 @@ function applyFeatureVisibility() {
   btn('#rb-coupon-check',    mp('pos_btn_checkout'));
   btn('#rb-pos-settings',   false); // hidden for now
   btn('#rb-receipt-editor', mp('pos_btn_receipt_editor'));
+  // Roles made before this button existed: the Receipt Editor permission covers it too
+  btn('#rb-customer-display', mp('pos_btn_customer_display') || mp('pos_btn_receipt_editor'));
   btn('#rb-pos-refresh',    mp('pos_btn_pos_refresh'));
   { const el = $('#pos-ribbon-stats'); if (el) el.style.display = mp('pos_btn_ribbon_stats') ? '' : 'none'; }
   // Auto-hide POS ribbon groups when all their buttons are hidden
@@ -7739,7 +7742,7 @@ function applyFeatureVisibility() {
     if (posGrps[1]) posGrps[1].style.display = (mp('pos_btn_checkout')||mp('pos_btn_return')||mp('pos_btn_clear_cart')) ? '' : 'none';
     if (posGrps[2]) posGrps[2].style.display = (mp('pos_btn_search')||mp('pos_btn_barcode')||mp('pos_btn_add_product')) ? '' : 'none';
     if (posGrps[3]) posGrps[3].style.display = (mp('pos_btn_customers')||mp('pos_btn_accounts')||mp('pos_btn_checkout')) ? '' : 'none';
-    if (posGrps[4]) posGrps[4].style.display = (mp('pos_btn_settings')||mp('pos_btn_receipt_editor')||mp('pos_btn_pos_refresh')) ? '' : 'none'; }
+    if (posGrps[4]) posGrps[4].style.display = (mp('pos_btn_settings')||mp('pos_btn_receipt_editor')||mp('pos_btn_customer_display')||mp('pos_btn_pos_refresh')) ? '' : 'none'; }
   // ── POS panel: fine-grained per-element permission gating ──
   { const el = $('#pos-tab-add'); if (el) el.style.display = mp('pos_panel_tab_add') ? '' : 'none'; }
   { const el = $('.pos-mode-btn[data-mode="products"]');
@@ -8290,6 +8293,8 @@ async function showApp() {
   _bizSwInit();
   // Load POS counters for ribbon dropdown
   loadCounters();
+  // Customer display: load its design and open it if this PC opens it on start
+  window.CustomerDisplay?.onAppReady();
   // Apply feature-based tab and backstage visibility. Tabs stay hidden behind
   // the tab-row skeleton until real (or last-known cached) features apply —
   // a slow/offline server must never reveal every tab. loadFeatures() clears
@@ -37699,6 +37704,8 @@ function renderCart() {
   const items  = $('#cart-items');
   const footer = $('#cart-footer');
   const empty  = _cartEmptyEl;
+  // Customer display (second monitor) mirrors the cart - js/customer-display-manager.js
+  window.CustomerDisplay?.cartChanged();
 
   if (!cart.length) {
     empty.style.display = '';
@@ -39409,6 +39416,8 @@ $('#checkout-confirm').addEventListener('click', async () => {
   }
 
   const postCustomerId = tab?._customer?.id ?? null;
+  // Customer display: thank-you screen (paid / change) before the cart empties
+  window.CustomerDisplay?.saleCompleted(res.body?.data, tab);
   // Snapshot tax breakdown before clearing the cart (per-item taxes live in cart items)
   const _taxSnap = _coGetTaxBreakdown(_coGetAfterCoupon());
   $('#checkout-modal').style.display = 'none';
@@ -59258,6 +59267,7 @@ async function submitDsCreate() {
       { key: 'pos_btn_accounts',       label: 'Accounts',           desc: 'Ribbon Customers: Accounts/wallet button' },
       { key: 'pos_btn_settings',       label: 'POS Settings',       desc: 'Ribbon Configure: POS Settings button' },
       { key: 'pos_btn_receipt_editor', label: 'Receipt Editor',     desc: 'Ribbon Configure: Receipt Editor button' },
+      { key: 'pos_btn_customer_display', label: 'Customer Display', desc: 'Ribbon Configure: second monitor for customers (design and open)' },
       { key: 'pos_btn_ribbon_stats',   label: "Today's Stats",      desc: "Ribbon: Today's sales stats display" },
     ]},
     { key: 'pos_panel', label: 'POS · Panel', icon: 'fa-cart-shopping', color: '#818cf8', items: [

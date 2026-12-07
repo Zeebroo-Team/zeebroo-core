@@ -1375,6 +1375,7 @@ const MIME_EXT = {
   ppt:'application/vnd.ms-powerpoint', pptx:'application/vnd.openxmlformats-officedocument.presentationml.presentation',
   odt:'application/vnd.oasis.opendocument.text', ods:'application/vnd.oasis.opendocument.spreadsheet',
   txt:'text/plain', csv:'text/csv', rtf:'application/rtf', zip:'application/zip', rar:'application/vnd.rar', '7z':'application/x-7z-compressed',
+  mp4:'video/mp4', webm:'video/webm',
 };
 function extMime(filePath) {
   const ext = path.extname(filePath).slice(1).toLowerCase();
@@ -2123,3 +2124,217 @@ ipcMain.on('kds-minimize',   e => { BrowserWindow.fromWebContents(e.sender)?.min
 ipcMain.on('kds-close',      e => { BrowserWindow.fromWebContents(e.sender)?.close(); });
 ipcMain.on('kds-fullscreen', (e, flag) => { BrowserWindow.fromWebContents(e.sender)?.setFullScreen(flag); });
 ipcMain.handle('kds-is-fullscreen', e => BrowserWindow.fromWebContents(e.sender)?.isFullScreen() ?? false);
+
+// ── Customer display (second monitor facing the customer) ─────────────────
+// The POS window (js/customer-display-manager.js) owns the state: it sends the
+// design, cart and screens here and they are passed on to the display window
+// (customer-display.html). In self order mode the display sends orders back.
+// Which monitor and "open on start" are this PC's own (config.customer_display).
+let cdWindow = null;
+let cdIdentifyWins = [];
+
+function cdDisplays() {
+  const { screen } = require('electron');
+  const primaryId = screen.getPrimaryDisplay().id;
+  return screen.getAllDisplays().map((d, i) => ({
+    id: d.id,
+    index: i + 1,
+    label: d.label || `Monitor ${i + 1}`,
+    primary: d.id === primaryId,
+    width: d.size.width,
+    height: d.size.height,
+    x: d.bounds.x,
+    y: d.bounds.y,
+    scale: d.scaleFactor,
+    touch: d.touchSupport === 'available',
+    internal: !!d.internal,
+  }));
+}
+
+// The saved monitor, else the first one that is not the main screen, else the main screen
+function cdTargetDisplay(displayId) {
+  const { screen } = require('electron');
+  const all = screen.getAllDisplays();
+  const primary = screen.getPrimaryDisplay();
+  return all.find(d => String(d.id) === String(displayId))
+    || all.find(d => d.id !== primary.id)
+    || primary;
+}
+
+function cdNotifyPos(channel, payload) {
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, payload);
+}
+
+function cdStatus() {
+  const open = !!(cdWindow && !cdWindow.isDestroyed());
+  let displayId = null;
+  if (open) {
+    const { screen } = require('electron');
+    displayId = screen.getDisplayMatching(cdWindow.getBounds()).id;
+  }
+  return { open, displayId, displays: cdDisplays() };
+}
+
+ipcMain.handle('cd-displays', () => cdDisplays());
+ipcMain.handle('cd-status', () => cdStatus());
+
+ipcMain.handle('cd-open', (_e, opts = {}) => {
+  const { screen } = require('electron');
+  const target = cdTargetDisplay(opts.displayId);
+  const onMain = target.id === screen.getPrimaryDisplay().id;
+  const fullscreen = opts.fullscreen !== false && !onMain;
+  const { x, y, width, height } = target.bounds;
+
+  if (cdWindow && !cdWindow.isDestroyed()) {
+    // Already open: move it to the picked monitor
+    cdWindow.setFullScreen(false);
+    if (onMain) cdWindow.setBounds({ x: x + 60, y: y + 60, width: Math.min(1280, width - 120), height: Math.min(760, height - 120) });
+    else cdWindow.setBounds({ x, y, width, height });
+    if (fullscreen) cdWindow.setFullScreen(true);
+    cdWindow.showInactive();
+    return { ...cdStatus(), onMain };
+  }
+
+  cdWindow = new BrowserWindow({
+    // With one monitor it opens as a normal window on the main screen (to try it out)
+    ...(onMain
+      ? { x: x + 60, y: y + 60, width: Math.min(1280, width - 120), height: Math.min(760, height - 120) }
+      : { x, y, width, height }),
+    minWidth: 640,
+    minHeight: 400,
+    frame: onMain,
+    autoHideMenuBar: true,
+    title: 'Customer Display',
+    backgroundColor: '#0f172a',
+    // Never take the focus away from the cashier's window
+    focusable: true,
+    skipTaskbar: !onMain,
+    webPreferences: {
+      preload:          path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration:  false,
+      sandbox:          false,
+      autoplayPolicy:   'no-user-gesture-required',
+      backgroundThrottling: false,
+    },
+    show: false,
+  });
+
+  // As a window on the main screen (one monitor / trying it out) the mouse pointer stays visible
+  cdWindow.loadFile(path.join(__dirname, 'renderer', 'customer-display.html'), onMain ? { query: { windowed: '1' } } : {});
+  cdWindow.once('ready-to-show', () => {
+    if (!cdWindow || cdWindow.isDestroyed()) return;
+    cdWindow.showInactive();
+    if (fullscreen) cdWindow.setFullScreen(true);
+    // Keep the cashier working in the POS window
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.focus();
+  });
+  cdWindow.webContents.on('console-message', (_e, level, msg) => {
+    const prefix = ['VERBOSE','INFO','WARN','ERROR'][level] || level;
+    console.log(`[customer-display:${prefix}] ${msg}`);
+  });
+  cdWindow.on('closed', () => { cdWindow = null; cdNotifyPos('cd-closed', cdStatus()); });
+  return { ...cdStatus(), open: true, onMain };
+});
+
+ipcMain.handle('cd-close', () => {
+  if (cdWindow && !cdWindow.isDestroyed()) cdWindow.close();
+  return { open: false };
+});
+
+// Big monitor numbers on every screen for a few seconds, to tell them apart
+ipcMain.handle('cd-identify', () => {
+  cdIdentifyWins.forEach(w => { if (!w.isDestroyed()) w.close(); });
+  cdIdentifyWins = cdDisplays().map(d => {
+    const w = new BrowserWindow({
+      x: d.x + 40, y: d.y + 40, width: 360, height: 240,
+      frame: false, transparent: true, alwaysOnTop: true, skipTaskbar: true,
+      focusable: false, resizable: false, hasShadow: false,
+      webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
+    });
+    const html = `<!DOCTYPE html><html><body style="margin:0;font-family:Segoe UI,system-ui,sans-serif;background:transparent">
+      <div style="margin:10px;height:220px;border-radius:24px;background:rgba(15,23,42,.92);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;box-shadow:0 10px 40px rgba(0,0,0,.4)">
+        <div style="font-size:110px;font-weight:800;line-height:1">${d.index}</div>
+        <div style="font-size:16px;opacity:.8;margin-top:8px">${String(d.label).replace(/[<>&"]/g, '')}${d.primary ? ' - main screen' : ''}</div>
+        <div style="font-size:13px;opacity:.6">${d.width} x ${d.height}</div>
+      </div></body></html>`;
+    w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
+    w.showInactive();
+    return w;
+  });
+  setTimeout(() => {
+    cdIdentifyWins.forEach(w => { if (!w.isDestroyed()) w.close(); });
+    cdIdentifyWins = [];
+  }, 3500);
+  return true;
+});
+
+// POS window -> display window
+ipcMain.on('cd-send', (_e, msg) => {
+  if (cdWindow && !cdWindow.isDestroyed()) cdWindow.webContents.send('cd-message', msg);
+});
+// Display window -> POS window (ready, self order placed, ...)
+ipcMain.on('cd-to-pos', (_e, msg) => cdNotifyPos('cd-from-display', msg));
+
+// Monitor plugged in / out: let the manager redraw; a display on a removed monitor closes
+function cdWatchScreens() {
+  const { screen } = require('electron');
+  screen.on('display-added',   () => cdNotifyPos('cd-displays-changed', cdStatus()));
+  screen.on('display-removed', (_e, old) => {
+    if (cdWindow && !cdWindow.isDestroyed()) {
+      const b = cdWindow.getBounds();
+      const ob = old.bounds;
+      const inside = b.x >= ob.x && b.x < ob.x + ob.width && b.y >= ob.y && b.y < ob.y + ob.height;
+      if (inside) cdWindow.close();
+    }
+    cdNotifyPos('cd-displays-changed', cdStatus());
+  });
+}
+app.whenReady().then(cdWatchScreens);
+
+// Slideshow pictures and videos are copied to this PC, so the display keeps
+// playing them without the internet and a video is not downloaded on every loop.
+const CD_CACHE_MAX_BYTES = 150 * 1024 * 1024;
+const cdCacheDir = () => path.join(app.getPath('userData'), 'customer-display-cache');
+const cdCacheJobs = new Map();
+
+function cdCacheFile(url) {
+  const ext = (path.extname(new URL(url).pathname) || '').toLowerCase().replace(/[^.a-z0-9]/g, '').slice(0, 6);
+  return path.join(cdCacheDir(), crypto.createHash('sha1').update(url).digest('hex') + ext);
+}
+
+async function cdDownload(url) {
+  const file = cdCacheFile(url);
+  if (fs.existsSync(file)) return file;
+  if (cdCacheJobs.has(url)) return cdCacheJobs.get(url);
+  const job = (async () => {
+    const { net } = require('electron');
+    const res = await net.fetch(url);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const size = Number(res.headers.get('content-length') || 0);
+    if (size > CD_CACHE_MAX_BYTES) throw new Error('Too large to keep on this PC');
+    const buf = Buffer.from(await res.arrayBuffer());
+    fs.mkdirSync(cdCacheDir(), { recursive: true });
+    const tmp = file + '.part';
+    fs.writeFileSync(tmp, buf);
+    fs.renameSync(tmp, file);
+    return file;
+  })().finally(() => cdCacheJobs.delete(url));
+  cdCacheJobs.set(url, job);
+  return job;
+}
+
+// urls -> { url: 'file:///...' } for every one that is (or now is) on this PC.
+// Files no longer in the list are removed.
+ipcMain.handle('cd-cache-media', async (_e, urls = []) => {
+  const list = [...new Set((urls || []).filter(u => /^https?:\/\//i.test(String(u))))].slice(0, 60);
+  const out = {};
+  await Promise.all(list.map(async url => {
+    try { out[url] = require('url').pathToFileURL(await cdDownload(url)).href; } catch (_) { /* played from the web */ }
+  }));
+  try {
+    const keep = new Set(list.map(u => path.basename(cdCacheFile(u))));
+    for (const f of fs.readdirSync(cdCacheDir())) if (!keep.has(f) && !f.endsWith('.part')) fs.unlinkSync(path.join(cdCacheDir(), f));
+  } catch (_) {}
+  return out;
+});
