@@ -157,6 +157,7 @@ class PosSettingsApiController extends Controller
             'currency'                    => ['nullable', 'string', 'max:10'],
             'currency_position'           => ['nullable', 'string', 'in:before,after'],
             'timezone'                    => ['nullable', 'string', 'max:80'],
+            'use_deposit_account'         => ['nullable', 'boolean'],
             'default_deposit_account_id'  => ['nullable', 'integer', 'min:1'],
             'discount_field_enabled'      => ['nullable', 'boolean'],
             'checkout_modal_enabled'      => ['nullable', 'boolean'],

@@ -127,11 +127,15 @@ final class PosSettingsCatalog
             ]],
 
             // ── Payments ────────────────────────────────────────────────────
+            ['use_deposit_account', [Pos::KEY_USE_DEPOSIT_ACCOUNT], 'Payments', 'Use a deposit account', 'toggle', self::ALL, false, [
+                'help' => 'Off: sales are recorded without moving money into any account.',
+                'default_label' => 'On if a default deposit account is set, otherwise Off',
+            ]],
             ['default_deposit_account_id', [Pos::KEY_DEFAULT_DEPOSIT_ACCOUNT], 'Payments', 'Default deposit account', 'account', self::ALL, null, [
                 'help' => 'Cash and card sales are paid into this account when none is chosen.',
             ]],
             ['payment_settlement_mode', [Pos::KEY_PAYMENT_SETTLEMENT_MODE], 'Payments', 'Payment settlement', 'select', ['desktop', 'lite', 'web'], 'immediate', [
-                'options' => self::options(['immediate' => 'Immediate — settle per sale', 'end_of_day' => 'End of day — batch settlement']),
+                'options' => self::options(['immediate' => 'Immediate - settle per sale', 'end_of_day' => 'End of day - batch settlement']),
             ]],
             ['dont_settle_to_account', [Pos::KEY_DONT_SETTLE_TO_ACCOUNT], 'Payments', "Don't settle to account", 'toggle', ['desktop'], false],
             ['show_account_info', [Pos::KEY_SHOW_ACCOUNT_INFO], 'Payments', 'Show payment details', 'toggle', self::ALL, true],
