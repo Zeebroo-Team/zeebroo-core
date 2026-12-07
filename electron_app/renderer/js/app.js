@@ -35314,7 +35314,8 @@ async function _psmSaveHrSettings() {
 $('#psm-save').addEventListener('click', async () => {
   const btn = $('#psm-save');
   const useDeposit = $('#psm-use-deposit-account').checked;
-  if (useDeposit && !$('#psm-default-account').value) {
+  // Cash-drawer shops ("Don't settle") never needed an account, so don't ask them for one
+  if (useDeposit && !$('#psm-dont-settle').checked && !$('#psm-default-account').value) {
     toast('Choose a deposit account, or turn off "Use a deposit account".', 'error');
     psmShowTab('accounts');
     return;

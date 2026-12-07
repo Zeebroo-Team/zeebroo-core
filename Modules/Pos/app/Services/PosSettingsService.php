@@ -199,9 +199,13 @@ class PosSettingsService
         $accountId = $business->getSetting(self::KEY_DEFAULT_DEPOSIT_ACCOUNT, null);
         $accountId = $accountId !== null && $accountId !== '' ? (int) $accountId : null;
 
+        // Never saved (every business from before this switch): on whenever any account
+        // setting is in use, so existing shops keep exactly what they had.
         $useDepositAccount = $business->getSetting(self::KEY_USE_DEPOSIT_ACCOUNT, null);
         $useDepositAccount = $useDepositAccount === null
             ? $accountId !== null
+                || (bool) $business->getSetting(self::KEY_DONT_SETTLE_TO_ACCOUNT, false)
+                || $business->getSetting(self::KEY_PAYMENT_SETTLEMENT_MODE, 'immediate') === 'end_of_day'
             : filter_var($useDepositAccount, FILTER_VALIDATE_BOOLEAN);
         if (! $useDepositAccount) {
             // Every reader (sales, credit payments, cheques, job advances) sees no account
@@ -530,6 +534,14 @@ class PosSettingsService
                     }
                 }
             }
+        }
+
+        // Older desktop / mobile builds don't send the switch: turning on the cash drawer
+        // or end-of-day settlement there must still work
+        if (! array_key_exists('use_deposit_account', $data)
+            && (filter_var($data['dont_settle_to_account'] ?? false, FILTER_VALIDATE_BOOLEAN)
+                || ($data['payment_settlement_mode'] ?? null) === 'end_of_day')) {
+            $business->setSetting(self::KEY_USE_DEPOSIT_ACCOUNT, true);
         }
 
         if (array_key_exists('use_deposit_account', $data) && $data['use_deposit_account'] !== null) {

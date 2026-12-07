@@ -142,6 +142,31 @@ test('a business that already had a deposit account keeps using it', function ()
         ->default_deposit_account_id->toBe(5);
 });
 
+test('a cash drawer business with no account keeps its cash drawer', function () {
+    $this->business->setSetting('pos.dont_settle_to_account', true);
+
+    expect(app(PosSettingsService::class)->forBusiness($this->business))
+        ->use_deposit_account->toBeTrue()
+        ->dont_settle_to_account->toBeTrue();
+});
+
+test('an end of day settlement business with no account keeps end of day', function () {
+    $this->business->setSetting('pos.payment_settlement_mode', 'end_of_day');
+
+    expect(app(PosSettingsService::class)->forBusiness($this->business))
+        ->use_deposit_account->toBeTrue()
+        ->payment_settlement_mode->toBe('end_of_day');
+});
+
+test('an older app build that does not send the switch can still turn the cash drawer on', function () {
+    $pos = app(PosSettingsService::class);
+    $pos->saveForBusiness($this->business, ['use_deposit_account' => false]);
+
+    $pos->saveForBusiness($this->business, ['default_deposit_account_id' => null, 'dont_settle_to_account' => true, 'payment_settlement_mode' => 'immediate']);
+
+    expect($pos->forBusiness($this->business))->dont_settle_to_account->toBeTrue();
+});
+
 test('services and repair jobs are both on until changed, and either can be turned off', function () {
     $pos = app(PosSettingsService::class);
 
