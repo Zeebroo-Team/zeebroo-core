@@ -110,6 +110,20 @@ contextBridge.exposeInMainWorld('electronAPI', {
   kdsFullscreen:    (flag)   => ipcRenderer.send('kds-fullscreen', flag),
   kdsIsFullScreen:  ()       => ipcRenderer.invoke('kds-is-fullscreen'),
 
+  // Customer display (second monitor facing the customer)
+  cdDisplays:      ()     => ipcRenderer.invoke('cd-displays'),
+  cdStatus:        ()     => ipcRenderer.invoke('cd-status'),
+  cdOpen:          (opts) => ipcRenderer.invoke('cd-open', opts),
+  cdClose:         ()     => ipcRenderer.invoke('cd-close'),
+  cdIdentify:      ()     => ipcRenderer.invoke('cd-identify'),
+  cdCacheMedia:    (urls) => ipcRenderer.invoke('cd-cache-media', urls),
+  cdSend:          (msg)  => ipcRenderer.send('cd-send', msg),          // POS -> display
+  cdToPos:         (msg)  => ipcRenderer.send('cd-to-pos', msg),        // display -> POS
+  onCdMessage:     (cb)   => ipcRenderer.on('cd-message', (_e, m) => cb(m)),
+  onCdFromDisplay: (cb)   => ipcRenderer.on('cd-from-display', (_e, m) => cb(m)),
+  onCdClosed:      (cb)   => ipcRenderer.on('cd-closed', (_e, s) => cb(s)),
+  onCdDisplaysChanged: (cb) => ipcRenderer.on('cd-displays-changed', (_e, s) => cb(s)),
+
   // Offline mode — local catalog + queued sales (offline.js)
   offlineStatus:   ()     => ipcRenderer.invoke('offline-status'),
   offlineOutbox:   ()     => ipcRenderer.invoke('offline-outbox'),

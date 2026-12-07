@@ -1050,6 +1050,10 @@ const API = (() => {
 
     // Business Profile (account menu) - public single page /{slug}. Modules/Business/routes/api.php
     // Images upload through the File Manager endpoint (fileManagerUploadPath).
+    // Customer display (second monitor): design + business name/logo/money format; uploads through customerDisplayMediaPath
+    customerDisplay:          ()     => request('GET', '/customer-display'),
+    customerDisplayUpdate:    (body) => request('PUT', '/customer-display', body),
+    customerDisplayMediaPath: ()     => '/customer-display/media',
     businessProfile:         ()     => request('GET',   '/business-profile'),
     businessProfileUpdate:   (body) => request('PATCH', '/business-profile', body),
     businessProfileProducts: (q)    => request('GET',   `/business-profile/products?q=${encodeURIComponent(q || '')}`),

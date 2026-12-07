@@ -185,6 +185,10 @@ Route::middleware(['auth:sanctum', EnsureSubscriptionSettled::class, \Modules\Po
     Route::put('online/settings', [PosSettingsApiController::class, 'update'])->name('online.settings.update');
     Route::patch('online/settings', [PosSettingsApiController::class, 'update']);
     Route::post('online/settings/logo', [PosSettingsApiController::class, 'updateLogo'])->name('online.settings.logo.update');
+    // Customer display (second monitor facing the customer): design, slideshow and screen pictures / videos
+    Route::get ('customer-display',       [\Modules\Pos\Http\Controllers\Api\PosCustomerDisplayApiController::class, 'show'])       ->name('customer-display.show');
+    Route::put ('customer-display',       [\Modules\Pos\Http\Controllers\Api\PosCustomerDisplayApiController::class, 'update'])     ->name('customer-display.update');
+    Route::post('customer-display/media', [\Modules\Pos\Http\Controllers\Api\PosCustomerDisplayApiController::class, 'uploadMedia'])->name('customer-display.media');
     Route::get('online/invoice-setup', [PosInvoiceSetupApiController::class, 'show'])->name('online.invoice-setup.show');
     Route::put('online/invoice-setup', [PosInvoiceSetupApiController::class, 'update'])->name('online.invoice-setup.update');
     Route::patch('online/invoice-setup', [PosInvoiceSetupApiController::class, 'update']);
