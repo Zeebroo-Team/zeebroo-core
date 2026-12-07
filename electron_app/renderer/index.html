@@ -21113,27 +21113,36 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <div class="psm-panel" id="psm-tab-accounts" style="display:none">
           <div class="psm-section">
             <div class="psm-section-label"><i class="fa fa-coins"></i> Payment accounts</div>
-            <div class="psm-field-row">
-              <label class="psm-field-label" for="psm-default-account">Default deposit account</label>
-              <div class="psm-select-with-btn">
-                <select id="psm-default-account" class="psm-select"><option value="">— None —</option></select>
-                <button type="button" class="psm-add-acct-btn" id="psm-add-account-btn" title="Add a new bank / cash account"><i class="fa fa-plus"></i> Add account</button>
-              </div>
-              <span class="psm-hint">Sales payments will be deposited here by default</span>
-            </div>
-            <div class="psm-field-row">
-              <label class="psm-field-label" for="psm-settlement-mode">Payment settlement mode</label>
-              <select id="psm-settlement-mode" class="psm-select">
-                <option value="immediate">Immediate — settle per sale</option>
-                <option value="end_of_day">End of day — batch settlement</option>
-              </select>
-            </div>
             <div class="psm-toggle-row">
               <div class="psm-toggle-info">
-                <span class="psm-toggle-name">Don't settle payments to account</span>
-                <span class="psm-toggle-desc">Track cash in-hand instead of depositing to a bank account. Requires entering opening float when opening POS each day.</span>
+                <span class="psm-toggle-name">Use a deposit account</span>
+                <span class="psm-toggle-desc">Turn on to send sales money into a bank or cash account. Leave off to just record sales - the POS works fully without an account.</span>
               </div>
-              <label class="psm-switch"><input type="checkbox" id="psm-dont-settle"><span class="psm-switch-track"></span></label>
+              <label class="psm-switch"><input type="checkbox" id="psm-use-deposit-account"><span class="psm-switch-track"></span></label>
+            </div>
+            <div id="psm-deposit-fields" style="display:none">
+              <div class="psm-field-row">
+                <label class="psm-field-label" for="psm-default-account">Default deposit account</label>
+                <div class="psm-select-with-btn">
+                  <select id="psm-default-account" class="psm-select"><option value="">Choose an account</option></select>
+                  <button type="button" class="psm-add-acct-btn" id="psm-add-account-btn" title="Add a new bank / cash account"><i class="fa fa-plus"></i> Add account</button>
+                </div>
+                <span class="psm-hint">Sales payments will be deposited here by default</span>
+              </div>
+              <div class="psm-field-row">
+                <label class="psm-field-label" for="psm-settlement-mode">Payment settlement mode</label>
+                <select id="psm-settlement-mode" class="psm-select">
+                  <option value="immediate">Immediate - settle per sale</option>
+                  <option value="end_of_day">End of day - batch settlement</option>
+                </select>
+              </div>
+              <div class="psm-toggle-row">
+                <div class="psm-toggle-info">
+                  <span class="psm-toggle-name">Don't settle payments to account</span>
+                  <span class="psm-toggle-desc">Track cash in-hand instead of depositing to a bank account. Requires entering opening float when opening POS each day.</span>
+                </div>
+                <label class="psm-switch"><input type="checkbox" id="psm-dont-settle"><span class="psm-switch-track"></span></label>
+              </div>
             </div>
           </div>
 
@@ -21145,7 +21154,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
                 <option value="account">Bank / Cash Account</option>
                 <option value="expense">Business Expense (no account)</option>
               </select>
-              <span class="psm-hint">How cash Goods Receive payments are settled by default — deducted from a real account, or logged as a plain business expense.</span>
+              <span class="psm-hint">How cash Goods Receive payments are settled by default - deducted from a real account, or logged as a plain business expense.</span>
             </div>
           </div>
 
@@ -23727,37 +23736,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
               </select>
             </div>
           </div>
-          <div class="bwz-pos-row">
-            <div class="bwz-pos-field">
-              <label class="bwz-pos-label" for="bwz-pos-account"><i class="fa fa-building-columns"></i> Default Deposit Account</label>
-              <p class="bwz-pos-field-desc">Bank account where sale proceeds are deposited</p>
-              <select id="bwz-pos-account" class="bwz-pos-select">
-                <option value="">— None —</option>
-              </select>
-            </div>
-            <div class="bwz-pos-field">
-              <label class="bwz-pos-label" for="bwz-pos-settlement"><i class="fa fa-money-bill-transfer"></i> Settlement Mode</label>
-              <p class="bwz-pos-field-desc">When sale amounts are posted to the account</p>
-              <select id="bwz-pos-settlement" class="bwz-pos-select">
-                <option value="immediate">Immediate — per sale</option>
-                <option value="end_of_day">End of day — batch</option>
-              </select>
-            </div>
-          </div>
-
-          <!-- Don't Settle toggle -->
-          <div class="bwz-pos-toggles" style="margin-top:6px">
-            <div class="bwz-pos-toggle-row">
-              <div class="bwz-pos-toggle-info">
-                <span class="bwz-pos-toggle-name"><i class="fa fa-ban"></i> Don't Settle to Account</span>
-                <span class="bwz-pos-toggle-desc">Disable automatic posting of sales to the deposit account</span>
-              </div>
-              <label class="bwz-pos-switch">
-                <input type="checkbox" id="bwz-pos-dont-settle">
-                <span class="bwz-pos-switch-track"></span>
-              </label>
-            </div>
-          </div>
+          <!-- Deposit account is not asked here: off by default, turned on later in Settings > Accounts -->
         </div>
 
         <button class="bwz-pos-save-btn" id="bwz-pos-general-save" style="display:none"><i class="fa fa-floppy-disk"></i> Save &amp; Continue</button>
@@ -25827,8 +25806,6 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
       <div class="psw-step-dot" data-step="3"><span>3</span><div class="psw-step-label">Tax</div></div>
       <div class="psw-step-line"></div>
       <div class="psw-step-dot" data-step="4"><span>4</span><div class="psw-step-label">Checkout</div></div>
-      <div class="psw-step-line"></div>
-      <div class="psw-step-dot" data-step="5"><span>5</span><div class="psw-step-label">Payment</div></div>
     </div>
 
     <!-- Step panels -->
@@ -25936,38 +25913,13 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <div class="psw-field" style="margin-top:16px">
           <label>Stock selection mode</label>
           <select id="psw-stock-mode">
-            <option value="fifo">FIFO — oldest stock first</option>
-            <option value="lifo">LIFO — newest stock first</option>
+            <option value="fifo">FIFO - oldest stock first</option>
+            <option value="lifo">LIFO - newest stock first</option>
             <option value="cheapest">Cheapest cost first</option>
-            <option value="manual">Manual — cashier chooses</option>
+            <option value="manual">Manual - cashier chooses</option>
           </select>
         </div>
-      </div>
-
-      <!-- Step 5: Payment -->
-      <div class="psw-panel" data-psw-panel="5">
-        <div class="psw-panel-icon" style="background:rgba(34,197,94,.12);color:#22c55e"><i class="fa fa-wallet"></i></div>
-        <h3 class="psw-panel-title">Payment &amp; accounts</h3>
-        <p class="psw-panel-sub">Where should sales revenue be deposited by default?</p>
-        <div class="psw-field">
-          <label>Default deposit account</label>
-          <select id="psw-deposit-account">
-            <option value="">— None / skip for now —</option>
-          </select>
-        </div>
-        <div class="psw-field">
-          <label>Payment settlement</label>
-          <select id="psw-settlement-mode">
-            <option value="immediate">Immediate — record payment on every sale</option>
-            <option value="end_of_day">End-of-day — settle all cash at EOD</option>
-          </select>
-        </div>
-        <div class="psw-toggles" style="margin-top:4px">
-          <label class="psw-toggle-row">
-            <span class="psw-toggle-lbl">Use cash drawer (float management)</span>
-            <input type="checkbox" id="psw-cash-drawer" class="psw-cb">
-          </label>
-        </div>
+        <!-- No deposit account step: the POS works without one; turn it on later in Settings > Accounts -->
         <div class="psw-done-note" id="psw-done-note" style="display:none">
           <i class="fa fa-circle-check" style="color:#22c55e"></i>
           <span>All done! Click <strong>Finish</strong> to save and open the POS.</span>
@@ -25984,7 +25936,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <button class="psw-link-btn" id="psw-skip-all" title="Never show this setup again"><i class="fa fa-ban"></i> Don't show again</button>
       </div>
       <div class="psw-footer-right">
-        <span class="psw-step-counter" id="psw-step-counter">Step 1 of 5</span>
+        <span class="psw-step-counter" id="psw-step-counter">Step 1 of 4</span>
         <button class="psw-btn psw-btn--back" id="psw-back" style="visibility:hidden"><i class="fa fa-arrow-left"></i> Back</button>
         <button class="psw-btn psw-btn--next" id="psw-next">Next <i class="fa fa-arrow-right"></i></button>
       </div>

@@ -8845,9 +8845,8 @@ $('#bwz-sc-users-save')?.addEventListener('click', () => { _bwzShowDone(); });
 
 // POS: load config into both sub-step panels
 async function _bwzPosLoadConfig() {
-  const [sRes, aRes] = await Promise.all([API.settingsGet(), API.accounts()]);
+  const sRes = await API.settingsGet();
   const s = sRes.status === 200 ? (sRes.body?.data ?? {}) : {};
-  const accounts = aRes.status === 200 ? (aRes.body?.data ?? []) : [];
 
   // Sub-step 1: Regional & Financial
   $('#bwz-pos-currency').value = s.currency ?? '';
@@ -8857,16 +8856,6 @@ async function _bwzPosLoadConfig() {
   $('#bwz-pos-timezone').value = tz;
   const tzHint = $('#bwz-pos-tz-hint');
   if (tzHint) tzHint.textContent = !s.timezone && detectedTz ? '· auto-detected' : '';
-  $('#bwz-pos-settlement').value = s.payment_settlement_mode ?? 'immediate';
-  const sel = $('#bwz-pos-account');
-  if (sel) {
-    sel.innerHTML = '<option value="">— None —</option>' +
-      accounts.map(a => `<option value="${a.id}"${String(a.id) === String(s.default_deposit_account_id) ? ' selected' : ''}>${escHtml(a.account_name)}${a.bank_name ? ' · '+escHtml(a.bank_name) : ''}</option>`).join('');
-  }
-  const dontSettle = !!s.dont_settle_to_account;
-  const dsChk = $('#bwz-pos-dont-settle');
-  if (dsChk) dsChk.checked = dontSettle;
-  _bwzApplyDontSettle(dontSettle);
 
   // Sub-step 2: POS Features
   $('#bwz-pos-feat-products').value  = s.featured_products_limit ?? 0;
@@ -8887,27 +8876,13 @@ async function _bwzPosLoadConfig() {
 }
 
 // ── POS sub-step 1: Regional & Financial ──────────────────────────────────
-function _bwzApplyDontSettle(on) {
-  const account    = $('#bwz-pos-account');
-  const settlement = $('#bwz-pos-settlement');
-  if (account)    { account.disabled    = on; account.closest('.bwz-pos-field').style.opacity    = on ? '0.45' : ''; }
-  if (settlement) { settlement.disabled = on; settlement.closest('.bwz-pos-field').style.opacity = on ? '0.45' : ''; }
-}
-
-$('#bwz-pos-dont-settle')?.addEventListener('change', function () {
-  _bwzApplyDontSettle(this.checked);
-});
-
+// No deposit account here: it stays off until turned on in Settings > Accounts
 $('#bwz-pos-general-save')?.addEventListener('click', async () => {
   const btn = $('#bwz-pos-general-save');
   btn.disabled = true; btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Saving…';
-  const dontSettle = !!$('#bwz-pos-dont-settle')?.checked;
   const res = await API.settingsUpdate({
     currency:                   ($('#bwz-pos-currency').value  || '').trim(),
     timezone:                   ($('#bwz-pos-timezone').value  || '').trim(),
-    default_deposit_account_id: dontSettle ? null : ($('#bwz-pos-account').value || null),
-    payment_settlement_mode:    $('#bwz-pos-settlement').value,
-    dont_settle_to_account:     dontSettle,
   });
   btn.disabled = false; btn.innerHTML = '<i class="fa fa-floppy-disk"></i> Save & Continue';
   if (res.status === 200) {
@@ -31469,7 +31444,7 @@ function _posWizardKey() {
 }
 
 let _pswStep = 1;
-const _PSW_STEPS = 5;
+const _PSW_STEPS = 4;
 
 // "Show later" snoozes the wizard for the rest of this app session only
 const _pswSnoozed = new Set();
@@ -31489,7 +31464,7 @@ async function openPosSetupWizard() {
 
   // Load existing settings to pre-fill
   try {
-    const [sRes, aRes] = await Promise.all([API.settingsGet(), API.accounts()]);
+    const sRes = await API.settingsGet();
     const s = sRes.body?.data ?? {};
 
     _val('psw-biz-name',      s.business_name ?? '');
@@ -31509,25 +31484,6 @@ async function openPosSetupWizard() {
     _chk('psw-checkout-modal',s.checkout_modal_enabled !== '0');
     _chk('psw-choose-price',  s.choose_price == '1' || s.choose_price === true);
     _val('psw-stock-mode',    s.stock_selection_mode ?? 'fifo');
-    _chk('psw-cash-drawer',   s.cash_drawer_enabled == '1' || s.cash_drawer_enabled === true);
-
-    // Populate deposit account select
-    const sel = $('#psw-deposit-account');
-    if (sel) {
-      const noSettle = s.dont_settle_to_account == '1' || s.dont_settle_to_account === true;
-      while (sel.options.length > 1) sel.remove(1);
-      const accounts = aRes.body?.data ?? [];
-      accounts.forEach(a => {
-        const opt = document.createElement('option');
-        opt.value = a.id;
-        opt.textContent = a.name;
-        if (String(a.id) === String(s.default_account_id)) opt.selected = true;
-        sel.appendChild(opt);
-      });
-      if (noSettle) sel.value = '';
-    }
-
-    _val('psw-settlement-mode', s.dont_settle_to_account == '1' ? 'end_of_day' : 'immediate');
 
     _pswToggleTaxRate();
   } catch (e) { /* proceed with blank fields */ }
@@ -31621,9 +31577,7 @@ async function _pswSave() {
     checkout_modal_enabled:  $('#psw-checkout-modal')?.checked ? '1' : '0',
     choose_price:            $('#psw-choose-price')?.checked ? '1' : '0',
     stock_selection_mode:    $('#psw-stock-mode')?.value ?? 'fifo',
-    cash_drawer_enabled:     $('#psw-cash-drawer')?.checked ? '1' : '0',
-    dont_settle_to_account:  $('#psw-settlement-mode')?.value === 'end_of_day' ? '1' : '0',
-    default_account_id:      $('#psw-deposit-account')?.value ?? '',
+    // No deposit account / settlement / cash drawer: off until set in Settings > Accounts
   };
   try {
     await API.settingsUpdate(payload);
@@ -34545,7 +34499,7 @@ async function openPosSettings() {
 
   // accounts dropdown
   const sel = $('#psm-default-account');
-  sel.innerHTML = '<option value="">— None —</option>' +
+  sel.innerHTML = '<option value="">Choose an account</option>' +
     accounts.map(a => `<option value="${a.id}">${escHtml(a.account_name)}${a.bank_name ? ' · ' + escHtml(a.bank_name) : ''}</option>`).join('');
 
   // Business profile
@@ -34605,7 +34559,10 @@ async function openPosSettings() {
   $('#psm-featured-products').value  = s.featured_products_limit ?? 0;
   $('#psm-featured-categories').value = s.featured_categories_limit ?? 0;
 
-  // Accounts
+  // Accounts (older servers send no use_deposit_account: on when an account is set)
+  const useDeposit = s.use_deposit_account !== undefined ? !!s.use_deposit_account : !!s.default_deposit_account_id;
+  $('#psm-use-deposit-account').checked = useDeposit;
+  $('#psm-deposit-fields').style.display = useDeposit ? '' : 'none';
   sel.value = s.default_deposit_account_id ?? '';
   $('#psm-settlement-mode').value    = s.payment_settlement_mode ?? 'immediate';
   $('#psm-dont-settle').checked      = !!s.dont_settle_to_account;
@@ -34797,6 +34754,9 @@ $('#psm-tax-enabled').addEventListener('change', (e) => {
 });
 $('#psm-dont-settle').addEventListener('change', (e) => {
   $('#psm-settlement-mode').disabled = e.target.checked;
+});
+$('#psm-use-deposit-account').addEventListener('change', (e) => {
+  $('#psm-deposit-fields').style.display = e.target.checked ? '' : 'none';
 });
 $('#psm-delivery-enabled').addEventListener('change', (e) => {
   $('#psm-dm-section').style.display = e.target.checked ? 'block' : 'none';
@@ -35353,6 +35313,12 @@ async function _psmSaveHrSettings() {
 
 $('#psm-save').addEventListener('click', async () => {
   const btn = $('#psm-save');
+  const useDeposit = $('#psm-use-deposit-account').checked;
+  if (useDeposit && !$('#psm-default-account').value) {
+    toast('Choose a deposit account, or turn off "Use a deposit account".', 'error');
+    psmShowTab('accounts');
+    return;
+  }
   btn.disabled = true;
   btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Saving…';
 
@@ -35380,9 +35346,10 @@ $('#psm-save').addEventListener('click', async () => {
     choose_price:                $('#psm-choose-price').checked,
     featured_products_limit:     parseInt($('#psm-featured-products').value) || 0,
     featured_categories_limit:   parseInt($('#psm-featured-categories').value) || 0,
-    default_deposit_account_id:  $('#psm-default-account').value || null,
-    payment_settlement_mode:     $('#psm-settlement-mode').value,
-    dont_settle_to_account:      $('#psm-dont-settle').checked,
+    use_deposit_account:         useDeposit,
+    default_deposit_account_id:  useDeposit ? ($('#psm-default-account').value || null) : null,
+    payment_settlement_mode:     useDeposit ? $('#psm-settlement-mode').value : 'immediate',
+    dont_settle_to_account:      useDeposit && $('#psm-dont-settle').checked,
     grn_payment_source:          $('#psm-grn-payment-source').value,
     show_account_info:           $('#psm-show-account-info').checked,
     show_business_name:          $('#psm-show-biz-name').checked,
@@ -35446,7 +35413,7 @@ $('#psm-save').addEventListener('click', async () => {
 
   // Sync relevant settings into state so in-session logic stays current
   const saved = res.body?.data || {};
-  const syncKeys = ['dont_settle_to_account', 'stock_selection_mode', 'choose_price', 'receipt_mode', 'tax_enabled', 'tax_rules', 'currency_position'];
+  const syncKeys = ['use_deposit_account', 'default_deposit_account_id', 'payment_settlement_mode', 'dont_settle_to_account', 'stock_selection_mode', 'choose_price', 'receipt_mode', 'tax_enabled', 'tax_rules', 'currency_position'];
   syncKeys.forEach(k => {
     if (saved[k] !== undefined) state.receiptSettings = { ...state.receiptSettings, [k]: saved[k] };
   });

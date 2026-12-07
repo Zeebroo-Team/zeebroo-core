@@ -107,6 +107,41 @@ test('edits get the same clean-up as the apps', function () {
         ->and(($this->stored)('pos.show_business_name')->value)->toBe('0');
 });
 
+test('the deposit account is optional, and turning it off hides the account from sales', function () {
+    $pos = app(PosSettingsService::class);
+
+    // New shop: no account, no opening float, settled per sale
+    expect($pos->forBusiness($this->business))
+        ->use_deposit_account->toBeFalse()
+        ->default_deposit_account_id->toBeNull();
+
+    // An account picked from anywhere (web POS, wizard) switches it on
+    $pos->saveForBusiness($this->business, ['default_deposit_account_id' => 5]);
+    expect($pos->forBusiness($this->business))
+        ->use_deposit_account->toBeTrue()
+        ->default_deposit_account_id->toBe(5);
+
+    $pos->saveForBusiness($this->business, ['dont_settle_to_account' => true, 'payment_settlement_mode' => 'end_of_day']);
+    $pos->saveForBusiness($this->business, ['use_deposit_account' => false]);
+    expect($pos->forBusiness($this->business))
+        ->use_deposit_account->toBeFalse()
+        ->default_deposit_account_id->toBeNull()
+        ->dont_settle_to_account->toBeFalse()
+        ->payment_settlement_mode->toBe('immediate');
+
+    // Turned off in the same request as an account: stays off
+    $pos->saveForBusiness($this->business, ['use_deposit_account' => false, 'default_deposit_account_id' => 5]);
+    expect($pos->forBusiness($this->business))->use_deposit_account->toBeFalse();
+});
+
+test('a business that already had a deposit account keeps using it', function () {
+    $this->business->setSetting('pos.default_deposit_account_id', 5);
+
+    expect(app(PosSettingsService::class)->forBusiness($this->business))
+        ->use_deposit_account->toBeTrue()
+        ->default_deposit_account_id->toBe(5);
+});
+
 test('services and repair jobs are both on until changed, and either can be turned off', function () {
     $pos = app(PosSettingsService::class);
 

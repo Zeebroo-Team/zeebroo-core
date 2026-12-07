@@ -53,6 +53,10 @@ class PosSettingsService
 
     public const KEY_DONT_SETTLE_TO_ACCOUNT = 'pos.dont_settle_to_account';
 
+    // Off = sales are recorded without moving money into any account (most shops).
+    // Never saved = on only when a default deposit account was already picked.
+    public const KEY_USE_DEPOSIT_ACCOUNT = 'pos.use_deposit_account';
+
     /** @var string `fifo` | `choose` | `last_price` */
     public const KEY_STOCK_SELECTION_MODE = 'pos.stock_selection_mode';
 
@@ -195,6 +199,15 @@ class PosSettingsService
         $accountId = $business->getSetting(self::KEY_DEFAULT_DEPOSIT_ACCOUNT, null);
         $accountId = $accountId !== null && $accountId !== '' ? (int) $accountId : null;
 
+        $useDepositAccount = $business->getSetting(self::KEY_USE_DEPOSIT_ACCOUNT, null);
+        $useDepositAccount = $useDepositAccount === null
+            ? $accountId !== null
+            : filter_var($useDepositAccount, FILTER_VALIDATE_BOOLEAN);
+        if (! $useDepositAccount) {
+            // Every reader (sales, credit payments, cheques, job advances) sees no account
+            $accountId = null;
+        }
+
         $theme = (string) $business->getSetting(self::KEY_DISPLAY_THEME, 'inherit');
         if (! in_array($theme, ['inherit', 'light', 'dark'], true)) {
             $theme = 'inherit';
@@ -212,6 +225,7 @@ class PosSettingsService
             'timezone'         => (string) ($business->getSetting('business.timezone', '') ?: ''),
             'business_logo_url' => $this->corsSafeMediaUrl((string) ($business->getSetting(self::KEY_BUSINESS_LOGO_URL, '') ?: ''), $business->id),
             // POS
+            'use_deposit_account'        => $useDepositAccount,
             'default_deposit_account_id' => $accountId,
             'discount_field_enabled' => (bool) $business->getSetting(self::KEY_DISCOUNT_FIELD_ENABLED, false),
             'checkout_modal_enabled' => (bool) $business->getSetting(self::KEY_CHECKOUT_MODAL_ENABLED, false),
@@ -230,11 +244,14 @@ class PosSettingsService
                 return in_array($v, ['en', 'si', 'ta'], true) ? $v : 'en';
             })(),
             'show_account_info' => (bool) $business->getSetting(self::KEY_SHOW_ACCOUNT_INFO, true),
-            'payment_settlement_mode' => (string) $business->getSetting(self::KEY_PAYMENT_SETTLEMENT_MODE, 'immediate'),
+            'payment_settlement_mode' => $useDepositAccount
+                ? (string) $business->getSetting(self::KEY_PAYMENT_SETTLEMENT_MODE, 'immediate')
+                : 'immediate',
             'featured_products_limit' => max(0, (int) $business->getSetting(self::KEY_FEATURED_PRODUCTS_LIMIT, 0)),
             'featured_categories_limit' => max(0, (int) $business->getSetting(self::KEY_FEATURED_CATEGORIES_LIMIT, 0)),
             'show_service_bound_products' => (bool) $business->getSetting(self::KEY_SHOW_SERVICE_BOUND_PRODUCTS, true),
-            'dont_settle_to_account'     => (bool) $business->getSetting(self::KEY_DONT_SETTLE_TO_ACCOUNT, false),
+            // No opening float / cash drawer when the business does not use accounts
+            'dont_settle_to_account'     => $useDepositAccount && (bool) $business->getSetting(self::KEY_DONT_SETTLE_TO_ACCOUNT, false),
             'stock_selection_mode'       => (function () use ($business) {
                 $v = strtolower(trim((string) ($business->getSetting(self::KEY_STOCK_SELECTION_MODE, 'fifo') ?: 'fifo')));
                 return in_array($v, ['fifo', 'choose', 'last_price'], true) ? $v : 'fifo';
@@ -506,8 +523,20 @@ class PosSettingsService
                     ->exists();
                 if ($exists) {
                     $business->setSetting(self::KEY_DEFAULT_DEPOSIT_ACCOUNT, $accountId);
+                    // Picking an account (web POS, setup wizards) switches accounts on,
+                    // unless this same request turns them off
+                    if (! array_key_exists('use_deposit_account', $data)) {
+                        $business->setSetting(self::KEY_USE_DEPOSIT_ACCOUNT, true);
+                    }
                 }
             }
+        }
+
+        if (array_key_exists('use_deposit_account', $data) && $data['use_deposit_account'] !== null) {
+            $business->setSetting(
+                self::KEY_USE_DEPOSIT_ACCOUNT,
+                filter_var($data['use_deposit_account'], FILTER_VALIDATE_BOOLEAN),
+            );
         }
 
         if (array_key_exists('discount_field_enabled', $data)) {
