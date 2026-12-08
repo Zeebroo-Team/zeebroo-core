@@ -18,6 +18,7 @@
   <link rel="stylesheet" href="css/jobs.css">
   <link rel="stylesheet" href="css/business-profile.css">
   <link rel="stylesheet" href="css/customer-display-manager.css">
+  <link rel="stylesheet" href="css/setup-wizard.css">
 <style>
 /* ── Mail: thread list ─────────────────────────────────────────────── */
 .mail-thread-list{display:flex;flex-direction:column;gap:0;border:1px solid var(--border,#e5e7eb);border-radius:10px;overflow:hidden}
@@ -23352,7 +23353,9 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 <div id="bwz-overlay" class="bwz-overlay" style="display:none">
   <div class="bwz-card">
 
-    <button class="bwz-wizard-close" id="bwz-wizard-close" title="Close"><i class="fa fa-xmark"></i></button>
+    <!-- macOS-style title bar: window controls + step indicator -->
+    <div class="bwz-titlebar">
+      <div class="bwz-titlebar-brand"><i class="fa fa-sliders"></i><span>Setup</span></div>
 
     <!-- Step indicator -->
     <div class="bwz-steps">
@@ -23381,10 +23384,126 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <span class="bwz-step-label">System Config</span>
       </div>
     </div>
+      <div class="bwz-titlebar-end">
+        <button class="bwz-zoom-btn" id="bwz-wizard-zoom" type="button" title="Full screen" aria-label="Full screen"><i class="fa fa-expand"></i></button>
+        <button class="bwz-wizard-close bwz-close-btn" id="bwz-wizard-close" type="button" title="Close (Esc)" aria-label="Close"><i class="fa fa-xmark"></i></button>
+      </div>
+    </div>
+
+    <!-- Body: step content on the left, "why this matters" on the right -->
+    <div class="bwz-body">
+    <div class="bwz-main" id="bwz-main">
+
+    <!-- Intro 1: Welcome -->
+    <div class="bwz-intro-panel bwz-welcome" id="bwz-panel-welcome" style="display:none">
+      <div class="bwz-intro-grid">
+        <!-- Left: editorial headline -->
+        <div class="bwz-intro-lead">
+          <img src="img/logo.png" alt="Zeebroo" class="bwz-welcome-logo">
+          <div class="bwz-intro-head">
+            <span class="bwz-intro-rule" aria-hidden="true"></span>
+            <p class="bwz-intro-eyebrow" id="bwz-welcome-greet">Business management</p>
+            <h1 class="bwz-intro-title">Welcome<span>to Zeebroo</span></h1>
+            <p class="bwz-intro-sub" id="bwz-welcome-sub">Sales, stock, money and people - all in one place. Let's get you ready in a few minutes.</p>
+          </div>
+          <div class="bwz-intro-pager" aria-hidden="true"><b>01</b><span class="bwz-intro-pager-bar"><i style="width:50%"></i></span>02</div>
+        </div>
+
+        <!-- Right: what's inside, hairline list -->
+        <div class="bwz-intro-side">
+          <p class="bwz-intro-label">What you get</p>
+          <ol class="bwz-feat-list">
+            <li>
+              <span class="bwz-feat-num">01</span>
+              <span class="bwz-feat-body">
+                <span class="bwz-feat-name">Sell faster</span>
+                <span class="bwz-feat-desc">Quick checkout with barcode scanning, discounts and printed or digital receipts.</span>
+              </span>
+              <i class="fa fa-cash-register bwz-feat-icon"></i>
+            </li>
+            <li>
+              <span class="bwz-feat-num">02</span>
+              <span class="bwz-feat-body">
+                <span class="bwz-feat-name">Track stock</span>
+                <span class="bwz-feat-desc">Live stock levels, low-stock alerts and supplier purchases that update on their own.</span>
+              </span>
+              <i class="fa fa-boxes-stacked bwz-feat-icon"></i>
+            </li>
+            <li>
+              <span class="bwz-feat-num">03</span>
+              <span class="bwz-feat-body">
+                <span class="bwz-feat-name">Manage money</span>
+                <span class="bwz-feat-desc">Bank accounts, bills and expenses recorded in one place, with real balances.</span>
+              </span>
+              <i class="fa fa-wallet bwz-feat-icon"></i>
+            </li>
+            <li>
+              <span class="bwz-feat-num">04</span>
+              <span class="bwz-feat-body">
+                <span class="bwz-feat-name">See your numbers</span>
+                <span class="bwz-feat-desc">Daily sales, profit and trends at a glance, so you always know where you stand.</span>
+              </span>
+              <i class="fa fa-chart-line bwz-feat-icon"></i>
+            </li>
+          </ol>
+          <p class="bwz-intro-note"><i class="fa fa-shield-halved"></i> Works offline. Your data syncs when you are back online.</p>
+          <div class="bwz-intro-cta">
+            <span class="bwz-intro-meta"><i class="fa fa-clock"></i> About 3 to 5 minutes</span>
+            <button class="bwz-mac-btn bwz-mac-btn--primary bwz-mac-btn--lg" id="bwz-welcome-next">Get started <i class="fa fa-arrow-right"></i></button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Intro 2: Choose guided setup or skip -->
+    <div class="bwz-intro-panel bwz-start" id="bwz-panel-start" style="display:none">
+      <div class="bwz-intro-grid">
+        <!-- Left: headline -->
+        <div class="bwz-intro-lead">
+          <div class="bwz-intro-head">
+            <span class="bwz-intro-rule" aria-hidden="true"></span>
+            <p class="bwz-intro-eyebrow">Getting started</p>
+            <h2 class="bwz-intro-title bwz-intro-title--md">How would you like to begin?</h2>
+            <p class="bwz-intro-sub">A short guided setup gets you selling with the right settings. You can also skip and come back any time.</p>
+          </div>
+          <div class="bwz-start-links">
+            <button class="bwz-mac-btn" id="bwz-start-back" type="button"><i class="fa fa-arrow-left"></i> Back</button>
+            <button class="bwz-start-hide" id="bwz-start-dont-show" type="button">Don't show this again</button>
+          </div>
+          <div class="bwz-intro-pager" aria-hidden="true">01<span class="bwz-intro-pager-bar"><i style="width:100%"></i></span><b>02</b></div>
+        </div>
+
+        <!-- Right: choices -->
+        <div class="bwz-intro-side">
+          <div class="bwz-start-options" role="radiogroup" aria-label="Setup choice">
+            <button class="bwz-start-opt selected" type="button" role="radio" aria-checked="true" data-choice="guided">
+              <span class="bwz-start-opt-top">
+                <span class="bwz-start-radio" aria-hidden="true"></span>
+                <span class="bwz-start-opt-name">Guided setup</span>
+                <span class="bwz-start-badge">Recommended</span>
+                <span class="bwz-start-opt-time">3 to 5 min</span>
+              </span>
+              <span class="bwz-start-opt-desc">We walk you through each step. Every step can be skipped and changed later.</span>
+              <span class="bwz-start-opt-steps" id="bwz-start-steps"></span>
+            </button>
+            <button class="bwz-start-opt" type="button" role="radio" aria-checked="false" data-choice="skip">
+              <span class="bwz-start-opt-top">
+                <span class="bwz-start-radio" aria-hidden="true"></span>
+                <span class="bwz-start-opt-name">Skip for now</span>
+              </span>
+              <span class="bwz-start-opt-desc">Go straight to the app. Resume setup any time from Home &gt; Setup wizard.</span>
+            </button>
+          </div>
+          <div class="bwz-start-actions">
+            <button class="bwz-mac-btn bwz-mac-btn--primary bwz-mac-btn--lg" id="bwz-start-continue" type="button">Continue <i class="fa fa-arrow-right"></i></button>
+          </div>
+        </div>
+      </div>
+    </div>
 
     <!-- Resume banner (shown briefly when wizard reopens after a modal) -->
     <div class="bwz-resume-banner" id="bwz-resume-banner" style="display:none">
-      <i class="fa fa-rotate-left"></i> Resuming setup — back to where you left off
+      <i class="fa fa-rotate-left"></i> Resuming setup - back to where you left off
     </div>
 
     <!-- Panel 1: Bank account form -->
@@ -23392,7 +23511,6 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
       <div class="bwz-panel-icon"><i class="fa fa-building-columns"></i></div>
       <h2 class="bwz-panel-title" id="bwz-panel-1-title">Set up your bank account</h2>
       <p class="bwz-panel-sub">Add your account details, banking information, and opening balance.</p>
-      <p class="bwz-time-estimate"><i class="fa fa-clock"></i> Takes about 3–5 minutes. You can skip any step and return later.</p>
 
       <!-- Account info -->
       <div class="bwz-row">
@@ -23459,14 +23577,14 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
     <div id="bwz-panel-billing" style="display:none">
       <div class="bwz-panel">
         <h2 class="bwz-panel-title">Billing Setup</h2>
-        <p class="bwz-panel-sub">Add your recurring financial items. All optional — skip any and add later.</p>
+        <p class="bwz-panel-sub">Add your recurring financial items. All optional - skip any and add later.</p>
         <div class="bwz-bill-simple-list">
 
           <div class="bwz-bill-row">
             <div class="bwz-bill-row-icon" style="background:linear-gradient(135deg,#f59e0b,#d97706)"><i class="fa fa-hand-holding-dollar"></i></div>
             <div class="bwz-bill-row-body">
               <span class="bwz-bill-row-name">Loans</span>
-              <span class="bwz-bill-row-desc">Track loans your business has taken — record the principal, interest rate and repayment schedule. Each payment reduces the outstanding balance so you can monitor debt and plan cash flow.</span>
+              <span class="bwz-bill-row-desc">Business loans with their interest rate and repayment schedule.</span>
             </div>
             <span class="bwz-bill-row-badge" id="bwz-bill-badge-loans"></span>
             <button class="bwz-bill-row-btn" id="bwz-bill-add-loans"><i class="fa fa-plus"></i> Add</button>
@@ -23476,7 +23594,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <div class="bwz-bill-row-icon" style="background:linear-gradient(135deg,#10b981,#059669)"><i class="fa fa-house"></i></div>
             <div class="bwz-bill-row-body">
               <span class="bwz-bill-row-name">Rentals</span>
-              <span class="bwz-bill-row-desc">Manage properties you rent out — set lease terms, monthly rent and log each collection. Overdue payments are flagged so you never miss a follow-up.</span>
+              <span class="bwz-bill-row-desc">Properties you rent out, with lease terms and monthly rent.</span>
             </div>
             <span class="bwz-bill-row-badge" id="bwz-bill-badge-rentals"></span>
             <button class="bwz-bill-row-btn" id="bwz-bill-add-rentals"><i class="fa fa-plus"></i> Add</button>
@@ -23486,7 +23604,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <div class="bwz-bill-row-icon" style="background:linear-gradient(135deg,#8b5cf6,#7c3aed)"><i class="fa fa-building"></i></div>
             <div class="bwz-bill-row-body">
               <span class="bwz-bill-row-name">Properties</span>
-              <span class="bwz-bill-row-desc">Register every building your business owns — shops, offices, warehouses and land. Record purchase value and address for asset tracking, linked to rentals and expenses.</span>
+              <span class="bwz-bill-row-desc">Shops, offices, warehouses and land your business owns.</span>
             </div>
             <span class="bwz-bill-row-badge" id="bwz-bill-badge-properties"></span>
             <button class="bwz-bill-row-btn" id="bwz-bill-add-properties"><i class="fa fa-plus"></i> Add</button>
@@ -23496,7 +23614,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <div class="bwz-bill-row-icon" style="background:linear-gradient(135deg,#ef4444,#dc2626)"><i class="fa fa-file-invoice-dollar"></i></div>
             <div class="bwz-bill-row-body">
               <span class="bwz-bill-row-name">Bills</span>
-              <span class="bwz-bill-row-desc">Log recurring costs — utilities, subscriptions, rent and fixed overheads. Set amounts and due dates so nothing slips, and mark bills paid to keep accounts reconciled.</span>
+              <span class="bwz-bill-row-desc">Recurring costs like utilities, subscriptions and rent.</span>
             </div>
             <span class="bwz-bill-row-badge" id="bwz-bill-badge-bills"></span>
             <button class="bwz-bill-row-btn" id="bwz-bill-add-bills"><i class="fa fa-plus"></i> Add</button>
@@ -23601,65 +23719,65 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
               <label class="bwz-pos-label" for="bwz-pos-currency"><i class="fa fa-coins"></i> Currency</label>
               <p class="bwz-pos-field-desc">Used across all sales and reports</p>
               <select id="bwz-pos-currency" class="bwz-pos-select">
-                <option value="">— Select currency —</option>
+                <option value="">Select currency…</option>
                 <optgroup label="Most Common">
-                  <option value="USD">USD — US Dollar</option>
-                  <option value="EUR">EUR — Euro</option>
-                  <option value="GBP">GBP — British Pound</option>
-                  <option value="LKR">LKR — Sri Lanka Rupee</option>
-                  <option value="INR">INR — Indian Rupee</option>
-                  <option value="AUD">AUD — Australian Dollar</option>
-                  <option value="CAD">CAD — Canadian Dollar</option>
-                  <option value="SGD">SGD — Singapore Dollar</option>
+                  <option value="USD">USD - US Dollar</option>
+                  <option value="EUR">EUR - Euro</option>
+                  <option value="GBP">GBP - British Pound</option>
+                  <option value="LKR">LKR - Sri Lanka Rupee</option>
+                  <option value="INR">INR - Indian Rupee</option>
+                  <option value="AUD">AUD - Australian Dollar</option>
+                  <option value="CAD">CAD - Canadian Dollar</option>
+                  <option value="SGD">SGD - Singapore Dollar</option>
                 </optgroup>
                 <optgroup label="Asia Pacific">
-                  <option value="JPY">JPY — Japanese Yen</option>
-                  <option value="CNY">CNY — Chinese Yuan</option>
-                  <option value="HKD">HKD — Hong Kong Dollar</option>
-                  <option value="TWD">TWD — Taiwan Dollar</option>
-                  <option value="KRW">KRW — South Korean Won</option>
-                  <option value="MYR">MYR — Malaysian Ringgit</option>
-                  <option value="THB">THB — Thai Baht</option>
-                  <option value="PHP">PHP — Philippine Peso</option>
-                  <option value="IDR">IDR — Indonesian Rupiah</option>
-                  <option value="VND">VND — Vietnamese Dong</option>
-                  <option value="PKR">PKR — Pakistani Rupee</option>
-                  <option value="BDT">BDT — Bangladeshi Taka</option>
-                  <option value="NZD">NZD — New Zealand Dollar</option>
-                  <option value="MOP">MOP — Macanese Pataca</option>
+                  <option value="JPY">JPY - Japanese Yen</option>
+                  <option value="CNY">CNY - Chinese Yuan</option>
+                  <option value="HKD">HKD - Hong Kong Dollar</option>
+                  <option value="TWD">TWD - Taiwan Dollar</option>
+                  <option value="KRW">KRW - South Korean Won</option>
+                  <option value="MYR">MYR - Malaysian Ringgit</option>
+                  <option value="THB">THB - Thai Baht</option>
+                  <option value="PHP">PHP - Philippine Peso</option>
+                  <option value="IDR">IDR - Indonesian Rupiah</option>
+                  <option value="VND">VND - Vietnamese Dong</option>
+                  <option value="PKR">PKR - Pakistani Rupee</option>
+                  <option value="BDT">BDT - Bangladeshi Taka</option>
+                  <option value="NZD">NZD - New Zealand Dollar</option>
+                  <option value="MOP">MOP - Macanese Pataca</option>
                 </optgroup>
                 <optgroup label="Middle East">
-                  <option value="AED">AED — UAE Dirham</option>
-                  <option value="SAR">SAR — Saudi Riyal</option>
-                  <option value="QAR">QAR — Qatari Riyal</option>
-                  <option value="KWD">KWD — Kuwaiti Dinar</option>
-                  <option value="BHD">BHD — Bahraini Dinar</option>
-                  <option value="OMR">OMR — Omani Rial</option>
+                  <option value="AED">AED - UAE Dirham</option>
+                  <option value="SAR">SAR - Saudi Riyal</option>
+                  <option value="QAR">QAR - Qatari Riyal</option>
+                  <option value="KWD">KWD - Kuwaiti Dinar</option>
+                  <option value="BHD">BHD - Bahraini Dinar</option>
+                  <option value="OMR">OMR - Omani Rial</option>
                 </optgroup>
                 <optgroup label="Europe">
-                  <option value="CHF">CHF — Swiss Franc</option>
-                  <option value="SEK">SEK — Swedish Krona</option>
-                  <option value="NOK">NOK — Norwegian Krone</option>
-                  <option value="DKK">DKK — Danish Krone</option>
-                  <option value="TRY">TRY — Turkish Lira</option>
-                  <option value="RUB">RUB — Russian Ruble</option>
-                  <option value="PLN">PLN — Polish Zloty</option>
+                  <option value="CHF">CHF - Swiss Franc</option>
+                  <option value="SEK">SEK - Swedish Krona</option>
+                  <option value="NOK">NOK - Norwegian Krone</option>
+                  <option value="DKK">DKK - Danish Krone</option>
+                  <option value="TRY">TRY - Turkish Lira</option>
+                  <option value="RUB">RUB - Russian Ruble</option>
+                  <option value="PLN">PLN - Polish Zloty</option>
                 </optgroup>
                 <optgroup label="Americas">
-                  <option value="BRL">BRL — Brazilian Real</option>
-                  <option value="MXN">MXN — Mexican Peso</option>
-                  <option value="COP">COP — Colombian Peso</option>
-                  <option value="ARS">ARS — Argentine Peso</option>
-                  <option value="CLP">CLP — Chilean Peso</option>
-                  <option value="PEN">PEN — Peruvian Sol</option>
+                  <option value="BRL">BRL - Brazilian Real</option>
+                  <option value="MXN">MXN - Mexican Peso</option>
+                  <option value="COP">COP - Colombian Peso</option>
+                  <option value="ARS">ARS - Argentine Peso</option>
+                  <option value="CLP">CLP - Chilean Peso</option>
+                  <option value="PEN">PEN - Peruvian Sol</option>
                 </optgroup>
                 <optgroup label="Africa">
-                  <option value="ZAR">ZAR — South African Rand</option>
-                  <option value="NGN">NGN — Nigerian Naira</option>
-                  <option value="KES">KES — Kenyan Shilling</option>
-                  <option value="GHS">GHS — Ghanaian Cedi</option>
-                  <option value="EGP">EGP — Egyptian Pound</option>
-                  <option value="TZS">TZS — Tanzanian Shilling</option>
+                  <option value="ZAR">ZAR - South African Rand</option>
+                  <option value="NGN">NGN - Nigerian Naira</option>
+                  <option value="KES">KES - Kenyan Shilling</option>
+                  <option value="GHS">GHS - Ghanaian Cedi</option>
+                  <option value="EGP">EGP - Egyptian Pound</option>
+                  <option value="TZS">TZS - Tanzanian Shilling</option>
                 </optgroup>
               </select>
             </div>
@@ -23667,7 +23785,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
               <label class="bwz-pos-label" for="bwz-pos-timezone"><i class="fa fa-clock"></i> Timezone</label>
               <p class="bwz-pos-field-desc">Used for date &amp; time on receipts <span class="bwz-pos-tz-hint" id="bwz-pos-tz-hint"></span></p>
               <select id="bwz-pos-timezone" class="bwz-pos-select">
-                <option value="">— Select timezone —</option>
+                <option value="">Select timezone…</option>
                 <optgroup label="Asia / Pacific">
                   <option value="Asia/Colombo">Asia/Colombo (LK, +05:30)</option>
                   <option value="Asia/Kolkata">Asia/Kolkata (IN, +05:30)</option>
@@ -23765,8 +23883,8 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
               <label class="bwz-pos-label" for="bwz-pos-stock-mode"><i class="fa fa-boxes-stacked"></i> Stock Batch Selection</label>
               <p class="bwz-pos-field-desc">How POS picks which stock batch to deduct from at sale time</p>
               <select id="bwz-pos-stock-mode" class="bwz-pos-select">
-                <option value="fifo">FIFO — oldest batch first (recommended)</option>
-                <option value="last_price">Last In — most recent purchase price</option>
+                <option value="fifo">FIFO - oldest batch first (recommended)</option>
+                <option value="last_price">Last In - most recent purchase price</option>
                 <option value="choose">Let cashier choose batch</option>
               </select>
             </div>
@@ -23789,7 +23907,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <div class="bwz-pos-toggle-row">
               <div class="bwz-pos-toggle-info">
                 <span class="bwz-pos-toggle-name"><i class="fa fa-users"></i> Multiple Cashiers</span>
-                <span class="bwz-pos-toggle-desc">Require cashier login — track sales per staff member</span>
+                <span class="bwz-pos-toggle-desc">Require cashier login - track sales per staff member</span>
               </div>
               <label class="bwz-pos-switch"><input type="checkbox" id="bwz-pos-multi-cashier"><span class="bwz-pos-switch-track"></span></label>
             </div>
@@ -23827,7 +23945,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
               <button class="bwz-tax-add-btn" id="bwz-tax-add-rule" type="button"><i class="fa fa-plus"></i> Add Rule</button>
             </div>
             <div id="bwz-tax-rules-list"></div>
-            <p class="bwz-tax-rules-empty" id="bwz-tax-rules-empty">No rules yet — click <b>Add Rule</b> to create one.</p>
+            <p class="bwz-tax-rules-empty" id="bwz-tax-rules-empty">No rules yet - click <b>Add Rule</b> to create one.</p>
           </div>
         </div>
 
@@ -23837,7 +23955,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
       <!-- Sub-step 4: Receipt (inline) -->
       <div class="bwz-panel bwz-ss-panel bwz-pos-config-panel" id="bwz-pos-panel-4" style="display:none">
         <h2 class="bwz-ss-title">Customize your receipt</h2>
-        <p class="bwz-ss-desc">Design the receipt your customers see after every sale — logo, header, footer and more.</p>
+        <p class="bwz-ss-desc">Design the receipt your customers see after every sale - logo, header, footer and more.</p>
 
         <button class="bwz-pos-receipt-open-btn" id="bwz-pos-open-receipt-editor">
           <span class="bwz-pos-receipt-open-icon"><i class="fa fa-receipt"></i></span>
@@ -23864,7 +23982,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
               <button class="bwz-bc-add-btn" id="bwz-bc-add-branch" type="button"><i class="fa fa-plus"></i> Add Branch</button>
             </div>
             <div id="bwz-bc-branch-list"></div>
-            <p class="bwz-bc-empty" id="bwz-bc-branch-empty">No extra branches — your default store is always available.</p>
+            <p class="bwz-bc-empty" id="bwz-bc-branch-empty">No extra branches - your default store is always available.</p>
           </div>
 
           <!-- Counters -->
@@ -23874,7 +23992,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
               <button class="bwz-bc-add-btn" id="bwz-bc-add-counter" type="button"><i class="fa fa-plus"></i> Add Counter</button>
             </div>
             <div id="bwz-bc-counter-list"></div>
-            <p class="bwz-bc-empty" id="bwz-bc-counter-empty">No counters yet — a default counter will be created automatically.</p>
+            <p class="bwz-bc-empty" id="bwz-bc-counter-empty">No counters yet - a default counter will be created automatically.</p>
           </div>
         </div>
 
@@ -23891,7 +24009,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <button class="bwz-bc-add-btn" id="bwz-cashier-add-btn" type="button"><i class="fa fa-plus"></i> Add Cashier</button>
         </div>
         <div id="bwz-cashier-list"></div>
-        <p class="bwz-cashier-empty" id="bwz-cashier-empty">No cashiers yet — add your first one above.</p>
+        <p class="bwz-cashier-empty" id="bwz-cashier-empty">No cashiers yet - add your first one above.</p>
 
         <button class="bwz-pos-save-btn" id="bwz-pos-cashier-save" style="display:none"><i class="fa fa-floppy-disk"></i> Save &amp; Finish</button>
       </div>
@@ -24063,6 +24181,12 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         </div>
       </div>
     </div>
+
+    </div><!-- /.bwz-main -->
+
+    <!-- Right side: why this step matters and how the data is used (filled by _bwzSetAside) -->
+    <aside class="bwz-aside" id="bwz-aside" aria-live="polite"></aside>
+    </div><!-- /.bwz-body -->
 
     <!-- Footer -->
     <div class="bwz-footer">
@@ -26444,6 +26568,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 <script src="js/d3.min.js"></script>
 <script src="js/jsbarcode.min.js"></script>
 <script src="js/api.js"></script>
+<script src="js/search-select.js"></script>
 <script src="js/app.js"></script>
 <script src="js/variants.js"></script>
 <script src="js/jobs.js"></script>
