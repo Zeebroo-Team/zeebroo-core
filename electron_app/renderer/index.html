@@ -19,6 +19,7 @@
   <link rel="stylesheet" href="css/business-profile.css">
   <link rel="stylesheet" href="css/customer-display-manager.css">
   <link rel="stylesheet" href="css/custom-forms.css">
+  <link rel="stylesheet" href="css/installment-sale.css">
   <link rel="stylesheet" href="css/setup-wizard.css">
 <style>
 /* ── Mail: thread list ─────────────────────────────────────────────── */
@@ -5807,9 +5808,12 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <button class="pos-mode-btn" data-mode="rentals" title="Rental (Alt+3)"><i class="fa fa-calendar-days"></i> Rental <kbd>Alt+3</kbd></button>
             <button class="pos-mode-btn" data-mode="dynamic" title="Dynamic (Alt+4)"><i class="fa fa-wand-magic-sparkles"></i> Dynamic <kbd>Alt+4</kbd></button>
             <button class="pos-mode-btn" data-mode="jobs" title="Jobs (Alt+5)"><i class="fa fa-toolbox"></i> Jobs <kbd>Alt+5</kbd></button>
+            <button class="pos-mode-btn" data-mode="installments" title="Installments (Alt+6)"><i class="fa fa-calendar-days"></i> Installments <kbd>Alt+6</kbd></button>
           </div>
           <!-- Repair jobs section (hidden until mode=jobs, filled by js/jobs.js) -->
           <div id="pos-jobs-section" style="display:none"></div>
+          <!-- Installment plans: collect payments (filled by js/installment-collect.js) -->
+          <div id="pos-installments-section" style="display:none"></div>
           <div id="product-search-bar">
             <i class="fa fa-magnifying-glass" style="color:var(--text-muted)"></i>
             <div id="search-suggest-wrap">
@@ -5986,6 +5990,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <button class="fin-subnav-btn sal-view-btn" data-sal-view="rentals"><i class="fa fa-calendar-days"></i> Rental</button>
         <button class="fin-subnav-btn sal-view-btn" data-sal-view="reverts"><i class="fa fa-rotate-left"></i> Reverted Bills</button>
         <button class="fin-subnav-btn sal-view-btn" data-sal-view="cheques"><i class="fa fa-money-check"></i> Cheques <span class="schq-tab-count" id="schq-tab-count" style="display:none"></span></button>
+        <button class="fin-subnav-btn sal-view-btn" data-sal-view="installments"><i class="fa fa-calendar-days"></i> Installments <span class="schq-tab-count" id="sinst-tab-count" style="display:none"></span></button>
       </div>
 
       <!-- Transactions list -->
@@ -6552,6 +6557,35 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <div class="finance-footer">
           <span id="schq-count">—</span>
           <div id="schq-pager" style="margin-left:auto;display:flex;gap:6px;align-items:center"></div>
+        </div>
+      </div>
+
+      <!-- Installments view (installment plans sold at the POS, js/installment-collect.js) -->
+      <div id="sal-installments-view" style="display:none;flex:1;flex-direction:column;overflow:hidden">
+        <div class="qt-topbar">
+          <div class="finance-search-wrap" style="flex:1;max-width:340px">
+            <i class="fa fa-magnifying-glass"></i>
+            <input type="text" id="sinst-search" placeholder="Search plan #, bill #, customer, phone, product…">
+          </div>
+          <select class="sal-hist-select" id="sinst-status-filter" style="margin-left:8px">
+            <option value="all">All Plans</option>
+            <option value="due">Due Now (7 days)</option>
+            <option value="overdue">Overdue</option>
+            <option value="active">Active</option>
+            <option value="completed">Completed</option>
+            <option value="cancelled">Cancelled</option>
+          </select>
+          <button class="po-btn-ghost" id="sinst-refresh" style="margin-left:auto"><i class="fa fa-arrows-rotate"></i> Refresh</button>
+        </div>
+        <div class="sal-content-card">
+          <div class="sal-kpi-bar" id="sinst-kpi" style="display:none"></div>
+          <div class="sal-table-wrap" id="sinst-body">
+            <div class="finance-loading"><i class="fa fa-spinner fa-spin"></i> Loading…</div>
+          </div>
+        </div>
+        <div class="finance-footer">
+          <span id="sinst-count">-</span>
+          <div id="sinst-pager" style="margin-left:auto;display:flex;gap:6px;align-items:center"></div>
         </div>
       </div>
 
@@ -26737,6 +26771,8 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 <script src="js/variants.js"></script>
 <script src="js/installments.js"></script>
 <script src="js/jobs.js"></script>
+<script src="js/installment-sale.js"></script>
+<script src="js/installment-collect.js"></script>
 <script src="js/qrcode.js"></script>
 <script src="js/business-profile.js"></script>
 <script src="js/customer-display-manager.js"></script>

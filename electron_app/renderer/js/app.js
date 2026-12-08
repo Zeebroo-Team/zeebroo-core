@@ -1152,6 +1152,10 @@ function _salSwitchView(view) {
   const showRentals  = view === 'rentals';
   const showReverts  = view === 'reverts';
   const showCheques  = view === 'cheques';
+  const showInst     = view === 'installments';
+  const instView     = $('#sal-installments-view');
+  if (instView) instView.style.display = showInst ? 'flex' : 'none';
+  if (showInst) window.InstallmentSale?.showSalesView?.();
   $('#sal-list-view').style.display      = showTxn      ? '' : 'none';
   $('#sal-history-view').style.display   = showHist     ? '' : 'none';
   $('#sal-credits-view').style.display   = showCredits  ? 'flex' : 'none';
@@ -7790,7 +7794,7 @@ function applyFeatureVisibility() {
     if (salGrps[4]) salGrps[4].style.display = (mp('sal_btn_qt_new')||mp('sal_btn_qt_refresh')) ? '' : 'none';
     if (salGrps[5]) salGrps[5].style.display = mp('sal_tab_orders') ? '' : 'none'; }
   // ── Sales panel: sub-nav tab gating with fallback ──
-  { const _salTabPerms = { transactions: mp('sal_tab_transactions'), history: mp('sal_tab_history'), credits: mp('sal_tab_transactions'), quotes: mp('sal_tab_quotes'), invoices: mp('sal_tab_invoices'), orders: mp('sal_tab_orders'), subscriptions: mp('sal_tab_subscriptions'), rentals: mp('sal_tab_rentals'), reverts: mp('sal_tab_transactions'), cheques: mp('sal_tab_transactions') };
+  { const _salTabPerms = { transactions: mp('sal_tab_transactions'), history: mp('sal_tab_history'), credits: mp('sal_tab_transactions'), quotes: mp('sal_tab_quotes'), invoices: mp('sal_tab_invoices'), orders: mp('sal_tab_orders'), subscriptions: mp('sal_tab_subscriptions'), rentals: mp('sal_tab_rentals'), reverts: mp('sal_tab_transactions'), cheques: mp('sal_tab_transactions'), installments: mp('sal_tab_transactions') };
     $$('.sal-view-btn').forEach(b => { b.style.display = _salTabPerms[b.dataset.salView] ? '' : 'none'; });
     const _salActive = $('.sal-view-btn.active');
     if (_salActive && !_salTabPerms[_salActive.dataset.salView]) {
@@ -28122,6 +28126,10 @@ function _ssOpen() {
 async function _addToCartDirectly(p) {
   // Scanned the main product's SKU: ask which variant
   if (p.has_variants) { await handleProductClick(p); return; }
+  // Installment product: full payment or pay in installments
+  if (p.is_installment && window.InstallmentSale) {
+    if (await InstallmentSale.choose(p) !== 'full') return;
+  }
   // Dynamic-pricing products always ask for the amount first
   if (p.is_dynamic_pricing) { await handleDynamicProductClick(p); return; }
   const layers = p.layers || [];
@@ -28498,10 +28506,19 @@ function switchPosMode(mode) {
   const rentalSection = $('#pos-rental-section');
   const dynamicSection = $('#pos-dynamic-section');
   const jobsSection   = $('#pos-jobs-section');
+  const instSection   = $('#pos-installments-section');
   if (dynamicSection) dynamicSection.style.display = 'none';
   if (jobsSection) jobsSection.style.display = 'none';
+  if (instSection) instSection.style.display = 'none';
 
-  if (mode === 'jobs') {
+  if (mode === 'installments') {
+    // Installment plans: find and collect payments (js/installment-collect.js)
+    productEls.forEach(el => el && (el.style.display = 'none'));
+    if (svcSection) svcSection.style.display = 'none';
+    if (rentalSection) rentalSection.style.display = 'none';
+    if (instSection) { instSection.style.display = 'flex'; instSection.style.flexDirection = 'column'; }
+    window.InstallmentSale?.showPos?.();
+  } else if (mode === 'jobs') {
     // Repair jobs: take in / find / hand back (js/jobs.js)
     productEls.forEach(el => el && (el.style.display = 'none'));
     if (svcSection) svcSection.style.display = 'none';
@@ -37130,7 +37147,7 @@ document.addEventListener('keydown', (e) => {
 
   // ── POS mode tabs (Alt+1…5) ───────────────────────────────────────────────
   if (e.altKey && !mod && !e.shiftKey) {
-    const posModeMap = { '1': 'products', '2': 'services', '3': 'rentals', '4': 'dynamic', '5': 'jobs' };
+    const posModeMap = { '1': 'products', '2': 'services', '3': 'rentals', '4': 'dynamic', '5': 'jobs', '6': 'installments' };
     const mode = posModeMap[e.key];
     if (mode) {
       const modeBtn = $(`.pos-mode-btn[data-mode="${mode}"]`);
@@ -37703,6 +37720,10 @@ async function handleProductClick(p) {
     const ready = await openPosQuickSetup(p);
     if (ready) await handleProductClick(ready);
     return;
+  }
+  // Installment product: full payment (normal cart) or pay in installments (js/installment-sale.js)
+  if (p.is_installment && window.InstallmentSale) {
+    if (await InstallmentSale.choose(p) !== 'full') return;
   }
   // Dynamic-pricing products always ask for the amount first
   if (p.is_dynamic_pricing) { await handleDynamicProductClick(p); return; }
