@@ -421,6 +421,15 @@ class BusinessMember extends Model
                     ['key' => 'business_profile_access', 'label' => 'Manage Business Profile page', 'desc' => 'Account menu: public page design, banners, products shown, contact, location and QR code'],
                 ],
             ],
+            [
+                'key'   => 'custom_forms',
+                'label' => 'Custom Forms',
+                'icon'  => 'fa-file-pen',
+                'color' => '#6366f1',
+                'items' => [
+                    ['key' => 'custom_forms_access', 'label' => 'Manage custom forms', 'desc' => 'Account menu: design forms for installments, job orders and customers, and set the default form'],
+                ],
+            ],
         ];
     }
 

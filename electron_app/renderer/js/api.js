@@ -1054,6 +1054,18 @@ const API = (() => {
     customerDisplay:          ()     => request('GET', '/customer-display'),
     customerDisplayUpdate:    (body) => request('PUT', '/customer-display', body),
     customerDisplayMediaPath: ()     => '/customer-display/media',
+    // Custom Form Manager (account menu) - js/custom-forms.js. PosCustomFormApiController
+    customForms:             ()         => request('GET',    '/custom-forms'),
+    customFormCreate:        (body)     => request('POST',   '/custom-forms', body),
+    customFormUpdate:        (id, body) => request('PUT',    `/custom-forms/${id}`, body),
+    customFormDuplicate:     (id)       => request('POST',   `/custom-forms/${id}/duplicate`),
+    customFormDelete:        (id)       => request('DELETE', `/custom-forms/${id}`),
+    customForm:              (id)       => request('GET',    `/custom-forms/${id}`),
+    // Installment sales - js/installment-sale.js. PosInstallmentApiController
+    installmentPlans:        (params)   => request('GET',  `/installments?${new URLSearchParams(params || {}).toString()}`),
+    installmentPlan:         (id)       => request('GET',  `/installments/${id}`),
+    installmentSell:         (body)     => request('POST', '/installments', body),
+    installmentPay:          (id, body) => request('POST', `/installments/${id}/payments`, body),
     businessProfile:         ()     => request('GET',   '/business-profile'),
     businessProfileUpdate:   (body) => request('PATCH', '/business-profile', body),
     businessProfileProducts: (q)    => request('GET',   `/business-profile/products?q=${encodeURIComponent(q || '')}`),

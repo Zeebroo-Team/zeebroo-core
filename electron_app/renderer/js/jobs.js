@@ -583,6 +583,7 @@
         <div class="jt-sec-head">
           <span class="jt-sec-icon"><i class="fa fa-list-check"></i></span>
           <div style="flex:1"><h4>Details asked at intake</h4><p>e.g. Brand, Model, Serial / IMEI, Password, Accessories received, Condition.</p></div>
+          ${window.CustomForms?.pick ? '<button type="button" class="po-btn-ghost" id="jt-use-form" title="Copy the fields of a form from the Custom Form Manager"><i class="fa fa-file-import"></i> Use a saved form</button>' : ''}
           <button type="button" class="po-btn-ghost" id="jt-add-field"><i class="fa fa-plus"></i> Add field</button>
         </div>
         <div id="jt-fields"></div>
@@ -604,15 +605,60 @@
     };
     $('#jt-adv-type').addEventListener('change', syncAdv);
     syncAdv();
-    $('#jt-add-field').addEventListener('click', () => {
-      J.tpl.fields.push({ _id: ++J.tpl.seq, key: '', label: '', type: 'text', options: '', required: false, print: true });
-      J.tpl.justAdded = J.tpl.seq;
-      renderTemplateFields();
-      setTimeout(() => [...el.querySelectorAll('#jt-fields .jt-f-label')].pop()?.focus(), 30);
-    });
+    $('#jt-add-field').addEventListener('click', addTemplateField);
+    $('#jt-use-form')?.addEventListener('click', e => useSavedForm(e.currentTarget));
     $('#jt-save').addEventListener('click', saveTemplate);
     renderTemplateFields();
     setTimeout(() => $('#jt-name')?.focus(), 40);
+  }
+
+  // Copies the fields of a Custom Form Manager form (js/custom-forms.js) into the intake table.
+  // Intake takes text, long text, dropdown, choice buttons, number, date and yes / no:
+  // NIC, phone and email become text, amount becomes number. Photo / NIC copy fields are skipped.
+  const FORM_TYPE_TO_JOB = {
+    text: 'text', textarea: 'textarea', select: 'select', radio: 'radio', number: 'number', date: 'date',
+    amount: 'number', yesno: 'checkbox', phone: 'text', email: 'text', nic: 'text', checkbox: 'text',
+  };
+  const MAX_JOB_FIELDS = 40;
+
+  async function useSavedForm(btn) {
+    const form = await window.CustomForms.pick(btn, { purpose: 'job' });
+    if (!form) return;
+    const fs = J.tpl.fields;
+    const taken = new Set(fs.map(f => f.label.trim().toLowerCase()).filter(Boolean));
+    const sections = (form.sections || []).filter(s => (s.fields || []).length);
+    let added = 0;
+    let skipped = 0;
+    let full = false;
+    sections.forEach(s => {
+      (s.fields || []).forEach(f => {
+        const type = FORM_TYPE_TO_JOB[f.type];
+        if (!type || !String(f.label || '').trim()) { if (f.type !== 'heading') skipped++; return; }
+        // Same label twice (e.g. customer and guarantor "Full name"): name it after its section
+        let label = f.label.trim();
+        if (taken.has(label.toLowerCase())) label = `${s.title} - ${label}`;
+        if (taken.has(label.toLowerCase())) return;
+        if (fs.length >= MAX_JOB_FIELDS) { full = true; return; }
+        taken.add(label.toLowerCase());
+        const options = type === 'select' || type === 'radio' ? (f.options || []).join(', ') : '';
+        fs.push({ _id: ++J.tpl.seq, key: '', label, type, options, required: !!f.required, print: true });
+        added++;
+      });
+    });
+    renderTemplateFields();
+    if (!added) { toast(full ? `A job type can ask up to ${MAX_JOB_FIELDS} details.` : 'Every field of that form is already here.', 'info'); return; }
+    const notes = [];
+    if (skipped) notes.push(`${skipped} photo / NIC copy field${skipped === 1 ? ' was' : 's were'} skipped (job details take text only)`);
+    if (full) notes.push(`the list is full at ${MAX_JOB_FIELDS}`);
+    toast(`Added ${added} field${added === 1 ? '' : 's'} from "${form.name}"${notes.length ? ` - ${notes.join(', ')}` : ''}. Remove any you do not need.`, 'info');
+    setTimeout(() => $('#jt-fields .jt-field:last-child')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 30);
+  }
+
+  function addTemplateField() {
+    J.tpl.fields.push({ _id: ++J.tpl.seq, key: '', label: '', type: 'text', options: '', required: false, print: true });
+    J.tpl.justAdded = J.tpl.seq;
+    renderTemplateFields();
+    setTimeout(() => [...document.querySelectorAll('#jt-fields .jt-f-label')].pop()?.focus(), 30);
   }
 
   function renderTemplateFields() {
@@ -624,12 +670,31 @@
       const printed = fs.filter(f => f.print).length;
       sub.textContent = fs.length ? `${fs.length} field${fs.length === 1 ? '' : 's'} - ${printed} on the bill` : 'No fields yet';
     }
+    // With no fields the chooser below asks how to start, so the header buttons stay hidden
+    const useBtn = $('#jt-use-form');
+    const addBtn = $('#jt-add-field');
+    if (useBtn) useBtn.style.display = fs.length ? '' : 'none';
+    if (addBtn) addBtn.style.display = fs.length ? '' : 'none';
     if (!fs.length) {
-      box.innerHTML = `<div class="jt-fields-empty">
-        <i class="fa fa-list-check"></i>
-        <b>No fields yet</b>
-        <span>Every job still has the customer, problem and notes. Add fields for anything else you ask at the counter.</span>
+      const canPick = !!window.CustomForms?.pick;
+      box.innerHTML = `<div class="jt-fields-choose">
+        <div class="jt-fields-choose-title">How do you want to set the details asked?</div>
+        <div class="jt-fields-choose-sub">Every job still has the customer, problem and notes. Add fields for anything else you ask at the counter.</div>
+        <div class="jt-fields-choose-grid">
+          ${canPick ? `<button type="button" class="jt-choice" data-jt-choice="form">
+            <span class="jt-choice-icon"><i class="fa fa-file-import"></i></span>
+            <b>Use a saved form</b>
+            <small>Pick a form from the Custom Form Manager or a template. You can change the fields after.</small>
+          </button>` : ''}
+          <button type="button" class="jt-choice" data-jt-choice="new">
+            <span class="jt-choice-icon"><i class="fa fa-plus"></i></span>
+            <b>Add fields yourself</b>
+            <small>Start empty and add each detail staff should ask at intake.</small>
+          </button>
+        </div>
       </div>`;
+      box.querySelector('[data-jt-choice="form"]')?.addEventListener('click', e => useSavedForm(e.currentTarget));
+      box.querySelector('[data-jt-choice="new"]')?.addEventListener('click', addTemplateField);
       return;
     }
     const types = [['text', 'Text'], ['textarea', 'Long text'], ['select', 'Dropdown'], ['radio', 'Choice buttons'], ['number', 'Number'], ['date', 'Date'], ['checkbox', 'Yes / No']];

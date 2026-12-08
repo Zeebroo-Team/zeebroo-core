@@ -551,6 +551,7 @@ class PosCatalogService
             'is_dynamic_pricing'           => (bool) $product->is_dynamic_pricing,
             'dynamic_price_qty_linked'     => (bool) $product->dynamic_price_qty_linked,
             'is_changeable_price'          => (bool) $product->is_changeable_price,
+            ...app(\Modules\Product\Services\ProductInstallmentService::class)->toArray($product),
         ];
     }
 

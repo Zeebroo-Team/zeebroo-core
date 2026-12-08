@@ -18,6 +18,7 @@
   <link rel="stylesheet" href="css/jobs.css">
   <link rel="stylesheet" href="css/business-profile.css">
   <link rel="stylesheet" href="css/customer-display-manager.css">
+  <link rel="stylesheet" href="css/custom-forms.css">
   <link rel="stylesheet" href="css/setup-wizard.css">
 <style>
 /* ── Mail: thread list ─────────────────────────────────────────────── */
@@ -3741,6 +3742,9 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <i class="fa fa-id-card"></i> Business Profile
             <span class="tpm-bp-pill" id="tpm-bp-pill"></span>
           </button>
+          <button class="tpm-item" id="tpm-custom-forms">
+            <i class="fa fa-file-pen"></i> Custom Form Manager
+          </button>
           <button class="tpm-item" id="tpm-switch-branch">
             <i class="fa fa-code-branch"></i> Switch Branch
           </button>
@@ -6776,6 +6780,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <button class="prod-modal-tab" data-tab="pricing"><i class="fa fa-tag"></i> Pricing &amp; Stock</button>
             <button class="prod-modal-tab" data-tab="media"><i class="fa fa-image"></i> Media</button>
             <button class="prod-modal-tab" data-tab="advanced"><i class="fa fa-sliders"></i> Advanced</button>
+            <button class="prod-modal-tab" data-tab="installment" id="prod-tab-installment" style="display:none"><i class="fa fa-calendar-check"></i> Installment</button>
             <button class="prod-modal-tab" data-tab="delivery"><i class="fa fa-truck"></i> Delivery</button>
           </div>
           <div class="prod-modal-body">
@@ -7167,6 +7172,18 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
                     <div class="prod-adv-card-sw"><div class="prod-adv-card-knob"></div></div>
                   </label>
                 </div>
+                <!-- Pay as Installment (plans are set in the Installment tab, installments.js) -->
+                <div class="prod-adv-card">
+                  <input type="checkbox" id="prod-f-installment" class="prod-adv-card-chk">
+                  <label class="prod-adv-card-top" for="prod-f-installment">
+                    <div class="prod-adv-card-icon"><i class="fa fa-calendar-check"></i></div>
+                    <div class="prod-adv-card-text">
+                      <span class="prod-adv-card-name">Pay as Installment</span>
+                      <span class="prod-adv-card-desc">Customers can pay in installments. Set interest and plans in the Installment tab</span>
+                    </div>
+                    <div class="prod-adv-card-sw"><div class="prod-adv-card-knob"></div></div>
+                  </label>
+                </div>
                 <!-- Product Variants (shown by variants.js when the variants setting is on) -->
                 <div class="prod-adv-card" id="prod-adv-variants-card" style="display:none">
                   <input type="checkbox" id="prod-f-has-variants" class="prod-adv-card-chk">
@@ -7179,6 +7196,136 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
                     <div class="prod-adv-card-sw"><div class="prod-adv-card-knob"></div></div>
                   </label>
                 </div>
+              </div>
+            </div>
+
+            <!-- Pane: Installment (only while Advanced > Pay as Installment is on, installments.js) -->
+            <div class="prod-modal-pane inst-off" data-pane="installment" id="prod-inst-pane">
+              <div class="inst-layout">
+
+                <!-- Left: plan setup -->
+                <div class="inst-setup">
+
+                  <div class="inst-intro">
+                    <i class="fa fa-circle-info"></i>
+                    <span>Set how this product can be sold on installments. At the POS the cashier picks one of the plans below, and the customer pays the down payment (if any) at the sale, then the rest in equal payments. The preview on the right shows exactly what the customer pays.</span>
+                  </div>
+
+                  <!-- Step 1: how often and how long -->
+                  <div class="inst-box">
+                    <div class="inst-box-hd">
+                      <span class="inst-step">1</span>
+                      <span class="inst-box-tt"><b>Installment plans</b><small>How often the customer pays, and for how long</small></span>
+                    </div>
+                    <div class="inst-box-body">
+                      <div class="inst-lbl">Customer pays</div>
+                      <div class="inst-seg inst-seg-full" id="prod-inst-frequency">
+                        <button type="button" data-val="daily">Daily</button>
+                        <button type="button" data-val="weekly">Weekly</button>
+                        <button type="button" data-val="monthly">Monthly</button>
+                        <button type="button" data-val="yearly">Yearly</button>
+                      </div>
+                      <div class="inst-lbl" style="margin-top:14px">Plan length</div>
+                      <div class="inst-plans" id="prod-inst-plans"></div>
+                      <div class="inst-plan-add">
+                        <div class="inst-amt inst-amt-sm">
+                          <input type="number" id="prod-inst-plan-input" min="1" max="600" step="1" placeholder="Other">
+                          <span class="inst-amt-unit" id="prod-inst-plan-unit">months</span>
+                        </div>
+                        <button type="button" class="inst-add-btn" id="prod-inst-plan-add"><i class="fa fa-plus"></i> Add</button>
+                      </div>
+                      <div class="inst-hint">Pick one or more lengths. Each one becomes an option the cashier can choose when selling. Click a selected length again to remove it.</div>
+                    </div>
+                  </div>
+
+                  <!-- Step 2: Down payment -->
+                  <div class="inst-box" id="prod-inst-down-box">
+                    <label class="inst-box-hd inst-box-hd-sw">
+                      <span class="inst-step">2</span>
+                      <span class="inst-box-tt"><b>Down payment</b><small>Money the customer pays at the time of sale</small></span>
+                      <input type="checkbox" id="prod-inst-down-on" class="inst-sw-chk">
+                      <span class="inst-sw"></span>
+                    </label>
+                    <div class="inst-off-note">Off - the customer pays nothing at the sale. The full selling price is split into installments.</div>
+                    <div class="inst-box-body inst-when-on">
+                      <div class="inst-lbl">Enter a % of the selling price, or a fixed amount</div>
+                      <div class="inst-amt">
+                        <input type="number" id="prod-inst-down-value" min="0" step="0.01" placeholder="0">
+                        <div class="inst-unit" id="prod-inst-down-type">
+                          <button type="button" data-val="percentage">%</button>
+                          <button type="button" data-val="flat" class="inst-cur">LKR</button>
+                        </div>
+                      </div>
+                      <div class="inst-presets" id="prod-inst-down-presets"></div>
+                      <div class="inst-hint" id="prod-inst-down-hint"></div>
+                    </div>
+                  </div>
+
+                  <!-- Step 3: Interest -->
+                  <div class="inst-box" id="prod-inst-interest-box">
+                    <label class="inst-box-hd inst-box-hd-sw">
+                      <span class="inst-step">3</span>
+                      <span class="inst-box-tt"><b>Interest</b><small>Extra charged for paying over time</small></span>
+                      <input type="checkbox" id="prod-inst-interest-on" class="inst-sw-chk">
+                      <span class="inst-sw"></span>
+                    </label>
+                    <div class="inst-off-note">Off - no extra charge. The customer pays only the selling price in total.</div>
+                    <div class="inst-box-body inst-when-on">
+                      <div class="inst-lbl">Enter a % of the amount paid in installments, or a fixed amount</div>
+                      <div class="inst-amt">
+                        <input type="number" id="prod-inst-interest-value" min="0" step="0.01" placeholder="0">
+                        <div class="inst-unit" id="prod-inst-interest-type">
+                          <button type="button" data-val="percentage">%</button>
+                          <button type="button" data-val="flat" class="inst-cur">LKR</button>
+                        </div>
+                      </div>
+                      <div class="inst-presets" id="prod-inst-interest-presets"></div>
+                      <div class="inst-lbl" style="margin-top:14px">Charge it</div>
+                      <div class="inst-seg inst-seg-full" id="prod-inst-interest-basis">
+                        <button type="button" data-val="plan">Once for the plan</button>
+                        <button type="button" data-val="installment">On every payment</button>
+                      </div>
+                      <div class="inst-hint" id="prod-inst-interest-hint"></div>
+                    </div>
+                  </div>
+
+                  <!-- Step 4: Customer details asked at the sale -->
+                  <div class="inst-box" id="prod-inst-details-box">
+                    <label class="inst-box-hd inst-box-hd-sw">
+                      <span class="inst-step">4</span>
+                      <span class="inst-box-tt"><b>Customer details</b><small>What the cashier asks the customer when selling this plan</small></span>
+                      <input type="checkbox" id="prod-inst-details-on" class="inst-sw-chk">
+                      <span class="inst-sw"></span>
+                    </label>
+                    <div class="inst-off-note">Off - the cashier only picks the customer. No extra details are asked.</div>
+                    <div class="inst-box-body inst-when-on">
+                      <div class="inst-lbl">Ask for</div>
+                      <div class="inst-seg inst-seg-full" id="prod-inst-details-source">
+                        <button type="button" data-val="form"><i class="fa fa-file-lines"></i> A saved form</button>
+                        <button type="button" data-val="fields"><i class="fa fa-list-check"></i> My own fields</button>
+                      </div>
+
+                      <div id="prod-inst-details-form" style="margin-top:12px"></div>
+
+                      <div id="prod-inst-details-fields" style="margin-top:12px">
+                        <div id="prod-inst-fields-list"></div>
+                        <button type="button" class="inst-add-btn" id="prod-inst-field-add"><i class="fa fa-plus"></i> Add field</button>
+                      </div>
+                      <div class="inst-hint" id="prod-inst-details-hint"></div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Right: live preview -->
+                <div class="inst-preview">
+                  <div class="inst-pv-hd">
+                    <span><i class="fa fa-eye"></i> Live preview</span>
+                    <span class="inst-pv-price" id="prod-inst-price-note"></span>
+                  </div>
+                  <div id="prod-inst-summary" class="inst-pv-tabs"></div>
+                  <div id="prod-inst-table-wrap"></div>
+                </div>
+
               </div>
             </div>
 
@@ -7196,9 +7343,9 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           </div><!-- /prod-modal-body -->
           <div class="po-aim-footer">
             <button class="po-btn-ghost" id="prod-modal-cancel"><i class="fa fa-xmark"></i> Cancel</button>
-            <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;margin-left:auto">
+            <div style="display:flex;align-items:center;gap:8px;margin-left:auto">
+              <button class="po-btn-outline" id="prod-modal-save-new" style="display:none"><i class="fa fa-plus"></i> Save &amp; add another</button>
               <button class="po-btn-primary" id="prod-modal-save"><i class="fa fa-check"></i> Save Product</button>
-              <button class="bwz-save-add-link" id="prod-modal-save-new" style="display:none"><i class="fa fa-plus"></i> Save &amp; add another</button>
             </div>
           </div>
         </div>
@@ -10861,10 +11008,27 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
               <div id="svc-creq-section" style="display:none;margin-top:14px">
                 <div class="svc-form-label-row">
                   <label class="po-field-label" style="margin-bottom:0">Form Fields</label>
-                  <button type="button" class="svc-form-inline-add" id="svc-creq-add-field"><i class="fa fa-plus"></i> Add Field</button>
+                  <span style="display:flex;gap:6px;margin-left:auto">
+                    <button type="button" class="svc-form-inline-add" id="svc-creq-use-form" title="Copy the fields of a form from the Custom Form Manager"><i class="fa fa-file-import"></i> Use a saved form</button>
+                    <button type="button" class="svc-form-inline-add" id="svc-creq-add-field"><i class="fa fa-plus"></i> Add Field</button>
+                  </span>
                 </div>
                 <div id="svc-creq-fields" class="svc-creq-fields"></div>
-                <div id="svc-creq-empty" class="svc-creq-empty">No fields yet. Click "Add Field" to build the form.</div>
+                <div id="svc-creq-empty" class="svc-creq-choose">
+                  <div class="svc-creq-choose-title">How do you want to build this form?</div>
+                  <div class="svc-creq-choose-grid">
+                    <button type="button" class="svc-creq-choice" id="svc-creq-choice-form">
+                      <span class="svc-creq-choice-icon"><i class="fa fa-file-import"></i></span>
+                      <b>Use a saved form</b>
+                      <small>Pick a form from the Custom Form Manager or a template. You can change the fields after.</small>
+                    </button>
+                    <button type="button" class="svc-creq-choice" id="svc-creq-choice-new">
+                      <span class="svc-creq-choice-icon"><i class="fa fa-plus"></i></span>
+                      <b>Add fields yourself</b>
+                      <small>Start empty and add each detail the cashier should ask.</small>
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -26571,10 +26735,12 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 <script src="js/search-select.js"></script>
 <script src="js/app.js"></script>
 <script src="js/variants.js"></script>
+<script src="js/installments.js"></script>
 <script src="js/jobs.js"></script>
 <script src="js/qrcode.js"></script>
 <script src="js/business-profile.js"></script>
 <script src="js/customer-display-manager.js"></script>
+<script src="js/custom-forms.js"></script>
 <script src="js/touch-pos.js"></script>
 <script src="js/trial-plan.js"></script>
 <script src="js/ecommerce.js"></script>

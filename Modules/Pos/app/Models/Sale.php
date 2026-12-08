@@ -27,6 +27,9 @@ class Sale extends Model
 
     public const PAYMENT_CHEQUE = 'cheque';
 
+    /** Sold on an installment plan (PosInstallmentService); never sent by the checkout endpoint. */
+    public const PAYMENT_INSTALLMENT = 'installment';
+
     public const CHANNEL_RETAIL = 'retail';
 
     public const CHANNEL_ONLINE = 'online';
@@ -173,6 +176,11 @@ class Sale extends Model
         return $this->hasOne(SaleCheque::class, 'pos_sale_id');
     }
 
+    public function installmentPlan(): HasOne
+    {
+        return $this->hasOne(InstallmentPlan::class, 'pos_sale_id');
+    }
+
     public function ledgerTransactions(): MorphMany
     {
         return $this->morphMany(LedgerTransaction::class, 'transactionable');
@@ -196,6 +204,7 @@ class Sale extends Model
             self::PAYMENT_CARD => 'Card payment',
             self::PAYMENT_CREDIT => 'Credit payment',
             self::PAYMENT_CHEQUE => 'Cheque',
+            self::PAYMENT_INSTALLMENT => 'Installment',
         ];
     }
 

@@ -7544,6 +7544,10 @@ function applyFeatureVisibility() {
   // ── Business Profile (account dropdown entry → js/business-profile.js) ──
   const tpmBp = $('#tpm-business-profile');
   if (tpmBp) tpmBp.style.display = mp('business_profile_access') ? '' : 'none';
+
+  // ── Custom Form Manager (account dropdown entry → js/custom-forms.js) ──
+  const tpmCf = $('#tpm-custom-forms');
+  if (tpmCf) tpmCf.style.display = mp('custom_forms_access') ? '' : 'none';
   if (!dev_enabled) { const d = $('#dev-dialog'); if (d?.style.display !== 'none') d.style.display = 'none'; }
 
   // ── Automations tab ──
@@ -25385,6 +25389,9 @@ async function _prodOpenModal(editId) {
   // Product variants section (Pricing & Stock tab)
   if (window.Variants) await Variants.onProductModalOpen(isEdit ? _prodActiveData : null);
 
+  // Pay as Installment: Advanced switch + Installment tab
+  if (window.Installments) Installments.onProductModalOpen(isEdit ? _prodActiveData : null);
+
   // Reset to Basic tab
   $$('#product-modal .prod-modal-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === 'basic'));
   $$('#product-modal .prod-modal-pane').forEach(p => p.classList.toggle('active', p.dataset.pane === 'basic'));
@@ -25555,6 +25562,8 @@ async function _prodSave(andNew = false) {
   const price = withVariants ? Variants.formMinPrice() : parseFloat($('#prod-f-price').value);
   if (!name)                    { toast('Product name is required', 'error'); return; }
   if (isNaN(price) || price < 0) { toast('Selling price must be 0 or more', 'error'); return; }
+  const installmentProblem = window.Installments ? Installments.formProblem() : null;
+  if (installmentProblem) { toast(installmentProblem, 'error'); return; }
 
   const btn    = $('#prod-modal-save');
   const btnNew = $('#prod-modal-save-new');
@@ -25657,6 +25666,7 @@ async function _prodSave(andNew = false) {
     is_changeable_price:           !$('#prod-f-dynamic-pricing').checked && $('#prod-f-changeable-price').checked,
     item_wise_tax:         $('#prod-f-item-tax').checked,
     item_wise_discount:    $('#prod-f-item-discount').checked,
+    ...(window.Installments ? Installments.payload() : {}),
   };
   if (_prod.imageFileId) body.file_manager_file_ids = [_prod.imageFileId];
   if (withVariants) {
@@ -25807,6 +25817,7 @@ const _PROD_PANE_META = {
   pricing:  { label: 'Pricing & Stock', icon: 'fa-tag'         },
   media:    { label: 'Media',           icon: 'fa-image'       },
   advanced: { label: 'Advanced',        icon: 'fa-sliders'     },
+  installment: { label: 'Installment',  icon: 'fa-calendar-check' },
   delivery: { label: 'Delivery',        icon: 'fa-truck'       },
 };
 
@@ -25843,6 +25854,7 @@ const _PROD_FIELD_MAP = [
   { id: 'changeable-price',  label: 'Changeable Selling Price', icon: 'fa-pen-to-square', section: 'Advanced', getEl() { return document.getElementById('prod-f-changeable-price')?.closest('.prod-adv-card'); } },
   { id: 'item-tax',          label: 'Item Wise Tax',     icon: 'fa-percent',        section: 'Advanced', getEl() { return document.getElementById('prod-f-item-tax')?.closest('.prod-adv-card'); } },
   { id: 'item-discount',     label: 'Item Wise Discount', icon: 'fa-tag',            section: 'Advanced', getEl() { return document.getElementById('prod-f-item-discount')?.closest('.prod-adv-card'); } },
+  { id: 'installment',       label: 'Pay as Installment', icon: 'fa-calendar-check', section: 'Advanced', getEl() { return document.getElementById('prod-f-installment')?.closest('.prod-adv-card'); } },
 ];
 
 function _applyProdTabPrefs() {
@@ -57239,6 +57251,13 @@ function _svcRenderCreqFields() {
   const empty = $('#svc-creq-empty');
   if (!el) return;
   empty.style.display = _svcCustomReqFields.length ? 'none' : '';
+  // With no fields the chooser below asks how to start, so the header buttons stay hidden
+  const useBtn = $('#svc-creq-use-form');
+  const addBtn = $('#svc-creq-add-field');
+  if (useBtn) useBtn.style.display = _svcCustomReqFields.length && window.CustomForms?.pick ? '' : 'none';
+  if (addBtn) addBtn.style.display = _svcCustomReqFields.length ? '' : 'none';
+  const formChoice = $('#svc-creq-choice-form');
+  if (formChoice) formChoice.style.display = window.CustomForms?.pick ? '' : 'none';
   el.innerHTML = _svcCustomReqFields.map(f => `
     <div class="svc-creq-row" data-id="${f._id}">
       <div class="svc-creq-row-main">
@@ -57300,9 +57319,63 @@ function _svcRenderCreqFields() {
   });
 }
 
+// Copies the fields of a Custom Form Manager form (js/custom-forms.js) into the service form.
+// Services take text, long text, dropdown, radio, number, date and yes / no:
+// NIC, phone and email become text, amount becomes number. Photo / NIC copy fields are skipped.
+const _SVC_FORM_TYPE_MAP = {
+  text: 'text', textarea: 'textarea', select: 'select', radio: 'radio', number: 'number', date: 'date',
+  amount: 'number', yesno: 'checkbox', phone: 'text', email: 'text', nic: 'text', checkbox: 'text',
+};
+const _SVC_CREQ_MAX = 20; // same limit as the server
+
+async function _svcCreqUseSavedForm(anchor) {
+  if (!window.CustomForms?.pick) return;
+  const form = await window.CustomForms.pick(anchor, { purpose: 'service' });
+  if (!form) return;
+  const taken = new Set(_svcCustomReqFields.map(f => f.label.trim().toLowerCase()).filter(Boolean));
+  let added = 0, skipped = 0, full = false;
+  (form.sections || []).forEach(s => {
+    (s.fields || []).forEach(f => {
+      const type = _SVC_FORM_TYPE_MAP[f.type];
+      if (!type || !String(f.label || '').trim()) { if (f.type !== 'heading') skipped++; return; }
+      // Same label twice (e.g. customer and guarantor "Full name"): name it after its section
+      let label = f.label.trim();
+      if (taken.has(label.toLowerCase()) && s.title) label = `${s.title} - ${label}`;
+      if (taken.has(label.toLowerCase())) return;
+      if (_svcCustomReqFields.length >= _SVC_CREQ_MAX) { full = true; return; }
+      taken.add(label.toLowerCase());
+      _svcCustomReqFields.push({
+        _id: ++_svcCreqIdSeq,
+        key: f.key && label === f.label.trim() ? _svcCreqSlug(f.key) : _svcCreqSlug(label),
+        keyEdited: true,
+        label,
+        type,
+        options: (type === 'select' || type === 'radio') ? (f.options || []).join(', ') : '',
+      });
+      added++;
+    });
+  });
+  _svcRenderCreqFields();
+  if (!added) {
+    toast(full ? `A service form can ask up to ${_SVC_CREQ_MAX} details.` : 'Every field of that form is already here.', 'info');
+    return;
+  }
+  const notes = [];
+  if (skipped) notes.push(`${skipped} photo / NIC copy field${skipped === 1 ? ' was' : 's were'} skipped`);
+  if (full) notes.push(`the list is full at ${_SVC_CREQ_MAX}`);
+  toast(`Added ${added} field${added === 1 ? '' : 's'} from "${form.name}"${notes.length ? ` - ${notes.join(', ')}` : ''}. Remove any you do not need.`, 'info');
+}
+
 $('#svc-creq-add-field')?.addEventListener('click', _svcCreqAddField);
+$('#svc-creq-use-form')?.addEventListener('click', e => _svcCreqUseSavedForm(e.currentTarget));
+$('#svc-creq-choice-form')?.addEventListener('click', e => _svcCreqUseSavedForm(e.currentTarget));
+$('#svc-creq-choice-new')?.addEventListener('click', () => {
+  _svcCreqAddField();
+  setTimeout(() => [...document.querySelectorAll('#svc-creq-fields .svc-creq-label')].pop()?.focus(), 30);
+});
 $('#svc-form-creq-enabled')?.addEventListener('change', () => {
   $('#svc-creq-section').style.display = $('#svc-form-creq-enabled').checked ? '' : 'none';
+  _svcRenderCreqFields();
 });
 
 // ── Service modal tab switching ───────────────────────────────────────────
@@ -59765,6 +59838,9 @@ async function submitDsCreate() {
     { key: 'business_profile', label: 'Business Profile', icon: 'fa-id-card', color: '#0ea5e9', items: [
       { key: 'business_profile_access', label: 'Manage Business Profile page', desc: 'Account menu: public page design, banners, products shown, contact, location and QR code' },
     ]},
+    { key: 'custom_forms', label: 'Custom Forms', icon: 'fa-file-pen', color: '#6366f1', items: [
+      { key: 'custom_forms_access', label: 'Manage custom forms', desc: 'Account menu: design forms for installments, job orders and customers, and set the default form' },
+    ]},
   ];
 
   // Tab structure: which accordion groups belong to each app-section tab
@@ -59785,6 +59861,7 @@ async function submitDsCreate() {
     { key: 'event',      label: 'Event',      icon: 'fa-calendar-days',      groups: ['event'] },
     { key: 'ecommerce',  label: 'E-Commerce', icon: 'fa-store',              groups: ['ecommerce'] },
     { key: 'business_profile', label: 'Business Profile', icon: 'fa-id-card', groups: ['business_profile'] },
+    { key: 'custom_forms', label: 'Custom Forms', icon: 'fa-file-pen', groups: ['custom_forms'] },
   ];
 
   let PERM_GROUPS = PERM_GROUPS_DEFAULT.slice();  // never starts empty
