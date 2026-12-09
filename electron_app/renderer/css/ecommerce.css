@@ -100,6 +100,34 @@ body.dark .ecom-st-refunded   { background: rgba(239,68,68,.16); color: #fca5a5;
 .ecom-img-pick { display: flex; align-items: center; gap: 10px; }
 .ecom-img-pick .prev { width: 64px; height: 64px; border-radius: 10px; border: 1px dashed var(--border); background: var(--surface2) center/cover no-repeat; flex-shrink: 0; display: flex; align-items: center; justify-content: center; color: var(--text-light); }
 .ecom-img-pick .prev.wide { width: 150px; }
+/* Store Setup window (ribbon → Store Setup): store settings + payments, one section at a time */
+.mac-window.ecom-setup-window { width: 1120px; height: 86vh; max-height: 900px; }
+.ecom-setup-content { gap: 14px; }
+.ecom-setup-content .ecom-sec:not(.active) { display: none !important; }
+.ecom-setup-content .ecom-gw { background: var(--mac-panel, var(--surface)); border: 0; box-shadow: 0 0 0 .5px var(--mac-line, var(--border-light)), 0 1px 3px rgba(0,0,0,.05); }
+.ecom-setup-content .ecom-gw:last-child { margin-bottom: 0; }
+.ecom-setup-content .ecom-sec-stack.active { display: flex; flex-direction: column; gap: 14px; }
+.ecom-sec-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
+.ecom-setup-content .ecom-tpl-grid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+.ecom-setup-content .ecom-slide-list { max-width: none; }
+.ecom-setup-content .ecom-slide-row { background: var(--mac-panel, var(--surface)); }
+/* Slide editor opens on top of the Store Setup window */
+#ecom-sld-modal { z-index: 850; }
+/* Sidebar status card: publish switch + store link */
+.ecom-side-status { display: flex; flex-direction: column; gap: 8px; padding: 10px; margin-bottom: 6px; border-radius: 12px; background: var(--mac-panel, var(--surface)); box-shadow: 0 0 0 .5px var(--mac-line, var(--border-light)); }
+.ecom-side-live { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.ecom-side-live b { display: block; font-size: 13px; color: var(--mac-text, var(--text)); }
+.ecom-side-live small { display: block; font-size: 11px; color: var(--mac-muted, var(--text-muted)); }
+.ecom-side-live.is-live b { color: #1f9d48; }
+.ecom-side-live.busy { opacity: .6; pointer-events: none; }
+.ecom-side-link { display: flex; align-items: center; gap: 6px; padding: 4px 4px 4px 9px; border-radius: 8px; background: var(--mac-fill, var(--surface2)); }
+.ecom-side-link span { flex: 1; min-width: 0; font-size: 11px; font-family: Consolas, monospace; color: var(--mac-muted, var(--text-muted)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ecom-side-copy { width: 24px; height: 24px; flex-shrink: 0; border: 0; border-radius: 6px; background: transparent; color: var(--mac-muted, var(--text-muted)); cursor: pointer; font-size: 11px; }
+.ecom-side-copy:hover { background: var(--mac-panel, var(--surface)); color: var(--accent); }
+.ecom-setup-window .bp-live-pill { margin-right: 2px; }
+.ecom-setup-window .jt-foot-note.dirty { color: #ff9500; }
+.ecom-setup-window .jt-foot-note.dirty i { font-size: 7px; }
+
 .ecom-save-bar { position: sticky; bottom: 0; display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding: 10px 120px 0 0; background: linear-gradient(transparent, var(--surface) 40%); } /* right gutter clears the floating mascot */
 
 /* Add-products picker */

@@ -770,7 +770,7 @@
         {
           "label": "Website",
           "items": [
-            { "type": "lg", "id": "rb-ecom-settings",     "icon": "fa-sliders",            "label": "Store\nSettings" },
+            { "type": "lg", "id": "rb-ecom-setup",        "icon": "fa-store",              "label": "Store\nSetup" },
             { "type": "stack", "items": [
               { "type": "sm", "id": "rb-ecom-visit",       "icon": "fa-arrow-up-right-from-square", "label": "View Website" },
               { "type": "sm", "id": "rb-ecom-copy-link",   "icon": "fa-link",              "label": "Copy Link" }
@@ -780,14 +780,7 @@
         {
           "label": "Design",
           "items": [
-            { "type": "lg", "id": "rb-ecom-template",     "icon": "fa-swatchbook",         "label": "Website\nTemplate" },
-            { "type": "lg", "id": "rb-ecom-slider",       "icon": "fa-images",             "label": "Homepage\nSlider" }
-          ]
-        },
-        {
-          "label": "Payments",
-          "items": [
-            { "type": "lg", "id": "rb-ecom-payments",     "icon": "fa-credit-card",        "label": "Payment\nGateways" }
+            { "type": "lg", "id": "rb-ecom-design",       "icon": "fa-palette",            "label": "Website\nDesign" }
           ]
         },
         {

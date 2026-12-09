@@ -1,8 +1,9 @@
 'use strict';
 
 // ── E-Commerce tab: online store back office ────────────────────────────────
-// Dashboard · Web Orders · Online Products · Store Settings · Website Template ·
-// Homepage Slider · Payment Gateways.
+// Dashboard · Web Orders · Online Products, plus two windows from the ribbon:
+// Store Setup (store settings + payment options) and Website Design
+// (template + homepage slider).
 // Server side: Modules/Ecommerce (routes/api.php → /api/v1/pos/ecom/*), public
 // storefront at /shop/{slug}. Relies on app.js globals ($, $$, API, escHtml,
 // formatMoney, toast, activateTab).
@@ -38,6 +39,9 @@ const Ecom = (() => {
     tplSelected: null,
     slides: [], slideImg: null,
     gateways: [],
+    setupSec: 'website',   // section shown in the Store Setup window
+    designSec: 'template', // section shown in the Website Design window
+    settingsSaved: null,   // JSON of the store settings as last loaded/saved (dirty check)
   };
 
   // ── Helpers ───────────────────────────────────────────────────────────────
@@ -84,6 +88,42 @@ const Ecom = (() => {
     if ($('#ecom-hero-name'))    $('#ecom-hero-name').textContent    = store?.name || 'Your online store';
     if ($('#ecom-hero-tagline')) $('#ecom-hero-tagline').textContent = store?.tagline || 'Sell your catalog products on your own website and manage every web order from here.';
     if ($('#ecom-hero-url'))     $('#ecom-hero-url').textContent     = store?.url || '';
+
+    // Store Setup and Website Design windows: sidebar status card + title bar
+    ['setup', 'design'].forEach(w => {
+      if (!$(`#ecom-${w}-live`)) return;
+      const live = !!store?.is_published;
+      const url  = store?.url || '';
+      $(`#ecom-${w}-live`).checked      = live;
+      $(`#ecom-${w}-live`).closest('.ecom-side-live').classList.toggle('is-live', live);
+      $(`#ecom-${w}-state`).textContent = live ? 'Store is live' : 'Store is offline';
+      $(`#ecom-${w}-hint`).textContent  = live ? 'Customers can browse and order' : 'Only you can see it';
+      $(`#ecom-${w}-url`).textContent   = url ? url.replace(/^https?:\/\//, '') : '-';
+      $(`#ecom-${w}-url`).title         = url;
+      $(`#ecom-${w}-sub`).innerHTML     = `${live ? '<span class="bp-live-pill"><i class="fa fa-circle"></i> Live</span>' : '<span class="bp-live-pill draft">Offline</span>'} ${esc(url.replace(/^https?:\/\//, ''))}`;
+    });
+  }
+
+  // Sidebar switch in either window: publish / take offline straight away.
+  // Keeps the Website section's "Store is live" box (and its saved copy) in step
+  // so it doesn't show as an unsaved change.
+  async function setLive(cb) {
+    const want  = cb.checked;
+    const label = cb.closest('.ecom-side-live');
+    label?.classList.add('busy');
+    const res = await API.ecomStoreUpdate({ is_published: want });
+    label?.classList.remove('busy');
+    if (res.status !== 200) { cb.checked = !want; toast(errMsg(res, 'Could not update the store.'), 'error'); return; }
+    applyStore(res.body.data);
+    const live = !!res.body.data.is_published;
+    $('#ecom-s-published').checked = live;
+    if (s.settingsSaved) {
+      const snap = JSON.parse(s.settingsSaved);
+      snap.is_published = live;
+      s.settingsSaved = JSON.stringify(snap);
+    }
+    syncSetupNote();
+    toast(live ? 'Your store is now live.' : 'Your store is now offline.', 'info');
   }
 
   async function ensureStore() {
@@ -96,7 +136,7 @@ const Ecom = (() => {
   async function visitWebsite() {
     const store = await ensureStore();
     if (!store?.url) { toast('Store website is not available yet.', 'error'); return; }
-    if (!store.is_published) toast('Your store is offline — visitors will see a "coming soon" page until you publish it.', 'info');
+    if (!store.is_published) toast('Your store is offline - visitors will see a "coming soon" page until you publish it.', 'info');
     window.electronAPI.openExternal(store.url);
   }
 
@@ -114,24 +154,135 @@ const Ecom = (() => {
     if (res.status !== 200) { toast(errMsg(res, 'Could not update the store.'), 'error'); return; }
     applyStore(res.body.data);
     toast(res.body.data.is_published ? 'Your store is now live.' : 'Your store is now offline.', 'info');
-    if (s.view === 'settings') fillSettings(res.body.data);
   }
 
   // ── View switching ────────────────────────────────────────────────────────
+  const VIEWS = { dashboard: '#ecom-dashboard-view', orders: '#ecom-orders-view', products: '#ecom-products-view' };
+  // Old tab names that now open a section of the Store Setup / Website Design window
+  const SETUP_VIEWS  = { settings: 'website', payments: 'offline' };
+  const DESIGN_VIEWS = { template: 'template', slider: 'slider' };
+
   function switchView(view) {
+    if (SETUP_VIEWS[view])  { openSetup(SETUP_VIEWS[view]); return; }
+    if (DESIGN_VIEWS[view]) { openDesign(DESIGN_VIEWS[view]); return; }
+    if (!VIEWS[view]) view = 'dashboard';
     s.view = view;
-    const views = { dashboard: '#ecom-dashboard-view', orders: '#ecom-orders-view', products: '#ecom-products-view', settings: '#ecom-settings-view',
-                    template: '#ecom-template-view', slider: '#ecom-slider-view', payments: '#ecom-payments-view' };
-    Object.entries(views).forEach(([k, sel]) => $(sel)?.classList.toggle('active', k === view));
+    Object.entries(VIEWS).forEach(([k, sel]) => $(sel)?.classList.toggle('active', k === view));
     $$('[data-ecomview]').forEach(b => b.classList.toggle('active', b.dataset.ecomview === view));
     if (view === 'dashboard') loadDashboard();
     if (view === 'orders')    loadOrders();
     if (view === 'products')  loadListings();
-    if (view === 'settings')  loadSettings();
-    if (view === 'template')  loadTemplates();
-    if (view === 'slider')    loadSlides();
-    if (view === 'payments')  loadGateways();
   }
+
+  // ── mac-style window open / close (shared by Store Setup and Website Design)
+  const macIsOpen = sel => { const o = $(sel); return !!o && o.style.display === 'flex' && !o.classList.contains('mac-out'); };
+  function macShow(o) {
+    o.classList.remove('mac-out', 'mac-in');
+    o.style.display = 'flex';
+    void o.offsetWidth;
+    o.classList.add('mac-in');
+  }
+  function macHide(o) {
+    if (!o || o.style.display === 'none') return;
+    o.classList.remove('mac-in');
+    o.classList.add('mac-out');
+    setTimeout(() => {
+      if (!o.classList.contains('mac-out')) return; // reopened meanwhile
+      o.classList.remove('mac-out');
+      o.style.display = 'none';
+    }, 190);
+  }
+
+  // ═══════════════════════════ STORE SETUP WINDOW ══════════════════════════
+  // Ribbon → Store Setup. Sidebar on the left, one section at a time on the
+  // right. Store settings sections share the footer Save button; payment
+  // sections save from their own buttons.
+  const SETUP_SECS = ['website', 'branding', 'contact', 'checkout', 'seo', 'offline', 'gateways'];
+  const OWN_SAVE   = {
+    offline:  '<i class="fa fa-circle-info"></i> Each payment option has its own Save button',
+    gateways: '<i class="fa fa-circle-info"></i> Each payment option has its own Save button',
+  };
+
+  const setupOpen = () => macIsOpen('#ecom-setup-modal');
+
+  function setupSection(sec) {
+    if (!SETUP_SECS.includes(sec)) sec = 'website';
+    s.setupSec = sec;
+    $$('#ecom-setup-modal [data-esec]').forEach(el => el.classList.toggle('active', el.dataset.esec === sec));
+    $('#ecom-s-save').style.display = OWN_SAVE[sec] ? 'none' : '';
+    const c = $('#ecom-setup-content');
+    if (c) c.scrollTop = 0;
+    $('#ecom-setup-modal .jt-nav-item.active')?.scrollIntoView({ block: 'nearest' });
+    syncSetupNote();
+  }
+
+  const settingsDirty = () => !!s.settingsSaved && JSON.stringify(settingsBody()) !== s.settingsSaved;
+
+  function syncSetupNote() {
+    const note = $('#ecom-setup-note');
+    if (!note) return;
+    const dirty = settingsDirty();
+    note.classList.toggle('dirty', dirty);
+    note.innerHTML = dirty
+      ? '<i class="fa fa-circle"></i> Unsaved store settings'
+      : OWN_SAVE[s.setupSec]
+        ? OWN_SAVE[s.setupSec]
+        : `<i class="fa fa-circle-check"></i> All changes saved${s.store?.is_published ? ' - your store is live' : ''}`;
+    const btn = $('#ecom-s-save');
+    if (btn && !btn.dataset.busy) btn.disabled = !dirty;
+  }
+
+  async function openSetup(sec) {
+    const o = $('#ecom-setup-modal');
+    if (!o) return;
+    const wasOpen = setupOpen();
+    if (!wasOpen) macShow(o);
+    setupSection(typeof sec === 'string' ? sec : (wasOpen ? s.setupSec : 'website'));
+    if (!wasOpen) await loadSetup();
+  }
+
+  async function loadSetup() {
+    s.settingsSaved = null;
+    syncSetupNote();
+    await Promise.all([loadSettings(), loadGateways()]);
+    syncSetupNote();
+  }
+
+  function closeSetup() {
+    if (settingsDirty() && !confirm('You have store settings that are not saved yet. Close and discard them?')) return;
+    macHide($('#ecom-setup-modal'));
+    s.settingsSaved = null;
+  }
+
+  // ═══════════════════════════ WEBSITE DESIGN WINDOW ═══════════════════════
+  // Ribbon → Website Design. Template + brand colour, and the homepage slider.
+  const DESIGN_SECS = {
+    template: '<i class="fa fa-circle-info"></i> Apply template saves the design and colour',
+    slider:   '<i class="fa fa-circle-info"></i> Slide changes save straight away',
+  };
+
+  const designOpen = () => macIsOpen('#ecom-design-modal');
+
+  function designSection(sec) {
+    if (!DESIGN_SECS[sec]) sec = 'template';
+    s.designSec = sec;
+    $$('#ecom-design-modal [data-dsec]').forEach(el => el.classList.toggle('active', el.dataset.dsec === sec));
+    const c = $('#ecom-design-content');
+    if (c) c.scrollTop = 0;
+    $('#ecom-design-note').innerHTML = DESIGN_SECS[sec];
+  }
+
+  async function openDesign(sec) {
+    const o = $('#ecom-design-modal');
+    if (!o) return;
+    const wasOpen = designOpen();
+    if (!wasOpen) macShow(o);
+    designSection(typeof sec === 'string' ? sec : (wasOpen ? s.designSec : 'template'));
+    if (!wasOpen) await loadDesign();
+  }
+
+  const loadDesign  = () => Promise.all([ensureStore(), loadTemplates(), loadSlides()]);
+  const closeDesign = () => macHide($('#ecom-design-modal'));
 
   function open(view, extra) {
     activateTab('ecommerce');
@@ -461,6 +612,7 @@ const Ecom = (() => {
     const prev = $(`#ecom-s-${kind}-prev`);
     prev.style.backgroundImage = url ? `url("${url.replace(/"/g, '%22')}")` : '';
     prev.innerHTML = url ? '' : `<i class="fa ${kind === 'logo' ? 'fa-image' : 'fa-panorama'}"></i>`;
+    syncSetupNote();
   }
 
   function fillSettings(st) {
@@ -491,6 +643,8 @@ const Ecom = (() => {
     $('#ecom-s-ig').value = soc.instagram || '';
     $('#ecom-s-tt').value = soc.tiktok || '';
     $('#ecom-s-yt').value = soc.youtube || '';
+    s.settingsSaved = JSON.stringify(settingsBody());
+    syncSetupNote();
   }
 
   async function uploadImage(kind) {
@@ -510,19 +664,15 @@ const Ecom = (() => {
     else toast(errMsg(res, 'Upload failed.'), 'error');
   }
 
-  async function saveSettings() {
-    const name = ($('#ecom-s-name').value || '').trim();
-    const slug = ($('#ecom-s-slug').value || '').trim().toLowerCase();
-    if (!name) { alertEl('#ecom-s-alert', 'Store name is required.'); return; }
-    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) { alertEl('#ecom-s-alert', 'Web address may only contain lowercase letters, numbers and single dashes.'); return; }
-
+  function settingsBody() {
     const social = {};
     [['facebook', '#ecom-s-fb'], ['instagram', '#ecom-s-ig'], ['tiktok', '#ecom-s-tt'], ['youtube', '#ecom-s-yt']]
       .forEach(([k, sel]) => { const v = strOrNull(sel); if (v) social[k] = v; });
 
-    const body = {
+    return {
       is_published:          $('#ecom-s-published').checked,
-      name, slug,
+      name:                  ($('#ecom-s-name').value || '').trim(),
+      slug:                  ($('#ecom-s-slug').value || '').trim().toLowerCase(),
       tagline:               strOrNull('#ecom-s-tagline'),
       about:                 strOrNull('#ecom-s-about'),
       announcement:          strOrNull('#ecom-s-announcement'),
@@ -540,14 +690,36 @@ const Ecom = (() => {
       seo_description:       strOrNull('#ecom-s-seo-desc'),
       social_links:          social,
     };
+  }
+
+  // Which Store Setup section holds a field, so a validation error can show it
+  const FIELD_SEC = { name: 'website', slug: 'website' };
+
+  async function saveSettings() {
+    const body = settingsBody();
+    const fail = (msg, field) => {
+      if (FIELD_SEC[field]) setupSection(FIELD_SEC[field]);
+      alertEl('#ecom-s-alert', msg);
+      if (field) setTimeout(() => $(`#ecom-s-${field}`)?.focus(), 30);
+      return false;
+    };
+    if (!body.name) return fail('Store name is required.', 'name');
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(body.slug)) return fail('Web address may only contain lowercase letters, numbers and single dashes.', 'slug');
+
     const btn = $('#ecom-s-save');
+    btn.dataset.busy = '1';
     btn.disabled = true;
+    btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Saving...';
     const res = await API.ecomStoreUpdate(body);
-    btn.disabled = false;
-    if (res.status !== 200) { alertEl('#ecom-s-alert', errMsg(res, 'Save failed.')); return; }
+    delete btn.dataset.busy;
+    btn.innerHTML = '<i class="fa fa-check"></i> Save store settings';
+    if (res.status !== 200) { alertEl('#ecom-s-alert', errMsg(res, 'Save failed.')); syncSetupNote(); return false; }
     applyStore(res.body.data);
     fillSettings(res.body.data);
+    if (res.body.data.theme_color) setTplColor(res.body.data.theme_color);
     alertEl('#ecom-s-alert', 'Store settings saved.', true);
+    setTimeout(() => { if ($('#ecom-s-alert')?.textContent === 'Store settings saved.') alertEl('#ecom-s-alert', ''); }, 2500);
+    return true;
   }
 
   // ═══════════════════════════ WEBSITE TEMPLATE ════════════════════════════
@@ -588,6 +760,22 @@ const Ecom = (() => {
     $$('#ecom-tpl-grid .tplp').forEach(p => p.style.setProperty('--c', c));
   }
 
+  // The theme colour is edited in two places (Website section and Template
+  // section). After either saves, bring the other one up to date without
+  // marking the store settings as changed.
+  function syncThemeColor(c) {
+    if (!c) return;
+    setTplColor(c);
+    $('#ecom-s-color').value = c;
+    $('#ecom-s-color-hex').textContent = c;
+    if (s.settingsSaved) {
+      const snap = JSON.parse(s.settingsSaved);
+      snap.theme_color = $('#ecom-s-color').value;
+      s.settingsSaved = JSON.stringify(snap);
+    }
+    syncSetupNote();
+  }
+
   async function saveTemplate() {
     if (!s.tplSelected) return;
     const btn = $('#ecom-tpl-save');
@@ -596,6 +784,7 @@ const Ecom = (() => {
     btn.disabled = false;
     if (res.status !== 200) { alertEl('#ecom-tpl-alert', errMsg(res, 'Could not apply template.')); return; }
     applyStore(res.body.data);
+    syncThemeColor(res.body.data.theme_color);
     alertEl('#ecom-tpl-alert', 'Template applied to your website.', true);
     loadTemplates().then(() => alertEl('#ecom-tpl-alert', 'Template applied to your website.', true));
   }
@@ -614,7 +803,7 @@ const Ecom = (() => {
     const list = $('#ecom-sld-list');
     $('#ecom-sld-add').disabled = s.slides.length >= 10;
     if (!s.slides.length) {
-      list.innerHTML = '<div class="ecom-empty"><i class="fa fa-images" style="font-size:28px;display:block;margin-bottom:8px"></i>No slides yet. Without slides your store shows the banner from Store Settings.<br>Click <strong>Add Slide</strong> to create a rotating homepage slider.</div>';
+      list.innerHTML = '<div class="ecom-empty"><i class="fa fa-images" style="font-size:28px;display:block;margin-bottom:8px"></i>No slides yet. Without slides your store shows the banner from Store Setup.<br>Click <strong>Add Slide</strong> to create a rotating homepage slider.</div>';
       return;
     }
     list.innerHTML = s.slides.map((sl, i) => `
@@ -732,7 +921,7 @@ const Ecom = (() => {
     const warn = $('#ecom-pay-currency-warn');
     const isoOk = /^[A-Z]{3}$/.test(String(d.currency || '').toUpperCase());
     warn.style.display = isoOk ? 'none' : '';
-    warn.innerHTML = '<i class="fa fa-triangle-exclamation"></i> Online payments need a 3-letter currency code (e.g. <b>LKR</b> or <b>USD</b>). Set it in <a href="#" data-ecom-goto="settings">Store Settings</a> first.';
+    warn.innerHTML = '<i class="fa fa-triangle-exclamation"></i> Online payments need a 3-letter currency code (e.g. <b>LKR</b> or <b>USD</b>). Set it in <a href="#" data-ecom-sec="checkout">Checkout &amp; shipping</a> first.';
 
     s.gateways = d.gateways || [];
     box.innerHTML = s.gateways.map(g => {
@@ -755,7 +944,7 @@ const Ecom = (() => {
           <div class="ecom-gw-body">
             <div class="ecom-grid2">
               ${fields}
-              <label class="ecom-check full"><span class="ecom-switch"><input type="checkbox" data-gw-sandbox ${g.is_sandbox ? 'checked' : ''}><span></span></span> Sandbox / test mode — no real money is charged</label>
+              <label class="ecom-check full"><span class="ecom-switch"><input type="checkbox" data-gw-sandbox ${g.is_sandbox ? 'checked' : ''}><span></span></span> Sandbox / test mode - no real money is charged</label>
             </div>
             <div class="ecom-gw-foot">
               <span class="ecom-gw-help"><i class="fa fa-circle-question"></i> ${esc(GW_HELP[g.key]?.text || '')} <a href="#" data-gw-help="${esc(g.key)}">Open</a></span>
@@ -821,19 +1010,52 @@ const Ecom = (() => {
     $('#rb-ecom-orders-shipped')?.addEventListener('click', () => { s.ordStatus = 'shipped'; s.ordPage = 1; open('orders'); });
     $('#rb-ecom-products')?.addEventListener('click',       () => open('products'));
     $('#rb-ecom-add-products')?.addEventListener('click',   () => open('products', openAdd));
-    $('#rb-ecom-settings')?.addEventListener('click',       () => open('settings'));
+    $('#rb-ecom-setup')?.addEventListener('click',          () => openSetup());
+    $('#rb-ecom-design')?.addEventListener('click',         () => openDesign());
     $('#rb-ecom-visit')?.addEventListener('click',          visitWebsite);
     $('#rb-ecom-copy-link')?.addEventListener('click',      copyLink);
-    $('#rb-ecom-template')?.addEventListener('click',       () => open('template'));
-    $('#rb-ecom-slider')?.addEventListener('click',         () => open('slider'));
-    $('#rb-ecom-payments')?.addEventListener('click',       () => open('payments'));
     $('#rb-ecom-refresh')?.addEventListener('click',        () => { s.store = null; switchView(s.view); });
 
-    // In-panel links between views (e.g. Settings → Payment Gateways)
-    $('#panel-ecommerce')?.addEventListener('click', e => {
-      const a = e.target.closest('[data-ecom-goto]');
-      if (a) { e.preventDefault(); switchView(a.dataset.ecomGoto); }
+    // Store Setup window: sidebar, in-section links, close, reload, Ctrl+S
+    const setup = $('#ecom-setup-modal');
+    setup?.addEventListener('click', e => {
+      const nav = e.target.closest('.jt-nav-item[data-esec], [data-ecom-sec]');
+      if (!nav) return;
+      e.preventDefault();
+      setupSection(nav.dataset.esec || nav.dataset.ecomSec);
     });
+    setup?.addEventListener('mousedown', e => { if (e.target === setup) closeSetup(); });
+    $('#ecom-setup-content')?.addEventListener('input',  syncSetupNote);
+    $('#ecom-setup-content')?.addEventListener('change', syncSetupNote);
+    $('#ecom-setup-close')?.addEventListener('click',  closeSetup);
+    $('#ecom-setup-cancel')?.addEventListener('click', closeSetup);
+    $('#ecom-setup-visit')?.addEventListener('click',  visitWebsite);
+    $('#ecom-setup-reload')?.addEventListener('click', () => {
+      if (settingsDirty() && !confirm('Reload and discard your unsaved store settings?')) return;
+      alertEl('#ecom-s-alert', '');
+      loadSetup();
+    });
+    document.addEventListener('keydown', e => {
+      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 's' || !setupOpen()) return;
+      e.preventDefault();
+      if (settingsDirty()) saveSettings();
+    });
+
+    // Sidebar status card (both windows)
+    $$('[data-ecom-live]').forEach(cb => cb.addEventListener('change', () => setLive(cb)));
+    $$('[data-ecom-copy]').forEach(b => b.addEventListener('click', copyLink));
+
+    // Website Design window: sidebar, close, reload
+    const design = $('#ecom-design-modal');
+    design?.addEventListener('click', e => {
+      const nav = e.target.closest('.jt-nav-item[data-dsec]');
+      if (nav) designSection(nav.dataset.dsec);
+    });
+    design?.addEventListener('mousedown', e => { if (e.target === design) closeDesign(); });
+    $('#ecom-design-close')?.addEventListener('click',  closeDesign);
+    $('#ecom-design-cancel')?.addEventListener('click', closeDesign);
+    $('#ecom-design-visit')?.addEventListener('click',  visitWebsite);
+    $('#ecom-design-reload')?.addEventListener('click', () => { alertEl('#ecom-tpl-alert', ''); s.store = null; loadDesign(); });
 
     // Website template
     $('#ecom-tpl-save')?.addEventListener('click', saveTemplate);
@@ -861,7 +1083,7 @@ const Ecom = (() => {
     $('#ecom-visit-btn')?.addEventListener('click',     visitWebsite);
     $('#ecom-hero-publish')?.addEventListener('click',  togglePublish);
     $('#ecom-hero-products')?.addEventListener('click', () => { switchView('products'); openAdd(); });
-    $('#ecom-hero-settings')?.addEventListener('click', () => switchView('settings'));
+    $('#ecom-hero-settings')?.addEventListener('click', () => openSetup('website'));
     $('#ecom-hero-copy')?.addEventListener('click',     copyLink);
     $('#ecom-see-orders')?.addEventListener('click', e => { e.preventDefault(); s.ordStatus = ''; switchView('orders'); });
 
@@ -908,7 +1130,7 @@ const Ecom = (() => {
 
   wire();
 
-  return { view: () => s.view, switchView, open, openOrder };
+  return { view: () => s.view, switchView, open, openOrder, openSetup, openDesign };
 })();
 
 window.Ecom           = Ecom;

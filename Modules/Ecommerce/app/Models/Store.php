@@ -10,10 +10,10 @@ class Store extends Model
 {
     /** Storefront designs — rendered by storefront.blade.php via a `tpl-{key}` body class. */
     public const TEMPLATES = [
-        'classic' => ['name' => 'Classic',  'description' => 'Clean cards on a soft background with a sticky header — fits any shop.'],
+        'classic' => ['name' => 'Classic',  'description' => 'Clean cards on a soft background with a sticky header - fits any shop.'],
         'modern'  => ['name' => 'Modern',   'description' => 'Rounded, airy layout with gradient accents and larger product photos.'],
-        'minimal' => ['name' => 'Minimal',  'description' => 'White space, serif headings and borderless products — ideal for boutiques.'],
-        'bold'    => ['name' => 'Bold',     'description' => 'Dark header, big type and high-contrast cards — great for fashion & tech.'],
+        'minimal' => ['name' => 'Minimal',  'description' => 'White space, serif headings and borderless products - ideal for boutiques.'],
+        'bold'    => ['name' => 'Bold',     'description' => 'Dark header, big type and high-contrast cards - great for fashion & tech.'],
     ];
 
     protected $table = 'ecom_stores';
