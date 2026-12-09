@@ -20823,17 +20823,28 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 
 <!-- ── Custom requirement form prompt (services) ───────────────────────── -->
 <div id="pos-custom-req-overlay" class="bwz-overlay" style="display:none" role="dialog" aria-modal="true">
-  <div class="eod-modal" style="width:400px">
+  <div class="eod-modal creq-modal">
     <div class="eod-modal-header">
       <span><i class="fa fa-list-check"></i> <span id="pos-custom-req-title">Service Details</span></span>
+      <button type="button" class="creq-close" id="pos-custom-req-x" title="Close (Esc)"><i class="fa fa-xmark"></i></button>
     </div>
-    <div class="eod-modal-body">
-      <p id="pos-custom-req-service-name" style="font-size:13px;font-weight:700;color:var(--text);margin:0 0 14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></p>
-      <div id="pos-custom-req-fields" class="pos-custom-req-fields"></div>
+    <div class="creq-hero">
+      <div class="creq-hero-icon"><i class="fa fa-screwdriver-wrench"></i></div>
+      <div class="creq-hero-text">
+        <div id="pos-custom-req-service-name" class="creq-hero-name"></div>
+        <div id="pos-custom-req-service-meta" class="creq-hero-meta"></div>
+      </div>
+      <div id="pos-custom-req-price" class="creq-hero-price"></div>
+    </div>
+    <div class="eod-modal-body creq-body">
+      <div id="pos-custom-req-fields" class="pos-custom-req-fields creq-grid"></div>
     </div>
     <div class="eod-modal-footer">
-      <button class="psm-btn-cancel" id="pos-custom-req-cancel">Cancel</button>
-      <button class="eod-settle-btn" id="pos-custom-req-confirm"><i class="fa fa-check"></i> Add to Cart</button>
+      <span class="creq-progress"><span id="pos-custom-req-progress">0 of 0 filled</span><span class="creq-hint">Enter - next field &nbsp;·&nbsp; Ctrl+Enter - add &nbsp;·&nbsp; Esc - cancel</span></span>
+      <span style="display:flex;gap:10px">
+        <button class="psm-btn-cancel" id="pos-custom-req-cancel">Cancel</button>
+        <button class="eod-settle-btn" id="pos-custom-req-confirm"><i class="fa fa-check"></i> Add to Cart</button>
+      </span>
     </div>
   </div>
 </div>

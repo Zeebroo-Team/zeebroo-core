@@ -343,6 +343,7 @@
       <div class="crm-rep-groups">
         ${navBtn('data-nav="forms"', 'fa-folder-open', 'My forms', 'Forms your team uses', F.view === 'forms', `<span class="bp-nav-badge cfm-nav-count">${forms().length}</span>`)}
         ${navBtn('data-nav="templates"', 'fa-wand-magic-sparkles', 'Template library', 'Installment, job, KYC and more', F.view === 'templates', `<span class="bp-nav-badge cfm-nav-count">${presets().length}</span>`)}
+        ${navBtn('data-nav="guide"', 'fa-book-open', 'How it works', 'Short guide to forms', F.view === 'guide')}
       </div>
       ${canEdit() ? '<button type="button" class="cfm-side-new" data-act="new"><i class="fa fa-plus"></i> New blank form</button>' : ''}
       ${forms().length ? `<div class="crm-rep-side-title">Forms</div>
@@ -387,7 +388,7 @@
     if (!content) return;
     if (F.filter !== 'all' && !forms().some(f => f.purpose === F.filter)) F.filter = 'all';
     const scroll = content.scrollTop;
-    const body = F.view === 'edit' ? viewEditor() : F.view === 'templates' ? viewTemplates() : viewForms();
+    const body = F.view === 'edit' ? viewEditor() : F.view === 'templates' ? viewTemplates() : F.view === 'guide' ? viewGuide() : viewForms();
     // A fresh wrapper each time, so the delegated listeners are never added twice
     content.innerHTML = `<div class="cfm-view"><div class="svc-form-alert" id="cfm-alert" style="display:none"></div>${body}</div>`;
     const view = content.firstElementChild;
@@ -463,6 +464,18 @@
     </section>`;
   }
 
+  // Numbered outline of a form: section name, "x1-2" when it repeats, field count
+  function sectionSteps(sections) {
+    const secs = (sections || [])
+      .map(s => ({ s, n: (s.fields || []).filter(f => f.type !== 'heading').length }))
+      .filter(x => x.n);
+    if (!secs.length) return '<div class="cfm-tpl-steps cfm-steps-empty"><i class="fa fa-list-check"></i> No fields yet</div>';
+    return `<ol class="cfm-tpl-steps">
+      ${secs.map(({ s, n }, i) => `
+        <li><span class="cfm-tpl-num">${i + 1}</span><span class="cfm-tpl-sec">${esc(s.title || 'Section')}${s.repeat ? ` <span class="cfm-rep">x${s.min === s.max ? s.max : `${s.min}-${s.max}`}</span>` : ''}</span><small>${plural(n, 'field')}</small></li>`).join('')}
+    </ol>`;
+  }
+
   function formCards() {
     const q = F.search.trim().toLowerCase();
     const list = forms().filter(f => (F.filter === 'all' || f.purpose === F.filter)
@@ -470,7 +483,7 @@
     if (!list.length) return '<div class="cfm-none"><i class="fa fa-magnifying-glass"></i> No forms match.</div>';
     const edit = canEdit();
     return list.map(f => `
-      <div class="cfm-card${f.is_active ? '' : ' is-off'}" data-open="${f.id}" style="--cf-accent:${esc(f.settings?.accent_color || '#2563eb')}">
+      <div class="cfm-card cfm-tpl cfm-mine${f.is_active ? '' : ' is-off'}" data-open="${f.id}">
         <div class="cfm-card-top">
           <span class="cfm-card-ic"><i class="fa ${PURPOSE_ICON[f.purpose] || 'fa-file-lines'}"></i></span>
           <div class="cfm-card-title">
@@ -478,19 +491,58 @@
             <div class="cfm-card-meta"><span class="cfm-pill">${esc(purposeLabel(f.purpose))}</span><span>${plural(f.field_count, 'field')}</span></div>
           </div>
           <span class="cfm-card-badges">
-            ${f.is_default ? '<span class="cfm-badge def"><i class="fa fa-star"></i> Default</span>' : ''}
-            ${f.is_active ? '' : '<span class="cfm-badge off">Off</span>'}
+            ${f.is_default ? '<span class="cfm-badge added" title="Offered first for this purpose"><i class="fa fa-star"></i> Default</span>' : ''}
+            ${f.is_active ? '' : '<span class="cfm-badge off" title="Kept but not offered">Off</span>'}
           </span>
         </div>
-        ${fieldChips(f.sections, 3)}
+        <small class="cfm-card-desc">${esc(f.description || PURPOSE_HINT[f.purpose] || '')}</small>
+        ${sectionSteps(f.sections)}
         <div class="cfm-card-acts">
-          <button type="button" class="cfm-act-main" data-card="edit" data-id="${f.id}"><i class="fa ${edit ? 'fa-pen' : 'fa-eye'}"></i> ${edit ? 'Edit fields' : 'Open'}</button>
+          <button type="button" class="cfm-act-main cfm-tpl-use" data-card="edit" data-id="${f.id}"><i class="fa ${edit ? 'fa-pen' : 'fa-eye'}"></i> ${edit ? 'Edit fields' : 'Open'}</button>
           ${edit ? `
-          <button type="button" data-card="dup" data-id="${f.id}" title="Make a copy"><i class="fa fa-copy"></i></button>
-          ${f.is_default || !f.is_active ? '' : `<button type="button" data-card="default" data-id="${f.id}" title="Make this the default ${esc(purposeLabel(f.purpose).toLowerCase())} form"><i class="fa fa-star"></i></button>`}
-          <button type="button" class="danger" data-card="delete" data-id="${f.id}" title="Delete"><i class="fa fa-trash"></i></button>` : ''}
+          <button type="button" class="cfm-icon-act" data-card="dup" data-id="${f.id}" title="Make a copy"><i class="fa fa-copy"></i></button>
+          ${f.is_default || !f.is_active ? '' : `<button type="button" class="cfm-icon-act" data-card="default" data-id="${f.id}" title="Make this the default ${esc(purposeLabel(f.purpose).toLowerCase())} form"><i class="fa fa-star"></i></button>`}
+          <button type="button" class="cfm-icon-act danger" data-card="delete" data-id="${f.id}" title="Delete"><i class="fa fa-trash"></i></button>` : ''}
         </div>
       </div>`).join('');
+  }
+
+  // Full field list of a template in a sheet over the window
+  function previewTemplate(key) {
+    const p = presets().find(x => x.key === key);
+    const w = win();
+    if (!p || !w) return;
+    w.querySelector('.bp-sheet-wrap')?.remove();
+    const wrap = document.createElement('div');
+    wrap.className = 'bp-sheet-wrap';
+    wrap.innerHTML = `
+      <div class="bp-sheet cfm-peek" role="dialog" aria-modal="true">
+        <div class="cfm-card-top">
+          <span class="cfm-card-ic"><i class="fa ${esc(p.icon || 'fa-file-lines')}"></i></span>
+          <div class="cfm-card-title">
+            <b class="cfm-card-name">${esc(p.name)}</b>
+            <div class="cfm-card-meta"><span class="cfm-pill">${esc(purposeLabel(p.purpose))}</span><span>${plural(p.field_count, 'field')}</span></div>
+          </div>
+          <button type="button" class="mac-close-btn" data-peek="close" title="Close (Esc)"><i class="fa fa-xmark"></i></button>
+        </div>
+        <small class="cfm-card-desc">${esc(p.description)}</small>
+        <div class="cfm-peek-body">${fieldChips(p.sections, 99)}</div>
+        <small class="cfm-peek-note"><i class="fa fa-circle-info"></i> Fields marked <b class="cfm-req-dot">*</b> must be filled in. You can change, add or remove any field after you use the template.</small>
+        <div class="bp-sheet-btns">
+          ${canEdit() ? `<button type="button" class="po-btn-primary" data-peek="use"><i class="fa fa-plus"></i> Use template</button>` : ''}
+          <button type="button" class="po-btn-ghost" data-peek="close">Close</button>
+        </div>
+      </div>`;
+    const done = () => { document.removeEventListener('keydown', onKey, true); wrap.remove(); };
+    const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(); } };
+    wrap.addEventListener('mousedown', e => { if (e.target === wrap) done(); });
+    wrap.addEventListener('click', e => {
+      const a = e.target.closest('[data-peek]')?.dataset.peek;
+      if (a === 'close') done();
+      if (a === 'use') { done(); createForm({ preset: p.key }); }
+    });
+    document.addEventListener('keydown', onKey, true);
+    w.appendChild(wrap);
   }
 
   function viewTemplates() {
@@ -499,22 +551,154 @@
       ${secHead('fa-wand-magic-sparkles', 'Template library', 'Ready forms for installments, job orders and customers. Use one, then change any field.')}
       ${offlineNote()}
       ${chips(presets(), F.tplFilter, 'data-tfilter')}
-      <div class="cfm-grid">
-        ${list.map(p => `
-          <div class="cfm-card cfm-tpl" style="--cf-accent:${esc(p.settings?.accent_color || '#2563eb')}">
+      <div class="cfm-grid cfm-tpl-grid">
+        ${list.map(p => {
+          const added = forms().some(f => (f.name || '').trim().toLowerCase() === (p.name || '').trim().toLowerCase());
+          return `
+          <div class="cfm-card cfm-tpl">
             <div class="cfm-card-top">
               <span class="cfm-card-ic"><i class="fa ${esc(p.icon || 'fa-file-lines')}"></i></span>
               <div class="cfm-card-title">
                 <b class="cfm-card-name">${esc(p.name)}</b>
                 <div class="cfm-card-meta"><span class="cfm-pill">${esc(purposeLabel(p.purpose))}</span><span>${plural(p.field_count, 'field')}</span></div>
               </div>
+              ${added ? '<span class="cfm-badge added"><i class="fa fa-check"></i> Added</span>' : ''}
             </div>
             <small class="cfm-card-desc">${esc(p.description)}</small>
-            ${fieldChips(p.sections, 4)}
-            ${canEdit() ? `<div class="cfm-card-acts"><button type="button" class="cfm-act-main" data-tpl-use="${esc(p.key)}"><i class="fa fa-check"></i> Use template</button></div>` : ''}
-          </div>`).join('')}
+            ${sectionSteps(p.sections)}
+            <div class="cfm-card-acts">
+              <button type="button" class="cfm-tpl-peek" data-tpl-peek="${esc(p.key)}"><i class="fa fa-eye"></i> Preview fields</button>
+              ${canEdit() ? `<button type="button" class="cfm-act-main cfm-tpl-use" data-tpl-use="${esc(p.key)}"><i class="fa fa-plus"></i> Use template</button>` : ''}
+            </div>
+          </div>`;
+        }).join('')}
       </div>
     </section>`;
+  }
+
+  // ── How it works: a short user manual inside the window ──────────────────
+  const TYPE_HELP = {
+    text: 'One line of text, like a name or a workplace.',
+    textarea: 'Several lines, like an address or a fault description.',
+    select: 'Pick one option from a list you write.',
+    radio: 'Pick one option, shown as buttons.',
+    number: 'Whole or decimal numbers, like a quantity.',
+    amount: 'Money, like monthly income or estimated cost.',
+    date: 'A date picker, like date of birth.',
+    yesno: 'A simple Yes or No, like "Under warranty".',
+    phone: 'A phone number.',
+    email: 'An email address.',
+    nic: 'A Sri Lankan NIC number. The format is checked.',
+    id_copy: 'Photos of the front and the back of the NIC.',
+    file: 'Any photo or file, like proof of address.',
+  };
+
+  function viewGuide() {
+    const card = (icon, title, body) => `
+      <div class="cfg-card"><span class="cfm-card-ic"><i class="fa ${icon}"></i></span>
+        <div><b>${title}</b><p>${body}</p></div></div>`;
+    const step = (n, title, body, btn = '') => `
+      <li class="cfg-step"><span class="cfm-tpl-num">${n}</span><div><b>${title}</b><p>${body}</p>${btn}</div></li>`;
+    const guide = (icon, title, steps) => `
+      <div class="cfg-guide">
+        <div class="cfg-guide-head"><span class="cfm-card-ic"><i class="fa ${icon}"></i></span><b>${title}</b></div>
+        <ol>${steps.map(s => `<li>${s}</li>`).join('')}</ol>
+      </div>`;
+    return `
+      <section class="jt-sec cfg-hero">
+        ${secHead('fa-book-open', 'How Custom Forms work', 'A form is a list of details your staff ask a customer. Make it once here, then use it everywhere.')}
+        <p class="cfg-lead">Instead of typing the same questions again for every installment sale or repair job, you build a form (for example
+          <b>Installment application</b>: customer details, NIC copy, income and guarantors) and pick it where you need it.</p>
+        <ol class="cfg-steps">
+          ${step(1, 'Start from a template or a blank form', 'Templates already have the usual fields for installments, repairs, bookings and customer KYC.',
+            `<button type="button" class="cfm-guide-link" data-gnav="templates"><i class="fa fa-wand-magic-sparkles"></i> Open template library</button>`)}
+          ${step(2, 'Change the fields to suit your shop', 'Rename, add, remove or reorder fields. Turn on Required for details that must be filled in.')}
+          ${step(3, 'Save, then pick it where you need it', 'Choose the form in an installment product, a job type or a service. Mark one form as Default so it is chosen first.',
+            `<button type="button" class="cfm-guide-link" data-gnav="forms"><i class="fa fa-folder-open"></i> Go to My forms</button>`)}
+        </ol>
+      </section>
+
+      <section class="jt-sec">
+        ${secHead('fa-circle-question', 'Why use Custom Forms', 'Ask the right questions every time, without extra work.')}
+        <div class="cfg-grid">
+          ${card('fa-clock', 'Save time', 'Build the questions once. Staff do not type the same list again for every sale or job.')}
+          ${card('fa-list-check', 'Nothing is missed', 'Required fields must be filled in, so no NIC, phone number or guarantor is forgotten.')}
+          ${card('fa-people-group', 'Same for every staff member', 'Every cashier and technician asks the same questions in the same order.')}
+          ${card('fa-shield-halved', 'Safer installments', 'Keep NIC copies, income and guarantor details with each installment sale, ready when you need to follow up.')}
+          ${card('fa-store', 'Made for your shop', 'Add only the details you care about. Change them any time as your business grows.')}
+          ${card('fa-magnifying-glass', 'Easy to find later', 'Answers are saved with the sale, job or customer, so you can look them up any time.')}
+        </div>
+      </section>
+
+      <section class="jt-sec">
+        ${secHead('fa-person-chalkboard', 'Quick user guide', 'Follow these simple steps for the most common tasks.')}
+        <div class="cfg-guides">
+          ${guide('fa-file-circle-plus', 'Make your first form', [
+            'Click <b>Template library</b> on the left.',
+            'Pick a template, for example <b>Installment application</b>, and click <b>Use template</b>.',
+            'Remove fields you do not need and add your own.',
+            'Click <b>Save</b>.',
+          ])}
+          ${guide(PURPOSE_ICON.installment, 'Use a form in an installment sale', [
+            'Open <b>Products</b> and edit the product.',
+            'Go to the <b>Installment</b> tab.',
+            'Under <b>Customer details</b>, choose your saved form.',
+            'Save the product. The form is asked when you sell it on installment.',
+          ])}
+          ${guide(PURPOSE_ICON.job, 'Use a form in a repair job', [
+            'Open <b>Services</b> and edit a job type.',
+            'In <b>Details asked</b>, click <b>Use a saved form</b>.',
+            'Pick the form and save the job type.',
+            'The questions now show when staff create a job of that type.',
+          ])}
+          ${guide('fa-pen-to-square', 'Change a form later', [
+            'Click <b>My forms</b> and open the form.',
+            'Edit, add or remove fields.',
+            'Press <kbd>Ctrl</kbd>+<kbd>S</kbd> or click <b>Save</b>.',
+            'Installment products use the new version at once. Job types keep their copy until you pick the form again.',
+          ])}
+        </div>
+      </section>
+
+      <section class="jt-sec">
+        ${secHead('fa-location-dot', 'Where your forms are used', 'Each form has a "Used for" type. It decides where the form is offered first.')}
+        <div class="cfg-grid">
+          ${card(PURPOSE_ICON.installment, 'Installment sales', 'Products - Installment tab - Customer details - Saved form. The default installment form is picked for you. The product stays linked to the form, so your changes here are used in new sales.')}
+          ${card(PURPOSE_ICON.job, 'Job / repair', 'Services - Job type - Details asked - Use a saved form. The fields are copied into the job type. Later changes here do not change job types that already copied them.')}
+          ${card(PURPOSE_ICON.service, 'Service booking', 'Service form - Use a saved form. The fields are copied. Photo and NIC copy fields are skipped because services do not take files.')}
+          ${card(PURPOSE_ICON.customer, 'Customer', 'Keep your customer registration (KYC) checklist here: personal details, NIC and photo.')}
+        </div>
+      </section>
+
+      <section class="jt-sec">
+        ${secHead('fa-puzzle-piece', 'Parts of a form', 'What each setting in the form editor does.')}
+        <div class="cfg-grid">
+          ${card('fa-tag', 'Name and Used for', 'The name staff see when they pick a form. Used for sets where it is offered first.')}
+          ${card('fa-star', 'Default', 'One form per type can be the default. It is chosen automatically, staff can still pick another.')}
+          ${card('fa-toggle-on', 'Active', 'Switch a form off to hide it without deleting it. Off forms are kept and can be switched on again.')}
+          ${card('fa-layer-group', 'Sections', 'Groups of fields with a title, like Customer, Device or Guarantor. Use the arrows to change the order.')}
+          ${card('fa-users', 'Filled more than once', 'A section that repeats, like 1 to 2 guarantors. Set the lowest and highest count and the add button text.')}
+          ${card('fa-asterisk', 'Required', 'Required fields are marked with * and must be filled in. Rows left without a label are removed when you save.')}
+        </div>
+      </section>
+
+      <section class="jt-sec">
+        ${secHead('fa-shapes', 'Field types', 'Pick the type that matches the answer. The right type gives staff the right input.')}
+        <div class="cfg-types">
+          ${TYPES.map(([k, l]) => `<div class="cfg-type"><b>${esc(l)}</b><span>${esc(TYPE_HELP[k] || '')}</span></div>`).join('')}
+        </div>
+      </section>
+
+      <section class="jt-sec">
+        ${secHead('fa-lightbulb', 'Good to know', 'Small things that save time.')}
+        <ul class="cfg-tips">
+          <li><i class="fa fa-copy"></i><span><b>Make a copy</b> of a form to try changes without touching the one your team uses.</span></li>
+          <li><i class="fa fa-floppy-disk"></i><span>Press <kbd>Ctrl</kbd>+<kbd>S</kbd> to save while you edit. You are asked before unsaved changes are lost.</span></li>
+          <li><i class="fa fa-trash"></i><span>Deleting a form does not change job types that already copied its fields. Installment products that used it ask you to pick another form.</span></li>
+          <li><i class="fa fa-wifi"></i><span>Offline, you can still see the last saved copy of your forms. Connect to the internet to create or change them.</span></li>
+          <li><i class="fa fa-lock"></i><span>Only staff with the Manage custom forms permission can change forms. Others can view them.</span></li>
+        </ul>
+      </section>`;
   }
 
   function bindList(view) {
@@ -531,6 +715,10 @@
       if (btn) { e.stopPropagation(); cardAction(btn.dataset.card, +btn.dataset.id); return; }
       const use = e.target.closest('[data-tpl-use]');
       if (use) { createForm({ preset: use.dataset.tplUse }); return; }
+      const peek = e.target.closest('[data-tpl-peek]');
+      if (peek) { previewTemplate(peek.dataset.tplPeek); return; }
+      const gnav = e.target.closest('[data-gnav]');
+      if (gnav) { go(gnav.dataset.gnav); return; }
       const card = e.target.closest('[data-open]');
       if (card) editForm(+card.dataset.open);
     });
@@ -598,26 +786,37 @@
       <div class="cfe-crumb">
         <button type="button" class="po-btn-ghost" data-act="back"><i class="fa fa-chevron-left"></i> My forms</button>
         <span>${plural(total, 'field')} in ${plural(w.sections.length, 'section')}</span>
+        <button type="button" class="cfm-guide-link" data-act="guide" style="margin-left:auto"><i class="fa fa-book-open"></i> How it works</button>
       </div>
       ${offlineNote()}
+      ${canEdit() ? `<div class="cfe-steps">
+        <span class="cfe-step"><span class="cfm-tpl-num">1</span>Name it and pick where it is used</span>
+        <i class="fa fa-chevron-right"></i>
+        <span class="cfe-step"><span class="cfm-tpl-num">2</span>Add the details to ask, section by section</span>
+        <i class="fa fa-chevron-right"></i>
+        <span class="cfe-step"><span class="cfm-tpl-num">3</span>Save with the button below or <kbd>Ctrl</kbd>+<kbd>S</kbd></span>
+      </div>` : ''}
       <section class="jt-sec">
         ${secHead('fa-tag', 'Basics', 'The form name and where it is used.')}
         <div class="job-grid-3">
           <div class="svc-form-group">
             <label class="svc-form-label">Name <span class="job-req">*</span></label>
             <input type="text" class="svc-form-input" data-b="name" maxlength="120" placeholder="e.g. Installment application" value="${esc(w.name)}"${ro}>
+            <small class="cfe-hint">Staff see this name when they pick a form.</small>
           </div>
           <div class="svc-form-group">
             <label class="svc-form-label">Description</label>
             <input type="text" class="svc-form-input" data-b="description" maxlength="255" placeholder="Short note for staff" value="${esc(w.description || '')}"${ro}>
+            <small class="cfe-hint">Optional. When to use this form.</small>
           </div>
           <div class="svc-form-group">
             <label class="svc-form-label">Used for</label>
             <select class="svc-form-input" data-b="purpose"${ro}>${purposes().map(p => `<option value="${p.key}"${p.key === w.purpose ? ' selected' : ''}>${esc(p.label)}</option>`).join('')}</select>
+            <small class="cfe-hint">${esc(PURPOSE_HINT[w.purpose] || '')}</small>
           </div>
         </div>
         <label class="jt-toggle-row">
-          <span><b>Default ${esc(purposeLabel(w.purpose).toLowerCase())} form</b><small>${esc(PURPOSE_HINT[w.purpose] || '')}</small></span>
+          <span><b>Default ${esc(purposeLabel(w.purpose).toLowerCase())} form</b><small>Chosen first for ${esc(purposeLabel(w.purpose).toLowerCase())}. Staff can still pick another form.</small></span>
           <input type="checkbox" class="mac-switch" data-b="is_default"${w.is_default ? ' checked' : ''}${ro}>
         </label>
         <label class="jt-toggle-row">
@@ -687,8 +886,19 @@
           <div class="svc-form-group"><label class="svc-form-label">Add button text</label><input type="text" class="svc-form-input" data-s="add_label" maxlength="60" placeholder="Add another guarantor" value="${esc(s.add_label || '')}"${ro}></div>
         </div>` : ''}
         ${rows}
+        ${edit ? `<div class="cfe-quick">
+          <span class="cfe-quick-label"><i class="fa fa-bolt"></i> Quick add</span>
+          ${QUICK.map(([type, label, icon]) => `<button type="button" data-quick="${type}" data-qlabel="${esc(label)}"><i class="fa ${icon}"></i> ${esc(label || TYPE_LABEL[type])}</button>`).join('')}
+        </div>` : ''}
       </section>`;
   }
+
+  // One-click fields under each section: [type, label filled in, icon]
+  const QUICK = [
+    ['text', '', 'fa-font'], ['phone', 'Mobile number', 'fa-phone'], ['nic', 'NIC number', 'fa-id-badge'],
+    ['textarea', 'Address', 'fa-location-dot'], ['date', 'Date', 'fa-calendar'], ['id_copy', 'NIC copy', 'fa-id-card'],
+    ['file', 'Photo', 'fa-camera'], ['select', '', 'fa-list'],
+  ];
 
   const findSec = sid => F.work.sections.find(s => s.id === sid);
 
@@ -741,6 +951,17 @@
 
     view.addEventListener('click', async e => {
       const act = e.target.closest('[data-act]')?.dataset.act;
+      if (act === 'guide') { go('guide'); return; }
+      const quick = e.target.closest('[data-quick]');
+      if (quick) {
+        if (F.work.sections.reduce((n, s) => n + s.fields.length, 0) >= (F.data.limits?.max_fields || 200)) { toast('A form can have up to 200 fields.', 'error'); return; }
+        const sec = findSec(quick.closest('.cfe-sec').dataset.sid);
+        const f = newField(quick.dataset.quick, { label: quick.dataset.qlabel || '' });
+        sec.fields.push(f);
+        F.focusField = f.id;
+        rerender();
+        return;
+      }
       if (act === 'add-section' || act === 'add-guarantor') {
         if (F.work.sections.length >= (F.data.limits?.max_sections || 30)) { toast('A form can have up to 30 sections.', 'error'); return; }
         const sec = act === 'add-guarantor' ? guarantorSection() : newSection(`Section ${F.work.sections.length + 1}`);

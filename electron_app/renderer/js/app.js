@@ -37500,65 +37500,92 @@ function _askCustomRequirement(service) {
   return new Promise(resolve => {
     _askCreqResolve   = resolve;
     _creqActiveFields = service.custom_requirement_fields || [];
+    const n = _creqActiveFields.length;
     $('#pos-custom-req-service-name').textContent = service.name;
+    $('#pos-custom-req-service-meta').innerHTML = [
+      `<span><i class="fa fa-list-check"></i> ${n} field${n === 1 ? '' : 's'} to fill</span>`,
+      service.duration_label && service.duration_label !== '—'
+        ? `<span><i class="fa fa-clock"></i> ${escHtml(service.duration_label)}</span>` : '',
+      service.has_warranty ? '<span><i class="fa fa-shield-halved"></i> Warranty</span>' : '',
+    ].join('');
+    const price = parseFloat(service.price) || 0;
+    $('#pos-custom-req-price').textContent = price > 0 ? formatMoney(price, { currency: state.currency || '' }) : 'Free';
 
     const body = $('#pos-custom-req-fields');
+    // Short inputs share a row (grid cell); long ones span the full width.
+    const cell = (f, inner, wide = false) =>
+      `<div class="creq-field${wide ? ' creq-field--wide' : ''}" data-field="${escHtml(f.key)}">${inner}</div>`;
+    const lbl = f => `<label class="creq-label">${escHtml(f.label)}</label>`;
+
     body.innerHTML = _creqActiveFields.map(f => {
       const key = escHtml(f.key);
       if (f.type === 'textarea') {
-        return `<div class="psm-field-row" style="margin:0 0 12px">
-          <label class="psm-field-label">${escHtml(f.label)}</label>
-          <textarea class="psm-input pos-creq-input" data-key="${key}" rows="3" style="resize:vertical"></textarea>
-        </div>`;
+        return cell(f, `${lbl(f)}<textarea class="psm-input pos-creq-input" data-key="${key}" rows="3"></textarea>`, true);
       }
       if (f.type === 'select') {
         const opts = (f.options || []).map(o => `<option value="${escHtml(o)}">${escHtml(o)}</option>`).join('');
-        return `<div class="psm-field-row" style="margin:0 0 12px">
-          <label class="psm-field-label">${escHtml(f.label)}</label>
-          <select class="psm-input pos-creq-input" data-key="${key}">
-            <option value="">— Select —</option>${opts}
-          </select>
-        </div>`;
+        return cell(f, `${lbl(f)}<select class="psm-input pos-creq-input" data-key="${key}">
+            <option value="">Select...</option>${opts}
+          </select>`);
       }
       if (f.type === 'radio') {
         const opts = (f.options || []).map(o => `
-          <label style="display:flex;align-items:center;gap:6px;font-size:13px;color:var(--text);margin-top:6px;cursor:pointer">
-            <input type="radio" name="creq_${key}" class="pos-creq-radio" data-key="${key}" value="${escHtml(o)}"> ${escHtml(o)}
+          <label class="creq-chip">
+            <input type="radio" name="creq_${key}" class="pos-creq-radio" data-key="${key}" value="${escHtml(o)}">
+            <span>${escHtml(o)}</span>
           </label>`).join('');
-        return `<div class="psm-field-row" style="margin:0 0 12px">
-          <label class="psm-field-label">${escHtml(f.label)}</label>
-          ${opts || '<span style="font-size:12px;color:var(--text-muted)">No options configured.</span>'}
-        </div>`;
+        return cell(f, `${lbl(f)}<div class="creq-chips">${opts || '<span class="creq-empty">No options configured.</span>'}</div>`, true);
       }
       if (f.type === 'checkbox') {
-        return `<div class="psm-field-row" style="margin:0 0 12px">
-          <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text);cursor:pointer">
-            <input type="checkbox" class="pos-creq-checkbox" data-key="${key}"> ${escHtml(f.label)}
-          </label>
-        </div>`;
+        return cell(f, `<span class="creq-label">&nbsp;</span>
+          <label class="creq-check">
+            <input type="checkbox" class="pos-creq-checkbox" data-key="${key}">
+            <span>${escHtml(f.label)}</span>
+          </label>`);
       }
-      if (f.type === 'number') {
-        return `<div class="psm-field-row" style="margin:0 0 12px">
-          <label class="psm-field-label">${escHtml(f.label)}</label>
-          <input type="number" class="psm-input pos-creq-input" data-key="${key}">
-        </div>`;
-      }
-      if (f.type === 'date') {
-        return `<div class="psm-field-row" style="margin:0 0 12px">
-          <label class="psm-field-label">${escHtml(f.label)}</label>
-          <input type="date" class="psm-input pos-creq-input" data-key="${key}">
-        </div>`;
-      }
-      return `<div class="psm-field-row" style="margin:0 0 12px">
-        <label class="psm-field-label">${escHtml(f.label)}</label>
-        <input type="text" class="psm-input pos-creq-input" data-key="${key}">
-      </div>`;
+      const type = f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text';
+      return cell(f, `${lbl(f)}<input type="${type}" class="psm-input pos-creq-input" data-key="${key}" autocomplete="off">`);
     }).join('');
 
+    _creqUpdateProgress();
     $('#pos-custom-req-overlay').style.display = 'flex';
+    document.querySelector('#pos-custom-req-overlay .creq-body')?.scrollTo(0, 0);
     setTimeout(() => body.querySelector('.pos-creq-input')?.focus(), 60);
   });
 }
+
+// "3 of 12 filled" counter in the footer; checkboxes do not count (No is a valid answer).
+function _creqUpdateProgress() {
+  const wrap = $('#pos-custom-req-fields');
+  const countable = _creqActiveFields.filter(f => f.type !== 'checkbox');
+  const filled = countable.filter(f => {
+    if (f.type === 'radio') return !!wrap.querySelector(`input[name="creq_${CSS.escape(f.key)}"]:checked`);
+    const el = wrap.querySelector(`.pos-creq-input[data-key="${CSS.escape(f.key)}"]`);
+    const ok = !!(el && el.value.trim());
+    el?.closest('.creq-field')?.classList.toggle('is-filled', ok);
+    return ok;
+  }).length;
+  $('#pos-custom-req-progress').textContent = `${filled} of ${countable.length} filled`;
+}
+
+$('#pos-custom-req-fields').addEventListener('input', _creqUpdateProgress);
+$('#pos-custom-req-fields').addEventListener('change', _creqUpdateProgress);
+
+// Enter moves to the next field (Add to Cart on the last one); Ctrl+Enter adds; Esc cancels.
+$('#pos-custom-req-overlay').addEventListener('keydown', e => {
+  if (e.key === 'Escape') { e.preventDefault(); _creqResolve(null); return; }
+  if (e.key !== 'Enter') return;
+  if (e.ctrlKey || e.metaKey) { e.preventDefault(); $('#pos-custom-req-confirm').click(); return; }
+  const t = e.target;
+  if (t.tagName === 'TEXTAREA' || t.tagName === 'BUTTON') return;
+  e.preventDefault();
+  // One stop per field: the first control in each cell.
+  const focusables = [...$('#pos-custom-req-fields').querySelectorAll('.creq-field')]
+    .map(c => c.querySelector('input, select, textarea')).filter(Boolean);
+  const i = focusables.indexOf(t.type === 'radio' ? t.closest('.creq-field').querySelector('input') : t);
+  const next = focusables[i + 1];
+  if (next) next.focus(); else $('#pos-custom-req-confirm').click();
+});
 
 function _creqResolve(result) {
   $('#pos-custom-req-overlay').style.display = 'none';
@@ -37583,6 +37610,7 @@ $('#pos-custom-req-confirm').addEventListener('click', () => {
   _creqResolve(values);
 });
 $('#pos-custom-req-cancel').addEventListener('click', () => _creqResolve(null));
+$('#pos-custom-req-x').addEventListener('click', () => _creqResolve(null));
 $('#pos-custom-req-overlay').addEventListener('click', e => {
   if (e.target === e.currentTarget) _creqResolve(null);
 });
