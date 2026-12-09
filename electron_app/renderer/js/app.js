@@ -37,6 +37,8 @@ const state = {
   posMode: 'products',
   // Whether the Product Rental feature (POS Rental tab, Sales → Rentals, product Advanced tab) is enabled
   rentalEnabled: true,
+  dynamicEnabled: true,
+  installmentsEnabled: true,
   services: [],
   serviceSearchQuery: '',
   serviceActiveCategory: 0,
@@ -1152,6 +1154,10 @@ function _salSwitchView(view) {
   const showRentals  = view === 'rentals';
   const showReverts  = view === 'reverts';
   const showCheques  = view === 'cheques';
+  const showInst     = view === 'installments';
+  const instView     = $('#sal-installments-view');
+  if (instView) instView.style.display = showInst ? 'flex' : 'none';
+  if (showInst) window.InstallmentSale?.showSalesView?.();
   $('#sal-list-view').style.display      = showTxn      ? '' : 'none';
   $('#sal-history-view').style.display   = showHist     ? '' : 'none';
   $('#sal-credits-view').style.display   = showCredits  ? 'flex' : 'none';
@@ -7544,6 +7550,10 @@ function applyFeatureVisibility() {
   // ── Business Profile (account dropdown entry → js/business-profile.js) ──
   const tpmBp = $('#tpm-business-profile');
   if (tpmBp) tpmBp.style.display = mp('business_profile_access') ? '' : 'none';
+
+  // ── Custom Form Manager (account dropdown entry → js/custom-forms.js) ──
+  const tpmCf = $('#tpm-custom-forms');
+  if (tpmCf) tpmCf.style.display = mp('custom_forms_access') ? '' : 'none';
   if (!dev_enabled) { const d = $('#dev-dialog'); if (d?.style.display !== 'none') d.style.display = 'none'; }
 
   // ── Automations tab ──
@@ -7786,7 +7796,7 @@ function applyFeatureVisibility() {
     if (salGrps[4]) salGrps[4].style.display = (mp('sal_btn_qt_new')||mp('sal_btn_qt_refresh')) ? '' : 'none';
     if (salGrps[5]) salGrps[5].style.display = mp('sal_tab_orders') ? '' : 'none'; }
   // ── Sales panel: sub-nav tab gating with fallback ──
-  { const _salTabPerms = { transactions: mp('sal_tab_transactions'), history: mp('sal_tab_history'), credits: mp('sal_tab_transactions'), quotes: mp('sal_tab_quotes'), invoices: mp('sal_tab_invoices'), orders: mp('sal_tab_orders'), subscriptions: mp('sal_tab_subscriptions'), rentals: mp('sal_tab_rentals'), reverts: mp('sal_tab_transactions'), cheques: mp('sal_tab_transactions') };
+  { const _salTabPerms = { transactions: mp('sal_tab_transactions'), history: mp('sal_tab_history'), credits: mp('sal_tab_transactions'), quotes: mp('sal_tab_quotes'), invoices: mp('sal_tab_invoices'), orders: mp('sal_tab_orders'), subscriptions: mp('sal_tab_subscriptions'), rentals: mp('sal_tab_rentals'), reverts: mp('sal_tab_transactions'), cheques: mp('sal_tab_transactions'), installments: mp('sal_tab_transactions') };
     $$('.sal-view-btn').forEach(b => { b.style.display = _salTabPerms[b.dataset.salView] ? '' : 'none'; });
     const _salActive = $('.sal-view-btn.active');
     if (_salActive && !_salTabPerms[_salActive.dataset.salView]) {
@@ -8334,15 +8344,18 @@ async function _checkBankOnboarding() {
     _checkBillingOnboarding();
     return;
   }
-  _bankWizOpen();
+  _bankWizOpen({ intro: true });
 }
 
 // opts.standalone — just the bank form (no steps/skip); closes after create and
 // calls opts.onCreated(account). Used by Settings → Accounts and the POS account dropdown.
+// opts.intro — open on the Welcome screen first (first-run auto-open and Home button).
 async function _bankWizOpen(opts = {}) {
   _bwz.standalone = !!opts.standalone;
   _bwz.onCreated  = opts.onCreated || null;
   $('#bwz-overlay').classList.toggle('bwz-standalone', _bwz.standalone);
+  _bwzLeaveIntro();
+  _bwzSetAside('bank');
   $('#bwz-panel-1-title').textContent = _bwz.standalone ? 'Add a bank account' : 'Set up your bank account';
   // Ensure panel-1 is visible and every other wizard panel is hidden
   $('#bwz-panel-1').style.display          = '';
@@ -8355,7 +8368,8 @@ async function _bankWizOpen(opts = {}) {
   $('#bwz-billing-skip-btn').style.display = '';
   $('#bwz-billing-skip-btn').innerHTML     = '<i class="fa fa-forward-step"></i> Skip this step';
   $('#bwz-ps-cat-skip-btn').style.display  = 'none';
-  $('#bwz-pos-footer-back').style.display  = 'none';
+  // Back returns to the "How would you like to begin?" screen (not in standalone mode)
+  $('#bwz-pos-footer-back').style.display  = _bwz.standalone ? 'none' : '';
   $('#bwz-pos-footer-save').style.display  = 'none';
   $('#bwz-pos-footer-skip').style.display  = 'none';
   $('#bwz-sc-footer-back').style.display   = 'none';
@@ -8389,8 +8403,9 @@ async function _bankWizOpen(opts = {}) {
   const sym = state.currency ? state.currency.split(' ')[0] : '';
   $('#bwz-currency-prefix').textContent = sym || '0.00';
 
-  $('#bwz-overlay').style.display = 'flex';
-  setTimeout(() => $('#bwz-f-name').focus(), 80);
+  _bwzShow();
+  if (opts.intro && !_bwz.standalone) _bwzShowIntro(1);
+  else setTimeout(() => $('#bwz-f-name').focus(), 80);
 
   // Load bank types + banks in parallel
   const [btRes, bRes] = await Promise.all([API.bankTypes(), API.banks()]);
@@ -8460,6 +8475,8 @@ async function _bwzSubmit() {
 }
 
 function _bwzShowBillingPanel() {
+  _bwzLeaveIntro();
+  _bwzSetAside('billing');
   $('#bwz-panel-1').style.display          = 'none';
   $('#bwz-panel-billing').style.display    = '';
   $('#bwz-panel-products').style.display   = 'none';
@@ -8523,15 +8540,98 @@ async function _bwzBillingRefresh() {
   });
 }
 
+// Pending close animation: { anims, done }. Cleared when it finishes or the wizard reopens.
+let _bwzClosing = null;
+
+// Show the wizard. Every opener goes through here so a reopen during the
+// close animation cancels it instead of being hidden when it ends.
+function _bwzShow() {
+  const ov = $('#bwz-overlay');
+  if (!ov) return;
+  if (_bwzClosing) {
+    const c = _bwzClosing;
+    _bwzClosing = null;
+    ov.classList.remove('bwz-closing');
+    c.anims.forEach(a => a.cancel());
+    // Restart the CSS open animation, since the overlay never left the screen
+    const card = ov.querySelector('.bwz-card');
+    [ov, card].forEach(el => { if (!el) return; el.style.animation = 'none'; void el.offsetWidth; el.style.animation = ''; });
+  }
+  ov.style.display = 'flex';
+}
+
 function _bwzClose() {
+  window.SearchSelect?.closeAll();
   const _ov = $('#bwz-overlay');
-  _ov.classList.remove('bwz-behind');
-  _ov.style.display = 'none';
-  _ov.classList.remove('bwz-standalone');
   _bwz.billingActive = false;
   _bwz.billingNextStep = null;
   _bwz.standalone = false;
   _bwz.onCreated = null;
+  if (_bwzClosing) return; // already animating out
+
+  // Layout classes are reset only once the window is hidden, so the card
+  // does not change size while it fades out.
+  const finish = () => {
+    _bwzClosing = null;
+    _ov.classList.remove('bwz-closing', 'bwz-behind', 'bwz-standalone');
+    _ov.style.display = 'none';
+    _bwzSetZoom(false);
+  };
+
+  const card = _ov.querySelector('.bwz-card');
+  const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  if (reduce || _ov.style.display === 'none' || !card) { finish(); return; }
+
+  card._bwzZoomAnim?.cancel();
+  _ov.classList.add('bwz-closing');
+  // macOS-style close: the window shrinks slightly and fades while the backdrop clears
+  const easing = 'cubic-bezier(.4, 0, .7, .2)';
+  const anims = [
+    card.animate([
+      { opacity: 1, transform: 'none' },
+      { opacity: 0, transform: 'scale(.94) translateY(6px)' },
+    ], { duration: 200, easing, fill: 'forwards' }),
+    _ov.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 230, easing: 'ease-in', fill: 'forwards' }),
+  ];
+  const entry = { anims };
+  _bwzClosing = entry;
+  Promise.all(anims.map(a => a.finished)).then(() => {
+    if (_bwzClosing !== entry) return; // reopened meanwhile
+    finish();
+    anims.forEach(a => a.cancel()); // drop the fill so the next open starts clean
+  }).catch(() => {}); // cancelled by a reopen
+}
+// Full-screen toggle for the wizard window (same behaviour as the mac-window zoom button)
+function _bwzSetZoom(on) {
+  const ov = $('#bwz-overlay');
+  if (!ov) return;
+  if (ov.classList.contains('bwz-zoomed') === on) return;
+  const card = ov.querySelector('.bwz-card');
+  const visible = card && ov.style.display !== 'none' && card.offsetWidth > 0;
+  const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  // Measure the size before and after the class change, then animate between
+  // the two in pixels. Works even when one side is height:auto (standalone mode).
+  const from = visible ? card.getBoundingClientRect() : null;
+  card?._bwzZoomAnim?.cancel();
+  ov.classList.toggle('bwz-zoomed', on);
+  if (from && !reduce) {
+    const to = card.getBoundingClientRect();
+    card._bwzZoomAnim = card.animate([
+      { width: `${from.width}px`, height: `${from.height}px` },
+      { width: `${to.width}px`,   height: `${to.height}px` },
+    ], {
+      duration: 420,
+      // macOS-style zoom: quick start, soft settle with a hint of overshoot
+      easing: 'cubic-bezier(.2, .9, .25, 1.04)',
+    });
+    card._bwzZoomAnim.onfinish = card._bwzZoomAnim.oncancel = () => { card._bwzZoomAnim = null; };
+  }
+  const btn = $('#bwz-wizard-zoom');
+  if (btn) {
+    btn.title = on ? 'Exit full screen' : 'Full screen';
+    btn.setAttribute('aria-label', btn.title);
+    btn.innerHTML = `<i class="fa ${on ? 'fa-compress' : 'fa-expand'}"></i>`;
+  }
 }
 // Drop wizard behind a child modal (stays visible, z-index lowered below .modal-overlay)
 function _bwzGoBehind() {
@@ -8544,6 +8644,262 @@ function _bwzComeForward() {
   _ov.style.display = 'flex'; // safeguard in case it was somehow hidden
 }
 
+// ── Intro screens (Welcome → How would you like to begin?) ────────────────
+const _BWZ_PANEL_IDS = ['#bwz-panel-1', '#bwz-panel-billing', '#bwz-panel-products',
+  '#bwz-panel-pos', '#bwz-panel-sysconfig', '#bwz-panel-done'];
+
+function _bwzShowIntro(n) {
+  const ov = $('#bwz-overlay');
+  ov.classList.add('bwz-intro');
+  _BWZ_PANEL_IDS.forEach(id => { const el = $(id); if (el) el.style.display = 'none'; });
+  $('#bwz-panel-welcome').style.display = n === 1 ? '' : 'none';
+  $('#bwz-panel-start').style.display   = n === 2 ? '' : 'none';
+  _bwzSetAside(null);
+  $('#bwz-main').scrollTop = 0;
+  if (n === 1) {
+    const h = new Date().getHours();
+    const part  = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+    const first = (state._userName || '').trim().split(/\s+/)[0];
+    const biz = (state._bizName || '').trim();
+    // Eyebrow: business name (small caps label above the headline)
+    $('#bwz-welcome-greet').textContent = biz || 'Business management';
+    const greet = first ? `${part}, ${first}.` : `${part}.`;
+    $('#bwz-welcome-sub').textContent = biz
+      ? `${greet} Let's get ${biz} ready to sell - sales, stock, money and people in one place.`
+      : `${greet} Sales, stock, money and people in one place. Let's get you ready in a few minutes.`;
+    setTimeout(() => $('#bwz-welcome-next')?.focus(), 400);
+  } else {
+    const steps = [
+      ['Bank account', 'Where your money lands'],
+      ['Billing', 'Bills, rent and recurring costs'],
+    ];
+    if (_bwzHasProductsStep()) steps.push(['Products', 'Categories and items you sell']);
+    if (_bwzHasPosStep())      steps.push(['POS setup', 'Currency, receipts and till']);
+    steps.push(['System settings', 'Layout, theme and preferences']);
+    $('#bwz-start-steps').innerHTML = steps.map(([name, desc], i) =>
+      `<span class="bwz-step-row"><b>${String(i + 1).padStart(2, '0')}</b>` +
+      `<span class="bwz-step-row-name">${escHtml(name)}</span>` +
+      `<span class="bwz-step-row-desc">${escHtml(desc)}</span></span>`).join('');
+    _bwzStartSelect(_bwz.startChoice || 'guided');
+  }
+}
+
+function _bwzLeaveIntro() {
+  $('#bwz-overlay')?.classList.remove('bwz-intro');
+  const w = $('#bwz-panel-welcome'); if (w) w.style.display = 'none';
+  const s = $('#bwz-panel-start');   if (s) s.style.display = 'none';
+}
+
+function _bwzStartSelect(choice) {
+  _bwz.startChoice = choice;
+  $$('#bwz-panel-start .bwz-start-opt').forEach(b => {
+    const on = b.dataset.choice === choice;
+    b.classList.toggle('selected', on);
+    b.setAttribute('aria-checked', on ? 'true' : 'false');
+  });
+  $('#bwz-start-continue').innerHTML = choice === 'guided'
+    ? 'Start setup <i class="fa fa-arrow-right"></i>'
+    : 'Go to the app <i class="fa fa-arrow-right"></i>';
+}
+
+$('#bwz-welcome-next')?.addEventListener('click', () => _bwzShowIntro(2));
+$('#bwz-start-back')?.addEventListener('click', () => _bwzShowIntro(1));
+$$('#bwz-panel-start .bwz-start-opt').forEach(b => {
+  b.addEventListener('click', () => _bwzStartSelect(b.dataset.choice));
+  b.addEventListener('dblclick', () => { _bwzStartSelect(b.dataset.choice); $('#bwz-start-continue').click(); });
+});
+$('#bwz-start-continue')?.addEventListener('click', () => {
+  if (_bwz.startChoice === 'skip') {
+    _bwzClose();
+    toast('No problem. Open the setup wizard any time from Home', 'info');
+    return;
+  }
+  _bankWizOpen();
+});
+$('#bwz-start-dont-show')?.addEventListener('click', () => $('#bwz-dont-show-btn')?.click());
+
+// Searchable dropdowns for every wizard select (native <select> stays as the value holder)
+[
+  ['#bwz-f-category'], ['#bwz-f-bank-type'], ['#bwz-f-bank', 'Select a bank…'],
+  ['#bwz-pos-currency', 'Select currency…'], ['#bwz-pos-timezone', 'Select timezone…'],
+  ['#bwz-pos-stock-mode'], ['#bwz-sc-layout'], ['#bwz-sc-theme'],
+].forEach(([sel, placeholder]) => window.SearchSelect?.enhance($(sel), { placeholder }));
+
+// Esc closes the wizard (an open dropdown handles Esc itself first)
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || e.defaultPrevented) return;
+  const ov = $('#bwz-overlay');
+  if (!ov || ov.style.display === 'none' || ov.classList.contains('bwz-behind') || ov.classList.contains('bwz-closing')) return;
+  if (window.SearchSelect?.isOpen()) return;
+  _bwzClose();
+});
+
+// ── Right-side "Why this step?" panel ─────────────────────────────────────
+const _BWZ_ASIDE = {
+  'bank': {
+    icon: 'fa-building-columns', title: 'Why add a bank account?',
+    lead: 'Every sale, expense and payment needs a place to land. This account is where Zeebroo records your money.',
+    points: [
+      ['fa-cash-register', 'Sales settle here', 'Card, transfer and cash sales are posted to this account automatically.'],
+      ['fa-scale-balanced', 'Real balances from day one', 'Your opening balance lets reports show actual money on hand, not just sales.'],
+      ['fa-file-invoice-dollar', 'Bills and payments', 'Supplier payments, bills and loan repayments are taken from this account.'],
+    ],
+    tip: 'No bank account yet? Name it "Cash Drawer" and choose Petty Cash. Add more accounts later in Settings > Accounts.',
+  },
+  'billing': {
+    icon: 'fa-calendar-check', title: 'Why set up billing?',
+    lead: 'Recurring money in and out is easy to forget. Add it once and Zeebroo keeps track for you.',
+    points: [
+      ['fa-bell', 'Never miss a due date', 'Bills, rent and loan payments are flagged before they are due.'],
+      ['fa-chart-pie', 'Know your real profit', 'Fixed costs are included in reports, so profit reflects reality.'],
+      ['fa-building', 'Track what you own', 'Properties and rentals live in one place, linked to income and expenses.'],
+    ],
+    tip: 'Everything here is optional. Add only what applies to your business.',
+  },
+  'ps-1': {
+    icon: 'fa-tags', title: 'Why use categories?',
+    lead: 'Categories group similar products so your POS and reports stay tidy.',
+    points: [
+      ['fa-bolt', 'Faster checkout', 'Cashiers tap a category to find items in seconds.'],
+      ['fa-chart-column', 'Clearer reports', 'See which kind of product sells best and earns the most.'],
+      ['fa-clipboard-check', 'Easier stock checks', 'Count and reorder one group at a time.'],
+    ],
+    tip: 'Start with 5 to 10 broad groups like Drinks, Snacks or Household. Not sure? Try Generate with AI.',
+  },
+  'ps-2': {
+    icon: 'fa-box-open', title: 'Why add products now?',
+    lead: 'Products are what you sell. With them in place you can ring up your first sale right away.',
+    points: [
+      ['fa-barcode', 'Ring up in seconds', 'Search by name or scan a barcode at the till.'],
+      ['fa-boxes-stacked', 'Stock updates itself', 'Every sale deducts stock and low-stock alerts tell you when to reorder.'],
+      ['fa-coins', 'Know your margins', 'Cost and selling price show the profit on every item.'],
+    ],
+    tip: 'Have a spreadsheet from another system? Import CSV adds hundreds of products at once.',
+  },
+  'pos-1': {
+    icon: 'fa-earth-asia', title: 'Why regional settings matter',
+    lead: 'Currency and timezone appear on every receipt, invoice and report.',
+    points: [
+      ['fa-coins', 'Correct prices', 'Amounts show in the currency your customers pay in.'],
+      ['fa-clock', 'Correct dates and times', 'Receipts, end-of-day and reports use your local time.'],
+      ['fa-chart-line', 'Consistent reports', 'Daily totals close at your midnight, not someone else\'s.'],
+    ],
+    tip: 'Choose the timezone where your shop is located.',
+  },
+  'pos-2': {
+    icon: 'fa-sliders', title: 'Shape your POS screen',
+    lead: 'These options decide what cashiers see and what they are allowed to do.',
+    points: [
+      ['fa-star', 'Best sellers up front', 'Featured items and categories sit at the top for one-tap selling.'],
+      ['fa-shield-halved', 'Control over prices', 'Keep price override and discounts off to prevent mistakes.'],
+      ['fa-users', 'Staff accountability', 'Multiple cashiers tracks every sale per person.'],
+    ],
+    tip: 'Not sure? Keep the defaults. You can change them any time in POS Settings.',
+  },
+  'pos-3': {
+    icon: 'fa-percent', title: 'Why set up tax?',
+    lead: 'If you charge VAT or sales tax, Zeebroo adds it at checkout and shows it on receipts.',
+    points: [
+      ['fa-calculator', 'Automatic calculation', 'No manual maths at the till, every sale is taxed correctly.'],
+      ['fa-file-lines', 'Tax-ready reports', 'See exactly how much tax you collected for any period.'],
+      ['fa-receipt', 'Compliant receipts', 'Tax amounts are printed clearly for your customers.'],
+    ],
+    tip: 'Don\'t charge tax? Leave it switched off and continue.',
+  },
+  'pos-4': {
+    icon: 'fa-receipt', title: 'Why customise your receipt?',
+    lead: 'The receipt is the last thing a customer takes home. Make it look like your business.',
+    points: [
+      ['fa-image', 'Your brand', 'Show your logo, name and address on every receipt.'],
+      ['fa-phone', 'Repeat visits', 'Contact details and social links bring customers back.'],
+      ['fa-rotate-left', 'Fewer disputes', 'Print your return policy in the footer.'],
+    ],
+    tip: 'A default receipt is ready to use. Customise it now or later.',
+  },
+  'pos-5': {
+    icon: 'fa-store', title: 'Branches and counters',
+    lead: 'A branch is a store location. A counter is a till at that location.',
+    points: [
+      ['fa-location-dot', 'Per-location results', 'See sales and stock for each branch separately.'],
+      ['fa-cash-register', 'Per-till cash control', 'Each counter has its own cash drawer and end-of-day.'],
+      ['fa-seedling', 'Ready to grow', 'Add a new shop or till later in a few clicks.'],
+    ],
+    tip: 'One shop with one till? Skip this step, a default is created for you.',
+  },
+  'pos-6': {
+    icon: 'fa-user-tie', title: 'Why add cashiers?',
+    lead: 'Each person who sells gets their own login with a username and PIN.',
+    points: [
+      ['fa-magnifying-glass-chart', 'Know who sold what', 'Every sale and refund is tied to a cashier.'],
+      ['fa-lock', 'Secure and quick', 'A short PIN keeps the till safe without slowing anyone down.'],
+      ['fa-money-bill-wave', 'Fewer cash mistakes', 'Drawer counts per shift make gaps easy to trace.'],
+    ],
+    tip: 'Working alone? You can skip this and sell as the owner.',
+  },
+  'sc-1': {
+    icon: 'fa-palette', title: 'Make it yours',
+    lead: 'Pick a layout and theme that feels comfortable for long working days.',
+    points: [
+      ['fa-table-columns', 'Ribbon or sidebar', 'Ribbon shows actions up top, sidebar keeps navigation on the left.'],
+      ['fa-moon', 'Light or dark', 'Dark mode is easier on the eyes in low light.'],
+      ['fa-arrows-rotate', 'Change any time', 'Switch whenever you like in Settings.'],
+    ],
+    tip: 'System Default follows your computer\'s light or dark setting.',
+  },
+  'sc-2': {
+    icon: 'fa-image', title: 'Why upload your logo?',
+    lead: 'Your logo makes every document look professional and recognisable.',
+    points: [
+      ['fa-receipt', 'Receipts and invoices', 'Printed at the top of every receipt and invoice.'],
+      ['fa-desktop', 'Inside the app', 'Shown across the app so your team knows it is your space.'],
+      ['fa-globe', 'Your public page', 'Used on your online business page and customer display.'],
+    ],
+    tip: 'A square PNG with a transparent background looks best.',
+  },
+  'sc-3': {
+    icon: 'fa-shield-halved', title: 'Why use roles?',
+    lead: 'Roles decide what each staff member can open and change.',
+    points: [
+      ['fa-eye-slash', 'Protect sensitive data', 'Hide profits, costs and settings from people who don\'t need them.'],
+      ['fa-broom', 'Less clutter', 'Staff only see the tools they actually use.'],
+      ['fa-layer-group', 'Set once, apply to many', 'Change a role and everyone with it updates.'],
+    ],
+    tip: 'Common roles: Owner, Manager, Cashier, Stock keeper.',
+  },
+  'sc-4': {
+    icon: 'fa-users', title: 'Why add users?',
+    lead: 'Give every team member their own account instead of sharing one login.',
+    points: [
+      ['fa-fingerprint', 'Accountability', 'Every change is tied to the person who made it.'],
+      ['fa-user-slash', 'Easy offboarding', 'Disable one user when someone leaves, nobody else is affected.'],
+      ['fa-key', 'The right access', 'Each user gets the permissions of their role.'],
+    ],
+    tip: 'You can invite more people at any time from Settings > Users.',
+  },
+};
+
+function _bwzSetAside(key) {
+  const el = $('#bwz-aside');
+  if (!el) return;
+  const d = key ? _BWZ_ASIDE[key] : null;
+  $('#bwz-overlay').classList.toggle('bwz-no-aside', !d);
+  const main = $('#bwz-main'); if (main) main.scrollTop = 0; // new step starts at the top
+  if (!d) { el.innerHTML = ''; _bwz._asideKey = null; return; }
+  if (_bwz._asideKey === key) return;
+  _bwz._asideKey = key;
+  el.innerHTML = `
+    <div class="bwz-aside-inner">
+      <div class="bwz-aside-icon"><i class="fa ${d.icon}"></i></div>
+      <h3 class="bwz-aside-title">${escHtml(d.title)}</h3>
+      <p class="bwz-aside-lead">${escHtml(d.lead)}</p>
+      <ul class="bwz-aside-points">
+        ${d.points.map(([ic, t, s]) => `
+          <li><i class="fa ${ic}"></i><div><b>${escHtml(t)}</b><span>${escHtml(s)}</span></div></li>`).join('')}
+      </ul>
+      ${d.tip ? `<div class="bwz-aside-tip"><i class="fa fa-lightbulb"></i><span>${escHtml(d.tip)}</span></div>` : ''}
+    </div>`;
+}
+
 // Whether the products step should show
 function _bwzHasProductsStep() {
   return hasFeature('stock_management') || hasFeature('product_management');
@@ -8551,6 +8907,7 @@ function _bwzHasProductsStep() {
 
 // ── Products panel (Step 3) ────────────────────────────────────────────────
 function _bwzShowProductsPanel() {
+  _bwzLeaveIntro();
   $('#bwz-panel-1').style.display          = 'none';
   $('#bwz-panel-billing').style.display    = 'none';
   $('#bwz-panel-products').style.display   = '';
@@ -8599,6 +8956,7 @@ function _bwzPsGoto(n) {
   if (billSkip) billSkip.style.display = (n === 2) ? '' : 'none';
   // Track current PS sub-step for footer skip handler
   _bwz._psStep = n;
+  _bwzSetAside('ps-' + n);
   // Depth label
   const dl = $('#bwz-depth-label-products');
   if (dl) dl.textContent = `Products · ${n} of 2`;
@@ -8615,7 +8973,7 @@ async function _bwzLoadProductsExisting() {
     if (!items.length) { el.innerHTML = ''; return; }
     el.innerHTML = `<div class="bwz-ss-existing-list">` +
       items.slice(0, 6).map(item => {
-        const name = item[nameField] || item.name || '—';
+        const name = item[nameField] || item.name || '-';
         const meta = item.sku ? `SKU: ${item.sku}` : (item.description || '');
         return `<div class="bwz-ss-existing-row">
           <span class="bwz-ss-existing-dot" style="background:${dotColor}"></span>
@@ -8636,6 +8994,7 @@ function _bwzHasPosStep() {
 }
 
 function _bwzShowPosPanel() {
+  _bwzLeaveIntro();
   $('#bwz-panel-1').style.display          = 'none';
   $('#bwz-panel-billing').style.display    = 'none';
   $('#bwz-panel-products').style.display   = 'none';
@@ -8674,6 +9033,7 @@ function _bwzPosGoto(n) {
   });
   const dl = $('#bwz-depth-label-pos');
   if (dl) dl.textContent = `POS Setup · ${n} of 6`;
+  _bwzSetAside('pos-' + n);
   // Footer: show POS save button, hide other footer controls
   const footerSave = $('#bwz-pos-footer-save');
   const footerBack = $('#bwz-pos-footer-back');
@@ -8697,6 +9057,7 @@ function _bwzPosGoto(n) {
 
 // ── System Configuration panel (Step 5) ─────────────────────────────────────
 function _bwzShowSysConfigPanel() {
+  _bwzLeaveIntro();
   $('#bwz-panel-1').style.display          = 'none';
   $('#bwz-panel-billing').style.display    = 'none';
   $('#bwz-panel-products').style.display   = 'none';
@@ -8736,6 +9097,7 @@ function _bwzScGoto(n) {
   });
   const dl = $('#bwz-depth-label-sysconfig');
   if (dl) dl.textContent = `System Configuration · ${n} of 4`;
+  _bwzSetAside('sc-' + n);
   const footerSave = $('#bwz-sc-footer-save');
   const footerBack = $('#bwz-sc-footer-back');
   const footerSkip = $('#bwz-sc-footer-skip');
@@ -9033,6 +9395,11 @@ function _bwzFooterBackClick() {
   }
   if ($('#bwz-panel-billing').style.display !== 'none') {
     _bankWizOpen();
+    return;
+  }
+  // Bank account form — back to the "How would you like to begin?" screen
+  if ($('#bwz-panel-1').style.display !== 'none' && !_bwz.standalone) {
+    _bwzShowIntro(2);
   }
 }
 
@@ -9313,6 +9680,8 @@ $('#bwz-pos-cashier-save')?.addEventListener('click', () => { _bwzShowSysConfigP
 
 // ── Completion screen (F13) ───────────────────────────────────────────────
 function _bwzShowDone() {
+  _bwzLeaveIntro();
+  _bwzSetAside(null);
   ['#bwz-panel-1', '#bwz-panel-billing', '#bwz-panel-products', '#bwz-panel-pos', '#bwz-panel-sysconfig'].forEach(id => {
     const el = $(id); if (el) el.style.display = 'none';
   });
@@ -9412,15 +9781,23 @@ function _bwzShowResumeBanner() {
 $('#home-subnav-setup-wizard')?.addEventListener('click', async () => {
   const res = await API.accounts();
   if (res.status === 200 && (res.body?.data || []).length === 0) {
-    _bankWizOpen();
+    _bankWizOpen({ intro: true });
   } else {
     _bwzShowBillingPanel();
-    $('#bwz-overlay').style.display = 'flex';
+    _bwzShow();
   }
 });
 
 // Close (X) — safe to close any time, each step already persists as it's completed
 $('#bwz-wizard-close')?.addEventListener('click', _bwzClose);
+$('#bwz-wizard-zoom')?.addEventListener('click', () => {
+  _bwzSetZoom(!$('#bwz-overlay').classList.contains('bwz-zoomed'));
+});
+// Double-clicking the title bar (outside the stepper and buttons) also toggles full screen
+$('#bwz-overlay .bwz-titlebar')?.addEventListener('dblclick', e => {
+  if (e.target.closest('button, .bwz-step')) return;
+  _bwzSetZoom(!$('#bwz-overlay').classList.contains('bwz-zoomed'));
+});
 
 // Remind me later — just close; the wizard auto-opens again on next sign-in
 $('#bwz-remind-later-btn')?.addEventListener('click', () => {
@@ -9727,7 +10104,7 @@ async function _checkBillingOnboarding() {
   if (!allEmpty) return;
   // Open the wizard overlay in billing-panel mode (bank form hidden)
   _bwzShowBillingPanel();
-  $('#bwz-overlay').style.display = 'flex';
+  _bwzShow();
 }
 
 /** Fills an avatar circle with the user's photo, falling back to their initial (also if the image fails to load). */
@@ -25018,6 +25395,9 @@ async function _prodOpenModal(editId) {
   // Product variants section (Pricing & Stock tab)
   if (window.Variants) await Variants.onProductModalOpen(isEdit ? _prodActiveData : null);
 
+  // Pay as Installment: Advanced switch + Installment tab
+  if (window.Installments) Installments.onProductModalOpen(isEdit ? _prodActiveData : null);
+
   // Reset to Basic tab
   $$('#product-modal .prod-modal-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === 'basic'));
   $$('#product-modal .prod-modal-pane').forEach(p => p.classList.toggle('active', p.dataset.pane === 'basic'));
@@ -25188,6 +25568,8 @@ async function _prodSave(andNew = false) {
   const price = withVariants ? Variants.formMinPrice() : parseFloat($('#prod-f-price').value);
   if (!name)                    { toast('Product name is required', 'error'); return; }
   if (isNaN(price) || price < 0) { toast('Selling price must be 0 or more', 'error'); return; }
+  const installmentProblem = window.Installments ? Installments.formProblem() : null;
+  if (installmentProblem) { toast(installmentProblem, 'error'); return; }
 
   const btn    = $('#prod-modal-save');
   const btnNew = $('#prod-modal-save-new');
@@ -25290,6 +25672,7 @@ async function _prodSave(andNew = false) {
     is_changeable_price:           !$('#prod-f-dynamic-pricing').checked && $('#prod-f-changeable-price').checked,
     item_wise_tax:         $('#prod-f-item-tax').checked,
     item_wise_discount:    $('#prod-f-item-discount').checked,
+    ...(window.Installments ? Installments.payload() : {}),
   };
   if (_prod.imageFileId) body.file_manager_file_ids = [_prod.imageFileId];
   if (withVariants) {
@@ -25440,6 +25823,7 @@ const _PROD_PANE_META = {
   pricing:  { label: 'Pricing & Stock', icon: 'fa-tag'         },
   media:    { label: 'Media',           icon: 'fa-image'       },
   advanced: { label: 'Advanced',        icon: 'fa-sliders'     },
+  installment: { label: 'Installment',  icon: 'fa-calendar-check' },
   delivery: { label: 'Delivery',        icon: 'fa-truck'       },
 };
 
@@ -25476,6 +25860,7 @@ const _PROD_FIELD_MAP = [
   { id: 'changeable-price',  label: 'Changeable Selling Price', icon: 'fa-pen-to-square', section: 'Advanced', getEl() { return document.getElementById('prod-f-changeable-price')?.closest('.prod-adv-card'); } },
   { id: 'item-tax',          label: 'Item Wise Tax',     icon: 'fa-percent',        section: 'Advanced', getEl() { return document.getElementById('prod-f-item-tax')?.closest('.prod-adv-card'); } },
   { id: 'item-discount',     label: 'Item Wise Discount', icon: 'fa-tag',            section: 'Advanced', getEl() { return document.getElementById('prod-f-item-discount')?.closest('.prod-adv-card'); } },
+  { id: 'installment',       label: 'Pay as Installment', icon: 'fa-calendar-check', section: 'Advanced', getEl() { return document.getElementById('prod-f-installment')?.closest('.prod-adv-card'); } },
 ];
 
 function _applyProdTabPrefs() {
@@ -25504,7 +25889,9 @@ function _applyProdTabPrefs() {
   _PROD_FIELD_MAP.forEach(f => {
     const el = f.getEl();
     if (!el) return;
-    const forceHidden = f.id === 'rental' && state.rentalEnabled === false;
+    const forceHidden = (f.id === 'rental'          && state.rentalEnabled       === false)
+                     || (f.id === 'dynamic-pricing' && state.dynamicEnabled      === false)
+                     || (f.id === 'installment'     && state.installmentsEnabled === false);
     el.style.display = (_prodFieldHide[f.id] || forceHidden) ? 'none' : '';
   });
 }
@@ -27432,6 +27819,8 @@ async function loadProducts(search = '', catId = 0, page = 1) {
   // Apply purchase-order mode based on setting (default: enabled)
   _applyPurchaseOrderMode(_resolvePurchasingMode(settings));
   _applyRentalMode(settings.rental_enabled !== false);
+  _applyDynamicMode(settings.dynamic_pricing_enabled !== false);
+  _applyInstallmentsMode(settings.installments_enabled !== false);
   // Services / Repair Jobs on-off (Settings → General)
   if ('services_enabled' in settings || 'jobs_enabled' in settings) {
     _applyServiceAreas(settings.services_enabled !== false, settings.jobs_enabled !== false);
@@ -27743,6 +28132,10 @@ function _ssOpen() {
 async function _addToCartDirectly(p) {
   // Scanned the main product's SKU: ask which variant
   if (p.has_variants) { await handleProductClick(p); return; }
+  // Installment product: full payment or pay in installments
+  if (p.is_installment && window.InstallmentSale) {
+    if (await InstallmentSale.choose(p) !== 'full') return;
+  }
   // Dynamic-pricing products always ask for the amount first
   if (p.is_dynamic_pricing) { await handleDynamicProductClick(p); return; }
   const layers = p.layers || [];
@@ -28119,10 +28512,19 @@ function switchPosMode(mode) {
   const rentalSection = $('#pos-rental-section');
   const dynamicSection = $('#pos-dynamic-section');
   const jobsSection   = $('#pos-jobs-section');
+  const instSection   = $('#pos-installments-section');
   if (dynamicSection) dynamicSection.style.display = 'none';
   if (jobsSection) jobsSection.style.display = 'none';
+  if (instSection) instSection.style.display = 'none';
 
-  if (mode === 'jobs') {
+  if (mode === 'installments') {
+    // Installment plans: find and collect payments (js/installment-collect.js)
+    productEls.forEach(el => el && (el.style.display = 'none'));
+    if (svcSection) svcSection.style.display = 'none';
+    if (rentalSection) rentalSection.style.display = 'none';
+    if (instSection) { instSection.style.display = 'flex'; instSection.style.flexDirection = 'column'; }
+    window.InstallmentSale?.showPos?.();
+  } else if (mode === 'jobs') {
     // Repair jobs: take in / find / hand back (js/jobs.js)
     productEls.forEach(el => el && (el.style.display = 'none'));
     if (svcSection) svcSection.style.display = 'none';
@@ -28159,24 +28561,57 @@ $$('.pos-mode-btn').forEach(btn => {
 });
 
 // ── Services ──────────────────────────────────────────────────────────────
-async function loadServices(search = '', catId = 0) {
+const SERVICES_PER_PAGE = 21;
+let _loadServicesSeq = 0;
+async function loadServices(search = '', catId = 0, page = 1) {
   const grid = $('#service-grid');
   if (!grid) return;
+  const seq = ++_loadServicesSeq;
   grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--text-muted)"><i class="fa fa-spinner fa-spin" style="font-size:24px"></i></div>';
   setStatus('Loading services…');
 
-  const res = await API.servicePosCatalog(search, catId);
+  const res = await API.servicePosCatalog(search, catId, page, SERVICES_PER_PAGE);
+  // A newer search / category / page click superseded this request
+  if (seq !== _loadServicesSeq) return;
   if (res.status !== 200) {
+    const pg = $('#service-pagination');
+    if (pg) pg.innerHTML = '';
     grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:#e74c3c"><i class="fa fa-circle-exclamation"></i> Failed to load services</div>';
     setStatus('Error loading services');
     return;
   }
 
-  const { services = [], categories = [] } = res.body?.data || {};
+  const { services = [], categories = [], meta = {} } = res.body?.data || {};
   state.services = services;
+  state.serviceActivePage = meta.current_page || page;
   buildServiceCategoryBar(categories, catId);
   buildServiceGrid(services);
-  setStatus(`Services · ${services.length} available`);
+  buildServicePagination(meta);
+  grid.scrollTop = 0;
+  setStatus(`Services · ${meta.total ?? services.length} available`);
+}
+
+function buildServicePagination(meta) {
+  buildModePagination('#service-pagination', meta,
+    p => loadServices(state.serviceSearchQuery, state.serviceActiveCategory, p));
+}
+
+// Page bar shared by the Services / Rental / Dynamic POS tabs
+function buildModePagination(selector, meta, onPage) {
+  const pg = $(selector);
+  if (!pg) return;
+  const current = meta?.current_page || 1;
+  const last    = meta?.last_page    || 1;
+  if (last <= 1) { pg.innerHTML = ''; return; }
+  const pages = [];
+  for (let i = Math.max(1, current - 2); i <= Math.min(last, current + 2); i++) pages.push(i);
+  pg.innerHTML =
+    (current > 1 ? `<button class="inv-pg-btn" data-p="${current - 1}"><i class="fa fa-chevron-left"></i></button>` : '') +
+    pages.map(p => `<button class="inv-pg-btn${p === current ? ' active' : ''}" data-p="${p}">${p}</button>`).join('') +
+    (current < last ? `<button class="inv-pg-btn" data-p="${current + 1}"><i class="fa fa-chevron-right"></i></button>` : '');
+  pg.querySelectorAll('.inv-pg-btn').forEach(btn =>
+    btn.addEventListener('click', () => onPage(Number(btn.dataset.p)))
+  );
 }
 
 function buildServiceCategoryBar(categories, active) {
@@ -28285,26 +28720,37 @@ $('#service-search')?.addEventListener('input', e => {
   state.serviceSearchQuery = e.target.value;
   _svcSearchTimer = setTimeout(() => loadServices(state.serviceSearchQuery, state.serviceActiveCategory), 400);
 });
-$('#btn-refresh-services')?.addEventListener('click', () => loadServices(state.serviceSearchQuery, state.serviceActiveCategory));
+$('#btn-refresh-services')?.addEventListener('click', () => loadServices(state.serviceSearchQuery, state.serviceActiveCategory, state.serviceActivePage || 1));
 
 // ── Rental products ──────────────────────────────────────────────────────
-async function loadRentalProducts(search = '') {
+const POS_MODE_PER_PAGE = 21;
+let _loadRentalSeq = 0;
+async function loadRentalProducts(search = '', page = 1) {
   const grid = $('#rental-grid');
   if (!grid) return;
+  const seq = ++_loadRentalSeq;
   grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--text-muted)"><i class="fa fa-spinner fa-spin" style="font-size:24px"></i></div>';
   setStatus('Loading rental products…');
 
-  const res = await API.bootstrap(search, 0, 1, { rentalOnly: true, perPage: 100, sort: 'name_asc' });
+  const res = await API.bootstrap(search, 0, page, { rentalOnly: true, perPage: POS_MODE_PER_PAGE, sort: 'name_asc' });
+  // A newer search / page click superseded this request
+  if (seq !== _loadRentalSeq) return;
   if (res.status !== 200) {
+    $('#rental-pagination').innerHTML = '';
     grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:#e74c3c"><i class="fa fa-circle-exclamation"></i> Failed to load rental products</div>';
     setStatus('Error loading rental products');
     return;
   }
 
-  const { products = [] } = res.body?.data || res.body || {};
+  const { products = [], products_meta = {} } = res.body?.data || res.body || {};
   state.rentalProducts = products;
+  state.rentalActivePage = products_meta.current_page || page;
   buildRentalGrid(products);
-  setStatus(`Rental · ${products.length} product${products.length === 1 ? '' : 's'}`);
+  buildModePagination('#rental-pagination', products_meta,
+    p => loadRentalProducts(state.rentalSearchQuery || '', p));
+  grid.scrollTop = 0;
+  const total = products_meta.total ?? products.length;
+  setStatus(`Rental · ${total} product${total === 1 ? '' : 's'}`);
 }
 
 function buildRentalGrid(products) {
@@ -28368,26 +28814,36 @@ $('#rental-search')?.addEventListener('input', e => {
   state.rentalSearchQuery = e.target.value;
   _rentalSearchTimer = setTimeout(() => loadRentalProducts(state.rentalSearchQuery), 400);
 });
-$('#btn-refresh-rentals')?.addEventListener('click', () => loadRentalProducts(state.rentalSearchQuery || ''));
+$('#btn-refresh-rentals')?.addEventListener('click', () => loadRentalProducts(state.rentalSearchQuery || '', state.rentalActivePage || 1));
 
 // ── Dynamic-pricing products ─────────────────────────────────────────────
-async function loadDynamicProducts(search = '') {
+let _loadDynamicSeq = 0;
+async function loadDynamicProducts(search = '', page = 1) {
   const grid = $('#dynamic-grid');
   if (!grid) return;
+  const seq = ++_loadDynamicSeq;
   grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--text-muted)"><i class="fa fa-spinner fa-spin" style="font-size:24px"></i></div>';
   setStatus('Loading dynamic-price products…');
 
-  const res = await API.bootstrap(search, 0, 1, { dynamicOnly: true, perPage: 100, sort: 'name_asc' });
+  const res = await API.bootstrap(search, 0, page, { dynamicOnly: true, perPage: POS_MODE_PER_PAGE, sort: 'name_asc' });
+  // A newer search / page click superseded this request
+  if (seq !== _loadDynamicSeq) return;
   if (res.status !== 200) {
+    $('#dynamic-pagination').innerHTML = '';
     grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:#e74c3c"><i class="fa fa-circle-exclamation"></i> Failed to load dynamic-price products</div>';
     setStatus('Error loading dynamic-price products');
     return;
   }
 
-  const { products = [] } = res.body?.data || res.body || {};
+  const { products = [], products_meta = {} } = res.body?.data || res.body || {};
   state.dynamicProducts = products;
+  state.dynamicActivePage = products_meta.current_page || page;
   buildDynamicGrid(products);
-  setStatus(`Dynamic · ${products.length} product${products.length === 1 ? '' : 's'}`);
+  buildModePagination('#dynamic-pagination', products_meta,
+    p => loadDynamicProducts(state.dynamicSearchQuery || '', p));
+  grid.scrollTop = 0;
+  const total = products_meta.total ?? products.length;
+  setStatus(`Dynamic · ${total} product${total === 1 ? '' : 's'}`);
 }
 
 function buildDynamicGrid(products) {
@@ -28500,7 +28956,7 @@ $('#dynamic-search')?.addEventListener('input', e => {
   state.dynamicSearchQuery = e.target.value;
   _dynamicSearchTimer = setTimeout(() => loadDynamicProducts(state.dynamicSearchQuery), 400);
 });
-$('#btn-refresh-dynamic')?.addEventListener('click', () => loadDynamicProducts(state.dynamicSearchQuery || ''));
+$('#btn-refresh-dynamic')?.addEventListener('click', () => loadDynamicProducts(state.dynamicSearchQuery || '', state.dynamicActivePage || 1));
 // ── End dynamic-pricing products ─────────────────────────────────────────
 
 // ── Rent Out prompt (customer + return date, on one screen) ─────────────────
@@ -29326,12 +29782,13 @@ function _cmRenderPagination() {
 async function _cmSelectCustomer(id) {
   _cm.selectedId = id;
   _cm.editingId  = null;
-  _cm.tabLoaded  = { subs: false, warranty: false, credit: false, rentals: false, cheques: false };
+  _cm.tabLoaded  = { subs: false, warranty: false, credit: false, rentals: false, cheques: false, installments: false };
   _cmRenderList();
   _cmShowForm(false);
   _cmShowDetail(true);
   _cmSwitchTab('sales');
   _cmRenderRentalAlert(0);
+  _cmSetInstallmentCount(0);
   const pane = $('#cm-detail-view');
   if (pane) pane.style.opacity = '.5';
 
@@ -29346,6 +29803,7 @@ async function _cmSelectCustomer(id) {
   $('#cm-dv-name').textContent   = c.name;
   $('#cm-dv-sales-badge').textContent = `${c.sales_count ?? 0} sale${(c.sales_count ?? 0) !== 1 ? 's' : ''}`;
   _cmRenderRentalAlert(Number(c.overdue_rentals_count) || 0);
+  _cmSetInstallmentCount(Number(c.active_installments_count) || 0);
 
   const isWholesaleCust = c.customer_type === 'wholesale';
   const typeVal = isWholesaleCust
@@ -29584,8 +30042,76 @@ async function _cmLoadTabData(tab) {
       _cm.tabLoaded.cheques = false;
       _cmLoadTabData('cheques');
     });
+
+  } else if (tab === 'installments') {
+    const panel = $('#cm-dv-panel-installments');
+    panel.innerHTML = '<div class="cm-dv-no-sales"><i class="fa fa-spinner fa-spin"></i> Loading…</div>';
+    const res = await API.installmentPlans({ customer_id: id, status: 'all', per_page: 100 }).catch(() => ({ status: 0 }));
+    if (_cm.selectedId !== id) return;
+    if (res.status !== 200) {
+      _cm.tabLoaded.installments = false;
+      panel.innerHTML = `<div class="cm-dv-no-sales" style="color:#ef4444"><i class="fa fa-circle-exclamation"></i> ${res.status === 0 ? 'No internet connection. Installments need the server.' : 'Could not load installment plans.'}</div>`;
+      return;
+    }
+    const list = res.body?.data ?? [];
+    const active = list.filter(p => p.status === 'active');
+    _cmSetInstallmentCount(active.length);
+    if (!list.length) {
+      panel.innerHTML = '<div class="cm-dv-no-sales"><i class="fa fa-calendar-check"></i> No installment plans for this customer</div>';
+      return;
+    }
+    const sum = (rows, key) => rows.reduce((t, p) => t + (Number(p[key]) || 0), 0);
+    const overdueAmt = sum(active.filter(p => p.is_overdue), 'overdue_amount');
+    const kpis = `
+      <div class="cm-credit-kpis">
+        <div class="cm-credit-kpi"><span>Active plans</span><strong>${active.length}</strong></div>
+        <div class="cm-credit-kpi is-due"><span>Balance to collect</span><strong>${escHtml(formatMoney(sum(active, 'balance')))}</strong></div>
+        <div class="cm-credit-kpi${overdueAmt > 0.005 ? ' is-due' : ' is-avail'}"><span>Overdue</span><strong>${escHtml(formatMoney(overdueAmt))}</strong></div>
+      </div>`;
+    const fmtD = d => { if (!d) return '-'; const t = new Date(`${String(d).slice(0, 10)}T00:00:00`); return isNaN(t) ? d : t.toLocaleDateString([], { dateStyle: 'medium' }); };
+    panel.innerHTML = kpis + list.map(p => {
+      const isActive = p.status === 'active';
+      const overdue  = isActive && p.is_overdue;
+      const key   = overdue ? 'overdue' : p.status;
+      const label = overdue ? 'Overdue' : ({ active: 'Active', completed: 'Completed', cancelled: 'Cancelled' }[p.status] || p.status);
+      const pct   = Number(p.total_payable) > 0 ? Math.min(100, Math.round(Number(p.amount_paid) / Number(p.total_payable) * 100)) : 0;
+      const meta  = [
+        p.sale?.sale_number ? `Bill ${p.sale.sale_number}` : '',
+        `${p.paid_count ?? 0} of ${p.installments ?? 0} paid`,
+        overdue ? `Overdue ${formatMoney(p.overdue_amount)}`
+          : (isActive && p.next_due ? `Next ${fmtD(p.next_due.due_date)} · ${formatMoney(p.next_due.left)}` : ''),
+      ].filter(Boolean).join(' · ');
+      return `
+      <div class="cm-dv-credit-row cm-dv-inst-row${overdue ? ' is-overdue' : ''}" data-cm-inst="${p.id}" title="View plan">
+        <div class="cm-dv-inst-main">
+          <span class="cm-dv-sale-num">${escHtml(p.plan_number || `#${p.id}`)} <span class="cm-dv-inst-product">${escHtml(p.product?.name || p.product_name || '-')}</span></span>
+          <span class="cm-dv-credit-meta">${escHtml(meta)}</span>
+          <div class="cm-dv-inst-bar${p.status === 'completed' ? ' done' : ''}"><span style="width:${pct}%"></span></div>
+        </div>
+        <span class="cm-dv-rental-badge cm-dv-inst-badge--${escHtml(key)}">${escHtml(label)}</span>
+        <span class="cm-dv-sale-amt" title="Balance">${parseFloat(p.balance || 0).toFixed(2)}</span>
+        <button type="button" class="cm-dv-inst-view" data-cm-inst-view="${p.id}"><i class="fa fa-eye"></i> View more</button>
+      </div>`;
+    }).join('');
+    const open = pid => {
+      if (window.InstallmentSale?.openDetail) window.InstallmentSale.openDetail(pid);
+      else toast('Installments are not available in this build.', 'error');
+    };
+    panel.querySelectorAll('[data-cm-inst]').forEach(row => row.addEventListener('click', () => open(Number(row.dataset.cmInst))));
   }
 }
+
+function _cmSetInstallmentCount(n) {
+  const el = $('#cm-dv-installments-count');
+  if (el) { el.textContent = n; el.style.display = n ? '' : 'none'; }
+}
+
+// A payment taken from the plan window: refresh the Customers -> Installments tab
+window.addEventListener('installments:changed', () => {
+  if (!_cm.selectedId || !_cm.tabLoaded?.installments) return;
+  _cm.tabLoaded.installments = false;
+  if (_cm.activeTab === 'installments') _cmLoadTabData('installments');
+});
 
 function _cmCreditPaymentHistoryHtml(payments) {
   if (!payments.length) return '';
@@ -34620,6 +35146,14 @@ async function openPosSettings() {
   if (rentalToggle) rentalToggle.checked = rentalEnabled;
   _applyRentalMode(rentalEnabled);
 
+  // Dynamic pricing / installments (both on by default)
+  const dynamicEnabled      = s.dynamic_pricing_enabled !== false;
+  const installmentsEnabled = s.installments_enabled    !== false;
+  if ($('#psm-dynamic-enabled'))      $('#psm-dynamic-enabled').checked      = dynamicEnabled;
+  if ($('#psm-installments-enabled')) $('#psm-installments-enabled').checked = installmentsEnabled;
+  _applyDynamicMode(dynamicEnabled);
+  _applyInstallmentsMode(installmentsEnabled);
+
   // Services / Repair Jobs (both on by default, at least one stays on)
   { const el = $('#psm-section-svc-areas'); if (el) el.style.display = hasFeature('service_management') ? '' : 'none'; }
   const svcAreaOn  = s.services_enabled !== false;
@@ -34890,6 +35424,46 @@ function _applyRentalMode(enabled) {
   $$('[data-sal-view="rentals"]').forEach(el => { el.style.display = enabled ? '' : 'none'; });
   // Product Add/Edit modal → Advanced tab: Rental field
   if (typeof _applyProdTabPrefs === 'function') _applyProdTabPrefs();
+  _salLeaveHiddenView();
+}
+
+function _applyDynamicMode(enabled) {
+  state.dynamicEnabled = enabled;
+  // POS: Dynamic mode button
+  const btn = $('.pos-mode-btn[data-mode="dynamic"]');
+  if (btn) btn.style.display = enabled ? '' : 'none';
+  if (!enabled && state.posMode === 'dynamic') switchPosMode('products');
+  // Product Add/Edit modal → Advanced tab: Dynamic Pricing field
+  if (typeof _applyProdTabPrefs === 'function') _applyProdTabPrefs();
+}
+
+function _applyInstallmentsMode(enabled) {
+  state.installmentsEnabled = enabled;
+  // POS: Installments mode button
+  const btn = $('.pos-mode-btn[data-mode="installments"]');
+  if (btn) btn.style.display = enabled ? '' : 'none';
+  if (!enabled && state.posMode === 'installments') switchPosMode('products');
+  // Sales panel: Installments sub-nav tab
+  $$('[data-sal-view="installments"]').forEach(el => { el.style.display = enabled ? '' : 'none'; });
+  _salLeaveHiddenView();
+  // Product Add/Edit modal → Advanced tab: Pay as Installment field (+ its Installment tab)
+  if (typeof _applyProdTabPrefs === 'function') _applyProdTabPrefs();
+  const instTab = $('#prod-tab-installment');
+  if (instTab && !enabled) {
+    instTab.style.display = 'none';
+    if (instTab.classList.contains('active')) {
+      $$('#product-modal .prod-modal-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === 'advanced'));
+      $$('#product-modal .prod-modal-pane').forEach(p => p.classList.toggle('active', p.dataset.pane === 'advanced'));
+    }
+  } else if (instTab && enabled && $('#prod-f-installment')?.checked) {
+    instTab.style.display = '';
+  }
+}
+
+/** If the open Sales sub-view was just hidden by a setting, go back to Transactions. */
+function _salLeaveHiddenView() {
+  const active = $('.sal-view-btn.active');
+  if (active && active.style.display === 'none') $('.sal-view-btn[data-sal-view="transactions"]')?.click();
 }
 
 // Services / Repair Jobs: at least one must stay on. Switching one off while the
@@ -35375,6 +35949,8 @@ $('#psm-save').addEventListener('click', async () => {
     ),
     purchasing_mode:             $('#psm-purchasing-mode')?.value || 'po_only',
     rental_enabled:              $('#psm-rental-enabled')?.checked !== false,
+    dynamic_pricing_enabled:     $('#psm-dynamic-enabled')?.checked !== false,
+    installments_enabled:        $('#psm-installments-enabled')?.checked !== false,
     product_variants_enabled:    !!$('#psm-product-variants')?.checked,
   };
   // Only send the Services / Repair Jobs switches when the business has the Services feature
@@ -35397,6 +35973,8 @@ $('#psm-save').addEventListener('click', async () => {
 
   // Apply rental mode immediately from the toggle
   _applyRentalMode($('#psm-rental-enabled')?.checked !== false);
+  _applyDynamicMode($('#psm-dynamic-enabled')?.checked !== false);
+  _applyInstallmentsMode($('#psm-installments-enabled')?.checked !== false);
 
   // Services / Repair Jobs on-off, from what the server saved
   {
@@ -36751,7 +37329,7 @@ document.addEventListener('keydown', (e) => {
 
   // ── POS mode tabs (Alt+1…5) ───────────────────────────────────────────────
   if (e.altKey && !mod && !e.shiftKey) {
-    const posModeMap = { '1': 'products', '2': 'services', '3': 'rentals', '4': 'dynamic', '5': 'jobs' };
+    const posModeMap = { '1': 'products', '2': 'services', '3': 'rentals', '4': 'dynamic', '5': 'jobs', '6': 'installments' };
     const mode = posModeMap[e.key];
     if (mode) {
       const modeBtn = $(`.pos-mode-btn[data-mode="${mode}"]`);
@@ -37104,65 +37682,92 @@ function _askCustomRequirement(service) {
   return new Promise(resolve => {
     _askCreqResolve   = resolve;
     _creqActiveFields = service.custom_requirement_fields || [];
+    const n = _creqActiveFields.length;
     $('#pos-custom-req-service-name').textContent = service.name;
+    $('#pos-custom-req-service-meta').innerHTML = [
+      `<span><i class="fa fa-list-check"></i> ${n} field${n === 1 ? '' : 's'} to fill</span>`,
+      service.duration_label && service.duration_label !== '—'
+        ? `<span><i class="fa fa-clock"></i> ${escHtml(service.duration_label)}</span>` : '',
+      service.has_warranty ? '<span><i class="fa fa-shield-halved"></i> Warranty</span>' : '',
+    ].join('');
+    const price = parseFloat(service.price) || 0;
+    $('#pos-custom-req-price').textContent = price > 0 ? formatMoney(price, { currency: state.currency || '' }) : 'Free';
 
     const body = $('#pos-custom-req-fields');
+    // Short inputs share a row (grid cell); long ones span the full width.
+    const cell = (f, inner, wide = false) =>
+      `<div class="creq-field${wide ? ' creq-field--wide' : ''}" data-field="${escHtml(f.key)}">${inner}</div>`;
+    const lbl = f => `<label class="creq-label">${escHtml(f.label)}</label>`;
+
     body.innerHTML = _creqActiveFields.map(f => {
       const key = escHtml(f.key);
       if (f.type === 'textarea') {
-        return `<div class="psm-field-row" style="margin:0 0 12px">
-          <label class="psm-field-label">${escHtml(f.label)}</label>
-          <textarea class="psm-input pos-creq-input" data-key="${key}" rows="3" style="resize:vertical"></textarea>
-        </div>`;
+        return cell(f, `${lbl(f)}<textarea class="psm-input pos-creq-input" data-key="${key}" rows="3"></textarea>`, true);
       }
       if (f.type === 'select') {
         const opts = (f.options || []).map(o => `<option value="${escHtml(o)}">${escHtml(o)}</option>`).join('');
-        return `<div class="psm-field-row" style="margin:0 0 12px">
-          <label class="psm-field-label">${escHtml(f.label)}</label>
-          <select class="psm-input pos-creq-input" data-key="${key}">
-            <option value="">— Select —</option>${opts}
-          </select>
-        </div>`;
+        return cell(f, `${lbl(f)}<select class="psm-input pos-creq-input" data-key="${key}">
+            <option value="">Select...</option>${opts}
+          </select>`);
       }
       if (f.type === 'radio') {
         const opts = (f.options || []).map(o => `
-          <label style="display:flex;align-items:center;gap:6px;font-size:13px;color:var(--text);margin-top:6px;cursor:pointer">
-            <input type="radio" name="creq_${key}" class="pos-creq-radio" data-key="${key}" value="${escHtml(o)}"> ${escHtml(o)}
+          <label class="creq-chip">
+            <input type="radio" name="creq_${key}" class="pos-creq-radio" data-key="${key}" value="${escHtml(o)}">
+            <span>${escHtml(o)}</span>
           </label>`).join('');
-        return `<div class="psm-field-row" style="margin:0 0 12px">
-          <label class="psm-field-label">${escHtml(f.label)}</label>
-          ${opts || '<span style="font-size:12px;color:var(--text-muted)">No options configured.</span>'}
-        </div>`;
+        return cell(f, `${lbl(f)}<div class="creq-chips">${opts || '<span class="creq-empty">No options configured.</span>'}</div>`, true);
       }
       if (f.type === 'checkbox') {
-        return `<div class="psm-field-row" style="margin:0 0 12px">
-          <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text);cursor:pointer">
-            <input type="checkbox" class="pos-creq-checkbox" data-key="${key}"> ${escHtml(f.label)}
-          </label>
-        </div>`;
+        return cell(f, `<span class="creq-label">&nbsp;</span>
+          <label class="creq-check">
+            <input type="checkbox" class="pos-creq-checkbox" data-key="${key}">
+            <span>${escHtml(f.label)}</span>
+          </label>`);
       }
-      if (f.type === 'number') {
-        return `<div class="psm-field-row" style="margin:0 0 12px">
-          <label class="psm-field-label">${escHtml(f.label)}</label>
-          <input type="number" class="psm-input pos-creq-input" data-key="${key}">
-        </div>`;
-      }
-      if (f.type === 'date') {
-        return `<div class="psm-field-row" style="margin:0 0 12px">
-          <label class="psm-field-label">${escHtml(f.label)}</label>
-          <input type="date" class="psm-input pos-creq-input" data-key="${key}">
-        </div>`;
-      }
-      return `<div class="psm-field-row" style="margin:0 0 12px">
-        <label class="psm-field-label">${escHtml(f.label)}</label>
-        <input type="text" class="psm-input pos-creq-input" data-key="${key}">
-      </div>`;
+      const type = f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text';
+      return cell(f, `${lbl(f)}<input type="${type}" class="psm-input pos-creq-input" data-key="${key}" autocomplete="off">`);
     }).join('');
 
+    _creqUpdateProgress();
     $('#pos-custom-req-overlay').style.display = 'flex';
+    document.querySelector('#pos-custom-req-overlay .creq-body')?.scrollTo(0, 0);
     setTimeout(() => body.querySelector('.pos-creq-input')?.focus(), 60);
   });
 }
+
+// "3 of 12 filled" counter in the footer; checkboxes do not count (No is a valid answer).
+function _creqUpdateProgress() {
+  const wrap = $('#pos-custom-req-fields');
+  const countable = _creqActiveFields.filter(f => f.type !== 'checkbox');
+  const filled = countable.filter(f => {
+    if (f.type === 'radio') return !!wrap.querySelector(`input[name="creq_${CSS.escape(f.key)}"]:checked`);
+    const el = wrap.querySelector(`.pos-creq-input[data-key="${CSS.escape(f.key)}"]`);
+    const ok = !!(el && el.value.trim());
+    el?.closest('.creq-field')?.classList.toggle('is-filled', ok);
+    return ok;
+  }).length;
+  $('#pos-custom-req-progress').textContent = `${filled} of ${countable.length} filled`;
+}
+
+$('#pos-custom-req-fields').addEventListener('input', _creqUpdateProgress);
+$('#pos-custom-req-fields').addEventListener('change', _creqUpdateProgress);
+
+// Enter moves to the next field (Add to Cart on the last one); Ctrl+Enter adds; Esc cancels.
+$('#pos-custom-req-overlay').addEventListener('keydown', e => {
+  if (e.key === 'Escape') { e.preventDefault(); _creqResolve(null); return; }
+  if (e.key !== 'Enter') return;
+  if (e.ctrlKey || e.metaKey) { e.preventDefault(); $('#pos-custom-req-confirm').click(); return; }
+  const t = e.target;
+  if (t.tagName === 'TEXTAREA' || t.tagName === 'BUTTON') return;
+  e.preventDefault();
+  // One stop per field: the first control in each cell.
+  const focusables = [...$('#pos-custom-req-fields').querySelectorAll('.creq-field')]
+    .map(c => c.querySelector('input, select, textarea')).filter(Boolean);
+  const i = focusables.indexOf(t.type === 'radio' ? t.closest('.creq-field').querySelector('input') : t);
+  const next = focusables[i + 1];
+  if (next) next.focus(); else $('#pos-custom-req-confirm').click();
+});
 
 function _creqResolve(result) {
   $('#pos-custom-req-overlay').style.display = 'none';
@@ -37187,6 +37792,7 @@ $('#pos-custom-req-confirm').addEventListener('click', () => {
   _creqResolve(values);
 });
 $('#pos-custom-req-cancel').addEventListener('click', () => _creqResolve(null));
+$('#pos-custom-req-x').addEventListener('click', () => _creqResolve(null));
 $('#pos-custom-req-overlay').addEventListener('click', e => {
   if (e.target === e.currentTarget) _creqResolve(null);
 });
@@ -37324,6 +37930,10 @@ async function handleProductClick(p) {
     const ready = await openPosQuickSetup(p);
     if (ready) await handleProductClick(ready);
     return;
+  }
+  // Installment product: full payment (normal cart) or pay in installments (js/installment-sale.js)
+  if (p.is_installment && window.InstallmentSale) {
+    if (await InstallmentSale.choose(p) !== 'full') return;
   }
   // Dynamic-pricing products always ask for the amount first
   if (p.is_dynamic_pricing) { await handleDynamicProductClick(p); return; }
@@ -56872,6 +57482,13 @@ function _svcRenderCreqFields() {
   const empty = $('#svc-creq-empty');
   if (!el) return;
   empty.style.display = _svcCustomReqFields.length ? 'none' : '';
+  // With no fields the chooser below asks how to start, so the header buttons stay hidden
+  const useBtn = $('#svc-creq-use-form');
+  const addBtn = $('#svc-creq-add-field');
+  if (useBtn) useBtn.style.display = _svcCustomReqFields.length && window.CustomForms?.pick ? '' : 'none';
+  if (addBtn) addBtn.style.display = _svcCustomReqFields.length ? '' : 'none';
+  const formChoice = $('#svc-creq-choice-form');
+  if (formChoice) formChoice.style.display = window.CustomForms?.pick ? '' : 'none';
   el.innerHTML = _svcCustomReqFields.map(f => `
     <div class="svc-creq-row" data-id="${f._id}">
       <div class="svc-creq-row-main">
@@ -56933,9 +57550,63 @@ function _svcRenderCreqFields() {
   });
 }
 
+// Copies the fields of a Custom Form Manager form (js/custom-forms.js) into the service form.
+// Services take text, long text, dropdown, radio, number, date and yes / no:
+// NIC, phone and email become text, amount becomes number. Photo / NIC copy fields are skipped.
+const _SVC_FORM_TYPE_MAP = {
+  text: 'text', textarea: 'textarea', select: 'select', radio: 'radio', number: 'number', date: 'date',
+  amount: 'number', yesno: 'checkbox', phone: 'text', email: 'text', nic: 'text', checkbox: 'text',
+};
+const _SVC_CREQ_MAX = 20; // same limit as the server
+
+async function _svcCreqUseSavedForm(anchor) {
+  if (!window.CustomForms?.pick) return;
+  const form = await window.CustomForms.pick(anchor, { purpose: 'service' });
+  if (!form) return;
+  const taken = new Set(_svcCustomReqFields.map(f => f.label.trim().toLowerCase()).filter(Boolean));
+  let added = 0, skipped = 0, full = false;
+  (form.sections || []).forEach(s => {
+    (s.fields || []).forEach(f => {
+      const type = _SVC_FORM_TYPE_MAP[f.type];
+      if (!type || !String(f.label || '').trim()) { if (f.type !== 'heading') skipped++; return; }
+      // Same label twice (e.g. customer and guarantor "Full name"): name it after its section
+      let label = f.label.trim();
+      if (taken.has(label.toLowerCase()) && s.title) label = `${s.title} - ${label}`;
+      if (taken.has(label.toLowerCase())) return;
+      if (_svcCustomReqFields.length >= _SVC_CREQ_MAX) { full = true; return; }
+      taken.add(label.toLowerCase());
+      _svcCustomReqFields.push({
+        _id: ++_svcCreqIdSeq,
+        key: f.key && label === f.label.trim() ? _svcCreqSlug(f.key) : _svcCreqSlug(label),
+        keyEdited: true,
+        label,
+        type,
+        options: (type === 'select' || type === 'radio') ? (f.options || []).join(', ') : '',
+      });
+      added++;
+    });
+  });
+  _svcRenderCreqFields();
+  if (!added) {
+    toast(full ? `A service form can ask up to ${_SVC_CREQ_MAX} details.` : 'Every field of that form is already here.', 'info');
+    return;
+  }
+  const notes = [];
+  if (skipped) notes.push(`${skipped} photo / NIC copy field${skipped === 1 ? ' was' : 's were'} skipped`);
+  if (full) notes.push(`the list is full at ${_SVC_CREQ_MAX}`);
+  toast(`Added ${added} field${added === 1 ? '' : 's'} from "${form.name}"${notes.length ? ` - ${notes.join(', ')}` : ''}. Remove any you do not need.`, 'info');
+}
+
 $('#svc-creq-add-field')?.addEventListener('click', _svcCreqAddField);
+$('#svc-creq-use-form')?.addEventListener('click', e => _svcCreqUseSavedForm(e.currentTarget));
+$('#svc-creq-choice-form')?.addEventListener('click', e => _svcCreqUseSavedForm(e.currentTarget));
+$('#svc-creq-choice-new')?.addEventListener('click', () => {
+  _svcCreqAddField();
+  setTimeout(() => [...document.querySelectorAll('#svc-creq-fields .svc-creq-label')].pop()?.focus(), 30);
+});
 $('#svc-form-creq-enabled')?.addEventListener('change', () => {
   $('#svc-creq-section').style.display = $('#svc-form-creq-enabled').checked ? '' : 'none';
+  _svcRenderCreqFields();
 });
 
 // ── Service modal tab switching ───────────────────────────────────────────
@@ -59398,6 +60069,9 @@ async function submitDsCreate() {
     { key: 'business_profile', label: 'Business Profile', icon: 'fa-id-card', color: '#0ea5e9', items: [
       { key: 'business_profile_access', label: 'Manage Business Profile page', desc: 'Account menu: public page design, banners, products shown, contact, location and QR code' },
     ]},
+    { key: 'custom_forms', label: 'Custom Forms', icon: 'fa-file-pen', color: '#6366f1', items: [
+      { key: 'custom_forms_access', label: 'Manage custom forms', desc: 'Account menu: design forms for installments, job orders and customers, and set the default form' },
+    ]},
   ];
 
   // Tab structure: which accordion groups belong to each app-section tab
@@ -59418,6 +60092,7 @@ async function submitDsCreate() {
     { key: 'event',      label: 'Event',      icon: 'fa-calendar-days',      groups: ['event'] },
     { key: 'ecommerce',  label: 'E-Commerce', icon: 'fa-store',              groups: ['ecommerce'] },
     { key: 'business_profile', label: 'Business Profile', icon: 'fa-id-card', groups: ['business_profile'] },
+    { key: 'custom_forms', label: 'Custom Forms', icon: 'fa-file-pen', groups: ['custom_forms'] },
   ];
 
   let PERM_GROUPS = PERM_GROUPS_DEFAULT.slice();  // never starts empty

@@ -654,7 +654,7 @@ const API = (() => {
     branchRemove: (id)       => request('DELETE', `/branches/${id}`),
 
     // Service POS
-    servicePosCatalog:  (q, catId) => request('GET',  `/service/pos/catalog?q=${encodeURIComponent(q || '')}&category=${catId || ''}`),
+    servicePosCatalog:  (q, catId, page = 1, perPage = 21) => request('GET',  `/service/pos/catalog?q=${encodeURIComponent(q || '')}&category=${catId || ''}&page=${page}&per_page=${perPage}`),
     servicePosCheckout: (body)     => request('POST', '/service/pos/checkout', body),
 
     // Service management (Services tab)
@@ -683,7 +683,7 @@ const API = (() => {
     createJobTemplate:   (body)      => request('POST',   '/jobs/templates', body),
     updateJobTemplate:   (id, body)  => request('PUT',    `/jobs/templates/${id}`, body),
     deleteJobTemplate:   (id)        => request('DELETE', `/jobs/templates/${id}`),
-    jobOrders:           (q, status, page) => request('GET', `/jobs/orders?q=${encodeURIComponent(q || '')}&status=${encodeURIComponent(status || '')}&page=${page || 1}`),
+    jobOrders:           (q, status, page, perPage) => request('GET', `/jobs/orders?q=${encodeURIComponent(q || '')}&status=${encodeURIComponent(status || '')}&page=${page || 1}${perPage ? `&per_page=${perPage}` : ''}`),
     jobOrder:            (id)        => request('GET',    `/jobs/orders/${id}`),
     createJobOrder:      (body)      => request('POST',   '/jobs/orders', body),
     updateJobOrder:      (id, body)  => request('PUT',    `/jobs/orders/${id}`, body),
@@ -1054,6 +1054,18 @@ const API = (() => {
     customerDisplay:          ()     => request('GET', '/customer-display'),
     customerDisplayUpdate:    (body) => request('PUT', '/customer-display', body),
     customerDisplayMediaPath: ()     => '/customer-display/media',
+    // Custom Form Manager (account menu) - js/custom-forms.js. PosCustomFormApiController
+    customForms:             ()         => request('GET',    '/custom-forms'),
+    customFormCreate:        (body)     => request('POST',   '/custom-forms', body),
+    customFormUpdate:        (id, body) => request('PUT',    `/custom-forms/${id}`, body),
+    customFormDuplicate:     (id)       => request('POST',   `/custom-forms/${id}/duplicate`),
+    customFormDelete:        (id)       => request('DELETE', `/custom-forms/${id}`),
+    customForm:              (id)       => request('GET',    `/custom-forms/${id}`),
+    // Installment sales - js/installment-sale.js. PosInstallmentApiController
+    installmentPlans:        (params)   => request('GET',  `/installments?${new URLSearchParams(params || {}).toString()}`),
+    installmentPlan:         (id)       => request('GET',  `/installments/${id}`),
+    installmentSell:         (body)     => request('POST', '/installments', body),
+    installmentPay:          (id, body) => request('POST', `/installments/${id}/payments`, body),
     businessProfile:         ()     => request('GET',   '/business-profile'),
     businessProfileUpdate:   (body) => request('PATCH', '/business-profile', body),
     businessProfileProducts: (q)    => request('GET',   `/business-profile/products?q=${encodeURIComponent(q || '')}`),

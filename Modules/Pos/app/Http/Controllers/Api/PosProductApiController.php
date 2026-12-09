@@ -14,6 +14,7 @@ use Modules\Product\Models\Product;
 use Modules\Product\Models\ProductBrand;
 use Modules\Product\Models\ProductCategory;
 use Modules\Product\Services\ProductCountryService;
+use Modules\Product\Services\ProductInstallmentService;
 use Modules\Product\Services\ProductLoyaltyPricingService;
 use Modules\Product\Services\ProductService;
 use Modules\Product\Services\ProductStockLayerService;
@@ -33,6 +34,7 @@ class PosProductApiController extends Controller
         private readonly ProductVariantService $variants,
         private readonly \Modules\Pos\Services\PosProductImportService $importer,
         private readonly ProductLoyaltyPricingService $loyalty,
+        private readonly ProductInstallmentService $installments,
     ) {
     }
 
@@ -113,6 +115,7 @@ class PosProductApiController extends Controller
 
         // Checked before the product exists so a bad loyalty offer saves nothing.
         $loyaltyFill = $this->loyalty->fromRequest($request);
+        $installmentFill = $this->installments->fromRequest($request, $business->id);
 
         // The desktop/POS clients scope stock to the branch the user currently has
         // selected via the X-Branch-Id header (or a branch query/body param), rather
@@ -189,6 +192,7 @@ class PosProductApiController extends Controller
                 if ($request->has('dynamic_price_qty_linked')) $fill['dynamic_price_qty_linked'] = $request->boolean('dynamic_price_qty_linked');
                 if ($request->has('is_changeable_price'))    $fill['is_changeable_price']  = $request->boolean('is_changeable_price');
                 $fill += $loyaltyFill;
+                $fill += $installmentFill;
                 if ($fill) $product->fill($fill)->save();
 
                 if ($request->has('product_category_ids')) {
@@ -327,6 +331,7 @@ class PosProductApiController extends Controller
         if ($request->has('dynamic_price_qty_linked')) $data['dynamic_price_qty_linked'] = $request->boolean('dynamic_price_qty_linked');
         if ($request->has('is_changeable_price'))    $data['is_changeable_price']  = $request->boolean('is_changeable_price');
         $data = $this->loyalty->fromRequest($request) + $data;
+        $data = $this->installments->fromRequest($request, $business->id) + $data;
 
         // A main product with variants holds no stock and can't become a
         // bundle / rental / subscription / dynamic-pricing product.

@@ -173,6 +173,13 @@ class SaleRevertService
                 $refundDue = 0.0;
             }
 
+            // An installment plan ends with its bill. Every payment on it was booked on
+            // this sale, so it is in the refund and account reversal above.
+            \Modules\Pos\Models\InstallmentPlan::query()
+                ->where('pos_sale_id', $sale->id)
+                ->where('status', '!=', \Modules\Pos\Models\InstallmentPlan::STATUS_CANCELLED)
+                ->update(['status' => \Modules\Pos\Models\InstallmentPlan::STATUS_CANCELLED, 'cancelled_at' => now()]);
+
             $sale->update(['status' => Sale::STATUS_VOID]);
 
             $revert = SaleRevert::query()->create([

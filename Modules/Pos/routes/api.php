@@ -189,6 +189,19 @@ Route::middleware(['auth:sanctum', EnsureSubscriptionSettled::class, \Modules\Po
     Route::get ('customer-display',       [\Modules\Pos\Http\Controllers\Api\PosCustomerDisplayApiController::class, 'show'])       ->name('customer-display.show');
     Route::put ('customer-display',       [\Modules\Pos\Http\Controllers\Api\PosCustomerDisplayApiController::class, 'update'])     ->name('customer-display.update');
     Route::post('customer-display/media', [\Modules\Pos\Http\Controllers\Api\PosCustomerDisplayApiController::class, 'uploadMedia'])->name('customer-display.media');
+    // Custom Form Manager (account menu): forms for installments, job orders, bookings and customers + built-in templates
+    Route::get   ('custom-forms',                  [\Modules\Pos\Http\Controllers\Api\PosCustomFormApiController::class, 'index'])                         ->name('custom-forms.index');
+    Route::post  ('custom-forms',                  [\Modules\Pos\Http\Controllers\Api\PosCustomFormApiController::class, 'store'])                         ->name('custom-forms.store');
+    Route::get   ('custom-forms/{form}',           [\Modules\Pos\Http\Controllers\Api\PosCustomFormApiController::class, 'show'])     ->whereNumber('form')->name('custom-forms.show');
+    Route::put   ('custom-forms/{form}',           [\Modules\Pos\Http\Controllers\Api\PosCustomFormApiController::class, 'update'])   ->whereNumber('form')->name('custom-forms.update');
+    Route::post  ('custom-forms/{form}/duplicate', [\Modules\Pos\Http\Controllers\Api\PosCustomFormApiController::class, 'duplicate'])->whereNumber('form')->name('custom-forms.duplicate');
+    Route::delete('custom-forms/{form}',           [\Modules\Pos\Http\Controllers\Api\PosCustomFormApiController::class, 'destroy'])  ->whereNumber('form')->name('custom-forms.destroy');
+
+    // Installment sales (desktop POS → Installments, Sales → Installments)
+    Route::get   ('installments',                  [\Modules\Pos\Http\Controllers\Api\PosInstallmentApiController::class, 'index'])                        ->name('installments.index');
+    Route::post  ('installments',                  [\Modules\Pos\Http\Controllers\Api\PosInstallmentApiController::class, 'store'])                        ->name('installments.store');
+    Route::get   ('installments/{plan}',           [\Modules\Pos\Http\Controllers\Api\PosInstallmentApiController::class, 'show'])     ->whereNumber('plan')->name('installments.show');
+    Route::post  ('installments/{plan}/payments',  [\Modules\Pos\Http\Controllers\Api\PosInstallmentApiController::class, 'pay'])      ->whereNumber('plan')->name('installments.payments.store');
     Route::get('online/invoice-setup', [PosInvoiceSetupApiController::class, 'show'])->name('online.invoice-setup.show');
     Route::put('online/invoice-setup', [PosInvoiceSetupApiController::class, 'update'])->name('online.invoice-setup.update');
     Route::patch('online/invoice-setup', [PosInvoiceSetupApiController::class, 'update']);

@@ -924,8 +924,12 @@ class SaleService
             $rentalReturnDate = !empty($row['rental_return_date']) ? $row['rental_return_date'] : null;
             $customUnitPrice  = isset($row['custom_unit_price']) && (float) $row['custom_unit_price'] > 0
                 ? round((float) $row['custom_unit_price'], 2) : null;
+            // Set only by PosInstallmentService (the checkout endpoint drops unknown keys):
+            // the plan's price, with no discount, campaign or loyalty price applied.
+            $installmentUnitPrice = isset($row['installment_unit_price']) && (float) $row['installment_unit_price'] > 0
+                ? round((float) $row['installment_unit_price'], 2) : null;
 
-            $key = $productId.':'.($layerId ?? 'fifo').':'.($suId ?? '0').':'.($rentalReturnDate ?? '').':'.($customUnitPrice ?? '');
+            $key = $productId.':'.($layerId ?? 'fifo').':'.($suId ?? '0').':'.($rentalReturnDate ?? '').':'.($customUnitPrice ?? '').':'.($installmentUnitPrice ?? '');
             if (! isset($merged[$key])) {
                 $merged[$key] = [
                     'product_id' => $productId,
@@ -938,6 +942,7 @@ class SaleService
                     'warranty_date' => $warrantyDate,
                     'rental_return_date' => $rentalReturnDate,
                     'custom_unit_price' => $customUnitPrice,
+                    'installment_unit_price' => $installmentUnitPrice,
                     'item_discount_percent' => isset($row['item_discount_percent']) && (float) $row['item_discount_percent'] > 0
                         ? (float) $row['item_discount_percent'] : null,
                 ];
@@ -988,7 +993,9 @@ class SaleService
             // always sold at 1.00 (so Rs 100 = qty 100); otherwise the cashier-entered
             // price is used. Everything else is priced from stock (the batch price).
             $customUnitPrice = null;
-            if ($product->is_dynamic_pricing) {
+            if (($row['installment_unit_price'] ?? null) !== null) {
+                $customUnitPrice = $row['installment_unit_price'];
+            } elseif ($product->is_dynamic_pricing) {
                 $customUnitPrice = $product->dynamic_price_qty_linked
                     ? 1.0
                     : ($row['custom_unit_price'] ?? null);
@@ -1132,7 +1139,8 @@ class SaleService
     private function normalizePaymentMethod(string $method): string
     {
         $method = strtolower(trim($method));
-        if (! in_array($method, [Sale::PAYMENT_CASH, Sale::PAYMENT_CARD, Sale::PAYMENT_CREDIT, Sale::PAYMENT_CHEQUE], true)) {
+        // "installment" only comes from PosInstallmentService: the checkout endpoint's validation never lets it through
+        if (! in_array($method, [Sale::PAYMENT_CASH, Sale::PAYMENT_CARD, Sale::PAYMENT_CREDIT, Sale::PAYMENT_CHEQUE, Sale::PAYMENT_INSTALLMENT], true)) {
             throw ValidationException::withMessages([
                 'payment_method' => 'Choose a valid payment method.',
             ]);

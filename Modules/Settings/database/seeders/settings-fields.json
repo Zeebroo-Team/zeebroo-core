@@ -352,6 +352,32 @@
       "is_disabled": false
     },
     {
+      "tab": "general",
+      "key": "pos.dynamic_pricing_enabled",
+      "name": "Enable Dynamic Pricing",
+      "type": "checkbox",
+      "default": true,
+      "options": [],
+      "required": false,
+      "description": "Show the POS Dynamic tab and the Dynamic Pricing option on the product form.",
+      "placeholder": "Enable dynamic pricing",
+      "is_enabled": true,
+      "is_disabled": false
+    },
+    {
+      "tab": "general",
+      "key": "pos.installments_enabled",
+      "name": "Enable Installment Sales",
+      "type": "checkbox",
+      "default": true,
+      "options": [],
+      "required": false,
+      "description": "Show installments across POS, Sales, and the product form.",
+      "placeholder": "Enable installments",
+      "is_enabled": true,
+      "is_disabled": false
+    },
+    {
       "tab": "accounts",
       "key": "pos.default_deposit_account_id",
       "name": "Default Deposit Account",

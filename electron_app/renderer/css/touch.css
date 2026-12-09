@@ -393,7 +393,7 @@ body.touch-layout :is(#product-grid, .campaign-section-grid) .product-card.needs
 }
 
 body.touch-layout #pos-pagination { grid-area: pager; padding: 0 10px 8px; gap: 8px; border-top: 0; background: transparent; }
-body.touch-layout #pos-pagination button { min-width: 46px; min-height: 46px; font-size: 15px; }
+body.touch-layout :is(#pos-pagination, #service-pagination, #rental-pagination, #dynamic-pagination, #jobs-pos-pagination, #inst-pos-pagination) button { min-width: 46px; min-height: 46px; font-size: 15px; }
 
 /* Services, Rental and Dynamic take the category + product area */
 body.touch-layout :is(#pos-service-section, #pos-rental-section, #pos-dynamic-section) {

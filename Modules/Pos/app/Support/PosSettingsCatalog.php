@@ -118,6 +118,8 @@ final class PosSettingsCatalog
             ]],
             ['choose_price', [Pos::KEY_CHOOSE_PRICE], 'Point of sale', 'Allow price override at checkout', 'toggle', ['desktop', 'lite'], false],
             ['rental_enabled', [Pos::KEY_RENTAL_ENABLED], 'Point of sale', 'Enable product rentals', 'toggle', ['desktop'], true],
+            ['dynamic_pricing_enabled', [Pos::KEY_DYNAMIC_PRICING_ENABLED], 'Point of sale', 'Enable dynamic pricing', 'toggle', ['desktop'], true],
+            ['installments_enabled', [Pos::KEY_INSTALLMENTS_ENABLED], 'Point of sale', 'Enable installment sales', 'toggle', ['desktop'], true],
             ['product_variants_enabled', [Pos::KEY_PRODUCT_VARIANTS_ENABLED], 'Point of sale', 'Enable product variants', 'toggle', ['desktop'], false],
             ['services_enabled', [Pos::KEY_SERVICES_ENABLED], 'Point of sale', 'Enable services (requests, catalog)', 'toggle', ['desktop'], true, [
                 'help' => 'Services and Repair Jobs can not both be off.',

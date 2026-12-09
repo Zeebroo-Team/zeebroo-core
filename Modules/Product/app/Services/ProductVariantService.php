@@ -54,6 +54,8 @@ class ProductVariantService
         'item_wise_tax',
         'item_wise_discount',
         'is_changeable_price',
+        'is_installment',
+        'installment_settings',
     ];
 
     public function __construct(

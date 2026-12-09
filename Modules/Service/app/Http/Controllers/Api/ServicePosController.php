@@ -45,7 +45,26 @@ class ServicePosController extends Controller
             $query->whereHas('categories', fn ($sq) => $sq->where('service_categories.id', $catId));
         }
 
-        $items = $query->orderByDesc('is_featured')->orderBy('name')->get();
+        $query->orderByDesc('is_featured')->orderBy('name');
+
+        // Paged when per_page is sent (POS grid). Without it the full list is
+        // returned, which the desktop offline cache relies on.
+        $meta = null;
+        if ($request->filled('per_page')) {
+            $perPage   = max(1, min(100, (int) $request->query('per_page', 21)));
+            $paginator = $query->paginate($perPage)->withQueryString();
+            $items     = $paginator->getCollection();
+            $meta      = [
+                'current_page' => $paginator->currentPage(),
+                'last_page'    => $paginator->lastPage(),
+                'per_page'     => $paginator->perPage(),
+                'total'        => $paginator->total(),
+                'from'         => $paginator->firstItem(),
+                'to'           => $paginator->lastItem(),
+            ];
+        } else {
+            $items = $query->get();
+        }
 
         $categories = ServiceCategory::query()
             ->where('business_id', $business->id)
@@ -70,6 +89,14 @@ class ServicePosController extends Controller
                     'categories'                  => $i->categories->map(fn ($c) => ['id' => $c->id, 'name' => $c->name]),
                 ]),
                 'categories' => $categories,
+                'meta'       => $meta ?? [
+                    'current_page' => 1,
+                    'last_page'    => 1,
+                    'per_page'     => $items->count(),
+                    'total'        => $items->count(),
+                    'from'         => $items->isEmpty() ? null : 1,
+                    'to'           => $items->count() ?: null,
+                ],
             ],
         ]);
     }

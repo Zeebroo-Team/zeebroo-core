@@ -153,6 +153,12 @@ class PosSettingsService
     /** When false, product rentals are hidden across POS, Sales, and the product form. */
     public const KEY_RENTAL_ENABLED = 'pos.rental_enabled';
 
+    /** When false, dynamic pricing is hidden in the POS Dynamic tab and the product form. */
+    public const KEY_DYNAMIC_PRICING_ENABLED = 'pos.dynamic_pricing_enabled';
+
+    /** When false, installments are hidden across POS, Sales, and the product form. */
+    public const KEY_INSTALLMENTS_ENABLED = 'pos.installments_enabled';
+
     /** When true, products can have variants (Color / Size ...). Off by default. */
     public const KEY_PRODUCT_VARIANTS_ENABLED = 'pos.product_variants_enabled';
 
@@ -318,6 +324,9 @@ class PosSettingsService
             'grn_payment_source'     => $this->grnPaymentSettlement->defaultPaymentSource($business),
             // Rentals
             'rental_enabled' => (bool) $business->getSetting(self::KEY_RENTAL_ENABLED, true),
+            // Dynamic pricing / installments
+            'dynamic_pricing_enabled' => (bool) $business->getSetting(self::KEY_DYNAMIC_PRICING_ENABLED, true),
+            'installments_enabled'    => (bool) $business->getSetting(self::KEY_INSTALLMENTS_ENABLED, true),
             // Product variants
             'product_variants_enabled' => (bool) $business->getSetting(self::KEY_PRODUCT_VARIANTS_ENABLED, false),
             // Services module areas
@@ -778,6 +787,14 @@ class PosSettingsService
         // Rentals
         if (array_key_exists('rental_enabled', $data)) {
             $business->setSetting(self::KEY_RENTAL_ENABLED, filter_var($data['rental_enabled'], FILTER_VALIDATE_BOOLEAN));
+        }
+
+        // Dynamic pricing / installments
+        if (array_key_exists('dynamic_pricing_enabled', $data)) {
+            $business->setSetting(self::KEY_DYNAMIC_PRICING_ENABLED, filter_var($data['dynamic_pricing_enabled'], FILTER_VALIDATE_BOOLEAN));
+        }
+        if (array_key_exists('installments_enabled', $data)) {
+            $business->setSetting(self::KEY_INSTALLMENTS_ENABLED, filter_var($data['installments_enabled'], FILTER_VALIDATE_BOOLEAN));
         }
 
         // Product variants
