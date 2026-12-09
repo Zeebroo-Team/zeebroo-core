@@ -21636,8 +21636,8 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
               <label class="psm-field-label" for="psm-mail-smtp-password">Password</label>
               <input type="password" id="psm-mail-smtp-password" class="psm-input" placeholder="Leave blank to keep existing" autocomplete="new-password">
             </div>
-            <div id="psm-mail-smtp-password-hint" style="font-size:11px;color:var(--text-muted);margin-top:-6px;margin-bottom:10px;padding-left:160px;display:none">
-              <i class="fa fa-lock"></i> Password is saved — leave blank to keep it.
+            <div id="psm-mail-smtp-password-hint" style="font-size:11.5px;color:var(--text-muted);margin-top:-10px;display:none">
+              <i class="fa fa-lock"></i> Password is saved - leave blank to keep it.
             </div>
           </div>
 
@@ -21648,18 +21648,20 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
               <label class="psm-field-label" for="psm-mail-resend-key">API Key</label>
               <input type="password" id="psm-mail-resend-key" class="psm-input" placeholder="Leave blank to keep existing" autocomplete="new-password">
             </div>
-            <div id="psm-mail-resend-key-hint" style="font-size:11px;color:var(--text-muted);margin-top:-6px;margin-bottom:10px;padding-left:160px;display:none">
-              <i class="fa fa-lock"></i> API key is saved — leave blank to keep it.
+            <div id="psm-mail-resend-key-hint" style="font-size:11.5px;color:var(--text-muted);margin-top:-10px;display:none">
+              <i class="fa fa-lock"></i> API key is saved - leave blank to keep it.
             </div>
           </div>
 
           <div class="psm-section">
             <div class="psm-section-label"><i class="fa fa-file-lines"></i> Options</div>
             <div class="psm-toggle-row">
-              <label class="psm-field-label">Letterhead in emails</label>
+              <div class="psm-toggle-info">
+                <span class="psm-toggle-name">Letterhead in emails</span>
+                <span class="psm-toggle-desc">Attach your business letterhead to every outgoing email.</span>
+              </div>
               <label class="psm-switch"><input type="checkbox" id="psm-mail-letterhead"><span class="psm-switch-track"></span></label>
             </div>
-            <div style="font-size:11px;color:var(--text-muted);margin-top:-4px;padding-left:4px">Attach your business letterhead to every outgoing email.</div>
           </div>
 
           <div class="psm-section">
@@ -21681,8 +21683,8 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 
           <div class="psm-section">
             <div class="psm-section-label"><i class="fa fa-circle-check"></i> Verify Credentials</div>
-            <div style="font-size:12px;color:var(--text-muted);margin-bottom:10px;padding:0 4px">
-              Checks that the SMTP server is reachable and your username/password are accepted — no email is sent.
+            <div style="font-size:12px;color:var(--text-muted);margin-bottom:10px">
+              Checks that the SMTP server is reachable and your username/password are accepted - no email is sent.
               For Resend, validates the API key.
             </div>
             <div class="psm-field-row">
