@@ -9,6 +9,7 @@ use Modules\Business\Models\Business;
 use Modules\Ecommerce\Models\Listing;
 use Modules\Ecommerce\Models\Order;
 use Modules\Ecommerce\Models\Store;
+use Modules\Ecommerce\Support\RichText;
 
 class StoreService
 {
@@ -35,6 +36,34 @@ class StoreService
     {
         if (array_key_exists('slug', $data)) {
             $data['slug'] = $this->uniqueSlug((string) $data['slug'], $store->id);
+        }
+
+        // Layout updates may send only some parts; keep the rest as they are.
+        if (array_key_exists('layout', $data)) {
+            $data['layout'] = array_intersect_key(
+                array_merge($store->resolvedLayout(), (array) $data['layout']),
+                Store::SECTIONS,
+            );
+        }
+
+        // Homepage sections are stored cleaned (known types and settings only).
+        if (array_key_exists('sections', $data)) {
+            $data['sections'] = Store::normalizeSections((array) $data['sections']);
+        }
+
+        // Policy pages: only known keys, blank ones dropped, rich text cleaned.
+        // A partial update keeps the others.
+        if (array_key_exists('pages', $data)) {
+            $pages = array_merge(is_array($store->pages) ? $store->pages : [], (array) $data['pages']);
+            $data['pages'] = collect(Store::PAGES)
+                ->map(fn ($t, $k) => is_string($pages[$k] ?? null) ? RichText::forStorage($pages[$k]) : null)
+                ->filter(fn ($v) => $v !== null)
+                ->all();
+            // The store's own pages (title + rich text), kept in the same column.
+            $custom = Store::normalizeCustomPages($pages['custom'] ?? []);
+            if ($custom) {
+                $data['pages']['custom'] = $custom;
+            }
         }
 
         $store->fill($data)->save();

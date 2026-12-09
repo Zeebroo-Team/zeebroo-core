@@ -16,6 +16,7 @@ use Modules\Ecommerce\Services\ListingService;
 use Modules\Ecommerce\Services\OrderService;
 use Modules\Ecommerce\Services\PaymentGatewayService;
 use Modules\Ecommerce\Services\SlideService;
+use Modules\Ecommerce\Services\StorefrontService;
 use Modules\Ecommerce\Services\StoreService;
 use Modules\Pos\Http\Controllers\Api\Concerns\ResolvesPosBusinessForApi;
 
@@ -33,6 +34,7 @@ class EcommerceApiController extends Controller
         private readonly OrderService          $orders,
         private readonly PaymentGatewayService $gateways,
         private readonly SlideService          $slides,
+        private readonly StorefrontService     $storefront,
     ) {}
 
     private function ecomBusiness(Request $request): Business
@@ -82,11 +84,20 @@ class EcommerceApiController extends Controller
             'about'                 => 'nullable|string|max:5000',
             'logo_url'              => 'nullable|url|max:500',
             'banner_url'            => 'nullable|url|max:500',
-            'theme_color'           => ['nullable', 'string', 'regex:/^#[0-9a-fA-F]{6}$/'],
-            'template'              => ['sometimes', Rule::in(array_keys(Store::TEMPLATES))],
+            ...self::designRules(),
+            'pages'                 => 'sometimes|array',
+            ...collect(Store::PAGES)->mapWithKeys(fn ($t, $k) => ["pages.{$k}" => 'nullable|string|max:40000'])->all(),
+            'pages.custom'          => 'sometimes|nullable|array|max:' . Store::MAX_CUSTOM_PAGES,
+            'pages.custom.*.id'     => 'nullable|string|max:60',
+            'pages.custom.*.title'  => 'required|string|max:80',
+            'pages.custom.*.body'   => 'nullable|string|max:40000',
             'contact_email'         => 'nullable|email|max:150',
             'contact_phone'         => 'nullable|string|max:40',
+            'whatsapp_number'       => ['nullable', 'string', 'max:40', 'regex:/^\+?[0-9 ()-]{7,}$/'],
+            'whatsapp_chat'         => 'sometimes|boolean',
             'address'               => 'nullable|string|max:500',
+            'business_hours'        => 'nullable|string|max:255',
+            'map_url'               => 'nullable|url|max:500',
             'currency'              => 'nullable|string|max:10',
             'is_published'          => 'sometimes|boolean',
             'cod_enabled'           => 'sometimes|boolean',
@@ -96,12 +107,16 @@ class EcommerceApiController extends Controller
             'free_shipping_over'    => 'nullable|numeric|min:0',
             'min_order_amount'      => 'nullable|numeric|min:0',
             'announcement'          => 'nullable|string|max:255',
-            'social_links'          => 'nullable|array',
+            'social_links'          => 'nullable|array:' . implode(',', Store::SOCIALS),
             'social_links.*'        => 'nullable|url|max:300',
             'seo_title'             => 'nullable|string|max:160',
             'seo_description'       => 'nullable|string|max:320',
         ], [
-            'slug.regex' => 'The web address may only contain lowercase letters, numbers and single dashes.',
+            'slug.regex'            => 'The web address may only contain lowercase letters, numbers and single dashes.',
+            'whatsapp_number.regex' => 'Enter the WhatsApp number with the country code, for example +94 77 123 4567.',
+            'social_links.*.url'    => 'Each social link must be a full web address starting with https://',
+            'map_url.url'           => 'The Google Maps link must be a full web address starting with https://',
+            ...self::DESIGN_MESSAGES,
         ]);
 
         if (array_key_exists('slug', $validated)
@@ -117,6 +132,50 @@ class EcommerceApiController extends Controller
         return response()->json(['data' => $this->fmtStore($store)]);
     }
 
+    /** Website design fields (look, parts, colour, homepage sections) - shared by save and preview. */
+    private static function designRules(): array
+    {
+        return [
+            'template'               => ['sometimes', Rule::in(array_keys(Store::TEMPLATES))],
+            'theme_color'            => ['nullable', 'string', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'layout'                 => 'sometimes|array',
+            ...collect(Store::SECTIONS)->mapWithKeys(fn ($def, $part) => [
+                "layout.{$part}" => ['sometimes', 'string', Rule::in(array_keys($def['variants']))],
+            ])->all(),
+            'sections'               => 'sometimes|array|max:30',
+            'sections.*'             => 'array',
+            'sections.*.type'        => ['required', 'string', Rule::in(array_keys(Store::BLOCKS))],
+            'sections.*.on'          => 'sometimes|boolean',
+            'sections.*.title'       => 'nullable|string|max:120',
+            'sections.*.text'        => 'nullable|string|max:1000',
+            'sections.*.button_text' => 'nullable|string|max:40',
+            'sections.*.button_link' => 'nullable|url|max:500',
+            'sections.*.image_url'   => 'nullable|url|max:500',
+            'sections.*.limit'       => 'nullable|integer|min:2|max:24',
+            'sections.*.category_id' => 'nullable|integer|min:1',
+            'sections.*.items'       => 'sometimes|array|max:30',
+        ];
+    }
+
+    private const DESIGN_MESSAGES = [
+        'sections.*.button_link.url' => 'A section button link must be a full web address starting with https://',
+        'sections.*.image_url.url'   => 'A section image must be a full web address starting with https://',
+        'sections.*.limit.*'         => 'Products to show must be between 2 and 24.',
+    ];
+
+    /**
+     * Website Design preview: the storefront page with an unsaved design applied (nothing is saved).
+     * Shown in the desktop builder's phone / laptop frame.
+     */
+    public function storePreview(Request $request): JsonResponse
+    {
+        $business  = $this->ecomBusiness($request);
+        $store     = $this->stores->forBusiness($business);
+        $validated = $request->validate(self::designRules(), self::DESIGN_MESSAGES);
+
+        return response()->json(['data' => ['html' => $this->storefront->previewHtml($store, $validated)]]);
+    }
+
     // ── Online products (listings) ───────────────────────────────────────────
 
     public function listingIndex(Request $request): JsonResponse
@@ -124,21 +183,35 @@ class EcommerceApiController extends Controller
         $business = $this->ecomBusiness($request);
         $list     = $this->listings->list($business, [
             'search' => (string) $request->query('q', ''),
-            'state'  => (string) $request->query('state', ''),
+            'state'       => (string) $request->query('state', ''),
+            'category_id' => (int) $request->query('category_id', 0),
         ]);
 
         return response()->json(['data' => $list->map(fn ($l) => $this->listings->format($l))->values()]);
     }
 
+    /** Catalog categories (live from Inventory) with online / not-yet-online product counts. */
+    public function listingCategories(Request $request): JsonResponse
+    {
+        $business = $this->ecomBusiness($request);
+
+        return response()->json(['data' => $this->listings->categories($business)]);
+    }
+
     public function listingCandidates(Request $request): JsonResponse
     {
         $business = $this->ecomBusiness($request);
-        $products = $this->listings->candidates($business, trim((string) $request->query('q', '')));
+        $products = $this->listings->candidates(
+            $business,
+            trim((string) $request->query('q', '')),
+            (int) $request->query('category_id', 0),
+        );
 
         return response()->json(['data' => $products->map(fn ($p) => [
             'id'             => $p->id,
             'name'           => $p->name,
             'sku'            => $p->sku,
+            'categories'     => $this->listings->categoryList($p),
             'unit_price'     => (float) $p->unit_price,
             'stock_quantity' => (float) $p->stock_quantity,
             'image_url'      => $p->imageUrl(),
@@ -280,9 +353,31 @@ class EcommerceApiController extends Controller
         $business = $this->ecomBusiness($request);
         $store    = $this->stores->forBusiness($business);
 
+        // Website builder catalog: looks/presets, every part with its variants, and the store's current choices.
         return response()->json(['data' => [
-            'current'   => $store->template ?: 'classic',
-            'templates' => collect(Store::TEMPLATES)->map(fn ($t, $k) => ['key' => $k] + $t)->values(),
+            'current'   => $store->templateKey(),
+            'layout'    => $store->resolvedLayout(),
+            'templates' => collect(Store::TEMPLATES)->map(fn ($t, $k) => ['key' => $k] + $t + ['layout' => Store::PRESETS[$k]])->values(),
+            'sections'  => collect(Store::SECTIONS)->map(fn ($sec, $k) => [
+                'key'         => $k,
+                'name'        => $sec['name'],
+                'icon'        => $sec['icon'],
+                'description' => $sec['description'],
+                'variants'    => collect($sec['variants'])->map(fn ($v, $vk) => ['key' => $vk] + $v)->values(),
+            ])->values(),
+            // Homepage sections: the store's list, every type that can be added, and the badge icons.
+            'blocks'        => $store->resolvedSections(),
+            'block_types'   => collect(Store::BLOCKS)->map(fn ($b, $k) => [
+                'key'         => $k,
+                'name'        => $b['name'],
+                'icon'        => $b['icon'],
+                'unique'      => $b['unique'],
+                'description' => $b['description'],
+                'blank'       => Store::blankBlock($k),
+            ])->values(),
+            'feature_icons' => Store::FEATURE_ICONS,
+            // For the "Category products" section picker: categories of the products sold online.
+            'categories'    => $this->storefront->categoryOptions($store),
         ]]);
     }
 
@@ -357,10 +452,17 @@ class EcommerceApiController extends Controller
             'logo_url'              => $s->logo_url,
             'banner_url'            => $s->banner_url,
             'theme_color'           => $s->theme_color,
-            'template'              => $s->template ?: 'classic',
+            'template'              => $s->templateKey(),
+            'layout'                => $s->resolvedLayout(),
+            'sections'              => $s->resolvedSections(),
+            'pages'                 => collect(Store::PAGES)->map(fn ($t, $k) => $s->pages[$k] ?? null)->put('custom', $s->customPages()),
             'contact_email'         => $s->contact_email,
             'contact_phone'         => $s->contact_phone,
+            'whatsapp_number'       => $s->whatsapp_number,
+            'whatsapp_chat'         => (bool) ($s->whatsapp_chat ?? true),
             'address'               => $s->address,
+            'business_hours'        => $s->business_hours,
+            'map_url'               => $s->map_url,
             'currency'              => $s->currency,
             'is_published'          => $s->is_published,
             'cod_enabled'           => $s->cod_enabled,

@@ -128,6 +128,7 @@ function appConfirm(opts) {
     icon = 'fa-circle-question',
     danger = false,
     typeToConfirm = '', // the submit button stays off until the user has typed this exactly
+    minimal = false,    // quiet variant: no icon, light backdrop, text-style cancel
   } = opts;
   return new Promise(resolve => {
     _appConfirmResolve = resolve;
@@ -138,6 +139,7 @@ function appConfirm(opts) {
     $('#app-confirm-submit-btn').disabled = !!typeToConfirm;
     $('#app-confirm-cancel-btn').style.display = '';
     $('#app-confirm-box').classList.toggle('danger', !!danger);
+    $('#app-confirm-box').classList.toggle('minimal', !!minimal);
     $('#app-confirm-icon').innerHTML = `<i class="fa ${icon}"></i>`;
     $('#app-confirm-title').textContent = title;
     $('#app-confirm-message').textContent = message;

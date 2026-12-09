@@ -15186,6 +15186,24 @@ body.dark .bc-pick-nocode { color: #fbbf24; }
   font-size: 13px; font-family: inherit; outline: none;
 }
 .app-confirm-type input:focus { border-color: #dc2626; }
+
+/* Minimal variant (appConfirm({ minimal: true })) */
+#app-confirm-modal:has(.app-confirm-box.minimal) { background: rgba(15,23,42,.22); backdrop-filter: blur(2px); }
+.app-confirm-box.minimal {
+  width: 360px; border-radius: 12px; border: 1px solid var(--border);
+  box-shadow: 0 12px 36px rgba(15,23,42,.16);
+}
+.app-confirm-box.minimal .app-confirm-icon { display: none; }
+.app-confirm-box.minimal .app-confirm-body { padding: 20px 20px 0; }
+.app-confirm-box.minimal .app-confirm-title { font-size: 14px; font-weight: 600; margin-bottom: 6px; }
+.app-confirm-box.minimal .app-confirm-message { font-size: 13px; line-height: 1.55; }
+.app-confirm-box.minimal .app-confirm-footer { padding: 18px 16px 14px; gap: 6px; }
+.app-confirm-box.minimal .app-confirm-cancel {
+  border: none; background: transparent; color: var(--text-muted);
+  padding: 7px 12px; border-radius: 7px; font-weight: 500;
+}
+.app-confirm-box.minimal .app-confirm-cancel:hover { background: var(--surface2); color: var(--text); }
+.app-confirm-box.minimal .app-confirm-submit { padding: 7px 14px; border-radius: 7px; font-weight: 600; }
 /* ── End Generic Confirm Dialog ────────────────────────── */
 
 /* ── Stock Transfer detail: route card + history timeline ─ */

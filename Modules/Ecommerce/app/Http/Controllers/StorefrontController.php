@@ -9,49 +9,60 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Modules\Ecommerce\Models\Order;
-use Modules\Ecommerce\Models\PaymentGateway;
 use Modules\Ecommerce\Models\Store;
-use Modules\Ecommerce\Services\ListingService;
 use Modules\Ecommerce\Services\OrderService;
 use Modules\Ecommerce\Services\PaymentGatewayService;
-use Modules\Ecommerce\Services\SlideService;
+use Modules\Ecommerce\Services\StorefrontService;
 
 /** Public, unauthenticated storefront: /shop/{slug}. */
 class StorefrontController extends Controller
 {
-    private const OFFLINE_LABELS = ['cod' => 'Cash on delivery', 'bank_transfer' => 'Bank transfer'];
-
     public function __construct(
-        private readonly ListingService        $listings,
         private readonly OrderService          $orders,
         private readonly PaymentGatewayService $gateways,
-        private readonly SlideService          $slides,
+        private readonly StorefrontService     $storefront,
     ) {}
 
     public function show(string $slug): View
     {
         $store = Store::where('slug', $slug)->with('business')->firstOrFail();
 
-        $products = $store->is_published
-            ? $this->listings->storefront($store->business)->map(fn ($l) => [
-                'id'               => $l->id,
-                'title'            => $l->displayTitle(),
-                'description'      => $l->displayDescription(),
-                'image_url'        => $l->product?->imageUrl(),
-                'price'            => $l->price(),
-                'compare_at_price' => $l->compare_at_price !== null ? (float) $l->compare_at_price : null,
-                'is_featured'      => $l->is_featured,
-                'in_stock'         => (float) ($l->product?->stock_quantity ?? 0) > 0,
-            ])->values()
-            : collect();
+        return view('ecommerce::storefront', $this->storefront->pageData($store));
+    }
 
-        return view('ecommerce::storefront', [
-            'store'      => $store,
-            'template'   => isset(Store::TEMPLATES[$store->template]) ? $store->template : 'classic',
-            'products'   => $products,
-            'slides'     => $store->is_published ? $this->slides->list($store->business_id, true) : collect(),
-            'payMethods' => $this->paymentOptions($store),
+    /**
+     * Order tracking for customers: order number + the phone number used at checkout.
+     * Returns status and contents only (never the private order link).
+     */
+    public function track(Request $request, string $slug): JsonResponse
+    {
+        $store     = Store::where('slug', $slug)->where('is_published', true)->firstOrFail();
+        $validated = $request->validate([
+            'order_no' => 'required|string|max:40',
+            'phone'    => 'required|string|max:40',
         ]);
+
+        $order  = Order::where('business_id', $store->business_id)
+            ->where('order_no', trim($validated['order_no']))
+            ->with('items')
+            ->first();
+        $digits = fn ($v) => substr(preg_replace('/\D+/', '', (string) $v), -9);
+        $given  = $digits($validated['phone']);
+
+        if (! $order || strlen($given) < 7 || $digits($order->customer_phone) !== $given) {
+            return response()->json(['message' => 'We could not find an order with that number and phone. Please check both and try again.'], 404);
+        }
+
+        return response()->json(['data' => [
+            'order_no'       => $order->order_no,
+            'status'         => $order->status,
+            'payment_status' => $order->payment_status,
+            'payment_method' => $this->storefront->methodLabel($order->payment_method),
+            'tracking_no'    => $order->tracking_no,
+            'placed_at'      => $order->placed_at?->toIso8601String(),
+            'total'          => (float) $order->total,
+            'items'          => $order->items->map(fn ($i) => ['name' => $i->name, 'quantity' => (float) $i->quantity, 'line_total' => (float) $i->line_total])->values(),
+        ]]);
     }
 
     public function checkout(Request $request, string $slug): JsonResponse
@@ -103,10 +114,11 @@ class StorefrontController extends Controller
 
         return view('ecommerce::order', [
             'store'     => $store,
-            'template'  => isset(Store::TEMPLATES[$store->template]) ? $store->template : 'classic',
+            'template'  => $store->templateKey(),
+            'layout'    => $store->resolvedLayout(),
             'order'     => $order,
             'cancelled' => $request->boolean('cancelled'),
-            'methodLabel' => self::OFFLINE_LABELS[$order->payment_method] ?? (PaymentGateway::CATALOG[$order->payment_method]['name'] ?? $order->payment_method),
+            'methodLabel' => $this->storefront->methodLabel($order->payment_method),
         ]);
     }
 
@@ -116,15 +128,5 @@ class StorefrontController extends Controller
         $ok    = $this->gateways->handlePayhereNotify($store, $request->all());
 
         return response($ok ? 'OK' : 'INVALID', $ok ? 200 : 400);
-    }
-
-    /** @return array<int, array{key:string,label:string,online:bool}> */
-    private function paymentOptions(Store $store): array
-    {
-        return collect($this->orders->allowedMethods($store))->map(fn ($k) => [
-            'key'    => $k,
-            'label'  => self::OFFLINE_LABELS[$k] ?? ('Pay online — ' . PaymentGateway::CATALOG[$k]['name']),
-            'online' => in_array($k, Order::ONLINE_METHODS, true),
-        ])->values()->all();
     }
 }

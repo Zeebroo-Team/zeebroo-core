@@ -10,7 +10,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Order {{ $order->order_no }} — {{ $store->name }}</title>
+<title>Order {{ $order->order_no }} - {{ $store->name }}</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
 @include('ecommerce::partials.styles')
 @if($awaiting)
@@ -18,7 +18,7 @@
     <meta http-equiv="refresh" content="6">
 @endif
 </head>
-<body class="tpl-{{ $template }}">
+<body class="tpl-{{ $template }} hd-{{ $layout['header'] }} ft-{{ $layout['footer'] }}">
 <header class="sf-head">
     <div class="sf-head-in">
         <a class="sf-brand" href="{{ $store->publicUrl() }}">
@@ -33,7 +33,7 @@
         <div class="sf-done" style="padding:10px 0 18px">
             @if($order->payment_status === 'paid')
                 <i class="fa fa-circle-check"></i>
-                <h2 style="margin:8px 0 4px">Payment received — thank you!</h2>
+                <h2 style="margin:8px 0 4px">Payment received - thank you!</h2>
             @elseif($cancelled)
                 <i class="fa fa-circle-xmark" style="color:var(--danger)"></i>
                 <h2 style="margin:8px 0 4px">Payment was not completed</h2>
@@ -48,7 +48,7 @@
                 <p style="color:var(--muted)">We haven't received payment confirmation yet. We'll contact you if anything is needed.</p>
             @else
                 <i class="fa fa-circle-check"></i>
-                <h2 style="margin:8px 0 4px">Order received — thank you!</h2>
+                <h2 style="margin:8px 0 4px">Order received - thank you!</h2>
             @endif
             <p style="margin:0">Order <strong>{{ $order->order_no }}</strong> · {{ $methodLabel }}</p>
         </div>

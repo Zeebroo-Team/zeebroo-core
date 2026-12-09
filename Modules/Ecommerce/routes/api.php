@@ -24,10 +24,13 @@ Route::middleware([
     // Website / store settings
     Route::get   ('ecom/store',                  [$c, 'storeShow'])        ->name('ecom.store.show');
     Route::patch ('ecom/store',                  [$c, 'storeUpdate'])      ->name('ecom.store.update');
+    // Website Design live preview: renders an unsaved design, saves nothing
+    Route::post  ('ecom/store/preview',          [$c, 'storePreview'])     ->name('ecom.store.preview');
 
     // Online products (catalog products published to the website)
     Route::get   ('ecom/listings',               [$c, 'listingIndex'])     ->name('ecom.listings.index');
     Route::get   ('ecom/listings/candidates',    [$c, 'listingCandidates'])->name('ecom.listings.candidates');
+    Route::get   ('ecom/listings/categories',    [$c, 'listingCategories'])->name('ecom.listings.categories');
     Route::post  ('ecom/listings',               [$c, 'listingStore'])     ->name('ecom.listings.store');
     Route::patch ('ecom/listings/{id}',          [$c, 'listingUpdate'])    ->where('id', '[0-9]+')->name('ecom.listings.update');
     Route::delete('ecom/listings/{id}',          [$c, 'listingDestroy'])   ->where('id', '[0-9]+')->name('ecom.listings.destroy');

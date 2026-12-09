@@ -14353,8 +14353,10 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <button class="fin-subnav-btn"        data-ecomview="orders"><i class="fa fa-bag-shopping"></i> Web Orders <span class="ecom-pill" id="ecom-pending-badge" style="display:none;padding:0 6px;margin-left:4px">0</span></button>
         <button class="fin-subnav-btn"        data-ecomview="products"><i class="fa fa-boxes-stacked"></i> Online Products</button>
         <div class="ecom-subnav-right">
-          <span class="ecom-pill" id="ecom-status-pill"><i class="fa fa-circle" style="font-size:7px"></i> Offline</span>
-          <button class="svc-form-btn" id="ecom-visit-btn" style="padding:4px 10px;font-size:12px"><i class="fa fa-arrow-up-right-from-square"></i> View Website</button>
+          <div class="ecom-site-chip">
+            <span class="ecom-site-status" id="ecom-status-pill"><span class="ecom-site-dot"></span>Offline</span>
+            <button class="ecom-site-visit" id="ecom-visit-btn" title="Open your store website"><i class="fa fa-globe"></i> View Website <i class="fa fa-arrow-up-right-from-square ecom-site-ext"></i></button>
+          </div>
         </div>
       </div>
 
@@ -14455,6 +14457,9 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <option value="hidden">Hidden</option>
             <option value="featured">Featured</option>
           </select>
+          <select id="ecom-lst-cat" class="po-field-input" style="width:auto;max-width:220px;padding:5px 8px;font-size:12px" title="Filter by product category">
+            <option value="">All categories</option>
+          </select>
           <button class="svc-form-btn svc-form-btn--primary" id="ecom-lst-add" style="margin-left:auto;padding:5px 14px;font-size:12px;flex-shrink:0">
             <i class="fa fa-plus"></i> Add Products
           </button>
@@ -14463,13 +14468,13 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <table class="crm-table">
             <thead>
               <tr>
-                <th style="width:48px"></th><th>Product</th><th>SKU</th><th style="text-align:right">Catalog Price</th>
+                <th style="width:48px"></th><th>Product</th><th>SKU</th><th>Category</th><th style="text-align:right">Catalog Price</th>
                 <th style="text-align:right">Web Price</th><th style="text-align:right">Stock</th>
                 <th style="text-align:center">Visible</th><th style="text-align:center">Featured</th>
                 <th style="width:90px;text-align:right">Actions</th>
               </tr>
             </thead>
-            <tbody id="ecom-lst-body"><tr><td colspan="9" class="ecom-empty">Loading…</td></tr></tbody>
+            <tbody id="ecom-lst-body"><tr><td colspan="10" class="ecom-empty">Loading…</td></tr></tbody>
           </table>
         </div>
       </div>
@@ -14640,9 +14645,10 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <div class="crm-rep-groups">
               <button type="button" class="crm-rep-group-btn jt-nav-item active" data-esec="website"><i class="fa fa-globe"></i><span style="min-width:0;flex:1">Website<small>Name, web address and status</small></span></button>
               <button type="button" class="crm-rep-group-btn jt-nav-item" data-esec="branding"><i class="fa fa-image"></i><span style="min-width:0;flex:1">Branding<small>Logo and banner</small></span></button>
-              <button type="button" class="crm-rep-group-btn jt-nav-item" data-esec="contact"><i class="fa fa-address-card"></i><span style="min-width:0;flex:1">Contact<small>Email, phone and address</small></span></button>
+              <button type="button" class="crm-rep-group-btn jt-nav-item" data-esec="contact"><i class="fa fa-address-card"></i><span style="min-width:0;flex:1">Contact<small>Phone, WhatsApp, address and hours</small></span></button>
               <button type="button" class="crm-rep-group-btn jt-nav-item" data-esec="checkout"><i class="fa fa-truck-fast"></i><span style="min-width:0;flex:1">Checkout &amp; shipping<small>Currency, minimum order, delivery fees</small></span></button>
               <button type="button" class="crm-rep-group-btn jt-nav-item" data-esec="seo"><i class="fa fa-magnifying-glass-chart"></i><span style="min-width:0;flex:1">Search &amp; social<small>SEO and social links</small></span></button>
+              <button type="button" class="crm-rep-group-btn jt-nav-item" data-esec="pages"><i class="fa fa-file-lines"></i><span style="min-width:0;flex:1">Store pages<small>Policies and your own pages</small></span></button>
             </div>
             <div class="crm-rep-side-title">Payments</div>
             <div class="crm-rep-groups">
@@ -14687,11 +14693,15 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           </section>
 
           <section class="jt-sec ecom-sec" data-esec="contact">
-            <div class="jt-sec-head"><span class="jt-sec-icon"><i class="fa fa-address-card"></i></span><div style="flex:1;min-width:0"><h4>Contact</h4><p>Shown on your website so customers can reach you.</p></div></div>
+            <div class="jt-sec-head"><span class="jt-sec-icon"><i class="fa fa-address-card"></i></span><div style="flex:1;min-width:0"><h4>Contact</h4><p>Shown on your website (contact page, footer and contact section) so customers can reach you.</p></div></div>
             <div class="ecom-grid2">
-              <div class="po-field"><label class="po-field-label">Email</label><input type="email" id="ecom-s-email" class="po-field-input" maxlength="150"></div>
-              <div class="po-field"><label class="po-field-label">Phone</label><input type="text" id="ecom-s-phone" class="po-field-input" maxlength="40"></div>
-              <div class="po-field full"><label class="po-field-label">Address</label><input type="text" id="ecom-s-address" class="po-field-input" maxlength="500"></div>
+              <div class="po-field"><label class="po-field-label"><i class="fa fa-phone"></i> Phone</label><input type="text" id="ecom-s-phone" class="po-field-input" maxlength="40" placeholder="+94 11 234 5678"></div>
+              <div class="po-field"><label class="po-field-label"><i class="fa fa-envelope"></i> Email</label><input type="email" id="ecom-s-email" class="po-field-input" maxlength="150"></div>
+              <div class="po-field"><label class="po-field-label"><i class="fa-brands fa-whatsapp" style="color:#25d366"></i> WhatsApp number</label><input type="text" id="ecom-s-wa" class="po-field-input" maxlength="40" placeholder="+94 77 123 4567"><small style="color:var(--text-muted);font-size:11px">Include the country code. Customers can chat and send orders to this number.</small></div>
+              <div class="po-field"><label class="po-field-label">&nbsp;</label><label class="ecom-check"><span class="ecom-switch"><input type="checkbox" id="ecom-s-wa-chat"><span></span></span> Show a floating WhatsApp chat button</label></div>
+              <div class="po-field full"><label class="po-field-label"><i class="fa fa-location-dot"></i> Address</label><input type="text" id="ecom-s-address" class="po-field-input" maxlength="500"></div>
+              <div class="po-field"><label class="po-field-label"><i class="fa fa-clock"></i> Opening hours</label><textarea id="ecom-s-hours" class="po-field-input" rows="3" maxlength="255" style="resize:vertical" placeholder="Mon - Fri: 9am - 6pm&#10;Sat: 9am - 1pm&#10;Sun: Closed"></textarea></div>
+              <div class="po-field"><label class="po-field-label"><i class="fa fa-map-location-dot"></i> Google Maps link</label><input type="url" id="ecom-s-map" class="po-field-input" maxlength="500" placeholder="https://maps.app.goo.gl/..."><small style="color:var(--text-muted);font-size:11px">Optional. Without it, the address opens in Google Maps.</small></div>
             </div>
           </section>
 
@@ -14715,7 +14725,28 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
               <div class="po-field"><label class="po-field-label"><i class="fa-brands fa-instagram"></i> Instagram URL</label><input type="url" id="ecom-s-ig" class="po-field-input" maxlength="300"></div>
               <div class="po-field"><label class="po-field-label"><i class="fa-brands fa-tiktok"></i> TikTok URL</label><input type="url" id="ecom-s-tt" class="po-field-input" maxlength="300"></div>
               <div class="po-field"><label class="po-field-label"><i class="fa-brands fa-youtube"></i> YouTube URL</label><input type="url" id="ecom-s-yt" class="po-field-input" maxlength="300"></div>
+              <div class="po-field"><label class="po-field-label"><i class="fa-brands fa-x-twitter"></i> X (Twitter) URL</label><input type="url" id="ecom-s-x" class="po-field-input" maxlength="300"></div>
+              <div class="po-field"><label class="po-field-label"><i class="fa-brands fa-linkedin"></i> LinkedIn URL</label><input type="url" id="ecom-s-li" class="po-field-input" maxlength="300"></div>
+              <div class="po-field"><label class="po-field-label"><i class="fa-brands fa-pinterest"></i> Pinterest URL</label><input type="url" id="ecom-s-pin" class="po-field-input" maxlength="300"></div>
+              <div class="po-field"><label class="po-field-label"><i class="fa-brands fa-telegram"></i> Telegram URL</label><input type="url" id="ecom-s-tg" class="po-field-input" maxlength="300"></div>
+              <div class="full" style="font-size:12px;color:var(--text-muted)"><i class="fa fa-circle-info"></i> Social links show as icons in the footer. Your WhatsApp number is set under <a href="#" data-ecom-sec="contact">Contact</a>.</div>
             </div>
+          </section>
+
+          <section class="jt-sec ecom-sec" data-esec="pages">
+            <div class="jt-sec-head"><span class="jt-sec-icon"><i class="fa fa-file-lines"></i></span><div style="flex:1;min-width:0"><h4>Store pages</h4><p>Pages with text show as links in the footer and the menu. Use the toolbar for bold, headings, lists and links. Leave a page empty to hide it.</p></div></div>
+            <div class="ecom-grid2">
+              <div class="po-field full"><label class="po-field-label"><i class="fa fa-truck-fast"></i> Shipping &amp; delivery</label><textarea id="ecom-s-pg-shipping" class="po-field-input" rows="4" placeholder="Delivery areas, delivery times and charges..."></textarea></div>
+              <div class="po-field full"><label class="po-field-label"><i class="fa fa-rotate-left"></i> Returns &amp; refunds</label><textarea id="ecom-s-pg-returns" class="po-field-input" rows="4" placeholder="How customers can return items and get a refund..."></textarea></div>
+              <div class="po-field full"><label class="po-field-label"><i class="fa fa-user-shield"></i> Privacy policy</label><textarea id="ecom-s-pg-privacy" class="po-field-input" rows="4" placeholder="What customer details you keep and why..."></textarea></div>
+              <div class="po-field full"><label class="po-field-label"><i class="fa fa-scale-balanced"></i> Terms &amp; conditions</label><textarea id="ecom-s-pg-terms" class="po-field-input" rows="4" placeholder="Rules for buying from your store..."></textarea></div>
+            </div>
+          </section>
+
+          <section class="jt-sec ecom-sec" data-esec="pages">
+            <div class="jt-sec-head"><span class="jt-sec-icon"><i class="fa fa-file-circle-plus"></i></span><div style="flex:1;min-width:0"><h4>Your own pages</h4><p>Add more pages such as Warranty, Bulk orders or Store locations. They show in the website's help menu, the footer and the side menu.</p></div>
+              <button type="button" class="po-btn-ghost ecom-pg-sample" id="ecom-pg-add"><i class="fa fa-plus"></i> Add page</button></div>
+            <div class="ecom-own-pages" id="ecom-own-pages"></div>
           </section>
 
           <section class="jt-sec ecom-sec" data-esec="offline">
@@ -14778,35 +14809,42 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
                 <button type="button" class="ecom-side-copy" data-ecom-copy title="Copy store link"><i class="fa fa-link"></i></button>
               </div>
             </div>
-            <div class="crm-rep-side-title">Design</div>
+            <div class="crm-rep-side-title">Website builder</div>
             <div class="crm-rep-groups">
-              <button type="button" class="crm-rep-group-btn jt-nav-item active" data-dsec="template"><i class="fa fa-swatchbook"></i><span style="min-width:0;flex:1">Website template<small>Store design and brand colour</small></span></button>
+              <button type="button" class="crm-rep-group-btn jt-nav-item active" data-dsec="style"><i class="fa fa-swatchbook"></i><span style="min-width:0;flex:1">Style &amp; colour<small data-dpart-cur="style">Look, brand colour, presets</small></span></button>
+              <button type="button" class="crm-rep-group-btn jt-nav-item" data-dsec="header"><i class="fa fa-bars"></i><span style="min-width:0;flex:1">Navbar<small data-dpart-cur="header">-</small></span></button>
+              <button type="button" class="crm-rep-group-btn jt-nav-item" data-dsec="hero"><i class="fa fa-panorama"></i><span style="min-width:0;flex:1">Hero section<small data-dpart-cur="hero">-</small></span></button>
+              <button type="button" class="crm-rep-group-btn jt-nav-item" data-dsec="card"><i class="fa fa-id-card"></i><span style="min-width:0;flex:1">Product card<small data-dpart-cur="card">-</small></span></button>
+              <button type="button" class="crm-rep-group-btn jt-nav-item" data-dsec="shop"><i class="fa fa-store"></i><span style="min-width:0;flex:1">Shop page<small data-dpart-cur="shop">-</small></span></button>
+              <button type="button" class="crm-rep-group-btn jt-nav-item" data-dsec="product"><i class="fa fa-file-image"></i><span style="min-width:0;flex:1">Product page<small data-dpart-cur="product">-</small></span></button>
+              <button type="button" class="crm-rep-group-btn jt-nav-item" data-dsec="checkout"><i class="fa fa-cash-register"></i><span style="min-width:0;flex:1">Checkout page<small data-dpart-cur="checkout">-</small></span></button>
+              <button type="button" class="crm-rep-group-btn jt-nav-item" data-dsec="footer"><i class="fa fa-grip-lines"></i><span style="min-width:0;flex:1">Footer<small data-dpart-cur="footer">-</small></span></button>
+            </div>
+            <div class="crm-rep-side-title">Content</div>
+            <div class="crm-rep-groups">
+              <button type="button" class="crm-rep-group-btn jt-nav-item" data-dsec="blocks"><i class="fa fa-layer-group"></i><span style="min-width:0;flex:1">Homepage sections<small data-dpart-cur="blocks">Add, order and edit sections</small></span></button>
               <button type="button" class="crm-rep-group-btn jt-nav-item" data-dsec="slider"><i class="fa fa-images"></i><span style="min-width:0;flex:1">Homepage slider<small>Rotating banners at the top</small></span></button>
             </div>
           </div>
         </aside>
 
         <div class="mac-detail jt-content ecom-settings ecom-setup-content" id="ecom-design-content">
-          <section class="ecom-sec ecom-sec-stack active" data-dsec="template">
-            <div class="jt-sec">
-              <div class="jt-sec-head"><span class="jt-sec-icon"><i class="fa fa-swatchbook"></i></span><div style="flex:1;min-width:0"><h4>Website template</h4><p>Pick a design for your online store. Products, slider and settings carry over.</p></div></div>
-              <div class="ecom-tpl-grid" id="ecom-tpl-grid"><div class="ecom-empty">Loading…</div></div>
-            </div>
-            <div class="jt-sec">
-              <div class="jt-sec-head"><span class="jt-sec-icon"><i class="fa fa-palette"></i></span><div style="flex:1;min-width:0"><h4>Brand colour</h4><p>Used for buttons, links and highlights on your website.</p></div></div>
-              <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-                <input type="color" id="ecom-tpl-color" class="po-field-input" style="width:60px;height:34px;padding:2px">
-                <div class="ecom-swatches" id="ecom-tpl-swatches"></div>
+          <section class="ecom-sec active" data-dpane="build">
+            <div class="ecom-build">
+              <div class="ecom-build-main">
+                <div id="ecom-tpl-alert" class="svc-form-alert" style="display:none"></div>
+                <div id="ecom-bld-main"><div class="ecom-empty">Loading…</div></div>
               </div>
-            </div>
-            <div class="ecom-sec-actions">
-              <div id="ecom-tpl-alert" class="svc-form-alert" style="display:none"></div>
-              <button class="po-btn-ghost" id="ecom-tpl-preview"><i class="fa fa-arrow-up-right-from-square"></i> Preview website</button>
-              <button class="po-btn-primary" id="ecom-tpl-save"><i class="fa fa-check"></i> Apply template</button>
+              <aside class="ecom-build-prev">
+                <div class="ecom-build-prev-head"><b>Your website</b><small>Live preview - updates as you change things</small></div>
+                <div id="ecom-bld-live"></div>
+                <div class="ecom-build-prev-sub">Other pages</div>
+                <div class="ecom-page-others" id="ecom-bld-pages"></div>
+              </aside>
             </div>
           </section>
 
-          <section class="jt-sec ecom-sec" data-dsec="slider">
+          <section class="jt-sec ecom-sec" data-dpane="slider">
             <div class="jt-sec-head">
               <span class="jt-sec-icon"><i class="fa fa-images"></i></span>
               <div style="flex:1;min-width:0"><h4>Homepage slider</h4><p>Slides rotate every 5 seconds at the top of your store. Recommended size 1600 x 600 px. Up to 10 slides.</p></div>
@@ -14819,6 +14857,9 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 
       <div class="po-aim-footer mac-footer jt-footer">
         <span class="jt-foot-note" id="ecom-design-note"></span>
+        <button type="button" class="po-btn-ghost" id="ecom-design-reset" style="display:none"><i class="fa fa-rotate-left"></i> Undo changes</button>
+        <button type="button" class="po-btn-ghost" id="ecom-tpl-preview"><i class="fa fa-arrow-up-right-from-square"></i> View website</button>
+        <button type="button" class="po-btn-primary" id="ecom-tpl-save" disabled><i class="fa fa-check"></i> Save design</button>
         <button type="button" class="po-btn-ghost" id="ecom-design-cancel">Close</button>
       </div>
     </div>
@@ -14872,11 +14913,16 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <button class="psm-close" id="ecom-add-close"><i class="fa fa-xmark"></i></button>
       </div>
       <div class="po-aim-body" style="display:flex;flex-direction:column;gap:10px">
-        <div class="finance-search-wrap" style="max-width:none">
-          <i class="fa fa-magnifying-glass"></i>
-          <input type="text" id="ecom-add-search" placeholder="Search catalog products…" autocomplete="off">
+        <div style="display:flex;gap:8px">
+          <div class="finance-search-wrap" style="max-width:none;flex:1">
+            <i class="fa fa-magnifying-glass"></i>
+            <input type="text" id="ecom-add-search" placeholder="Search catalog products…" autocomplete="off">
+          </div>
+          <select id="ecom-add-cat" class="po-field-input" style="width:200px;padding:5px 8px;font-size:12px" title="Show products from one category">
+            <option value="">All categories</option>
+          </select>
         </div>
-        <label class="ecom-check"><input type="checkbox" id="ecom-add-all"> Select all shown</label>
+        <label class="ecom-check"><input type="checkbox" id="ecom-add-all"> <span id="ecom-add-all-lbl">Select all shown</span></label>
         <div class="ecom-pick-list" id="ecom-add-list"><div class="ecom-empty">Loading…</div></div>
         <div id="ecom-add-alert" class="svc-form-alert" style="display:none"></div>
       </div>
@@ -27002,6 +27048,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 <script src="js/custom-forms.js"></script>
 <script src="js/touch-pos.js"></script>
 <script src="js/trial-plan.js"></script>
+<script src="js/rich-text.js"></script>
 <script src="js/ecommerce.js"></script>
 <script src="js/ribbon-customize.js"></script>
 <script src="js/home-subnav-customize.js"></script>
