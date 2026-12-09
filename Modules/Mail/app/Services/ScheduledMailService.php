@@ -2,12 +2,15 @@
 
 namespace Modules\Mail\Services;
 
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Modules\Business\Models\Business;
 use Modules\Mail\Models\ScheduledMail;
 
 class ScheduledMailService
 {
+    public function __construct(private readonly MailAttachmentService $attachments) {}
+
     public function listForBusiness(Business $business): Collection
     {
         return ScheduledMail::where('business_id', $business->id)
@@ -15,14 +18,25 @@ class ScheduledMailService
             ->get();
     }
 
+    /**
+     * @param  array{to: string, subject: string, body: string, scheduled_at: mixed, files?: array}  $data
+     *         `files` are decoded attachments from MailAttachmentService::decode().
+     */
     public function schedule(Business $business, array $data): ScheduledMail
     {
+        $stored = ! empty($data['files'])
+            ? $this->attachments->store($business->id, $data['files'])
+            : null;
+
         return ScheduledMail::create([
             'business_id'  => $business->id,
             'to_address'   => $data['to'],
             'subject'      => $data['subject'],
             'body'         => $data['body'],
-            'scheduled_at' => $data['scheduled_at'],
+            'attachments'  => $stored,
+            // Clients send an ISO timestamp with an offset; store it in the app timezone
+            // so a +05:30 time is not saved as if it were UTC wall-clock time.
+            'scheduled_at' => Carbon::parse($data['scheduled_at'])->setTimezone(config('app.timezone')),
             'status'       => ScheduledMail::STATUS_PENDING,
         ]);
     }
@@ -34,6 +48,7 @@ class ScheduledMailService
         }
 
         $scheduled->update(['status' => ScheduledMail::STATUS_CANCELLED]);
+        $this->attachments->delete($scheduled->attachments);
 
         return true;
     }

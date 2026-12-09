@@ -21,6 +21,7 @@
   <link rel="stylesheet" href="css/custom-forms.css">
   <link rel="stylesheet" href="css/installment-sale.css">
   <link rel="stylesheet" href="css/setup-wizard.css">
+  <link rel="stylesheet" href="css/mail.css">
 <style>
 /* ── Mail: thread list ─────────────────────────────────────────────── */
 .mail-thread-list{display:flex;flex-direction:column;gap:0;border:1px solid var(--border,#e5e7eb);border-radius:10px;overflow:hidden}
@@ -4621,9 +4622,6 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 
         <div class="ribbon-group">
           <div class="ribbon-group-content">
-            <button class="ribbon-btn-lg" id="rb-mail-inbox">
-              <i class="fa fa-inbox"></i>Inbox
-            </button>
             <button class="ribbon-btn-lg primary" id="rb-mail-compose">
               <i class="fa fa-pen-to-square"></i>Compose
             </button>
@@ -4663,9 +4661,6 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 
         <div class="ribbon-group">
           <div class="ribbon-group-content">
-            <button class="ribbon-btn-lg" id="rb-mail-sync">
-              <i class="fa fa-cloud-arrow-down"></i>Sync<br>Mailbox
-            </button>
             <button class="ribbon-btn-lg" id="rb-mail-refresh">
               <i class="fa fa-arrows-rotate"></i>Refresh
             </button>
@@ -12658,60 +12653,52 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 
       <!-- Subnav -->
       <div class="fin-subnav">
-        <button class="fin-subnav-btn active" data-mail="inbox"><i class="fa fa-inbox"></i> Inbox</button>
-        <button class="fin-subnav-btn"         data-mail="compose"><i class="fa fa-pen-to-square"></i> Compose</button>
+        <button class="fin-subnav-btn active" data-mail="compose"><i class="fa fa-pen-to-square"></i> Compose</button>
         <button class="fin-subnav-btn"         data-mail="sent"><i class="fa fa-paper-plane"></i> Sent</button>
         <button class="fin-subnav-btn"         data-mail="templates"><i class="fa fa-file-lines"></i> Templates</button>
         <button class="fin-subnav-btn"         data-mail="filters"><i class="fa fa-filter"></i> Filters</button>
         <button class="fin-subnav-btn"         data-mail="scheduled"><i class="fa fa-clock"></i> Scheduled</button>
       </div>
 
-      <!-- ── Inbox view: thread list ── -->
-      <div id="mail-inbox-view" style="display:flex;flex-direction:column;flex:1;overflow:hidden">
-        <div class="finance-toolbar">
-          <div class="finance-search-wrap">
-            <i class="fa fa-magnifying-glass"></i>
-            <input type="text" id="mail-inbox-search" placeholder="Search inbox…" autocomplete="off">
-          </div>
-          <div class="svc-chip-bar" id="mail-inbox-chips">
-            <button class="svc-chip active" data-inbox-status="">All</button>
-            <button class="svc-chip" data-inbox-status="unread">Unread</button>
-            <button class="svc-chip" data-inbox-status="read">Read</button>
-          </div>
-        </div>
-        <div style="flex:1;overflow-y:auto;padding:10px 14px">
-          <div class="mail-thread-list" id="mail-inbox-list">
-            <div style="padding:28px;text-align:center;color:var(--text-muted)"><i class="fa fa-spinner fa-spin"></i> Loading…</div>
-          </div>
-        </div>
-      </div>
-
       <!-- ── Compose view ── -->
-      <div id="mail-compose-view" style="display:none;flex-direction:column;flex:1;overflow:hidden">
-        <div style="flex:1;overflow-y:auto;padding:22px 28px">
-          <div class="svc-form-alert" id="mail-compose-alert" style="display:none"></div>
-          <div class="svc-form-group">
-            <label class="svc-form-label">To <span class="svc-form-req">*</span></label>
-            <input type="email" id="mail-compose-to" class="svc-form-input" placeholder="recipient@example.com" autocomplete="off">
-          </div>
-          <div class="svc-form-group">
-            <label class="svc-form-label">Subject <span class="svc-form-req">*</span></label>
-            <input type="text" id="mail-compose-subject" class="svc-form-input" placeholder="Email subject…" autocomplete="off">
-          </div>
-          <div class="svc-form-group" style="margin-bottom:6px">
-            <label class="svc-form-label">Template</label>
-            <select id="mail-compose-tmpl" class="svc-form-input" style="appearance:auto">
-              <option value="">— no template —</option>
-            </select>
-          </div>
-          <div class="svc-form-group">
-            <label class="svc-form-label">Message <span class="svc-form-req">*</span></label>
-            <textarea id="mail-compose-body" class="svc-form-input svc-form-textarea" rows="12" placeholder="Write your message…"></textarea>
-          </div>
-          <div style="display:flex;gap:10px;margin-top:4px">
-            <button class="svc-form-btn svc-form-btn--primary" id="mail-compose-send"><i class="fa fa-paper-plane"></i> Send Now</button>
-            <button class="svc-form-btn svc-form-btn--ghost" id="mail-compose-schedule"><i class="fa fa-clock"></i> Schedule</button>
-            <button class="svc-form-btn svc-form-btn--ghost" id="mail-compose-clear" style="margin-left:auto"><i class="fa fa-xmark"></i> Clear</button>
+      <div id="mail-compose-view" style="display:flex;flex-direction:column;flex:1;overflow:hidden">
+        <div class="mail-compose-scroll">
+          <div class="mail-compose-window">
+            <div class="mail-compose-toolbar">
+              <div class="mail-compose-title">New Message</div>
+              <button class="mail-mac-btn" id="mail-compose-attach" title="Attach files"><i class="fa fa-paperclip"></i> Attach</button>
+              <input type="file" id="mail-compose-file" multiple style="display:none">
+              <button class="mail-mac-btn" id="mail-compose-preview" title="See how it looks for each recipient"><i class="fa fa-eye"></i> Preview</button>
+              <button class="mail-mac-btn" id="mail-compose-clear" title="Clear"><i class="fa fa-trash-can"></i> Clear</button>
+              <button class="mail-mac-btn" id="mail-compose-schedule" title="Send later"><i class="fa fa-clock"></i> Schedule</button>
+              <button class="mail-mac-btn mail-mac-btn--primary" id="mail-compose-send" title="Send"><i class="fa fa-paper-plane"></i> Send</button>
+            </div>
+            <div class="svc-form-alert" id="mail-compose-alert" style="display:none"></div>
+            <div class="mail-compose-field mail-compose-field--to" id="mail-compose-to-field">
+              <span class="mail-compose-label">To:</span>
+              <div class="mail-to-chips" id="mail-compose-to-chips">
+                <input type="text" id="mail-compose-to" placeholder="Type an email and press Enter, or pick contacts" autocomplete="off">
+              </div>
+              <button type="button" class="mail-to-pick-btn" id="mail-compose-to-pick" title="Pick customers, users or staff"><i class="fa fa-address-book"></i> Contacts</button>
+            </div>
+            <label class="mail-compose-field">
+              <span class="mail-compose-label">Subject:</span>
+              <input type="text" id="mail-compose-subject" placeholder="Email subject" autocomplete="off">
+            </label>
+            <div class="mail-compose-field mail-compose-field--tmpl">
+              <span class="mail-compose-label">Template:</span>
+              <select id="mail-compose-tmpl">
+                <option value="">No template</option>
+              </select>
+            </div>
+            <div class="mail-compose-field mail-compose-field--tokens">
+              <span class="mail-compose-label">Insert:</span>
+              <div class="mail-token-chips" id="mail-compose-tokens"></div>
+              <span class="mail-compose-tokens-hint">Filled in for each person when sent</span>
+            </div>
+            <div class="mail-compose-attachments" id="mail-compose-attachments" style="display:none"></div>
+            <textarea id="mail-compose-body" class="mail-compose-body" placeholder="Write your message..."></textarea>
+            <div class="mail-compose-drop" id="mail-compose-drop"><i class="fa fa-paperclip"></i> Drop files to attach</div>
           </div>
         </div>
       </div>
@@ -12729,6 +12716,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <div style="padding:28px;text-align:center;color:var(--text-muted)"><i class="fa fa-spinner fa-spin"></i> Loading…</div>
           </div>
         </div>
+        <div class="mail-pager" id="mail-sent-pager"></div>
       </div>
 
       <!-- ── Conversation view (shared by inbox + sent) ── -->
@@ -12785,67 +12773,131 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           </div>
           <button class="finance-create-btn" id="btn-new-mail-template"><i class="fa fa-plus"></i> New Template</button>
         </div>
-        <div style="flex:1;overflow-y:auto;padding:20px 22px">
-          <div class="svc-cat-grid" id="mail-tmpl-grid">
-            <div class="svc-tbl-placeholder"><i class="fa fa-spinner fa-spin"></i> Loading…</div>
-          </div>
+        <div class="mail-tmpl-scroll">
+          <section class="mail-tmpl-section">
+            <div class="mail-tmpl-section__head">
+              <div class="mail-tmpl-section__title"><i class="fa fa-folder-open"></i> My Templates <span class="mail-tmpl-section__count" id="mail-tmpl-mine-count"></span></div>
+              <div class="mail-tmpl-section__sub">Templates you saved. Click a card to edit it.</div>
+            </div>
+            <div class="mail-tpl-grid" id="mail-tmpl-grid">
+              <div class="svc-tbl-placeholder"><i class="fa fa-spinner fa-spin"></i> Loading…</div>
+            </div>
+          </section>
+          <section class="mail-tmpl-section">
+            <div class="mail-tmpl-section__head">
+              <div class="mail-tmpl-section__title"><i class="fa fa-wand-magic-sparkles"></i> Template Library</div>
+              <div class="mail-tmpl-section__sub">Ready-made emails for offers, greetings, reminders and more.</div>
+            </div>
+            <div class="mail-tmpl-steps">
+              <div class="mail-tmpl-step"><span class="mail-tmpl-step__n">1</span><div><b>Pick a template</b><small>Browse by category or search</small></div></div>
+              <div class="mail-tmpl-step"><span class="mail-tmpl-step__n">2</span><div><b>Click Use</b><small>It opens ready in Compose</small></div></div>
+              <div class="mail-tmpl-step"><span class="mail-tmpl-step__n">3</span><div><b>Fill in the <span class="mail-fill">[details]</span></b><small><span class="mail-tok">{{name}}</span> fields fill in by themselves</small></div></div>
+            </div>
+            <div class="mail-cat-chips" id="mail-preset-cats"></div>
+            <div class="mail-tpl-grid" id="mail-preset-grid">
+              <div class="svc-tbl-placeholder"><i class="fa fa-spinner fa-spin"></i> Loading…</div>
+            </div>
+          </section>
         </div>
       </div>
 
       <!-- ── Filters view ── -->
       <div id="mail-filters-view" style="display:none;flex-direction:column;flex:1;overflow:hidden">
         <div class="finance-toolbar">
-          <div style="font-size:13px;color:var(--text-muted)"><i class="fa fa-circle-info"></i> Filters run automatically on incoming emails to mark as read or delete them.</div>
+          <div style="font-size:13px;color:var(--text-muted)"><i class="fa fa-circle-info"></i> Filters run automatically on incoming emails to mark them as read or delete them. The first matching filter from the top wins.</div>
+          <button class="finance-create-btn" id="btn-new-mail-filter" style="margin-left:auto"><i class="fa fa-plus"></i> New Filter</button>
         </div>
         <div class="inv-table-wrap">
           <table class="inv-table">
             <thead>
               <tr>
-                <th>Filter Field</th>
+                <th style="width:70px;text-align:center">Order</th>
+                <th style="width:140px">Filter Field</th>
                 <th>Contains</th>
                 <th style="width:160px">Action</th>
-                <th style="width:80px;text-align:center">Active</th>
-                <th style="width:70px;text-align:center">Order</th>
+                <th style="width:90px;text-align:center">Active</th>
+                <th style="width:110px;text-align:center">Edit</th>
               </tr>
             </thead>
             <tbody id="mail-filters-tbody">
-              <tr><td colspan="5" class="svc-tbl-placeholder"><i class="fa fa-spinner fa-spin"></i> Loading…</td></tr>
+              <tr><td colspan="6" class="svc-tbl-placeholder"><i class="fa fa-spinner fa-spin"></i> Loading…</td></tr>
             </tbody>
           </table>
+        </div>
+        <div class="mail-pager" id="mail-filters-pager"></div>
+      </div>
+
+      <!-- ── New / Edit Filter Modal ── -->
+      <div class="modal-overlay" id="mail-filter-modal" style="display:none">
+        <div class="svc-new-modal-box" style="width:460px;max-width:94vw">
+          <div class="svc-new-modal-header">
+            <div class="svc-new-modal-title"><i class="fa fa-filter"></i> <span id="mail-filter-modal-title">New Filter</span></div>
+            <button class="svc-new-modal-close" id="mail-filter-modal-close"><i class="fa fa-xmark"></i></button>
+          </div>
+          <div class="svc-new-modal-body">
+            <div class="svc-form-alert" id="mail-filter-alert" style="display:none"></div>
+            <div class="svc-form-group">
+              <label class="svc-form-label">When the email's <span class="svc-form-req">*</span></label>
+              <select id="mail-filter-field" class="svc-form-input"></select>
+            </div>
+            <div class="svc-form-group">
+              <label class="svc-form-label">Contains <span class="svc-form-req">*</span></label>
+              <input type="text" id="mail-filter-value" class="svc-form-input" maxlength="190" placeholder="e.g. newsletter@shop.com or Unsubscribe" autocomplete="off">
+              <div class="mail-tmpl-hint">Not case sensitive. Matches any part of the text.</div>
+            </div>
+            <div class="svc-form-group">
+              <label class="svc-form-label">Then <span class="svc-form-req">*</span></label>
+              <select id="mail-filter-action" class="svc-form-input"></select>
+            </div>
+            <label style="display:flex;align-items:center;gap:7px;font-size:13px;cursor:pointer">
+              <input type="checkbox" id="mail-filter-active" checked> Active
+            </label>
+          </div>
+          <div class="svc-new-modal-footer">
+            <button class="svc-form-btn svc-form-btn--ghost" id="mail-filter-modal-cancel">Cancel</button>
+            <button class="svc-form-btn svc-form-btn--primary" id="mail-filter-submit" style="margin-left:auto"><i class="fa fa-floppy-disk"></i> Save Filter</button>
+          </div>
         </div>
       </div>
 
       <!-- ── Scheduled view ── -->
       <div id="mail-scheduled-view" style="display:none;flex-direction:column;flex:1;overflow:hidden">
         <div class="finance-toolbar">
-          <div style="font-size:13px;color:var(--text-muted)"><i class="fa fa-clock"></i> Emails waiting to be sent at their scheduled time.</div>
+          <div style="font-size:13px;color:var(--text-muted)"><i class="fa fa-circle-info"></i> Emails waiting to be sent at their scheduled time. Cancel one to stop it from being sent.</div>
+          <button class="finance-create-btn" id="btn-new-mail-scheduled" style="margin-left:auto"><i class="fa fa-plus"></i> Schedule Email</button>
         </div>
         <div class="inv-table-wrap">
           <table class="inv-table">
             <thead>
               <tr>
-                <th style="width:220px">To</th>
+                <th style="width:260px">To</th>
                 <th>Subject</th>
-                <th style="width:160px">Scheduled At</th>
-                <th style="width:90px;text-align:center">Cancel</th>
+                <th style="width:200px">Scheduled At</th>
+                <th style="width:140px">Sends In</th>
+                <th style="width:110px;text-align:center">Cancel</th>
               </tr>
             </thead>
             <tbody id="mail-scheduled-tbody">
-              <tr><td colspan="4" class="svc-tbl-placeholder"><i class="fa fa-spinner fa-spin"></i> Loading…</td></tr>
+              <tr><td colspan="5" class="svc-tbl-placeholder"><i class="fa fa-spinner fa-spin"></i> Loading…</td></tr>
             </tbody>
           </table>
         </div>
+        <div class="mail-pager" id="mail-scheduled-pager"></div>
       </div>
 
       <!-- ── New / Edit Template Modal ── -->
       <div class="modal-overlay" id="mail-tmpl-modal" style="display:none">
-        <div class="svc-new-modal-box" style="width:560px">
+        <div class="svc-new-modal-box" style="width:720px;max-width:94vw">
           <div class="svc-new-modal-header">
             <div class="svc-new-modal-title"><i class="fa fa-file-lines"></i> <span id="mail-tmpl-modal-title">New Template</span></div>
             <button class="svc-new-modal-close" id="mail-tmpl-modal-close"><i class="fa fa-xmark"></i></button>
           </div>
           <div class="svc-new-modal-body">
             <div class="svc-form-alert" id="mail-tmpl-alert" style="display:none"></div>
+            <div class="mail-tmpl-preset-note" id="mail-tmpl-preset-note" style="display:none">
+              <i class="fa fa-circle-info"></i>
+              <span>Edit this library template to fit your business, then save it to My Templates. The library copy stays unchanged.</span>
+            </div>
             <div class="svc-form-group">
               <label class="svc-form-label">Template Name <span class="svc-form-req">*</span></label>
               <input type="text" id="mail-tmpl-name" class="svc-form-input" placeholder="e.g. Welcome Email" autocomplete="off">
@@ -12856,17 +12908,78 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             </div>
             <div class="svc-form-group">
               <label class="svc-form-label">Body <span class="svc-form-req">*</span></label>
-              <textarea id="mail-tmpl-body" class="svc-form-input svc-form-textarea" rows="7" placeholder="Template content…"></textarea>
+              <div class="mail-token-bar">
+                <span class="mail-token-bar__label">Insert:</span>
+                <div class="mail-token-chips" id="mail-tmpl-tokens"></div>
+              </div>
+              <textarea id="mail-tmpl-body" class="svc-form-input svc-form-textarea" rows="14" placeholder="Template content…"></textarea>
+              <div class="mail-tmpl-hint">Fields like {{first_name}} are filled in for each recipient when you send. Replace anything in [BRACKETS] with your own details.</div>
             </div>
           </div>
           <div class="svc-new-modal-footer">
             <button class="svc-form-btn svc-form-btn--ghost" id="mail-tmpl-modal-cancel">Cancel</button>
+            <button class="svc-form-btn svc-form-btn--ghost" id="mail-tmpl-use" style="margin-left:auto"><i class="fa fa-paper-plane"></i> Use in Compose</button>
             <button class="svc-form-btn svc-form-btn--primary" id="mail-tmpl-submit"><i class="fa fa-floppy-disk"></i> Save Template</button>
           </div>
         </div>
       </div>
 
       <!-- ── Schedule Modal ── -->
+      <!-- Compose: preview with {{tokens}} filled for a chosen recipient -->
+      <div class="modal-overlay" id="mail-preview-modal" style="display:none">
+        <div class="svc-new-modal-box mail-preview-box">
+          <div class="svc-new-modal-header">
+            <div class="svc-new-modal-title"><i class="fa fa-eye"></i> Preview</div>
+            <button class="svc-new-modal-close" id="mail-preview-close"><i class="fa fa-xmark"></i></button>
+          </div>
+          <div class="mail-preview-bar">
+            <span class="mail-preview-bar__label">Preview for:</span>
+            <button type="button" class="mail-mac-btn mail-preview-nav" id="mail-preview-prev" title="Previous recipient"><i class="fa fa-chevron-left"></i></button>
+            <select id="mail-preview-to" class="mail-preview-select"></select>
+            <button type="button" class="mail-mac-btn mail-preview-nav" id="mail-preview-next" title="Next recipient"><i class="fa fa-chevron-right"></i></button>
+          </div>
+          <div class="mail-preview-note" id="mail-preview-note" style="display:none"></div>
+          <div class="mail-preview-mail" id="mail-preview-mail">
+            <div class="mail-preview-head">
+              <div><span class="mail-preview-k">To:</span> <span id="mail-preview-to-label"></span></div>
+              <div><span class="mail-preview-k">Subject:</span> <b id="mail-preview-subject"></b></div>
+            </div>
+            <div class="mail-preview-body" id="mail-preview-body"></div>
+          </div>
+          <div class="svc-new-modal-footer">
+            <button class="svc-form-btn svc-form-btn--ghost" id="mail-preview-done">Close</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Compose: pick recipients (customers / users / HR staff) -->
+      <div class="modal-overlay" id="mail-recip-modal" style="display:none">
+        <div class="svc-new-modal-box mail-recip-box">
+          <div class="svc-new-modal-header">
+            <div class="svc-new-modal-title"><i class="fa fa-address-book"></i> Choose Recipients</div>
+            <button class="svc-new-modal-close" id="mail-recip-close"><i class="fa fa-xmark"></i></button>
+          </div>
+          <div class="mail-recip-tabs" id="mail-recip-tabs">
+            <button type="button" class="mail-recip-tab active" data-recip-type="customers"><i class="fa fa-user"></i> Customers</button>
+            <button type="button" class="mail-recip-tab" data-recip-type="users"><i class="fa fa-user-shield"></i> Users</button>
+            <button type="button" class="mail-recip-tab" data-recip-type="staff" style="display:none"><i class="fa fa-id-badge"></i> HR Staff</button>
+          </div>
+          <div class="mail-recip-toolbar">
+            <div class="finance-search-wrap mail-recip-search">
+              <i class="fa fa-magnifying-glass"></i>
+              <input type="text" id="mail-recip-search" placeholder="Search by name or email" autocomplete="off">
+            </div>
+            <label class="mail-recip-all"><input type="checkbox" id="mail-recip-all"> Select all</label>
+          </div>
+          <div class="mail-recip-list" id="mail-recip-list"></div>
+          <div class="svc-new-modal-footer">
+            <span class="mail-recip-count" id="mail-recip-count">0 selected</span>
+            <button class="svc-form-btn svc-form-btn--ghost" id="mail-recip-cancel">Cancel</button>
+            <button class="svc-form-btn svc-form-btn--primary" id="mail-recip-add"><i class="fa fa-check"></i> Add to recipients</button>
+          </div>
+        </div>
+      </div>
+
       <div class="modal-overlay" id="mail-schedule-modal" style="display:none">
         <div class="svc-new-modal-box" style="width:380px">
           <div class="svc-new-modal-header">

@@ -13,11 +13,16 @@ class ComposedMail extends Mailable
 {
     use Queueable, SerializesModels;
 
+    /**
+     * @param  array<int, array{name: string, mime?: ?string, data?: string, disk?: string, path?: string}>  $files
+     *         Each file carries either raw bytes in `data`, or a `disk` + `path` pointing at a stored file.
+     */
     public function __construct(
         public string  $emailSubject,
         public string  $bodyHtml,
         public ?string $attachmentBase64 = null,
         public ?string $attachmentName   = null,
+        public array   $files            = [],
     ) {}
 
     public function envelope(): Envelope
@@ -35,19 +40,34 @@ class ComposedMail extends Mailable
 
     public function attachments(): array
     {
-        if (! filled($this->attachmentBase64)) {
-            return [];
+        $out = [];
+
+        // Legacy single-PDF attachment (Design module "send as PDF").
+        if (filled($this->attachmentBase64)) {
+            $name = filled($this->attachmentName) ? $this->attachmentName : 'design.pdf';
+            $data = base64_decode($this->attachmentBase64, strict: true);
+
+            if ($data !== false) {
+                $out[] = Attachment::fromData(fn () => $data, $name)->withMime('application/pdf');
+            }
         }
 
-        $name = filled($this->attachmentName) ? $this->attachmentName : 'design.pdf';
-        $data = base64_decode($this->attachmentBase64, strict: true);
+        foreach ($this->files as $file) {
+            $name = $file['name'] ?? 'attachment';
+            $mime = $file['mime'] ?? null;
 
-        if ($data === false) {
-            return [];
+            if (isset($file['data'])) {
+                $data       = $file['data'];
+                $attachment = Attachment::fromData(fn () => $data, $name);
+            } elseif (isset($file['path'])) {
+                $attachment = Attachment::fromStorageDisk($file['disk'] ?? 'local', $file['path'])->as($name);
+            } else {
+                continue;
+            }
+
+            $out[] = filled($mime) ? $attachment->withMime($mime) : $attachment;
         }
 
-        return [
-            Attachment::fromData(fn () => $data, $name)->withMime('application/pdf'),
-        ];
+        return $out;
     }
 }

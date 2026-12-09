@@ -359,7 +359,7 @@ const _sbToolViews = [
   ['.fin-subnav-btn[data-svc', { 'rb-svc-requests':'requests', 'rb-svc-catalog':'catalog', 'rb-svc-categories':'categories', 'rb-svc-jobs':'jobs', 'rb-svc-job-templates':'job-templates', 'rb-svc-job-statuses':'job-statuses' }],
   ['.fin-subnav-btn[data-ds', { 'rb-design-all':'all', 'rb-design-social-media':'social-media', 'rb-design-business-card':'business-card' }],
   ['.fin-subnav-btn[data-rst', { 'rb-rst-orders':'orders', 'rb-rst-tables':'tables', 'rb-rst-reservations':'reservations', 'rb-rst-menu-items':'menu-items', 'rb-rst-menu-categories':'menu-categories', 'rb-rst-ingredients':'ingredients' }],
-  ['.fin-subnav-btn[data-mail', { 'rb-mail-inbox':'inbox', 'rb-mail-compose':'compose', 'rb-mail-sent':'sent', 'rb-mail-templates':'templates', 'rb-mail-filters':'filters', 'rb-mail-scheduled':'scheduled' }],
+  ['.fin-subnav-btn[data-mail', { 'rb-mail-compose':'compose', 'rb-mail-sent':'sent', 'rb-mail-templates':'templates', 'rb-mail-filters':'filters', 'rb-mail-scheduled':'scheduled' }],
   ['.fin-subnav-btn[data-crmsub', { 'rb-crm-dashboard':'dashboard', 'rb-crm-pipeline':'relation', 'rb-crm-contacts':'contacts', 'rb-crm-tasks':'tasks' }],
   ['.fin-subnav-btn[data-pmsub', { 'rb-pm-all-projects':'projects' }],
   ['.fin-subnav-btn[data-mpsub', { 'rb-mp-overview':'overview', 'rb-mp-tasks':'tasks', 'rb-mp-board':'board', 'rb-mp-calendar':'calendar', 'rb-mp-inbox':'inbox', 'rb-mp-achievements':'achievements' }],
@@ -777,7 +777,7 @@ function activateTab(tabName) {
   if (tabName === 'design')     { _dsAllData = []; switchDesignView('studio'); }
   if (tabName === 'restaurant') { switchRstView('orders'); }
   if (tabName === 'rst-pos')    { rstPosInit(); }
-  if (tabName === 'mail')       { switchMailView('inbox'); }
+  if (tabName === 'mail')       { switchMailView('compose'); }
   if (tabName === 'crm')        { switchCrmView('overview'); }
   if (tabName === 'automations'){ loadAutomations(); }
   if (tabName === 'projects')    { switchPmView('overview'); }
@@ -7942,8 +7942,7 @@ function applyFeatureVisibility() {
   btn('#rb-rst-pos-kds',      rst_kitchen);
 
   // ── Mail ribbon groups + per-button fine-grained gating ──
-  grp('#rb-mail-inbox',     mail_inbox || mail_compose);      // Messages group
-  btn('#rb-mail-inbox',     mail_inbox);
+  grp('#rb-mail-compose',   mail_compose);                    // Messages group
   btn('#rb-mail-compose',   mail_compose);
   grp('#rb-mail-sent',      mail_inbox);                      // Sent group
   btn('#rb-mail-sent',      mail_inbox);
@@ -7954,7 +7953,6 @@ function applyFeatureVisibility() {
   btn('#rb-mail-scheduled', mail_compose || mail_templates);
   grp('#rb-mail-refresh',   mail_any);                        // Actions group
   btn('#rb-mail-refresh',   mail_any);
-  btn('#rb-mail-sync',      mail_any);
 
   // ── CRM ribbon groups + per-button fine-grained gating ──
   grp('#rb-crm-pipeline',  crm_pipeline);                     // Leads group
@@ -61678,14 +61676,17 @@ async function submitDsCreate() {
 
 // ── Mail ───────────────────────────────────────────────────────────────────
 (function () {
-  let _mailView             = 'inbox';
-  let _mailInboxSearch      = '';
-  let _mailInboxStatus      = '';
-  let _mailSentSearch       = '';
+  let _mailView             = 'compose';
+  let _mailSentSearch      = '';
   let _mailTmplSearch       = '';
   let _mailTmplId           = null;
+  // Template library (GET /mail/template-presets), loaded once
+  let _mailPresetData   = { presets: [], categories: [], tokens: [] };
+  let _mailPresetLoaded = false;
+  let _mailPresetCat    = 'all';
+  let _mailTmplLastField = null; // subject/body input that last had focus in the editor
   let _mailConvContact      = null;   // active conversation counterpart email
-  let _mailConvBox          = 'inbox'; // 'inbox' | 'sent'
+  let _mailConvBox          = 'sent';
   let _mailConvReplySubject = '';      // pre-filled Re: subject
 
   function _esc2(str) {
@@ -61697,7 +61698,6 @@ async function submitDsCreate() {
   async function switchMailView(view) {
     _mailView = view;
     $$('[data-mail]').forEach(b => b.classList.toggle('active', b.dataset.mail === view));
-    $('#mail-inbox-view').style.display     = view === 'inbox'     ? 'flex' : 'none';
     $('#mail-sent-view').style.display      = view === 'sent'      ? 'flex' : 'none';
     $('#mail-conv-view').style.display      = view === 'conv'      ? 'flex' : 'none';
     $('#mail-compose-view').style.display   = view === 'compose'   ? 'flex' : 'none';
@@ -61705,72 +61705,91 @@ async function submitDsCreate() {
     $('#mail-filters-view').style.display   = view === 'filters'   ? 'flex' : 'none';
     $('#mail-scheduled-view').style.display = view === 'scheduled' ? 'flex' : 'none';
 
-    if (view === 'inbox')     await loadMailInbox();
-    if (view === 'sent')      await loadMailSent();
-    if (view === 'templates') await Promise.all([loadMailTemplates(), loadMailTemplatesForCompose()]);
+    if (view === 'sent')     await loadMailSent();
+    if (view === 'compose')   loadMailTemplatesForCompose();
+    if (view === 'templates') await Promise.all([loadMailTemplates(), loadMailPresets(), loadMailTemplatesForCompose()]);
     if (view === 'filters')   await loadMailFilters();
     if (view === 'scheduled') await loadMailScheduled();
     // 'conv' is loaded via mailOpenConversation(), not here
   }
 
-  // ── Inbox: grouped thread list ────────────────────────────────────────────
-  async function loadMailInbox() {
-    const list = $('#mail-inbox-list');
-    list.innerHTML = '<div style="padding:28px;text-align:center;color:var(--text-muted)"><i class="fa fa-spinner fa-spin"></i> Loading…</div>';
-    const res = await API.mailThreads('inbox', _mailInboxSearch, _mailInboxStatus);
-    if (res.status !== 200) {
-      list.innerHTML = '<div style="padding:28px;text-align:center;color:var(--danger,#e74c3c)"><i class="fa fa-circle-exclamation"></i> Failed to load inbox</div>';
-      return;
-    }
-    const threads = res.body?.data || [];
-    if (!threads.length) {
-      list.innerHTML = `<div style="padding:28px;text-align:center;color:var(--text-muted)"><i class="fa fa-inbox"></i> ${_mailInboxSearch || _mailInboxStatus ? 'No messages match this filter' : 'Inbox is empty'}</div>`;
-      return;
-    }
-    list.innerHTML = threads.map(t => `
-      <div class="mail-thread-item${t.has_unread ? ' mail-thread-item--unread' : ''}" data-contact="${_esc2(t.contact_email)}" style="cursor:pointer">
-        <div class="mail-thread-avatar">${_threadAvatar(t.contact_name)}</div>
-        <div class="mail-thread-body">
-          <div class="mail-thread-row1">
-            <span class="mail-thread-name">${_esc2(t.contact_name)}</span>
-            ${t.has_unread ? '<span class="mail-thread-badge">New</span>' : ''}
-            <span class="mail-thread-count">${t.message_count}</span>
-            <span class="mail-thread-time">${_esc2(t.latest_label || '')}</span>
-          </div>
-          <div class="mail-thread-preview">${_esc2(t.latest_subject || '')}${t.preview ? ' — ' + _esc2(t.preview) : ''}</div>
-        </div>
-      </div>
-    `).join('');
-    list.querySelectorAll('.mail-thread-item').forEach(el => {
-      el.addEventListener('click', () => mailOpenConversation(el.dataset.contact, 'inbox'));
-    });
+  // ── List footer: count + pagination (Sent, Filters, Scheduled) ────────────
+  const MAIL_PAGE_SIZES = [10, 20, 50, 100];
+  const _mailPerPage = (() => {
+    const n = +localStorage.getItem('mail.perPage');
+    return MAIL_PAGE_SIZES.includes(n) ? n : 20;
+  })();
+  const _mailPg = {
+    sent:      { page: 1, perPage: _mailPerPage },
+    filters:   { page: 1, perPage: _mailPerPage },
+    scheduled: { page: 1, perPage: _mailPerPage },
+  };
+
+  // Page buttons: first, last, and a window around the current page
+  function _mailPageList(page, last) {
+    const set = new Set([1, last, page - 1, page, page + 1]);
+    const nums = [...set].filter(n => n >= 1 && n <= last).sort((a, b) => a - b);
+    const out = [];
+    nums.forEach((n, i) => { if (i && n - nums[i - 1] > 1) out.push('gap'); out.push(n); });
+    return out;
   }
 
-  // Inbox search + status chips
-  let _mailSearchTimer = null;
-  $('#mail-inbox-search')?.addEventListener('input', e => {
-    _mailInboxSearch = e.target.value;
-    clearTimeout(_mailSearchTimer);
-    _mailSearchTimer = setTimeout(loadMailInbox, 350);
-  });
-  $$('[data-inbox-status]').forEach(chip => {
-    chip.addEventListener('click', () => {
-      $$('[data-inbox-status]').forEach(c => c.classList.remove('active'));
-      chip.classList.add('active');
-      _mailInboxStatus = chip.dataset.inboxStatus;
-      loadMailInbox();
+  // meta = { current_page, last_page, per_page, total, from, to }
+  function _mailRenderPager(key, meta, noun, onChange) {
+    const el = $(`#mail-${key}-pager`);
+    if (!el) return;
+    const total = +meta?.total || 0;
+    if (!total) { el.innerHTML = ''; return; }
+    const page = +meta.current_page || 1;
+    const last = Math.max(1, +meta.last_page || 1);
+    const per  = +meta.per_page || _mailPg[key].perPage;
+    const from = +meta.from || ((page - 1) * per + 1);
+    const to   = +meta.to   || Math.min(total, page * per);
+    const word = total === 1 ? noun : `${noun}s`;
+
+    el.innerHTML = `
+      <span class="mail-pager__count">${total <= per && page === 1
+        ? `<b>${total}</b> ${word}`
+        : `Showing <b>${from}-${to}</b> of <b>${total}</b> ${word}`}</span>
+      <label class="mail-pager__size">Show
+        <select data-pg="size">${MAIL_PAGE_SIZES.map(n => `<option value="${n}" ${n === per ? 'selected' : ''}>${n}</option>`).join('')}</select>
+      </label>
+      ${last > 1 ? `<span class="mail-pager__nav">
+        <button class="mail-pager__btn" data-pg="${page - 1}" title="Previous page" ${page <= 1 ? 'disabled' : ''}><i class="fa fa-chevron-left"></i></button>
+        ${_mailPageList(page, last).map(n => n === 'gap'
+          ? '<span class="mail-pager__gap">...</span>'
+          : `<button class="mail-pager__btn${n === page ? ' is-active' : ''}" data-pg="${n}">${n}</button>`).join('')}
+        <button class="mail-pager__btn" data-pg="${page + 1}" title="Next page" ${page >= last ? 'disabled' : ''}><i class="fa fa-chevron-right"></i></button>
+      </span>` : ''}`;
+
+    el.querySelectorAll('button[data-pg]').forEach(b => b.addEventListener('click', () => {
+      const n = +b.dataset.pg;
+      if (b.disabled || n === page || n < 1 || n > last) return;
+      _mailPg[key].page = n;
+      onChange();
+    }));
+    el.querySelector('select[data-pg="size"]')?.addEventListener('change', e => {
+      const size = +e.target.value;
+      localStorage.setItem('mail.perPage', String(size));
+      Object.values(_mailPg).forEach(st => { st.perPage = size; st.page = 1; });
+      onChange();
     });
-  });
+  }
 
   // ── Sent: grouped thread list ─────────────────────────────────────────────
   async function loadMailSent() {
     const list = $('#mail-sent-list');
+    const pg   = _mailPg.sent;
     list.innerHTML = '<div style="padding:28px;text-align:center;color:var(--text-muted)"><i class="fa fa-spinner fa-spin"></i> Loading…</div>';
-    const res = await API.mailThreads('sent', _mailSentSearch, '');
+    const res = await API.mailThreads('sent', _mailSentSearch, '', pg.page, pg.perPage);
     if (res.status !== 200) {
       list.innerHTML = '<div style="padding:28px;text-align:center;color:var(--danger,#e74c3c)"><i class="fa fa-circle-exclamation"></i> Failed to load sent mail</div>';
+      _mailRenderPager('sent', null);
       return;
     }
+    const meta = res.body?.meta || {};
+    if (pg.page > 1 && pg.page > (meta.last_page || 1)) { pg.page = meta.last_page || 1; return loadMailSent(); }
+    _mailRenderPager('sent', meta, 'conversation', loadMailSent);
     const threads = res.body?.data || [];
     if (!threads.length) {
       list.innerHTML = `<div style="padding:28px;text-align:center;color:var(--text-muted)"><i class="fa fa-paper-plane"></i> ${_mailSentSearch ? 'No messages match' : 'No sent emails'}</div>`;
@@ -61785,7 +61804,7 @@ async function submitDsCreate() {
             <span class="mail-thread-count">${t.message_count}</span>
             <span class="mail-thread-time">${_esc2(t.latest_label || '')}</span>
           </div>
-          <div class="mail-thread-preview">${_esc2(t.latest_subject || '')}${t.preview ? ' — ' + _esc2(t.preview) : ''}</div>
+          <div class="mail-thread-preview">${_esc2(t.latest_subject || '')}${t.preview ? ' - ' + _esc2(t.preview) : ''}</div>
         </div>
       </div>
     `).join('');
@@ -61797,6 +61816,7 @@ async function submitDsCreate() {
   let _mailSentSearchTimer = null;
   $('#mail-sent-search')?.addEventListener('input', e => {
     _mailSentSearch = e.target.value;
+    _mailPg.sent.page = 1;
     clearTimeout(_mailSentSearchTimer);
     _mailSentSearchTimer = setTimeout(loadMailSent, 350);
   });
@@ -61808,7 +61828,6 @@ async function submitDsCreate() {
     _mailView        = 'conv';
 
     $$('[data-mail]').forEach(b => b.classList.remove('active'));
-    $('#mail-inbox-view').style.display     = 'none';
     $('#mail-sent-view').style.display      = 'none';
     $('#mail-conv-view').style.display      = 'flex';
     $('#mail-compose-view').style.display   = 'none';
@@ -61898,21 +61917,43 @@ async function submitDsCreate() {
   }
 
   $('#mail-conv-back')?.addEventListener('click', () => {
-    switchMailView(_mailConvBox || 'inbox');
+    switchMailView(_mailConvBox || 'sent');
   });
 
   $('#mail-conv-new-btn')?.addEventListener('click', () => {
     switchMailView('compose');
-    if (_mailConvContact) $('#mail-compose-to').value = _mailConvContact;
+    if (_mailConvContact) mailToSet([_mailConvContact]);
     if (_mailConvReplySubject) $('#mail-compose-subject').value = _mailConvReplySubject;
     $('#mail-compose-to').focus();
   });
+
+  // datetime-local inputs hold local wall-clock time with no offset.
+  // _mailLocalInputValue: Date -> "YYYY-MM-DDTHH:mm" in the user's local time.
+  // _mailLocalToIso:      that input value -> UTC ISO string for the API.
+  function _mailLocalInputValue(d) {
+    const p = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+  }
+  function _mailLocalToIso(value) {
+    const d = new Date(value); // no offset in the string, so parsed as local time
+    return isNaN(d) ? null : d.toISOString();
+  }
+  function _mailMinScheduleValue() {
+    const d = new Date();
+    d.setMinutes(d.getMinutes() + 5);
+    return _mailLocalInputValue(d);
+  }
 
   // Reply: schedule toggle
   $('#mail-conv-schedule-toggle')?.addEventListener('change', function () {
     const on = this.checked;
     $('#mail-conv-schedule-row').style.display = on ? 'block' : 'none';
     $('#mail-conv-send-label').textContent      = on ? 'Schedule' : 'Send';
+    if (on) {
+      const input = $('#mail-conv-schedule-at');
+      input.min = _mailMinScheduleValue();
+      if (!input.value) input.value = input.min;
+    }
   });
 
   // Reply: send/schedule
@@ -61938,7 +61979,7 @@ async function submitDsCreate() {
     $('#mail-conv-send-label').textContent = isScheduled ? 'Scheduling…' : 'Sending…';
 
     const payload = { to: _mailConvContact, subject: _mailConvReplySubject || '(no subject)', body };
-    if (scheduledAt) payload.scheduled_at = scheduledAt;
+    if (scheduledAt) payload.scheduled_at = _mailLocalToIso(scheduledAt);
 
     const res = await API.mailSend(payload);
     btn.disabled = false;
@@ -61963,46 +62004,553 @@ async function submitDsCreate() {
   });
 
   // ── Compose ───────────────────────────────────────────────────────────────
+  // Dropdown lists the business's own templates first, then the ready-made
+  // library grouped by category. Values: "<id>" for own, "preset:<key>" for library.
+  let _mailOwnTemplates = [];
+  // Searchable dropdown: the native <select> stays the source of truth.
+  if ($('#mail-compose-tmpl') && window.SearchSelect) {
+    SearchSelect.enhance($('#mail-compose-tmpl'), { placeholder: 'No template', search: true });
+  }
   async function loadMailTemplatesForCompose() {
     const sel = $('#mail-compose-tmpl');
     if (!sel) return;
-    const res = await API.mailTemplates('');
-    if (res.status !== 200) return;
-    const tmpls = res.body?.data || [];
-    sel.innerHTML = '<option value="">— no template —</option>' +
-      tmpls.map(t => `<option value="${t.id}" data-subject="${_esc2(t.subject)}" data-body="${_esc2(t.body)}">${_esc2(t.name)}</option>`).join('');
+    const [res] = await Promise.all([API.mailTemplates(''), _ensureMailPresets()]);
+    if (res.status === 200) _mailOwnTemplates = res.body?.data || [];
+    const current = sel.value;
+    let html = '<option value="">No template</option>';
+    if (_mailOwnTemplates.length) {
+      html += '<optgroup label="My templates">' +
+        _mailOwnTemplates.map(t => `<option value="${t.id}">${_esc2(t.name)}</option>`).join('') +
+        '</optgroup>';
+    }
+    (_mailPresetData.categories || []).forEach(c => {
+      const items = _mailPresetData.presets.filter(p => p.category === c.key);
+      if (!items.length) return;
+      html += `<optgroup label="Library - ${_esc2(c.label)}">` +
+        items.map(p => `<option value="preset:${_esc2(p.key)}">${_esc2(p.name)}</option>`).join('') +
+        '</optgroup>';
+    });
+    sel.innerHTML = html;
+    if (current && sel.querySelector(`option[value="${CSS.escape(current)}"]`)) sel.value = current;
+    renderMailComposeTokens();
   }
 
-  $('#mail-compose-tmpl')?.addEventListener('change', function () {
-    const opt = this.selectedOptions[0];
-    if (!opt || !opt.value) return;
-    const subj = opt.dataset.subject || '';
-    const body = opt.dataset.body || '';
-    if (subj) $('#mail-compose-subject').value = subj;
-    if (body) $('#mail-compose-body').value = body;
+  function _mailFindTemplate(value) {
+    if (!value) return null;
+    if (value.startsWith('preset:')) return _mailPresetData.presets.find(p => p.key === value.slice(7)) || null;
+    return _mailOwnTemplates.find(t => String(t.id) === value) || null;
+  }
+
+  async function mailApplyTemplateToCompose(tpl) {
+    if (!tpl) return;
+    const bodyEl = $('#mail-compose-body');
+    if (bodyEl.value.trim() && bodyEl.value.trim() !== (tpl.body || '').trim()
+        && !(await appConfirm({
+          title: 'Replace message?',
+          message: 'Your current message will be replaced with this template.',
+          icon: 'fa-file-lines',
+          confirmText: 'Replace',
+        }))) return false;
+    if (tpl.subject) $('#mail-compose-subject').value = tpl.subject;
+    bodyEl.value = tpl.body || '';
+    return true;
+  }
+
+  $('#mail-compose-tmpl')?.addEventListener('change', async function () {
+    const tpl = _mailFindTemplate(this.value);
+    if (tpl && (await mailApplyTemplateToCompose(tpl)) === false) this.value = '';
   });
 
+  // Campaign details the user must replace, e.g. [DISCOUNT] or [END DATE].
+  const MAIL_FILLIN_RE = /\[[A-Z0-9][^\]\n]{0,80}\]/g;
+  function _mailUnfilled(text) {
+    return Array.from(new Set((String(text || '').match(MAIL_FILLIN_RE) || [])));
+  }
+
+  // ── Compose attachments ───────────────────────────────────────────────────
+  // Limits mirror MailAttachmentService on the server.
+  const MAIL_ATTACH_MAX_FILES = 10;
+  const MAIL_ATTACH_MAX_BYTES = 15 * 1024 * 1024;
+  let _mailAttachments = []; // [{ file: File }]
+
+  function _mailFmtSize(bytes) {
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(0) + ' KB';
+    return (bytes / 1024 / 1024).toFixed(1) + ' MB';
+  }
+
+  function _mailAttachIcon(file) {
+    const t = file.type || '';
+    const n = (file.name || '').toLowerCase();
+    if (t.startsWith('image/')) return 'fa-file-image';
+    if (t === 'application/pdf' || n.endsWith('.pdf')) return 'fa-file-pdf';
+    if (/\.(xlsx?|csv)$/.test(n)) return 'fa-file-excel';
+    if (/\.(docx?|rtf)$/.test(n)) return 'fa-file-word';
+    if (/\.(zip|rar|7z)$/.test(n)) return 'fa-file-zipper';
+    return 'fa-file';
+  }
+
+  function renderMailAttachments() {
+    const wrap = $('#mail-compose-attachments');
+    if (!wrap) return;
+    if (!_mailAttachments.length) {
+      wrap.style.display = 'none';
+      wrap.innerHTML = '';
+      return;
+    }
+    const total = _mailAttachments.reduce((s, a) => s + a.file.size, 0);
+    wrap.style.display = 'flex';
+    wrap.innerHTML = _mailAttachments.map((a, i) => `
+      <span class="mail-attach-chip" title="${_esc2(a.file.name)}">
+        <i class="fa ${_mailAttachIcon(a.file)}"></i>
+        <span class="mail-attach-name">${_esc2(a.file.name)}</span>
+        <span class="mail-attach-size">${_mailFmtSize(a.file.size)}</span>
+        <button type="button" class="mail-attach-remove" data-idx="${i}" title="Remove"><i class="fa fa-xmark"></i></button>
+      </span>`).join('') +
+      (_mailAttachments.length > 1
+        ? `<span class="mail-attach-total">${_mailAttachments.length} files - ${_mailFmtSize(total)}</span>`
+        : '');
+  }
+
+  function addMailAttachments(fileList) {
+    const files = Array.from(fileList || []);
+    if (!files.length) return;
+    let total = _mailAttachments.reduce((s, a) => s + a.file.size, 0);
+    const skipped = [];
+    for (const f of files) {
+      if (_mailAttachments.length >= MAIL_ATTACH_MAX_FILES) { skipped.push(`${f.name} (max ${MAIL_ATTACH_MAX_FILES} files)`); continue; }
+      if (!f.size) { skipped.push(`${f.name} (empty file)`); continue; }
+      if (total + f.size > MAIL_ATTACH_MAX_BYTES) { skipped.push(`${f.name} (over 15 MB total)`); continue; }
+      if (_mailAttachments.some(a => a.file.name === f.name && a.file.size === f.size)) continue;
+      _mailAttachments.push({ file: f });
+      total += f.size;
+    }
+    renderMailAttachments();
+    if (skipped.length) toast('Not attached: ' + skipped.join(', '), 'error');
+  }
+
+  function clearMailAttachments() {
+    _mailAttachments = [];
+    const input = $('#mail-compose-file');
+    if (input) input.value = '';
+    renderMailAttachments();
+  }
+
+  function _mailFileToBase64(file) {
+    return new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload  = () => resolve(String(r.result).split(',')[1] || '');
+      r.onerror = () => reject(r.error);
+      r.readAsDataURL(file);
+    });
+  }
+
+  $('#mail-compose-attach')?.addEventListener('click', () => $('#mail-compose-file')?.click());
+  $('#mail-compose-file')?.addEventListener('change', function () {
+    addMailAttachments(this.files);
+    this.value = '';
+  });
+  $('#mail-compose-attachments')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('.mail-attach-remove');
+    if (!btn) return;
+    _mailAttachments.splice(Number(btn.dataset.idx), 1);
+    renderMailAttachments();
+  });
+
+  (function bindMailComposeDrop() {
+    const win = $('#mail-compose-view .mail-compose-window');
+    if (!win) return;
+    let depth = 0;
+    const hasFiles = (e) => Array.from(e.dataTransfer?.types || []).includes('Files');
+    win.addEventListener('dragenter', (e) => { if (!hasFiles(e)) return; e.preventDefault(); depth++; win.classList.add('is-dragover'); });
+    win.addEventListener('dragover',  (e) => { if (!hasFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; });
+    win.addEventListener('dragleave', (e) => { if (!hasFiles(e)) return; depth = Math.max(0, depth - 1); if (!depth) win.classList.remove('is-dragover'); });
+    win.addEventListener('drop', (e) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      depth = 0;
+      win.classList.remove('is-dragover');
+      addMailAttachments(e.dataTransfer.files);
+    });
+  })();
+
+  // ── Compose recipients: chips in the To field + Contacts picker ──────────
+  // Each recipient gets their own copy on the server (POST /mail/send recipients[]).
+  const MAIL_MAX_RECIPIENTS = 100; // mirrors PosMailComposeService::MAX_RECIPIENTS
+  const MAIL_EMAIL_RE = /^[^\s@<>(),;:"]+@[^\s@<>(),;:"]+\.[^\s@<>(),;:"]{2,}$/;
+  const MAIL_RECIP_ICON = { customers: 'fa-user', users: 'fa-user-shield', staff: 'fa-id-badge', manual: 'fa-envelope' };
+  let _mailToList = []; // [{ email, name, type }]
+
+  function mailToHas(email) {
+    const e = String(email || '').toLowerCase();
+    return _mailToList.some(r => r.email.toLowerCase() === e);
+  }
+
+  function mailToAdd(email, name, type) {
+    email = String(email || '').trim().replace(/^<|>$/g, '');
+    if (!email || mailToHas(email)) return false;
+    _mailToList.push({ email, name: name || '', type: type || 'manual' });
+    return true;
+  }
+
+  function mailToSet(list) {
+    _mailToList = [];
+    (list || []).forEach(r => typeof r === 'string' ? mailToAdd(r) : mailToAdd(r.email, r.name, r.type));
+    renderMailTo();
+  }
+
+  function renderMailTo() {
+    const wrap  = $('#mail-compose-to-chips');
+    const input = $('#mail-compose-to');
+    if (!wrap || !input) return;
+    wrap.querySelectorAll('.mail-to-chip, .mail-to-count').forEach(el => el.remove());
+    const frag = document.createDocumentFragment();
+    _mailToList.forEach((r, i) => {
+      const bad  = !MAIL_EMAIL_RE.test(r.email);
+      const chip = document.createElement('span');
+      chip.className = 'mail-to-chip' + (bad ? ' is-invalid' : '');
+      chip.title = bad ? `${r.email} - not a valid email` : (r.name ? `${r.name} <${r.email}>` : r.email);
+      chip.innerHTML = `<i class="fa ${MAIL_RECIP_ICON[r.type] || 'fa-envelope'}"></i>` +
+        `<span class="mail-to-chip__text">${_esc2(r.name || r.email)}</span>` +
+        `<button type="button" class="mail-to-chip__x" data-idx="${i}" title="Remove"><i class="fa fa-xmark"></i></button>`;
+      frag.appendChild(chip);
+    });
+    if (_mailToList.length > 1) {
+      const n = document.createElement('span');
+      n.className = 'mail-to-count';
+      n.textContent = `${_mailToList.length} recipients`;
+      frag.appendChild(n);
+    }
+    wrap.insertBefore(frag, input);
+    input.placeholder = _mailToList.length ? '' : 'Type an email and press Enter, or pick contacts';
+  }
+
+  // Turns whatever is typed/pasted in the To input into chips.
+  function mailToCommitInput() {
+    const input = $('#mail-compose-to');
+    if (!input) return;
+    const parts = input.value.split(/[,;\s]+/).map(s => s.trim()).filter(Boolean);
+    if (!parts.length) { input.value = ''; return; }
+    parts.forEach(p => mailToAdd(p));
+    input.value = '';
+    renderMailTo();
+  }
+
+  (function bindMailToField() {
+    const input = $('#mail-compose-to');
+    const wrap  = $('#mail-compose-to-chips');
+    if (!input || !wrap) return;
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ',' || e.key === ';' || (e.key === ' ' && input.value.includes('@'))) {
+        if (!input.value.trim()) { if (e.key !== 'Enter') e.preventDefault(); return; }
+        e.preventDefault();
+        mailToCommitInput();
+      } else if (e.key === 'Backspace' && !input.value && _mailToList.length) {
+        _mailToList.pop();
+        renderMailTo();
+      }
+    });
+    input.addEventListener('paste', () => setTimeout(mailToCommitInput, 0));
+    input.addEventListener('blur', mailToCommitInput);
+    wrap.addEventListener('click', (e) => {
+      const x = e.target.closest('.mail-to-chip__x');
+      if (x) {
+        _mailToList.splice(Number(x.dataset.idx), 1);
+        renderMailTo();
+      }
+      input.focus();
+    });
+  })();
+
+  // Picker modal: Customers / Users / HR Staff (staff tab only when HR is enabled).
+  const _mailRecip = { type: 'customers', q: '', rows: [], selected: new Map(), staffEnabled: false, seq: 0 };
+  let _mailRecipSearchTimer = null;
+
+  function _mailRecipSetStaffTab(enabled) {
+    _mailRecip.staffEnabled = !!enabled;
+    const tab = $('#mail-recip-tabs [data-recip-type="staff"]');
+    if (tab) tab.style.display = enabled ? '' : 'none';
+    if (!enabled && _mailRecip.type === 'staff') _mailRecipSwitch('customers');
+  }
+
+  function _mailRecipSwitch(type) {
+    _mailRecip.type = type;
+    $$('#mail-recip-tabs .mail-recip-tab').forEach(b => b.classList.toggle('active', b.dataset.recipType === type));
+    loadMailRecipients();
+  }
+
+  async function loadMailRecipients() {
+    const list = $('#mail-recip-list');
+    if (!list) return;
+    const seq = ++_mailRecip.seq;
+    list.innerHTML = '<div class="mail-recip-empty"><i class="fa fa-spinner fa-spin"></i> Loading...</div>';
+    const res = await API.mailRecipients(_mailRecip.type, _mailRecip.q);
+    if (seq !== _mailRecip.seq) return; // a newer search/tab replaced this one
+    if (res.status !== 200) {
+      _mailRecip.rows = [];
+      list.innerHTML = `<div class="mail-recip-empty" style="color:var(--danger,#e74c3c)"><i class="fa fa-circle-exclamation"></i> ${_esc2(res.body?.message || 'Failed to load contacts')}</div>`;
+      _mailRecipRenderCount();
+      return;
+    }
+    _mailRecipSetStaffTab(!!res.body?.meta?.staff_enabled && hasFeature('human_resources'));
+    _mailRecip.rows = res.body?.data || [];
+    renderMailRecipients();
+  }
+
+  function renderMailRecipients() {
+    const list = $('#mail-recip-list');
+    const rows = _mailRecip.rows;
+    if (!rows.length) {
+      const what = { customers: 'customers', users: 'users', staff: 'staff members' }[_mailRecip.type] || 'contacts';
+      list.innerHTML = `<div class="mail-recip-empty"><i class="fa fa-address-book"></i> ${_mailRecip.q ? 'No matches' : `No ${what} with an email address`}</div>`;
+      _mailRecipRenderCount();
+      return;
+    }
+    list.innerHTML = rows.map(r => {
+      const added   = mailToHas(r.email);
+      const checked = added || _mailRecip.selected.has(r.key);
+      return `<label class="mail-recip-row${added ? ' is-added' : ''}" data-key="${_esc2(r.key)}">
+        <input type="checkbox" ${checked ? 'checked' : ''} ${added ? 'disabled' : ''}>
+        <span class="mail-recip-avatar">${_esc2(_threadAvatar(r.name))}</span>
+        <span class="mail-recip-info">
+          <span class="mail-recip-name" style="display:block">${_esc2(r.name)}</span>
+          <span class="mail-recip-email" style="display:block">${_esc2(r.email)}${added ? ' - already added' : ''}</span>
+        </span>
+        ${r.sub ? `<span class="mail-recip-sub">${_esc2(r.sub)}</span>` : ''}
+      </label>`;
+    }).join('');
+    _mailRecipRenderCount();
+  }
+
+  function _mailRecipRenderCount() {
+    const n = _mailRecip.selected.size;
+    $('#mail-recip-count').textContent = `${n} selected`;
+    const addBtn = $('#mail-recip-add');
+    if (addBtn) addBtn.disabled = n === 0;
+    const pickable = _mailRecip.rows.filter(r => !mailToHas(r.email));
+    const all = $('#mail-recip-all');
+    if (all) {
+      all.disabled = !pickable.length;
+      all.checked  = pickable.length > 0 && pickable.every(r => _mailRecip.selected.has(r.key));
+    }
+  }
+
+  function openMailRecipientPicker() {
+    _mailRecip.selected = new Map();
+    _mailRecip.q = '';
+    $('#mail-recip-search').value = '';
+    _mailRecipSetStaffTab(hasFeature('human_resources') && _mailRecip.staffEnabled);
+    $('#mail-recip-modal').style.display = 'flex';
+    _mailRecipSwitch(_mailRecip.type || 'customers');
+    setTimeout(() => $('#mail-recip-search')?.focus(), 30);
+  }
+
+  function closeMailRecipientPicker() {
+    $('#mail-recip-modal').style.display = 'none';
+  }
+
+  $('#mail-compose-to-pick')?.addEventListener('click', openMailRecipientPicker);
+  $('#mail-recip-close')?.addEventListener('click', closeMailRecipientPicker);
+  $('#mail-recip-cancel')?.addEventListener('click', closeMailRecipientPicker);
+  $('#mail-recip-tabs')?.addEventListener('click', (e) => {
+    const tab = e.target.closest('.mail-recip-tab');
+    if (tab && tab.dataset.recipType !== _mailRecip.type) _mailRecipSwitch(tab.dataset.recipType);
+  });
+  $('#mail-recip-search')?.addEventListener('input', (e) => {
+    _mailRecip.q = e.target.value.trim();
+    clearTimeout(_mailRecipSearchTimer);
+    _mailRecipSearchTimer = setTimeout(loadMailRecipients, 300);
+  });
+  $('#mail-recip-list')?.addEventListener('change', (e) => {
+    const row = e.target.closest('.mail-recip-row');
+    if (!row) return;
+    const r = _mailRecip.rows.find(x => x.key === row.dataset.key);
+    if (!r) return;
+    if (e.target.checked) _mailRecip.selected.set(r.key, r);
+    else _mailRecip.selected.delete(r.key);
+    _mailRecipRenderCount();
+  });
+  $('#mail-recip-all')?.addEventListener('change', (e) => {
+    _mailRecip.rows.filter(r => !mailToHas(r.email)).forEach(r => {
+      if (e.target.checked) _mailRecip.selected.set(r.key, r);
+      else _mailRecip.selected.delete(r.key);
+    });
+    renderMailRecipients();
+  });
+  $('#mail-recip-add')?.addEventListener('click', () => {
+    let added = 0;
+    _mailRecip.selected.forEach(r => { if (mailToAdd(r.email, r.name, r.type)) added++; });
+    renderMailTo();
+    closeMailRecipientPicker();
+    if (_mailToList.length > MAIL_MAX_RECIPIENTS) {
+      toast(`You can send to at most ${MAIL_MAX_RECIPIENTS} recipients at a time.`, 'error');
+    } else if (added) {
+      toast(`${added} recipient${added === 1 ? '' : 's'} added.`, 'success');
+    }
+  });
+
+  // ── Compose: Insert-variable chips ───────────────────────────────────────
+  // Tokens come from GET /mail/template-presets meta.tokens; the server fills
+  // them per recipient at send time (PosMailPlaceholderRenderer).
+  let _mailComposeLastField = null;
+  async function renderMailComposeTokens() {
+    const wrap = $('#mail-compose-tokens');
+    if (!wrap) return;
+    await _ensureMailPresets();
+    wrap.innerHTML = (_mailPresetData.tokens || []).map(t =>
+      `<button type="button" class="mail-token-chip" data-token="${_esc2(t.token)}" title="Insert ${_esc2(t.token)}">${_esc2(t.label)}</button>`
+    ).join('');
+  }
+  ['#mail-compose-subject', '#mail-compose-body'].forEach(sel => {
+    $(sel)?.addEventListener('focus', e => { _mailComposeLastField = e.target; });
+  });
+  $('#mail-compose-tokens')?.addEventListener('mousedown', e => {
+    // mousedown + preventDefault keeps the caret where the user was typing
+    const chip = e.target.closest('.mail-token-chip');
+    if (!chip) return;
+    e.preventDefault();
+    const field = _mailComposeLastField || $('#mail-compose-body');
+    const token = chip.dataset.token;
+    const start = field.selectionStart ?? field.value.length;
+    const end   = field.selectionEnd ?? field.value.length;
+    field.value = field.value.slice(0, start) + token + field.value.slice(end);
+    field.focus();
+    field.setSelectionRange(start + token.length, start + token.length);
+  });
+
+  // ── Compose: Preview with variables filled for one recipient ─────────────
+  let _mailPreviewSeq = 0;
+  async function renderMailPreview() {
+    const sel   = $('#mail-preview-to');
+    const to    = sel.value || null;
+    const seq   = ++_mailPreviewSeq;
+    const note  = $('#mail-preview-note');
+    $('#mail-preview-body').innerHTML = '<span style="color:var(--mac-muted)"><i class="fa fa-spinner fa-spin"></i> Loading...</span>';
+    $('#mail-preview-prev').disabled = sel.selectedIndex <= 0;
+    $('#mail-preview-next').disabled = sel.selectedIndex >= sel.options.length - 1;
+
+    const res = await API.mailPreview({
+      to,
+      subject: $('#mail-compose-subject').value,
+      body:    $('#mail-compose-body').value,
+    });
+    if (seq !== _mailPreviewSeq) return;
+    if (res.status !== 200) {
+      $('#mail-preview-body').innerHTML = `<span style="color:var(--danger,#e74c3c)"><i class="fa fa-circle-exclamation"></i> ${_esc2(res.body?.message || 'Could not load the preview.')}</span>`;
+      return;
+    }
+    const d = res.body?.data || {};
+    $('#mail-preview-to-label').textContent = to ? (d.name ? `${d.name} <${to}>` : to) : '(no recipient yet)';
+    $('#mail-preview-subject').textContent  = d.subject || '(no subject)';
+    $('#mail-preview-body').innerHTML       = d.body
+      ? _mailHighlightFillins(_esc2(d.body))
+      : '<span style="color:var(--mac-muted)">(empty message)</span>';
+
+    const usesName = /\{\{\s*(first_name|customer_name)\s*\}\}/i.test($('#mail-compose-subject').value + $('#mail-compose-body').value);
+    const msgs = [];
+    if (!to) msgs.push('Add recipients to see their real names. Until then the general wording is shown.');
+    else if (usesName && !d.known) msgs.push('This address is not a saved customer, user or staff member, so the name shows as "there" / "Valued Customer".');
+    if (_mailUnfilled(d.subject + '\n' + d.body).length) msgs.push('Highlighted [details] still need to be replaced before sending.');
+    note.innerHTML = msgs.map(_esc2).join('<br>');
+    note.style.display = msgs.length ? 'block' : 'none';
+  }
+
+  function openMailPreview() {
+    mailToCommitInput();
+    const sel = $('#mail-preview-to');
+    sel.innerHTML = _mailToList.length
+      ? _mailToList.map(r => `<option value="${_esc2(r.email)}">${_esc2(r.name ? `${r.name} (${r.email})` : r.email)}</option>`).join('')
+      : '<option value="">No recipients yet</option>';
+    sel.disabled = _mailToList.length <= 1;
+    $('#mail-preview-modal').style.display = 'flex';
+    renderMailPreview();
+  }
+
+  function closeMailPreview() { $('#mail-preview-modal').style.display = 'none'; }
+
+  $('#mail-compose-preview')?.addEventListener('click', openMailPreview);
+  $('#mail-preview-to')?.addEventListener('change', renderMailPreview);
+  $('#mail-preview-prev')?.addEventListener('click', () => {
+    const sel = $('#mail-preview-to');
+    if (sel.selectedIndex > 0) { sel.selectedIndex--; renderMailPreview(); }
+  });
+  $('#mail-preview-next')?.addEventListener('click', () => {
+    const sel = $('#mail-preview-to');
+    if (sel.selectedIndex < sel.options.length - 1) { sel.selectedIndex++; renderMailPreview(); }
+  });
+  $('#mail-preview-close')?.addEventListener('click', closeMailPreview);
+  $('#mail-preview-done')?.addEventListener('click', closeMailPreview);
+
   async function mailComposeSend(scheduledAt) {
-    const to      = $('#mail-compose-to').value.trim();
+    mailToCommitInput();
+    const recipients = _mailToList.map(r => r.email);
     const subject = $('#mail-compose-subject').value.trim();
     const body    = $('#mail-compose-body').value.trim();
     const alertEl = $('#mail-compose-alert');
 
     alertEl.style.display = 'none';
 
-    if (!to || !subject || !body) {
-      alertEl.textContent = 'To, Subject, and Message are all required.';
+    const failAlert = (msg) => {
+      alertEl.textContent = msg;
       alertEl.style.display = 'block';
+      if (scheduledAt) $('#mail-schedule-modal').style.display = 'none';
+    };
+
+    if (!recipients.length || !subject || !body) {
+      failAlert('To, Subject, and Message are all required.');
+      return;
+    }
+    const invalid = recipients.filter(e => !MAIL_EMAIL_RE.test(e));
+    if (invalid.length) {
+      failAlert(`Fix or remove these addresses: ${invalid.slice(0, 5).join(', ')}${invalid.length > 5 ? ', ...' : ''}`);
+      return;
+    }
+    if (recipients.length > MAIL_MAX_RECIPIENTS) {
+      failAlert(`You can send to at most ${MAIL_MAX_RECIPIENTS} recipients at a time. Remove ${recipients.length - MAIL_MAX_RECIPIENTS}.`);
       return;
     }
 
-    const payload = { to, subject, body };
-    if (scheduledAt) payload.scheduled_at = scheduledAt;
+    const unfilled = _mailUnfilled(subject + '\n' + body);
+    if (unfilled.length) {
+      const list = unfilled.slice(0, 6).join(', ') + (unfilled.length > 6 ? ', ...' : '');
+      const sendAnyway = await appConfirm({
+        title: 'Details still to fill in',
+        message: `This email still has: ${list}. Send it anyway?`,
+        icon: 'fa-triangle-exclamation',
+        confirmText: '<i class="fa fa-paper-plane"></i> Send anyway',
+        cancelText: 'Go back',
+      });
+      if (!sendAnyway) {
+        alertEl.textContent = `Replace the bracketed details before sending: ${list}`;
+        alertEl.style.display = 'block';
+        if (scheduledAt) $('#mail-schedule-modal').style.display = 'none';
+        return;
+      }
+    }
+
+    const payload = { recipients, subject, body };
+    if (scheduledAt) payload.scheduled_at = _mailLocalToIso(scheduledAt);
 
     const btn = scheduledAt ? $('#mail-schedule-confirm') : $('#mail-compose-send');
     const orig = btn.innerHTML;
     btn.disabled = true;
     btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Sending…';
+
+    if (_mailAttachments.length) {
+      try {
+        payload.attachments = await Promise.all(_mailAttachments.map(async (a) => ({
+          name: a.file.name,
+          mime: a.file.type || null,
+          data: await _mailFileToBase64(a.file),
+        })));
+      } catch (_) {
+        btn.disabled = false;
+        btn.innerHTML = orig;
+        alertEl.textContent = 'Could not read one of the attached files.';
+        alertEl.style.display = 'block';
+        return;
+      }
+    }
 
     const res = await API.mailSend(payload);
 
@@ -62020,12 +62568,24 @@ async function submitDsCreate() {
       $('#mail-schedule-modal').style.display = 'none';
     }
 
+    const failed = res.body?.failed || [];
+    if (failed.length) {
+      // Partly sent: keep only the addresses that failed so the user can retry them.
+      const failedSet = new Set(failed.map(f => String(f.email).toLowerCase()));
+      mailToSet(_mailToList.filter(r => failedSet.has(r.email.toLowerCase())));
+      failAlert(res.body?.message || `${failed.length} could not be sent.`);
+      return;
+    }
+    if (recipients.length > 1) toast(res.body?.message || 'Emails sent.', 'success');
+
     // Clear form and navigate to sent/scheduled
+    mailToSet([]);
     $('#mail-compose-to').value      = '';
     $('#mail-compose-subject').value = '';
     $('#mail-compose-body').value    = '';
     $('#mail-compose-tmpl').value    = '';
     alertEl.style.display            = 'none';
+    clearMailAttachments();
 
     switchMailView(scheduledAt ? 'scheduled' : 'sent');
   }
@@ -62033,10 +62593,8 @@ async function submitDsCreate() {
   $('#mail-compose-send')?.addEventListener('click', () => mailComposeSend(null));
 
   $('#mail-compose-schedule')?.addEventListener('click', () => {
-    // Set min datetime to now
-    const now = new Date();
-    now.setMinutes(now.getMinutes() + 5);
-    const local = now.toISOString().slice(0, 16);
+    // Earliest allowed time: 5 minutes from now, in local time
+    const local = _mailMinScheduleValue();
     $('#mail-schedule-at').min = local;
     $('#mail-schedule-at').value = local;
     $('#mail-schedule-modal').style.display = 'flex';
@@ -62052,14 +62610,49 @@ async function submitDsCreate() {
   $('#mail-schedule-modal-close')?.addEventListener('click',  () => { $('#mail-schedule-modal').style.display = 'none'; });
 
   $('#mail-compose-clear')?.addEventListener('click', () => {
+    mailToSet([]);
     $('#mail-compose-to').value      = '';
     $('#mail-compose-subject').value = '';
     $('#mail-compose-body').value    = '';
     $('#mail-compose-tmpl').value    = '';
     $('#mail-compose-alert').style.display = 'none';
+    clearMailAttachments();
   });
 
   // ── Templates ─────────────────────────────────────────────────────────────
+  // Two sections: the business's own templates (create / edit / delete) and the
+  // ready-made library from GET /mail/template-presets. A library template can be
+  // used straight away or customized, which saves an editable copy as your own.
+
+  async function _ensureMailPresets() {
+    if (_mailPresetLoaded) return;
+    const res = await API.mailTemplatePresets();
+    if (res.status !== 200) return;
+    _mailPresetData = {
+      presets:    res.body?.data || [],
+      categories: res.body?.meta?.categories || [],
+      tokens:     res.body?.meta?.tokens || [],
+    };
+    _mailPresetLoaded = true;
+  }
+
+  function _mailCatMeta(key) {
+    return _mailPresetData.categories.find(c => c.key === key) || { label: '', icon: 'fa-envelope' };
+  }
+
+  // Short preview of a body: drop the greeting line, keep the first lines of content.
+  function _mailBodyPreview(body) {
+    const lines = String(body || '').split('\n').map(l => l.trim()).filter(Boolean);
+    if (lines.length > 1 && /^(hi|dear|hello|happy)\b/i.test(lines[0])) lines.shift();
+    return lines.slice(0, 3).join(' ');
+  }
+
+  function _mailHighlightFillins(escaped) {
+    return escaped
+      .replace(/\{\{\s*[a-z_]+\s*\}\}/gi, m => `<span class="mail-tok">${m}</span>`)
+      .replace(/\[[A-Z0-9][^\]\n]{0,80}\]/g, m => `<span class="mail-fill">${m}</span>`);
+  }
+
   async function loadMailTemplates() {
     const grid = $('#mail-tmpl-grid');
     grid.innerHTML = '<div class="svc-tbl-placeholder"><i class="fa fa-spinner fa-spin"></i> Loading…</div>';
@@ -62069,50 +62662,222 @@ async function submitDsCreate() {
       return;
     }
     const tmpls = res.body?.data || [];
+    if (!_mailTmplSearch) _mailOwnTemplates = tmpls;
+    const countEl = $('#mail-tmpl-mine-count');
+    if (countEl) countEl.textContent = tmpls.length ? String(tmpls.length) : '';
     if (!tmpls.length) {
-      grid.innerHTML = '<div class="svc-tbl-placeholder"><i class="fa fa-file-lines"></i> No templates yet. Create one to use in compose.</div>';
+      grid.innerHTML = _mailTmplSearch
+        ? `<div class="mail-tmpl-empty"><i class="fa fa-magnifying-glass"></i><div>No saved templates match your search.</div></div>`
+        : `<div class="mail-tmpl-empty"><i class="fa fa-file-lines"></i>
+            <div>You have no saved templates yet. Start from the library below with <b>Edit a copy</b>, or write your own.</div>
+            <button class="mail-mac-btn mail-mac-btn--primary" id="mail-tmpl-empty-new"><i class="fa fa-plus"></i> Create Template</button></div>`;
+      $('#mail-tmpl-empty-new')?.addEventListener('click', () => openMailTmplModal('new'));
       return;
     }
     grid.innerHTML = tmpls.map(t => `
-      <div class="svc-cat-card" style="min-width:200px;max-width:300px">
-        <div class="svc-cat-card-header">
-          <div class="svc-cat-card-name">${_esc2(t.name)}</div>
-          <button class="svc-cat-delete-btn mail-tmpl-delete" data-id="${t.id}" title="Delete template"><i class="fa fa-trash"></i></button>
+      <div class="mail-tpl-card" data-id="${t.id}">
+        <div class="mail-tpl-card__head">
+          <span class="mail-tpl-card__icon mail-tpl-card__icon--mine"><i class="fa fa-file-pen"></i></span>
+          <div style="min-width:0">
+            <div class="mail-tpl-card__name">${_esc2(t.name)}</div>
+            <div class="mail-tpl-card__cat">My template</div>
+          </div>
         </div>
-        ${t.subject ? `<div class="svc-cat-card-count" style="font-size:11px">${_esc2(t.subject)}</div>` : ''}
-        <div class="svc-cat-card-desc" style="font-size:11px;margin-top:6px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${_esc2(t.body || '')}</div>
+        ${t.subject ? `<div class="mail-tpl-card__label">Subject</div><div class="mail-tpl-card__subject">${_mailHighlightFillins(_esc2(t.subject))}</div>` : ''}
+        <div class="mail-tpl-card__preview">${_mailHighlightFillins(_esc2(_mailBodyPreview(t.body)))}</div>
+        <div class="mail-tpl-card__actions">
+          <button class="mail-mac-btn mail-mac-btn--primary mail-tmpl-use" data-id="${t.id}" title="Open this template in Compose"><i class="fa fa-paper-plane"></i> Use</button>
+          <button class="mail-mac-btn mail-tmpl-edit" data-id="${t.id}" title="Change this template"><i class="fa fa-pen"></i> Edit</button>
+          <button class="mail-mac-btn mail-tpl-card__del mail-tmpl-delete" data-id="${t.id}" title="Delete template"><i class="fa fa-trash"></i></button>
+        </div>
       </div>
     `).join('');
 
+    const byId = id => tmpls.find(t => String(t.id) === String(id));
+    grid.querySelectorAll('.mail-tmpl-use').forEach(btn => btn.addEventListener('click', e => {
+      e.stopPropagation();
+      mailUseTemplate(byId(btn.dataset.id), String(btn.dataset.id));
+    }));
+    grid.querySelectorAll('.mail-tmpl-edit').forEach(btn => btn.addEventListener('click', e => {
+      e.stopPropagation();
+      openMailTmplModal('edit', byId(btn.dataset.id));
+    }));
+    grid.querySelectorAll('.mail-tpl-card').forEach(card => card.addEventListener('click', () => {
+      openMailTmplModal('edit', byId(card.dataset.id));
+    }));
     grid.querySelectorAll('.mail-tmpl-delete').forEach(btn => {
       btn.addEventListener('click', async (e) => {
         e.stopPropagation();
-        if (!confirm('Delete this template?')) return;
+        if (!(await appConfirm({
+          title: 'Delete template?',
+          message: 'This template will be removed from My Templates.',
+          icon: 'fa-trash-can',
+          confirmText: 'Delete',
+          danger: true,
+        }))) return;
         const res2 = await API.mailDeleteTemplate(+btn.dataset.id);
-        if (res2.status === 200) loadMailTemplates();
+        if (res2.status === 200) { loadMailTemplates(); loadMailTemplatesForCompose(); }
+        else toast(res2.body?.message || 'Failed to delete template.', 'error');
       });
     });
+  }
+
+  async function loadMailPresets() {
+    const grid = $('#mail-preset-grid');
+    if (!_mailPresetLoaded && grid) grid.innerHTML = '<div class="svc-tbl-placeholder"><i class="fa fa-spinner fa-spin"></i> Loading…</div>';
+    await _ensureMailPresets();
+    if (!_mailPresetLoaded && grid) {
+      grid.innerHTML = '<div class="svc-tbl-placeholder" style="color:var(--danger,#e74c3c)"><i class="fa fa-circle-exclamation"></i> Failed to load the template library</div>';
+      return;
+    }
+    renderMailPresets();
+  }
+
+  function renderMailPresets() {
+    const cats = $('#mail-preset-cats');
+    const grid = $('#mail-preset-grid');
+    if (!cats || !grid) return;
+
+    const q = _mailTmplSearch.trim().toLowerCase();
+    const matchesSearch = p => !q || (p.name + ' ' + p.subject + ' ' + p.body).toLowerCase().includes(q);
+    const searched = _mailPresetData.presets.filter(matchesSearch);
+
+    cats.innerHTML = [{ key: 'all', label: 'All', icon: 'fa-layer-group' }, ..._mailPresetData.categories].map(c => {
+      const n = c.key === 'all' ? searched.length : searched.filter(p => p.category === c.key).length;
+      return `<button class="mail-cat-chip${_mailPresetCat === c.key ? ' active' : ''}" data-cat="${_esc2(c.key)}">
+        <i class="fa ${_esc2(c.icon)}"></i> ${_esc2(c.label)} <span class="mail-cat-chip__n">${n}</span></button>`;
+    }).join('');
+    cats.querySelectorAll('.mail-cat-chip').forEach(b => b.addEventListener('click', () => {
+      _mailPresetCat = b.dataset.cat;
+      renderMailPresets();
+    }));
+
+    const list = searched.filter(p => _mailPresetCat === 'all' || p.category === _mailPresetCat);
+    if (!list.length) {
+      grid.innerHTML = '<div class="mail-tmpl-empty"><i class="fa fa-magnifying-glass"></i><div>No library templates match your search.</div></div>';
+      return;
+    }
+    grid.innerHTML = list.map(p => {
+      const cat = _mailCatMeta(p.category);
+      return `
+      <div class="mail-tpl-card" data-key="${_esc2(p.key)}">
+        <div class="mail-tpl-card__head">
+          <span class="mail-tpl-card__icon mail-tpl-card__icon--${_esc2(p.category)}"><i class="fa ${_esc2(cat.icon)}"></i></span>
+          <div style="min-width:0">
+            <div class="mail-tpl-card__name">${_esc2(p.name)}</div>
+            <div class="mail-tpl-card__cat">${_esc2(cat.label)}</div>
+          </div>
+        </div>
+        <div class="mail-tpl-card__label">Subject</div>
+        <div class="mail-tpl-card__subject">${_mailHighlightFillins(_esc2(p.subject))}</div>
+        <div class="mail-tpl-card__preview">${_mailHighlightFillins(_esc2(_mailBodyPreview(p.body)))}</div>
+        <div class="mail-tpl-card__actions">
+          <button class="mail-mac-btn mail-mac-btn--primary mail-preset-use" data-key="${_esc2(p.key)}" title="Open this template in Compose and send it"><i class="fa fa-paper-plane"></i> Use</button>
+          <button class="mail-mac-btn mail-preset-custom" data-key="${_esc2(p.key)}" title="Change it and save your own copy under My Templates"><i class="fa fa-pen-to-square"></i> Edit a copy</button>
+        </div>
+      </div>`;
+    }).join('');
+
+    const byKey = k => _mailPresetData.presets.find(p => p.key === k);
+    grid.querySelectorAll('.mail-preset-use').forEach(btn => btn.addEventListener('click', e => {
+      e.stopPropagation();
+      mailUseTemplate(byKey(btn.dataset.key), 'preset:' + btn.dataset.key);
+    }));
+    grid.querySelectorAll('.mail-preset-custom').forEach(btn => btn.addEventListener('click', e => {
+      e.stopPropagation();
+      openMailTmplModal('preset', byKey(btn.dataset.key));
+    }));
+    grid.querySelectorAll('.mail-tpl-card').forEach(card => card.addEventListener('click', () => {
+      openMailTmplModal('preset', byKey(card.dataset.key));
+    }));
+  }
+
+  // Open Compose with a template loaded. selectValue keeps the dropdown in sync.
+  async function mailUseTemplate(tpl, selectValue) {
+    if (!tpl) return;
+    await switchMailView('compose');
+    if ((await mailApplyTemplateToCompose(tpl)) === false) return;
+    const sel = $('#mail-compose-tmpl');
+    if (sel) sel.value = selectValue && sel.querySelector(`option[value="${CSS.escape(selectValue)}"]`) ? selectValue : '';
+    const to = $('#mail-compose-to');
+    if (to && !_mailToList.length) to.focus();
   }
 
   let _mailTmplSearchTimer = null;
   $('#mail-tmpl-search')?.addEventListener('input', e => {
     _mailTmplSearch = e.target.value;
+    renderMailPresets();
     clearTimeout(_mailTmplSearchTimer);
     _mailTmplSearchTimer = setTimeout(loadMailTemplates, 350);
   });
 
-  $('#btn-new-mail-template')?.addEventListener('click', () => {
-    _mailTmplId = null;
-    $('#mail-tmpl-modal-title').textContent = 'New Template';
-    $('#mail-tmpl-name').value    = '';
-    $('#mail-tmpl-subject').value = '';
-    $('#mail-tmpl-body').value    = '';
+  // ── Template editor modal ─────────────────────────────────────────────────
+  // mode: 'new' | 'edit' (own template) | 'preset' (customize a library template)
+  function openMailTmplModal(mode, tpl) {
+    _mailTmplId = mode === 'edit' && tpl ? tpl.id : null;
+    const titles = { new: 'New Template', edit: 'Edit Template', preset: 'Customize Template' };
+    $('#mail-tmpl-modal-title').textContent = titles[mode] || 'New Template';
+    $('#mail-tmpl-name').value    = tpl?.name    || '';
+    $('#mail-tmpl-subject').value = tpl?.subject || '';
+    $('#mail-tmpl-body').value    = tpl?.body    || '';
     $('#mail-tmpl-alert').style.display = 'none';
+    $('#mail-tmpl-submit').innerHTML = mode === 'edit'
+      ? '<i class="fa fa-floppy-disk"></i> Save Changes'
+      : (mode === 'preset' ? '<i class="fa fa-floppy-disk"></i> Save to My Templates' : '<i class="fa fa-floppy-disk"></i> Save Template');
+    const note = $('#mail-tmpl-preset-note');
+    if (note) note.style.display = mode === 'preset' ? 'flex' : 'none';
+    _mailTmplLastField = $('#mail-tmpl-body');
+    renderMailTmplTokens();
     $('#mail-tmpl-modal').style.display = 'flex';
+    setTimeout(() => (mode === 'new' ? $('#mail-tmpl-name') : $('#mail-tmpl-body'))?.focus(), 30);
+  }
+
+  async function renderMailTmplTokens() {
+    const wrap = $('#mail-tmpl-tokens');
+    if (!wrap) return;
+    await _ensureMailPresets();
+    wrap.innerHTML = (_mailPresetData.tokens || []).map(t =>
+      `<button type="button" class="mail-token-chip" data-token="${_esc2(t.token)}" title="${_esc2(t.label)}">${_esc2(t.label)}</button>`
+    ).join('');
+  }
+
+  ['#mail-tmpl-subject', '#mail-tmpl-body'].forEach(sel => {
+    $(sel)?.addEventListener('focus', e => { _mailTmplLastField = e.target; });
   });
+
+  $('#mail-tmpl-tokens')?.addEventListener('mousedown', e => {
+    // mousedown + preventDefault keeps the caret in the field being edited
+    const chip = e.target.closest('.mail-token-chip');
+    if (!chip) return;
+    e.preventDefault();
+    const field = _mailTmplLastField || $('#mail-tmpl-body');
+    const token = chip.dataset.token;
+    const start = field.selectionStart ?? field.value.length;
+    const end   = field.selectionEnd ?? field.value.length;
+    field.value = field.value.slice(0, start) + token + field.value.slice(end);
+    field.focus();
+    field.setSelectionRange(start + token.length, start + token.length);
+  });
+
+  $('#btn-new-mail-template')?.addEventListener('click', () => openMailTmplModal('new', null));
 
   $('#mail-tmpl-modal-close')?.addEventListener('click',  () => { $('#mail-tmpl-modal').style.display = 'none'; });
   $('#mail-tmpl-modal-cancel')?.addEventListener('click', () => { $('#mail-tmpl-modal').style.display = 'none'; });
+
+  // Use the editor's current content in Compose without saving it.
+  $('#mail-tmpl-use')?.addEventListener('click', async () => {
+    const tpl = {
+      subject: $('#mail-tmpl-subject').value.trim(),
+      body:    $('#mail-tmpl-body').value,
+    };
+    if (!tpl.body.trim()) {
+      $('#mail-tmpl-alert').textContent = 'The template body is empty.';
+      $('#mail-tmpl-alert').style.display = 'block';
+      return;
+    }
+    $('#mail-tmpl-modal').style.display = 'none';
+    await mailUseTemplate(tpl, _mailTmplId ? String(_mailTmplId) : '');
+  });
 
   $('#mail-tmpl-submit')?.addEventListener('click', async () => {
     const name    = $('#mail-tmpl-name').value.trim();
@@ -62129,11 +62894,14 @@ async function submitDsCreate() {
 
     const btn = $('#mail-tmpl-submit');
     btn.disabled = true;
-    const res = await API.mailCreateTemplate({ name, subject, body });
+    const res = _mailTmplId
+      ? await API.mailUpdateTemplate(_mailTmplId, { name, subject, body })
+      : await API.mailCreateTemplate({ name, subject, body });
     btn.disabled = false;
 
     if (res.status === 201 || res.status === 200) {
       $('#mail-tmpl-modal').style.display = 'none';
+      toast(res.body?.message || 'Template saved.', 'success');
       loadMailTemplates();
       loadMailTemplatesForCompose();
     } else {
@@ -62143,62 +62911,240 @@ async function submitDsCreate() {
   });
 
   // ── Filters ───────────────────────────────────────────────────────────────
+  let _mailFilters = [];
+  let _mailFilterMeta = {
+    fields:  [{ key: 'from', label: 'From' }, { key: 'subject', label: 'Subject' }],
+    actions: [{ key: 'mark_read', label: 'Mark as read' }, { key: 'delete', label: 'Delete' }],
+  };
+  let _mailFilterId = null;
+
   async function loadMailFilters() {
     const tbody = $('#mail-filters-tbody');
-    tbody.innerHTML = `<tr><td colspan="5" class="svc-tbl-placeholder"><i class="fa fa-spinner fa-spin"></i> Loading…</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="6" class="svc-tbl-placeholder"><i class="fa fa-spinner fa-spin"></i> Loading…</td></tr>`;
     const res = await API.mailFilters();
     if (res.status !== 200) {
-      tbody.innerHTML = `<tr><td colspan="5" class="svc-tbl-placeholder" style="color:var(--danger,#e74c3c)"><i class="fa fa-circle-exclamation"></i> Failed to load filters</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="6" class="svc-tbl-placeholder" style="color:var(--danger,#e74c3c)"><i class="fa fa-circle-exclamation"></i> Failed to load filters</td></tr>`;
       return;
     }
-    const filters = res.body?.data || [];
-    if (!filters.length) {
-      tbody.innerHTML = `<tr><td colspan="5" class="svc-tbl-placeholder"><i class="fa fa-filter"></i> No filters configured. Manage filters in the web portal under Settings → Mail.</td></tr>`;
-      return;
-    }
-    tbody.innerHTML = filters.map(f => `
-      <tr>
-        <td>${_esc2(f.field_label)}</td>
-        <td>${_esc2(f.value)}</td>
-        <td>${_esc2(f.action_label)}</td>
-        <td style="text-align:center">
-          ${f.is_active
-            ? '<span style="color:var(--accent,#4f6df5);font-size:12px"><i class="fa fa-circle-check"></i> Active</span>'
-            : '<span style="color:var(--text-muted);font-size:12px"><i class="fa fa-circle-xmark"></i> Off</span>'}
-        </td>
-        <td style="text-align:center;color:var(--text-muted);font-size:12px">${f.sort_order}</td>
-      </tr>
-    `).join('');
+    _mailFilters = res.body?.data || [];
+    if (res.body?.meta?.fields?.length)  _mailFilterMeta.fields  = res.body.meta.fields;
+    if (res.body?.meta?.actions?.length) _mailFilterMeta.actions = res.body.meta.actions;
+    renderMailFilters();
   }
+
+  // Paged on the client: up/down reorder needs the full ordered list.
+  function renderMailFilters() {
+    const tbody = $('#mail-filters-tbody');
+    const pg    = _mailPg.filters;
+    const total = _mailFilters.length;
+    const lastPage = Math.max(1, Math.ceil(total / pg.perPage));
+    pg.page = Math.min(Math.max(1, pg.page), lastPage);
+    const start = (pg.page - 1) * pg.perPage;
+    _mailRenderPager('filters', {
+      current_page: pg.page, last_page: lastPage, per_page: pg.perPage, total,
+      from: total ? start + 1 : 0, to: Math.min(total, start + pg.perPage),
+    }, 'filter', renderMailFilters);
+    if (!total) {
+      tbody.innerHTML = `<tr><td colspan="6" class="svc-tbl-placeholder"><i class="fa fa-filter"></i> No filters yet. Click <b>New Filter</b> to auto mark as read or delete emails from a sender or with a subject.</td></tr>`;
+      return;
+    }
+    const last = total - 1;
+    tbody.innerHTML = _mailFilters.slice(start, start + pg.perPage).map((f, j) => { const i = start + j; return `
+      <tr data-id="${f.id}" class="${f.is_active ? '' : 'is-off'}">
+        <td style="text-align:center;white-space:nowrap">
+          <button class="svc-act-btn mail-filter-move" data-dir="-1" title="Move up" ${i === 0 ? 'disabled' : ''}><i class="fa fa-chevron-up"></i></button>
+          <button class="svc-act-btn mail-filter-move" data-dir="1" title="Move down" ${i === last ? 'disabled' : ''}><i class="fa fa-chevron-down"></i></button>
+        </td>
+        <td><span class="mail-filter-field">${_esc2(f.field_label)}</span></td>
+        <td><span class="mail-filter-value">${_esc2(f.value)}</span></td>
+        <td>${f.action === 'delete'
+          ? `<span class="mail-filter-action is-delete"><i class="fa fa-trash-can"></i> ${_esc2(f.action_label)}</span>`
+          : `<span class="mail-filter-action"><i class="fa fa-envelope-open"></i> ${_esc2(f.action_label)}</span>`}</td>
+        <td style="text-align:center">
+          <input type="checkbox" class="mac-switch mail-filter-toggle" title="${f.is_active ? 'On - click to turn off' : 'Off - click to turn on'}" ${f.is_active ? 'checked' : ''} style="vertical-align:middle">
+        </td>
+        <td style="text-align:center;white-space:nowrap">
+          <button class="svc-act-btn mail-filter-edit" title="Edit"><i class="fa fa-pen"></i></button>
+          <button class="svc-act-btn is-danger mail-filter-del" title="Delete"><i class="fa fa-trash-can"></i></button>
+        </td>
+      </tr>
+    `; }).join('');
+  }
+
+  function _mailFilterBody(f, overrides = {}) {
+    return { field: f.field, value: f.value, action: f.action, is_active: !!f.is_active, ...overrides };
+  }
+
+  function openMailFilterModal(f) {
+    _mailFilterId = f ? f.id : null;
+    const opt = list => list.map(o => `<option value="${_esc2(o.key)}">${_esc2(o.label)}</option>`).join('');
+    $('#mail-filter-field').innerHTML  = opt(_mailFilterMeta.fields);
+    $('#mail-filter-action').innerHTML = opt(_mailFilterMeta.actions);
+    $('#mail-filter-modal-title').textContent = f ? 'Edit Filter' : 'New Filter';
+    $('#mail-filter-field').value   = f?.field  || _mailFilterMeta.fields[0]?.key  || '';
+    $('#mail-filter-action').value  = f?.action || _mailFilterMeta.actions[0]?.key || '';
+    $('#mail-filter-value').value   = f?.value  || '';
+    $('#mail-filter-active').checked = f ? !!f.is_active : true;
+    $('#mail-filter-alert').style.display = 'none';
+    $('#mail-filter-modal').style.display = 'flex';
+    setTimeout(() => $('#mail-filter-value')?.focus(), 30);
+  }
+
+  const _closeMailFilterModal = () => { $('#mail-filter-modal').style.display = 'none'; };
+  $('#btn-new-mail-filter')?.addEventListener('click', () => openMailFilterModal(null));
+  $('#mail-filter-modal-close')?.addEventListener('click', _closeMailFilterModal);
+  $('#mail-filter-modal-cancel')?.addEventListener('click', _closeMailFilterModal);
+  $('#mail-filter-value')?.addEventListener('keydown', e => { if (e.key === 'Enter') $('#mail-filter-submit').click(); });
+
+  $('#mail-filter-submit')?.addEventListener('click', async () => {
+    const alertEl = $('#mail-filter-alert');
+    const body = {
+      field:     $('#mail-filter-field').value,
+      value:     $('#mail-filter-value').value.trim(),
+      action:    $('#mail-filter-action').value,
+      is_active: $('#mail-filter-active').checked,
+    };
+    alertEl.style.display = 'none';
+    if (!body.value) {
+      alertEl.textContent = 'Enter the text to match.';
+      alertEl.style.display = 'block';
+      return;
+    }
+    const btn = $('#mail-filter-submit');
+    btn.disabled = true;
+    const res = _mailFilterId
+      ? await API.mailUpdateFilter(_mailFilterId, body)
+      : await API.mailCreateFilter(body);
+    btn.disabled = false;
+    if (res.status === 200 || res.status === 201) {
+      _closeMailFilterModal();
+      toast(res.body?.message || 'Filter saved.', 'success');
+      loadMailFilters();
+    } else {
+      const errs = res.body?.errors ? Object.values(res.body.errors).flat().join(' ') : '';
+      alertEl.textContent = errs || res.body?.message || 'Failed to save filter.';
+      alertEl.style.display = 'block';
+    }
+  });
+
+  $('#mail-filters-tbody')?.addEventListener('click', async e => {
+    const row = e.target.closest('tr[data-id]');
+    if (!row) return;
+    const id = +row.dataset.id;
+    const idx = _mailFilters.findIndex(f => f.id === id);
+    const f = _mailFilters[idx];
+    if (!f) return;
+
+    if (e.target.closest('.mail-filter-edit')) {
+      openMailFilterModal(f);
+      return;
+    }
+
+    if (e.target.closest('.mail-filter-del')) {
+      if (!(await appConfirm({
+        title: 'Delete filter?',
+        message: `${f.field_label} contains "${f.value}" will no longer be applied to new emails.`,
+        icon: 'fa-filter',
+        confirmText: 'Delete',
+        danger: true,
+      }))) return;
+      const res = await API.mailDeleteFilter(id);
+      if (res.status === 200) { toast(res.body?.message || 'Filter removed.', 'success'); loadMailFilters(); }
+      else toast(res.body?.message || 'Failed to delete filter.', 'error');
+      return;
+    }
+
+    const move = e.target.closest('.mail-filter-move');
+    if (move && !move.disabled) {
+      const to = idx + (+move.dataset.dir);
+      if (to < 0 || to >= _mailFilters.length) return;
+      const prev = _mailFilters.slice();
+      [_mailFilters[idx], _mailFilters[to]] = [_mailFilters[to], _mailFilters[idx]];
+      _mailPg.filters.page = Math.floor(to / _mailPg.filters.perPage) + 1;
+      renderMailFilters();
+      const res = await API.mailReorderFilters(_mailFilters.map(x => x.id));
+      if (res.status !== 200) {
+        _mailFilters = prev;
+        renderMailFilters();
+        toast(res.body?.message || 'Failed to save the new order.', 'error');
+      }
+    }
+  });
+
+  $('#mail-filters-tbody')?.addEventListener('change', async e => {
+    const box = e.target.closest('.mail-filter-toggle');
+    if (!box) return;
+    const id = +box.closest('tr[data-id]').dataset.id;
+    const f = _mailFilters.find(x => x.id === id);
+    if (!f) return;
+    box.disabled = true;
+    const res = await API.mailUpdateFilter(id, _mailFilterBody(f, { is_active: box.checked }));
+    if (res.status === 200) {
+      Object.assign(f, res.body?.data || { is_active: box.checked });
+      renderMailFilters();
+    } else {
+      box.checked = !box.checked;
+      box.disabled = false;
+      toast(res.body?.message || 'Failed to update filter.', 'error');
+    }
+  });
 
   // ── Scheduled ─────────────────────────────────────────────────────────────
   async function loadMailScheduled() {
     const tbody = $('#mail-scheduled-tbody');
-    tbody.innerHTML = `<tr><td colspan="4" class="svc-tbl-placeholder"><i class="fa fa-spinner fa-spin"></i> Loading…</td></tr>`;
-    const res = await API.mailScheduled();
+    const pg    = _mailPg.scheduled;
+    tbody.innerHTML = `<tr><td colspan="5" class="svc-tbl-placeholder"><i class="fa fa-spinner fa-spin"></i> Loading…</td></tr>`;
+    const res = await API.mailScheduled(pg.page, pg.perPage);
     if (res.status !== 200) {
-      tbody.innerHTML = `<tr><td colspan="4" class="svc-tbl-placeholder" style="color:var(--danger,#e74c3c)"><i class="fa fa-circle-exclamation"></i> Failed to load scheduled mail</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="5" class="svc-tbl-placeholder" style="color:var(--danger,#e74c3c)"><i class="fa fa-circle-exclamation"></i> Failed to load scheduled mail</td></tr>`;
+      _mailRenderPager('scheduled', null);
       return;
     }
+    const meta = res.body?.meta || {};
+    // Cancelling the last row of a page: step back to the page before
+    if (pg.page > 1 && pg.page > (meta.last_page || 1)) { pg.page = meta.last_page || 1; return loadMailScheduled(); }
+    _mailRenderPager('scheduled', meta, 'scheduled email', loadMailScheduled);
     const items = res.body?.data || [];
     if (!items.length) {
-      tbody.innerHTML = `<tr><td colspan="4" class="svc-tbl-placeholder"><i class="fa fa-clock"></i> No emails scheduled</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="5" class="svc-tbl-placeholder"><i class="fa fa-clock"></i> No emails scheduled. Click <b>Schedule Email</b> to write one and pick a send time.</td></tr>`;
       return;
     }
-    tbody.innerHTML = items.map(s => `
+    const sendsIn = iso => {
+      if (!iso) return '-';
+      const mins = Math.round((new Date(iso).getTime() - Date.now()) / 60000);
+      if (mins <= 0) return 'Sending soon';
+      if (mins < 60) return `${mins} min`;
+      const hrs = Math.floor(mins / 60);
+      if (hrs < 24) return `${hrs} hr ${mins % 60} min`;
+      const days = Math.floor(hrs / 24);
+      return `${days} day${days === 1 ? '' : 's'}${hrs % 24 ? ` ${hrs % 24} hr` : ''}`;
+    };
+    tbody.innerHTML = items.map(s => {
+      const due = s.scheduled_at && new Date(s.scheduled_at).getTime() <= Date.now();
+      return `
       <tr>
-        <td>${_esc2(s.to_address || '—')}</td>
-        <td>${_esc2(s.subject || '(no subject)')}</td>
-        <td style="font-size:12px;color:var(--text-muted)">${_esc2(s.scheduled_label || '')}</td>
-        <td style="text-align:center">
-          <button class="svc-act-btn mail-cancel-sched" data-id="${s.id}" title="Cancel" style="color:var(--danger,#e74c3c)"><i class="fa fa-xmark"></i></button>
+        <td><span class="mail-sched-to">${_esc2(s.to_address || '-')}</span></td>
+        <td>${_esc2(s.subject || '(no subject)')}${s.attachment_count ? ` <span class="mail-sched-attach" title="${s.attachment_count} attachment(s)"><i class="fa fa-paperclip"></i> ${s.attachment_count}</span>` : ''}</td>
+        <td><span class="mail-sched-when"><i class="fa fa-clock"></i> ${_esc2(s.scheduled_at
+          ? new Date(s.scheduled_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
+          : (s.scheduled_label || '-'))}</span></td>
+        <td><span class="mail-sched-eta${due ? ' is-due' : ''}">${_esc2(sendsIn(s.scheduled_at))}</span></td>
+        <td style="text-align:center;white-space:nowrap">
+          <button class="svc-act-btn is-danger mail-cancel-sched" data-id="${s.id}" title="Cancel this email"><i class="fa fa-ban"></i></button>
         </td>
-      </tr>
-    `).join('');
+      </tr>`;
+    }).join('');
 
     tbody.querySelectorAll('.mail-cancel-sched').forEach(btn => {
       btn.addEventListener('click', async () => {
-        if (!confirm('Cancel this scheduled email?')) return;
+        if (!(await appConfirm({
+          title: 'Cancel scheduled email?',
+          message: 'This email will not be sent.',
+          icon: 'fa-clock',
+          confirmText: 'Cancel email',
+          cancelText: 'Keep it',
+          danger: true,
+        }))) return;
         const res2 = await API.mailCancelScheduled(+btn.dataset.id);
         if (res2.status === 200) loadMailScheduled();
       });
@@ -62206,12 +63152,12 @@ async function submitDsCreate() {
   }
 
   // ── Ribbon button events ──────────────────────────────────────────────────
-  $('#rb-mail-inbox')?.addEventListener('click',     () => { activateTab('mail'); switchMailView('inbox'); });
   $('#rb-mail-compose')?.addEventListener('click',   () => { activateTab('mail'); switchMailView('compose'); });
   $('#rb-mail-sent')?.addEventListener('click',      () => { activateTab('mail'); switchMailView('sent'); });
   $('#rb-mail-templates')?.addEventListener('click', () => { activateTab('mail'); switchMailView('templates'); });
   $('#rb-mail-filters')?.addEventListener('click',   () => { activateTab('mail'); switchMailView('filters'); });
   $('#rb-mail-scheduled')?.addEventListener('click', () => { activateTab('mail'); switchMailView('scheduled'); });
+  $('#btn-new-mail-scheduled')?.addEventListener('click', () => switchMailView('compose'));
 
   $('#rb-mail-refresh')?.addEventListener('click', async () => {
     activateTab('mail');
@@ -62220,26 +63166,9 @@ async function submitDsCreate() {
     icon.className = 'fa fa-spinner fa-spin';
     btn.disabled   = true;
     if (_mailView === 'conv') await loadMailConversation();
-    else                      await switchMailView(_mailView || 'inbox');
+    else                      await switchMailView(_mailView || 'compose');
     icon.className = 'fa fa-rotate';
     btn.disabled   = false;
-  });
-
-  $('#rb-mail-sync')?.addEventListener('click', async () => {
-    activateTab('mail');
-    const btn  = $('#rb-mail-sync');
-    const icon = btn.querySelector('i');
-    icon.className = 'fa fa-spinner fa-spin';
-    btn.disabled   = true;
-    const res = await API.mailSync();
-    btn.disabled   = false;
-    icon.className = 'fa fa-cloud-arrow-down';
-    if (res.status !== 200) {
-      toast(res.body?.message || 'Sync failed. Check mailbox settings.', 'error');
-      return;
-    }
-    toast(res.body?.message || 'Sync queued — new messages will appear shortly.', 'success');
-    setTimeout(() => { if (_mailView === 'inbox') loadMailInbox(); }, 3000);
   });
 
   // Subnav clicks

@@ -889,12 +889,20 @@ Route::middleware(['auth:sanctum', EnsureSubscriptionSettled::class, \Modules\Po
     Route::get   ('mail/messages/{message}',          [\Modules\Pos\Http\Controllers\Api\PosMailApiController::class, 'show'])           ->name('mail.messages.show');
     Route::post  ('mail/messages/{message}/read',     [\Modules\Pos\Http\Controllers\Api\PosMailApiController::class, 'markRead'])       ->name('mail.messages.read');
     Route::post  ('mail/send',                        [\Modules\Pos\Http\Controllers\Api\PosMailApiController::class, 'send'])           ->name('mail.send');
+    Route::post  ('mail/preview',                     [\Modules\Pos\Http\Controllers\Api\PosMailApiController::class, 'preview'])        ->name('mail.preview');
+    Route::get   ('mail/recipients',                 [\Modules\Pos\Http\Controllers\Api\PosMailApiController::class, 'recipients'])     ->name('mail.recipients.index');
     Route::get   ('mail/templates',                   [\Modules\Pos\Http\Controllers\Api\PosMailApiController::class, 'templates'])      ->name('mail.templates.index');
     Route::post  ('mail/templates',                   [\Modules\Pos\Http\Controllers\Api\PosMailApiController::class, 'createTemplate']) ->name('mail.templates.store');
+    Route::get   ('mail/template-presets',            [\Modules\Pos\Http\Controllers\Api\PosMailApiController::class, 'templatePresets'])->name('mail.templates.presets');
+    Route::put   ('mail/templates/{template}',        [\Modules\Pos\Http\Controllers\Api\PosMailApiController::class, 'updateTemplate']) ->name('mail.templates.update');
     Route::delete('mail/templates/{template}',        [\Modules\Pos\Http\Controllers\Api\PosMailApiController::class, 'deleteTemplate']) ->name('mail.templates.destroy');
     Route::get   ('mail/scheduled',                   [\Modules\Pos\Http\Controllers\Api\PosMailApiController::class, 'scheduled'])      ->name('mail.scheduled.index');
     Route::delete('mail/scheduled/{scheduledMail}',   [\Modules\Pos\Http\Controllers\Api\PosMailApiController::class, 'cancelScheduled'])->name('mail.scheduled.destroy');
     Route::get   ('mail/filters',                     [\Modules\Pos\Http\Controllers\Api\PosMailApiController::class, 'filters'])        ->name('mail.filters.index');
+    Route::post  ('mail/filters',                     [\Modules\Pos\Http\Controllers\Api\PosMailApiController::class, 'createFilter'])   ->name('mail.filters.store');
+    Route::post  ('mail/filters/reorder',             [\Modules\Pos\Http\Controllers\Api\PosMailApiController::class, 'reorderFilters']) ->name('mail.filters.reorder');
+    Route::put   ('mail/filters/{filter}',            [\Modules\Pos\Http\Controllers\Api\PosMailApiController::class, 'updateFilter'])   ->name('mail.filters.update');
+    Route::delete('mail/filters/{filter}',            [\Modules\Pos\Http\Controllers\Api\PosMailApiController::class, 'deleteFilter'])   ->name('mail.filters.destroy');
     Route::get   ('mail/settings',                    [\Modules\Pos\Http\Controllers\Api\PosMailApiController::class, 'settingsGet'])     ->name('mail.settings.show');
     Route::patch ('mail/settings',                    [\Modules\Pos\Http\Controllers\Api\PosMailApiController::class, 'settingsUpdate'])  ->name('mail.settings.update');
 

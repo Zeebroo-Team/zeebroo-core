@@ -2018,24 +2018,6 @@ window.GUIDE_CONFIG = {
        MAIL
     ═══════════════════════════════════════════════════════════════════ */
 
-    /* ── Inbox ────────────────────────────────────────────────────────── */
-    {
-      "id": "mail_inbox",
-      "intent_patterns": ["open inbox", "view inbox", "check inbox", "mail inbox", "show inbox",
-                          "check emails", "view emails", "see emails", "read emails",
-                          "how to view mail", "open mail inbox"],
-      "reply": "Opening your Mail inbox!",
-      "steps": [
-        { "type": "walk_click",   "selector": "[data-tab='mail']",    "wait": 500 },
-        { "type": "walk_click",   "selector": "#rb-mail-inbox",       "wait": 600 },
-        { "type": "wait_visible", "selector": "#mail-inbox-view" },
-        { "type": "walk_to",      "selector": "#mail-inbox-view" },
-        { "type": "highlight",    "selector": "#mail-inbox-view" },
-        { "type": "bubble",       "text": "This is your Mail inbox. You can see all incoming emails here — unread ones are shown in bold with a blue envelope icon. Use the search bar to filter, or click All/Unread/Read to narrow down messages. Click any row to open the full message.", "wait": 6000 },
-        { "type": "unhighlight",  "selector": "#mail-inbox-view" }
-      ]
-    },
-
     /* ── Compose ─────────────────────────────────────────────────────── */
     {
       "id": "mail_compose",
@@ -2051,10 +2033,10 @@ window.GUIDE_CONFIG = {
         { "type": "highlight",    "selector": "#mail-compose-view" },
         { "type": "bubble",       "text": "Compose a new email here. Fill in the recipient address, subject, and your message. You can also pick a saved template to pre-fill the content. Click Send Now to send immediately, or Schedule to set a future send time.", "wait": 6000 },
         { "type": "unhighlight",  "selector": "#mail-compose-view" },
-        { "type": "walk_to",      "selector": "#mail-compose-to" },
-        { "type": "highlight",    "selector": "#mail-compose-to" },
-        { "type": "bubble",       "text": "Start by entering the recipient's email address here.", "wait": 4000 },
-        { "type": "unhighlight",  "selector": "#mail-compose-to" }
+        { "type": "walk_to",      "selector": "#mail-compose-to-field" },
+        { "type": "highlight",    "selector": "#mail-compose-to-field" },
+        { "type": "bubble",       "text": "Type one or more email addresses here, or click Contacts to pick customers, users or HR staff. You can select many people at once - each one gets their own copy.", "wait": 5000 },
+        { "type": "unhighlight",  "selector": "#mail-compose-to-field" }
       ]
     },
 
@@ -2125,7 +2107,7 @@ window.GUIDE_CONFIG = {
         { "type": "wait_visible", "selector": "#mail-filters-view" },
         { "type": "walk_to",      "selector": "#mail-filters-view" },
         { "type": "highlight",    "selector": "#mail-filters-view" },
-        { "type": "bubble",       "text": "Mail Filters run automatically when new emails arrive. Each filter checks the From address or Subject for a keyword and then takes an action — Mark as Read or Delete. Filters are applied in order of their sort number. To add or change filters, use the web portal under Settings → Mail.", "wait": 7000 },
+        { "type": "bubble",       "text": "Mail Filters run automatically when new emails arrive. Each filter checks the From address or Subject for a keyword and then takes an action - Mark as Read or Delete. Filters run from top to bottom and the first match wins. Click New Filter to add one, use the arrows to change the order, the switch to turn a filter on or off, and the pen or bin icons to edit or delete.", "wait": 7000 },
         { "type": "unhighlight",  "selector": "#mail-filters-view" }
       ]
     },

@@ -458,7 +458,6 @@
         {
           "label": "Messages",
           "items": [
-            { "type": "lg", "id": "rb-mail-inbox",        "icon": "fa-inbox",              "label": "Inbox" },
             { "type": "lg", "id": "rb-mail-compose",      "icon": "fa-pen-to-square",      "label": "Compose",         "primary": true }
           ]
         },
@@ -484,7 +483,6 @@
         {
           "label": "Actions",
           "items": [
-            { "type": "lg", "id": "rb-mail-sync",         "icon": "fa-cloud-arrow-down",   "label": "Sync" },
             { "type": "lg", "id": "rb-mail-refresh",      "icon": "fa-arrows-rotate",      "label": "Refresh" }
           ]
         }
