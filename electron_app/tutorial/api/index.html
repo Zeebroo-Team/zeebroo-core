@@ -8785,7 +8785,7 @@
       <span class="endpoint-name">List conversation threads</span>
     </div>
     <div class="endpoint-body">
-      <p class="endpoint-desc">Groups the last 200 matching messages (inbox or sent) by counterpart email address into a conversation list, sorted by most recent message. Mirrors the web inbox index view.</p>
+      <p class="endpoint-desc">Groups matching messages (inbox or sent) by counterpart email address into a paginated conversation list, sorted by most recent message.</p>
       <div class="endpoint-meta">
         <span class="meta-pill auth-required">Bearer token required</span>
         <span class="meta-pill">Business-scoped</span>
@@ -8799,6 +8799,8 @@
             <tr><td>box<span class="param-required">opt</span></td><td class="param-type">string</td><td><code>inbox</code> or <code>sent</code>. Defaults to <code>inbox</code>; any other value also falls back to <code>inbox</code>.</td></tr>
             <tr><td>q<span class="param-required">opt</span></td><td class="param-type">string</td><td>Searches subject, from name/address, to address, and body text.</td></tr>
             <tr><td>status<span class="param-required">opt</span></td><td class="param-type">string</td><td><code>read</code> or <code>unread</code>. Ignored for other values.</td></tr>
+            <tr><td>page<span class="param-required">opt</span></td><td class="param-type">integer</td><td>Page number. Defaults to <code>1</code>.</td></tr>
+            <tr><td>per_page<span class="param-required">opt</span></td><td class="param-type">integer</td><td>Rows per page, 1 to 100. Defaults to <code>20</code>.</td></tr>
           </tbody>
         </table>
       </div>
@@ -8820,6 +8822,12 @@
     }
   ],
   "meta": {
+    "current_page": 1,
+    "last_page": 3,
+    "per_page": 20,
+    "total": 45,
+    "from": 1,
+    "to": 20,
     "box": "inbox",
     "total_unread": 5,
     "status_counts": { "all": 42, "unread": 5, "read": 37 }
@@ -9166,10 +9174,21 @@
       <span class="endpoint-name">List scheduled emails</span>
     </div>
     <div class="endpoint-body">
-      <p class="endpoint-desc">Lists up to 100 pending scheduled emails for the business, soonest first.</p>
+      <p class="endpoint-desc">Lists pending scheduled emails for the business, soonest first, paginated.</p>
       <div class="endpoint-meta">
         <span class="meta-pill auth-required">Bearer token required</span>
         <span class="meta-pill">Business-scoped</span>
+      </div>
+
+      <div class="endpoint-block">
+        <h4>Query parameters</h4>
+        <table class="data-table param-table">
+          <thead><tr><th>Param</th><th>Type</th><th>Description</th></tr></thead>
+          <tbody>
+            <tr><td>page<span class="param-required">opt</span></td><td class="param-type">integer</td><td>Page number. Defaults to <code>1</code>.</td></tr>
+            <tr><td>per_page<span class="param-required">opt</span></td><td class="param-type">integer</td><td>Rows per page, 1 to 100. Defaults to <code>20</code>.</td></tr>
+          </tbody>
+        </table>
       </div>
 
       <div class="endpoint-block">
@@ -9180,10 +9199,12 @@
       "id": 9,
       "to_address": "jane@acmecafe.com",
       "subject": "Reminder: your quote expires soon",
+      "attachment_count": 0,
       "scheduled_at": "2026-08-01T08:00:00+00:00",
       "scheduled_label": "01 Aug 2026, 08:00"
     }
-  ]
+  ],
+  "meta": { "current_page": 1, "last_page": 1, "per_page": 20, "total": 1, "from": 1, "to": 1 }
 }</code></pre>
       </div>
     </div>

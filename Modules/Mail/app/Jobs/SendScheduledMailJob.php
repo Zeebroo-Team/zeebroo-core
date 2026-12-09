@@ -12,6 +12,7 @@ use Modules\Mail\Mail\ComposedMail;
 use Modules\Mail\Models\MailMessage;
 use Modules\Mail\Models\ScheduledMail;
 use Modules\Mail\Services\BusinessMailerService;
+use Modules\Mail\Services\MailAttachmentService;
 use Throwable;
 
 class SendScheduledMailJob implements ShouldQueue
@@ -27,7 +28,7 @@ class SendScheduledMailJob implements ShouldQueue
 
     public function __construct(public readonly int $scheduledMailId) {}
 
-    public function handle(BusinessMailerService $mailer): void
+    public function handle(BusinessMailerService $mailer, MailAttachmentService $attachments): void
     {
         $scheduled = ScheduledMail::find($this->scheduledMailId);
 
@@ -45,7 +46,8 @@ class SendScheduledMailJob implements ShouldQueue
         }
 
         $bodyHtml = nl2br(e($scheduled->body));
-        $result = $mailer->send($scheduled->business, new ComposedMail($scheduled->subject, $bodyHtml), $scheduled->to_address);
+        $mailable = new ComposedMail($scheduled->subject, $bodyHtml, files: $scheduled->attachments ?? []);
+        $result   = $mailer->send($scheduled->business, $mailable, $scheduled->to_address);
 
         if ($result['success']) {
             $scheduled->update([
@@ -53,6 +55,7 @@ class SendScheduledMailJob implements ShouldQueue
                 'sent_at' => now(),
                 'error'   => null,
             ]);
+            $attachments->delete($scheduled->attachments);
 
             MailMessage::create([
                 'business_id'  => $scheduled->business_id,

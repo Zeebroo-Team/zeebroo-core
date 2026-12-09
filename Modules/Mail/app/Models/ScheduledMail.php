@@ -21,6 +21,7 @@ class ScheduledMail extends Model
         'to_address',
         'subject',
         'body',
+        'attachments',
         'scheduled_at',
         'status',
         'sent_at',
@@ -30,6 +31,7 @@ class ScheduledMail extends Model
     protected function casts(): array
     {
         return [
+            'attachments'  => 'array',
             'scheduled_at' => 'datetime',
             'sent_at'      => 'datetime',
         ];
