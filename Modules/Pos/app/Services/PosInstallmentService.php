@@ -402,10 +402,17 @@ class PosInstallmentService
      */
     public function list(Business $business, array $filters = []): LengthAwarePaginator
     {
+        $plans = (new InstallmentPlan)->getTable();
+        $rows = (new InstallmentScheduleRow)->getTable();
         $query = InstallmentPlan::query()
             ->where('business_id', $business->id)
             ->with(['schedule', 'customer:id,name,phone', 'sale:id,sale_number,sold_at,status'])
             ->orderByRaw("CASE status WHEN 'active' THEN 0 WHEN 'completed' THEN 1 ELSE 2 END")
+            // Active plans with an overdue installment come first
+            ->orderByRaw(
+                "CASE WHEN status = 'active' AND EXISTS (SELECT 1 FROM {$rows} r WHERE r.pos_installment_plan_id = {$plans}.id AND r.due_date < ? AND r.paid_amount < r.amount) THEN 0 ELSE 1 END",
+                [now()->toDateString()]
+            )
             ->orderByDesc('id');
 
         $q = trim((string) ($filters['q'] ?? ''));

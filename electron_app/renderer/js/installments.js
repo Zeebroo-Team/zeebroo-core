@@ -345,7 +345,9 @@
     const on = isOn();
     const tab = el('prod-tab-installment');
     const pane = el('prod-inst-pane');
-    if (tab) tab.style.display = on ? '' : 'none';
+    // Settings → General can turn installments off for the whole business
+    const allowed = typeof state === 'undefined' || state.installmentsEnabled !== false;
+    if (tab) tab.style.display = on && allowed ? '' : 'none';
     if (pane) pane.classList.toggle('inst-off', !on);
     // Turned off while its tab is open: go back to Advanced
     if (!on && tab?.classList.contains('active')) {

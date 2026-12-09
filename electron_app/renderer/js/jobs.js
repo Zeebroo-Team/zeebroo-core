@@ -29,7 +29,7 @@
     setupAt: 0,
     canSeeCost: false,
     svc: { q: '', status: 'open', page: 1, rows: [], counts: {}, meta: { total: 0, page: 1, last_page: 1 } },
-    pos: { q: '', status: 'ready', rows: [], counts: {} },
+    pos: { q: '', status: 'ready', page: 1, rows: [], counts: {}, meta: { total: 0, page: 1, last_page: 1 } },
     tpl: { q: '', edit: null, fields: [], seq: 0 },
     statusEdit: null,
     intake: { from: 'services', customer: null, method: 'cash' },
@@ -2355,14 +2355,15 @@
         <button class="sb-icon-btn" id="jobs-pos-refresh" title="Refresh"><i class="fa fa-arrows-rotate"></i></button>
       </div>
       <div class="job-chipbar" id="jobs-pos-chips"></div>
-      <div class="job-grid" id="jobs-pos-grid"></div>`;
+      <div class="job-grid" id="jobs-pos-grid"></div>
+      <div id="jobs-pos-pagination"></div>`;
 
     let timer = null;
     const input = $('#jobs-pos-q');
     input.addEventListener('input', () => {
       clearTimeout(timer);
       J.pos.q = input.value;
-      timer = setTimeout(loadPosJobs, 300);
+      timer = setTimeout(() => { J.pos.page = 1; loadPosJobs(); }, 300);
     });
     // Enter (or a barcode scanner) on one exact job number: straight into the cart
     input.addEventListener('keydown', async e => {
@@ -2370,34 +2371,53 @@
       e.preventDefault();
       clearTimeout(timer);
       J.pos.q = input.value.trim();
+      J.pos.page = 1;
       await loadPosJobs();
       const term = J.pos.q.toUpperCase();
       const exact = J.pos.rows.filter(j => [j.job_number, j.offline_ref].filter(Boolean).map(x => x.toUpperCase()).includes(term));
       const pick = exact.length === 1 ? exact[0] : (J.pos.rows.length === 1 ? J.pos.rows[0] : null);
       if (pick && !pick.is_issued) {
-        if (await collect(pick)) { input.value = ''; J.pos.q = ''; loadPosJobs(); }
+        if (await collect(pick)) { input.value = ''; J.pos.q = ''; J.pos.page = 1; loadPosJobs(); }
       }
     });
     $('#jobs-pos-new').addEventListener('click', () => openIntake({ from: 'pos' }));
     $('#jobs-pos-refresh').addEventListener('click', () => { J.setupAt = 0; loadPosJobs(); });
   }
 
+  const POS_JOBS_PER_PAGE = 20;
+  let posJobsSeq = 0;
   async function loadPosJobs() {
     posSkeleton();
+    const seq = ++posJobsSeq;
     const grid = $('#jobs-pos-grid');
     if (!J.pos.rows.length) grid.innerHTML = '<div class="job-empty"><i class="fa fa-spinner fa-spin"></i></div>';
     await loadSetup();
     // Searching looks through every job, not just the selected chip
     const status = J.pos.q.trim() ? '' : J.pos.status;
-    const res = await API.jobOrders(J.pos.q, status, 1);
+    const res = await API.jobOrders(J.pos.q, status, J.pos.page, POS_JOBS_PER_PAGE);
+    // A newer search / chip / page click superseded this request
+    if (seq !== posJobsSeq) return;
     if (res.status !== 200) {
+      $('#jobs-pos-pagination').innerHTML = '';
       grid.innerHTML = `<div class="job-empty" style="color:#ef4444"><i class="fa fa-circle-exclamation"></i>${esc(firstError(res, 'Failed to load jobs'))}</div>`;
       return;
     }
     J.pos.rows = res.body?.data || [];
     J.pos.counts = res.body?.counts || {};
+    J.pos.meta = res.body?.meta || { total: J.pos.rows.length, page: 1, last_page: 1 };
+    J.pos.page = J.pos.meta.page || 1;
     renderPosJobs();
+    renderPosPager();
     setStatus(`Jobs · ${J.pos.counts.ready || 0} ready to collect`);
+  }
+
+  function renderPosPager() {
+    const { page = 1, last_page = 1 } = J.pos.meta || {};
+    if (typeof window.buildModePagination !== 'function') return;
+    window.buildModePagination('#jobs-pos-pagination', { current_page: page, last_page }, p => {
+      J.pos.page = p;
+      loadPosJobs().then(() => { const g = $('#jobs-pos-grid'); if (g) g.scrollTop = 0; });
+    });
   }
 
   function renderPosJobs() {
@@ -2409,6 +2429,7 @@
     chips.querySelectorAll('.job-chip').forEach(c => c.addEventListener('click', () => {
       J.pos.status = c.dataset.status;
       J.pos.q = '';
+      J.pos.page = 1;
       $('#jobs-pos-q').value = '';
       loadPosJobs();
     }));

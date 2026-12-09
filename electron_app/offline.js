@@ -909,9 +909,20 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
     if (!Array.isArray(holder.services)) return { status: 200, offline: true, body };
     const q = (params.get('q') || '').toLowerCase().trim();
     const cat = Number(params.get('category')) || 0;
-    holder.services = holder.services.filter(sv =>
+    const all = holder.services.filter(sv =>
       (!q || String(sv.name || '').toLowerCase().includes(q)) &&
       (!cat || (sv.categories || []).some(c => Number(c.id) === cat)));
+    // Page it the same way the server does when per_page is sent
+    const perPage = Math.max(1, Math.min(100, Number(params.get('per_page')) || all.length || 1));
+    const lastPage = Math.max(1, Math.ceil(all.length / perPage));
+    const page = Math.min(lastPage, Math.max(1, Number(params.get('page')) || 1));
+    const start = (page - 1) * perPage;
+    holder.services = all.slice(start, start + perPage);
+    holder.meta = {
+      current_page: page, last_page: lastPage, per_page: perPage, total: all.length,
+      from: holder.services.length ? start + 1 : null,
+      to: holder.services.length ? start + holder.services.length : null,
+    };
     return { status: 200, offline: true, body };
   }
 
@@ -1071,6 +1082,17 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
     else if (/^\d+$/.test(status)) rows = rows.filter(j => String(j.job_status_id) === status);
     rows.sort((a, b) => String(b.received_at || '').localeCompare(String(a.received_at || '')));
     const canSeeCost = Object.entries(s.cache).find(([k]) => splitPath(k)[0] === JOBS)?.[1]?.body?.can_see_cost ?? false;
+    // Paged like the server when per_page is sent (POS → Jobs); otherwise the first 200
+    const perPage = Number(params.get('per_page')) || 0;
+    if (perPage > 0) {
+      const size = Math.min(200, perPage);
+      const lastPage = Math.max(1, Math.ceil(rows.length / size));
+      const page = Math.min(lastPage, Math.max(1, Number(params.get('page')) || 1));
+      return {
+        status: 200, offline: true,
+        body: { data: rows.slice((page - 1) * size, page * size), meta: { total: rows.length, page, last_page: lastPage }, counts, can_see_cost: canSeeCost },
+      };
+    }
     return {
       status: 200, offline: true,
       body: { data: rows.slice(0, 200), meta: { total: rows.length, page: 1, last_page: 1 }, counts, can_see_cost: canSeeCost },
@@ -1226,7 +1248,8 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
     if (jobMatch && !s.cache[p]) { const local = localJobDetail(s, jobMatch[1]); if (local) return local; }
 
     if (pathname === '/today-summary' && s.cache[p]) return localTodaySummary(s, s.cache[p]);
-    if (pathname === '/service/pos/catalog' && !s.cache[p]) {
+    // Paged requests always come from the full cached list, so pages stay consistent
+    if (pathname === '/service/pos/catalog' && (!s.cache[p] || params.has('per_page'))) {
       const local = localServiceCatalog(s, params);
       if (local) return local;
     }

@@ -654,7 +654,7 @@ const API = (() => {
     branchRemove: (id)       => request('DELETE', `/branches/${id}`),
 
     // Service POS
-    servicePosCatalog:  (q, catId) => request('GET',  `/service/pos/catalog?q=${encodeURIComponent(q || '')}&category=${catId || ''}`),
+    servicePosCatalog:  (q, catId, page = 1, perPage = 21) => request('GET',  `/service/pos/catalog?q=${encodeURIComponent(q || '')}&category=${catId || ''}&page=${page}&per_page=${perPage}`),
     servicePosCheckout: (body)     => request('POST', '/service/pos/checkout', body),
 
     // Service management (Services tab)
@@ -683,7 +683,7 @@ const API = (() => {
     createJobTemplate:   (body)      => request('POST',   '/jobs/templates', body),
     updateJobTemplate:   (id, body)  => request('PUT',    `/jobs/templates/${id}`, body),
     deleteJobTemplate:   (id)        => request('DELETE', `/jobs/templates/${id}`),
-    jobOrders:           (q, status, page) => request('GET', `/jobs/orders?q=${encodeURIComponent(q || '')}&status=${encodeURIComponent(status || '')}&page=${page || 1}`),
+    jobOrders:           (q, status, page, perPage) => request('GET', `/jobs/orders?q=${encodeURIComponent(q || '')}&status=${encodeURIComponent(status || '')}&page=${page || 1}${perPage ? `&per_page=${perPage}` : ''}`),
     jobOrder:            (id)        => request('GET',    `/jobs/orders/${id}`),
     createJobOrder:      (body)      => request('POST',   '/jobs/orders', body),
     updateJobOrder:      (id, body)  => request('PUT',    `/jobs/orders/${id}`, body),

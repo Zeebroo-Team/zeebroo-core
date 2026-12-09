@@ -23,9 +23,8 @@
 .isl-choice-ic {
   width: 42px; height: 42px; border-radius: 12px; margin-bottom: 4px;
   display: inline-flex; align-items: center; justify-content: center; font-size: 17px;
-  background: color-mix(in srgb, #16a34a 13%, transparent); color: #16a34a;
+  background: color-mix(in srgb, var(--accent) 13%, transparent); color: var(--accent);
 }
-.isl-choice-btn.accent .isl-choice-ic { background: color-mix(in srgb, var(--accent) 13%, transparent); color: var(--accent); }
 .isl-choice-btn kbd {
   position: absolute; top: 12px; right: 12px; font-size: 10px; font-family: inherit;
   padding: 1px 6px; border-radius: 5px; background: var(--mac-fill); color: var(--mac-muted);
@@ -34,6 +33,7 @@
 
 /* ── Sale window ──────────────────────────────────────────────────────────── */
 .mac-window.isl-window { width: 1380px; max-width: 97vw; height: 90vh; max-height: 980px; display: flex; flex-direction: column; }
+.isl-choice-window .mac-title-icon,
 .isl-window .mac-title-icon,
 .isl-detail-window .mac-title-icon,
 .isl-pay-window .mac-title-icon { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); box-shadow: none; font-size: 14px; }

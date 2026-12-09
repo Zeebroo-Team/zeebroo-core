@@ -43,7 +43,14 @@ class PosInstallmentApiController extends Controller
 
         return response()->json([
             'data' => collect($page->items())->map(fn ($p) => $this->service->present($p, full: false))->all(),
-            'meta' => ['total' => $page->total(), 'page' => $page->currentPage(), 'last_page' => $page->lastPage()],
+            'meta' => [
+                'total' => $page->total(),
+                'page' => $page->currentPage(),
+                'last_page' => $page->lastPage(),
+                'per_page' => $page->perPage(),
+                'from' => $page->firstItem(),
+                'to' => $page->lastItem(),
+            ],
             'counts' => $this->service->counts($business),
             'summary' => $this->service->summary($business),
         ]);

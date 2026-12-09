@@ -21,7 +21,7 @@
   const { esc, r2, money, unit, planLabel, numOrNull, uuid, firstError, fmtDate, macModal, closeModal, titlebar, secHead, printDoc, meta, rcptHead, escposBase, barcodeSvg } = H;
 
   const C = {
-    pos: { q: '', status: 'due', rows: [], counts: {} },
+    pos: { q: '', status: 'due', page: 1, lastPage: 1, rows: [], counts: {} },
     sal: { q: '', status: 'all', page: 1, lastPage: 1, rows: [], timer: null },
     detail: null,
     pay: null,
@@ -68,13 +68,14 @@
         <button class="sb-icon-btn" id="inst-pos-refresh" title="Refresh"><i class="fa fa-arrows-rotate"></i></button>
       </div>
       <div class="job-chipbar" id="inst-pos-chips"></div>
-      <div class="job-grid" id="inst-pos-grid"></div>`;
+      <div class="job-grid" id="inst-pos-grid"></div>
+      <div id="inst-pos-pagination"></div>`;
     let timer = null;
     const input = $('#inst-pos-q');
     input.addEventListener('input', () => {
       clearTimeout(timer);
       C.pos.q = input.value;
-      timer = setTimeout(loadPos, 300);
+      timer = setTimeout(() => { C.pos.page = 1; loadPos(); }, 300);
     });
     // Enter / barcode scan on one plan: straight to the payment window
     input.addEventListener('keydown', async e => {
@@ -82,6 +83,7 @@
       e.preventDefault();
       clearTimeout(timer);
       C.pos.q = input.value.trim();
+      C.pos.page = 1;
       await loadPos();
       const term = C.pos.q.toUpperCase();
       const exact = C.pos.rows.filter(p => p.plan_number.toUpperCase() === term);
@@ -91,21 +93,35 @@
     $('#inst-pos-refresh').addEventListener('click', loadPos);
   }
 
+  const POS_PER_PAGE = 20;
+  let posSeq = 0;
   async function loadPos() {
     posSkeleton();
     const grid = $('#inst-pos-grid');
     if (!grid) return;
+    const seq = ++posSeq;
     if (!C.pos.rows.length) grid.innerHTML = '<div class="job-empty"><i class="fa fa-spinner fa-spin"></i></div>';
     const status = C.pos.q.trim() ? 'all' : C.pos.status;
-    const res = await API.installmentPlans({ q: C.pos.q.trim(), status, per_page: 60 }).catch(() => ({ status: 0 }));
+    const res = await API.installmentPlans({ q: C.pos.q.trim(), status, page: C.pos.page, per_page: POS_PER_PAGE }).catch(() => ({ status: 0 }));
+    // A newer search / chip / page click superseded this request
+    if (seq !== posSeq) return;
     if (res.status !== 200) {
+      $('#inst-pos-pagination').innerHTML = '';
       grid.innerHTML = `<div class="job-empty" style="color:#ef4444"><i class="fa fa-circle-exclamation"></i>${res.status === 0 ? 'No internet connection. Installments need the server.' : esc(firstError(res, 'Failed to load installments'))}</div>`;
       return;
     }
     C.pos.rows = res.body?.data || [];
     C.pos.counts = res.body?.counts || {};
+    C.pos.lastPage = res.body?.meta?.last_page || 1;
+    C.pos.page = res.body?.meta?.page || C.pos.page;
     setTabCount(C.pos.counts.overdue);
     renderPos();
+    if (typeof window.buildModePagination === 'function') {
+      window.buildModePagination('#inst-pos-pagination', { current_page: C.pos.page, last_page: C.pos.lastPage }, p => {
+        C.pos.page = p;
+        loadPos().then(() => { const g = $('#inst-pos-grid'); if (g) g.scrollTop = 0; });
+      });
+    }
     setStatus(`Installments · ${C.pos.counts.due || 0} due now · ${C.pos.counts.overdue || 0} overdue`);
   }
 
@@ -127,6 +143,7 @@
     chips.querySelectorAll('.job-chip').forEach(c => c.addEventListener('click', () => {
       C.pos.status = c.dataset.status;
       C.pos.q = '';
+      C.pos.page = 1;
       $('#inst-pos-q').value = '';
       loadPos();
     }));
@@ -602,48 +619,163 @@
     el.title = n > 0 ? `${n} plan${n === 1 ? '' : 's'} overdue` : '';
   }
 
+  const SAL_PER_PAGE = 20;
+  const SAL_CHIPS = [
+    ['all', 'All', ''],
+    ['overdue', 'Overdue', 'fa-triangle-exclamation'],
+    ['due', 'Due in 7 days', 'fa-bell'],
+    ['active', 'Active', ''],
+    ['completed', 'Completed', ''],
+    ['cancelled', 'Cancelled', ''],
+  ];
+
+  // Sales view styles (overdue rows, filter chips, page numbers)
+  (function salStyles() {
+    if (document.getElementById('sinst-styles')) return;
+    const s = document.createElement('style');
+    s.id = 'sinst-styles';
+    s.textContent = `
+      .sinst-chips { display:flex; flex-wrap:wrap; gap:6px; margin-left:10px; }
+      .sinst-chip { display:inline-flex; align-items:center; gap:6px; border:1px solid var(--border); background:var(--surface); color:var(--text-muted); border-radius:999px; padding:5px 12px; font-size:12.5px; font-weight:500; cursor:pointer; }
+      .sinst-chip:hover { color:var(--text); border-color:color-mix(in srgb, var(--text) 25%, var(--border)); }
+      .sinst-chip.active { border-color:var(--accent); background:color-mix(in srgb, var(--accent) 10%, transparent); color:var(--accent); font-weight:600; }
+      .sinst-chip .n { min-width:20px; padding:0 6px; border-radius:999px; background:var(--bg); color:var(--text-muted); font-size:11px; font-weight:700; text-align:center; line-height:18px; }
+      .sinst-chip.active .n { background:var(--accent); color:#fff; }
+      .sinst-chip.bad .n { background:#fee2e2; color:#b91c1c; }
+      .sinst-chip.bad.active { border-color:#ef4444; background:#fef2f2; color:#b91c1c; }
+      .sinst-chip.bad.active .n { background:#ef4444; color:#fff; }
+      #sinst-kpi { display:flex; align-items:stretch; padding:6px 8px; gap:4px; }
+      .sinst-stat { flex:1 1 0; min-width:0; display:flex; flex-direction:column; gap:1px; padding:6px 12px; border-radius:6px; position:relative; }
+      .sinst-stat + .sinst-stat::before { content:''; position:absolute; left:-2px; top:8px; bottom:8px; width:1px; background:var(--border); }
+      .sinst-stat .k { font-size:11px; font-weight:500; color:var(--text-muted); white-space:nowrap; }
+      .sinst-stat .v { font-size:15px; font-weight:700; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-variant-numeric:tabular-nums; }
+      .sinst-stat .v small { font-size:11px; font-weight:500; color:var(--text-muted); margin-left:6px; }
+      .sinst-stat .v.accent { color:var(--accent); }
+      .sinst-stat .v.neg { color:#ef4444; }
+      .sinst-stat .v.warn { color:#d97706; }
+      .sinst-stat .v.pos { color:#16a34a; }
+      .sinst-kpi-click { cursor:pointer; }
+      .sinst-kpi-click:hover { background:color-mix(in srgb, var(--accent) 6%, transparent); }
+      .sal-tbl tr.sinst-overdue td { background:#fef2f2; }
+      .sal-tbl tr.sinst-overdue:hover td { background:#fee2e2; }
+      .sal-tbl tr.sinst-overdue td:first-child { box-shadow:inset 3px 0 0 #ef4444; }
+      .sinst-late { display:inline-flex; align-items:center; gap:4px; margin-top:3px; padding:1px 7px; border-radius:999px; background:#fee2e2; color:#b91c1c; font-size:11px; font-weight:600; }
+      .sinst-pager { margin-left:auto; display:flex; gap:4px; align-items:center; }
+      .sinst-pager button { min-width:30px; height:28px; padding:0 8px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:12.5px; cursor:pointer; }
+      .sinst-pager button:hover:not(:disabled) { border-color:var(--accent); color:var(--accent); }
+      .sinst-pager button.on { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
+      .sinst-pager button:disabled { opacity:.45; cursor:default; }
+      .sinst-pager .gap { padding:0 4px; color:var(--text-muted); }`;
+    document.head.appendChild(s);
+  })();
+
+  const daysLate = date => {
+    if (!date) return 0;
+    const d = new Date(`${String(date).slice(0, 10)}T00:00:00`);
+    const t = new Date(); t.setHours(0, 0, 0, 0);
+    return Math.max(0, Math.round((t - d) / 86400000));
+  };
+
+  /** Page numbers with gaps: 1 ... 4 5 6 ... 12 */
+  function pageList(cur, last) {
+    const set = new Set([1, last, cur - 1, cur, cur + 1].filter(n => n >= 1 && n <= last));
+    const out = [];
+    let prev = 0;
+    [...set].sort((a, b) => a - b).forEach(n => { if (n - prev > 1) out.push(null); out.push(n); prev = n; });
+    return out;
+  }
+
+  let salSeq = 0;
   async function loadSales() {
     const body = $('#sinst-body');
     if (!body) return;
+    const seq = ++salSeq;
     body.innerHTML = '<div class="finance-loading"><i class="fa fa-spinner fa-spin"></i> Loading…</div>';
-    const res = await API.installmentPlans({ q: C.sal.q, status: C.sal.status, page: C.sal.page, per_page: 30 }).catch(() => ({ status: 0 }));
+    const res = await API.installmentPlans({ q: C.sal.q, status: C.sal.status, page: C.sal.page, per_page: SAL_PER_PAGE }).catch(() => ({ status: 0 }));
+    if (seq !== salSeq) return;
     if (res.status !== 200) {
       body.innerHTML = `<div class="finance-loading"><i class="fa fa-circle-exclamation" style="color:#ef4444"></i> ${res.status === 0 ? 'No internet connection.' : 'Failed to load installments'}</div>`;
       $('#sinst-count').textContent = '-';
+      $('#sinst-pager').innerHTML = '';
       return;
     }
     C.sal.rows = res.body?.data || [];
     C.sal.lastPage = res.body?.meta?.last_page || 1;
+    C.sal.page = res.body?.meta?.page || C.sal.page;
+    // Page past the end (plans finished or filter changed): go to the last page
+    if (!C.sal.rows.length && C.sal.page > C.sal.lastPage && C.sal.lastPage >= 1 && res.body?.meta?.total) {
+      C.sal.page = C.sal.lastPage;
+      return loadSales();
+    }
     setTabCount(res.body?.counts?.overdue || 0);
     renderSales(res.body?.summary, res.body?.meta, res.body?.counts || {});
   }
 
+  function setSalStatus(status) {
+    C.sal.status = status;
+    C.sal.page = 1;
+    loadSales();
+  }
+
+  function renderChips(counts) {
+    const box = $('#sinst-chips');
+    if (!box) return;
+    box.innerHTML = SAL_CHIPS.map(([key, label, icon]) => `
+      <button type="button" class="sinst-chip${C.sal.status === key ? ' active' : ''}${key === 'overdue' && counts.overdue > 0 ? ' bad' : ''}" data-status="${key}">
+        ${icon ? `<i class="fa ${icon}"></i>` : ''}${esc(label)}<span class="n">${counts[key] || 0}</span>
+      </button>`).join('');
+  }
+
+  function renderPager(meta) {
+    const pager = $('#sinst-pager');
+    const last = C.sal.lastPage;
+    const cur = C.sal.page;
+    if (last <= 1) { pager.innerHTML = ''; return; }
+    pager.innerHTML = `
+      <button type="button" data-page="${cur - 1}" ${cur <= 1 ? 'disabled' : ''} title="Previous page"><i class="fa fa-chevron-left"></i></button>
+      ${pageList(cur, last).map(n => n === null ? '<span class="gap">...</span>'
+        : `<button type="button" data-page="${n}" class="${n === cur ? 'on' : ''}">${n}</button>`).join('')}
+      <button type="button" data-page="${cur + 1}" ${cur >= last ? 'disabled' : ''} title="Next page"><i class="fa fa-chevron-right"></i></button>`;
+  }
+
   function renderSales(summary, meta, counts) {
+    renderChips(counts);
     const kpi = $('#sinst-kpi');
     if (summary && counts.all) {
       kpi.style.display = '';
-      kpi.innerHTML = `
-        <div class="sal-kpi-item"><span class="sal-kpi-label">Still to collect (${summary.active} active)</span><span class="sal-kpi-val accent">${money(summary.outstanding)}</span></div>
-        <div class="sal-kpi-item"><span class="sal-kpi-label">Overdue (${counts.overdue || 0} plans)</span><span class="sal-kpi-val sal-profit-neg">${money(summary.overdue)}</span></div>
-        <div class="sal-kpi-item"><span class="sal-kpi-label">Collected</span><span class="sal-kpi-val sal-profit-pos">${money(summary.collected)}</span></div>
-        <div class="sal-kpi-item"><span class="sal-kpi-label">Completed</span><span class="sal-kpi-val">${counts.completed || 0}</span></div>`;
+      const od = counts.overdue || 0;
+      const due = counts.due || 0;
+      const stat = (status, label, val, sub, tone = '') => `
+        <div class="sinst-stat${status ? ' sinst-kpi-click' : ''}"${status ? ` data-status="${status}"` : ''}>
+          <span class="k">${label}</span>
+          <span class="v ${tone}">${val}${sub ? `<small>${sub}</small>` : ''}</span>
+        </div>`;
+      kpi.innerHTML =
+        stat('all', 'Plans', counts.all,
+          `${counts.active || 0} active · ${counts.completed || 0} done${counts.cancelled ? ` · ${counts.cancelled} cancelled` : ''}`) +
+        stat('active', 'To collect', money(summary.outstanding), `${summary.active} active`, 'accent') +
+        stat('overdue', 'Overdue', money(summary.overdue), `${od} plan${od === 1 ? '' : 's'}`, od ? 'neg' : '') +
+        stat('due', 'Due in 7 days', due, `plan${due === 1 ? '' : 's'}`, due ? 'warn' : '') +
+        stat('', 'Collected', money(summary.collected), '', 'pos');
     } else {
       kpi.style.display = 'none';
     }
-    const total = meta?.total ?? C.sal.rows.length;
-    $('#sinst-count').textContent = total ? `${total} plan${total !== 1 ? 's' : ''}` : 'No plans';
 
-    const pager = $('#sinst-pager');
-    pager.innerHTML = C.sal.lastPage > 1 ? `
-      <button class="po-btn-ghost" id="sinst-prev" ${C.sal.page <= 1 ? 'disabled' : ''}><i class="fa fa-chevron-left"></i></button>
-      <span class="td-muted">Page ${C.sal.page} of ${C.sal.lastPage}</span>
-      <button class="po-btn-ghost" id="sinst-next" ${C.sal.page >= C.sal.lastPage ? 'disabled' : ''}><i class="fa fa-chevron-right"></i></button>` : '';
-    $('#sinst-prev')?.addEventListener('click', () => { C.sal.page--; loadSales(); });
-    $('#sinst-next')?.addEventListener('click', () => { C.sal.page++; loadSales(); });
+    const total = meta?.total ?? C.sal.rows.length;
+    const from = meta?.from ?? (total ? (C.sal.page - 1) * SAL_PER_PAGE + 1 : 0);
+    const to = meta?.to ?? (from ? from + C.sal.rows.length - 1 : 0);
+    $('#sinst-count').textContent = total
+      ? `Showing ${from} to ${to} of ${total} plan${total !== 1 ? 's' : ''}`
+      : 'No plans';
+    renderPager(meta);
 
     const body = $('#sinst-body');
     if (!C.sal.rows.length) {
-      body.innerHTML = '<div class="finance-loading">No installment plans found. Plans sold at the POS show up here.</div>';
+      body.innerHTML = `<div class="finance-loading">${C.sal.q ? 'No plan matches that search.'
+        : C.sal.status === 'overdue' ? 'No overdue installments. Everything is on time.'
+        : C.sal.status === 'due' ? 'Nothing due in the next 7 days.'
+        : C.sal.status === 'all' ? 'No installment plans found. Plans sold at the POS show up here.'
+        : 'No plans in this filter.'}</div>`;
       return;
     }
     body.innerHTML = `<table class="sal-tbl">
@@ -653,16 +785,23 @@
       </tr></thead>
       <tbody>${C.sal.rows.map(p => {
         const active = p.status === 'active';
-        return `<tr data-id="${p.id}" style="cursor:pointer">
-        <td class="td-ref"><i class="fa fa-calendar-days" style="margin-right:6px;opacity:.55"></i>${esc(p.plan_number)}${p.sale?.sale_number ? `<div class="schq-sub">Bill ${esc(p.sale.sale_number)}</div>` : ''}</td>
+        const overdue = active && p.is_overdue;
+        const late = overdue ? daysLate(p.next_due?.due_date) : 0;
+        const nextDue = !active || !p.next_due ? '-'
+          : overdue ? `<span style="color:#b91c1c;font-weight:600">${fmtDate(p.next_due.due_date)}</span>
+              <div class="schq-sub" style="color:#b91c1c">${money(p.overdue_amount)} overdue${p.overdue_count > 1 ? ` (${p.overdue_count} installments)` : ''}</div>
+              <span class="sinst-late"><i class="fa fa-clock"></i> ${late} day${late === 1 ? '' : 's'} late</span>`
+          : `${fmtDate(p.next_due.due_date)}<div class="schq-sub">${money(p.next_due.left)}</div>`;
+        return `<tr data-id="${p.id}" class="${overdue ? 'sinst-overdue' : ''}" style="cursor:pointer">
+        <td class="td-ref"><i class="fa ${overdue ? 'fa-triangle-exclamation' : 'fa-calendar-days'}" style="margin-right:6px;${overdue ? 'color:#ef4444' : 'opacity:.55'}"></i>${esc(p.plan_number)}${p.sale?.sale_number ? `<div class="schq-sub">Bill ${esc(p.sale.sale_number)}</div>` : ''}</td>
         <td class="td-muted">${fmtDate(p.sale?.sold_at || p.created_at)}</td>
         <td class="td-muted">${esc(p.customer?.name || '-')}${p.customer?.phone ? `<div class="schq-sub">${esc(p.customer.phone)}</div>` : ''}</td>
         <td>${esc(p.product?.name || '-')}</td>
         <td class="td-muted">${p.installments} x ${money(p.per_installment)}<div class="schq-sub">${p.paid_count} of ${p.installments} paid</div></td>
         <td class="td-amt">${money(p.total_payable)}</td>
         <td class="td-amt">${money(p.amount_paid)}</td>
-        <td class="td-amt"><b>${money(p.balance)}</b></td>
-        <td class="td-muted">${active && p.next_due ? `${fmtDate(p.next_due.due_date)}<div class="schq-sub">${money(p.next_due.left)}${p.overdue_amount > 0 ? ` · <span style="color:#dc2626">${money(p.overdue_amount)} overdue</span>` : ''}</div>` : '-'}</td>
+        <td class="td-amt"><b${overdue ? ' style="color:#b91c1c"' : ''}>${money(p.balance)}</b></td>
+        <td class="td-muted">${nextDue}</td>
         <td>${planPill(p)}</td>
         <td>${active ? `<button class="po-btn-ghost" data-pay="${p.id}"><i class="fa fa-hand-holding-dollar"></i> Pay</button>` : ''}</td>
       </tr>`;
@@ -683,7 +822,22 @@
       clearTimeout(C.sal.timer);
       C.sal.timer = setTimeout(() => { C.sal.q = q.value.trim(); C.sal.page = 1; loadSales(); }, 300);
     });
-    $('#sinst-status-filter')?.addEventListener('change', e => { C.sal.status = e.target.value; C.sal.page = 1; loadSales(); });
+    $('#sinst-chips')?.addEventListener('click', e => {
+      const b = e.target.closest('[data-status]');
+      if (b) setSalStatus(b.dataset.status);
+    });
+    $('#sinst-kpi')?.addEventListener('click', e => {
+      const b = e.target.closest('[data-status]');
+      if (b) setSalStatus(b.dataset.status);
+    });
+    $('#sinst-pager')?.addEventListener('click', e => {
+      const b = e.target.closest('button[data-page]');
+      if (!b || b.disabled) return;
+      const n = Number(b.dataset.page);
+      if (!(n >= 1 && n <= C.sal.lastPage) || n === C.sal.page) return;
+      C.sal.page = n;
+      loadSales().then(() => { const w = $('#sinst-body'); if (w) w.scrollTop = 0; });
+    });
     $('#sinst-refresh')?.addEventListener('click', loadSales);
   })();
 

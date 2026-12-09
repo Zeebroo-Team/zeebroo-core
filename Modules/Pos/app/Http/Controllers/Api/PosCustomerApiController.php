@@ -13,6 +13,7 @@ use Modules\CRM\Services\CustomerImportService;
 use Modules\CRM\Services\CustomerService;
 use Modules\Pos\Http\Controllers\Api\Concerns\ResolvesPosBusinessForApi;
 use Modules\Pos\Models\Customer;
+use Modules\Pos\Models\InstallmentPlan;
 use Modules\Pos\Models\PosCashier;
 use Modules\Pos\Models\Sale;
 use Modules\Pos\Models\SaleItem;
@@ -119,7 +120,15 @@ class PosCustomerApiController extends Controller
         ]);
         $customer->setAttribute('credit_outstanding', $this->credit->outstanding($customer));
 
-        return response()->json(['data' => $this->format($customer, full: true)]);
+        $data = $this->format($customer, full: true);
+        // Customers window -> Installments tab badge
+        $data['active_installments_count'] = InstallmentPlan::query()
+            ->where('business_id', $business->id)
+            ->where('pos_customer_id', $customer->id)
+            ->where('status', InstallmentPlan::STATUS_ACTIVE)
+            ->count();
+
+        return response()->json(['data' => $data]);
     }
 
     public function creditPayment(Request $request, Customer $customer): JsonResponse

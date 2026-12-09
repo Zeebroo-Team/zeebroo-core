@@ -37,6 +37,8 @@ const state = {
   posMode: 'products',
   // Whether the Product Rental feature (POS Rental tab, Sales → Rentals, product Advanced tab) is enabled
   rentalEnabled: true,
+  dynamicEnabled: true,
+  installmentsEnabled: true,
   services: [],
   serviceSearchQuery: '',
   serviceActiveCategory: 0,
@@ -25887,7 +25889,9 @@ function _applyProdTabPrefs() {
   _PROD_FIELD_MAP.forEach(f => {
     const el = f.getEl();
     if (!el) return;
-    const forceHidden = f.id === 'rental' && state.rentalEnabled === false;
+    const forceHidden = (f.id === 'rental'          && state.rentalEnabled       === false)
+                     || (f.id === 'dynamic-pricing' && state.dynamicEnabled      === false)
+                     || (f.id === 'installment'     && state.installmentsEnabled === false);
     el.style.display = (_prodFieldHide[f.id] || forceHidden) ? 'none' : '';
   });
 }
@@ -27815,6 +27819,8 @@ async function loadProducts(search = '', catId = 0, page = 1) {
   // Apply purchase-order mode based on setting (default: enabled)
   _applyPurchaseOrderMode(_resolvePurchasingMode(settings));
   _applyRentalMode(settings.rental_enabled !== false);
+  _applyDynamicMode(settings.dynamic_pricing_enabled !== false);
+  _applyInstallmentsMode(settings.installments_enabled !== false);
   // Services / Repair Jobs on-off (Settings → General)
   if ('services_enabled' in settings || 'jobs_enabled' in settings) {
     _applyServiceAreas(settings.services_enabled !== false, settings.jobs_enabled !== false);
@@ -28555,24 +28561,57 @@ $$('.pos-mode-btn').forEach(btn => {
 });
 
 // ── Services ──────────────────────────────────────────────────────────────
-async function loadServices(search = '', catId = 0) {
+const SERVICES_PER_PAGE = 21;
+let _loadServicesSeq = 0;
+async function loadServices(search = '', catId = 0, page = 1) {
   const grid = $('#service-grid');
   if (!grid) return;
+  const seq = ++_loadServicesSeq;
   grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--text-muted)"><i class="fa fa-spinner fa-spin" style="font-size:24px"></i></div>';
   setStatus('Loading services…');
 
-  const res = await API.servicePosCatalog(search, catId);
+  const res = await API.servicePosCatalog(search, catId, page, SERVICES_PER_PAGE);
+  // A newer search / category / page click superseded this request
+  if (seq !== _loadServicesSeq) return;
   if (res.status !== 200) {
+    const pg = $('#service-pagination');
+    if (pg) pg.innerHTML = '';
     grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:#e74c3c"><i class="fa fa-circle-exclamation"></i> Failed to load services</div>';
     setStatus('Error loading services');
     return;
   }
 
-  const { services = [], categories = [] } = res.body?.data || {};
+  const { services = [], categories = [], meta = {} } = res.body?.data || {};
   state.services = services;
+  state.serviceActivePage = meta.current_page || page;
   buildServiceCategoryBar(categories, catId);
   buildServiceGrid(services);
-  setStatus(`Services · ${services.length} available`);
+  buildServicePagination(meta);
+  grid.scrollTop = 0;
+  setStatus(`Services · ${meta.total ?? services.length} available`);
+}
+
+function buildServicePagination(meta) {
+  buildModePagination('#service-pagination', meta,
+    p => loadServices(state.serviceSearchQuery, state.serviceActiveCategory, p));
+}
+
+// Page bar shared by the Services / Rental / Dynamic POS tabs
+function buildModePagination(selector, meta, onPage) {
+  const pg = $(selector);
+  if (!pg) return;
+  const current = meta?.current_page || 1;
+  const last    = meta?.last_page    || 1;
+  if (last <= 1) { pg.innerHTML = ''; return; }
+  const pages = [];
+  for (let i = Math.max(1, current - 2); i <= Math.min(last, current + 2); i++) pages.push(i);
+  pg.innerHTML =
+    (current > 1 ? `<button class="inv-pg-btn" data-p="${current - 1}"><i class="fa fa-chevron-left"></i></button>` : '') +
+    pages.map(p => `<button class="inv-pg-btn${p === current ? ' active' : ''}" data-p="${p}">${p}</button>`).join('') +
+    (current < last ? `<button class="inv-pg-btn" data-p="${current + 1}"><i class="fa fa-chevron-right"></i></button>` : '');
+  pg.querySelectorAll('.inv-pg-btn').forEach(btn =>
+    btn.addEventListener('click', () => onPage(Number(btn.dataset.p)))
+  );
 }
 
 function buildServiceCategoryBar(categories, active) {
@@ -28681,26 +28720,37 @@ $('#service-search')?.addEventListener('input', e => {
   state.serviceSearchQuery = e.target.value;
   _svcSearchTimer = setTimeout(() => loadServices(state.serviceSearchQuery, state.serviceActiveCategory), 400);
 });
-$('#btn-refresh-services')?.addEventListener('click', () => loadServices(state.serviceSearchQuery, state.serviceActiveCategory));
+$('#btn-refresh-services')?.addEventListener('click', () => loadServices(state.serviceSearchQuery, state.serviceActiveCategory, state.serviceActivePage || 1));
 
 // ── Rental products ──────────────────────────────────────────────────────
-async function loadRentalProducts(search = '') {
+const POS_MODE_PER_PAGE = 21;
+let _loadRentalSeq = 0;
+async function loadRentalProducts(search = '', page = 1) {
   const grid = $('#rental-grid');
   if (!grid) return;
+  const seq = ++_loadRentalSeq;
   grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--text-muted)"><i class="fa fa-spinner fa-spin" style="font-size:24px"></i></div>';
   setStatus('Loading rental products…');
 
-  const res = await API.bootstrap(search, 0, 1, { rentalOnly: true, perPage: 100, sort: 'name_asc' });
+  const res = await API.bootstrap(search, 0, page, { rentalOnly: true, perPage: POS_MODE_PER_PAGE, sort: 'name_asc' });
+  // A newer search / page click superseded this request
+  if (seq !== _loadRentalSeq) return;
   if (res.status !== 200) {
+    $('#rental-pagination').innerHTML = '';
     grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:#e74c3c"><i class="fa fa-circle-exclamation"></i> Failed to load rental products</div>';
     setStatus('Error loading rental products');
     return;
   }
 
-  const { products = [] } = res.body?.data || res.body || {};
+  const { products = [], products_meta = {} } = res.body?.data || res.body || {};
   state.rentalProducts = products;
+  state.rentalActivePage = products_meta.current_page || page;
   buildRentalGrid(products);
-  setStatus(`Rental · ${products.length} product${products.length === 1 ? '' : 's'}`);
+  buildModePagination('#rental-pagination', products_meta,
+    p => loadRentalProducts(state.rentalSearchQuery || '', p));
+  grid.scrollTop = 0;
+  const total = products_meta.total ?? products.length;
+  setStatus(`Rental · ${total} product${total === 1 ? '' : 's'}`);
 }
 
 function buildRentalGrid(products) {
@@ -28764,26 +28814,36 @@ $('#rental-search')?.addEventListener('input', e => {
   state.rentalSearchQuery = e.target.value;
   _rentalSearchTimer = setTimeout(() => loadRentalProducts(state.rentalSearchQuery), 400);
 });
-$('#btn-refresh-rentals')?.addEventListener('click', () => loadRentalProducts(state.rentalSearchQuery || ''));
+$('#btn-refresh-rentals')?.addEventListener('click', () => loadRentalProducts(state.rentalSearchQuery || '', state.rentalActivePage || 1));
 
 // ── Dynamic-pricing products ─────────────────────────────────────────────
-async function loadDynamicProducts(search = '') {
+let _loadDynamicSeq = 0;
+async function loadDynamicProducts(search = '', page = 1) {
   const grid = $('#dynamic-grid');
   if (!grid) return;
+  const seq = ++_loadDynamicSeq;
   grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--text-muted)"><i class="fa fa-spinner fa-spin" style="font-size:24px"></i></div>';
   setStatus('Loading dynamic-price products…');
 
-  const res = await API.bootstrap(search, 0, 1, { dynamicOnly: true, perPage: 100, sort: 'name_asc' });
+  const res = await API.bootstrap(search, 0, page, { dynamicOnly: true, perPage: POS_MODE_PER_PAGE, sort: 'name_asc' });
+  // A newer search / page click superseded this request
+  if (seq !== _loadDynamicSeq) return;
   if (res.status !== 200) {
+    $('#dynamic-pagination').innerHTML = '';
     grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:#e74c3c"><i class="fa fa-circle-exclamation"></i> Failed to load dynamic-price products</div>';
     setStatus('Error loading dynamic-price products');
     return;
   }
 
-  const { products = [] } = res.body?.data || res.body || {};
+  const { products = [], products_meta = {} } = res.body?.data || res.body || {};
   state.dynamicProducts = products;
+  state.dynamicActivePage = products_meta.current_page || page;
   buildDynamicGrid(products);
-  setStatus(`Dynamic · ${products.length} product${products.length === 1 ? '' : 's'}`);
+  buildModePagination('#dynamic-pagination', products_meta,
+    p => loadDynamicProducts(state.dynamicSearchQuery || '', p));
+  grid.scrollTop = 0;
+  const total = products_meta.total ?? products.length;
+  setStatus(`Dynamic · ${total} product${total === 1 ? '' : 's'}`);
 }
 
 function buildDynamicGrid(products) {
@@ -28896,7 +28956,7 @@ $('#dynamic-search')?.addEventListener('input', e => {
   state.dynamicSearchQuery = e.target.value;
   _dynamicSearchTimer = setTimeout(() => loadDynamicProducts(state.dynamicSearchQuery), 400);
 });
-$('#btn-refresh-dynamic')?.addEventListener('click', () => loadDynamicProducts(state.dynamicSearchQuery || ''));
+$('#btn-refresh-dynamic')?.addEventListener('click', () => loadDynamicProducts(state.dynamicSearchQuery || '', state.dynamicActivePage || 1));
 // ── End dynamic-pricing products ─────────────────────────────────────────
 
 // ── Rent Out prompt (customer + return date, on one screen) ─────────────────
@@ -29722,12 +29782,13 @@ function _cmRenderPagination() {
 async function _cmSelectCustomer(id) {
   _cm.selectedId = id;
   _cm.editingId  = null;
-  _cm.tabLoaded  = { subs: false, warranty: false, credit: false, rentals: false, cheques: false };
+  _cm.tabLoaded  = { subs: false, warranty: false, credit: false, rentals: false, cheques: false, installments: false };
   _cmRenderList();
   _cmShowForm(false);
   _cmShowDetail(true);
   _cmSwitchTab('sales');
   _cmRenderRentalAlert(0);
+  _cmSetInstallmentCount(0);
   const pane = $('#cm-detail-view');
   if (pane) pane.style.opacity = '.5';
 
@@ -29742,6 +29803,7 @@ async function _cmSelectCustomer(id) {
   $('#cm-dv-name').textContent   = c.name;
   $('#cm-dv-sales-badge').textContent = `${c.sales_count ?? 0} sale${(c.sales_count ?? 0) !== 1 ? 's' : ''}`;
   _cmRenderRentalAlert(Number(c.overdue_rentals_count) || 0);
+  _cmSetInstallmentCount(Number(c.active_installments_count) || 0);
 
   const isWholesaleCust = c.customer_type === 'wholesale';
   const typeVal = isWholesaleCust
@@ -29980,8 +30042,76 @@ async function _cmLoadTabData(tab) {
       _cm.tabLoaded.cheques = false;
       _cmLoadTabData('cheques');
     });
+
+  } else if (tab === 'installments') {
+    const panel = $('#cm-dv-panel-installments');
+    panel.innerHTML = '<div class="cm-dv-no-sales"><i class="fa fa-spinner fa-spin"></i> Loading…</div>';
+    const res = await API.installmentPlans({ customer_id: id, status: 'all', per_page: 100 }).catch(() => ({ status: 0 }));
+    if (_cm.selectedId !== id) return;
+    if (res.status !== 200) {
+      _cm.tabLoaded.installments = false;
+      panel.innerHTML = `<div class="cm-dv-no-sales" style="color:#ef4444"><i class="fa fa-circle-exclamation"></i> ${res.status === 0 ? 'No internet connection. Installments need the server.' : 'Could not load installment plans.'}</div>`;
+      return;
+    }
+    const list = res.body?.data ?? [];
+    const active = list.filter(p => p.status === 'active');
+    _cmSetInstallmentCount(active.length);
+    if (!list.length) {
+      panel.innerHTML = '<div class="cm-dv-no-sales"><i class="fa fa-calendar-check"></i> No installment plans for this customer</div>';
+      return;
+    }
+    const sum = (rows, key) => rows.reduce((t, p) => t + (Number(p[key]) || 0), 0);
+    const overdueAmt = sum(active.filter(p => p.is_overdue), 'overdue_amount');
+    const kpis = `
+      <div class="cm-credit-kpis">
+        <div class="cm-credit-kpi"><span>Active plans</span><strong>${active.length}</strong></div>
+        <div class="cm-credit-kpi is-due"><span>Balance to collect</span><strong>${escHtml(formatMoney(sum(active, 'balance')))}</strong></div>
+        <div class="cm-credit-kpi${overdueAmt > 0.005 ? ' is-due' : ' is-avail'}"><span>Overdue</span><strong>${escHtml(formatMoney(overdueAmt))}</strong></div>
+      </div>`;
+    const fmtD = d => { if (!d) return '-'; const t = new Date(`${String(d).slice(0, 10)}T00:00:00`); return isNaN(t) ? d : t.toLocaleDateString([], { dateStyle: 'medium' }); };
+    panel.innerHTML = kpis + list.map(p => {
+      const isActive = p.status === 'active';
+      const overdue  = isActive && p.is_overdue;
+      const key   = overdue ? 'overdue' : p.status;
+      const label = overdue ? 'Overdue' : ({ active: 'Active', completed: 'Completed', cancelled: 'Cancelled' }[p.status] || p.status);
+      const pct   = Number(p.total_payable) > 0 ? Math.min(100, Math.round(Number(p.amount_paid) / Number(p.total_payable) * 100)) : 0;
+      const meta  = [
+        p.sale?.sale_number ? `Bill ${p.sale.sale_number}` : '',
+        `${p.paid_count ?? 0} of ${p.installments ?? 0} paid`,
+        overdue ? `Overdue ${formatMoney(p.overdue_amount)}`
+          : (isActive && p.next_due ? `Next ${fmtD(p.next_due.due_date)} · ${formatMoney(p.next_due.left)}` : ''),
+      ].filter(Boolean).join(' · ');
+      return `
+      <div class="cm-dv-credit-row cm-dv-inst-row${overdue ? ' is-overdue' : ''}" data-cm-inst="${p.id}" title="View plan">
+        <div class="cm-dv-inst-main">
+          <span class="cm-dv-sale-num">${escHtml(p.plan_number || `#${p.id}`)} <span class="cm-dv-inst-product">${escHtml(p.product?.name || p.product_name || '-')}</span></span>
+          <span class="cm-dv-credit-meta">${escHtml(meta)}</span>
+          <div class="cm-dv-inst-bar${p.status === 'completed' ? ' done' : ''}"><span style="width:${pct}%"></span></div>
+        </div>
+        <span class="cm-dv-rental-badge cm-dv-inst-badge--${escHtml(key)}">${escHtml(label)}</span>
+        <span class="cm-dv-sale-amt" title="Balance">${parseFloat(p.balance || 0).toFixed(2)}</span>
+        <button type="button" class="cm-dv-inst-view" data-cm-inst-view="${p.id}"><i class="fa fa-eye"></i> View more</button>
+      </div>`;
+    }).join('');
+    const open = pid => {
+      if (window.InstallmentSale?.openDetail) window.InstallmentSale.openDetail(pid);
+      else toast('Installments are not available in this build.', 'error');
+    };
+    panel.querySelectorAll('[data-cm-inst]').forEach(row => row.addEventListener('click', () => open(Number(row.dataset.cmInst))));
   }
 }
+
+function _cmSetInstallmentCount(n) {
+  const el = $('#cm-dv-installments-count');
+  if (el) { el.textContent = n; el.style.display = n ? '' : 'none'; }
+}
+
+// A payment taken from the plan window: refresh the Customers -> Installments tab
+window.addEventListener('installments:changed', () => {
+  if (!_cm.selectedId || !_cm.tabLoaded?.installments) return;
+  _cm.tabLoaded.installments = false;
+  if (_cm.activeTab === 'installments') _cmLoadTabData('installments');
+});
 
 function _cmCreditPaymentHistoryHtml(payments) {
   if (!payments.length) return '';
@@ -35016,6 +35146,14 @@ async function openPosSettings() {
   if (rentalToggle) rentalToggle.checked = rentalEnabled;
   _applyRentalMode(rentalEnabled);
 
+  // Dynamic pricing / installments (both on by default)
+  const dynamicEnabled      = s.dynamic_pricing_enabled !== false;
+  const installmentsEnabled = s.installments_enabled    !== false;
+  if ($('#psm-dynamic-enabled'))      $('#psm-dynamic-enabled').checked      = dynamicEnabled;
+  if ($('#psm-installments-enabled')) $('#psm-installments-enabled').checked = installmentsEnabled;
+  _applyDynamicMode(dynamicEnabled);
+  _applyInstallmentsMode(installmentsEnabled);
+
   // Services / Repair Jobs (both on by default, at least one stays on)
   { const el = $('#psm-section-svc-areas'); if (el) el.style.display = hasFeature('service_management') ? '' : 'none'; }
   const svcAreaOn  = s.services_enabled !== false;
@@ -35286,6 +35424,46 @@ function _applyRentalMode(enabled) {
   $$('[data-sal-view="rentals"]').forEach(el => { el.style.display = enabled ? '' : 'none'; });
   // Product Add/Edit modal → Advanced tab: Rental field
   if (typeof _applyProdTabPrefs === 'function') _applyProdTabPrefs();
+  _salLeaveHiddenView();
+}
+
+function _applyDynamicMode(enabled) {
+  state.dynamicEnabled = enabled;
+  // POS: Dynamic mode button
+  const btn = $('.pos-mode-btn[data-mode="dynamic"]');
+  if (btn) btn.style.display = enabled ? '' : 'none';
+  if (!enabled && state.posMode === 'dynamic') switchPosMode('products');
+  // Product Add/Edit modal → Advanced tab: Dynamic Pricing field
+  if (typeof _applyProdTabPrefs === 'function') _applyProdTabPrefs();
+}
+
+function _applyInstallmentsMode(enabled) {
+  state.installmentsEnabled = enabled;
+  // POS: Installments mode button
+  const btn = $('.pos-mode-btn[data-mode="installments"]');
+  if (btn) btn.style.display = enabled ? '' : 'none';
+  if (!enabled && state.posMode === 'installments') switchPosMode('products');
+  // Sales panel: Installments sub-nav tab
+  $$('[data-sal-view="installments"]').forEach(el => { el.style.display = enabled ? '' : 'none'; });
+  _salLeaveHiddenView();
+  // Product Add/Edit modal → Advanced tab: Pay as Installment field (+ its Installment tab)
+  if (typeof _applyProdTabPrefs === 'function') _applyProdTabPrefs();
+  const instTab = $('#prod-tab-installment');
+  if (instTab && !enabled) {
+    instTab.style.display = 'none';
+    if (instTab.classList.contains('active')) {
+      $$('#product-modal .prod-modal-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === 'advanced'));
+      $$('#product-modal .prod-modal-pane').forEach(p => p.classList.toggle('active', p.dataset.pane === 'advanced'));
+    }
+  } else if (instTab && enabled && $('#prod-f-installment')?.checked) {
+    instTab.style.display = '';
+  }
+}
+
+/** If the open Sales sub-view was just hidden by a setting, go back to Transactions. */
+function _salLeaveHiddenView() {
+  const active = $('.sal-view-btn.active');
+  if (active && active.style.display === 'none') $('.sal-view-btn[data-sal-view="transactions"]')?.click();
 }
 
 // Services / Repair Jobs: at least one must stay on. Switching one off while the
@@ -35771,6 +35949,8 @@ $('#psm-save').addEventListener('click', async () => {
     ),
     purchasing_mode:             $('#psm-purchasing-mode')?.value || 'po_only',
     rental_enabled:              $('#psm-rental-enabled')?.checked !== false,
+    dynamic_pricing_enabled:     $('#psm-dynamic-enabled')?.checked !== false,
+    installments_enabled:        $('#psm-installments-enabled')?.checked !== false,
     product_variants_enabled:    !!$('#psm-product-variants')?.checked,
   };
   // Only send the Services / Repair Jobs switches when the business has the Services feature
@@ -35793,6 +35973,8 @@ $('#psm-save').addEventListener('click', async () => {
 
   // Apply rental mode immediately from the toggle
   _applyRentalMode($('#psm-rental-enabled')?.checked !== false);
+  _applyDynamicMode($('#psm-dynamic-enabled')?.checked !== false);
+  _applyInstallmentsMode($('#psm-installments-enabled')?.checked !== false);
 
   // Services / Repair Jobs on-off, from what the server saved
   {

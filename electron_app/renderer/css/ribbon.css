@@ -7556,11 +7556,12 @@ body.dark .att-flag.missing { color: #f87171; }
   display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 10px;
   background: var(--bg); align-content: start;
 }
-#pos-pagination {
+#pos-pagination, #service-pagination, #rental-pagination, #dynamic-pagination, #jobs-pos-pagination, #inst-pos-pagination {
   display: flex; gap: 4px; justify-content: center; align-items: center; flex-shrink: 0;
   padding: 8px 12px; border-top: 1px solid var(--border); background: var(--surface2);
 }
-#pos-pagination:empty { display: none; }
+#pos-pagination:empty, #service-pagination:empty, #rental-pagination:empty,
+#dynamic-pagination:empty, #jobs-pos-pagination:empty, #inst-pos-pagination:empty { display: none; }
 
 .product-card {
   background: var(--surface); border: 1px solid var(--border); border-radius: 11px;
@@ -8137,6 +8138,25 @@ body.dark .product-card .p-icon { background: rgba(255,255,255,.07); }
 .cm-dv-rental-badge--active    { background: rgba(34,197,94,.12); color: #16a34a; }
 .cm-dv-rental-badge--returned  { background: rgba(59,130,246,.12); color: #2563eb; }
 .cm-dv-rental-badge--cancelled { background: rgba(148,163,184,.18); color: #64748b; }
+/* Customers -> Installments tab */
+.cm-dv-inst-row { cursor: pointer; }
+.cm-dv-inst-row:hover { background: var(--hover-bg, rgba(59,130,246,.05)); }
+.cm-dv-inst-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.cm-dv-inst-product { font-weight: 500; color: var(--text-muted); margin-left: 6px; }
+.cm-dv-inst-bar { height: 4px; border-radius: 4px; background: var(--border-light, #e5e7eb); overflow: hidden; max-width: 260px; }
+.cm-dv-inst-bar > span { display: block; height: 100%; background: #3b82f6; border-radius: 4px; }
+.cm-dv-inst-bar.done > span { background: #16a34a; }
+.cm-dv-inst-badge--active    { background: rgba(59,130,246,.12); color: #2563eb; }
+.cm-dv-inst-badge--overdue   { background: rgba(239,68,68,.1);  color: #dc2626; }
+.cm-dv-inst-badge--completed { background: rgba(34,197,94,.12); color: #16a34a; }
+.cm-dv-inst-badge--cancelled { background: rgba(148,163,184,.18); color: #64748b; }
+.cm-dv-inst-view {
+  flex: 0 0 auto; display: inline-flex; align-items: center; gap: 5px;
+  padding: 4px 10px; font-size: 11px; font-weight: 600; white-space: nowrap;
+  border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text);
+  cursor: pointer;
+}
+.cm-dv-inst-view:hover { border-color: #3b82f6; color: #2563eb; }
 .cm-dv-rental-alert {
   display: flex; align-items: center; gap: 10px;
   margin: 0 20px 10px; padding: 9px 12px; border-radius: 8px;
