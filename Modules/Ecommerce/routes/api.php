@@ -24,10 +24,13 @@ Route::middleware([
     // Website / store settings
     Route::get   ('ecom/store',                  [$c, 'storeShow'])        ->name('ecom.store.show');
     Route::patch ('ecom/store',                  [$c, 'storeUpdate'])      ->name('ecom.store.update');
+    // Website Design live preview: renders an unsaved design, saves nothing
+    Route::post  ('ecom/store/preview',          [$c, 'storePreview'])     ->name('ecom.store.preview');
 
     // Online products (catalog products published to the website)
     Route::get   ('ecom/listings',               [$c, 'listingIndex'])     ->name('ecom.listings.index');
     Route::get   ('ecom/listings/candidates',    [$c, 'listingCandidates'])->name('ecom.listings.candidates');
+    Route::get   ('ecom/listings/categories',    [$c, 'listingCategories'])->name('ecom.listings.categories');
     Route::post  ('ecom/listings',               [$c, 'listingStore'])     ->name('ecom.listings.store');
     Route::patch ('ecom/listings/{id}',          [$c, 'listingUpdate'])    ->where('id', '[0-9]+')->name('ecom.listings.update');
     Route::delete('ecom/listings/{id}',          [$c, 'listingDestroy'])   ->where('id', '[0-9]+')->name('ecom.listings.destroy');
@@ -37,9 +40,17 @@ Route::middleware([
     Route::get   ('ecom/orders/{id}',            [$c, 'orderShow'])        ->where('id', '[0-9]+')->name('ecom.orders.show');
     Route::patch ('ecom/orders/{id}',            [$c, 'orderUpdate'])      ->where('id', '[0-9]+')->name('ecom.orders.update');
 
-    // Payment gateways (Stripe, PayHere) — secrets are write-only
+    // Contact messages sent from the website's contact form (inbox + unread badge)
+    Route::get   ('ecom/messages',               [$c, 'messageIndex'])     ->name('ecom.messages.index');
+    Route::get   ('ecom/messages/summary',       [$c, 'messageSummary'])   ->name('ecom.messages.summary');
+    Route::post  ('ecom/messages/read-all',      [$c, 'messageReadAll'])   ->name('ecom.messages.read-all');
+    Route::get   ('ecom/messages/{id}',          [$c, 'messageShow'])      ->where('id', '[0-9]+')->name('ecom.messages.show');
+    Route::patch ('ecom/messages/{id}',          [$c, 'messageUpdate'])    ->where('id', '[0-9]+')->name('ecom.messages.update');
+    Route::delete('ecom/messages/{id}',          [$c, 'messageDestroy'])   ->where('id', '[0-9]+')->name('ecom.messages.destroy');
+
+    // Payment gateways (Stripe, PayPal, PayHere, bank IPGs) — secrets are write-only
     Route::get   ('ecom/payment-gateways',           [$c, 'gatewayIndex'])  ->name('ecom.gateways.index');
-    Route::patch ('ecom/payment-gateways/{gateway}', [$c, 'gatewayUpdate']) ->where('gateway', '[a-z]+')->name('ecom.gateways.update');
+    Route::patch ('ecom/payment-gateways/{gateway}', [$c, 'gatewayUpdate']) ->where('gateway', '[a-z_]+')->name('ecom.gateways.update');
 
     // Website templates (selection is saved via PATCH ecom/store { template })
     Route::get   ('ecom/templates',              [$c, 'templateIndex'])    ->name('ecom.templates.index');
@@ -55,3 +66,21 @@ Route::middleware([
 // Public, unauthenticated gateway callbacks (no CSRF on the api group).
 Route::post('shop/{slug}/payhere/notify', [StorefrontController::class, 'payhereNotify'])
     ->where('slug', '[a-z0-9-]+')->middleware('throttle:60,1')->name('ecommerce.payhere.notify');
+// OnePay callback URL (merchant pastes it into their OnePay app). Unsigned: only triggers a status check.
+Route::post('shop/{slug}/onepay/notify', [StorefrontController::class, 'onepayNotify'])
+    ->where('slug', '[a-z0-9-]+')->middleware('throttle:60,1')->name('ecommerce.onepay.notify');
+// WEBXPAY return URL (merchant adds it in the WEBXPAY dashboard). The customer's browser POSTs the signed result here.
+Route::post('shop/{slug}/webxpay/return', [StorefrontController::class, 'webxpayReturn'])
+    ->where('slug', '[a-z0-9-]+')->middleware('throttle:60,1')->name('ecommerce.webxpay.return');
+// DirectPay _responseUrl: signed result posted by DirectPay's servers (sent with every payment request).
+Route::post('shop/{slug}/directpay/notify', [StorefrontController::class, 'directpayNotify'])
+    ->where('slug', '[a-z0-9-]+')->middleware('throttle:60,1')->name('ecommerce.directpay.notify');
+// Genie Business webhook (sent with each transaction). Only a pointer: the transaction is re-fetched from Genie.
+Route::post('shop/{slug}/genie/notify', [StorefrontController::class, 'genieNotify'])
+    ->where('slug', '[a-z0-9-]+')->middleware('throttle:60,1')->name('ecommerce.genie.notify');
+// Payments.lk webhook URL (merchant adds it in the Payments.lk dashboard). Only a pointer: the checkout is re-fetched.
+Route::post('shop/{slug}/paymentslk/notify', [StorefrontController::class, 'paymentsLkNotify'])
+    ->where('slug', '[a-z0-9-]+')->middleware('throttle:60,1')->name('ecommerce.paymentslk.notify');
+// Cybersource Secure Acceptance (HNB, Sampath, Commercial Bank): browser receipt + back-office post.
+Route::post('shop/{slug}/cybersource/{gateway}/return', [StorefrontController::class, 'cybersourceReturn'])
+    ->where(['slug' => '[a-z0-9-]+', 'gateway' => '[a-z_]+'])->middleware('throttle:60,1')->name('ecommerce.cybersource.return');

@@ -6,9 +6,11 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\Business\Models\Business;
+use Modules\Ecommerce\Models\ContactMessage;
 use Modules\Ecommerce\Models\Listing;
 use Modules\Ecommerce\Models\Order;
 use Modules\Ecommerce\Models\Store;
+use Modules\Ecommerce\Support\RichText;
 
 class StoreService
 {
@@ -35,6 +37,54 @@ class StoreService
     {
         if (array_key_exists('slug', $data)) {
             $data['slug'] = $this->uniqueSlug((string) $data['slug'], $store->id);
+        }
+
+        // Layout updates may send only some parts; keep the rest as they are.
+        if (array_key_exists('layout', $data)) {
+            $data['layout'] = array_intersect_key(
+                array_merge($store->resolvedLayout(), (array) $data['layout']),
+                Store::SECTIONS,
+            );
+        }
+
+        // Homepage sections are stored cleaned (known types and settings only).
+        if (array_key_exists('sections', $data)) {
+            $data['sections'] = Store::normalizeSections((array) $data['sections']);
+        }
+
+        // Chat box settings are stored cleaned; a partial update keeps the rest.
+        if (array_key_exists('chatbot', $data)) {
+            $data['chatbot'] = Store::normalizeChatbot(array_merge($store->resolvedChatbot(), (array) $data['chatbot']));
+        }
+
+        // Contact page settings are stored cleaned; a partial update keeps the rest.
+        if (array_key_exists('contact_page', $data)) {
+            $data['contact_page'] = Store::normalizeContactPage(array_merge($store->resolvedContactPage(), (array) $data['contact_page']));
+        }
+
+        // Policy pages: only known keys, blank ones dropped, rich text cleaned.
+        // A partial update keeps the others.
+        if (array_key_exists('pages', $data)) {
+            $pages = array_merge(is_array($store->pages) ? $store->pages : [], (array) $data['pages']);
+            $data['pages'] = collect(Store::PAGES)
+                ->map(fn ($t, $k) => is_string($pages[$k] ?? null) ? RichText::forStorage($pages[$k]) : null)
+                ->filter(fn ($v) => $v !== null)
+                ->all();
+            // The store's own pages (title + rich text), kept in the same column.
+            $custom = Store::normalizeCustomPages($pages['custom'] ?? []);
+            if ($custom) {
+                $data['pages']['custom'] = $custom;
+            }
+        }
+
+        // Bank transfer details: rich text (bold, lists...) cleaned like the store pages.
+        if (array_key_exists('bank_transfer_details', $data)) {
+            $data['bank_transfer_details'] = RichText::forStorage($data['bank_transfer_details']);
+        }
+
+        // Extra checkout fields are stored cleaned; an empty list turns them off.
+        if (array_key_exists('checkout_fields', $data)) {
+            $data['checkout_fields'] = Store::normalizeCheckoutFields($data['checkout_fields']) ?: null;
         }
 
         $store->fill($data)->save();
@@ -104,6 +154,7 @@ class StoreService
             'revenue_30d'      => round(array_sum(array_column($days, 'revenue')), 2),
             'status_counts'    => collect(Order::STATUSES)->mapWithKeys(fn ($s) => [$s => (int) ($byStatus[$s] ?? 0)]),
             'listed_products'  => (int) Listing::where('business_id', $business->id)->where('is_published', true)->count(),
+            'unread_messages'  => (int) ContactMessage::where('business_id', $business->id)->whereNull('read_at')->count(),
             'series'           => $days,
             'top_products'     => $top,
         ];

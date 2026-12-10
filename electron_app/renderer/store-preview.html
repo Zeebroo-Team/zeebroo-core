@@ -1,0 +1,26 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<!--
+  Website Design live preview shell. The builder (js/ecommerce.js) loads this page in an iframe
+  sandboxed with "allow-scripts" only (opaque origin: no access to the app, no forms, no popups,
+  no top navigation), then posts the storefront HTML rendered by POST ecom/store/preview.
+  A srcdoc frame would inherit the app's strict CSP (script-src 'self'), which blocks the
+  storefront's inline script - and the shop / product / cart / checkout pages are drawn by it.
+  This page has its own CSP: inline scripts plus the storefront's CDN styles, fonts and images.
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://cdnjs.cloudflare.com https://fonts.googleapis.com; font-src data: https://cdnjs.cloudflare.com https://fonts.gstatic.com; img-src http: https: data: blob:; frame-src https://maps.google.com https://www.google.com; form-action 'none'">
+</head>
+<body>
+<script>
+  window.addEventListener('message', function onHtml(e) {
+    if (e.source !== window.parent || !e.data || typeof e.data.sfHtml !== 'string') return;
+    window.removeEventListener('message', onHtml);
+    document.open();
+    document.write(e.data.sfHtml);
+    document.close();
+  });
+</script>
+</body>
+</html>

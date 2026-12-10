@@ -9029,7 +9029,7 @@ body.dark .han-icon-amber  { color: #fbbf24; }
 .co-right {
   width: 400px; flex-shrink: 0;
   padding: 14px 16px 14px; display: flex; flex-direction: column; gap: 10px;
-  overflow: hidden; background: var(--surface);
+  overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; background: var(--surface);
 }
 .co-right > * { flex-shrink: 0; }
 
@@ -9082,10 +9082,11 @@ body.dark .han-icon-amber  { color: #fbbf24; }
 .co-change-neg { color: #dc2626; }
 
 /* Numpad */
-.co-right > #co-numpad-section { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+/* Keypad fills free space but never shrinks below its rows (it used to spill under the note) */
+.co-right > #co-numpad-section { flex: 1 0 auto; display: flex; flex-direction: column; }
 .co-numpad {
   display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px;
-  flex: 1; min-height: 0; max-height: 330px; grid-auto-rows: minmax(30px, 1fr);
+  flex: 1 0 auto; max-height: 330px; grid-auto-rows: minmax(30px, 1fr);
 }
 .co-key {
   padding: 4px 6px; font-size: 18px; min-height: 0; font-weight: 700; text-align: center;
@@ -15186,6 +15187,24 @@ body.dark .bc-pick-nocode { color: #fbbf24; }
   font-size: 13px; font-family: inherit; outline: none;
 }
 .app-confirm-type input:focus { border-color: #dc2626; }
+
+/* Minimal variant (appConfirm({ minimal: true })) */
+#app-confirm-modal:has(.app-confirm-box.minimal) { background: rgba(15,23,42,.22); backdrop-filter: blur(2px); }
+.app-confirm-box.minimal {
+  width: 360px; border-radius: 12px; border: 1px solid var(--border);
+  box-shadow: 0 12px 36px rgba(15,23,42,.16);
+}
+.app-confirm-box.minimal .app-confirm-icon { display: none; }
+.app-confirm-box.minimal .app-confirm-body { padding: 20px 20px 0; }
+.app-confirm-box.minimal .app-confirm-title { font-size: 14px; font-weight: 600; margin-bottom: 6px; }
+.app-confirm-box.minimal .app-confirm-message { font-size: 13px; line-height: 1.55; }
+.app-confirm-box.minimal .app-confirm-footer { padding: 18px 16px 14px; gap: 6px; }
+.app-confirm-box.minimal .app-confirm-cancel {
+  border: none; background: transparent; color: var(--text-muted);
+  padding: 7px 12px; border-radius: 7px; font-weight: 500;
+}
+.app-confirm-box.minimal .app-confirm-cancel:hover { background: var(--surface2); color: var(--text); }
+.app-confirm-box.minimal .app-confirm-submit { padding: 7px 14px; border-radius: 7px; font-weight: 600; }
 /* ── End Generic Confirm Dialog ────────────────────────── */
 
 /* ── Stock Transfer detail: route card + history timeline ─ */

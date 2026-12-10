@@ -128,6 +128,7 @@ function appConfirm(opts) {
     icon = 'fa-circle-question',
     danger = false,
     typeToConfirm = '', // the submit button stays off until the user has typed this exactly
+    minimal = false,    // quiet variant: no icon, light backdrop, text-style cancel
   } = opts;
   return new Promise(resolve => {
     _appConfirmResolve = resolve;
@@ -138,6 +139,7 @@ function appConfirm(opts) {
     $('#app-confirm-submit-btn').disabled = !!typeToConfirm;
     $('#app-confirm-cancel-btn').style.display = '';
     $('#app-confirm-box').classList.toggle('danger', !!danger);
+    $('#app-confirm-box').classList.toggle('minimal', !!minimal);
     $('#app-confirm-icon').innerHTML = `<i class="fa ${icon}"></i>`;
     $('#app-confirm-title').textContent = title;
     $('#app-confirm-message').textContent = message;
@@ -345,7 +347,10 @@ const _sbSubNavs = {
   projects:      { tabs:'#panel-projects .fin-subnav-btn[data-pmsub]' },
   'my-projects': { tabs:'#pm-mine-view .fin-subnav-btn[data-mpsub]' },
   'event-mgmt':  { tabs:'#panel-event-mgmt .fin-subnav-btn[data-evtview]' },
-  ecommerce:     { tabs:'#panel-ecommerce .fin-subnav-btn[data-ecomview]' },
+  ecommerce:     { tabs:'#panel-ecommerce .fin-subnav-btn[data-ecomview]', extras:[
+    { btn:'#rb-ecom-setup',  icon:'fa-store',   label:'Store Setup' },
+    { btn:'#rb-ecom-design', icon:'fa-palette', label:'Website Design' },
+  ] },
 };
 
 // Toolbar buttons that open a view, listed with the sub-tab that marks that view as open.
@@ -364,7 +369,7 @@ const _sbToolViews = [
   ['.fin-subnav-btn[data-pmsub', { 'rb-pm-all-projects':'projects' }],
   ['.fin-subnav-btn[data-mpsub', { 'rb-mp-overview':'overview', 'rb-mp-tasks':'tasks', 'rb-mp-board':'board', 'rb-mp-calendar':'calendar', 'rb-mp-inbox':'inbox', 'rb-mp-achievements':'achievements' }],
   ['.fin-subnav-btn[data-evtview', { 'rb-brd-all':'brands', 'rb-rpt-all':'reporters', 'rb-ofc-all':'officers', 'rb-agc-all':'agencies', 'rb-ss-all':'salary', 'rb-crd-all':'coordinators', 'rb-pmt-all':'promoters', 'rb-job-all':'jobs' }],
-  ['.fin-subnav-btn[data-ecomview', { 'rb-ecom-dashboard':'dashboard', 'rb-ecom-orders':'orders', 'rb-ecom-products':'products', 'rb-ecom-settings':'settings', 'rb-ecom-template':'template', 'rb-ecom-slider':'slider', 'rb-ecom-payments':'payments' }],
+  ['.fin-subnav-btn[data-ecomview', { 'rb-ecom-dashboard':'dashboard', 'rb-ecom-orders':'orders', 'rb-ecom-products':'products' }],
 ].flatMap(([tab, views]) => Object.entries(views).map(([id, view]) => ({ id, isActive:_sbTabActive(`${tab}="${view}"]`) }))).concat(
   { id:'rb-leave-rules',         isActive:_sbViewShown('#leave-rules-view') },
   { id:'rb-rst-purchase-orders', isActive:_sbViewShown('#rst-po-view') },

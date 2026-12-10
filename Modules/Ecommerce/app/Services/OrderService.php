@@ -37,9 +37,18 @@ class OrderService
 
     public function update(Order $order, array $data): Order
     {
-        $order->fill($data)->save();
+        $order->fill($data);
+        if ($order->isDirty('payment_status')) {
+            // Refunded keeps the original paid date; back to unpaid clears it.
+            $order->paid_at = match ($order->payment_status) {
+                'paid'   => $order->paid_at ?? now(),
+                'unpaid' => null,
+                default  => $order->paid_at,
+            };
+        }
+        $order->save();
 
-        return $order->fresh('items');
+        return $order->fresh(['items', 'events']);
     }
 
     /**
@@ -100,9 +109,10 @@ class OrderService
             throw ValidationException::withMessages(['items' => 'The minimum order amount is ' . number_format((float) $store->min_order_amount, 2) . '.']);
         }
 
-        $shipping = round($store->shippingFor($subtotal), 2);
+        $shipping = round($store->shippingFor($subtotal, $customer['city'] ?? null), 2);
+        $answers  = $this->checkoutAnswers($store, is_array($customer['custom'] ?? null) ? $customer['custom'] : []);
 
-        return DB::transaction(function () use ($store, $customer, $items, $subtotal, $shipping, $paymentMethod) {
+        return DB::transaction(function () use ($store, $customer, $items, $subtotal, $shipping, $paymentMethod, $answers) {
             $order = Order::create([
                 'business_id'      => $store->business_id,
                 'order_no'         => $this->nextOrderNo($store->business_id),
@@ -113,6 +123,7 @@ class OrderService
                 'shipping_address' => $customer['address'],
                 'shipping_city'    => $customer['city'] ?? null,
                 'notes'            => $customer['notes'] ?? null,
+                'custom_fields'    => $answers ?: null,
                 'status'           => 'pending',
                 'payment_method'   => $paymentMethod,
                 'payment_status'   => 'unpaid',
@@ -127,6 +138,67 @@ class OrderService
         });
     }
 
+    /**
+     * Check the customer's answers to the store's extra checkout fields (sent as
+     * key => value) and return them with each field's label as it is now, so the
+     * order still reads correctly if the field is renamed or removed later.
+     * Unknown keys are ignored; blank optional answers are left out.
+     *
+     * @return array<int, array{key:string, label:string, value:string}>
+     */
+    public function checkoutAnswers(Store $store, array $given): array
+    {
+        $out    = [];
+        $errors = [];
+        foreach ($store->checkoutFields() as $f) {
+            $raw   = $given[$f['key']] ?? null;
+            $value = is_scalar($raw) ? trim((string) $raw) : '';
+            $err   = "custom.{$f['key']}";
+
+            if ($f['type'] === 'checkbox') {
+                $ticked = $value !== '' && filter_var($value, FILTER_VALIDATE_BOOLEAN);
+                if ($f['required'] && ! $ticked) {
+                    $errors[$err] = "Please tick \"{$f['label']}\".";
+                    continue;
+                }
+                $out[] = ['key' => $f['key'], 'label' => $f['label'], 'value' => $ticked ? 'Yes' : 'No'];
+                continue;
+            }
+
+            if ($value === '') {
+                if ($f['required']) {
+                    $errors[$err] = $f['type'] === 'select' ? "Choose {$f['label']}." : "Enter {$f['label']}.";
+                }
+                continue;
+            }
+
+            $max = $f['type'] === 'textarea' ? 2000 : 255;
+            if (mb_strlen($value) > $max) {
+                $errors[$err] = "{$f['label']} can be at most {$max} characters.";
+            } elseif ($f['type'] === 'number' && ! is_numeric($value)) {
+                $errors[$err] = "{$f['label']} must be a number.";
+            } elseif ($f['type'] === 'date' && ! self::isDate($value)) {
+                $errors[$err] = "{$f['label']} must be a valid date.";
+            } elseif ($f['type'] === 'select' && ! in_array($value, $f['options'], true)) {
+                $errors[$err] = "Choose one of the listed options for {$f['label']}.";
+            } else {
+                $out[] = ['key' => $f['key'], 'label' => $f['label'], 'value' => $value];
+            }
+        }
+
+        if ($errors) {
+            throw ValidationException::withMessages($errors);
+        }
+
+        return $out;
+    }
+
+    /** A real calendar date in YYYY-MM-DD form (what <input type="date"> sends). */
+    private static function isDate(string $v): bool
+    {
+        return (bool) preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $v, $m) && checkdate((int) $m[2], (int) $m[3], (int) $m[1]);
+    }
+
     /** @return string[] payment methods the storefront currently offers */
     public function allowedMethods(Store $store): array
     {
@@ -135,7 +207,11 @@ class OrderService
                 'cod'           => $store->cod_enabled,
                 'bank_transfer' => $store->bank_transfer_enabled,
             ])),
-            $this->gateways->usableKeys($store->business_id),
+            // Hide gateways that cannot take the store's currency (e.g. PayPal with LKR).
+            array_values(array_filter(
+                $this->gateways->usableKeys($store->business_id),
+                fn ($k) => $this->gateways->currencyProblem($k, strtoupper((string) $store->currency)) === null,
+            )),
         );
     }
 
@@ -162,6 +238,7 @@ class OrderService
             'shipping_address' => $o->shipping_address,
             'shipping_city'    => $o->shipping_city,
             'notes'            => $o->notes,
+            'custom_fields'    => array_values(is_array($o->custom_fields) ? $o->custom_fields : []),
             'status'           => $o->status,
             'payment_method'   => $o->payment_method,
             'payment_status'   => $o->payment_status,
@@ -186,8 +263,38 @@ class OrderService
                 'quantity'   => (float) $i->quantity,
                 'line_total' => (float) $i->line_total,
             ])->values();
+            $data['events'] = $this->timeline($o);
         }
 
         return $data;
+    }
+
+    /**
+     * Order history, oldest first. Orders placed before the history table existed get their
+     * "placed" (and "paid") entries rebuilt from placed_at / paid_at.
+     *
+     * @return array<int, array{type:string, from:?string, to:?string, by:?string, at:?string}>
+     */
+    public function timeline(Order $o): array
+    {
+        $events = $o->relationLoaded('events') ? $o->events : collect();
+
+        $out = $events->map(fn ($e) => [
+            'type' => $e->type,
+            'from' => $e->from_value,
+            'to'   => $e->to_value,
+            'by'   => $e->by_name,
+            'at'   => $e->created_at?->toIso8601String(),
+        ])->values()->all();
+
+        if (! $events->contains('type', 'placed') && $o->placed_at) {
+            array_unshift($out, ['type' => 'placed', 'from' => null, 'to' => 'pending', 'by' => $o->customer_name, 'at' => $o->placed_at->toIso8601String()]);
+        }
+        if ($o->paid_at && ! $events->contains(fn ($e) => $e->type === 'payment' && $e->to_value === 'paid')) {
+            $out[] = ['type' => 'payment', 'from' => 'unpaid', 'to' => 'paid', 'by' => null, 'at' => $o->paid_at->toIso8601String()];
+            usort($out, fn ($a, $b) => strcmp((string) $a['at'], (string) $b['at']));
+        }
+
+        return $out;
     }
 }
