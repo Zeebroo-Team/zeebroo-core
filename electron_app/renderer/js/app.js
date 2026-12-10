@@ -40364,18 +40364,26 @@ function _osmRenderActivity() {
 
 // ── Panel: What works offline ──
 const _osmSupport = [
-  { m: 'pos', yes: ['Sell with cash, card, credit and cheque — receipts print at once', 'Product search, barcode scan, categories, discounts and campaigns', 'Returns, voids and reverting bills', 'Cash drawer: opening cash and withdrawals', 'End-of-day settle', 'Gift cards and coupons (balance checked on this PC)', 'Rentals and rental returns', 'Service POS catalog', 'Today\'s summary including offline sales', 'Printing a sale as an invoice (numbered with the offline sale number until it uploads)'],
+  { m: 'pos', yes: ['Sell with cash, card, credit and cheque - receipts print at once', 'Product search, barcode scan, categories, discounts and campaigns', 'Returns, voids and reverting bills', 'Cash drawer: opening cash and withdrawals', 'End-of-day settle', 'Gift cards and coupons (balance checked on this PC)', 'Rentals and rental returns', 'Selling services (their service requests show at once, marked Not uploaded)', 'Jobs tab: take a job in, find it by job no, phone or ticket, and hand it over', 'Today\'s summary including offline sales', 'Printing a sale as an invoice (numbered with the offline sale number until it uploads)'],
     no: [] },
-  { m: 'sales', yes: ['Transactions, history, pending credits', 'Invoices, quotations and sales orders — create, edit, mark sent / paid, cancel', 'Subscriptions, reverted bills and cheques lists', 'Search and status filters on every list'],
+  { m: 'sales', yes: ['Transactions, history, pending credits', 'Invoices, quotations and sales orders - create, edit, mark sent / paid, cancel', 'Subscriptions, reverted bills and cheques lists', 'Search and status filters on every list'],
     no: ['Sharing an invoice link', 'Notifying a subscriber by e-mail'] },
   { m: 'customers', yes: ['Full customer list and search', 'Add and edit customers, customer categories', 'Import customers from CSV', 'Receive credit payments'], no: [] },
   { m: 'inventory', yes: ['Products list, add and edit products (sellable at once)', 'Categories, brands, units, discounts, sale campaigns', 'Purchase orders, goods receive, cheques, stock audits and transfers', 'Suppliers and supplier categories', 'Gift card groups and coupons'],
     no: ['Product / supplier CSV import', 'Generating barcode SKUs', 'AI category suggestions', 'Product export'] },
-  { m: 'finance', yes: ['Overview, financial flow, profit report', 'Bills — create, pay, delete', 'Loans, rentals, properties, modifications, investments', 'Budgets and budget actuals', 'Bank accounts and balances'],
+  { m: 'finance', yes: ['Overview, financial flow, profit report', 'Bills - create, pay, delete', 'Loans, rentals, properties, modifications, investments', 'Budgets and budget actuals', 'Bank accounts and balances'],
     no: ['Scanning a bill with AI', 'Sales reports for dates never opened online'] },
-  { m: 'hr', yes: ['Employees — add, edit, view details', 'Departments, positions, allowance types', 'Leave requests and leave rules', 'Payroll rule sets and cycles', 'HR settings'],
+  { m: 'hr', yes: ['Employees - add, edit, view details', 'Departments, positions, allowance types', 'Leave requests and leave rules', 'Payroll rule sets and cycles', 'HR settings'],
     no: ['Attendance import', 'Leave preview calculation', 'Attendance for dates never opened online'] },
-  { m: 'services', yes: ['Service requests — create, start, complete, cancel', 'Service catalog and categories', 'Search and status filters'], no: [] },
+  { m: 'services', yes: [
+      'Service requests - create, start, complete, cancel',
+      'Service catalog and categories',
+      'Search and status filters',
+      'Repair jobs - take in with a ticket number, edit details and the bill, change status',
+      'Job advances and refunds (counted in the cash drawer)',
+      'Job types and job statuses',
+    ],
+    no: [] },
   { m: 'crm', yes: ['Relations, pipelines, contacts, tasks, follow-ups and the Marketing inbox list', 'New leads, editing leads, assignees and stage checklists', 'Moving leads between stages, hold, resume, won, lost and reopen', 'Follow-ups, tasks and lead messages', 'Full lead details for your 40 most recently updated leads, and any lead you opened'],
     no: ['Creating, sending or approving quotations', 'Forwarding, verifying and merging in the Marketing inbox', 'Importing leads, and attaching files', 'Setup: relations, stages, forms, permissions and org structure', 'CRM reports for dates never opened online'] },
   { m: 'settings', yes: ['Business, general, receipt, tax and invoice settings', 'Users, roles, branches, counters, cashiers', 'Mail and HR settings', 'Notifications'],
@@ -40384,15 +40392,15 @@ const _osmSupport = [
 
 function _osmRenderSupport() {
   $('#osm-support').innerHTML = `
-    <div class="osm-callout"><b>How offline works.</b> While online, this PC quietly downloads your products, customers and the screens of every tab, and keeps them fresh. When the internet drops, everything below keeps working from this PC — what you add, edit or delete is shown at once and saved here, even if the PC is restarted. When the internet is back it all uploads by itself, in the order it happened. Up to ${_offline.maxOfflineDays || 7} days offline is supported.</div>
-    <div class="osm-callout"><b>Good to know.</b> Connect once after installing so the data can download. Numbers the server works out (totals, profit, stock on other tills) catch up after the upload. If the server cannot accept something — for example a gift card also used on another till — it shows in History with the reason.</div>
+    <div class="osm-callout"><b>How offline works.</b> While online, this PC quietly downloads your products, customers and the screens of every tab, and keeps them fresh. When the internet drops, everything below keeps working from this PC - what you add, edit or delete is shown at once and saved here, even if the PC is restarted. When the internet is back it all uploads by itself, in the order it happened. Up to ${_offline.maxOfflineDays || 7} days offline is supported.</div>
+    <div class="osm-callout"><b>Good to know.</b> Connect once after installing so the data can download. Numbers the server works out (totals, profit, stock on other tills) catch up after the upload. If the server cannot accept something (for example a gift card also used on another till) it shows in History with the reason.</div>
     <div class="osm-support-grid">${_osmSupport.map(x => {
       const m = _osmModuleByKey[x.m];
       return `<div class="osm-support-card">
         <h4><i class="fa ${m.icon}"></i> ${escHtml(m.name)}</h4>
         <ul>
           ${x.yes.map(t => `<li class="yes"><i class="fa fa-check"></i><span>${escHtml(t)}</span></li>`).join('')}
-          ${x.no.map(t => `<li class="no"><i class="fa fa-wifi"></i><span>${escHtml(t)} — needs internet</span></li>`).join('')}
+          ${x.no.map(t => `<li class="no"><i class="fa fa-wifi"></i><span>${escHtml(t)} - needs internet</span></li>`).join('')}
         </ul>
       </div>`;
     }).join('')}</div>`;
@@ -40482,6 +40490,20 @@ window.electronAPI.offlineStatus().then(s => { _offline = s; _renderOfflinePill(
 
 $$('[data-offline-pill]').forEach(el => el.addEventListener('click', _openOfflinePanel));
 $('#offline-sync-close').addEventListener('click', _closeOfflinePanel);
+
+// Maximize / restore the Offline & Sync panel; the choice is remembered.
+function _osmSetMax(on) {
+  const btn = $('#offline-sync-max');
+  $('#offline-sync-modal .osm').classList.toggle('is-max', on);
+  btn.querySelector('i').className = on ? 'fa fa-compress' : 'fa fa-expand';
+  btn.title = on ? 'Restore' : 'Maximize';
+  btn.setAttribute('aria-label', btn.title);
+  try { localStorage.setItem('osm-max', on ? '1' : '0'); } catch {}
+}
+$('#offline-sync-max').addEventListener('click', () => {
+  _osmSetMax(!$('#offline-sync-modal .osm').classList.contains('is-max'));
+});
+try { _osmSetMax(localStorage.getItem('osm-max') === '1'); } catch {}
 $('#offline-sync-modal').addEventListener('click', e => {
   if (e.target === e.currentTarget) _closeOfflinePanel();
 });
@@ -56467,38 +56489,44 @@ function _svcRenderRequestRows() {
   tbody.innerHTML = rows.map(r => {
     const sched = r.scheduled_at
       ? new Date(r.scheduled_at).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })
-      : '<span style="color:var(--text-light)">—</span>';
-    const price = r.total_price != null
-      ? (currencyPosition() === 'before' ? `${cur} <strong>${r.total_price.toFixed(2)}</strong>` : `<strong>${r.total_price.toFixed(2)}</strong> ${cur}`)
-      : '<span style="color:var(--text-light)">—</span>';
+      : '<span style="color:var(--text-light)">-</span>';
+    const amount = r.total_price != null && r.total_price !== '' ? Number(r.total_price) : null;
+    const price = amount != null && Number.isFinite(amount)
+      ? (currencyPosition() === 'before' ? `${cur} <strong>${amount.toFixed(2)}</strong>` : `<strong>${amount.toFixed(2)}</strong> ${cur}`)
+      : '<span style="color:var(--text-light)">-</span>';
     const badge = `<span class="svc-status-badge" style="background:${r.status_color}18;color:${r.status_color};border:1px solid ${r.status_color}35">${escHtml(r.status_label)}</span>`;
     const svcSub = r.service_item ? `<div class="svc-req-sub"><i class="fa fa-screwdriver-wrench" style="margin-right:3px;opacity:.6"></i>${escHtml(r.service_item.name)}</div>` : '';
 
+    // A request from a POS sale saved offline has no record yet: nothing to act on until it uploads.
+    const actionable = !r.from_offline_sale;
     // Start always opens the dialog (PM options shown inside if feature is on)
-    const startBtn   = r.status === 'pending'
+    const startBtn   = actionable && r.status === 'pending'
       ? `<button class="svc-action-btn svc-action-progress" data-svc-start="${r.id}"><i class="fa fa-rotate"></i> Start</button>`
       : '';
-    const cancelBtn  = (r.status === 'pending' || r.status === 'in_progress')
+    const cancelBtn  = actionable && (r.status === 'pending' || r.status === 'in_progress')
       ? `<button class="svc-action-btn svc-action-cancel" data-svc-status="${r.id}" data-svc-to="cancelled"><i class="fa fa-ban"></i> Cancel</button>`
       : '';
-    const completeBtn = r.status === 'in_progress'
+    const completeBtn = actionable && r.status === 'in_progress'
       ? `<button class="svc-action-btn svc-action-complete" data-svc-status="${r.id}" data-svc-to="completed"><i class="fa fa-circle-check"></i> Complete</button>`
       : '';
     const btns = [startBtn, completeBtn, cancelBtn].filter(Boolean).join('');
 
     const projectCell = pmOn
-      ? `<td>${r.project ? `<span class="svc-proj-tag"><i class="fa fa-diagram-project" style="margin-right:4px;opacity:.6"></i>${escHtml(r.project.name)}</span>` : '<span style="color:var(--text-light);font-size:12px">—</span>'}</td>`
+      ? `<td>${r.project ? `<span class="svc-proj-tag"><i class="fa fa-diagram-project" style="margin-right:4px;opacity:.6"></i>${escHtml(r.project.name)}</span>` : '<span style="color:var(--text-light);font-size:12px">-</span>'}</td>`
+      : '';
+    const offlineTag = r.offline
+      ? ` <span class="job-offline-tag" title="${r.from_offline_sale ? 'From a POS sale saved on this PC. The request is created when the sale uploads.' : 'Saved on this PC. It uploads when the internet is back.'}">Not uploaded</span>`
       : '';
 
     return `<tr class="inv-row">
-      <td><span class="svc-req-num">${escHtml(r.request_number || '—')}</span></td>
-      <td><div class="svc-req-title">${escHtml(r.title || '—')}</div>${svcSub}</td>
+      <td><span class="svc-req-num">${escHtml(r.request_number || '-')}</span>${offlineTag}</td>
+      <td><div class="svc-req-title">${escHtml(r.title || '-')}</div>${svcSub}</td>
       <td>${r.customer ? `<div style="font-weight:500">${escHtml(r.customer.name)}</div>` : '<span style="color:var(--text-light)">Walk-in</span>'}</td>
       ${projectCell}
       <td>${badge}</td>
       <td style="font-size:12px;white-space:nowrap">${sched}</td>
       <td style="text-align:right;font-size:13px">${price}</td>
-      <td style="text-align:center"><div style="display:flex;gap:5px;justify-content:center">${btns || '<span style="color:var(--text-light);font-size:12px">—</span>'}</div></td>
+      <td style="text-align:center"><div style="display:flex;gap:5px;justify-content:center">${btns || '<span style="color:var(--text-light);font-size:12px">-</span>'}</div></td>
     </tr>`;
   }).join('');
 
@@ -56521,7 +56549,8 @@ async function setSvcRequestStatus(id, status, projectId = null, createTask = nu
     const r = _svcAllRequests.find(x => x.id === id);
     if (r) Object.assign(r, res.body?.data || {});
     _svcRenderRequestRows();
-    if (res.body?.pm_task) toast('Task created in project', 'success');
+    if (res.offline) toast('Saved on this PC. It uploads when the internet is back.', 'info');
+    else if (res.body?.pm_task) toast('Task created in project', 'success');
     else toast('Status updated', 'success');
   } else {
     toast(res.body?.message || 'Failed to update status', 'error');
@@ -58102,7 +58131,8 @@ $('#svc-new-req-modal-save')?.addEventListener('click', async () => {
     _closeNewRequestModal();
     _svcAllRequests.unshift(res.body.data);
     _svcRenderRequestRows();
-    toast('Request created', 'success');
+    if (res.offline) toast('Request saved on this PC. It uploads when the internet is back.', 'info');
+    else toast('Request created', 'success');
   } else {
     alertEl.textContent = res.body?.message || 'Failed to create request.';
     alertEl.style.display = 'block';

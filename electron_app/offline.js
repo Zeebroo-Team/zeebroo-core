@@ -1110,8 +1110,24 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
     if (action && action !== 'status' && action !== 'payments') return null;
     const statuses = s.cache['/jobs/statuses']?.body?.data || [];
     const now = new Date().toISOString();
-    const apply = r => {
-      if (action === 'status') {
+    const detailKey = `${JOBS}/${t.id}`;
+    const hasDetail = !!(s.cache[detailKey]?.body?.data && typeof s.cache[detailKey].body.data === 'object');
+    const apply = (r, isDetail) => {
+      if (!action) {
+        // Edit (PUT): the bill and the asked details are lists, which the plain
+        // field copy leaves out. Kept on the opened copy, or on the list row
+        // when the job was never opened, so the job shows its new bill offline.
+        if (Array.isArray(body.field_values)) r.field_values = body.field_values;
+        if (Array.isArray(body.lines) && (isDetail || !hasDetail)) {
+          const before = new Map((Array.isArray(r.lines) ? r.lines : []).map(l => [String(l.uid), l]));
+          r.lines = body.lines.map(l => {
+            const prev = before.get(String(l.uid));
+            const out = { id: null, unit_cost: null, ...(prev || {}), ...l };
+            out.stock_taken = l.line_type === 'product' && l.take_stock_now !== false;
+            return out;
+          });
+        }
+      } else if (action === 'status') {
         const to = statuses.find(x => Number(x.id) === Number(body.job_status_id));
         if (!to) return;
         const fromName = r.status?.name || null;
@@ -1134,12 +1150,11 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
     const keys = eachCachedList(s, JOBS, rows => {
       const r = rows.find(x => String(x.id) === String(t.id));
       if (!r) return false;
-      apply(r);
+      apply(r, false);
       view = view || r;
     });
-    const detailKey = `${JOBS}/${t.id}`;
     const detail = s.cache[detailKey]?.body?.data;
-    if (detail && typeof detail === 'object') { apply(detail); keys.push(detailKey); view = detail; }
+    if (hasDetail) { apply(detail, true); keys.push(detailKey); view = detail; }
     return { keys, view: view ? JSON.parse(JSON.stringify(view)) : null };
   }
 
@@ -1202,6 +1217,103 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
     if (keys.length) saveCacheKeys(keys);
   }
 
+  // ── Service requests offline ───────────────────────────────────────────
+  // Same labels / colours as ServiceRequest::statusLabel() / statusColor().
+  const SVC_REQ = '/service/requests';
+  const SVC_STATUS = {
+    pending:     ['Pending', '#f59e0b'],
+    in_progress: ['In Progress', '#3b82f6'],
+    completed:   ['Completed', '#10b981'],
+    cancelled:   ['Cancelled', '#94a3b8'],
+  };
+
+  function svcStatusView(status) {
+    const known = SVC_STATUS[status];
+    return {
+      status,
+      status_label: known ? known[0] : String(status || '').charAt(0).toUpperCase() + String(status || '').slice(1),
+      status_color: known ? known[1] : '#64748b',
+    };
+  }
+
+  // A service from the downloaded Services → Catalog list (has the price
+  // rules), or else the POS service grid.
+  function svcCatalogItem(s, id) {
+    if (id == null || id === '') return null;
+    const mgmt = s.cache['/service/catalog?q=']?.body?.data;
+    const hit = Array.isArray(mgmt) ? mgmt.find(x => String(x.id) === String(id)) : null;
+    if (hit) return hit;
+    const pos = s.cache['/service/pos/catalog?q=&category=']?.body?.data?.services;
+    return Array.isArray(pos) ? pos.find(x => String(x.id) === String(id)) || null : null;
+  }
+
+  // A request added offline: what PosServiceApiController::formatRequest() would show.
+  function serviceRequestExtras(body, s) {
+    const item = svcCatalogItem(s, body.service_item_id);
+    const given = body.total_price !== undefined && body.total_price !== null && body.total_price !== '';
+    let price = given ? Number(body.total_price) : null;
+    // The server keeps the catalog price unless the service allows a custom amount.
+    if (item && item.allow_price_adjustment === false) price = Number(item.price);
+    if (price !== null && !Number.isFinite(price)) price = null;
+    const customer = body.customer_id != null && body.customer_id !== ''
+      ? s.customers.items.find(c => String(c.id) === String(body.customer_id)) : null;
+    return {
+      row: {
+        request_number: 'Waiting to upload', title: body.title || '', ...svcStatusView('pending'),
+        total_price: price, scheduled_at: body.scheduled_at || null, notes: body.notes || null,
+        customer: customer ? { id: customer.id, name: customer.name } : null,
+        service_item: item ? { id: item.id, name: item.name } : null,
+        project: null, project_id: body.project_id || null,
+      },
+      detail: {},
+    };
+  }
+
+  // Service requests a POS sale saved on this PC will create once it uploads
+  // (one per unit, like SaleService). Shown in Services → Requests until then.
+  function offlineServiceRequestRows(s) {
+    const rows = [];
+    for (const e of s.outbox) {
+      if (e.status === 'synced' || e.voided) continue;
+      (e.body?.items || []).forEach((i, idx) => {
+        if (i.item_type !== 'service') return;
+        const line = e.receipt?.items?.[idx];
+        const item = svcCatalogItem(s, i.service_item_id);
+        const units = Math.max(1, Math.round(Number(i.quantity) || 1));
+        const name = line?.product_name || item?.name || 'Service';
+        for (let u = 0; u < units; u += 1) {
+          rows.push({
+            // Never sent to the server: these rows have no actions.
+            id: e.local_id * 1000 - idx * 100 - u,
+            request_number: e.offline_ref, title: name, ...svcStatusView('pending'),
+            total_price: line ? Number(line.unit_sell_price) : (item ? Number(item.price) : null),
+            scheduled_at: e.body?.scheduled_at || null, notes: e.body?.notes || null,
+            customer: e.receipt?.pos_customer_id ? { id: e.receipt.pos_customer_id, name: e.receipt.customer_name || '' } : null,
+            service_item: { id: i.service_item_id, name },
+            project: null, project_id: null, created_at: e.sold_at,
+            offline: true, from_offline_sale: true,
+          });
+        }
+      });
+    }
+    return rows;
+  }
+
+  // Adds them on top of a requests list (never changes the stored copy).
+  function withOfflineServiceRequests(s, p, res) {
+    const [pathname, params] = splitPath(p);
+    if (pathname !== SVC_REQ) return res;
+    const q = String(params.get('q') || '').toLowerCase().trim();
+    const status = params.get('status') || '';
+    const extra = offlineServiceRequestRows(s).filter(r =>
+      (!status || r.status === status) &&
+      (!q || [r.request_number, r.title, r.customer?.name].some(v => String(v || '').toLowerCase().includes(q))));
+    if (!extra.length) return res;
+    if (!res) return { status: 200, offline: true, body: { data: extra } };
+    if (res.status !== 200 || !Array.isArray(res.body?.data)) return res;
+    return { ...res, body: { ...res.body, data: [...extra, ...res.body.data] } };
+  }
+
   // Gift card / coupon "Generate" offline: same format as the server, not
   // already in the downloaded list (the server re-checks on upload).
   function localCode(s, pathname) {
@@ -1246,6 +1358,12 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
     if (pathname === JOBS) return localJobsList(s, params);
     const jobMatch = pathname.match(/^\/jobs\/orders\/(-?\d+)$/);
     if (jobMatch && !s.cache[p]) { const local = localJobDetail(s, jobMatch[1]); if (local) return local; }
+
+    if (pathname === SVC_REQ) {
+      const svcHit = s.cache[p];
+      const base = svcHit ? { status: 200, offline: true, cachedAt: svcHit.at, body: svcHit.body } : localListFallback(s, pathname, params);
+      return withOfflineServiceRequests(s, p, base);
+    }
 
     if (pathname === '/today-summary' && s.cache[p]) return localTodaySummary(s, s.cache[p]);
     // Paged requests always come from the full cached list, so pages stay consistent
@@ -2260,6 +2378,7 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
       : (m === 'POST' && t.rest.length === 1 ? ACTION_STATUS[t.rest[0]] : null);
     const change = r => {
       if (!t.rest.length) Object.assign(r, fields);
+      else if (status && t.collection === SVC_REQ) Object.assign(r, svcStatusView(status));
       else if (status) {
         r.status = status;
         if ('status_label' in r) r.status_label = status.charAt(0).toUpperCase() + status.slice(1);
@@ -2316,6 +2435,7 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
   // the offline sale's until the server gives it a real one on upload.
   function offlineRecordExtras(collection, body, s) {
     if (collection === JOBS) return jobCreateExtras(body, s);
+    if (collection === SVC_REQ) return serviceRequestExtras(body, s);
     if (collection !== '/invoices') return { row: {}, detail: {} };
     const r2 = v => Math.round(v * 100) / 100;
     const items = (body.items || []).map((i, idx) => {
@@ -3252,6 +3372,8 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
               item.server_id = data.id || null;
               // For returns made against the offline receipt (mapReturnItems)
               item.server_items = (data.items || []).map(i => ({ id: i.id, product_id: i.product_id, layer: i.product_stock_layer_id, quantity: i.quantity }));
+              // Its service requests now exist on the server: download them on the next refresh.
+              if (box.isCurrent && (item.body?.items || []).some(i => i.item_type === 'service')) st.refreshCollections.add(SVC_REQ);
             }
           } else {
             const resolved = item.kind === 'generic'
@@ -3681,7 +3803,7 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
       }
       setOnline(true);
       if (res.status === 200 && !/generate-code$/.test(pathname)) remember(p, res.body, true);
-      return s && res.status === 200 ? withOfflineSales(s, p, res) : res;
+      return s && res.status === 200 ? withOfflineServiceRequests(s, p, withOfflineSales(s, p, res)) : res;
     }
 
     if (s && pathname.startsWith(`${CRM_SCOPE}/`)) return crmWrite(m, p, body || {}, s);

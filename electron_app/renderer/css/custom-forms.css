@@ -17,6 +17,19 @@
 .cfm-side-name { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cfm-side-star { align-self: center; color: #f59e0b; font-size: 11px; }
 .jt-nav-item.active .cfm-side-star { color: #fff; }
+.cfm-def-card { margin: 0 2px 6px; padding: 10px 8px 6px; border-radius: 12px; background: var(--mac-field, #fff); box-shadow: 0 0 0 .5px var(--mac-line), 0 1px 2px rgba(0,0,0,.04); }
+.cfm-def-head { display: flex; align-items: center; gap: 6px; padding: 0 6px 6px; font-size: 12px; font-weight: 700; color: var(--mac-text); }
+.cfm-def-head > i { color: #f59e0b; font-size: 11px; }
+.cfm-def-off { margin-left: auto; font-size: 10.5px; font-weight: 600; color: #d97706; }
+.cfm-def-row { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px; border: 0; border-radius: 8px; background: transparent; font: inherit; font-size: 12px; text-align: left; color: var(--mac-text); cursor: pointer; }
+.cfm-def-row:hover:not(:disabled) { background: var(--mac-fill); }
+.cfm-def-row > i { width: 16px; text-align: center; color: var(--mac-accent); font-size: 12px; }
+.cfm-def-purpose { flex-shrink: 0; color: var(--mac-muted); }
+.cfm-def-name { flex: 1; min-width: 0; text-align: right; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cfm-def-row.unset { cursor: default; }
+.cfm-def-row.unset .cfm-def-name { font-weight: 400; color: var(--mac-muted); font-style: italic; }
+.cfm-def-row.unset > i { color: var(--mac-muted); }
+.cfm-def-empty { padding: 4px 6px 6px; font-size: 12px; color: var(--mac-muted); }
 .cfm-side-off { align-self: center; font-size: 10px; font-weight: 600; padding: 1px 6px; border-radius: 999px; background: var(--mac-fill); color: var(--mac-muted); }
 
 /* Notes and empty states */
