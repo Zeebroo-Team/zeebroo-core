@@ -3,8 +3,10 @@
 namespace Modules\Ecommerce\Services;
 
 use Modules\Ecommerce\Models\Order;
+use Modules\Ecommerce\Models\OrderItem;
 use Modules\Ecommerce\Models\PaymentGateway;
 use Modules\Ecommerce\Models\Store;
+use Modules\Product\Models\Product;
 use Modules\Product\Models\ProductCategory;
 
 /**
@@ -69,6 +71,8 @@ class StorefrontService
             'payMethods' => $this->paymentOptions($store),
             'sections'   => $store->resolvedSections(),
             'pages'      => $store->filledPages(),
+            'chatbot'    => $store->resolvedChatbot(),
+            'contactPage' => $store->resolvedContactPage(),
         ];
     }
 
@@ -104,6 +108,76 @@ class StorefrontService
      */
     public function previewHtml(Store $store, array $design): string
     {
+        $draft = $this->applyDesign($store, $design);
+
+        return view('ecommerce::storefront', $this->pageData($draft, true) + ['preview' => true])->render();
+    }
+
+    /** View data for ecommerce::order (the order confirmation / thank-you page). */
+    public function orderPageData(Store $store, Order $order, bool $cancelled = false, bool $preview = false): array
+    {
+        $productIds = $order->items->pluck('product_id')->filter()->unique();
+        $images     = $productIds->isEmpty() ? collect() : Product::with('imageFile')->whereIn('id', $productIds)->get()
+            ->mapWithKeys(fn ($p) => [$p->id => $p->imageUrl()]);
+
+        $qty = fn ($q) => rtrim(rtrim(number_format((float) $q, 3), '0'), '.');
+        $waText = "Hi {$store->name}, about my order {$order->order_no} (total " . trim(($store->currency ?: '') . ' ' . number_format((float) $order->total, 2)) . ").\n"
+            . $order->items->map(fn ($i) => $qty($i->quantity) . ' x ' . $i->name)->implode("\n");
+
+        return [
+            'store'       => $store,
+            'template'    => $store->templateKey(),
+            'layout'      => $store->resolvedLayout(),
+            'order'       => $order,
+            'images'      => $images,
+            'cancelled'   => $cancelled,
+            'preview'     => $preview,
+            'methodLabel' => $this->methodLabel($order->payment_method),
+            'waLink'      => $store->whatsappLink($waText),
+        ];
+    }
+
+    /**
+     * The order confirmation page with an unsaved design, filled with a sample order made from the
+     * store's own online products (nothing is saved). Shown in the desktop builder preview.
+     */
+    public function previewOrderHtml(Store $store, array $design): string
+    {
+        $draft = $this->applyDesign($store, $design);
+
+        $picked = $this->listings->storefront($store->business)->take(3)->values();
+        $order  = new Order([
+            'order_no'         => 'WEB-000123',
+            'customer_name'    => 'Nimal Perera',
+            'customer_phone'   => '0771234567',
+            'shipping_address' => '12 Temple Road',
+            'shipping_city'    => $store->shop_town ?: 'Colombo',
+            'status'           => 'confirmed',
+            'payment_method'   => 'cod',
+            'payment_status'   => 'unpaid',
+            'placed_at'        => now(),
+        ]);
+        $items = $picked->isEmpty()
+            ? collect([new OrderItem(['name' => 'Sample product', 'unit_price' => 2500, 'quantity' => 2, 'line_total' => 5000])])
+            : $picked->map(fn ($l, $i) => new OrderItem([
+                'product_id' => $l->product_id,
+                'name'       => $l->displayTitle(),
+                'unit_price' => $l->price(),
+                'quantity'   => $i + 1,
+                'line_total' => $l->price() * ($i + 1),
+            ]));
+        $subtotal = (float) $items->sum('line_total');
+        $order->subtotal     = $subtotal;
+        $order->shipping_fee = (float) ($store->shipping_flat_rate ?? 0);
+        $order->total        = $subtotal + (float) $order->shipping_fee;
+        $order->setRelation('items', $items);
+
+        return view('ecommerce::order', $this->orderPageData($draft, $order, false, true))->render();
+    }
+
+    /** A copy of the store with an unsaved design (template, layout, theme_color, sections) applied. */
+    private function applyDesign(Store $store, array $design): Store
+    {
         $draft = clone $store;
         if (array_key_exists('template', $design)) {
             $draft->template = $design['template'];
@@ -117,9 +191,15 @@ class StorefrontService
         if (array_key_exists('sections', $design)) {
             $draft->sections = Store::normalizeSections((array) $design['sections']);
         }
+        if (array_key_exists('chatbot', $design)) {
+            $draft->chatbot = Store::normalizeChatbot((array) $design['chatbot']);
+        }
+        if (array_key_exists('contact_page', $design)) {
+            $draft->contact_page = Store::normalizeContactPage((array) $design['contact_page']);
+        }
         $draft->is_published = true;
 
-        return view('ecommerce::storefront', $this->pageData($draft, true) + ['preview' => true])->render();
+        return $draft;
     }
 
     /** @return array<int, array{key:string,label:string,online:bool}> */
@@ -128,7 +208,7 @@ class StorefrontService
         return collect($this->orders->allowedMethods($store))->map(fn ($k) => [
             'key'    => $k,
             'label'  => self::OFFLINE_LABELS[$k] ?? ('Pay online - ' . PaymentGateway::CATALOG[$k]['name']),
-            'online' => in_array($k, Order::ONLINE_METHODS, true),
+            'online' => isset(PaymentGateway::CATALOG[$k]),
         ])->values()->all();
     }
 

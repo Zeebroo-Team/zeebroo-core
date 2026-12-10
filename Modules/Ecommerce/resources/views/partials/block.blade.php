@@ -92,6 +92,8 @@
             <section class="sf-block sf-about-block{{ ($b['image_url'] ?? null) ? ' has-img' : '' }}">
                 @if($b['image_url'] ?? null)<div class="sf-about-img"><img src="{{ $b['image_url'] }}" alt="" loading="lazy"></div>@endif
                 <div class="sf-about-txt">
+                    {{-- Logo above the story: shown by the "Centred story" About page layout (ab-centered) --}}
+                    @if($page && $store->logo_url)<img class="sf-about-logo" src="{{ $store->logo_url }}" alt="">@endif
                     @if($page)<h1>{{ $title ?: 'About ' . $store->name }}</h1>@elseif($title)<h2>{{ $title }}</h2>@endif
                     @if($store->tagline)<p class="sf-about-tag">{{ $store->tagline }}</p>@endif
                     @if($aboutText)<p class="sf-pre">{{ $aboutText }}</p>@else<p class="sf-muted">-</p>@endif
@@ -122,8 +124,9 @@
         @if(count($b['items'] ?? []))
             <section class="sf-block sf-faq">
                 @if($page)<h1>{{ $title ?: 'Frequently asked questions' }}</h1>@elseif($title)<div class="sf-block-head"><h2>{{ $title }}</h2></div>@endif
+                @php $faqOpen = $page && (($L['faq'] ?? null) === 'cards'); /* FAQ page "Open cards": every answer shown */ @endphp
                 @foreach($b['items'] as $qa)
-                    <details class="sf-qa"><summary>{{ $qa['q'] }}<i class="fa fa-chevron-down"></i></summary><p class="sf-pre">{{ $qa['a'] }}</p></details>
+                    <details class="sf-qa" @if($faqOpen) open @endif><summary>{{ $qa['q'] }}<i class="fa fa-chevron-down"></i></summary><p class="sf-pre">{{ $qa['a'] }}</p></details>
                 @endforeach
             </section>
         @endif

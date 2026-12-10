@@ -4,12 +4,18 @@
     $currency = $store->currency ?: '';
     $title    = $store->seo_title ?: $store->name;
     // Website builder: one variant per part, each applied as a body class (hd-*, hero-*, sl-*, card-*, sp-*, pd-*, cart-*, co-*, ft-*).
-    $L        = $layout;
+    // Loading screen (ld-*) and animations (mo-*) are off unless the owner picked them.
+    $L        = $layout + ['loader' => 'none', 'motion' => 'none', 'chat' => 'none', 'info' => 'sidebar', 'contact' => 'cards', 'about' => 'side', 'faq' => 'accordion'];
     $blocks   = collect($sections ?? Store::normalizeSections(Store::defaultSections()));
     $pages    = $pages ?? [];
     $socials  = $store->socialLinks();
     $wa       = $store->whatsappLink();
-    $waChat   = $wa && ($store->whatsapp_chat ?? true);
+    // Chat box (Website Design → Chat box). When it is on it has WhatsApp inside, so the WhatsApp button steps aside.
+    $chat     = $chatbot ?? $store->resolvedChatbot();
+    // Contact page (Website Design → Contact page): details, map, branches and the contact form.
+    $cp       = $contactPage ?? $store->resolvedContactPage();
+    $chatOn   = $L['chat'] !== 'none';
+    $waChat   = $wa && ($store->whatsapp_chat ?? true) && ! $chatOn;
     $colFoot  = in_array($L['footer'], ['columns', 'dark', 'brand'], true);
     $categories  = collect($categories ?? []);
     $brands      = collect($brands ?? []);
@@ -65,34 +71,7 @@
     );
 
     // Web fonts used by some looks.
-    $fonts = [
-        'sleek'     => 'Manrope:wght@400;500;600;700;800',
-        'clean'     => 'Inter:wght@300;400;500;600',
-        'pro'       => 'IBM+Plex+Sans:wght@400;500;600;700',
-        'editorial' => 'DM+Serif+Display&family=Inter:wght@400;500;600',
-        'nordic'    => 'Karla:wght@400;500;600;700',
-        'noir'      => 'Bodoni+Moda:wght@500;600;700&family=Jost:wght@300;400;500',
-        'vibrant'   => 'Sora:wght@400;600;700;800',
-        'organic'   => 'Lexend:wght@400;500;600;700',
-        'sport'     => 'Barlow+Condensed:ital,wght@0,600;0,700;1,700;1,800&family=Barlow:wght@400;500;600',
-        'gifts'     => 'Quicksand:wght@500;600;700',
-        'tech'     => 'Inter:wght@400;500;600;700;800',
-        'modern'   => 'Outfit:wght@400;500;600;700',
-        'fresh'    => 'Plus+Jakarta+Sans:wght@400;500;600;700;800',
-        'pharmacy' => 'Nunito+Sans:wght@400;600;700;800',
-        'fashion'  => 'Jost:wght@400;500;600',
-        'minimal'  => 'Jost:wght@300;400;500;600',
-        'elegant'  => 'Playfair+Display:wght@500;600;700&family=Lato:wght@400;700',
-        'luxury'   => 'Cormorant+Garamond:wght@500;600;700&family=Jost:wght@400;500',
-        'home'     => 'Fraunces:wght@500;600;700&family=DM+Sans:wght@400;500;700',
-        'food'     => 'Poppins:wght@400;500;600;700',
-        'books'    => 'Lora:wght@500;600;700&family=Source+Sans+3:wght@400;600;700',
-        'playful'  => 'Fredoka:wght@500;600;700',
-        'bold'     => 'Oswald:wght@500;600;700&family=Roboto:wght@400;500;700',
-        'midnight' => 'Space+Grotesk:wght@500;700',
-        'market'   => 'Roboto:wght@400;500;700',
-        'classic'  => 'Inter:wght@400;500;600;700;800',
-    ];
+    $fonts = Store::FONTS;
     $socialName = fn ($net) => ['x-twitter' => 'X'][$net] ?? ucfirst($net);
     $tel = fn ($n) => preg_replace('/[^0-9+]/', '', (string) $n);
 @endphp
@@ -116,7 +95,25 @@
 @endisset
 @include('ecommerce::partials.styles')
 </head>
-<body class="tpl-{{ $template }}{{ $overHero ? ' hd-over' : '' }} hd-{{ $L['header'] }} hero-{{ $L['hero'] }} sl-{{ $L['slide'] }} card-{{ $L['card'] }} sp-{{ $L['shop'] }} pd-{{ $L['product'] }} cart-{{ $L['cart'] }} co-{{ $L['checkout'] }} ft-{{ $L['footer'] }}">
+<body class="tpl-{{ $template }}{{ $overHero ? ' hd-over' : '' }} hd-{{ $L['header'] }} hero-{{ $L['hero'] }} sl-{{ $L['slide'] }} card-{{ $L['card'] }} sp-{{ $L['shop'] }} pd-{{ $L['product'] }} cart-{{ $L['cart'] }} co-{{ $L['checkout'] }} ft-{{ $L['footer'] }} ld-{{ $L['loader'] }} mo-{{ $L['motion'] }} chat-{{ $L['chat'] }} ip-{{ $L['info'] }} ct-{{ $L['contact'] }} ab-{{ $L['about'] }} fq-{{ $L['faq'] }}">
+
+@if($store->is_published && in_array($L['loader'], ['spinner', 'logo', 'bar', 'dots'], true))
+    {{-- Loading screen: hidden by the script once the page has loaded (and by CSS after a few seconds, just in case). --}}
+    <div class="sf-loader" id="sf-loader" aria-hidden="true">
+        @if($L['loader'] === 'bar')
+            <span class="sf-loader-bar"></span>
+        @elseif($L['loader'] === 'logo')
+            @if($store->logo_url)<img class="sf-loader-logo" src="{{ $store->logo_url }}" alt="">@else<span class="sf-loader-name">{{ $store->name }}</span>@endif
+        @elseif($L['loader'] === 'dots')
+            <span class="sf-loader-dots"><i></i><i></i><i></i></span>
+        @else
+            <span class="sf-loader-spin"></span>
+        @endif
+    </div>
+    {{-- Safety nets: lift the loading screen even if the page script below fails, and never show it without JS. --}}
+    <script>setTimeout(function () { document.documentElement.classList.add('sf-loaded'); }, 3000);</script>
+    <noscript><style>#sf-loader{display:none}</style></noscript>
+@endif
 
 @if(! $store->is_published)
     <div class="sf-main" style="text-align:center;padding-top:120px">
@@ -277,7 +274,7 @@
     <section class="sf-view" id="sf-view" hidden></section>
 
     {{-- Info pages, shown by the router (#about, #contact, #faq, #page-*) --}}
-    <template id="sf-pg-contact">@include('ecommerce::partials.block', ['b' => $blockOf('contact'), 'page' => true])</template>
+    <template id="sf-pg-contact">@include('ecommerce::partials.contact-page', ['cp' => $cp, 'cBlock' => $blockOf('contact')])</template>
     @if($hasAboutPage)<template id="sf-pg-about">@include('ecommerce::partials.block', ['b' => $aboutBlock, 'page' => true])</template>@endif
     @if($hasFaq)<template id="sf-pg-faq">@include('ecommerce::partials.block', ['b' => $faqBlock, 'page' => true])</template>@endif
     @foreach($pages as $k => $pg)
@@ -343,6 +340,63 @@
         <a class="sf-wa-float" href="{{ $store->whatsappLink('Hi ' . $store->name . '!') }}" target="_blank" rel="noopener" aria-label="Chat on WhatsApp"><i class="fa-brands fa-whatsapp"></i></a>
     @endif
 
+    @if($chatOn)
+        @php
+            $chatName = $chat['name'] ?: $store->name;
+            // Everything the chat helper answers from: the owner's questions, the FAQ section and Store Setup.
+            $chatCfg = [
+                'name'        => $chatName,
+                'welcome'     => $chat['welcome'],
+                'greeting'    => $chat['greeting'],
+                'teaser'      => $chat['teaser'],
+                'showContact' => $chat['show_contact'],
+                'smart'       => $chat['smart'],
+                'products'    => $chat['products'],
+                'fallback'    => $chat['fallback'],
+                'questions'   => $chat['questions'],
+                'faq'         => $chat['use_faq'] ? array_values($faqBlock['items'] ?? []) : [],
+                'contact'     => [
+                    'phone'   => $store->contact_phone,
+                    'tel'     => $store->contact_phone ? $tel($store->contact_phone) : null,
+                    'wa'      => $wa ? $store->whatsappLink('Hi ' . $store->name . '!') : null,
+                    'waNo'    => $store->whatsapp_number,
+                    'email'   => $store->contact_email,
+                    'address' => $store->address,
+                    'hours'   => $store->business_hours,
+                    'map'     => $store->map_url,
+                ],
+            ];
+        @endphp
+        {{-- Chat box: button, greeting bubble and chat window. The script below fills the messages. --}}
+        @php
+            // Chat colour: the owner's pick, or the look's brand colour. Text and icons on it stay readable.
+            $chatVars = '--cc:' . ($chat['color'] ?: 'var(--accent)')
+                . ';--cc-on:' . ($chat['color'] ? Store::readableOn($chat['color']) : 'var(--on-accent)')
+                . ($chat['icon_color'] ? ';--cc-icx:' . $chat['icon_color'] : '');
+        @endphp
+        <div class="sf-chat pos-{{ $chat['position'] }} btn-{{ $chat['button_size'] }} shape-{{ $chat['button_shape'] }} win-{{ $chat['window_size'] }} box-{{ $chat['window_shape'] ?? 'rounded' }}" id="sf-chat" style="{{ $chatVars }}">
+            <div class="sf-chat-win" id="sf-chat-win" role="dialog" aria-label="Chat with {{ $chatName }}">
+                <header class="sf-chat-head">
+                    <span class="sf-chat-av">
+                        @if($chat['avatar'] === 'logo' && $store->logo_url)<img src="{{ $store->logo_url }}" alt="">@else<i class="fa {{ $chat['avatar'] === 'logo' ? 'fa-headset' : $chat['avatar'] }}"></i>@endif
+                    </span>
+                    <div class="sf-chat-who"><b>{{ $chatName }}</b><small><i></i> Online - we reply right away</small></div>
+                    <button class="sf-chat-x" id="sf-chat-x" type="button" aria-label="Close chat">&times;</button>
+                    <div class="sf-chat-hello" id="sf-chat-hello"></div>
+                </header>
+                <div class="sf-chat-body" id="sf-chat-body" aria-live="polite"></div>
+                <div class="sf-chat-sugg" id="sf-chat-sugg" aria-label="Suggested questions"></div>
+                <form class="sf-chat-form" id="sf-chat-form" autocomplete="off">
+                    <input type="text" id="sf-chat-in" maxlength="300" placeholder="Type your question..." aria-label="Your question">
+                    <button type="submit" aria-label="Send"><i class="fa fa-paper-plane"></i></button>
+                </form>
+            </div>
+            <button class="sf-chat-btn" id="sf-chat-btn" type="button" aria-expanded="false" aria-controls="sf-chat-win" aria-label="Chat with us">
+                <i class="fa {{ $chat['icon'] }} ic-open"></i><i class="fa fa-xmark ic-x"></i><span class="sf-chat-lbl">{{ $chat['button_text'] }}</span><i class="sf-chat-ping"></i>
+            </button>
+        </div>
+    @endif
+
     {{-- Cart panel: side cart, mini cart or popup cart (Website Design → Cart); also holds the "Side drawer" checkout --}}
     <div class="sf-drawer-bg" id="sf-bg"></div>
     <aside class="sf-drawer" aria-label="Cart">
@@ -370,18 +424,25 @@
       const CATS     = @json($categories->values());
       const BRANDS   = @json($brands->values());
       const CUR      = @json($currency);
-      const SHIP     = {flat: {{ (float) $store->shipping_flat_rate }}, freeOver: @json($store->free_shipping_over !== null ? (float) $store->free_shipping_over : null)};
+      // flat = island-wide fee; local = fee for the shop's own towns (only when towns are set).
+      const SHIP     = {flat: {{ (float) $store->shipping_flat_rate }}, local: {{ (float) $store->local_shipping_rate }}, towns: @json($store->shopTowns()), freeOver: @json($store->free_shipping_over !== null ? (float) $store->free_shipping_over : null)};
       const MIN      = @json($store->min_order_amount !== null ? (float) $store->min_order_amount : null);
       const PAY      = @json($payMethods);
-      const BANK     = @json($store->bank_transfer_details);
+      // Extra checkout fields added by the store owner (Store Setup > Checkout fields).
+      const XFIELDS  = @json($store->checkoutFields());
+      const BANK     = @json(\Modules\Ecommerce\Support\RichText::toHtml($store->bank_transfer_details)); // cleaned HTML, safe to insert
       const CHECKOUT = @json(route('ecommerce.storefront.checkout', ['slug' => $store->slug]));
+      const CONTACT  = @json(route('ecommerce.storefront.contact', ['slug' => $store->slug]));
       const TRACK    = @json(route('ecommerce.storefront.track', ['slug' => $store->slug]));
       const LAYOUT   = @json($L);
+      // Website Design preview (desktop builder): sample cart, no saving, the builder picks the page.
+      const PREVIEW  = @json(! empty($preview));
       const STORE    = @json($store->name);
       const PHONE    = @json($store->contact_phone);
       const POLICY   = @json(collect($pages)->map(fn ($pg) => $pg['title']));
       const TITLE    = @json($title);
       const WA       = @json($wa);
+      const CHAT     = @json($chatOn ? $chatCfg : null);
       const KEY      = 'sf-cart-' + @json($store->slug);
       const WKEY     = 'sf-wish-' + @json($store->slug);
       const SKEY     = 'sf-seen-' + @json($store->slug);
@@ -404,6 +465,70 @@
         const t = $('#sf-toast');
         t.textContent = msg; t.classList.add('on');
         clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2200);
+      }
+
+      // ── Loading screen (ld-*): shown for at least a moment, hidden once the page has loaded
+      // (at most 0.6s after this script runs, so slow photos and fonts never hold the customer back).
+      // A tiny script next to the loader and CSS hide it after 3s even if this script fails.
+      const ROOT = document.documentElement;
+      const OVERLAY_LOADER = ['spinner', 'logo', 'bar', 'dots'].includes(LAYOUT.loader);
+      let loadedRun = false;
+      function pageLoaded() {
+        if (loadedRun) return;
+        loadedRun = true;
+        setTimeout(() => {
+          ROOT.classList.add('sf-loaded');
+          if (rvIo) $$('[data-rv]').forEach(el => rvIo.observe(el)); // animations start as the screen lifts
+        }, Math.max(0, 500 - performance.now()));
+      }
+      if (document.readyState === 'complete') setTimeout(pageLoaded); else window.addEventListener('load', pageLoaded);
+      setTimeout(pageLoaded, 600);
+
+      // ── Animations (mo-*): sections and cards fade / rise / zoom / slide in as they scroll into view.
+      // New content that appears in view later (wishlist heart, filter change) just shows, so it does not blink;
+      // only the first load and page changes animate what is already on screen.
+      const MOTION = ['fade', 'rise', 'zoom', 'slide'].includes(LAYOUT.motion)
+        && 'IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const RV_SEL = '.sf-hero, .sf-block, .sf-row-block, .sf-related, .sf-card, .sf-foot, .sf-view > *';
+      let rvFreshUntil = Date.now() + 1000;
+      const rvIo = MOTION ? new IntersectionObserver(entries => {
+        entries.filter(en => en.isIntersecting)
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top || a.boundingClientRect.left - b.boundingClientRect.left)
+          .forEach((en, i) => {
+            const el = en.target, delay = Math.min(i, 8) * 70;
+            rvIo.unobserve(el);
+            el.style.transitionDelay = delay + 'ms';
+            el.classList.add('rv-in');
+            // Done: back to its own styles (hover effects on cards keep working).
+            setTimeout(() => { el.removeAttribute('data-rv'); el.classList.remove('rv-in'); el.style.transitionDelay = ''; el.setAttribute('data-rvd', ''); }, 750 + delay);
+          });
+      }, { rootMargin: '0px 0px -6% 0px' }) : null;
+      function markReveal() {
+        if (!rvIo) return;
+        const fresh = Date.now() < rvFreshUntil;
+        const waiting = OVERLAY_LOADER && !ROOT.classList.contains('sf-loaded');
+        const marked = [];
+        $$(RV_SEL).forEach(el => {
+          if (el.hasAttribute('data-rv') || el.hasAttribute('data-rvd') || el.closest('.sf-drawer, .sf-modal-body')) return;
+          if (!fresh) {
+            const r = el.getBoundingClientRect();
+            if (r.top < innerHeight && r.bottom > 0) { el.setAttribute('data-rvd', ''); return; }
+          }
+          marked.push(el);
+        });
+        if (!marked.length) return;
+        // Hide them without a fade-out first, then let them animate in.
+        ROOT.classList.add('rv-reset');
+        marked.forEach(el => el.setAttribute('data-rv', ''));
+        void document.body.offsetWidth;
+        ROOT.classList.remove('rv-reset');
+        if (!waiting) marked.forEach(el => rvIo.observe(el));
+      }
+      if (rvIo) {
+        let rvQ = 0;
+        new MutationObserver(() => { if (!rvQ) rvQ = requestAnimationFrame(() => { rvQ = 0; markReveal(); }); })
+          .observe(document.body, { childList: true, subtree: true });
+        window.addEventListener('hashchange', () => { rvFreshUntil = Date.now() + 600; });
       }
 
       // ── Slider ──
@@ -429,8 +554,10 @@
       })();
 
       // ── Cart, wishlist and recently viewed (kept in this browser) ──
-      const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || 'null') ?? d; } catch (_) { return d; } };
+      const load = (k, d) => { if (PREVIEW) return d; try { return JSON.parse(localStorage.getItem(k) || 'null') ?? d; } catch (_) { return d; } };
       let cart = load(KEY, {});
+      // Preview: a sample cart so the cart and checkout pages show what customers will see.
+      if (PREVIEW) PRODUCTS.filter(p => p.in_stock).slice(0, 2).forEach((p, k) => { cart[p.id] = k + 1; });
       if (typeof cart !== 'object' || Array.isArray(cart)) cart = {};
       Object.keys(cart).forEach(id => { if (!byId[id]) delete cart[id]; }); // drop items no longer listed
       let wish = load(WKEY, []);
@@ -439,7 +566,7 @@
       let seen = load(SKEY, []);
       if (!Array.isArray(seen)) seen = [];
       seen = seen.map(String).filter(id => byId[id]);
-      const save = () => { try { localStorage.setItem(KEY, JSON.stringify(cart)); localStorage.setItem(WKEY, JSON.stringify(wish)); localStorage.setItem(SKEY, JSON.stringify(seen)); } catch (_) {} renderCounts(); };
+      const save = () => { if (!PREVIEW) try { localStorage.setItem(KEY, JSON.stringify(cart)); localStorage.setItem(WKEY, JSON.stringify(wish)); localStorage.setItem(SKEY, JSON.stringify(seen)); } catch (_) {} renderCounts(); };
       const isWished = id => wish.includes(String(id));
 
       function renderCounts() {
@@ -646,11 +773,24 @@
 
       // ── Cart (side / mini / popup panel, or the #cart page) + checkout ──
       const itemCount = () => Object.values(cart).reduce((a, b) => a + b, 0);
+      // Delivery by town: the shop's towns pay SHIP.local, every other town SHIP.flat.
+      // Matching mirrors Store::townKey() on the server, which has the final say.
+      const ZONED   = SHIP.towns.length > 0;
+      const townKey = s => String(s ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+      const isLocal = town => townKey(town) !== '' && SHIP.towns.some(x => townKey(x) === townKey(town));
+      const fee     = n => n ? money(n) : 'Free';
+      let shipTown  = (() => { try { return localStorage.getItem('sf-town') || ''; } catch (_) { return ''; } })();
+
+      // shipping is null while the fee depends on a town the customer has not entered yet.
       function totals() {
         const subtotal = Object.entries(cart).reduce((s, [id, q]) => s + byId[id].price * q, 0);
         const saved    = Object.entries(cart).reduce((s, [id, q]) => s + (discount(byId[id]) ? (byId[id].compare_at_price - byId[id].price) * q : 0), 0);
-        const shipping = (SHIP.freeOver && subtotal >= SHIP.freeOver) ? 0 : SHIP.flat;
-        return { subtotal, saved, shipping, total: subtotal + shipping };
+        let shipping, zone = null;
+        if (SHIP.freeOver && subtotal >= SHIP.freeOver) shipping = 0;
+        else if (!ZONED || SHIP.flat === SHIP.local) shipping = SHIP.flat;
+        else if (!townKey(shipTown)) shipping = null;
+        else { zone = isLocal(shipTown) ? 'local' : 'island'; shipping = zone === 'local' ? SHIP.local : SHIP.flat; }
+        return { subtotal, saved, shipping, zone, total: subtotal + (shipping || 0) };
       }
 
       // Re-rendering a container must not wipe what the customer already typed.
@@ -661,7 +801,7 @@
         const fm = root.querySelector('form[data-keep]');
         if (!vals || !fm) return;
         Object.entries(vals).forEach(([k, v]) => {
-          fm.querySelectorAll(`[name="${k}"]`).forEach(el => { if (el.type === 'radio') el.checked = el.value === v; else el.value = v; });
+          fm.querySelectorAll(`[name="${k}"]`).forEach(el => { if (el.type === 'radio' || el.type === 'checkbox') el.checked = el.value === v; else el.value = v; });
         });
       }
 
@@ -687,7 +827,7 @@
 
       // "Add X more for free delivery" with a progress bar.
       function freeBarHtml(t) {
-        if (!SHIP.freeOver || !SHIP.flat) return '';
+        if (!SHIP.freeOver || !(SHIP.flat || (ZONED && SHIP.local))) return '';
         const left = SHIP.freeOver - t.subtotal;
         return `
           <div class="sf-free${left <= 0 ? ' done' : ''}">
@@ -700,9 +840,42 @@
         <div class="sf-totals">
           <div class="sf-sum"><span>Subtotal</span><span>${money(t.subtotal)}</span></div>
           ${t.saved ? `<div class="sf-sum sf-saved"><span>You save</span><span>- ${money(t.saved)}</span></div>` : ''}
-          <div class="sf-sum"><span>Delivery</span><span>${t.shipping ? money(t.shipping) : 'Free'}</span></div>
+          <div class="sf-sum"><span>Delivery${t.zone === 'local' ? ` <small class="sf-muted">(${esc(shipTown.trim())})</small>` : t.zone === 'island' ? ' <small class="sf-muted">(island-wide)</small>' : ''}</span><span>${t.shipping === null ? '<small class="sf-muted">Enter your town</small>' : fee(t.shipping)}</span></div>
           <div class="sf-sum total"><span>Total</span><span>${money(t.total)}</span></div>
         </div>`;
+
+      // Delivery charges by town, shown under the checkout's Town field.
+      const townHint = () => ZONED && SHIP.flat !== SHIP.local
+        ? `<small class="sf-muted" style="display:block;margin-top:4px">Delivery in ${esc(SHIP.towns.join(', '))}: ${fee(SHIP.local)}. Other towns (island-wide): ${fee(SHIP.flat)}.${SHIP.freeOver ? ` Free on orders over ${money(SHIP.freeOver)}.` : ''}</small>`
+        : '';
+      const placeLabel = t => 'Place order · ' + money(t.total);
+
+      // The customer typed a town: refresh delivery and totals in place (keeps focus in the field).
+      function townChanged(v) {
+        shipTown = v;
+        try { localStorage.setItem('sf-town', v); } catch (_) {}
+        const t = totals();
+        $$('.sf-totals').forEach(el => { el.outerHTML = totalsHtml(t); });
+        const btn = $('#sf-form button[type=submit]');
+        if (btn && !btn.disabled) btn.textContent = placeLabel(t);
+      }
+
+      // One extra checkout field. Named cf_{key}; submit() sends them together as `custom`.
+      function xFieldHtml(f) {
+        const n = 'cf_' + f.key, req = f.required ? ' required' : '', star = f.required ? ' *' : '';
+        const ph = f.placeholder ? ` placeholder="${esc(f.placeholder)}"` : '';
+        if (f.type === 'checkbox') return `<div><label class="sf-xcheck"><input type="checkbox" name="${n}" value="1"${req}> ${esc(f.label)}${star}</label></div>`;
+        let input;
+        if (f.type === 'textarea')    input = `<textarea name="${n}" rows="2" maxlength="2000"${req}${ph}></textarea>`;
+        else if (f.type === 'select') input = `<select name="${n}"${req}><option value="">${esc(f.placeholder || 'Choose...')}</option>${f.options.map(o => `<option value="${esc(o)}">${esc(o)}</option>`).join('')}</select>`;
+        else                          input = `<input name="${n}" type="${f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text'}"${f.type === 'number' ? ' step="any"' : ' maxlength="255"'}${req}${ph}>`;
+        return `<div><label>${esc(f.label)}${star}</label>${input}</div>`;
+      }
+
+      // Bank details under the payment options while "Bank transfer" is picked.
+      const bankBox = key => BANK && PAY.some(p => p.key === 'bank_transfer')
+        ? `<div class="sf-bank-pick" id="sf-bank-pick"${key === 'bank_transfer' ? '' : ' hidden'}><p><i class="fa fa-building-columns"></i> Transfer the total to:</p><div class="sf-rich">${BANK}</div><p>Use your order number as the payment reference. You will see it after you place the order.</p></div>`
+        : '';
 
       function formHtml(t) {
         const belowMin = MIN && t.subtotal < MIN;
@@ -715,11 +888,13 @@
               <div><label>Email</label><input name="email" type="email" maxlength="150" autocomplete="email"></div>
             </div>
             <div><label>Delivery address *</label><textarea name="address" rows="2" required maxlength="500" autocomplete="street-address"></textarea></div>
-            <div><label>City</label><input name="city" maxlength="120" autocomplete="address-level2"></div>
+            <div><label>Town *</label><input name="city" required maxlength="120" autocomplete="address-level2" list="sf-towns" value="${esc(shipTown)}" placeholder="Your nearest town">
+              ${ZONED ? `<datalist id="sf-towns">${SHIP.towns.map(x => `<option value="${esc(x)}">`).join('')}</datalist>` : ''}${townHint()}</div>
+            ${XFIELDS.map(xFieldHtml).join('')}
             <div><label>Order notes</label><textarea name="notes" rows="2" maxlength="1000"></textarea></div>
-            <div><label>Payment</label><div class="sf-pay">${PAY.map((p, k) => `<label><input type="radio" name="payment_method" value="${p.key}" ${k === 0 ? 'checked' : ''}> <i class="fa ${p.online ? 'fa-credit-card' : (p.key === 'cod' ? 'fa-money-bill-wave' : 'fa-building-columns')}"></i> ${esc(p.label)}</label>`).join('')}</div></div>
+            <div><label>Payment</label><div class="sf-pay">${PAY.map((p, k) => `<label><input type="radio" name="payment_method" value="${p.key}" ${k === 0 ? 'checked' : ''}> <i class="fa ${p.online ? 'fa-credit-card' : (p.key === 'cod' ? 'fa-money-bill-wave' : 'fa-building-columns')}"></i> ${esc(p.label)}</label>`).join('')}</div>${bankBox(PAY[0]?.key)}</div>
             <div class="sf-msg" id="sf-msg"></div>
-            <button class="sf-primary" type="submit" ${belowMin ? 'disabled' : ''}>${belowMin ? 'Minimum order ' + money(MIN) : 'Place order · ' + money(t.total)}</button>
+            <button class="sf-primary" type="submit" ${belowMin ? 'disabled' : ''}>${belowMin ? 'Minimum order ' + money(MIN) : placeLabel(t)}</button>
             ${POLICY.terms || POLICY.returns ? `<p class="sf-agree">By placing your order you agree to our ${[POLICY.terms && '<a href="#page-terms">Terms &amp; conditions</a>', POLICY.returns && '<a href="#page-returns">Returns policy</a>'].filter(Boolean).join(' and ')}.</p>` : ''}
           </form>`;
       }
@@ -751,7 +926,7 @@
         foot.innerHTML = `
           <div class="sf-sum sf-foot-sub"><span>Subtotal</span><b>${money(t.subtotal)}</b></div>
           ${t.saved ? `<div class="sf-sum sf-saved"><span>You save</span><span>${money(t.saved)}</span></div>` : ''}
-          <p class="sf-foot-note">${t.shipping ? `Delivery ${money(t.shipping)} is added at checkout.` : '<i class="fa fa-truck-fast"></i> Free delivery on this order.'}</p>
+          <p class="sf-foot-note">${t.shipping === null ? 'Delivery is worked out from your town at checkout.' : t.shipping ? `Delivery ${money(t.shipping)} is added at checkout.` : '<i class="fa fa-truck-fast"></i> Free delivery on this order.'}</p>
           <button class="sf-primary" type="button" data-go-checkout><i class="fa fa-lock"></i> Checkout · ${money(t.total)}</button>
           <div class="sf-drawer-links"><a href="#cart">View cart</a><button type="button" data-close-cart>Continue shopping</button></div>`;
       }
@@ -862,7 +1037,7 @@
           ['Availability', p.in_stock ? 'In stock' : 'Out of stock'],
         ].filter(r => r[1]);
         const delivery = `
-          <div class="sf-pd-perk"><i class="fa fa-truck-fast"></i><span><b>Delivery</b>${SHIP.flat ? 'Delivery fee ' + money(SHIP.flat) : 'Free delivery'}${SHIP.freeOver && SHIP.flat ? `<small>Free on orders over ${money(SHIP.freeOver)}</small>` : ''}</span></div>
+          <div class="sf-pd-perk"><i class="fa fa-truck-fast"></i><span><b>Delivery</b>${ZONED && SHIP.flat !== SHIP.local ? `${esc(SHIP.towns.join(', '))}: ${fee(SHIP.local)} · Island-wide: ${fee(SHIP.flat)}` : (SHIP.flat ? 'Delivery fee ' + money(SHIP.flat) : 'Free delivery')}${SHIP.freeOver && (SHIP.flat || (ZONED && SHIP.local)) ? `<small>Free on orders over ${money(SHIP.freeOver)}</small>` : ''}</span></div>
           ${cod ? '<div class="sf-pd-perk"><i class="fa fa-money-bill-wave"></i><span><b>Cash on delivery</b>Pay when your order arrives</span></div>' : ''}
           <div class="sf-pd-perk"><i class="fa fa-shield-halved"></i><span><b>Warranty</b>${p.warranty ? esc(p.warranty) : 'No warranty'}</span></div>
           ${POLICY.returns ? '<div class="sf-pd-perk"><i class="fa fa-rotate-left"></i><span><b>Returns</b><a href="#page-returns">Read our returns policy</a></span></div>' : ''}`;
@@ -1036,6 +1211,75 @@
         document.title = (f.q ? 'Search: ' + f.q : cat ? cat.name : 'Shop') + ' - ' + STORE;
       }
 
+      // Info pages (#contact, #about, #faq, #page-*) in the help pages layout (Website Design → Help pages layout):
+      // a side menu of every page, tabs across the top, or the page on its own. Returns false when there is no such page.
+      function openInfo(h) {
+        const tpl = /^#[a-z0-9-]+$/.test(h) && h !== '#nav' ? document.getElementById('sf-pg-' + h.slice(1)) : null;
+        if (!tpl) return false;
+        const label = tpl.content.querySelector('h1')?.textContent?.trim();
+        const mode  = LAYOUT.info || 'sidebar';
+        setView('page', () => {
+          const nav = mode === 'plain' ? '' : `<nav class="sf-info-nav" aria-label="Help pages">${$('#sf-pg-nav').innerHTML}</nav>`;
+          show('page', crumbsHtml([[null, label || '']]) + `<div class="sf-info ip-${esc(mode)}">${nav}<div class="sf-info-body">${tpl.innerHTML}</div></div>`, false);
+          view.querySelectorAll('.sf-info-nav a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === h));
+          view.querySelector('.sf-info-nav a.on')?.scrollIntoView?.({ block: 'nearest', inline: 'center' });
+        });
+        if (label) document.title = label + ' - ' + STORE;
+        return true;
+      }
+
+      // ── Contact form (Contact us page): checked here, then sent to the store's Messages inbox ──
+      async function submitContact(form) {
+        const box  = form.closest('.sf-cform-wrap');
+        const msg  = form.querySelector('.sf-cform-msg');
+        const btn  = form.querySelector('button[type=submit]');
+        const say  = t => { msg.textContent = t || ''; msg.style.display = t ? 'block' : 'none'; };
+        const mark = (key, t) => {
+          const cell = form.querySelector(`[data-cf="${CSS.escape(key)}"]`);
+          if (!cell) return;
+          cell.classList.toggle('bad', !!t);
+          const s = cell.querySelector('.sf-cf-err');
+          if (s) s.textContent = t || '';
+        };
+        form.querySelectorAll('[data-cf]').forEach(c => mark(c.dataset.cf, ''));
+        say('');
+        // Browser checks first (required, email, number...), shown under each field.
+        let first = null;
+        form.querySelectorAll('[data-cf] input, [data-cf] textarea, [data-cf] select').forEach(el => {
+          if (el.checkValidity()) return;
+          mark(el.closest('[data-cf]').dataset.cf, el.type === 'checkbox' ? 'Please tick this box.' : el.validity.valueMissing ? 'Please fill this in.' : 'Please check this.');
+          first = first || el;
+        });
+        if (first) { first.focus(); return; }
+
+        const fields = {};
+        form.querySelectorAll('[data-cf] [name]').forEach(el => { fields[el.name] = el.type === 'checkbox' ? (el.checked ? '1' : '') : el.value; });
+        const body = { fields, branch: form.elements.__branch?.value || null, website: form.elements.__website?.value || null };
+        const done = text => {
+          form.hidden = true;
+          const ok = box.querySelector('.sf-cform-done');
+          if (text) ok.querySelector('.sf-cform-done-txt').textContent = text;
+          ok.hidden = false;
+          ok.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        };
+        if (PREVIEW) { done(); return; } // Website Design preview: nothing is sent
+        btn.disabled = true;
+        try {
+          const res = await fetch(CONTACT, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content }, body: JSON.stringify(body) });
+          const out = await res.json().catch(() => ({}));
+          if (res.ok) { form.reset(); done(out.data?.message); return; }
+          if (res.status === 429) { say('You have sent a few messages already. Please wait a minute and try again.'); return; }
+          const errs = out.errors || {};
+          let any = false;
+          Object.entries(errs).forEach(([k, v]) => { if (k.startsWith('fields.')) { mark(k.slice(7), v[0]); any = true; } });
+          say(any ? 'Please check the highlighted fields.' : (Object.values(errs)[0]?.[0] || out.message || 'Could not send your message. Please try again.'));
+        } catch (_) {
+          say('Could not send your message. Check your internet connection and try again.');
+        } finally {
+          btn.disabled = false;
+        }
+      }
+
       function route() {
         const h = location.hash;
         document.title = TITLE;
@@ -1069,17 +1313,7 @@
         if (h === '#cart')     { setView('cart', () => show('cart', cartPageHtml(), false)); document.title = 'Shopping cart - ' + STORE; return; }
         if (h === '#wishlist') { setView('wishlist', () => show('wishlist', wishlistHtml(), false)); document.title = 'Wishlist - ' + STORE; return; }
         if (h === '#track')    { setView('track', () => show('track', trackHtml(), false)); document.title = 'Track your order - ' + STORE; return; }
-        const tpl = /^#[a-z0-9-]+$/.test(h) && h !== '#nav' ? document.getElementById('sf-pg-' + h.slice(1)) : null;
-        if (tpl) {
-          const label = tpl.content.querySelector('h1')?.textContent?.trim();
-          // Help centre: the page with a side menu of all the info pages.
-          setView('page', () => {
-            show('page', crumbsHtml([[null, label || '']]) + `<div class="sf-info"><nav class="sf-info-nav" aria-label="Help pages">${$('#sf-pg-nav').innerHTML}</nav><div class="sf-info-body">${tpl.innerHTML}</div></div>`, false);
-            view.querySelectorAll('.sf-info-nav a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === h));
-          });
-          if (label) document.title = label + ' - ' + STORE;
-          return;
-        }
+        if (openInfo(h)) return;
         hideViews();
       }
 
@@ -1110,7 +1344,10 @@
       async function submit(form) {
         const btn = form.querySelector('button[type=submit]');
         const msg = form.querySelector('#sf-msg');
+        if (PREVIEW) { msg.textContent = 'This is a preview - orders cannot be placed here.'; msg.style.display = 'block'; return; }
         const fd  = Object.fromEntries(new FormData(form).entries());
+        fd.custom = {};
+        Object.keys(fd).filter(k => k.startsWith('cf_')).forEach(k => { fd.custom[k.slice(3)] = fd[k]; delete fd[k]; });
         fd.items  = Object.entries(cart).map(([id, q]) => ({ listing_id: Number(id), quantity: q }));
         const lines = Object.entries(cart).map(([id, q]) => `${q} x ${byId[id].title}`).join('\n');
         btn.disabled = true; msg.style.display = 'none';
@@ -1125,10 +1362,12 @@
           const pay = body.data.payment;
           if (pay?.redirect_url) { btn.textContent = 'Redirecting to secure payment...'; location.href = pay.redirect_url; return; }
           if (pay?.form)         { btn.textContent = 'Redirecting to secure payment...'; postForm(pay.form.action, pay.form.fields); return; }
+          // Go to the order confirmation page (designed in Website Design > Order confirmation).
+          if (body.data.order_url) { btn.textContent = 'Order placed - opening your receipt...'; location.href = body.data.order_url; return; }
           const waMsg = waLink(`Hi ${STORE}, I just placed order ${body.data.order_no} (total ${money(body.data.total)}).\n${lines}\nName: ${fd.name}`);
           const done = `<div class="sf-done"><i class="fa fa-circle-check"></i>
             <h3>Thank you!</h3><p>Your order <strong>${esc(body.data.order_no)}</strong> has been received.<br>Total: <strong>${money(body.data.total)}</strong></p>
-            ${body.data.payment_method === 'bank_transfer' && BANK ? `<p style="font-size:13px;color:var(--muted)">Please transfer the total to:</p><div class="sf-bank">${esc(BANK)}</div><p style="font-size:13px;color:var(--muted)">Use your order number as the payment reference.</p>` : '<p style="color:var(--muted);font-size:14px">We will contact you to confirm delivery.</p>'}
+            ${body.data.payment_method === 'bank_transfer' && BANK ? `<p style="font-size:13px;color:var(--muted)">Please transfer the total to:</p><div class="sf-bank sf-rich">${BANK}</div><p style="font-size:13px;color:var(--muted)">Use your order number as the payment reference.</p>` : '<p style="color:var(--muted);font-size:14px">We will contact you to confirm delivery.</p>'}
             <a class="sf-primary" href="${esc(body.data.order_url)}">View order</a>
             ${waMsg ? `<a class="sf-wa-btn" style="width:100%;margin-top:8px" href="${esc(waMsg)}" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i> Send order details on WhatsApp</a>` : ''}
             <p style="font-size:12px;color:var(--muted);margin-top:12px">Keep your order number to <a href="#track">track your order</a>.</p>
@@ -1175,6 +1414,14 @@
 
       document.addEventListener('click', e => {
         const t = e.target;
+        // Contact form: "Send another message" shows the (cleared) form again.
+        const again = t.closest('[data-cform-again]');
+        if (again) {
+          const box = again.closest('.sf-cform-wrap');
+          box.querySelector('.sf-cform-done').hidden = true;
+          box.querySelector('.sf-cform').hidden = false;
+          return;
+        }
         // Links into the shop from outside it (menus, tiles, "View all") start from a clean set of filters.
         const fresh = t.closest('[data-fresh]');
         if (fresh) {
@@ -1281,6 +1528,7 @@
         const id = e.target.id;
         if (id === 'sf-form')       { e.preventDefault(); submit(e.target); }
         if (id === 'sf-track-form') { e.preventDefault(); submitTrack(e.target); }
+        if (e.target.classList?.contains('sf-cform')) { e.preventDefault(); submitContact(e.target); }
         if (id === 'sf-search')     { e.preventDefault(); runSearch($('#sf-q').value); }
         if (id === 'sf-price-f') {
           e.preventDefault();
@@ -1294,6 +1542,7 @@
       });
       document.addEventListener('change', e => {
         const t = e.target;
+        if (t.name === 'payment_method' && t.closest('#sf-form')) { const b = $('#sf-bank-pick'); if (b) b.hidden = t.value !== 'bank_transfer'; return; }
         if (t.id === 'sf-sort') { f.sort = t.value; f.page = 1; rerenderShop(); return; }
         if (t.dataset.f) { f[t.dataset.f] = t.checked; f.page = 1; rerenderShop(); return; }
         if (t.dataset.fBrand) {
@@ -1312,6 +1561,9 @@
       $('#sf-mclose').addEventListener('click', goHome);
       $('#sf-mbg').addEventListener('click', goHome);
       // Typing shows suggestions; on the shop page the results update as you type.
+      document.addEventListener('input', e => {
+        if (e.target.name === 'city' && e.target.closest('#sf-form')) townChanged(e.target.value);
+      });
       $('#sf-q').addEventListener('input', e => {
         suggest(e.target.value);
         if (current?.kind === 'shop') { f.q = e.target.value.trim(); f.page = 1; rerenderShop(); }
@@ -1321,7 +1573,269 @@
       $('.sf-allcats-btn')?.addEventListener('click', e => e.currentTarget.parentElement.classList.remove('closed'));
       window.addEventListener('hashchange', route);
 
-      fillRows(); renderCounts(); route();
+      // Website Design preview: the builder posts the part being edited and the preview shows
+      // the page it lives on (shop, product, cart, checkout) or scrolls to it on the homepage.
+      // Views are opened directly (no hash / history changes inside the sandboxed srcdoc frame).
+      function previewGo(part) {
+        closeCart(); closeMenu(); closeSuggest();
+        if (part !== 'chat' && chatEl?.classList.contains('open')) chatOpen(false);
+        const first = PRODUCTS[0];
+        const home = sel => {
+          hideViews();
+          const el = sel && document.querySelector(sel);
+          if (el) el.scrollIntoView({ block: 'start' }); else window.scrollTo(0, 0);
+        };
+        if (part === 'shop') { resetFilters(); openShop(); return; }
+        if (part === 'product' && HAS_PAGE && first) {
+          pq = 1;
+          setView('product', () => show('product', productHtml(first), LAYOUT.product === 'popup'), { id: first.id });
+          return;
+        }
+        if (part === 'cart') {
+          if (LAYOUT.cart === 'page') { setView('cart', () => show('cart', cartPageHtml(), false)); return; }
+          home(); openDrawer(); return;
+        }
+        if (part === 'checkout') {
+          if (LAYOUT.checkout === 'drawer') { home(); openDrawer(); return; }
+          setView('checkout', () => show('checkout', checkoutHtml(), LAYOUT.checkout === 'popup'));
+          return;
+        }
+        if (part === 'loader' || part === 'motion') document.getElementById('sf-pv-quiet')?.remove();
+        if (part === 'loader') { home(); replayLoader(); return; }
+        if (part === 'motion') { home(); replayMotion(); return; }
+        if (part === 'footer') { home('.sf-foot'); return; }
+        if (part === 'chat') { home(); chatOpen(true); return; }
+        // Page parts: show that page (About / FAQ fall back to Contact until they have content).
+        if (['info', 'contact', 'about', 'faq'].includes(part)) {
+          const want = part === 'info' ? '#contact' : '#' + part;
+          openInfo(document.getElementById('sf-pg-' + want.slice(1)) ? want : '#contact');
+          return;
+        }
+        if (part === 'card' || part === 'blocks') { home(part === 'card' ? '.sf-card' : '.sf-block, .sf-row-block'); return; }
+        home();
+      }
+      // Preview: play the loading screen again so the owner sees it.
+      function replayLoader() {
+        ROOT.classList.remove('sf-loaded');
+        const ld = $('#sf-loader');
+        if (ld) ld.replaceWith(ld.cloneNode(true)); // restarts its CSS animations
+        if (LAYOUT.loader === 'fade') { document.body.style.animation = 'none'; void document.body.offsetWidth; document.body.style.animation = ''; }
+        setTimeout(() => { ROOT.classList.add('sf-loaded'); if (rvIo) $$('[data-rv]').forEach(el => rvIo.observe(el)); }, 1400);
+      }
+      // Preview: run the animations again from the top of the page.
+      function replayMotion() {
+        if (!rvIo) return;
+        $$('[data-rv], [data-rvd]').forEach(el => { rvIo.unobserve(el); el.removeAttribute('data-rv'); el.removeAttribute('data-rvd'); el.classList.remove('rv-in'); el.style.transitionDelay = ''; });
+        rvFreshUntil = Date.now() + 1000;
+        markReveal();
+      }
+      if (PREVIEW) {
+        window.addEventListener('message', e => {
+          if (e.source !== window.parent || !e.data || typeof e.data.sfPreview !== 'string') return;
+          previewGo(e.data.sfPreview);
+        });
+      }
+
+      // ── Chat box (chat-*): greets the customer by the time of day, suggests questions and answers
+      // them from the owner's questions, the FAQ section, Store Setup (delivery, payment, hours,
+      // location, tracking, returns) and the product list. All in the page - nothing is sent anywhere.
+      const chatEl = $('#sf-chat');
+      let chatStarted = false;
+      let chatIntro = () => {}; // set below when the chat box is on
+      function chatOpen(on) {
+        if (!chatEl) return;
+        chatEl.classList.toggle('open', on);
+        chatEl.classList.remove('ping');
+        $('#sf-chat-btn').setAttribute('aria-expanded', String(on));
+        chatEl.querySelector('.sf-chat-teaser')?.remove();
+        chatSeen();
+        if (on && !chatStarted) { chatStarted = true; chatIntro(); }
+        if (on && !PREVIEW && matchMedia('(min-width:561px)').matches) setTimeout(() => $('#sf-chat-in')?.focus(), 200);
+      }
+      const chatSeen = () => { if (!PREVIEW) try { sessionStorage.setItem(KEY.replace('sf-cart-', 'sf-chat-'), '1'); } catch (_) {} };
+      const chatWasSeen = () => { try { return !!sessionStorage.getItem(KEY.replace('sf-cart-', 'sf-chat-')); } catch (_) { return false; } };
+
+      if (CHAT && chatEl) (function () {
+        const C = CHAT.contact || {};
+        const body = $('#sf-chat-body');
+        const MSG_AV = document.body.classList.contains('chat-messenger') ? chatEl.querySelector('.sf-chat-av')?.innerHTML || '' : '';
+        const hour = new Date().getHours();
+        const daypart = hour >= 5 && hour < 12 ? 'Good morning' : hour >= 12 && hour < 17 ? 'Good afternoon' : 'Good evening';
+        const hello = (CHAT.greeting ? daypart : 'Hi there') + '!';
+        const textHtml = t => esc(t).split(/\n{2,}/).map(p => '<p>' + p.replace(/\n/g, '<br>').replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>') + '</p>').join('');
+        const hasContact = !!(C.phone || C.wa || C.email || C.address || C.hours);
+        const act = (href, label, icon, cls = '', blank = false) => `<a class="sf-chat-act ${cls}" href="${esc(href)}"${blank ? ' target="_blank" rel="noopener"' : ''}><i class="${icon}"></i> ${esc(label)}</a>`;
+
+        function contactHtml() {
+          const rows = [];
+          if (C.tel)   rows.push(`<a href="tel:${esc(C.tel)}"><i class="fa fa-phone"></i><span><b>Call us</b>${esc(C.phone)}</span></a>`);
+          if (C.wa)    rows.push(`<a href="${esc(C.wa)}" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i><span><b>WhatsApp</b>${esc(C.waNo)}</span></a>`);
+          if (C.email) rows.push(`<a href="mailto:${esc(C.email)}"><i class="fa fa-envelope"></i><span><b>Email</b>${esc(C.email)}</span></a>`);
+          if (C.address) rows.push(C.map
+            ? `<a href="${esc(C.map)}" target="_blank" rel="noopener"><i class="fa fa-location-dot"></i><span><b>Visit us</b>${esc(C.address)}</span></a>`
+            : `<div><i class="fa fa-location-dot"></i><span><b>Visit us</b>${esc(C.address)}</span></div>`);
+          if (C.hours) rows.push(`<div><i class="fa fa-clock"></i><span><b>Opening hours</b>${esc(C.hours)}</span></div>`);
+          return rows.length ? `<div class="sf-chat-contact">${rows.join('')}</div>` : '';
+        }
+
+        // ── What the helper knows. Each entry: q (shown as a suggestion), a() (the answer as HTML),
+        // and the words it is found by (its question, plus key words for the automatic answers).
+        const STOP = new Set('a an the is are am was do does did can could i im you your we us our my me to of for in on at it its this that and or with what whats how much many please pls any have has there be will would should about from by get got tell know want need just so if some'.split(' '));
+        const stem = w => w.length > 4 ? w.replace(/(ings|ing|ies|es|ed|s)$/, '') : w;
+        const toks = t => String(t || '').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(w => w && !STOP.has(w)).map(stem);
+        const KB = [];
+        const add = (q, a, words = '', weight = 1, extra = null) => KB.push({ q, a, weight, extra, t: new Set(toks(q + ' ' + words)), ta: new Set(typeof a === 'string' ? toks(a) : []) });
+
+        (CHAT.questions || []).forEach(x => add(x.q, x.a, '', 1.15));
+        (CHAT.faq || []).forEach(x => add(x.q, x.a, '', 1));
+
+        if (CHAT.smart) {
+          const shipHtml = () => {
+            const out = [];
+            if (SHIP.towns.length) out.push(`Delivery to ${esc(SHIP.towns.join(', '))} is <b>${SHIP.local > 0 ? money(SHIP.local) : 'free'}</b>. Everywhere else it is <b>${SHIP.flat > 0 ? money(SHIP.flat) : 'free'}</b>.`);
+            else out.push(SHIP.flat > 0 ? `Delivery is <b>${money(SHIP.flat)}</b> per order.` : 'Delivery is <b>free</b>.');
+            if (SHIP.freeOver) out.push(`Free delivery on orders over <b>${money(SHIP.freeOver)}</b>.`);
+            if (MIN) out.push(`The minimum order is <b>${money(MIN)}</b>.`);
+            return '<p>' + out.join(' ') + '</p>' + (POLICY.shipping ? `<div class="sf-chat-acts">${act('#page-shipping', 'Delivery details', 'fa fa-truck', 'alt')}</div>` : '');
+          };
+          add('How much is delivery?', shipHtml, 'delivery deliver shipping ship courier postage charge fee cost send dispatch free minimum island');
+          if (PAY.length) add('How can I pay?', () => `<p>You can pay by:</p><ul>${PAY.map(p => `<li>${esc(p.label)}</li>`).join('')}</ul>`, 'pay payment card cash cod bank transfer visa master online method credit debit delivery');
+          if (C.hours) add('What are your opening hours?', () => `<p>We are open <b>${esc(C.hours)}</b>.</p>`, 'open opening hour time close closing today weekend sunday saturday holiday');
+          if (C.address || C.map) add('Where are you located?', () => (C.address ? `<p>You can find us at <b>${esc(C.address)}</b>.</p>` : '<p>Here is how to find us.</p>')
+            + (C.map ? `<div class="sf-chat-acts">${act(C.map, 'Open in Maps', 'fa fa-map-location-dot', '', true)}</div>` : ''), 'where location locate address shop visit map direction branch outlet near');
+          add('How do I track my order?', () => `<p>Open <b>Track order</b> and enter your order number and phone number to see where your order is.</p><div class="sf-chat-acts">${act('#track', 'Track my order', 'fa fa-truck-fast')}</div>`, 'track tracking order status where parcel package arrive receive delivered late');
+          if (POLICY.returns) add('Can I return an item?', () => `<p>Yes - here is our ${esc(POLICY.returns.toLowerCase())} policy.</p><div class="sf-chat-acts">${act('#page-returns', POLICY.returns, 'fa fa-rotate-left', 'alt')}</div>`, 'return refund exchange replace replacement damage damaged wrong broken warranty');
+        }
+        if (hasContact) add('How can I contact you?', () => '<p>Here is how to reach us:</p>' + contactHtml(), 'contact call phone number email mail whatsapp talk speak human person agent reach support someone', 1, 'contact');
+
+        // Best match for a typed question: shared words (and close word forms) with each entry.
+        const overlap = (qt, set) => qt.reduce((n, w) => n + (set.has(w) ? 1 : w.length >= 4 && [...set].some(e => e.length >= 4 && (e.startsWith(w) || w.startsWith(e))) ? .6 : 0), 0);
+        function bestEntry(qt) {
+          let best = null, top = 0;
+          KB.forEach(e => {
+            const s = (overlap(qt, e.t) + overlap(qt, e.ta) * .25) * e.weight;
+            if (s > top) { top = s; best = e; }
+          });
+          return best && top >= 1 && top / qt.length >= .34 ? best : null;
+        }
+        const catName = Object.fromEntries(CATS.map(c => [c.id, c.name]));
+        const prodToks = PRODUCTS.map(p => new Set(toks([p.title, p.brand?.name, ...(p.category_ids || []).map(id => catName[id])].join(' '))));
+        function findProducts(qt) {
+          const need = Math.max(1, qt.length * .5);
+          return PRODUCTS.map((p, i) => [p, overlap(qt, prodToks[i])])
+            .filter(([, s]) => s >= need).sort((a, b) => b[1] - a[1] || b[0].in_stock - a[0].in_stock).slice(0, 3).map(([p]) => p);
+        }
+        const prodHtml = list => `<div class="sf-chat-prods">${list.map(p => `
+          <a class="sf-chat-prod" href="${HAS_PAGE ? '#p-' + p.id : '#shop'}">
+            <span class="sf-chat-prod-img"${p.image_url ? ` style="background-image:url('${esc(p.image_url).replace(/'/g, '%27')}')"` : ''}>${p.image_url ? '' : '<i class="fa fa-image"></i>'}</span>
+            <span><b>${esc(p.title)}</b><small>${money(p.price)} <em>- ${p.in_stock ? 'In stock' : 'Out of stock'}</em></small></span>
+          </a>`).join('')}</div>`;
+
+        // ── Messages
+        function say(html, who = 'bot') {
+          const m = document.createElement('div');
+          m.className = 'sf-chat-msg ' + who;
+          m.innerHTML = html;
+          // Messenger design: the helper's picture beside each answer.
+          if (who === 'bot' && MSG_AV) m.insertAdjacentHTML('afterbegin', `<span class="sf-chat-mav">${MSG_AV}</span>`);
+          body.appendChild(m);
+          body.scrollTop = body.scrollHeight;
+          return m;
+        }
+        function reply(html, then) {
+          const t = say('<span class="sf-chat-typing"><i></i><i></i><i></i></span>');
+          t.style.padding = '0';
+          setTimeout(() => { t.style.padding = ''; t.innerHTML = (MSG_AV ? `<span class="sf-chat-mav">${MSG_AV}</span>` : '') + html; body.scrollTop = body.scrollHeight; then?.(); }, PREVIEW ? 250 : 550 + Math.min(600, html.length));
+        }
+
+        // Suggested questions: the owner's first, then the automatic ones, then the FAQ.
+        let asked = new Set();
+        function suggestions(n) { return KB.filter(e => !asked.has(e)).slice(0, n); }
+        function renderChips() {
+          $('#sf-chat-sugg').innerHTML = suggestions(8).map(e => `<button type="button" class="sf-chat-chip" title="${esc(e.q)}" data-chat-q="${KB.indexOf(e)}">${esc(e.q)}</button>`).join('');
+        }
+        const answerOf = e => typeof e.a === 'function' ? e.a() : textHtml(e.a);
+
+        chatIntro = function () {
+          const welcome = CHAT.welcome ? textHtml(CHAT.welcome) : '';
+          if (document.body.classList.contains('chat-card')) {
+            // Welcome card: the greeting and contact buttons sit in the header, the questions as cards.
+            const acts = [C.wa && act(C.wa, 'WhatsApp', 'fa-brands fa-whatsapp', '', true), C.tel && act('tel:' + C.tel, 'Call', 'fa fa-phone'), C.email && act('mailto:' + C.email, 'Email', 'fa fa-envelope')].filter(Boolean);
+            $('#sf-chat-hello').innerHTML = `<b>${esc(hello)} &#128075;</b>${welcome ? `<p>${esc(CHAT.welcome)}</p>` : ''}${CHAT.showContact && acts.length ? `<div class="sf-chat-acts">${acts.join('')}</div>` : ''}`;
+            const list = suggestions(5);
+            if (list.length) {
+              const cards = document.createElement('div');
+              cards.className = 'sf-chat-qcards';
+              cards.innerHTML = '<b>Popular questions</b>' + list.map(e => `<button type="button" class="sf-chat-qcard" data-chat-q="${KB.indexOf(e)}">${esc(e.q)}<i class="fa fa-chevron-right"></i></button>`).join('');
+              body.appendChild(cards);
+            }
+            if (CHAT.showContact && (C.hours || C.address)) say(`<p>${C.hours ? `We are open <b>${esc(C.hours)}</b>.` : ''} ${C.address ? `Find us at ${esc(C.address)}.` : ''}</p>`);
+            renderChips();
+            return;
+          }
+          say(`<p><b>${esc(hello)}</b> Welcome to ${esc(STORE)}. &#128075;</p>${welcome}`);
+          if (CHAT.showContact && hasContact) setTimeout(() => say('<p>You can also reach us directly:</p>' + contactHtml()), PREVIEW ? 0 : 350);
+          renderChips();
+        };
+
+        function ask(text, entry) {
+          text = String(text || '').trim();
+          if (!text) return;
+          say(textHtml(text), 'me');
+          $('#sf-chat-body .sf-chat-qcards')?.remove();
+          if (entry) { asked.add(entry); reply(answerOf(entry), renderChips); return; }
+
+          const qt = toks(text);
+          const raw = text.toLowerCase();
+          if (/^(hi+|hello|hey|hai|good (morning|afternoon|evening)|ayubowan|vanakkam)\b/.test(raw) && qt.length <= 3) {
+            reply(`<p>${esc(hello)} How can we help you today?</p>`, renderChips); return;
+          }
+          if (/\b(thanks?|thank you|thx|ty)\b/.test(raw) && qt.length <= 4) { reply('<p>You are welcome! Anything else we can help with?</p>', renderChips); return; }
+          if (!qt.length) { reply('<p>Could you tell me a little more? You can also pick a question below.</p>', renderChips); return; }
+
+          const e = bestEntry(qt);
+          const found = CHAT.products ? findProducts(qt) : [];
+          let html = '';
+          if (e) { asked.add(e); html = answerOf(e); }
+          if (found.length) html += (e ? '<p>I also found these:</p>' : `<p>Here ${found.length === 1 ? 'is what' : 'are the products'} I found:</p>`) + prodHtml(found);
+          if (!html) {
+            html = textHtml(CHAT.fallback || 'Sorry, I do not have an answer for that yet.')
+              + (hasContact ? contactHtml() : '')
+              + (CHAT.products && PRODUCTS.length ? `<div class="sf-chat-acts">${act('#shop', 'Browse all products', 'fa fa-bag-shopping', 'alt')}</div>` : '');
+          }
+          reply(html, renderChips);
+        }
+
+        // ── Events
+        $('#sf-chat-btn').addEventListener('click', () => chatOpen(!chatEl.classList.contains('open')));
+        $('#sf-chat-x').addEventListener('click', () => chatOpen(false));
+        $('#sf-chat-form').addEventListener('submit', ev => { ev.preventDefault(); const i = $('#sf-chat-in'); ask(i.value); i.value = ''; });
+        chatEl.addEventListener('click', ev => {
+          const q = ev.target.closest('[data-chat-q]');
+          if (q) { const entry = KB[Number(q.dataset.chatQ)]; if (entry) ask(entry.q, entry); return; }
+          // A link to a page of the shop: show it, and on phones close the chat so the page is visible.
+          const a = ev.target.closest('.sf-chat-body a[href^="#"], .sf-chat-hello a[href^="#"]');
+          if (a && !matchMedia('(min-width:561px)').matches) chatOpen(false);
+        });
+        document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && chatEl.classList.contains('open')) chatOpen(false); });
+
+        // Greeting bubble next to the button after a few seconds (once per visit).
+        if (CHAT.teaser && !PREVIEW && !chatWasSeen()) setTimeout(() => {
+          if (chatEl.classList.contains('open') || chatStarted) return;
+          const t = document.createElement('div');
+          t.className = 'sf-chat-teaser';
+          t.setAttribute('role', 'status');
+          t.innerHTML = `<b>${esc(hello)} &#128075;</b>Need help? Ask us anything.<button type="button" class="sf-chat-tx" aria-label="Hide">&times;</button>`;
+          t.addEventListener('click', ev => { if (ev.target.closest('.sf-chat-tx')) { t.remove(); chatSeen(); return; } chatOpen(true); });
+          chatEl.insertBefore(t, $('#sf-chat-btn'));
+          chatEl.classList.add('ping');
+        }, 4000);
+      })();
+
+      fillRows(); renderCounts();
+      const startPart = PREVIEW ? document.querySelector('meta[name="sf-preview-part"]')?.content : null;
+      if (startPart) previewGo(startPart); else route();
+      markReveal();
     })();
     </script>
 @endif

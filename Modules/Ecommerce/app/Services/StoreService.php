@@ -6,6 +6,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\Business\Models\Business;
+use Modules\Ecommerce\Models\ContactMessage;
 use Modules\Ecommerce\Models\Listing;
 use Modules\Ecommerce\Models\Order;
 use Modules\Ecommerce\Models\Store;
@@ -51,6 +52,16 @@ class StoreService
             $data['sections'] = Store::normalizeSections((array) $data['sections']);
         }
 
+        // Chat box settings are stored cleaned; a partial update keeps the rest.
+        if (array_key_exists('chatbot', $data)) {
+            $data['chatbot'] = Store::normalizeChatbot(array_merge($store->resolvedChatbot(), (array) $data['chatbot']));
+        }
+
+        // Contact page settings are stored cleaned; a partial update keeps the rest.
+        if (array_key_exists('contact_page', $data)) {
+            $data['contact_page'] = Store::normalizeContactPage(array_merge($store->resolvedContactPage(), (array) $data['contact_page']));
+        }
+
         // Policy pages: only known keys, blank ones dropped, rich text cleaned.
         // A partial update keeps the others.
         if (array_key_exists('pages', $data)) {
@@ -64,6 +75,16 @@ class StoreService
             if ($custom) {
                 $data['pages']['custom'] = $custom;
             }
+        }
+
+        // Bank transfer details: rich text (bold, lists...) cleaned like the store pages.
+        if (array_key_exists('bank_transfer_details', $data)) {
+            $data['bank_transfer_details'] = RichText::forStorage($data['bank_transfer_details']);
+        }
+
+        // Extra checkout fields are stored cleaned; an empty list turns them off.
+        if (array_key_exists('checkout_fields', $data)) {
+            $data['checkout_fields'] = Store::normalizeCheckoutFields($data['checkout_fields']) ?: null;
         }
 
         $store->fill($data)->save();
@@ -133,6 +154,7 @@ class StoreService
             'revenue_30d'      => round(array_sum(array_column($days, 'revenue')), 2),
             'status_counts'    => collect(Order::STATUSES)->mapWithKeys(fn ($s) => [$s => (int) ($byStatus[$s] ?? 0)]),
             'listed_products'  => (int) Listing::where('business_id', $business->id)->where('is_published', true)->count(),
+            'unread_messages'  => (int) ContactMessage::where('business_id', $business->id)->whereNull('read_at')->count(),
             'series'           => $days,
             'top_products'     => $top,
         ];

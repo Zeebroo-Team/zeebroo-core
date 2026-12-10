@@ -23,6 +23,7 @@ beforeEach(function () {
         $t->json('layout')->nullable();
         $t->json('sections')->nullable();
         $t->json('pages')->nullable();
+        $t->json('chatbot')->nullable();
         $t->string('contact_email')->nullable();
         $t->string('contact_phone')->nullable();
         $t->string('whatsapp_number')->nullable();
@@ -56,7 +57,7 @@ function makeStore(array $attrs = []): Store
 it('every preset names a valid variant for every part', function () {
     expect(array_keys(Store::PRESETS))->toBe(array_keys(Store::TEMPLATES));
     foreach (Store::PRESETS as $layout) {
-        expect(array_keys($layout))->toBe(array_keys(Store::SECTIONS));
+        expect(array_keys($layout))->toBe(array_keys(array_diff_key(Store::SECTIONS, array_flip(Store::EXTRA_PARTS))));
         foreach ($layout as $part => $variant) {
             expect(Store::SECTIONS[$part]['variants'])->toHaveKey($variant);
         }
@@ -64,13 +65,20 @@ it('every preset names a valid variant for every part', function () {
 });
 
 it('falls back to the template preset when no layout is saved', function () {
-    expect(makeStore(['template' => 'bold'])->resolvedLayout())->toBe(Store::PRESETS['bold']);
+    expect(makeStore(['template' => 'bold'])->resolvedLayout())->toBe(Store::PRESETS['bold'] + ['loader' => 'none', 'motion' => 'none', 'chat' => 'none', 'info' => 'sidebar', 'contact' => 'cards', 'about' => 'side', 'faq' => 'accordion']);
+});
+
+it('keeps the loading screen and animations off until the owner picks them', function () {
+    $store = makeStore(['template' => 'sleek', 'layout' => ['loader' => 'logo', 'motion' => 'rise']]);
+
+    expect($store->resolvedLayout())->toMatchArray(['loader' => 'logo', 'motion' => 'rise'])
+        ->and(makeStore(['slug' => 'other', 'layout' => ['motion' => 'spin']])->resolvedLayout()['motion'])->toBe('none');
 });
 
 it('fills unknown or missing parts from the preset', function () {
     $store = makeStore(['template' => 'minimal', 'layout' => ['header' => 'dark', 'card' => 'nope']]);
 
-    expect($store->resolvedLayout())->toBe(['header' => 'dark'] + Store::PRESETS['minimal']);
+    expect($store->resolvedLayout())->toBe(['header' => 'dark'] + Store::PRESETS['minimal'] + ['loader' => 'none', 'motion' => 'none', 'chat' => 'none', 'info' => 'sidebar', 'contact' => 'cards', 'about' => 'side', 'faq' => 'accordion']);
 });
 
 it('merges a partial layout update with the current parts', function () {
@@ -78,7 +86,7 @@ it('merges a partial layout update with the current parts', function () {
 
     $store = app(StoreService::class)->update($store, ['layout' => ['footer' => 'dark', 'bogus' => 'x']]);
 
-    expect($store->layout)->toBe(array_merge(Store::PRESETS['modern'], ['footer' => 'dark']))
+    expect($store->layout)->toBe(array_merge(Store::PRESETS['modern'], ['footer' => 'dark', 'loader' => 'none', 'motion' => 'none', 'chat' => 'none', 'info' => 'sidebar', 'contact' => 'cards', 'about' => 'side', 'faq' => 'accordion']))
         ->and($store->layout)->not->toHaveKey('bogus');
 });
 
@@ -106,7 +114,10 @@ it('renders the storefront with every variant of every part', function () {
                 'payMethods' => [['key' => 'cod', 'label' => 'Cash on delivery', 'online' => false]],
             ])->render();
 
-            $prefix = ['header' => 'hd', 'hero' => 'hero', 'slide' => 'sl', 'card' => 'card', 'shop' => 'sp', 'product' => 'pd', 'cart' => 'cart', 'checkout' => 'co', 'footer' => 'ft'][$part];
+            $prefix = ['header' => 'hd', 'hero' => 'hero', 'slide' => 'sl', 'card' => 'card', 'shop' => 'sp', 'product' => 'pd', 'cart' => 'cart', 'checkout' => 'co', 'footer' => 'ft', 'loader' => 'ld', 'motion' => 'mo', 'chat' => 'chat', 'info' => 'ip', 'contact' => 'ct', 'about' => 'ab', 'faq' => 'fq'][$part] ?? null;
+            if (! $prefix) {
+                continue; // parts drawn on other pages (order confirmation)
+            }
             expect($html)->toContain("{$prefix}-{$variant}")
                 ->and($html)->not->toContain('—');
         }
@@ -214,6 +225,21 @@ it('cleans rich text policy pages and escapes plain text ones', function () {
         ->and($pages['shipping']['body'])->toContain('<h2>Delivery</h2>')->toContain('<strong>Free</strong>')
         ->toContain('href="https://a.test"')->not->toContain('script')->not->toContain('javascript')
         ->and($pages['terms']['body'])->toBe('<p>Line &lt;1&gt;<br>' . "\n" . 'Line 2</p><p>Part 2</p>');
+});
+
+it('cleans rich text bank details and shows them at checkout', function () {
+    $store = app(StoreService::class)->update(makeStore(['is_published' => true, 'bank_transfer_enabled' => true]), [
+        'bank_transfer_details' => '<p><strong>DFCC Bank</strong></p><ul><li>Acc: 2006563738</li><li>Matara</li></ul><script>alert(1)</script>',
+    ]);
+
+    expect($store->bank_transfer_details)->toContain('<strong>DFCC Bank</strong>')->toContain('<li>Matara</li>')->not->toContain('script');
+
+    $html = renderStorefront($store);
+    expect($html)->toContain('id="sf-bank-pick"')->toContain(trim(json_encode('<strong>DFCC Bank', JSON_HEX_TAG), '"'))->not->toContain('alert(1)');
+
+    // Old plain text values still show line by line; an empty editor saves nothing.
+    expect(\Modules\Ecommerce\Support\RichText::toHtml("DFCC Bank\n2006563738"))->toBe("<p>DFCC Bank<br>\n2006563738</p>")
+        ->and(app(StoreService::class)->update($store, ['bank_transfer_details' => '<p><br></p>'])->bank_transfer_details)->toBeNull();
 });
 
 it('builds WhatsApp links from the number', function () {
@@ -421,4 +447,99 @@ it('offers style templates (modern, minimal, professional) apart from the shop t
 
     expect($styles)->toContain('sleek', 'clean', 'pro', 'editorial', 'nordic', 'noir', 'vibrant')
         ->and(collect(Store::TEMPLATES)->where('group', '!=', 'style')->count())->toBeGreaterThan(15);
+});
+
+// ── Chat box ─────────────────────────────────────────────────────────────────
+
+it('keeps the chat box off until the owner picks a design, and presets leave it alone', function () {
+    $store = makeStore(['template' => 'sleek']);
+    expect($store->resolvedLayout()['chat'])->toBe('none');
+
+    $store = app(StoreService::class)->update($store, ['layout' => ['chat' => 'card']]);
+    $store = app(StoreService::class)->update($store, ['layout' => Store::PRESETS['noir']]);
+    expect($store->resolvedLayout()['chat'])->toBe('card');
+});
+
+it('cleans chat box settings and keeps the rest on a partial update', function () {
+    $store = makeStore();
+    expect($store->resolvedChatbot())->toBe(Store::CHAT_DEFAULTS);
+
+    $store = app(StoreService::class)->update($store, ['chatbot' => [
+        'name'      => '  Ruwan  ',
+        'avatar'    => 'fa-not-an-icon',
+        'greeting'  => '0',
+        'position'  => 'middle',
+        'questions' => [
+            ['q' => 'Do you open on Poya days?', 'a' => 'Yes, from 9 to 1.'],
+            ['q' => 'No answer', 'a' => ''],
+            'junk',
+        ],
+        'bogus'     => 'x',
+    ]]);
+    $chat = $store->resolvedChatbot();
+
+    expect($chat['name'])->toBe('Ruwan')
+        ->and($chat['avatar'])->toBe('logo')
+        ->and($chat['greeting'])->toBeFalse()
+        ->and($chat['position'])->toBe('right')
+        ->and($chat['questions'])->toBe([['q' => 'Do you open on Poya days?', 'a' => 'Yes, from 9 to 1.']])
+        ->and($store->chatbot)->not->toHaveKey('bogus');
+
+    $store = app(StoreService::class)->update($store, ['chatbot' => ['position' => 'left']]);
+    expect($store->resolvedChatbot())->toMatchArray(['name' => 'Ruwan', 'position' => 'left', 'greeting' => false]);
+});
+
+it('renders the chat box with contact details and hides the WhatsApp button while it is on', function () {
+    $store = makeStore([
+        'is_published' => true, 'whatsapp_number' => '+94 77 123 4567', 'contact_phone' => '0112345678',
+        'business_hours' => 'Mon - Sat, 9am - 6pm', 'layout' => ['chat' => 'bubble'],
+        'chatbot' => ['name' => 'Ruwan', 'position' => 'left', 'button_text' => 'Ask us', 'questions' => [['q' => 'Gift wrap?', 'a' => 'Yes, free.']]],
+    ]);
+    $html = renderStorefront($store, ['chatbot' => $store->resolvedChatbot()]);
+
+    expect($html)->toContain('chat-bubble')
+        ->toContain('id="sf-chat"')
+        ->toContain('pos-left')
+        ->toContain('Ask us')
+        ->toContain('Gift wrap?')
+        ->toContain('Mon - Sat, 9am - 6pm')
+        ->not->toContain('class="sf-wa-float"')
+        ->not->toContain('—');
+
+    $off = renderStorefront(makeStore(['slug' => 'off', 'is_published' => true, 'whatsapp_number' => '+94 77 123 4567']));
+    expect($off)->not->toContain('id="sf-chat"')->toContain('class="sf-wa-float"');
+});
+
+it('accepts chat box settings in the design rules and rejects bad ones', function () {
+    $rules = (new ReflectionMethod(\Modules\Ecommerce\Http\Controllers\Api\EcommerceApiController::class, 'designRules'))->invoke(null);
+
+    expect(Validator::make(['chatbot' => ['avatar' => 'fa-robot', 'position' => 'left', 'questions' => [['q' => 'Hi?', 'a' => 'Hello']]]], $rules)->passes())->toBeTrue()
+        ->and(Validator::make(['chatbot' => ['avatar' => 'fa-bomb']], $rules)->fails())->toBeTrue()
+        ->and(Validator::make(['chatbot' => ['questions' => array_fill(0, Store::MAX_CHAT_QUESTIONS + 1, ['q' => 'a', 'a' => 'b'])]], $rules)->fails())->toBeTrue();
+});
+
+it('cleans the chat button icon, sizes, shape and colours', function () {
+    $ok = Store::normalizeChatbot(['icon' => 'fa-robot', 'button_size' => 'lg', 'button_shape' => 'square', 'window_size' => 'sm', 'window_shape' => 'square', 'color' => '#FFD700', 'icon_color' => '#111111']);
+    expect($ok)->toMatchArray(['icon' => 'fa-robot', 'button_size' => 'lg', 'button_shape' => 'square', 'window_size' => 'sm', 'window_shape' => 'square', 'color' => '#ffd700', 'icon_color' => '#111111']);
+
+    $bad = Store::normalizeChatbot(['icon' => 'fa-skull', 'button_size' => 'xl', 'button_shape' => 'star', 'window_size' => 'huge', 'window_shape' => 'blob', 'color' => 'red', 'icon_color' => '#12']);
+    expect($bad)->toMatchArray(['icon' => 'fa-comments', 'button_size' => 'md', 'button_shape' => 'circle', 'window_size' => 'md', 'window_shape' => 'rounded', 'color' => null, 'icon_color' => null]);
+});
+
+it('puts the chat colours, sizes and icon on the chat box, with readable text on light colours', function () {
+    $store = makeStore([
+        'is_published' => true, 'layout' => ['chat' => 'messenger'],
+        'chatbot' => ['icon' => 'fa-headset', 'button_size' => 'lg', 'button_shape' => 'rounded', 'window_size' => 'sm', 'window_shape' => 'square', 'color' => '#ffd700', 'icon_color' => '#0000ff'],
+    ]);
+    $html = renderStorefront($store, ['chatbot' => $store->resolvedChatbot()]);
+
+    expect($html)->toContain('chat-messenger')
+        ->toContain('btn-lg shape-rounded win-sm box-square')
+        ->toContain('--cc:#ffd700;--cc-on:#111827;--cc-icx:#0000ff')
+        ->toContain('fa fa-headset ic-open');
+
+    // No colour picked: the look's brand colour, no icon override.
+    $plain = makeStore(['slug' => 'plain', 'is_published' => true, 'layout' => ['chat' => 'dark']]);
+    expect(renderStorefront($plain, ['chatbot' => $plain->resolvedChatbot()]))
+        ->toContain('--cc:var(--accent);--cc-on:var(--on-accent)')->not->toContain(';--cc-icx:');
 });

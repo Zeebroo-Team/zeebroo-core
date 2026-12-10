@@ -5056,6 +5056,12 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         </div>
         <div class="ribbon-group">
           <div class="ribbon-group-content">
+            <button class="ribbon-btn-lg ecom-rb-msg" id="rb-ecom-messages"><i class="fa fa-envelope"></i>Contact<br>Messages<span class="ecom-rb-badge" id="ecom-rb-msg-badge" style="display:none">0</span></button>
+          </div>
+          <div class="ribbon-group-label">Customers</div>
+        </div>
+        <div class="ribbon-group">
+          <div class="ribbon-group-content">
             <button class="ribbon-btn-lg" id="rb-ecom-products"><i class="fa fa-boxes-stacked"></i>Online<br>Products</button>
             <div class="ribbon-small-stack">
               <button class="ribbon-btn-sm primary" id="rb-ecom-add-products"><i class="fa fa-plus"></i>Add Products</button>
@@ -14348,11 +14354,18 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
     <div class="content-panel" id="panel-ecommerce" style="flex-direction:column">
 
       <!-- Sub-nav -->
-      <div class="fin-subnav">
-        <button class="fin-subnav-btn active" data-ecomview="dashboard"><i class="fa fa-chart-line"></i> Dashboard</button>
-        <button class="fin-subnav-btn"        data-ecomview="orders"><i class="fa fa-bag-shopping"></i> Web Orders <span class="ecom-pill" id="ecom-pending-badge" style="display:none;padding:0 6px;margin-left:4px">0</span></button>
-        <button class="fin-subnav-btn"        data-ecomview="products"><i class="fa fa-boxes-stacked"></i> Online Products</button>
+      <div class="fin-subnav ecom-subnav">
+        <div class="ecom-subnav-track" id="ecom-subnav-track">
+          <span class="ecom-subnav-pill" id="ecom-subnav-pill"></span>
+          <button class="fin-subnav-btn active" data-ecomview="dashboard"><i class="fa fa-house"></i> Dashboard</button>
+          <button class="fin-subnav-btn"        data-ecomview="orders"><i class="fa fa-bag-shopping"></i> Web Orders <span class="ecom-tab-badge" id="ecom-pending-badge" style="display:none">0</span></button>
+          <button class="fin-subnav-btn"        data-ecomview="products"><i class="fa fa-boxes-stacked"></i> Online Products</button>
+          <button class="fin-subnav-btn"        data-ecomview="messages"><i class="fa fa-envelope"></i> Messages <span class="ecom-tab-badge is-blue" id="ecom-msg-badge" style="display:none">0</span></button>
+        </div>
         <div class="ecom-subnav-right">
+          <button type="button" class="ecom-bell" id="ecom-bell" title="Contact messages from your website" aria-label="Contact messages">
+            <i class="fa fa-bell"></i><span class="ecom-bell-n" id="ecom-bell-n" style="display:none">0</span>
+          </button>
           <div class="ecom-site-chip">
             <span class="ecom-site-status" id="ecom-status-pill"><span class="ecom-site-dot"></span>Offline</span>
             <button class="ecom-site-visit" id="ecom-visit-btn" title="Open your store website"><i class="fa fa-globe"></i> View Website <i class="fa fa-arrow-up-right-from-square ecom-site-ext"></i></button>
@@ -14362,53 +14375,73 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 
       <!-- ── Dashboard view ── -->
       <div class="ecom-view active" id="ecom-dashboard-view">
-        <div class="ecom-scroll">
-          <div class="ecom-hero">
-            <div class="ecom-hero-txt">
-              <h2 id="ecom-hero-name">Your online store</h2>
-              <p id="ecom-hero-tagline">Sell your catalog products on your own website and manage every web order from here.</p>
-              <div class="ecom-hero-url" id="ecom-hero-url"></div>
-              <div class="ecom-hero-actions">
-                <button class="svc-form-btn svc-form-btn--primary" id="ecom-hero-publish" style="padding:6px 14px;font-size:12px"><i class="fa fa-rocket"></i> Publish Store</button>
-                <button class="svc-form-btn" id="ecom-hero-products" style="padding:6px 14px;font-size:12px"><i class="fa fa-plus"></i> Add Products</button>
-                <button class="svc-form-btn" id="ecom-hero-settings" style="padding:6px 14px;font-size:12px"><i class="fa fa-sliders"></i> Customize</button>
-                <button class="svc-form-btn" id="ecom-hero-copy" style="padding:6px 14px;font-size:12px"><i class="fa fa-link"></i> Copy Link</button>
+        <div class="ecom-scroll ed">
+          <div class="ed-wrap">
+
+            <!-- Store header -->
+            <header class="ed-head">
+              <div class="ed-appicon" id="ecom-hero-icon">S</div>
+              <div class="ed-head-txt">
+                <h2 id="ecom-hero-name">Your online store</h2>
+                <p id="ecom-hero-tagline">Sell your catalog products on your own website and manage every web order from here.</p>
+                <button class="ed-url" id="ecom-hero-copy" title="Copy store link">
+                  <span id="ecom-hero-url"></span><i class="fa fa-copy"></i>
+                </button>
               </div>
-            </div>
-          </div>
+              <div class="ed-actions">
+                <button class="ed-btn" id="ecom-hero-settings"><i class="fa fa-sliders"></i> Customize</button>
+                <button class="ed-btn" id="ecom-hero-products"><i class="fa fa-plus"></i> Add Products</button>
+                <button class="ed-btn is-primary" id="ecom-hero-publish"><i class="fa fa-rocket"></i> Publish Store</button>
+              </div>
+            </header>
 
-          <div class="ecom-kpis">
-            <div class="ecom-kpi"><div class="ecom-kpi-label"><i class="fa fa-coins"></i> Revenue (30 days)</div><div class="ecom-kpi-value" id="ecom-kpi-rev30">—</div></div>
-            <div class="ecom-kpi"><div class="ecom-kpi-label"><i class="fa fa-sack-dollar"></i> Total Revenue</div><div class="ecom-kpi-value" id="ecom-kpi-rev">—</div></div>
-            <div class="ecom-kpi"><div class="ecom-kpi-label"><i class="fa fa-bag-shopping"></i> Orders Today</div><div class="ecom-kpi-value" id="ecom-kpi-today">—</div></div>
-            <div class="ecom-kpi"><div class="ecom-kpi-label"><i class="fa fa-hourglass-half"></i> Pending Orders</div><div class="ecom-kpi-value" id="ecom-kpi-pending">—</div></div>
-            <div class="ecom-kpi"><div class="ecom-kpi-label"><i class="fa fa-boxes-stacked"></i> Products Online</div><div class="ecom-kpi-value" id="ecom-kpi-listed">—</div></div>
-          </div>
+            <!-- Stats strip -->
+            <section class="ed-stats">
+              <div class="ed-stat"><span class="ed-stat-label">Revenue, 30 days</span><span class="ed-stat-value" id="ecom-kpi-rev30">-</span></div>
+              <div class="ed-stat"><span class="ed-stat-label">Total revenue</span><span class="ed-stat-value" id="ecom-kpi-rev">-</span></div>
+              <div class="ed-stat"><span class="ed-stat-label">Orders today</span><span class="ed-stat-value" id="ecom-kpi-today">-</span></div>
+              <div class="ed-stat"><span class="ed-stat-label">Pending</span><span class="ed-stat-value" id="ecom-kpi-pending">-</span></div>
+              <div class="ed-stat"><span class="ed-stat-label">Products online</span><span class="ed-stat-value" id="ecom-kpi-listed">-</span></div>
+            </section>
 
-          <div class="ecom-row">
-            <div class="ecom-card">
-              <div class="ecom-card-title"><i class="fa fa-chart-column" style="color:var(--accent)"></i> Web revenue — last 30 days <small id="ecom-chart-sum"></small></div>
-              <div class="ecom-chart" id="ecom-chart"><div class="ecom-tip" id="ecom-tip"></div></div>
-              <div class="ecom-chart-axis"><span id="ecom-axis-start"></span><span id="ecom-axis-end"></span></div>
-            </div>
-            <div class="ecom-card">
-              <div class="ecom-card-title"><i class="fa fa-list-check" style="color:var(--accent)"></i> Orders by status</div>
-              <div class="ecom-status-list" id="ecom-status-list"></div>
-            </div>
-          </div>
+            <div class="ed-grid">
+              <section class="ed-card">
+                <div class="ed-card-head">
+                  <div><h3>Revenue</h3><span class="ed-sub">Last 30 days</span></div>
+                  <span class="ed-meta" id="ecom-chart-sum"></span>
+                </div>
+                <div class="ecom-chart ed-chart" id="ecom-chart"><div class="ecom-tip ed-tip" id="ecom-tip"></div></div>
+                <div class="ecom-chart-axis ed-axis"><span id="ecom-axis-start"></span><span id="ecom-axis-end"></span></div>
+              </section>
 
-          <div class="ecom-row">
-            <div class="ecom-card">
-              <div class="ecom-card-title"><i class="fa fa-clock-rotate-left" style="color:var(--accent)"></i> Recent web orders <small><a href="#" id="ecom-see-orders">View all</a></small></div>
-              <table class="crm-table">
-                <thead><tr><th>Order</th><th>Customer</th><th>Status</th><th>Placed</th><th style="text-align:right">Total</th></tr></thead>
-                <tbody id="ecom-recent-body"><tr><td colspan="5" class="ecom-empty">Loading…</td></tr></tbody>
-              </table>
+              <section class="ed-card">
+                <div class="ed-card-head"><div><h3>Orders</h3><span class="ed-sub">By status</span></div></div>
+                <div class="ed-stack" id="ecom-status-bar"></div>
+                <div class="ed-list" id="ecom-status-list"></div>
+              </section>
+
+              <section class="ed-card">
+                <div class="ed-card-head">
+                  <div><h3>Recent orders</h3><span class="ed-sub">Latest from your website</span></div>
+                  <a href="#" class="ed-link" id="ecom-see-orders">View all <i class="fa fa-chevron-right"></i></a>
+                </div>
+                <div class="ed-list" id="ecom-recent-body"><div class="ed-empty">Loading…</div></div>
+              </section>
+
+              <section class="ed-card">
+                <div class="ed-card-head"><div><h3>Top products</h3><span class="ed-sub">By revenue</span></div></div>
+                <div class="ed-list" id="ecom-top-list"></div>
+              </section>
+
+              <section class="ed-card ed-card-wide">
+                <div class="ed-card-head">
+                  <div><h3>Contact messages <span class="ecom-tab-badge is-blue" id="ecom-dash-msg-n" style="display:none">0</span></h3><span class="ed-sub">Sent from the Contact us page of your website</span></div>
+                  <a href="#" class="ed-link" id="ecom-see-messages">Open inbox <i class="fa fa-chevron-right"></i></a>
+                </div>
+                <div class="ed-list" id="ecom-dash-msgs"><div class="ed-empty">Loading…</div></div>
+              </section>
             </div>
-            <div class="ecom-card">
-              <div class="ecom-card-title"><i class="fa fa-trophy" style="color:var(--accent)"></i> Top products</div>
-              <div class="ecom-status-list" id="ecom-top-list"></div>
-            </div>
+
           </div>
         </div>
       </div>
@@ -14479,6 +14512,38 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         </div>
       </div>
 
+      <!-- ── Contact messages view (inbox for the website's contact form) ── -->
+      <div class="ecom-view" id="ecom-messages-view">
+        <div class="ecom-mail">
+          <aside class="ecom-mail-side">
+            <div class="ecom-mail-head">
+              <div class="ecom-mail-title">
+                <h2>Inbox</h2>
+                <span id="ecom-msg-sub">Contact messages</span>
+              </div>
+              <div class="ecom-mail-tools">
+                <button type="button" class="ecom-mail-ico" id="ecom-msg-readall" title="Mark all as read" aria-label="Mark all as read"><i class="fa fa-check-double"></i></button>
+                <button type="button" class="ecom-mail-ico" id="ecom-msg-design" title="Edit contact page" aria-label="Edit contact page"><i class="fa fa-pen-ruler"></i></button>
+              </div>
+            </div>
+            <div class="ecom-mail-search">
+              <i class="fa fa-magnifying-glass"></i>
+              <input type="text" id="ecom-msg-search" placeholder="Search" autocomplete="off" aria-label="Search messages">
+            </div>
+            <div class="ecom-seg" id="ecom-msg-chips" role="tablist">
+              <button type="button" class="ecom-chip active" data-mstatus="">All</button>
+              <button type="button" class="ecom-chip" data-mstatus="unread">Unread</button>
+              <button type="button" class="ecom-chip" data-mstatus="read">Read</button>
+            </div>
+            <div class="ecom-mail-list" id="ecom-msg-items"><div class="ecom-empty">Loading…</div></div>
+            <div class="ecom-pager" id="ecom-msg-pager"></div>
+          </aside>
+          <section class="ecom-mail-read" id="ecom-msg-detail">
+            <div class="ecom-inbox-none"><i class="fa fa-envelope-open"></i><b>No Message Selected</b><span>Messages customers send from the Contact us page of your website show here.</span></div>
+          </section>
+        </div>
+      </div>
+
     </div><!-- /panel-ecommerce -->
 
     <!-- ── Users Panel ────────────────────────────────────────────────── -->
@@ -14518,7 +14583,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <div class="po-field">
           <label class="po-field-label">Job</label>
           <select id="ss-setup-job-id" class="po-field-input">
-            <option value="">— No job linked —</option>
+            <option value="">- No job linked -</option>
           </select>
         </div>
 
@@ -14653,7 +14718,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <div class="crm-rep-side-title">Payments</div>
             <div class="crm-rep-groups">
               <button type="button" class="crm-rep-group-btn jt-nav-item" data-esec="offline"><i class="fa fa-hand-holding-dollar"></i><span style="min-width:0;flex:1">Offline payments<small>Cash on delivery, bank transfer</small></span></button>
-              <button type="button" class="crm-rep-group-btn jt-nav-item" data-esec="gateways"><i class="fa fa-credit-card"></i><span style="min-width:0;flex:1">Payment gateways<small>Stripe and PayHere card payments</small></span></button>
+              <button type="button" class="crm-rep-group-btn jt-nav-item" data-esec="gateways"><i class="fa fa-credit-card"></i><span style="min-width:0;flex:1">Payment gateways<small>Stripe, PayPal, PayHere and bank IPGs</small></span></button>
             </div>
           </div>
         </aside>
@@ -14710,10 +14775,18 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <div class="ecom-grid2">
               <div class="po-field"><label class="po-field-label">Currency (ISO code)</label><input type="text" id="ecom-s-currency" class="po-field-input" maxlength="10" placeholder="LKR" style="text-transform:uppercase"></div>
               <div class="po-field"><label class="po-field-label">Minimum Order Amount</label><input type="number" id="ecom-s-min" class="po-field-input" min="0" step="0.01" placeholder="None"></div>
-              <div class="po-field"><label class="po-field-label">Flat Shipping Fee</label><input type="number" id="ecom-s-ship" class="po-field-input" min="0" step="0.01" value="0"></div>
+              <div class="po-field full"><label class="po-field-label"><i class="fa fa-location-dot"></i> Shop Town</label><input type="text" id="ecom-s-town" class="po-field-input" maxlength="255" placeholder="e.g. Kandy"><small style="color:var(--text-muted);font-size:11px">The town your shop is in. Customers must enter their town at checkout and the delivery fee is worked out from it. Separate several nearby towns with commas.</small></div>
+              <div class="po-field"><label class="po-field-label">Delivery Fee Inside Shop Town</label><input type="number" id="ecom-s-ship-local" class="po-field-input" min="0" step="0.01" placeholder="0 = Free"></div>
+              <div class="po-field"><label class="po-field-label">Island-wide Delivery Fee</label><input type="number" id="ecom-s-ship" class="po-field-input" min="0" step="0.01" placeholder="0 = Free"><small style="color:var(--text-muted);font-size:11px">For every other town. Without a shop town, this fee applies to all orders.</small></div>
               <div class="po-field"><label class="po-field-label">Free Shipping Over</label><input type="number" id="ecom-s-free" class="po-field-input" min="0" step="0.01" placeholder="Never"></div>
-              <div class="full" style="font-size:12px;color:var(--text-muted)"><i class="fa fa-circle-info"></i> Payment methods (cash on delivery, bank transfer, Stripe, PayHere) are set up under <a href="#" data-ecom-sec="offline">Payments</a>.</div>
+              <div class="full" style="font-size:12px;color:var(--text-muted)"><i class="fa fa-circle-info"></i> Payment methods (cash on delivery, bank transfer, card and bank gateways) are set up under <a href="#" data-ecom-sec="offline">Payments</a>.</div>
             </div>
+          </section>
+
+          <section class="jt-sec ecom-sec" data-esec="checkout">
+            <div class="jt-sec-head"><span class="jt-sec-icon"><i class="fa fa-list-check"></i></span><div style="flex:1;min-width:0"><h4>Checkout fields</h4><p>Ask customers for more details when they order, such as a gift message, NIC number or preferred delivery date. Name, phone, email, address, town and order notes are always asked.</p></div>
+              <button type="button" class="po-btn-ghost ecom-pg-sample" id="ecom-cf-add"><i class="fa fa-plus"></i> Add field</button></div>
+            <div class="ecom-cf-list" id="ecom-cf-list"></div>
           </section>
 
           <section class="jt-sec ecom-sec" data-esec="seo">
@@ -14754,7 +14827,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <div class="ecom-grid2">
               <label class="ecom-check"><span class="ecom-switch"><input type="checkbox" id="ecom-pay-cod"><span></span></span> <strong>Cash on delivery</strong></label>
               <label class="ecom-check"><span class="ecom-switch"><input type="checkbox" id="ecom-pay-bank"><span></span></span> <strong>Bank transfer</strong></label>
-              <div class="po-field full" id="ecom-pay-bank-wrap"><label class="po-field-label">Bank Transfer Details (shown after checkout)</label><textarea id="ecom-pay-bank-details" class="po-field-input" rows="3" maxlength="2000" placeholder="Bank, account name, account number, branch…" style="resize:vertical"></textarea></div>
+              <div class="po-field full" id="ecom-pay-bank-wrap"><label class="po-field-label" for="ecom-pay-bank-details">Bank Transfer Details (shown at checkout and after the order)</label><textarea id="ecom-pay-bank-details" class="po-field-input" rows="3" placeholder="Bank, account name, account number, branch. Use a list to add each detail on its own line." style="resize:vertical"></textarea></div>
             </div>
             <div style="display:flex;justify-content:flex-end;gap:10px;align-items:center">
               <div id="ecom-pay-offline-alert" class="svc-form-alert" style="display:none"></div>
@@ -14820,7 +14893,18 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
               <button type="button" class="crm-rep-group-btn jt-nav-item" data-dsec="product"><i class="fa fa-file-image"></i><span style="min-width:0;flex:1">Product page<small data-dpart-cur="product">-</small></span></button>
               <button type="button" class="crm-rep-group-btn jt-nav-item" data-dsec="cart"><i class="fa fa-cart-shopping"></i><span style="min-width:0;flex:1">Cart<small data-dpart-cur="cart">-</small></span></button>
               <button type="button" class="crm-rep-group-btn jt-nav-item" data-dsec="checkout"><i class="fa fa-cash-register"></i><span style="min-width:0;flex:1">Checkout page<small data-dpart-cur="checkout">-</small></span></button>
+              <button type="button" class="crm-rep-group-btn jt-nav-item" data-dsec="thanks"><i class="fa fa-circle-check"></i><span style="min-width:0;flex:1">Order confirmation<small data-dpart-cur="thanks">-</small></span></button>
               <button type="button" class="crm-rep-group-btn jt-nav-item" data-dsec="footer"><i class="fa fa-grip-lines"></i><span style="min-width:0;flex:1">Footer<small data-dpart-cur="footer">-</small></span></button>
+              <button type="button" class="crm-rep-group-btn jt-nav-item" data-dsec="loader"><i class="fa fa-spinner"></i><span style="min-width:0;flex:1">Loading screen<small data-dpart-cur="loader">-</small></span></button>
+              <button type="button" class="crm-rep-group-btn jt-nav-item" data-dsec="motion"><i class="fa fa-wand-magic-sparkles"></i><span style="min-width:0;flex:1">Animations<small data-dpart-cur="motion">-</small></span></button>
+              <button type="button" class="crm-rep-group-btn jt-nav-item" data-dsec="chat"><i class="fa fa-comments"></i><span style="min-width:0;flex:1">Chat box<small data-dpart-cur="chat">-</small></span></button>
+            </div>
+            <div class="crm-rep-side-title">Pages</div>
+            <div class="crm-rep-groups">
+              <button type="button" class="crm-rep-group-btn jt-nav-item" data-dsec="info"><i class="fa fa-book-open"></i><span style="min-width:0;flex:1">Help pages layout<small data-dpart-cur="info">-</small></span></button>
+              <button type="button" class="crm-rep-group-btn jt-nav-item" data-dsec="contact"><i class="fa fa-address-card"></i><span style="min-width:0;flex:1">Contact page<small data-dpart-cur="contact">-</small></span></button>
+              <button type="button" class="crm-rep-group-btn jt-nav-item" data-dsec="about"><i class="fa fa-store"></i><span style="min-width:0;flex:1">About page<small data-dpart-cur="about">-</small></span></button>
+              <button type="button" class="crm-rep-group-btn jt-nav-item" data-dsec="faq"><i class="fa fa-circle-question"></i><span style="min-width:0;flex:1">FAQ page<small data-dpart-cur="faq">-</small></span></button>
             </div>
             <div class="crm-rep-side-title">Content</div>
             <div class="crm-rep-groups">
@@ -14868,69 +14952,123 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
   </div>
 
   <!-- ── E-Commerce: web order detail ── -->
-  <div class="modal-overlay" id="ecom-order-modal" style="display:none">
-    <div class="po-aim-shell" style="width:720px;max-height:90vh;display:flex;flex-direction:column">
-      <div class="po-aim-header">
-        <i class="fa fa-bag-shopping" style="color:var(--accent)"></i>
-        <span id="ecom-om-title">Order</span>
-        <button class="psm-close" id="ecom-om-close"><i class="fa fa-xmark"></i></button>
-      </div>
-      <div class="po-aim-body" style="display:flex;flex-direction:column;gap:12px;overflow-y:auto">
-        <div id="ecom-om-alert" class="svc-form-alert" style="display:none"></div>
-        <div class="ecom-grid2" id="ecom-om-customer"></div>
-        <table class="crm-table">
-          <thead><tr><th>Item</th><th>SKU</th><th class="ecom-num">Price</th><th class="ecom-num">Qty</th><th class="ecom-num">Total</th></tr></thead>
-          <tbody id="ecom-om-items"></tbody>
-        </table>
-        <div id="ecom-om-totals" style="align-self:flex-end;min-width:240px;font-size:12px"></div>
-        <div class="ecom-grid2">
-          <div class="po-field"><label class="po-field-label">Order Status</label>
-            <select id="ecom-om-status" class="po-field-input">
-              <option value="pending">Pending</option><option value="confirmed">Confirmed</option><option value="processing">Processing</option>
-              <option value="shipped">Shipped</option><option value="delivered">Delivered</option><option value="cancelled">Cancelled</option>
-            </select>
+  <div class="modal-overlay mac-overlay" id="ecom-order-modal" style="display:none">
+    <div class="mac-window ecom-om-window">
+      <div class="mac-titlebar">
+        <div class="mac-title">
+          <span class="mac-title-icon ecom-om-icon"><i class="fa fa-bag-shopping"></i></span>
+          <div style="min-width:0">
+            <div class="mac-title-main" id="ecom-om-title">Order</div>
+            <div class="mac-title-sub" id="ecom-om-sub"></div>
           </div>
-          <div class="po-field"><label class="po-field-label">Payment Status</label>
-            <select id="ecom-om-pay" class="po-field-input">
-              <option value="unpaid">Unpaid</option><option value="paid">Paid</option><option value="refunded">Refunded</option>
-            </select>
-          </div>
-          <div class="po-field"><label class="po-field-label">Tracking Number</label><input type="text" id="ecom-om-tracking" class="po-field-input" maxlength="80"></div>
-          <div class="po-field"><label class="po-field-label">Internal Note</label><input type="text" id="ecom-om-note" class="po-field-input" maxlength="2000" placeholder="Only visible to your team"></div>
+          <span id="ecom-om-tag"></span>
+        </div>
+        <div class="mac-win-btns" style="margin-left:auto">
+          <button type="button" class="mac-close-btn mac-zoom-btn" data-mac-zoom title="Full screen"><i class="fa fa-expand"></i></button>
+          <button type="button" class="mac-close-btn" id="ecom-om-close" title="Close (Esc)"><i class="fa fa-xmark"></i></button>
         </div>
       </div>
-      <div class="po-aim-footer">
-        <button class="po-btn-ghost" id="ecom-om-cancel"><i class="fa fa-xmark"></i> Close</button>
-        <button class="po-btn-primary" id="ecom-om-save"><i class="fa fa-floppy-disk"></i> Update Order</button>
+
+      <div class="ecom-om-body">
+        <!-- Summary: customer → placed → ship to, then the money figures -->
+        <div class="ecom-om-card">
+          <div class="ecom-om-route">
+            <div class="ecom-om-party" id="ecom-om-customer"></div>
+            <div class="ecom-om-arrow"><i class="fa fa-arrow-right-long"></i><span id="ecom-om-placed"></span></div>
+            <div class="ecom-om-party is-to" id="ecom-om-ship"></div>
+          </div>
+          <div id="ecom-om-cnote"></div>
+          <div class="ecom-om-figs" id="ecom-om-payment"></div>
+        </div>
+
+        <!-- Order progress: click a step to move the order there; each reached step shows when -->
+        <div class="ecom-om-card">
+          <div class="ecom-om-card-h">
+            <i class="fa fa-route"></i> Order progress
+            <span class="ecom-om-h-hint">Click a step to update the order</span>
+            <button type="button" class="ecom-om-cancel-btn" id="ecom-om-cancel-order"></button>
+          </div>
+          <div class="ecom-om-steps" id="ecom-om-steps"></div>
+          <input type="hidden" id="ecom-om-status">
+        </div>
+
+        <div class="ecom-om-grid">
+          <div class="ecom-om-col">
+            <div class="ecom-om-card">
+              <div class="ecom-om-card-h"><i class="fa fa-box"></i> Products <span class="ecom-om-count" id="ecom-om-count"></span></div>
+              <div class="ecom-om-items" id="ecom-om-items"></div>
+            </div>
+            <div class="ecom-om-card">
+              <div class="ecom-om-card-h"><i class="fa fa-clock-rotate-left"></i> Activity</div>
+              <div class="ecom-om-timeline" id="ecom-om-timeline"></div>
+            </div>
+          </div>
+
+          <div class="ecom-om-col">
+            <div class="ecom-om-card">
+              <div class="ecom-om-card-h"><i class="fa fa-wallet"></i> Payment</div>
+              <div class="ecom-om-pane">
+                <div class="ecom-om-seg" id="ecom-om-pay-seg"></div>
+                <input type="hidden" id="ecom-om-pay">
+                <div class="ecom-om-pay-note" id="ecom-om-pay-note"></div>
+              </div>
+            </div>
+            <div class="ecom-om-card">
+              <div class="ecom-om-card-h"><i class="fa fa-truck"></i> Delivery &amp; notes</div>
+              <div class="ecom-om-pane">
+                <label class="ecom-om-field">
+                  <span>Tracking number <small>- shown to the customer</small></span>
+                  <input type="text" id="ecom-om-tracking" class="po-field-input" maxlength="80" placeholder="e.g. courier tracking no.">
+                </label>
+                <label class="ecom-om-field">
+                  <span>Internal note <small>- only your team sees this</small></span>
+                  <textarea id="ecom-om-note" class="po-field-input" maxlength="2000" rows="3" placeholder="Anything your team should know about this order"></textarea>
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="po-aim-footer mac-footer">
+        <div id="ecom-om-alert" class="ecom-om-alert" style="display:none"></div>
+        <span class="ecom-om-dirty" id="ecom-om-dirty" style="display:none"><span class="ed-dot ed-dot-pending"></span> Unsaved changes</span>
+        <button class="po-btn-ghost" id="ecom-om-cancel">Close</button>
+        <button class="po-btn-primary" id="ecom-om-save"><i class="fa fa-check"></i> Save changes</button>
       </div>
     </div>
   </div>
 
   <!-- ── E-Commerce: add catalog products to the store ── -->
-  <div class="modal-overlay" id="ecom-add-modal" style="display:none">
-    <div class="po-aim-shell" style="width:600px">
-      <div class="po-aim-header">
-        <i class="fa fa-plus" style="color:var(--accent)"></i>
-        <span>Add Products to Website</span>
-        <button class="psm-close" id="ecom-add-close"><i class="fa fa-xmark"></i></button>
+  <div class="modal-overlay mac-overlay" id="ecom-add-modal" style="display:none">
+    <div class="mac-window ecom-om-window ecom-add-window" style="width:620px;max-width:96vw">
+      <div class="mac-titlebar">
+        <div class="mac-title">
+          <span class="mac-title-icon ecom-om-icon"><i class="fa fa-plus"></i></span>
+          <div style="min-width:0"><div class="mac-title-main">Add Products to Website</div><div class="mac-title-sub">Pick catalog products to publish on your store</div></div>
+        </div>
+        <div class="mac-win-btns" style="margin-left:auto">
+          <button type="button" class="mac-close-btn mac-zoom-btn" data-mac-zoom title="Full screen"><i class="fa fa-expand"></i></button>
+          <button type="button" class="mac-close-btn" id="ecom-add-close" data-mac-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
+        </div>
       </div>
-      <div class="po-aim-body" style="display:flex;flex-direction:column;gap:10px">
-        <div style="display:flex;gap:8px">
-          <div class="finance-search-wrap" style="max-width:none;flex:1">
+      <div class="mac-form-body" style="gap:12px;min-height:0;flex:1">
+        <div style="display:flex;gap:10px;align-items:center">
+          <div class="mac-search" style="flex:1">
             <i class="fa fa-magnifying-glass"></i>
-            <input type="text" id="ecom-add-search" placeholder="Search catalog products…" autocomplete="off">
+            <input type="text" id="ecom-add-search" placeholder="Search catalog products..." autocomplete="off">
           </div>
-          <select id="ecom-add-cat" class="po-field-input" style="width:200px;padding:5px 8px;font-size:12px" title="Show products from one category">
+          <select id="ecom-add-cat" class="po-field-input" style="width:200px;height:28px" title="Show products from one category">
             <option value="">All categories</option>
           </select>
         </div>
-        <label class="ecom-check"><input type="checkbox" id="ecom-add-all"> <span id="ecom-add-all-lbl">Select all shown</span></label>
-        <div class="ecom-pick-list" id="ecom-add-list"><div class="ecom-empty">Loading…</div></div>
+        <label class="ecom-add-all"><input type="checkbox" id="ecom-add-all"> <span id="ecom-add-all-lbl">Select all shown</span></label>
+        <div class="ecom-pick-list mac-group" id="ecom-add-list"><div class="ecom-empty">Loading...</div></div>
         <div id="ecom-add-alert" class="svc-form-alert" style="display:none"></div>
       </div>
-      <div class="po-aim-footer">
-        <button class="po-btn-ghost" id="ecom-add-cancel"><i class="fa fa-xmark"></i> Cancel</button>
-        <button class="po-btn-primary" id="ecom-add-save" disabled><i class="fa fa-cloud-arrow-up"></i> Publish 0 Products</button>
+      <div class="po-aim-footer mac-footer">
+        <button class="po-btn-ghost" id="ecom-add-cancel">Cancel</button>
+        <button class="po-btn-primary" id="ecom-add-save" disabled>Publish 0 Products</button>
       </div>
     </div>
   </div>
@@ -14964,29 +15102,47 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
   </div>
 
   <!-- ── E-Commerce: edit an online product listing ── -->
-  <div class="modal-overlay" id="ecom-lst-modal" style="display:none">
-    <div class="po-aim-shell" style="width:540px">
-      <div class="po-aim-header">
-        <i class="fa fa-pen" style="color:var(--accent)"></i>
-        <span>Edit Online Product</span>
-        <button class="psm-close" id="ecom-lm-close"><i class="fa fa-xmark"></i></button>
-      </div>
-      <div class="po-aim-body" style="display:flex;flex-direction:column;gap:12px">
-        <div id="ecom-lm-alert" class="svc-form-alert" style="display:none"></div>
-        <input type="hidden" id="ecom-lm-id">
-        <div style="font-size:12px;color:var(--text-muted)" id="ecom-lm-product"></div>
-        <div class="ecom-grid2">
-          <div class="po-field full"><label class="po-field-label">Website Title</label><input type="text" id="ecom-lm-title" class="po-field-input" maxlength="200" placeholder="Defaults to product name"></div>
-          <div class="po-field"><label class="po-field-label">Web Price</label><input type="number" id="ecom-lm-price" class="po-field-input" min="0" step="0.01" placeholder="Catalog price"></div>
-          <div class="po-field"><label class="po-field-label">Compare-at Price (was)</label><input type="number" id="ecom-lm-compare" class="po-field-input" min="0" step="0.01" placeholder="None"></div>
-          <div class="po-field full"><label class="po-field-label">Website Description</label><textarea id="ecom-lm-desc" class="po-field-input" rows="4" maxlength="5000" placeholder="Defaults to product description" style="resize:vertical"></textarea></div>
-          <label class="ecom-check"><span class="ecom-switch"><input type="checkbox" id="ecom-lm-published"><span></span></span> Visible on website</label>
-          <label class="ecom-check"><span class="ecom-switch"><input type="checkbox" id="ecom-lm-featured"><span></span></span> Featured</label>
+  <div class="modal-overlay mac-overlay" id="ecom-lst-modal" style="display:none">
+    <div class="mac-window ecom-om-window ecom-lst-window" style="width:500px;max-width:96vw">
+      <div class="mac-titlebar">
+        <div class="mac-title">
+          <span class="mac-title-icon ecom-om-icon"><i class="fa fa-pen"></i></span>
+          <div style="min-width:0"><div class="mac-title-main">Edit Online Product</div><div class="mac-title-sub" id="ecom-lm-product">How this product shows on your website</div></div>
+        </div>
+        <div class="mac-win-btns" style="margin-left:auto">
+          <button type="button" class="mac-close-btn mac-zoom-btn" data-mac-zoom title="Full screen"><i class="fa fa-expand"></i></button>
+          <button type="button" class="mac-close-btn" id="ecom-lm-close" data-mac-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
         </div>
       </div>
-      <div class="po-aim-footer">
-        <button class="po-btn-ghost" id="ecom-lm-cancel"><i class="fa fa-xmark"></i> Cancel</button>
-        <button class="po-btn-primary" id="ecom-lm-save"><i class="fa fa-floppy-disk"></i> Save</button>
+      <div class="mac-form-body">
+        <div id="ecom-lm-alert" class="svc-form-alert" style="display:none"></div>
+        <input type="hidden" id="ecom-lm-id">
+        <label class="mac-field">
+          <span>Website Title</span>
+          <input type="text" id="ecom-lm-title" class="po-field-input" maxlength="200" placeholder="Defaults to product name">
+        </label>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
+          <label class="mac-field">
+            <span>Web Price</span>
+            <input type="number" id="ecom-lm-price" class="po-field-input" min="0" step="0.01" placeholder="Catalog price">
+          </label>
+          <label class="mac-field">
+            <span>Compare-at Price (was)</span>
+            <input type="number" id="ecom-lm-compare" class="po-field-input" min="0" step="0.01" placeholder="None">
+          </label>
+        </div>
+        <label class="mac-field">
+          <span>Website Description</span>
+          <textarea id="ecom-lm-desc" class="po-field-input" rows="3" maxlength="5000" placeholder="Defaults to product description" style="resize:vertical"></textarea>
+        </label>
+        <div style="display:flex;gap:24px">
+          <label class="mac-switch-label"><input type="checkbox" class="mac-switch" id="ecom-lm-published"> Visible on website</label>
+          <label class="mac-switch-label"><input type="checkbox" class="mac-switch" id="ecom-lm-featured"> Featured</label>
+        </div>
+      </div>
+      <div class="po-aim-footer mac-footer">
+        <button class="po-btn-ghost" id="ecom-lm-cancel">Cancel</button>
+        <button class="po-btn-primary" id="ecom-lm-save">Save</button>
       </div>
     </div>
   </div>

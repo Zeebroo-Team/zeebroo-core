@@ -21,12 +21,12 @@ const Ecom = (() => {
     paid:     { label: 'Paid',     icon: 'fa-check' },
     refunded: { label: 'Refunded', icon: 'fa-rotate-left' },
   };
-  const PAY_METHOD = { cod: 'Cash on delivery', bank_transfer: 'Bank transfer', stripe: 'Stripe (card)', payhere: 'PayHere' };
-  const SWATCHES   = ['#7c3aed', '#2563eb', '#0891b2', '#059669', '#ca8a04', '#ea580c', '#dc2626', '#db2777', '#111827'];
-  const GW_HELP    = {
-    stripe:  { url: 'https://dashboard.stripe.com/apikeys', text: 'Find your keys in Stripe Dashboard → Developers → API keys.' },
-    payhere: { url: 'https://www.payhere.lk/merchant/', text: 'Merchant ID & secret: PayHere → Settings → Domains & Credentials (add your store domain).' },
+  const PAY_METHOD = {
+    cod: 'Cash on delivery', bank_transfer: 'Bank transfer', stripe: 'Stripe (card)', paypal: 'PayPal', payhere: 'PayHere',
+    combank: 'Commercial Bank (card)', combank_cs: 'Commercial Bank (card)', sampath: 'Sampath Bank (card)', hnb: 'HNB (card)',
+    seylan: 'Seylan Bank (card)', dfcc: 'DFCC Bank (card)', onepay: 'OnePay', webxpay: 'WEBXPAY', directpay: 'DirectPay', genie: 'Genie Business', paymentslk: 'Payments.lk',
   };
+  const SWATCHES   = ['#7c3aed', '#2563eb', '#0891b2', '#059669', '#ca8a04', '#ea580c', '#dc2626', '#db2777', '#111827'];
 
   const s = {
     view: 'dashboard',
@@ -42,6 +42,8 @@ const Ecom = (() => {
     setupSec: 'website',   // section shown in the Store Setup window
     designSec: 'style',    // section shown in the Website Design window
     settingsSaved: null,   // JSON of the store settings as last loaded/saved (dirty check)
+    // Contact messages inbox (website contact form)
+    msgQ: '', msgStatus: '', msgPage: 1, msgs: [], msgSel: null, unread: 0,
   };
 
   // ── Helpers ───────────────────────────────────────────────────────────────
@@ -83,7 +85,15 @@ const Ecom = (() => {
     const pub = $('#ecom-hero-publish');
     if (pub) {
       pub.innerHTML = store?.is_published ? '<i class="fa fa-eye-slash"></i> Take Offline' : '<i class="fa fa-rocket"></i> Publish Store';
-      pub.classList.toggle('svc-form-btn--primary', !store?.is_published);
+      pub.classList.toggle('is-primary', !store?.is_published);
+    }
+    const icon = $('#ecom-hero-icon');
+    if (icon) {
+      const logo = store?.logo_url;
+      icon.classList.toggle('has-logo', !!logo);
+      icon.innerHTML = logo
+        ? `<img src="${esc(logo)}" alt="">`
+        : esc(((store?.name || 'Store').trim()[0] || 'S').toUpperCase());
     }
     if ($('#ecom-hero-name'))    $('#ecom-hero-name').textContent    = store?.name || 'Your online store';
     if ($('#ecom-hero-tagline')) $('#ecom-hero-tagline').textContent = store?.tagline || 'Sell your catalog products on your own website and manage every web order from here.';
@@ -157,7 +167,7 @@ const Ecom = (() => {
   }
 
   // ── View switching ────────────────────────────────────────────────────────
-  const VIEWS = { dashboard: '#ecom-dashboard-view', orders: '#ecom-orders-view', products: '#ecom-products-view' };
+  const VIEWS = { dashboard: '#ecom-dashboard-view', orders: '#ecom-orders-view', products: '#ecom-products-view', messages: '#ecom-messages-view' };
   // Old tab names that now open a section of the Store Setup / Website Design window
   const SETUP_VIEWS  = { settings: 'website', payments: 'offline' };
   const DESIGN_VIEWS = { template: 'style', design: 'style', slider: 'slider' };
@@ -169,9 +179,34 @@ const Ecom = (() => {
     s.view = view;
     Object.entries(VIEWS).forEach(([k, sel]) => $(sel)?.classList.toggle('active', k === view));
     $$('[data-ecomview]').forEach(b => b.classList.toggle('active', b.dataset.ecomview === view));
+    moveSubnavPill();
+    playViewIn($(VIEWS[view]));
     if (view === 'dashboard') loadDashboard();
     if (view === 'orders')    loadOrders();
     if (view === 'products')  loadListings();
+    if (view === 'messages')  loadMessages();
+  }
+
+  // Fade + slight rise of the view being shown (restarts on every switch)
+  function playViewIn(el) {
+    if (!el) return;
+    el.classList.remove('ecom-view-in');
+    void el.offsetWidth;
+    el.classList.add('ecom-view-in');
+  }
+
+  // Slide the grey tab highlight under the active sub-nav tab (same as CRM)
+  function moveSubnavPill(instant = false) {
+    const pillEl = $('#ecom-subnav-pill');
+    if (!pillEl) return;
+    const btn = $('#ecom-subnav-track .fin-subnav-btn.active');
+    if (!btn || !btn.offsetWidth) { pillEl.style.opacity = '0'; return; }
+    pillEl.classList.toggle('no-anim', instant);
+    pillEl.style.width     = `${btn.offsetWidth}px`;
+    pillEl.style.transform = `translateX(${btn.offsetLeft}px)`;
+    pillEl.style.opacity   = '1';
+    pillEl.parentElement.classList.add('has-pill');
+    if (instant) requestAnimationFrame(() => pillEl.classList.remove('no-anim'));
   }
 
   // ── mac-style window open / close (shared by Store Setup and Website Design)
@@ -203,7 +238,7 @@ const Ecom = (() => {
   const PAGE_KEYS     = ['shipping', 'returns', 'privacy', 'terms'];
   const OWN_SAVE   = {
     offline:  '<i class="fa fa-circle-info"></i> Each payment option has its own Save button',
-    gateways: '<i class="fa fa-circle-info"></i> Each payment option has its own Save button',
+    gateways: '<i class="fa fa-circle-info"></i> On/Off switches save straight away. Keys are stored encrypted.',
   };
 
   const setupOpen = () => macIsOpen('#ecom-setup-modal');
@@ -266,7 +301,7 @@ const Ecom = (() => {
   // Ribbon → Website Design. Website builder (look + colour + one variant per
   // part: navbar, hero, slide design, product card, shop, product page, cart,
   // checkout, footer) and the homepage slider. Builder changes are a draft until "Save design".
-  const BUILD_SECS = ['style', 'header', 'hero', 'slide', 'card', 'shop', 'product', 'cart', 'checkout', 'footer', 'blocks'];
+  const BUILD_SECS = ['style', 'header', 'hero', 'slide', 'card', 'shop', 'product', 'cart', 'checkout', 'thanks', 'footer', 'loader', 'motion', 'chat', 'info', 'contact', 'about', 'faq', 'blocks'];
 
   const designOpen = () => macIsOpen('#ecom-design-modal');
 
@@ -281,6 +316,7 @@ const Ecom = (() => {
     if (c) c.scrollTop = 0;
     $('#ecom-design-modal .jt-nav-item.active')?.scrollIntoView({ block: 'nearest' });
     renderBuilder();
+    previewShowPart();
     syncDesignNote();
   }
 
@@ -329,41 +365,77 @@ const Ecom = (() => {
   async function loadDashboard() {
     const res = await API.ecomDashboard();
     if (res.status !== 200) {
-      $('#ecom-recent-body').innerHTML = `<tr><td colspan="5" class="ecom-empty" style="color:#ef4444">${esc(errMsg(res, 'Failed to load the store dashboard.'))}</td></tr>`;
+      $('#ecom-recent-body').innerHTML = `<div class="ed-empty is-error">${esc(errMsg(res, 'Failed to load the store dashboard.'))}</div>`;
       return;
     }
     const d = res.body.data;
     applyStore(d.store);
-    $('#ecom-kpi-rev30').textContent   = money(d.revenue_30d);
-    $('#ecom-kpi-rev').textContent     = money(d.revenue_total);
+    $('#ecom-kpi-rev30').innerHTML     = moneyHtml(d.revenue_30d);
+    $('#ecom-kpi-rev').innerHTML       = moneyHtml(d.revenue_total);
     $('#ecom-kpi-today').textContent   = d.orders_today;
     $('#ecom-kpi-pending').textContent = d.pending_orders;
     $('#ecom-kpi-listed').textContent  = d.listed_products;
+    $('#ecom-kpi-pending').classList.toggle('is-attn', d.pending_orders > 0);
     setPendingBadge(d.pending_orders);
+    setUnread(d.unread_messages || 0, true);
+    renderDashMessages(d.recent_messages || []);
 
     renderChart(d.series || []);
 
-    $('#ecom-status-list').innerHTML = Object.keys(STATUS).map(k =>
-      `<div class="ecom-status-row">${pill(STATUS, k)}<strong>${d.status_counts?.[k] ?? 0}</strong></div>`).join('');
+    // Orders by status: proportion bar + inset list
+    const counts = Object.keys(STATUS).map(k => [k, +(d.status_counts?.[k] ?? 0)]);
+    const totalOrders = counts.reduce((a, [, n]) => a + n, 0);
+    $('#ecom-status-bar').innerHTML = totalOrders
+      ? counts.filter(([, n]) => n > 0).map(([k, n]) => `<span class="ed-dot-${k}" style="flex:${n}" title="${esc(STATUS[k].label)}: ${n}"></span>`).join('')
+      : '<span class="ed-stack-empty"></span>';
+    $('#ecom-status-list').innerHTML = counts.map(([k, n]) => `
+      <button class="ed-row ed-row-btn${n ? '' : ' is-zero'}" data-status="${k}">
+        <span class="ed-dot ed-dot-${k}"></span>
+        <span class="ed-row-main">${esc(STATUS[k].label)}</span>
+        <span class="ed-row-val">${n}</span>
+        <i class="fa fa-chevron-right ed-chev"></i>
+      </button>`).join('');
+    $$('#ecom-status-list [data-status]').forEach(b => b.addEventListener('click', () => {
+      s.ordStatus = b.dataset.status; s.ordPage = 1; switchView('orders');
+    }));
 
+    // Top products: rank + share of the best seller
     const top = d.top_products || [];
+    const topMax = Math.max(0, ...top.map(p => +p.revenue || 0));
     $('#ecom-top-list').innerHTML = top.length
-      ? top.map((p, i) => `<div class="ecom-status-row"><span>${i + 1}. ${esc(p.name)} <span style="color:var(--text-muted)">× ${+p.quantity}</span></span><strong>${money(p.revenue)}</strong></div>`).join('')
-      : '<div class="ecom-empty" style="padding:12px">No sales yet.</div>';
+      ? top.map((p, i) => `
+        <div class="ed-row">
+          <span class="ed-rank">${i + 1}</span>
+          <span class="ed-row-main">
+            <span class="ed-row-title">${esc(p.name)}</span>
+            <span class="ed-meter"><span style="width:${topMax > 0 ? Math.max(4, (p.revenue / topMax) * 100) : 0}%"></span></span>
+          </span>
+          <span class="ed-row-end"><b>${money(p.revenue)}</b><small>${+p.quantity} sold</small></span>
+        </div>`).join('')
+      : '<div class="ed-empty">No sales yet.</div>';
 
+    // Recent orders
     const recent = d.recent_orders || [];
-    const tbody  = $('#ecom-recent-body');
-    tbody.innerHTML = recent.length
+    const list   = $('#ecom-recent-body');
+    list.innerHTML = recent.length
       ? recent.map(o => `
-        <tr data-order="${o.id}" style="cursor:pointer">
-          <td style="font-weight:600;font-size:12px">${esc(o.order_no)}</td>
-          <td style="font-size:12px">${esc(o.customer_name)}</td>
-          <td>${pill(STATUS, o.status)}</td>
-          <td style="font-size:12px;color:var(--text-muted)">${fmtDate(o.placed_at)}</td>
-          <td class="ecom-num" style="font-weight:600">${money(o.total)}</td>
-        </tr>`).join('')
-      : `<tr><td colspan="5" class="ecom-empty">${d.store?.is_published ? 'No web orders yet - share your store link to get your first sale.' : 'Publish your store and add products to start taking orders.'}</td></tr>`;
-    tbody.querySelectorAll('[data-order]').forEach(tr => tr.addEventListener('click', () => openOrder(tr.dataset.order)));
+        <button class="ed-row ed-row-btn" data-order="${o.id}">
+          <span class="ed-avatar">${esc(((o.customer_name || '?').trim()[0] || '?').toUpperCase())}</span>
+          <span class="ed-row-main">
+            <span class="ed-row-title">${esc(o.customer_name)}</span>
+            <span class="ed-row-sub">${esc(o.order_no)} · ${fmtDate(o.placed_at)}</span>
+          </span>
+          <span class="ed-tag ed-tag-${esc(o.status)}"><span class="ed-dot ed-dot-${esc(o.status)}"></span>${esc(STATUS[o.status]?.label || o.status)}</span>
+          <span class="ed-row-end"><b>${money(o.total)}</b></span>
+        </button>`).join('')
+      : `<div class="ed-empty">${d.store?.is_published ? 'No web orders yet - share your store link to get your first sale.' : 'Publish your store and add products to start taking orders.'}</div>`;
+    list.querySelectorAll('[data-order]').forEach(el => el.addEventListener('click', () => openOrder(el.dataset.order)));
+  }
+
+  // "29247.79 LKR" → number with a quieter currency code
+  function moneyHtml(n) {
+    const str = esc(money(n));
+    return str.replace(/^([^\d\-]+)|([^\d.,]+)$/g, m => m.trim() ? `<small>${m.trim()}</small>` : m);
   }
 
   function renderChart(series) {
@@ -390,7 +462,8 @@ const Ecom = (() => {
     const fmt = iso => iso ? new Date(iso + 'T00:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '';
     $('#ecom-axis-start').textContent = fmt(series[0]?.date);
     $('#ecom-axis-end').textContent   = fmt(series[series.length - 1]?.date);
-    $('#ecom-chart-sum').textContent  = `${series.reduce((a, p) => a + p.orders, 0)} orders`;
+    const nOrders = series.reduce((a, p) => a + p.orders, 0);
+    $('#ecom-chart-sum').textContent  = `${nOrders} order${nOrders === 1 ? '' : 's'}`;
   }
 
   function setPendingBadge(n) {
@@ -398,6 +471,248 @@ const Ecom = (() => {
     if (!b) return;
     b.textContent   = n;
     b.style.display = n > 0 ? '' : 'none';
+    moveSubnavPill(true);
+  }
+
+  // ═══════════════════════════ CONTACT MESSAGES ════════════════════════════
+  // Inbox for the website's contact form (Website Design → Contact page).
+  // Unread count shows on the Messages tab, the bell, the ribbon button and the dashboard card.
+  // notify: a background check found the count went up (new messages arrived) - ring the bell.
+  function setUnread(n, notify = false) {
+    n = Math.max(0, Number(n) || 0);
+    const grew = notify && n > s.unread && s.unreadKnown;
+    s.unread = n;
+    s.unreadKnown = true;
+    const label = n > 99 ? '99+' : String(n);
+    [['#ecom-msg-badge'], ['#ecom-bell-n'], ['#ecom-rb-msg-badge'], ['#ecom-dash-msg-n']].forEach(([sel]) => {
+      const el = $(sel);
+      if (!el) return;
+      el.textContent = label;
+      el.style.display = n > 0 ? '' : 'none';
+    });
+    const bell = $('#ecom-bell');
+    if (bell) {
+      bell.classList.toggle('has-new', n > 0);
+      bell.title = n ? `${n} unread contact message${n === 1 ? '' : 's'}` : 'Contact messages from your website';
+      if (grew) { bell.classList.remove('ring'); void bell.offsetWidth; bell.classList.add('ring'); }
+    }
+    if (grew) toast(`New message from your website (${n} unread).`, 'info');
+    moveSubnavPill(true);
+  }
+
+  // Light check for new messages (badge + bell) while the app is open.
+  // Only once the store has loaded in this session (signed in, E-Commerce allowed), and never
+  // after an access error, so a background check can't sign the user out or show plan popups.
+  async function pollUnread() {
+    if (document.hidden || !s.store || s.pollOff) return;
+    const res = await API.ecomMessageSummary();
+    if (res.status !== 200 || res.offline) { if ([401, 402, 403, 404].includes(res.status)) s.pollOff = true; return; }
+    {
+      const before = s.unread;
+      setUnread(res.body.data?.unread || 0, true);
+      if (s.unread !== before && s.view === 'messages' && $('#ecom-messages-view')?.offsetParent) loadMessages(true);
+    }
+  }
+
+  const msgWho  = m => m.name || m.email || m.phone || 'Website visitor';
+  const msgText = m => m.message || (m.fields || []).map(f => f.value).filter(Boolean).join(' · ');
+  const initial = v => ((v || '?').trim()[0] || '?').toUpperCase();
+
+  // Dashboard card: latest messages
+  function renderDashMessages(list) {
+    const box = $('#ecom-dash-msgs');
+    if (!box) return;
+    box.innerHTML = list.length
+      ? list.map(m => `
+        <button class="ed-row ed-row-btn ecom-dmsg${m.is_read ? '' : ' is-new'}" data-msg="${m.id}">
+          <span class="ed-avatar">${esc(initial(msgWho(m)))}</span>
+          <span class="ed-row-main">
+            <span class="ed-row-title">${m.is_read ? '' : '<i class="ecom-dot-new"></i>'}${esc(msgWho(m))}${m.subject ? ` <small class="ecom-dmsg-subj">- ${esc(m.subject)}</small>` : ''}</span>
+            <span class="ed-row-sub">${esc(msgText(m))}</span>
+          </span>
+          <span class="ed-row-end"><small>${fmtDate(m.created_at)}</small></span>
+        </button>`).join('')
+      : '<div class="ed-empty">No messages yet. When customers fill in the form on your Contact us page, their messages show here.</div>';
+    box.querySelectorAll('[data-msg]').forEach(el => el.addEventListener('click', () => openMessages(Number(el.dataset.msg))));
+  }
+
+  function openMessages(id) {
+    s.msgSel = id || null;
+    if (id) { s.msgStatus = ''; s.msgQ = ''; s.msgPage = 1; if ($('#ecom-msg-search')) $('#ecom-msg-search').value = ''; }
+    open('messages');
+  }
+
+  async function loadMessages(keepSel) {
+    const box = $('#ecom-msg-items');
+    if (!box) return;
+    if (!keepSel || !s.msgs.length) box.innerHTML = '<div class="ecom-empty">Loading…</div>';
+    $$('#ecom-msg-chips .ecom-chip').forEach(c => c.classList.toggle('active', c.dataset.mstatus === s.msgStatus));
+    const res = await API.ecomMessages(s.msgQ, s.msgStatus, s.msgPage);
+    if (res.status !== 200) { box.innerHTML = `<div class="ecom-empty" style="color:#ef4444">${esc(errMsg(res, 'Failed to load messages.'))}</div>`; return; }
+    s.msgs = res.body.data || [];
+    const meta = res.body.meta || {};
+    setUnread(meta.unread || 0);
+    const sub = $('#ecom-msg-sub');
+    if (sub) {
+      const total = meta.total ?? s.msgs.length;
+      sub.textContent = `${total} message${total === 1 ? '' : 's'}${meta.unread ? `, ${meta.unread} unread` : ''}`;
+    }
+    renderMessageList();
+    const pager = $('#ecom-msg-pager');
+    pager.innerHTML = (meta.last_page || 1) > 1
+      ? `<span>Page ${meta.current_page} of ${meta.last_page} · ${meta.total}</span>
+         <button class="svc-form-btn" data-mpg="-1" ${meta.current_page <= 1 ? 'disabled' : ''} style="padding:3px 9px"><i class="fa fa-chevron-left"></i></button>
+         <button class="svc-form-btn" data-mpg="1" ${meta.current_page >= meta.last_page ? 'disabled' : ''} style="padding:3px 9px"><i class="fa fa-chevron-right"></i></button>`
+      : '';
+    pager.querySelectorAll('[data-mpg]').forEach(b => b.addEventListener('click', () => { s.msgPage += Number(b.dataset.mpg); loadMessages(); }));
+    if (s.msgSel) {
+      const m = s.msgs.find(x => x.id === s.msgSel);
+      if (m) showMessage(m); else openMessage(s.msgSel);
+    } else renderMessageDetail(null);
+  }
+
+  function renderMessageList() {
+    const box = $('#ecom-msg-items');
+    box.innerHTML = s.msgs.length
+      ? s.msgs.map(m => `
+        <button type="button" class="ecom-mrow${m.is_read ? '' : ' is-new'}${m.id === s.msgSel ? ' on' : ''}" data-mid="${m.id}">
+          <span class="ecom-mrow-gut">${m.is_read ? '' : '<i class="ecom-mrow-dot" title="Unread"></i>'}</span>
+          <span class="ecom-mrow-av">${esc(initial(msgWho(m)))}</span>
+          <span class="ecom-mrow-main">
+            <span class="ecom-mrow-top"><b>${esc(msgWho(m))}</b><small>${mailDate(m.created_at)}</small></span>
+            <span class="ecom-mrow-subj">${esc(m.subject || 'No subject')}</span>
+            <span class="ecom-mrow-text">${esc(msgText(m)) || '-'}</span>
+          </span>
+        </button>`).join('')
+      : `<div class="ecom-empty">${s.msgQ ? 'No messages match your search.' : s.msgStatus === 'unread' ? 'No unread messages. You are all caught up.' : 'No messages yet. Customers can write to you from the Contact us page of your website.'}</div>`;
+  }
+
+  async function openMessage(id) {
+    s.msgSel = id;
+    const res = await API.ecomMessage(id);
+    if (res.status !== 200) { s.msgSel = null; renderMessageDetail(null); toast(errMsg(res, 'Could not open the message.'), 'error'); return; }
+    showMessage(res.body.data);
+  }
+
+  // Show a message; opening an unread one marks it read.
+  async function showMessage(m) {
+    s.msgSel = m.id;
+    $$('#ecom-msg-items .ecom-mrow').forEach(r => r.classList.toggle('on', Number(r.dataset.mid) === m.id));
+    renderMessageDetail(m);
+    if (!m.is_read) await setMessageRead(m, true, true);
+  }
+
+  function renderMessageDetail(m) {
+    const box = $('#ecom-msg-detail');
+    if (!box) return;
+    s.msgCurrent = m;
+    if (!m) {
+      box.innerHTML = '<div class="ecom-inbox-none"><i class="fa fa-envelope-open"></i><b>No Message Selected</b><span>Messages customers send from the Contact us page of your website show here.</span></div>';
+      return;
+    }
+    const digits = String(m.phone || '').replace(/[^0-9]/g, '');
+    const waNo   = digits.startsWith('0') ? '94' + digits.slice(1) : digits; // local numbers: Sri Lanka country code
+    const canWa  = waNo.length >= 9;
+    const shown  = new Set(['name', 'email', 'phone', 'subject', 'message']);
+    const extra  = (m.fields || []).filter(f => !shown.has(f.key));
+    const full   = m.created_at ? new Date(m.created_at).toLocaleString(undefined, { weekday: 'short', month: 'long', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '-';
+    box.innerHTML = `
+      <div class="ecom-mr-bar">
+        <div class="ecom-mr-group">
+          ${m.email ? '<button type="button" class="ecom-mail-ico" data-md="mail" title="Reply by email" aria-label="Reply by email"><i class="fa fa-reply"></i></button>' : ''}
+          ${canWa ? `<button type="button" class="ecom-mail-ico is-wa" data-md="wa" data-wa="${esc(waNo)}" title="Reply on WhatsApp" aria-label="Reply on WhatsApp"><i class="fa-brands fa-whatsapp"></i></button>` : ''}
+          ${m.phone ? '<button type="button" class="ecom-mail-ico" data-md="tel" title="Copy phone number" aria-label="Copy phone number"><i class="fa fa-copy"></i></button>' : ''}
+        </div>
+        <div class="ecom-mr-group">
+          <button type="button" class="ecom-mail-ico" data-md="read" title="${m.is_read ? 'Mark as unread' : 'Mark as read'}" aria-label="${m.is_read ? 'Mark as unread' : 'Mark as read'}"><i class="fa ${m.is_read ? 'fa-envelope' : 'fa-envelope-open'}"></i></button>
+          <button type="button" class="ecom-mail-ico is-danger" data-md="del" title="Delete message" aria-label="Delete message"><i class="fa fa-trash-can"></i></button>
+        </div>
+      </div>
+      <div class="ecom-mr-scroll">
+        <article class="ecom-mr-paper">
+          <header class="ecom-mr-head">
+            <span class="ecom-md-av">${esc(initial(msgWho(m)))}</span>
+            <div class="ecom-mr-who">
+              <div class="ecom-mr-from"><b>${esc(msgWho(m))}</b><time>${esc(full)}</time></div>
+              <div class="ecom-mr-line"><span>To:</span> ${esc(s.store?.name || 'Your store')}${m.branch ? ` <em>- ${esc(m.branch)}</em>` : ''}</div>
+              ${m.email ? `<div class="ecom-mr-line"><span>Email:</span> <a href="#" data-md="mail">${esc(m.email)}</a></div>` : ''}
+              ${m.phone ? `<div class="ecom-mr-line"><span>Phone:</span> <a href="#" data-md="tel" title="Copy phone number">${esc(m.phone)}</a></div>` : ''}
+            </div>
+          </header>
+          <h2 class="ecom-mr-subj">${esc(m.subject || 'No subject')}</h2>
+          <div class="ecom-mr-body">${m.message ? esc(m.message) : '<span class="ecom-mr-muted">No message text.</span>'}</div>
+          ${extra.length ? `<div class="ecom-mr-group-list"><div class="ecom-mr-group-h">Other details</div><div class="ecom-mr-inset">
+            ${extra.map(f => `<div class="ecom-mr-kv"><span>${esc(f.label)}</span><b>${esc(f.value || '-')}</b></div>`).join('')}</div></div>` : ''}
+          <div class="ecom-mr-actions">
+            ${m.email ? '<button type="button" class="ecom-mac-btn primary" data-md="mail"><i class="fa fa-reply"></i> Reply</button>' : ''}
+            ${canWa ? `<button type="button" class="ecom-mac-btn" data-md="wa" data-wa="${esc(waNo)}"><i class="fa-brands fa-whatsapp" style="color:#25d366"></i> WhatsApp</button>` : ''}
+            ${m.phone ? '<button type="button" class="ecom-mac-btn" data-md="tel"><i class="fa fa-copy"></i> Copy phone</button>' : ''}
+          </div>
+        </article>
+      </div>`;
+  }
+
+  // Mail-style list date: time today, "Yesterday", weekday this week, else short date.
+  function mailDate(iso) {
+    if (!iso) return '-';
+    const d = new Date(iso), now = new Date();
+    const day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+    const diff = Math.round((day(now) - day(d)) / 86400000);
+    if (diff === 0) return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+    if (diff === 1) return 'Yesterday';
+    if (diff > 1 && diff < 7) return d.toLocaleDateString(undefined, { weekday: 'long' });
+    return d.toLocaleDateString(undefined, { day: 'numeric', month: 'numeric', year: '2-digit' });
+  }
+
+  async function setMessageRead(m, read, quiet) {
+    const res = await API.ecomMessageUpdate(m.id, { read });
+    if (res.status !== 200) { if (!quiet) toast(errMsg(res, 'Could not update the message.'), 'error'); return; }
+    Object.assign(m, res.body.data);
+    const i = s.msgs.findIndex(x => x.id === m.id);
+    if (i >= 0) s.msgs[i] = m;
+    setUnread(res.body.meta?.unread ?? s.unread);
+    renderMessageList();
+    if (s.msgSel === m.id) renderMessageDetail(m);
+  }
+
+  let deletingMsg = false;
+  async function deleteMessage(m) {
+    if (deletingMsg) return;
+    deletingMsg = true;
+    const ok = await ask('Delete this message?', `The message from ${msgWho(m)} will be deleted. This cannot be undone.`, 'Delete');
+    deletingMsg = false;
+    if (!ok) return;
+    const res = await API.ecomMessageDelete(m.id);
+    if (res.status !== 200) { toast(errMsg(res, 'Could not delete the message.'), 'error'); return; }
+    setUnread(res.body.meta?.unread ?? s.unread);
+    s.msgSel = null;
+    toast('Message deleted.', 'info');
+    loadMessages();
+  }
+
+  async function readAllMessages() {
+    if (!s.unread) { toast('There are no unread messages.', 'info'); return; }
+    const res = await API.ecomMessagesReadAll();
+    if (res.status !== 200) { toast(errMsg(res, 'Could not update the messages.'), 'error'); return; }
+    setUnread(0);
+    loadMessages(true);
+  }
+
+  function onMessageDetailClick(e) {
+    const b = e.target.closest('[data-md]');
+    if (!b) return;
+    e.preventDefault();
+    const m = s.msgCurrent;
+    if (!m || m.id !== s.msgSel) return;
+    const act = b.dataset.md;
+    if (act === 'read') setMessageRead(m, !m.is_read);
+    if (act === 'del')  deleteMessage(m);
+    if (act === 'mail') {
+      const subj = m.subject ? 'Re: ' + m.subject : `Your message to ${s.store?.name || 'our store'}`;
+      window.electronAPI.openExternal(`mailto:${m.email}?subject=${encodeURIComponent(subj)}`);
+    }
+    if (act === 'wa')  window.electronAPI.openExternal(`https://wa.me/${b.dataset.wa}?text=${encodeURIComponent(`Hi ${m.name || ''}, thank you for contacting ${s.store?.name || 'us'}.`.replace('Hi ,', 'Hi,'))}`);
+    if (act === 'tel') { navigator.clipboard?.writeText(m.phone); toast('Phone number copied.', 'info'); }
   }
 
   // ═══════════════════════════ ORDERS ══════════════════════════════════════
@@ -441,46 +756,237 @@ const Ecom = (() => {
   async function openOrder(id) {
     const modal = $('#ecom-order-modal');
     alertEl('#ecom-om-alert', '');
+    s.order = null;
     $('#ecom-om-title').textContent = 'Loading…';
-    $('#ecom-om-items').innerHTML = '';
-    modal.style.display = '';
+    $('#ecom-om-sub').textContent = '';
+    $('#ecom-om-tag').innerHTML = '';
+    ['#ecom-om-customer', '#ecom-om-ship', '#ecom-om-placed', '#ecom-om-cnote', '#ecom-om-payment', '#ecom-om-items',
+     '#ecom-om-steps', '#ecom-om-pay-seg', '#ecom-om-pay-note', '#ecom-om-timeline'].forEach(sel => { $(sel).innerHTML = ''; });
+    $('#ecom-om-count').textContent = '';
+    $('#ecom-om-save').disabled = true;
+    $('#ecom-om-dirty').style.display = 'none';
+    if (!macIsOpen('#ecom-order-modal')) macShow(modal);
     const res = await API.ecomOrder(id);
     if (res.status !== 200) { alertEl('#ecom-om-alert', errMsg(res, 'Failed to load order.')); return; }
     fillOrder(res.body.data);
   }
 
+  // Status as a coloured dot + label (macOS style), used in the order window
+  const dotTag = (map, key) =>
+    `<span class="ecom-om-tag"><span class="ed-dot ed-dot-${esc(key)}"></span>${esc(map[key]?.label || key)}</span>`;
+
   function fillOrder(o) {
     s.order = o;
-    $('#ecom-om-title').innerHTML = `Order ${esc(o.order_no)} &nbsp;${pill(STATUS, o.status)}`;
-    const field = (label, val, full) => `<div class="po-field${full ? ' full' : ''}"><label class="po-field-label">${label}</label><div style="font-size:12px;color:var(--text)">${val || '-'}</div></div>`;
-    $('#ecom-om-customer').innerHTML =
-      field('Customer', esc(o.customer_name)) +
-      field('Placed', fmtDate(o.placed_at)) +
-      field('Phone', esc(o.customer_phone)) +
-      field('Email', o.customer_email ? `<a href="#" data-mail="${esc(o.customer_email)}">${esc(o.customer_email)}</a>` : '') +
-      field('Delivery Address', esc([o.shipping_address, o.shipping_city].filter(Boolean).join(', ')), true) +
-      field('Payment', esc(PAY_METHOD[o.payment_method] || o.payment_method) + ' ' + pill(PAY_STATUS, o.payment_status) +
-        (o.payment_reference ? `<div style="color:var(--text-muted);font-size:11px;margin-top:2px">Ref: ${esc(o.payment_reference)}</div>` : '')) +
-      (o.notes ? field('Customer Note', esc(o.notes)) : '');
+    $('#ecom-om-save').disabled = false;
+    const items = o.items || [];
+    const nItems = items.reduce((a, i) => a + (+i.quantity || 0), 0);
+    $('#ecom-om-title').textContent = `Order ${o.order_no}`;
+    $('#ecom-om-sub').textContent   = `Placed ${fmtDate(o.placed_at)} · ${nItems} item${nItems === 1 ? '' : 's'}`;
+    $('#ecom-om-tag').innerHTML     = dotTag(STATUS, o.status);
+
+    const initial = ((o.customer_name || '?').trim()[0] || '?').toUpperCase();
+    const contact = [
+      o.customer_phone ? `<a href="#" data-tel="${esc(o.customer_phone)}" title="Copy phone"><i class="fa fa-phone"></i> ${esc(o.customer_phone)}</a>` : '',
+      o.customer_email ? `<a href="#" data-mail="${esc(o.customer_email)}" title="Send email"><i class="fa fa-envelope"></i> ${esc(o.customer_email)}</a>` : '',
+    ].filter(Boolean).join('');
+    $('#ecom-om-customer').innerHTML = `
+      <span class="ecom-om-avatar">${esc(initial)}</span>
+      <span class="ecom-om-party-body">
+        <span class="ecom-om-label">Customer</span>
+        <span class="ecom-om-name">${esc(o.customer_name || '-')}</span>
+        <span class="ecom-om-contact">${contact || '<span>-</span>'}</span>
+      </span>`;
+    $('#ecom-om-ship').innerHTML = `
+      <span class="ecom-om-avatar"><i class="fa fa-truck-fast"></i></span>
+      <span class="ecom-om-party-body">
+        <span class="ecom-om-label">Ship to</span>
+        <span class="ecom-om-name is-wrap">${esc(o.shipping_address || '-')}</span>
+        ${o.shipping_city && o.shipping_city.trim().toLowerCase() !== (o.shipping_address || '').trim().toLowerCase() ? `<span class="ecom-om-chip"><i class="fa fa-location-dot"></i> ${esc(o.shipping_city)}</span>` : ''}
+      </span>`;
+    $('#ecom-om-placed').textContent = fmtDate(o.placed_at);
+    $('#ecom-om-cnote').innerHTML = o.notes
+      ? `<div class="ecom-om-note"><i class="fa fa-comment-dots"></i> <b>Customer note:</b> ${esc(o.notes)}</div>` : '';
+    // Answers to the store's extra checkout fields (label as it was when ordered).
+    const answers = o.custom_fields || [];
+    if (answers.length) {
+      $('#ecom-om-cnote').insertAdjacentHTML('beforeend', `
+        <div class="ecom-om-answers"><div class="ecom-om-answers-h"><i class="fa fa-list-check"></i> Checkout details</div>
+          ${answers.map(a => `<div class="ecom-om-ans"><span>${esc(a.label)}</span><b>${esc(a.value || '-')}</b></div>`).join('')}
+        </div>`);
+    }
     $('#ecom-om-customer').querySelector('[data-mail]')?.addEventListener('click', e => {
       e.preventDefault();
       window.electronAPI.openExternal('mailto:' + e.currentTarget.dataset.mail + '?subject=' + encodeURIComponent('Your order ' + o.order_no));
     });
-    $('#ecom-om-items').innerHTML = (o.items || []).map(i => `
-      <tr><td style="font-size:12px">${esc(i.name)}</td><td style="font-size:12px;color:var(--text-muted)">${esc(i.sku || '-')}</td>
-      <td class="ecom-num">${money(i.unit_price)}</td><td class="ecom-num">${+i.quantity}</td><td class="ecom-num" style="font-weight:600">${money(i.line_total)}</td></tr>`).join('');
-    $('#ecom-om-totals').innerHTML = `
-      <div class="ecom-status-row"><span>Subtotal</span><span>${money(o.subtotal)}</span></div>
-      <div class="ecom-status-row"><span>Shipping</span><span>${o.shipping_fee ? money(o.shipping_fee) : 'Free'}</span></div>
-      <div class="ecom-status-row" style="font-size:14px;font-weight:800;border-top:1px solid var(--border-light);margin-top:4px;padding-top:6px"><span>Total</span><span>${money(o.total)}</span></div>`;
+    $('#ecom-om-customer').querySelector('[data-tel]')?.addEventListener('click', e => {
+      e.preventDefault();
+      navigator.clipboard?.writeText(e.currentTarget.dataset.tel);
+      toast('Phone number copied.', 'info');
+    });
+
+    const fig = (label, val, cls = '') => `<div class="ecom-om-fig${cls}">${label}<b>${val}</b></div>`;
+    $('#ecom-om-payment').innerHTML =
+      fig('Items', nItems) +
+      fig('Subtotal', money(o.subtotal)) +
+      fig('Shipping', o.shipping_fee ? money(o.shipping_fee) : 'Free') +
+      fig('Payment', esc(PAY_METHOD[o.payment_method] || o.payment_method || '-')) +
+      fig('Total', money(o.total), ' is-total');
+
+    $('#ecom-om-count').textContent = items.length ? `${items.length}` : '';
+    $('#ecom-om-items').innerHTML = items.length
+      ? items.map(i => `
+        <div class="ecom-om-item">
+          <span class="ecom-om-qty">${+i.quantity}×</span>
+          <span class="ecom-om-item-main">
+            <b>${esc(i.name)}</b>
+            <small>${i.sku ? 'SKU ' + esc(i.sku) + ' · ' : ''}${money(i.unit_price)} each</small>
+          </span>
+          <span class="ecom-om-item-total">${money(i.line_total)}</span>
+        </div>`).join('')
+      : '<div class="ecom-om-item ecom-om-muted">No items.</div>';
     $('#ecom-om-status').value   = o.status;
     $('#ecom-om-pay').value      = o.payment_status;
     $('#ecom-om-tracking').value = o.tracking_no || '';
     $('#ecom-om-note').value     = o.internal_note || '';
+    renderSteps();
+    renderPay();
+    renderTimeline(o.events || []);
+    markDirty();
+  }
+
+  // ── Order progress stepper ────────────────────────────────────────────────
+  const FLOW = ['pending', 'confirmed', 'processing', 'shipped', 'delivered'];
+
+  // When the order last moved to each status / payment status (from the history)
+  function reachedTimes(o) {
+    const st = {}, pay = {};
+    (o.events || []).forEach(e => {
+      if (e.type === 'placed') st.pending = st.pending || e.at;
+      if (e.type === 'status' && e.to) st[e.to] = e.at;
+      if (e.type === 'payment' && e.to) pay[e.to] = e.at;
+    });
+    if (!st.pending) st.pending = o.placed_at;
+    if (!pay.paid && o.paid_at) pay.paid = o.paid_at;
+    return { st, pay };
+  }
+
+  function renderSteps() {
+    const o = s.order;
+    if (!o) return;
+    const cur       = $('#ecom-om-status').value;
+    const cancelled = cur === 'cancelled';
+    const curIdx    = FLOW.indexOf(cur);
+    const savedIdx  = FLOW.indexOf(o.status);
+    const { st }    = reachedTimes(o);
+
+    $('#ecom-om-steps').innerHTML = (cancelled
+      ? `<div class="ecom-om-cancelled"><i class="fa fa-ban"></i> <b>This order is cancelled</b>
+           <span>${o.status === 'cancelled' && st.cancelled ? 'on ' + esc(fmtDate(st.cancelled)) : 'Save to confirm'}</span></div>`
+      : '') +
+      `<div class="ecom-om-stepper${cancelled ? ' is-off' : ''}">` +
+      FLOW.map((k, i) => {
+        const state = cancelled ? '' : i < curIdx ? ' is-done' : i === curIdx ? ' is-current' : '';
+        const when  = (!cancelled && i === curIdx && cur !== o.status) ? 'Set on save'
+                    : (i <= savedIdx && st[k]) ? fmtDate(st[k]) : '';
+        return `<button type="button" class="ecom-om-step${state}" data-step="${k}" ${cancelled ? 'disabled' : ''}>
+            <span class="ecom-om-step-dot"><i class="fa ${i < curIdx && !cancelled ? 'fa-check' : STATUS[k].icon}"></i></span>
+            <span class="ecom-om-step-label">${STATUS[k].label}</span>
+            <span class="ecom-om-step-time${when === 'Set on save' ? ' is-new' : ''}">${esc(when) || '&nbsp;'}</span>
+          </button>`;
+      }).join('') + '</div>';
+
+    const cb = $('#ecom-om-cancel-order');
+    cb.innerHTML = cancelled ? '<i class="fa fa-rotate-left"></i> Reopen order' : '<i class="fa fa-ban"></i> Cancel order';
+    cb.classList.toggle('is-reopen', cancelled);
+  }
+
+  function setStatus(v) {
+    $('#ecom-om-status').value = v;
+    renderSteps();
+    markDirty();
+  }
+
+  // ── Payment ───────────────────────────────────────────────────────────────
+  function renderPay() {
+    const o = s.order;
+    if (!o) return;
+    const cur = $('#ecom-om-pay').value;
+    $('#ecom-om-pay-seg').innerHTML = Object.entries(PAY_STATUS).map(([k, m]) =>
+      `<button type="button" class="ecom-om-seg-btn is-${k}${k === cur ? ' is-on' : ''}" data-pay="${k}"><i class="fa ${m.icon}"></i> ${m.label}</button>`).join('');
+
+    const { pay } = reachedTimes(o);
+    const method  = esc(PAY_METHOD[o.payment_method] || o.payment_method || '-');
+    let note;
+    if (cur !== o.payment_status)  note = `Will be marked <b>${PAY_STATUS[cur].label.toLowerCase()}</b> when you save.`;
+    else if (cur === 'paid')       note = `<i class="fa fa-circle-check" style="color:#34c759"></i> Paid${pay.paid ? ' on <b>' + esc(fmtDate(pay.paid)) + '</b>' : ''} via ${method}.`;
+    else if (cur === 'refunded')   note = `<i class="fa fa-rotate-left" style="color:#ff453a"></i> Refunded${pay.refunded ? ' on <b>' + esc(fmtDate(pay.refunded)) + '</b>' : ''}.`;
+    else if (o.payment_method === 'cod') note = `<i class="fa fa-money-bill-wave"></i> Collect <b>${money(o.total)}</b> in cash on delivery.`;
+    else if (o.payment_method === 'bank_transfer') note = `<i class="fa fa-building-columns"></i> Waiting for a bank transfer of <b>${money(o.total)}</b>. Mark paid once it reaches your account.`;
+    else note = `<i class="fa fa-clock"></i> Waiting for the ${method} payment.`;
+    if (o.payment_reference) note += `<div class="ecom-om-ref">Reference: <code>${esc(o.payment_reference)}</code></div>`;
+    $('#ecom-om-pay-note').innerHTML = note;
+  }
+
+  // ── Activity timeline (newest first) ─────────────────────────────────────
+  const relTime = iso => {
+    if (!iso) return '';
+    const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+    if (m < 1)  return 'just now';
+    if (m < 60) return `${m} min ago`;
+    const h = Math.round(m / 60);
+    if (h < 24) return `${h} hr${h === 1 ? '' : 's'} ago`;
+    const d = Math.round(h / 24);
+    return d < 30 ? `${d} day${d === 1 ? '' : 's'} ago` : '';
+  };
+
+  function renderTimeline(events) {
+    const online = !['cod', 'bank_transfer'].includes(s.order?.payment_method);
+    const rows = events.slice().reverse().map(e => {
+      let icon, cls, text;
+      if (e.type === 'placed') {
+        icon = 'fa-bag-shopping'; cls = 'pending'; text = 'Order placed on the website';
+      } else if (e.type === 'status') {
+        icon = STATUS[e.to]?.icon || 'fa-circle'; cls = e.to;
+        text = `Order ${e.to === 'cancelled' ? 'cancelled' : `moved to <b>${esc(STATUS[e.to]?.label || e.to)}</b>`}${e.from ? ` <span class="ecom-om-from">from ${esc(STATUS[e.from]?.label || e.from)}</span>` : ''}`;
+      } else if (e.type === 'payment') {
+        icon = PAY_STATUS[e.to]?.icon || 'fa-wallet'; cls = e.to;
+        text = e.to === 'paid' && !e.by && online ? 'Payment received online'
+             : `Payment marked <b>${esc(PAY_STATUS[e.to]?.label || e.to)}</b>`;
+      } else {
+        icon = 'fa-truck'; cls = 'confirmed';
+        text = e.to ? `Tracking number set to <b>${esc(e.to)}</b>` : 'Tracking number removed';
+      }
+      const by  = e.by || (e.type === 'placed' ? 'Customer' : 'Automatic');
+      const rel = relTime(e.at);
+      return `<div class="ecom-om-tl">
+          <span class="ecom-om-tl-dot ed-dot-${esc(cls)}"><i class="fa ${icon}"></i></span>
+          <div class="ecom-om-tl-body">
+            <div class="ecom-om-tl-text">${text}</div>
+            <div class="ecom-om-tl-meta">${esc(by)} · ${esc(fmtDate(e.at))}${rel ? ` · ${rel}` : ''}</div>
+          </div>
+        </div>`;
+    });
+    $('#ecom-om-timeline').innerHTML = rows.join('') || '<div class="ecom-om-item ecom-om-muted">No activity yet.</div>';
+  }
+
+  // ── Unsaved changes ───────────────────────────────────────────────────────
+  function orderDirty() {
+    const o = s.order;
+    if (!o) return false;
+    return $('#ecom-om-status').value !== o.status
+        || $('#ecom-om-pay').value !== o.payment_status
+        || (strOrNull('#ecom-om-tracking') || '') !== (o.tracking_no || '')
+        || (strOrNull('#ecom-om-note') || '') !== (o.internal_note || '');
+  }
+  function markDirty() {
+    const d = orderDirty();
+    $('#ecom-om-save').disabled = !d;
+    $('#ecom-om-dirty').style.display = d ? '' : 'none';
+    if (d) alertEl('#ecom-om-alert', '');
   }
 
   async function saveOrder() {
-    if (!s.order) return;
+    if (!s.order || !orderDirty()) return;
     const btn = $('#ecom-om-save');
     btn.disabled = true;
     const res = await API.ecomOrderUpdate(s.order.id, {
@@ -489,14 +995,45 @@ const Ecom = (() => {
       tracking_no:    strOrNull('#ecom-om-tracking'),
       internal_note:  strOrNull('#ecom-om-note'),
     });
-    btn.disabled = false;
-    if (res.status !== 200) { alertEl('#ecom-om-alert', errMsg(res, 'Update failed.')); return; }
+    if (res.status !== 200) { btn.disabled = false; alertEl('#ecom-om-alert', errMsg(res, 'Update failed.')); return; }
     fillOrder(res.body.data);
-    alertEl('#ecom-om-alert', 'Order updated.', true);
+    alertEl('#ecom-om-alert', 'Changes saved.', true);
     if (s.view === 'orders') loadOrders(); else if (s.view === 'dashboard') loadDashboard();
   }
 
-  const closeOrder = () => { $('#ecom-order-modal').style.display = 'none'; s.order = null; };
+  let closingOrder = false; // stops Esc/backdrop from stacking a second dialog
+  const closeOrder = async () => {
+    if (closingOrder) return;
+    if (orderDirty()) {
+      closingOrder = true;
+      try {
+        if (!(await askDiscard('order changes'))) return;
+      } finally { closingOrder = false; }
+    }
+    macHide($('#ecom-order-modal'));
+    s.order = null;
+  };
+
+  function wireOrderWindow() {
+    $('#ecom-om-steps')?.addEventListener('click', e => {
+      const b = e.target.closest('[data-step]');
+      if (b && !b.disabled) setStatus(b.dataset.step);
+    });
+    $('#ecom-om-cancel-order')?.addEventListener('click', () => {
+      const o = s.order;
+      if (!o) return;
+      if ($('#ecom-om-status').value === 'cancelled') setStatus(o.status !== 'cancelled' ? o.status : 'pending');
+      else setStatus('cancelled');
+    });
+    $('#ecom-om-pay-seg')?.addEventListener('click', e => {
+      const b = e.target.closest('[data-pay]');
+      if (!b) return;
+      $('#ecom-om-pay').value = b.dataset.pay;
+      renderPay();
+      markDirty();
+    });
+    ['#ecom-om-tracking', '#ecom-om-note'].forEach(sel => $(sel)?.addEventListener('input', markDirty));
+  }
 
   // ═══════════════════════════ ONLINE PRODUCTS ═════════════════════════════
   const catChips = cats => (cats && cats.length)
@@ -568,7 +1105,9 @@ const Ecom = (() => {
   function openListing(l) {
     if (!l) return;
     $('#ecom-lm-id').value         = l.id;
-    $('#ecom-lm-product').innerHTML = `Catalog product: <strong>${esc(l.product_name)}</strong> · catalog price ${money(l.base_price)}`;
+    const sub = $('#ecom-lm-product');
+    sub.textContent = `${l.product_name} - catalog price ${money(l.base_price)}`;
+    sub.title = sub.textContent;
     $('#ecom-lm-title').value      = l.custom_title || '';
     $('#ecom-lm-price').value      = l.online_price ?? '';
     $('#ecom-lm-compare').value    = l.compare_at_price ?? '';
@@ -576,7 +1115,7 @@ const Ecom = (() => {
     $('#ecom-lm-published').checked = l.is_published;
     $('#ecom-lm-featured').checked  = l.is_featured;
     alertEl('#ecom-lm-alert', '');
-    $('#ecom-lst-modal').style.display = '';
+    macShow($('#ecom-lst-modal'));
     setTimeout(() => $('#ecom-lm-price')?.focus(), 80);
   }
 
@@ -600,7 +1139,7 @@ const Ecom = (() => {
     const res = await API.ecomListingUpdate(id, body);
     btn.disabled = false;
     if (res.status !== 200) { alertEl('#ecom-lm-alert', errMsg(res, 'Save failed.')); return; }
-    $('#ecom-lst-modal').style.display = 'none';
+    macHide($('#ecom-lst-modal'));
     loadListings();
   }
 
@@ -612,7 +1151,7 @@ const Ecom = (() => {
     $('#ecom-add-all').checked  = false;
     alertEl('#ecom-add-alert', '');
     updateAddBtn();
-    $('#ecom-add-modal').style.display = '';
+    macShow($('#ecom-add-modal'));
     loadCategories();
     loadCandidates();
     setTimeout(() => $('#ecom-add-search')?.focus(), 80);
@@ -620,7 +1159,7 @@ const Ecom = (() => {
 
   async function loadCandidates() {
     const list = $('#ecom-add-list');
-    list.innerHTML = '<div class="ecom-empty">Loading…</div>';
+    list.innerHTML = '<div class="ecom-empty">Loading...</div>';
     const catId = $('#ecom-add-cat').value;
     const res = await API.ecomListingCandidates($('#ecom-add-search').value.trim(), catId);
     if (res.status !== 200) { list.innerHTML = `<div class="ecom-empty" style="color:#ef4444">${esc(errMsg(res, 'Failed to load products.'))}</div>`; return; }
@@ -647,7 +1186,7 @@ const Ecom = (() => {
   function updateAddBtn() {
     const btn = $('#ecom-add-save');
     btn.disabled  = s.picked.size === 0;
-    btn.innerHTML = `<i class="fa fa-cloud-arrow-up"></i> Publish ${s.picked.size} Product${s.picked.size === 1 ? '' : 's'}`;
+    btn.textContent = `Publish ${s.picked.size} Product${s.picked.size === 1 ? '' : 's'}`;
   }
 
   async function saveAdd() {
@@ -657,7 +1196,7 @@ const Ecom = (() => {
     const res = await API.ecomListingsAdd([...s.picked]);
     btn.disabled = false;
     if (res.status !== 201) { alertEl('#ecom-add-alert', errMsg(res, 'Could not add products.')); return; }
-    $('#ecom-add-modal').style.display = 'none';
+    macHide($('#ecom-add-modal'));
     toast(`${res.body.data.added} product${res.body.data.added === 1 ? '' : 's'} published to your website.`, 'info');
     if (s.view === 'products') loadListings(); else open('products');
   }
@@ -677,6 +1216,13 @@ const Ecom = (() => {
     prev.style.backgroundImage = url ? `url("${url.replace(/"/g, '%22')}")` : '';
     prev.innerHTML = url ? '' : `<i class="fa ${kind === 'logo' ? 'fa-image' : 'fa-panorama'}"></i>`;
     syncSetupNote();
+  }
+
+  // The inside-town fee only applies once a shop town is set.
+  function syncTownFee() {
+    const on = !!($('#ecom-s-town')?.value || '').trim();
+    const inp = $('#ecom-s-ship-local');
+    if (inp) inp.disabled = !on;
   }
 
   function fillSettings(st) {
@@ -705,7 +1251,11 @@ const Ecom = (() => {
     $('#ecom-s-currency').value    = st.currency || '';
     $('#ecom-s-min').value         = st.min_order_amount ?? '';
     $('#ecom-s-ship').value        = st.shipping_flat_rate ?? 0;
+    $('#ecom-s-town').value        = st.shop_town || '';
+    $('#ecom-s-ship-local').value  = st.local_shipping_rate ?? 0;
+    syncTownFee();
     $('#ecom-s-free').value        = st.free_shipping_over ?? '';
+    renderCheckoutFields(st.checkout_fields || []);
     $('#ecom-s-seo-title').value   = st.seo_title || '';
     $('#ecom-s-seo-desc').value    = st.seo_description || '';
     const soc = st.social_links || {};
@@ -756,6 +1306,8 @@ const Ecom = (() => {
     return {
       name: esc(val('#ecom-s-name') || s.store?.name || 'our store'),
       ship: num('#ecom-s-ship') || 0,
+      town: esc(val('#ecom-s-town')),
+      local: num('#ecom-s-ship-local') || 0,
       free: num('#ecom-s-free'),
       min: num('#ecom-s-min'),
       amt, card,
@@ -779,8 +1331,11 @@ const Ecom = (() => {
         </ul>
         <h2>Delivery charges</h2>
         <ul>
-          ${f.ship > 0 ? `<li>Delivery costs <strong>${f.amt(f.ship)}</strong> per order.</li>` : '<li><strong>Delivery is free</strong> on every order.</li>'}
-          ${f.ship > 0 && f.free ? `<li>Orders over <strong>${f.amt(f.free)}</strong> get <strong>free delivery</strong>.</li>` : ''}
+          ${f.town && f.local !== f.ship
+            ? `<li>Delivery in ${f.town}: ${f.local > 0 ? `<strong>${f.amt(f.local)}</strong> per order` : '<strong>free</strong>'}.</li>
+          <li>Island-wide delivery to other towns: ${f.ship > 0 ? `<strong>${f.amt(f.ship)}</strong> per order` : '<strong>free</strong>'}.</li>`
+            : (f.ship > 0 ? `<li>Delivery costs <strong>${f.amt(f.ship)}</strong> per order.</li>` : '<li><strong>Delivery is free</strong> on every order.</li>')}
+          ${(f.ship > 0 || (f.town && f.local > 0)) && f.free ? `<li>Orders over <strong>${f.amt(f.free)}</strong> get <strong>free delivery</strong>.</li>` : ''}
           ${f.min ? `<li>The minimum order value is <strong>${f.amt(f.min)}</strong>.</li>` : ''}
           <li>The delivery charge is shown at checkout before you place your order.</li>
         </ul>
@@ -938,6 +1493,112 @@ const Ecom = (() => {
     }).filter(Boolean);
   }
 
+  // ── Checkout fields: extra questions on the website's checkout form ───────
+  // Saved with the store settings as checkout_fields = [{ key, label, type, required, options, placeholder }].
+  // The key comes from the server and is kept on the row so past answers stay linked after a rename.
+  const MAX_CHECKOUT_FIELDS = 10;
+  const CF_TYPES = { text: 'Short text', textarea: 'Long text', number: 'Number', date: 'Date', select: 'Dropdown', checkbox: 'Tick box' };
+
+  function cfRow(f = {}) {
+    const row = document.createElement('div');
+    row.className = 'ecom-cf';
+    if (f.key) row.dataset.key = f.key;
+    const type = CF_TYPES[f.type] ? f.type : 'text';
+    row.innerHTML = `
+      <div class="ecom-cf-head">
+        <i class="fa fa-list-check"></i>
+        <input type="text" class="po-field-input ecom-cf-label" maxlength="80" placeholder="Question, e.g. Gift message" value="${esc(f.label || '')}">
+        <select class="po-field-input ecom-cf-type">${Object.entries(CF_TYPES).map(([k, l]) => `<option value="${k}" ${k === type ? 'selected' : ''}>${l}</option>`).join('')}</select>
+        <label class="ecom-check ecom-cf-req" title="Customers must answer before they can order"><span class="ecom-switch"><input type="checkbox" class="ecom-cf-required" ${f.required ? 'checked' : ''}><span></span></span> Required</label>
+        <button type="button" class="ecom-blk-btn" data-cf-move="-1" title="Move up"><i class="fa fa-arrow-up"></i></button>
+        <button type="button" class="ecom-blk-btn" data-cf-move="1" title="Move down"><i class="fa fa-arrow-down"></i></button>
+        <button type="button" class="ecom-blk-btn danger" data-cf-del title="Remove field"><i class="fa fa-trash"></i></button>
+      </div>
+      <div class="ecom-cf-extra">
+        <input type="text" class="po-field-input ecom-cf-ph" maxlength="150" placeholder="Hint shown inside the box (optional)" value="${esc(f.placeholder || '')}">
+        <input type="text" class="po-field-input ecom-cf-opts" maxlength="2000" placeholder="Options, separated by commas, e.g. Morning, Afternoon, Evening" value="${esc((f.options || []).join(', '))}">
+      </div>`;
+    syncCfRow(row);
+    return row;
+  }
+
+  // Options only for a dropdown; a tick box has no hint.
+  function syncCfRow(row) {
+    const type = row.querySelector('.ecom-cf-type').value;
+    row.querySelector('.ecom-cf-opts').hidden = type !== 'select';
+    row.querySelector('.ecom-cf-ph').hidden   = type === 'checkbox';
+    row.querySelector('.ecom-cf-ph').placeholder = type === 'select' ? 'First line of the dropdown, e.g. Choose a time (optional)' : 'Hint shown inside the box (optional)';
+  }
+
+  function renderCheckoutFields(list) {
+    const box = $('#ecom-cf-list');
+    if (!box) return;
+    box.innerHTML = '';
+    list.forEach(f => box.append(cfRow(f)));
+    syncCfUi();
+  }
+
+  function syncCfUi() {
+    const box = $('#ecom-cf-list');
+    if (!box) return;
+    const rows = box.querySelectorAll('.ecom-cf');
+    box.querySelector('.ecom-empty')?.remove();
+    if (!rows.length) box.insertAdjacentHTML('beforeend', '<div class="ecom-empty" style="padding:14px">No extra fields. Click <b>Add field</b> to ask customers something more at checkout.</div>');
+    rows.forEach((r, i) => {
+      r.querySelector('[data-cf-move="-1"]').disabled = i === 0;
+      r.querySelector('[data-cf-move="1"]').disabled  = i === rows.length - 1;
+    });
+    const add = $('#ecom-cf-add');
+    if (add) { add.disabled = rows.length >= MAX_CHECKOUT_FIELDS; add.title = rows.length >= MAX_CHECKOUT_FIELDS ? `You can add up to ${MAX_CHECKOUT_FIELDS} fields` : ''; }
+  }
+
+  function addCheckoutField() {
+    const box = $('#ecom-cf-list');
+    if (!box || box.querySelectorAll('.ecom-cf').length >= MAX_CHECKOUT_FIELDS) return;
+    const row = cfRow({ type: 'text' });
+    box.append(row);
+    syncCfUi();
+    row.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    row.querySelector('.ecom-cf-label').focus();
+    syncSetupNote();
+  }
+
+  function moveCheckoutField(btn) {
+    const row = btn.closest('.ecom-cf');
+    if (!row) return;
+    if (btn.dataset.cfMove === '-1' && row.previousElementSibling) row.previousElementSibling.before(row);
+    if (btn.dataset.cfMove === '1' && row.nextElementSibling?.classList.contains('ecom-cf')) row.nextElementSibling.after(row);
+    syncCfUi();
+    syncSetupNote();
+  }
+
+  async function removeCheckoutField(btn) {
+    const row = btn.closest('.ecom-cf');
+    if (!row) return;
+    if (row.querySelector('.ecom-cf-label').value.trim()
+      && !(await ask('Remove this field?', 'Customers will no longer be asked this at checkout. Answers on past orders are kept.', 'Remove'))) return;
+    row.remove();
+    syncCfUi();
+    syncSetupNote();
+  }
+
+  // Rows without a label are skipped.
+  function checkoutFieldsBody() {
+    return [...$$('#ecom-cf-list .ecom-cf')].map(row => {
+      const label = row.querySelector('.ecom-cf-label').value.trim();
+      if (!label) return null;
+      const type = row.querySelector('.ecom-cf-type').value;
+      return {
+        key:         row.dataset.key || null,
+        label,
+        type,
+        required:    row.querySelector('.ecom-cf-required').checked,
+        options:     type === 'select' ? row.querySelector('.ecom-cf-opts').value.split(',').map(o => o.trim()).filter(Boolean) : [],
+        placeholder: type === 'checkbox' ? null : (row.querySelector('.ecom-cf-ph').value.trim() || null),
+      };
+    }).filter(Boolean);
+  }
+
   async function fillPageSample(key) {
     const ta = $(`#ecom-s-pg-${key}`);
     if (!ta) return;
@@ -973,8 +1634,11 @@ const Ecom = (() => {
       currency:              strOrNull('#ecom-s-currency')?.toUpperCase() ?? null,
       min_order_amount:      numOrNull('#ecom-s-min'),
       shipping_flat_rate:    numOrNull('#ecom-s-ship') ?? 0,
+      shop_town:             strOrNull('#ecom-s-town'),
+      local_shipping_rate:   numOrNull('#ecom-s-ship-local') ?? 0,
       free_shipping_over:    numOrNull('#ecom-s-free'),
-      seo_title:             strOrNull('#ecom-s-seo-title'),
+      checkout_fields:       checkoutFieldsBody(),
+      seo_title:            strOrNull('#ecom-s-seo-title'),
       seo_description:       strOrNull('#ecom-s-seo-desc'),
       social_links:          social,
     };
@@ -984,6 +1648,8 @@ const Ecom = (() => {
   const FIELD_SEC = {
     name: 'website', slug: 'website', contact_email: 'contact', whatsapp_number: 'contact', map_url: 'contact', business_hours: 'contact',
     seo_title: 'seo', seo_description: 'seo', social_links: 'seo', pages: 'pages', currency: 'checkout',
+    shop_town: 'checkout', local_shipping_rate: 'checkout', shipping_flat_rate: 'checkout', free_shipping_over: 'checkout', min_order_amount: 'checkout',
+    checkout_fields: 'checkout',
   };
 
   async function saveSettings() {
@@ -996,6 +1662,8 @@ const Ecom = (() => {
     };
     if (!body.name) return fail('Store name is required.', 'name');
     if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(body.slug)) return fail('Web address may only contain lowercase letters, numbers and single dashes.', 'slug');
+    const noOpts = body.checkout_fields.find(f => f.type === 'select' && !f.options.length);
+    if (noOpts) return fail(`The dropdown "${noOpts.label}" needs at least one option.`, 'checkout_fields');
 
     const btn = $('#ecom-s-save');
     clearTimeout(btn._savedT);
@@ -1054,8 +1722,14 @@ const Ecom = (() => {
       byBlock:   Object.fromEntries((d.block_types || []).map(x => [x.key, x])),
       icons:     d.feature_icons || [],
       categories: d.categories || [],
+      chatIcons: d.chat_icons || [],
+      chatBtnIcons: d.chat_button_icons || ['fa-comments'],
+      ctTypes:    d.contact_field_types || {},
+      ctDefaults: d.contact_default_fields || [],
+      ctMaxFields: d.max_contact_fields || 15,
+      ctMaxBranches: d.max_branches || 20,
     };
-    s.dz.saved = { template: d.current, layout: { ...d.layout }, theme_color: s.store?.theme_color || '#7c3aed', sections: structuredClone(d.blocks || []) };
+    s.dz.saved = { template: d.current, layout: { ...d.layout }, theme_color: s.store?.theme_color || '#7c3aed', sections: structuredClone(d.blocks || []), chatbot: structuredClone(d.chatbot || {}), contact_page: structuredClone(d.contact_page || {}) };
     s.dz.draft = structuredClone(s.dz.saved);
     s.dz.openBlk = -1;
     renderBuilder();
@@ -1102,9 +1776,73 @@ const Ecom = (() => {
     checkout: v => v === 'drawer' ? `<div class="wf-dim"><div class="wf-grid">${WF_CARDS(3)}</div><div class="wf-drawer"><b></b><s></s><s></s><i></i><i></i><u></u></div></div>`
                  : v === 'popup'  ? `<div class="wf-dim"><div class="wf-grid">${WF_CARDS(3)}</div><div class="wf-pop wf-co">${WF_CO}</div></div>`
                  : `<div class="wf-co v-page">${WF_CO}</div>`,
+    // Order confirmation (thank-you) page
+    thanks:   v => {
+      const line  = '<div class="wf-cl"><span></span><div><b></b><s></s></div><i></i></div>';
+      const head  = '<div class="wf-ty-head"><i class="wf-ty-ic"><i class="fa fa-check"></i></i><b></b><s></s></div>';
+      const steps = '<div class="wf-ty-steps"><i class="on"></i><i class="on"></i><i></i><i></i></div>';
+      const sum   = `<div class="wf-ty-card wf-ty-sum">${line.repeat(2)}<s></s><b></b></div>`;
+      const info  = '<div class="wf-ty-card wf-ty-info"><s></s><s></s><s class="short"></s></div>';
+      if (v === 'split')  return `<div class="wf-ty v-split"><div class="wf-ty-left">${head}${steps}${info}<u></u></div>${sum}</div>`;
+      if (v === 'banner') return `<div class="wf-ty v-banner">${head}<div class="wf-ty-row">${sum}${info}</div></div>`;
+      if (v === 'simple') return `<div class="wf-ty v-simple">${head}<div class="wf-ty-list"><s></s><s></s><b></b></div><u></u></div>`;
+      return `<div class="wf-ty v-receipt"><div class="wf-ty-paper">${head}${steps}${line.repeat(2)}<b class="tot"></b><u></u></div></div>`;
+    },
     footer:   v => v === 'simple'  ? `<div class="wf-ft v-simple">${WF_DOTS}<s></s></div>`
                  : v === 'minimal' ? `<div class="wf-ft v-minimal"><s></s>${WF_DOTS}</div>`
                  : `<div class="wf-ft v-${v}"><div><b></b><s></s><s></s></div><div><b></b><s></s><s></s></div><div><b></b>${WF_DOTS}</div></div>`,
+    // Loading screen: the screen over a faint page (moving, like the real one)
+    loader:   v => {
+      const page = `<div class="wf-hd"><i class="wf-logo"></i><i class="wf-srch"></i><i class="wf-cart"></i></div><div class="wf-pad"><div class="wf-hero v-boxed"><b></b><s></s></div><div class="wf-grid">${WF_CARDS(3)}</div></div>`;
+      const over = v === 'spinner' ? '<span class="wf-ld-spin"></span>'
+                 : v === 'logo'    ? '<span class="wf-ld-logo"><i class="wf-logo"></i></span>'
+                 : v === 'dots'    ? '<span class="wf-ld-dots"><i></i><i></i><i></i></span>'
+                 : '';
+      return `<div class="wf-ld v-${v}">${page}${v === 'bar' ? '<span class="wf-ld-bar"></span>' : ''}${over ? `<div class="wf-ld-over">${over}</div>` : ''}${v === 'none' ? '<em><i class="fa fa-bolt"></i> Shows right away</em>' : ''}</div>`;
+    },
+    // Animations: sections and cards coming in, on a loop
+    motion:   v => `<div class="wf-mo v-${v}"><div class="wf-pad"><div class="wf-hero v-boxed"><b></b><s></s></div><div class="wf-grid">${WF_CARDS(3)}</div><div class="wf-grid">${WF_CARDS(3)}</div></div></div>`,
+    // Chat box: the open chat window over a faint page
+    chat:     v => {
+      const page = `<div class="wf-hd"><i class="wf-logo"></i><i class="wf-srch"></i><i class="wf-cart"></i></div><div class="wf-pad"><div class="wf-hero v-boxed"><b></b><s></s></div><div class="wf-grid">${WF_CARDS(3)}</div></div>`;
+      if (v === 'none') return `<div class="wf-chat v-none">${page}<em><i class="fa fa-comment-slash"></i> No chat box</em></div>`;
+      const head  = '<div class="wf-chat-head"><i class="av"></i><b></b></div>';
+      const top   = v === 'card' ? `<div class="wf-chat-top">${head}<div class="wf-chat-hello"><b></b><s></s><span><i></i><i></i><i></i></span></div></div>` : head;
+      const msgs  = v === 'card'
+        ? '<div class="wf-chat-msgs"><span class="qc"></span><span class="qc"></span><span class="qc"></span></div>'
+        : '<div class="wf-chat-msgs"><span class="bot"></span><span class="bot s"></span><span class="me"></span><span class="chips"><i></i><i></i><i></i></span></div>';
+      return `<div class="wf-chat v-${v}">${page}<div class="wf-chat-win">${top}${msgs}<div class="wf-chat-in"><i></i><u></u></div></div>${v === 'side' ? '' : '<i class="wf-chat-btn"><i class="fa fa-comments"></i></i>'}</div>`;
+    },
+    // Help pages layout: the info page with a side menu, tabs on top, or on its own
+    info:     v => {
+      const doc  = '<div class="wf-doc"><b></b><s></s><s></s><s class="short"></s><s></s><s class="short"></s></div>';
+      const menu = '<div class="wf-inav"><i class="on"></i><i></i><i></i><i></i><i></i><u></u></div>';
+      return `<div class="wf-hd"><i class="wf-logo"></i><i class="wf-srch"></i><i class="wf-cart"></i></div><div class="wf-info v-${v}">`
+        + (v === 'tabs' ? `<div class="wf-itabs"><i class="on"></i><i></i><i></i><i></i></div>${doc}` : v === 'plain' ? doc : menu + doc) + '</div>';
+    },
+    // Contact page: details cards, map and form in each layout
+    contact:  v => {
+      const cards = n => `<div class="wf-ccards">${'<span><i></i><s></s></span>'.repeat(n)}</div>`;
+      const map   = (cls = '') => `<div class="wf-map ${cls}"><i class="fa fa-location-dot"></i></div>`;
+      const form  = '<div class="wf-form wf-cform"><b></b><div class="wf-crow"><i></i><i></i></div><i></i><i class="tall"></i><u></u></div>';
+      const head  = '<div class="wf-chead"><b></b><s></s></div>';
+      const br    = '<div class="wf-cbr">' + `<span>${map('sm')}<s></s><s class="short"></s></span>`.repeat(3) + '</div>';
+      const inner = v === 'split'    ? `${head}<div class="wf-c2"><div class="wf-cside">${cards(2)}${map('mid')}</div>${form}</div>`
+                  : v === 'map'      ? `${map('band')}<div class="wf-cover">${head}</div><div class="wf-c2">${form}${cards(2)}</div>`
+                  : v === 'branches' ? `${head}${br}<div class="wf-c2">${form}${cards(1)}</div>`
+                  : v === 'minimal'  ? `<div class="wf-cmin">${head}<span class="wf-cline"><i></i><i></i><i></i></span>${form}</div>`
+                  : `${head}${cards(3)}<div class="wf-c2">${map()}${form}</div>`;
+      return `<div class="wf-contact v-${v}">${inner}</div>`;
+    },
+    about:    v => `<div class="wf-about v-${v}">`
+                 + (v === 'centered' ? '<i class="wf-logo big"></i><div class="wf-lines c"><b></b><s></s><s></s><s class="short"></s></div>'
+                   : v === 'banner' ? '<span class="wf-img wide"></span><div class="wf-lines"><b></b><s></s><s></s><s class="short"></s></div>'
+                   : '<span class="wf-img"></span><div class="wf-lines"><b></b><s></s><s></s><s></s><s class="short"></s></div>') + '</div>',
+    faq:      v => {
+      const q  = open => `<span class="wf-q${open ? ' open' : ''}"><b></b>${open ? '<s></s><s class="short"></s>' : '<i></i>'}</span>`;
+      const qs = v === 'cards' ? q(true).repeat(4) : v === 'columns' ? [q(true), q(false), q(false), q(false), q(false), q(false)].join('') : [q(true), q(false), q(false), q(false)].join('');
+      return `<div class="wf-faq v-${v}"><b class="wf-faq-h"></b><div class="wf-qs">${qs}</div></div>`;
+    },
   };
   const wfRoot  = (inner, look, color, cls = '') => `<div class="wf wf-look-${esc(look)} ${cls}" style="--c:${esc(color)}">${inner}</div>`;
   // One part shown in context: navbar on top of a faint page, footer at the bottom, etc.
@@ -1182,14 +1920,24 @@ const Ecom = (() => {
   const lookName    = key => s.dz.cat?.templates.find(t => t.key === key)?.name || key;
 
   function renderBuilder() {
+    const { cat, draft } = s.dz;
+    if (!cat || !draft) return;
+    renderBuilderSide();
+    renderBuildMain(draft.theme_color);
+    renderBuildPreview(draft.theme_color);
+  }
+
+  // Sidebar: show each part's current choice
+  function renderBuilderSide() {
     const { cat, draft, saved } = s.dz;
     if (!cat || !draft) return;
-    const color = draft.theme_color;
 
-    // Sidebar: show each part's current choice
     cat.sections.forEach(sec => {
       const el = $(`#ecom-design-modal [data-dpart-cur="${sec.key}"]`);
-      if (el) el.textContent = variantName(sec.key, draft.layout[sec.key]) + (draft.layout[sec.key] !== saved.layout[sec.key] ? ' (not saved)' : '');
+      const changed = draft.layout[sec.key] !== saved.layout[sec.key]
+        || (sec.key === 'chat' && JSON.stringify(draft.chatbot) !== JSON.stringify(saved.chatbot))
+        || (sec.key === 'contact' && JSON.stringify(draft.contact_page) !== JSON.stringify(saved.contact_page));
+      if (el) el.textContent = variantName(sec.key, draft.layout[sec.key]) + (changed ? ' (not saved)' : '');
     });
     const styleCur = $('#ecom-design-modal [data-dpart-cur="style"]');
     if (styleCur) styleCur.textContent = `${lookName(draft.template)} look`;
@@ -1198,9 +1946,6 @@ const Ecom = (() => {
       const on = (draft.sections || []).filter(b => b.on).length;
       blkCur.textContent = `${on} section${on === 1 ? '' : 's'} on the homepage` + (JSON.stringify(draft.sections) !== JSON.stringify(saved.sections) ? ' (not saved)' : '');
     }
-
-    renderBuildMain(color);
-    renderBuildPreview(color);
   }
 
   function variantCard({ selected, live, wire, name, desc, attrs, tag }) {
@@ -1220,7 +1965,7 @@ const Ecom = (() => {
     const sec = s.designSec;
 
     if (sec === 'style') {
-      const presetOn = t => t.key === draft.template && cat.sections.every(x => draft.layout[x.key] === t.layout[x.key]);
+      const presetOn = t => t.key === draft.template && cat.sections.every(x => !(x.key in t.layout) || draft.layout[x.key] === t.layout[x.key]);
       const qsGrid = list => `<div class="ecom-tpl-grid ecom-qs-grid">${list.map(t => variantCard({
         selected: presetOn(t),
         live: t.key === saved.template,
@@ -1267,6 +2012,14 @@ const Ecom = (() => {
       slide:    '<i class="fa fa-circle-info"></i> Used when your homepage has slides - add them in <a href="#" data-goto="slider">Homepage slider</a>. The "Offer banner" hero keeps its own slide look. Pick "Image only" when your pictures already have the text on them.',
       cart:     '<i class="fa fa-circle-info"></i> Opens from the cart button in the navbar. Every cart has photos, quantity buttons, Remove and a free-delivery bar (when you set free delivery in Store Setup). The full cart page is always at "View cart".',
       checkout: '<i class="fa fa-circle-info"></i> Where customers fill in their details after the cart. "Side drawer" puts the form right inside the cart.',
+      thanks:   '<i class="fa fa-circle-info"></i> Customers land here right after placing an order, and when they open their order link later. It shows the order number, progress, items with photos, totals, delivery details, bank details (for bank transfer) and a WhatsApp button. The preview uses a sample order made from your products.',
+      loader:   '<i class="fa fa-circle-info"></i> Shows while your website opens and lifts as soon as the page is ready (never longer than a few seconds). The preview plays it each time you open this part.',
+      motion:   '<i class="fa fa-circle-info"></i> The hero, homepage sections, product cards and footer come in as customers scroll, one after another. Customers who turned off animations on their phone or computer see everything straight away. The preview plays them each time you open this part.',
+      chat:     '<i class="fa fa-circle-info"></i> Every design takes the fonts, corners and colours of your look, so it always matches your template. The helper answers right inside the page - try it in the preview. While the chat box is on, it holds your WhatsApp button too.',
+      info:     '<i class="fa fa-circle-info"></i> Used by Contact us, About us, FAQ, Track your order and your pages from <a href="#" data-open-setup="pages">Store Setup → Pages</a> (shipping, returns, privacy, terms and your own pages). Each one is its own page, linked from the navbar, the footer and the menu.',
+      contact:  '<i class="fa fa-circle-info"></i> Phone, WhatsApp, email, address and opening hours come from <a href="#" data-open-setup="contact">Store Setup → Contact</a>. Messages sent with the form arrive in <b>E-Commerce → Messages</b>, with a notification on the bell.',
+      about:    '<i class="fa fa-circle-info"></i> The story and photo come from the <a href="#" data-goto="blocks">About us homepage section</a>, or "About the Store" in <a href="#" data-open-setup="website">Store Setup</a>. The page shows even when the section is hidden on the homepage.',
+      faq:      '<i class="fa fa-circle-info"></i> The questions come from the <a href="#" data-goto="blocks">FAQ homepage section</a>. The FAQ page shows once it has at least one question, even when the section is hidden on the homepage.',
     };
     main.innerHTML = `
       <div class="jt-sec">
@@ -1274,12 +2027,369 @@ const Ecom = (() => {
         <div class="ecom-tpl-grid ecom-var-grid">${part.variants.map(v => variantCard({
           selected: draft.layout[sec] === v.key,
           live: saved.layout[sec] === v.key,
-          wire: wfFrame(sec, v.key, draft.template, color),
+          wire: wfFrame(sec, v.key, draft.template, sec === 'chat' ? (draft.chatbot?.color || color) : color),
           name: v.name, desc: v.description,
           attrs: `data-variant="${esc(v.key)}"`,
         })).join('')}</div>
         ${HINTS[sec] ? `<div class="ecom-bld-hint">${HINTS[sec]}</div>` : ''}
+      </div>${sec === 'chat' ? chatSettingsHtml() : ''}${sec === 'contact' ? contactSettingsHtml() : ''}`;
+  }
+
+  // ── Contact page settings (draft.contact_page, saved with the design) ──
+  // Texts, details / map switches, the map location, branches and the contact form builder.
+  const CT_TYPE_ICON = { text: 'fa-font', email: 'fa-at', phone: 'fa-phone', textarea: 'fa-align-left', number: 'fa-hashtag', date: 'fa-calendar', select: 'fa-list', checkbox: 'fa-square-check' };
+
+  function contactSettingsHtml() {
+    const c   = s.dz.draft.contact_page || {};
+    const cat = s.dz.cat;
+    const val = k => esc(c[k] ?? '');
+    const sw  = (k, title, sub) => `
+      <label class="ecom-chat-sw">
+        <span class="ecom-switch"><input type="checkbox" data-ct-b="${k}" ${c[k] ? 'checked' : ''}><span></span></span>
+        <span><b>${title}</b><small>${sub}</small></span>
+      </label>`;
+    const fields   = c.fields || [];
+    const branches = c.branches || [];
+    const st = s.store || {};
+    const fromSetup = [st.contact_phone && 'phone', st.whatsapp_number && 'WhatsApp', st.contact_email && 'email', st.address && 'address', st.business_hours && 'opening hours'].filter(Boolean);
+
+    const fieldRow = (f, j) => {
+      const type = cat.ctTypes[f.type] ? f.type : 'text';
+      return `
+      <div class="ecom-cf ecom-ctf" data-j="${j}">
+        <div class="ecom-cf-head">
+          <i class="fa ${CT_TYPE_ICON[type] || 'fa-font'}"></i>
+          <input type="text" class="po-field-input ecom-cf-label" data-ct-fl="label" data-j="${j}" maxlength="80" placeholder="Field name, e.g. Order number" value="${esc(f.label || '')}">
+          <select class="po-field-input ecom-cf-type" data-ct-fl="type" data-j="${j}">${Object.entries(cat.ctTypes).map(([k, l]) => `<option value="${k}" ${k === type ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
+          <label class="ecom-check ecom-cf-req" title="Customers must fill this in"><span class="ecom-switch"><input type="checkbox" data-ct-fl="required" data-j="${j}" ${f.required ? 'checked' : ''}><span></span></span> Required</label>
+          <button type="button" class="ecom-blk-btn" data-ct-fmove="-1" data-j="${j}" ${j === 0 ? 'disabled' : ''} title="Move up"><i class="fa fa-arrow-up"></i></button>
+          <button type="button" class="ecom-blk-btn" data-ct-fmove="1" data-j="${j}" ${j === fields.length - 1 ? 'disabled' : ''} title="Move down"><i class="fa fa-arrow-down"></i></button>
+          <button type="button" class="ecom-blk-btn danger" data-ct-fdel="${j}" ${fields.length <= 1 ? 'disabled' : ''} title="${fields.length <= 1 ? 'The form needs at least one field' : 'Remove field'}"><i class="fa fa-trash"></i></button>
+        </div>
+        <div class="ecom-cf-extra">
+          ${type === 'checkbox' ? '' : `<input type="text" class="po-field-input ecom-cf-ph" data-ct-fl="placeholder" data-j="${j}" maxlength="150" placeholder="${type === 'select' ? 'First line of the dropdown, e.g. Choose a topic (optional)' : 'Hint shown inside the box (optional)'}" value="${esc(f.placeholder || '')}">`}
+          ${type === 'select' ? `<input type="text" class="po-field-input ecom-cf-opts" data-ct-fl="options" data-j="${j}" maxlength="2000" placeholder="Options, separated by commas, e.g. Order, Product question, Other" value="${esc((f.options || []).join(', '))}">` : ''}
+          ${['textarea', 'checkbox'].includes(type) ? '' : `<div class="ecom-chat-seg ecom-ct-width" role="group" title="How wide the field is on big screens">
+            <button type="button" class="${f.width === 'half' ? 'on' : ''}" data-ct-width="half" data-j="${j}">Half width</button>
+            <button type="button" class="${f.width !== 'half' ? 'on' : ''}" data-ct-width="full" data-j="${j}">Full width</button></div>`}
+        </div>
       </div>`;
+    };
+
+    const branchRow = (b, j) => `
+      <div class="ecom-ct-branch" data-j="${j}">
+        <div class="ecom-ct-branch-head"><i class="fa fa-shop"></i><b>Branch ${j + 1}</b>
+          <button type="button" class="ecom-blk-btn danger" data-ct-bdel="${j}" title="Remove branch"><i class="fa fa-trash"></i></button></div>
+        <div class="ecom-grid2">
+          <div class="po-field"><label class="po-field-label">Name</label><input type="text" class="po-field-input" data-ct-br="name" data-j="${j}" maxlength="120" value="${esc(b.name || '')}" placeholder="e.g. Matara branch"></div>
+          <div class="po-field"><label class="po-field-label">Phone</label><input type="text" class="po-field-input" data-ct-br="phone" data-j="${j}" maxlength="40" value="${esc(b.phone || '')}"></div>
+          <div class="po-field full"><label class="po-field-label">Address</label><input type="text" class="po-field-input" data-ct-br="address" data-j="${j}" maxlength="300" value="${esc(b.address || '')}"></div>
+          <div class="po-field"><label class="po-field-label">Email</label><input type="email" class="po-field-input" data-ct-br="email" data-j="${j}" maxlength="150" value="${esc(b.email || '')}"></div>
+          <div class="po-field"><label class="po-field-label">Opening hours</label><input type="text" class="po-field-input" data-ct-br="hours" data-j="${j}" maxlength="255" value="${esc(b.hours || '')}" placeholder="Mon - Sat 9.00am to 6.00pm"></div>
+          <div class="po-field full"><label class="po-field-label">Map location</label><input type="text" class="po-field-input" data-ct-br="map" data-j="${j}" maxlength="3000" value="${esc(b.map || '')}" placeholder="Leave empty to use the address, or paste a Google Maps link / embed code"></div>
+        </div>
+      </div>`;
+
+    return `
+      <div class="jt-sec">
+        <div class="jt-sec-head"><span class="jt-sec-icon"><i class="fa fa-heading"></i></span><div style="flex:1;min-width:0"><h4>Page text</h4><p>The heading and the short line under it.</p></div></div>
+        <div class="ecom-grid2">
+          <div class="po-field full"><label class="po-field-label">Heading</label><input type="text" class="po-field-input" data-ct-f="heading" maxlength="120" value="${val('heading')}" placeholder="Contact us"></div>
+          <div class="po-field full"><label class="po-field-label">Intro</label><textarea class="po-field-input" rows="2" style="resize:vertical" data-ct-f="intro" maxlength="600" placeholder="No intro">${val('intro')}</textarea></div>
+        </div>
+        <div class="ecom-chat-sws">
+          ${sw('show_details', 'Show contact details', fromSetup.length ? `Your ${fromSetup.join(', ')} from <a href="#" data-open-setup="contact">Store Setup</a>.` : 'Add your phone, email and address in <a href="#" data-open-setup="contact">Store Setup → Contact</a> first.')}
+        </div>
+      </div>
+
+      <div class="jt-sec">
+        <div class="jt-sec-head"><span class="jt-sec-icon"><i class="fa fa-map-location-dot"></i></span><div style="flex:1;min-width:0"><h4>Google map</h4><p>A live Google map on the page so customers can find you.</p></div></div>
+        <div class="ecom-chat-sws">${sw('show_map', 'Show a map', 'Customers can zoom, move it around and open directions.')}</div>
+        <div class="po-field full" style="margin-top:10px"><label class="po-field-label">Map location</label>
+          <textarea class="po-field-input" rows="2" style="resize:vertical" data-ct-f="map" maxlength="3000" placeholder="${esc(st.address ? 'Leave empty to use your address: ' + st.address : 'Shop name and town, e.g. ABC Solution, Matara')}">${val('map')}</textarea>
+          <small style="color:#64748b">Type your address or shop name, or paste a Google Maps link. For an exact pin: in Google Maps click <b>Share → Embed a map → Copy HTML</b> and paste it here.</small></div>
+      </div>
+
+      <div class="jt-sec">
+        <div class="jt-sec-head"><span class="jt-sec-icon"><i class="fa fa-shop"></i></span><div style="flex:1;min-width:0"><h4>Branches (${branches.length}/${cat.ctMaxBranches})</h4><p>More than one shop? Add each one with its own address, phone, hours and map. Pick the <a href="#" data-ct-variant="branches">Branches</a> design to show a map for every branch.</p></div></div>
+        <div class="ecom-ct-branches">${branches.length ? branches.map(branchRow).join('') : '<div class="ecom-empty" style="padding:12px">No branches. Your main details from Store Setup are used.</div>'}</div>
+        ${branches.length < cat.ctMaxBranches ? '<button type="button" class="svc-form-btn" data-ct-badd style="margin-top:8px;padding:5px 12px;font-size:12px"><i class="fa fa-plus"></i> Add branch</button>' : ''}
+        ${branches.length > 1 ? `<div class="ecom-chat-sws" style="margin-top:10px">${sw('branch_field', 'Ask which branch', 'Adds a "Branch" dropdown to the form so you know where the message is for.')}</div>` : ''}
+      </div>
+
+      <div class="jt-sec">
+        <div class="jt-sec-head"><span class="jt-sec-icon"><i class="fa fa-rectangle-list"></i></span><div style="flex:1;min-width:0"><h4>Contact form</h4><p>Customers fill this in and send it to you. Add, remove, rename and reorder the fields.</p></div></div>
+        <div class="ecom-chat-sws">${sw('form_on', 'Show the contact form', 'Messages arrive in E-Commerce → Messages, with a notification.')}</div>
+        <div class="${c.form_on ? '' : 'ecom-chat-off'}">
+          <div class="ecom-grid2" style="margin-top:10px">
+            <div class="po-field"><label class="po-field-label">Form title</label><input type="text" class="po-field-input" data-ct-f="form_title" maxlength="120" value="${val('form_title')}" placeholder="No title"></div>
+            <div class="po-field"><label class="po-field-label">Button text</label><input type="text" class="po-field-input" data-ct-f="submit_text" maxlength="40" value="${val('submit_text')}" placeholder="Send message"></div>
+            <div class="po-field full"><label class="po-field-label">Text above the form</label><input type="text" class="po-field-input" data-ct-f="form_intro" maxlength="400" value="${val('form_intro')}" placeholder="Optional, e.g. We reply within one working day."></div>
+            <div class="po-field full"><label class="po-field-label">Thank-you message</label><input type="text" class="po-field-input" data-ct-f="success" maxlength="400" value="${val('success')}" placeholder="Shown after the message is sent"></div>
+          </div>
+          <div class="po-field full" style="margin-top:12px"><label class="po-field-label">Fields (${fields.length}/${cat.ctMaxFields})</label>
+            <div class="ecom-cf-list">${fields.map(fieldRow).join('')}</div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+              ${fields.length < cat.ctMaxFields ? '<button type="button" class="svc-form-btn" data-ct-fadd style="padding:5px 12px;font-size:12px"><i class="fa fa-plus"></i> Add field</button>' : ''}
+              <button type="button" class="svc-form-btn" data-ct-freset style="padding:5px 12px;font-size:12px"><i class="fa fa-rotate-left"></i> Reset to default form</button>
+            </div>
+            <small style="color:#64748b;display:block;margin-top:6px">The default form asks for name, email, phone, subject and message. Fields with the Email or Phone type let you reply in one click from Messages.</small>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  // Typing in a contact page field: update the draft without re-rendering (keeps focus).
+  function setContactField(el) {
+    const c = s.dz.draft?.contact_page;
+    if (!c) return;
+    const j = Number(el.dataset.j);
+    if (el.dataset.ctF) c[el.dataset.ctF] = el.value === '' ? null : el.value;
+    else if (el.dataset.ctBr) { const b = c.branches?.[j]; if (b) b[el.dataset.ctBr] = el.value === '' ? null : el.value; }
+    else if (el.dataset.ctFl) {
+      const f = c.fields?.[j];
+      if (!f) return;
+      const k = el.dataset.ctFl;
+      if (k === 'type') { setDraft(() => { f.type = el.value; if (el.value !== 'select') f.options = []; if (el.value === 'textarea' || el.value === 'checkbox') f.width = 'full'; }); return; }
+      if (k === 'required') { setDraft(() => { f.required = el.checked; }); return; }
+      if (k === 'options') f.options = el.value.split(',').map(o => o.trim()).filter(Boolean);
+      else f[k] = el.value === '' ? null : el.value;
+    }
+    renderBuilderSide();
+    renderBuildPreview();
+    syncDesignNote();
+  }
+
+  // Clicks inside the contact page settings. Returns true when handled.
+  function onContactClick(e) {
+    const t = e.target;
+    const setup = t.closest('[data-open-setup]');
+    if (setup) { e.preventDefault(); openSetup(setup.dataset.openSetup); return true; }
+    const vr = t.closest('[data-ct-variant]');
+    if (vr) { e.preventDefault(); setDraft(d => { d.layout.contact = vr.dataset.ctVariant; }); return true; }
+    const c = s.dz.draft.contact_page;
+    if (t.closest('[data-ct-fadd]')) {
+      if ((c.fields || []).length >= s.dz.cat.ctMaxFields) return true;
+      setDraft(() => { c.fields = [...(c.fields || []), { key: null, label: '', type: 'text', required: false, options: [], placeholder: null, width: 'full' }]; });
+      setTimeout(() => { const rows = $$('#ecom-bld-main .ecom-ctf .ecom-cf-label'); rows[rows.length - 1]?.focus(); }, 30);
+      return true;
+    }
+    const fdel = t.closest('[data-ct-fdel]');
+    if (fdel) {
+      const j = Number(fdel.dataset.ctFdel);
+      const f = c.fields?.[j];
+      if (!f || c.fields.length <= 1) return true;
+      const go = () => setDraft(() => { if (c.fields[j] === f) c.fields.splice(j, 1); });
+      if (!f.label) go();
+      else ask('Remove this field?', `"${f.label}" will be removed from the contact form. Messages you already received keep their answers.`, 'Remove').then(ok => { if (ok) go(); });
+      return true;
+    }
+    const fmv = t.closest('[data-ct-fmove]');
+    if (fmv) {
+      const i = Number(fmv.dataset.j), j = i + Number(fmv.dataset.ctFmove);
+      if (j >= 0 && j < c.fields.length) setDraft(() => { [c.fields[i], c.fields[j]] = [c.fields[j], c.fields[i]]; });
+      return true;
+    }
+    const wd = t.closest('[data-ct-width]');
+    if (wd) { const f = c.fields?.[Number(wd.dataset.j)]; if (f) setDraft(() => { f.width = wd.dataset.ctWidth; }); return true; }
+    if (t.closest('[data-ct-freset]')) {
+      ask('Reset the contact form?', 'Your fields will be replaced by the default form: name, email, phone, subject and message.', 'Reset', false)
+        .then(ok => { if (ok) setDraft(() => { c.fields = structuredClone(s.dz.cat.ctDefaults); }); });
+      return true;
+    }
+    if (t.closest('[data-ct-badd]')) {
+      if ((c.branches || []).length >= s.dz.cat.ctMaxBranches) return true;
+      setDraft(() => { c.branches = [...(c.branches || []), { name: '', address: '', phone: '', email: '', hours: '', map: '' }]; });
+      setTimeout(() => { const rows = $$('#ecom-bld-main [data-ct-br="name"]'); rows[rows.length - 1]?.focus(); }, 30);
+      return true;
+    }
+    const bdel = t.closest('[data-ct-bdel]');
+    if (bdel) {
+      const j = Number(bdel.dataset.ctBdel);
+      const b = c.branches?.[j];
+      if (!b) return true;
+      const go = () => setDraft(() => { if (c.branches[j] === b) c.branches.splice(j, 1); });
+      if (!b.name && !b.address) go();
+      else ask('Remove this branch?', `"${b.name || b.address}" will be removed from your Contact us page.`, 'Remove').then(ok => { if (ok) go(); });
+      return true;
+    }
+    return false;
+  }
+
+  // ── Chat box settings (draft.chatbot, saved with the design) ──
+  const CHAT_MAX_Q = 20;
+  // Starter questions the owner can edit. Delivery fees, payment, hours, location and tracking
+  // are answered automatically from Store Setup, so these cover other common questions.
+  const CHAT_STARTER = [
+    { q: 'How long does delivery take?',     a: 'Orders are usually delivered within 2 - 4 working days.' },
+    { q: 'Can I change or cancel my order?', a: 'Yes. Contact us as soon as you can and we will change or cancel it before it is sent.' },
+    { q: 'Are your products genuine?',       a: 'Yes, all our products are 100% genuine. Products with a warranty show it on the product page.' },
+    { q: 'Do you take bulk orders?',         a: 'Yes! Send us a message with the products and quantities and we will send you a price.' },
+  ];
+
+  const CHAT_SEG_DEFAULT = { button_size: 'md', button_shape: 'circle', window_size: 'md', window_shape: 'rounded', position: 'right' };
+
+  // Black or white text, whichever reads on a colour (same rule as the storefront).
+  function readableOn(hex) {
+    const n = parseInt(String(hex || '').replace('#', '').padEnd(6, '0').slice(0, 6), 16) || 0;
+    const lin = v => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+    const L = 0.2126 * lin(n >> 16 & 255) + 0.7152 * lin(n >> 8 & 255) + 0.0722 * lin(n & 255);
+    return 1.05 / (L + 0.05) >= 2.3 ? '#fff' : '#111827';
+  }
+
+  // Small copy of the chat button with the current icon, size, shape and colours.
+  function chatSampleHtml() {
+    const c = s.dz.draft?.chatbot || {};
+    const bg = c.color || s.dz.draft?.theme_color || '#7c3aed';
+    const minimal = s.dz.draft?.layout?.chat === 'minimal';
+    const size = { sm: 40, md: 48, lg: 56 }[c.button_size] || 48;
+    const radius = { rounded: `${Math.round(size * 0.3)}px`, square: '6px' }[c.button_shape] || '999px';
+    const style = minimal
+      ? `background:#fff;color:${c.icon_color || bg};border:1px solid #e2e8f0`
+      : `background:${bg};color:${c.icon_color || readableOn(bg)}`;
+    return `<span class="ecom-chat-sbtn" style="${esc(style)};height:${size}px;min-width:${size}px;border-radius:${radius};font-size:${Math.round(size * 0.38)}px">
+      <i class="fa ${esc(c.icon || 'fa-comments')}"></i>${c.button_text ? `<b>${esc(c.button_text)}</b>` : ''}</span>`;
+  }
+  const refreshChatSample = () => { const el = $('#ecom-chat-sample'); if (el) el.innerHTML = chatSampleHtml(); };
+
+  function chatSettingsHtml() {
+    const c   = s.dz.draft.chatbot || {};
+    const off = s.dz.draft.layout.chat === 'none';
+    const val = k => esc(c[k] ?? '');
+    const sw  = (k, title, sub) => `
+      <label class="ecom-chat-sw">
+        <span class="ecom-switch"><input type="checkbox" data-chat-b="${k}" ${c[k] ? 'checked' : ''}><span></span></span>
+        <span><b>${title}</b><small>${sub}</small></span>
+      </label>`;
+    const avatars = ['logo', ...(s.dz.cat.chatIcons || [])].map(a => `
+      <button type="button" class="ecom-chat-av${c.avatar === a ? ' on' : ''}" data-chat-av="${esc(a)}" title="${a === 'logo' ? 'Store logo' : esc(a.replace(/^fa-/, '').replace(/-/g, ' '))}">
+        ${a === 'logo' ? (s.store?.logo_url ? `<img src="${esc(s.store.logo_url)}" alt="">` : '<i class="fa fa-store"></i>') : `<i class="fa ${esc(a)}"></i>`}
+      </button>`).join('');
+    const qs = c.questions || [];
+    const hasFaq = (s.dz.draft.sections || []).some(b => b.type === 'faq' && (b.items || []).length);
+    const brand = s.dz.draft.theme_color || '#7c3aed';
+    // Segmented picker (sizes, shape, position): one click sets the value.
+    const seg = (k, opts) => `<div class="ecom-chat-seg" role="group">${opts.map(([v, label]) =>
+      `<button type="button" class="${(c[k] || CHAT_SEG_DEFAULT[k]) === v ? 'on' : ''}" data-chat-seg="${k}" data-v="${v}">${label}</button>`).join('')}</div>`;
+    const colour = (k, autoLabel, fallback) => `
+      <div class="ecom-chat-colour">
+        <input type="color" class="po-field-input" data-chat-color="${k}" value="${esc(c[k] || fallback)}">
+        <label><input type="checkbox" data-chat-auto="${k}" ${c[k] ? '' : 'checked'}> ${autoLabel}</label>
+      </div>`;
+    const icons = (s.dz.cat.chatBtnIcons || []).map(ic => `
+      <button type="button" class="ecom-chat-av${(c.icon || 'fa-comments') === ic ? ' on' : ''}" data-chat-ic="${esc(ic)}" title="${esc(ic.replace(/^fa-/, '').replace(/-/g, ' '))}"><i class="fa ${esc(ic)}"></i></button>`).join('');
+    return `
+      <div class="jt-sec${off ? ' ecom-chat-off' : ''}">
+        <div class="jt-sec-head"><span class="jt-sec-icon"><i class="fa fa-sliders"></i></span><div style="flex:1;min-width:0"><h4>Button and window</h4><p>The chat button's icon, size, shape and colours, and how big the chat window opens.</p></div>
+          <div class="ecom-chat-sample" id="ecom-chat-sample" aria-hidden="true">${chatSampleHtml()}</div></div>
+        ${off ? '<div class="ecom-bld-hint" style="margin:0 0 12px;color:#b45309"><i class="fa fa-circle-info"></i> The chat box is off. Pick a design above to show it on your website.</div>' : ''}
+        <div class="ecom-grid2">
+          <div class="po-field full"><label class="po-field-label">Button icon</label><div class="ecom-chat-avs">${icons}</div></div>
+          <div class="po-field"><label class="po-field-label">Button size</label>${seg('button_size', [['sm', 'Small'], ['md', 'Medium'], ['lg', 'Large']])}</div>
+          <div class="po-field"><label class="po-field-label">Button shape</label>${seg('button_shape', [['circle', 'Round'], ['rounded', 'Rounded'], ['square', 'Square']])}</div>
+          <div class="po-field"><label class="po-field-label">Chat colour</label>${colour('color', 'Same as brand colour', brand)}</div>
+          <div class="po-field"><label class="po-field-label">Icon colour</label>${colour('icon_color', 'Automatic', '#ffffff')}</div>
+          <div class="po-field"><label class="po-field-label">Button text</label><input type="text" class="po-field-input" data-chat-f="button_text" maxlength="30" value="${val('button_text')}" placeholder="No text - icon only"></div>
+          <div class="po-field"><label class="po-field-label">Position</label>${seg('position', [['left', '<i class="fa fa-arrow-left"></i> Left'], ['right', 'Right <i class="fa fa-arrow-right"></i>']])}</div>
+          <div class="po-field"><label class="po-field-label">Chat window size</label>${seg('window_size', [['sm', 'Small'], ['md', 'Medium'], ['lg', 'Large']])}</div>
+          <div class="po-field"><label class="po-field-label">Message box shape</label>${seg('window_shape', [['circle', 'Round'], ['rounded', 'Rounded'], ['square', 'Square']])}</div>
+          <div class="po-field full" style="margin-top:-6px"><small style="color:#64748b">Message box shape sets the corners of the chat window and its message bubbles. On phones the chat always opens full width, so it fits every screen.</small></div>
+        </div>
+      </div>
+      <div class="jt-sec${off ? ' ecom-chat-off' : ''}">
+        <div class="jt-sec-head"><span class="jt-sec-icon"><i class="fa fa-robot"></i></span><div style="flex:1;min-width:0"><h4>Chat helper</h4><p>Who greets your customers and what it says first.</p></div></div>
+        <div class="ecom-grid2">
+          <div class="po-field full"><label class="po-field-label">Helper name</label><input type="text" class="po-field-input" data-chat-f="name" maxlength="60" value="${val('name')}" placeholder="${esc(s.store?.name || 'Your shop name')}"></div>
+          <div class="po-field full"><label class="po-field-label">Picture</label><div class="ecom-chat-avs">${avatars}</div>${!s.store?.logo_url && c.avatar === 'logo' ? '<small style="color:#64748b">No logo yet - a headset icon shows until you add one in Store Setup.</small>' : ''}</div>
+          <div class="po-field full"><label class="po-field-label">Welcome message</label><textarea class="po-field-input" rows="2" style="resize:vertical" data-chat-f="welcome" maxlength="400" placeholder="How can we help you today?">${val('welcome')}</textarea></div>
+        </div>
+        <div class="ecom-chat-sws">
+          ${sw('greeting', 'Say good morning automatically', 'Greets with Good morning, Good afternoon or Good evening by the customer\'s time.')}
+          ${sw('teaser', 'Pop up a greeting', 'A small "Need help?" bubble shows next to the button after a few seconds.')}
+          ${sw('show_contact', 'Show contact details', 'Phone, WhatsApp, email, address and opening hours inside the chat.')}
+        </div>
+      </div>
+      <div class="jt-sec${off ? ' ecom-chat-off' : ''}">
+        <div class="jt-sec-head"><span class="jt-sec-icon"><i class="fa fa-comments"></i></span><div style="flex:1;min-width:0"><h4>Questions and answers</h4><p>Shown as suggested questions customers can tap. The helper also answers when a customer types something similar.</p></div></div>
+        <div class="ecom-chat-sws">
+          ${sw('smart', 'Answer common questions automatically', 'Delivery fees, payment methods, opening hours, location, order tracking and returns - from <a href="#" data-chat-setup="contact">Store Setup</a>.')}
+          ${sw('products', 'Find products', 'When a customer asks for something, shows matching products with price and stock.')}
+          ${sw('use_faq', 'Use your FAQ answers', hasFaq ? 'Answers from the FAQ section on your homepage too.' : 'Answers from the FAQ section once you add questions in <a href="#" data-goto="blocks">Homepage sections</a>.')}
+        </div>
+        <div class="po-field full" style="margin-top:12px"><label class="po-field-label">Your questions (${qs.length}/${CHAT_MAX_Q})</label>
+          <div class="ecom-blk-items">${qs.length ? qs.map((it, j) => `
+            <div class="ecom-blk-item ecom-blk-item-faq">
+              <input type="text" class="po-field-input" data-chat-qi="q" data-j="${j}" maxlength="150" placeholder="Question, for example: Do you deliver on Sundays?" value="${esc(it.q ?? '')}">
+              <textarea class="po-field-input" rows="2" style="resize:vertical" data-chat-qi="a" data-j="${j}" maxlength="1500" placeholder="Answer">${esc(it.a ?? '')}</textarea>
+              <button type="button" class="ecom-blk-btn danger" data-chat-q-del="${j}" title="Remove"><i class="fa fa-xmark"></i></button>
+            </div>`).join('') : '<div class="ecom-empty" style="padding:10px">No questions of your own yet. Add some, or start with the common ones.</div>'}</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+            ${qs.length < CHAT_MAX_Q ? '<button type="button" class="svc-form-btn" data-chat-q-add style="padding:5px 12px;font-size:12px"><i class="fa fa-plus"></i> Add question</button>' : ''}
+            ${qs.length < CHAT_MAX_Q && CHAT_STARTER.some(x => !qs.some(q => q.q === x.q)) ? '<button type="button" class="svc-form-btn" data-chat-q-starter style="padding:5px 12px;font-size:12px"><i class="fa fa-wand-magic-sparkles"></i> Add common questions</button>' : ''}
+          </div>
+        </div>
+        <div class="po-field full" style="margin-top:12px"><label class="po-field-label">When the helper has no answer</label><textarea class="po-field-input" rows="2" style="resize:vertical" data-chat-f="fallback" maxlength="400">${val('fallback')}</textarea>
+          <small style="color:#64748b">Your contact details show below this message so the customer can reach you.</small></div>
+      </div>`;
+  }
+
+  // Typing in a chat field: update the draft without re-rendering (keeps focus).
+  function setChatField(el) {
+    const c = s.dz.draft?.chatbot;
+    if (!c) return;
+    const v = el.value === '' ? null : el.value;
+    if (el.dataset.chatF) c[el.dataset.chatF] = v;
+    else {
+      const it = c.questions?.[Number(el.dataset.j)];
+      if (it) it[el.dataset.chatQi] = v;
+    }
+    if (el.dataset.chatF === 'button_text') refreshChatSample();
+    renderBuilderSide();
+    renderBuildPreview();
+    syncDesignNote();
+  }
+
+  // Dragging a chat colour picker: light update (no re-render) so the picker stays open.
+  function setChatColor(el) {
+    const c = s.dz.draft?.chatbot;
+    if (!c || !/^#[0-9a-f]{6}$/i.test(el.value)) return;
+    const k = el.dataset.chatColor;
+    c[k] = el.value.toLowerCase();
+    const auto = $(`#ecom-bld-main [data-chat-auto="${k}"]`);
+    if (auto) auto.checked = false;
+    if (k === 'color') $$('#ecom-bld-main .ecom-var-grid .wf').forEach(w => w.style.setProperty('--c', c.color));
+    refreshChatSample();
+    renderBuilderSide();
+    renderBuildPreview();
+    syncDesignNote();
+  }
+
+  // Clicks inside the chat settings. Returns true when handled.
+  function onChatClick(e) {
+    const t = e.target;
+    const setup = t.closest('[data-chat-setup]');
+    if (setup) { e.preventDefault(); openSetup(setup.dataset.chatSetup); return true; }
+    const av = t.closest('[data-chat-av]');
+    if (av) { setDraft(d => { d.chatbot.avatar = av.dataset.chatAv; }); return true; }
+    const ic = t.closest('[data-chat-ic]');
+    if (ic) { setDraft(d => { d.chatbot.icon = ic.dataset.chatIc; }); return true; }
+    const sg = t.closest('[data-chat-seg]');
+    if (sg) { setDraft(d => { d.chatbot[sg.dataset.chatSeg] = sg.dataset.v; }); return true; }
+    if (t.closest('[data-chat-q-add]')) {
+      setDraft(d => { d.chatbot.questions = [...(d.chatbot.questions || []), { q: '', a: '' }]; });
+      setTimeout(() => { const rows = $$('#ecom-bld-main [data-chat-qi="q"]'); rows[rows.length - 1]?.focus(); }, 30);
+      return true;
+    }
+    if (t.closest('[data-chat-q-starter]')) {
+      setDraft(d => {
+        const qs = d.chatbot.questions || [];
+        d.chatbot.questions = [...qs, ...CHAT_STARTER.filter(x => !qs.some(q => q.q === x.q)).map(x => ({ ...x }))].slice(0, CHAT_MAX_Q);
+      });
+      return true;
+    }
+    const del = t.closest('[data-chat-q-del]');
+    if (del) { setDraft(d => { d.chatbot.questions.splice(Number(del.dataset.chatQDel), 1); }); return true; }
+    return false;
   }
 
   // ── Live preview: the real storefront with the draft design, in a phone or laptop frame.
@@ -1330,21 +2440,36 @@ const Ecom = (() => {
     const old = [...box.querySelectorAll('iframe')];
     const frame = document.createElement('iframe');
     frame.className = 'bp-live-frame on';
-    frame.setAttribute('sandbox', ''); // no scripts, no leaving the page
+    // Scripts only (the storefront draws its shop / product / cart / checkout pages with JS).
+    // No same-origin, forms, popups or top navigation, so it cannot touch the app or leave the page.
+    // store-preview.html writes the page in under its own CSP (a srcdoc frame would get the app's,
+    // which blocks the storefront's inline script). The part being edited picks the page shown.
+    frame.setAttribute('sandbox', 'allow-scripts');
     frame.setAttribute('tabindex', '-1');
     frame.title = 'Website preview';
-    // Keeps "#shop" style links as jumps inside the preview instead of loading the app in the frame
-    frame.srcdoc = PV.html.replace(/<head([^>]*)>/i, '<head$1><base href="about:srcdoc">');
+    const part = String(s.designSec || 'style').replace(/[^a-z]/g, '');
+    // The preview reloads on every change: keep the loading screen and animations still unless
+    // the owner is on those parts (the storefront removes this style when they open them).
+    const quiet = ['loader', 'motion'].includes(part) ? ''
+      : '<style id="sf-pv-quiet">#sf-loader{display:none!important}.ld-fade{animation:none!important}[data-rv]{opacity:1!important;transform:none!important;transition:none!important}</style>';
+    const html = PV.html.replace(/<head([^>]*)>/i, `<head$1><meta name="sf-preview-part" content="${part}">${quiet}`);
+    frame.addEventListener('load', () => {
+      if (frame.dataset.sent) return; // the written page fires load again
+      frame.dataset.sent = '1';
+      frame.contentWindow?.postMessage({ sfHtml: html }, '*');
+      // Keep the older page underneath for a moment so changes do not flash
+      setTimeout(() => { old.forEach(f => f.remove()); box.querySelector('.bp-live-skel')?.remove(); }, 250);
+    });
+    frame.src = 'store-preview.html';
     box.appendChild(frame);
     sizePreviewFrame(box, frame);
-    // Keep the older page underneath for a moment so changes do not flash
-    setTimeout(() => { old.forEach(f => f.remove()); box.querySelector('.bp-live-skel')?.remove(); }, old.length ? 300 : 150);
   }
 
   async function loadPreview() {
     if (!s.dz.draft || !designOpen()) return;
-    const { template, layout, theme_color, sections } = s.dz.draft;
-    const body = { template, layout, theme_color, sections };
+    const { template, layout, theme_color, sections, chatbot, contact_page } = s.dz.draft;
+    // The order confirmation part previews its own page (with a sample order).
+    const body = { template, layout, theme_color, sections, chatbot, contact_page, page: s.designSec === 'thanks' ? 'order' : 'store' };
     const key  = JSON.stringify(body);
     if (key === PV.key && PV.html) { paintPreview(); return; }
     const seq = ++PV.seq;
@@ -1365,6 +2490,11 @@ const Ecom = (() => {
     paintPreview();
   }
 
+  // Show the page of the part being edited (checkout, cart, shop...) inside the preview.
+  function previewShowPart() {
+    $$('#ecom-bld-live .ecom-live-box iframe').forEach(f => { try { f.contentWindow?.postMessage({ sfPreview: s.designSec || 'style' }, '*'); } catch (_) {} });
+  }
+
   const schedulePreview = (wait = 450) => { clearTimeout(PV.timer); PV.timer = setTimeout(loadPreview, wait); };
   // Store details, slides or products changed elsewhere: reload the preview next time.
   function invalidatePreview() { PV.key = null; const box = $('#ecom-bld-live .ecom-live-box'); if (box) delete box.dataset.key; if (designOpen()) schedulePreview(0); }
@@ -1382,7 +2512,7 @@ const Ecom = (() => {
     const L = draft.layout, look = draft.template, color = draft.theme_color;
     previewShell();
     schedulePreview();
-    $('#ecom-bld-pages').innerHTML = ['shop', 'product', 'cart', 'checkout'].filter(k => s.dz.cat.byKey[k]).map(k => `
+    $('#ecom-bld-pages').innerHTML = ['shop', 'product', 'cart', 'checkout', 'thanks'].filter(k => s.dz.cat.byKey[k]).map(k => `
       <div class="ecom-page-other${s.designSec === k ? ' on' : ''}" data-goto="${k}">
         ${wfRoot(WF[k](L[k]), look, color, 'wf-mini')}
         <span>${esc(s.dz.cat.byKey[k].name)}<small>${esc(variantName(k, L[k]))}</small></span>
@@ -1674,11 +2804,15 @@ const Ecom = (() => {
       return;
     }
     if (s.designSec === 'blocks' && onBlocksClick(e)) return;
+    if (s.designSec === 'chat' && onChatClick(e)) return;
+    if (s.designSec === 'contact' && onContactClick(e)) return;
+    const setup = t.closest('[data-open-setup]');
+    if (setup) { e.preventDefault(); openSetup(setup.dataset.openSetup); return; }
     const preset = t.closest('[data-preset]');
     if (preset) {
       const tpl = s.dz.cat.templates.find(x => x.key === preset.dataset.preset);
       // Also takes the template's suggested colour; the owner can change it under Brand colour.
-      if (tpl) setDraft(d => { d.template = tpl.key; d.layout = { ...tpl.layout }; if (tpl.color) d.theme_color = tpl.color; });
+      if (tpl) setDraft(d => { d.template = tpl.key; d.layout = { ...d.layout, ...tpl.layout }; /* keeps loading screen and animations */ if (tpl.color) d.theme_color = tpl.color; });
       return;
     }
     const look = t.closest('[data-look]');
@@ -1695,20 +2829,23 @@ const Ecom = (() => {
     btn.dataset.busy = '1';
     btn.disabled = true;
     btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Saving...';
-    const { template, layout, theme_color, sections } = s.dz.draft;
-    const res = await API.ecomStoreUpdate({ template, layout, theme_color, sections });
+    const { template, layout, theme_color, sections, chatbot, contact_page } = s.dz.draft;
+    const res = await API.ecomStoreUpdate({ template, layout, theme_color, sections, chatbot, contact_page });
     delete btn.dataset.busy;
     btn.innerHTML = '<i class="fa fa-check"></i> Save design';
     if (res.status !== 200) {
       // A section field failed: open that section so the owner sees what to fix.
-      const bad = Object.keys(res.body?.errors || {})[0]?.match(/^sections.(d+)./);
+      const firstErr = Object.keys(res.body?.errors || {})[0] || '';
+      const bad = firstErr.match(/^sections\.(\d+)\./);
       if (bad) { s.dz.openBlk = Number(bad[1]); designSection('blocks'); }
+      else if (firstErr.startsWith('chatbot')) designSection('chat');
+      else if (firstErr.startsWith('contact_page')) designSection('contact');
       alertEl('#ecom-tpl-alert', errMsg(res, 'Could not save the design.'));
       syncDesignNote();
       return;
     }
     applyStore(res.body.data);
-    s.dz.saved = { template: res.body.data.template, layout: { ...res.body.data.layout }, theme_color: res.body.data.theme_color || s.dz.draft.theme_color, sections: structuredClone(res.body.data.sections || []) };
+    s.dz.saved = { template: res.body.data.template, layout: { ...res.body.data.layout }, theme_color: res.body.data.theme_color || s.dz.draft.theme_color, sections: structuredClone(res.body.data.sections || []), chatbot: structuredClone(res.body.data.chatbot || {}), contact_page: structuredClone(res.body.data.contact_page || {}) };
     s.dz.draft = structuredClone(s.dz.saved);
     syncThemeColor(s.dz.saved.theme_color);
     alertEl('#ecom-tpl-alert', '');
@@ -1725,7 +2862,7 @@ const Ecom = (() => {
   // ═══════════════════════════ HOMEPAGE SLIDER ═════════════════════════════
   async function loadSlides() {
     const list = $('#ecom-sld-list');
-    list.innerHTML = '<div class="ecom-empty">Loading…</div>';
+    list.innerHTML = '<div class="ecom-empty">Loading...</div>';
     const res = await API.ecomSlides();
     if (res.status !== 200) { list.innerHTML = `<div class="ecom-empty" style="color:#ef4444">${esc(errMsg(res, 'Failed to load slides.'))}</div>`; return; }
     s.slides = res.body.data || [];
@@ -1853,6 +2990,7 @@ const Ecom = (() => {
     $('#ecom-pay-cod').checked = !!d.offline.cod_enabled;
     $('#ecom-pay-bank').checked = !!d.offline.bank_transfer_enabled;
     $('#ecom-pay-bank-details').value = d.offline.bank_transfer_details || '';
+    RichText.refresh($('#ecom-pay-bank-details'));
     $('#ecom-pay-bank-wrap').style.display = d.offline.bank_transfer_enabled ? '' : 'none';
 
     const warn = $('#ecom-pay-currency-warn');
@@ -1861,79 +2999,262 @@ const Ecom = (() => {
     warn.innerHTML = '<i class="fa fa-triangle-exclamation"></i> Online payments need a 3-letter currency code (e.g. <b>LKR</b> or <b>USD</b>). Set it in <a href="#" data-ecom-sec="checkout">Checkout &amp; shipping</a> first.';
 
     s.gateways = d.gateways || [];
-    box.innerHTML = s.gateways.map(g => {
-      const status = g.is_enabled && g.configured
-        ? `<span class="ecom-st ecom-st-paid"><i class="fa fa-circle-check"></i> Active${g.is_sandbox ? ' · Sandbox' : ''}</span>`
-        : (g.configured ? '<span class="ecom-st ecom-st-unpaid"><i class="fa fa-pause"></i> Disabled</span>' : '<span class="ecom-st ecom-st-unpaid"><i class="fa fa-plug"></i> Not connected</span>');
-      const fields = g.fields.map(f => `
-        <div class="po-field">
-          <label class="po-field-label">${esc(f.label)}${f.secret && f.is_set ? ` <span style="font-weight:400;color:var(--text-muted)">(saved ${esc(f.hint)})</span>` : ''}</label>
-          <input type="${f.secret ? 'password' : 'text'}" class="po-field-input" data-gw-field="${esc(f.key)}" autocomplete="off" spellcheck="false"
-            value="${f.secret ? '' : esc(f.value || '')}" placeholder="${f.secret && f.is_set ? 'Leave blank to keep the saved value' : ''}">
-        </div>`).join('');
-      return `
-        <div class="ecom-gw" data-gw="${esc(g.key)}">
-          <div class="ecom-gw-head">
-            <div class="ecom-gw-logo ${esc(g.key)}"><i class="${g.key === 'stripe' ? 'fa-brands fa-stripe-s' : 'fa fa-credit-card'}"></i></div>
-            <div class="ecom-gw-title"><b>${esc(g.name)}</b> ${status}<p>${esc(g.description)}</p></div>
-            <label class="ecom-check" title="Offer at checkout"><span class="ecom-switch"><input type="checkbox" data-gw-enabled ${g.is_enabled ? 'checked' : ''}><span></span></span> Enabled</label>
-          </div>
-          <div class="ecom-gw-body">
-            <div class="ecom-grid2">
-              ${fields}
-              <label class="ecom-check full"><span class="ecom-switch"><input type="checkbox" data-gw-sandbox ${g.is_sandbox ? 'checked' : ''}><span></span></span> Sandbox / test mode - no real money is charged</label>
-            </div>
-            <div class="ecom-gw-foot">
-              <span class="ecom-gw-help"><i class="fa fa-circle-question"></i> ${esc(GW_HELP[g.key]?.text || '')} <a href="#" data-gw-help="${esc(g.key)}">Open</a></span>
-              <span class="svc-form-alert" data-gw-alert style="display:none"></span>
-              <button class="po-btn-primary" data-gw-save><i class="fa fa-floppy-disk"></i> Save ${esc(g.name)}</button>
-            </div>
-          </div>
-        </div>`;
-    }).join('');
+    s.gwFilter = s.gwFilter || 'all';
+    s.gwQuery = s.gwQuery || '';
+    renderGateways();
+  }
 
-    box.querySelectorAll('[data-gw]').forEach(card => {
-      const key = card.dataset.gw;
-      card.querySelector('[data-gw-save]').addEventListener('click', () => saveGateway(card, key));
-      card.querySelector('[data-gw-help]').addEventListener('click', e => { e.preventDefault(); window.electronAPI.openExternal(GW_HELP[key].url); });
+  const GW_GROUPS = [['global', 'International', 'fa fa-globe'], ['local', 'Sri Lanka', 'fa fa-location-dot'], ['bank', 'Bank IPG', 'fa fa-building-columns']];
+  const gwLive = g => g.is_enabled && g.configured;
+
+  const GW_BTN = { edit: '<i class="fa fa-pen"></i> Edit', setup: '<i class="fa fa-plug"></i> Set up', close: '<i class="fa fa-chevron-up"></i> Close' };
+
+  // Opens one gateway's panel (closing any other) without re-rendering, so the height animates.
+  function setGwOpen(key) {
+    s.gwOpenKey = key;
+    document.querySelectorAll('#ecom-pay-gateways [data-gw]').forEach(el => {
+      const open = el.dataset.gw === key;
+      if (el.classList.contains('open') === open) return;
+      const g = s.gateways.find(x => x.key === el.dataset.gw);
+      el.classList.toggle('open', open);
+      const btn = el.querySelector('[data-gw-open]');
+      btn.innerHTML = open ? GW_BTN.close : (g.configured ? GW_BTN.edit : GW_BTN.setup);
+      if (!g.configured) { btn.classList.toggle('po-btn-primary', !open); btn.classList.toggle('po-btn-outline', open); }
+      if (open) {
+        setTimeout(() => el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 260);
+      } else {
+        // Closing throws away unsaved edits so the panel opens clean next time.
+        el.querySelectorAll('[data-gw-field]').forEach(i => { i.value = i.defaultValue; i.classList.remove('ecom-gw-err'); });
+        el.querySelectorAll('[data-gw-mode] button').forEach(b => b.classList.toggle('on', b.dataset.init === '1'));
+        const a = el.querySelector('[data-gw-alert]'); if (a) a.style.display = 'none';
+      }
     });
   }
 
-  async function saveGateway(card, key) {
-    const alertBox = card.querySelector('[data-gw-alert]');
-    const show = (msg, ok) => { alertBox.textContent = msg; alertBox.style.display = msg ? '' : 'none'; alertBox.style.color = ok ? '#10b981' : '#ef4444'; };
-    const body = {
-      is_enabled: card.querySelector('[data-gw-enabled]').checked,
-      is_sandbox: card.querySelector('[data-gw-sandbox]').checked,
+  function gwRow(g) {
+    const open = s.gwOpenKey === g.key;
+    const test = g.has_sandbox && g.is_sandbox;
+    // Right side of the row: one clear action. Not set up -> "Set up"; set up -> On/Off switch (saves at once) + Edit.
+    const action = g.configured
+      ? `${gwLive(g) && test ? '<span class="ecom-gw-pill test" title="Test mode - no real money is charged"><i class="fa fa-flask"></i> Test mode</span>' : ''}
+         <label class="ecom-gw-onoff" title="${g.is_enabled ? 'Showing at checkout - click to turn off' : 'Hidden from checkout - click to turn on'}">
+           <span class="ecom-switch"><input type="checkbox" data-gw-quick ${g.is_enabled ? 'checked' : ''}><span></span></span>
+           <span class="ecom-gw-onoff-txt">${g.is_enabled ? 'On' : 'Off'}</span>
+         </label>
+         <button type="button" class="po-btn-outline ecom-gw-btn" data-gw-open>${open ? GW_BTN.close : GW_BTN.edit}</button>`
+      : `<button type="button" class="${open ? 'po-btn-outline' : 'po-btn-primary'} ecom-gw-btn" data-gw-open>${open ? GW_BTN.close : GW_BTN.setup}</button>`;
+
+    const fields = g.fields.map(f => `
+      <div class="po-field${f.multiline ? ' full' : ''}">
+        <label class="po-field-label">${esc(f.label)}${f.secret && f.is_set ? ` <span class="ecom-gw-saved"><i class="fa fa-lock"></i> saved ${esc(f.hint)}</span>` : ''}</label>
+        ${f.multiline
+          ? `<textarea class="po-field-input ecom-gw-key" data-gw-field="${esc(f.key)}" data-gw-secret="${f.secret ? 1 : ''}" rows="4" spellcheck="false" autocomplete="off"
+              placeholder="${esc(f.secret && f.is_set ? 'Leave blank to keep the saved key' : (f.placeholder || ''))}">${f.secret ? '' : esc(f.value || '')}</textarea>`
+          : `<input type="${f.secret ? 'password' : 'text'}" class="po-field-input" data-gw-field="${esc(f.key)}" autocomplete="off" spellcheck="false"
+              value="${f.secret ? '' : esc(f.value || '')}" placeholder="${esc(f.secret && f.is_set ? 'Leave blank to keep the saved value' : (f.placeholder || ''))}">`}
+      </div>`).join('');
+
+    let n = 0;
+    const step = (title, body) => `<div class="ecom-gw-step"><span class="ecom-gw-num">${++n}</span><div class="ecom-gw-step-body"><h5>${title}</h5>${body}</div></div>`;
+    // Always rendered; .ecom-gw-collapse animates it open and shut (see setGwOpen).
+    const panel = `
+      <div class="ecom-gw-collapse"><div class="ecom-gw-collapse-in">
+      <div class="ecom-gw-panel">
+        ${g.help ? step(`Get your keys from ${esc(g.name)}`, `
+          <p>${esc(g.help.text)}</p>
+          <button type="button" class="po-btn-outline ecom-gw-btn" data-gw-help><i class="fa fa-arrow-up-right-from-square"></i> Open ${esc(g.name)}</button>`) : ''}
+        ${step(g.configured ? 'Your keys' : 'Paste your keys here', `<div class="ecom-grid2">${fields}</div>`)}
+        ${g.notify_url ? step(`Copy this ${esc((g.notify_label || 'Callback URL').toLowerCase())} into ${esc(g.name)}`, `
+          <p>${esc(g.name)} uses it to tell your store when a payment is complete.</p>
+          <div class="ecom-gw-copy"><input type="text" class="po-field-input" readonly value="${esc(g.notify_url)}"><button type="button" class="po-btn-outline" data-gw-copy><i class="fa fa-copy"></i> Copy</button></div>`) : ''}
+        ${g.has_sandbox ? step('Choose a mode', `
+          <div class="ecom-gw-mode" data-gw-mode>
+            <button type="button" data-v="1" data-init="${g.is_sandbox ? 1 : 0}" class="${g.is_sandbox ? 'on' : ''}"><i class="fa fa-flask"></i> Test mode<small>Try checkout with test cards - no real money</small></button>
+            <button type="button" data-v="0" data-init="${g.is_sandbox ? 0 : 1}" class="${g.is_sandbox ? '' : 'on'}"><i class="fa fa-bolt"></i> Live<small>Customers are really charged</small></button>
+          </div>`) : ''}
+        <div class="ecom-gw-foot">
+          <span class="svc-form-alert" data-gw-alert style="display:none"></span>
+          <button type="button" class="po-btn-ghost" data-gw-cancel>Cancel</button>
+          <button type="button" class="po-btn-primary" data-gw-save>${g.configured
+            ? '<i class="fa fa-floppy-disk"></i> Save changes'
+            : `<i class="fa fa-check"></i> Connect ${esc(g.name)}`}</button>
+        </div>
+      </div>
+      </div></div>`;
+
+    return `
+      <div class="ecom-gw${open ? ' open' : ''}${gwLive(g) ? ' live' : ''}" data-gw="${esc(g.key)}">
+        <div class="ecom-gw-head" data-gw-head>
+          <div class="ecom-gw-logo ${esc(g.key)}"><i class="${esc(g.icon || 'fa fa-credit-card')}"></i></div>
+          <div class="ecom-gw-title">
+            <div class="ecom-gw-name"><b>${esc(g.name)}</b>${gwLive(g)
+              ? '<span class="ecom-gw-pill ok"><i class="fa fa-circle-check"></i> Taking payments</span>'
+              : (g.configured ? '<span class="ecom-gw-pill off">Turned off</span>' : '')}</div>
+            <p>${esc(g.description)}</p>
+          </div>
+          <div class="ecom-gw-actions">${action}</div>
+        </div>
+        ${panel}
+      </div>`;
+  }
+
+  function renderGateways() {
+    const box = $('#ecom-pay-gateways');
+    const all = s.gateways;
+    const live = all.filter(gwLive);
+    const shown = all.filter(g => {
+      if (s.gwFilter === 'active' && !g.configured) return false;
+      return ['all', 'active'].includes(s.gwFilter) || (g.group || 'global') === s.gwFilter;
+    });
+
+    const summary = live.length
+      ? `<div class="ecom-gw-sum ok">
+           <i class="fa fa-circle-check"></i>
+           <div><b>Customers can pay online with ${live.map(g => esc(g.name)).join(', ')}</b>
+           <p>${live.some(g => g.has_sandbox && g.is_sandbox) ? '<i class="fa fa-flask"></i> Some gateways are still in test mode - switch them to Live when you are ready to take real payments.' : 'Turn a gateway on or off with its switch. Set up more below.'}</p></div>
+         </div>`
+      : `<div class="ecom-gw-sum">
+           <i class="fa fa-credit-card"></i>
+           <div><b>Accept card payments on your store</b>
+           <p>Pick a payment gateway you have an account with and click <b>Set up</b>. It takes about 2 minutes. Customers can still pay offline (cash on delivery, bank transfer) until then.</p></div>
+         </div>`;
+
+    const counts = { all: all.length, active: all.filter(g => g.configured).length };
+    GW_GROUPS.forEach(([k]) => { counts[k] = all.filter(g => (g.group || 'global') === k).length; });
+    const chips = [['all', 'All', ''], ['active', 'Set up', 'fa fa-plug-circle-check'], ...GW_GROUPS]
+      .filter(([k]) => k === 'all' || counts[k])
+      .map(([k, label, icon]) => `<button type="button" class="ecom-gw-chip${s.gwFilter === k ? ' on' : ''}" data-gw-filter="${k}">${icon ? `<i class="${icon}"></i> ` : ''}${label} <span>${counts[k]}</span></button>`).join('');
+
+    // Group headings only on the "All" list; a filtered list is short enough without them.
+    const list = !shown.length
+      ? '<div class="ecom-empty">No gateway is set up yet. Pick one from All.</div>'
+      : s.gwFilter === 'all'
+        ? GW_GROUPS.map(([k, title]) => {
+            const rows = shown.filter(g => (g.group || 'global') === k);
+            return rows.length ? `<div data-gw-grp><div class="ecom-gw-group">${esc(title)}</div>${rows.map(gwRow).join('')}</div>` : '';
+          }).join('')
+        : shown.map(gwRow).join('');
+
+    box.innerHTML = `
+      ${summary}
+      <div class="ecom-gw-bar">
+        <div class="ecom-gw-chips">${chips}</div>
+        <div class="ecom-gw-search"><i class="fa fa-magnifying-glass"></i><input type="search" id="ecom-gw-q" placeholder="Search gateways" value="${esc(s.gwQuery)}"></div>
+      </div>
+      <div class="ecom-gw-list">${list}<div class="ecom-empty" data-gw-nomatch style="display:none">No payment gateway matches your search.</div></div>`;
+
+    box.querySelectorAll('[data-gw-filter]').forEach(b => b.addEventListener('click', () => { s.gwFilter = b.dataset.gwFilter; renderGateways(); }));
+    // Search hides rows in place (no re-render), so keys typed into an open panel are kept.
+    const applySearch = () => {
+      const q = s.gwQuery.trim().toLowerCase();
+      let any = false;
+      box.querySelectorAll('[data-gw]').forEach(el => {
+        const g = all.find(x => x.key === el.dataset.gw);
+        const hit = !q || `${g.name} ${g.description}`.toLowerCase().includes(q);
+        el.style.display = hit ? '' : 'none';
+        any = any || hit;
+      });
+      box.querySelectorAll('[data-gw-grp]').forEach(grp => {
+        grp.style.display = [...grp.querySelectorAll('[data-gw]')].some(el => el.style.display !== 'none') ? '' : 'none';
+      });
+      box.querySelector('[data-gw-nomatch]').style.display = any || !shown.length ? 'none' : '';
     };
+    $('#ecom-gw-q').addEventListener('input', e => { s.gwQuery = e.target.value; applySearch(); });
+    applySearch();
+
+    box.querySelectorAll('[data-gw]').forEach(el => {
+      const key = el.dataset.gw;
+      const g = all.find(x => x.key === key);
+      const toggleOpen = () => setGwOpen(s.gwOpenKey === key ? null : key);
+      el.querySelector('[data-gw-open]').addEventListener('click', toggleOpen);
+      el.querySelector('[data-gw-head]').addEventListener('click', e => { if (!e.target.closest('.ecom-gw-actions')) toggleOpen(); });
+      el.querySelector('[data-gw-quick]')?.addEventListener('change', e => quickToggleGateway(g, e.target));
+      el.querySelector('[data-gw-cancel]').addEventListener('click', () => setGwOpen(null));
+      el.querySelector('[data-gw-save]')?.addEventListener('click', () => saveGateway(el, g));
+      el.querySelector('[data-gw-help]')?.addEventListener('click', () => window.electronAPI.openExternal(g.help.url));
+      el.querySelector('[data-gw-copy]')?.addEventListener('click', async () => {
+        try { await navigator.clipboard.writeText(g.notify_url); toast(`${g.notify_label || 'Callback URL'} copied`, 'success'); }
+        catch { toast('Could not copy - select the URL and copy it', 'error'); }
+      });
+      el.querySelectorAll('[data-gw-mode] button').forEach(b => b.addEventListener('click', () => {
+        el.querySelectorAll('[data-gw-mode] button').forEach(x => x.classList.toggle('on', x === b));
+      }));
+    });
+  }
+
+  // The row switch saves straight away: only set-up gateways have one, so no keys are needed.
+  async function quickToggleGateway(g, input) {
+    input.disabled = true;
+    const res = await API.ecomGatewayUpdate(g.key, { is_enabled: input.checked });
+    if (res.status !== 200) {
+      input.checked = !input.checked;
+      input.disabled = false;
+      toast(errMsg(res, 'Could not update the gateway.'), 'error');
+      return;
+    }
+    toast(`${g.name} ${input.checked ? 'is now showing at checkout' : 'is turned off'}`, 'success');
+    await loadGateways();
+  }
+
+  async function saveGateway(card, g) {
+    const alertBox = card.querySelector('[data-gw-alert]');
+    const show = msg => { alertBox.textContent = msg; alertBox.style.display = msg ? '' : 'none'; alertBox.style.color = '#ef4444'; };
+    // A new connection is switched on as it is saved; editing keeps the current on/off state.
+    const body = { is_enabled: g.configured ? g.is_enabled : true };
+    const mode = card.querySelector('[data-gw-mode] button.on');
+    if (mode) body.is_sandbox = mode.dataset.v === '1';
+    let missing = false;
     card.querySelectorAll('[data-gw-field]').forEach(inp => {
       const v = inp.value.trim();
-      if (inp.type !== 'password' || v) body[inp.dataset.gwField] = v;
+      const secret = inp.type === 'password' || inp.dataset.gwSecret === '1';
+      const f = g.fields.find(x => x.key === inp.dataset.gwField);
+      inp.classList.toggle('ecom-gw-err', !v && !(secret && f?.is_set));
+      if (!v && !(secret && f?.is_set)) missing = true;
+      if (!secret || v) body[inp.dataset.gwField] = v;
     });
+    if (missing) { show('Fill in the highlighted fields.'); return; }
     const btn = card.querySelector('[data-gw-save]');
     btn.disabled = true;
-    const res = await API.ecomGatewayUpdate(key, body);
+    const res = await API.ecomGatewayUpdate(g.key, body);
     btn.disabled = false;
     if (res.status !== 200) { show(errMsg(res, 'Save failed.')); return; }
+    s.gwOpenKey = null;
+    toast(g.configured ? `${g.name} saved` : `${g.name} connected - customers can now pay with it`, 'success');
     await loadGateways();
-    const fresh = $(`#ecom-pay-gateways [data-gw="${key}"] [data-gw-alert]`);
-    if (fresh) { fresh.textContent = 'Saved.'; fresh.style.display = ''; fresh.style.color = '#10b981'; }
   }
 
   async function saveOfflinePayments() {
     const body = {
       cod_enabled:           $('#ecom-pay-cod').checked,
       bank_transfer_enabled: $('#ecom-pay-bank').checked,
-      bank_transfer_details: strOrNull('#ecom-pay-bank-details'),
+      bank_transfer_details: RichText.isEmpty($('#ecom-pay-bank-details')) ? null : strOrNull('#ecom-pay-bank-details'),
     };
     if (body.bank_transfer_enabled && !body.bank_transfer_details) { alertEl('#ecom-pay-offline-alert', 'Add your bank account details so customers know where to pay.'); return; }
     const btn = $('#ecom-pay-offline-save');
+    if (btn.disabled) return;
+    const idle = '<i class="fa fa-floppy-disk"></i> Save offline payments';
+    clearTimeout(btn._savedT);
+    btn.classList.remove('ecom-btn-saved');
+    alertEl('#ecom-pay-offline-alert', '');
     btn.disabled = true;
+    btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Saving...';
     const res = await API.ecomStoreUpdate(body);
-    btn.disabled = false;
-    if (res.status !== 200) { alertEl('#ecom-pay-offline-alert', errMsg(res, 'Save failed.')); return; }
+    if (res.status !== 200) {
+      btn.disabled = false;
+      btn.innerHTML = idle;
+      alertEl('#ecom-pay-offline-alert', errMsg(res, 'Save failed.'));
+      return;
+    }
     applyStore(res.body.data);
-    alertEl('#ecom-pay-offline-alert', 'Saved.', true);
+    // Success: green "Saved" state on the button instead of an alert box
+    void btn.offsetWidth; // restart the animation on back-to-back saves
+    btn.classList.add('ecom-btn-saved');
+    btn.innerHTML = '<i class="fa fa-check ecom-saved-ic"></i> Saved';
+    btn._savedT = setTimeout(() => {
+      btn.classList.remove('ecom-btn-saved');
+      btn.innerHTML = idle;
+      btn.disabled = false;
+    }, 1800);
   }
 
   // ═══════════════════════════ LISTENERS ═══════════════════════════════════
@@ -1945,6 +3266,7 @@ const Ecom = (() => {
     $('#rb-ecom-orders')?.addEventListener('click',         () => { s.ordStatus = ''; s.ordPage = 1; open('orders'); });
     $('#rb-ecom-orders-pending')?.addEventListener('click', () => { s.ordStatus = 'pending'; s.ordPage = 1; open('orders'); });
     $('#rb-ecom-orders-shipped')?.addEventListener('click', () => { s.ordStatus = 'shipped'; s.ordPage = 1; open('orders'); });
+    $('#rb-ecom-messages')?.addEventListener('click',       () => openMessages());
     $('#rb-ecom-products')?.addEventListener('click',       () => open('products'));
     $('#rb-ecom-add-products')?.addEventListener('click',   () => open('products', openAdd));
     $('#rb-ecom-setup')?.addEventListener('click',          () => openSetup());
@@ -1966,6 +3288,7 @@ const Ecom = (() => {
     $('#ecom-setup-content')?.addEventListener('change', syncSetupNote);
     // Store pages: rich text editors (the textareas keep the HTML value) and a
     // "Fill with sample" button that writes a starter page from the store's details.
+    RichText.mount($('#ecom-pay-bank-details'), { max: 2000 });
     PAGE_KEYS.forEach(k => {
       const ta = $(`#ecom-s-pg-${k}`);
       if (!ta) return;
@@ -1987,6 +3310,14 @@ const Ecom = (() => {
       if (e.target.closest('#ecom-pg-add')) addOwnPage();
       const del = e.target.closest('[data-op-del]');
       if (del) removeOwnPage(del);
+      if (e.target.closest('#ecom-cf-add')) addCheckoutField();
+      const cfMove = e.target.closest('[data-cf-move]');
+      if (cfMove) moveCheckoutField(cfMove);
+      const cfDel = e.target.closest('[data-cf-del]');
+      if (cfDel) removeCheckoutField(cfDel);
+    });
+    $('#ecom-setup-content')?.addEventListener('change', e => {
+      if (e.target.classList.contains('ecom-cf-type')) { syncCfRow(e.target.closest('.ecom-cf')); syncSetupNote(); }
     });
     $('#ecom-setup-close')?.addEventListener('click',  closeSetup);
     $('#ecom-setup-cancel')?.addEventListener('click', closeSetup);
@@ -2033,10 +3364,26 @@ const Ecom = (() => {
     bld?.addEventListener('input', e => {
       if (e.target.id === 'ecom-tpl-color') setTplColor(e.target.value);
       if (e.target.matches('[data-blk-f],[data-blk-item]')) setBlockField(e.target);
+      if (e.target.matches('[data-chat-f],[data-chat-qi]')) setChatField(e.target);
+      if (e.target.matches('[data-chat-color]')) setChatColor(e.target);
+      // Contact page: text boxes update as you type (dropdowns and switches on change, below)
+      if (e.target.matches('[data-ct-f],[data-ct-br]') || (e.target.matches('[data-ct-fl]') && !e.target.matches('select,[type=checkbox]'))) setContactField(e.target);
     });
     bld?.addEventListener('change', e => {
       const on = e.target.closest('[data-blk-on]');
       if (on) { const i = Number(on.dataset.blkOn); setDraft(d => { if (d.sections[i]) d.sections[i].on = on.checked; }); }
+      const cb = e.target.closest('[data-chat-b]');
+      if (cb) setDraft(d => { d.chatbot[cb.dataset.chatB] = cb.checked; });
+      const ctb = e.target.closest('[data-ct-b]');
+      if (ctb) setDraft(d => { d.contact_page[ctb.dataset.ctB] = ctb.checked; });
+      if (e.target.matches('select[data-ct-fl],[type=checkbox][data-ct-fl]')) setContactField(e.target);
+      // "Same as brand colour" / "Automatic": no colour of its own; unticked = the picker's colour.
+      const auto = e.target.closest('[data-chat-auto]');
+      if (auto) {
+        const k = auto.dataset.chatAuto;
+        const pick = $(`#ecom-bld-main [data-chat-color="${k}"]`);
+        setDraft(d => { d.chatbot[k] = auto.checked ? null : (pick?.value || null); });
+      }
     });
 
     // Slider
@@ -2063,6 +3410,24 @@ const Ecom = (() => {
     $('#ecom-hero-settings')?.addEventListener('click', () => openSetup('website'));
     $('#ecom-hero-copy')?.addEventListener('click',     copyLink);
     $('#ecom-see-orders')?.addEventListener('click', e => { e.preventDefault(); s.ordStatus = ''; switchView('orders'); });
+    $('#ecom-see-messages')?.addEventListener('click', e => { e.preventDefault(); openMessages(); });
+
+    // Contact messages: bell, inbox list, filters, detail actions
+    $('#ecom-bell')?.addEventListener('click', () => { if (s.unread) { s.msgStatus = 'unread'; s.msgPage = 1; } openMessages(); });
+    $('#ecom-msg-search')?.addEventListener('input', debounce(e => { s.msgQ = e.target.value.trim(); s.msgPage = 1; loadMessages(); }));
+    $$('#ecom-msg-chips .ecom-chip').forEach(c => c.addEventListener('click', () => { s.msgStatus = c.dataset.mstatus; s.msgPage = 1; loadMessages(); }));
+    $('#ecom-msg-readall')?.addEventListener('click', readAllMessages);
+    $('#ecom-msg-design')?.addEventListener('click', () => openDesign('contact'));
+    $('#ecom-msg-items')?.addEventListener('click', e => {
+      const row = e.target.closest('[data-mid]');
+      if (!row) return;
+      const m = s.msgs.find(x => x.id === Number(row.dataset.mid));
+      if (m) showMessage(m);
+    });
+    $('#ecom-msg-detail')?.addEventListener('click', onMessageDetailClick);
+    // New messages: check every minute while the app is open (badge, bell, ribbon), and when the window comes back.
+    setInterval(pollUnread, 60000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) pollUnread(); });
 
     // Orders
     $('#ecom-ord-search')?.addEventListener('input', debounce(e => { s.ordQ = e.target.value.trim(); s.ordPage = 1; loadOrders(); }));
@@ -2070,7 +3435,18 @@ const Ecom = (() => {
     $('#ecom-om-close')?.addEventListener('click',  closeOrder);
     $('#ecom-om-cancel')?.addEventListener('click', closeOrder);
     $('#ecom-om-save')?.addEventListener('click',   saveOrder);
+    wireOrderWindow();
     $('#ecom-order-modal')?.addEventListener('click', e => { if (e.target.id === 'ecom-order-modal') closeOrder(); });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && macIsOpen('#ecom-order-modal')) { e.preventDefault(); closeOrder(); }
+    });
+    // Sliding tab highlight: re-place without animating when the panel is shown or resized
+    if (window.ResizeObserver && $('#ecom-subnav-track')) {
+      // Watch each tab too: the pending badge appearing widens "Web Orders" and shifts the tabs after it
+      const ro = new ResizeObserver(() => moveSubnavPill(true));
+      ro.observe($('#ecom-subnav-track').parentElement);
+      $$('#ecom-subnav-track .fin-subnav-btn').forEach(b => ro.observe(b));
+    }
 
     // Online products
     $('#ecom-lst-search')?.addEventListener('input', debounce(e => { s.lstQ = e.target.value.trim(); loadListings(); }));
@@ -2078,14 +3454,14 @@ const Ecom = (() => {
     $('#ecom-lst-cat')?.addEventListener('change',   e => { s.lstCat = e.target.value; loadListings(); });
     $('#ecom-add-cat')?.addEventListener('change',   loadCandidates);
     $('#ecom-lst-add')?.addEventListener('click', openAdd);
-    const closeLst = () => { $('#ecom-lst-modal').style.display = 'none'; };
+    const closeLst = () => macHide($('#ecom-lst-modal'));
     $('#ecom-lm-close')?.addEventListener('click',  closeLst);
     $('#ecom-lm-cancel')?.addEventListener('click', closeLst);
     $('#ecom-lm-save')?.addEventListener('click',   saveListing);
     $('#ecom-lst-modal')?.addEventListener('click', e => { if (e.target.id === 'ecom-lst-modal') closeLst(); });
 
     // Add products picker
-    const closeAdd = () => { $('#ecom-add-modal').style.display = 'none'; };
+    const closeAdd = () => macHide($('#ecom-add-modal'));
     $('#ecom-add-search')?.addEventListener('input', debounce(loadCandidates));
     $('#ecom-add-all')?.addEventListener('change', e => {
       s.candidates.forEach(p => e.target.checked ? s.picked.add(p.id) : s.picked.delete(p.id));
@@ -2101,6 +3477,7 @@ const Ecom = (() => {
     $('#ecom-s-save')?.addEventListener('click', saveSettings);
     $('#ecom-s-slug')?.addEventListener('input', e => { e.target.value = e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/-{2,}/g, '-'); });
     $('#ecom-s-color')?.addEventListener('input', (e) => { $('#ecom-s-color-hex').textContent = e.target.value; });
+    $('#ecom-s-town')?.addEventListener('input', syncTownFee);
     $('#ecom-s-logo-up')?.addEventListener('click',    () => uploadImage('logo'));
     $('#ecom-s-banner-up')?.addEventListener('click',  () => uploadImage('banner'));
     $('#ecom-s-logo-clear')?.addEventListener('click',   () => setImage('logo', null));
@@ -2109,7 +3486,7 @@ const Ecom = (() => {
 
   wire();
 
-  return { view: () => s.view, switchView, open, openOrder, openSetup, openDesign };
+  return { view: () => s.view, switchView, open, openOrder, openSetup, openDesign, openMessages };
 })();
 
 window.Ecom           = Ecom;
