@@ -1431,6 +1431,7 @@ const Ecom = (() => {
       <div class="ecom-own-page-head">
         <i class="fa fa-file-lines"></i>
         <input type="text" class="po-field-input ecom-op-title" maxlength="80" placeholder="Page title, e.g. Warranty" value="${esc(p.title || '')}">
+        ${aiBtn('page')}
         <button type="button" class="ecom-blk-btn danger" data-op-del title="Remove page"><i class="fa fa-trash"></i></button>
       </div>
       <textarea class="po-field-input ecom-op-body" rows="4" placeholder="What this page says..."></textarea>`;
@@ -2539,6 +2540,7 @@ const Ecom = (() => {
     chat_answer: 'What should the reply say? (optional)',
     faq_list:    'Any topics? For example: delivery, returns, warranty (optional)',
     chat_list:   'Any topics? For example: delivery, payment, opening hours (optional)',
+    page:        'Anything to include? For example: 7 day returns, 1 year warranty on laptops (optional)',
   };
   const isAiList = kind => kind.endsWith('_list');
   const aiBtn = (kind, attrs = '') =>
@@ -2547,12 +2549,16 @@ const Ecom = (() => {
   const aiLabel = (label, kind, attrs = '') => `<div class="ecom-ai-row"><label class="po-field-label">${label}</label>${aiBtn(kind, attrs)}</div>`;
 
   // Where a button's draft goes: the text box in its field / list row, and the question beside it.
+  // Store pages: the policy page's label (data-title) or the own page's title box.
   function aiScope(btn) {
-    const scope = btn.closest('.ecom-blk-item, .po-field');
+    const scope = btn.closest('.ecom-own-page, .ecom-blk-item, .po-field');
+    const page  = btn.dataset.ai === 'page';
     return {
       scope,
       target:   isAiList(btn.dataset.ai) ? null : scope?.querySelector('textarea'),
-      question: scope?.querySelector('input[type="text"]')?.value || '',
+      // the editor's own link box is not the question
+      question: page ? '' : scope?.querySelector('input[type="text"]:not(.bp-rte input)')?.value || '',
+      title:    page ? (btn.dataset.title || scope?.querySelector('.ecom-op-title')?.value || '') : '',
     };
   }
 
@@ -2588,24 +2594,38 @@ const Ecom = (() => {
     const kind = btn.dataset.ai;
     const { scope, target } = aiScope(btn);
     if (!scope) return;
+    const hasText = !!target && !(target._rte ? RichText.isEmpty(target) : !target.value.trim());
+    const list = isAiList(kind);
     const pop = document.createElement('div');
     pop.className = 'ecom-ai-pop';
     pop.innerHTML = `
-      <div class="ecom-ai-head"><i class="fa fa-wand-magic-sparkles"></i> ${isAiList(kind) ? 'AI suggests questions and answers from your store details' : 'AI writes a draft from your store details'}${target && !(target._rte ? RichText.isEmpty(target) : !target.value.trim()) ? ' and your current text' : ''}</div>
+      <div class="ecom-ai-top">
+        <span class="ecom-ai-ic"><i class="fa fa-wand-magic-sparkles"></i></span>
+        <div class="ecom-ai-title"><b>${list ? 'Suggest questions with AI' : 'Write with AI'}</b>
+          <small>${list ? 'Uses your store details. Questions you already have are skipped.' : hasText ? 'Uses your store details and improves the text you have.' : 'Uses your store details.'}</small></div>
+        <button type="button" class="ecom-ai-x" data-ai-close title="Close (Esc)" aria-label="Close"><i class="fa fa-xmark"></i></button>
+      </div>
       <div class="ecom-ai-ask">
         <input type="text" class="po-field-input" data-ai-hint maxlength="500" placeholder="${esc(AI_HINT[kind] || 'Anything to include? (optional)')}">
-        <button type="button" class="po-btn-primary" data-ai-go><i class="fa fa-wand-magic-sparkles"></i> Write</button>
-        <button type="button" class="po-btn-ghost" data-ai-close>Cancel</button>
+        <button type="button" class="po-btn-primary" data-ai-go data-ai-first><i class="fa fa-wand-magic-sparkles"></i> Write</button>
       </div>
       <div class="ecom-ai-out" hidden></div>
       <div class="ecom-ai-acts" hidden>
-        <button type="button" class="po-btn-primary" data-ai-use><i class="fa fa-check"></i> Use this</button>
+        <span class="ecom-ai-note">${list ? 'Adds these to your list.' : hasText ? 'Replaces the current text. You can still edit it after.' : 'You can still edit it after.'}</span>
         <button type="button" class="po-btn-ghost" data-ai-go><i class="fa fa-rotate"></i> Try again</button>
-        <button type="button" class="po-btn-ghost" data-ai-close>Cancel</button>
+        <button type="button" class="po-btn-primary" data-ai-use><i class="fa fa-check"></i> ${list ? 'Add these' : 'Use this'}</button>
       </div>`;
     pop._btn = btn;
     btn.classList.add('on');
-    scope.append(pop);
+    // Right under the button's row (label / page heading), so it opens where you clicked;
+    // buttons inside a list row or under a list open at the end of that row.
+    const head = btn.closest('.ecom-ai-row, .ecom-pg-head, .ecom-own-page-head');
+    if (head) {
+      head.after(pop);
+      pop.classList.add('ecom-ai-under');
+      const pr = pop.getBoundingClientRect(), br = btn.getBoundingClientRect();
+      pop.style.setProperty('--ai-arrow', `${Math.max(14, pr.right - (br.left + br.width / 2) - 6)}px`);
+    } else scope.append(pop);
     pop.querySelector('[data-ai-hint]').focus();
     pop.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
@@ -2614,19 +2634,22 @@ const Ecom = (() => {
     if (pop._busy) return;
     const btn  = pop._btn;
     const kind = btn.dataset.ai;
-    const { target, question } = aiScope(btn);
+    const { target, question, title } = aiScope(btn);
     if (kind.endsWith('_answer') && !question.trim()) { toast('Type the question first, then ask AI for an answer.', 'error'); return; }
+    if (kind === 'page' && !title.trim()) { toast('Type the page title first, then ask AI to write it.', 'error'); return; }
     const out = pop.querySelector('.ecom-ai-out');
     pop._busy = true;
     pop.querySelectorAll('button').forEach(b => { if (b.dataset.aiClose === undefined) b.disabled = true; });
+    pop.querySelector('.ecom-ai-acts').hidden = true;
     out.hidden = false;
     out.className = 'ecom-ai-out busy';
-    out.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Writing...';
+    out.innerHTML = '<div class="ecom-ai-wait"><i class="fa fa-spinner fa-spin"></i> Writing your draft...</div><span class="ecom-ai-skel"></span><span class="ecom-ai-skel"></span><span class="ecom-ai-skel short"></span>';
     const res = await API.ecomAiWrite({
       kind,
       hint: pop.querySelector('[data-ai-hint]').value.trim() || null,
       current: target ? (target.value || null) : null,
       question: question.trim() || null,
+      title: title.trim() || null,
       existing: isAiList(kind) ? aiListTarget(btn).existing : null,
     });
     pop._busy = false;
@@ -2634,7 +2657,7 @@ const Ecom = (() => {
     pop.querySelectorAll('button').forEach(b => { b.disabled = false; });
     if (res.status !== 200) {
       out.className = 'ecom-ai-out err';
-      out.textContent = errMsg(res, 'AI could not write this right now. Try again.');
+      out.innerHTML = `<i class="fa fa-circle-exclamation"></i> ${esc(errMsg(res, 'AI could not write this right now. Try again.'))}`;
       return;
     }
     pop._result = res.body.data;
@@ -2646,9 +2669,10 @@ const Ecom = (() => {
     } else {
       out.innerHTML = `<div style="white-space:pre-line">${esc(pop._result.text)}</div>`;
     }
+    // The note stays editable for Try again; the first Write button gives way to the actions.
+    pop.querySelector('[data-ai-first]').hidden = true;
     pop.querySelector('.ecom-ai-acts').hidden = false;
-    pop.querySelector('.ecom-ai-ask [data-ai-go]').hidden = true;
-    pop.querySelector('.ecom-ai-ask [data-ai-close]').hidden = true;
+    pop.querySelector('[data-ai-use]').focus();
   }
 
   function aiUse(pop) {
@@ -3484,9 +3508,12 @@ const Ecom = (() => {
       label.before(head);
       head.append(label);
       head.insertAdjacentHTML('beforeend',
-        `<button type="button" class="po-btn-ghost ecom-pg-sample" data-pg-sample="${k}" title="Write a starter page from your store details. You can change any of it.">
-           <i class="fa fa-wand-magic-sparkles"></i> Fill with sample
-         </button>`);
+        `<span class="ecom-pg-tools">
+           ${aiBtn('page', `data-title="${esc(label.textContent.trim())}"`)}
+           <button type="button" class="po-btn-ghost ecom-pg-sample" data-pg-sample="${k}" title="Write a starter page from your store details. You can change any of it.">
+             <i class="fa fa-file-lines"></i> Fill with sample
+           </button>
+         </span>`);
     });
     // "Write with AI" panels: Esc closes the panel, not the window (capture runs first).
     document.addEventListener('keydown', onAiKey, true);

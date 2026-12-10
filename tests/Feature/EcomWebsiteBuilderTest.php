@@ -600,3 +600,28 @@ describe('Write with AI', function () {
             ->and($svc->write($store, ['kind' => 'banner']))->toMatchArray(['status' => 422, 'error' => 'AI writing is not set up on the server yet.']);
     });
 });
+
+it('writes a store page from its title and the delivery details', function () {
+    Schema::create('ecom_listings', function (Blueprint $t) {
+        $t->id();
+        $t->unsignedBigInteger('business_id');
+        $t->unsignedBigInteger('product_id')->nullable();
+        $t->boolean('is_published')->default(true);
+        $t->string('title')->nullable();
+        $t->integer('sort_order')->default(0);
+        $t->timestamps();
+    });
+    $prompt = null;
+    $gemini = Mockery::mock(\Modules\Pos\Services\PosGeminiClient::class);
+    $gemini->shouldReceive('generate')->once()->andReturnUsing(function ($body) use (&$prompt) {
+        $prompt = $body['contents'][0]['parts'][0]['text'];
+
+        return ['successful' => true, 'status' => 200, 'json' => ['candidates' => [['content' => ['parts' => [['text' => '{"text":"<h2>Where we deliver</h2><p>Island-wide.</p>"}']]]]]]];
+    });
+    $svc   = new \Modules\Ecommerce\Services\StoreCopyAiService($gemini);
+    $store = makeStore(['shipping_flat_rate' => 250, 'currency' => 'LKR', 'contact_phone' => '0771234567']);
+
+    expect($svc->write($store, ['kind' => 'page'])['status'])->toBe(422);
+    expect($svc->write($store, ['kind' => 'page', 'title' => 'Shipping & delivery'])['text'])->toBe('<h2>Where we deliver</h2><p>Island-wide.</p>')
+        ->and($prompt)->toContain('Page title: Shipping & delivery')->toContain('250.00 LKR per order')->toContain('Phone: 0771234567');
+});

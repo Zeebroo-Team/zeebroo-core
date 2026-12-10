@@ -903,14 +903,35 @@ body.dark .ecom-warn { border-color: #78350f; background: rgba(245,158,11,.1); c
 .ecom-ai-btn { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; font-size: 12px; font-weight: 600; color: #7c3aed; background: #f5f3ff; border: 1px solid #ddd6fe; border-radius: 999px; cursor: pointer; white-space: nowrap; }
 .ecom-ai-btn:hover, .ecom-ai-btn.on { background: #ede9fe; border-color: #c4b5fd; }
 .ecom-ai-item { grid-column: 1; }
+.ecom-pg-tools { display: inline-flex; align-items: center; gap: 8px; }
+.ecom-own-page-head .ecom-ai-btn { flex-shrink: 0; }
 .ecom-blk-item .ecom-ai-pop { grid-column: 1 / -1; }
-.ecom-ai-pop { margin-top: 8px; padding: 10px; border: 1px solid #ddd6fe; border-radius: 10px; background: #faf8ff; display: flex; flex-direction: column; gap: 8px; }
-.ecom-ai-head { font-size: 12px; color: #6d28d9; font-weight: 600; }
-.ecom-ai-ask, .ecom-ai-acts { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-.ecom-ai-ask .po-field-input { flex: 1; min-width: 200px; }
-.ecom-ai-out { padding: 10px 12px; background: #fff; border: 1px solid var(--border); border-radius: 8px; font-size: 13px; line-height: 1.6; max-height: 260px; overflow: auto; }
-.ecom-ai-out.busy { color: #6d28d9; }
-.ecom-ai-out.err { color: #ef4444; border-color: #fecaca; background: #fef2f2; }
+.ecom-ai-pop { position: relative; margin: 8px 0 10px; padding: 12px 14px; border: 1px solid #ddd6fe; border-radius: 12px; background: #fff; box-shadow: 0 8px 24px rgba(124, 58, 237, .12); display: flex; flex-direction: column; gap: 10px; animation: ecom-ai-in .16s ease-out; }
+.ecom-ai-pop [hidden] { display: none !important; }
+/* Arrow pointing up at the button (buttons sit on the right of their row) */
+.ecom-ai-pop.ecom-ai-under::before { content: ''; position: absolute; top: -7px; right: var(--ai-arrow, 48px); width: 12px; height: 12px; background: #fff; border-left: 1px solid #ddd6fe; border-top: 1px solid #ddd6fe; transform: rotate(45deg); }
+@keyframes ecom-ai-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+.ecom-ai-top { display: flex; align-items: center; gap: 10px; }
+.ecom-ai-ic { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; flex-shrink: 0; color: #fff; background: linear-gradient(135deg, #8b5cf6, #6366f1); font-size: 13px; }
+.ecom-ai-title { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+.ecom-ai-title b { font-size: 13px; color: var(--text); }
+.ecom-ai-title small { font-size: 11.5px; color: var(--text-muted, #64748b); }
+.ecom-ai-x { width: 28px; height: 28px; border: 0; border-radius: 8px; background: transparent; color: var(--text-muted, #64748b); cursor: pointer; flex-shrink: 0; }
+.ecom-ai-x:hover { background: #f1f5f9; color: var(--text); }
+.ecom-ai-ask { display: flex; gap: 8px; align-items: center; }
+.ecom-ai-ask .po-field-input { flex: 1; min-width: 0; }
+.ecom-ai-ask .po-btn-primary { white-space: nowrap; }
+.ecom-ai-acts { display: flex; gap: 8px; align-items: center; justify-content: flex-end; flex-wrap: wrap; }
+.ecom-ai-note { margin-right: auto; font-size: 12px; color: var(--text-muted, #64748b); }
+.ecom-ai-out { padding: 12px 14px; background: #faf8ff; border: 1px solid #ede9fe; border-radius: 10px; font-size: 13px; line-height: 1.6; max-height: 320px; overflow: auto; }
+.ecom-ai-out.busy { display: flex; flex-direction: column; gap: 8px; color: #6d28d9; }
+.ecom-ai-wait { font-size: 12.5px; font-weight: 600; }
+.ecom-ai-skel { display: block; height: 10px; border-radius: 6px; background: linear-gradient(90deg, #ede9fe 25%, #f5f3ff 50%, #ede9fe 75%); background-size: 200% 100%; animation: ecom-ai-shine 1.2s linear infinite; }
+.ecom-ai-skel.short { width: 60%; }
+@keyframes ecom-ai-shine { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+.ecom-ai-out.err { color: #b91c1c; border-color: #fecaca; background: #fef2f2; }
+.ecom-ai-rich h2 { font-size: 1.15em; margin: .9em 0 .35em; }
+.ecom-ai-rich h3 { font-size: 1.05em; margin: .8em 0 .3em; }
 .ecom-ai-out > ol { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
 .ecom-ai-out li span { display: block; color: var(--text-muted, #64748b); }
 .ecom-ai-rich > :first-child { margin-top: 0; }
