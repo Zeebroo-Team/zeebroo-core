@@ -283,6 +283,7 @@ class EcommerceApiController extends Controller
             'hint'       => 'nullable|string|max:500',
             'current'    => 'nullable|string|max:10000',
             'question'   => 'nullable|string|max:200',
+            'title'      => 'nullable|string|max:120',
             'existing'   => 'nullable|array|max:30',
             'existing.*' => 'nullable|string|max:200',
         ], ['hint.max' => 'Keep your note under 500 characters.']);

@@ -1,0 +1,244 @@
+{
+  "info": {
+    "name": "Zeebroo CRM - Website & API",
+    "description": "Website form submissions and the external lead API (CRM -> Website & API in the desktop app).\n\nSet the collection variables first: base_url, api_key (create one in CRM -> Website & API -> API keys), form_token (CRM -> Website & API -> Website form) and pipeline_id (from 'Pipelines, stages, forms').\n\n'Create lead' saves the new lead's id into lead_id, so the requests after it work straight away.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{api_key}}", "type": "string" }]
+  },
+  "variable": [
+    { "key": "base_url", "value": "http://localhost:8000" },
+    { "key": "api_key", "value": "sk_live_YOUR_API_KEY" },
+    { "key": "form_token", "value": "YOUR_FORM_TOKEN" },
+    { "key": "pipeline_id", "value": "1" },
+    { "key": "external_id", "value": "TEST-1001" },
+    { "key": "lead_id", "value": "" },
+    { "key": "lost_reason_id", "value": "1" }
+  ],
+  "item": [
+    {
+      "name": "1. Website form (no key)",
+      "description": "What a website page calls. The form must be published. 20 posts per minute per visitor.",
+      "auth": { "type": "noauth" },
+      "item": [
+        {
+          "name": "Form fields",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/api/v1/public/crm/forms/{{form_token}}", "host": ["{{base_url}}"], "path": ["api", "v1", "public", "crm", "forms", "{{form_token}}"] },
+            "description": "The form's fields: the key to send for each, label, type, required and allowed values."
+          }
+        },
+        {
+          "name": "Submit form (JSON)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Postman Test\",\n  \"email\": \"postman.test@example.com\",\n  \"phone\": \"0770000101\",\n  \"company\": \"Test Company\"\n}" },
+            "url": { "raw": "{{base_url}}/api/v1/public/crm/forms/{{form_token}}/submit", "host": ["{{base_url}}"], "path": ["api", "v1", "public", "crm", "forms", "{{form_token}}", "submit"] },
+            "description": "201 with the form's thank-you message. Use the keys from 'Form fields'. Custom fields use their key too (e.g. \"preferred_date\")."
+          }
+        },
+        {
+          "name": "Submit form (empty - expect 422)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{}" },
+            "url": { "raw": "{{base_url}}/api/v1/public/crm/forms/{{form_token}}/submit", "host": ["{{base_url}}"], "path": ["api", "v1", "public", "crm", "forms", "{{form_token}}", "submit"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Leads API (API key)",
+      "description": "Sends Authorization: Bearer {{api_key}} (set on the collection).",
+      "item": [
+        {
+          "name": "Pipelines, stages, forms",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/api/v1/crm/pipelines", "host": ["{{base_url}}"], "path": ["api", "v1", "crm", "pipelines"] },
+            "description": "Pipelines with their stages and forms, plus statuses, lost_reasons and sources. Copy a pipeline id into pipeline_id and a lost reason id into lost_reason_id."
+          }
+        },
+        {
+          "name": "Create lead",
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "const out = pm.response.json();",
+              "if (out.data && out.data.id) { pm.collectionVariables.set('lead_id', out.data.id); }",
+              "pm.test('lead returned', () => pm.expect(out.success).to.eql(true));"
+            ] }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"pipeline_id\": {{pipeline_id}},\n  \"external_id\": \"{{external_id}}\",\n  \"name\": \"Nimal Perera\",\n  \"email\": \"nimal.postman@example.com\",\n  \"phone\": \"0770000102\",\n  \"company\": \"Perera Traders\",\n  \"notes\": \"Wants a quote for 10 units\",\n  \"estimated_value\": 1500,\n  \"source\": \"website\"\n}" },
+            "url": { "raw": "{{base_url}}/api/v1/crm/leads", "host": ["{{base_url}}"], "path": ["api", "v1", "crm", "leads"] },
+            "description": "201 = new lead. 200 = the external_id already exists (same lead returned) or the contact already had an open lead. Send again to see the retry-safe behaviour."
+          }
+        },
+        {
+          "name": "Create lead through a form",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"form_token\": \"{{form_token}}\",\n  \"external_id\": \"{{external_id}}-F\",\n  \"name\": \"Form Lead\",\n  \"email\": \"form.postman@example.com\",\n  \"phone\": \"0770000103\"\n}" },
+            "url": { "raw": "{{base_url}}/api/v1/crm/leads", "host": ["{{base_url}}"], "path": ["api", "v1", "crm", "leads"] },
+            "description": "Uses the form's fields, required rules and starting stage."
+          }
+        },
+        {
+          "name": "List leads",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/v1/crm/leads?pipeline_id={{pipeline_id}}&per_page=25",
+              "host": ["{{base_url}}"], "path": ["api", "v1", "crm", "leads"],
+              "query": [
+                { "key": "pipeline_id", "value": "{{pipeline_id}}" },
+                { "key": "per_page", "value": "25" },
+                { "key": "status", "value": "in_process", "disabled": true },
+                { "key": "external_id", "value": "{{external_id}}", "disabled": true },
+                { "key": "updated_since", "value": "2026-12-01T00:00:00", "disabled": true }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get lead",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/api/v1/crm/leads/{{lead_id}}", "host": ["{{base_url}}"], "path": ["api", "v1", "crm", "leads", "{{lead_id}}"] },
+            "description": "The lead plus its status_history."
+          }
+        },
+        {
+          "name": "Get lead by external_id",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/api/v1/crm/leads/external/{{external_id}}", "host": ["{{base_url}}"], "path": ["api", "v1", "crm", "leads", "external", "{{external_id}}"] }
+          }
+        },
+        {
+          "name": "Update lead",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"company\": \"Perera Holdings\",\n  \"estimated_value\": 2500,\n  \"notes\": \"Updated from Postman\"\n}" },
+            "url": { "raw": "{{base_url}}/api/v1/crm/leads/{{lead_id}}", "host": ["{{base_url}}"], "path": ["api", "v1", "crm", "leads", "{{lead_id}}"] },
+            "description": "Keys left out keep their value."
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Change status (API key)",
+      "description": "Run in order and watch the card move on the pipeline board.",
+      "item": [
+        {
+          "name": "Status: in_process",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Accept", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{ \"status\": \"in_process\" }" },
+            "url": { "raw": "{{base_url}}/api/v1/crm/leads/{{lead_id}}/status", "host": ["{{base_url}}"], "path": ["api", "v1", "crm", "leads", "{{lead_id}}", "status"] }
+          }
+        },
+        {
+          "name": "Status: on_hold (by external_id)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Accept", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{ \"status\": \"on_hold\", \"reason\": \"Customer travelling until January\" }" },
+            "url": { "raw": "{{base_url}}/api/v1/crm/leads/external/{{external_id}}/status", "host": ["{{base_url}}"], "path": ["api", "v1", "crm", "leads", "external", "{{external_id}}", "status"] }
+          }
+        },
+        {
+          "name": "Status: lost without reason (expect 422)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Accept", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{ \"status\": \"lost\" }" },
+            "url": { "raw": "{{base_url}}/api/v1/crm/leads/{{lead_id}}/status", "host": ["{{base_url}}"], "path": ["api", "v1", "crm", "leads", "{{lead_id}}", "status"] }
+          }
+        },
+        {
+          "name": "Status: lost",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Accept", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"lost\",\n  \"lost_reason_id\": {{lost_reason_id}},\n  \"lost_reason\": \"Chose a cheaper supplier\"\n}" },
+            "url": { "raw": "{{base_url}}/api/v1/crm/leads/{{lead_id}}/status", "host": ["{{base_url}}"], "path": ["api", "v1", "crm", "leads", "{{lead_id}}", "status"] }
+          }
+        },
+        {
+          "name": "Status: won (converts to customer)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Accept", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{ \"status\": \"won\" }" },
+            "url": { "raw": "{{base_url}}/api/v1/crm/leads/{{lead_id}}/status", "host": ["{{base_url}}"], "path": ["api", "v1", "crm", "leads", "{{lead_id}}", "status"] },
+            "description": "A lost lead is reopened first, then won. customer_id is set in the answer."
+          }
+        },
+        {
+          "name": "Status by stage_id",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Accept", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{ \"stage_id\": 1 }" },
+            "url": { "raw": "{{base_url}}/api/v1/crm/leads/{{lead_id}}/status", "host": ["{{base_url}}"], "path": ["api", "v1", "crm", "leads", "{{lead_id}}", "status"] },
+            "description": "Move to an exact stage. Take the id from 'Pipelines, stages, forms'."
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Errors",
+      "item": [
+        {
+          "name": "No key (expect 401)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/api/v1/crm/pipelines", "host": ["{{base_url}}"], "path": ["api", "v1", "crm", "pipelines"] }
+          }
+        },
+        {
+          "name": "Unknown lead (expect 404)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/api/v1/crm/leads/99999999", "host": ["{{base_url}}"], "path": ["api", "v1", "crm", "leads", "99999999"] }
+          }
+        }
+      ]
+    }
+  ]
+}

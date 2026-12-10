@@ -28,12 +28,13 @@ class StoreCopyAiService
         'chat_fallback' => ['A short, polite message the chat helper shows when it has no answer, inviting the customer to contact the shop.', 200, 'text'],
         'chat_answer'   => ['A short, friendly chat reply to the customer question given below. 1 to 3 sentences, plain text.', 600, 'text'],
         'chat_list'     => ['Questions customers often type into a shop chat box, each with a short reply.', 0, 'list'],
+        'page'          => ['A store web page with the page title given below (for example a delivery, returns, privacy, terms or warranty page). Start with a short intro, then sections with <h2> headings, short paragraphs and bullet lists. End with how to contact the shop.', 5000, 'html'],
     ];
 
     public function __construct(private readonly PosGeminiClient $gemini) {}
 
     /**
-     * @param  array{kind: string, hint?: ?string, current?: ?string, question?: ?string, existing?: ?array}  $in
+     * @param  array{kind: string, hint?: ?string, current?: ?string, question?: ?string, title?: ?string, existing?: ?array}  $in
      * @return array{text?: string, items?: array<int, array{q: string, a: string}>, error?: string, status?: int}
      */
     public function write(Store $store, array $in): array
@@ -43,6 +44,9 @@ class StoreCopyAiService
 
         if (in_array($kind, ['faq_answer', 'chat_answer'], true) && trim((string) ($in['question'] ?? '')) === '') {
             return ['error' => 'Type the question first, then ask AI for an answer.', 'status' => 422];
+        }
+        if ($kind === 'page' && trim((string) ($in['title'] ?? '')) === '') {
+            return ['error' => 'Type the page title first, then ask AI to write it.', 'status' => 422];
         }
 
         $res = $this->gemini->generate([
@@ -105,7 +109,9 @@ class StoreCopyAiService
             $store->about && $kind !== 'store_about' ? 'About the store (from the owner): ' . $line($store->about, 1500) : null,
             $store->address ? 'Location: ' . $line($store->address, 200) : null,
             $products ? 'Some products sold online: ' . $products : null,
+            ...($kind === 'page' ? $this->shopFacts($store, $line) : []),
         ]);
+        $title = $line($in['title'] ?? '', 120);
 
         $current  = $line($in['current'] ?? '', 2000);
         $hint     = $line($in['hint'] ?? '', 500);
@@ -114,7 +120,7 @@ class StoreCopyAiService
 
         $format = match ($out) {
             'list' => 'Return JSON: {"items":[{"q":"question","a":"answer"}, ...]} with 5 items. Answers 1 to 3 sentences, plain text.',
-            'html' => 'Return JSON: {"text":"..."} where text uses simple HTML only: <p>, <strong>, <em>, <ul>, <li>. Keep the readable text under ' . $max . ' characters.',
+            'html' => 'Return JSON: {"text":"..."} where text uses simple HTML only: <p>, <strong>, <em>, <ul>, <ol>, <li>' . ($kind === 'page' ? ', <h2>, <h3>' : '') . '. Keep the readable text under ' . $max . ' characters.',
             default => 'Return JSON: {"text":"..."} with plain text only (no HTML, no markdown), under ' . $max . ' characters.',
         };
 
@@ -125,6 +131,7 @@ class StoreCopyAiService
             '',
             'Store facts:',
             ...array_map(fn ($f) => '- ' . $f, $facts),
+            $title !== '' ? "\nPage title: " . $title : null,
             $question !== '' ? "\nCustomer question: " . $question : null,
             $current !== '' ? "\nThe owner's current text (improve or rewrite it, keep its facts): " . $current : null,
             $existing !== '' ? "\nQuestions already added (do not repeat them): " . $existing : null,
@@ -136,6 +143,30 @@ class StoreCopyAiService
             '- ' . $format,
             '- Respond with the JSON object only.',
         ], fn ($l) => $l !== null));
+    }
+
+    /**
+     * Delivery, payment and contact details from Store Setup, for policy pages.
+     *
+     * @return array<int, string>
+     */
+    private function shopFacts(Store $store, \Closure $line): array
+    {
+        $cur   = $store->currency ?: '';
+        $money = fn ($v) => trim(number_format((float) $v, 2) . ' ' . $cur);
+        $pay   = array_filter([$store->cod_enabled ? 'cash on delivery' : null, $store->bank_transfer_enabled ? 'bank transfer' : null]);
+
+        return array_values(array_filter([
+            (float) $store->shipping_flat_rate > 0 ? 'Delivery charge: ' . $money($store->shipping_flat_rate) . ' per order' : 'Delivery charge: not set',
+            $store->free_shipping_over ? 'Free delivery on orders over ' . $money($store->free_shipping_over) : null,
+            $store->min_order_amount ? 'Minimum order: ' . $money($store->min_order_amount) : null,
+            $pay ? 'Offline payment options: ' . implode(', ', $pay) . ' (card payments may also be offered at checkout)' : null,
+            $store->contact_phone ? 'Phone: ' . $line($store->contact_phone, 40) : null,
+            $store->whatsapp_number ? 'WhatsApp: ' . $line($store->whatsapp_number, 40) : null,
+            $store->contact_email ? 'Email: ' . $line($store->contact_email, 120) : null,
+            $store->business_hours ? 'Opening hours: ' . $line($store->business_hours, 200) : null,
+            'Customers can track orders on the website with their order number.',
+        ]));
     }
 
     /** One line of plain text, tidy and length-limited. */

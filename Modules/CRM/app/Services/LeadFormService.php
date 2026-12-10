@@ -279,6 +279,42 @@ class LeadFormService
         });
     }
 
+    /**
+     * Validation rules for a submission of this form, keyed by block path (see
+     * LeadForm::fieldBlocksWithPaths()). Shared by the public /f/{token} page and the
+     * website / external API, so both accept exactly the same data.
+     *
+     * @return array<string, array<int, string>>
+     */
+    public function submissionRules(LeadForm $form): array
+    {
+        $customFields = LeadCustomField::query()
+            ->where('project_id', $form->project_id)
+            ->get()
+            ->keyBy('id');
+
+        $rules = [];
+        foreach ($form->fieldBlocksWithPaths() as $path => $block) {
+            $required    = (bool) ($block['required'] ?? false);
+            $fieldKey    = (string) ($block['field'] ?? '');
+            $customField = str_starts_with($fieldKey, 'custom:') ? ($customFields[(int) substr($fieldKey, 7)] ?? null) : null;
+
+            if ($customField && $customField->isMultiValue()) {
+                $rules[$path]       = [$required ? 'required' : 'nullable', 'array'];
+                $rules["{$path}.*"] = ['string', 'max:200'];
+                continue;
+            }
+
+            $rules[$path] = [$required ? 'required' : 'nullable', 'string', 'max:2000'];
+
+            if ($fieldKey === 'email') {
+                $rules[$path][] = 'email';
+            }
+        }
+
+        return $rules;
+    }
+
     public function findPublishedByToken(string $token): ?LeadForm
     {
         return LeadForm::query()

@@ -335,6 +335,7 @@ a{color:var(--accent)}
 .sf-review figcaption::before{content:'- '}
 /* FAQ */
 .sf-faq{max-width:820px}
+.sf-faq-more{display:inline-flex;margin-top:12px}
 .sf-qa{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);margin-bottom:8px}
 .sf-qa summary{cursor:pointer;list-style:none;padding:14px 16px;font-weight:650;display:flex;justify-content:space-between;gap:12px;align-items:center}
 .sf-qa summary::-webkit-details-marker{display:none}

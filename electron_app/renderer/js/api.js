@@ -897,6 +897,12 @@ const API = (() => {
     crmUnpublishForm:     (projectId, formId)         => request('POST',   `/crm/projects/${projectId}/forms/${formId}/unpublish`),
     crmDeleteForm:        (projectId, formId)         => request('DELETE', `/crm/projects/${projectId}/forms/${formId}`),
     crmFormTemplates:     ()                          => request('GET',    '/crm/form-templates'),
+    // CRM Website & API window
+    crmWebsiteApi:          ()       => request('GET',    '/crm/website-api'),
+    crmWebsiteApiKeys:      ()       => request('GET',    '/crm/website-api/keys'),
+    crmWebsiteApiKeyCreate: (body)   => request('POST',   '/crm/website-api/keys', body),
+    crmWebsiteApiKeyToggle: (id)     => request('PATCH',  `/crm/website-api/keys/${id}/toggle`),
+    crmWebsiteApiKeyDelete: (id)     => request('DELETE', `/crm/website-api/keys/${id}`),
     // CRM Custom Fields
     crmCustomFields:      (projectId)                 => request('GET',    `/crm/projects/${projectId}/custom-fields`),
     crmCreateCustomField: (projectId, body)           => request('POST',   `/crm/projects/${projectId}/custom-fields`, body),

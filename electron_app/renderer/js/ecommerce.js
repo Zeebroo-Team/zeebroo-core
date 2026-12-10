@@ -309,6 +309,7 @@ const Ecom = (() => {
     if (sec === 'template') sec = 'style'; // old name
     if (!BUILD_SECS.includes(sec) && sec !== 'slider') sec = 'style';
     s.designSec = sec;
+    if (s.dz) s.dz.openItem = null; // an item popup belongs to the part it was opened in
     $$('#ecom-design-modal .jt-nav-item[data-dsec]').forEach(el => el.classList.toggle('active', el.dataset.dsec === sec));
     const pane = sec === 'slider' ? 'slider' : 'build';
     $$('#ecom-design-modal [data-dpane]').forEach(el => el.classList.toggle('active', el.dataset.dpane === pane));
@@ -352,6 +353,8 @@ const Ecom = (() => {
     if (designDirty() && !(await askDiscard('design changes'))) return;
     macHide($('#ecom-design-modal'));
     clearTimeout(PV.timer);
+    s.dz.openBlk = -1;
+    s.dz.openItem = null;
     if (s.dz.saved) s.dz.draft = structuredClone(s.dz.saved);
   }
 
@@ -712,7 +715,7 @@ const Ecom = (() => {
       window.electronAPI.openExternal(`mailto:${m.email}?subject=${encodeURIComponent(subj)}`);
     }
     if (act === 'wa')  window.electronAPI.openExternal(`https://wa.me/${b.dataset.wa}?text=${encodeURIComponent(`Hi ${m.name || ''}, thank you for contacting ${s.store?.name || 'us'}.`.replace('Hi ,', 'Hi,'))}`);
-    if (act === 'tel') { navigator.clipboard?.writeText(m.phone); toast('Phone number copied.', 'info'); }
+    if (act === 'tel') { copyToClipboard(m.phone).then(() => toast('Phone number copied.', 'info'), () => toast('Could not copy.', 'error')); }
   }
 
   // ═══════════════════════════ ORDERS ══════════════════════════════════════
@@ -820,7 +823,7 @@ const Ecom = (() => {
     });
     $('#ecom-om-customer').querySelector('[data-tel]')?.addEventListener('click', e => {
       e.preventDefault();
-      navigator.clipboard?.writeText(e.currentTarget.dataset.tel);
+      copyToClipboard(e.currentTarget.dataset.tel);
       toast('Phone number copied.', 'info');
     });
 
@@ -1431,6 +1434,7 @@ const Ecom = (() => {
       <div class="ecom-own-page-head">
         <i class="fa fa-file-lines"></i>
         <input type="text" class="po-field-input ecom-op-title" maxlength="80" placeholder="Page title, e.g. Warranty" value="${esc(p.title || '')}">
+        ${aiBtn('page')}
         <button type="button" class="ecom-blk-btn danger" data-op-del title="Remove page"><i class="fa fa-trash"></i></button>
       </div>
       <textarea class="po-field-input ecom-op-body" rows="4" placeholder="What this page says..."></textarea>`;
@@ -1976,7 +1980,7 @@ const Ecom = (() => {
       })).join('')}</div>`;
       const styles = cat.templates.filter(t => t.group === 'style');
       const shops  = cat.templates.filter(t => t.group !== 'style');
-      main.innerHTML = `
+      setMain(main, `
         <div class="jt-sec">
           <div class="jt-sec-head"><span class="jt-sec-icon"><i class="fa fa-wand-magic-sparkles"></i></span><div style="flex:1;min-width:0"><h4>Quick start</h4><p>Pick a ready-made design. It sets every part and a matching brand colour - you can still change each part (list on the left) and the colour (below).</p></div></div>
           ${styles.length ? `<h5 class="ecom-qs-title"><i class="fa fa-swatchbook"></i> Styles <small>Modern, minimal, professional and more - fit any shop</small></h5>${qsGrid(styles)}` : ''}
@@ -1997,13 +2001,13 @@ const Ecom = (() => {
             <input type="color" id="ecom-tpl-color" class="po-field-input" style="width:60px;height:34px;padding:2px" value="${esc(color)}">
             <div class="ecom-swatches" id="ecom-tpl-swatches">${SWATCHES.map(c => `<button type="button" data-swatch="${c}" class="${c === color ? 'on' : ''}" style="background:${c}" title="${c}"></button>`).join('')}</div>
           </div>
-        </div>`;
+        </div>`);
       return;
     }
 
     if (sec === 'blocks') {
-      main.innerHTML = blocksHtml();
-      main.querySelectorAll('textarea[data-rich]').forEach(ta => RichText.mount(ta, { max: 2000 }));
+      setMain(main, blocksHtml());
+      main.querySelectorAll('textarea[data-rich]').forEach(ta => { if (!ta._rte) RichText.mount(ta, { max: 2000 }); });
       return;
     }
 
@@ -2025,7 +2029,7 @@ const Ecom = (() => {
       about:    '<i class="fa fa-circle-info"></i> The story and photo come from the <a href="#" data-goto="blocks">About us homepage section</a>, or "About the Store" in <a href="#" data-open-setup="website">Store Setup</a>. The page shows even when the section is hidden on the homepage.',
       faq:      '<i class="fa fa-circle-info"></i> The questions come from the <a href="#" data-goto="blocks">FAQ homepage section</a>. The FAQ page shows once it has at least one question, even when the section is hidden on the homepage.',
     };
-    main.innerHTML = `
+    setMain(main, `
       <div class="jt-sec">
         <div class="jt-sec-head"><span class="jt-sec-icon"><i class="fa ${esc(part.icon)}"></i></span><div style="flex:1;min-width:0"><h4>${esc(part.name)}</h4><p>${esc(part.description)} Pick a style.</p></div></div>
         <div class="ecom-tpl-grid ecom-var-grid">${part.variants.map(v => variantCard({
@@ -2036,7 +2040,38 @@ const Ecom = (() => {
           attrs: `data-variant="${esc(v.key)}"`,
         })).join('')}</div>
         ${HINTS[sec] ? `<div class="ecom-bld-hint">${HINTS[sec]}</div>` : ''}
-      </div>${sec === 'chat' ? chatSettingsHtml() : ''}${sec === 'contact' ? contactSettingsHtml() : ''}`;
+      </div>${sec === 'chat' ? chatSettingsHtml() : ''}${sec === 'contact' ? contactSettingsHtml() : ''}`);
+  }
+
+  // Put a part's content in the builder. The content goes in its own box (.ecom-main-body)
+  // and the popups sit beside it, so redrawing the content (adding a question, closing the
+  // small popup...) does not rebuild an open popup - it would blink and lose its scroll.
+  function setMain(main, html) {
+    let body = main.querySelector(':scope > .ecom-main-body');
+    if (!body) { main.innerHTML = '<div class="ecom-main-body"></div>'; body = main.firstElementChild; }
+    body.innerHTML = html;
+    patchPop(main, 'blk', s.designSec === 'blocks' ? blockPopupHtml() : '');
+    patchPop(main, 'item', ['blocks', 'chat'].includes(s.designSec) ? itemPopupHtml() : '');
+  }
+
+  // Show / update / remove one popup. The same popup still open (same data-pop-key) keeps its
+  // window element - only what is inside is swapped - so it does not blink or animate again.
+  function patchPop(main, which, html) {
+    const old = main.querySelector(`:scope > [data-pop-back="${which}"]`);
+    if (!html) { old?.remove(); return; }
+    const tmp = document.createElement('div');
+    tmp.innerHTML = html.trim();
+    const fresh = tmp.firstElementChild;
+    if (old && old.dataset.popKey === fresh.dataset.popKey && !old.classList.contains('closing')) {
+      const ow = old.querySelector(':scope > .mac-window');
+      const top = ow.querySelector('.ecom-pop-body')?.scrollTop || 0;
+      ow.replaceChildren(...fresh.querySelector(':scope > .mac-window').childNodes);
+      const body = ow.querySelector('.ecom-pop-body');
+      if (body) body.scrollTop = top;
+      return;
+    }
+    old?.remove();
+    main.appendChild(fresh);
   }
 
   // ── Contact page settings (draft.contact_page, saved with the design) ──
@@ -2320,14 +2355,8 @@ const Ecom = (() => {
           ${sw('products', 'Find products', 'When a customer asks for something, shows matching products with price and stock.')}
           ${sw('use_faq', 'Use your FAQ answers', hasFaq ? 'Answers from the FAQ section on your homepage too.' : 'Answers from the FAQ section once you add questions in <a href="#" data-goto="blocks">Homepage sections</a>.')}
         </div>
-        <div class="po-field full" style="margin-top:12px"><label class="po-field-label">Your questions (${qs.length}/${CHAT_MAX_Q})</label>
-          <div class="ecom-blk-items">${qs.length ? qs.map((it, j) => `
-            <div class="ecom-blk-item ecom-blk-item-faq">
-              <input type="text" class="po-field-input" data-chat-qi="q" data-j="${j}" maxlength="150" placeholder="Question, for example: Do you deliver on Sundays?" value="${esc(it.q ?? '')}">
-              <textarea class="po-field-input" rows="2" style="resize:vertical" data-chat-qi="a" data-j="${j}" maxlength="1500" placeholder="Answer">${esc(it.a ?? '')}</textarea>
-              <button type="button" class="ecom-blk-btn danger" data-chat-q-del="${j}" title="Remove"><i class="fa fa-xmark"></i></button>
-              <div class="ecom-ai-item">${aiBtn('chat_answer')}</div>
-            </div>`).join('') : '<div class="ecom-empty" style="padding:10px">No questions of your own yet. Add some, or start with the common ones.</div>'}</div>
+        <div class="po-field full" style="margin-top:12px"><label class="po-field-label">Your questions (${qs.length}/${CHAT_MAX_Q})${qs.length ? ' - click one to edit' : ''}</label>
+          <div class="ecom-qa-list">${qs.length ? qs.map((it, j) => listLine({ type: 'chat', scope: 'chat', it, j, n: qs.length, delAttr: `data-chat-q-del="${j}"` })).join('') : '<div class="ecom-empty" style="padding:10px">No questions of your own yet. Add some, or start with the common ones.</div>'}</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
             ${qs.length < CHAT_MAX_Q ? '<button type="button" class="svc-form-btn" data-chat-q-add style="padding:5px 12px;font-size:12px"><i class="fa fa-plus"></i> Add question</button>' : ''}
             ${qs.length < CHAT_MAX_Q && CHAT_STARTER.some(x => !qs.some(q => q.q === x.q)) ? '<button type="button" class="svc-form-btn" data-chat-q-starter style="padding:5px 12px;font-size:12px"><i class="fa fa-wand-magic-sparkles"></i> Add common questions</button>' : ''}
@@ -2339,6 +2368,12 @@ const Ecom = (() => {
       </div>`;
   }
 
+  // The fields of one chat question (shown in the item popup).
+  function chatItemBody(it, j) {
+    return `<div><label class="po-field-label">Question</label><input type="text" class="po-field-input" data-chat-qi="q" data-j="${j}" maxlength="150" placeholder="For example: Do you deliver on Sundays?" value="${esc(it.q ?? '')}"></div>
+      <div>${aiLabel('Answer', 'chat_answer')}<textarea class="po-field-input" rows="6" style="resize:vertical" data-chat-qi="a" data-j="${j}" maxlength="1500" placeholder="Answer">${esc(it.a ?? '')}</textarea></div>`;
+  }
+
   // Typing in a chat field: update the draft without re-rendering (keeps focus).
   function setChatField(el) {
     const c = s.dz.draft?.chatbot;
@@ -2347,7 +2382,7 @@ const Ecom = (() => {
     if (el.dataset.chatF) c[el.dataset.chatF] = v;
     else {
       const it = c.questions?.[Number(el.dataset.j)];
-      if (it) it[el.dataset.chatQi] = v;
+      if (it) { it[el.dataset.chatQi] = v; refreshLine(`chat:${el.dataset.j}`, it); }
     }
     if (el.dataset.chatF === 'button_text') refreshChatSample();
     renderBuilderSide();
@@ -2382,8 +2417,10 @@ const Ecom = (() => {
     const sg = t.closest('[data-chat-seg]');
     if (sg) { setDraft(d => { d.chatbot[sg.dataset.chatSeg] = sg.dataset.v; }); return true; }
     if (t.closest('[data-chat-q-add]')) {
-      setDraft(d => { d.chatbot.questions = [...(d.chatbot.questions || []), { q: '', a: '' }]; });
-      setTimeout(() => { const rows = $$('#ecom-bld-main [data-chat-qi="q"]'); rows[rows.length - 1]?.focus(); }, 30);
+      const d = s.dz.draft;
+      d.chatbot.questions = [...(d.chatbot.questions || []), { q: '', a: '' }];
+      openItem(`chat:${d.chatbot.questions.length - 1}`, true); // open the new question for typing
+      syncDesignNote();
       return true;
     }
     if (t.closest('[data-chat-q-starter]')) {
@@ -2394,7 +2431,46 @@ const Ecom = (() => {
       return true;
     }
     const del = t.closest('[data-chat-q-del]');
-    if (del) { setDraft(d => { d.chatbot.questions.splice(Number(del.dataset.chatQDel), 1); }); return true; }
+    if (del) {
+      const j = Number(del.dataset.chatQDel);
+      setDraft(d => { d.chatbot.questions.splice(j, 1); lineRemoved('chat', j); });
+      return true;
+    }
+    return onListClick(e);
+  }
+
+  // After removing item j of a list: keep the open line on the same item.
+  function lineRemoved(scope, j) {
+    const [sc, o] = String(s.dz.openItem || '').split(':');
+    if (sc !== String(scope)) return;
+    const k = Number(o);
+    s.dz.openItem = k === j ? null : k > j ? `${sc}:${k - 1}` : s.dz.openItem;
+  }
+
+  // Put the cursor in the first box of the open item popup.
+  function focusOpenLine() {
+    setTimeout(() => $('#ecom-bld-main [data-pop-back="item"] .ecom-qa-body')?.querySelector('input,textarea')?.focus(), 30);
+  }
+
+  // Open / close a line, or move it up and down (any compact list). Returns true when handled.
+  function onListClick(e) {
+    const t = e.target;
+    const mv = t.closest('[data-li-move]');
+    if (mv) {
+      const [scope, js] = mv.dataset.li.split(':');
+      const list = listOf(scope);
+      const j = Number(js), k = j + Number(mv.dataset.liMove);
+      if (!list || k < 0 || k >= list.length) return true;
+      setDraft(() => {
+        [list[j], list[k]] = [list[k], list[j]];
+        if (s.dz.openItem === `${scope}:${j}`) s.dz.openItem = `${scope}:${k}`;
+        else if (s.dz.openItem === `${scope}:${k}`) s.dz.openItem = `${scope}:${j}`;
+      });
+      return true;
+    }
+    if (t.closest('.ecom-qa-tools')) return true;
+    const tog = t.closest('[data-li-toggle]');
+    if (tog) { openItem(tog.dataset.liToggle); return true; }
     return false;
   }
 
@@ -2539,6 +2615,7 @@ const Ecom = (() => {
     chat_answer: 'What should the reply say? (optional)',
     faq_list:    'Any topics? For example: delivery, returns, warranty (optional)',
     chat_list:   'Any topics? For example: delivery, payment, opening hours (optional)',
+    page:        'Anything to include? For example: 7 day returns, 1 year warranty on laptops (optional)',
   };
   const isAiList = kind => kind.endsWith('_list');
   const aiBtn = (kind, attrs = '') =>
@@ -2547,12 +2624,16 @@ const Ecom = (() => {
   const aiLabel = (label, kind, attrs = '') => `<div class="ecom-ai-row"><label class="po-field-label">${label}</label>${aiBtn(kind, attrs)}</div>`;
 
   // Where a button's draft goes: the text box in its field / list row, and the question beside it.
+  // Store pages: the policy page's label (data-title) or the own page's title box.
   function aiScope(btn) {
-    const scope = btn.closest('.ecom-blk-item, .po-field');
+    const scope = btn.closest('.ecom-own-page, .ecom-blk-item, .po-field');
+    const page  = btn.dataset.ai === 'page';
     return {
       scope,
       target:   isAiList(btn.dataset.ai) ? null : scope?.querySelector('textarea'),
-      question: scope?.querySelector('input[type="text"]')?.value || '',
+      // the editor's own link box is not the question
+      question: page ? '' : scope?.querySelector('input[type="text"]:not(.bp-rte input)')?.value || '',
+      title:    page ? (btn.dataset.title || scope?.querySelector('.ecom-op-title')?.value || '') : '',
     };
   }
 
@@ -2588,24 +2669,38 @@ const Ecom = (() => {
     const kind = btn.dataset.ai;
     const { scope, target } = aiScope(btn);
     if (!scope) return;
+    const hasText = !!target && !(target._rte ? RichText.isEmpty(target) : !target.value.trim());
+    const list = isAiList(kind);
     const pop = document.createElement('div');
     pop.className = 'ecom-ai-pop';
     pop.innerHTML = `
-      <div class="ecom-ai-head"><i class="fa fa-wand-magic-sparkles"></i> ${isAiList(kind) ? 'AI suggests questions and answers from your store details' : 'AI writes a draft from your store details'}${target && !(target._rte ? RichText.isEmpty(target) : !target.value.trim()) ? ' and your current text' : ''}</div>
+      <div class="ecom-ai-top">
+        <span class="ecom-ai-ic"><i class="fa fa-wand-magic-sparkles"></i></span>
+        <div class="ecom-ai-title"><b>${list ? 'Suggest questions with AI' : 'Write with AI'}</b>
+          <small>${list ? 'Uses your store details. Questions you already have are skipped.' : hasText ? 'Uses your store details and improves the text you have.' : 'Uses your store details.'}</small></div>
+        <button type="button" class="ecom-ai-x" data-ai-close title="Close (Esc)" aria-label="Close"><i class="fa fa-xmark"></i></button>
+      </div>
       <div class="ecom-ai-ask">
         <input type="text" class="po-field-input" data-ai-hint maxlength="500" placeholder="${esc(AI_HINT[kind] || 'Anything to include? (optional)')}">
-        <button type="button" class="po-btn-primary" data-ai-go><i class="fa fa-wand-magic-sparkles"></i> Write</button>
-        <button type="button" class="po-btn-ghost" data-ai-close>Cancel</button>
+        <button type="button" class="po-btn-primary" data-ai-go data-ai-first><i class="fa fa-wand-magic-sparkles"></i> Write</button>
       </div>
       <div class="ecom-ai-out" hidden></div>
       <div class="ecom-ai-acts" hidden>
-        <button type="button" class="po-btn-primary" data-ai-use><i class="fa fa-check"></i> Use this</button>
+        <span class="ecom-ai-note">${list ? 'Adds these to your list.' : hasText ? 'Replaces the current text. You can still edit it after.' : 'You can still edit it after.'}</span>
         <button type="button" class="po-btn-ghost" data-ai-go><i class="fa fa-rotate"></i> Try again</button>
-        <button type="button" class="po-btn-ghost" data-ai-close>Cancel</button>
+        <button type="button" class="po-btn-primary" data-ai-use><i class="fa fa-check"></i> ${list ? 'Add these' : 'Use this'}</button>
       </div>`;
     pop._btn = btn;
     btn.classList.add('on');
-    scope.append(pop);
+    // Right under the button's row (label / page heading), so it opens where you clicked;
+    // buttons inside a list row or under a list open at the end of that row.
+    const head = btn.closest('.ecom-ai-row, .ecom-pg-head, .ecom-own-page-head');
+    if (head) {
+      head.after(pop);
+      pop.classList.add('ecom-ai-under');
+      const pr = pop.getBoundingClientRect(), br = btn.getBoundingClientRect();
+      pop.style.setProperty('--ai-arrow', `${Math.max(14, pr.right - (br.left + br.width / 2) - 6)}px`);
+    } else scope.append(pop);
     pop.querySelector('[data-ai-hint]').focus();
     pop.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
@@ -2614,19 +2709,22 @@ const Ecom = (() => {
     if (pop._busy) return;
     const btn  = pop._btn;
     const kind = btn.dataset.ai;
-    const { target, question } = aiScope(btn);
+    const { target, question, title } = aiScope(btn);
     if (kind.endsWith('_answer') && !question.trim()) { toast('Type the question first, then ask AI for an answer.', 'error'); return; }
+    if (kind === 'page' && !title.trim()) { toast('Type the page title first, then ask AI to write it.', 'error'); return; }
     const out = pop.querySelector('.ecom-ai-out');
     pop._busy = true;
     pop.querySelectorAll('button').forEach(b => { if (b.dataset.aiClose === undefined) b.disabled = true; });
+    pop.querySelector('.ecom-ai-acts').hidden = true;
     out.hidden = false;
     out.className = 'ecom-ai-out busy';
-    out.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Writing...';
+    out.innerHTML = '<div class="ecom-ai-wait"><i class="fa fa-spinner fa-spin"></i> Writing your draft...</div><span class="ecom-ai-skel"></span><span class="ecom-ai-skel"></span><span class="ecom-ai-skel short"></span>';
     const res = await API.ecomAiWrite({
       kind,
       hint: pop.querySelector('[data-ai-hint]').value.trim() || null,
       current: target ? (target.value || null) : null,
       question: question.trim() || null,
+      title: title.trim() || null,
       existing: isAiList(kind) ? aiListTarget(btn).existing : null,
     });
     pop._busy = false;
@@ -2634,7 +2732,7 @@ const Ecom = (() => {
     pop.querySelectorAll('button').forEach(b => { b.disabled = false; });
     if (res.status !== 200) {
       out.className = 'ecom-ai-out err';
-      out.textContent = errMsg(res, 'AI could not write this right now. Try again.');
+      out.innerHTML = `<i class="fa fa-circle-exclamation"></i> ${esc(errMsg(res, 'AI could not write this right now. Try again.'))}`;
       return;
     }
     pop._result = res.body.data;
@@ -2646,9 +2744,10 @@ const Ecom = (() => {
     } else {
       out.innerHTML = `<div style="white-space:pre-line">${esc(pop._result.text)}</div>`;
     }
+    // The note stays editable for Try again; the first Write button gives way to the actions.
+    pop.querySelector('[data-ai-first]').hidden = true;
     pop.querySelector('.ecom-ai-acts').hidden = false;
-    pop.querySelector('.ecom-ai-ask [data-ai-go]').hidden = true;
-    pop.querySelector('.ecom-ai-ask [data-ai-close]').hidden = true;
+    pop.querySelector('[data-ai-use]').focus();
   }
 
   function aiUse(pop) {
@@ -2734,7 +2833,7 @@ const Ecom = (() => {
     const open   = s.dz.openBlk === i;
     return `
       <div class="ecom-blk${b.on ? '' : ' off'}${open ? ' open' : ''}">
-        <div class="ecom-blk-row" data-blk-toggle="${i}" role="button" tabindex="0" aria-expanded="${open}">
+        <div class="ecom-blk-row" data-blk-toggle="${i}" role="button" tabindex="0" title="Click to edit">
           <span class="ecom-blk-ic"><i class="fa ${esc(t.icon)}"></i></span>
           <div class="ecom-blk-name"><b>${esc(t.name)}</b><small data-blk-sum="${i}">${esc(blockSummary(b))}</small></div>
           <div class="ecom-blk-tools">
@@ -2743,9 +2842,8 @@ const Ecom = (() => {
             <label class="ecom-switch" title="Show on the homepage"><input type="checkbox" data-blk-on="${i}" ${b.on ? 'checked' : ''}><span></span></label>
             <button type="button" class="ecom-blk-btn danger" data-blk-del="${i}" title="Remove section"><i class="fa fa-trash"></i></button>
           </div>
-          <i class="fa fa-chevron-down ecom-blk-chev"></i>
+          <span class="ecom-blk-edit"><i class="fa fa-pen"></i> Edit</span>
         </div>
-        ${open ? `<div class="ecom-blk-body">${blockFields(b, i)}</div>` : ''}
       </div>`;
   }
 
@@ -2802,30 +2900,297 @@ const Ecom = (() => {
     return `<div class="ecom-grid2">${f}${hint}</div>`;
   }
 
+  // ── Compact lists ──
+  // Trust badges, reviews, FAQ questions and the chat helper's questions are shown one line
+  // each; click a line to edit it. One line is open at a time: s.dz.openItem = '<scope>:<j>'
+  // (scope = the section index, or 'chat'). Moving and removing are on the line itself.
+  const STARS = r => '★'.repeat(Math.max(1, Math.min(5, Number(r) || 5)));
+  // What a line shows: lead (icon / number), title, a short second line, and a warning when
+  // the item would be dropped on save (the server keeps only complete items).
+  function lineInfo(type, it, j) {
+    const cut = (v, n) => { const t = String(v || '').trim(); return t.length > n ? t.slice(0, n) + '...' : t; };
+    if (type === 'features') return {
+      lead: `<i class="fa ${esc(it.icon || 'fa-star')}"></i>`, title: it.title || 'New badge', sub: cut(it.text, 90),
+      warn: !String(it.title || '').trim() ? 'No title' : '',
+    };
+    if (type === 'testimonials') return {
+      lead: j + 1, title: `${it.name || 'Customer'}  ${STARS(it.rating)}`, sub: cut(it.text, 90),
+      warn: !String(it.text || '').trim() ? 'No review text' : '',
+    };
+    return { // faq, chat
+      lead: j + 1, title: it.q || 'New question', sub: cut(it.a, 90),
+      warn: !String(it.q || '').trim() ? 'No question' : !String(it.a || '').trim() ? 'No answer' : '',
+    };
+  }
+
+  // One line of a list. Clicking it opens the item in a small popup (itemPopupHtml).
+  function listLine({ type, scope, it, j, n, delAttr }) {
+    const key  = `${scope}:${j}`;
+    const open = s.dz.openItem === key;
+    const L    = lineInfo(type, it, j);
+    return `
+      <div class="ecom-qa${open ? ' open' : ''}">
+        <div class="ecom-qa-head" data-li-toggle="${key}" data-li-type="${type}" role="button" tabindex="0" title="Click to edit">
+          <span class="ecom-qa-n${type === 'features' ? ' ic' : ''}">${L.lead}</span>
+          <span class="ecom-qa-txt"><span class="ecom-qa-q">${esc(L.title)}</span><small class="ecom-qa-sub" ${L.sub ? '' : 'hidden'}>${esc(L.sub)}</small></span>
+          <span class="ecom-qa-warn" title="Not shown on your website until it is filled in" ${L.warn ? '' : 'hidden'}>${esc(L.warn)}</span>
+          <span class="ecom-qa-tools">
+            <button type="button" class="ecom-blk-btn" data-li-move="-1" data-li="${key}" ${j === 0 ? 'disabled' : ''} title="Move up"><i class="fa fa-arrow-up"></i></button>
+            <button type="button" class="ecom-blk-btn" data-li-move="1" data-li="${key}" ${j === n - 1 ? 'disabled' : ''} title="Move down"><i class="fa fa-arrow-down"></i></button>
+            <button type="button" class="ecom-blk-btn danger" ${delAttr} title="Remove"><i class="fa fa-trash"></i></button>
+          </span>
+          <i class="fa fa-pen ecom-qa-chev"></i>
+        </div>
+      </div>`;
+  }
+
+  // ── Popups ──
+  // Homepage sections open in a large popup (s.dz.openBlk), and a list item (badge, review,
+  // question) in a small popup on top (s.dz.openItem). Both are drawn inside #ecom-bld-main,
+  // so the builder's input / click handlers work in them; changes show in the preview straight
+  // away. An item popup keeps a copy of the item (s.dz.itemSnap) so Cancel can undo it.
+  // They are the same macOS-style windows as Website Design itself (.mac-window: title bar,
+  // round buttons, footer); the full-screen button and double-clicking the title bar work
+  // through app.js's shared [data-mac-zoom] handler.
+  const ITEM_NAME = { features: 'badge', testimonials: 'review', faq: 'question', chat: 'question' };
+
+  // Whether a popup is full screen: read from the window on screen (the shared handler toggles
+  // .mac-zoomed on it), remembered in s.dz.popMax so the next popup of that kind opens the same.
+  function popZoomed(which) {
+    const w = $(`#ecom-bld-main [data-pop-back="${which}"] .mac-window`);
+    if (w) s.dz.popMax = { ...(s.dz.popMax || {}), [which]: w.classList.contains('mac-zoomed') };
+    return !!s.dz.popMax?.[which];
+  }
+
+  // One popup window. which: 'blk' | 'item'.
+  // key: which section / item it shows (data-pop-key) - another key means a new window.
+  function popWindow({ which, key, size, icon, title, sub, subAttr = '', tools = '', body, note, buttons }) {
+    const zoomed = popZoomed(which);
+    return `
+      <div class="ecom-pop-wrap${which === 'item' ? ' ecom-pop-top' : ''}${s.dz.popIn === which ? ' anim' : ''}" data-pop-back="${which}" data-pop-key="${esc(key)}">
+        <div class="mac-window jt-window ecom-setup-window ecom-pop ecom-pop-${size}${zoomed ? ' mac-zoomed' : ''}" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+          <div class="mac-titlebar">
+            <div class="mac-title">
+              <span class="mac-title-icon"><i class="fa ${esc(icon)}"></i></span>
+              <div style="min-width:0"><div class="mac-title-main">${esc(title)}</div><div class="mac-title-sub" ${subAttr}>${esc(sub)}</div></div>
+            </div>
+            <div class="mac-win-btns" style="margin-left:auto;align-items:center">
+              ${tools}
+              <button type="button" class="mac-close-btn mac-zoom-btn" data-mac-zoom title="${zoomed ? 'Exit full screen' : 'Full screen'}"><i class="fa ${zoomed ? 'fa-compress' : 'fa-expand'}"></i></button>
+              <button type="button" class="mac-close-btn" data-pop-close="${which}" title="Close (Esc)" aria-label="Close"><i class="fa fa-xmark"></i></button>
+            </div>
+          </div>
+          <div class="mac-detail jt-content ecom-settings ecom-pop-body"><div class="jt-sec">${body}</div></div>
+          <div class="po-aim-footer mac-footer jt-footer">
+            <span class="jt-foot-note">${note}</span>
+            ${buttons}
+          </div>
+        </div>
+      </div>`;
+  }
+
+  function blockPopupHtml() {
+    const i = s.dz.openBlk;
+    const b = s.dz.draft?.sections?.[i];
+    if (s.designSec !== 'blocks' || !b) return '';
+    const t = s.dz.cat.byBlock[b.type] || { name: b.type, icon: 'fa-square' };
+    return popWindow({
+      which: 'blk', key: `blk:${i}:${b.type}`, size: 'lg', icon: t.icon, title: t.name,
+      sub: blockSummary(b), subAttr: `data-blk-sum="${i}"`,
+      tools: `<label class="ecom-switch ecom-pop-switch" title="${b.on ? 'Shown on the homepage - click to hide' : 'Hidden - click to show on the homepage'}"><input type="checkbox" data-blk-on="${i}" ${b.on ? 'checked' : ''}><span></span></label>`,
+      body: (b.on ? '' : '<div class="ecom-bld-hint" style="margin:0 0 12px"><i class="fa fa-eye-slash"></i> This section is hidden on your homepage. Turn it on with the switch at the top.</div>') + blockFields(b, i),
+      note: '<i class="fa fa-circle-info"></i> Changes show in the preview straight away - click Save design when you are happy.',
+      buttons: '<button type="button" class="po-btn-primary" data-pop-close="blk"><i class="fa fa-check"></i> Done</button>',
+    });
+  }
+
+  function itemPopupHtml() {
+    const key = s.dz.openItem;
+    if (!key) return '';
+    const [scope, js] = key.split(':');
+    const j  = Number(js);
+    const it = listOf(scope)?.[j];
+    if (!it) return '';
+    const type = scope === 'chat' ? 'chat' : s.dz.draft.sections[Number(scope)]?.type;
+    const body = type === 'chat' ? chatItemBody(it, j) : blockItemBody(s.dz.draft.sections[Number(scope)], Number(scope), it, j);
+    const name = ITEM_NAME[type] || 'item';
+    const icon = { features: 'fa-shield-halved', testimonials: 'fa-comment-dots', faq: 'fa-circle-question', chat: 'fa-comments' }[type] || 'fa-pen';
+    return popWindow({
+      which: 'item', key, size: 'sm', icon,
+      title: `${s.dz.itemNew ? 'Add' : 'Edit'} ${name}`,
+      sub: `${scope === 'chat' ? 'Chat box' : (s.dz.cat.byBlock[type]?.name || '')} - ${name} ${j + 1}`,
+      body: `<div class="ecom-blk-item ecom-qa-body ecom-qa-body-${type}">${body}</div>`,
+      note: s.dz.itemNew ? '' : '<i class="fa fa-rotate-left"></i> Cancel puts it back as it was.',
+      buttons: '<button type="button" class="po-btn-ghost" data-pop-cancel>Cancel</button><button type="button" class="po-btn-primary" data-pop-close="item"><i class="fa fa-check"></i> Done</button>',
+    });
+  }
+
+  // Open an item popup. isNew: the item was just added, so Cancel removes it again.
+  function openItem(key, isNew = false) {
+    const [scope, js] = key.split(':');
+    const it = listOf(scope)?.[Number(js)];
+    if (!it) return;
+    s.dz.openItem = key;
+    s.dz.itemNew  = isNew;
+    s.dz.itemSnap = structuredClone(it);
+    s.dz.popIn    = 'item'; // animate in on this render only, not on every later re-render
+    renderBuilder();
+    s.dz.popIn    = null;
+    focusOpenLine();
+  }
+
+  const REDUCED_MOTION = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+  // Play a popup's closing animation, then run done (which removes it). A second close while
+  // it is already closing (Esc twice, double click) is ignored.
+  function popOut(which, done) {
+    const w = $(`#ecom-bld-main [data-pop-back="${which}"]`);
+    if (!w || REDUCED_MOTION()) return done();
+    if (w.classList.contains('closing')) return;
+    w.classList.add('closing');
+    setTimeout(done, 170);
+  }
+
+  // Full screen on / off with a smooth resize: the window grows or shrinks from its current
+  // size to the new one (width / height animated, then handed back to the stylesheet).
+  function popToggleZoom(win) {
+    const zb = win.querySelector('[data-mac-zoom]');
+    const from = win.getBoundingClientRect();
+    const zoomed = win.classList.toggle('mac-zoomed');
+    if (zb) { zb.title = zoomed ? 'Exit full screen' : 'Full screen'; zb.innerHTML = `<i class="fa ${zoomed ? 'fa-compress' : 'fa-expand'}"></i>`; }
+    s.dz.popMax = { ...(s.dz.popMax || {}), [win.closest('[data-pop-back]')?.dataset.popBack]: zoomed };
+    if (REDUCED_MOTION()) return;
+    const to = win.getBoundingClientRect();
+    const set = (w, h) => {
+      win.style.setProperty('width', `${w}px`, 'important');
+      win.style.setProperty('height', `${h}px`, 'important');
+      win.style.setProperty('max-width', 'none', 'important');
+      win.style.setProperty('max-height', 'none', 'important');
+    };
+    clearTimeout(win._zoomT);
+    win.style.transition = 'none';
+    set(from.width, from.height);
+    void win.offsetWidth; // start from the old size
+    win.style.transition = 'width .34s cubic-bezier(.2,.9,.25,1), height .34s cubic-bezier(.2,.9,.25,1)';
+    set(to.width, to.height);
+    win._zoomT = setTimeout(() => { ['width', 'height', 'max-width', 'max-height', 'transition'].forEach(p => win.style.removeProperty(p)); }, 360);
+  }
+
+  function closeItem(cancel) {
+    const key = s.dz.openItem;
+    if (!key) return;
+    popOut('item', () => closeItemNow(cancel));
+  }
+
+  function closeItemNow(cancel) {
+    const key = s.dz.openItem;
+    if (!key) return;
+    popZoomed('item'); // remember full screen for the next item
+    const [scope, js] = key.split(':');
+    const list = listOf(scope);
+    const j = Number(js);
+    s.dz.openItem = null;
+    // a new item closed with nothing typed in it is not kept (it would be an empty line)
+    const blank = it => Object.entries(it || {}).every(([k, v]) => ['icon', 'rating'].includes(k) || !String(v ?? '').trim());
+    if (list?.[j] && s.dz.itemNew && (cancel || blank(list[j]))) list.splice(j, 1);
+    else if (cancel && list?.[j]) list[j] = s.dz.itemSnap;
+    s.dz.itemSnap = null;
+    s.dz.itemNew  = false;
+    setDraft(() => {});
+  }
+
+  // Clicks on popup buttons and backdrops. Returns true when handled.
+  function onPopClick(e) {
+    const t = e.target;
+    if (t.closest('[data-pop-cancel]')) { closeItem(true); return true; }
+    const zb = t.closest('.ecom-pop [data-mac-zoom]');
+    if (zb) { // our own smooth toggle; stop app.js's instant one
+      e.stopPropagation();
+      popToggleZoom(zb.closest('.mac-window'));
+      return true;
+    }
+    const c = t.closest('[data-pop-close]');
+    const back = t.matches('[data-pop-back]') ? t : null; // click on the dim area itself
+    const which = c?.dataset.popClose || back?.dataset.popBack;
+    if (which === 'item') { closeItem(false); return true; }
+    if (which === 'blk') { closeBlockPop(); return true; }
+    return false;
+  }
+
+  function closeBlockPop() {
+    popOut('blk', () => {
+      popZoomed('blk'); // remember full screen for the next section
+      s.dz.openBlk = -1;
+      s.dz.openItem = null;
+      renderBuilder();
+    });
+  }
+
+  // Esc closes the top popup and keeps what was typed (only Cancel undoes), like Esc on the
+  // window itself. Runs in the capture phase, before app.js's Esc closes the Website Design
+  // window. An AI panel closes itself first (its capture handler is registered earlier).
+  function onPopKey(e) {
+    if (e.key !== 'Escape' || e.defaultPrevented) return;
+    if (s.dz.openItem && $('#ecom-bld-main [data-pop-back="item"]')) { e.preventDefault(); e.stopPropagation(); closeItem(false); return; }
+    if (s.dz.openBlk >= 0 && $('#ecom-bld-main [data-pop-back="blk"]')) { e.preventDefault(); e.stopPropagation(); closeBlockPop(); }
+  }
+
+  // The array behind a list key, so move / remove / open work the same for every list.
+  function listOf(scope) {
+    const d = s.dz.draft;
+    if (scope === 'chat') return d?.chatbot?.questions;
+    return d?.sections?.[Number(scope)]?.items;
+  }
+
+  // Refresh one line's text while typing in its open editor (no re-render, keeps focus).
+  function refreshLine(key, it) {
+    const head = $(`#ecom-bld-main [data-li-toggle="${key}"]`);
+    if (!head) return;
+    const L = lineInfo(head.dataset.liType, it, Number(key.split(':')[1]));
+    head.querySelector('.ecom-qa-q').textContent = L.title;
+    if (head.dataset.liType === 'features') head.querySelector('.ecom-qa-n').innerHTML = L.lead;
+    const w = head.querySelector('.ecom-qa-warn');
+    w.textContent = L.warn;
+    w.toggleAttribute('hidden', !L.warn);
+  }
+
+  // The fields of one badge / review / FAQ question (shown in the item popup).
+  function blockItemBody(b, i, it, j) {
+    const inp = (k, ph, mx, v) => `<input type="text" class="po-field-input" data-blk-item="${k}" data-i="${i}" data-j="${j}" maxlength="${mx}" placeholder="${esc(ph)}" value="${esc(v ?? '')}">`;
+    const txt = (k, ph, mx, v, rows = 4) => `<textarea class="po-field-input" rows="${rows}" style="resize:vertical" data-blk-item="${k}" data-i="${i}" data-j="${j}" maxlength="${mx}" placeholder="${esc(ph)}">${esc(v ?? '')}</textarea>`;
+    const lbl = t => `<label class="po-field-label">${t}</label>`;
+    if (b.type === 'features') return `
+      <div class="ecom-qa-pair"><div>${lbl('Icon')}<div class="ecom-qa-icon"><select class="po-field-input ecom-blk-icon" data-blk-item="icon" data-i="${i}" data-j="${j}">${s.dz.cat.icons.map(ic => `<option value="${esc(ic)}" ${ic === it.icon ? 'selected' : ''}>${esc(ic.replace(/^fa-/, '').replace(/-/g, ' '))}</option>`).join('')}</select><i class="fa ${esc(it.icon || 'fa-star')} ecom-blk-icon-prev"></i></div></div>
+        <div>${lbl('Title')}${inp('title', 'For example: Fast delivery', 60, it.title)}</div></div>
+      <div>${lbl('Short text')}${inp('text', 'For example: Delivered to your door.', 160, it.text)}</div>`;
+    if (b.type === 'testimonials') return `
+      <div class="ecom-qa-pair"><div>${lbl('Customer name')}${inp('name', 'Customer name', 80, it.name)}</div>
+        <div>${lbl('Rating')}<select class="po-field-input" data-blk-item="rating" data-i="${i}" data-j="${j}">${[5, 4, 3, 2, 1].map(r => `<option value="${r}" ${Number(it.rating) === r ? 'selected' : ''}>${STARS(r)}</option>`).join('')}</select></div></div>
+      <div>${lbl('What they said')}${txt('text', 'What they said', 600, it.text)}</div>`;
+    return `<div>${lbl('Question')}${inp('q', 'For example: Do you deliver on Sundays?', 200, it.q)}</div>
+      <div>${aiLabel('Answer', 'faq_answer')}${txt('a', 'Answer', 2000, it.a, 6)}</div>`;
+  }
+
+  const FAQ_SHOW = [3, 5, 8, 10, 15, 30];
   function itemsHtml(b, i) {
     const items = b.items || [];
     const max   = BLK_ITEMS[b.type];
-    const inp   = (j, k, ph, max, v) => `<input type="text" class="po-field-input" data-blk-item="${k}" data-i="${i}" data-j="${j}" maxlength="${max}" placeholder="${esc(ph)}" value="${esc(v ?? '')}">`;
-    const txt   = (j, k, ph, max, v) => `<textarea class="po-field-input" rows="2" style="resize:vertical" data-blk-item="${k}" data-i="${i}" data-j="${j}" maxlength="${max}" placeholder="${esc(ph)}">${esc(v ?? '')}</textarea>`;
-    const row = (it, j) => {
-      let body = '';
-      if (b.type === 'features') {
-        body = `<select class="po-field-input ecom-blk-icon" data-blk-item="icon" data-i="${i}" data-j="${j}">${s.dz.cat.icons.map(ic => `<option value="${esc(ic)}" ${ic === it.icon ? 'selected' : ''}>${esc(ic.replace(/^fa-/, '').replace(/-/g, ' '))}</option>`).join('')}</select>
-          <i class="fa ${esc(it.icon || 'fa-star')} ecom-blk-icon-prev"></i>${inp(j, 'title', 'Title', 60, it.title)}${inp(j, 'text', 'Short text', 160, it.text)}`;
-      } else if (b.type === 'testimonials') {
-        body = `${inp(j, 'name', 'Customer name', 80, it.name)}
-          <select class="po-field-input" data-blk-item="rating" data-i="${i}" data-j="${j}" style="max-width:110px">${[5, 4, 3, 2, 1].map(r => `<option value="${r}" ${Number(it.rating) === r ? 'selected' : ''}>${'★'.repeat(r)}</option>`).join('')}</select>
-          ${txt(j, 'text', 'What they said', 600, it.text)}`;
-      } else {
-        body = `${inp(j, 'q', 'Question', 200, it.q)}${txt(j, 'a', 'Answer', 2000, it.a)}<div class="ecom-ai-item">${aiBtn('faq_answer')}</div>`;
-      }
-      return `<div class="ecom-blk-item ecom-blk-item-${b.type}">${body}<button type="button" class="ecom-blk-btn danger" data-blk-item-del="${j}" data-i="${i}" title="Remove"><i class="fa fa-xmark"></i></button></div>`;
-    };
+    const show  = Number(b.show) || 5;
+    const lines = items.map((it, j) => {
+      const cut = b.type === 'faq' && j === show && items.length > show ? '<div class="ecom-qa-cut"><span>Only on the FAQ page</span></div>' : '';
+      return cut + listLine({ type: b.type, scope: i, it, j, n: items.length, delAttr: `data-blk-item-del="${j}" data-i="${i}"` });
+    }).join('');
     const label = { features: 'Badges', testimonials: 'Reviews', faq: 'Questions' }[b.type];
     const empty = { features: 'No badges yet.', testimonials: 'No reviews yet. Add what your customers say about you.', faq: 'No questions yet.' }[b.type];
     return `
-      <div class="po-field full"><label class="po-field-label">${label} (${items.length}/${max})</label>
-        <div class="ecom-blk-items">${items.length ? items.map(row).join('') : `<div class="ecom-empty" style="padding:10px">${empty}</div>`}</div>
+      ${b.type === 'faq' ? `<div class="po-field"><label class="po-field-label">Questions on the homepage</label>
+        <select class="po-field-input" data-blk-f="show" data-num data-i="${i}">
+          ${FAQ_SHOW.map(n => `<option value="${n}" ${n === show ? 'selected' : ''}>${n === 30 ? 'All' : `First ${n}`}</option>`).join('')}
+        </select>
+        <small style="color:#64748b">The rest are on the FAQ page, with a "See all questions" link.</small>
+      </div>` : ''}
+      <div class="po-field full"><label class="po-field-label">${label} (${items.length}/${max})${items.length ? ' - click one to edit' : ''}</label>
+        <div class="ecom-qa-list">${lines || `<div class="ecom-empty" style="padding:10px">${empty}</div>`}</div>
         ${items.length < max ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
           <button type="button" class="svc-form-btn" data-blk-item-add="${i}" style="padding:5px 12px;font-size:12px"><i class="fa fa-plus"></i> Add ${{ features: 'badge', testimonials: 'review', faq: 'question' }[b.type]}</button>
           ${b.type === 'faq' ? aiBtn('faq_list', `data-i="${i}"`) : ''}
@@ -2847,15 +3212,17 @@ const Ecom = (() => {
     let v = el.value;
     if (el.dataset.blkF) {
       b[el.dataset.blkF] = el.dataset.num !== undefined ? (v === '' ? null : Number(v)) : (v === '' ? null : v);
+      if (el.dataset.blkF === 'show') { renderBuilder(); syncDesignNote(); return; } // moves the "Only on the FAQ page" line
       if (el.dataset.blkF === 'title' || el.dataset.blkF === 'category_id') {
-        const sum = $(`#ecom-bld-main [data-blk-sum="${el.dataset.i}"]`);
-        if (sum) sum.textContent = blockSummary(b);
+        // the section's line in the list and the popup heading
+        $$(`#ecom-bld-main [data-blk-sum="${el.dataset.i}"]`).forEach(sum => { sum.textContent = blockSummary(b); });
       }
     } else {
       const it = b.items?.[Number(el.dataset.j)];
       if (!it) return;
       const k = el.dataset.blkItem;
       it[k] = k === 'rating' ? Number(v) : v;
+      refreshLine(`${el.dataset.i}:${el.dataset.j}`, it); // keep the item's line in the list up to date
       if (k === 'icon') { const prev = el.parentElement.querySelector('.ecom-blk-icon-prev'); if (prev) prev.className = `fa ${v} ecom-blk-icon-prev`; }
     }
     renderBuildPreview(s.dz.draft.theme_color);
@@ -2872,8 +3239,8 @@ const Ecom = (() => {
     if (add) {
       if (add.disabled) return true;
       const blank = s.dz.cat.byBlock[add.dataset.blkAdd]?.blank;
-      if (blank) setDraft(dd => { dd.sections.push(structuredClone(blank)); s.dz.openBlk = dd.sections.length - 1; });
-      setTimeout(() => $('#ecom-bld-main .ecom-blk.open')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 30);
+      // the new section opens in its popup straight away
+      if (blank) { s.dz.popIn = 'blk'; setDraft(dd => { dd.sections.push(structuredClone(blank)); s.dz.openBlk = dd.sections.length - 1; s.dz.openItem = null; }); s.dz.popIn = null; }
       return true;
     }
     const mv = t.closest('[data-blk-move]');
@@ -2883,6 +3250,7 @@ const Ecom = (() => {
       setDraft(dd => {
         [dd.sections[i], dd.sections[j]] = [dd.sections[j], dd.sections[i]];
         if (s.dz.openBlk === i) s.dz.openBlk = j; else if (s.dz.openBlk === j) s.dz.openBlk = i;
+        s.dz.openItem = null; // its key holds the section index
       });
       return true;
     }
@@ -2893,23 +3261,28 @@ const Ecom = (() => {
       const type = d.sections[i]?.type;
       ask('Remove section?', `"${name}" will be removed from your homepage.`, 'Remove').then(ok => {
         // index may have shifted while the dialog was open - only remove the same section
-        if (ok && s.dz.draft.sections[i]?.type === type) setDraft(dd => { dd.sections.splice(i, 1); s.dz.openBlk = -1; });
+        if (ok && s.dz.draft.sections[i]?.type === type) setDraft(dd => { dd.sections.splice(i, 1); s.dz.openBlk = -1; s.dz.openItem = null; });
       });
       return true;
     }
     const iadd = t.closest('[data-blk-item-add]');
     if (iadd) {
       const b = d.sections[Number(iadd.dataset.blkItemAdd)];
-      if (b && BLANK_ITEM[b.type]) setDraft(() => { b.items = [...(b.items || []), BLANK_ITEM[b.type]()]; });
-      setTimeout(() => { const rows = $$('#ecom-bld-main .ecom-blk-item'); rows[rows.length - 1]?.querySelector('input,textarea')?.focus(); }, 30);
+      if (b && BLANK_ITEM[b.type]) {
+        b.items = [...(b.items || []), BLANK_ITEM[b.type]()];
+        openItem(`${iadd.dataset.blkItemAdd}:${b.items.length - 1}`, true); // open the new item for typing
+        syncDesignNote();
+      }
       return true;
     }
     const idel = t.closest('[data-blk-item-del]');
     if (idel) {
       const b = d.sections[Number(idel.dataset.i)];
-      if (b) setDraft(() => { b.items.splice(Number(idel.dataset.blkItemDel), 1); });
+      const j = Number(idel.dataset.blkItemDel);
+      if (b) setDraft(() => { b.items.splice(j, 1); lineRemoved(idel.dataset.i, j); });
       return true;
     }
+    if (onListClick(e)) return true;
     const img = t.closest('[data-blk-img]');
     if (img) {
       const b = d.sections[Number(img.dataset.blkImg)];
@@ -2925,9 +3298,11 @@ const Ecom = (() => {
     if (t.closest('.ecom-blk-tools')) return true; // switch / spacer: handled by the change event
     const tog = t.closest('[data-blk-toggle]');
     if (tog) {
-      const i = Number(tog.dataset.blkToggle);
-      s.dz.openBlk = s.dz.openBlk === i ? -1 : i;
+      s.dz.openBlk = Number(tog.dataset.blkToggle); // opens the section popup
+      s.dz.openItem = null;
+      s.dz.popIn = 'blk';
       renderBuilder();
+      s.dz.popIn = null;
       return true;
     }
     return false;
@@ -2976,6 +3351,7 @@ const Ecom = (() => {
 
   function onBuilderClick(e) {
     if (onAiClick(e)) return;
+    if (onPopClick(e)) return;
     const t = e.target;
     const dev = t.closest('[data-ecom-device]');
     if (dev) { setPreviewDevice(dev.dataset.ecomDevice); return; }
@@ -3357,7 +3733,7 @@ const Ecom = (() => {
       el.querySelector('[data-gw-save]')?.addEventListener('click', () => saveGateway(el, g));
       el.querySelector('[data-gw-help]')?.addEventListener('click', () => window.electronAPI.openExternal(g.help.url));
       el.querySelector('[data-gw-copy]')?.addEventListener('click', async () => {
-        try { await navigator.clipboard.writeText(g.notify_url); toast(`${g.notify_label || 'Callback URL'} copied`, 'success'); }
+        try { await copyToClipboard(g.notify_url); toast(`${g.notify_label || 'Callback URL'} copied`, 'success'); }
         catch { toast('Could not copy - select the URL and copy it', 'error'); }
       });
       el.querySelectorAll('[data-gw-mode] button').forEach(b => b.addEventListener('click', () => {
@@ -3484,12 +3860,17 @@ const Ecom = (() => {
       label.before(head);
       head.append(label);
       head.insertAdjacentHTML('beforeend',
-        `<button type="button" class="po-btn-ghost ecom-pg-sample" data-pg-sample="${k}" title="Write a starter page from your store details. You can change any of it.">
-           <i class="fa fa-wand-magic-sparkles"></i> Fill with sample
-         </button>`);
+        `<span class="ecom-pg-tools">
+           ${aiBtn('page', `data-title="${esc(label.textContent.trim())}"`)}
+           <button type="button" class="po-btn-ghost ecom-pg-sample" data-pg-sample="${k}" title="Write a starter page from your store details. You can change any of it.">
+             <i class="fa fa-file-lines"></i> Fill with sample
+           </button>
+         </span>`);
     });
     // "Write with AI" panels: Esc closes the panel, not the window (capture runs first).
     document.addEventListener('keydown', onAiKey, true);
+    // Website Design popups (section / item): Esc closes the top one.
+    document.addEventListener('keydown', e => { if (designOpen()) onPopKey(e); }, true);
     $('#ecom-setup-content')?.addEventListener('click', e => {
       if (onAiClick(e)) return;
       const b = e.target.closest('[data-pg-sample]');
@@ -3545,8 +3926,15 @@ const Ecom = (() => {
     $('#ecom-design-reset')?.addEventListener('click', resetDesign);
     const bld = $('#ecom-design-modal [data-dpane="build"]');
     bld?.addEventListener('click', onBuilderClick);
+    // Double-clicking a popup's title bar: smooth full screen (instead of app.js's instant one)
+    bld?.addEventListener('dblclick', e => {
+      const bar = e.target.closest('.ecom-pop .mac-titlebar');
+      if (!bar || e.target.closest('button, label')) return;
+      e.stopPropagation();
+      popToggleZoom(bar.closest('.mac-window'));
+    });
     bld?.addEventListener('keydown', e => {
-      if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-preset],[data-look],[data-variant],[data-goto],[data-blk-toggle]')) { e.preventDefault(); onBuilderClick(e); }
+      if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-preset],[data-look],[data-variant],[data-goto],[data-blk-toggle],[data-li-toggle]')) { e.preventDefault(); onBuilderClick(e); }
     });
     bld?.addEventListener('input', e => {
       if (e.target.id === 'ecom-tpl-color') setTplColor(e.target.value);

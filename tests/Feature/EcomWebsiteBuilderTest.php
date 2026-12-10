@@ -197,6 +197,20 @@ it('cleans saved sections: unknown types, duplicates, bad links and extra keys',
         ->and($out[6]['items'])->toBe([['q' => 'Open?', 'a' => 'Yes']]);
 });
 
+it('shows the first few FAQ questions on the homepage and all of them on the FAQ page', function () {
+    $items = collect(range(1, 7))->map(fn ($n) => ['q' => "Question number $n?", 'a' => "Answer $n"])->all();
+
+    expect(Store::normalizeSections([['type' => 'faq', 'items' => $items]])[0]['show'])->toBe(5)
+        ->and(Store::normalizeSections([['type' => 'faq', 'show' => 99]])[0]['show'])->toBe(30);
+
+    $html = renderStorefront(makeStore(['is_published' => true, 'sections' => [['type' => 'faq', 'show' => 3, 'items' => $items]]]));
+
+    // 3 on the homepage + all 7 in the #faq page template
+    expect(substr_count($html, 'Question number 1?'))->toBe(2)
+        ->and(substr_count($html, 'Question number 7?'))->toBe(1)
+        ->and($html)->toContain('See all 7 questions');
+});
+
 it('saves sections and policy pages through the store service', function () {
     $store = app(StoreService::class)->update(makeStore(), [
         'sections' => [['type' => 'faq', 'items' => [['q' => 'Q', 'a' => 'A']]]],
@@ -599,4 +613,29 @@ describe('Write with AI', function () {
         expect($svc->write($store, ['kind' => 'faq_answer', 'question' => ' '])['status'])->toBe(422)
             ->and($svc->write($store, ['kind' => 'banner']))->toMatchArray(['status' => 422, 'error' => 'AI writing is not set up on the server yet.']);
     });
+});
+
+it('writes a store page from its title and the delivery details', function () {
+    Schema::create('ecom_listings', function (Blueprint $t) {
+        $t->id();
+        $t->unsignedBigInteger('business_id');
+        $t->unsignedBigInteger('product_id')->nullable();
+        $t->boolean('is_published')->default(true);
+        $t->string('title')->nullable();
+        $t->integer('sort_order')->default(0);
+        $t->timestamps();
+    });
+    $prompt = null;
+    $gemini = Mockery::mock(\Modules\Pos\Services\PosGeminiClient::class);
+    $gemini->shouldReceive('generate')->once()->andReturnUsing(function ($body) use (&$prompt) {
+        $prompt = $body['contents'][0]['parts'][0]['text'];
+
+        return ['successful' => true, 'status' => 200, 'json' => ['candidates' => [['content' => ['parts' => [['text' => '{"text":"<h2>Where we deliver</h2><p>Island-wide.</p>"}']]]]]]];
+    });
+    $svc   = new \Modules\Ecommerce\Services\StoreCopyAiService($gemini);
+    $store = makeStore(['shipping_flat_rate' => 250, 'currency' => 'LKR', 'contact_phone' => '0771234567']);
+
+    expect($svc->write($store, ['kind' => 'page'])['status'])->toBe(422);
+    expect($svc->write($store, ['kind' => 'page', 'title' => 'Shipping & delivery'])['text'])->toBe('<h2>Where we deliver</h2><p>Island-wide.</p>')
+        ->and($prompt)->toContain('Page title: Shipping & delivery')->toContain('250.00 LKR per order')->toContain('Phone: 0771234567');
 });
