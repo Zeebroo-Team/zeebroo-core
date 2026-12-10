@@ -759,6 +759,7 @@
     const res = await call().catch(() => ({ status: 0 }));
     F.busy = false;
     if (res.status >= 200 && res.status < 300) {
+      if (res.offline) toast('No internet - saved on this PC. It uploads when the internet is back.', 'info');
       await load();
       if (isOpen()) render();
       return res.body?.data || true;
@@ -1084,6 +1085,7 @@
     F.saving = false;
     if (res.status === 200 && res.body?.data) {
       applyForm(res.body.data);
+      if (res.offline) toast('No internet - form saved on this PC. It uploads when the internet is back.', 'info');
       F.flash = true;
       F.flashTimer = setTimeout(() => { F.flash = false; markDirty(); }, 2200);
       await load(); // other forms may have lost their default star

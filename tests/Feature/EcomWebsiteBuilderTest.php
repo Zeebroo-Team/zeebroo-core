@@ -543,3 +543,60 @@ it('puts the chat colours, sizes and icon on the chat box, with readable text on
     expect(renderStorefront($plain, ['chatbot' => $plain->resolvedChatbot()]))
         ->toContain('--cc:var(--accent);--cc-on:var(--on-accent)')->not->toContain(';--cc-icx:');
 });
+
+it('keeps the About us text as cleaned rich text and cuts banner text to 1000', function () {
+    $out = Store::normalizeSections([
+        ['type' => 'about', 'text' => '<p>We are <strong>local</strong><script>alert(1)</script></p><ul><li>Fast</li></ul>'],
+        ['type' => 'banner', 'text' => str_repeat('a', 1500)],
+        ['type' => 'about', 'text' => 'second about is dropped'],
+    ]);
+
+    expect($out[0]['text'])->toContain('<strong>local</strong>')->toContain('<li>Fast</li>')->not->toContain('script')
+        ->and(mb_strlen($out[1]['text']))->toBe(1000)
+        ->and($out)->toHaveCount(2);
+    expect(Store::normalizeSections([['type' => 'about', 'text' => '<p> </p>']])[0]['text'])->toBeNull();
+});
+
+describe('Write with AI', function () {
+    beforeEach(function () {
+        Schema::create('ecom_listings', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('business_id');
+            $t->unsignedBigInteger('product_id')->nullable();
+            $t->boolean('is_published')->default(true);
+            $t->string('title')->nullable();
+            $t->integer('sort_order')->default(0);
+            $t->timestamps();
+        });
+    });
+
+    $reply = fn (string $json) => ['successful' => true, 'status' => 200, 'json' => ['candidates' => [['content' => ['parts' => [['text' => $json]]]]]]];
+
+    it('returns cleaned rich text for the About us story', function () use ($reply) {
+        $gemini = Mockery::mock(\Modules\Pos\Services\PosGeminiClient::class);
+        $gemini->shouldReceive('generate')->once()->andReturn($reply('{"text":"<p>Hello — friends</p><script>x</script>"}'));
+
+        $out = (new \Modules\Ecommerce\Services\StoreCopyAiService($gemini))->write(makeStore(), ['kind' => 'about']);
+
+        expect($out['text'])->toBe('<p>Hello - friends</p>');
+    });
+
+    it('returns question and answer items for a list', function () use ($reply) {
+        $gemini = Mockery::mock(\Modules\Pos\Services\PosGeminiClient::class);
+        $gemini->shouldReceive('generate')->once()->andReturn($reply('```json' . "\n" . '{"items":[{"q":"Do you deliver?","a":"Yes."},{"q":"","a":"no question"}]}' . "\n```"));
+
+        $out = (new \Modules\Ecommerce\Services\StoreCopyAiService($gemini))->write(makeStore(), ['kind' => 'faq_list']);
+
+        expect($out['items'])->toBe([['q' => 'Do you deliver?', 'a' => 'Yes.']]);
+    });
+
+    it('needs a question before suggesting an answer, and reports a missing API key', function () {
+        $gemini = Mockery::mock(\Modules\Pos\Services\PosGeminiClient::class);
+        $gemini->shouldReceive('generate')->once()->andReturn(['successful' => false, 'status' => 0, 'json' => null]);
+        $svc   = new \Modules\Ecommerce\Services\StoreCopyAiService($gemini);
+        $store = makeStore();
+
+        expect($svc->write($store, ['kind' => 'faq_answer', 'question' => ' '])['status'])->toBe(422)
+            ->and($svc->write($store, ['kind' => 'banner']))->toMatchArray(['status' => 422, 'error' => 'AI writing is not set up on the server yet.']);
+    });
+});

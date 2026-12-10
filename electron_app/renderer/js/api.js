@@ -1038,6 +1038,7 @@ const API = (() => {
     ecomStore:             ()          => request('GET',    '/ecom/store'),
     ecomStoreUpdate:       (body)      => request('PATCH',  '/ecom/store', body),
     ecomStorePreview:      (body)      => request('POST',   '/ecom/store/preview', body),
+    ecomAiWrite:           (body)      => request('POST',   '/ecom/ai/write', body),
     ecomListings:          (q, state, cat) => request('GET', `/ecom/listings?q=${encodeURIComponent(q||'')}&state=${encodeURIComponent(state||'')}&category_id=${encodeURIComponent(cat||'')}`),
     ecomListingCandidates: (q, cat)    => request('GET',    `/ecom/listings/candidates?q=${encodeURIComponent(q||'')}&category_id=${encodeURIComponent(cat||'')}`),
     ecomListingCategories: ()          => request('GET',    '/ecom/listings/categories'),

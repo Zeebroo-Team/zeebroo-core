@@ -30,9 +30,13 @@
   const STATUS = {
     active: ['Active', '#3b82f6'], completed: ['Completed', '#16a34a'], cancelled: ['Cancelled', '#94a3b8'],
     paid: ['Paid', '#16a34a'], partial: ['Part paid', '#f59e0b'], due: ['Due', '#64748b'], overdue: ['Overdue', '#ef4444'],
+    offline: ['Not uploaded', '#f97316'],
   };
   const pill = key => { const [l, c] = STATUS[key] || [key, '#64748b']; return `<span class="isl-st" style="--c:${c}">${esc(l)}</span>`; };
-  const planPill = p => p.status === 'active' && p.is_overdue ? pill('overdue') : pill(p.status);
+  // The connection state the status bar shows (app.js, _offline)
+  const isOffline = () => typeof _offline !== 'undefined' && !!_offline && _offline.online === false;
+  // Sold while offline: on this PC only until it uploads
+  const planPill = p => (p.status === 'active' && p.is_overdue ? pill('overdue') : pill(p.status)) + (p.offline ? ` ${pill('offline')}` : '');
   const pct = p => Number(p.total_payable) > 0 ? Math.min(100, Math.round(Number(p.amount_paid) / Number(p.total_payable) * 100)) : 0;
 
   /** Same rule as PosInstallmentService::allocate(). */
@@ -107,7 +111,7 @@
     if (seq !== posSeq) return;
     if (res.status !== 200) {
       $('#inst-pos-pagination').innerHTML = '';
-      grid.innerHTML = `<div class="job-empty" style="color:#ef4444"><i class="fa fa-circle-exclamation"></i>${res.status === 0 ? 'No internet connection. Installments need the server.' : esc(firstError(res, 'Failed to load installments'))}</div>`;
+      grid.innerHTML = `<div class="job-empty" style="color:#ef4444"><i class="fa fa-circle-exclamation"></i>${res.status === 0 ? 'No internet connection, and the installment plans are not on this PC yet.' : esc(firstError(res, 'Failed to load installments'))}</div>`;
       return;
     }
     C.pos.rows = res.body?.data || [];
@@ -266,6 +270,7 @@
         </aside>
         <div class="mac-detail jt-content" id="isl-d-content">
           ${D.done ? `<div class="job-banner"><i class="fa fa-circle-check"></i> Sale complete on bill ${esc(p.sale?.sale_number || '')}.${Number(p.down_payment) > 0 ? ` Down payment ${money(p.down_payment)} received.` : ''}</div>` : ''}
+          ${p.offline ? `<div class="job-banner warn"><i class="fa fa-cloud-arrow-up"></i> Sold while offline and not uploaded yet. ${esc(p.plan_number)} is the number on the printed agreement - the plan also gets an INS number once it uploads, and both find it.</div>` : ''}
           ${p.status === 'cancelled' ? `<div class="job-banner warn"><i class="fa fa-ban"></i> Cancelled ${fmtDate(p.cancelled_at, true)}. The bill was reverted, so nothing more is collected.</div>` : ''}
           ${p.status === 'completed' ? `<div class="job-banner"><i class="fa fa-circle-check"></i> Fully paid ${fmtDate(p.completed_at, true)}.</div>` : ''}
           ${active && p.overdue_count > 0 ? `<div class="job-banner warn" style="background:#fee2e2;color:#b91c1c"><i class="fa fa-triangle-exclamation"></i> ${p.overdue_count} installment${p.overdue_count === 1 ? '' : 's'} overdue · ${money(p.overdue_amount)}</div>` : ''}
@@ -421,6 +426,7 @@
       <div class="isl-pay-body">
         <div class="isl-pay-main mac-scroll">
           <div class="svc-form-alert" id="isl-p-alert" style="display:none"></div>
+          ${isOffline() ? `<div class="job-banner warn" style="margin-bottom:12px"><i class="fa fa-wifi"></i><span><b>You are offline.</b> The balance is this PC's copy. If another till takes a payment on this plan before this one uploads, the server may refuse one of them - check Offline &amp; Sync History if that happens.</span></div>` : ''}
           <div class="isl-pay-plan">
             <div class="isl-pay-plan-top"><span><b>${esc(p.product?.name || '-')}</b> <span class="isl-muted">${esc(planLabel(p.installments, p.frequency))} · ${money(p.per_installment)} a ${u.per}</span></span>${planPill(p)}</div>
             <div class="isl-progress"><span style="width:${pct(p)}%"></span></div>
@@ -537,7 +543,7 @@
     const payment = res.body?.payment;
     const print = $('#isl-p-print')?.checked;
     closeModal('isl-pay-modal');
-    toast(`${money(amt)} received on ${plan.plan_number}${plan.status === 'completed' ? ' - plan paid off' : ''}`, 'success', () => openDetail(plan.id));
+    toast(`${money(amt)} received on ${plan.plan_number}${plan.status === 'completed' ? ' - plan paid off' : ''}${res.offline ? ' (saved on this PC, uploads when the internet is back)' : ''}`, 'success', () => openDetail(plan.id));
     if (C.detail?.id === plan.id) {
       if (plan.schedule) { C.detail.plan = plan; renderDetail(false); } else reloadDetail();
     }

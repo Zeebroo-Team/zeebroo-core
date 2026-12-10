@@ -2001,7 +2001,11 @@ const Ecom = (() => {
       return;
     }
 
-    if (sec === 'blocks') { main.innerHTML = blocksHtml(); return; }
+    if (sec === 'blocks') {
+      main.innerHTML = blocksHtml();
+      main.querySelectorAll('textarea[data-rich]').forEach(ta => RichText.mount(ta, { max: 2000 }));
+      return;
+    }
 
     const part = cat.byKey[sec];
     if (!part) return;
@@ -2301,7 +2305,7 @@ const Ecom = (() => {
         <div class="ecom-grid2">
           <div class="po-field full"><label class="po-field-label">Helper name</label><input type="text" class="po-field-input" data-chat-f="name" maxlength="60" value="${val('name')}" placeholder="${esc(s.store?.name || 'Your shop name')}"></div>
           <div class="po-field full"><label class="po-field-label">Picture</label><div class="ecom-chat-avs">${avatars}</div>${!s.store?.logo_url && c.avatar === 'logo' ? '<small style="color:#64748b">No logo yet - a headset icon shows until you add one in Store Setup.</small>' : ''}</div>
-          <div class="po-field full"><label class="po-field-label">Welcome message</label><textarea class="po-field-input" rows="2" style="resize:vertical" data-chat-f="welcome" maxlength="400" placeholder="How can we help you today?">${val('welcome')}</textarea></div>
+          <div class="po-field full">${aiLabel('Welcome message', 'chat_welcome')}<textarea class="po-field-input" rows="2" style="resize:vertical" data-chat-f="welcome" maxlength="400" placeholder="How can we help you today?">${val('welcome')}</textarea></div>
         </div>
         <div class="ecom-chat-sws">
           ${sw('greeting', 'Say good morning automatically', 'Greets with Good morning, Good afternoon or Good evening by the customer\'s time.')}
@@ -2322,13 +2326,15 @@ const Ecom = (() => {
               <input type="text" class="po-field-input" data-chat-qi="q" data-j="${j}" maxlength="150" placeholder="Question, for example: Do you deliver on Sundays?" value="${esc(it.q ?? '')}">
               <textarea class="po-field-input" rows="2" style="resize:vertical" data-chat-qi="a" data-j="${j}" maxlength="1500" placeholder="Answer">${esc(it.a ?? '')}</textarea>
               <button type="button" class="ecom-blk-btn danger" data-chat-q-del="${j}" title="Remove"><i class="fa fa-xmark"></i></button>
+              <div class="ecom-ai-item">${aiBtn('chat_answer')}</div>
             </div>`).join('') : '<div class="ecom-empty" style="padding:10px">No questions of your own yet. Add some, or start with the common ones.</div>'}</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
             ${qs.length < CHAT_MAX_Q ? '<button type="button" class="svc-form-btn" data-chat-q-add style="padding:5px 12px;font-size:12px"><i class="fa fa-plus"></i> Add question</button>' : ''}
             ${qs.length < CHAT_MAX_Q && CHAT_STARTER.some(x => !qs.some(q => q.q === x.q)) ? '<button type="button" class="svc-form-btn" data-chat-q-starter style="padding:5px 12px;font-size:12px"><i class="fa fa-wand-magic-sparkles"></i> Add common questions</button>' : ''}
+            ${qs.length < CHAT_MAX_Q ? aiBtn('chat_list') : ''}
           </div>
         </div>
-        <div class="po-field full" style="margin-top:12px"><label class="po-field-label">When the helper has no answer</label><textarea class="po-field-input" rows="2" style="resize:vertical" data-chat-f="fallback" maxlength="400">${val('fallback')}</textarea>
+        <div class="po-field full" style="margin-top:12px">${aiLabel('When the helper has no answer', 'chat_fallback')}<textarea class="po-field-input" rows="2" style="resize:vertical" data-chat-f="fallback" maxlength="400">${val('fallback')}</textarea>
           <small style="color:#64748b">Your contact details show below this message so the customer can reach you.</small></div>
       </div>`;
   }
@@ -2519,6 +2525,177 @@ const Ecom = (() => {
       </div>`).join('');
   }
 
+  // ── Write with AI ──
+  // A small button (data-ai="<kind>") next to a field. Clicking it opens a panel under the
+  // field: an optional note, then the AI draft to review with Use this / Try again. The draft
+  // goes into the field (or adds questions to the list) only when the owner clicks Use this.
+  // POST ecom/ai/write (StoreCopyAiService) saves nothing. Customer reviews have no AI on
+  // purpose: made-up reviews would mislead shoppers.
+  const AI_LABEL = { faq_answer: 'Suggest answer', chat_answer: 'Suggest answer', faq_list: 'Suggest questions', chat_list: 'Suggest questions' };
+  const AI_HINT  = {
+    about:       'Anything to include? For example: family shop since 2015, we deliver island-wide (optional)',
+    store_about: 'Anything to include? For example: what you sell and who you sell to (optional)',
+    faq_answer:  'What should the answer say? For example: yes, Colombo only, Rs. 350 (optional)',
+    chat_answer: 'What should the reply say? (optional)',
+    faq_list:    'Any topics? For example: delivery, returns, warranty (optional)',
+    chat_list:   'Any topics? For example: delivery, payment, opening hours (optional)',
+  };
+  const isAiList = kind => kind.endsWith('_list');
+  const aiBtn = (kind, attrs = '') =>
+    `<button type="button" class="ecom-ai-btn" data-ai="${kind}" ${attrs} title="Let AI write a draft for you to check"><i class="fa fa-wand-magic-sparkles"></i> ${AI_LABEL[kind] || 'Write with AI'}</button>`;
+  // A field label with the AI button on the right.
+  const aiLabel = (label, kind, attrs = '') => `<div class="ecom-ai-row"><label class="po-field-label">${label}</label>${aiBtn(kind, attrs)}</div>`;
+
+  // Where a button's draft goes: the text box in its field / list row, and the question beside it.
+  function aiScope(btn) {
+    const scope = btn.closest('.ecom-blk-item, .po-field');
+    return {
+      scope,
+      target:   isAiList(btn.dataset.ai) ? null : scope?.querySelector('textarea'),
+      question: scope?.querySelector('input[type="text"]')?.value || '',
+    };
+  }
+
+  // Questions already in the list (so AI does not repeat them) and how to add new ones.
+  function aiListTarget(btn) {
+    const d = s.dz.draft;
+    if (btn.dataset.ai === 'chat_list') {
+      return {
+        existing: (d?.chatbot?.questions || []).map(q => q.q).filter(Boolean),
+        room: () => CHAT_MAX_Q - (s.dz.draft?.chatbot?.questions || []).length,
+        add: items => setDraft(dd => { dd.chatbot.questions = [...(dd.chatbot.questions || []), ...items].slice(0, CHAT_MAX_Q); }),
+      };
+    }
+    const i = Number(btn.dataset.i);
+    const b = () => s.dz.draft?.sections?.[i];
+    return {
+      existing: (b()?.items || []).map(q => q.q).filter(Boolean),
+      room: () => BLK_ITEMS.faq - (b()?.items || []).length,
+      add: items => setDraft(() => { const blk = b(); if (blk?.type === 'faq') blk.items = [...(blk.items || []), ...items].slice(0, BLK_ITEMS.faq); }),
+    };
+  }
+
+  function aiClose(pop) {
+    pop?._btn?.classList.remove('on');
+    pop?.remove();
+  }
+
+  function aiOpen(btn) {
+    const open = $('.ecom-ai-pop');
+    const same = open?._btn === btn;
+    aiClose(open);
+    if (same) return;
+    const kind = btn.dataset.ai;
+    const { scope, target } = aiScope(btn);
+    if (!scope) return;
+    const pop = document.createElement('div');
+    pop.className = 'ecom-ai-pop';
+    pop.innerHTML = `
+      <div class="ecom-ai-head"><i class="fa fa-wand-magic-sparkles"></i> ${isAiList(kind) ? 'AI suggests questions and answers from your store details' : 'AI writes a draft from your store details'}${target && !(target._rte ? RichText.isEmpty(target) : !target.value.trim()) ? ' and your current text' : ''}</div>
+      <div class="ecom-ai-ask">
+        <input type="text" class="po-field-input" data-ai-hint maxlength="500" placeholder="${esc(AI_HINT[kind] || 'Anything to include? (optional)')}">
+        <button type="button" class="po-btn-primary" data-ai-go><i class="fa fa-wand-magic-sparkles"></i> Write</button>
+        <button type="button" class="po-btn-ghost" data-ai-close>Cancel</button>
+      </div>
+      <div class="ecom-ai-out" hidden></div>
+      <div class="ecom-ai-acts" hidden>
+        <button type="button" class="po-btn-primary" data-ai-use><i class="fa fa-check"></i> Use this</button>
+        <button type="button" class="po-btn-ghost" data-ai-go><i class="fa fa-rotate"></i> Try again</button>
+        <button type="button" class="po-btn-ghost" data-ai-close>Cancel</button>
+      </div>`;
+    pop._btn = btn;
+    btn.classList.add('on');
+    scope.append(pop);
+    pop.querySelector('[data-ai-hint]').focus();
+    pop.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+
+  async function aiGo(pop) {
+    if (pop._busy) return;
+    const btn  = pop._btn;
+    const kind = btn.dataset.ai;
+    const { target, question } = aiScope(btn);
+    if (kind.endsWith('_answer') && !question.trim()) { toast('Type the question first, then ask AI for an answer.', 'error'); return; }
+    const out = pop.querySelector('.ecom-ai-out');
+    pop._busy = true;
+    pop.querySelectorAll('button').forEach(b => { if (b.dataset.aiClose === undefined) b.disabled = true; });
+    out.hidden = false;
+    out.className = 'ecom-ai-out busy';
+    out.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Writing...';
+    const res = await API.ecomAiWrite({
+      kind,
+      hint: pop.querySelector('[data-ai-hint]').value.trim() || null,
+      current: target ? (target.value || null) : null,
+      question: question.trim() || null,
+      existing: isAiList(kind) ? aiListTarget(btn).existing : null,
+    });
+    pop._busy = false;
+    if (!pop.isConnected) return;
+    pop.querySelectorAll('button').forEach(b => { b.disabled = false; });
+    if (res.status !== 200) {
+      out.className = 'ecom-ai-out err';
+      out.textContent = errMsg(res, 'AI could not write this right now. Try again.');
+      return;
+    }
+    pop._result = res.body.data;
+    out.className = 'ecom-ai-out';
+    if (pop._result.items) {
+      out.innerHTML = `<ol>${pop._result.items.map(it => `<li><b>${esc(it.q)}</b><span>${esc(it.a)}</span></li>`).join('')}</ol>`;
+    } else if (target?._rte) {
+      out.innerHTML = `<div class="ecom-ai-rich">${RichText.clean(pop._result.text)}</div>`;
+    } else {
+      out.innerHTML = `<div style="white-space:pre-line">${esc(pop._result.text)}</div>`;
+    }
+    pop.querySelector('.ecom-ai-acts').hidden = false;
+    pop.querySelector('.ecom-ai-ask [data-ai-go]').hidden = true;
+    pop.querySelector('.ecom-ai-ask [data-ai-close]').hidden = true;
+  }
+
+  function aiUse(pop) {
+    const r = pop._result;
+    if (!r) return;
+    const btn = pop._btn;
+    if (r.items) {
+      const list = aiListTarget(btn);
+      const room = list.room();
+      if (room <= 0) { toast('The list is full. Remove a question to add more.', 'error'); return; }
+      aiClose(pop);
+      list.add(r.items.slice(0, room).map(it => ({ q: it.q, a: it.a })));
+      toast(room < r.items.length ? `Added ${room} - the list is now full.` : `Added ${r.items.length} questions. Check them, then save.`, 'success');
+      return;
+    }
+    const { target } = aiScope(btn);
+    aiClose(pop);
+    if (!target) return;
+    if (target._rte) RichText.set(target, r.text);
+    else {
+      target.value = target.maxLength > 0 ? r.text.slice(0, target.maxLength) : r.text;
+      target.dispatchEvent(new Event('input', { bubbles: true }));
+      target.focus();
+    }
+    toast('Added. Check the text, then save.', 'success');
+  }
+
+  // Clicks on AI buttons and panels (Store Setup and Website Design). Returns true when handled.
+  function onAiClick(e) {
+    const t = e.target;
+    const btn = t.closest('[data-ai]');
+    if (btn) { e.preventDefault(); aiOpen(btn); return true; }
+    const pop = t.closest('.ecom-ai-pop');
+    if (!pop) return false;
+    if (t.closest('[data-ai-close]')) aiClose(pop);
+    else if (t.closest('[data-ai-go]')) aiGo(pop);
+    else if (t.closest('[data-ai-use]')) aiUse(pop);
+    return true;
+  }
+
+  function onAiKey(e) {
+    const pop = e.target.closest?.('.ecom-ai-pop');
+    if (!pop) return;
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); aiClose(pop); }
+    if (e.key === 'Enter' && e.target.matches('[data-ai-hint]')) { e.preventDefault(); aiGo(pop); }
+  }
+
   // ── Homepage sections editor (draft.sections, saved with the design) ──
   const BLK_HINTS = {
     categories: 'Tiles come from the categories of your online products. Clicking one shows that category.',
@@ -2586,8 +2763,9 @@ const Ecom = (() => {
     const val   = k => esc(b[k] ?? '');
     const input = (k, label, max, ph = '', type = 'text', full = false) =>
       `<div class="po-field${full ? ' full' : ''}"><label class="po-field-label">${label}</label><input type="${type}" class="po-field-input" data-blk-f="${k}" data-i="${i}" maxlength="${max}" value="${val(k)}" placeholder="${esc(ph)}"></div>`;
-    const area  = (k, label, max, ph = '') =>
-      `<div class="po-field full"><label class="po-field-label">${label}</label><textarea class="po-field-input" rows="3" style="resize:vertical" data-blk-f="${k}" data-i="${i}" maxlength="${max}" placeholder="${esc(ph)}">${val(k)}</textarea></div>`;
+    // ai: the "Write with AI" kind; rich: shown in the rich text editor (mounted by mountBlockEditors)
+    const area  = (k, label, max, ph = '', ai = null, rich = false) =>
+      `<div class="po-field full">${ai ? aiLabel(label, ai) : `<label class="po-field-label">${label}</label>`}<textarea class="po-field-input" rows="3" style="resize:vertical" data-blk-f="${k}" data-i="${i}" ${rich ? 'data-rich' : `maxlength="${max}"`} placeholder="${esc(ph)}">${val(k)}</textarea></div>`;
     const image = () => `
       <div class="po-field full"><label class="po-field-label">Image</label>
         <div class="ecom-img-pick"><div class="prev wide" style="${b.image_url ? `background-image:url('${esc(b.image_url.replace(/'/g, '%27'))}')` : ''}">${b.image_url ? '' : '<i class="fa fa-image"></i>'}</div>
@@ -2612,7 +2790,8 @@ const Ecom = (() => {
     }
     f += input('title', 'Heading', 120, b.type === 'features' ? 'No heading' : b.type === 'category' ? 'Leave empty to use the category name' : '', 'text', !('limit' in b));
     if ('limit' in b) f += `<div class="po-field"><label class="po-field-label">Products to show</label><input type="number" class="po-field-input" data-blk-f="limit" data-num data-i="${i}" min="2" max="24" value="${val('limit')}"></div>`;
-    if (['banner', 'whatsapp', 'about'].includes(b.type)) f += area('text', b.type === 'about' ? 'Text' : 'Text', 1000, b.type === 'about' ? 'Leave empty to use About the Store from Store Setup' : '');
+    if (b.type === 'about') f += area('text', 'Text', 2000, 'Leave empty to use About the Store from Store Setup', 'about', true);
+    if (['banner', 'whatsapp'].includes(b.type)) f += area('text', 'Text', 1000, '', b.type);
     if (['banner', 'whatsapp'].includes(b.type)) f += input('button_text', 'Button text', 40);
     if (b.type === 'banner') f += input('button_link', 'Button link', 500, 'Leave empty to scroll to your products', 'url');
     if (['banner', 'about'].includes(b.type)) f += image();
@@ -2638,7 +2817,7 @@ const Ecom = (() => {
           <select class="po-field-input" data-blk-item="rating" data-i="${i}" data-j="${j}" style="max-width:110px">${[5, 4, 3, 2, 1].map(r => `<option value="${r}" ${Number(it.rating) === r ? 'selected' : ''}>${'★'.repeat(r)}</option>`).join('')}</select>
           ${txt(j, 'text', 'What they said', 600, it.text)}`;
       } else {
-        body = `${inp(j, 'q', 'Question', 200, it.q)}${txt(j, 'a', 'Answer', 2000, it.a)}`;
+        body = `${inp(j, 'q', 'Question', 200, it.q)}${txt(j, 'a', 'Answer', 2000, it.a)}<div class="ecom-ai-item">${aiBtn('faq_answer')}</div>`;
       }
       return `<div class="ecom-blk-item ecom-blk-item-${b.type}">${body}<button type="button" class="ecom-blk-btn danger" data-blk-item-del="${j}" data-i="${i}" title="Remove"><i class="fa fa-xmark"></i></button></div>`;
     };
@@ -2647,7 +2826,11 @@ const Ecom = (() => {
     return `
       <div class="po-field full"><label class="po-field-label">${label} (${items.length}/${max})</label>
         <div class="ecom-blk-items">${items.length ? items.map(row).join('') : `<div class="ecom-empty" style="padding:10px">${empty}</div>`}</div>
-        ${items.length < max ? `<button type="button" class="svc-form-btn" data-blk-item-add="${i}" style="margin-top:8px;padding:5px 12px;font-size:12px"><i class="fa fa-plus"></i> Add ${{ features: 'badge', testimonials: 'review', faq: 'question' }[b.type]}</button>` : ''}
+        ${items.length < max ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+          <button type="button" class="svc-form-btn" data-blk-item-add="${i}" style="padding:5px 12px;font-size:12px"><i class="fa fa-plus"></i> Add ${{ features: 'badge', testimonials: 'review', faq: 'question' }[b.type]}</button>
+          ${b.type === 'faq' ? aiBtn('faq_list', `data-i="${i}"`) : ''}
+        </div>` : ''}
+        ${b.type === 'testimonials' ? '<small style="color:#64748b">Add real words from your customers - for example from WhatsApp messages or Google reviews.</small>' : ''}
       </div>`;
   }
 
@@ -2792,6 +2975,7 @@ const Ecom = (() => {
   }
 
   function onBuilderClick(e) {
+    if (onAiClick(e)) return;
     const t = e.target;
     const dev = t.closest('[data-ecom-device]');
     if (dev) { setPreviewDevice(dev.dataset.ecomDevice); return; }
@@ -3304,7 +3488,10 @@ const Ecom = (() => {
            <i class="fa fa-wand-magic-sparkles"></i> Fill with sample
          </button>`);
     });
+    // "Write with AI" panels: Esc closes the panel, not the window (capture runs first).
+    document.addEventListener('keydown', onAiKey, true);
     $('#ecom-setup-content')?.addEventListener('click', e => {
+      if (onAiClick(e)) return;
       const b = e.target.closest('[data-pg-sample]');
       if (b) fillPageSample(b.dataset.pgSample);
       if (e.target.closest('#ecom-pg-add')) addOwnPage();
@@ -3364,6 +3551,9 @@ const Ecom = (() => {
     bld?.addEventListener('input', e => {
       if (e.target.id === 'ecom-tpl-color') setTplColor(e.target.value);
       if (e.target.matches('[data-blk-f],[data-blk-item]')) setBlockField(e.target);
+      // Rich text editor (About us text): its hidden textarea holds the HTML.
+      const rte = e.target.closest('.bp-rte');
+      if (rte && rte.previousElementSibling?.matches('textarea[data-blk-f]')) setBlockField(rte.previousElementSibling);
       if (e.target.matches('[data-chat-f],[data-chat-qi]')) setChatField(e.target);
       if (e.target.matches('[data-chat-color]')) setChatColor(e.target);
       // Contact page: text boxes update as you type (dropdowns and switches on change, below)

@@ -1428,6 +1428,7 @@
     C.saving = false;
     if (res.status === 200 && res.body?.data) {
       applyData(res.body.data);
+      if (res.offline) toast('No internet - display design saved on this PC. It uploads when the internet is back.', 'info');
       C.flash = true;
       C.flashTimer = setTimeout(() => { C.flash = false; markDirty(); }, 2200);
       if (isOpen()) renderSection();

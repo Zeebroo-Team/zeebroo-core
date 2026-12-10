@@ -37,6 +37,8 @@
   const unit = f => UNITS[f] || UNITS.monthly;
   const planLabel = (n, f) => `${n} ${Number(n) === 1 ? unit(f).one : unit(f).many}`;
   const numOrNull = v => (v === '' || v === null || v === undefined || isNaN(parseFloat(v))) ? null : parseFloat(v);
+  // The connection state the status bar shows (app.js, _offline)
+  const isOffline = () => typeof _offline !== 'undefined' && !!_offline && _offline.online === false;
 
   function uuid() {
     if (window.crypto?.randomUUID) return window.crypto.randomUUID();
@@ -266,6 +268,7 @@
         <aside class="isl-col isl-product" id="isl-product"></aside>
         <div class="isl-col isl-main mac-detail jt-content">
           <div class="svc-form-alert" id="isl-alert" style="display:none"></div>
+          ${isOffline() ? `<div class="job-banner warn" style="margin-bottom:12px"><i class="fa fa-wifi"></i><span><b>You are offline.</b> This sale is saved on this PC and uploads when the internet is back. Stock on other tills is not checked, so make sure the item is here. NIC copies and other files cannot be added until you are online.</span></div>` : ''}
           <section class="jt-sec">
             ${secHead('fa-list-ol', '1. Choose a plan', 'Explain each plan to the customer, then pick the one they want.')}
             <div class="isl-plans" id="isl-plans"></div>
@@ -776,7 +779,9 @@
         list.push(res.body.data[0].url);
         entry[key] = list.slice(0, 10);
       } else {
-        toast(firstError(res, 'Upload failed.'), 'error');
+        toast(!res || res.status === 0 || res.offline
+          ? 'No internet connection. Files such as NIC copies need the internet to upload.'
+          : firstError(res, 'Upload failed.'), 'error');
         break;
       }
     }
@@ -811,6 +816,38 @@
         id: s.id,
         entries: (S.entries[s.id] || []).filter(e => !s.repeat || Object.values(e).some(filled)),
       })),
+    };
+  }
+
+  /** The plan as shown in this window, with the answers labelled the way the server keeps them. */
+  function offlinePreview(sc) {
+    const S = I.sale;
+    const dates = dueDates(new Date(), S.settings.frequency, S.n);
+    const c = S.customer || {};
+    const cfg = S.settings.customer_details || {};
+    const payload = detailsPayload();
+    const sections = (S.layout || []).map(sec => {
+      const posted = (payload?.sections || []).find(x => x.id === sec.id);
+      return {
+        id: sec.id, title: sec.title || 'Details', repeat: !!sec.repeat,
+        entries: (posted?.entries || []).map(e => (sec.fields || [])
+          .filter(f => f.type !== 'heading' && f.key)
+          .map(f => ({ key: f.key, label: f.label || f.key, type: f.type || 'text', value: e[f.key] ?? null }))),
+      };
+    });
+    return {
+      price: S.price,
+      down_payment: sc.down_payment,
+      financed: sc.financed,
+      total_interest: sc.total_interest,
+      total_payable: sc.total_payable,
+      per_installment: sc.per_installment,
+      frequency: S.settings.frequency || 'monthly',
+      rows: sc.rows.map((r, i) => ({ no: r.no, principal: r.principal, interest: r.interest, amount: r.amount, due_date: dates[i] })),
+      product: { name: S.p.name || '', sku: S.p.sku ?? null, image_url: S.p.image_url ?? null },
+      customer: { id: c.id, name: c.name || '', phone: c.phone ?? null, email: c.email ?? null, address: c.address ?? null },
+      settings: S.settings,
+      customer_details: sections.length ? { source: cfg.source === 'fields' ? 'fields' : 'form', form_id: cfg.source === 'fields' ? null : (cfg.form_id ?? null), form_name: null, sections } : null,
     };
   }
 
@@ -854,13 +891,16 @@
       branch_id: state.config?.branch_id ?? null,
       pos_counter_id: state.posCounterId ?? null,
       client_uuid: S.uuid,
+      // Offline mode only (offline.js keeps it on this PC, never uploads it):
+      // the plan as this window worked it out, shown until the server has it.
+      offline_preview: offlinePreview(sc),
     }).catch(() => ({ status: 0 }));
     if (I.sale !== S) return;
     S.busy = false;
     btn.disabled = false;
     btn.innerHTML = '<i class="fa fa-check"></i> Complete sale';
 
-    if (res.status === 0) return fail('No internet connection. Installment sales need to reach the server - nothing was saved.');
+    if (res.status === 0) return fail('No internet connection and this PC has no offline copy yet - nothing was saved.');
     if (res.status !== 201 && res.status !== 200) {
       const priceErr = res.body?.errors?.expected_price;
       const m = priceErr && String(Array.isArray(priceErr) ? priceErr[0] : priceErr).match(/is now ([\d,]+\.\d{2})/);
@@ -879,6 +919,7 @@
     const plan = res.body?.data;
     const print = $('#isl-print')?.checked;
     closeModal('isl-sale-modal');
+    if (res.offline) toast(`No internet - sale ${plan?.plan_number || ''} saved on this PC. It uploads when the internet is back.`, 'info');
     if (typeof loadProducts === 'function' && state.posMode === 'products') loadProducts(state.searchQuery, state.activeCategory);
     window.dispatchEvent(new CustomEvent('installments:changed'));
     if (plan) {

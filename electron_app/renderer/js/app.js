@@ -40072,7 +40072,7 @@ function _osmModuleOf(r) {
   if (byKind[r.kind]) return byKind[r.kind];
   const p = String(r.path || '').split('?')[0];
   const rules = [
-    ['pos',       /^\/(online\/checkout|service\/pos|gift-cards|coupons|product-rentals|cash-drawer|eod)(\/|$)/],
+    ['pos',       /^\/(online\/checkout|service\/pos|gift-cards|coupons|product-rentals|cash-drawer|eod|installments)(\/|$)/],
     ['settings',  /^\/(online\/settings|online\/features|users|roles|branches|counters|cashiers|mail\/settings|notifications|accounts|banks)(\/|$)/],
     ['customers', /^\/(customers|customer-categories)(\/|$)/],
     ['sales',     /^\/(invoices|quotations|sales-orders|subscriptions|sale-cheques|sale-reverts|sales)(\/|$)/],
@@ -40093,7 +40093,9 @@ function _offlineAgo(iso) {
   const hrs = Math.round(mins / 60);
   return hrs < 48 ? `${hrs} h ago` : `${Math.round(hrs / 24)} days ago`;
 }
-const _osmTime = iso => (iso ? new Date(iso).toLocaleString() : '—');
+const _osmTime = iso => (iso ? new Date(iso).toLocaleString() : '-');
+// Hours and minutes only (activity rows: the day is the group heading)
+const _osmClock = iso => (iso ? new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '-');
 function _osmDay(iso) {
   const d = new Date(iso);
   const today = new Date(); const y = new Date(); y.setDate(today.getDate() - 1);
@@ -40212,7 +40214,7 @@ function _osmRenderOverview() {
   });
 
   $('#offline-sync-summary').innerHTML = `
-    ${s.failed ? `<div class="osm-callout warn"><b><i class="fa fa-triangle-exclamation" style="color:#ff3b30"></i> ${s.failed} item${s.failed === 1 ? '' : 's'} could not upload.</b> The reason is shown on each one in <a data-osm-goto="history" data-osm-status="failed" style="color:var(--accent);cursor:pointer;font-weight:600">History</a> — fix the cause and press Retry, or Discard it if it should not be kept.</div>` : ''}
+    ${s.failed ? `<div class="osm-callout warn"><b><i class="fa fa-triangle-exclamation" style="color:#ff3b30"></i> ${s.failed} item${s.failed === 1 ? '' : 's'} could not upload.</b> The reason is shown on each one in <a data-osm-goto="history" data-osm-status="failed" style="color:var(--accent);cursor:pointer;font-weight:600">History</a> - fix the cause and press Retry, or Discard it if it should not be kept.</div>` : ''}
     <div class="osm-section-title">Status</div>
     <div class="osm-tiles">
       ${_osmTile(s.online ? 'fa-wifi' : 'fa-plug-circle-xmark', 'Connection', s.online ? 'Online' : 'Offline', s.online ? `Checked ${_offlineAgo(s.lastOnlineAt)}` : `Last online ${_offlineAgo(s.lastOnlineAt)}`)}
@@ -40328,43 +40330,119 @@ function _osmRenderHistory() {
 
 // ── Panel: Sync activity ──
 const _osmEventStyle = {
-  online:     ['fa-wifi', '#34c759', 'connection'],
-  offline:    ['fa-plug-circle-xmark', '#ff3b30', 'connection'],
-  uploaded:   ['fa-cloud-arrow-up', '#007aff', 'uploads'],
-  downloaded: ['fa-cloud-arrow-down', '#af52de', 'downloads'],
-  saved:      ['fa-floppy-disk', '#ff9500', 'uploads'],
-  failed:     ['fa-triangle-exclamation', '#ff3b30', 'problems'],
-  retry:      ['fa-rotate-right', '#30b0c7', 'uploads'],
+  online:     ['fa-wifi', 'var(--accent)', 'connection'],
+  offline:    ['fa-plug-circle-xmark', '#dc2626', 'connection'],
+  uploaded:   ['fa-cloud-arrow-up', 'var(--accent)', 'uploads'],
+  downloaded: ['fa-cloud-arrow-down', 'var(--accent)', 'downloads'],
+  saved:      ['fa-floppy-disk', 'var(--accent)', 'uploads'],
+  failed:     ['fa-triangle-exclamation', '#dc2626', 'problems'],
+  retry:      ['fa-rotate-right', 'var(--accent)', 'uploads'],
   discarded:  ['fa-trash-can', '#8e8e93', 'problems'],
 };
-function _osmEventHtml(e) {
-  const [icon, color] = _osmEventStyle[e.type] || ['fa-circle', '#64748b'];
-  return `<div class="osm-event">
-    <div class="osm-event-dot" style="background:color-mix(in srgb, ${color} 14%, var(--surface));color:${color}"><i class="fa ${icon}"></i></div>
-    <div class="osm-event-text">${escHtml(e.text)}</div>
-    <div class="osm-event-time">${escHtml(_osmTime(e.at))} · ${escHtml(_offlineAgo(e.at))}</div>
+// Title and details of an event: from its own fields, or from the text of older ones ("Title - details").
+function _osmEventParts(e) {
+  const text = String(e.text || '').replace(/ — /g, ' - ');
+  let title = e.title || text;
+  let detail = e.detail || '';
+  if (!e.title && (e.type === 'downloaded' || e.type === 'failed')) {
+    const i = text.indexOf(' - ');
+    if (i > 0) { title = text.slice(0, i); detail = text.slice(i + 3); }
+  }
+  let stats = e.stats || null;
+  if (!stats && e.type === 'downloaded') {
+    const m = detail.match(/(\d+) products? updated, (\d+) customers, (\d+) screens/);
+    if (m) stats = { products: +m[1], customers: +m[2], screens: +m[3] };
+  }
+  return { title, detail, stats };
+}
+
+function _osmEventTags(stats) {
+  if (!stats) return '';
+  const n = v => Number(v || 0).toLocaleString();
+  return `<div class="osm-act-tags">
+    <span><i class="fa fa-box"></i>${n(stats.products)} product${stats.products === 1 ? '' : 's'} updated</span>
+    <span><i class="fa fa-users"></i>${n(stats.customers)} customers</span>
+    <span><i class="fa fa-table-cells-large"></i>${n(stats.screens)} screens</span>
+  </div>`;
+}
+
+function _osmEventHtml(e, more = []) {
+  const [icon, color, group] = _osmEventStyle[e.type] || ['fa-circle', '#64748b', ''];
+  const { title, detail, stats } = _osmEventParts(e);
+  const bad = group === 'problems' || e.type === 'offline';
+  const last = more.length ? more[more.length - 1] : null;
+  return `<div class="osm-act-row${bad ? ' bad' : ''}">
+    <span class="osm-act-ic" style="--c:${color}"><i class="fa ${icon}"></i></span>
+    <div class="osm-act-main">
+      <div class="osm-act-title">${escHtml(title)}</div>
+      ${stats ? _osmEventTags(stats) : (detail ? `<div class="osm-act-detail">${escHtml(detail)}</div>` : '')}
+      ${more.length ? `<details class="osm-act-more">
+        <summary>Refreshed ${more.length + 1} times · ${escHtml(_osmClock(last.at))} - ${escHtml(_osmClock(e.at))}</summary>
+        <ul>${more.map(x => {
+          const p = _osmEventParts(x);
+          return `<li><span>${escHtml(_osmClock(x.at))}</span><span>${p.stats ? `${p.stats.products} products · ${p.stats.customers} customers · ${p.stats.screens} screens` : escHtml(p.detail || p.title)}</span></li>`;
+        }).join('')}</ul>
+      </details>` : ''}
+    </div>
+    <div class="osm-act-time" title="${escHtml(_osmTime(e.at))}"><b>${escHtml(_osmClock(e.at))}</b><small>${escHtml(_offlineAgo(e.at))}</small></div>
   </div>`;
 }
 
 function _osmRenderActivity() {
   const filters = [['all', 'All'], ['connection', 'Connection'], ['uploads', 'Saved & uploaded'], ['downloads', 'Downloads'], ['problems', 'Problems']];
+  const count = k => _osm.events.filter(e => k === 'all' || (_osmEventStyle[e.type] || [])[2] === k).length;
   const list = _osm.events.filter(e => _osm.eventFilter === 'all' || (_osmEventStyle[e.type] || [])[2] === _osm.eventFilter);
   const days = [];
   list.forEach(e => {
     const d = _osmDay(e.at);
     if (!days.length || days[days.length - 1].day !== d) days.push({ day: d, items: [] });
-    days[days.length - 1].items.push(e);
+    const items = days[days.length - 1].items;
+    // Back-to-back background refreshes read as one row
+    const prev = items[items.length - 1];
+    if (prev && e.type === 'downloaded' && prev.e.type === 'downloaded') prev.more.push(e);
+    else items.push({ e, more: [] });
   });
+  const lastRefresh = _osm.events.find(e => e.type === 'downloaded');
+  const problems = count('problems');
   $('#osm-activity').innerHTML = `
-    <div class="osm-toolbar"><div class="osm-chips">${filters.map(([k, label]) =>
-      `<button class="osm-chip ${_osm.eventFilter === k ? 'active' : ''}" data-osm-event-chip="${k}">${label}</button>`).join('')}</div></div>
-    ${days.length ? days.map(g => `<div class="osm-day">${escHtml(g.day)}</div><div class="osm-timeline">${g.items.map(_osmEventHtml).join('')}</div>`).join('')
+    <div class="osm-act-bar">
+      <div class="osm-seg">${filters.map(([k, label]) => {
+        const n = count(k);
+        return `<button class="${_osm.eventFilter === k ? 'active' : ''}${k === 'problems' && n ? ' has-bad' : ''}" data-osm-event-chip="${k}">${label}${k !== 'all' && n ? `<em>${n}</em>` : ''}</button>`;
+      }).join('')}</div>
+      <div class="osm-act-sum">
+        ${lastRefresh ? `<span><i class="fa fa-cloud-arrow-down"></i> Last refresh ${escHtml(_offlineAgo(lastRefresh.at))}</span>` : ''}
+        <span class="${problems ? 'bad' : 'good'}"><i class="fa ${problems ? 'fa-triangle-exclamation' : 'fa-circle-check'}"></i> ${problems ? `${problems} problem${problems === 1 ? '' : 's'}` : 'No problems'}</span>
+      </div>
+    </div>
+    ${days.length ? days.map(g => `
+      <div class="osm-act-day">${escHtml(g.day)}<span>${g.items.reduce((a, x) => a + 1 + x.more.length, 0)} events</span></div>
+      <div class="osm-act-list">${g.items.map(x => _osmEventHtml(x.e, x.more)).join('')}</div>`).join('')
       : '<div class="osm-empty"><i class="fa fa-wave-square"></i>No activity to show.</div>'}`;
 }
 
 // ── Panel: What works offline ──
 const _osmSupport = [
   { m: 'pos', yes: ['Sell with cash, card, credit and cheque - receipts print at once', 'Product search, barcode scan, categories, discounts and campaigns', 'Returns, voids and reverting bills', 'Cash drawer: opening cash and withdrawals', 'End-of-day settle', 'Gift cards and coupons (balance checked on this PC)', 'Rentals and rental returns', 'Selling services (their service requests show at once, marked Not uploaded)', 'Jobs tab: take a job in, find it by job no, phone or ticket, and hand it over', 'Today\'s summary including offline sales', 'Printing a sale as an invoice (numbered with the offline sale number until it uploads)'],
+    no: [] },
+  { m: 'pos', title: 'Installments', icon: 'fa-calendar-days', color: '#ea580c', yes: [
+      'Sell on a plan - the agreement prints with an OFF-INS number that still scans after it uploads',
+      'Find a plan by number, customer, phone or bill, see what is due or overdue',
+      'Take a payment - it clears the oldest installments first, and the receipt prints at once',
+      'Sales → Installments list, filters and plan details',
+    ],
+    no: ['Adding NIC copies, photos or other files to a sale', 'Customer details of plans never opened online'] },
+  { m: 'pos', title: 'Customer display & receipts', icon: 'fa-display', color: '#0891b2', yes: [
+      'Customer display - cart, slideshow, thank you and next customer screens',
+      'Saving the customer display design',
+      'Receipt editor and the receipt QR code',
+    ],
+    no: ['Uploading pictures and videos for the display', 'Choosing a new receipt logo'] },
+  { m: 'settings', title: 'Custom forms', icon: 'fa-file-pen', color: '#7c3aed', yes: [
+      'Create a form, or start from a template',
+      'Copy, rename and edit fields, set the default form',
+      'Delete forms',
+    ],
     no: [] },
   { m: 'sales', yes: ['Transactions, history, pending credits', 'Invoices, quotations and sales orders - create, edit, mark sent / paid, cancel', 'Subscriptions, reverted bills and cheques lists', 'Search and status filters on every list'],
     no: ['Sharing an invoice link', 'Notifying a subscriber by e-mail'] },
@@ -40391,18 +40469,35 @@ const _osmSupport = [
 ];
 
 function _osmRenderSupport() {
+  const days = _offline.maxOfflineDays || 7;
+  const yesTotal = _osmSupport.reduce((a, x) => a + x.yes.length, 0);
+  const note = (cls, icon, title, text) => `
+    <div class="osm-brief-item ${cls}">
+      <div class="osm-brief-title"><i class="fa ${icon}"></i>${title}</div>
+      <p>${text}</p>
+    </div>`;
   $('#osm-support').innerHTML = `
-    <div class="osm-callout"><b>How offline works.</b> While online, this PC quietly downloads your products, customers and the screens of every tab, and keeps them fresh. When the internet drops, everything below keeps working from this PC - what you add, edit or delete is shown at once and saved here, even if the PC is restarted. When the internet is back it all uploads by itself, in the order it happened. Up to ${_offline.maxOfflineDays || 7} days offline is supported.</div>
-    <div class="osm-callout"><b>Good to know.</b> Connect once after installing so the data can download. Numbers the server works out (totals, profit, stock on other tills) catch up after the upload. If the server cannot accept something (for example a gift card also used on another till) it shows in History with the reason.</div>
-    <div class="osm-support-grid">${_osmSupport.map(x => {
+    <div class="osm-brief">
+      ${note('', 'fa-circle-info', 'How offline works', 'This PC keeps a copy of your products, customers and every tab while online. When the internet drops, work carries on and every change is saved here, even after a restart. It uploads by itself, in order, once the internet is back.')}
+      ${note('', 'fa-rotate', 'After the upload', 'Totals, profit and stock on other tills catch up once changes upload. Anything the server cannot accept is listed in History with the reason.')}
+      ${note('warn', 'fa-triangle-exclamation', 'Take care while offline', `Offline tills cannot see each other: a second payment on the same plan or the last item sold twice is refused on upload. Connect at least once every ${days} days.`)}
+    </div>
+    <div class="osm-cap-head">
+      <h3>What works offline</h3>
+      <span>${yesTotal} features · up to ${days} days</span>
+    </div>
+    <div class="osm-cap">${_osmSupport.map(x => {
       const m = _osmModuleByKey[x.m];
-      return `<div class="osm-support-card">
-        <h4><i class="fa ${m.icon}"></i> ${escHtml(m.name)}</h4>
-        <ul>
-          ${x.yes.map(t => `<li class="yes"><i class="fa fa-check"></i><span>${escHtml(t)}</span></li>`).join('')}
-          ${x.no.map(t => `<li class="no"><i class="fa fa-wifi"></i><span>${escHtml(t)} - needs internet</span></li>`).join('')}
-        </ul>
-      </div>`;
+      return `<section class="osm-cap-row">
+        <div class="osm-cap-name">
+          <span class="osm-cap-ic"><i class="fa ${x.icon || m.icon}"></i></span>
+          <div><h4>${escHtml(x.title || m.name)}</h4><small>${x.title ? `${escHtml(m.name)} · ` : ''}${x.yes.length} offline${x.no.length ? ` · ${x.no.length} online only` : ''}</small></div>
+        </div>
+        <div class="osm-cap-body">
+          <ul class="osm-cap-list">${x.yes.map(t => `<li><i class="fa fa-check"></i><span>${escHtml(t)}</span></li>`).join('')}</ul>
+          ${x.no.length ? `<div class="osm-cap-net"><span class="osm-cap-net-label"><i class="fa fa-wifi"></i> Needs internet</span>${x.no.map(t => `<span class="osm-cap-net-item">${escHtml(t)}</span>`).join('')}</div>` : ''}
+        </div>
+      </section>`;
     }).join('')}</div>`;
 }
 

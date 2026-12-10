@@ -33,6 +33,7 @@ class InstallmentPlan extends Model
         'user_id',
         'plan_number',
         'client_uuid',
+        'offline_ref',
         'product_name',
         'product_sku',
         'frequency',
@@ -56,19 +57,19 @@ class InstallmentPlan extends Model
     protected function casts(): array
     {
         return [
-            'installments'     => 'integer',
-            'price'            => 'decimal:2',
-            'down_payment'     => 'decimal:2',
-            'financed'         => 'decimal:2',
-            'interest_total'   => 'decimal:2',
-            'total_payable'    => 'decimal:2',
-            'per_installment'  => 'decimal:2',
-            'amount_paid'      => 'decimal:2',
-            'first_due_date'   => 'date',
-            'settings'         => 'array',
+            'installments' => 'integer',
+            'price' => 'decimal:2',
+            'down_payment' => 'decimal:2',
+            'financed' => 'decimal:2',
+            'interest_total' => 'decimal:2',
+            'total_payable' => 'decimal:2',
+            'per_installment' => 'decimal:2',
+            'amount_paid' => 'decimal:2',
+            'first_due_date' => 'date',
+            'settings' => 'array',
             'customer_details' => 'array',
-            'completed_at'     => 'datetime',
-            'cancelled_at'     => 'datetime',
+            'completed_at' => 'datetime',
+            'cancelled_at' => 'datetime',
         ];
     }
 

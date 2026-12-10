@@ -96,7 +96,8 @@
                     @if($page && $store->logo_url)<img class="sf-about-logo" src="{{ $store->logo_url }}" alt="">@endif
                     @if($page)<h1>{{ $title ?: 'About ' . $store->name }}</h1>@elseif($title)<h2>{{ $title }}</h2>@endif
                     @if($store->tagline)<p class="sf-about-tag">{{ $store->tagline }}</p>@endif
-                    @if($aboutText)<p class="sf-pre">{{ $aboutText }}</p>@else<p class="sf-muted">-</p>@endif
+                    {{-- Rich text from the desktop editor, or plain text from Store Setup: both cleaned by RichText::toHtml --}}
+                    @if($aboutText)<div class="sf-rich sf-about-body">{!! \Modules\Ecommerce\Support\RichText::toHtml($aboutText) !!}</div>@else<p class="sf-muted">-</p>@endif
                     @if(! $page)<a href="#about" class="sf-block-more">Read more <i class="fa fa-arrow-right"></i></a>@endif
                 </div>
             </section>
