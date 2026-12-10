@@ -264,9 +264,9 @@ const Ecom = (() => {
 
   // ═══════════════════════════ WEBSITE DESIGN WINDOW ═══════════════════════
   // Ribbon → Website Design. Website builder (look + colour + one variant per
-  // part: navbar, hero, product card, product page, checkout, footer) and the
-  // homepage slider. Builder changes are a draft until "Save design".
-  const BUILD_SECS = ['style', 'header', 'hero', 'card', 'shop', 'product', 'checkout', 'footer', 'blocks'];
+  // part: navbar, hero, slide design, product card, shop, product page, cart,
+  // checkout, footer) and the homepage slider. Builder changes are a draft until "Save design".
+  const BUILD_SECS = ['style', 'header', 'hero', 'slide', 'card', 'shop', 'product', 'cart', 'checkout', 'footer', 'blocks'];
 
   const designOpen = () => macIsOpen('#ecom-design-modal');
 
@@ -1081,7 +1081,17 @@ const Ecom = (() => {
                  : v === 'split' || v === 'promo' ? `<div class="wf-hero v-${v}"><div class="wf-copy"><b></b><s></s><u></u></div><div class="wf-img"></div></div>`
                  : v === 'sidebar' ? '<div class="wf-hero v-sidebar"><div class="wf-hcats"><i></i><i></i><i></i><i></i><i></i></div><div class="wf-img"><b></b><s></s></div></div>'
                  : `<div class="wf-hero v-${v}"><b></b><s></s></div>`,
+    slide:    v => `<div class="wf-sl v-${v}"><span class="wf-sl-photo"></span>`
+                 + (v === 'photo' ? '<span class="wf-sl-ad"><b></b><u></u></span>' : '<div class="wf-sl-txt"><b></b><s></s><u></u></div>')
+                 + `<span class="wf-sl-dots"><i class="on"></i><i></i><i></i></span>${v === 'split' ? '' : '<i class="wf-sl-arr l"></i><i class="wf-sl-arr r"></i>'}</div>`,
     card:     v => `<div class="wf-grid v-${v}">${WF_CARDS(v === 'market' ? 4 : 3)}</div>`,
+    cart:     v => {
+      const line  = '<div class="wf-cl"><span></span><div><b></b><s></s></div><i></i></div>';
+      const lines = n => line.repeat(n);
+      if (v === 'page') return `<div class="wf-cartpg"><div class="wf-cartpg-list"><b class="h"></b>${lines(3)}</div><div class="wf-sum"><s></s><s></s><s></s><b></b><u></u></div></div>`;
+      const panel = `<div class="wf-cartp v-${v}"><b class="h"></b><span class="wf-free"><i></i></span>${lines(v === 'mini' ? 2 : 3)}<span class="wf-cfoot"><s></s><u></u></span></div>`;
+      return `<div class="wf-dim wf-cart-dim v-${v}"><div class="wf-cart-top"><i class="wf-logo"></i><i class="wf-cart"></i></div><div class="wf-grid">${WF_CARDS(3)}</div>${panel}</div>`;
+    },
     shop:     v => `<div class="wf-shop v-${v}">${v === 'sidebar'
                     ? '<div class="wf-side"><b></b><s></s><s></s><s></s><b></b><s></s><s></s></div>'
                     : ''}<div class="wf-shop-main">${v === 'top' ? '<div class="wf-chips"><i></i><i></i><i></i><i></i></div>' : ''}<div class="wf-tool"><s></s><i></i></div><div class="wf-grid">${WF_CARDS(3)}</div></div></div>`,
@@ -1104,6 +1114,7 @@ const Ecom = (() => {
                 : part === 'footer' ? fill + WF.footer(v)
                 : part === 'card'   ? `<div class="wf-pad">${WF.card(v)}</div>`
                 : part === 'hero'   ? `<div class="wf-pad">${WF.hero(v)}</div>`
+                : part === 'slide'  ? `<div class="wf-pad">${WF.slide(v)}</div>`
                 : WF[part](v);
     return wfRoot(inner, look, color, `wf-frame wf-frame-${part}`);
   }
@@ -1253,7 +1264,9 @@ const Ecom = (() => {
       hero:     '<i class="fa fa-circle-info"></i> The hero shows your <a href="#" data-goto="slider">homepage slider</a> when it has slides, otherwise your banner image from Store Setup.',
       shop:     '<i class="fa fa-circle-info"></i> The shop page opens from Shop in the menu, a category, a brand, a search or any "View all" link. On phones the filters always open from a Filters button.',
       product:  '<i class="fa fa-circle-info"></i> Customers open a product by clicking its photo or name. Extra photos come from the product in Inventory; brand, SKU and warranty show in Specifications.',
-      checkout: '<i class="fa fa-circle-info"></i> The cart always opens from the cart button in the navbar. This picks where customers fill in their details.',
+      slide:    '<i class="fa fa-circle-info"></i> Used when your homepage has slides - add them in <a href="#" data-goto="slider">Homepage slider</a>. The "Offer banner" hero keeps its own slide look. Pick "Image only" when your pictures already have the text on them.',
+      cart:     '<i class="fa fa-circle-info"></i> Opens from the cart button in the navbar. Every cart has photos, quantity buttons, Remove and a free-delivery bar (when you set free delivery in Store Setup). The full cart page is always at "View cart".',
+      checkout: '<i class="fa fa-circle-info"></i> Where customers fill in their details after the cart. "Side drawer" puts the form right inside the cart.',
     };
     main.innerHTML = `
       <div class="jt-sec">
@@ -1369,7 +1382,7 @@ const Ecom = (() => {
     const L = draft.layout, look = draft.template, color = draft.theme_color;
     previewShell();
     schedulePreview();
-    $('#ecom-bld-pages').innerHTML = ['shop', 'product', 'checkout'].map(k => `
+    $('#ecom-bld-pages').innerHTML = ['shop', 'product', 'cart', 'checkout'].filter(k => s.dz.cat.byKey[k]).map(k => `
       <div class="ecom-page-other${s.designSec === k ? ' on' : ''}" data-goto="${k}">
         ${wfRoot(WF[k](L[k]), look, color, 'wf-mini')}
         <span>${esc(s.dz.cat.byKey[k].name)}<small>${esc(variantName(k, L[k]))}</small></span>

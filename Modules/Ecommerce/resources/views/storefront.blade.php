@@ -3,7 +3,7 @@
 
     $currency = $store->currency ?: '';
     $title    = $store->seo_title ?: $store->name;
-    // Website builder: one variant per part, each applied as a body class (hd-*, hero-*, card-*, sp-*, pd-*, co-*, ft-*).
+    // Website builder: one variant per part, each applied as a body class (hd-*, hero-*, sl-*, card-*, sp-*, pd-*, cart-*, co-*, ft-*).
     $L        = $layout;
     $blocks   = collect($sections ?? Store::normalizeSections(Store::defaultSections()));
     $pages    = $pages ?? [];
@@ -116,7 +116,7 @@
 @endisset
 @include('ecommerce::partials.styles')
 </head>
-<body class="tpl-{{ $template }}{{ $overHero ? ' hd-over' : '' }} hd-{{ $L['header'] }} hero-{{ $L['hero'] }} card-{{ $L['card'] }} sp-{{ $L['shop'] }} pd-{{ $L['product'] }} co-{{ $L['checkout'] }} ft-{{ $L['footer'] }}">
+<body class="tpl-{{ $template }}{{ $overHero ? ' hd-over' : '' }} hd-{{ $L['header'] }} hero-{{ $L['hero'] }} sl-{{ $L['slide'] }} card-{{ $L['card'] }} sp-{{ $L['shop'] }} pd-{{ $L['product'] }} cart-{{ $L['cart'] }} co-{{ $L['checkout'] }} ft-{{ $L['footer'] }}">
 
 @if(! $store->is_published)
     <div class="sf-main" style="text-align:center;padding-top:120px">
@@ -343,11 +343,15 @@
         <a class="sf-wa-float" href="{{ $store->whatsappLink('Hi ' . $store->name . '!') }}" target="_blank" rel="noopener" aria-label="Chat on WhatsApp"><i class="fa-brands fa-whatsapp"></i></a>
     @endif
 
-    {{-- Cart drawer --}}
+    {{-- Cart panel: side cart, mini cart or popup cart (Website Design → Cart); also holds the "Side drawer" checkout --}}
     <div class="sf-drawer-bg" id="sf-bg"></div>
     <aside class="sf-drawer" aria-label="Cart">
-        <div class="sf-drawer-head"><span id="sf-drawer-title">Your cart</span><button class="sf-x" id="sf-close" type="button" aria-label="Close">&times;</button></div>
+        <div class="sf-drawer-head">
+            <span class="sf-drawer-ttl"><i class="fa fa-bag-shopping"></i> <span id="sf-drawer-title">Your cart</span> <small id="sf-drawer-n"></small></span>
+            <button class="sf-x" id="sf-close" type="button" aria-label="Close">&times;</button>
+        </div>
         <div class="sf-drawer-body" id="sf-drawer-body"></div>
+        <div class="sf-drawer-foot" id="sf-drawer-foot" hidden></div>
     </aside>
 
     {{-- Popup used by the "Quick view" product page and the "Popup" checkout --}}
@@ -640,11 +644,13 @@
         if (location.hash === '#shop') route(); else location.hash = 'shop';
       }
 
-      // ── Cart drawer + checkout ──
+      // ── Cart (side / mini / popup panel, or the #cart page) + checkout ──
+      const itemCount = () => Object.values(cart).reduce((a, b) => a + b, 0);
       function totals() {
         const subtotal = Object.entries(cart).reduce((s, [id, q]) => s + byId[id].price * q, 0);
+        const saved    = Object.entries(cart).reduce((s, [id, q]) => s + (discount(byId[id]) ? (byId[id].compare_at_price - byId[id].price) * q : 0), 0);
         const shipping = (SHIP.freeOver && subtotal >= SHIP.freeOver) ? 0 : SHIP.flat;
-        return { subtotal, shipping, total: subtotal + shipping };
+        return { subtotal, saved, shipping, total: subtotal + shipping };
       }
 
       // Re-rendering a container must not wipe what the customer already typed.
@@ -659,20 +665,43 @@
         });
       }
 
-      const linesHtml = () => Object.keys(cart).map(id => `
-        <div class="sf-line">
-          ${byId[id].image_url ? `<img class="sf-line-img" src="${esc(byId[id].image_url)}" alt="">` : ''}
-          <div class="sf-line-name">${esc(byId[id].title)}<div style="color:var(--muted);font-size:12px">${money(byId[id].price)}</div></div>
-          <div class="sf-qty"><button type="button" data-dec="${id}" aria-label="Less">−</button><span>${cart[id]}</span><button type="button" data-inc="${id}" aria-label="More">+</button></div>
-          <strong style="font-size:13px;min-width:76px;text-align:right">${money(byId[id].price * cart[id])}</strong>
-        </div>`).join('');
+      // One cart item: photo, name, unit price, quantity stepper (minus at 1 removes), Remove and line total.
+      function lineHtml(id) {
+        const p = byId[id], q = cart[id];
+        const name = HAS_PAGE ? `<a href="#p-${p.id}">${esc(p.title)}</a>` : esc(p.title);
+        return `
+          <div class="sf-line">
+            <div class="sf-line-img">${p.image_url ? `<img src="${esc(p.image_url)}" alt="" loading="lazy">` : '<i class="fa fa-image"></i>'}</div>
+            <div class="sf-line-info">
+              <div class="sf-line-name">${name}</div>
+              <div class="sf-line-unit">${money(p.price)}${discount(p) ? ` <s>${money(p.compare_at_price)}</s>` : ''}${p.brand ? ` <span>| ${esc(p.brand.name)}</span>` : ''}</div>
+              <div class="sf-line-ctl">
+                <div class="sf-qty"><button type="button" data-dec="${id}" aria-label="${q === 1 ? 'Remove' : 'Less'}"><i class="fa fa-minus"></i></button><span>${q}</span><button type="button" data-inc="${id}" aria-label="More" ${q >= 99 ? 'disabled' : ''}><i class="fa fa-plus"></i></button></div>
+                <button type="button" class="sf-line-rm" data-rm="${id}" aria-label="Remove ${esc(p.title)}"><i class="fa fa-trash-can"></i><span> Remove</span></button>
+              </div>
+            </div>
+            <strong class="sf-line-total">${money(p.price * q)}</strong>
+          </div>`;
+      }
+      const linesHtml = () => `<div class="sf-lines">${Object.keys(cart).map(lineHtml).join('')}</div>`;
+
+      // "Add X more for free delivery" with a progress bar.
+      function freeBarHtml(t) {
+        if (!SHIP.freeOver || !SHIP.flat) return '';
+        const left = SHIP.freeOver - t.subtotal;
+        return `
+          <div class="sf-free${left <= 0 ? ' done' : ''}">
+            <div class="sf-free-txt"><i class="fa ${left <= 0 ? 'fa-circle-check' : 'fa-truck-fast'}"></i> ${left > 0 ? `Add <b>${money(left)}</b> more for <b>free delivery</b>` : 'Your order gets <b>free delivery</b>'}</div>
+            <div class="sf-free-bar"><span style="width:${Math.min(100, t.subtotal / SHIP.freeOver * 100)}%"></span></div>
+          </div>`;
+      }
 
       const totalsHtml = t => `
         <div class="sf-totals">
           <div class="sf-sum"><span>Subtotal</span><span>${money(t.subtotal)}</span></div>
-          <div class="sf-sum"><span>Shipping</span><span>${t.shipping ? money(t.shipping) : 'Free'}</span></div>
+          ${t.saved ? `<div class="sf-sum sf-saved"><span>You save</span><span>- ${money(t.saved)}</span></div>` : ''}
+          <div class="sf-sum"><span>Delivery</span><span>${t.shipping ? money(t.shipping) : 'Free'}</span></div>
           <div class="sf-sum total"><span>Total</span><span>${money(t.total)}</span></div>
-          ${SHIP.freeOver && t.shipping ? `<div class="sf-free-bar"><span style="width:${Math.min(100, t.subtotal / SHIP.freeOver * 100)}%"></span></div><div style="font-size:12px;color:var(--muted)">Add ${money(SHIP.freeOver - t.subtotal)} more for free shipping</div>` : ''}
         </div>`;
 
       function formHtml(t) {
@@ -695,22 +724,100 @@
           </form>`;
       }
 
-      const emptyCart = '<div class="sf-empty">Your cart is empty.<br><a href="#shop">Continue shopping</a></div>';
+      const emptyCart = `
+        <div class="sf-cart-empty">
+          <span class="sf-cart-empty-ic"><i class="fa fa-bag-shopping"></i></span>
+          <h3>Your cart is empty</h3>
+          <p>Looks like you have not added anything yet.</p>
+          <a class="sf-primary" href="#shop" data-fresh>Start shopping</a>
+        </div>`;
 
-      // "Side drawer" checkout keeps the form in the drawer; page / popup checkouts send the customer on.
-      function renderCart() {
-        const body = $('#sf-drawer-body');
+      // Cart panel (side / mini / popup). A "Side drawer" checkout keeps the form in it;
+      // otherwise its fixed footer has the totals and the Checkout button.
+      function renderDrawer() {
+        const body = $('#sf-drawer-body'), foot = $('#sf-drawer-foot');
+        const n = itemCount();
         $('#sf-drawer-title').textContent = 'Your cart';
-        if (!Object.keys(cart).length) { body.innerHTML = emptyCart; return; }
+        $('#sf-drawer-n').textContent = n ? '(' + plural(n, 'item') + ')' : '';
+        if (!n) { body.innerHTML = emptyCart; foot.hidden = true; foot.innerHTML = ''; return; }
         const t = totals();
-        keepForm(body, () => {
-          body.innerHTML = linesHtml() + totalsHtml(t) + (LAYOUT.checkout === 'drawer'
-            ? formHtml(t)
-            : `<button class="sf-primary" type="button" data-go-checkout>Checkout · ${money(t.total)} <i class="fa fa-arrow-right"></i></button>`);
-        });
+        if (LAYOUT.checkout === 'drawer') {
+          foot.hidden = true; foot.innerHTML = '';
+          keepForm(body, () => { body.innerHTML = freeBarHtml(t) + linesHtml() + totalsHtml(t) + formHtml(t); });
+          return;
+        }
+        body.innerHTML = freeBarHtml(t) + linesHtml();
+        foot.hidden = false;
+        foot.innerHTML = `
+          <div class="sf-sum sf-foot-sub"><span>Subtotal</span><b>${money(t.subtotal)}</b></div>
+          ${t.saved ? `<div class="sf-sum sf-saved"><span>You save</span><span>${money(t.saved)}</span></div>` : ''}
+          <p class="sf-foot-note">${t.shipping ? `Delivery ${money(t.shipping)} is added at checkout.` : '<i class="fa fa-truck-fast"></i> Free delivery on this order.'}</p>
+          <button class="sf-primary" type="button" data-go-checkout><i class="fa fa-lock"></i> Checkout · ${money(t.total)}</button>
+          <div class="sf-drawer-links"><a href="#cart">View cart</a><button type="button" data-close-cart>Continue shopping</button></div>`;
       }
 
-      function openCart() { closeMenu(); renderCart(); document.body.classList.add('sf-open'); }
+      // Products to suggest on the cart page: same categories as the cart first.
+      function cartSuggest() {
+        const cats = new Set(Object.keys(cart).flatMap(id => byId[id].category_ids || []));
+        const pool = PRODUCTS.filter(p => !cart[p.id] && p.in_stock);
+        const near = pool.filter(p => (p.category_ids || []).some(c => cats.has(c)));
+        return [...near, ...pool.filter(p => !near.includes(p))].slice(0, 8);
+      }
+
+      // Full shopping cart page (#cart).
+      function cartPageHtml() {
+        const n = itemCount();
+        const head = crumbsHtml([[null, 'Shopping cart']]);
+        if (!n) return `${head}<div class="sf-cartpg-empty">${emptyCart}</div>${row('Popular right now', PRODUCTS.filter(p => p.in_stock).slice(0, 8))}`;
+        const t = totals();
+        const belowMin = MIN && t.subtotal < MIN;
+        const cod = PAY.some(x => x.key === 'cod');
+        return `
+          ${head}
+          <div class="sf-cartpg-head"><h1 class="sf-view-title">Shopping cart</h1><span class="sf-muted">${plural(n, 'item')}</span></div>
+          <div class="sf-cartpg">
+            <section class="sf-cartpg-main">
+              ${freeBarHtml(t)}
+              <div class="sf-cartpg-cols" aria-hidden="true"><span>Product</span><span>Total</span></div>
+              ${linesHtml()}
+              <div class="sf-cartpg-actions">
+                <a class="sf-ghost" href="#shop" data-fresh><i class="fa fa-arrow-left"></i> Continue shopping</a>
+                <button type="button" class="sf-ghost sf-ghost-danger" data-clear-cart><i class="fa fa-trash-can"></i> Clear cart</button>
+              </div>
+            </section>
+            <aside class="sf-cartpg-sum">
+              <h3>Order summary</h3>
+              ${totalsHtml(t)}
+              ${belowMin ? `<p class="sf-msg" style="display:block">The minimum order is ${money(MIN)}. Add ${money(MIN - t.subtotal)} more to check out.</p>` : ''}
+              <button class="sf-primary" type="button" data-go-checkout ${belowMin ? 'disabled' : ''}><i class="fa fa-lock"></i> Proceed to checkout</button>
+              ${WA ? '<button class="sf-wa-btn" type="button" data-wa-cart><i class="fa-brands fa-whatsapp"></i> Order on WhatsApp</button>' : ''}
+              <ul class="sf-cartpg-trust">
+                <li><i class="fa fa-shield-halved"></i> Safe and secure checkout</li>
+                ${cod ? '<li><i class="fa fa-money-bill-wave"></i> Cash on delivery available</li>' : ''}
+                ${POLICY.returns ? '<li><i class="fa fa-rotate-left"></i> <a href="#page-returns">Easy returns</a></li>' : ''}
+              </ul>
+            </aside>
+          </div>
+          ${row('You may also like', cartSuggest())}`;
+      }
+
+      // The cart button: the cart page, or the cart panel.
+      function openCart() {
+        if (LAYOUT.cart !== 'page') { openDrawer(); return; }
+        closeMenu();
+        if (location.hash === '#cart') route(); else location.hash = 'cart';
+      }
+      function openDrawer() {
+        closeMenu(); renderDrawer();
+        // Mini cart hangs just under the navbar's cart button.
+        if (LAYOUT.cart === 'mini') {
+          const r = $('#sf-cart-open').getBoundingClientRect();
+          const top = Math.max(8, Math.min(r.bottom + 12, innerHeight / 3));
+          $('.sf-drawer').style.top = top + 'px';
+          $('.sf-drawer').style.maxHeight = Math.max(260, innerHeight - top - 16) + 'px';
+        }
+        document.body.classList.add('sf-open');
+      }
       function closeCart() { document.body.classList.remove('sf-open'); }
       function openMenu() { document.body.classList.add('sf-menu-on'); }
       function closeMenu() { document.body.classList.remove('sf-menu-on', 'sf-filters-on'); }
@@ -885,7 +992,7 @@
         btn.disabled = false;
       }
 
-      // ── Router: #shop, #c-12 category, #b-3 brand, #p-12 product, #checkout, #wishlist, #track, #about / #contact / #faq / #page-* ──
+      // ── Router: #shop, #c-12 category, #b-3 brand, #p-12 product, #cart, #checkout, #wishlist, #track, #about / #contact / #faq / #page-* ──
       const view  = $('#sf-view');
       const modal = { root: $('#sf-modal'), body: $('#sf-modal-body') };
       let current = null; // { kind, render }
@@ -958,7 +1065,8 @@
           setView('checkout', () => show('checkout', checkoutHtml(), LAYOUT.checkout === 'popup'));
           return;
         }
-        if (h === '#checkout') { history.replaceState(null, '', location.pathname + location.search); hideViews(); openCart(); return; }
+        if (h === '#checkout') { history.replaceState(null, '', location.pathname + location.search); hideViews(); openDrawer(); return; }
+        if (h === '#cart')     { setView('cart', () => show('cart', cartPageHtml(), false)); document.title = 'Shopping cart - ' + STORE; return; }
         if (h === '#wishlist') { setView('wishlist', () => show('wishlist', wishlistHtml(), false)); document.title = 'Wishlist - ' + STORE; return; }
         if (h === '#track')    { setView('track', () => show('track', trackHtml(), false)); document.title = 'Track your order - ' + STORE; return; }
         const tpl = /^#[a-z0-9-]+$/.test(h) && h !== '#nav' ? document.getElementById('sf-pg-' + h.slice(1)) : null;
@@ -982,13 +1090,13 @@
 
       // Cart changed: refresh whatever shows it.
       function refreshCart() {
-        if (document.body.classList.contains('sf-open')) renderCart();
-        if (current?.kind === 'checkout') current.render();
+        if (document.body.classList.contains('sf-open')) renderDrawer();
+        if (current?.kind === 'checkout' || current?.kind === 'cart') current.render();
       }
       // Wishlist changed: re-draw every card (hearts).
       function renderAllCards() {
         fillRows();
-        if (current && ['wishlist', 'product', 'shop'].includes(current.kind)) current.render();
+        if (current && ['wishlist', 'product', 'shop', 'cart'].includes(current.kind)) current.render();
       }
 
       // PayHere expects a regular browser form POST to its checkout page.
@@ -1028,16 +1136,24 @@
           const root = form.closest('[data-co-root]');
           if (root) { current = null; root.innerHTML = done; return; }
           $('#sf-drawer-title').textContent = 'Order placed';
+          $('#sf-drawer-n').textContent = '';
           $('#sf-drawer-body').innerHTML = done;
         } catch (e) {
           msg.textContent = e.message; msg.style.display = 'block'; btn.disabled = false;
         }
       }
 
-      const addToCart = (id, qty) => { cart[id] = (cart[id] || 0) + qty; save(); refreshCart(); };
+      const addToCart = (id, qty) => { cart[id] = Math.min(99, (cart[id] || 0) + qty); save(); refreshCart(); };
+      function removeFromCart(id) {
+        if (!cart[id]) return;
+        delete cart[id];
+        save(); refreshCart();
+        toast('Removed from cart');
+      }
       function goCheckout() {
-        if (LAYOUT.checkout === 'drawer') { if (LAYOUT.product === 'popup') goHome(); openCart(); return; }
-        location.hash = 'checkout';
+        if (LAYOUT.checkout === 'drawer') { if (LAYOUT.product === 'popup') goHome(); openDrawer(); return; }
+        closeCart();
+        if (location.hash === '#checkout') route(); else location.hash = 'checkout';
       }
       function toggleWish(id) {
         id = String(id);
@@ -1081,7 +1197,8 @@
           addToCart(addq.dataset.addq, pq);
           addq.innerHTML = '<i class="fa fa-check"></i> Added to cart';
           toast('Added to cart');
-          setTimeout(() => { if (LAYOUT.product === 'popup') goHome(); openCart(); }, 500);
+          // A cart page would take the customer away from the product, so only the panels open here.
+          if (LAYOUT.cart !== 'page') setTimeout(() => { if (LAYOUT.product === 'popup') goHome(); openDrawer(); }, 500);
           return;
         }
         const buy = t.closest('[data-buy]');
@@ -1129,16 +1246,29 @@
         }
         const sgq = t.closest('[data-sg-q]');
         if (sgq) { runSearch(sgq.dataset.sgQ); return; }
-        if (t.closest('[data-go-checkout]')) { closeCart(); location.hash = 'checkout'; return; }
+        if (t.closest('[data-go-checkout]')) { goCheckout(); return; }
+        if (t.closest('[data-close-cart]')) { closeCart(); return; }
+        const rm = t.closest('[data-rm]');
+        if (rm) { removeFromCart(rm.dataset.rm); return; }
+        if (t.closest('[data-clear-cart]')) {
+          if (confirm('Remove all items from your cart?')) { cart = {}; save(); refreshCart(); toast('Your cart is empty now'); }
+          return;
+        }
+        if (t.closest('[data-wa-cart]')) {
+          const tt = totals();
+          const lines = Object.entries(cart).map(([id, q]) => `${q} x ${byId[id].title} (${money(byId[id].price * q)})`).join('\n');
+          window.open(waLink(`Hi ${STORE}, I would like to order:\n${lines}\nTotal: ${money(tt.total)}`), '_blank', 'noopener');
+          return;
+        }
         if (t.closest('[data-home]')) { e.preventDefault(); closeCart(); closeMenu(); goHome(); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
         const link = t.closest('a[href^="#"]');
         if (link && link.getAttribute('href') === location.hash) { e.preventDefault(); closeCart(); route(); return; } // same hash: no hashchange event
         if (link) { closeCart(); closeMenu(); return; }
         if (!t.closest('#sf-search')) closeSuggest();
         const inc = t.closest('[data-inc]');
-        if (inc) { cart[inc.dataset.inc]++; save(); refreshCart(); return; }
+        if (inc) { cart[inc.dataset.inc] = Math.min(99, cart[inc.dataset.inc] + 1); save(); refreshCart(); return; }
         const dec = t.closest('[data-dec]');
-        if (dec) { const id = dec.dataset.dec; if (--cart[id] <= 0) delete cart[id]; save(); refreshCart(); }
+        if (dec) { const id = dec.dataset.dec; if (cart[id] <= 1) { removeFromCart(id); return; } cart[id]--; save(); refreshCart(); }
       });
       document.addEventListener('keydown', e => {
         if (e.key === 'Enter' && e.target.matches?.('[data-open]')) { location.hash = 'p-' + e.target.dataset.open; return; }

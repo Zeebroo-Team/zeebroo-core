@@ -4,6 +4,8 @@
         @foreach($slides as $i => $slide)
             <div class="sf-slide{{ $i === 0 ? ' on' : '' }}{{ $slide->title || $slide->subtitle ? ' has-txt' : '' }}" aria-hidden="{{ $i === 0 ? 'false' : 'true' }}">
                 <img src="{{ $slide->image_url }}" alt="{{ $slide->title }}" @if($i > 0) loading="lazy" @endif>
+                {{-- "Image only" slide design: the whole slide is the link --}}
+                <a class="sf-slide-link" href="{{ $slide->button_link ?: '#shop' }}" aria-label="{{ $slide->title ?: ($slide->button_text ?: 'Shop now') }}" @unless($slide->button_link) data-fresh @endunless></a>
                 @if($slide->title || $slide->subtitle || $slide->button_text)
                     <div class="sf-slide-txt">
                         @if($slide->title)<h2>{{ $slide->title }}</h2>@endif

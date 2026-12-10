@@ -106,7 +106,7 @@ it('renders the storefront with every variant of every part', function () {
                 'payMethods' => [['key' => 'cod', 'label' => 'Cash on delivery', 'online' => false]],
             ])->render();
 
-            $prefix = ['header' => 'hd', 'hero' => 'hero', 'card' => 'card', 'shop' => 'sp', 'product' => 'pd', 'checkout' => 'co', 'footer' => 'ft'][$part];
+            $prefix = ['header' => 'hd', 'hero' => 'hero', 'slide' => 'sl', 'card' => 'card', 'shop' => 'sp', 'product' => 'pd', 'cart' => 'cart', 'checkout' => 'co', 'footer' => 'ft'][$part];
             expect($html)->toContain("{$prefix}-{$variant}")
                 ->and($html)->not->toContain('—');
         }
