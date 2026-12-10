@@ -26,6 +26,8 @@ Route::middleware([
     Route::patch ('ecom/store',                  [$c, 'storeUpdate'])      ->name('ecom.store.update');
     // Website Design live preview: renders an unsaved design, saves nothing
     Route::post  ('ecom/store/preview',          [$c, 'storePreview'])     ->name('ecom.store.preview');
+    // "Write with AI": drafts store copy (About us, FAQ answers...), saves nothing
+    Route::post  ('ecom/ai/write',               [$c, 'aiWrite'])          ->middleware('throttle:20,1')->name('ecom.ai.write');
 
     // Online products (catalog products published to the website)
     Route::get   ('ecom/listings',               [$c, 'listingIndex'])     ->name('ecom.listings.index');

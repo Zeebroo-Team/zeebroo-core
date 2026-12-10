@@ -31,6 +31,7 @@ const PRODUCT_REFRESH_MS = 3 * 60 * 1000;    // changed products only (prices / 
 const OUTBOX_RETRY_MS    = 60 * 1000;        // retry pending sales after a server error
 const CACHE_MAX_ENTRIES  = 2500;
 const CACHE_MAX_BYTES    = 6 * 1024 * 1024;  // skip caching single responses bigger than this
+const INST_COPY_MAX_BYTES = 16 * 1024 * 1024; // GET /installments/offline: every active plan in one answer
 // The screen cache is split over this many files, so saving one screen
 // rewrites a small file instead of every screen at once.
 const CACHE_SHARDS       = 32;
@@ -50,6 +51,8 @@ const WARM_PATHS = [
   '/product-rentals?q=&status=all', '/product-rentals?q=&status=active', '/product-rentals?q=&status=overdue',
   // Repair jobs (POS → Jobs, Services → Jobs)
   '/jobs/statuses', '/jobs/templates', '/jobs/orders?q=&status=ready&page=1', '/jobs/orders?q=&status=open&page=1', '/jobs/orders?q=&status=&page=1',
+  // The forms an installment sale asks, and the customer display design
+  '/custom-forms', '/customer-display',
   // Home dashboard
   '/finance/flow', '/finance/overview', '/business-flow/summary', '/expenses/overview', '/expenses/bills',
   '/hr/employees', '/hr/departments', '/hr/payroll/cycles', '/crm/projects', '/notifications/settings',
@@ -73,6 +76,9 @@ const MODULE_WARM_PATHS = [
   '/hr/allowance-types', '/hr/payroll/rule-sets', '/hr/payroll/templates',
   // Services
   '/service/requests?q=&status=', '/service/catalog?q=', '/service/categories',
+  // Installment plans with schedules (POS → Installments, Sales → Installments):
+  // a big download, so every 30 minutes, or straight after this PC's own uploads
+  '/installments/offline',
   // Settings, notifications, Home CRM card
   '/users', '/roles', '/branches', '/cashiers', '/mail/settings',
   '/notifications?limit=5', '/notifications?limit=1', '/notifications?status=all&limit=100', '/crm/overview',
@@ -223,6 +229,8 @@ const ONLINE_ONLY_WRITES = new RegExp([
   '^/(product-attributes|online/products/\\d+/variants)(/|$)',
   '^/mail/(send|sync|test|verify-credentials)$',
   '/(generate-ai|ai-chat|ai-content|ai-fill|scan|preview|stock-check|generate-skus|enable-share|notify|import|install|force-delete)$',
+  // "Write with AI" drafts (Website Design / Store Setup): never queued
+  '/ai/',
 ].join('|'));
 
 // POSTs to a collection that are actions, not "add a record".
@@ -603,7 +611,7 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
     if (flag) st.lastOnlineAt = new Date().toISOString();
     if (st.online === flag) return;
     st.online = flag;
-    logEvent(flag ? 'online' : 'offline', flag ? 'Internet is back' : 'Internet connection lost — working offline');
+    logEvent(flag ? 'online' : 'offline', flag ? 'Internet is back' : 'Internet connection lost - working offline');
     emit();
     if (flag) {
       stopProbe();
@@ -640,6 +648,12 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
     }, PROBE_INTERVAL_MS);
   }
 
+  // One quick check of the server itself (same call as the probe): true when it cannot be reached.
+  async function serverUnreachable() {
+    const res = await net('GET', '/auth/me', null, { timeout: 8000 });
+    return isUnreachable(res.status);
+  }
+
   function stopProbe() {
     if (st.probeTimer) { clearInterval(st.probeTimer); st.probeTimer = null; }
   }
@@ -651,7 +665,7 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
       status: 0,
       offline: true,
       body: {
-        message: 'No internet connection. This one needs to be online — everything else keeps working offline and syncs automatically.',
+        message: 'No internet connection. This one needs to be online - everything else keeps working offline and syncs automatically.',
         network_error: netBody?.message || null,
       },
     };
@@ -692,7 +706,12 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
 
     let json;
     try { json = JSON.stringify(body); } catch (_) { return; }
-    if (json.length > CACHE_MAX_BYTES) return;
+    // The installment plans come as one download: a bigger limit, and said
+    // out loud in Sync activity when even that is too much (never silently).
+    if (json.length > (p === INST_COPY ? INST_COPY_MAX_BYTES : CACHE_MAX_BYTES)) {
+      if (p === INST_COPY) logEvent('failed', 'Too many installment plans to keep on this PC. Installments need the internet until some plans are finished.');
+      return;
+    }
     const used = byUser ? Date.now() : s.cache[p]?.used;
     delete s.cache[p];
     s.cache[p] = used ? { at: Date.now(), used, body } : { at: Date.now(), body };
@@ -1110,8 +1129,24 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
     if (action && action !== 'status' && action !== 'payments') return null;
     const statuses = s.cache['/jobs/statuses']?.body?.data || [];
     const now = new Date().toISOString();
-    const apply = r => {
-      if (action === 'status') {
+    const detailKey = `${JOBS}/${t.id}`;
+    const hasDetail = !!(s.cache[detailKey]?.body?.data && typeof s.cache[detailKey].body.data === 'object');
+    const apply = (r, isDetail) => {
+      if (!action) {
+        // Edit (PUT): the bill and the asked details are lists, which the plain
+        // field copy leaves out. Kept on the opened copy, or on the list row
+        // when the job was never opened, so the job shows its new bill offline.
+        if (Array.isArray(body.field_values)) r.field_values = body.field_values;
+        if (Array.isArray(body.lines) && (isDetail || !hasDetail)) {
+          const before = new Map((Array.isArray(r.lines) ? r.lines : []).map(l => [String(l.uid), l]));
+          r.lines = body.lines.map(l => {
+            const prev = before.get(String(l.uid));
+            const out = { id: null, unit_cost: null, ...(prev || {}), ...l };
+            out.stock_taken = l.line_type === 'product' && l.take_stock_now !== false;
+            return out;
+          });
+        }
+      } else if (action === 'status') {
         const to = statuses.find(x => Number(x.id) === Number(body.job_status_id));
         if (!to) return;
         const fromName = r.status?.name || null;
@@ -1134,12 +1169,11 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
     const keys = eachCachedList(s, JOBS, rows => {
       const r = rows.find(x => String(x.id) === String(t.id));
       if (!r) return false;
-      apply(r);
+      apply(r, false);
       view = view || r;
     });
-    const detailKey = `${JOBS}/${t.id}`;
     const detail = s.cache[detailKey]?.body?.data;
-    if (detail && typeof detail === 'object') { apply(detail); keys.push(detailKey); view = detail; }
+    if (hasDetail) { apply(detail, true); keys.push(detailKey); view = detail; }
     return { keys, view: view ? JSON.parse(JSON.stringify(view)) : null };
   }
 
@@ -1202,6 +1236,540 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
     if (keys.length) saveCacheKeys(keys);
   }
 
+  // ── Service requests offline ───────────────────────────────────────────
+  // Same labels / colours as ServiceRequest::statusLabel() / statusColor().
+  const SVC_REQ = '/service/requests';
+  const SVC_STATUS = {
+    pending:     ['Pending', '#f59e0b'],
+    in_progress: ['In Progress', '#3b82f6'],
+    completed:   ['Completed', '#10b981'],
+    cancelled:   ['Cancelled', '#94a3b8'],
+  };
+
+  function svcStatusView(status) {
+    const known = SVC_STATUS[status];
+    return {
+      status,
+      status_label: known ? known[0] : String(status || '').charAt(0).toUpperCase() + String(status || '').slice(1),
+      status_color: known ? known[1] : '#64748b',
+    };
+  }
+
+  // A service from the downloaded Services → Catalog list (has the price
+  // rules), or else the POS service grid.
+  function svcCatalogItem(s, id) {
+    if (id == null || id === '') return null;
+    const mgmt = s.cache['/service/catalog?q=']?.body?.data;
+    const hit = Array.isArray(mgmt) ? mgmt.find(x => String(x.id) === String(id)) : null;
+    if (hit) return hit;
+    const pos = s.cache['/service/pos/catalog?q=&category=']?.body?.data?.services;
+    return Array.isArray(pos) ? pos.find(x => String(x.id) === String(id)) || null : null;
+  }
+
+  // A request added offline: what PosServiceApiController::formatRequest() would show.
+  function serviceRequestExtras(body, s) {
+    const item = svcCatalogItem(s, body.service_item_id);
+    const given = body.total_price !== undefined && body.total_price !== null && body.total_price !== '';
+    let price = given ? Number(body.total_price) : null;
+    // The server keeps the catalog price unless the service allows a custom amount.
+    if (item && item.allow_price_adjustment === false) price = Number(item.price);
+    if (price !== null && !Number.isFinite(price)) price = null;
+    const customer = body.customer_id != null && body.customer_id !== ''
+      ? s.customers.items.find(c => String(c.id) === String(body.customer_id)) : null;
+    return {
+      row: {
+        request_number: 'Waiting to upload', title: body.title || '', ...svcStatusView('pending'),
+        total_price: price, scheduled_at: body.scheduled_at || null, notes: body.notes || null,
+        customer: customer ? { id: customer.id, name: customer.name } : null,
+        service_item: item ? { id: item.id, name: item.name } : null,
+        project: null, project_id: body.project_id || null,
+      },
+      detail: {},
+    };
+  }
+
+  // Service requests a POS sale saved on this PC will create once it uploads
+  // (one per unit, like SaleService). Shown in Services → Requests until then.
+  function offlineServiceRequestRows(s) {
+    const rows = [];
+    for (const e of s.outbox) {
+      if (e.status === 'synced' || e.voided) continue;
+      (e.body?.items || []).forEach((i, idx) => {
+        if (i.item_type !== 'service') return;
+        const line = e.receipt?.items?.[idx];
+        const item = svcCatalogItem(s, i.service_item_id);
+        const units = Math.max(1, Math.round(Number(i.quantity) || 1));
+        const name = line?.product_name || item?.name || 'Service';
+        for (let u = 0; u < units; u += 1) {
+          rows.push({
+            // Never sent to the server: these rows have no actions.
+            id: e.local_id * 1000 - idx * 100 - u,
+            request_number: e.offline_ref, title: name, ...svcStatusView('pending'),
+            total_price: line ? Number(line.unit_sell_price) : (item ? Number(item.price) : null),
+            scheduled_at: e.body?.scheduled_at || null, notes: e.body?.notes || null,
+            customer: e.receipt?.pos_customer_id ? { id: e.receipt.pos_customer_id, name: e.receipt.customer_name || '' } : null,
+            service_item: { id: i.service_item_id, name },
+            project: null, project_id: null, created_at: e.sold_at,
+            offline: true, from_offline_sale: true,
+          });
+        }
+      });
+    }
+    return rows;
+  }
+
+  // Adds them on top of a requests list (never changes the stored copy).
+  function withOfflineServiceRequests(s, p, res) {
+    const [pathname, params] = splitPath(p);
+    if (pathname !== SVC_REQ) return res;
+    const q = String(params.get('q') || '').toLowerCase().trim();
+    const status = params.get('status') || '';
+    const extra = offlineServiceRequestRows(s).filter(r =>
+      (!status || r.status === status) &&
+      (!q || [r.request_number, r.title, r.customer?.name].some(v => String(v || '').toLowerCase().includes(q))));
+    if (!extra.length) return res;
+    if (!res) return { status: 200, offline: true, body: { data: extra } };
+    if (res.status !== 200 || !Array.isArray(res.body?.data)) return res;
+    return { ...res, body: { ...res.body, data: [...extra, ...res.body.data] } };
+  }
+
+  // ── Installment plans offline ──────────────────────────────────────────
+  // The plans come down in full (GET /installments/offline: schedules and
+  // payments), so POS → Installments and Sales → Installments are searched,
+  // filtered and paged here the way PosInstallmentService::list() does, and a
+  // payment is spread over the schedule like PosInstallmentService::allocate().
+  // A plan sold offline is built from the amounts the sale window worked out
+  // (body.offline_preview, never uploaded) and keeps its OFF-INS- number on
+  // the server too (offline_ref), so its printed agreement still scans.
+  const INST = '/installments';
+  const INST_COPY = '/installments/offline';
+  const INST_DETAIL = /^\/installments\/(-?\d+)$/;
+  const INST_PAY = /^\/installments\/(-?\d+)\/payments$/;
+  const INST_TOL = 0.005;
+  const instR2 = v => Math.round((Number(v) || 0) * 100) / 100;
+
+  function localYmd(d = new Date()) {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  function signedInName(s) {
+    const me = s.cache['/auth/me']?.body?.data || globalGet('/auth/me')?.body?.data || {};
+    return me.name || me.user?.name || null;
+  }
+
+  // Every plan this PC knows: the downloaded copy, list pages and opened
+  // plans, oldest first so the newest copy of each field wins.
+  function knownPlans(s) {
+    const copies = [];
+    for (const [key, hit] of Object.entries(s.cache)) {
+      const kPath = splitPath(key)[0];
+      if ((kPath === INST || kPath === INST_COPY) && Array.isArray(hit.body?.data)) copies.push({ at: hit.at || 0, rows: hit.body.data });
+      else if (INST_DETAIL.test(kPath) && hit.body?.data?.id != null) copies.push({ at: hit.at || 0, rows: [hit.body.data] });
+    }
+    if (!copies.length) return null;
+    copies.sort((a, b) => a.at - b.at);
+    // A plan sold on this PC is shown while its sale waits to upload (or failed); once discarded it goes.
+    const waiting = new Set(s.writes.filter(w => w.collection === INST && w.temp_id != null && w.status !== 'synced').map(w => String(w.temp_id)));
+    const byId = new Map();
+    for (const c of copies) {
+      for (const r of c.rows) {
+        if (!r || r.id == null || (Number(r.id) < 0 && !waiting.has(String(r.id)))) continue;
+        byId.set(String(r.id), { ...(byId.get(String(r.id)) || {}), ...r });
+      }
+    }
+    return [...byId.values()];
+  }
+
+  // The figures that change with the date (PosInstallmentService::present()):
+  // worked out again from the schedule, so a plan falls overdue offline too.
+  function planView(plan, today = localYmd()) {
+    const v = JSON.parse(JSON.stringify(plan));
+    v.balance = instR2(Math.max(0, Number(v.total_payable) - Number(v.amount_paid)));
+    const rows = Array.isArray(v.schedule) ? v.schedule : null;
+    if (!rows) return v;
+    const active = v.status === 'active';
+    rows.forEach(r => {
+      r.left = instR2(Math.max(0, Number(r.amount) - Number(r.paid_amount || 0)));
+      if (r.left <= INST_TOL) r.status = 'paid';
+      else if (!active) r.status = v.status;
+      else if (String(r.due_date) < today) r.status = 'overdue';
+      else r.status = Number(r.paid_amount) > INST_TOL ? 'partial' : 'due';
+    });
+    const open = rows.filter(r => r.left > INST_TOL);
+    const overdue = active ? open.filter(r => String(r.due_date) < today) : [];
+    const next = active ? open[0] : null;
+    v.paid_count = rows.length - open.length;
+    v.is_overdue = overdue.length > 0;
+    v.overdue_count = overdue.length;
+    v.overdue_amount = instR2(overdue.reduce((a, r) => a + r.left, 0));
+    v.next_due = next ? { no: next.no, due_date: next.due_date, amount: Number(next.amount), left: next.left } : null;
+    if (rows.length) v.last_due_date = rows[rows.length - 1].due_date;
+    return v;
+  }
+
+  // A list row (present(full: false)): no schedule, payments or answers.
+  function planListRow(v) {
+    const { schedule, payments, settings, customer_details, notes, sold_by, ...row } = v;
+    return row;
+  }
+
+  // Same rules as PosInstallmentService::applyStatus().
+  function planHasStatus(v, status, today, soon) {
+    if (status === 'active' || status === 'completed' || status === 'cancelled') return v.status === status;
+    if (v.status !== 'active') return status !== 'due' && status !== 'overdue';
+    if (status === 'overdue') return !!v.is_overdue;
+    if (status === 'due') {
+      if (Array.isArray(v.schedule)) return v.schedule.some(r => r.left > INST_TOL && String(r.due_date) <= soon);
+      return !!v.is_overdue || (!!v.next_due && String(v.next_due.due_date) <= soon);
+    }
+    return true;
+  }
+
+  function localInstallmentsList(s, params) {
+    const plans = knownPlans(s);
+    if (!plans) return null;
+    const today = localYmd();
+    const soonDate = new Date();
+    soonDate.setDate(soonDate.getDate() + 7);
+    const soon = localYmd(soonDate);
+    let rows = plans.map(p => planView(p, today));
+
+    // Counts and money cover every plan, like the server (not just this search)
+    const counts = { all: rows.length };
+    ['due', 'overdue', 'active', 'completed', 'cancelled'].forEach(k => { counts[k] = rows.filter(v => planHasStatus(v, k, today, soon)).length; });
+    const live = rows.filter(v => v.status === 'active');
+    const summary = {
+      outstanding: instR2(live.reduce((a, v) => a + v.balance, 0)),
+      overdue: instR2(live.reduce((a, v) => a + Number(v.overdue_amount || 0), 0)),
+      collected: instR2(rows.filter(v => v.status !== 'cancelled').reduce((a, v) => a + Number(v.amount_paid || 0), 0)),
+      active: live.length,
+    };
+
+    const q = String(params.get('q') || '').toLowerCase().trim();
+    if (q) {
+      rows = rows.filter(v => [v.plan_number, v.offline_ref, v.product?.name, v.sale?.sale_number, v.customer?.name, v.customer?.phone]
+        .some(x => String(x || '').toLowerCase().includes(q)));
+    }
+    const customerId = params.get('customer_id');
+    if (customerId) rows = rows.filter(v => String(v.customer?.id) === String(customerId));
+    const status = params.get('status') || 'all';
+    if (status !== 'all') rows = rows.filter(v => planHasStatus(v, status, today, soon));
+
+    // Active first (overdue ones on top), then finished, then cancelled; newest first.
+    // Plans sold offline have the newest (negative) ids.
+    const rank = v => (v.status === 'active' ? 0 : v.status === 'completed' ? 1 : 2);
+    const newest = v => (Number(v.id) < 0 ? 1e15 - Number(v.id) : Number(v.id));
+    rows.sort((a, b) => rank(a) - rank(b) || (rank(a) === 0 ? Number(b.is_overdue) - Number(a.is_overdue) : 0) || newest(b) - newest(a));
+
+    const perPage = Math.max(1, Math.min(100, Number(params.get('per_page')) || 30));
+    const lastPage = Math.max(1, Math.ceil(rows.length / perPage));
+    const page = Math.max(1, Number(params.get('page')) || 1);
+    const slice = rows.slice((page - 1) * perPage, page * perPage);
+    return {
+      status: 200, offline: true,
+      body: {
+        data: slice.map(planListRow),
+        meta: {
+          total: rows.length, page, last_page: lastPage, per_page: perPage,
+          from: slice.length ? (page - 1) * perPage + 1 : null, to: slice.length ? (page - 1) * perPage + slice.length : null,
+        },
+        counts, summary,
+      },
+    };
+  }
+
+  function localInstallmentDetail(s, id) {
+    const plan = (knownPlans(s) || []).find(p => String(p.id) === String(id));
+    return plan ? { status: 200, offline: true, body: { data: planView(plan) } } : null;
+  }
+
+  // Keeps a plan on every downloaded copy: the offline download, list pages
+  // and its own screen. `oldId`: the id it had on this PC before upload.
+  function storePlan(s, plan, oldId = plan?.id) {
+    if (!plan || plan.id == null) return;
+    const same = r => r && (String(r.id) === String(oldId) || String(r.id) === String(plan.id));
+    const keys = [INST_COPY];
+    let copy = s.cache[INST_COPY];
+    // at 0: never mistaken for a fresh download
+    if (!Array.isArray(copy?.body?.data)) copy = s.cache[INST_COPY] = { at: 0, body: { data: [] } };
+    const i = copy.body.data.findIndex(same);
+    if (i >= 0) copy.body.data[i] = plan; else copy.body.data.unshift(plan);
+    for (const [key, hit] of Object.entries(s.cache)) {
+      if (splitPath(key)[0] !== INST || !Array.isArray(hit.body?.data)) continue;
+      const j = hit.body.data.findIndex(same);
+      if (j >= 0) { hit.body.data[j] = planListRow(planView(plan)); keys.push(key); }
+    }
+    const oldKey = `${INST}/${oldId}`;
+    const newKey = `${INST}/${plan.id}`;
+    if (oldKey !== newKey && s.cache[oldKey]) { delete s.cache[oldKey]; keys.push(oldKey); }
+    if (s.cache[newKey] || oldKey !== newKey || Array.isArray(plan.schedule)) {
+      s.cache[newKey] = { at: Date.now(), body: { data: plan } };
+      keys.push(newKey);
+    }
+    saveCacheKeys(keys);
+  }
+
+  // A plan sold on this PC, shaped like PosInstallmentService::present().
+  function offlinePlan(s, tempId, ref, body, pv, now) {
+    const down = instR2(pv.down_payment);
+    const total = instR2(pv.total_payable);
+    const method = body.payment_method === 'card' ? 'card' : 'cash';
+    const tendered = down > INST_TOL && method === 'cash' ? instR2(body.amount_tendered ?? down) : null;
+    const customer = pv.customer || s.customers.items.find(c => String(c.id) === String(body.pos_customer_id)) || null;
+    const rows = (pv.rows || []).map(r => ({
+      no: r.no, due_date: r.due_date, principal: Number(r.principal), interest: Number(r.interest || 0),
+      amount: Number(r.amount), paid_amount: 0, left: Number(r.amount), paid_at: null, status: 'due',
+    }));
+    const soldBy = signedInName(s);
+    return {
+      id: tempId, plan_number: ref, offline_ref: ref, status: 'active', offline: true, is_overdue: false,
+      sale: { id: null, sale_number: ref, sold_at: now, status: 'completed' },
+      customer: customer ? { id: customer.id, name: customer.name, phone: customer.phone ?? null, email: customer.email ?? null, address: customer.address ?? null } : null,
+      product: { id: body.product_id, name: pv.product?.name || '', sku: pv.product?.sku ?? null, image_url: pv.product?.image_url ?? null },
+      frequency: pv.frequency || 'monthly', installments: Number(body.installments),
+      price: instR2(pv.price), down_payment: down, financed: instR2(pv.financed), interest_total: instR2(pv.total_interest),
+      total_payable: total, per_installment: instR2(pv.per_installment), amount_paid: down,
+      first_due_date: rows[0]?.due_date || null, last_due_date: rows[rows.length - 1]?.due_date || null,
+      created_at: now, completed_at: null, cancelled_at: null,
+      settings: pv.settings || null, customer_details: pv.customer_details || null, notes: body.notes || null, sold_by: soldBy,
+      schedule: rows,
+      payments: down > INST_TOL ? [{
+        id: null, receipt_number: ref, kind: 'down_payment', amount: down, payment_method: method,
+        amount_tendered: tendered, change_amount: tendered !== null ? instR2(tendered - down) : null,
+        balance_after: instR2(total - down), allocations: [], notes: null, paid_at: now, received_by: soldBy,
+      }] : [],
+    };
+  }
+
+  // Sell on installments / take a payment: the server when it is there,
+  // otherwise kept on this PC and uploaded in order.
+  async function installmentWrite(m, p, body, s) {
+    const key = crypto.randomUUID();
+    const { offline_preview: preview, ...clean } = body;
+    const r = resolveGeneric(p, clean, tempIdMap(s.outbox, s.customers.id_map, s.meta), s.outbox, s.writes);
+    if (r.error) return { status: 422, offline: true, body: { message: r.error } };
+    if (!r.waitFor && st.online) {
+      const res = await net(m, r.path, r.body, { timeout: 30000, idempotencyKey: key });
+      if (!isUnreachable(res.status)) {
+        setOnline(true);
+        // Kept here too, so it is there if the internet drops a moment later
+        if (res.status < 300 && res.body?.data?.id) storePlan(s, res.body.data);
+        if (res.status < 300 && splitPath(p)[0] === INST) catalogChanged();
+        return res;
+      }
+      setOnline(false);
+    }
+    return queueInstallment(p, clean, preview, s, key);
+  }
+
+  function queueInstallment(p, body, preview, s, key) {
+    const pathname = splitPath(p)[0];
+    const now = new Date().toISOString();
+    const fail = (message, status = 422) => ({ status, offline: true, body: { message, errors: { amount: [message] } } });
+
+    if (pathname === INST) {
+      if (!preview || !Array.isArray(preview.rows) || !preview.rows.length) {
+        return fail('No internet connection. Open the sale again and retry.', 503);
+      }
+      const tempId = newTempId();
+      const ref = body.offline_ref || `OFF-INS-${randomCode(6)}`;
+      const replay = { ...body, offline_ref: ref, occurred_at: now };
+      const plan = offlinePlan(s, tempId, ref, replay, preview, now);
+      addWrite(s, {
+        id: key, kind: 'generic', method: 'POST', path: p, body: replay, temp_id: tempId, collection: INST,
+        label: `Installment sale: ${ref} · ${plan.customer?.name || ''} · ${plan.product.name}`,
+      });
+      storePlan(s, plan);
+      consumeLocalStock(s, { items: [{ product_id: body.product_id, quantity: 1 }] });
+      return { status: 201, offline: true, body: { message: SAVED_OFFLINE_MSG, data: planView(plan) } };
+    }
+
+    const id = pathname.match(INST_PAY)?.[1];
+    const plan = (knownPlans(s) || []).find(x => String(x.id) === String(id));
+    if (!plan) return fail('This plan is not on this PC. Connect to the internet to take this payment.', 404);
+    if (!Array.isArray(plan.schedule)) return fail('The payment table of this plan is not on this PC yet. Connect to the internet to take this payment.');
+    if (plan.status === 'cancelled') return fail('This plan was cancelled (its bill was reverted).');
+    const view = planView(plan);
+    const amount = instR2(body.amount);
+    if (amount <= INST_TOL) return fail('Enter an amount greater than zero.');
+    if (view.balance <= INST_TOL) return fail('This plan is fully paid.');
+    if (amount > view.balance + INST_TOL) return fail(`The customer owes only ${view.balance.toFixed(2)} on this plan.`);
+    const method = body.payment_method === 'card' ? 'card' : 'cash';
+    let tendered = null;
+    if (method === 'cash') {
+      tendered = body.amount_tendered != null && body.amount_tendered !== '' ? instR2(body.amount_tendered) : amount;
+      if (tendered + INST_TOL < amount) return fail('Amount received must be at least the payment.');
+    }
+
+    // Oldest open installment first (PosInstallmentService::allocate)
+    let left = amount;
+    const allocations = [];
+    for (const row of plan.schedule) {
+      if (left <= INST_TOL) break;
+      const open = instR2(Number(row.amount) - Number(row.paid_amount || 0));
+      if (open <= INST_TOL) continue;
+      const share = instR2(Math.min(open, left));
+      left = instR2(left - share);
+      const cleared = share + INST_TOL >= open;
+      row.paid_amount = instR2(Number(row.paid_amount || 0) + share);
+      if (cleared) row.paid_at = now;
+      allocations.push({ no: row.no, due_date: row.due_date, amount: share, cleared });
+    }
+    plan.amount_paid = instR2(Number(plan.amount_paid) + amount);
+    if (plan.amount_paid + INST_TOL >= Number(plan.total_payable)) { plan.status = 'completed'; plan.completed_at = now; }
+    const payment = {
+      id: null, receipt_number: `OFF-IP-${randomCode(6)}`, kind: 'installment', amount, payment_method: method,
+      amount_tendered: tendered, change_amount: tendered !== null ? instR2(tendered - amount) : null,
+      balance_after: instR2(Math.max(0, Number(plan.total_payable) - plan.amount_paid)), allocations,
+      notes: body.notes ? String(body.notes).slice(0, 500) : null, paid_at: now, received_by: signedInName(s),
+    };
+    plan.payments = [...(Array.isArray(plan.payments) ? plan.payments : []), payment];
+    addWrite(s, {
+      id: key, kind: 'generic', method: 'POST', path: p, body: { ...body, occurred_at: now }, temp_id: null, collection: INST,
+      label: `Installment payment: ${plan.plan_number} · ${amount.toFixed(2)}`,
+    });
+    storePlan(s, plan);
+    return { status: 201, offline: true, body: { message: SAVED_OFFLINE_MSG, data: planView(plan), payment } };
+  }
+
+  // ── Custom forms offline ───────────────────────────────────────────────
+  // GET /custom-forms holds every form with its sections, so a form opens
+  // offline (the installment sale's customer details) and the Custom Form
+  // Manager keeps working: changes follow PosCustomFormService (one default
+  // per purpose, templates, copies) and upload in order.
+  const FORMS = '/custom-forms';
+  const FORM_DETAIL = /^\/custom-forms\/(-?\d+)$/;
+
+  function formsData(s) {
+    const d = s.cache[FORMS]?.body?.data;
+    return d && Array.isArray(d.forms) ? d : null;
+  }
+
+  const formInputs = sections => (Array.isArray(sections) ? sections : [])
+    .reduce((a, sec) => a + (Array.isArray(sec?.fields) ? sec.fields.filter(f => f?.type !== 'heading').length : 0), 0);
+
+  function localFormDetail(s, id) {
+    const form = formsData(s)?.forms.find(f => String(f.id) === String(id));
+    return form ? { status: 200, offline: true, body: { data: JSON.parse(JSON.stringify(form)) } } : null;
+  }
+
+  // keepOneDefault() / ensureDefault() of PosCustomFormService.
+  function formDefaults(forms, changed, oldPurpose) {
+    if (changed?.is_default) forms.forEach(f => { if (f !== changed && f.purpose === changed.purpose) f.is_default = false; });
+    const purposes = new Set([changed?.purpose, oldPurpose].filter(Boolean));
+    purposes.forEach(purpose => {
+      const same = forms.filter(f => f.purpose === purpose);
+      if (!same.length || same.some(f => f.is_default)) return;
+      // The oldest active form: real ids count up; ids made on this PC count down
+      const age = f => (Number(f.id) > 0 ? Number(f.id) : 1e15 - Number(f.id));
+      const next = same.filter(f => f.is_active !== false).sort((a, b) => age(a) - age(b))[0];
+      if (next) next.is_default = true;
+    });
+  }
+
+  function saveForms(s, extraKeys = []) {
+    const d = formsData(s);
+    // Default first, then purpose and name (PosCustomFormService::forms())
+    d.forms.sort((a, b) => Number(b.is_default) - Number(a.is_default) || String(a.purpose).localeCompare(String(b.purpose)) || String(a.name).localeCompare(String(b.name)));
+    const keys = [FORMS, ...extraKeys];
+    d.forms.forEach(f => { if (s.cache[`${FORMS}/${f.id}`]) { s.cache[`${FORMS}/${f.id}`].body = { data: JSON.parse(JSON.stringify(f)) }; keys.push(`${FORMS}/${f.id}`); } });
+    saveCacheKeys(keys);
+  }
+
+  async function formWrite(m, p, body, s) {
+    const key = crypto.randomUUID();
+    const r = resolveGeneric(p, body, tempIdMap(s.outbox, s.customers.id_map, s.meta), s.outbox, s.writes);
+    if (r.error) return { status: 422, offline: true, body: { message: r.error } };
+    if (!r.waitFor && st.online) {
+      const res = await net(m, r.path, r.body, { timeout: 30000, idempotencyKey: key });
+      if (!isUnreachable(res.status)) { setOnline(true); return res; }
+      setOnline(false);
+    }
+    return formsData(s) ? queueForm(m, p, body, s, key) : queueGeneric(m, p, body, s, key);
+  }
+
+  function queueForm(m, p, body, s, key) {
+    const d = formsData(s);
+    const pathname = splitPath(p)[0];
+    const now = new Date().toISOString();
+    const find = id => d.forms.find(f => String(f.id) === String(id));
+    const invalid = (message, field = 'name') => ({ status: 422, offline: true, body: { message, errors: { [field]: [message] } } });
+
+    const create = (data, presetKey, path, replay) => {
+      if (d.limits?.max_forms && d.forms.length >= d.limits.max_forms) {
+        return invalid(`You can keep up to ${d.limits.max_forms} forms. Delete one you no longer use first.`);
+      }
+      const name = String(data.name || '').trim();
+      if (!name) return invalid('Give the form a name.');
+      const purpose = data.purpose || 'general';
+      const tempId = newTempId();
+      const sections = Array.isArray(data.sections) ? data.sections : [{ title: 'Details', fields: [] }];
+      const form = {
+        id: tempId, name: name.slice(0, 120), description: data.description ?? null, purpose, preset_key: presetKey,
+        is_default: !!data.is_default || !d.forms.some(f => f.purpose === purpose), is_active: data.is_active !== false,
+        settings: data.settings || {}, sections, field_count: formInputs(sections), created_at: now, updated_at: now, offline: true,
+      };
+      addWrite(s, { id: key, kind: 'generic', method: 'POST', path, body: replay, temp_id: tempId, collection: FORMS, label: `New form: ${form.name}` });
+      d.forms.push(form);
+      formDefaults(d.forms, form);
+      s.cache[`${FORMS}/${tempId}`] = { at: Date.now(), body: { data: form } };
+      saveForms(s);
+      return { status: 201, offline: true, body: { message: SAVED_OFFLINE_MSG, data: JSON.parse(JSON.stringify(form)) } };
+    };
+
+    if (pathname === FORMS && m === 'POST') {
+      if (!body.preset) return create(body, null, p, body);
+      const preset = (d.presets || []).find(x => x.key === body.preset);
+      if (!preset) return invalid('That template does not exist.', 'preset');
+      const given = Object.fromEntries(Object.entries(body).filter(([, v]) => v !== null && v !== ''));
+      const data = {
+        description: preset.description, purpose: preset.purpose, settings: preset.settings, sections: preset.sections,
+        ...given, name: String(body.name || '').trim() ? body.name : preset.name,
+      };
+      return create(data, body.preset, p, body);
+    }
+
+    const t = parseTarget(m, pathname);
+    const form = t.id !== null ? find(t.id) : null;
+    if (!form) return queueGeneric(m, p, body, s, key);
+
+    // A copy is uploaded as a new form with the same layout (PosCustomFormService::duplicate)
+    if (m === 'POST' && t.rest[0] === 'duplicate') {
+      const copy = {
+        name: `${form.name} (copy)`.slice(0, 120), description: form.description, purpose: form.purpose,
+        settings: form.settings || {}, sections: JSON.parse(JSON.stringify(form.sections || [])), is_default: false,
+      };
+      return create(copy, null, FORMS, copy);
+    }
+
+    if (m === 'PUT' && !t.rest.length) {
+      if (body.name !== undefined && !String(body.name || '').trim()) return invalid('Give the form a name.');
+      const oldPurpose = form.purpose;
+      ['name', 'description', 'purpose', 'is_active', 'settings', 'sections'].forEach(k => { if (body[k] !== undefined) form[k] = body[k]; });
+      if (body.is_default !== undefined) form.is_default = !!body.is_default;
+      else if (oldPurpose !== form.purpose) form.is_default = false;
+      if (form.is_active === false) form.is_default = false;
+      form.field_count = formInputs(form.sections);
+      form.updated_at = now;
+      addWrite(s, { id: key, kind: 'generic', method: m, path: p, body, collection: FORMS, label: `Edit form: ${form.name}` });
+      formDefaults(d.forms, form, oldPurpose);
+      saveForms(s);
+      return { status: 200, offline: true, body: { message: SAVED_OFFLINE_MSG, data: JSON.parse(JSON.stringify(form)) } };
+    }
+
+    if (m === 'DELETE' && !t.rest.length) {
+      d.forms = d.forms.filter(f => f !== form);
+      addWrite(s, { id: key, kind: 'generic', method: m, path: p, body, collection: FORMS, label: `Delete form: ${form.name}` });
+      formDefaults(d.forms, null, form.purpose);
+      const detailKey = `${FORMS}/${form.id}`;
+      if (s.cache[detailKey]) delete s.cache[detailKey];
+      saveForms(s, [detailKey]);
+      return { status: 200, offline: true, body: { message: SAVED_OFFLINE_MSG } };
+    }
+
+    return queueGeneric(m, p, body, s, key);
+  }
+
   // Gift card / coupon "Generate" offline: same format as the server, not
   // already in the downloaded list (the server re-checks on upload).
   function localCode(s, pathname) {
@@ -1246,6 +1814,18 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
     if (pathname === JOBS) return localJobsList(s, params);
     const jobMatch = pathname.match(/^\/jobs\/orders\/(-?\d+)$/);
     if (jobMatch && !s.cache[p]) { const local = localJobDetail(s, jobMatch[1]); if (local) return local; }
+
+    if (pathname === INST) { const l = localInstallmentsList(s, params); if (l) return l; }
+    const instMatch = pathname.match(INST_DETAIL);
+    if (instMatch) { const d = localInstallmentDetail(s, instMatch[1]); if (d) return d; }
+    const formMatch = pathname.match(FORM_DETAIL);
+    if (formMatch) { const d = localFormDetail(s, formMatch[1]); if (d) return d; }
+
+    if (pathname === SVC_REQ) {
+      const svcHit = s.cache[p];
+      const base = svcHit ? { status: 200, offline: true, cachedAt: svcHit.at, body: svcHit.body } : localListFallback(s, pathname, params);
+      return withOfflineServiceRequests(s, p, base);
+    }
 
     if (pathname === '/today-summary' && s.cache[p]) return localTodaySummary(s, s.cache[p]);
     // Paged requests always come from the full cached list, so pages stay consistent
@@ -1572,7 +2152,7 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
   }
 
   // ── Changes made offline (settings, customers) ─────────────────────────
-  const SAVED_OFFLINE_MSG = 'No internet — saved on this PC. It will upload automatically when the internet is back.';
+  const SAVED_OFFLINE_MSG = 'No internet - saved on this PC. It will upload automatically when the internet is back.';
 
   function addWrite(s, write) {
     s.writes.push({
@@ -1838,7 +2418,7 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
     setOnline(false);
     const entry = loadAuth().entries[key];
     if (!entry) {
-      return { status: 503, offline: true, body: { message: 'No internet connection. The first sign-in on this PC needs internet — after that you can also sign in offline.' } };
+      return { status: 503, offline: true, body: { message: 'No internet connection. The first sign-in on this PC needs internet - after that you can also sign in offline.' } };
     }
     if (Date.now() - new Date(entry.saved_at).getTime() > OFFLINE_LOGIN_DAYS * 24 * 3600 * 1000) {
       return { status: 503, offline: true, body: { message: `No internet connection, and your last online sign-in on this PC was more than ${OFFLINE_LOGIN_DAYS} days ago. Connect to the internet to sign in.` } };
@@ -2246,6 +2826,15 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
     if (t.id === null) {
       // A single settings-like record (PUT /hr/settings, PATCH /mail/settings, …).
       const hit = s.cache[t.collection];
+      // Customer display: the design is nested (theme, screens, slideshow…) and
+      // is saved whole, so it replaces the stored one instead of a field copy.
+      if (t.collection === '/customer-display' && m === 'PUT') {
+        const data = hit?.body?.data && typeof hit.body.data === 'object' ? hit.body.data : {};
+        data.settings = { ...(data.settings || {}), ...JSON.parse(JSON.stringify(body || {})) };
+        s.cache[t.collection] = { at: Date.now(), body: { ...(hit?.body || {}), data } };
+        saveCacheKeys([t.collection]);
+        return ok(JSON.parse(JSON.stringify(data)));
+      }
       if ((m === 'PUT' || m === 'PATCH') && hit?.body?.data && typeof hit.body.data === 'object' && !Array.isArray(hit.body.data)) {
         Object.assign(hit.body.data, fields);
         saveCacheKeys([t.collection]);
@@ -2260,6 +2849,7 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
       : (m === 'POST' && t.rest.length === 1 ? ACTION_STATUS[t.rest[0]] : null);
     const change = r => {
       if (!t.rest.length) Object.assign(r, fields);
+      else if (status && t.collection === SVC_REQ) Object.assign(r, svcStatusView(status));
       else if (status) {
         r.status = status;
         if ('status_label' in r) r.status_label = status.charAt(0).toUpperCase() + status.slice(1);
@@ -2316,6 +2906,7 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
   // the offline sale's until the server gives it a real one on upload.
   function offlineRecordExtras(collection, body, s) {
     if (collection === JOBS) return jobCreateExtras(body, s);
+    if (collection === SVC_REQ) return serviceRequestExtras(body, s);
     if (collection !== '/invoices') return { row: {}, detail: {} };
     const r2 = v => Math.round(v * 100) / 100;
     const items = (body.items || []).map((i, idx) => {
@@ -2633,7 +3224,7 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
     if (!stageId || stageId === Number(hit.column.id)) return { label, data: hit.lead };
     const { to, pending } = crmGoToStage(s, hit, stageId);
     if (!pending) return { label, data: hit.lead };
-    return { label, data: hit.lead, message: `Saved on this PC. Moving to "${to.name}" needs approval — the head is asked once this uploads.`, extra: { pending_move: pending } };
+    return { label, data: hit.lead, message: `Saved on this PC. Moving to "${to.name}" needs approval - the head is asked once this uploads.`, extra: { pending_move: pending } };
   }
 
   // A lead still waiting to upload is simply taken back, with what was done to it.
@@ -2669,7 +3260,7 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
     if (body.estimated_value !== undefined) crmPatchLead(s, hit, { estimated_value: body.estimated_value });
     const { to, pending } = crmGoToStage(s, hit, body.stage_id, changes);
     const label = `Move lead: ${hit.lead.name} → ${to?.name || `stage #${body.stage_id}`}`;
-    if (pending) return { label, status: 202, message: `Moving to "${to.name}" needs approval — the head is asked once this uploads.`, extra: { pending_move: pending } };
+    if (pending) return { label, status: 202, message: `Moving to "${to.name}" needs approval - the head is asked once this uploads.`, extra: { pending_move: pending } };
     return { label, data: hit.lead };
   }
 
@@ -3138,7 +3729,7 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
     st.syncingOutbox = true;
     emit();
     let uploaded = 0;
-    const failedEvent = entry => logEvent('failed', `Not accepted: ${entry.label || entry.offline_ref} — ${entry.error}`, { ref: entry.client_uuid || entry.id });
+    const failedEvent = entry => logEvent('failed', `Not accepted: ${entry.label || entry.offline_ref} - ${entry.error}`, { ref: entry.client_uuid || entry.id, title: `Not accepted: ${entry.label || entry.offline_ref}`, detail: entry.error });
 
     // Uploads one queued item. Returns false when syncing must stop for now.
     async function upload(box, entry, method, p, body, idempotencyKey) {
@@ -3188,7 +3779,9 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
     try {
       for (const box of allOutboxes()) {
         const cutoff = Date.now() - SYNCED_KEEP_MS;
-        const keep = e => e.status !== 'synced' || new Date(e.synced_at).getTime() > cutoff;
+        // Also drops writes queued before their path became online-only (e.g. an AI draft): never uploaded.
+        const keep = e => (e.status !== 'synced' || new Date(e.synced_at).getTime() > cutoff)
+          && !(e.kind === 'generic' && e.status === 'pending' && ONLINE_ONLY_WRITES.test(splitPath(String(e.path || ''))[0]));
         const before = box.outbox.length + box.writes.length;
         box.outbox = box.outbox.filter(keep);
         box.writes = box.writes.filter(keep);
@@ -3252,6 +3845,8 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
               item.server_id = data.id || null;
               // For returns made against the offline receipt (mapReturnItems)
               item.server_items = (data.items || []).map(i => ({ id: i.id, product_id: i.product_id, layer: i.product_stock_layer_id, quantity: i.quantity }));
+              // Its service requests now exist on the server: download them on the next refresh.
+              if (box.isCurrent && (item.body?.items || []).some(i => i.item_type === 'service')) st.refreshCollections.add(SVC_REQ);
             }
           } else {
             const resolved = item.kind === 'generic'
@@ -3272,6 +3867,8 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
               if (r.res && item.kind === 'generic') {
                 // Follow-ups planned for several people come back as a list; the first is the one kept on this PC.
                 mapGeneric(box, item, r.res.body?.data?.id ?? r.res.body?.data?.[0]?.id ?? r.res.body?.id ?? null);
+                // An installment plan comes back in full: the server's copy replaces this PC's at once.
+                if (item.collection === INST && box.isCurrent && r.res.body?.data?.id) storePlan(st.store, r.res.body.data, item.temp_id ?? r.res.body.data.id);
                 // Its screens come back from the server on the next refresh.
                 if (box.isCurrent) st.refreshCollections.add(item.collection);
                 // A lead that joined an existing one, or went to Marketing, leaves the board on that refresh.
@@ -3484,7 +4081,9 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
       // …nor the screens of a collection with offline changes waiting.
       // (A failed CRM change doesn't hold back every CRM screen: it stays in History to retry or discard.)
       const pendingCollections = s.writes
-        .filter(w => w.kind === 'generic' && w.status !== 'synced' && !(w.collection === CRM_SCOPE && w.status === 'failed'))
+        // Nor does a failed installment change: other tills' payments must keep coming in
+        // (a plan sold here that failed still shows from its own copy until discarded).
+        .filter(w => w.kind === 'generic' && w.status !== 'synced' && !([CRM_SCOPE, INST].includes(w.collection) && w.status === 'failed'))
         .map(w => w.collection);
       const under = (p, cols) => { const pn = splitPath(p)[0]; return cols.some(c => pn === c || pn.startsWith(`${c}/`)); };
       const refreshed = [...st.refreshCollections];
@@ -3547,7 +4146,11 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
       }
       if (reachable) refreshed.forEach(c => st.refreshCollections.delete(c));
       flushCache();
-      logEvent('downloaded', `Offline data refreshed — ${st.productChanges || 0} product${st.productChanges === 1 ? '' : 's'} updated, ${customers.length} customers, ${Object.keys(s.cache).length} screens`, { complete: reachable });
+      logEvent('downloaded', `Offline data refreshed - ${st.productChanges || 0} product${st.productChanges === 1 ? '' : 's'} updated, ${customers.length} customers, ${Object.keys(s.cache).length} screens`, {
+        complete: reachable,
+        title: 'Offline data refreshed',
+        stats: { products: st.productChanges || 0, customers: customers.length, screens: Object.keys(s.cache).length },
+      });
       st.lastError = null;
     } catch (err) {
       st.lastError = `Offline data refresh failed: ${err.message}`;
@@ -3681,14 +4284,22 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
       }
       setOnline(true);
       if (res.status === 200 && !/generate-code$/.test(pathname)) remember(p, res.body, true);
-      return s && res.status === 200 ? withOfflineSales(s, p, res) : res;
+      return s && res.status === 200 ? withOfflineServiceRequests(s, p, withOfflineSales(s, p, res)) : res;
     }
 
     if (s && pathname.startsWith(`${CRM_SCOPE}/`)) return crmWrite(m, p, body || {}, s);
+    if (s && m === 'POST' && (pathname === INST || INST_PAY.test(pathname))) return installmentWrite(m, p, body || {}, s);
+    if (s && (pathname === FORMS || pathname.startsWith(`${FORMS}/`))) return formWrite(m, p, body || {}, s);
     if (s && !ONLINE_ONLY_WRITES.test(pathname)) return genericWrite(m, p, body || {}, s);
 
     const res = await net(m, p, body);
     if (isUnreachable(res.status)) {
+      // The server answered 502/503/504 itself (e.g. its AI service is out of credits):
+      // still online - pass the answer on instead of switching the whole app offline.
+      if (res.status !== 0 && !(await serverUnreachable())) {
+        setOnline(true);
+        return res;
+      }
       setOnline(false);
       return offlineResponse(res.body);
     }

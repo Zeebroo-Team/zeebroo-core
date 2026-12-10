@@ -519,8 +519,12 @@ class Store extends Model
                 $cid              = $raw['category_id'] ?? null;
                 $b['category_id'] = is_numeric($cid) && (int) $cid > 0 ? (int) $cid : null;
             }
-            if (in_array($type, ['banner', 'whatsapp', 'about'], true)) {
+            if (in_array($type, ['banner', 'whatsapp'], true)) {
                 $b['text'] = $str($raw['text'] ?? null, 1000);
+            }
+            if ($type === 'about') {
+                // Rich text from the desktop editor (or plain text); cleaned with HTMLPurifier.
+                $b['text'] = is_string($raw['text'] ?? null) ? RichText::forStorage(mb_substr($raw['text'], 0, 8000)) : null;
             }
             if (in_array($type, ['banner', 'whatsapp'], true)) {
                 $b['button_text'] = $str($raw['button_text'] ?? null, 40);

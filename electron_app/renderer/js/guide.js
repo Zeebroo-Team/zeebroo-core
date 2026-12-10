@@ -567,11 +567,13 @@
     let match        = null;
     let geminiWorked = false;
     let isHtml       = false;
+    let offline      = false; // no connection, as opposed to the AI service failing on the server
 
     _animChar('guide-thinking', 20000);
 
     try {
       const res = await API.guideChat(message, _conversationId);
+      offline = res.status === 0 || !!res.offline;
       if (res.status === 200 && res.body?.reply) {
         reply        = String(res.body.reply).trim();
         geminiWorked = reply.length > 0;
@@ -617,8 +619,10 @@
     // Determine the reply text
     if (!geminiWorked) {
       reply = match
-        ? _t(match.wt.reply || 'Sure! Follow me — I\'ll show you!', match.vars)
-        : 'I\'m having trouble connecting right now. Please try again in a moment.';
+        ? _t(match.wt.reply || 'Sure! Follow me - I\'ll show you!', match.vars)
+        : offline
+          ? 'You\'re offline right now. I can still show you around - try asking for a screen, like "open POS".'
+          : 'My AI brain isn\'t available right now. Please try again later - I can still show you around the app.';
     }
 
     _animChar('guide-excited', 700);

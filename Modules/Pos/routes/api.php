@@ -200,6 +200,7 @@ Route::middleware(['auth:sanctum', EnsureSubscriptionSettled::class, \Modules\Po
     // Installment sales (desktop POS → Installments, Sales → Installments)
     Route::get   ('installments',                  [\Modules\Pos\Http\Controllers\Api\PosInstallmentApiController::class, 'index'])                        ->name('installments.index');
     Route::post  ('installments',                  [\Modules\Pos\Http\Controllers\Api\PosInstallmentApiController::class, 'store'])                        ->name('installments.store');
+    Route::get   ('installments/offline',          [\Modules\Pos\Http\Controllers\Api\PosInstallmentApiController::class, 'offline'])                      ->name('installments.offline');
     Route::get   ('installments/{plan}',           [\Modules\Pos\Http\Controllers\Api\PosInstallmentApiController::class, 'show'])     ->whereNumber('plan')->name('installments.show');
     Route::post  ('installments/{plan}/payments',  [\Modules\Pos\Http\Controllers\Api\PosInstallmentApiController::class, 'pay'])      ->whereNumber('plan')->name('installments.payments.store');
     Route::get('online/invoice-setup', [PosInvoiceSetupApiController::class, 'show'])->name('online.invoice-setup.show');

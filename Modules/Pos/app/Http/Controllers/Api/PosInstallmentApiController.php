@@ -8,6 +8,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Modules\Business\Models\Business;
+use Modules\Pos\Http\Controllers\Api\Concerns\ResolvesOfflineTime;
 use Modules\Pos\Http\Controllers\Api\Concerns\ResolvesPosBusinessForApi;
 use Modules\Pos\Models\PosCashier;
 use Modules\Pos\Services\PosInstallmentService;
@@ -19,14 +20,30 @@ use Modules\Pos\Services\PosInstallmentService;
  * GET  /installments/{plan}                one plan with its schedule, payments and customer details
  * POST /installments                       sell a product on a plan (down payment taken now)
  * POST /installments/{plan}/payments       take a payment (any amount up to the balance)
+ * GET  /installments/offline               recent plans in full, for the desktop's offline copy
+ *
+ * Both writes take `client_uuid` (a retry never saves twice) and, when the
+ * desktop queued them while offline, `occurred_at` (when it really happened).
  *
  * Logic lives in PosInstallmentService.
  */
 class PosInstallmentApiController extends Controller
 {
+    use ResolvesOfflineTime;
     use ResolvesPosBusinessForApi;
 
     public function __construct(private readonly PosInstallmentService $service) {}
+
+    /** The desktop's offline copy: plans with their schedules and payments. */
+    public function offline(Request $request): JsonResponse
+    {
+        $business = $this->businessOrAbort($request);
+
+        return response()->json([
+            'data' => $this->service->offlineSnapshot($business),
+            'today' => now()->toDateString(),
+        ]);
+    }
 
     public function index(Request $request): JsonResponse
     {
@@ -83,16 +100,20 @@ class PosInstallmentApiController extends Controller
             'branch_id' => ['nullable', 'integer', 'min:1'],
             'pos_counter_id' => ['nullable', 'integer', 'min:1'],
             'client_uuid' => ['nullable', 'uuid'],
+            // Desktop offline mode: the number printed on the agreement, and when it was sold
+            'offline_ref' => ['nullable', 'string', 'max:40'],
+            'occurred_at' => ['nullable', 'date'],
         ], [
             'pos_customer_id.required' => 'Pick the customer who buys on installments.',
         ]);
+        $occurredAt = $this->offlineOccurredAt($request);
 
         // Answers are free-form (field key → value); the service checks them against the form
         $validated['customer_details'] = $request->input('customer_details');
         $validated['branch_id'] ??= $this->branchId($request);
 
         try {
-            $plan = $this->service->sell($business, $this->saleUser($request, $business), $validated);
+            $plan = $this->service->sell($business, $this->saleUser($request, $business), $validated, $occurredAt);
         } catch (ValidationException $e) {
             return response()->json(['message' => collect($e->errors())->flatten()->first() ?: 'Could not complete the installment sale.', 'errors' => $e->errors()], 422);
         }
@@ -114,7 +135,9 @@ class PosInstallmentApiController extends Controller
             'amount_tendered' => ['nullable', 'numeric', 'min:0'],
             'notes' => ['nullable', 'string', 'max:500'],
             'client_uuid' => ['nullable', 'uuid'],
+            'occurred_at' => ['nullable', 'date'],
         ]);
+        $occurredAt = $this->offlineOccurredAt($request);
 
         try {
             $result = $this->service->pay(
@@ -126,6 +149,7 @@ class PosInstallmentApiController extends Controller
                 isset($validated['amount_tendered']) ? (float) $validated['amount_tendered'] : null,
                 $validated['notes'] ?? null,
                 $validated['client_uuid'] ?? null,
+                $occurredAt,
             );
         } catch (ValidationException $e) {
             return response()->json(['message' => collect($e->errors())->flatten()->first() ?: 'Could not record the payment.', 'errors' => $e->errors()], 422);

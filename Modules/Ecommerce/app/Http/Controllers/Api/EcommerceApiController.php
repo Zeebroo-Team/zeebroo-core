@@ -18,6 +18,7 @@ use Modules\Ecommerce\Services\OrderService;
 use Modules\Ecommerce\Services\PaymentGatewayService;
 use Modules\Ecommerce\Services\SlideService;
 use Modules\Ecommerce\Services\StorefrontService;
+use Modules\Ecommerce\Services\StoreCopyAiService;
 use Modules\Ecommerce\Services\StoreService;
 use Modules\Ecommerce\Support\RichText;
 use Modules\Pos\Http\Controllers\Api\Concerns\ResolvesPosBusinessForApi;
@@ -38,6 +39,7 @@ class EcommerceApiController extends Controller
         private readonly SlideService          $slides,
         private readonly StorefrontService     $storefront,
         private readonly ContactMessageService $messages,
+        private readonly StoreCopyAiService    $ai,
     ) {}
 
     private function ecomBusiness(Request $request): Business
@@ -172,7 +174,8 @@ class EcommerceApiController extends Controller
             'sections.*.type'        => ['required', 'string', Rule::in(array_keys(Store::BLOCKS))],
             'sections.*.on'          => 'sometimes|boolean',
             'sections.*.title'       => 'nullable|string|max:120',
-            'sections.*.text'        => 'nullable|string|max:1000',
+            // About us text is rich text (HTML), so it gets more room; banner / WhatsApp text is cut to 1000 by Store::normalizeSections.
+            'sections.*.text'        => 'nullable|string|max:8000',
             'sections.*.button_text' => 'nullable|string|max:40',
             'sections.*.button_link' => 'nullable|url|max:500',
             'sections.*.image_url'   => 'nullable|url|max:500',
@@ -268,7 +271,31 @@ class EcommerceApiController extends Controller
         return response()->json(['data' => ['html' => $html]]);
     }
 
-    // ── Online products (listings) ───────────────────────────────────────────
+    /**
+     * "Write with AI" in Store Setup / Website Design: drafts one piece of copy (or a list
+     * of questions and answers). Saves nothing - the owner reviews it and clicks Use this.
+     */
+    public function aiWrite(Request $request): JsonResponse
+    {
+        $business  = $this->ecomBusiness($request);
+        $validated = $request->validate([
+            'kind'       => ['required', Rule::in(array_keys(StoreCopyAiService::KINDS))],
+            'hint'       => 'nullable|string|max:500',
+            'current'    => 'nullable|string|max:10000',
+            'question'   => 'nullable|string|max:200',
+            'existing'   => 'nullable|array|max:30',
+            'existing.*' => 'nullable|string|max:200',
+        ], ['hint.max' => 'Keep your note under 500 characters.']);
+
+        $result = $this->ai->write($this->stores->forBusiness($business), $validated);
+        if (isset($result['error'])) {
+            return response()->json(['message' => $result['error']], $result['status'] ?? 422);
+        }
+
+        return response()->json(['data' => $result]);
+    }
+
+    // ── Online products (listings)───────────────────────────────────────────
 
     public function listingIndex(Request $request): JsonResponse
     {

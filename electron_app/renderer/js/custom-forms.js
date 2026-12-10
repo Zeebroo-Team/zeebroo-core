@@ -325,19 +325,26 @@
     const side = document.getElementById('cfm-side');
     if (!side) return;
     const scroll = side.scrollTop;
-    const biz = F.data.business || {};
     const navBtn = (attr, icon, title, sub, active, extra = '') => `
       <button type="button" class="crm-rep-group-btn jt-nav-item${active ? ' active' : ''}" ${attr}>
         <i class="fa ${icon}"></i>
         <span style="min-width:0;flex:1">${title}<small>${sub}</small></span>${extra}
       </button>`;
+    // Which form each purpose uses by default - click a set one to open it
+    const defRows = purposes().filter(p => p.key !== 'general').map(p => {
+      const def = forms().find(f => f.purpose === p.key && f.is_default);
+      return `<button type="button" class="cfm-def-row${def ? '' : ' unset'}" ${def ? `data-form="${def.id}"` : 'disabled'}
+          title="${def ? 'Open this form' : `No default ${esc(p.label.toLowerCase())} form - use the star on a form to set one`}">
+        <i class="fa ${PURPOSE_ICON[p.key] || 'fa-file-lines'}"></i>
+        <span class="cfm-def-purpose">${esc(p.label)}</span>
+        <span class="cfm-def-name">${def ? esc(def.name) : 'Not set'}</span>
+      </button>`;
+    }).join('');
     side.innerHTML = `
-      <div class="bp-side-card">
-        <div class="bp-side-logo">${biz.logo_url ? `<img src="${esc(biz.logo_url)}" alt="">` : '<i class="fa fa-file-pen"></i>'}</div>
-        <div style="min-width:0">
-          <b>${esc(biz.name || 'Your business')}</b>
-          <small><span class="bp-dot ${F.offline ? '' : 'on'}"></span>${F.offline ? 'Offline - view only' : plural(forms().length, 'form')}</small>
-        </div>
+      <div class="cfm-def-card">
+        <div class="cfm-def-head"><i class="fa fa-star"></i> Default forms
+          ${F.offline ? '<span class="cfm-def-off"><i class="fa fa-wifi"></i> Offline</span>' : ''}</div>
+        ${defRows || '<div class="cfm-def-empty">No defaults yet</div>'}
       </div>
       <div class="crm-rep-side-title">Library</div>
       <div class="crm-rep-groups">
@@ -752,6 +759,7 @@
     const res = await call().catch(() => ({ status: 0 }));
     F.busy = false;
     if (res.status >= 200 && res.status < 300) {
+      if (res.offline) toast('No internet - saved on this PC. It uploads when the internet is back.', 'info');
       await load();
       if (isOpen()) render();
       return res.body?.data || true;
@@ -1077,6 +1085,7 @@
     F.saving = false;
     if (res.status === 200 && res.body?.data) {
       applyForm(res.body.data);
+      if (res.offline) toast('No internet - form saved on this PC. It uploads when the internet is back.', 'info');
       F.flash = true;
       F.flashTimer = setTimeout(() => { F.flash = false; markDirty(); }, 2200);
       await load(); // other forms may have lost their default star

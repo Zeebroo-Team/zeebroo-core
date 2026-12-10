@@ -14735,7 +14735,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
                 <div class="ecom-slug"><span id="ecom-s-slug-prefix">/shop/</span><input type="text" id="ecom-s-slug" class="po-field-input" maxlength="70" placeholder="my-store"></div>
               </div>
               <div class="po-field full"><label class="po-field-label">Tagline</label><input type="text" id="ecom-s-tagline" class="po-field-input" maxlength="200" placeholder="Fresh products, delivered to your door"></div>
-              <div class="po-field full"><label class="po-field-label">About the Store</label><textarea id="ecom-s-about" class="po-field-input" rows="4" maxlength="5000" style="resize:vertical"></textarea></div>
+              <div class="po-field full"><div class="ecom-ai-row"><label class="po-field-label" for="ecom-s-about">About the Store</label><button type="button" class="ecom-ai-btn" data-ai="store_about" title="Let AI write a draft for you to check"><i class="fa fa-wand-magic-sparkles"></i> Write with AI</button></div><textarea id="ecom-s-about" class="po-field-input" rows="4" maxlength="5000" style="resize:vertical"></textarea></div>
               <div class="po-field"><label class="po-field-label">Announcement Bar</label><input type="text" id="ecom-s-announcement" class="po-field-input" maxlength="255" placeholder="Free delivery this weekend!"></div>
               <div class="po-field"><label class="po-field-label">Theme Colour</label><div class="ecom-color"><input type="color" id="ecom-s-color"><code id="ecom-s-color-hex">#7c3aed</code></div></div>
             </div>
@@ -17719,6 +17719,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
     <div class="osm-header">
       <div class="osm-head-status" id="osm-head-status"></div>
       <div class="osm-title" id="osm-title">Offline &amp; Sync</div>
+      <button class="osm-close osm-max" id="offline-sync-max" title="Maximize" aria-label="Maximize"><i class="fa fa-expand"></i></button>
       <button class="osm-close" id="offline-sync-close" title="Close (Esc)" aria-label="Close"><i class="fa fa-xmark"></i></button>
     </div>
     <div id="offline-sync-hero" class="osm-hero"></div>

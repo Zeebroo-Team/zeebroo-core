@@ -323,9 +323,9 @@ a{color:var(--accent)}
 .sf-about-block.has-img{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)}
 .sf-about-img{border-radius:var(--radius);overflow:hidden;aspect-ratio:4/3}
 .sf-about-img img{width:100%;height:100%;object-fit:cover}
-.sf-about-txt h1,.sf-about-txt h2{margin:0 0 8px}
+.sf-about-txt>h1,.sf-about-txt>h2{margin:0 0 8px}
 .sf-about-tag{color:var(--accent);font-weight:650;margin:0 0 10px}
-.sf-about-txt .sf-pre{margin:0 0 12px;line-height:1.7}
+.sf-about-txt .sf-about-body{margin:0 0 12px;line-height:1.7}
 /* Reviews */
 .sf-reviews{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
 .sf-review{margin:0;background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:18px;display:flex;flex-direction:column;gap:10px}
@@ -487,7 +487,8 @@ a.sf-contact-card:hover{border-color:var(--accent)}
 .ab-centered .sf-view .sf-about-img{display:none}
 .ab-centered .sf-view .sf-about-txt{max-width:680px;margin:0 auto}
 .ab-centered .sf-view .sf-about-logo{display:block;width:76px;height:76px;border-radius:18px;object-fit:cover;margin:0 auto 14px}
-.ab-centered .sf-view .sf-about-txt .sf-pre{font-size:16px;line-height:1.85}
+.ab-centered .sf-view .sf-about-txt .sf-about-body{font-size:16px;line-height:1.85}
+.ab-centered .sf-view .sf-about-body ul,.ab-centered .sf-view .sf-about-body ol{display:inline-block;text-align:left}
 
 /* ═══ FAQ page (fq-*) ═══ */
 .fq-columns .sf-view .sf-faq{max-width:none;column-count:2;column-gap:14px}

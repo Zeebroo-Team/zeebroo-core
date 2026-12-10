@@ -6,12 +6,13 @@ use App\Models\User;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Modules\Business\Models\Business;
-use Modules\Pos\Models\CustomForm;
 use Modules\Pos\Models\Customer;
+use Modules\Pos\Models\CustomForm;
 use Modules\Pos\Models\InstallmentPayment;
 use Modules\Pos\Models\InstallmentPlan;
 use Modules\Pos\Models\InstallmentScheduleRow;
@@ -45,6 +46,11 @@ class PosInstallmentService
 
     public const MAX_ANSWER_LENGTH = 2000;
 
+    /** How many plans the desktop keeps for offline use (offlineSnapshot). */
+    private const OFFLINE_ACTIVE_MAX = 800;
+
+    private const OFFLINE_CLOSED_MAX = 100;
+
     public function __construct(
         private readonly SaleService $sales,
         private readonly SalePaymentSettlementService $settlement,
@@ -68,10 +74,10 @@ class PosInstallmentService
         $out = [];
         for ($i = 1; $i <= $count; $i++) {
             $out[] = (match ($frequency) {
-                'daily'  => $start->addDays($i),
+                'daily' => $start->addDays($i),
                 'weekly' => $start->addWeeks($i),
                 'yearly' => $start->addYearsNoOverflow($i),
-                default  => $start->addMonthsNoOverflow($i),
+                default => $start->addMonthsNoOverflow($i),
             })->toDateString();
         }
 
@@ -109,11 +115,12 @@ class PosInstallmentService
     /**
      * @param  array{product_id: int, installments: int, pos_customer_id: int, payment_method?: ?string,
      *     amount_tendered?: ?float, expected_price?: ?float, customer_details?: ?array, notes?: ?string,
-     *     branch_id?: ?int, pos_counter_id?: ?int, client_uuid?: ?string}  $data
+     *     branch_id?: ?int, pos_counter_id?: ?int, client_uuid?: ?string, offline_ref?: ?string}  $data
+     * @param  ?CarbonInterface  $soldAt  when a till that was offline really sold it (null = now)
      *
      * @throws ValidationException
      */
-    public function sell(Business $business, User $user, array $data): InstallmentPlan
+    public function sell(Business $business, User $user, array $data, ?CarbonInterface $soldAt = null): InstallmentPlan
     {
         $clientUuid = $data['client_uuid'] ?? null;
         if ($clientUuid !== null && ($done = $this->byClientUuid($business, $clientUuid)) !== null) {
@@ -143,6 +150,11 @@ class PosInstallmentService
 
         $branchId = isset($data['branch_id']) ? (int) $data['branch_id'] : null;
         $price = $this->priceOf($business, $product, $branchId);
+        // Sold while the till was offline: the customer already signed the agreement
+        // and paid the down payment at that price, so it stands even if it changed since.
+        if ($soldAt !== null && isset($data['expected_price']) && (float) $data['expected_price'] > self::MONEY_TOLERANCE) {
+            $price = round((float) $data['expected_price'], 2);
+        }
         if ($price <= self::MONEY_TOLERANCE) {
             throw ValidationException::withMessages(['product_id' => 'Set a selling price for '.$product->name.' first.']);
         }
@@ -169,8 +181,9 @@ class PosInstallmentService
 
         $posCounterId = isset($data['pos_counter_id']) ? (int) $data['pos_counter_id'] : null;
         $notes = filled($data['notes'] ?? null) ? trim((string) $data['notes']) : null;
+        $offlineRef = filled($data['offline_ref'] ?? null) ? mb_substr(trim((string) $data['offline_ref']), 0, 40) : null;
 
-        return DB::transaction(function () use ($business, $user, $product, $settings, $count, $customer, $branchId, $price, $plan, $down, $method, $tendered, $change, $details, $posCounterId, $notes, $clientUuid) {
+        return DB::transaction(function () use ($business, $user, $product, $settings, $count, $customer, $branchId, $price, $plan, $down, $method, $tendered, $change, $details, $posCounterId, $notes, $clientUuid, $soldAt, $offlineRef) {
             $sale = $this->sales->checkout(
                 $business,
                 $user,
@@ -188,7 +201,9 @@ class PosInstallmentService
                 customerId: $customer->id,
                 branchId: $branchId,
                 posCounterId: $posCounterId,
+                soldAt: $soldAt,
                 clientUuid: $clientUuid,
+                offlineRef: $offlineRef,
             );
 
             $number = $this->nextNumber($business, 'plan');
@@ -230,6 +245,7 @@ class PosInstallmentService
                 'user_id' => $user->id,
                 'plan_number' => $number,
                 'client_uuid' => $clientUuid,
+                'offline_ref' => $offlineRef,
                 'product_name' => $product->name,
                 'product_sku' => $product->sku,
                 'frequency' => $freq,
@@ -260,7 +276,7 @@ class PosInstallmentService
             }
 
             if ($down > self::MONEY_TOLERANCE) {
-                $this->bookMoney($business, $user, $sale, $down, $method, 'pos_installment_down_payment');
+                $this->bookMoney($business, $user, $sale, $down, $method, 'pos_installment_down_payment', $soldAt !== null ? $sale->sold_at : null);
                 InstallmentPayment::query()->create([
                     'business_id' => $business->id,
                     'pos_installment_plan_id' => $record->id,
@@ -288,7 +304,7 @@ class PosInstallmentService
      *
      * @throws ValidationException
      */
-    public function pay(Business $business, InstallmentPlan $plan, User $user, float $amount, string $method = Sale::PAYMENT_CASH, ?float $tendered = null, ?string $note = null, ?string $clientUuid = null): array
+    public function pay(Business $business, InstallmentPlan $plan, User $user, float $amount, string $method = Sale::PAYMENT_CASH, ?float $tendered = null, ?string $note = null, ?string $clientUuid = null, ?CarbonInterface $paidAt = null): array
     {
         if ((int) $plan->business_id !== (int) $business->id) {
             abort(404);
@@ -306,7 +322,7 @@ class PosInstallmentService
         }
         $method = in_array($method, self::METHODS, true) ? $method : Sale::PAYMENT_CASH;
 
-        return DB::transaction(function () use ($business, $plan, $user, $amount, $method, $tendered, $note, $clientUuid) {
+        return DB::transaction(function () use ($business, $plan, $user, $amount, $method, $tendered, $note, $clientUuid, $paidAt) {
             /** @var InstallmentPlan $plan */
             $plan = InstallmentPlan::query()->whereKey($plan->id)->lockForUpdate()->firstOrFail();
             if ($plan->status === InstallmentPlan::STATUS_CANCELLED) {
@@ -336,7 +352,8 @@ class PosInstallmentService
                 $rows->map(fn ($r) => ['no' => $r->no, 'amount' => (float) $r->amount, 'paid' => (float) $r->paid_amount])->all(),
                 $amount,
             );
-            $now = now();
+            // Taken while the till was offline: dated when the customer paid
+            $now = $paidAt ?? now();
             $allocations = [];
             foreach ($split as $part) {
                 /** @var InstallmentScheduleRow $row */
@@ -420,6 +437,7 @@ class PosInstallmentService
             $query->where(function ($w) use ($q) {
                 $like = '%'.$q.'%';
                 $w->where('plan_number', 'like', $like)
+                    ->orWhere('offline_ref', 'like', $like)
                     ->orWhere('product_name', 'like', $like)
                     ->orWhereHas('sale', fn ($s) => $s->where('sale_number', 'like', $like))
                     ->orWhereHas('customer', fn ($c) => $c->where('name', 'like', $like)->orWhere('phone', 'like', $like));
@@ -431,6 +449,40 @@ class PosInstallmentService
         $this->applyStatus($query, (string) ($filters['status'] ?? 'all'));
 
         return $query->paginate(max(1, min(100, (int) ($filters['per_page'] ?? 30))));
+    }
+
+    /**
+     * The desktop's offline copy: every active plan plus the most recent
+     * finished ones, with schedule and payments, so the POS can search, show
+     * and take payments on them with no internet. Each till fetches it at
+     * most every 30 minutes (and right after its own uploads).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function offlineSnapshot(Business $business): array
+    {
+        $with = ['schedule', 'payments.user:id,name', 'customer', 'sale:id,sale_number,sold_at,status,total,amount_paid', 'user:id,name', 'product'];
+        $active = InstallmentPlan::query()
+            ->where('business_id', $business->id)
+            ->where('status', InstallmentPlan::STATUS_ACTIVE)
+            ->with($with)
+            ->orderByDesc('id')
+            ->limit(self::OFFLINE_ACTIVE_MAX)
+            ->get();
+        $closed = InstallmentPlan::query()
+            ->where('business_id', $business->id)
+            ->where('status', '!=', InstallmentPlan::STATUS_ACTIVE)
+            ->with($with)
+            ->orderByDesc('id')
+            ->limit(self::OFFLINE_CLOSED_MAX)
+            ->get();
+
+        // The customers' answers (NIC numbers, guarantors, NIC copies) are left out:
+        // this copy is kept on the till's disk, and selling or taking a payment
+        // offline does not need them. A plan opened online still shows them.
+        return $active->concat($closed)
+            ->map(fn (InstallmentPlan $p) => Arr::except($this->present($p), ['customer_details']))
+            ->values()->all();
     }
 
     /** @return array<string, int> */
@@ -480,6 +532,7 @@ class PosInstallmentService
         $data = [
             'id' => $plan->id,
             'plan_number' => $plan->plan_number,
+            'offline_ref' => $plan->offline_ref,
             'status' => $plan->status,
             'is_overdue' => $overdue->isNotEmpty(),
             'sale' => $plan->sale ? [

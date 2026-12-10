@@ -896,6 +896,26 @@ body.dark .ecom-warn { border-color: #78350f; background: rgba(245,158,11,.1); c
 .ecom-blk-item-testimonials textarea { grid-column: 1 / 3; }
 .ecom-blk-item-faq { grid-template-columns: 1fr 28px; }
 .ecom-blk-item-faq textarea { grid-column: 1; }
+
+/* Write with AI (ecommerce.js aiOpen): button beside a field label, panel under the field */
+.ecom-ai-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.ecom-ai-row .po-field-label { margin-bottom: 0; }
+.ecom-ai-btn { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; font-size: 12px; font-weight: 600; color: #7c3aed; background: #f5f3ff; border: 1px solid #ddd6fe; border-radius: 999px; cursor: pointer; white-space: nowrap; }
+.ecom-ai-btn:hover, .ecom-ai-btn.on { background: #ede9fe; border-color: #c4b5fd; }
+.ecom-ai-item { grid-column: 1; }
+.ecom-blk-item .ecom-ai-pop { grid-column: 1 / -1; }
+.ecom-ai-pop { margin-top: 8px; padding: 10px; border: 1px solid #ddd6fe; border-radius: 10px; background: #faf8ff; display: flex; flex-direction: column; gap: 8px; }
+.ecom-ai-head { font-size: 12px; color: #6d28d9; font-weight: 600; }
+.ecom-ai-ask, .ecom-ai-acts { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.ecom-ai-ask .po-field-input { flex: 1; min-width: 200px; }
+.ecom-ai-out { padding: 10px 12px; background: #fff; border: 1px solid var(--border); border-radius: 8px; font-size: 13px; line-height: 1.6; max-height: 260px; overflow: auto; }
+.ecom-ai-out.busy { color: #6d28d9; }
+.ecom-ai-out.err { color: #ef4444; border-color: #fecaca; background: #fef2f2; }
+.ecom-ai-out > ol { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
+.ecom-ai-out li span { display: block; color: var(--text-muted, #64748b); }
+.ecom-ai-rich > :first-child { margin-top: 0; }
+.ecom-ai-rich > :last-child { margin-bottom: 0; }
+.ecom-ai-rich p, .ecom-ai-rich ul, .ecom-ai-rich ol { margin: 0 0 .6em; }
 .ecom-blk-icon-prev { color: var(--accent); text-align: center; }
 .ecom-blk-add { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
 .ecom-blk-type { display: flex; align-items: flex-start; gap: 10px; text-align: left; padding: 10px; border: 1px solid var(--border-light); border-radius: 10px; background: var(--surface); color: var(--text); cursor: pointer; font: inherit; }
