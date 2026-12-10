@@ -303,6 +303,11 @@ class SaleService
         $posSettings = $this->posSettings->forBusiness($business);
         $branchStockSeparate = (bool) ($posSettings['branch_stock_separate'] ?? false);
 
+        // Deposit account switched off: ignore any account the client still sends
+        if (empty($posSettings['use_deposit_account'])) {
+            $creditAccountId = null;
+        }
+
         // Auto-resolve deposit account from POS settings when none provided
         if ($creditAccountId === null && in_array($paymentMethod, [Sale::PAYMENT_CASH, Sale::PAYMENT_CARD], true)) {
             $creditAccountId = $posSettings['default_deposit_account_id'];
@@ -769,7 +774,7 @@ class SaleService
 
             // Only the non-gift-card portion is new money into the deposit account.
             if (!$deferSettlement && $due > self::MONEY_TOLERANCE && in_array($paymentMethod, [Sale::PAYMENT_CASH, Sale::PAYMENT_CARD], true)) {
-                $this->payments->settle($sale, $business, $user, (int) $creditAccountId, $due, $paymentMethod);
+                $this->payments->settle($sale, $business, $user, $creditAccountId ? (int) $creditAccountId : null, $due, $paymentMethod);
             }
 
             // The cheque covers what the gift card didn't

@@ -9029,7 +9029,7 @@ body.dark .han-icon-amber  { color: #fbbf24; }
 .co-right {
   width: 400px; flex-shrink: 0;
   padding: 14px 16px 14px; display: flex; flex-direction: column; gap: 10px;
-  overflow: hidden; background: var(--surface);
+  overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; background: var(--surface);
 }
 .co-right > * { flex-shrink: 0; }
 
@@ -9082,10 +9082,11 @@ body.dark .han-icon-amber  { color: #fbbf24; }
 .co-change-neg { color: #dc2626; }
 
 /* Numpad */
-.co-right > #co-numpad-section { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+/* Keypad fills free space but never shrinks below its rows (it used to spill under the note) */
+.co-right > #co-numpad-section { flex: 1 0 auto; display: flex; flex-direction: column; }
 .co-numpad {
   display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px;
-  flex: 1; min-height: 0; max-height: 330px; grid-auto-rows: minmax(30px, 1fr);
+  flex: 1 0 auto; max-height: 330px; grid-auto-rows: minmax(30px, 1fr);
 }
 .co-key {
   padding: 4px 6px; font-size: 18px; min-height: 0; font-weight: 700; text-align: center;
