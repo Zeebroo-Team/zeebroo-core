@@ -22348,7 +22348,7 @@ function _gcRenderDetail(c) {
 }
 
 async function _gcCopy(text, msg) {
-  try { await navigator.clipboard.writeText(text); toast(msg, 'success'); }
+  try { await copyToClipboard(text); toast(msg, 'success'); }
   catch (_) { toast('Could not copy', 'error'); }
 }
 
@@ -72964,7 +72964,8 @@ async function submitDsCreate() {
   // other systems with an API key), writes ready-to-paste code for a chosen form, manages
   // CRM API keys (admins) and documents every endpoint with curl. Server: PosCrmWebsiteApiController
   // (window data + keys), CrmWebsiteFormApiController (public form), CrmExternalLeadApiController.
-  const _cwa = { data: null, page: 'overview', pipelineId: null, formId: null, codeTab: 'html', keys: null, newToken: null, busy: false };
+  const _cwa = { data: null, page: 'overview', pipelineId: null, formId: null, codeTab: 'html', keys: null, newToken: null, busy: false,
+    lang: 'postman', openEps: new Set(['pipelines']), glossaryOpen: false };
 
   async function openCrmWebsiteApiModal(page) {
     if (page) _cwa.page = page;
@@ -73014,13 +73015,14 @@ async function submitDsCreate() {
     $('#crm-wa-nav')?.querySelectorAll('[data-wa-page]').forEach(b => b.classList.toggle('active', b.dataset.waPage === _cwa.page));
   }
 
-  function _cwaRender() {
+  function _cwaRender(keepScroll = false) {
     if (!_cwa.data) return;
     _cwaNav();
-    const pages = { overview: _cwaOverview, guide: _cwaGuide, website: _cwaWebsite, keys: _cwaKeys, api: _cwaApiRef, status: _cwaStatuses };
+    const pages = { overview: _cwaOverview, guide: _cwaGuide, website: _cwaWebsite, keys: _cwaKeys, api: _cwaApiRef, postman: _cwaPostman, status: _cwaStatuses };
     const detail = $('#crm-wa-detail');
+    const top = detail.scrollTop;
     detail.innerHTML = (pages[_cwa.page] || _cwaOverview)();
-    detail.scrollTop = 0;
+    detail.scrollTop = keepScroll ? top : 0;
   }
 
   // ── small builders ──
@@ -73057,31 +73059,38 @@ async function submitDsCreate() {
   // ── Page: How it works ──
   function _cwaOverview() {
     return _cwaHead('Get leads from outside the app',
-      'There are two ways a lead can reach your CRM from outside. <b>1. Your own website</b> - the form sits on your site and every time a visitor sends it, a lead is created in the pipeline you chose. <b>2. Another system</b> - your website backend, booking system or ERP signs in with an API key to create leads, read them and move their status (for example New &rarr; In Process &rarr; Won).')
-    + `<div class="mac-section"><div class="mac-section-title">Scenario 1 - a form on your website</div>
-      <div class="cwa-flow">
-        ${_cwaFlowStep(1, 'fa-rectangle-list', 'Build the form', 'Open a relation (pipeline) and build a form in its <b>Forms</b> tab. Choose the fields and the stage new leads start in, then <b>Publish</b> it.', 'You, in the app')}
-        ${_cwaFlowStep(2, 'fa-code', 'Put it on your site', 'Copy the ready-made HTML or JavaScript from <b>Website form</b> and paste it into your website page. You can style it any way you like.', 'Your web developer')}
-        ${_cwaFlowStep(3, 'fa-paper-plane', 'Visitor sends it', 'The data goes straight to Zeebroo. Spam bots are caught by a hidden field and each visitor is rate-limited.', 'Website visitor')}
-        ${_cwaFlowStep(4, 'fa-inbox', 'Lead appears', 'A lead with source <b>Website</b> lands in the pipeline (or the Marketing inbox). A repeat enquiry is added to the existing lead.', 'Marketing / Sales')}
-      </div></div>
-      <div class="mac-section"><div class="mac-section-title">Scenario 2 - another system manages leads with the API</div>
-      <div class="cwa-flow cwa-flow--3">
-        ${_cwaFlowStep(1, 'fa-key', 'Create an API key', 'A CRM admin creates a key in <b>API keys</b> and gives it to the other system. It is shown once - keep it secret, on the server only.', 'CRM admin')}
-        ${_cwaFlowStep(2, 'fa-user-plus', 'Create leads', 'The system sends <code class="cwa-inline">POST /leads</code> with the contact details and its own <code class="cwa-inline">external_id</code>, so a retry never makes a second lead.', 'Other system')}
-        ${_cwaFlowStep(3, 'fa-arrows-rotate', 'Update the status', 'It moves the lead with <code class="cwa-inline">POST /leads/{id}/status</code> (in_process, on_hold, won, lost...) and reads it back any time. Staff see every change in the lead history.', 'Other system')}
-      </div></div>
-      <div class="cwa-cards">
-        <div class="cwa-card"><h3><i class="fa fa-globe"></i> Use the website form when...</h3>
-          <ul><li>you have your <b>own website</b> and want its contact / quote form to create leads</li><li>you want <b>no coding on a server</b> - plain HTML is enough</li><li>no secret key may sit in the page (the form token is public on purpose)</li></ul>
-          <div class="cwa-card-actions"><button type="button" class="cwa-btn cwa-btn--primary" data-wa-go="website"><i class="fa fa-code"></i> Get the website code</button></div></div>
-        <div class="cwa-card"><h3><i class="fa fa-plug"></i> Use the API when...</h3>
-          <ul><li>another system (booking, ERP, your own backend) should <b>create leads</b></li><li>that system must <b>change the status</b> or read leads back</li><li>you need to match leads with your own ids (<code class="cwa-inline">external_id</code>)</li></ul>
-          <div class="cwa-card-actions"><button type="button" class="cwa-btn cwa-btn--primary" data-wa-go="keys"><i class="fa fa-key"></i> API keys</button><button type="button" class="cwa-btn" data-wa-go="api"><i class="fa fa-book"></i> API reference</button></div></div>
-      </div>`;
+      'Pick the way that fits your business. Both send new leads straight into the pipeline you choose.')
+    + `<div class="cwa-paths">
+      ${_cwaPath({
+        icon: 'fa-globe', title: 'Website form', sub: 'A contact or quote form on your own website',
+        best: 'Your own website, no server code needed',
+        steps: [
+          ['Build the form', 'In a relation\'s <b>Forms</b> tab, pick the fields and starting stage, then publish it.', 'You'],
+          ['Add it to your site', 'Copy the ready-made HTML or JavaScript and paste it into your page.', 'Web developer'],
+          ['Leads arrive', 'Each submission becomes a lead with source <b>Website</b>. Spam is filtered and repeat enquiries join the existing lead.', 'Automatic'],
+        ],
+        actions: '<button type="button" class="cwa-btn cwa-btn--primary" data-wa-go="website"><i class="fa fa-code"></i> Get the website code</button>',
+      })}
+      ${_cwaPath({
+        icon: 'fa-plug', title: 'API', sub: 'Another system creates and updates leads',
+        best: 'Booking systems, ERPs or your own backend',
+        steps: [
+          ['Create an API key', 'A CRM admin creates a key in <b>API keys</b>. It is shown once - keep it on the server only.', 'CRM admin'],
+          ['Create leads', 'Send <code class="cwa-inline">POST /leads</code> with the contact and your own <code class="cwa-inline">external_id</code>, so retries never duplicate.', 'Developer'],
+          ['Update the status', 'Move a lead with <code class="cwa-inline">POST /leads/{id}/status</code>. Staff see every change in the lead history.', 'Developer'],
+        ],
+        actions: '<button type="button" class="cwa-btn cwa-btn--primary" data-wa-go="keys"><i class="fa fa-key"></i> API keys</button><button type="button" class="cwa-btn" data-wa-go="api"><i class="fa fa-book"></i> API reference</button>',
+      })}
+    </div>
+    <button type="button" class="cwa-help" data-wa-go="guide"><i class="fa fa-list-ol"></i><span><b>New to this?</b> Follow the setup guide step by step.</span><i class="fa fa-arrow-right"></i></button>`;
   }
-  function _cwaFlowStep(n, icon, title, text, who) {
-    return `<div class="cwa-flow-step"><span class="cwa-flow-icon"><i class="fa ${icon}"></i></span><span class="cwa-flow-num">${n}</span><h4>${title}</h4><p>${text}</p><span class="cwa-flow-who"><i class="fa fa-user"></i> ${who}</span></div>`;
+  function _cwaPath({ icon, title, sub, best, steps, actions }) {
+    return `<section class="cwa-path">
+      <header class="cwa-path-head"><span class="cwa-path-icon"><i class="fa ${icon}"></i></span><div><h3>${title}</h3><p>${sub}</p></div></header>
+      <div class="cwa-path-best"><span>Best for</span>${best}</div>
+      <ol class="cwa-path-steps">${steps.map(([t, d, who]) => `<li><div class="cwa-path-step-top"><h4>${t}</h4><span class="cwa-path-who">${who}</span></div><p>${d}</p></li>`).join('')}</ol>
+      <footer class="cwa-path-actions">${actions}</footer>
+    </section>`;
   }
 
   // ── Page: Setup guide ──
@@ -73096,7 +73105,12 @@ async function submitDsCreate() {
       ['Optional: connect another system', 'Need your backend or another tool to create leads and update their status? A CRM admin creates an <b>API key</b> and the developer follows the <b>API reference</b>. Keep the key on the server - never in website JavaScript.', 'Optional', '<button type="button" class="cwa-btn cwa-btn--sm" data-wa-go="keys"><i class="fa fa-key"></i> API keys</button>'],
     ];
     return _cwaHead('Setup guide', 'Follow these steps once. After that every website submission becomes a lead with no extra work.')
-      + `<div class="cwa-steps">${steps.map((s, i) => `<div class="cwa-step"><span class="cwa-step-num">${i + 1}</span><div class="cwa-step-body"><h4>${s[0]}</h4><p>${s[1]}</p><span class="cwa-step-tag">${s[2]}</span></div>${s[3] ? `<div style="flex-shrink:0;align-self:center">${s[3]}</div>` : ''}</div>`).join('')}</div>`;
+      + `<div class="cwa-panel">${_cwaTimeline(steps.map(s => ({ title: s[0], text: s[1], who: s[2], action: s[3] })))}</div>`;
+  }
+
+  // Numbered vertical steps joined by a thin line (Setup guide, Postman)
+  function _cwaTimeline(steps) {
+    return `<ol class="cwa-path-steps cwa-timeline">${steps.map(s => `<li><div class="cwa-path-step-top"><h4>${s.title}</h4>${s.who ? `<span class="cwa-path-who">${s.who}</span>` : ''}</div><p>${s.text}</p>${s.action ? `<div class="cwa-timeline-act">${s.action}</div>` : ''}</li>`).join('')}</ol>`;
   }
 
   // ── Page: Website form ──
@@ -73142,7 +73156,33 @@ async function submitDsCreate() {
       curl: 'Run this in a terminal (Git Bash, macOS or Linux) to check the form works before your website is ready.',
     }[_cwa.codeTab];
 
-    return head + pickers + info + fieldTable
+    const tokenAt = form.submit_url.indexOf(form.token);
+    const addrHelp = `<details class="cwa-glossary"><summary><i class="fa fa-graduation-cap"></i> What do these addresses mean? <span>1 minute</span></summary><div class="cwa-explain">
+        ${tokenAt > 0 ? _cwaUrlAnatomy([
+          [form.submit_url.slice(0, tokenAt), 'Your server and the public forms address - the same for every form', 'base'],
+          [form.token, 'The form token - says which form this is', 'id'],
+          [form.submit_url.slice(tokenAt + form.token.length), 'Send the answers here', 'act'],
+        ], 'The Submit URL, read from left to right') : ''}
+        <table class="cwa-table"><tbody>
+          <tr><td><b>Submit URL</b></td><td>Where your website form sends the visitor's answers, with <b>POST</b>. It goes in <code class="cwa-inline">&lt;form action="..."&gt;</code> or in <code class="cwa-inline">fetch("...")</code>. The code below already has it.</td></tr>
+          <tr><td><b>Form token</b></td><td>The form's own id inside the address. It is not a password - it is safe in a public page, because it can only send this one form. Spam is filtered and there is a limit of 20 sends a minute per visitor.</td></tr>
+          <tr><td><b>Hosted page</b></td><td>A ready-made page with this form on it. No website? Share this link on WhatsApp, Facebook or a QR code instead.</td></tr>
+        </tbody></table></div></details>`;
+    const reqField = fields.find(f => f.required);
+    const pmTest = `<div class="mac-section"><div class="mac-section-title">Test the form in Postman - no key needed</div>
+        <ol class="cwa-pm-steps">
+          <li>In Postman click <b>+</b> for a new request and pick <span class="cwa-method cwa-method--post">POST</span>.</li>
+          <li>Paste the Submit URL:${_cwaCopyLine(form.submit_url)}</li>
+          <li>Leave <b>Authorization</b> as <b>No Auth</b> - a website form never needs a key.</li>
+          <li>Open <b>Body</b>, choose <b>raw</b> and <b>JSON</b>, and paste this. The names on the left are the <b>Key</b> column of the table above:${_cwaCode('Body', _cwaJson(_cwaSampleBody(form)), 'json')}</li>
+          <li>Click <b>Send</b>. You should see <b>201 Created</b> and <code class="cwa-inline">"message": "${_cwaEsc(form.success_message || 'Thanks! We will be in touch soon.')}"</code>. The lead is now in <b>${_cwaEsc(pipe.name)}</b>.${form.is_published ? '' : ' <small>Publish the form first - until then you get 404 form_not_found.</small>'}</li>
+          <li>${reqField
+            ? `Now remove <code class="cwa-inline">"${_cwaEsc(reqField.key)}"</code> (a required field) and send again: you get <b>422</b> and <code class="cwa-inline">errors</code> names the missing field.`
+            : 'Now send an empty body <code class="cwa-inline">{}</code>: you get <b>422</b> with "Fill in at least one field of the form."'} That is the message your website shows the visitor.</li>
+        </ol>
+      </div>`;
+
+    return head + pickers + info + addrHelp + fieldTable + pmTest
       + `<div class="mac-section"><div class="mac-section-title">Code for your website</div>
         <div class="cwa-code"><div class="cwa-code-head">${tabs.map(([k, l]) => `<button type="button" class="cwa-code-tab${_cwa.codeTab === k ? ' active' : ''}" data-wa-tab="${k}">${l}</button>`).join('')}<button type="button" class="cwa-code-copy" data-wa-copy><i class="fa fa-copy"></i> Copy</button></div><pre>${_cwaEsc(code)}</pre></div>
         <div class="cwa-note"><i class="fa fa-lightbulb"></i><span>${tabNote}</span></div>
@@ -73295,57 +73335,539 @@ if ($status === 201 || $status === 200) {
   }
 
   // ── Page: API reference ──
-  function _cwaApiRef() {
-    const base = _cwa.data.api_base;
-    const key = _cwaKeyPlaceholder();
+  // One spec drives everything: the endpoint cards, the examples in every language,
+  // the recipes and the Postman collection. Values written as '$name' in a path or body
+  // are filled with real example values here, or become {{name}} variables in Postman.
+  const _cwaLangs = [['postman', 'Postman'], ['curl', 'curl'], ['js', 'JavaScript'], ['php', 'PHP'], ['python', 'Python']];
+
+  function _cwaVars() {
+    const pipe  = _cwaExamplePipeline();
+    const form  = _cwaExampleForm();
+    const stage = (pipe.stages || []).find(s => s.status === 'contacted') || (pipe.stages || []).find(s => !s.is_won && !s.is_lost) || { id: 1 };
+    return {
+      base_url: _cwa.data.api_base.replace(/\/api\/v1\/crm\/?$/, ''),
+      api_key: _cwaKeyPlaceholder(),
+      pipeline_id: pipe.id,
+      form_token: form?.token || 'YOUR_FORM_TOKEN',
+      lead_id: 128,
+      external_id: 'WEB-1001',
+      lost_reason_id: (_cwa.data.lost_reasons || [])[0]?.id ?? 1,
+      stage_id: stage.id,
+    };
+  }
+
+  // '$name' strings -> example values (numbers stay numbers)
+  function _cwaFill(v, vars) {
+    if (typeof v === 'string') {
+      if (/^\$[a-z_]+$/.test(v) && v.slice(1) in vars) return vars[v.slice(1)];
+      return v.replace(/\$([a-z_]+)/g, (m, k) => (k in vars ? vars[k] : m));
+    }
+    if (Array.isArray(v)) return v.map(x => _cwaFill(x, vars));
+    if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, _cwaFill(x, vars)]));
+    return v;
+  }
+
+  function _cwaApiSpec() {
     const pipe = _cwaExamplePipeline();
     const form = _cwaExampleForm();
-    const auth = `  -H "Authorization: Bearer ${key}" \\\n  -H "Accept: application/json"`;
-    const json = `  -H "Content-Type: application/json" \\\n${auth}`;
-    const leadExample = {
-      id: 128, external_id: 'WEB-1001', name: 'Nimal Perera', company: 'Perera Traders', email: 'nimal@example.com', phone: '0771234567',
-      source: 'website', status: 'in_process', status_label: 'In Process', stage: { id: 17, name: 'Qualified' }, pipeline: { id: pipe.id, name: pipe.name },
-      is_open: true, is_won: false, is_lost: false, lost_reason: null, estimated_value: 1500, notes: 'Wants a quote for 10 units',
-      fields: { preferred_date: '2026-12-24' }, needs_review: false, customer_id: null, converted_at: null,
-      created_at: '2026-12-10T09:52:32+05:30', updated_at: '2026-12-10T10:05:11+05:30',
+    const lead = {
+      id: '$lead_id', external_id: '$external_id', name: 'Nimal Perera', company: 'Perera Traders', email: 'nimal@example.com', phone: '0771234567',
+      source: 'website', status: 'new', status_label: 'New', stage: { id: (pipe.stages || [])[0]?.id ?? 1, name: (pipe.stages || [])[0]?.name ?? 'New' },
+      pipeline: { id: '$pipeline_id', name: pipe.name }, is_open: true, is_won: false, is_lost: false, lost_reason: null,
+      estimated_value: 1500, notes: 'Wants a quote for 10 units', fields: {}, needs_review: false, customer_id: null, converted_at: null,
+      created_at: '2026-12-10T09:52:32+00:00', updated_at: '2026-12-10T09:52:32+00:00',
     };
-
-    const eps = [
-      ['get', '/pipelines', 'Pipelines, stages, forms', `Everything you need to know first: each pipeline with its <b>stages</b> (id, name, status key) and <b>forms</b> (token and field keys), plus the <b>statuses</b>, <b>lost_reasons</b> and <b>sources</b> the API takes. Scope: <code class="cwa-inline">crm.leads.read</code>.`,
-        `curl "${base}/pipelines" \\\n${auth}`],
-      ['post', '/leads', 'Create a lead', `Send <b>pipeline_id</b> with plain contact fields, <b>or</b> a <b>form_token</b> / <b>form_id</b> to use that form's fields, required rules and starting stage. Optional: <code class="cwa-inline">external_id</code> (your own id - sending it again returns the same lead, so retries are safe), <code class="cwa-inline">notes</code>, <code class="cwa-inline">estimated_value</code>, <code class="cwa-inline">source</code> (default <code class="cwa-inline">website</code>) and <code class="cwa-inline">fields</code> for custom fields by key. Answers <b>201</b> when a lead was made, <b>200</b> when the contact already had an open lead (the enquiry is logged on it) or the external_id already exists. Scope: <code class="cwa-inline">crm.leads.write</code>.`,
-        `curl -X POST "${base}/leads" \\\n${json} \\\n  -d ${_cwaShellJson({ pipeline_id: pipe.id, external_id: 'WEB-1001', name: 'Nimal Perera', email: 'nimal@example.com', phone: '0771234567', company: 'Perera Traders', notes: 'Wants a quote for 10 units', estimated_value: 1500, source: 'website', fields: { preferred_date: '2026-12-24' } })}`
-        + (form ? `\n\n# Or through a form (its fields and required rules apply):\ncurl -X POST "${base}/leads" \\\n${json} \\\n  -d ${_cwaShellJson({ form_token: form.token, external_id: 'WEB-1002', ..._cwaSampleBody(form) })}` : '')],
-      ['get', '/leads', 'List leads', `Newest change first, 25 per page (<code class="cwa-inline">per_page</code> up to 100, <code class="cwa-inline">page</code>). Filters: <code class="cwa-inline">pipeline_id</code>, <code class="cwa-inline">stage_id</code>, <code class="cwa-inline">status</code>, <code class="cwa-inline">external_id</code>, <code class="cwa-inline">email</code>, <code class="cwa-inline">phone</code>, <code class="cwa-inline">updated_since</code> (date or ISO time - poll with it to pick up changes made in the app).`,
-        `curl "${base}/leads?pipeline_id=${pipe.id}&status=in_process&updated_since=2026-12-01T00:00:00&per_page=50" \\\n${auth}`],
-      ['get', '/leads/{id}', 'Get one lead', 'The lead plus its <b>status_history</b> (every stage change, newest first). Use <code class="cwa-inline">/leads/external/{external_id}</code> to look it up by your own id instead.',
-        `curl "${base}/leads/128" \\\n${auth}\n\n# By your own id:\ncurl "${base}/leads/external/WEB-1001" \\\n${auth}`],
-      ['patch', '/leads/{id}', 'Update a lead', 'Change <code class="cwa-inline">name</code>, <code class="cwa-inline">email</code>, <code class="cwa-inline">phone</code>, <code class="cwa-inline">company</code>, <code class="cwa-inline">notes</code>, <code class="cwa-inline">estimated_value</code>, <code class="cwa-inline">external_id</code> or <code class="cwa-inline">fields</code>. Keys you leave out keep their value. Also at <code class="cwa-inline">/leads/external/{external_id}</code>.',
-        `curl -X PATCH "${base}/leads/128" \\\n${json} \\\n  -d ${_cwaShellJson({ company: 'Perera Holdings', estimated_value: 2500, fields: { preferred_date: '2026-12-28' } })}`],
-      ['post', '/leads/{id}/status', 'Change the status', `Send a <b>status</b> key (see <b>Statuses &amp; errors</b>) or an exact <b>stage_id</b>. <code class="cwa-inline">won</code> converts the lead to a customer. <code class="cwa-inline">lost</code> needs <code class="cwa-inline">lost_reason_id</code> (from /pipelines) and can take a <code class="cwa-inline">lost_reason</code> note. <code class="cwa-inline">on_hold</code> takes a <code class="cwa-inline">reason</code>. A won or lost lead is reopened first when you move it again. The stage rules set in the app (checklists, no skipping) still apply. Also at <code class="cwa-inline">/leads/external/{external_id}/status</code>.`,
-        `# Start working on it\ncurl -X POST "${base}/leads/128/status" \\\n${json} \\\n  -d '{ "status": "in_process" }'\n\n# Put on hold\ncurl -X POST "${base}/leads/external/WEB-1001/status" \\\n${json} \\\n  -d '{ "status": "on_hold", "reason": "Customer travelling until January" }'\n\n# Lost\ncurl -X POST "${base}/leads/128/status" \\\n${json} \\\n  -d '{ "status": "lost", "lost_reason_id": ${(_cwa.data.lost_reasons || [])[0]?.id ?? 1}, "lost_reason": "Chose a cheaper supplier" }'\n\n# Won (creates or links the customer)\ncurl -X POST "${base}/leads/128/status" \\\n${json} \\\n  -d '{ "status": "won" }'`],
+    const P = (name, where, type, required, desc) => ({ name, where, type, required, desc });
+    const leadFields = [
+      P('name', 'body', 'text', false, 'Full name of the person.'),
+      P('email', 'body', 'email', false, 'Email address. Used to spot duplicates.'),
+      P('phone', 'body', 'text', false, 'Phone number. Used to spot duplicates.'),
+      P('company', 'body', 'text', false, 'Company name.'),
+      P('notes', 'body', 'text', false, 'Anything extra, shown on the lead.'),
+      P('estimated_value', 'body', 'number', false, 'Expected deal value, for example 1500.'),
     ];
-    const publicEps = form ? `<div class="mac-section"><div class="mac-section-title">Public form endpoints (no key - for website pages)</div>
-      ${_cwaEp('get', '/public/crm/forms/{token}', 'Form fields', 'The form\'s fields with their keys, labels, types, required flags and allowed values - build your own form from it.', `curl "${form.schema_url}"`)}
-      ${_cwaEp('post', '/public/crm/forms/{token}/submit', 'Send the form', 'JSON or a normal form post. The form must be published. 20 posts per minute per visitor. Answers <b>201</b> with the form\'s thank-you message, <b>422</b> with errors per field key, <b>404</b> when the form is not published.', _cwaCurlFormSnippet(form))}
-    </div>` : '';
+    const formFields = (form?.fields || []).map(f => P(f.key, 'body', f.multiple ? 'list' : f.type, f.required, `${f.label}${f.options?.length ? ' - one of: ' + f.options.join(', ') : ''}`));
 
-    return _cwaHead('API reference', `Base URL <code class="cwa-inline">${_cwaEsc(base)}</code>. Send the key as <code class="cwa-inline">Authorization: Bearer sk_live_...</code> (or <code class="cwa-inline">X-Api-Key</code>) and JSON bodies with <code class="cwa-inline">Content-Type: application/json</code>. Every answer is JSON: <code class="cwa-inline">{ "success": true, "data": ... }</code> or <code class="cwa-inline">{ "success": false, "message": ..., "errors": ... }</code>. Up to 120 calls per minute.`)
-      + (_cwa.newToken ? '' : `<div class="cwa-note"><i class="fa fa-circle-info"></i><span>The examples use <code class="cwa-inline">sk_live_YOUR_API_KEY</code>. Create a key in <b>API keys</b> and the examples here fill it in for you until you close this window.</span></div>`)
-      + `<div class="mac-section"><div class="mac-section-title">Lead endpoints (API key)</div>${eps.map(e => _cwaEp(...e)).join('')}</div>`
-      + publicEps
-      + `<div class="mac-section"><div class="mac-section-title">The lead object</div>${_cwaCode('Every lead endpoint returns leads in this shape', _cwaJson({ success: true, data: leadExample }), 'json')}
-        <div class="mac-group"><table class="cwa-table"><thead><tr><th>Field</th><th>Meaning</th></tr></thead><tbody>
-          <tr><td><code class="cwa-inline">status</code></td><td>The standard status key of the lead's stage. Stages you renamed keep their key, so this stays stable.</td></tr>
-          <tr><td><code class="cwa-inline">stage</code></td><td>The exact stage the lead is in (your pipeline can have several stages with the same status).</td></tr>
-          <tr><td><code class="cwa-inline">fields</code></td><td>Custom field values by key (the field label in snake_case, or <code class="cwa-inline">custom_{id}</code>).</td></tr>
-          <tr><td><code class="cwa-inline">needs_review</code></td><td>True when Marketing should look at it, for example a repeat enquiry or a possible duplicate.</td></tr>
-          <tr><td><code class="cwa-inline">customer_id</code></td><td>Set once the lead is won and linked to a customer.</td></tr>
-        </tbody></table></div></div>`;
+    return [
+      {
+        id: 'pipelines', group: 'key', method: 'GET', path: '/pipelines', title: 'See your pipelines, stages and forms', short: 'Pipelines, stages, forms',
+        what: 'Lists every relation (pipeline) with its stages and forms, plus the status keys, lost reasons and sources the API accepts. It changes nothing.',
+        when: 'Call it first, to find the <b>pipeline_id</b>, <b>stage_id</b> and <b>lost_reason_id</b> numbers you need for the other calls. It is also the easiest way to check your key works.',
+        scope: 'crm.leads.read', ok: '200 OK', params: [],
+        response: { success: true, data: {
+          pipelines: [{ id: '$pipeline_id', name: pipe.name, status: 'active', stages: (pipe.stages || []).slice(0, 2).map(s => ({ id: s.id, name: s.name, status: s.status })), forms: form ? [{ id: form.id, name: form.name, token: form.token, is_published: form.is_published }] : [] }],
+          statuses: [{ key: 'new', label: 'New' }, { key: 'in_process', label: 'In Process' }, { key: 'won', label: 'Won' }],
+          lost_reasons: (_cwa.data.lost_reasons || []).slice(0, 2).map(r => ({ id: r.id, label: r.label })),
+          sources: [{ key: 'website', label: 'Website' }],
+        } },
+      },
+      {
+        id: 'create', group: 'key', method: 'POST', path: '/leads', title: 'Create a lead', short: 'Create a lead',
+        what: 'Adds a new lead to a pipeline. It goes through the same duplicate check as leads added in the app: if this phone or email already has an open lead, the enquiry is added to that lead instead of making a second one.',
+        when: 'Someone filled in a form on your site, booked on your booking system, or a lead came from any other system.',
+        scope: 'crm.leads.write', ok: '201 Created',
+        params: [
+          P('pipeline_id', 'body', 'number', 'one of', 'Which relation the lead goes into. Get it from <b>/pipelines</b>. Send this <b>or</b> form_token.'),
+          P('form_token', 'body', 'text', 'one of', 'Use a form instead: its fields, required rules and starting stage apply.'),
+          ...leadFields,
+          P('external_id', 'body', 'text', false, 'Your own id for this lead (order no, booking no...). Sending the same one again returns the same lead - safe to retry. You can also find and update the lead by it later.'),
+          P('source', 'body', 'text', false, 'Where it came from. Default <code class="cwa-inline">website</code>. See Statuses &amp; errors for the list.'),
+          P('fields', 'body', 'object', false, 'Custom fields by key, for example <code class="cwa-inline">{ "budget": "5000" }</code>.'),
+        ],
+        body: { pipeline_id: '$pipeline_id', external_id: '$external_id', name: 'Nimal Perera', email: 'nimal@example.com', phone: '0771234567', company: 'Perera Traders', notes: 'Wants a quote for 10 units', estimated_value: 1500 },
+        more: form ? [['Through your form "' + form.name + '"', { form_token: '$form_token', external_id: 'WEB-1002', ..._cwaSampleBody(form) }]] : [],
+        response: { success: true, message: 'Lead "Nimal Perera" created.', data: lead, intake: { created: true, existing: false, duplicate: false, routed_to_intake: false } },
+        tip: 'Answer <b>201</b> = a new lead. Answer <b>200</b> = no new lead: the external_id already existed or the contact already had an open lead (see <code class="cwa-inline">intake</code>). Keep <code class="cwa-inline">data.id</code> to update the lead later.',
+      },
+      {
+        id: 'list', group: 'key', method: 'GET', path: '/leads', title: 'List leads', short: 'List leads',
+        what: 'Returns leads, the most recently changed first, 25 per page.',
+        when: 'Show leads in another system, or pick up changes your team made in the app (use <b>updated_since</b> with the time of your last check).',
+        scope: 'crm.leads.read', ok: '200 OK',
+        params: [
+          P('pipeline_id', 'query', 'number', false, 'Only this relation.'),
+          P('status', 'query', 'text', false, 'Only this status, for example <code class="cwa-inline">in_process</code>.'),
+          P('stage_id', 'query', 'number', false, 'Only this exact stage.'),
+          P('external_id', 'query', 'text', false, 'Find by your own id.'),
+          P('email', 'query', 'text', false, 'Find by email.'),
+          P('phone', 'query', 'text', false, 'Find by phone.'),
+          P('updated_since', 'query', 'date / time', false, 'Only leads changed at or after this time, for example <code class="cwa-inline">2026-12-01T00:00:00</code>.'),
+          P('per_page', 'query', 'number', false, 'How many per page, up to 100. Default 25.'),
+          P('page', 'query', 'number', false, 'Which page. Look at <code class="cwa-inline">meta.last_page</code>.'),
+        ],
+        query: { pipeline_id: '$pipeline_id', status: 'in_process', per_page: 25 },
+        response: { success: true, data: [lead], meta: { current_page: 1, last_page: 1, per_page: 25, total: 1 } },
+      },
+      {
+        id: 'get', group: 'key', method: 'GET', path: '/leads/{id}', url: '/leads/$lead_id', title: 'Get one lead', short: 'Get one lead',
+        what: 'Returns one lead with its <b>status_history</b>: every stage change, newest first, with who made it.',
+        when: 'Check where a lead is now, for example to show the status on your website or in your own system.',
+        scope: 'crm.leads.read', ok: '200 OK',
+        params: [P('id', 'path', 'number', true, 'The lead id you got when you created it.')],
+        alt: ['By your own id', '/leads/external/$external_id'],
+        response: { success: true, data: { ...lead, status_history: [{ from: null, to: { id: lead.stage.id, name: lead.stage.name, status: 'new' }, reason: null, changed_by: null, at: '2026-12-10T09:52:32+00:00' }] } },
+      },
+      {
+        id: 'update', group: 'key', method: 'PATCH', path: '/leads/{id}', url: '/leads/$lead_id', title: 'Update a lead', short: 'Update a lead',
+        what: 'Changes the contact details, notes, value or custom fields. Only send what changes - everything you leave out stays as it is.',
+        when: 'The customer changed their phone, gave a company name, or the deal value changed.',
+        scope: 'crm.leads.write', ok: '200 OK',
+        params: [P('id', 'path', 'number', true, 'The lead id.'), ...leadFields, P('external_id', 'body', 'text', false, 'Set or change your own id.'), P('fields', 'body', 'object', false, 'Custom fields by key.')],
+        body: { company: 'Perera Holdings', estimated_value: 2500 },
+        alt: ['By your own id', '/leads/external/$external_id'],
+        response: { success: true, message: 'Lead updated.', data: { ...lead, company: 'Perera Holdings', estimated_value: 2500 } },
+      },
+      {
+        id: 'status', group: 'key', method: 'POST', path: '/leads/{id}/status', url: '/leads/$lead_id/status', title: 'Change the status', short: 'Change the status',
+        what: 'Moves the lead to another stage, exactly like dragging the card on the pipeline board. <b>won</b> also creates (or links) the customer. A won or lost lead is reopened first if you move it again.',
+        when: 'Your system knows something happened: you called the customer (<b>contacted</b>), you are working on it (<b>in_process</b>), they paid (<b>won</b>) or said no (<b>lost</b>).',
+        scope: 'crm.leads.write', ok: '200 OK',
+        params: [
+          P('id', 'path', 'number', true, 'The lead id.'),
+          P('status', 'body', 'text', 'one of', 'A status key: new, contacted, in_process, negotiation, on_hold, won, lost... (see Statuses &amp; errors). Send this <b>or</b> stage_id.'),
+          P('stage_id', 'body', 'number', 'one of', 'An exact stage id from <b>/pipelines</b>.'),
+          P('lost_reason_id', 'body', 'number', false, 'Needed for <b>lost</b>. Ids are in <b>/pipelines</b>.'),
+          P('lost_reason', 'body', 'text', false, 'A note on why it was lost.'),
+          P('reason', 'body', 'text', false, 'Why it moved, for example why it is on hold. Shown in the history.'),
+        ],
+        body: { status: 'in_process' },
+        more: [['Put on hold', { status: 'on_hold', reason: 'Customer travelling until January' }], ['Mark as lost', { status: 'lost', lost_reason_id: '$lost_reason_id', lost_reason: 'Chose a cheaper supplier' }], ['Mark as won (creates the customer)', { status: 'won' }], ['Move to an exact stage', { stage_id: '$stage_id' }]],
+        alt: ['By your own id', '/leads/external/$external_id/status'],
+        response: { success: true, message: 'Lead is now "In Process".', data: { ...lead, status: 'in_process', status_label: 'In Process' } },
+        tip: 'The rules set on the stages in the app still apply (checklists, no skipping). If a move is not allowed you get <b>422</b> with the reason in <code class="cwa-inline">message</code>.',
+      },
+      ...(form ? [
+        {
+          id: 'form-get', group: 'public', method: 'GET', path: '/public/crm/forms/{token}', url: '/public/crm/forms/$form_token', title: 'Read a form\'s fields', short: 'Form fields', noKey: true,
+          what: 'Returns the fields of a published form: the key to send for each, the label, type, whether it is required and the allowed values.',
+          when: 'You build your own form design and want to know which fields to send.',
+          ok: '200 OK', params: [P('token', 'path', 'text', true, 'The form token (Website form page).')],
+          response: { success: true, data: { id: form.id, name: form.name, token: form.token, submit_url: form.submit_url, fields: (form.fields || []).slice(0, 3) } },
+        },
+        {
+          id: 'form-submit', group: 'public', method: 'POST', path: '/public/crm/forms/{token}/submit', url: '/public/crm/forms/$form_token/submit', title: 'Send a website form', short: 'Send the form', noKey: true,
+          what: 'What your website page calls when a visitor sends the form. No API key - the form token is the address, so it is safe in a public page. The form must be published.',
+          when: 'Straight from the browser on your website (see the Website form page for ready HTML and JavaScript).',
+          ok: '201 Created', params: [P('token', 'path', 'text', true, 'The form token.'), ...formFields],
+          body: _cwaSampleBody(form),
+          response: { success: true, message: form.success_message || 'Thanks! We will be in touch soon.' },
+          tip: '20 sends per minute per visitor. Missing or wrong fields give <b>422</b> with <code class="cwa-inline">errors</code> per field key.',
+        },
+      ] : []),
+    ];
   }
-  function _cwaEp(method, path, desc, text, curl) {
-    return `<div class="cwa-ep"><div class="cwa-ep-head" data-wa-ep><span class="cwa-method cwa-method--${method}">${method.toUpperCase()}</span><code>${_cwaEsc(path)}</code><span class="cwa-ep-desc">${desc}</span><i class="fa fa-chevron-down"></i></div>
-      <div class="cwa-ep-body"><p>${text}</p>${_cwaCode('Example', curl, 'curl')}</div></div>`;
+
+  function _cwaEpUrl(ep, vars, postman = false) {
+    const api = ep.group === 'public' ? '/api/v1' : '/api/v1/crm';
+    let path = ep.url || ep.path;
+    let url = (postman ? '{{base_url}}' : vars.base_url) + api + path;
+    if (ep.query) url += '?' + Object.entries(ep.query).map(([k, v]) => `${k}=${v}`).join('&');
+    return postman ? url.replace(/\$([a-z_]+)/g, '{{$1}}') : _cwaFill(url, vars);
+  }
+
+  // ── code in each language ──
+  function _cwaPhpLit(v, ind = '') {
+    if (v === null || v === undefined) return 'null';
+    if (typeof v === 'boolean') return v ? 'true' : 'false';
+    if (typeof v === 'number') return String(v);
+    if (typeof v === 'string') return `'${v.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
+    const inner = ind + '    ';
+    if (Array.isArray(v)) return v.length ? `[\n${v.map(x => inner + _cwaPhpLit(x, inner)).join(',\n')},\n${ind}]` : '[]';
+    const e = Object.entries(v);
+    return e.length ? `[\n${e.map(([k, x]) => `${inner}'${k}' => ${_cwaPhpLit(x, inner)}`).join(',\n')},\n${ind}]` : '[]';
+  }
+  function _cwaPyLit(v, ind = '') {
+    if (v === null || v === undefined) return 'None';
+    if (typeof v === 'boolean') return v ? 'True' : 'False';
+    if (typeof v === 'number') return String(v);
+    if (typeof v === 'string') return JSON.stringify(v);
+    const inner = ind + '    ';
+    if (Array.isArray(v)) return v.length ? `[\n${v.map(x => inner + _cwaPyLit(x, inner)).join(',\n')},\n${ind}]` : '[]';
+    const e = Object.entries(v);
+    return e.length ? `{\n${e.map(([k, x]) => `${inner}${JSON.stringify(k)}: ${_cwaPyLit(x, inner)}`).join(',\n')},\n${ind}}` : '{}';
+  }
+
+  function _cwaSnippet(lang, ep, body, url, vars) {
+    const key = vars.api_key;
+    const m = ep.method;
+    if (lang === 'curl') {
+      const lines = [`curl${m === 'GET' ? '' : ' -X ' + m} "${url}"`];
+      if (!ep.noKey) lines.push(`  -H "Authorization: Bearer ${key}"`);
+      if (body) lines.push('  -H "Content-Type: application/json"');
+      lines.push('  -H "Accept: application/json"');
+      if (body) lines.push(`  -d ${_cwaShellJson(body)}`);
+      return lines.join(' \\\n');
+    }
+    if (lang === 'js') {
+      const headers = [...(ep.noKey ? [] : [`    "Authorization": "Bearer ${key}",`]), ...(body ? ['    "Content-Type": "application/json",'] : []), '    "Accept": "application/json",'];
+      return `${ep.noKey ? '' : '// Run this on your server (Node.js 18+). Never put your API key in browser code.\n'}const response = await fetch("${url}", {
+  method: "${m}",
+  headers: {
+${headers.join('\n')}
+  },${body ? `\n  body: JSON.stringify(${JSON.stringify(body, null, 2).replace(/\n/g, '\n  ')}),` : ''}
+});
+const result = await response.json();
+
+if (result.success) {
+  console.log("Done:", result.data ?? result.message);
+} else {
+  console.log("Error " + response.status + ":", result.message, result.errors);
+}`;
+    }
+    if (lang === 'php') {
+      const headers = [...(ep.noKey ? [] : [`        'Authorization: Bearer ${key}',`]), ...(body ? ["        'Content-Type: application/json',"] : []), "        'Accept: application/json',"];
+      return `<?php
+$ch = curl_init('${url}');
+curl_setopt_array($ch, [
+    CURLOPT_CUSTOMREQUEST  => '${m}',
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_HTTPHEADER     => [
+${headers.join('\n')}
+    ],${body ? `\n    CURLOPT_POSTFIELDS     => json_encode(${_cwaPhpLit(body, '    ')}),` : ''}
+]);
+$result = json_decode(curl_exec($ch), true);
+$status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+curl_close($ch);
+
+if (!empty($result['success'])) {
+    print_r($result['data'] ?? $result['message']);
+} else {
+    echo "Error $status: " . ($result['message'] ?? 'no answer');
+}`;
+    }
+    if (lang === 'python') {
+      const headers = [...(ep.noKey ? [] : [`        "Authorization": "Bearer ${key}",`]), '        "Accept": "application/json",'];
+      return `import requests   # pip install requests
+
+response = requests.${m.toLowerCase()}(
+    "${url}",
+    headers={
+${headers.join('\n')}
+    },${body ? `\n    json=${_cwaPyLit(body, '    ')},` : ''}
+)
+result = response.json()
+
+if result.get("success"):
+    print("Done:", result.get("data") or result.get("message"))
+else:
+    print("Error", response.status_code, result.get("message"), result.get("errors"))`;
+    }
+    return '';
+  }
+
+  // Postman: numbered clicks, with the URL and body ready to copy
+  function _cwaPostmanSteps(ep, body, url, vars) {
+    const s = [];
+    s.push('In Postman click <b>New</b> &rarr; <b>HTTP Request</b> (or the <b>+</b> next to your tabs).');
+    s.push(`Pick <span class="cwa-method cwa-method--${ep.method.toLowerCase()}">${ep.method}</span> in the dropdown on the left and paste this URL:${_cwaCopyLine(url)}${ep.query ? '<small>Postman shows the filters in the <b>Params</b> tab - untick a row to drop it.</small>' : ''}`);
+    if (!ep.noKey) s.push(`Open the <b>Authorization</b> tab, set <b>Auth Type</b> to <b>Bearer Token</b> and paste your API key in <b>Token</b>:${_cwaCopyLine(vars.api_key)}`);
+    else s.push('No key needed - leave <b>Authorization</b> as <b>No Auth</b>.');
+    if (body) s.push(`Open the <b>Body</b> tab, choose <b>raw</b>, pick <b>JSON</b> in the blue dropdown on the right, and paste:${_cwaCode('Body', _cwaJson(body), 'json')}`);
+    s.push(`Click <b>Send</b>. You should see <b>${ep.ok}</b> at the bottom and an answer like the one below.`);
+    return `<ol class="cwa-pm-steps">${s.map(x => `<li>${x}</li>`).join('')}</ol>`;
+  }
+  function _cwaCopyLine(text) {
+    return `<span class="cwa-copyline"><code>${_cwaEsc(text)}</code><button type="button" class="cwa-btn cwa-btn--sm" data-wa-copy-text="${_cwaEsc(text)}" title="Copy"><i class="fa fa-copy"></i></button></span>`;
+  }
+
+  // A URL split into coloured parts, each with a plain-words label under it.
+  // parts: [[text, label, tone]] - tone is one of method, base, api, ep, id, act, query
+  function _cwaUrlAnatomy(parts, caption) {
+    return `<div class="cwa-anat">${caption ? `<div class="cwa-anat-cap">${caption}</div>` : ''}<div class="cwa-anat-url">${parts.map(([t, l, c]) => `<span class="cwa-anat-part cwa-anat--${c}"><code>${_cwaEsc(t)}</code><small>${l}</small></span>`).join('')}</div></div>`;
+  }
+
+  // Two worked examples of how an address is built, shared by API reference and Postman
+  function _cwaUrlExplainer(vars) {
+    return _cwaUrlAnatomy([
+        ['GET', 'Method: read', 'method'],
+        [vars.base_url, 'Your Zeebroo server', 'base'],
+        ['/api/v1/crm', 'The CRM API, version 1 - the same in every call', 'api'],
+        ['/leads', 'What you work with', 'ep'],
+        ['?status=in_process&per_page=25', 'Filters (optional): ? starts them, & joins them', 'query'],
+      ], 'Example 1 - list the leads that are In Process, 25 at a time')
+      + _cwaUrlAnatomy([
+        ['POST', 'Method: do something', 'method'],
+        [vars.base_url, 'Your Zeebroo server', 'base'],
+        ['/api/v1/crm', 'The CRM API', 'api'],
+        ['/leads', 'Leads', 'ep'],
+        [`/${vars.lead_id}`, 'Which lead - its id', 'id'],
+        ['/status', 'What to do with it', 'act'],
+      ], `Example 2 - change the status of lead ${vars.lead_id}. Where the reference shows <code class="cwa-inline">{id}</code>, put the real number.`);
+  }
+
+  // Every address with a real example value, a copy button and a link to its card
+  function _cwaUrlList(vars, spec) {
+    const rows = [];
+    spec.forEach(ep => {
+      rows.push([ep, _cwaEpUrl(ep, vars), ep.short]);
+      if (ep.alt) rows.push([ep, _cwaFill(vars.base_url + '/api/v1/crm' + ep.alt[1], vars), `${ep.short} - ${ep.alt[0].toLowerCase()}`]);
+    });
+    return `<div class="mac-group"><table class="cwa-table cwa-urltable"><thead><tr><th>Method</th><th>Example address - copy and use</th><th>What it does</th></tr></thead><tbody>${rows.map(([ep, u, d]) => `<tr><td><span class="cwa-method cwa-method--${ep.method.toLowerCase()}">${ep.method}</span></td><td>${_cwaCopyLine(u)}</td><td><button type="button" class="cwa-linkbtn" data-wa-open-ep="${ep.id}">${d}</button><small>${ep.noKey ? 'No key needed' : 'Needs ' + _cwaEsc(ep.scope)}</small></td></tr>`).join('')}</tbody></table></div>`;
+  }
+
+  // A drawing of the Postman request screen with numbered parts, and what each number means
+  function _cwaPostmanMock(vars) {
+    const n = x => `<em class="cwa-pmock-n">${x}</em>`;
+    const body = { pipeline_id: vars.pipeline_id, external_id: 'TEST-1', name: 'Nimal Perera', phone: '0771234567' };
+    const legend = [
+      ['Method', 'What you want to do. <b>GET</b> reads, <b>POST</b> creates or acts, <b>PATCH</b> changes part of something.'],
+      ['Address (URL)', `Where the request goes, for example <code class="cwa-inline">${_cwaEsc(vars.base_url)}/api/v1/crm/leads</code>. With the collection it shows <code class="cwa-inline">{{base_url}}</code> instead - Postman fills it in.`],
+      ['Params', 'The filters after <b>?</b> in the address, shown as a table. Typing in either place updates the other.'],
+      ['Authorization', 'Your API key. Choose <b>Bearer Token</b> and paste the key. Postman then sends <code class="cwa-inline">Authorization: Bearer sk_live_...</code> for you.'],
+      ['Body', 'The data you send with POST and PATCH. Choose <b>raw</b>, then <b>JSON</b>.'],
+      ['JSON data', 'The values themselves. Keys in double quotes, text in double quotes, numbers without quotes, a comma between each pair, no comma after the last one.'],
+      ['Send', 'Sends the request. The answer appears below in a moment.'],
+      ['Answer', 'The <b>status code</b> (201 Created, 200 OK, 422...) and the answer data. Green numbers worked; red ones explain what went wrong.'],
+    ];
+    return `<div class="cwa-pmock-wrap"><div class="cwa-pmock" aria-hidden="true">
+        <div class="cwa-pmock-bar"><span class="cwa-pmock-method">POST <i class="fa fa-chevron-down"></i>${n(1)}</span><span class="cwa-pmock-url">${_cwaEsc(vars.base_url)}/api/v1/crm/leads${n(2)}</span><span class="cwa-pmock-send">Send${n(7)}</span></div>
+        <div class="cwa-pmock-tabs"><span>Params${n(3)}</span><span>Authorization${n(4)}</span><span>Headers</span><span class="on">Body${n(5)}</span></div>
+        <div class="cwa-pmock-sub"><span>none</span><span>form-data</span><span class="on"><i class="fa fa-circle-dot"></i> raw</span><span class="cwa-pmock-json">JSON <i class="fa fa-chevron-down"></i></span></div>
+        <pre class="cwa-pmock-code">${_cwaEsc(_cwaJson(body))}${n(6)}</pre>
+        <div class="cwa-pmock-res"><span>Body</span><span class="cwa-pmock-ok">201 Created</span><span>142 ms</span>${n(8)}</div>
+        <pre class="cwa-pmock-code cwa-pmock-code--res">${_cwaEsc('{\n  "success": true,\n  "message": "Lead \\"Nimal Perera\\" created.",\n  "data": { "id": ' + vars.lead_id + ', "status": "new", ... }\n}')}</pre>
+      </div>
+      <ol class="cwa-pmock-legend">${legend.map(([t, d]) => `<li><b>${t}</b><span>${d}</span></li>`).join('')}</ol></div>`;
+  }
+
+  function _cwaExample(ep, body, title, vars, urlOverride) {
+    const url = urlOverride || _cwaEpUrl(ep, vars);
+    if (_cwa.lang === 'postman') return (title ? `<div class="cwa-ex-title">${_cwaEsc(title)}</div>` : '') + _cwaPostmanSteps(ep, body, url, vars);
+    const label = _cwaLangs.find(l => l[0] === _cwa.lang)?.[1] || '';
+    return _cwaCode(title || 'Example', _cwaSnippet(_cwa.lang, ep, body, url, vars), label);
+  }
+
+  function _cwaLangBar() {
+    return `<div class="cwa-langbar"><span>Show examples for</span><div class="cwa-langs">${_cwaLangs.map(([k, l]) => `<button type="button" class="${_cwa.lang === k ? 'active' : ''}" data-wa-lang="${k}">${k === 'postman' ? '<i class="fa fa-rocket"></i> ' : ''}${l}</button>`).join('')}</div></div>`;
+  }
+
+  function _cwaEpCard(ep, vars) {
+    const open = _cwa.openEps.has(ep.id);
+    const body = ep.body ? _cwaFill(ep.body, vars) : null;
+    const where = { body: 'Body', query: 'URL (?name=value)', path: 'In the URL' };
+    const params = ep.params?.length ? `<div class="cwa-ep-label">What you can send</div><div class="mac-group"><table class="cwa-table"><thead><tr><th>Field</th><th>Where</th><th>Type</th><th>Required</th><th>Meaning</th></tr></thead><tbody>${ep.params.map(p => `<tr><td><code class="cwa-inline">${_cwaEsc(p.name)}</code></td><td>${where[p.where]}</td><td>${_cwaEsc(p.type)}</td><td>${p.required === true ? '<span class="cwa-req">Yes</span>' : (p.required === 'one of' ? '<span class="cwa-req">One of</span>' : 'No')}</td><td>${p.desc}</td></tr>`).join('')}</tbody></table></div>` : '';
+    const more = (ep.more || []).map(([t, b]) => _cwaExample(ep, _cwaFill(b, vars), t, vars)).join('');
+    const alt = ep.alt ? _cwaExample(ep, body, ep.alt[0], vars, _cwaFill(vars.base_url + '/api/v1/crm' + ep.alt[1], vars)) : '';
+    return `<div class="cwa-ep${open ? ' open' : ''}" data-ep-id="${ep.id}"><div class="cwa-ep-head" data-wa-ep><span class="cwa-method cwa-method--${ep.method.toLowerCase()}">${ep.method}</span><code>${_cwaEsc(ep.path)}</code><span class="cwa-ep-desc">${ep.short}</span><i class="fa fa-chevron-down"></i></div>
+      <div class="cwa-ep-body">
+        <div class="cwa-ep-intro"><h4>${ep.title}</h4><p>${ep.what}</p><p><b>Use it when:</b> ${ep.when}</p>
+          <div class="cwa-ep-meta">${ep.noKey ? '<span class="cwa-badge cwa-badge--off"><i class="fa fa-lock-open"></i> No key needed</span>' : `<span class="cwa-badge cwa-badge--ok"><i class="fa fa-key"></i> Key with ${_cwaEsc(ep.scope)}</span>`}<span class="cwa-badge cwa-badge--off">Success: ${ep.ok}</span></div></div>
+        <div class="cwa-ep-label">Full address</div>
+        <div>${_cwaCopyLine(_cwaEpUrl(ep, vars))}${/\{(id|token)\}/.test(ep.path) ? `<div class="cwa-ep-hint"><i class="fa fa-circle-info"></i> <code class="cwa-inline">${_cwaEsc(ep.path)}</code> in the reference becomes ${ep.path.includes('{token}') ? 'your form token' : `the real lead id, here <b>${vars.lead_id}</b>`} in the address above.</div>` : ''}${ep.query ? '<div class="cwa-ep-hint"><i class="fa fa-circle-info"></i> Everything after <b>?</b> is optional filters - remove the ones you do not need.</div>' : ''}</div>
+        ${params}
+        <div class="cwa-ep-label">Try it</div>
+        ${_cwaExample(ep, body, ep.more?.length ? (ep.id === 'status' ? 'Start working on it' : 'With a pipeline') : '', vars)}
+        ${more}${alt}
+        <div class="cwa-ep-label">Example answer</div>
+        ${_cwaCode(ep.ok, _cwaJson(_cwaFill(ep.response, vars)), 'json')}
+        ${ep.tip ? `<div class="cwa-note"><i class="fa fa-lightbulb"></i><span>${ep.tip}</span></div>` : ''}
+      </div></div>`;
+  }
+
+  function _cwaApiRef() {
+    const vars = _cwaVars();
+    const spec = _cwaApiSpec();
+    const byId = Object.fromEntries(spec.map(e => [e.id, e]));
+    const recipe = (n, icon, title, text, ep, body, url) => `<div class="cwa-recipe"><div class="cwa-recipe-head"><span class="cwa-recipe-num">${n}</span><i class="fa ${icon}"></i><h4>${title}</h4></div><p>${text}</p>${ep ? _cwaExample(ep, body, '', vars, url) : ''}</div>`;
+
+    return _cwaHead('API reference', `Everything another system needs to create leads and move their status. Pick how you want to see the examples - <b>Postman</b> shows the clicks, the others show code you can paste.`)
+      + _cwaLangBar()
+      + (_cwa.newToken ? '' : `<div class="cwa-note"><i class="fa fa-circle-info"></i><span>The examples use <code class="cwa-inline">sk_live_YOUR_API_KEY</code>. Create a key in <b>API keys</b> and they fill in your real key until you close this window.</span></div>`)
+      + `<div class="mac-section"><div class="mac-section-title">Quick start - your first call in 3 steps</div><div class="cwa-panel cwa-panel--flush">
+          <ol class="cwa-quick">
+            <li><h4>Get an API key</h4><p>A CRM admin creates one in <b>API keys</b>. It looks like <code class="cwa-inline">sk_live_...</code> and is shown once.</p></li>
+            <li><h4>Check it works</h4><p>Call <b>GET /pipelines</b>. <b>200 OK</b> means the key works, and it gives you the ids you need next.</p></li>
+            <li><h4>Create a lead</h4><p>Send <b>POST /leads</b> with a pipeline_id and the contact details. Then move it with <b>/status</b>.</p></li>
+          </ol>
+          <div class="cwa-panel-foot"><button type="button" class="cwa-btn cwa-btn--primary" data-wa-open-ep="pipelines"><i class="fa fa-play"></i> Try GET /pipelines</button><button type="button" class="cwa-btn" data-wa-open-ep="create"><i class="fa fa-user-plus"></i> POST /leads</button><button type="button" class="cwa-btn" data-wa-go="keys"><i class="fa fa-key"></i> API keys</button><button type="button" class="cwa-btn cwa-btn--ghost" data-wa-go="postman" style="margin-left:auto"><i class="fa fa-rocket"></i> Use with Postman</button></div>
+        </div></div>`
+      + `<details class="cwa-glossary" data-wa-gloss${_cwa.glossaryOpen ? ' open' : ''}><summary><i class="fa fa-graduation-cap"></i> New to APIs? Read this first <span>2 minutes</span></summary><div class="cwa-gloss-grid">
+          ${[
+            ['API', 'A way for one program to talk to another. Here: your system asks Zeebroo to create a lead, and Zeebroo answers.'],
+            ['Endpoint', 'One address you can call, like <code class="cwa-inline">/leads</code>. The full address is the base URL plus the endpoint.'],
+            ['Method', '<b>GET</b> reads, <b>POST</b> creates or does something, <b>PATCH</b> changes part of something.'],
+            ['API key', 'A password for programs. Send it in the <code class="cwa-inline">Authorization</code> header as <code class="cwa-inline">Bearer sk_live_...</code>. Keep it secret.'],
+            ['JSON', 'The text format of the data, like <code class="cwa-inline">{ "name": "Nimal" }</code>. Both what you send and the answer are JSON.'],
+            ['Status code', 'The number on the answer: <b>200/201</b> worked, <b>401</b> bad key, <b>404</b> not found, <b>422</b> wrong data. Details in Statuses &amp; errors.'],
+            ['external_id', 'Your own id for a lead (order or booking number). Lets you find the lead later without storing our id, and makes retries safe.'],
+            ['Base URL', `Where the API lives: <code class="cwa-inline">${_cwaEsc(_cwa.data.api_base)}</code>`],
+          ].map(([t, d]) => `<div class="cwa-gloss"><b>${t}</b><span>${d}</span></div>`).join('')}
+        </div></details>`
+      + `<div class="mac-section"><div class="mac-section-title">How an address is built</div><div class="cwa-panel cwa-anat-panel">
+          <p class="cwa-panel-text">Every call is a <b>method</b> plus an <b>address</b>. The address always starts the same way; only the end changes. Read these two from left to right:</p>
+          ${_cwaUrlExplainer(vars)}
+        </div></div>`
+      + `<div class="mac-section"><div class="mac-section-title">Every address at a glance</div><div class="cwa-epbase">These are real addresses for your server. Copy one into Postman or your code, or click the name to see the details.</div>${_cwaUrlList(vars, spec)}</div>`
+      + `<div class="mac-section"><div class="mac-section-title">Endpoints with an API key</div><div class="cwa-epbase">Base URL <code class="cwa-inline">${_cwaEsc(_cwa.data.api_base)}</code> &middot; header <code class="cwa-inline">Authorization: Bearer sk_live_...</code> &middot; up to 120 calls a minute &middot; click a row to open it</div>${spec.filter(e => e.group === 'key').map(e => _cwaEpCard(e, vars)).join('')}</div>`
+      + (spec.some(e => e.group === 'public') ? `<div class="mac-section"><div class="mac-section-title">Website form endpoints (no key)</div>${spec.filter(e => e.group === 'public').map(e => _cwaEpCard(e, vars)).join('')}</div>` : '')
+      + `<div class="mac-section"><div class="mac-section-title">Recipes - common jobs, start to finish</div><div class="cwa-recipes">
+          ${recipe(1, 'fa-globe', 'Save a website enquiry from your backend', 'Your site posts its form to your own server. The server creates the lead with an <b>external_id</b> (e.g. the enquiry number), so pressing Send twice never makes two leads.', byId.create, _cwaFill({ pipeline_id: '$pipeline_id', external_id: 'ENQ-2041', name: 'Kamal Silva', email: 'kamal@example.com', phone: '0712345678', notes: 'From the contact page' }, vars))}
+          ${recipe(2, 'fa-money-bill-wave', 'Mark the lead won when the customer pays', 'When your payment or booking system confirms the payment, move the lead to <b>won</b> using your own id. The customer is created in Zeebroo automatically.', byId.status, { status: 'won' }, _cwaFill(vars.base_url + '/api/v1/crm/leads/external/ENQ-2041/status', vars))}
+          ${recipe(3, 'fa-arrows-rotate', 'Keep another system up to date', 'Every few minutes, ask for leads changed since your last check and update your copy. Save the time of each check and send it next time.', byId.list, null, _cwaFill(vars.base_url + '/api/v1/crm/leads?updated_since=2026-12-10T09:00:00&per_page=100', vars))}
+        </div></div>`
+      + `<div class="mac-section"><div class="mac-section-title">Every answer looks like this</div><div class="cwa-cards">
+          ${_cwaCode('It worked', _cwaJson({ success: true, message: 'Lead updated.', data: { id: 128, name: 'Nimal Perera' } }), 'json')}
+          ${_cwaCode('Something was wrong (422)', _cwaJson({ success: false, message: 'Please check the data.', errors: { email: ['The email field must be a valid email address.'] } }), 'json')}
+        </div><div class="cwa-note"><i class="fa fa-circle-info"></i><span>Check <code class="cwa-inline">success</code> first. When it is false, show <code class="cwa-inline">message</code>, and use <code class="cwa-inline">errors</code> to point at the wrong field. All status keys and error codes are in <b>Statuses &amp; errors</b>.</span></div></div>`;
+  }
+
+  // ── Page: Use with Postman ──
+  function _cwaPostmanCollection() {
+    const vars = _cwaVars();
+    const spec = _cwaApiSpec();
+    const item = (ep, name, bodyRaw, url) => {
+      const headers = [{ key: 'Accept', value: 'application/json' }];
+      if (bodyRaw) headers.push({ key: 'Content-Type', value: 'application/json' });
+      const req = { method: ep.method, header: headers, url: url || _cwaEpUrl(ep, vars, true), description: ep.what.replace(/<[^>]+>/g, '') };
+      if (bodyRaw) req.body = { mode: 'raw', raw: bodyRaw, options: { raw: { language: 'json' } } };
+      if (ep.noKey) req.auth = { type: 'noauth' };
+      const it = { name, request: req };
+      if (ep.id === 'create') it.event = [{ listen: 'test', script: { type: 'text/javascript', exec: ['const r = pm.response.json();', "if (r.data && r.data.id) pm.collectionVariables.set('lead_id', r.data.id);"] } }];
+      return it;
+    };
+    // '$var' -> {{var}}: numbers unquoted, text quoted
+    const raw = b => b ? JSON.stringify(b, null, 2).replace(/"\$([a-z_]+)"/g, (m, k) => (typeof vars[k] === 'number' ? `{{${k}}}` : `"{{${k}}}"`)) : null;
+    const keyItems = [];
+    spec.filter(e => e.group === 'key').forEach(ep => {
+      keyItems.push(item(ep, ep.title, raw(ep.body)));
+      (ep.more || []).forEach(([t, b]) => keyItems.push(item(ep, `${ep.title} - ${t}`, raw(b))));
+      if (ep.alt) keyItems.push(item(ep, `${ep.title} - ${ep.alt[0]}`, raw(ep.body), '{{base_url}}/api/v1/crm' + ep.alt[1].replace(/\$([a-z_]+)/g, '{{$1}}')));
+    });
+    const publicItems = spec.filter(e => e.group === 'public').map(ep => item(ep, ep.title, raw(ep.body)));
+    return {
+      info: { name: 'Zeebroo CRM API', description: 'Made in Zeebroo: CRM -> Website & API. Set api_key in the collection Variables tab if it says sk_live_YOUR_API_KEY. "Create a lead" saves the new id into lead_id.', schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json' },
+      auth: { type: 'bearer', bearer: [{ key: 'token', value: '{{api_key}}', type: 'string' }] },
+      variable: Object.entries(vars).map(([key, value]) => ({ key, value: String(value) })),
+      item: [{ name: 'Leads (API key)', item: keyItems }, ...(publicItems.length ? [{ name: 'Website form (no key)', item: publicItems }] : [])],
+    };
+  }
+
+  function _cwaDownloadPostman() {
+    const blob = new Blob([JSON.stringify(_cwaPostmanCollection(), null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'Zeebroo-CRM-API.postman_collection.json';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    toast('Postman collection saved. Import it in Postman.', 'success');
+  }
+
+  function _cwaPostman() {
+    const vars = _cwaVars();
+    const hasKey = !!_cwa.newToken;
+    const step = (n, title, text) => ({ title, text });
+    const api = vars.base_url + '/api/v1/crm';
+    const id = vars.lead_id;
+    // One practice request: method + copyable address, optional body, what you should see
+    const practice = (method, url, body, expect, check, key = true) => `<div class="cwa-prac">
+        <div class="cwa-prac-req"><span class="cwa-method cwa-method--${method.toLowerCase()}">${method}</span>${_cwaCopyLine(url)}</div>
+        ${body ? _cwaCode('Body - raw, JSON', _cwaJson(body), 'json') : `<div class="cwa-prac-nobody">${key ? 'No body - just the key in Authorization.' : 'No key and no body.'}</div>`}
+        <div class="cwa-prac-res"><span><b>You should see:</b> ${expect}</span>${check ? `<span><b>Check in Zeebroo:</b> ${check}</span>` : ''}</div>
+      </div>`;
+    return _cwaHead('Use with Postman', '<b>Postman</b> is a free app for trying an API without writing code: you fill in the address, the key and the data, click Send and see the answer. It is the easiest way to test before your developer writes the real code.')
+      + `<div class="mac-section"><div class="mac-section-title">The Postman screen - what each part does</div><div class="cwa-panel">${_cwaPostmanMock(vars)}</div></div>`
+      + `<div class="cwa-cards">
+          <div class="cwa-card"><h3><i class="fa fa-file-arrow-down"></i> Option A - ready-made collection (fastest)</h3>
+            <p>Download a file with every request already set up for <b>your</b> server, relation and form. Import it and click Send.</p>
+            <ul><li>Server: <code class="cwa-inline">${_cwaEsc(vars.base_url)}</code></li><li>Relation: <b>${_cwaEsc(_cwaExamplePipeline().name)}</b> (pipeline_id ${_cwaEsc(vars.pipeline_id)})</li><li>API key: ${hasKey ? '<b>your new key is included</b> - do not share the file' : 'not included - you paste it after importing'}</li></ul>
+            <div class="cwa-card-actions"><button type="button" class="cwa-btn cwa-btn--primary" data-wa-act="download-postman"><i class="fa fa-download"></i> Download collection</button>${hasKey ? '' : '<button type="button" class="cwa-btn" data-wa-go="keys"><i class="fa fa-key"></i> Create a key first</button>'}</div></div>
+          <div class="cwa-card"><h3><i class="fa fa-hand-pointer"></i> Option B - set up one request by hand</h3>
+            <p>Good for learning what each part does. Open <b>API reference</b>, choose <b>Postman</b> at the top, open any endpoint and follow the numbered clicks.</p>
+            <div class="cwa-card-actions"><button type="button" class="cwa-btn" data-wa-lang-go="postman"><i class="fa fa-book"></i> API reference with Postman steps</button></div></div>
+        </div>`
+      + `<div class="mac-section"><div class="mac-section-title">Option A step by step</div><div class="cwa-panel">${_cwaTimeline([
+          step(1, 'Install Postman', 'Download it free from <b>postman.com/downloads</b> and sign in (or use it without an account).'),
+          step(2, 'Download the collection', 'Click <b>Download collection</b> above. The file is saved to your Downloads folder.'),
+          step(3, 'Import it', 'In Postman click <b>Import</b> (top left), drag the file in, and click <b>Import</b>. <b>Zeebroo CRM API</b> appears under <b>Collections</b>.'),
+          step(4, 'Add your key', hasKey ? 'Already done - your key is in the file.' : 'Click the collection name, open the <b>Variables</b> tab, paste your key into <b>api_key</b> (Current value) and press <b>Ctrl+S</b>. Every request uses it automatically.'),
+          step(5, 'Send your first request', 'Open <b>See your pipelines, stages and forms</b> and click <b>Send</b>. <b>200 OK</b> means everything is connected.'),
+          step(6, 'Create and move a lead', 'Send <b>Create a lead</b> - Postman saves the new lead id for you. Then send the <b>Change the status</b> requests and watch the card move on the pipeline board in Zeebroo.'),
+        ])}</div></div>`
+      + `<div class="mac-section"><div class="mac-section-title">What are {{variables}}?</div><div class="cwa-panel cwa-anat-panel">
+          <p class="cwa-panel-text">A variable is a saved value with a name. In the collection you will see addresses like the first line below. Before sending, Postman swaps each <code class="cwa-inline">{{name}}</code> for its saved value, so the request really goes to the second line. Change a value once in the <b>Variables</b> tab and every request uses the new one.</p>
+          <div class="cwa-swap"><div><small>What you see in Postman</small><code>{{base_url}}/api/v1/crm/leads/{{lead_id}}/status</code></div><i class="fa fa-arrow-down"></i><div><small>What Postman really sends</small><code>${_cwaEsc(api)}/leads/${id}/status</code></div></div>
+          <p class="cwa-panel-text">Setting up a request by hand? You do not need variables at all - paste the full address from the practice below.</p>
+        </div></div>`
+      + `<div class="mac-section"><div class="mac-section-title">Variables in the collection</div><div class="mac-group"><table class="cwa-table"><thead><tr><th>Variable</th><th>Value</th><th>What it is</th></tr></thead><tbody>
+          ${[['base_url', vars.base_url, 'Your Zeebroo server'], ['api_key', hasKey ? 'sk_live_... (yours)' : vars.api_key, 'Your API key - paste it here'], ['pipeline_id', vars.pipeline_id, 'The relation new leads go into'], ['form_token', vars.form_token, 'Your website form'], ['lead_id', '128 (replaced when you create a lead)', 'The lead the update and status requests use'], ['external_id', vars.external_id, 'Your own id for the test lead - change it for each new test'], ['lost_reason_id', vars.lost_reason_id, 'Used by "Mark as lost"'], ['stage_id', vars.stage_id, 'Used by "Move to an exact stage"']]
+            .map(([k, v, d]) => `<tr><td><code class="cwa-inline">{{${k}}}</code></td><td><code class="cwa-inline">${_cwaEsc(v)}</code></td><td>${d}</td></tr>`).join('')}
+        </tbody></table></div></div>`
+      + `<div class="mac-section"><div class="mac-section-title">Practice - one lead from start to finish</div><div class="cwa-panel">
+          <p class="cwa-panel-text">Do these in order, by hand, with Zeebroo open next to Postman. Each request is a new tab in Postman (<b>+</b>). For every one: pick the method, paste the address, set <b>Authorization &rarr; Bearer Token</b> to your key, and paste the body if there is one. The examples use lead <b>${id}</b> - after step 2, use the <code class="cwa-inline">id</code> Postman shows you instead.</p>
+          ${_cwaTimeline([
+            { title: 'Check your key', who: '1 minute', text: 'The safest first call: it only reads.', action: practice('GET', `${api}/pipelines`, null, '<b>200 OK</b> and a list under <code class="cwa-inline">data.pipelines</code>. Find your relation and note its <code class="cwa-inline">id</code> - that is your <b>pipeline_id</b>.', '') },
+            { title: 'Create a test lead', text: 'Use your pipeline_id. <code class="cwa-inline">external_id</code> is your own reference - any text, but new for each test.', action: practice('POST', `${api}/leads`, { pipeline_id: vars.pipeline_id, external_id: 'TEST-1', name: 'Test Customer', phone: '0770000001', notes: 'Postman test' }, '<b>201 Created</b>. Copy <code class="cwa-inline">data.id</code> from the answer - you need it next.', `the lead <b>Test Customer</b> is in the first stage of <b>${_cwaEsc(_cwaExamplePipeline().name)}</b>.`) },
+            { title: 'Send the same request again', text: 'Click <b>Send</b> again without changing anything. This shows why <code class="cwa-inline">external_id</code> matters.', action: `<div class="cwa-prac-res"><span><b>You should see:</b> <b>200 OK</b> (not 201) and the same <code class="cwa-inline">data.id</code>. No second lead was made - safe if your system retries.</span></div>` },
+            { title: 'Read the lead', text: `Put your id at the end of the address instead of ${id}.`, action: practice('GET', `${api}/leads/${id}`, null, '<b>200 OK</b>, <code class="cwa-inline">"status": "new"</code> and a <code class="cwa-inline">status_history</code> list.', '') },
+            { title: 'Move it to In Process', text: 'The same as dragging the card on the board.', action: practice('POST', `${api}/leads/${id}/status`, { status: 'in_process' }, '<b>200 OK</b> and <code class="cwa-inline">"status": "in_process"</code>.', 'the card moved to the In Process stage, and the history says it was the API.') },
+            { title: 'Update a detail', text: 'PATCH changes only what you send.', action: practice('PATCH', `${api}/leads/${id}`, { company: 'Test Traders', estimated_value: 2500 }, '<b>200 OK</b>. The name and phone are still there - only company and value changed.', '') },
+            { title: 'Finish: won or lost', text: 'Won also creates the customer. For lost, send a <code class="cwa-inline">lost_reason_id</code> from step 1.', action: practice('POST', `${api}/leads/${id}/status`, { status: 'lost', lost_reason_id: vars.lost_reason_id, lost_reason: 'Only a test' }, '<b>200 OK</b> and <code class="cwa-inline">"is_lost": true</code>. Try it without <code class="cwa-inline">lost_reason_id</code> first to see a <b>422</b> error.', 'the lead is in Lost. Delete it when you finish testing.') },
+            { title: 'Make an error on purpose', text: 'Set Authorization to <b>No Auth</b> and send step 1 again. Seeing errors now makes them easy to recognise later.', action: `<div class="cwa-prac-res"><span><b>You should see:</b> <b>401 Unauthorized</b> with <code class="cwa-inline">"code": "missing_api_key"</code>. Put the key back and it works again.</span></div>` },
+          ])}
+        </div></div>`
+      + `<div class="mac-section"><div class="mac-section-title">Reading the answer</div><div class="cwa-cards">
+          ${_cwaCode('A typical answer', _cwaJson({ success: true, message: 'Lead is now "In Process".', data: { id, external_id: 'TEST-1', name: 'Test Customer', status: 'in_process', status_label: 'In Process', is_open: true } }), 'json')}
+          <div class="mac-group"><table class="cwa-table"><thead><tr><th>Part</th><th>Means</th></tr></thead><tbody>
+            <tr><td><b>Status code</b><small>next to the answer</small></td><td>200 or 201 = worked. 4xx = something in your request is wrong. See the table below.</td></tr>
+            <tr><td><code class="cwa-inline">success</code></td><td><b>true</b> or <b>false</b>. Look at this first.</td></tr>
+            <tr><td><code class="cwa-inline">message</code></td><td>A sentence for people. Safe to show to a user.</td></tr>
+            <tr><td><code class="cwa-inline">data</code></td><td>The lead (or list of leads) as it is now. <code class="cwa-inline">data.id</code> is the number for the next calls.</td></tr>
+            <tr><td><code class="cwa-inline">errors</code></td><td>Only when something is wrong: which field, and why. For example <code class="cwa-inline">"email": ["...must be a valid email..."]</code>.</td></tr>
+          </tbody></table></div>
+        </div></div>`
+      + `<div class="mac-section"><div class="mac-section-title">Something not working?</div><div class="mac-group"><table class="cwa-table"><thead><tr><th>You see</th><th>Why</th><th>Fix</th></tr></thead><tbody>
+          <tr><td><b>Could not send request</b> / ECONNREFUSED</td><td>Postman cannot reach the server.</td><td>Check the address in <code class="cwa-inline">base_url</code> and that the server is running.</td></tr>
+          <tr><td><b>401</b> missing_api_key</td><td>No key was sent.</td><td>Authorization tab: <b>Bearer Token</b> (or <b>Inherit auth from parent</b> in the collection) and the key in Token.</td></tr>
+          <tr><td><b>401</b> invalid_api_key</td><td>The key is wrong.</td><td>Copy it again with the Copy button - no spaces before or after. A deleted key never works again.</td></tr>
+          <tr><td><b>401</b> api_key_disabled / expired</td><td>The key was turned off or ran out.</td><td>Turn it on in <b>API keys</b>, or create a new one.</td></tr>
+          <tr><td><b>403</b> missing_scope</td><td>The key may only read.</td><td>Create a key with <code class="cwa-inline">crm.leads.write</code> ticked.</td></tr>
+          <tr><td><b>422</b></td><td>The data is missing or wrong.</td><td>Body tab must be <b>raw</b> + <b>JSON</b>. Read <code class="cwa-inline">errors</code> in the answer - it names the field.</td></tr>
+          <tr><td><b>404</b> lead_not_found</td><td>That lead id is not in your business.</td><td>Create a lead first, or check the id in <code class="cwa-inline">lead_id</code>.</td></tr>
+          <tr><td>A web page instead of JSON</td><td>The address is wrong.</td><td>It must contain <code class="cwa-inline">/api/v1/</code>. Copy it from the API reference.</td></tr>
+        </tbody></table></div></div>`;
   }
 
   // ── Page: Statuses & errors ──
@@ -73364,6 +73886,21 @@ if ($status === 201 || $status === 200) {
           <div class="mac-section"><div class="mac-section-title">Lost reasons (for <code class="cwa-inline">lost_reason_id</code>)</div><div class="mac-group"><table class="cwa-table"><thead><tr><th>id</th><th>Reason</th></tr></thead><tbody>${reasons.map(r => `<tr><td><code class="cwa-inline">${r.id}</code></td><td>${_cwaEsc(r.label)}</td></tr>`).join('') || '<tr><td colspan="2" class="cwa-empty">No lost reasons set up.</td></tr>'}</tbody></table></div></div>
           <div class="mac-section"><div class="mac-section-title">Sources (for <code class="cwa-inline">source</code>)</div><div class="mac-group"><table class="cwa-table"><thead><tr><th>Key</th><th>Shown as</th></tr></thead><tbody>${sources.map(s => `<tr><td><code class="cwa-inline">${_cwaEsc(s.key)}</code></td><td>${_cwaEsc(s.label)}</td></tr>`).join('')}</tbody></table></div></div>
         </div>`
+      + (() => {
+        const v = _cwaVars();
+        const api = v.base_url + '/api/v1/crm';
+        const row = (n, story, method, url, body, result) => `<tr><td><span class="cwa-recipe-num">${n}</span></td><td>${story}</td><td><span class="cwa-method cwa-method--${method.toLowerCase()}">${method}</span>${_cwaCopyLine(url)}${body ? `<code class="cwa-jbody"><b>Body</b>${_cwaEsc(JSON.stringify(body))}</code>` : ''}</td><td>${result}</td></tr>`;
+        return `<div class="mac-section"><div class="mac-section-title">Example - one lead's journey through the statuses</div>
+          <div class="cwa-epbase">A shop gets an enquiry on its website and its own system keeps the CRM up to date. Lead <b>${v.lead_id}</b> is the example - use your own lead id.</div>
+          <div class="mac-group"><table class="cwa-table cwa-urltable"><thead><tr><th></th><th>What happened</th><th>Call</th><th>Status after</th></tr></thead><tbody>
+            ${row(1, 'A visitor asks for a quote on the website', 'POST', `${api}/leads`, { pipeline_id: v.pipeline_id, external_id: 'ENQ-2041', name: 'Kamal Silva', phone: '0712345678' }, '<code class="cwa-inline">new</code>')}
+            ${row(2, 'Sales calls Kamal back', 'POST', `${api}/leads/${v.lead_id}/status`, { status: 'contacted' }, '<code class="cwa-inline">contacted</code>')}
+            ${row(3, 'A quote is being prepared', 'POST', `${api}/leads/${v.lead_id}/status`, { status: 'in_process' }, '<code class="cwa-inline">in_process</code>')}
+            ${row(4, 'Kamal is away for two weeks', 'POST', `${api}/leads/${v.lead_id}/status`, { status: 'on_hold', reason: 'Away until the 24th' }, '<code class="cwa-inline">on_hold</code>')}
+            ${row(5, 'Kamal pays - found by your own id, no need to store ours', 'POST', `${api}/leads/external/ENQ-2041/status`, { status: 'won' }, '<code class="cwa-inline">won</code> <small>Customer created</small>')}
+          </tbody></table></div>
+          <div class="cwa-note"><i class="fa fa-lightbulb"></i><span>Had Kamal said no at step 4, you would send <code class="cwa-inline">{"status": "lost", "lost_reason_id": ${_cwaEsc(v.lost_reason_id)}}</code> instead. Every move follows the rules set on the stages in the app (for example checklists or no skipping) - if one is not allowed you get <b>422</b> with the reason. Stages that need a head's approval must be moved in the app.</span></div></div>`;
+      })()
       + `<div class="mac-section"><div class="mac-section-title">Answers and errors</div><div class="mac-group"><table class="cwa-table"><thead><tr><th>HTTP</th><th>code</th><th>When</th></tr></thead><tbody>
           <tr><td><b>200</b></td><td>-</td><td>Done. On create: the contact already had an open lead, or the external_id exists (see <code class="cwa-inline">intake</code>).</td></tr>
           <tr><td><b>201</b></td><td>-</td><td>A new lead was created (or a website form was received).</td></tr>
@@ -73377,9 +73914,22 @@ if ($status === 201 || $status === 200) {
   }
 
   // ── actions ──
-  async function _cwaCopy(text) {
-    try { await navigator.clipboard.writeText(text); toast('Copied.', 'success'); }
-    catch (_) { toast('Could not copy.', 'error'); }
+  // Copies, then flips the clicked button to a green check (+ "Copied" if it had a label)
+  // for a moment - quieter than a toast for something done many times.
+  async function _cwaCopy(text, btn) {
+    try { await copyToClipboard(text); }
+    catch (_) { toast('Could not copy.', 'error'); return; }
+    if (!btn) { toast('Copied.', 'success'); return; }
+    if (btn._cwaCopyTimer) clearTimeout(btn._cwaCopyTimer);
+    else btn._cwaCopyHtml = btn.innerHTML;
+    const hasLabel = btn.textContent.trim() !== '';
+    btn.innerHTML = '<i class="fa fa-check"></i>' + (hasLabel ? ' Copied' : '');
+    btn.classList.add('cwa-copied');
+    btn._cwaCopyTimer = setTimeout(() => {
+      btn.innerHTML = btn._cwaCopyHtml;
+      btn.classList.remove('cwa-copied');
+      btn._cwaCopyTimer = null;
+    }, 1500);
   }
 
   function _cwaOpenForms() {
@@ -73454,12 +74004,31 @@ if ($status === 201 || $status === 200) {
     const tab = t.closest('[data-wa-tab]');
     if (tab) { _cwa.codeTab = tab.dataset.waTab; _cwaRender(); $('#crm-wa-detail .cwa-code-tab.active')?.scrollIntoView({ block: 'center' }); return; }
     const copyText = t.closest('[data-wa-copy-text]');
-    if (copyText) { _cwaCopy(copyText.dataset.waCopyText); return; }
+    if (copyText) { _cwaCopy(copyText.dataset.waCopyText, copyText); return; }
     const copy = t.closest('[data-wa-copy]');
-    if (copy) { _cwaCopy(copy.closest('.cwa-code')?.querySelector('pre')?.textContent || ''); return; }
+    if (copy) { _cwaCopy(copy.closest('.cwa-code')?.querySelector('pre')?.textContent || '', copy); return; }
     const ep = t.closest('[data-wa-ep]');
-    if (ep) { ep.parentElement.classList.toggle('open'); return; }
+    if (ep) {
+      const card = ep.parentElement;
+      const open = card.classList.toggle('open');
+      if (open) _cwa.openEps.add(card.dataset.epId); else _cwa.openEps.delete(card.dataset.epId);
+      return;
+    }
+    const lang = t.closest('[data-wa-lang]');
+    if (lang) { _cwa.lang = lang.dataset.waLang; _cwaRender(true); return; }
+    const langGo = t.closest('[data-wa-lang-go]');
+    if (langGo) { _cwa.lang = langGo.dataset.waLangGo; _cwa.page = 'api'; _cwaRender(); return; }
+    const openEp = t.closest('[data-wa-open-ep]');
+    if (openEp) {
+      const id = openEp.dataset.waOpenEp;
+      _cwa.openEps.add(id);
+      if (_cwa.page !== 'api') { _cwa.page = 'api'; _cwaRender(); } else _cwaRender(true);
+      $(`#crm-wa-detail [data-ep-id="${id}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      return;
+    }
+    if (t.closest('.cwa-glossary[data-wa-gloss] > summary')) { _cwa.glossaryOpen = !t.closest('.cwa-glossary').open; return; }
     const act = t.closest('[data-wa-act]')?.dataset.waAct;
+    if (act === 'download-postman') { _cwaDownloadPostman(); return; }
     if (act === 'open-forms') { _cwaOpenForms(); return; }
     if (act === 'new-relation') { _macHide($('#crm-website-api-modal')); activateTab('crm'); _openProjectModal(); return; }
     if (act === 'publish') { _cwaPublish(); return; }

@@ -715,7 +715,7 @@ const Ecom = (() => {
       window.electronAPI.openExternal(`mailto:${m.email}?subject=${encodeURIComponent(subj)}`);
     }
     if (act === 'wa')  window.electronAPI.openExternal(`https://wa.me/${b.dataset.wa}?text=${encodeURIComponent(`Hi ${m.name || ''}, thank you for contacting ${s.store?.name || 'us'}.`.replace('Hi ,', 'Hi,'))}`);
-    if (act === 'tel') { navigator.clipboard?.writeText(m.phone); toast('Phone number copied.', 'info'); }
+    if (act === 'tel') { copyToClipboard(m.phone).then(() => toast('Phone number copied.', 'info'), () => toast('Could not copy.', 'error')); }
   }
 
   // ═══════════════════════════ ORDERS ══════════════════════════════════════
@@ -823,7 +823,7 @@ const Ecom = (() => {
     });
     $('#ecom-om-customer').querySelector('[data-tel]')?.addEventListener('click', e => {
       e.preventDefault();
-      navigator.clipboard?.writeText(e.currentTarget.dataset.tel);
+      copyToClipboard(e.currentTarget.dataset.tel);
       toast('Phone number copied.', 'info');
     });
 
@@ -3733,7 +3733,7 @@ const Ecom = (() => {
       el.querySelector('[data-gw-save]')?.addEventListener('click', () => saveGateway(el, g));
       el.querySelector('[data-gw-help]')?.addEventListener('click', () => window.electronAPI.openExternal(g.help.url));
       el.querySelector('[data-gw-copy]')?.addEventListener('click', async () => {
-        try { await navigator.clipboard.writeText(g.notify_url); toast(`${g.notify_label || 'Callback URL'} copied`, 'success'); }
+        try { await copyToClipboard(g.notify_url); toast(`${g.notify_label || 'Callback URL'} copied`, 'success'); }
         catch { toast('Could not copy - select the URL and copy it', 'error'); }
       });
       el.querySelectorAll('[data-gw-mode] button').forEach(b => b.addEventListener('click', () => {
