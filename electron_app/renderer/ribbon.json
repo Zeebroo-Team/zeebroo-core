@@ -577,6 +577,12 @@
           ]
         },
         {
+          "label": "Integrations",
+          "items": [
+            { "type": "lg", "id": "rb-crm-website-api",   "icon": "fa-plug-circle-bolt",   "label": "Website\n& API" }
+          ]
+        },
+        {
           "label": "Actions",
           "items": [
             { "type": "lg", "id": "rb-crm-refresh",       "icon": "fa-rotate",             "label": "Refresh" }

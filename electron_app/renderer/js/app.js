@@ -7976,6 +7976,8 @@ function applyFeatureVisibility() {
   btn('#rb-crm-delivery-terms', crm_pipeline || crm_tasks);
   grp('#rb-crm-my-profile', crm_any);                         // Profile group
   btn('#rb-crm-my-profile', crm_any);
+  grp('#rb-crm-website-api', crm_any);                        // Integrations group
+  btn('#rb-crm-website-api', crm_any);
   grp('#rb-crm-refresh',   crm_any);                          // Actions group
   btn('#rb-crm-refresh',   crm_any);
 
@@ -72948,12 +72950,531 @@ async function submitDsCreate() {
   document.addEventListener('departments:changed', () => {
     if ($('#crm-org-modal')?.style.display === 'flex') _crmLoadOrg();
   });
+  $('#rb-crm-website-api')?.addEventListener('click', () => openCrmWebsiteApiModal());
   $('#rb-crm-audit')?.addEventListener('click',       () => openCrmAuditModal());
   $('#rb-crm-inbox')?.addEventListener('click',       () => { activateTab('crm'); openCrmInboxModal(); });
   $('#rb-crm-import-leads')?.addEventListener('click', () => { activateTab('crm'); openCrmImportModal(); });
   $('#crm-relation-import-btn')?.addEventListener('click', () => {
     const relation = _crmProjects.find(p => p.id === _crmProjectId);
     if (relation) openCrmImportModal({ id: relation.id, name: relation.name });
+  });
+
+  // ── Website & API window ──────────────────────────────────────────────────
+  // Explains the two ways leads come in from outside (the business's own website form,
+  // other systems with an API key), writes ready-to-paste code for a chosen form, manages
+  // CRM API keys (admins) and documents every endpoint with curl. Server: PosCrmWebsiteApiController
+  // (window data + keys), CrmWebsiteFormApiController (public form), CrmExternalLeadApiController.
+  const _cwa = { data: null, page: 'overview', pipelineId: null, formId: null, codeTab: 'html', keys: null, newToken: null, busy: false };
+
+  async function openCrmWebsiteApiModal(page) {
+    if (page) _cwa.page = page;
+    _cwa.newToken = null;
+    _cwaNav();
+    _macShow($('#crm-website-api-modal'));
+    await _cwaLoad();
+  }
+
+  async function _cwaLoad() {
+    const detail = $('#crm-wa-detail');
+    if (!_cwa.data) detail.innerHTML = '<div class="cwa-loading"><i class="fa fa-spinner fa-spin"></i> Loading...</div>';
+    const res = await API.crmWebsiteApi();
+    if (res.status !== 200) {
+      detail.innerHTML = `<div class="cwa-note cwa-note--warn"><i class="fa fa-triangle-exclamation"></i><span>${escHtml(res.body?.message || 'Could not load the Website & API settings. Check your connection and try again.')}</span></div>`;
+      return;
+    }
+    _cwa.data = res.body.data;
+    const pipes = _cwa.data.pipelines || [];
+    if (!pipes.some(p => p.id === _cwa.pipelineId)) {
+      // Start on a pipeline that has a published form, else the first one
+      const withForm = pipes.find(p => (p.forms || []).some(f => f.is_published));
+      _cwa.pipelineId = (withForm || pipes[0])?.id ?? null;
+      _cwa.formId = null;
+    }
+    _cwaPickForm();
+    if (_cwa.data.can_manage_keys) await _cwaLoadKeys(false);
+    _cwaRender();
+  }
+
+  async function _cwaLoadKeys(render = true) {
+    const res = await API.crmWebsiteApiKeys();
+    _cwa.keys = res.status === 200 ? (res.body.data || []) : [];
+    if (render) _cwaRender();
+  }
+
+  function _cwaPipeline() { return (_cwa.data?.pipelines || []).find(p => p.id === _cwa.pipelineId) || null; }
+  function _cwaForm() { return (_cwaPipeline()?.forms || []).find(f => f.id === _cwa.formId) || null; }
+  function _cwaPickForm() {
+    const forms = _cwaPipeline()?.forms || [];
+    if (!forms.some(f => f.id === _cwa.formId)) {
+      _cwa.formId = (forms.find(f => f.is_published && f.is_default) || forms.find(f => f.is_published) || forms[0])?.id ?? null;
+    }
+  }
+
+  function _cwaNav() {
+    $('#crm-wa-nav')?.querySelectorAll('[data-wa-page]').forEach(b => b.classList.toggle('active', b.dataset.waPage === _cwa.page));
+  }
+
+  function _cwaRender() {
+    if (!_cwa.data) return;
+    _cwaNav();
+    const pages = { overview: _cwaOverview, guide: _cwaGuide, website: _cwaWebsite, keys: _cwaKeys, api: _cwaApiRef, status: _cwaStatuses };
+    const detail = $('#crm-wa-detail');
+    detail.innerHTML = (pages[_cwa.page] || _cwaOverview)();
+    detail.scrollTop = 0;
+  }
+
+  // ── small builders ──
+  const _cwaEsc = s => escHtml(String(s ?? ''));
+  function _cwaCode(title, code, lang = '') {
+    return `<div class="cwa-code"><div class="cwa-code-head"><span class="cwa-code-title">${_cwaEsc(title)}</span>${lang ? `<span class="mac-pill" style="margin-left:6px">${_cwaEsc(lang)}</span>` : ''}<button type="button" class="cwa-code-copy" data-wa-copy><i class="fa fa-copy"></i> Copy</button></div><pre>${_cwaEsc(code)}</pre></div>`;
+  }
+  function _cwaHead(title, text) { return `<div class="cwa-head"><h2>${title}</h2><p>${text}</p></div>`; }
+  function _cwaJson(obj) { return JSON.stringify(obj, null, 2); }
+  // A JSON body for a shell: single-quoted, with any ' escaped for bash
+  function _cwaShellJson(obj) { return "'" + JSON.stringify(obj, null, 2).replace(/'/g, "'\\''") + "'"; }
+  function _cwaKeyPlaceholder() { return _cwa.newToken || 'sk_live_YOUR_API_KEY'; }
+  function _cwaExamplePipeline() { return _cwaPipeline() || (_cwa.data.pipelines || [])[0] || { id: 1, name: 'Sales', stages: [], forms: [] }; }
+  function _cwaExampleForm() {
+    return _cwaForm() || (_cwa.data.pipelines || []).flatMap(p => p.forms || []).find(f => f.is_published) || null;
+  }
+  function _cwaSampleValue(f) {
+    if (f.options?.length) return f.multiple ? [f.options[0]] : f.options[0];
+    if (f.key === 'name') return 'Nimal Perera';
+    if (f.key === 'email' || f.type === 'email') return 'nimal@example.com';
+    if (f.key === 'phone' || f.type === 'tel') return '0771234567';
+    if (f.key === 'company') return 'Perera Traders';
+    if (f.type === 'number') return '10';
+    if (f.type === 'date') return '2026-12-24';
+    return 'Sample ' + f.label.toLowerCase();
+  }
+  function _cwaSampleBody(form) {
+    const body = {};
+    (form?.fields || []).forEach(f => { body[f.key] = _cwaSampleValue(f); });
+    if (!form?.fields?.length) Object.assign(body, { name: 'Nimal Perera', email: 'nimal@example.com', phone: '0771234567' });
+    return body;
+  }
+
+  // ── Page: How it works ──
+  function _cwaOverview() {
+    return _cwaHead('Get leads from outside the app',
+      'There are two ways a lead can reach your CRM from outside. <b>1. Your own website</b> - the form sits on your site and every time a visitor sends it, a lead is created in the pipeline you chose. <b>2. Another system</b> - your website backend, booking system or ERP signs in with an API key to create leads, read them and move their status (for example New &rarr; In Process &rarr; Won).')
+    + `<div class="mac-section"><div class="mac-section-title">Scenario 1 - a form on your website</div>
+      <div class="cwa-flow">
+        ${_cwaFlowStep(1, 'fa-rectangle-list', 'Build the form', 'Open a relation (pipeline) and build a form in its <b>Forms</b> tab. Choose the fields and the stage new leads start in, then <b>Publish</b> it.', 'You, in the app')}
+        ${_cwaFlowStep(2, 'fa-code', 'Put it on your site', 'Copy the ready-made HTML or JavaScript from <b>Website form</b> and paste it into your website page. You can style it any way you like.', 'Your web developer')}
+        ${_cwaFlowStep(3, 'fa-paper-plane', 'Visitor sends it', 'The data goes straight to Zeebroo. Spam bots are caught by a hidden field and each visitor is rate-limited.', 'Website visitor')}
+        ${_cwaFlowStep(4, 'fa-inbox', 'Lead appears', 'A lead with source <b>Website</b> lands in the pipeline (or the Marketing inbox). A repeat enquiry is added to the existing lead.', 'Marketing / Sales')}
+      </div></div>
+      <div class="mac-section"><div class="mac-section-title">Scenario 2 - another system manages leads with the API</div>
+      <div class="cwa-flow cwa-flow--3">
+        ${_cwaFlowStep(1, 'fa-key', 'Create an API key', 'A CRM admin creates a key in <b>API keys</b> and gives it to the other system. It is shown once - keep it secret, on the server only.', 'CRM admin')}
+        ${_cwaFlowStep(2, 'fa-user-plus', 'Create leads', 'The system sends <code class="cwa-inline">POST /leads</code> with the contact details and its own <code class="cwa-inline">external_id</code>, so a retry never makes a second lead.', 'Other system')}
+        ${_cwaFlowStep(3, 'fa-arrows-rotate', 'Update the status', 'It moves the lead with <code class="cwa-inline">POST /leads/{id}/status</code> (in_process, on_hold, won, lost...) and reads it back any time. Staff see every change in the lead history.', 'Other system')}
+      </div></div>
+      <div class="cwa-cards">
+        <div class="cwa-card"><h3><i class="fa fa-globe"></i> Use the website form when...</h3>
+          <ul><li>you have your <b>own website</b> and want its contact / quote form to create leads</li><li>you want <b>no coding on a server</b> - plain HTML is enough</li><li>no secret key may sit in the page (the form token is public on purpose)</li></ul>
+          <div class="cwa-card-actions"><button type="button" class="cwa-btn cwa-btn--primary" data-wa-go="website"><i class="fa fa-code"></i> Get the website code</button></div></div>
+        <div class="cwa-card"><h3><i class="fa fa-plug"></i> Use the API when...</h3>
+          <ul><li>another system (booking, ERP, your own backend) should <b>create leads</b></li><li>that system must <b>change the status</b> or read leads back</li><li>you need to match leads with your own ids (<code class="cwa-inline">external_id</code>)</li></ul>
+          <div class="cwa-card-actions"><button type="button" class="cwa-btn cwa-btn--primary" data-wa-go="keys"><i class="fa fa-key"></i> API keys</button><button type="button" class="cwa-btn" data-wa-go="api"><i class="fa fa-book"></i> API reference</button></div></div>
+      </div>`;
+  }
+  function _cwaFlowStep(n, icon, title, text, who) {
+    return `<div class="cwa-flow-step"><span class="cwa-flow-icon"><i class="fa ${icon}"></i></span><span class="cwa-flow-num">${n}</span><h4>${title}</h4><p>${text}</p><span class="cwa-flow-who"><i class="fa fa-user"></i> ${who}</span></div>`;
+  }
+
+  // ── Page: Setup guide ──
+  function _cwaGuide() {
+    const steps = [
+      ['Create a relation (pipeline)', 'A relation is the pipeline your website leads go into, for example <b>Website enquiries</b>. Skip this if you already have one. Use <b>Pipeline &rarr; Create New Relation</b>.', 'Once', '<button type="button" class="cwa-btn cwa-btn--sm" data-wa-act="new-relation"><i class="fa fa-plus"></i> Create relation</button>'],
+      ['Check its stages', 'Stages are the statuses a lead moves through (New, Contacted, In Process, Won, Lost...). The API moves leads between these, so make sure the ones you need exist. Each stage has a standard status key the API uses - see <b>Statuses &amp; errors</b>.', 'Once', ''],
+      ['Build the form', 'Open the relation, go to its <b>Forms</b> tab and create a form. Add the fields you want (name, email, phone, company and your own custom fields), mark the required ones, and pick the stage new leads start in.', 'Per form', '<button type="button" class="cwa-btn cwa-btn--sm" data-wa-act="open-forms"><i class="fa fa-rectangle-list"></i> Open Forms tab</button>'],
+      ['Publish the form', 'Only a <b>published</b> form accepts submissions. Publish it in the Forms tab, or from the <b>Website form</b> page here.', 'Per form', ''],
+      ['Paste the code into your website', 'On the <b>Website form</b> page pick the relation and form. Copy the <b>HTML</b> version (works everywhere, sends the visitor back to your page) or the <b>JavaScript</b> version (stays on the page and shows the thank-you message). Field names must stay exactly as given.', 'Your developer', '<button type="button" class="cwa-btn cwa-btn--sm" data-wa-go="website"><i class="fa fa-code"></i> Website form</button>'],
+      ['Send a test', 'Fill in the form on your site (or run the curl test). The lead appears in the relation, or in the <b>Marketing Inbox</b> when your business routes new leads through Marketing.', 'Check', ''],
+      ['Optional: connect another system', 'Need your backend or another tool to create leads and update their status? A CRM admin creates an <b>API key</b> and the developer follows the <b>API reference</b>. Keep the key on the server - never in website JavaScript.', 'Optional', '<button type="button" class="cwa-btn cwa-btn--sm" data-wa-go="keys"><i class="fa fa-key"></i> API keys</button>'],
+    ];
+    return _cwaHead('Setup guide', 'Follow these steps once. After that every website submission becomes a lead with no extra work.')
+      + `<div class="cwa-steps">${steps.map((s, i) => `<div class="cwa-step"><span class="cwa-step-num">${i + 1}</span><div class="cwa-step-body"><h4>${s[0]}</h4><p>${s[1]}</p><span class="cwa-step-tag">${s[2]}</span></div>${s[3] ? `<div style="flex-shrink:0;align-self:center">${s[3]}</div>` : ''}</div>`).join('')}</div>`;
+  }
+
+  // ── Page: Website form ──
+  function _cwaWebsite() {
+    const pipes = _cwa.data.pipelines || [];
+    if (!pipes.length) {
+      return _cwaHead('Website form', 'Put a CRM form on your own website.')
+        + `<div class="cwa-note"><i class="fa fa-circle-info"></i><span>You have no relations yet. Create one first, then build a form in its Forms tab.</span></div><div><button type="button" class="cwa-btn cwa-btn--primary" data-wa-act="new-relation"><i class="fa fa-plus"></i> Create relation</button></div>`;
+    }
+    const pipe = _cwaPipeline();
+    const form = _cwaForm();
+    const pickers = `<div class="cwa-pickers">
+      <label class="mac-field">Relation (pipeline)<select class="po-field-input" id="crm-wa-pipeline">${pipes.map(p => `<option value="${p.id}"${p.id === _cwa.pipelineId ? ' selected' : ''}>${_cwaEsc(p.name)} (${(p.forms || []).length} form${(p.forms || []).length === 1 ? '' : 's'})</option>`).join('')}</select></label>
+      <label class="mac-field">Form<select class="po-field-input" id="crm-wa-form">${(pipe?.forms || []).length ? pipe.forms.map(f => `<option value="${f.id}"${f.id === _cwa.formId ? ' selected' : ''}>${_cwaEsc(f.name)}${f.is_published ? '' : ' (not published)'}</option>`).join('') : '<option value="">No forms yet</option>'}</select></label>
+      <button type="button" class="cwa-btn" data-wa-act="open-forms"><i class="fa fa-pen-to-square"></i> Build / edit forms</button>
+    </div>`;
+    const head = _cwaHead('Website form', 'Pick the relation and form, then copy the code into your website. When a visitor sends it, a lead is created in this relation with source <b>Website</b>.');
+
+    if (!form) {
+      return head + pickers + `<div class="cwa-note"><i class="fa fa-circle-info"></i><span>This relation has no form yet. Open its <b>Forms</b> tab, create a form and publish it.</span></div>`;
+    }
+
+    const status = form.is_published
+      ? '<span class="cwa-badge cwa-badge--ok"><i class="fa fa-circle-check"></i> Published - accepting submissions</span>'
+      : `<span class="cwa-badge cwa-badge--warn"><i class="fa fa-circle-pause"></i> Not published - submissions are refused</span> <button type="button" class="cwa-btn cwa-btn--sm cwa-btn--primary" data-wa-act="publish" style="margin-left:8px"><i class="fa fa-upload"></i> Publish now</button>`;
+
+    const info = `<div class="mac-group">
+      <div class="cwa-urlrow"><span>Status</span><span>${status}</span></div>
+      <div class="cwa-urlrow"><span>Submit URL</span><code>${_cwaEsc(form.submit_url)}</code><button type="button" class="cwa-btn cwa-btn--sm" data-wa-copy-text="${_cwaEsc(form.submit_url)}"><i class="fa fa-copy"></i></button></div>
+      <div class="cwa-urlrow"><span>Form token</span><code>${_cwaEsc(form.token)}</code><button type="button" class="cwa-btn cwa-btn--sm" data-wa-copy-text="${_cwaEsc(form.token)}"><i class="fa fa-copy"></i></button></div>
+      <div class="cwa-urlrow"><span>Hosted page</span><code>${_cwaEsc(form.public_url)}</code><button type="button" class="cwa-btn cwa-btn--sm" data-wa-copy-text="${_cwaEsc(form.public_url)}" title="No website? Share this link instead"><i class="fa fa-copy"></i></button></div>
+    </div>`;
+
+    const fields = (form.fields || []);
+    const fieldTable = `<div class="mac-section"><div class="mac-section-title">Fields - send each value under its key</div><div class="mac-group">${fields.length ? `<table class="cwa-table"><thead><tr><th>Key (input name)</th><th>Label</th><th>Type</th><th>Required</th><th>Allowed values</th></tr></thead><tbody>${fields.map(f => `<tr><td><code class="cwa-inline">${_cwaEsc(f.key)}${f.multiple ? '[]' : ''}</code></td><td>${_cwaEsc(f.label)}</td><td>${_cwaEsc(f.type)}${f.multiple ? ' <small>several values</small>' : ''}</td><td>${f.required ? '<span class="cwa-req">Yes</span>' : 'No'}</td><td>${f.options?.length ? f.options.map(o => `<code class="cwa-inline">${_cwaEsc(o)}</code>`).join(' ') : '<span style="color:var(--mac-muted)">Any text</span>'}</td></tr>`).join('')}</tbody></table>` : '<div class="cwa-empty">This form has no input fields yet. Add fields in the form builder.</div>'}</div></div>`;
+
+    const tabs = [['html', 'HTML'], ['js', 'JavaScript'], ['server', 'Server (PHP)'], ['curl', 'curl test']];
+    const code = { html: _cwaHtmlSnippet(form), js: _cwaJsSnippet(form), server: _cwaPhpSnippet(form), curl: _cwaCurlFormSnippet(form) }[_cwa.codeTab] || '';
+    const tabNote = {
+      html: 'Plain HTML - works on any website builder. After sending, the visitor comes back to the page in <code class="cwa-inline">_redirect</code> with <code class="cwa-inline">?submitted=1</code>, or <code class="cwa-inline">?error=...</code> when something is missing. Change <code class="cwa-inline">_redirect</code> to your own page address.',
+      js: 'The visitor stays on the page and sees your thank-you message. Errors come back per field under the same keys.',
+      server: 'For a website with its own backend: post from your server with an <b>API key</b> (never put the key in the browser). This also lets you send your own <code class="cwa-inline">external_id</code>, notes and value.',
+      curl: 'Run this in a terminal (Git Bash, macOS or Linux) to check the form works before your website is ready.',
+    }[_cwa.codeTab];
+
+    return head + pickers + info + fieldTable
+      + `<div class="mac-section"><div class="mac-section-title">Code for your website</div>
+        <div class="cwa-code"><div class="cwa-code-head">${tabs.map(([k, l]) => `<button type="button" class="cwa-code-tab${_cwa.codeTab === k ? ' active' : ''}" data-wa-tab="${k}">${l}</button>`).join('')}<button type="button" class="cwa-code-copy" data-wa-copy><i class="fa fa-copy"></i> Copy</button></div><pre>${_cwaEsc(code)}</pre></div>
+        <div class="cwa-note"><i class="fa fa-lightbulb"></i><span>${tabNote}</span></div>
+      </div>`;
+  }
+
+  function _cwaFieldHtml(f, indent) {
+    const req = f.required ? ' required' : '';
+    const label = `${indent}<label for="zb-${f.key}">${f.label}${f.required ? ' *' : ''}</label>\n`;
+    if (f.options?.length && f.multiple) {
+      return `${indent}<fieldset>\n${indent}  <legend>${f.label}${f.required ? ' *' : ''}</legend>\n`
+        + f.options.map(o => `${indent}  <label><input type="checkbox" name="${f.key}[]" value="${o}"> ${o}</label>\n`).join('')
+        + `${indent}</fieldset>\n`;
+    }
+    if (f.options?.length) {
+      return label + `${indent}<select id="zb-${f.key}" name="${f.key}"${req}>\n${indent}  <option value="">Choose...</option>\n`
+        + f.options.map(o => `${indent}  <option value="${o}">${o}</option>\n`).join('') + `${indent}</select>\n`;
+    }
+    if (f.type === 'checkbox') return `${indent}<label><input type="checkbox" name="${f.key}" value="Yes"${req}> ${f.label}${f.required ? ' *' : ''}</label>\n`;
+    if (f.type === 'textarea' || f.type === 'long_text') return label +`${indent}<textarea id="zb-${f.key}" name="${f.key}" rows="4"${req}></textarea>\n`;
+    const type = { email: 'email', tel: 'tel', phone: 'tel', number: 'number', date: 'date', url: 'url' }[f.type] || 'text';
+    return label + `${indent}<input type="${type}" id="zb-${f.key}" name="${f.key}"${req}>\n`;
+  }
+
+  function _cwaHtmlSnippet(form) {
+    const fields = (form.fields || []).map(f => _cwaFieldHtml(f, '  ')).join('\n');
+    return `<!-- Zeebroo CRM form: "${form.name}" -->
+<form action="${form.submit_url}" method="POST">
+  <!-- Where the visitor goes after sending: ?submitted=1 on success, ?error=... otherwise -->
+  <input type="hidden" name="_redirect" value="https://your-website.com/contact">
+  <!-- Spam trap: keep it hidden and empty -->
+  <input type="text" name="_hp" value="" tabindex="-1" autocomplete="off" style="display:none">
+
+${fields}
+  <button type="submit">${form.submit_button_text || 'Send'}</button>
+</form>`;
+  }
+
+  function _cwaJsSnippet(form) {
+    const fields = (form.fields || []).map(f => _cwaFieldHtml(f, '  ')).join('\n');
+    return `<form id="zeebroo-lead-form">
+  <input type="text" name="_hp" value="" tabindex="-1" autocomplete="off" style="display:none">
+${fields}
+  <button type="submit">${form.submit_button_text || 'Send'}</button>
+  <p id="zeebroo-lead-msg"></p>
+</form>
+
+<script>
+document.getElementById('zeebroo-lead-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const form = e.target, msg = document.getElementById('zeebroo-lead-msg');
+  const data = {};
+  for (const [key, value] of new FormData(form)) {
+    if (key.endsWith('[]')) (data[key.slice(0, -2)] ||= []).push(value);
+    else data[key] = value;
+  }
+  msg.textContent = 'Sending...';
+  try {
+    const res = await fetch('${form.submit_url}', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify(data),
+    });
+    const out = await res.json();
+    if (out.success) {
+      form.reset();
+      msg.textContent = out.message;          // the form's thank-you message
+    } else {
+      // out.errors = { "email": ["The email field must be a valid email address."] }
+      msg.textContent = Object.values(out.errors || {}).flat()[0] || out.message;
+    }
+  } catch (err) {
+    msg.textContent = 'Could not send the form. Please try again.';
+  }
+});
+</script>`;
+  }
+
+  function _cwaPhpSnippet(form) {
+    const body = { form_token: form.token, external_id: 'WEB-1001', ..._cwaSampleBody(form) };
+    const php = Object.entries(body).map(([k, v]) => `    '${k}' => ${Array.isArray(v) ? `[${v.map(x => `'${String(x).replace(/'/g, "\\'")}'`).join(', ')}]` : `'${String(v).replace(/'/g, "\\'")}'`},`).join('\n');
+    return `<?php
+// Keep the key on the server (e.g. in .env) - never in the browser.
+$apiKey = getenv('ZEEBROO_API_KEY');   // ${_cwaKeyPlaceholder().startsWith('sk_live_YOUR') ? 'sk_live_...' : 'the key you created'}
+
+$lead = [
+${php}
+    'notes' => 'Sent from the contact page',
+];
+
+$ch = curl_init('${_cwa.data.api_base}/leads');
+curl_setopt_array($ch, [
+    CURLOPT_POST           => true,
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_HTTPHEADER     => [
+        'Authorization: Bearer ' . $apiKey,
+        'Content-Type: application/json',
+        'Accept: application/json',
+    ],
+    CURLOPT_POSTFIELDS     => json_encode($lead),
+]);
+$response = json_decode(curl_exec($ch), true);
+$status   = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+curl_close($ch);
+
+if ($status === 201 || $status === 200) {
+    $leadId = $response['data']['id'];          // keep it to update the status later
+} else {
+    error_log('Zeebroo lead failed: ' . json_encode($response));
+}`;
+  }
+
+  function _cwaCurlFormSnippet(form) {
+    return `curl -X POST "${form.submit_url}" \\
+  -H "Content-Type: application/json" \\
+  -H "Accept: application/json" \\
+  -d ${_cwaShellJson(_cwaSampleBody(form))}
+
+# Answer (201):
+# { "success": true, "message": "${(form.success_message || 'Thanks! We will be in touch soon.').replace(/"/g, '\\"')}" }`;
+  }
+
+  // ── Page: API keys ──
+  function _cwaKeys() {
+    const head = _cwaHead('API keys', 'Another system signs in with an API key sent as <code class="cwa-inline">Authorization: Bearer sk_live_...</code>. Give each system its own key so you can turn one off without affecting the others.');
+    if (!_cwa.data.can_manage_keys) {
+      return head + `<div class="cwa-note"><i class="fa fa-lock"></i><span>Only a CRM admin can create or revoke API keys. Ask your admin for a key, then follow the <b>API reference</b>.</span></div>`;
+    }
+    const scopes = _cwa.data.scopes || [];
+    const token = _cwa.newToken ? `<div class="cwa-token"><b><i class="fa fa-circle-check" style="color:#12b76a"></i> Key created - copy it now. It is not shown again.</b>
+        <div class="cwa-token-row"><code>${_cwaEsc(_cwa.newToken)}</code><button type="button" class="cwa-btn cwa-btn--primary" data-wa-copy-text="${_cwaEsc(_cwa.newToken)}"><i class="fa fa-copy"></i> Copy key</button></div>
+        ${_cwaCode('Test the key', `curl "${_cwa.data.api_base}/pipelines" \\\n  -H "Authorization: Bearer ${_cwa.newToken}" \\\n  -H "Accept: application/json"`, 'bash')}
+      </div>` : '';
+    const rows = (_cwa.keys || []).map(k => {
+      const state = k.is_expired ? '<span class="cwa-badge cwa-badge--warn">Expired</span>'
+        : (k.is_active ? '<span class="cwa-badge cwa-badge--ok">On</span>' : '<span class="cwa-badge cwa-badge--off">Off</span>');
+      const scopeText = k.full_access ? '<span class="mac-pill">Full access</span>' : k.scopes.map(s => `<code class="cwa-inline">${_cwaEsc(s)}</code>`).join(' ');
+      return `<tr><td><b>${_cwaEsc(k.name)}</b><small>Created ${_cwaEsc(k.created_at || '-')}</small></td><td><code class="cwa-inline">${_cwaEsc(k.token_prefix)}</code></td><td>${scopeText}</td><td>${_cwaEsc(k.last_used_at || 'Never')}${k.expires_at ? `<small>Expires ${_cwaEsc(k.expires_at)}</small>` : ''}</td><td>${state}</td>
+        <td style="text-align:right;white-space:nowrap"><button type="button" class="cwa-btn cwa-btn--sm" data-wa-key-toggle="${k.id}">${k.is_active ? 'Turn off' : 'Turn on'}</button> <button type="button" class="cwa-btn cwa-btn--sm cwa-btn--danger" data-wa-key-delete="${k.id}" data-name="${_cwaEsc(k.name)}"><i class="fa fa-trash"></i></button></td></tr>`;
+    }).join('');
+    return head + token
+      + `<div class="mac-section"><div class="mac-section-title">New key</div><div class="mac-group"><div class="cwa-key-new">
+          <label class="mac-field">Name<input class="po-field-input" id="crm-wa-key-name" maxlength="100" placeholder="e.g. Website backend"></label>
+          <label class="mac-field" style="min-width:160px">Expires (optional)<input class="po-field-input" type="date" id="crm-wa-key-exp"></label>
+          <div class="mac-field">What it may do${scopes.map(s => `<label class="cwa-scope"><input type="checkbox" data-wa-scope="${_cwaEsc(s.key)}" checked> <code class="cwa-inline">${_cwaEsc(s.key)}</code> ${_cwaEsc(s.label)}</label>`).join('')}</div>
+          <button type="button" class="cwa-btn cwa-btn--primary" id="crm-wa-key-create"><i class="fa fa-key"></i> Create key</button>
+        </div></div></div>
+        <div class="mac-section"><div class="mac-section-title">Keys that work with the CRM</div><div class="mac-group">${rows ? `<table class="cwa-table"><thead><tr><th>Name</th><th>Key</th><th>Scopes</th><th>Last used</th><th>Status</th><th></th></tr></thead><tbody>${rows}</tbody></table>` : '<div class="cwa-empty">No API keys yet.</div>'}</div></div>
+        <div class="cwa-note cwa-note--warn"><i class="fa fa-shield-halved"></i><span>Treat a key like a password. Keep it on a server, never in website JavaScript or a public repository. If one leaks, turn it off or delete it here - systems using it stop working at once.</span></div>`;
+  }
+
+  // ── Page: API reference ──
+  function _cwaApiRef() {
+    const base = _cwa.data.api_base;
+    const key = _cwaKeyPlaceholder();
+    const pipe = _cwaExamplePipeline();
+    const form = _cwaExampleForm();
+    const auth = `  -H "Authorization: Bearer ${key}" \\\n  -H "Accept: application/json"`;
+    const json = `  -H "Content-Type: application/json" \\\n${auth}`;
+    const leadExample = {
+      id: 128, external_id: 'WEB-1001', name: 'Nimal Perera', company: 'Perera Traders', email: 'nimal@example.com', phone: '0771234567',
+      source: 'website', status: 'in_process', status_label: 'In Process', stage: { id: 17, name: 'Qualified' }, pipeline: { id: pipe.id, name: pipe.name },
+      is_open: true, is_won: false, is_lost: false, lost_reason: null, estimated_value: 1500, notes: 'Wants a quote for 10 units',
+      fields: { preferred_date: '2026-12-24' }, needs_review: false, customer_id: null, converted_at: null,
+      created_at: '2026-12-10T09:52:32+05:30', updated_at: '2026-12-10T10:05:11+05:30',
+    };
+
+    const eps = [
+      ['get', '/pipelines', 'Pipelines, stages, forms', `Everything you need to know first: each pipeline with its <b>stages</b> (id, name, status key) and <b>forms</b> (token and field keys), plus the <b>statuses</b>, <b>lost_reasons</b> and <b>sources</b> the API takes. Scope: <code class="cwa-inline">crm.leads.read</code>.`,
+        `curl "${base}/pipelines" \\\n${auth}`],
+      ['post', '/leads', 'Create a lead', `Send <b>pipeline_id</b> with plain contact fields, <b>or</b> a <b>form_token</b> / <b>form_id</b> to use that form's fields, required rules and starting stage. Optional: <code class="cwa-inline">external_id</code> (your own id - sending it again returns the same lead, so retries are safe), <code class="cwa-inline">notes</code>, <code class="cwa-inline">estimated_value</code>, <code class="cwa-inline">source</code> (default <code class="cwa-inline">website</code>) and <code class="cwa-inline">fields</code> for custom fields by key. Answers <b>201</b> when a lead was made, <b>200</b> when the contact already had an open lead (the enquiry is logged on it) or the external_id already exists. Scope: <code class="cwa-inline">crm.leads.write</code>.`,
+        `curl -X POST "${base}/leads" \\\n${json} \\\n  -d ${_cwaShellJson({ pipeline_id: pipe.id, external_id: 'WEB-1001', name: 'Nimal Perera', email: 'nimal@example.com', phone: '0771234567', company: 'Perera Traders', notes: 'Wants a quote for 10 units', estimated_value: 1500, source: 'website', fields: { preferred_date: '2026-12-24' } })}`
+        + (form ? `\n\n# Or through a form (its fields and required rules apply):\ncurl -X POST "${base}/leads" \\\n${json} \\\n  -d ${_cwaShellJson({ form_token: form.token, external_id: 'WEB-1002', ..._cwaSampleBody(form) })}` : '')],
+      ['get', '/leads', 'List leads', `Newest change first, 25 per page (<code class="cwa-inline">per_page</code> up to 100, <code class="cwa-inline">page</code>). Filters: <code class="cwa-inline">pipeline_id</code>, <code class="cwa-inline">stage_id</code>, <code class="cwa-inline">status</code>, <code class="cwa-inline">external_id</code>, <code class="cwa-inline">email</code>, <code class="cwa-inline">phone</code>, <code class="cwa-inline">updated_since</code> (date or ISO time - poll with it to pick up changes made in the app).`,
+        `curl "${base}/leads?pipeline_id=${pipe.id}&status=in_process&updated_since=2026-12-01T00:00:00&per_page=50" \\\n${auth}`],
+      ['get', '/leads/{id}', 'Get one lead', 'The lead plus its <b>status_history</b> (every stage change, newest first). Use <code class="cwa-inline">/leads/external/{external_id}</code> to look it up by your own id instead.',
+        `curl "${base}/leads/128" \\\n${auth}\n\n# By your own id:\ncurl "${base}/leads/external/WEB-1001" \\\n${auth}`],
+      ['patch', '/leads/{id}', 'Update a lead', 'Change <code class="cwa-inline">name</code>, <code class="cwa-inline">email</code>, <code class="cwa-inline">phone</code>, <code class="cwa-inline">company</code>, <code class="cwa-inline">notes</code>, <code class="cwa-inline">estimated_value</code>, <code class="cwa-inline">external_id</code> or <code class="cwa-inline">fields</code>. Keys you leave out keep their value. Also at <code class="cwa-inline">/leads/external/{external_id}</code>.',
+        `curl -X PATCH "${base}/leads/128" \\\n${json} \\\n  -d ${_cwaShellJson({ company: 'Perera Holdings', estimated_value: 2500, fields: { preferred_date: '2026-12-28' } })}`],
+      ['post', '/leads/{id}/status', 'Change the status', `Send a <b>status</b> key (see <b>Statuses &amp; errors</b>) or an exact <b>stage_id</b>. <code class="cwa-inline">won</code> converts the lead to a customer. <code class="cwa-inline">lost</code> needs <code class="cwa-inline">lost_reason_id</code> (from /pipelines) and can take a <code class="cwa-inline">lost_reason</code> note. <code class="cwa-inline">on_hold</code> takes a <code class="cwa-inline">reason</code>. A won or lost lead is reopened first when you move it again. The stage rules set in the app (checklists, no skipping) still apply. Also at <code class="cwa-inline">/leads/external/{external_id}/status</code>.`,
+        `# Start working on it\ncurl -X POST "${base}/leads/128/status" \\\n${json} \\\n  -d '{ "status": "in_process" }'\n\n# Put on hold\ncurl -X POST "${base}/leads/external/WEB-1001/status" \\\n${json} \\\n  -d '{ "status": "on_hold", "reason": "Customer travelling until January" }'\n\n# Lost\ncurl -X POST "${base}/leads/128/status" \\\n${json} \\\n  -d '{ "status": "lost", "lost_reason_id": ${(_cwa.data.lost_reasons || [])[0]?.id ?? 1}, "lost_reason": "Chose a cheaper supplier" }'\n\n# Won (creates or links the customer)\ncurl -X POST "${base}/leads/128/status" \\\n${json} \\\n  -d '{ "status": "won" }'`],
+    ];
+    const publicEps = form ? `<div class="mac-section"><div class="mac-section-title">Public form endpoints (no key - for website pages)</div>
+      ${_cwaEp('get', '/public/crm/forms/{token}', 'Form fields', 'The form\'s fields with their keys, labels, types, required flags and allowed values - build your own form from it.', `curl "${form.schema_url}"`)}
+      ${_cwaEp('post', '/public/crm/forms/{token}/submit', 'Send the form', 'JSON or a normal form post. The form must be published. 20 posts per minute per visitor. Answers <b>201</b> with the form\'s thank-you message, <b>422</b> with errors per field key, <b>404</b> when the form is not published.', _cwaCurlFormSnippet(form))}
+    </div>` : '';
+
+    return _cwaHead('API reference', `Base URL <code class="cwa-inline">${_cwaEsc(base)}</code>. Send the key as <code class="cwa-inline">Authorization: Bearer sk_live_...</code> (or <code class="cwa-inline">X-Api-Key</code>) and JSON bodies with <code class="cwa-inline">Content-Type: application/json</code>. Every answer is JSON: <code class="cwa-inline">{ "success": true, "data": ... }</code> or <code class="cwa-inline">{ "success": false, "message": ..., "errors": ... }</code>. Up to 120 calls per minute.`)
+      + (_cwa.newToken ? '' : `<div class="cwa-note"><i class="fa fa-circle-info"></i><span>The examples use <code class="cwa-inline">sk_live_YOUR_API_KEY</code>. Create a key in <b>API keys</b> and the examples here fill it in for you until you close this window.</span></div>`)
+      + `<div class="mac-section"><div class="mac-section-title">Lead endpoints (API key)</div>${eps.map(e => _cwaEp(...e)).join('')}</div>`
+      + publicEps
+      + `<div class="mac-section"><div class="mac-section-title">The lead object</div>${_cwaCode('Every lead endpoint returns leads in this shape', _cwaJson({ success: true, data: leadExample }), 'json')}
+        <div class="mac-group"><table class="cwa-table"><thead><tr><th>Field</th><th>Meaning</th></tr></thead><tbody>
+          <tr><td><code class="cwa-inline">status</code></td><td>The standard status key of the lead's stage. Stages you renamed keep their key, so this stays stable.</td></tr>
+          <tr><td><code class="cwa-inline">stage</code></td><td>The exact stage the lead is in (your pipeline can have several stages with the same status).</td></tr>
+          <tr><td><code class="cwa-inline">fields</code></td><td>Custom field values by key (the field label in snake_case, or <code class="cwa-inline">custom_{id}</code>).</td></tr>
+          <tr><td><code class="cwa-inline">needs_review</code></td><td>True when Marketing should look at it, for example a repeat enquiry or a possible duplicate.</td></tr>
+          <tr><td><code class="cwa-inline">customer_id</code></td><td>Set once the lead is won and linked to a customer.</td></tr>
+        </tbody></table></div></div>`;
+  }
+  function _cwaEp(method, path, desc, text, curl) {
+    return `<div class="cwa-ep"><div class="cwa-ep-head" data-wa-ep><span class="cwa-method cwa-method--${method}">${method.toUpperCase()}</span><code>${_cwaEsc(path)}</code><span class="cwa-ep-desc">${desc}</span><i class="fa fa-chevron-down"></i></div>
+      <div class="cwa-ep-body"><p>${text}</p>${_cwaCode('Example', curl, 'curl')}</div></div>`;
+  }
+
+  // ── Page: Statuses & errors ──
+  function _cwaStatuses() {
+    const statuses = _cwa.data.statuses || [];
+    const pipe = _cwaExamplePipeline();
+    const reasons = _cwa.data.lost_reasons || [];
+    const sources = _cwa.data.sources || [];
+    const pipes = _cwa.data.pipelines || [];
+    return _cwaHead('Statuses &amp; errors', 'The values the API takes and the answers it gives.')
+      + `<div class="mac-section"><div class="mac-section-title">Status keys (for <code class="cwa-inline">status</code>)</div><div class="mac-group"><table class="cwa-table"><thead><tr><th>Key</th><th>Label</th><th>Note</th></tr></thead><tbody>${statuses.map(s => `<tr><td><code class="cwa-inline">${_cwaEsc(s.key)}</code></td><td>${_cwaEsc(s.label)}</td><td>${s.workflow_only ? 'Set by the quotation workflow - refused from the API' : ({ won: 'Converts the lead to a customer', lost: 'Needs lost_reason_id', on_hold: 'Takes a reason; moving it again resumes it', new: 'Where new leads start' }[s.key] || '')}</td></tr>`).join('')}</tbody></table></div></div>`
+      + (pipes.length ? `<div class="mac-section"><div class="mac-section-title">Stages of a relation (for <code class="cwa-inline">stage_id</code>)</div>
+          <div class="cwa-pickers"><label class="mac-field">Relation<select class="po-field-input" id="crm-wa-stage-pipeline">${pipes.map(p => `<option value="${p.id}"${p.id === pipe.id ? ' selected' : ''}>${_cwaEsc(p.name)}</option>`).join('')}</select></label></div>
+          <div class="mac-group"><table class="cwa-table"><thead><tr><th>stage_id</th><th>Stage</th><th>Status key</th><th>Note</th></tr></thead><tbody>${(pipe.stages || []).map(s => `<tr><td><code class="cwa-inline">${s.id}</code></td><td><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${_cwaEsc(s.color || '#64748b')};margin-right:6px"></span>${_cwaEsc(s.name)}</td><td><code class="cwa-inline">${_cwaEsc(s.status || '-')}</code></td><td>${s.needs_approval ? 'Needs a head\'s approval - move it in the app' : (s.workflow_only ? 'Quotation workflow only' : '')}</td></tr>`).join('') || '<tr><td colspan="4" class="cwa-empty">No stages.</td></tr>'}</tbody></table></div></div>` : '')
+      + `<div class="cwa-cards">
+          <div class="mac-section"><div class="mac-section-title">Lost reasons (for <code class="cwa-inline">lost_reason_id</code>)</div><div class="mac-group"><table class="cwa-table"><thead><tr><th>id</th><th>Reason</th></tr></thead><tbody>${reasons.map(r => `<tr><td><code class="cwa-inline">${r.id}</code></td><td>${_cwaEsc(r.label)}</td></tr>`).join('') || '<tr><td colspan="2" class="cwa-empty">No lost reasons set up.</td></tr>'}</tbody></table></div></div>
+          <div class="mac-section"><div class="mac-section-title">Sources (for <code class="cwa-inline">source</code>)</div><div class="mac-group"><table class="cwa-table"><thead><tr><th>Key</th><th>Shown as</th></tr></thead><tbody>${sources.map(s => `<tr><td><code class="cwa-inline">${_cwaEsc(s.key)}</code></td><td>${_cwaEsc(s.label)}</td></tr>`).join('')}</tbody></table></div></div>
+        </div>`
+      + `<div class="mac-section"><div class="mac-section-title">Answers and errors</div><div class="mac-group"><table class="cwa-table"><thead><tr><th>HTTP</th><th>code</th><th>When</th></tr></thead><tbody>
+          <tr><td><b>200</b></td><td>-</td><td>Done. On create: the contact already had an open lead, or the external_id exists (see <code class="cwa-inline">intake</code>).</td></tr>
+          <tr><td><b>201</b></td><td>-</td><td>A new lead was created (or a website form was received).</td></tr>
+          <tr><td><b>401</b></td><td><code class="cwa-inline">missing_api_key</code> <code class="cwa-inline">invalid_api_key</code> <code class="cwa-inline">api_key_disabled</code> <code class="cwa-inline">api_key_expired</code></td><td>No key, a wrong key, or a key that was turned off or has expired.</td></tr>
+          <tr><td><b>403</b></td><td><code class="cwa-inline">missing_scope</code> <code class="cwa-inline">feature_not_in_plan</code></td><td>The key lacks the scope for this call, or CRM is not in the business's plan.</td></tr>
+          <tr><td><b>404</b></td><td><code class="cwa-inline">lead_not_found</code> <code class="cwa-inline">form_not_found</code></td><td>No such lead in this business, or the form is not published.</td></tr>
+          <tr><td><b>422</b></td><td>-</td><td>Wrong or missing data. <code class="cwa-inline">errors</code> lists the messages per field key, for example a missing lost reason or a stage rule.</td></tr>
+          <tr><td><b>429</b></td><td>-</td><td>Too many calls. Wait a minute and try again.</td></tr>
+        </tbody></table></div></div>`
+      + _cwaCode('An error answer', _cwaJson({ success: false, message: 'A lost reason is required to mark this lead as lost.', errors: { lost_reason_id: ['A lost reason is required to mark this lead as lost.'] } }), 'json');
+  }
+
+  // ── actions ──
+  async function _cwaCopy(text) {
+    try { await navigator.clipboard.writeText(text); toast('Copied.', 'success'); }
+    catch (_) { toast('Could not copy.', 'error'); }
+  }
+
+  function _cwaOpenForms() {
+    const pid = _cwa.pipelineId || (_cwa.data?.pipelines || [])[0]?.id;
+    _macHide($('#crm-website-api-modal'));
+    activateTab('crm');
+    if (!pid) { switchCrmView('relation'); toast('Create a relation first.', 'info'); return; }
+    switchCrmView('relation', { skipLoad: true });
+    openRelationDetail(pid).then(() => _crmSwitchDetailTab('forms'));
+  }
+
+  async function _cwaPublish() {
+    const form = _cwaForm();
+    if (!form || _cwa.busy) return;
+    _cwa.busy = true;
+    const res = await API.crmPublishForm(_cwa.pipelineId, form.id);
+    _cwa.busy = false;
+    if (res.status >= 200 && res.status < 300) { toast('Form published.', 'success'); await _cwaLoad(); }
+    else toast(res.body?.message || 'Could not publish the form.', 'error');
+  }
+
+  async function _cwaCreateKey() {
+    if (_cwa.busy) return;
+    const name = $('#crm-wa-key-name')?.value.trim();
+    const scopes = [...document.querySelectorAll('#crm-wa-detail [data-wa-scope]:checked')].map(c => c.dataset.waScope);
+    if (!name) { toast('Give the key a name.', 'error'); $('#crm-wa-key-name')?.focus(); return; }
+    if (!scopes.length) { toast('Pick at least one thing the key may do.', 'error'); return; }
+    _cwa.busy = true;
+    const res = await API.crmWebsiteApiKeyCreate({ name, scopes, expires_at: $('#crm-wa-key-exp')?.value || null });
+    _cwa.busy = false;
+    if (res.status === 201) {
+      _cwa.newToken = res.body.token;
+      toast('API key created.', 'success');
+      await _cwaLoadKeys();
+    } else {
+      toast(res.body?.message || 'Could not create the key.', 'error');
+    }
+  }
+
+  async function _cwaToggleKey(id) {
+    if (_cwa.busy) return;
+    _cwa.busy = true;
+    const res = await API.crmWebsiteApiKeyToggle(id);
+    _cwa.busy = false;
+    if (res.status === 200) { toast(res.body.message || 'Saved.', 'success'); await _cwaLoadKeys(); }
+    else toast(res.body?.message || 'Could not change the key.', 'error');
+  }
+
+  async function _cwaDeleteKey(id, name) {
+    if (_cwa.busy) return;
+    _cwa.busy = true;
+    const ok = await appConfirm({ minimal: true, danger: true, title: 'Delete API key?', message: `Systems using "${name}" will stop working at once. This cannot be undone.`, confirmText: 'Delete', cancelText: 'Cancel' });
+    if (!ok) { _cwa.busy = false; return; }
+    const res = await API.crmWebsiteApiKeyDelete(id);
+    _cwa.busy = false;
+    if (res.status === 200) { toast('API key deleted.', 'success'); await _cwaLoadKeys(); }
+    else toast(res.body?.message || 'Could not delete the key.', 'error');
+  }
+
+  $('#crm-wa-close')?.addEventListener('click', () => { _cwa.newToken = null; _macHide($('#crm-website-api-modal')); });
+  $('#crm-wa-refresh')?.addEventListener('click', () => _cwaLoad());
+  $('#crm-wa-nav')?.addEventListener('click', e => {
+    const b = e.target.closest('[data-wa-page]');
+    if (!b) return;
+    _cwa.page = b.dataset.waPage;
+    _cwaRender();
+  });
+  $('#crm-wa-detail')?.addEventListener('click', e => {
+    const t = e.target;
+    const go = t.closest('[data-wa-go]');
+    if (go) { _cwa.page = go.dataset.waGo; _cwaRender(); return; }
+    const tab = t.closest('[data-wa-tab]');
+    if (tab) { _cwa.codeTab = tab.dataset.waTab; _cwaRender(); $('#crm-wa-detail .cwa-code-tab.active')?.scrollIntoView({ block: 'center' }); return; }
+    const copyText = t.closest('[data-wa-copy-text]');
+    if (copyText) { _cwaCopy(copyText.dataset.waCopyText); return; }
+    const copy = t.closest('[data-wa-copy]');
+    if (copy) { _cwaCopy(copy.closest('.cwa-code')?.querySelector('pre')?.textContent || ''); return; }
+    const ep = t.closest('[data-wa-ep]');
+    if (ep) { ep.parentElement.classList.toggle('open'); return; }
+    const act = t.closest('[data-wa-act]')?.dataset.waAct;
+    if (act === 'open-forms') { _cwaOpenForms(); return; }
+    if (act === 'new-relation') { _macHide($('#crm-website-api-modal')); activateTab('crm'); _openProjectModal(); return; }
+    if (act === 'publish') { _cwaPublish(); return; }
+    if (t.closest('#crm-wa-key-create')) { _cwaCreateKey(); return; }
+    const tog = t.closest('[data-wa-key-toggle]');
+    if (tog) { _cwaToggleKey(+tog.dataset.waKeyToggle); return; }
+    const del = t.closest('[data-wa-key-delete]');
+    if (del) { _cwaDeleteKey(+del.dataset.waKeyDelete, del.dataset.name); return; }
+  });
+  $('#crm-wa-detail')?.addEventListener('change', e => {
+    if (e.target.id === 'crm-wa-pipeline' || e.target.id === 'crm-wa-stage-pipeline') {
+      _cwa.pipelineId = +e.target.value; _cwa.formId = null; _cwaPickForm(); _cwaRender();
+    } else if (e.target.id === 'crm-wa-form') {
+      _cwa.formId = +e.target.value || null; _cwaRender();
+    }
   });
 
   // ── Permissions modal ─────────────────────────────────────────────────────

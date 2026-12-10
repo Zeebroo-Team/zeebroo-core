@@ -125,10 +125,16 @@
         @if(count($b['items'] ?? []))
             <section class="sf-block sf-faq">
                 @if($page)<h1>{{ $title ?: 'Frequently asked questions' }}</h1>@elseif($title)<div class="sf-block-head"><h2>{{ $title }}</h2></div>@endif
-                @php $faqOpen = $page && (($L['faq'] ?? null) === 'cards'); /* FAQ page "Open cards": every answer shown */ @endphp
-                @foreach($b['items'] as $qa)
+                @php
+                    $faqOpen  = $page && (($L['faq'] ?? null) === 'cards'); /* FAQ page "Open cards": every answer shown */
+                    $faqShown = $page ? $b['items'] : array_slice($b['items'], 0, $b['show'] ?? 5); /* homepage: the first few only */
+                @endphp
+                @foreach($faqShown as $qa)
                     <details class="sf-qa" @if($faqOpen) open @endif><summary>{{ $qa['q'] }}<i class="fa fa-chevron-down"></i></summary><p class="sf-pre">{{ $qa['a'] }}</p></details>
                 @endforeach
+                @if(! $page && count($b['items']) > count($faqShown))
+                    <a href="#faq" class="sf-block-more sf-faq-more">See all {{ count($b['items']) }} questions <i class="fa fa-arrow-right"></i></a>
+                @endif
             </section>
         @endif
         @break

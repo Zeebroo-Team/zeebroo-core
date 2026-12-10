@@ -197,6 +197,20 @@ it('cleans saved sections: unknown types, duplicates, bad links and extra keys',
         ->and($out[6]['items'])->toBe([['q' => 'Open?', 'a' => 'Yes']]);
 });
 
+it('shows the first few FAQ questions on the homepage and all of them on the FAQ page', function () {
+    $items = collect(range(1, 7))->map(fn ($n) => ['q' => "Question number $n?", 'a' => "Answer $n"])->all();
+
+    expect(Store::normalizeSections([['type' => 'faq', 'items' => $items]])[0]['show'])->toBe(5)
+        ->and(Store::normalizeSections([['type' => 'faq', 'show' => 99]])[0]['show'])->toBe(30);
+
+    $html = renderStorefront(makeStore(['is_published' => true, 'sections' => [['type' => 'faq', 'show' => 3, 'items' => $items]]]));
+
+    // 3 on the homepage + all 7 in the #faq page template
+    expect(substr_count($html, 'Question number 1?'))->toBe(2)
+        ->and(substr_count($html, 'Question number 7?'))->toBe(1)
+        ->and($html)->toContain('See all 7 questions');
+});
+
 it('saves sections and policy pages through the store service', function () {
     $store = app(StoreService::class)->update(makeStore(), [
         'sections' => [['type' => 'faq', 'items' => [['q' => 'Q', 'a' => 'A']]]],

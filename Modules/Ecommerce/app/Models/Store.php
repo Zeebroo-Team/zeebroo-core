@@ -334,7 +334,7 @@ class Store extends Model
         'features'     => ['name' => 'Why shop with us',   'icon' => 'fa-shield-halved',   'unique' => true,  'description' => 'Trust badges such as fast delivery and secure payment.', 'defaults' => ['title' => null]],
         'about'        => ['name' => 'About us',           'icon' => 'fa-store',           'unique' => true,  'description' => 'Your story from Store Setup, with an optional photo.',   'defaults' => ['title' => 'About us']],
         'testimonials' => ['name' => 'Customer reviews',   'icon' => 'fa-comment-dots',    'unique' => true,  'description' => 'What your customers say about you.',                     'defaults' => ['title' => 'What our customers say']],
-        'faq'          => ['name' => 'FAQ',                'icon' => 'fa-circle-question', 'unique' => true,  'description' => 'Common questions and answers.',                          'defaults' => ['title' => 'Frequently asked questions']],
+        'faq'          => ['name' => 'FAQ',                'icon' => 'fa-circle-question', 'unique' => true,  'description' => 'Common questions and answers.',                          'defaults' => ['title' => 'Frequently asked questions', 'show' => 5]],
         'whatsapp'     => ['name' => 'WhatsApp order',     'icon' => 'fa-comments',        'unique' => true,  'description' => 'A call to action to order or ask on WhatsApp.',          'defaults' => ['title' => 'Prefer to order on WhatsApp?', 'text' => 'Send us a message and we will help you place your order.', 'button_text' => 'Chat on WhatsApp']],
         'contact'      => ['name' => 'Contact & location', 'icon' => 'fa-location-dot',    'unique' => true,  'description' => 'Phone, WhatsApp, email, address, hours and map link.',   'defaults' => ['title' => 'Visit or contact us']],
     ];
@@ -554,6 +554,8 @@ class Store extends Model
                     'q' => $str($i['q'] ?? null, 200),
                     'a' => $str($i['a'] ?? null, 2000),
                 ])->filter(fn ($i) => $i['q'] && $i['a'])->values()->all();
+                // How many questions the homepage shows; the FAQ page (#faq) always has all of them.
+                $b['show'] = max(1, min(30, (int) ($raw['show'] ?? $def['show'])));
             }
             $out[] = $b;
         }

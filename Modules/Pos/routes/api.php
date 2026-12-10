@@ -876,6 +876,12 @@ Route::middleware(['auth:sanctum', EnsureSubscriptionSettled::class, \Modules\Po
     Route::post  ('crm/projects/{project}/forms/{form}/unpublish',     [\Modules\Pos\Http\Controllers\Api\PosCrmApiController::class, 'unpublishForm'])   ->name('crm.forms.unpublish');
     Route::delete('crm/projects/{project}/forms/{form}',               [\Modules\Pos\Http\Controllers\Api\PosCrmApiController::class, 'deleteForm'])      ->name('crm.forms.destroy');
     Route::get   ('crm/form-templates',                                [\Modules\Pos\Http\Controllers\Api\PosCrmApiController::class, 'formTemplates'])   ->name('crm.form-templates.index');
+    // CRM Website & API window: pipelines/forms with field keys, endpoints, and CRM API keys (admins)
+    Route::get   ('crm/website-api',                 [\Modules\Pos\Http\Controllers\Api\PosCrmWebsiteApiController::class, 'index'])     ->name('crm.website-api.index');
+    Route::get   ('crm/website-api/keys',            [\Modules\Pos\Http\Controllers\Api\PosCrmWebsiteApiController::class, 'keys'])      ->name('crm.website-api.keys.index');
+    Route::post  ('crm/website-api/keys',            [\Modules\Pos\Http\Controllers\Api\PosCrmWebsiteApiController::class, 'storeKey'])  ->name('crm.website-api.keys.store');
+    Route::patch ('crm/website-api/keys/{key}/toggle', [\Modules\Pos\Http\Controllers\Api\PosCrmWebsiteApiController::class, 'toggleKey']) ->whereNumber('key')->name('crm.website-api.keys.toggle');
+    Route::delete('crm/website-api/keys/{key}',      [\Modules\Pos\Http\Controllers\Api\PosCrmWebsiteApiController::class, 'destroyKey'])->whereNumber('key')->name('crm.website-api.keys.destroy');
     // CRM Custom Fields
     Route::get   ('crm/projects/{project}/custom-fields',              [\Modules\Pos\Http\Controllers\Api\PosCrmApiController::class, 'customFieldsList'])->name('crm.custom-fields.index');
     Route::post  ('crm/projects/{project}/custom-fields',              [\Modules\Pos\Http\Controllers\Api\PosCrmApiController::class, 'createCustomField'])->name('crm.custom-fields.store');

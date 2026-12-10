@@ -19,6 +19,7 @@
   <link rel="stylesheet" href="css/business-profile.css">
   <link rel="stylesheet" href="css/customer-display-manager.css">
   <link rel="stylesheet" href="css/custom-forms.css">
+  <link rel="stylesheet" href="css/crm-website-api.css">
   <link rel="stylesheet" href="css/installment-sale.css">
   <link rel="stylesheet" href="css/setup-wizard.css">
   <link rel="stylesheet" href="css/mail.css">
@@ -651,6 +652,8 @@ body.crm-proj-deny-manage #rb-crm-stages, body.crm-proj-deny-manage #crm-relatio
 body.crm-proj-deny-manage #crm-stage-add-open-btn, body.crm-proj-deny-manage [data-edit-stage], body.crm-proj-deny-manage [data-del-stage],
 body.crm-proj-deny-manage [data-mail-stage], body.crm-proj-deny-manage #rb-crm-new-form, body.crm-proj-deny-manage #crm-forms-new-btn{display:none !important}
 body.crm-deny-tasks_complete .crm-task-check{pointer-events:none;opacity:.4}
+/* CRM -> Website & API: needs forms_view (the window lists each pipeline's forms) */
+body.crm-deny-forms_view .ribbon-group:has(#rb-crm-website-api){display:none !important}
 /* Temporarily hidden: CRM ribbon Tasks + Forms groups */
 .ribbon-group:has(#rb-crm-tasks), .ribbon-group:has(#rb-crm-forms){display:none !important}
 /* CRM ribbon stacks shrink to their buttons, so a stack emptied by the access rules above leaves no gap */
@@ -4807,6 +4810,15 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             </div>
           </div>
           <div class="ribbon-group-label">Access</div>
+        </div>
+
+        <div class="ribbon-group">
+          <div class="ribbon-group-content">
+            <button class="ribbon-btn-lg" id="rb-crm-website-api" title="Collect leads from your own website and let other systems create leads and update their status">
+              <i class="fa fa-plug-circle-bolt"></i>Website<br>&amp; API
+            </button>
+          </div>
+          <div class="ribbon-group-label">Integrations</div>
         </div>
 
         <div class="ribbon-group">
@@ -16315,6 +16327,39 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <button class="po-btn-ghost" id="crm-audit-prev"><i class="fa fa-chevron-left"></i> Newer</button>
           <button class="po-btn-ghost" id="crm-audit-next">Older <i class="fa fa-chevron-right"></i></button>
         </span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── CRM: Website & API (ribbon → Integrations) - website forms into leads, API keys, endpoint guide ── -->
+  <div class="modal-overlay mac-overlay" id="crm-website-api-modal" style="display:none">
+    <div class="mac-window cwa-win">
+      <div class="mac-titlebar">
+        <div class="mac-title">
+          <span class="mac-title-icon"><i class="fa fa-plug-circle-bolt"></i></span>
+          <div style="min-width:0"><div class="mac-title-main">Website &amp; API</div><div class="mac-title-sub">Collect leads from your website and manage them from other systems</div></div>
+        </div>
+        <div class="mac-win-btns" style="margin-left:auto">
+          <button type="button" class="mac-close-btn" id="crm-wa-refresh" title="Refresh"><i class="fa fa-rotate"></i></button>
+          <button type="button" class="mac-close-btn mac-zoom-btn" data-mac-zoom title="Full screen"><i class="fa fa-expand"></i></button>
+          <button type="button" class="mac-close-btn" id="crm-wa-close" data-mac-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
+        </div>
+      </div>
+      <div class="mac-split">
+        <aside class="mac-sidebar">
+          <div class="mac-side-list" id="crm-wa-nav">
+            <button type="button" class="mac-side-item active" data-wa-page="overview"><span class="mac-side-icon"><i class="fa fa-route"></i></span><span class="mac-side-text"><span class="mac-side-name">How it works</span><span class="mac-side-sub">The two ways leads come in</span></span></button>
+            <button type="button" class="mac-side-item" data-wa-page="guide"><span class="mac-side-icon"><i class="fa fa-list-ol"></i></span><span class="mac-side-text"><span class="mac-side-name">Setup guide</span><span class="mac-side-sub">Step by step</span></span></button>
+            <button type="button" class="mac-side-item" data-wa-page="website"><span class="mac-side-icon"><i class="fa fa-globe"></i></span><span class="mac-side-text"><span class="mac-side-name">Website form</span><span class="mac-side-sub">Code for your own site</span></span></button>
+            <button type="button" class="mac-side-item" data-wa-page="keys"><span class="mac-side-icon"><i class="fa fa-key"></i></span><span class="mac-side-text"><span class="mac-side-name">API keys</span><span class="mac-side-sub">Let other systems sign in</span></span></button>
+            <button type="button" class="mac-side-item" data-wa-page="api"><span class="mac-side-icon"><i class="fa fa-code"></i></span><span class="mac-side-text"><span class="mac-side-name">API reference</span><span class="mac-side-sub">Endpoints, data and curl</span></span></button>
+            <button type="button" class="mac-side-item" data-wa-page="status"><span class="mac-side-icon"><i class="fa fa-arrows-rotate"></i></span><span class="mac-side-text"><span class="mac-side-name">Statuses &amp; errors</span><span class="mac-side-sub">Values the API takes</span></span></button>
+          </div>
+          <div class="cwa-side-foot"><b>Tip:</b> leads from your website and the API go through the same duplicate check and Marketing inbox as leads you add by hand.</div>
+        </aside>
+        <section class="mac-detail cwa-detail" id="crm-wa-detail">
+          <div class="cwa-loading"><i class="fa fa-spinner fa-spin"></i> Loading...</div>
+        </section>
       </div>
     </div>
   </div>
