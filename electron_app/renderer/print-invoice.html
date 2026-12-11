@@ -143,6 +143,20 @@ body {
 (function () {
   'use strict';
 
+  // The document is printed from inside the iframe (frame.contentWindow.print()), so the
+  // print-color-adjust on this window's body does not reach it. Without it Chromium drops
+  // background colours on paper / PDF (header band, Total Due box, accent bars), so the
+  // print no longer matches the preview. Inject it into the framed document itself.
+  var PRINT_COLOR_CSS = '<style id="pi-print-colors">*,*::before,*::after{' +
+    '-webkit-print-color-adjust:exact !important;print-color-adjust:exact !important;' +
+    'color-adjust:exact !important;}</style>';
+  function withPrintColors(html) {
+    if (!html) return html;
+    if (/<\/head>/i.test(html)) return html.replace(/<\/head>/i, PRINT_COLOR_CSS + '</head>');
+    if (/<body[^>]*>/i.test(html)) return html.replace(/<body([^>]*)>/i, '<body$1>' + PRINT_COLOR_CSS);
+    return PRINT_COLOR_CSS + html;
+  }
+
   function render(data) {
     var title = document.getElementById('pi-title');
     var badge = document.getElementById('pi-badge');
@@ -161,7 +175,7 @@ body {
     }
 
     var frame = document.getElementById('pi-frame');
-    frame.srcdoc = data.html || '';
+    frame.srcdoc = withPrintColors(data.html || '');
 
     var page = document.getElementById('pi-page');
     var w = data.width  || 794;
