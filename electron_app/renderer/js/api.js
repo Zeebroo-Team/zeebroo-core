@@ -119,6 +119,14 @@ const API = (() => {
     updateLayerBarcode: (productId, layerId, barcode) =>
       request('PATCH', `/online/products/${productId}/stock-layers/${layerId}/barcode`, { batch_sku: barcode }),
     productBySku: (sku)               => request('GET',  `/online/products/sku/${encodeURIComponent(sku)}`),
+    // Serial number tracking (js/serials.js)
+    productSerials: (id, { status = '', q = '', limit = 500, branch_id } = {}) =>
+      request('GET', `/online/products/${id}/serials?status=${encodeURIComponent(status)}&q=${encodeURIComponent(q)}&limit=${limit}${branch_id ? `&branch_id=${encodeURIComponent(branch_id)}` : ''}`),
+    addProductSerials:    (id, serials, layerId = null) => request('POST', `/online/products/${id}/serials`, { serial_numbers: serials, ...(layerId ? { product_stock_layer_id: layerId } : {}) }),
+    deleteProductSerial:  (id, serialId) => request('DELETE', `/online/products/${id}/serials/${serialId}`),
+    serialLookup:         (q)  => request('GET',  `/online/serials/lookup?q=${encodeURIComponent(q || '')}`),
+    serialConflicts:      ()   => request('GET',  '/online/serials/conflicts'),
+    resolveSerialConflict:(saleItemId, serial) => request('POST', `/online/serials/conflicts/${saleItemId}`, { serial_number: serial || null }),
     backfillBatchSkus: (productId)    => request('POST', `/online/products/${productId}/backfill-batch-skus`),
     checkout:     (body)              => request('POST', '/online/checkout', body),
     createProduct: (body)              => request('POST',   '/online/products', body),

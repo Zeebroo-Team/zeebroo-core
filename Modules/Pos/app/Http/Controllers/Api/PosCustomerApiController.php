@@ -191,6 +191,7 @@ class PosCustomerApiController extends Controller
                 'id'                  => $i->id,
                 'product_name'        => $i->product_name,
                 'sku'                 => $i->sku,
+                'serial_number'       => $i->serial_number,
                 'sale_number'         => $i->sale?->sale_number,
                 'sold_at'             => $i->sale?->sold_at?->toDateString(),
                 'warranty_type'       => $i->warranty_type,

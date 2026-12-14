@@ -14,6 +14,7 @@ class InvoiceItem extends Model
         'product_id',
         'service_item_id',
         'description',
+        'serial_number',
         'quantity',
         'unit_price',
         'discount_type',

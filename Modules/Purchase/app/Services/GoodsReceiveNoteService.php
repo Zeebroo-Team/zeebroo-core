@@ -233,6 +233,7 @@ class GoodsReceiveNoteService
                     'discount_percent' => $line['discount_percent'] ?? null,
                     'line_total' => $line['line_total'],
                     'sort_order' => $index,
+                    'serial_numbers' => $line['serial_numbers'] ?? null,
                 ]);
             }
 
@@ -340,6 +341,7 @@ class GoodsReceiveNoteService
                 'uom'                => $uom,
                 'discount_percent'   => $discountPct,
                 'line_total'         => $lineTotal,
+                'serial_numbers'     => $this->receivedSerials($product, $row['serial_numbers'] ?? null, $qty),
             ];
         }
 
@@ -388,6 +390,7 @@ class GoodsReceiveNoteService
                     'discount_percent'   => $line['discount_percent'] ?? null,
                     'line_total'         => $line['line_total'],
                     'sort_order'         => $index,
+                    'serial_numbers'     => $line['serial_numbers'] ?? null,
                 ]);
             }
 
@@ -658,6 +661,7 @@ class GoodsReceiveNoteService
                 'uom' => $uom,
                 'discount_percent' => $discountPct,
                 'line_total' => $lineTotal,
+                'serial_numbers' => $this->receivedSerials($product, $row['serial_numbers'] ?? null, $quantityReceived),
             ];
         }
 
@@ -668,6 +672,33 @@ class GoodsReceiveNoteService
         }
 
         return $normalized;
+    }
+
+    /**
+     * Serials received on a line of a serial-tracked product: no more than the
+     * quantity, none recorded already. Other products ignore serials.
+     *
+     * @return list<string>|null
+     */
+    private function receivedSerials(?Product $product, mixed $raw, float $quantity): ?array
+    {
+        if (! $product instanceof Product || ! $product->track_serial || $raw === null || $raw === '' || $raw === []) {
+            return null;
+        }
+
+        $serialService = app(\Modules\Product\Services\ProductSerialService::class);
+        $serials = $serialService->parseList($raw, 'items');
+        if ($serials === []) {
+            return null;
+        }
+        if (count($serials) > $quantity + 0.0005) {
+            throw ValidationException::withMessages([
+                'items' => count($serials)." serial numbers were entered for {$product->name}, but only ".(float) $quantity.' are being received.',
+            ]);
+        }
+        $serialService->assertNew($product, $serials, 'items');
+
+        return $serials;
     }
 
     private function recalculateTotals(GoodsReceiveNote $grn): void

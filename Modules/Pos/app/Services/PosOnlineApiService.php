@@ -291,6 +291,8 @@ class PosOnlineApiService
                 'warranty_type'       => $item->warranty_type,
                 'warranty_days'       => $item->warranty_days,
                 'warranty_expires_at' => $item->warranty_expires_at?->toDateString(),
+                'serial_number'       => $item->serial_number,
+                'serial_conflict'     => (bool) $item->serial_conflict,
                 'custom_requirement_values' => $item->custom_requirement_values ?? [],
                 'rental_return_date'          => $item->productRental?->due_at?->toDateString(),
                 'rental_daily_rate'           => $item->productRental !== null ? round((float) $item->productRental->daily_rate, 2) : null,

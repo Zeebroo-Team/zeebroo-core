@@ -12,12 +12,14 @@ class StockTransferLine extends Model
     protected $fillable = [
         'stock_transfer_id', 'product_id', 'product_name', 'sku', 'unit',
         'quantity', 'unit_cost', 'consumed_breakdown', 'destination_layer_id',
+        'serial_numbers',
     ];
 
     protected $casts = [
         'quantity'           => 'decimal:3',
         'unit_cost'          => 'decimal:2',
         'consumed_breakdown' => 'array',
+        'serial_numbers'     => 'array',
     ];
 
     public function transfer(): BelongsTo

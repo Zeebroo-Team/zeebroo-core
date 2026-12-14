@@ -12,6 +12,7 @@ use Modules\Pos\Services\CustomerSubscriptionService;
 use Modules\Pos\Services\SaleStockConsumptionService;
 use Modules\Product\Models\Product;
 use Modules\Product\Models\ProductStockLayer;
+use Modules\Product\Services\ProductSerialService;
 use Modules\Sales\Models\Invoice;
 use Modules\Sales\Models\InvoiceItem;
 
@@ -20,7 +21,13 @@ class InvoiceService
     public function __construct(
         private readonly SaleStockConsumptionService $stockConsumption,
         private readonly CustomerSubscriptionService $subscriptions,
+        private ?ProductSerialService $serialService = null,
     ) {}
+
+    private function serials(): ProductSerialService
+    {
+        return $this->serialService ??= app(ProductSerialService::class);
+    }
 
     public function listForBusiness(
         Business $business,
@@ -64,6 +71,8 @@ class InvoiceService
 
     public function create(Business $business, array $data, array $items): Invoice
     {
+        $this->serials()->assertInvoiceLines($business, $this->normalizeItems($items));
+
         $invoice = DB::transaction(function () use ($business, $data, $items) {
             $invoice = Invoice::create([
                 'business_id'     => $business->id,
@@ -111,6 +120,8 @@ class InvoiceService
         $items = $sale->items->map(fn ($item) => [
             'item_type'  => 'custom',
             'description' => $item->product_name,
+            // Printed only: the sale already sold the serial
+            'serial_number' => $item->serial_number,
             'quantity'    => (float) $item->quantity,
             'unit_price'  => (float) $item->unit_sell_price + (float) $item->discount_amount,
             'rental_daily_rate'          => $item->productRental?->daily_rate,
@@ -149,6 +160,11 @@ class InvoiceService
             throw ValidationException::withMessages(['invoice' => 'This invoice can no longer be edited.']);
         }
 
+        $business = $invoice->business ?? Business::find($invoice->business_id);
+        if ($business) {
+            $this->serials()->assertInvoiceLines($business, $this->normalizeItems($items), $invoice);
+        }
+
         return DB::transaction(function () use ($invoice, $data, $items) {
             // Stock was already taken out when this invoice was paid, so editing a
             // paid invoice must only move stock by the change in quantities.
@@ -174,6 +190,8 @@ class InvoiceService
 
             if ($wasPaid) {
                 $this->applyStockDelta($oldQtyMap, $this->productQuantities($invoice->fresh()));
+                // Serials added to / taken off a paid invoice
+                $this->serials()->syncInvoice($invoice);
             }
 
             return $invoice->fresh();
@@ -279,6 +297,11 @@ class InvoiceService
                         $qty,
                     );
                 }
+            }
+
+            // Serial-numbered units on the invoice are sold now
+            if ($invoice->items->contains(fn ($i) => filled($i->serial_number))) {
+                $this->serials()->syncInvoice($invoice);
             }
 
             return $invoice;
@@ -415,6 +438,7 @@ class InvoiceService
                 'product_id'      => $item['product_id'],
                 'service_item_id' => $item['service_item_id'],
                 'description'     => $item['description'],
+                'serial_number'   => $item['serial_number'],
                 'quantity'        => $item['quantity'],
                 'unit_price'      => $item['unit_price'],
                 'discount_type'   => $item['discount_type'],
@@ -468,6 +492,7 @@ class InvoiceService
                 'product_id'      => $type === 'product' ? $this->nullableInt($item['product_id'] ?? null) : null,
                 'service_item_id' => $type === 'service' ? $this->nullableInt($item['service_item_id'] ?? null) : null,
                 'description'     => trim((string) ($item['description'] ?? '')),
+                'serial_number'   => ($sn = $this->serials()->normalize(is_scalar($item['serial_number'] ?? null) ? (string) $item['serial_number'] : '')) !== '' ? mb_substr($sn, 0, 120) : null,
                 'quantity'        => $qty,
                 'unit_price'      => $price,
                 'discount_type'   => $discType,

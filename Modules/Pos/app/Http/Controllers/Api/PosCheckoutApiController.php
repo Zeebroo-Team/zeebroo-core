@@ -60,6 +60,8 @@ class PosCheckoutApiController extends Controller
             'items.*.rental_return_date'     => ['nullable', 'date_format:Y-m-d', 'after_or_equal:'.$rentalFloor],
             'items.*.item_discount_percent'  => ['nullable', 'numeric', 'min:0', 'max:100'],
             'items.*.custom_unit_price'      => ['nullable', 'numeric', 'min:0.01'],
+            // Serial-tracked product: the unit's serial (one unit per line)
+            'items.*.serial_number'          => ['nullable', 'string', 'max:120'],
             'items.*.custom_requirement_values'         => ['nullable', 'array', 'max:20'],
             'items.*.custom_requirement_values.*.key'    => ['nullable', 'string', 'max:100'],
             'items.*.custom_requirement_values.*.label'  => ['nullable', 'string', 'max:255'],

@@ -161,6 +161,15 @@ Route::middleware(['auth:sanctum', EnsureSubscriptionSettled::class, \Modules\Po
     Route::delete('online/products/{id}/variants/{variantId}', [\Modules\Pos\Http\Controllers\Api\PosProductVariantApiController::class, 'destroy'])->where(['id' => '[0-9]+', 'variantId' => '[0-9]+'])->name('online.products.variants.destroy');
     Route::post('online/products/{id}/backfill-batch-skus',[PosCatalogApiController::class, 'backfillBatchSkus'])->where('id', '[0-9]+')->name('online.products.backfill-batch-skus');
 
+    // Serial number tracking (serial-tracked products)
+    Route::get   ('online/products/{id}/serials',            [\Modules\Pos\Http\Controllers\Api\PosProductSerialApiController::class, 'index'])  ->where('id', '[0-9]+')->name('online.products.serials.index');
+    Route::post  ('online/products/{id}/serials',            [\Modules\Pos\Http\Controllers\Api\PosProductSerialApiController::class, 'store'])  ->where('id', '[0-9]+')->name('online.products.serials.store');
+    Route::delete('online/products/{id}/serials/{serialId}', [\Modules\Pos\Http\Controllers\Api\PosProductSerialApiController::class, 'destroy'])->where(['id' => '[0-9]+', 'serialId' => '[0-9]+'])->name('online.products.serials.destroy');
+    Route::get   ('online/serials/in-stock',                 [\Modules\Pos\Http\Controllers\Api\PosProductSerialApiController::class, 'inStock'])->name('online.serials.in-stock');
+    Route::get   ('online/serials/lookup',                   [\Modules\Pos\Http\Controllers\Api\PosProductSerialApiController::class, 'lookup']) ->name('online.serials.lookup');
+    Route::get   ('online/serials/conflicts',                [\Modules\Pos\Http\Controllers\Api\PosProductSerialApiController::class, 'conflicts'])->name('online.serials.conflicts');
+    Route::post  ('online/serials/conflicts/{saleItemId}',   [\Modules\Pos\Http\Controllers\Api\PosProductSerialApiController::class, 'resolveConflict'])->where('saleItemId', '[0-9]+')->name('online.serials.conflicts.resolve');
+
     Route::post('online/products',        [PosProductApiController::class, 'store']  )->name('online.products.store');
     Route::post('online/products/import', [PosProductApiController::class, 'import'] )->name('online.products.import');
     Route::get ('online/products/export', [PosProductApiController::class, 'export'] )->name('online.products.export');

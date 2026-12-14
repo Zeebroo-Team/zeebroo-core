@@ -219,6 +219,7 @@ class PosCatalogApiController extends Controller
                 'is_dynamic_pricing'       => (bool) $product->is_dynamic_pricing,
                 'dynamic_price_qty_linked' => (bool) $product->dynamic_price_qty_linked,
                 'is_changeable_price'      => (bool) $product->is_changeable_price,
+                'track_serial'             => (bool) $product->track_serial,
                 ...app(\Modules\Product\Services\ProductInstallmentService::class)->toArray($product),
                 'variant_attribute_ids'    => array_map('intval', (array) ($product->variant_attribute_ids ?? [])),
                 // Variants of a main product (Inventory detail -> Variants tab)
@@ -381,6 +382,15 @@ class PosCatalogApiController extends Controller
             $card['matched_layer_id']    = (int) $layer->id;
             $card['matched_batch_sku']   = $layer->batch_sku;
             $card['layer_qty_remaining'] = (float) $layer->quantity_remaining;
+            return response()->json(['data' => $card]);
+        }
+
+        // 3. Try an in-stock serial number of a serial-tracked product: the unit itself goes to the cart
+        $serial = app(\Modules\Product\Services\ProductSerialService::class)->findInStock($business, $sku);
+        if ($serial !== null && ($product = $serial->product) !== null && $product->is_active) {
+            $product->loadMissing(['productUnit', 'imageFile', 'categories', 'business']);
+            $card = $this->catalog->productCardForProduct($product);
+            $card['matched_serial'] = $serial->serial_number;
             return response()->json(['data' => $card]);
         }
 

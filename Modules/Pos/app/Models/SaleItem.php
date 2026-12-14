@@ -34,6 +34,8 @@ class SaleItem extends Model
         'warranty_days',
         'warranty_expires_at',
         'custom_requirement_values',
+        'serial_number',
+        'serial_conflict',
     ];
 
     protected function casts(): array
@@ -48,6 +50,7 @@ class SaleItem extends Model
             'warranty_days'              => 'integer',
             'warranty_expires_at'        => 'date',
             'custom_requirement_values'  => 'array',
+            'serial_conflict'            => 'boolean',
         ];
     }
 

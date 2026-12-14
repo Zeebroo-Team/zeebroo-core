@@ -16,6 +16,7 @@ use Modules\Product\Models\Product;
 use Modules\Product\Models\ProductStockLayer;
 use Modules\Product\Services\ProductDiscountService;
 use Modules\Product\Services\ProductPricingCandidatesService;
+use Modules\Product\Services\ProductSerialService;
 use Modules\Product\Services\SaleCampaignService;
 use Modules\Product\Support\PricingCandidates;
 use Modules\Service\Models\JobOrder;
@@ -42,7 +43,13 @@ class SaleService
         private readonly CustomerCreditService $customerCredit,
         private readonly ProductPricingCandidatesService $pricing,
         private readonly JobOrderService $jobOrders,
+        private ?ProductSerialService $serialService = null,
     ) {
+    }
+
+    private function serials(): ProductSerialService
+    {
+        return $this->serialService ??= app(ProductSerialService::class);
     }
 
     /**
@@ -396,6 +403,9 @@ class SaleService
                 $subscriptionUnitPrice  = null;
                 $rentalSaleItemId       = null;
                 $rentalQty              = 0.0;
+                // The serial goes on the line's first sale item (a serial line is one unit)
+                $serialNumber           = $line['serial_number'] ?? null;
+                $serialSaleItem         = null;
 
                 foreach ($allocations as $allocation) {
                     $rawPrice = $isRentalLine
@@ -458,7 +468,11 @@ class SaleService
                         'warranty_type'       => $warrantyType,
                         'warranty_days'       => $warrantyDays,
                         'warranty_expires_at' => $warrantyExpiresAt,
+                        ...($serialNumber !== null && $serialSaleItem === null ? ['serial_number' => $serialNumber] : []),
                     ]);
+                    if ($serialNumber !== null && $serialSaleItem === null) {
+                        $serialSaleItem = $saleItem;
+                    }
 
                     if ($product->is_subscription) {
                         $subscriptionSaleItemId ??= $saleItem->id;
@@ -470,6 +484,11 @@ class SaleService
                         $rentalSaleItemId ??= $saleItem->id;
                         $rentalQty        += (float) $allocation['quantity'];
                     }
+                }
+
+                if ($serialSaleItem !== null && $product->track_serial) {
+                    $serialSaleItem->setRelation('sale', $sale);
+                    $this->serials()->claimForSaleItem($serialSaleItem, $product, $serialNumber, $branchId, offline: $soldAt !== null);
                 }
 
                 if ($product->is_subscription && $subscriptionQty > 0) {
@@ -856,6 +875,11 @@ class SaleService
                 }
             }
 
+            // Serial-numbered units sold on it are back in stock
+            if ($sale->items->contains(fn ($i) => filled($i->serial_number))) {
+                $this->serials()->releaseForSale($sale);
+            }
+
             $this->giftCards->refundForSale($sale);
             $this->coupons->reverseForSale($sale);
             // Repair jobs on it go back to the shop, ready to hand over again (their advance stays held).
@@ -934,7 +958,19 @@ class SaleService
             $installmentUnitPrice = isset($row['installment_unit_price']) && (float) $row['installment_unit_price'] > 0
                 ? round((float) $row['installment_unit_price'], 2) : null;
 
+            // Serial-numbered unit: one line per serial, never merged with another line
+            $serialNumber = $this->serials()->normalize(isset($row['serial_number']) && is_scalar($row['serial_number']) ? (string) $row['serial_number'] : '');
+            $serialNumber = $serialNumber !== '' ? $serialNumber : null;
+
             $key = $productId.':'.($layerId ?? 'fifo').':'.($suId ?? '0').':'.($rentalReturnDate ?? '').':'.($customUnitPrice ?? '').':'.($installmentUnitPrice ?? '');
+            if ($serialNumber !== null) {
+                $key = $productId.':sn:'.$serialNumber;
+                if (isset($merged[$key])) {
+                    throw ValidationException::withMessages([
+                        'items' => "Serial number {$serialNumber} is in the cart twice.",
+                    ]);
+                }
+            }
             if (! isset($merged[$key])) {
                 $merged[$key] = [
                     'product_id' => $productId,
@@ -950,6 +986,7 @@ class SaleService
                     'installment_unit_price' => $installmentUnitPrice,
                     'item_discount_percent' => isset($row['item_discount_percent']) && (float) $row['item_discount_percent'] > 0
                         ? (float) $row['item_discount_percent'] : null,
+                    'serial_number' => $serialNumber,
                 ];
             }
             $merged[$key]['quantity'] = round($merged[$key]['quantity'] + $quantity, 3);
@@ -1036,7 +1073,26 @@ class SaleService
                 }
             }
 
+            $serialNumber = $row['serial_number'] ?? null;
+            if ($serialNumber !== null && $product->track_serial) {
+                if (abs((float) $row['quantity'] - 1.0) > 0.0005) {
+                    throw ValidationException::withMessages([
+                        'items' => "The line for {$product->name} with serial number {$serialNumber} must have quantity 1.",
+                    ]);
+                }
+                // Checked again (locked) when the sale is saved; an offline sale is
+                // never refused for its serial, its line is flagged instead.
+                if ($soldAt === null) {
+                    $this->serials()->assertSellable($product, $serialNumber);
+                }
+                // Take the unit from the batch the serial came in on
+                if ($layerId === null) {
+                    $layerId = $this->serials()->layerFor($product, $serialNumber);
+                }
+            }
+
             $normalized[] = [
+                'serial_number' => $serialNumber,
                 'product' => $product,
                 'quantity' => round((float) $row['quantity'], 3),
                 'product_stock_layer_id' => $layerId,

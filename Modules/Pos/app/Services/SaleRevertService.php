@@ -132,6 +132,11 @@ class SaleRevertService
                 ];
             }
 
+            // Serial-numbered units on the bill are back in stock (returned ones already are)
+            if ($sale->items->contains(fn ($i) => filled($i->serial_number))) {
+                app(\Modules\Product\Services\ProductSerialService::class)->releaseForSale($sale);
+            }
+
             $this->giftCards->refundForSale($sale, $user);
             $this->coupons->reverseForSale($sale);
             // Repair jobs on the bill go back to the shop; their advance stays held for the next hand-over.

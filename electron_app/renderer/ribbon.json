@@ -198,6 +198,7 @@
           "label": "Stock",
           "items": [
             { "type": "lg", "id": "rb-inv-audit",         "icon": "fa-clipboard-list",     "label": "Stock Audit" },
+            { "type": "lg", "id": "rb-inv-serials",       "icon": "fa-barcode",            "label": "Serial\nLookup" },
             { "type": "stack", "items": [
               { "type": "sm", "id": "rb-inv-brands",        "icon": "fa-tag",              "label": "Brands" },
               { "type": "sm", "id": "rb-inv-discounts",     "icon": "fa-percent",          "label": "Discounts" },

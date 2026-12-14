@@ -842,7 +842,69 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
         };
       }
     }
+    // A scanned serial number: the product it belongs to, with that unit preset
+    const serial = normSerial(sku);
+    for (const [pid, list] of Object.entries(s.catalog.serials || {})) {
+      if (!list.includes(serial)) continue;
+      const card = s.catalog.products[pid];
+      if (card) return { status: 200, offline: true, body: { data: { ...card, matched_serial: serial } } };
+    }
     return { status: 404, offline: true, body: { message: `No product found for SKU: ${sku}` } };
+  }
+
+  // ── Serial numbers in stock (downloaded copy) ──────────────────────────
+  // Same rule as the server: trim, single spaces, upper case.
+  const normSerial = v => String(v || '').trim().replace(/\s+/g, ' ').toUpperCase();
+
+  function takeSerial(s, productId, serial) {
+    const list = s.catalog.serials?.[productId];
+    if (!list) return;
+    const sn = normSerial(serial);
+    s.catalog.serials[productId] = list.filter(x => x !== sn);
+  }
+
+  // GET /online/products/{id}/serials?status=in_stock while offline
+  function localProductSerials(s, productId, params) {
+    if (!s.catalog.serials) return null;
+    const status = params.get('status') || '';
+    if (status && status !== 'in_stock') return null;
+    const q = normSerial(params.get('q'));
+    const list = (s.catalog.serials[productId] || []).filter(x => !q || x.includes(q));
+    const card = s.catalog.products[productId];
+    return {
+      status: 200,
+      offline: true,
+      body: {
+        data: list.map((sn, k) => ({ id: -(k + 1), serial_number: sn, status: 'in_stock', status_label: 'In stock' })),
+        meta: {
+          in_stock: list.length,
+          counts: { in_stock: list.length },
+          stock: card ? Number(card.stock_quantity || 0) : null,
+          track_serial: !!card?.track_serial,
+        },
+      },
+    };
+  }
+
+  // Download the in-stock serial list; units in sales still waiting to upload stay out of it
+  async function syncSerials(s) {
+    const res = await bgNet('GET', '/online/serials/in-stock', null, { timeout: 120000 });
+    if (isUnreachable(res.status)) return false;
+    if (res.status !== 200) return true; // older server: no serial list, nothing to keep
+    const branchId = s.scope?.branchId || null;
+    const sold = new Set();
+    for (const e of s.outbox || []) {
+      if (e.status === 'synced') continue;
+      for (const i of e.body?.items || []) if (i.serial_number) sold.add(`${i.product_id}:${normSerial(i.serial_number)}`);
+    }
+    const map = {};
+    for (const r of res.body?.data || []) {
+      if (branchId && r.b != null && Number(r.b) !== Number(branchId)) continue;
+      if (sold.has(`${r.p}:${r.s}`)) continue;
+      (map[r.p] = map[r.p] || []).push(r.s);
+    }
+    s.catalog.serials = map;
+    return true;
   }
 
   function localProductSearch(s, params) {
@@ -1835,6 +1897,8 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
     }
 
     if (pathname === '/online/bootstrap') return localBootstrap(s, params);
+    const serialsMatch = pathname.match(/^\/online\/products\/(-?\d+)\/serials$/);
+    if (serialsMatch) { const l = localProductSerials(s, Number(serialsMatch[1]), params); if (l) return l; }
     if (pathname.startsWith('/online/products/sku/')) {
       if (!Object.keys(s.catalog.products).length) return null;
       return localProductBySku(s, decodeURIComponent(pathname.slice('/online/products/sku/'.length)));
@@ -1966,6 +2030,7 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
         unit_sell_price: sell,
         line_total: Math.round(sell * Number(i.quantity) * 100) / 100,
         returned_quantity: 0,
+        serial_number: i.serial_number || null,
         warranty_type: i.warranty_type || null,
         warranty_days: null,
         warranty_expires_at: i.warranty_date || null,
@@ -2046,6 +2111,8 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
       card.layers = layers.filter(l => Number(l.quantity_remaining) > 0);
       card.layer_count = card.layers.length;
       card.has_layers = card.layers.length > 0;
+      // A serial-numbered unit leaves this PC's in-stock list too
+      if (i.serial_number) takeSerial(s, card.id, i.serial_number);
     }
     save('catalog');
     save('meta');
@@ -4016,6 +4083,7 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
       st.catalogProgress = { step: 'products', done: Math.min(k + BY_IDS_CHUNK, changed.length), total: changed.length };
       emit();
     }
+    if (!(await syncSerials(s))) { save('catalog'); setOnline(false); return false; }
     s.catalog.synced_at = new Date().toISOString();
     save('catalog');
     return true;

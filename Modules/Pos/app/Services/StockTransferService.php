@@ -156,7 +156,12 @@ class StockTransferService
                 ));
                 $weightedUnitCost = round($totalCost / $quantity, 2);
 
-                StockTransferLine::create([
+                $serialService = app(\Modules\Product\Services\ProductSerialService::class);
+                $serials = $product->track_serial
+                    ? $serialService->parseList($lineData['serial_numbers'] ?? [], 'lines')
+                    : [];
+
+                $line = StockTransferLine::create([
                     'stock_transfer_id'  => $transfer->id,
                     'product_id'         => $product->id,
                     'product_name'       => $product->name,
@@ -165,7 +170,11 @@ class StockTransferService
                     'quantity'           => $quantity,
                     'unit_cost'          => $weightedUnitCost,
                     'consumed_breakdown' => $consumed,
+                    'serial_numbers'     => $serials !== [] ? $serials : null,
                 ]);
+
+                // Serial-numbered units travel with the line
+                $serialService->reserveForTransfer($line, $product, $serials, $fromBranchId);
             }
 
             return $transfer;
@@ -204,6 +213,11 @@ class StockTransferService
                 $this->stockLayers->assignBatchSku($layer, $product);
 
                 $line->update(['destination_layer_id' => $layer->id]);
+
+                if (! empty($line->serial_numbers)) {
+                    app(\Modules\Product\Services\ProductSerialService::class)
+                        ->receiveTransfer($line, (int) $transfer->to_branch_id, (int) $layer->id);
+                }
             }
 
             $transfer->update([
@@ -222,6 +236,10 @@ class StockTransferService
             $transfer->load('lines');
 
             foreach ($transfer->lines as $line) {
+                if (! empty($line->serial_numbers)) {
+                    app(\Modules\Product\Services\ProductSerialService::class)->cancelTransfer($line);
+                }
+
                 foreach ((array) $line->consumed_breakdown as $entry) {
                     $layer = ProductStockLayer::query()
                         ->whereKey($entry['layer_id'] ?? null)

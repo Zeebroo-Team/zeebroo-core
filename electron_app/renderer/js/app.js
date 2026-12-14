@@ -328,6 +328,7 @@ const _sbSubNavs = {
   inventory: { tabs:'.inv-subnav-btn', extras:[
     { btn:'#rb-inv-units',     icon:'fa-ruler',         label:'Units' },
     { btn:'#rb-inv-suppliers', icon:'fa-building-user', label:'Suppliers' },
+    { btn:'#rb-inv-serials',   icon:'fa-barcode',       label:'Serial Lookup' },
   ] },
   finance:   { tabs:'#panel-finance .fin-subnav-btn[data-fin]' },
   hr:        { tabs:'#panel-hr > .fin-subnav .fin-subnav-btn[data-hr]', extras:[
@@ -2267,9 +2268,11 @@ async function _salSelectSale(id) {
   let costTotal = 0, missingCost = false, itemDiscTotal = 0;
 
   const itemsRows = (sale.items || []).map(i => {
-    const wtyBadge = i.warranty_type
+    const wtyBadge = (i.serial_number
+      ? `<br><span class="warranty-badge" title="${i.serial_conflict ? 'This serial was already sold when this offline sale synced - check it in Serial Lookup' : 'Serial number'}"${i.serial_conflict ? ' style="color:#b45309"' : ''}><i class="fa fa-${i.serial_conflict ? 'triangle-exclamation' : 'barcode'}"></i> S/N ${escHtml(i.serial_number)}</span>`
+      : '') + (i.warranty_type
       ? `<br><span class="warranty-badge"><i class="fa fa-shield-halved"></i> ${escHtml(_warrantyLabel(i.warranty_type, i.warranty_expires_at, i.warranty_days))}</span>`
-      : '';
+      : '');
     // Barcode of the exact product sold, plus the batch barcode when the unit came from a coded batch
     const barcode  = i.barcode || i.sku || '';
     const batchBc  = i.batch_barcode && i.batch_barcode !== barcode ? i.batch_barcode : '';
@@ -4622,7 +4625,7 @@ async function _invOpenDetail(id) {
 
     return `<tr>
       <td class="qt-item-n">${idx + 1}</td>
-      <td>${escHtml(item.description || '—')}</td>
+      <td>${escHtml(item.description || '-')}${item.serial_number ? `<div style="font-size:11px;color:var(--text-muted);font-family:ui-monospace,Consolas,monospace;margin-top:2px"><i class="fa fa-barcode"></i> S/N ${escHtml(item.serial_number)}</div>` : ''}</td>
       <td class="td-r">${qty % 1 === 0 ? parseInt(qty) : qty.toFixed(2)}</td>
       <td class="td-r">${formatMoney(price, {currency: cur})}</td>
       <td class="td-r">${discCell}</td>
@@ -5325,6 +5328,7 @@ function _invAddLine(desc = '', qty = 1, price = 0, discType = 'pct', discValue 
     <div class="qt-line-desc">
       <input type="text" class="qt-line-input qt-line-desc-input" placeholder="Description or search product…" value="${escHtml(desc)}" data-role="desc" data-lid="${id}">
       <span class="qt-line-sub-badge" data-role="sub-badge" style="display:${isSubscription ? '' : 'none'};font-size:10px;color:#7c3aed;background:#f3e8ff;border-radius:4px;padding:1px 6px;margin-left:6px;white-space:nowrap;"><i class="fa fa-repeat"></i> Subscription</span>
+      <span class="qt-line-sub-badge" data-role="sn-badge" title="Serial number - click to change" style="display:none;cursor:pointer;font-size:10px;color:#0f172a;background:#e2e8f0;border-radius:4px;padding:1px 6px;margin-left:6px;white-space:nowrap;font-family:ui-monospace,Consolas,monospace"></span>
     </div>
     <input type="number" class="qt-line-input qt-line-num"   value="${qty}" min="0.001" step="any" data-role="qty">
     <input type="number" class="qt-line-input qt-line-price" value="${price > 0 ? price.toFixed(2) : ''}" min="0" step="any" data-role="price" placeholder="0.00">
@@ -5374,6 +5378,43 @@ function _invAddLine(desc = '', qty = 1, price = 0, discType = 'pct', discValue 
     if (subBadge) subBadge.style.display = show ? '' : 'none';
   }
 
+  // ── Serial-numbered product: one unit per line, its serial on the row ────
+  const snBadge = row.querySelector('[data-role="sn-badge"]');
+  const qtyInp  = row.querySelector('[data-role="qty"]');
+  function _setSerial(serial, product = null) {
+    if (serial) {
+      row.dataset.serial = serial;
+      if (product) row.dataset.serialProduct = JSON.stringify({ id: product.id, name: product.name });
+      snBadge.innerHTML = `<i class="fa fa-barcode"></i> S/N ${escHtml(serial)}`;
+      snBadge.style.display = '';
+      qtyInp.value    = 1;
+      qtyInp.readOnly = true;
+      qtyInp.title    = 'One unit per serial number - add another line for the next unit';
+    } else {
+      delete row.dataset.serial;
+      delete row.dataset.serialProduct;
+      snBadge.style.display = 'none';
+      snBadge.innerHTML = '';
+      qtyInp.readOnly = false;
+      qtyInp.title    = '';
+    }
+  }
+  // Serials on the other lines of this invoice, so the same unit is not picked twice
+  const _otherSerials = () => $$('#sinv-items-body .qt-line-row')
+    .filter(r => r !== row && r.dataset.serial).map(r => r.dataset.serial);
+  async function _pickSerial(product) {
+    if (!window.Serials) return null;
+    const res = await Serials.pick(product, { exclude: _otherSerials(), inUseText: 'is already on another line of this invoice.' });
+    return res?.serial || null;
+  }
+  row._setSerial = _setSerial; // used when an existing invoice is loaded
+  snBadge.addEventListener('click', async () => {
+    const product = row.dataset.serialProduct ? JSON.parse(row.dataset.serialProduct) : null;
+    if (!product) return;
+    const serial = await _pickSerial(product);
+    if (serial) _setSerial(serial, product);
+  });
+
   // ── Full POS product-selection logic on suggestion click ─────────────────
   async function _invHandleSugClick(el) {
     _sugHide();
@@ -5383,6 +5424,7 @@ function _invAddLine(desc = '', qty = 1, price = 0, discType = 'pct', discValue 
       // Service: simple fill — no layers or warranty
       delete row.dataset.productId;
       _setSubBadge(false);
+      _setSerial(null);
       descInp.value  = el.dataset.name;
       priceInp.value = parseFloat(el.dataset.price || 0).toFixed(2);
       _invRecalc();
@@ -5397,6 +5439,7 @@ function _invAddLine(desc = '', qty = 1, price = 0, discType = 'pct', discValue 
     if (!p) {
       delete row.dataset.productId;
       _setSubBadge(false);
+      _setSerial(null);
       descInp.value  = el.dataset.name;
       priceInp.value = parseFloat(el.dataset.price || 0).toFixed(2);
       _invRecalc();
@@ -5431,6 +5474,13 @@ function _invAddLine(desc = '', qty = 1, price = 0, discType = 'pct', discValue 
       chosenPrice = parseFloat(p.discounted_sell_price ?? p.unit_sell_price ?? el.dataset.price ?? 0);
     }
 
+    // ── Serial number: this line is one unit, ask which one ───────────────
+    let serial = null;
+    if (p.track_serial) {
+      serial = await _pickSerial(p);
+      if (!serial) return; // cancelled
+    }
+
     // ── Warranty (mirrors POS handleProductClick) ─────────────────────────
     if (p.has_warranty) {
       if (p.warranty_duration) {
@@ -5447,6 +5497,7 @@ function _invAddLine(desc = '', qty = 1, price = 0, discType = 'pct', discValue 
 
     row.dataset.productId = p.id;
     _setSubBadge(!!p.is_subscription);
+    _setSerial(serial, p);
     descInp.value  = p.name;
     priceInp.value = chosenPrice.toFixed(2);
     _invRecalc();
@@ -5457,6 +5508,7 @@ function _invAddLine(desc = '', qty = 1, price = 0, discType = 'pct', discValue 
   descInp.addEventListener('input', () => {
     // Any manual retyping invalidates a previously-linked product selection
     if (row.dataset.productId) { delete row.dataset.productId; _setSubBadge(false); }
+    if (row.dataset.serial) _setSerial(null);
     clearTimeout(sugTimer);
     const q = descInp.value.trim();
     if (q.length < 2) { _sugHide(); return; }
@@ -5624,6 +5676,9 @@ async function _invOpenForm(existing, prefill = null) {
       const extras = _invLineExtras(i);
       const row    = $('#sinv-items-body').lastElementChild;
       if (row && Object.keys(extras).length) row.dataset.lineExtras = JSON.stringify(extras);
+      if (row && i.serial_number) {
+        row._setSerial(i.serial_number, i.product_id ? { id: i.product_id, name: i.description } : null);
+      }
     });
   } else if (prefill?.items?.length) {
     prefill.items.forEach(i => _invAddLine(
@@ -5671,6 +5726,7 @@ $('#sinv-form-save').addEventListener('click', async () => {
         discount_value: discVal,
         tax_pct:        taxValue,
         tax_type:       taxType,
+        serial_number:  row.dataset.serial || null,
         ...(row.dataset.lineExtras ? JSON.parse(row.dataset.lineExtras) : {}),
       });
     }
@@ -7641,6 +7697,7 @@ function applyFeatureVisibility() {
   btn('#rb-inv-categories', inv_products);
   btn('#rb-inv-units',      inv_products);
   btn('#rb-inv-variants',   inv_products);
+  btn('#rb-inv-serials',    inv_products);
 
   // Inventory Stock group: Audit vs Brands/Discounts
   btn('#rb-inv-brands',    inv_discounts);
@@ -19452,6 +19509,12 @@ async function _grnOpenCreateModal(purchaseId) {
   _applyGrnPrefs();
 }
 
+// Button text for a goods-receipt line's serials
+function _grnSnLabel(list) {
+  const n = (list || []).length;
+  return n ? `${n} serial${n === 1 ? '' : 's'}` : 'Add serials';
+}
+
 function _grnRenderFormItems() {
   const cur = window._activeSession?.currency || '';
   const tbody = $('#grn-items-tbody');
@@ -19463,13 +19526,13 @@ function _grnRenderFormItems() {
     const gross = ((it.quantity_remaining||0) * (it.unit_cost||0));
     return `
     <tr class="grn-item-row" data-idx="${idx}">
-      <td class="grn-td-product">${it.product_name}</td>
+      <td class="grn-td-product">${escHtml(it.product_name || '')}${it.track_serial ? `<div><button type="button" class="po-btn-ghost grn-sn-btn" data-idx="${idx}" style="font-size:11px;padding:2px 8px;margin-top:3px"><i class="fa fa-barcode"></i> <span>${_grnSnLabel(it._serials)}</span></button></div>` : ''}</td>
       <td class="grn-td-num">${(it.quantity_ordered||0)}</td>
       <td class="grn-td-num">${(it.quantity_received||0)}</td>
       <td class="grn-td-num">${(it.quantity_remaining||0)}</td>
       <td class="grn-td-num"><input type="number" class="grn-item-qty po-item-num" data-idx="${idx}" value="${(it.quantity_remaining||0)}" min="0" step="0.001" max="${it.quantity_remaining||0}"></td>
       <td class="grn-td-num"><input type="number" class="grn-item-cost po-item-num" data-idx="${idx}" value="${(it.unit_cost||0).toFixed(2)}" min="0" step="0.01"></td>
-      <td class="grn-td-num grn-col-uc"><input type="number" class="grn-item-uc" data-idx="${idx}" value="" min="0" step="1" placeholder="—"></td>
+      <td class="grn-td-num grn-col-uc"><input type="number" class="grn-item-uc" data-idx="${idx}" value="" min="0" step="1" placeholder="-"></td>
       <td class="grn-col-uom"><input type="text" class="grn-item-uom" data-idx="${idx}" value="" placeholder="pcs"></td>
       <td class="grn-td-num grn-col-disc"><input type="number" class="grn-item-disc" data-idx="${idx}" value="" min="0" max="100" step="0.01" placeholder="0"></td>
       <td class="grn-td-num grn-col-gross grn-item-gross">${formatMoney(gross, {currency: cur})}</td>
@@ -19477,6 +19540,17 @@ function _grnRenderFormItems() {
       <td class="grn-td-num grn-item-linetotal grn-th-total">${formatMoney(gross, {currency: cur})}</td>
     </tr>`;
   }).join('');
+
+  // Serial-numbered products: enter the serials of the units received
+  tbody.querySelectorAll('.grn-sn-btn').forEach(btn => btn.addEventListener('click', async () => {
+    const it  = _grn.formItems[+btn.dataset.idx];
+    const row = btn.closest('.grn-item-row');
+    const qty = parseFloat(row?.querySelector('.grn-item-qty')?.value) || 0;
+    const list = await Serials.multi({ id: it.product_id, name: it.product_name }, { mode: 'receive', max: qty, initial: it._serials || [] });
+    if (list === null) return;
+    it._serials = list;
+    btn.querySelector('span').textContent = _grnSnLabel(list);
+  }));
 
   tbody.querySelectorAll('.grn-item-qty,.grn-item-cost,.grn-item-disc').forEach(inp => {
     inp.addEventListener('input', () => {
@@ -19559,6 +19633,7 @@ async function _grnSubmitCreate() {
       units_per_case:     parseFloat(row.querySelector('.grn-item-uc')?.value)   || null,
       uom:                row.querySelector('.grn-item-uom')?.value.trim()       || null,
       discount_percent:   parseFloat(row.querySelector('.grn-item-disc')?.value) || null,
+      serial_numbers:     fi.track_serial && fi._serials?.length ? fi._serials : undefined,
     });
   });
 
@@ -19834,7 +19909,7 @@ async function _dgrnOpen() {
 async function _dgrnLoadSuppliers() {
   const sel = $('#grn-direct-supplier');
   if (!sel) return;
-  sel.innerHTML = '<option value="">— None / Walk-in —</option>';
+  sel.innerHTML = '<option value="">None / Walk-in</option>';
   try {
     const res = await API.suppliers?.() ?? { status: 0 };
     if (res.status === 200) {
@@ -19910,6 +19985,7 @@ function _dgrnAddItemRow() {
         <input type="text" class="grn-item-search-inp" placeholder="Search product…" autocomplete="off">
         <div class="grn-item-search-dd" style="display:none"></div>
       </div>
+      <button type="button" class="po-btn-ghost grn-sn-btn" style="display:none;font-size:11px;padding:2px 8px;margin-top:3px"><i class="fa fa-barcode"></i> <span>Add serials</span></button>
     </td>
     <td class="grn-td-num">
       <input type="number" class="grn-item-qty" value="1" min="0.001" step="any">
@@ -19918,7 +19994,7 @@ function _dgrnAddItemRow() {
       <input type="number" class="grn-item-cost" value="0" min="0" step="any">
     </td>
     <td class="grn-td-num grn-col-uc">
-      <input type="number" class="grn-item-uc" min="0" step="1" placeholder="—">
+      <input type="number" class="grn-item-uc" min="0" step="1" placeholder="-">
     </td>
     <td class="grn-col-uom">
       <input type="text" class="grn-item-uom" placeholder="pcs">
@@ -19929,7 +20005,7 @@ function _dgrnAddItemRow() {
     <td class="grn-td-num grn-col-gross grn-item-gross">0.00</td>
     <td class="grn-td-num grn-col-net   grn-item-net">0.00</td>
     <td class="grn-td-num grn-item-linetotal grn-th-total">0.00</td>
-    <td>
+    <td class="grn-td-act">
       <button class="grn-item-remove-btn" title="Remove"><i class="fa fa-times"></i></button>
     </td>
   `;
@@ -19944,6 +20020,22 @@ function _dgrnAddItemRow() {
   const netCell    = tr.querySelector('.grn-item-net');
   const lineTotal  = tr.querySelector('.grn-item-linetotal');
   const removeBtn  = tr.querySelector('.grn-item-remove-btn');
+  const snBtn      = tr.querySelector('.grn-sn-btn');
+
+  // Serial-numbered product: serials of the units received on this line
+  function _setTracked(on) {
+    item.trackSerial = !!on;
+    item.serials     = [];
+    snBtn.style.display = on ? '' : 'none';
+    snBtn.querySelector('span').textContent = _grnSnLabel([]);
+  }
+  snBtn.addEventListener('click', async () => {
+    if (!item.productId) return;
+    const list = await Serials.multi({ id: item.productId, name: item.productName }, { mode: 'receive', max: parseFloat(qtyInp.value) || 0, initial: item.serials || [] });
+    if (list === null) return;
+    item.serials = list;
+    snBtn.querySelector('span').textContent = _grnSnLabel(list);
+  });
 
   function _updateLine() {
     const qty  = parseFloat(qtyInp.value)  || 0;
@@ -19994,6 +20086,7 @@ function _dgrnAddItemRow() {
             item.productName = p.name;
             searchInp.value  = p.name;
             dd.style.display = 'none';
+            _setTracked(p.track_serial);
             // Pre-fill last cost if available
             if (p.last_purchase_cost || p.cost_price) {
               costInp.value = p.last_purchase_cost ?? p.cost_price ?? 0;
@@ -20072,6 +20165,7 @@ async function _dgrnSubmit() {
           discount_percent:  i.discount  || null,
           units_per_case:    row ? (parseFloat(row.querySelector('.grn-item-uc')?.value)  || null) : null,
           uom:               row ? (row.querySelector('.grn-item-uom')?.value.trim()      || null) : null,
+          serial_numbers:    i.trackSerial && i.serials?.length ? i.serials : undefined,
         };
       });
     })(),
@@ -20678,7 +20772,7 @@ function _transferRenderDetail(t) {
 
   const lines = t.lines ?? [];
   $('#transfer-lines-tbody').innerHTML = lines.map(l => `<tr>
-      <td>${escHtml(l.product_name)}</td>
+      <td>${escHtml(l.product_name)}${(l.serial_numbers || []).length ? `<div style="font-size:11px;color:var(--text-muted);font-family:ui-monospace,Consolas,monospace;margin-top:2px;white-space:normal"><i class="fa fa-barcode"></i> ${l.serial_numbers.map(escHtml).join(', ')}</div>` : ''}</td>
       <td style="color:var(--text-muted);font-size:11px">${escHtml(l.sku || '—')}</td>
       <td style="text-align:right">${parseFloat(l.quantity)}</td>
       <td style="text-align:right">${parseFloat(l.unit_cost).toFixed(2)}</td>
@@ -20761,7 +20855,7 @@ function _transferRenderPendingLines() {
     return;
   }
   tbody.innerHTML = _transfer.pendingLines.map((l, i) => `<tr>
-      <td>${escHtml(l.name)}</td>
+      <td>${escHtml(l.name)}${l.track_serial ? `<div><button type="button" class="po-btn-ghost transfer-sn-line" data-idx="${i}" style="font-size:11px;padding:2px 8px;margin-top:3px${(l.serials || []).length !== l.qty ? ';color:#b45309' : ''}"><i class="fa fa-barcode"></i> ${(l.serials || []).length} of ${l.qty} serials</button></div>` : ''}</td>
       <td style="text-align:right">${l.qty}</td>
       <td style="text-align:center"><button type="button" class="po-btn-ghost transfer-remove-line" data-idx="${i}" style="padding:2px 8px;font-size:11px"><i class="fa fa-xmark"></i></button></td>
     </tr>`).join('');
@@ -20771,6 +20865,21 @@ function _transferRenderPendingLines() {
       _transferRenderPendingLines();
     });
   });
+  tbody.querySelectorAll('.transfer-sn-line').forEach(btn => {
+    btn.addEventListener('click', () => _transferPickSerials(_transfer.pendingLines[+btn.dataset.idx]));
+  });
+}
+
+// Serial-numbered product: tick which units go on the transfer (one per unit)
+async function _transferPickSerials(line) {
+  if (!line) return;
+  const list = await Serials.multi({ id: line.product_id, name: line.name }, {
+    mode: 'send', max: line.qty, initial: line.serials || [],
+    branchId: parseInt($('#transfer-f-from-branch').value) || null,
+  });
+  if (list === null) return;
+  line.serials = list;
+  _transferRenderPendingLines();
 }
 
 function _transferSearchProducts(q) {
@@ -20800,7 +20909,9 @@ function _transferSearchProducts(q) {
   }, 280);
 }
 
-function _transferAddLine() {
+let _transferAdding = false;
+async function _transferAddLine() {
+  if (_transferAdding) return;
   const id   = parseInt($('#transfer-f-product-id').value) || 0;
   const name = $('#transfer-f-product-search').value.trim();
   const qty  = parseFloat($('#transfer-f-qty').value) || 0;
@@ -20808,11 +20919,19 @@ function _transferAddLine() {
   if (!id)      { toast('Search and select a product', 'error'); return; }
   if (qty <= 0) { toast('Enter a quantity greater than zero', 'error'); return; }
 
-  const existing = _transfer.pendingLines.find(l => l.product_id === id);
-  if (existing) {
-    existing.qty = Math.round((existing.qty + qty) * 1000) / 1000;
+  // Serial-numbered products move unit by unit, with their serials
+  _transferAdding = true;
+  const pRes = await API.product(id);
+  _transferAdding = false;
+  const tracked = pRes.status === 200 && !!(pRes.body?.data ?? pRes.body)?.track_serial;
+  if (tracked && !Number.isInteger(qty)) { toast('This product has serial numbers - enter a whole quantity', 'error'); return; }
+
+  let line = _transfer.pendingLines.find(l => l.product_id === id);
+  if (line) {
+    line.qty = Math.round((line.qty + qty) * 1000) / 1000;
   } else {
-    _transfer.pendingLines.push({ product_id: id, name, qty: Math.round(qty * 1000) / 1000 });
+    line = { product_id: id, name, qty: Math.round(qty * 1000) / 1000, track_serial: tracked, serials: [] };
+    _transfer.pendingLines.push(line);
   }
   _transferRenderPendingLines();
 
@@ -20820,6 +20939,7 @@ function _transferAddLine() {
   $('#transfer-f-product-id').value = '';
   $('#transfer-f-qty').value = '';
   $('#transfer-product-dd').style.display = 'none';
+  if (line.track_serial) await _transferPickSerials(line);
   $('#transfer-f-product-search')?.focus();
 }
 
@@ -20830,6 +20950,8 @@ async function _transferSave() {
   if (!fromBranch || !toBranch) { toast('Select both branches', 'error'); return; }
   if (fromBranch === toBranch)  { toast('Source and destination branches must be different', 'error'); return; }
   if (!_transfer.pendingLines.length) { toast('Add at least one product', 'error'); return; }
+  const snShort = _transfer.pendingLines.find(l => l.track_serial && (l.serials || []).length !== l.qty);
+  if (snShort) { toast(`Tick ${snShort.qty} serial number${snShort.qty === 1 ? '' : 's'} for ${snShort.name}`, 'error'); _transferPickSerials(snShort); return; }
 
   const btn = $('#transfer-modal-save');
   btn.disabled = true;
@@ -20837,7 +20959,10 @@ async function _transferSave() {
     from_branch_id: fromBranch,
     to_branch_id:   toBranch,
     notes:          $('#transfer-f-notes').value.trim() || null,
-    lines:          _transfer.pendingLines.map(l => ({ product_id: l.product_id, quantity: l.qty })),
+    lines:          _transfer.pendingLines.map(l => ({
+      product_id: l.product_id, quantity: l.qty,
+      ...(l.track_serial ? { serial_numbers: l.serials || [] } : {}),
+    })),
   });
   btn.disabled = false;
 
@@ -24639,7 +24764,8 @@ function _rfndRenderDetail(sale) {
     return `<div class="rfnd-item-row${exhausted}" data-id="${it.id}" data-max="${returnable}" data-price="${it.unit_sell_price || 0}">
       <input type="checkbox" class="rfnd-item-check" ${returnable <= 0 ? 'disabled' : ''}>
       <div style="flex:1;min-width:0">
-        <div class="rfnd-item-name">${it.product_name || 'Item'}</div>
+        <div class="rfnd-item-name">${escHtml(it.product_name || 'Item')}</div>
+        ${it.serial_number ? `<div class="rfnd-item-meta" style="font-family:ui-monospace,Consolas,monospace" title="Returning this unit puts its serial back in stock"><i class="fa fa-barcode"></i> S/N ${escHtml(it.serial_number)}</div>` : ''}
         <div class="rfnd-item-meta">Qty: ${it.quantity}  Returned: ${it.returned_quantity || 0}  Available: ${returnable > 0 ? returnable : 0}</div>
       </div>
       <div class="rfnd-item-qty-wrap">
@@ -25302,6 +25428,7 @@ async function _prodOpenModal(editId, opts = {}) {
   $('#prod-f-dynamic-pricing').checked    = false;
   $('#prod-f-dynamic-linked').checked     = false;
   $('#prod-f-changeable-price').checked   = false;
+  $('#prod-f-track-serial').checked       = false;
   $('#prod-f-item-tax').checked           = false;
   $('#prod-f-item-discount').checked      = false;
 
@@ -25389,6 +25516,7 @@ async function _prodOpenModal(editId, opts = {}) {
     $('#prod-f-dynamic-pricing').checked    = !!p.is_dynamic_pricing;
     $('#prod-f-dynamic-linked').checked     = !!p.dynamic_price_qty_linked;
     $('#prod-f-changeable-price').checked   = !!p.is_changeable_price;
+    $('#prod-f-track-serial').checked       = !!p.track_serial;
     $('#prod-f-item-tax').checked           = !!p.item_wise_tax;
     $('#prod-f-item-discount').checked      = !!p.item_wise_discount;
 
@@ -25710,6 +25838,7 @@ async function _prodSave(andNew = false) {
     is_dynamic_pricing:            $('#prod-f-dynamic-pricing').checked,
     dynamic_price_qty_linked:      $('#prod-f-dynamic-pricing').checked ? $('#prod-f-dynamic-linked').checked : false,
     is_changeable_price:           !$('#prod-f-dynamic-pricing').checked && $('#prod-f-changeable-price').checked,
+    track_serial:          $('#prod-f-track-serial').checked,
     item_wise_tax:         $('#prod-f-item-tax').checked,
     item_wise_discount:    $('#prod-f-item-discount').checked,
     ...(window.Installments ? Installments.payload() : {}),
@@ -25780,6 +25909,12 @@ async function _prodSave(andNew = false) {
       } else {
         invState.loaded = false;
         loadInventory('', 0, 1);
+        // New serial-tracked product with opening stock: record the units' serials now
+        const saved = res.body?.data;
+        const openingQty = (body.opening_batches || []).reduce((s, b) => s + (parseFloat(b.quantity) || 0), 0);
+        if (body.track_serial && saved?.id && openingQty > 0 && window.Serials && !_bwz.billingActive) {
+          Serials.manage({ id: saved.id, name: saved.name || body.name }, { expected: openingQty });
+        }
       }
       if (_bwz.billingActive) { _bwz.billingActive = false; _bwzResumeWizard(_bwz.billingNextStep); }
     }
@@ -25899,6 +26034,7 @@ const _PROD_FIELD_MAP = [
   { id: 'subscription',      label: 'Subscription',       icon: 'fa-repeat',         section: 'Advanced', getEl() { return document.getElementById('prod-f-subscription')?.closest('.prod-adv-card'); } },
   { id: 'dynamic-pricing',   label: 'Dynamic Pricing',    icon: 'fa-wand-magic-sparkles', section: 'Advanced', getEl() { return document.getElementById('prod-f-dynamic-pricing')?.closest('.prod-adv-card'); } },
   { id: 'changeable-price',  label: 'Changeable Selling Price', icon: 'fa-pen-to-square', section: 'Advanced', getEl() { return document.getElementById('prod-f-changeable-price')?.closest('.prod-adv-card'); } },
+  { id: 'track-serial',      label: 'Serial Number Tracking', icon: 'fa-barcode', section: 'Advanced', getEl() { return document.getElementById('prod-f-track-serial')?.closest('.prod-adv-card'); } },
   { id: 'item-tax',          label: 'Item Wise Tax',     icon: 'fa-percent',        section: 'Advanced', getEl() { return document.getElementById('prod-f-item-tax')?.closest('.prod-adv-card'); } },
   { id: 'item-discount',     label: 'Item Wise Discount', icon: 'fa-tag',            section: 'Advanced', getEl() { return document.getElementById('prod-f-item-discount')?.closest('.prod-adv-card'); } },
   { id: 'installment',       label: 'Pay as Installment', icon: 'fa-calendar-check', section: 'Advanced', getEl() { return document.getElementById('prod-f-installment')?.closest('.prod-adv-card'); } },
@@ -26163,6 +26299,16 @@ $('#prod-f-dynamic-pricing')?.addEventListener('change', function () {
 });
 $('#prod-f-changeable-price')?.addEventListener('change', function () {
   if (this.checked) { $('#prod-f-dynamic-pricing').checked = false; $('#prod-f-dynamic-linked').checked = false; }
+});
+// Serial Number Tracking: the product's serial numbers (js/serials.js). A new
+// product is saved first, so its serials have something to belong to.
+$('#prod-serial-manage')?.addEventListener('click', () => {
+  if (!window.Serials) return;
+  if (!_prod.editingId) {
+    toast('Save the product first, then add its serial numbers', 'info');
+    return;
+  }
+  Serials.manage({ id: _prod.editingId, name: $('#prod-f-name')?.value || 'Product' });
 });
 
 // Loyalty customer pricing block on the Pricing & Stock tab: only shown while
@@ -27070,7 +27216,8 @@ async function openProductDetail(productId, productName) {
   $('#inv-hero-badges').innerHTML = '';
   $('#inv-hero-img').innerHTML    = '<div class="inv-thumb-ph inv-thumb-lg"><i class="fa fa-box"></i></div>';
   $('#inv-tab-delivery').style.display = 'none';
-  ['overview','pricing','stock','images','variants','delivery'].forEach(t => {
+  $('#inv-tab-serials').style.display  = 'none';
+  ['overview','pricing','stock','serials','images','variants','delivery'].forEach(t => {
     $(`#inv-pane-${t}`).innerHTML = `<div class="inv-pane-loading"><i class="fa fa-spinner fa-spin"></i> Loading…</div>`;
   });
 
@@ -27701,6 +27848,183 @@ function renderProductDetail(p, stockHistory = []) {
   } else {
     rentalTabBtn.style.display = 'none';
   }
+
+  _invRenderSerialsTab(p, stockHistory);
+}
+
+// ── Serial Numbers tab (products with Serial Number Tracking on) ─────────
+// Stock-wise: each batch with its serials and how many of its units still have
+// none (with Add), then serials not tied to a batch, then sold / in transit.
+async function _invRenderSerialsTab(p, stockHistory = []) {
+  const tabBtn = $('#inv-tab-serials');
+  const pane   = $('#inv-pane-serials');
+  if (!tabBtn || !pane) return;
+  // A main product with variants holds no stock: each variant has its own serials
+  const show = !!p.track_serial && !p.has_variants;
+  tabBtn.style.display = show ? '' : 'none';
+  if (!show) {
+    pane.innerHTML = '';
+    if (tabBtn.classList.contains('active')) {
+      tabBtn.classList.remove('active');
+      $('#inv-tabs .inv-tab[data-tab="overview"]')?.classList.add('active');
+      $$('.inv-tab-pane').forEach(el => el.classList.remove('active'));
+      $('#inv-pane-overview')?.classList.add('active');
+    }
+    return;
+  }
+
+  pane.innerHTML = `<div class="inv-pane-loading"><i class="fa fa-spinner fa-spin"></i> Loading…</div>`;
+  const res = await API.productSerials(p.id, { limit: 2000 });
+  if (String(_prodActiveId) !== String(p.id)) return; // another product was opened meanwhile
+  if (res.status !== 200) {
+    pane.innerHTML = `<div class="inv-pane-empty"><i class="fa fa-triangle-exclamation"></i><p>${escHtml(res.body?.message || 'Could not load serial numbers.')}</p></div>`;
+    return;
+  }
+
+  const all      = res.body?.data || [];
+  const inStock  = all.filter(s => s.status === 'in_stock');
+  const sold     = all.filter(s => s.status === 'sold');
+  const transit  = all.filter(s => s.status === 'in_transit');
+  // Serial counts span every branch, so compare with stock across all branches
+  const stockQty = parseFloat(p.total_stock ?? p.stock_quantity ?? res.body?.meta?.stock ?? 0) || 0;
+  const missing  = Math.max(0, Math.floor(stockQty + 0.0005) - inStock.length);
+  const fmtDate  = v => v ? new Date(v).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '';
+  const num      = v => (v % 1 === 0 ? v : v.toFixed(2));
+
+  const chip = s => `<span class="isn-chip" title="${escHtml(s.branch_name ? 'Branch: ' + s.branch_name : 'In stock')}">
+      <span class="isn-code">${escHtml(s.serial_number)}</span>
+      <button class="isn-chip-x" data-sn-del="${s.id}" data-sn="${escHtml(s.serial_number)}" title="Remove this serial (added by mistake)"><i class="fa fa-xmark"></i></button>
+    </span>`;
+
+  // Batches that still have units, or still hold serials
+  const byLayer = {};
+  inStock.forEach(s => { if (s.product_stock_layer_id) (byLayer[s.product_stock_layer_id] = byLayer[s.product_stock_layer_id] || []).push(s); });
+  const layerIds = new Set(stockHistory.map(h => h.id));
+  const batches  = stockHistory.filter(h => parseFloat(h.quantity_remaining || 0) > 0 || byLayer[h.id]);
+  const loose    = inStock.filter(s => !s.product_stock_layer_id || !layerIds.has(s.product_stock_layer_id));
+
+  const batchLabel = h => {
+    const src = h.source_type || (h.grn_number ? 'grn' : 'opening');
+    const name = src === 'opening' ? 'Opening stock'
+      : src === 'transfer' ? `Transfer ${h.transfer_number || ''}`
+      : src === 'po' ? `Purchase ${h.grn_number || h.po_number || ''}`
+      : `Goods receive ${h.grn_number || ''}`;
+    return `${escHtml(name.trim())}${h.supplier_name ? ` <span class="isn-muted">· ${escHtml(h.supplier_name)}</span>` : ''}${h.batch_sku ? ` <span class="isn-muted">· <i class="fa fa-barcode"></i> ${escHtml(h.batch_sku)}</span>` : ''}`;
+  };
+
+  const batchCards = batches.map(h => {
+    const left    = parseFloat(h.quantity_remaining || 0);
+    const serials = byLayer[h.id] || [];
+    const free    = Math.max(0, Math.floor(left + 0.0005) - serials.length);
+    return `<div class="isn-batch">
+      <div class="isn-batch-head">
+        <div class="isn-batch-name">${batchLabel(h)}</div>
+        <span class="isn-muted"><i class="fa fa-calendar-day"></i> ${fmtDate(h.received_at)}</span>
+        <span class="isn-pill ${free ? 'isn-pill-warn' : 'isn-pill-ok'}">${serials.length} of ${num(left)} in stock have serials</span>
+      </div>
+      ${serials.length ? `<div class="isn-chips">${serials.map(chip).join('')}</div>` : ''}
+      ${free ? `<div class="isn-missing">
+          <span><i class="fa fa-triangle-exclamation"></i> ${free} unit${free === 1 ? '' : 's'} in this batch ha${free === 1 ? 's' : 've'} no serial number</span>
+          <button class="po-btn-primary isn-add" data-layer="${h.id}" data-free="${free}"><i class="fa fa-plus"></i> Add serials</button>
+        </div>` : ''}
+    </div>`;
+  }).join('');
+
+  const soldRows = sold.slice(0, 200).map(s => `<tr>
+      <td><span class="isn-code">${escHtml(s.serial_number)}</span></td>
+      <td>${escHtml(s.sold_on || '-')}</td>
+      <td>${fmtDate(s.sold_at) || '-'}</td>
+    </tr>`).join('');
+
+  pane.innerHTML = `
+    <div class="inv-section">
+      <div class="inv-section-title" style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+        <span><i class="fa fa-barcode"></i> Serial Numbers</span>
+        <span style="display:flex;gap:6px">
+          <button class="po-btn-ghost" id="isn-lookup" style="font-size:11px;padding:4px 10px"><i class="fa fa-magnifying-glass"></i> Lookup</button>
+          <button class="po-btn-ghost" id="isn-manage" style="font-size:11px;padding:4px 10px"><i class="fa fa-list-ol"></i> Manage all</button>
+        </span>
+      </div>
+      <div class="isn-body">
+        <div class="isn-stats">
+          <div class="isn-stat"><b>${inStock.length}</b><span>In stock with serial</span></div>
+          <div class="isn-stat${missing ? ' isn-stat-warn' : ''}"><b>${missing}</b><span>In stock without serial</span></div>
+          <div class="isn-stat"><b>${sold.length}</b><span>Sold</span></div>
+          ${transit.length ? `<div class="isn-stat"><b>${transit.length}</b><span>In transit</span></div>` : ''}
+          <div class="isn-stat"><b>${num(stockQty)}</b><span>Stock quantity</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="inv-section">
+      <div class="inv-section-title"><i class="fa fa-layer-group"></i> Stock by batch</div>
+      <div class="isn-body">
+        ${batchCards || `<div class="inv-pane-empty" style="padding:16px 0"><i class="fa fa-inbox"></i><p>No stock in hand</p></div>`}
+      </div>
+    </div>
+
+    ${loose.length ? `<div class="inv-section">
+      <div class="inv-section-title"><i class="fa fa-tags"></i> In stock, not linked to a batch (${loose.length})</div>
+      <div class="isn-body"><div class="isn-chips">${loose.map(chip).join('')}</div></div>
+    </div>` : ''}
+
+    ${transit.length ? `<div class="inv-section">
+      <div class="inv-section-title"><i class="fa fa-truck-fast"></i> In transit to another branch (${transit.length})</div>
+      <div class="isn-body"><div class="isn-chips">${transit.map(s => `<span class="isn-chip isn-chip-transit"><span class="isn-code">${escHtml(s.serial_number)}</span></span>`).join('')}</div></div>
+    </div>` : ''}
+
+    ${sold.length ? `<div class="inv-section">
+      <div class="inv-section-title"><i class="fa fa-receipt"></i> Sold (${sold.length})</div>
+      <div class="isn-body">
+        <table class="inv-detail-table isn-sold-table">
+          <thead><tr><th>Serial</th><th>Sold on</th><th>Date</th></tr></thead>
+          <tbody>${soldRows}</tbody>
+        </table>
+        ${sold.length > 200 ? `<div class="isn-muted" style="margin-top:8px">Showing the latest 200. Use Lookup to find any serial.</div>` : ''}
+      </div>
+    </div>` : ''}`;
+
+  const refresh = async () => {
+    const hRes = await API.productStockHistory(p.id);
+    if (String(_prodActiveId) !== String(p.id)) return;
+    _invRenderSerialsTab(p, hRes.status === 200 ? (hRes.body?.data || []) : stockHistory);
+  };
+
+  $('#isn-lookup')?.addEventListener('click', () => Serials.lookup());
+  $('#isn-manage')?.addEventListener('click', () => Serials.manage(p, { onChange: refresh }));
+
+  // Add serials to the units of one batch that have none
+  pane.querySelectorAll('.isn-add').forEach(btn => btn.addEventListener('click', async () => {
+    const free = parseInt(btn.dataset.free, 10) || 0;
+    const list = await Serials.multi(p, {
+      mode: 'receive', max: free, title: 'Add serial numbers',
+      note: `Up to ${free} - one for each unit in this batch that has no serial yet.`,
+    });
+    if (!list || !list.length) return;
+    btn.disabled = true;
+    const r = await API.addProductSerials(p.id, list, parseInt(btn.dataset.layer, 10));
+    btn.disabled = false;
+    if (r.status === 201) { toast(r.body?.message || 'Serial numbers added', 'success'); refresh(); }
+    else toast(r.body?.message || 'Could not add serial numbers', 'error');
+  }));
+
+  // Remove an in-stock serial recorded by mistake
+  let removing = false;
+  pane.querySelectorAll('[data-sn-del]').forEach(btn => btn.addEventListener('click', async () => {
+    if (removing) return;
+    removing = true;
+    const ok = await appConfirm({
+      minimal: true, danger: true,
+      title: 'Remove serial number',
+      message: `Remove ${btn.dataset.sn}? The unit stays in stock, just without a serial.`,
+      confirmText: 'Remove', cancelText: 'Cancel',
+    });
+    if (!ok) { removing = false; return; }
+    const r = await API.deleteProductSerial(p.id, btn.dataset.snDel);
+    removing = false;
+    if (r.status === 200) { toast('Serial number removed', 'success'); refresh(); }
+    else toast(r.body?.message || 'Could not remove the serial number', 'error');
+  }));
 }
 
 // ── Sales chart (Canvas) ─────────────────────────────────────────────────
@@ -28189,6 +28513,38 @@ function _ssOpen() {
   $('#search-suggest').style.display = '';
 }
 
+// Serial-tracked product (js/serials.js): ask which unit is being sold. A serial
+// already in this cart can't be picked again. cartItem._serial may be preset by
+// a serial-number scan. Returns false when cancelled.
+async function _serialGate(p, cartItem) {
+  if (!p.track_serial || !window.Serials) return true;
+  const tab    = activeTab();
+  const inCart = (tab?.cart || []).filter(i => i.id === p.id && i._serial).map(i => i._serial);
+  if (cartItem._serial) {
+    const preset = Serials.normalize(cartItem._serial);
+    if (inCart.includes(preset)) { toast(`${preset} is already in the cart`, 'info'); return false; }
+    cartItem._serial = preset;
+    return true;
+  }
+  const picked = await Serials.pick(p, { exclude: inCart });
+  if (!picked) return false;
+  cartItem._serial = picked.serial;
+  return true;
+}
+
+// A serial line is one unit: "+" adds another unit of the product as its own
+// line, after asking for that unit's serial.
+async function _serialAddAnother(item) {
+  if (!window.Serials) return;
+  const tab = activeTab();
+  if (!tab) return;
+  const inCart = tab.cart.filter(i => i.id === item.id && i._serial).map(i => i._serial);
+  const picked = await Serials.pick({ id: item.id, name: item.name }, { exclude: inCart });
+  if (!picked) return;
+  const { _key, qty, _serial, _discountPct, _note, ...rest } = item;
+  addToCart({ ...rest, _serial: picked.serial });
+}
+
 // Add product directly to cart without showing layer picker (barcode scanner mode)
 async function _addToCartDirectly(p) {
   // Scanned the main product's SKU: ask which variant
@@ -28217,10 +28573,12 @@ async function _addToCartDirectly(p) {
     };
   }
   if (p.is_changeable_price && !(await _applyChangeablePrice(cartItem))) return;
+  if (!(await _serialGate(p, cartItem))) return;
   if (p.has_warranty) {
     const tab = activeTab();
     const key = cartItem.layerId != null ? `${cartItem.id}:${cartItem.layerId}` : `${cartItem.id}`;
-    const alreadyInCart = tab?.cart.some(i => i._key === key);
+    // Each serial-numbered unit is its own line, so it always gets its warranty
+    const alreadyInCart = !cartItem._serial && tab?.cart.some(i => i._key === key);
     if (!alreadyInCart) {
       if (p.warranty_duration) {
         const wty = _resolveWarrantyFromDuration(p.warranty_duration);
@@ -28457,14 +28815,20 @@ async function _tryBatchSkuApiAdd(q) {
     ? parseFloat(matchedLayer.unit_sell_price)
     : parseFloat(p.discounted_sell_price ?? p.unit_sell_price ?? p.price ?? 0);
   const cartItem = { id: p.id, name: p.name, price, stock: p.layer_qty_remaining ?? p.stock_quantity ?? null, layerId };
+  // Scanned a unit's serial number: that unit goes to the cart
+  if (p.matched_serial) cartItem._serial = p.matched_serial;
   if (p.is_changeable_price && !(await _applyChangeablePrice(cartItem))) {
+    _resetSearchAfterScan();
+    return true;
+  }
+  if (!(await _serialGate(p, cartItem))) {
     _resetSearchAfterScan();
     return true;
   }
   if (p.has_warranty) {
     const tab = activeTab();
     const key = layerId != null ? `${p.id}:${layerId}` : `${p.id}`;
-    const alreadyInCart = tab?.cart.some(i => i._key === key);
+    const alreadyInCart = !cartItem._serial && tab?.cart.some(i => i._key === key);
     if (!alreadyInCart) {
       if (p.warranty_duration) {
         const wty = _resolveWarrantyFromDuration(p.warranty_duration);
@@ -33518,9 +33882,11 @@ function _invBuildActualDocRaw(inv, ic, cur, lhDataUrl = null) {
       }
     }
 
-    const wtyLine = it.warranty_type
+    const wtyLine = (it.serial_number
+      ? `<div style="font-size:10px;color:#334155;font-weight:600;margin-top:2px;font-family:ui-monospace,Consolas,monospace">S/N: ${escHtml(it.serial_number)}</div>`
+      : '') + (it.warranty_type
       ? `<div style="font-size:9px;color:#0891b2;font-weight:600;margin-top:2px">🛡 ${escHtml(_warrantyLabel(it.warranty_type, it.warranty_expires_at, it.warranty_days))}</div>`
-      : '';
+      : '');
 
     let rentalLine = '';
     if (it.rental_return_date) {
@@ -36910,6 +37276,10 @@ function buildReceiptHTML(sale, overrides = {}) {
     if (i.warranty_type) {
       wtyLine = `<div class="rcpt-warranty-line"><i class="fa fa-shield-halved"></i> ${escHtml(_warrantyLabel(i.warranty_type, i.warranty_expires_at, i.warranty_days))}</div>`;
     }
+    // Serial-numbered unit: its serial prints under the line
+    if (i.serial_number) {
+      wtyLine = `<div class="rcpt-warranty-line"><i class="fa fa-barcode"></i> S/N: ${escHtml(i.serial_number)}</div>` + wtyLine;
+    }
     const discPerUnit = parseFloat(i.discount_amount || 0);
     const qty = parseFloat(i.quantity);
     // Row math stays consistent: QTY × PRICE (after discount) = TOTAL.
@@ -37025,6 +37395,8 @@ async function _posCreateInvoiceFromSale(sale, customerId) {
     return {
       item_type:   'custom',
       description: i.product_name || 'Item',
+      // Printed on the invoice (the sale already sold the serial)
+      serial_number: i.serial_number || null,
       quantity:    i.quantity,
       // Pass the original (pre-discount) unit price so the discount is visible in the totals
       unit_price:  parseFloat(i.unit_sell_price) + discPerUnit,
@@ -37091,6 +37463,7 @@ async function _posCreateInvoiceFromSale(sale, customerId) {
         inv.items.forEach((invItem, idx) => {
           const srcItem = sale.items?.[idx];
           invItem.item_discount_per_unit = parseFloat(srcItem?.discount_amount || 0);
+          invItem.serial_number          = invItem.serial_number || srcItem?.serial_number || null;
           invItem.warranty_type          = srcItem?.warranty_type || null;
           invItem.warranty_expires_at    = srcItem?.warranty_expires_at || null;
           invItem.warranty_days          = srcItem?.warranty_days || null;
@@ -37848,6 +38221,7 @@ document.addEventListener('keydown', (e) => {
       e.preventDefault();
       const tab = activeTab(); if (!tab) return;
       const item = tab.cart.find(i => i._key === _ciSelKey);
+      if (item?._serial) { _serialAddAnother(item); return; } // one unit per serial line
       if (item) { item.qty += 1; renderCart(); renderPosTabBar(); }
       return;
     }
@@ -37855,7 +38229,7 @@ document.addEventListener('keydown', (e) => {
       e.preventDefault();
       const tab = activeTab(); if (!tab) return;
       const item = tab.cart.find(i => i._key === _ciSelKey);
-      if (item) { item.qty = Math.max(1, item.qty - 1); renderCart(); renderPosTabBar(); }
+      if (item && !item._serial) { item.qty = Math.max(1, item.qty - 1); renderCart(); renderPosTabBar(); }
       return;
     }
     if ((e.key === 'q' || e.key === 'Q') && _ciSelIdx >= 0) {
@@ -38494,11 +38868,14 @@ async function handleProductClick(p) {
     cartItem.price = overridden;
   }
 
+  // Serial-tracked product: which unit (each unit is its own cart line)
+  if (!(await _serialGate(p, cartItem))) return;
+
   // warranty: ask only when adding a new item (not incrementing existing)
   if (p.has_warranty) {
     const tab = activeTab();
     const key = cartItem.layerId != null ? `${cartItem.id}:${cartItem.layerId}` : `${cartItem.id}`;
-    const alreadyInCart = tab?.cart.some(i => i._key === key);
+    const alreadyInCart = !cartItem._serial && tab?.cart.some(i => i._key === key);
     if (!alreadyInCart) {
       if (p.warranty_duration) {
         // Preset duration — auto-apply, no popup
@@ -38682,7 +39059,10 @@ function addToCart(product) {
   if (product._changeablePrice) key += `:cp:${product.price}`;
   // Each dynamic-price entry is its own line (e.g. two separate Rs 350 reloads).
   if (product._isDynamic) key = product._dynKey;
+  // Each serial-numbered unit is its own line
+  if (product._serial) key = `${product.id}:sn:${product._serial}`;
   const existing = tab.cart.find(i => i._key === key);
+  if (existing && product._serial) { toast(`${product._serial} is already in the cart`, 'info'); return; }
   if (existing) {
     existing.qty += 1;
   } else {
@@ -38789,8 +39169,10 @@ function renderCart() {
       ? `<span class="ci-badge ci-badge--service"><i class="fa fa-wand-magic-sparkles"></i> Dynamic · ${Number(item.price).toFixed(2)} × ${item.qty}</span>` : '';
     const loyaltyBadge = item._loyaltyApplied
       ? `<span class="ci-badge ci-badge--loyalty" title="Loyalty customer price"><i class="fa fa-star"></i> Loyalty${item.price === 0 ? ' · Free' : ''}</span>` : '';
-    const extras = (discountBadge || noteBadge || typeBadge || warrantyBadge || creqBadge || rentalBadge || dynamicBadge || loyaltyBadge)
-      ? `<div class="ci-badges">${typeBadge}${dynamicBadge}${loyaltyBadge}${discountBadge}${noteBadge}${warrantyBadge}${creqBadge}${rentalBadge}</div>` : '';
+    const serialBadge = item._serial
+      ? `<span class="ci-badge" style="background:#eef2ff;color:#3730a3" title="Serial number"><i class="fa fa-barcode"></i> S/N ${escHtml(item._serial)}</span>` : '';
+    const extras = (discountBadge || noteBadge || typeBadge || warrantyBadge || creqBadge || rentalBadge || dynamicBadge || loyaltyBadge || serialBadge)
+      ? `<div class="ci-badges">${serialBadge}${typeBadge}${dynamicBadge}${loyaltyBadge}${discountBadge}${noteBadge}${warrantyBadge}${creqBadge}${rentalBadge}</div>` : '';
     return `
     <div class="cart-item" data-key="${escHtml(item._key)}">
       <div class="ci-name">
@@ -38801,7 +39183,7 @@ function renderCart() {
       <div class="ci-code">${escHtml(item._sku || '')}</div>
       <div class="ci-qty">
         <button class="ci-qty-btn" data-action="dec" data-idx="${idx}">-</button>
-        <input class="ci-qty-input" type="number" data-idx="${idx}" value="${item.qty}" min="1"${item._dynLinked ? ' step="any"' : ''} data-key="${escHtml(item._key)}">
+        <input class="ci-qty-input" type="number" data-idx="${idx}" value="${item.qty}" min="1"${item._dynLinked ? ' step="any"' : ''}${item._serial ? ' readonly title="One unit per serial number. Use + to add another unit."' : ''} data-key="${escHtml(item._key)}">
         <button class="ci-qty-btn" data-action="inc" data-idx="${idx}">+</button>
       </div>
       <div class="ci-price">${(item.price * item.qty).toFixed(2)}</div>
@@ -38824,6 +39206,11 @@ function renderCart() {
       const idx = Number(btn.dataset.idx);
       // A repair job is handed back once: its quantity stays 1
       if (t.cart[idx]?._type === 'job' && btn.dataset.action !== 'remove') return;
+      // A serial line is one unit: + asks for the next unit's serial, - does nothing
+      if (t.cart[idx]?._serial && btn.dataset.action !== 'remove') {
+        if (btn.dataset.action === 'inc') _serialAddAnother(t.cart[idx]);
+        return;
+      }
       if (btn.dataset.action === 'inc')    { t.cart[idx].qty += 1; }
       if (btn.dataset.action === 'dec')    { t.cart[idx].qty = Math.max(1, t.cart[idx].qty - 1); }
       if (btn.dataset.action === 'remove') { t.cart.splice(idx, 1); renderCart(); renderPosTabBar(); return; }
@@ -38838,7 +39225,7 @@ function renderCart() {
       const t = activeTab();
       if (!t) return;
       const idx = Number(input.dataset.idx);
-      if (t.cart[idx]?._type === 'job') { renderCart(); return; } // always 1
+      if (t.cart[idx]?._type === 'job' || t.cart[idx]?._serial) { renderCart(); return; } // always 1
       const val = t.cart[idx]._dynLinked
         ? Math.round((parseFloat(input.value) || 1) * 1000) / 1000
         : parseInt(input.value) || 1;
@@ -40406,6 +40793,7 @@ $('#checkout-confirm').addEventListener('click', async () => {
         item_tax_rule:          i.itemTaxRule ?? undefined,
         rental_return_date:     i._isRental ? i._rentalReturnDate : undefined,
         custom_unit_price:      ((i._isDynamic && !i._dynLinked) || i._changeablePrice) ? i.price : undefined,
+        serial_number:          i._serial || undefined,
         // Offline mode only (stripped before sending): the price the customer
         // pays is kept when the sale is uploaded later, and the receipt name.
         offline_unit_price:     i.price,
@@ -41337,11 +41725,13 @@ $('#rb-barcode').addEventListener('click', async () => {
     ? parseFloat(matchedLayer.unit_sell_price)
     : parseFloat(p.discounted_sell_price ?? p.unit_sell_price ?? p.price ?? 0);
   const cartItem = { id: p.id, name: p.name, price, stock: p.layer_qty_remaining ?? p.stock_quantity ?? null, layerId };
+  if (p.matched_serial) cartItem._serial = p.matched_serial; // entered a unit's serial number
   if (p.is_changeable_price && !(await _applyChangeablePrice(cartItem))) return;
+  if (!(await _serialGate(p, cartItem))) return;
   if (p.has_warranty) {
     const tab = activeTab();
     const key = layerId != null ? `${p.id}:${layerId}` : `${p.id}`;
-    const alreadyInCart = tab?.cart.some(i => i._key === key);
+    const alreadyInCart = !cartItem._serial && tab?.cart.some(i => i._key === key);
     if (!alreadyInCart) {
       if (p.warranty_duration) {
         const wty = _resolveWarrantyFromDuration(p.warranty_duration);
@@ -41601,6 +41991,7 @@ $('#rb-accounts').addEventListener('click', () => toast('Accounts panel coming s
 $('#rb-inv-products')?.addEventListener('click',  () => { activateTab('inventory'); switchInvView('products'); });
 $('#rb-inv-categories')?.addEventListener('click',() => { activateTab('inventory'); switchInvView('categories'); });
 $('#rb-inv-units')?.addEventListener('click',     () => { activateTab('inventory'); switchInvView('units'); });
+$('#rb-inv-serials')?.addEventListener('click',   () => window.Serials?.lookup());
 $('#rb-inv-audit')?.addEventListener('click',     () => { activateTab('inventory'); switchInvView('audit'); });
 $('#rb-inv-brands')?.addEventListener('click',    () => { activateTab('inventory'); switchInvView('brands'); });
 $('#rb-inv-countries')?.addEventListener('click', () => { activateTab('inventory'); switchInvView('countries'); });

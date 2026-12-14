@@ -35,6 +35,7 @@ class PosProductApiController extends Controller
         private readonly \Modules\Pos\Services\PosProductImportService $importer,
         private readonly ProductLoyaltyPricingService $loyalty,
         private readonly ProductInstallmentService $installments,
+        private readonly \Modules\Product\Services\ProductSerialService $serials,
     ) {
     }
 
@@ -191,6 +192,7 @@ class PosProductApiController extends Controller
                 if ($request->has('is_dynamic_pricing'))     $fill['is_dynamic_pricing']   = $request->boolean('is_dynamic_pricing');
                 if ($request->has('dynamic_price_qty_linked')) $fill['dynamic_price_qty_linked'] = $request->boolean('dynamic_price_qty_linked');
                 if ($request->has('is_changeable_price'))    $fill['is_changeable_price']  = $request->boolean('is_changeable_price');
+                if ($request->has('track_serial'))           $fill['track_serial']         = $request->boolean('track_serial');
                 $fill += $loyaltyFill;
                 $fill += $installmentFill;
                 if ($fill) $product->fill($fill)->save();
@@ -228,7 +230,22 @@ class PosProductApiController extends Controller
                         $selling = 1.0;
                     }
                     $wholesale = isset($batch['wholesale_price']) && $batch['wholesale_price'] !== null ? (float) $batch['wholesale_price'] : ($product->wholesale_price !== null ? (float) $product->wholesale_price : null);
-                    $this->stockLayers->createManualLayer($business, $product, $qty, $cost, $selling, $wholesale, $branchId);
+                    $layer = $this->stockLayers->createManualLayer($business, $product, $qty, $cost, $selling, $wholesale, $branchId);
+
+                    // Serial-tracked product: the opening batch's serials come into stock with it
+                    if ($product->track_serial && ! empty($batch['serial_numbers'])) {
+                        try {
+                            $serials = $this->serials->parseList($batch['serial_numbers']);
+                            $this->serials->addToStock($product, $serials, [
+                                'branch_id'              => $branchId,
+                                'product_stock_layer_id' => $layer->id,
+                                'source'                 => 'opening',
+                            ]);
+                        } catch (ValidationException $e) {
+                            // The product is saved: report the serial problem without losing it
+                            $quickResult['serial_warning'] = collect($e->errors())->flatten()->first();
+                        }
+                    }
                 }
             }
         }
@@ -293,6 +310,7 @@ class PosProductApiController extends Controller
             'is_dynamic_pricing'        => 'boolean',
             'dynamic_price_qty_linked'  => 'boolean',
             'is_changeable_price'       => 'boolean',
+            'track_serial'              => 'boolean',
             'product_category_ids'      => 'nullable|array',
             'product_category_ids.*'    => 'integer',
             'product_brand_ids'         => 'nullable|array',
@@ -330,6 +348,7 @@ class PosProductApiController extends Controller
         if ($request->has('is_dynamic_pricing'))     $data['is_dynamic_pricing']   = $request->boolean('is_dynamic_pricing');
         if ($request->has('dynamic_price_qty_linked')) $data['dynamic_price_qty_linked'] = $request->boolean('dynamic_price_qty_linked');
         if ($request->has('is_changeable_price'))    $data['is_changeable_price']  = $request->boolean('is_changeable_price');
+        if ($request->has('track_serial'))           $data['track_serial']         = $request->boolean('track_serial');
         $data = $this->loyalty->fromRequest($request) + $data;
         $data = $this->installments->fromRequest($request, $business->id) + $data;
 
