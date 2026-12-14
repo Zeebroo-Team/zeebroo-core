@@ -20131,6 +20131,79 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           </select>
         </div>
 
+        <!-- Custom data blocks (bank details, terms...) placed anywhere on the page -->
+        <div class="isetup-sec-title" style="margin-top:20px"><i class="fa fa-note-sticky"></i> Custom Data</div>
+        <div class="isetup-hint isetup-cd-intro">Add your own details, like bank account or payment terms, and place them anywhere on the invoice.</div>
+        <div id="isetup-cd-list" class="isetup-cd-list"></div>
+        <div class="isetup-cd-add">
+          <select id="isetup-cd-preset" class="isetup-sel" title="What to start the new block with">
+            <option value="blank">Blank block</option>
+            <option value="bank">Bank details</option>
+            <option value="terms">Payment terms</option>
+            <option value="sign">Signature line</option>
+          </select>
+          <button type="button" class="isetup-custom-btn is-primary" id="isetup-cd-add"><i class="fa fa-plus"></i> Add</button>
+        </div>
+
+        <div id="isetup-cd-editor" class="isetup-cd-editor" style="display:none">
+          <div class="isetup-field">
+            <label class="isetup-lbl" for="isetup-cd-title">Title</label>
+            <input type="text" id="isetup-cd-title" class="isetup-sel" maxlength="80" placeholder="e.g. Bank Details (leave empty to hide)">
+          </div>
+          <div class="isetup-field">
+            <label class="isetup-lbl" for="isetup-cd-text">Content</label>
+            <textarea id="isetup-cd-text" placeholder="Type the details to print..."></textarea>
+          </div>
+          <div class="isetup-field">
+            <label class="isetup-lbl" for="isetup-cd-pos">Position</label>
+            <select id="isetup-cd-pos" class="isetup-sel">
+              <option value="after-header">Below the header</option>
+              <option value="before-items">Above the items table</option>
+              <option value="after-items">Below the items table</option>
+              <option value="after-totals">Below the totals</option>
+              <option value="bottom">Bottom of the invoice</option>
+              <option value="free">Free position (drag on preview)</option>
+            </select>
+          </div>
+          <div class="isetup-margin-grid" id="isetup-cd-free">
+            <div class="isetup-margin-field">
+              <label class="isetup-lbl" for="isetup-cd-x">From left (mm)</label>
+              <input type="number" id="isetup-cd-x" class="isetup-num" min="0" max="400" step="1">
+            </div>
+            <div class="isetup-margin-field">
+              <label class="isetup-lbl" for="isetup-cd-y">From top (mm)</label>
+              <input type="number" id="isetup-cd-y" class="isetup-num" min="0" max="2000" step="1">
+            </div>
+          </div>
+          <div class="isetup-field">
+            <label class="isetup-lbl">Alignment</label>
+            <div class="isetup-cd-seg" id="isetup-cd-align">
+              <button type="button" data-align="left" title="Left"><i class="fa fa-align-left"></i></button>
+              <button type="button" data-align="center" title="Center"><i class="fa fa-align-center"></i></button>
+              <button type="button" data-align="right" title="Right"><i class="fa fa-align-right"></i></button>
+            </div>
+          </div>
+          <div class="isetup-margin-grid">
+            <div class="isetup-margin-field">
+              <label class="isetup-lbl" for="isetup-cd-width">Width (%)</label>
+              <input type="number" id="isetup-cd-width" class="isetup-num" min="10" max="100" step="5">
+            </div>
+            <div class="isetup-margin-field">
+              <label class="isetup-lbl" for="isetup-cd-size">Text size (px)</label>
+              <input type="number" id="isetup-cd-size" class="isetup-num" min="8" max="20" step="1">
+            </div>
+          </div>
+          <div class="isetup-field" style="margin-top:8px">
+            <label class="isetup-lbl" for="isetup-cd-style">Style</label>
+            <select id="isetup-cd-style" class="isetup-sel">
+              <option value="plain">Plain text</option>
+              <option value="box">Light box</option>
+              <option value="accent">Accent bar</option>
+            </select>
+          </div>
+          <div class="isetup-hint"><i class="fa fa-hand-pointer"></i> Drag a block on the preview to move it to any spot.</div>
+        </div>
+
       </div>
 
       <!-- CENTER: Live preview -->
@@ -26578,6 +26651,8 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 <div id="prod-ctx-menu">
   <div class="prod-ctx-item" id="prod-ctx-copy-name"><i class="fa fa-font"></i> Copy product name</div>
   <div class="prod-ctx-item" id="prod-ctx-copy-sku"><i class="fa fa-barcode"></i> Copy SKU</div>
+  <div class="prod-ctx-sep"></div>
+  <div class="prod-ctx-item" id="prod-ctx-edit"><i class="fa fa-pen-to-square"></i> Edit product</div>
 </div>
 
 <!-- ── POS Setup Wizard ───────────────────────────────────────────────────── -->

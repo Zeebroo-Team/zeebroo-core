@@ -25222,9 +25222,15 @@ function _prodRenderDeliveryTab(deliveryEnabled, enabledKeys, selectedMethods) {
   }).join('');
 }
 
-async function _prodOpenModal(editId) {
+async function _prodOpenModal(editId, opts = {}) {
   _prod.editingId = editId || null;
+  // Opened from the POS product grid: after saving stay in POS instead of
+  // loading the product into the (hidden) Inventory detail view.
+  _prod.fromPos = !!opts.fromPos;
   const isEdit = !!editId;
+  // The product to fill the form with: passed in (POS) or the one open in
+  // the Inventory detail view.
+  const _editData = isEdit ? (opts.product || _prodActiveData) : null;
   $('#prod-modal-title').textContent  = isEdit ? 'Edit Product' : 'New Product';
 
   // Reset fields
@@ -25298,7 +25304,7 @@ async function _prodOpenModal(editId) {
 
   // Countries load on every open — they're managed in their own tab and an
   // inactive country must still show on a product that already uses it.
-  const _editP = isEdit ? _prodActiveData : null;
+  const _editP = _editData;
   await _prodLoadCountryOptions([_editP?.origin_country, _editP?.manufacture_country]);
   $('#prod-f-origin-country').value      = _editP?.origin_country_id      ?? '';
   $('#prod-f-manufacture-country').value = _editP?.manufacture_country_id ?? '';
@@ -25314,10 +25320,10 @@ async function _prodOpenModal(editId) {
       _deliveryEnabledKeys = Array.isArray(s.delivery_methods) ? s.delivery_methods : [];
     }
   } catch (e) { /* leave delivery tab in the disabled state */ }
-  _prodRenderDeliveryTab(_deliveryEnabled, _deliveryEnabledKeys, isEdit && _prodActiveData ? _prodActiveData.delivery_methods : []);
+  _prodRenderDeliveryTab(_deliveryEnabled, _deliveryEnabledKeys, _editData ? _editData.delivery_methods : []);
 
-  if (isEdit && _prodActiveData) {
-    const p = _prodActiveData;
+  if (_editData) {
+    const p = _editData;
     $('#prod-f-name').value              = p.name        || '';
     $('#prod-f-sku').value               = p.sku         || '';
     $('#prod-f-cost-price').value        = p.cost_price != null ? p.cost_price : '';
@@ -25398,10 +25404,10 @@ async function _prodOpenModal(editId) {
   _prodSyncLoyaltyPricing();
 
   // Product variants section (Pricing & Stock tab)
-  if (window.Variants) await Variants.onProductModalOpen(isEdit ? _prodActiveData : null);
+  if (window.Variants) await Variants.onProductModalOpen(_editData);
 
   // Pay as Installment: Advanced switch + Installment tab
-  if (window.Installments) Installments.onProductModalOpen(isEdit ? _prodActiveData : null);
+  if (window.Installments) Installments.onProductModalOpen(_editData);
 
   // Reset to Basic tab
   $$('#product-modal .prod-modal-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === 'basic'));
@@ -25740,7 +25746,8 @@ async function _prodSave(andNew = false) {
         await _prodOfferBatchPriceUpdate(_prod.editingId, res.body?.data?.batches_on_other_price, price);
         // Price or details may have changed — refresh the POS grid
         loadProducts(state.searchQuery, state.activeCategory);
-        openProductDetail(_prod.editingId, body.name);
+        if (_prod.fromPos) invState.loaded = false;
+        else openProductDetail(_prod.editingId, body.name);
       } else {
         invState.loaded = false;
         loadInventory('', 0, 1);
@@ -28052,6 +28059,7 @@ function buildCampaignSections(campaigns) {
   const menu    = $('#prod-ctx-menu');
   const copyName = $('#prod-ctx-copy-name');
   const copySku  = $('#prod-ctx-copy-sku');
+  const editProd = $('#prod-ctx-edit');
   if (!menu) return;
 
   let _ctxCard = null;
@@ -28091,6 +28099,25 @@ function buildCampaignSections(campaigns) {
     if (!_ctxCard || !_ctxCard.dataset.sku) return;
     copyToClipboard(_ctxCard.dataset.sku).then(() => toast('SKU copied', 'success'));
     hideMenu();
+  });
+
+  let _editLoading = false;
+  editProd?.addEventListener('click', async () => {
+    const id = _ctxCard ? Number(_ctxCard.dataset.id) : 0;
+    hideMenu();
+    if (!id || _editLoading) return;
+    _editLoading = true;
+    try {
+      const res = await API.product(id);
+      const p = res.body?.data || res.body || null;
+      if (res.status !== 200 || !p) {
+        toast(res.body?.message || 'Could not load product', 'error');
+        return;
+      }
+      await _prodOpenModal(id, { fromPos: true, product: p });
+    } finally {
+      _editLoading = false;
+    }
   });
 })();
 
@@ -32749,6 +32776,8 @@ function _isetupGetCfg(kind = 'invoice') {
     logoPos:     k('logo_pos')    || 'header',
     lhEnabled:   k('lh_enabled')  !== false, // default on for existing setups
     customHtml:  k('custom_html') || '',
+    // Custom data blocks (bank details, terms...) — see _icdInject
+    customBlocks: Array.isArray(k('custom_blocks')) ? k('custom_blocks') : [],
   };
 }
 
@@ -33335,7 +33364,19 @@ ${hdrCss}</style></head><body>${lhLayer}<div class="pg">${lhCorner}
 // ── Invoice document builder with REAL invoice data ───────────────────────
 // Builds the same HTML as the 6 template builders but populated with actual
 // invoice fields (invoice_number, customer_name, items, totals, etc.)
+// Every printed / previewed invoice and quotation goes through here, so the
+// Invoice Setup "Custom Data" blocks land on all templates (Custom HTML too).
 function _invBuildActualDoc(inv, ic, cur, lhDataUrl = null) {
+  const html = _invBuildActualDocRaw(inv, ic, cur, lhDataUrl);
+  const blocks = ic.customBlocks || [];
+  if (!blocks.length) return html;
+  const accent = ic.template === 'custom'
+    ? (ic.color || _isetupResolveTpl('custom').accent)
+    : _isetupResolveTpl(ic.template, ic.color).accent;
+  return _icdInject(html, blocks, { accent, mg: { left: ic.mgLeft, right: ic.mgRight } });
+}
+
+function _invBuildActualDocRaw(inv, ic, cur, lhDataUrl = null) {
   // Custom HTML owns its whole layout (header, letterhead, fonts) — no sentinels
   // Custom selected but no HTML uploaded yet → print with Classic
   if (ic.template === 'custom' && (ic.customHtml || '').trim()) return _qtplBuildDoc(ic.customHtml, inv, ic, cur);
@@ -33955,7 +33996,7 @@ function _isetupUpdatePreview(keepView) {
     // Custom HTML renders with sample data through the same engine as printing
     const ic = { ...live, color: _isetupActiveColor || '' };
     iframe.srcdoc = (_isetupCustomHtml || '').trim()
-      ? _qtplBuildDoc(_isetupCustomHtml, _qtplSampleInv(), ic, state.currency || '')
+      ? _isetupPreviewBlocks(_qtplBuildDoc(_isetupCustomHtml, _qtplSampleInv(), ic, state.currency || ''), tpl.accent, mg)
       : `<!DOCTYPE html><html><body style="margin:0;font-family:Arial,sans-serif;color:#64748b;background:#fff">
 <div style="padding:120px 40px;text-align:center"><div style="font-size:42px;color:#cbd5e1">&lt;/&gt;</div>
 <div style="font-size:16px;font-weight:bold;color:#334155;margin-top:12px">No custom HTML yet</div>
@@ -33973,7 +34014,7 @@ function _isetupUpdatePreview(keepView) {
       lhLayer = lh.banner; lhCorner = lh.corner;
     }
     const doc = _isetupBuildPreviewDoc(tpl, lhLayer ? _isetupMgUnderBanner(mg) : mg, state.currency || '');
-    iframe.srcdoc = _isetupKind === 'quotation' ? _isetupQuoteWording(doc) : doc;
+    iframe.srcdoc = _isetupPreviewBlocks(_isetupKind === 'quotation' ? _isetupQuoteWording(doc) : doc, tpl.accent, mg);
   }
 
   const pageH  = geom.hPx || INV_THERMAL_PREVIEW_H;
@@ -34087,6 +34128,11 @@ async function openInvoiceSetup(kind = 'invoice') {
   _isetupCustomHtml = cfg.customHtml || '';
   _isetupSetCoding(false);
 
+  _isetupBlocks   = cfg.customBlocks.map(_icdNormalize);
+  _isetupBlockSel = _isetupBlocks[0]?.id || null;
+  _isetupRenderBlockList();
+  _isetupFillBlockEditor();
+
   _isetupLhDataUrl = null; // clear stale cache from previous open
   _isetupRenderTpls();
   _isetupRenderColors();
@@ -34114,6 +34160,7 @@ async function _isetupSave() {
     logo_pos:    $('#isetup-logo-pos')?.value   || 'header',
     lh_enabled:  $('#isetup-lh-enabled')?.checked !== false,
     custom_html: _isetupCustomHtml || '',
+    custom_blocks: _isetupBlocks.map(_icdNormalize).filter(_icdHasContent),
   };
   const isQt   = _isetupKind === 'quotation';
   const prefix = isQt ? 'quotation_' : 'invoice_';
@@ -34141,6 +34188,366 @@ async function _isetupSave() {
   toast(isQt ? 'Quotation setup saved' : 'Invoice setup saved', 'success');
   $('#isetup-modal').style.display = 'none';
 }
+
+// ── Custom data blocks ───────────────────────────────────────────────────
+// Rich text blocks (bank details, payment terms, signature line...) the user
+// adds in Invoice / Quotation Setup. Each block sits in a named spot of the
+// layout (below the header, around the items table, below the totals, bottom)
+// or at a free x/y position (mm from the page's top-left) set by dragging it
+// on the preview. Saved per computer as invoice_custom_blocks /
+// quotation_custom_blocks, like the rest of the print layout.
+// Block: { id, title, html, pos, align, width, size, style, x, y, show }
+const ICD_POSITIONS = {
+  'after-header': 'Below the header',
+  'before-items': 'Above the items table',
+  'after-items':  'Below the items table',
+  'after-totals': 'Below the totals',
+  'bottom':       'Bottom of the invoice',
+  'free':         'Free position',
+};
+const ICD_MAX_BLOCKS = 12;
+
+function _icdNormalize(b) {
+  const n = (v, lo, hi, d) => { const x = parseFloat(v); return isNaN(x) ? d : Math.min(hi, Math.max(lo, x)); };
+  return {
+    id:    String(b?.id || ('cd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6))),
+    title: String(b?.title || '').slice(0, 80),
+    html:  String(b?.html || ''),
+    pos:   ICD_POSITIONS[b?.pos] ? b.pos : 'after-totals',
+    align: ['left', 'center', 'right'].includes(b?.align) ? b.align : 'left',
+    width: Math.round(n(b?.width, 10, 100, 100)),
+    size:  Math.round(n(b?.size, 8, 20, 11)),
+    style: ['plain', 'box', 'accent'].includes(b?.style) ? b.style : 'plain',
+    x:     Math.round(n(b?.x, 0, 400, 15) * 10) / 10,
+    y:     Math.round(n(b?.y, 0, 2000, 40) * 10) / 10,
+    show:  b?.show !== false,
+  };
+}
+
+function _icdHasContent(b) {
+  return !!(b.title.trim() || (b.html || '').replace(/<[^>]*>|&nbsp;/g, '').trim() || /<(hr|li)\b/i.test(b.html || ''));
+}
+
+// Inserts the blocks into a finished invoice document (any template, or a
+// Custom HTML layout). opts: { accent, mg: { left, right }, editable, selId }.
+// editable adds the preview-only drag affordances.
+function _icdInject(html, blocks, opts = {}) {
+  const list = (blocks || []).map(_icdNormalize).filter(b => b.show && _icdHasContent(b));
+  if (!list.length || typeof DOMParser === 'undefined') return html;
+  let doc;
+  try { doc = new DOMParser().parseFromString(html, 'text/html'); } catch (_) { return html; }
+  const a  = /^#[0-9a-f]{3,8}$/i.test(opts.accent || '') ? opts.accent : '#1d4ed8';
+  const mL = parseFloat(opts.mg?.left) || 0, mR = parseFloat(opts.mg?.right) || 0;
+
+  const css = doc.createElement('style');
+  css.textContent = `
+.icd-blk{color:#334155;line-height:1.5;box-sizing:border-box;page-break-inside:avoid;break-inside:avoid;word-wrap:break-word}
+.icd-blk.icd-slot{margin-top:14px;margin-bottom:14px}
+.icd-blk.icd-free{position:absolute;z-index:3;margin:0}
+.icd-blk.icd-box{border:1px solid #e2e8f0;background:#f8fafc;border-radius:6px;padding:10px 12px}
+.icd-blk.icd-accent{border-left:3px solid ${a};padding:2px 0 2px 10px}
+.icd-blk.icd-accent.icd-r{border-left:0;border-right:3px solid ${a};padding:2px 10px 2px 0}
+.icd-t{font-size:.82em;font-weight:700;text-transform:uppercase;letter-spacing:.1em;color:#94a3b8;margin-bottom:5px}
+.icd-accent .icd-t{color:${a}}
+.icd-blk p,.icd-blk ul,.icd-blk ol,.icd-blk blockquote{margin:0 0 .45em}
+.icd-blk>.icd-c>:last-child{margin-bottom:0}
+.icd-blk h2{font-size:1.3em;font-weight:800;margin:0 0 .35em;color:#0f172a}
+.icd-blk h3{font-size:1.1em;font-weight:700;margin:0 0 .3em;color:#0f172a}
+.icd-blk ul,.icd-blk ol{padding-left:1.4em}.icd-blk ul{list-style:disc}.icd-blk ol{list-style:decimal}
+.icd-blk.icd-r ul,.icd-blk.icd-r ol{list-style-position:inside;padding-left:0}
+.icd-blk blockquote{border-left:2px solid #cbd5e1;padding-left:8px;color:#64748b}
+.icd-blk hr{border:0;border-top:1px solid #cbd5e1;margin:.5em 0}
+.icd-blk a{color:inherit}
+${opts.editable ? `.icd-blk{cursor:move;user-select:none}.icd-blk:hover{outline:1.5px dashed ${a};outline-offset:3px}
+.icd-blk.icd-sel{outline:2px solid ${a};outline-offset:3px}.icd-blk.icd-drag{opacity:.85;outline-style:solid}` : ''}`;
+  doc.head.appendChild(css);
+
+  const pg    = doc.querySelector('.pg') || doc.body;
+  const table = pg.querySelector('table');
+  // The column that holds the items table (.pg itself, or a padded .body)
+  const col   = table?.parentElement || pg;
+  const childOf = (root, el) => { while (el && el.parentElement !== root) el = el.parentElement; return el; };
+  const anchor = pos => {
+    const hdr = doc.querySelector('.top,.banner,.hdr-top,.topbar,.hdr,header');
+    const ft  = col.querySelector(':scope > .ft, :scope > footer');
+    switch (pos) {
+      case 'after-header': {
+        if (col !== pg) return { parent: col, before: col.firstChild };
+        const h = hdr && childOf(col, hdr);
+        return h ? { parent: col, before: h.nextSibling } : { parent: col, before: col.firstChild };
+      }
+      case 'before-items': return table ? { parent: table.parentElement, before: table } : { parent: col, before: ft || null };
+      case 'after-items':  return table ? { parent: table.parentElement, before: table.nextSibling } : { parent: col, before: ft || null };
+      case 'after-totals': {
+        const tot = table?.nextElementSibling;
+        if (tot && tot !== ft) return { parent: col, before: tot.nextSibling };
+        return table ? { parent: table.parentElement, before: table.nextSibling } : { parent: col, before: ft || null };
+      }
+      default: return { parent: col, before: ft || null }; // bottom
+    }
+  };
+
+  const build = b => {
+    const el = doc.createElement('div');
+    el.dataset.icd = b.id;
+    const free = b.pos === 'free';
+    el.className = `icd-blk ${free ? 'icd-free' : 'icd-slot'}${b.style !== 'plain' ? ' icd-' + b.style : ''}${b.align === 'right' ? ' icd-r' : ''}${opts.selId === b.id ? ' icd-sel' : ''}`;
+    let st = `font-size:${b.size}px;text-align:${b.align};`;
+    if (free) {
+      st += `left:${b.x}mm;top:${b.y}mm;width:calc((100% - ${mL + mR}mm) * ${b.width / 100});`;
+    } else {
+      st += `width:${b.width}%;`;
+      if (b.align === 'center') st += 'margin-left:auto;margin-right:auto;';
+      if (b.align === 'right')  st += 'margin-left:auto;';
+    }
+    el.setAttribute('style', st);
+    el.innerHTML = (b.title.trim() ? `<div class="icd-t">${escHtml(b.title.trim())}</div>` : '')
+      + `<div class="icd-c">${typeof RichText !== 'undefined' ? RichText.clean(b.html) : _qtplSanitize(b.html)}</div>`;
+    return el;
+  };
+
+  // Blocks keep their list order within a spot
+  const groups = {};
+  list.forEach(b => { (groups[b.pos] = groups[b.pos] || []).push(b); });
+  Object.entries(groups).forEach(([pos, bs]) => {
+    if (pos === 'free') {
+      if (pg === doc.body && !doc.body.style.position) doc.body.style.position = 'relative';
+      bs.forEach(b => pg.appendChild(build(b)));
+      return;
+    }
+    const { parent, before } = anchor(pos);
+    const frag = doc.createDocumentFragment();
+    bs.forEach(b => frag.appendChild(build(b)));
+    parent.insertBefore(frag, before && before.parentNode === parent ? before : null);
+  });
+  return '<!DOCTYPE html>\n' + doc.documentElement.outerHTML;
+}
+
+// ── Custom data: setup modal editor ──────────────────────────────────────
+let _isetupBlocks = [];
+let _isetupBlockSel = null;
+let _isetupCdConfirming = false;
+
+const ICD_PRESETS = {
+  blank: () => ({ title: '', html: '', pos: 'after-totals', style: 'plain', width: 100 }),
+  bank:  () => ({
+    title: 'Bank Details', pos: 'after-totals', style: 'box', width: 55,
+    html: `<p><strong>Bank:</strong> Your bank name<br><strong>Account name:</strong> ${escHtml(state.receiptSettings?.business_name || 'Your business')}<br><strong>Account no:</strong> 0000 0000 0000<br><strong>Branch:</strong> Main branch</p>`,
+  }),
+  terms: () => ({
+    title: 'Payment Terms', pos: 'bottom', style: 'plain', width: 100,
+    html: '<ul><li>Payment is due within 14 days of the invoice date.</li><li>Please quote the invoice number with your payment.</li></ul>',
+  }),
+  sign:  () => ({
+    title: '', pos: 'bottom', style: 'plain', width: 40, align: 'right',
+    html: '<p><br><br>______________________________<br>Authorised Signature</p>',
+  }),
+};
+
+const _isetupSelBlock = () => _isetupBlocks.find(b => b.id === _isetupBlockSel) || null;
+
+function _isetupPreviewBlocks(html, accent, mg) {
+  return _icdInject(html, _isetupBlocks, { accent, mg, editable: true, selId: _isetupBlockSel });
+}
+
+function _isetupRenderBlockList() {
+  const list = $('#isetup-cd-list');
+  if (!list) return;
+  list.innerHTML = _isetupBlocks.map((b, i) => {
+    const name = b.title.trim() || (b.html || '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40) || 'Untitled block';
+    return `<div class="isetup-cd-row${b.id === _isetupBlockSel ? ' active' : ''}${b.show ? '' : ' off'}" data-cd-id="${escHtml(b.id)}">
+      <div class="isetup-cd-info"><div class="isetup-cd-name">${escHtml(name)}</div><div class="isetup-cd-where">${escHtml(ICD_POSITIONS[b.pos])}</div></div>
+      <button type="button" class="isetup-cd-act" data-cd-act="up" title="Move up"${i === 0 ? ' disabled' : ''}><i class="fa fa-arrow-up"></i></button>
+      <button type="button" class="isetup-cd-act" data-cd-act="toggle" title="${b.show ? 'Hide on invoice' : 'Show on invoice'}"><i class="fa ${b.show ? 'fa-eye' : 'fa-eye-slash'}"></i></button>
+      <button type="button" class="isetup-cd-act is-danger" data-cd-act="del" title="Delete"><i class="fa fa-trash"></i></button>
+    </div>`;
+  }).join('');
+  const addBtn = $('#isetup-cd-add');
+  if (addBtn) addBtn.disabled = _isetupBlocks.length >= ICD_MAX_BLOCKS;
+}
+
+// Fills the editor fields from the selected block (no preview refresh)
+function _isetupFillBlockEditor() {
+  const ed = $('#isetup-cd-editor');
+  const b  = _isetupSelBlock();
+  if (!ed) return;
+  ed.style.display = b ? '' : 'none';
+  if (!b) return;
+  const ta = $('#isetup-cd-text');
+  if (ta && !ta._rte && typeof RichText !== 'undefined') RichText.mount(ta, { placeholder: 'Type the details to print...' });
+  if (ta) { ta.value = b.html; if (ta._rte) RichText.refresh(ta); }
+  $('#isetup-cd-title').value = b.title;
+  $('#isetup-cd-pos').value   = b.pos;
+  $('#isetup-cd-x').value     = b.x;
+  $('#isetup-cd-y').value     = b.y;
+  $('#isetup-cd-width').value = b.width;
+  $('#isetup-cd-size').value  = b.size;
+  $('#isetup-cd-style').value = b.style;
+  _isetupSyncBlockControls();
+}
+
+function _isetupSyncBlockControls() {
+  const b = _isetupSelBlock();
+  if (!b) return;
+  const free = $('#isetup-cd-free');
+  if (free) free.style.display = b.pos === 'free' ? '' : 'none';
+  $('#isetup-cd-align')?.querySelectorAll('button').forEach(btn => btn.classList.toggle('on', btn.dataset.align === b.align));
+}
+
+function _isetupSelectBlock(id) {
+  _isetupBlockSel = id;
+  _isetupRenderBlockList();
+  _isetupFillBlockEditor();
+}
+
+let _isetupCdTimer = null;
+function _isetupBlocksChanged(now) {
+  clearTimeout(_isetupCdTimer);
+  if (now) { _isetupUpdatePreview(true); return; }
+  _isetupCdTimer = setTimeout(() => _isetupUpdatePreview(true), 160);
+}
+
+$('#isetup-cd-add')?.addEventListener('click', () => {
+  if (_isetupBlocks.length >= ICD_MAX_BLOCKS) return;
+  const preset = ICD_PRESETS[$('#isetup-cd-preset')?.value] || ICD_PRESETS.blank;
+  const b = _icdNormalize(preset());
+  _isetupBlocks.push(b);
+  _isetupSelectBlock(b.id);
+  _isetupBlocksChanged(true);
+  setTimeout(() => ($('#isetup-cd-title')?.value ? $('#isetup-cd-text')?._rte?.body : $('#isetup-cd-title'))?.focus(), 30);
+});
+
+$('#isetup-cd-list')?.addEventListener('click', async e => {
+  const row = e.target.closest('[data-cd-id]');
+  if (!row) return;
+  const id  = row.dataset.cdId;
+  const act = e.target.closest('[data-cd-act]')?.dataset.cdAct;
+  const i   = _isetupBlocks.findIndex(b => b.id === id);
+  if (i < 0) return;
+  if (act === 'up') {
+    if (i > 0) [_isetupBlocks[i - 1], _isetupBlocks[i]] = [_isetupBlocks[i], _isetupBlocks[i - 1]];
+    _isetupRenderBlockList();
+    _isetupBlocksChanged(true);
+  } else if (act === 'toggle') {
+    _isetupBlocks[i].show = !_isetupBlocks[i].show;
+    _isetupRenderBlockList();
+    _isetupBlocksChanged(true);
+  } else if (act === 'del') {
+    if (_isetupCdConfirming) return;
+    _isetupCdConfirming = true;
+    const ok = await appConfirm({ minimal: true, danger: true, title: 'Delete this block?', message: 'It will be removed from the invoice when you save the setup.', confirmText: 'Delete', cancelText: 'Cancel' });
+    _isetupCdConfirming = false;
+    if (!ok) return;
+    _isetupBlocks = _isetupBlocks.filter(b => b.id !== id);
+    if (_isetupBlockSel === id) _isetupBlockSel = _isetupBlocks[0]?.id || null;
+    _isetupRenderBlockList();
+    _isetupFillBlockEditor();
+    _isetupBlocksChanged(true);
+  } else if (_isetupBlockSel !== id) {
+    _isetupSelectBlock(id);
+    _isetupBlocksChanged(true);
+  }
+});
+
+// The rich text body fires input after it has written its HTML back to the textarea
+$('#isetup-cd-editor')?.addEventListener('input', e => {
+  const b = _isetupSelBlock();
+  if (!b) return;
+  const t = e.target;
+  if (t.id === 'isetup-cd-title') { b.title = t.value.slice(0, 80); _isetupRenderBlockList(); }
+  else if (t.closest?.('.bp-rte-body')) { b.html = $('#isetup-cd-text')?.value || ''; _isetupRenderBlockList(); }
+  else if (t.id === 'isetup-cd-x' || t.id === 'isetup-cd-y' || t.id === 'isetup-cd-width' || t.id === 'isetup-cd-size') {
+    if (t.value === '') return;
+    Object.assign(b, _icdNormalize({ ...b, [{ 'isetup-cd-x': 'x', 'isetup-cd-y': 'y', 'isetup-cd-width': 'width', 'isetup-cd-size': 'size' }[t.id]]: t.value }));
+  } else return;
+  _isetupBlocksChanged();
+});
+$('#isetup-cd-editor')?.addEventListener('change', e => {
+  const b = _isetupSelBlock();
+  if (!b) return;
+  const t = e.target;
+  if (t.id === 'isetup-cd-pos') { b.pos = t.value; _isetupRenderBlockList(); _isetupSyncBlockControls(); }
+  else if (t.id === 'isetup-cd-style') b.style = t.value;
+  else if (['isetup-cd-x', 'isetup-cd-y', 'isetup-cd-width', 'isetup-cd-size'].includes(t.id)) {
+    // Show the clamped value once the user leaves the field
+    $('#isetup-cd-x').value = b.x; $('#isetup-cd-y').value = b.y;
+    $('#isetup-cd-width').value = b.width; $('#isetup-cd-size').value = b.size;
+    return;
+  } else return;
+  _isetupBlocksChanged(true);
+});
+$('#isetup-cd-align')?.addEventListener('click', e => {
+  const btn = e.target.closest('[data-align]');
+  const b = _isetupSelBlock();
+  if (!btn || !b) return;
+  b.align = btn.dataset.align;
+  _isetupSyncBlockControls();
+  _isetupBlocksChanged(true);
+});
+
+// Drag blocks on the preview. Clicking a block selects it; dragging it more
+// than a few pixels turns it into a free-position block at the drop spot.
+$('#isetup-prev-frame')?.addEventListener('load', () => {
+  const frame = $('#isetup-prev-frame');
+  let doc;
+  try { doc = frame.contentDocument; } catch (_) { return; }
+  if (!doc) return;
+  doc.addEventListener('mousedown', e => {
+    const el = e.target.closest?.('[data-icd]');
+    if (!el || e.button !== 0) return;
+    const b = _isetupBlocks.find(x => x.id === el.dataset.icd);
+    if (!b) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const pg = doc.querySelector('.pg') || doc.body;
+    const sx = e.clientX, sy = e.clientY;
+    let started = false, ox = 0, oy = 0, w = 0, pw = 0, x = 0, y = 0;
+    const move = ev => {
+      const dx = ev.clientX - sx, dy = ev.clientY - sy;
+      if (!started) {
+        if (Math.abs(dx) < 4 && Math.abs(dy) < 4) return;
+        started = true;
+        const pr = pg.getBoundingClientRect(), r = el.getBoundingClientRect();
+        ox = r.left - pr.left; oy = r.top - pr.top; w = r.width; pw = pr.width;
+        if (getComputedStyle(pg).position === 'static') pg.style.position = 'relative';
+        el.classList.remove('icd-slot');
+        el.classList.add('icd-free', 'icd-drag');
+        el.style.margin = '0';
+        el.style.width = w + 'px';
+        pg.appendChild(el);
+      }
+      x = Math.max(0, Math.min(pw - w, ox + dx));
+      y = Math.max(0, oy + dy);
+      el.style.left = x + 'px';
+      el.style.top  = y + 'px';
+    };
+    let done = false;
+    const up = () => {
+      if (done) return;
+      done = true;
+      doc.removeEventListener('mousemove', move);
+      doc.removeEventListener('mouseup', up);
+      window.removeEventListener('mouseup', up);
+      if (started) {
+        if (b.pos !== 'free') {
+          // Keep the on-screen width when leaving the layout flow
+          const lv = _isetupReadLive();
+          const content = pw - ((lv.mgLeft || 0) + (lv.mgRight || 0)) * INV_MM_PX;
+          b.width = Math.round(Math.min(100, Math.max(10, content > 0 ? w / content * 100 : 100)));
+        }
+        b.pos = 'free';
+        b.x = Math.round(x / INV_MM_PX * 10) / 10;
+        b.y = Math.round(y / INV_MM_PX * 10) / 10;
+      }
+      _isetupSelectBlock(b.id);
+      _isetupBlocksChanged(true);
+    };
+    doc.addEventListener('mousemove', move);
+    doc.addEventListener('mouseup', up);
+    // Released outside the page (over the grey area or the side panels)
+    window.addEventListener('mouseup', up);
+  });
+});
 
 // Wire events
 $('#isetup-close')?.addEventListener('click',  () => { $('#isetup-modal').style.display = 'none'; });

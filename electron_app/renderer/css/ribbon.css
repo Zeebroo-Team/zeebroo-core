@@ -20309,6 +20309,7 @@ body.dark .svc-req-num { background: color-mix(in srgb, var(--accent) 15%, trans
 .prod-ctx-item:hover { background: var(--surface2); }
 .prod-ctx-item i { width: 15px; text-align: center; color: var(--accent); font-size: 12.5px; flex-shrink: 0; }
 .prod-ctx-item.disabled { opacity: .45; cursor: default; pointer-events: none; }
+.prod-ctx-sep { height: 1px; margin: 4px 0; background: var(--border); }
 /* ── End Product card context menu ───────────────────── */
 
 /* ── CRM pipeline card context menu ─────────────────── */
@@ -23291,7 +23292,7 @@ button.mp-row-del:hover { color: #dc2626; background: color-mix(in srgb, #dc2626
 .isetup-close:hover { background: var(--surface2); color: var(--text); }
 /* 3-column body */
 .isetup-body {
-  display: grid; grid-template-columns: 264px 1fr 272px;
+  display: grid; grid-template-columns: 290px 1fr 272px;
   flex: 1; min-height: 0; overflow: hidden;
 }
 /* LEFT column */
@@ -23467,6 +23468,40 @@ button.mp-row-del:hover { color: #dc2626; background: color-mix(in srgb, #dc2626
 #isetup-modal.is-custom .isetup-field:has(#isetup-hdr-layout),
 #isetup-modal.is-custom #isetup-lh-field,
 #isetup-modal.is-custom .isetup-field:has(#isetup-logo-pos) { opacity: .45; pointer-events: none; }
+/* Custom data blocks (left panel) */
+.isetup-cd-intro { margin: -4px 0 10px; }
+.isetup-cd-list { display: flex; flex-direction: column; gap: 6px; }
+.isetup-cd-list:not(:empty) { margin-bottom: 8px; }
+.isetup-cd-row {
+  display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 8px;
+  border: 1.5px solid var(--border); background: var(--surface2); cursor: pointer;
+}
+.isetup-cd-row:hover { border-color: var(--accent); }
+.isetup-cd-row.active { border-color: var(--accent); background: rgba(78,142,247,.08); }
+.isetup-cd-row.off .isetup-cd-name { opacity: .5; text-decoration: line-through; }
+.isetup-cd-info { flex: 1; min-width: 0; }
+.isetup-cd-name { font-size: 12px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.isetup-cd-where { font-size: 10.5px; color: var(--text-muted); margin-top: 1px; }
+.isetup-cd-act {
+  width: 24px; height: 24px; flex-shrink: 0; border: 0; border-radius: 6px; background: transparent;
+  color: var(--text-muted); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; font-size: 11px;
+}
+.isetup-cd-act:hover { background: rgba(0,0,0,.07); color: var(--text); }
+.isetup-cd-act.is-danger:hover { color: #ef4444; }
+.isetup-cd-act:disabled { opacity: .3; cursor: default; background: transparent; }
+.isetup-cd-add { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.isetup-cd-editor { margin-top: 12px; padding-top: 12px; border-top: 1.5px dashed var(--border); }
+.isetup-cd-editor .bp-rte-bar { padding: 4px; gap: 1px; }
+.isetup-cd-editor .bp-rte-btn { width: 25px; height: 24px; font-size: 11px; }
+.isetup-cd-editor .bp-rte-sep { margin: 0 2px; }
+.isetup-cd-editor .bp-rte-body { min-height: 110px; max-height: 260px; font-size: 12.5px; }
+.isetup-cd-editor .bp-rte-foot { display: none; }
+.isetup-cd-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.isetup-cd-seg button {
+  padding: 6px 0; border-radius: 7px; border: 1.5px solid var(--border); background: var(--surface2);
+  color: var(--text-muted); cursor: pointer; font-size: 12px;
+}
+.isetup-cd-seg button.on { border-color: var(--accent); background: rgba(78,142,247,.08); color: var(--accent); }
 
 /* ── Invoice Preview Modal ─────────────────────────────────────────────────── */
 .inv-preview-modal {
