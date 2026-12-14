@@ -80,6 +80,8 @@ body,b,strong,th{font-family:'DejaVu Sans',sans-serif;}
 .print-btn--primary{background:{{ $accentColor }};border-color:{{ $accentColor }};color:#fff;}
 .print-btn--back{background:transparent;border-color:#e2e8f0;color:#64748b;}
 </style>
+{{-- Quotation Setup → Custom Data blocks (cleaned by QuotationTemplateService) --}}
+{!! $quotationBlocks['css'] ?? '' !!}
 </head>
 <body>
 @php
@@ -128,6 +130,7 @@ body,b,strong,th{font-family:'DejaVu Sans',sans-serif;}
             </td>
         </tr>
     </table>
+    {!! $quotationBlocks['after-header'] ?? '' !!}
 
     {{-- Billed to + dates --}}
     <table class="qt-meta">
@@ -168,6 +171,8 @@ body,b,strong,th{font-family:'DejaVu Sans',sans-serif;}
             </td>
         </tr>
     </table>
+
+    {!! $quotationBlocks['before-items'] ?? '' !!}
 
     {{-- Items --}}
     <table class="qt-items">
@@ -238,6 +243,7 @@ body,b,strong,th{font-family:'DejaVu Sans',sans-serif;}
             @endforeach
         </tbody>
     </table>
+    {!! $quotationBlocks['after-items'] ?? '' !!}
 
     {{-- Notes + totals --}}
     <table class="qt-bottom">
@@ -262,6 +268,7 @@ body,b,strong,th{font-family:'DejaVu Sans',sans-serif;}
             </td>
         </tr>
     </table>
+    {!! $quotationBlocks['after-totals'] ?? '' !!}
 
     {{-- Prepared by --}}
     @if($preparedBy = $quotation->preparedByDetails())
@@ -291,6 +298,9 @@ body,b,strong,th{font-family:'DejaVu Sans',sans-serif;}
         </tr>
     </table>
     @endif
+
+    {!! $quotationBlocks['bottom'] ?? '' !!}
+    {!! $quotationBlocks['free'] ?? '' !!}
 
     {{-- Footer --}}
     <table class="qt-footer">

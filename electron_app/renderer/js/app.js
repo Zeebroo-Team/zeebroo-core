@@ -4000,7 +4000,9 @@ async function _qtPrint(q) {
 
 // Quotation Setup keys the server keeps (it renders CRM / emailed quotation PDFs);
 // printer type, header layout and letterhead stay per-computer.
-const QTPL_SERVER_KEYS = ['template', 'color', 'paper', 'orientation', 'mg_top', 'mg_bot', 'mg_left', 'mg_right', 'custom_html'];
+const QTPL_SERVER_KEYS = ['template', 'color', 'paper', 'orientation', 'mg_top', 'mg_bot', 'mg_left', 'mg_right', 'custom_html', 'custom_blocks'];
+// Server limit for one Custom Data block's HTML (QuotationTemplateService::MAX_BLOCK_HTML)
+const ICD_MAX_HTML = 5000;
 // Server settings column limit for the custom HTML
 const QTPL_MAX_HTML = 60000;
 
@@ -34168,6 +34170,11 @@ async function _isetupSave() {
     toast('Custom HTML is empty — upload an .html layout or write one with Edit HTML first.', 'error');
     return;
   }
+  const longBlock = values.custom_blocks.find(b => b.html.length > ICD_MAX_HTML);
+  if (longBlock) {
+    toast(`The custom data block "${longBlock.title || 'Untitled block'}" is too long (max ${ICD_MAX_HTML.toLocaleString()} characters). Shorten it and save again.`, 'error');
+    return;
+  }
   if (values.custom_html.length > QTPL_MAX_HTML) {
     toast(`Custom HTML is too long (${values.custom_html.length.toLocaleString()} characters, max ${QTPL_MAX_HTML.toLocaleString()}). Link images from File Manager instead of embedding them.`, 'error');
     return;
@@ -34221,6 +34228,7 @@ function _icdNormalize(b) {
     x:     Math.round(n(b?.x, 0, 400, 15) * 10) / 10,
     y:     Math.round(n(b?.y, 0, 2000, 40) * 10) / 10,
     show:  b?.show !== false,
+    border: b?.border !== false,
   };
 }
 
@@ -34247,6 +34255,8 @@ function _icdInject(html, blocks, opts = {}) {
 .icd-blk.icd-box{border:1px solid #e2e8f0;background:#f8fafc;border-radius:6px;padding:10px 12px}
 .icd-blk.icd-accent{border-left:3px solid ${a};padding:2px 0 2px 10px}
 .icd-blk.icd-accent.icd-r{border-left:0;border-right:3px solid ${a};padding:2px 10px 2px 0}
+.icd-blk.icd-nob{border:0}
+.icd-blk.icd-accent.icd-nob{padding:0}
 .icd-t{font-size:.82em;font-weight:700;text-transform:uppercase;letter-spacing:.1em;color:#94a3b8;margin-bottom:5px}
 .icd-accent .icd-t{color:${a}}
 .icd-blk p,.icd-blk ul,.icd-blk ol,.icd-blk blockquote{margin:0 0 .45em}
@@ -34259,7 +34269,7 @@ function _icdInject(html, blocks, opts = {}) {
 .icd-blk hr{border:0;border-top:1px solid #cbd5e1;margin:.5em 0}
 .icd-blk a{color:inherit}
 ${opts.editable ? `.icd-blk{cursor:move;user-select:none}.icd-blk:hover{outline:1.5px dashed ${a};outline-offset:3px}
-.icd-blk.icd-sel{outline:2px solid ${a};outline-offset:3px}.icd-blk.icd-drag{opacity:.85;outline-style:solid}` : ''}`;
+.icd-blk.icd-sel{outline:1.5px dashed ${a};outline-offset:5px}.icd-blk.icd-drag{opacity:.85;outline-style:solid}` : ''}`;
   doc.head.appendChild(css);
 
   const pg    = doc.querySelector('.pg') || doc.body;
@@ -34291,7 +34301,7 @@ ${opts.editable ? `.icd-blk{cursor:move;user-select:none}.icd-blk:hover{outline:
     const el = doc.createElement('div');
     el.dataset.icd = b.id;
     const free = b.pos === 'free';
-    el.className = `icd-blk ${free ? 'icd-free' : 'icd-slot'}${b.style !== 'plain' ? ' icd-' + b.style : ''}${b.align === 'right' ? ' icd-r' : ''}${opts.selId === b.id ? ' icd-sel' : ''}`;
+    el.className = `icd-blk ${free ? 'icd-free' : 'icd-slot'}${b.style !== 'plain' ? ' icd-' + b.style : ''}${b.border ? '' : ' icd-nob'}${b.align === 'right' ? ' icd-r' : ''}${opts.selId === b.id ? ' icd-sel' : ''}`;
     let st = `font-size:${b.size}px;text-align:${b.align};`;
     if (free) {
       st += `left:${b.x}mm;top:${b.y}mm;width:calc((100% - ${mL + mR}mm) * ${b.width / 100});`;
@@ -34306,20 +34316,20 @@ ${opts.editable ? `.icd-blk{cursor:move;user-select:none}.icd-blk:hover{outline:
     return el;
   };
 
-  // Blocks keep their list order within a spot
+  // Blocks keep their list order within a spot. Every anchor is found before
+  // anything is inserted, so one spot's blocks never shift another's anchor.
   const groups = {};
   list.forEach(b => { (groups[b.pos] = groups[b.pos] || []).push(b); });
-  Object.entries(groups).forEach(([pos, bs]) => {
-    if (pos === 'free') {
-      if (pg === doc.body && !doc.body.style.position) doc.body.style.position = 'relative';
-      bs.forEach(b => pg.appendChild(build(b)));
-      return;
-    }
-    const { parent, before } = anchor(pos);
+  const spots = Object.keys(ICD_POSITIONS).filter(p => p !== 'free' && groups[p]).map(p => ({ p, ...anchor(p) }));
+  spots.forEach(({ p, parent, before }) => {
     const frag = doc.createDocumentFragment();
-    bs.forEach(b => frag.appendChild(build(b)));
+    groups[p].forEach(b => frag.appendChild(build(b)));
     parent.insertBefore(frag, before && before.parentNode === parent ? before : null);
   });
+  if (groups.free) {
+    if (pg === doc.body && !doc.body.style.position) doc.body.style.position = 'relative';
+    groups.free.forEach(b => pg.appendChild(build(b)));
+  }
   return '<!DOCTYPE html>\n' + doc.documentElement.outerHTML;
 }
 
@@ -34383,6 +34393,7 @@ function _isetupFillBlockEditor() {
   $('#isetup-cd-width').value = b.width;
   $('#isetup-cd-size').value  = b.size;
   $('#isetup-cd-style').value = b.style;
+  $('#isetup-cd-border').checked = b.border;
   _isetupSyncBlockControls();
 }
 
@@ -34391,6 +34402,9 @@ function _isetupSyncBlockControls() {
   if (!b) return;
   const free = $('#isetup-cd-free');
   if (free) free.style.display = b.pos === 'free' ? '' : 'none';
+  // Plain text has no border to remove
+  const bf = $('#isetup-cd-border-field');
+  if (bf) bf.style.display = b.style === 'plain' ? 'none' : '';
   $('#isetup-cd-align')?.querySelectorAll('button').forEach(btn => btn.classList.toggle('on', btn.dataset.align === b.align));
 }
 
@@ -34467,7 +34481,8 @@ $('#isetup-cd-editor')?.addEventListener('change', e => {
   if (!b) return;
   const t = e.target;
   if (t.id === 'isetup-cd-pos') { b.pos = t.value; _isetupRenderBlockList(); _isetupSyncBlockControls(); }
-  else if (t.id === 'isetup-cd-style') b.style = t.value;
+  else if (t.id === 'isetup-cd-style') { b.style = t.value; _isetupSyncBlockControls(); }
+  else if (t.id === 'isetup-cd-border') b.border = t.checked;
   else if (['isetup-cd-x', 'isetup-cd-y', 'isetup-cd-width', 'isetup-cd-size'].includes(t.id)) {
     // Show the clamped value once the user leaves the field
     $('#isetup-cd-x').value = b.x; $('#isetup-cd-y').value = b.y;

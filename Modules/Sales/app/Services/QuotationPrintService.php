@@ -68,6 +68,8 @@ class QuotationPrintService
             'mainBranch'           => $mainBranch,
             'accentColor'          => $accentColor,
             'letterheadCanvasJson' => $letterheadCanvasJson,
+            // Quotation Setup → Custom Data blocks, by position (+ 'css')
+            'quotationBlocks'      => $this->templates->blockSlots($business, $accentColor),
         ];
     }
 
@@ -95,10 +97,13 @@ class QuotationPrintService
                 ->setPaper([0, 0, $w * 72 / 25.4, $h * 72 / 25.4])
                 ->output();
         } else {
-            $data = $this->viewData($business, $quotation) + [
+            $view = $this->viewData($business, $quotation);
+            $data = [
                 'pdf'     => true,
                 'logoSrc' => $this->logoDataUri($business),
-            ];
+                // Free-position blocks are measured from the page edge; the PDF's @page margins (15mm / 16mm) already shift them
+                'quotationBlocks' => $this->templates->blockSlots($business, $view['accentColor'], [15, 16]),
+            ] + $view;
             $binary = Pdf::loadView('sales::quotations.print', $data)->setPaper('a4')->output();
         }
         $path   = 'quotations/' . $business->id . '/' . preg_replace('/[^A-Za-z0-9._-]+/', '-', (string) ($quotation->quote_number ?: $quotation->id)) . '.pdf';
