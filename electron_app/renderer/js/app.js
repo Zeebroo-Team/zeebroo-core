@@ -5277,6 +5277,26 @@ async function _invPrint(inv) {
 // ── Invoice form ──────────────────────────────────────────────────────────
 let _invLineSeq = 0;
 
+// Warranty + rental fields an invoice line carries to the server (only the filled ones)
+function _invLineExtras(src) {
+  const out  = {};
+  const ymd  = v => (v ? String(v).slice(0, 10) : '');
+  const type = src?.warranty_type;
+  if (type === 'lifetime' || type === 'date') {
+    const date = ymd(src.warranty_date || src.warranty_expires_at);
+    if (type === 'lifetime' || date) {
+      out.warranty_type = type;
+      if (type === 'date') out.warranty_date = date;
+    }
+  }
+  if (src?.rental_return_date) {
+    out.rental_return_date = ymd(src.rental_return_date);
+    if (src.rental_daily_rate != null)          out.rental_daily_rate          = parseFloat(src.rental_daily_rate) || 0;
+    if (src.rental_late_fee_multiplier != null) out.rental_late_fee_multiplier = parseFloat(src.rental_late_fee_multiplier) || 0;
+  }
+  return out;
+}
+
 function _invAddLine(desc = '', qty = 1, price = 0, discType = 'pct', discValue = 0, taxType = 'pct', taxValue = 0, productId = null, isSubscription = false) {
   const id  = ++_invLineSeq;
   const row = document.createElement('div');
@@ -5593,12 +5613,18 @@ async function _invOpenForm(existing, prefill = null) {
   }
 
   if (existing?.items?.length) {
-    existing.items.forEach(i => _invAddLine(
-      i.description, i.quantity, i.unit_price,
-      i.discount_type || 'pct', i.discount_value || 0,
-      i.tax_type || 'pct', i.tax_pct || 0,
-      i.product_id || null, !!i.is_subscription,
-    ));
+    existing.items.forEach(i => {
+      _invAddLine(
+        i.description, i.quantity, i.unit_price,
+        i.discount_type || 'pct', i.discount_value || 0,
+        i.tax_type || 'pct', i.tax_pct || 0,
+        i.product_id || null, !!i.is_subscription,
+      );
+      // Keep the line's saved warranty / rental so editing the invoice does not drop them
+      const extras = _invLineExtras(i);
+      const row    = $('#sinv-items-body').lastElementChild;
+      if (row && Object.keys(extras).length) row.dataset.lineExtras = JSON.stringify(extras);
+    });
   } else if (prefill?.items?.length) {
     prefill.items.forEach(i => _invAddLine(
       i.description, i.quantity, i.unit_price,
@@ -5645,6 +5671,7 @@ $('#sinv-form-save').addEventListener('click', async () => {
         discount_value: discVal,
         tax_pct:        taxValue,
         tax_type:       taxType,
+        ...(row.dataset.lineExtras ? JSON.parse(row.dataset.lineExtras) : {}),
       });
     }
   });
@@ -37001,6 +37028,14 @@ async function _posCreateInvoiceFromSale(sale, customerId) {
       quantity:    i.quantity,
       // Pass the original (pre-discount) unit price so the discount is visible in the totals
       unit_price:  parseFloat(i.unit_sell_price) + discPerUnit,
+      // Save warranty + rental on the invoice line so a reprint still shows them
+      ..._invLineExtras({
+        warranty_type:              i.warranty_type,
+        warranty_date:              i.warranty_expires_at,
+        rental_daily_rate:          i.rental_daily_rate,
+        rental_return_date:         i.rental_return_date,
+        rental_late_fee_multiplier: i.rental_late_fee_multiplier,
+      }),
     };
   });
 

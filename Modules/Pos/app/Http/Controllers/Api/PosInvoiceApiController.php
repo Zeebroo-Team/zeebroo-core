@@ -214,6 +214,16 @@ class PosInvoiceApiController extends Controller
                 'tax_pct'        => round((float) ($item->tax_pct ?? 0), 2),
                 'tax_type'       => $item->tax_type ?? 'pct',
                 'line_total'     => round((float) $item->line_total, 2),
+                // Warranty + rental details, so a reprint shows the same lines as the first print
+                'warranty_type'       => $item->warranty_type,
+                'warranty_date'       => $item->warranty_date?->toDateString(),
+                'warranty_expires_at' => $item->warranty_date?->toDateString(),
+                'warranty_days'       => ($item->warranty_date && $i->issue_date)
+                    ? max(0, (int) $i->issue_date->copy()->startOfDay()->diffInDays($item->warranty_date->copy()->startOfDay(), false))
+                    : null,
+                'rental_daily_rate'          => $item->rental_daily_rate !== null ? round((float) $item->rental_daily_rate, 2) : null,
+                'rental_return_date'         => $item->rental_return_date?->toDateString(),
+                'rental_late_fee_multiplier' => $item->rental_late_fee_multiplier !== null ? round((float) $item->rental_late_fee_multiplier, 2) : null,
             ])->values()->all(),
         ];
     }
@@ -246,6 +256,11 @@ class PosInvoiceApiController extends Controller
             'items.*.discount_value'  => ['nullable', 'numeric', 'min:0'],
             'items.*.tax_pct'         => ['nullable', 'numeric', 'min:0'],
             'items.*.tax_type'        => ['nullable', 'string', 'in:pct,flat,percentage'],
+            'items.*.warranty_type'   => ['nullable', 'string', 'in:lifetime,date'],
+            'items.*.warranty_date'   => ['nullable', 'date_format:Y-m-d'],
+            'items.*.rental_daily_rate'          => ['nullable', 'numeric', 'min:0'],
+            'items.*.rental_return_date'         => ['nullable', 'date_format:Y-m-d'],
+            'items.*.rental_late_fee_multiplier' => ['nullable', 'numeric', 'min:0'],
         ]);
     }
 }
