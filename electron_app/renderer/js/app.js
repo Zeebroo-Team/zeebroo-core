@@ -5253,7 +5253,9 @@ async function showInvoicePreviewModal(inv) {
   }
 }
 
-async function _invPrint(inv) {
+// The finished print document (letterhead included) plus its paper size — shared by
+// Print, Save PDF and Share so all three produce the same page.
+async function _invPrintPayload(inv) {
   const ic     = _isetupGetCfg(inv._setupKind);
   const geom   = _isetupGeom(ic);
   const lhFull = ic.lhEnabled ? await _fetchLetterhead() : null;
@@ -5265,16 +5267,55 @@ async function _invPrint(inv) {
       lhFull.height || 1123
     );
   }
-  const html = _invBuildActualDoc(inv, ic, state.currency || '', lhDataUrl);
-  await window.electronAPI.openInvoicePrint({
-    html,
-    number:      inv.invoice_number || '',
+  const docLabel = inv._docLabels?.doc || 'Invoice';
+  const number   = inv.invoice_number || '';
+  return {
+    html:        _invBuildActualDoc(inv, ic, state.currency || '', lhDataUrl),
+    number,
     status:      inv.status         || '',
     statusLabel: inv.status_label   || '',
-    docLabel:    inv._docLabels?.doc || 'Invoice',
+    docLabel,
+    filename:    number ? `${docLabel} ${number}` : docLabel,
     width:       geom.wPx,
     height:      geom.hPx || null,
-  });
+  };
+}
+
+async function _invPrint(inv) {
+  await window.electronAPI.openInvoicePrint(await _invPrintPayload(inv));
+}
+
+let _invPdfBusy = false;
+async function _invSavePdf(inv) {
+  if (_invPdfBusy || !inv) return;
+  if (!window.electronAPI?.saveDocPdf) { toast('Saving as PDF needs the latest desktop app - please update.', 'error'); return; }
+  _invPdfBusy = true;
+  try {
+    const p   = await _invPrintPayload(inv);
+    const res = await window.electronAPI.saveDocPdf({ html: p.html, filename: p.filename, width: p.width, height: p.height });
+    if (res?.success)        toast('PDF saved - click to show it in its folder', 'success', () => window.electronAPI.showInFolder(res.path));
+    else if (!res?.canceled) toast(res?.error || 'Could not save the PDF', 'error');
+  } finally { _invPdfBusy = false; }
+}
+
+const _DOC_SHARE_DONE = {
+  whatsapp:  'PDF copied - pick a chat in WhatsApp and press Ctrl+V to attach it',
+  messenger: 'PDF copied - open a chat in Messenger and press Ctrl+V to attach it',
+  email:     'PDF copied - press Ctrl+V in the new email to attach it',
+  copy:      'PDF copied - paste it (Ctrl+V) into any chat, email or folder',
+  folder:    'PDF ready - right-click it and choose Share, or drag it into any app',
+};
+async function _invSharePdf(inv, target) {
+  if (_invPdfBusy || !inv) return;
+  if (!window.electronAPI?.shareDocPdf) { toast('Sharing needs the latest desktop app - please update.', 'error'); return; }
+  _invPdfBusy = true;
+  try {
+    const p   = await _invPrintPayload(inv);
+    const res = await window.electronAPI.shareDocPdf({ html: p.html, filename: p.filename, width: p.width, height: p.height, target, subject: p.filename });
+    if (!res?.success)                             toast(res?.error || 'Could not share the PDF', 'error');
+    else if (!res.copied && target !== 'folder')   toast('PDF ready - drag it from the folder into the chat or email', 'info');
+    else                                           toast(_DOC_SHARE_DONE[target] || 'PDF ready', 'info');
+  } finally { _invPdfBusy = false; }
 }
 
 // ── Invoice form ──────────────────────────────────────────────────────────
@@ -35487,6 +35528,22 @@ $('#invp-zoom-in')?.addEventListener('click',  () => _invpZoomAt(_invpZoom * 1.2
 $('#invp-zoom-out')?.addEventListener('click', () => _invpZoomAt(_invpZoom / 1.25));
 $('#invp-zoom-fit')?.addEventListener('click', _invpResetView);
 $('#invp-print')?.addEventListener('click',    () => _invpCurrentInv && _invPrint(_invpCurrentInv));
+$('#invp-save-pdf')?.addEventListener('click', () => _invSavePdf(_invpCurrentInv));
+$('#invp-share')?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  const m = $('#invp-share-menu');
+  if (m) m.style.display = m.style.display === 'none' ? 'block' : 'none';
+});
+$('#invp-share-menu')?.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-share]');
+  if (!b) return;
+  $('#invp-share-menu').style.display = 'none';
+  _invSharePdf(_invpCurrentInv, b.dataset.share);
+});
+document.addEventListener('click', (e) => {
+  const m = $('#invp-share-menu');
+  if (m && m.style.display !== 'none' && !e.target.closest('.invp-share-wrap')) m.style.display = 'none';
+});
 $('#invp-close')?.addEventListener('click',    () => { const m = $('#inv-preview-modal'); if (m) m.style.display = 'none'; });
 
 document.addEventListener('keydown', e => {

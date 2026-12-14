@@ -54,6 +54,11 @@
   .sn-b-sold{background:#e0e7ff;color:#3730a3}
   .sn-b-in_transit{background:#fef3c7;color:#92400e}
   .sn-empty{padding:18px;text-align:center;color:var(--text-muted,#64748b);font-size:13px}
+  .sn-loading{padding:22px 18px;display:flex;flex-direction:column;align-items:center;gap:10px;color:var(--text-muted,#64748b);font-size:13px}
+  .sn-spinner{width:26px;height:26px;border:3px solid var(--border,#e5e7eb);border-top-color:var(--accent,#3b82f6);border-radius:50%;animation:sn-spin .7s linear infinite}
+  .sn-skel{height:12px;border-radius:6px;background:linear-gradient(90deg,var(--border-light,#f1f5f9) 25%,var(--border,#e5e7eb) 50%,var(--border-light,#f1f5f9) 75%);background-size:200% 100%;animation:sn-shimmer 1.2s ease-in-out infinite}
+  @keyframes sn-spin{to{transform:rotate(360deg)}}
+  @keyframes sn-shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
   .sn-chips{display:flex;gap:6px;flex-wrap:wrap}
   .sn-chip{border:1px solid var(--border,#d1d5db);background:var(--surface,#fff);border-radius:999px;padding:4px 11px;font-size:12px;cursor:pointer;color:var(--text,#0f172a)}
   .sn-chip.active{background:var(--accent,#3b82f6);border-color:var(--accent,#3b82f6);color:#fff}
@@ -135,7 +140,7 @@
         <div class="sn-body">
           <input class="sn-input" data-role="q" placeholder="Scan or type the serial number" autocomplete="off" spellcheck="false">
           <div class="sn-err" data-role="err"></div>
-          <div class="sn-hint" data-role="hint">Loading serial numbers in stock...</div>
+          <div class="sn-hint" data-role="hint"><div class="sn-skel" style="width:180px"></div></div>
           <div class="sn-list" data-role="list"></div>
         </div>
         <div class="sn-foot">
@@ -151,6 +156,7 @@
       let shown = [];
       let active = -1;
       let busy = false;
+      let loading = true;
 
       const done = result => {
         el.remove();
@@ -161,6 +167,11 @@
       const showErr = msg => { err.textContent = msg; err.style.display = msg ? 'block' : 'none'; };
 
       function render() {
+        if (loading) {
+          shown = [];
+          listEl.innerHTML = '<div class="sn-loading"><div class="sn-spinner"></div><span>Loading serial numbers in stock...</span></div>';
+          return;
+        }
         const needle = norm(q.value);
         shown = inStock.filter(s => !excluded.has(s) && (!needle || s.includes(needle)));
         if (active >= shown.length) active = shown.length - 1;
@@ -224,9 +235,10 @@
       q.addEventListener('input', () => { showErr(''); active = -1; render(); });
 
       setTimeout(() => q.focus(), 30);
-      API.productSerials(product.id, { status: 'in_stock', limit: 2000 }).then(res => {
+      API.productSerials(product.id, { status: 'in_stock', limit: 2000 }).catch(() => ({ status: 0 })).then(res => {
         if (!el.isConnected) return;
-        if (res.status === 200) {
+        loading = false;
+        if (res?.status === 200) {
           inStock = (res.body?.data || []).map(s => norm(s.serial_number));
           const free = inStock.filter(s => !excluded.has(s)).length;
           hint.textContent = inStock.length

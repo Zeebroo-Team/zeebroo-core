@@ -23554,6 +23554,27 @@ button.mp-row-del:hover { color: #dc2626; background: color-mix(in srgb, #dc2626
   cursor: pointer; display: flex; align-items: center; gap: 6px;
 }
 .invp-btn-print:hover { background: #2563eb; }
+.invp-btn-ghost {
+  padding: 6px 13px; border-radius: 7px; border: 1px solid rgba(255,255,255,.18);
+  background: rgba(255,255,255,.06); color: #e2e8f0; font-size: 13px; font-weight: 600;
+  cursor: pointer; display: flex; align-items: center; gap: 6px;
+}
+.invp-btn-ghost:hover { background: rgba(255,255,255,.13); color: #fff; }
+.invp-share-wrap { position: relative; }
+.invp-share-menu {
+  position: absolute; top: calc(100% + 6px); right: 0; z-index: 10;
+  min-width: 230px; padding: 5px; border-radius: 9px;
+  background: #1e293b; border: 1px solid rgba(255,255,255,.12);
+  box-shadow: 0 12px 32px rgba(0,0,0,.45);
+}
+.invp-share-menu button {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  padding: 8px 10px; border: none; border-radius: 6px; background: transparent;
+  color: #e2e8f0; font-size: 13px; text-align: left; cursor: pointer;
+}
+.invp-share-menu button i { width: 16px; text-align: center; font-size: 14px; }
+.invp-share-menu button:hover { background: rgba(255,255,255,.08); }
+.invp-share-sep { height: 1px; margin: 4px 6px; background: rgba(255,255,255,.1); }
 .invp-btn-close {
   width: 32px; height: 32px; border-radius: 6px; border: 1px solid rgba(255,255,255,.15);
   background: transparent; cursor: pointer;
