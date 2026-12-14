@@ -22,6 +22,7 @@ class GoodsReceiveNoteItem extends Model
         'units_per_case',
         'uom',
         'discount_percent',
+        'serial_numbers',
     ];
 
     protected function casts(): array
@@ -34,6 +35,7 @@ class GoodsReceiveNoteItem extends Model
             'sort_order' => 'integer',
             'units_per_case' => 'integer',
             'discount_percent' => 'decimal:3',
+            'serial_numbers' => 'array',
         ];
     }
 

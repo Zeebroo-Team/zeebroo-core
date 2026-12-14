@@ -924,6 +924,77 @@ test('custom HTML images from the business File Manager are embedded for the PDF
         ->toContain('https://cdn.example.com/x.png');
 });
 
+// ── Quotation Setup → Custom Data blocks ───────────────────────────────────
+
+test('custom data blocks are saved cleaned and returned with the setup', function () {
+    $res = crmQuoteSetupSave(['custom_blocks' => [
+        ['id' => 'bank', 'title' => 'Bank <b>Details</b>', 'html' => '<p onclick="x()">Acc <strong>123</strong></p><script>alert(1)</script><a href="javascript:x()">bad</a><a href="https://pay.example.com">pay</a><img src=x>', 'pos' => 'after-totals', 'style' => 'box', 'border' => false, 'width' => 55],
+        ['id' => 'empty', 'title' => '', 'html' => '<p> </p>'],
+    ]]);
+
+    $blocks = $res->getData(true)['data']['custom_blocks'];
+    expect($res->getStatusCode())->toBe(200)
+        ->and($blocks)->toHaveCount(1)
+        ->and($blocks[0]['title'])->toBe('Bank Details')
+        ->and($blocks[0]['html'])->toBe('<p>Acc <strong>123</strong></p><a>bad</a><a href="https://pay.example.com">pay</a>')
+        ->and($blocks[0]['border'])->toBeFalse()
+        ->and($blocks[0]['width'])->toBe(55)
+        ->and(crmQuoteStatus(fn () => crmQuoteSetupSave(['custom_blocks' => [['pos' => 'sideways']]])))->toBe(422)
+        ->and(crmQuoteStatus(fn () => crmQuoteSetupSave(['custom_blocks' => [['html' => str_repeat('x', QuotationTemplateService::MAX_BLOCK_HTML + 1)]]])))->toBe(422);
+});
+
+test('custom data blocks print in the built-in quotation layout and its PDF', function () {
+    $q = crmQuoteCreate();
+    crmQuoteSetupSave(['custom_blocks' => [
+        ['title' => 'Bank Details', 'html' => '<p>Acc 123</p>', 'pos' => 'after-totals'],
+        ['title' => 'Hidden', 'html' => '<p>secret</p>', 'pos' => 'bottom', 'show' => false],
+    ]]);
+
+    $html = view('sales::quotations.print', app(QuotationPrintService::class)->viewData($this->business, $q->fresh()))->render();
+
+    expect($html)->toContain('.icd-blk{')
+        ->toContain('Bank Details')
+        ->not->toContain('secret')
+        // below the totals, before the footer
+        ->and(strpos($html, 'Bank Details'))->toBeGreaterThan(strpos($html, 'Quote Total'))
+        ->and(strpos($html, 'Bank Details'))->toBeLessThan(strpos($html, 'class="qt-footer"'));
+
+    $pdf = crmQuote('pdf', 3, [$this->lead->id, $q->id]);
+    expect($pdf->getStatusCode())->toBe(200);
+});
+
+test('custom data blocks are placed around the tables of a custom HTML quotation', function () {
+    $q = crmQuoteCreate();
+    crmQuoteSetupSave([
+        'template'      => 'custom',
+        'custom_html'   => '<html><head></head><body><h1>HEAD</h1><table><tr><td><table><tr><td>inner</td></tr></table></td></tr></table><p>MID</p><table><tr><td>TOTALS</td></tr></table><p>END</p></body></html>',
+        'custom_blocks' => [
+            ['title' => 'TOPBLK', 'pos' => 'after-header'],
+            ['title' => 'BEFOREBLK', 'pos' => 'before-items'],
+            ['title' => 'AFTERITEMSBLK', 'pos' => 'after-items'],
+            ['title' => 'TOTALSBLK', 'pos' => 'after-totals'],
+            ['title' => 'BOTTOMBLK', 'pos' => 'bottom'],
+            ['title' => 'FREEBLK', 'pos' => 'free', 'x' => 20, 'y' => 30, 'width' => 50],
+        ],
+    ]);
+
+    $html = app(QuotationTemplateService::class)->render($this->business, $q->fresh());
+    $at   = fn (string $s) => strpos($html, $s);
+
+    expect($html)->toContain('</style></head>')
+        ->toContain('left:20mm;top:30mm;width:90mm;')
+        ->and($at('TOPBLK'))->toBeLessThan($at('HEAD'))
+        ->and($at('BEFOREBLK'))->toBeGreaterThan($at('HEAD'))
+        ->and($at('BEFOREBLK'))->toBeLessThan($at('inner'))
+        // after the whole first table, not its nested one
+        ->and($at('AFTERITEMSBLK'))->toBeGreaterThan($at('inner'))
+        ->and($at('AFTERITEMSBLK'))->toBeLessThan($at('MID'))
+        ->and($at('TOTALSBLK'))->toBeGreaterThan($at('TOTALS'))
+        ->and($at('TOTALSBLK'))->toBeLessThan($at('END'))
+        ->and($at('BOTTOMBLK'))->toBeGreaterThan($at('END'))
+        ->and($at('FREEBLK'))->toBeGreaterThan($at('BOTTOMBLK'));
+});
+
 test('the new migrations roll back and run again on SQLite', function () {
     $modules = dirname(__DIR__, 3);
     $files   = [

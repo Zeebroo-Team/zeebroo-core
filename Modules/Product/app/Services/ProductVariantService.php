@@ -56,6 +56,7 @@ class ProductVariantService
         'is_changeable_price',
         'is_installment',
         'installment_settings',
+        'track_serial',
     ];
 
     public function __construct(

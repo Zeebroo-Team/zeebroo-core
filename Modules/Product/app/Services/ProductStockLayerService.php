@@ -59,10 +59,15 @@ class ProductStockLayerService
                 continue;
             }
 
-            $this->createLayerFromGrnItem($item, $grn, $item->selling_unit_price !== null ? (float) $item->selling_unit_price : null);
+            $layer = $this->createLayerFromGrnItem($item, $grn, $item->selling_unit_price !== null ? (float) $item->selling_unit_price : null);
 
             $product->stock_quantity = round((float) $product->stock_quantity + (float) $item->quantity_received, 3);
             $product->save();
+
+            // Serial-tracked product: the line's serials come into stock on this batch
+            if (! empty($item->serial_numbers)) {
+                app(ProductSerialService::class)->applyGrnItem($item, $layer, $grn->branch_id !== null ? (int) $grn->branch_id : null);
+            }
         }
 
         $grn->stock_applied = true;
@@ -122,6 +127,10 @@ class ProductStockLayerService
         $grn->load('items.product');
 
         foreach ($grn->items as $item) {
+            if (! empty($item->serial_numbers)) {
+                app(ProductSerialService::class)->reverseGrnItem($item);
+            }
+
             ProductStockLayer::query()
                 ->where('goods_receive_note_item_id', $item->id)
                 ->delete();

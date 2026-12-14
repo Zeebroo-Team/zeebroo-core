@@ -80,6 +80,7 @@ class PosGoodsReceiveNoteApiController extends Controller
                     'product_id'          => $item->product_id,
                     'product_name'        => $item->product?->name ?? '—',
                     'sku'                 => $item->product?->sku,
+                    'track_serial'        => (bool) $item->product?->track_serial,
                     'quantity_ordered'    => round((float) $item->quantity, 3),
                     'quantity_received'   => round($item->quantityReceived(), 3),
                     'quantity_remaining'  => round($item->quantityRemaining(), 3),
@@ -117,6 +118,8 @@ class PosGoodsReceiveNoteApiController extends Controller
             'items'              => ['required', 'array', 'min:1'],
             'items.*.purchase_item_id'    => ['required', 'integer'],
             'items.*.quantity_received'   => ['nullable', 'numeric', 'min:0'],
+            'items.*.serial_numbers'      => ['nullable', 'array', 'max:1000'],
+            'items.*.serial_numbers.*'    => ['nullable', 'string', 'max:120'],
             'items.*.selling_unit_price'  => ['nullable', 'numeric', 'min:0'],
             'items.*.units_per_case'      => ['nullable', 'integer', 'min:1'],
             'items.*.uom'                 => ['nullable', 'string', 'max:40'],
@@ -173,6 +176,8 @@ class PosGoodsReceiveNoteApiController extends Controller
             'items.*.product_id'        => ['required', 'integer', 'min:1'],
             'items.*.quantity_received' => ['required', 'numeric', 'min:0.001'],
             'items.*.unit_cost'         => ['required', 'numeric', 'min:0'],
+            'items.*.serial_numbers'    => ['nullable', 'array', 'max:1000'],
+            'items.*.serial_numbers.*'  => ['nullable', 'string', 'max:120'],
             'items.*.units_per_case'    => ['nullable', 'integer', 'min:1'],
             'items.*.uom'               => ['nullable', 'string', 'max:40'],
             'items.*.discount_percent'  => ['nullable', 'numeric', 'min:0', 'max:100'],
@@ -370,6 +375,7 @@ class PosGoodsReceiveNoteApiController extends Controller
                     ? round((float) $item->quantity_received * (float) $item->unit_cost * (1 - (float) $item->discount_percent / 100), 2)
                     : null,
                 'line_total'         => round((float) $item->line_total, 2),
+                'serial_numbers'     => $item->serial_numbers ?? [],
             ])->values()->all(),
             'payments' => ($g->relationLoaded('ledgerTransactions') ? $g->ledgerTransactions : collect())->map(fn ($t) => [
                 'id'         => $t->id,

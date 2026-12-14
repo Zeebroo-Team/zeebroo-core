@@ -207,6 +207,8 @@ class PosInvoiceApiController extends Controller
                 'item_type'      => $item->product_id ? 'product' : ($item->service_item_id ? 'service' : 'custom'),
                 'is_subscription'=> (bool) $item->product?->is_subscription,
                 'description'    => $item->description,
+                'serial_number'  => $item->serial_number,
+                'track_serial'   => (bool) $item->product?->track_serial,
                 'quantity'       => round((float) $item->quantity, 3),
                 'unit_price'     => round((float) $item->unit_price, 2),
                 'discount_type'  => $item->discount_type ?? 'pct',
@@ -214,6 +216,16 @@ class PosInvoiceApiController extends Controller
                 'tax_pct'        => round((float) ($item->tax_pct ?? 0), 2),
                 'tax_type'       => $item->tax_type ?? 'pct',
                 'line_total'     => round((float) $item->line_total, 2),
+                // Warranty + rental details, so a reprint shows the same lines as the first print
+                'warranty_type'       => $item->warranty_type,
+                'warranty_date'       => $item->warranty_date?->toDateString(),
+                'warranty_expires_at' => $item->warranty_date?->toDateString(),
+                'warranty_days'       => ($item->warranty_date && $i->issue_date)
+                    ? max(0, (int) $i->issue_date->copy()->startOfDay()->diffInDays($item->warranty_date->copy()->startOfDay(), false))
+                    : null,
+                'rental_daily_rate'          => $item->rental_daily_rate !== null ? round((float) $item->rental_daily_rate, 2) : null,
+                'rental_return_date'         => $item->rental_return_date?->toDateString(),
+                'rental_late_fee_multiplier' => $item->rental_late_fee_multiplier !== null ? round((float) $item->rental_late_fee_multiplier, 2) : null,
             ])->values()->all(),
         ];
     }
@@ -240,12 +252,18 @@ class PosInvoiceApiController extends Controller
             'items.*.product_id'      => ['nullable', 'integer'],
             'items.*.service_item_id' => ['nullable', 'integer'],
             'items.*.description'     => ['nullable', 'string', 'max:255'],
+            'items.*.serial_number'   => ['nullable', 'string', 'max:120'],
             'items.*.quantity'        => ['required', 'numeric', 'min:0.001'],
             'items.*.unit_price'      => ['required', 'numeric', 'min:0'],
             'items.*.discount_type'   => ['nullable', 'string', 'in:pct,flat'],
             'items.*.discount_value'  => ['nullable', 'numeric', 'min:0'],
             'items.*.tax_pct'         => ['nullable', 'numeric', 'min:0'],
             'items.*.tax_type'        => ['nullable', 'string', 'in:pct,flat,percentage'],
+            'items.*.warranty_type'   => ['nullable', 'string', 'in:lifetime,date'],
+            'items.*.warranty_date'   => ['nullable', 'date_format:Y-m-d'],
+            'items.*.rental_daily_rate'          => ['nullable', 'numeric', 'min:0'],
+            'items.*.rental_return_date'         => ['nullable', 'date_format:Y-m-d'],
+            'items.*.rental_late_fee_multiplier' => ['nullable', 'numeric', 'min:0'],
         ]);
     }
 }

@@ -65,6 +65,37 @@ body {
 }
 #pi-btn-print:hover { background: #2563eb; }
 
+.pi-btn-ghost {
+  padding: 6px 13px; border-radius: 7px; font-size: 13px; font-weight: 600; cursor: pointer;
+  background: rgba(255,255,255,.06); color: #e2e8f0; border: 1px solid rgba(255,255,255,.18);
+  font-family: inherit; display: flex; align-items: center; gap: 7px;
+}
+.pi-btn-ghost:hover { background: rgba(255,255,255,.13); color: #fff; }
+.pi-btn-ghost[disabled] { opacity: .6; cursor: default; }
+#pi-share-wrap { position: relative; }
+#pi-share-menu {
+  position: absolute; top: calc(100% + 6px); right: 0; min-width: 230px; padding: 5px;
+  border-radius: 9px; background: #1e293b; border: 1px solid rgba(255,255,255,.12);
+  box-shadow: 0 12px 32px rgba(0,0,0,.45);
+}
+#pi-share-menu button {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px;
+  border: none; border-radius: 6px; background: transparent; color: #e2e8f0;
+  font-size: 13px; text-align: left; cursor: pointer; font-family: inherit;
+}
+#pi-share-menu button:hover { background: rgba(255,255,255,.08); }
+#pi-share-menu svg { width: 15px; height: 15px; flex-shrink: 0; }
+.pi-share-sep { height: 1px; margin: 4px 6px; background: rgba(255,255,255,.1); }
+
+#pi-toast {
+  position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%);
+  max-width: 560px; padding: 10px 16px; border-radius: 8px; z-index: 200;
+  background: #0f172a; color: #f1f5f9; font-size: 13px; font-weight: 500;
+  box-shadow: 0 8px 24px rgba(0,0,0,.35); display: none;
+}
+#pi-toast.err { background: #7f1d1d; }
+#pi-toast.click { cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+
 /* ── Scroll area ── */
 .pi-wrap {
   display: flex; justify-content: center; align-items: flex-start;
@@ -91,7 +122,7 @@ body {
 }
 
 @media print {
-  #pi-loading,
+  #pi-loading, #pi-toast,
   #pi-topbar { display: none !important; position: static !important; height: 0 !important; width: 0 !important; overflow: hidden !important; }
   body { background: transparent !important; }
   .pi-wrap {
@@ -125,6 +156,24 @@ body {
   </div>
   <div id="pi-topbar-right">
     <button id="pi-btn-close" onclick="window.close()">Close</button>
+    <button id="pi-btn-save" class="pi-btn-ghost" onclick="saveAsPdf()" title="Save this document as a PDF on your PC">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      Save PDF
+    </button>
+    <div id="pi-share-wrap">
+      <button id="pi-btn-share" class="pi-btn-ghost" onclick="toggleShareMenu(event)" title="Share this document as a PDF">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.6" y1="13.5" x2="15.4" y2="17.5"/><line x1="15.4" y1="6.5" x2="8.6" y2="10.5"/></svg>
+        Share
+      </button>
+      <div id="pi-share-menu" style="display:none">
+        <button data-share="whatsapp"><svg viewBox="0 0 24 24" fill="#22c55e"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm5.3 14.1c-.2.6-1.3 1.2-1.8 1.3-.5.1-1 .1-3.3-.8-2.8-1.1-4.5-3.9-4.7-4.1-.1-.2-1.1-1.5-1.1-2.8s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.9 2.1c.1.2.1.3 0 .5l-.3.5-.4.4c-.1.1-.3.3-.1.6.2.3.7 1.2 1.6 2 1.1 1 2 1.3 2.3 1.4.3.1.4.1.6-.1l.8-1c.2-.3.4-.2.6-.1l2 1c.3.1.5.2.5.3.1.2.1.7-.1 1.3z"/></svg> WhatsApp</button>
+        <button data-share="messenger"><svg viewBox="0 0 24 24" fill="#3b82f6"><path d="M12 2C6.4 2 2 6.1 2 11.6c0 2.9 1.2 5.4 3.1 7.1v3.3l3-1.7c1.2.3 2.5.5 3.9.5 5.6 0 10-4.1 10-9.6S17.6 2 12 2zm1 12.9-2.5-2.7-5 2.7 5.5-5.8 2.6 2.7 4.9-2.7-5.5 5.8z"/></svg> Facebook Messenger</button>
+        <button data-share="email"><svg viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><polyline points="22 6 12 13 2 6"/></svg> Email</button>
+        <div class="pi-share-sep"></div>
+        <button data-share="copy"><svg viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg> Copy PDF (paste anywhere)</button>
+        <button data-share="folder"><svg viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg> Show in folder</button>
+      </div>
+    </div>
     <button id="pi-btn-print" onclick="printInvoice()">
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
       Print Invoice
@@ -138,6 +187,8 @@ body {
     <iframe id="pi-frame" class="pi-frame" scrolling="no" frameborder="0"></iframe>
   </div>
 </div>
+
+<div id="pi-toast"></div>
 
 <script>
 (function () {
@@ -158,6 +209,7 @@ body {
   }
 
   function render(data) {
+    current = data;
     var title = document.getElementById('pi-title');
     var badge = document.getElementById('pi-badge');
     // docLabel lets other documents (e.g. quotations) reuse this print window
@@ -204,6 +256,93 @@ body {
     }
   }
   window.printInvoice = printInvoice;
+
+  // ── Save as PDF / Share ──────────────────────────────────────────────
+  var current = null;   // the data last rendered (html + paper size)
+  var busy    = false;
+  var toastTimer = null;
+
+  function showToast(msg, opts) {
+    opts = opts || {};
+    var el = document.getElementById('pi-toast');
+    el.textContent = msg;
+    el.className   = (opts.error ? 'err ' : '') + (opts.onClick ? 'click' : '');
+    el.onclick     = opts.onClick ? function () { opts.onClick(); el.style.display = 'none'; } : null;
+    el.style.display = 'block';
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.style.display = 'none'; }, opts.ms || 5000);
+  }
+
+  function pdfOpts() {
+    var label = current.docLabel || 'Invoice';
+    return {
+      html:     current.html,
+      filename: current.filename || (current.number ? label + ' ' + current.number : label),
+      width:    current.width  || 794,
+      height:   current.height || null,
+    };
+  }
+
+  function setBusy(on, btnId, text) {
+    busy = on;
+    var b = document.getElementById(btnId);
+    if (!b) return;
+    b.disabled = on;
+    if (b.lastChild) b.lastChild.textContent = ' ' + text;
+  }
+
+  async function saveAsPdf() {
+    if (busy || !current) return;
+    if (!window.electronAPI.saveDocPdf) { showToast('Saving as PDF needs the latest desktop app - please update.', { error: true }); return; }
+    setBusy(true, 'pi-btn-save', 'Saving…');
+    try {
+      var res = await window.electronAPI.saveDocPdf(pdfOpts());
+      if (res && res.success) {
+        showToast('PDF saved - click to show it in its folder', { onClick: function () { window.electronAPI.showInFolder(res.path); } });
+      } else if (!res || !res.canceled) {
+        showToast((res && res.error) || 'Could not save the PDF', { error: true });
+      }
+    } finally { setBusy(false, 'pi-btn-save', 'Save PDF'); }
+  }
+  window.saveAsPdf = saveAsPdf;
+
+  var SHARE_DONE = {
+    whatsapp:  'PDF copied - pick a chat in WhatsApp and press Ctrl+V to attach it',
+    messenger: 'PDF copied - open a chat in Messenger and press Ctrl+V to attach it',
+    email:     'PDF copied - press Ctrl+V in the new email to attach it',
+    copy:      'PDF copied - paste it (Ctrl+V) into any chat, email or folder',
+    folder:    'PDF ready - right-click it and choose Share, or drag it into any app',
+  };
+
+  async function sharePdf(target) {
+    if (busy || !current) return;
+    if (!window.electronAPI.shareDocPdf) { showToast('Sharing needs the latest desktop app - please update.', { error: true }); return; }
+    setBusy(true, 'pi-btn-share', 'Preparing…');
+    try {
+      var o = pdfOpts();
+      o.target  = target;
+      o.subject = o.filename;
+      var res = await window.electronAPI.shareDocPdf(o);
+      if (!res || !res.success)                    showToast((res && res.error) || 'Could not share the PDF', { error: true });
+      else if (!res.copied && target !== 'folder') showToast('PDF ready - drag it from the folder into the chat or email', { ms: 8000 });
+      else                                         showToast(SHARE_DONE[target] || 'PDF ready', { ms: 8000 });
+    } finally { setBusy(false, 'pi-btn-share', 'Share'); }
+  }
+
+  function toggleShareMenu(e) {
+    e.stopPropagation();
+    var m = document.getElementById('pi-share-menu');
+    m.style.display = m.style.display === 'none' ? 'block' : 'none';
+  }
+  window.toggleShareMenu = toggleShareMenu;
+
+  document.addEventListener('click', function (e) {
+    var m = document.getElementById('pi-share-menu');
+    if (!m || m.style.display === 'none') return;
+    var b = e.target.closest('[data-share]');
+    if (b) { m.style.display = 'none'; sharePdf(b.dataset.share); return; }
+    if (!e.target.closest('#pi-share-wrap')) m.style.display = 'none';
+  });
 
   window.addEventListener('DOMContentLoaded', async function () {
     var data = await window.electronAPI.getInvoicePrintData();

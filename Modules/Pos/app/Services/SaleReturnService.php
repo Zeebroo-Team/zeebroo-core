@@ -140,6 +140,11 @@ class SaleReturnService
                         $product,
                     );
                 }
+
+                // A serial-numbered unit handed back is in stock again
+                if (filled($saleItem->serial_number)) {
+                    app(\Modules\Product\Services\ProductSerialService::class)->releaseSaleItem($saleItem);
+                }
             }
 
             return $saleReturn->load('items');

@@ -43,6 +43,9 @@ class PosStockTransferApiController extends Controller
             'lines'                 => ['required', 'array', 'min:1'],
             'lines.*.product_id'    => ['required', 'integer'],
             'lines.*.quantity'      => ['required', 'numeric', 'min:0.001'],
+            // Serial-tracked products: the units being moved
+            'lines.*.serial_numbers'   => ['nullable', 'array', 'max:1000'],
+            'lines.*.serial_numbers.*' => ['nullable', 'string', 'max:120'],
         ]);
 
         $transfer = $this->service->create($business, $data, $request->user());

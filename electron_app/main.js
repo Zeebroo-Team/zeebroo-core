@@ -1181,6 +1181,127 @@ ipcMain.handle('save-html-pdf', async (e, opts = {}) => {
   }
 });
 
+// ── Document PDF (invoice / quotation / POS sale) — save + share ──────────
+// Renders a print document (the same HTML the preview shows) to a PDF at its own
+// paper size. widthPx/heightPx are CSS px at 96 dpi; a missing height means
+// continuous roll paper, so the page is sized to the content.
+const DOC_PDF_COLOR_CSS = '<style>*,*::before,*::after{-webkit-print-color-adjust:exact !important;print-color-adjust:exact !important;}</style>';
+
+function _docPdfFilename(name) {
+  const base = String(name || 'document').replace(/\.pdf$/i, '').replace(/[\\/:*?"<>|]+/g, '-').trim() || 'document';
+  return base.slice(0, 120) + '.pdf';
+}
+
+async function _renderDocPdf(html, widthPx, heightPx) {
+  const os      = require('os');
+  const tmpHtml = path.join(os.tmpdir(), `zeebroo-doc-${Date.now()}.html`);
+  const w       = Number(widthPx) || 794;
+  const doc     = /<\/head>/i.test(html) ? html.replace(/<\/head>/i, DOC_PDF_COLOR_CSS + '</head>') : DOC_PDF_COLOR_CSS + html;
+
+  const renderWin = new BrowserWindow({
+    width: Math.max(400, Math.round(w)), height: 1200, show: false, skipTaskbar: true,
+    webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true },
+  });
+  try {
+    // A file instead of a data: URL — letterhead images make the HTML large
+    fs.writeFileSync(tmpHtml, doc, 'utf8');
+    await renderWin.loadFile(tmpHtml);
+    let h = Number(heightPx) || 0;
+    if (!h) {
+      const contentPx = await renderWin.webContents.executeJavaScript(`
+        Promise.race([
+          Promise.all([...document.images].map(img => img.complete ? null
+            : new Promise(r => { img.onload = img.onerror = r; }))),
+          new Promise(r => setTimeout(r, 3000)),
+        ]).then(() => document.fonts ? document.fonts.ready : null)
+          .then(() => Math.ceil(document.documentElement.scrollHeight))
+      `);
+      h = (contentPx || 1123) + 4;
+    }
+    return await renderWin.webContents.printToPDF({
+      pageSize:          { width: w / 96, height: h / 96 },
+      margins:           { top: 0, bottom: 0, left: 0, right: 0 },
+      printBackground:   true,
+      // Paper documents carry their own @page size; roll paper uses the measured height
+      preferCSSPageSize: !!Number(heightPx),
+    });
+  } finally {
+    if (!renderWin.isDestroyed()) renderWin.destroy();
+    try { fs.unlinkSync(tmpHtml); } catch (_) {}
+  }
+}
+
+// Puts the file itself on the clipboard (not its text), so Ctrl+V in WhatsApp,
+// Messenger, Telegram, an email or a folder attaches the PDF.
+function _copyFileToClipboard(filePath) {
+  const { execFile } = require('child_process');
+  return new Promise((resolve) => {
+    if (process.platform === 'win32') {
+      const ps = `Set-Clipboard -LiteralPath '${filePath.replace(/'/g, "''")}'`;
+      execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true },
+        (err) => resolve(!err));
+    } else if (process.platform === 'darwin') {
+      const as = `set the clipboard to (POSIX file "${filePath.replace(/(["\\])/g, '\\$1')}")`;
+      execFile('osascript', ['-e', as], (err) => resolve(!err));
+    } else {
+      resolve(false);
+    }
+  });
+}
+
+ipcMain.handle('save-doc-pdf', async (e, opts = {}) => {
+  const { html = '', filename = 'document.pdf', width, height } = opts;
+  try {
+    const pdf    = await _renderDocPdf(html, width, height);
+    const parent = BrowserWindow.fromWebContents(e.sender) || mainWindow;
+    const { canceled, filePath } = await dialog.showSaveDialog(parent, {
+      title:       'Save as PDF',
+      defaultPath: path.join(app.getPath('documents'), _docPdfFilename(filename)),
+      filters:     [{ name: 'PDF document', extensions: ['pdf'] }],
+    });
+    if (canceled || !filePath) return { success: false, canceled: true };
+    fs.writeFileSync(filePath, pdf);
+    return { success: true, path: filePath };
+  } catch (err) {
+    return { success: false, error: err.message || String(err) };
+  }
+});
+
+// target: whatsapp | messenger | email | copy | folder
+ipcMain.handle('share-doc-pdf', async (_e, opts = {}) => {
+  const { html = '', filename = 'document.pdf', width, height, target = 'copy', subject = '' } = opts;
+  const os = require('os');
+  try {
+    const pdf = await _renderDocPdf(html, width, height);
+    // A readable name, since that is what the person receiving it sees
+    const dir = path.join(os.tmpdir(), 'Zeebroo Share');
+    fs.mkdirSync(dir, { recursive: true });
+    const filePath = path.join(dir, _docPdfFilename(filename));
+    fs.writeFileSync(filePath, pdf);
+
+    if (target === 'folder') { shell.showItemInFolder(filePath); return { success: true, path: filePath, copied: false }; }
+
+    const copied = await _copyFileToClipboard(filePath);
+    let opened = '';
+    if (target === 'whatsapp') {
+      const hasApp = !!(app.getApplicationNameForProtocol && app.getApplicationNameForProtocol('whatsapp://'));
+      if (hasApp) { await shell.openExternal('whatsapp://send'); opened = 'app'; }
+      else        { await shell.openExternal('https://web.whatsapp.com/'); opened = 'web'; }
+    } else if (target === 'messenger') {
+      await shell.openExternal('https://www.messenger.com/'); opened = 'web';
+    } else if (target === 'email') {
+      const subj = subject || _docPdfFilename(filename).replace(/\.pdf$/i, '');
+      await shell.openExternal(`mailto:?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent('Please find the attached ' + subj + '.')}`);
+      opened = 'app';
+    }
+    // Browsers can't always take a pasted file, so also show it for drag and drop
+    if (opened === 'web' || !copied) shell.showItemInFolder(filePath);
+    return { success: true, path: filePath, copied, opened };
+  } catch (err) {
+    return { success: false, error: err.message || String(err) };
+  }
+});
+
 // ── API proxy (avoids CORS in renderer) ──────────────────────────────────
 const https = require('https');
 const http  = require('http');
