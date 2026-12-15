@@ -26,6 +26,17 @@ class EnsureSubscriptionSettled
             return $next($request);
         }
 
+        // No package yet - locked until the owner picks one (same picker as an expired trial).
+        if ($business->needsPackage()) {
+            $requester = $request->user();
+
+            return response()->json([
+                'message' => 'Your business does not have a plan yet. Choose a plan to start using Zeebroo POS.',
+                'code' => 'package_required',
+                'can_change_plan' => $requester instanceof User && (int) $business->user_id === (int) $requester->id,
+            ], 402);
+        }
+
         if ($business->trialHasExpired()) {
             $requester = $request->user();
 

@@ -22,7 +22,7 @@ class PlanController extends Controller
     public function choose(Request $request): View|RedirectResponse
     {
         $business = Business::currentForNavbar($request->user());
-        if (! $business || ! $business->isOnTrial()) {
+        if (! $business || ! $this->plans->isChoosing($business)) {
             return redirect()->route('dashboard');
         }
 
@@ -31,6 +31,7 @@ class PlanController extends Controller
             'isOwner' => $this->plans->canChange($business, $request->user()),
             'packages' => $this->plans->options('web'),
             'expired' => $business->trialHasExpired(),
+            'noPackage' => $business->needsPackage(),
         ]);
     }
 

@@ -8,10 +8,17 @@
 @section('content')
 @include('package::plan._styles')
 <div class="pl-wrap">
-    @if($expired)
+    @if($noPackage)
+        <span class="pl-eyebrow pl-eyebrow--bad"><i class="fa fa-box-open"></i> No plan selected</span>
+        <h1 class="pl-title">Choose a plan to continue</h1>
+        <p class="pl-sub">{{ $business->name }} does not have a plan yet. Pick the plan that fits your business to unlock Zeebroo. Your data is safe - you continue right where you left off.</p>
+        @if($isOwner)
+            <form method="POST" action="{{ route('logout') }}" style="margin:-6px 0 18px">@csrf<button class="pl-btn pl-btn--ghost" type="submit"><i class="fa fa-right-from-bracket"></i> Sign out</button></form>
+        @endif
+    @elseif($expired)
         <span class="pl-eyebrow pl-eyebrow--bad"><i class="fa fa-hourglass-end"></i> Free trial ended</span>
         <h1 class="pl-title">Your free trial has ended</h1>
-        <p class="pl-sub">Choose a plan to keep using {{ $business->name }}. Your data is safe — pick a plan and you'll continue where you left off.</p>
+        <p class="pl-sub">Choose a plan to keep using {{ $business->name }}. Your data is safe - pick a plan and you'll continue where you left off.</p>
     @else
         @php $daysLeft = $business->trialDaysLeft(); @endphp
         <span class="pl-eyebrow"><i class="fa fa-gift"></i> Free trial · {{ $daysLeft === 0 ? 'last day' : $daysLeft.' '.\Illuminate\Support\Str::plural('day', $daysLeft).' left' }}</span>
@@ -52,7 +59,7 @@
                     <a class="pl-btn" href="{{ route('plan.review', $pkg) }}">Choose {{ $pkg->name }} <i class="fa fa-arrow-right"></i></a>
                 </div>
             @empty
-                <p class="pl-sub">No plans are available right now — please contact support.</p>
+                <p class="pl-sub">No plans are available right now - please contact support.</p>
             @endforelse
         </div>
     @endif

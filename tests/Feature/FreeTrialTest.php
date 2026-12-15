@@ -340,6 +340,64 @@ test('moving to a real plan forgets the tried package', function () {
         ->and($business->effectiveFeatureKeys())->toBe(['account_management']);
 });
 
+test('a business with no package, no trial and no admin grant needs a package', function () {
+    DB::table('businesses')->where('id', 7)->update(['package_id' => null]);
+    expect($this->business->fresh()->needsPackage())->toBeTrue();
+
+    // Admin grants keep a package-less business usable.
+    DB::table('businesses')->where('id', 7)->update(['has_unlimited_access' => true]);
+    expect($this->business->fresh()->needsPackage())->toBeFalse();
+    DB::table('businesses')->where('id', 7)->update(['has_unlimited_access' => false, 'has_manual_features' => true]);
+    expect($this->business->fresh()->needsPackage())->toBeFalse();
+
+    // Having a package (or a trial) is never "needs a package".
+    DB::table('businesses')->where('id', 7)->update(['has_manual_features' => false, 'package_id' => 2]);
+    expect($this->business->fresh()->needsPackage())->toBeFalse();
+});
+
+test('the owner of a business with no package can pick one, and members cannot', function () {
+    DB::table('businesses')->where('id', 7)->update(['package_id' => null]);
+    $plans = app(PlanChangeService::class);
+
+    expect($plans->canChange($this->business->fresh(), User::find(2)))->toBeFalse()
+        ->and($plans->canChange($this->business->fresh(), $this->owner))->toBeTrue();
+
+    $result = $plans->start($this->business->fresh(), Package::find(4), $this->owner->fresh(), [], 'web', 'https://ok', 'https://cancel');
+
+    $business = $this->business->fresh();
+    expect($result['applied'])->toBeTrue()
+        ->and($business->package_id)->toBe(4)
+        ->and($business->needsPackage())->toBeFalse()
+        ->and($plans->canChange($business, $this->owner))->toBeFalse();
+});
+
+test('a business that already has a real package cannot use the plan picker', function () {
+    DB::table('businesses')->where('id', 7)->update(['package_id' => 2]);
+
+    expect(app(PlanChangeService::class)->canChange($this->business->fresh(), $this->owner))->toBeFalse();
+});
+
+test('the POS API locks a business with no package with package_required', function () {
+    DB::table('businesses')->where('id', 7)->update(['package_id' => null]);
+
+    $request = \Illuminate\Http\Request::create('/api/v1/pos/products', 'GET', ['business_id' => 7]);
+    $request->setUserResolver(fn () => $this->owner);
+
+    $middleware = new class extends \Modules\Pos\Http\Middleware\EnsureSubscriptionSettled
+    {
+        public function resolveBusinessForApi(\Illuminate\Http\Request $request): Business|\Illuminate\Http\JsonResponse
+        {
+            return Business::find(7);
+        }
+    };
+
+    $response = $middleware->handle($request, fn () => response()->json(['ok' => true]));
+
+    expect($response->getStatusCode())->toBe(402)
+        ->and($response->getData(true)['code'])->toBe('package_required')
+        ->and($response->getData(true)['can_change_plan'])->toBeTrue();
+});
+
 test('only the owner of a trial business may change its plan', function () {
     trialStart($this);
 

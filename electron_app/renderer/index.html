@@ -5141,7 +5141,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 
     <!-- Free trial → "Choose your plan" (also the lock screen once the trial expired) -->
     <div id="trial-plan-overlay" class="trial-plan-overlay mac-overlay" style="display:none">
-      <div class="mac-window trial-plan-window" style="width:1000px;max-width:96vw;max-height:90vh">
+      <div class="mac-window trial-plan-window">
         <div class="mac-titlebar">
           <div class="mac-title">
             <span class="mac-title-icon trial-plan-title-icon"><i class="fa fa-gem"></i></span>
@@ -5155,7 +5155,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <div class="mac-scroll" id="trial-plan-body"></div>
         <div class="po-aim-footer mac-footer" style="justify-content:space-between;align-items:center">
           <span class="pm-foot-note"><i class="fa fa-lock"></i> Prices are per month · paid securely with Stripe</span>
-          <button class="po-btn-ghost" id="trial-plan-close-btn"><i class="fa fa-xmark"></i> Close</button>
+          <div class="tp-foot-actions" id="trial-plan-foot"></div>
         </div>
       </div>
     </div>

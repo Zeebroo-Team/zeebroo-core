@@ -431,7 +431,7 @@
                 <div class="adu-field">
                     <label for="adpPackage">Package</label>
                     <select id="adpPackage" name="package_id">
-                        <option value="">No package (unrestricted — all features)</option>
+                        <option value="">No package (user must choose a plan on sign-in)</option>
                         <option value="manual">Manual — choose features individually</option>
                         @foreach($packages as $package)
                             <option value="{{ $package->id }}" data-features="{{ json_encode($package->features ?? []) }}" data-max-users="{{ $package->max_users }}">{{ $package->name }}</option>

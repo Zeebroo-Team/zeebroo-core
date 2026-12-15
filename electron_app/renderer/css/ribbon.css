@@ -26266,15 +26266,61 @@ body.dark .trial-bar .billing-alert-dismiss { color: var(--text-muted); }
 .trial-plan-window .trial-plan-chip i, .trial-plan-window .trial-plan-box h4 i, .trial-plan-window .pm-foot-note i { color: var(--accent); }
 .trial-plan-window .mac-title-sub { white-space: normal; }
 .trial-plan-window .mac-scroll { padding: 20px 22px; }
-.trial-plan-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+/* Window size per step (trial-plan.js showStep glides between them) */
+.trial-plan-window { width: 1000px; max-width: 96vw; max-height: 90vh; overflow: hidden; }
+.trial-plan-window.is-narrow { width: 520px; }
+/* Narrow sheet: the hero and rows say it all - drop the long subtitle and footer note */
+.trial-plan-window.is-narrow .mac-title-sub,
+.trial-plan-window.is-narrow .pm-foot-note { display: none; }
+.trial-plan-window.is-narrow .mac-scroll { padding: 22px 24px 18px; }
+.tp-foot-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.tp-foot-actions .po-btn-primary { min-width: 120px; justify-content: center; }
+.trial-plan-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
 .trial-plan-pkg {
   border-radius: 12px; padding: 16px 18px; display: flex; flex-direction: column; gap: 9px;
   background: var(--mac-panel); box-shadow: 0 0 0 .5px var(--mac-line), 0 1px 3px rgba(0,0,0,.05);
-  transition: box-shadow .15s, transform .15s;
+  transition: box-shadow .2s ease, transform .2s ease;
+}
+/* Picker cards are radio buttons: click to select, macOS-style accent ring */
+button.trial-plan-pkg {
+  border: 0; margin: 0; width: 100%; text-align: left; font: inherit; color: var(--mac-text);
+  cursor: pointer; outline: none; -webkit-tap-highlight-color: transparent;
 }
 .trial-plan-pkg:hover { box-shadow: 0 0 0 .5px var(--mac-line), 0 6px 18px rgba(0,0,0,.08); transform: translateY(-1px); }
+button.trial-plan-pkg:focus-visible { box-shadow: 0 0 0 .5px var(--mac-line), 0 0 0 3.5px rgba(0,122,255,.38); }
+button.trial-plan-pkg.is-selected,
+button.trial-plan-pkg.is-selected:hover { box-shadow: 0 0 0 2px var(--mac-accent, #007aff), 0 8px 22px rgba(0,122,255,.14); transform: none; }
+.tp-pkg-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.tp-radio {
+  flex-shrink: 0; width: 20px; height: 20px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  box-shadow: inset 0 0 0 1.5px var(--mac-line); color: transparent; font-size: 10px;
+  transition: background-color .18s ease, box-shadow .18s ease, color .18s ease, transform .18s ease;
+}
+button.trial-plan-pkg.is-selected .tp-radio { background: var(--mac-accent, #007aff); box-shadow: none; color: #fff; transform: scale(1.06); }
+.tp-pkg-desc { font-size: 12.5px; color: var(--mac-muted); line-height: 1.5; }
 .trial-plan-pkg--rec { box-shadow: 0 0 0 1px #34c759, 0 0 0 4px rgba(52,199,89,.14); }
+.trial-plan-pkg--rec:hover { box-shadow: 0 0 0 1px #34c759, 0 0 0 4px rgba(52,199,89,.14), 0 6px 18px rgba(0,0,0,.08); }
+.tp-pkg-switch { margin-top: auto; align-self: flex-start; }
 .trial-plan-pkg h3 { margin: 0; font-size: 14.5px; font-weight: 600; }
+/* Review step: centred summary + grouped rows, like a macOS settings sheet */
+.tp-review-hero { text-align: center; padding: 0 0 18px; }
+.tp-review-icon {
+  width: 44px; height: 44px; margin: 0 auto 10px; border-radius: 12px; display: flex; align-items: center; justify-content: center;
+  font-size: 20px; color: var(--mac-accent, #007aff); background: rgba(0,122,255,.10);
+}
+.tp-review-hero h3 { margin: 0 0 2px; font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
+.tp-review-hero .trial-plan-price { font-size: 26px; }
+.tp-review-hero p { margin: 6px auto 0; max-width: 400px; font-size: 13px; color: var(--mac-muted); line-height: 1.5; }
+.tp-group {
+  border-radius: 10px; margin-bottom: 14px; background: var(--mac-panel);
+  box-shadow: 0 0 0 .5px var(--mac-line), 0 1px 2px rgba(0,0,0,.04);
+}
+.tp-row { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 9px 14px; font-size: 13px; }
+.tp-row + .tp-row { border-top: .5px solid var(--mac-line); }
+.tp-row > span:first-child { color: var(--mac-muted); flex-shrink: 0; }
+.tp-row > span:last-child { font-weight: 500; text-align: right; }
+.tp-row--stack { flex-direction: column; align-items: stretch; gap: 8px; padding-bottom: 12px; }
+@media (prefers-reduced-motion: reduce) { .trial-plan-pkg, .tp-radio { transition: none; } }
 .trial-plan-price { font-size: 22px; font-weight: 700; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
 .trial-plan-price small { font-size: 11.5px; color: var(--mac-muted); font-weight: 500; }
 .trial-plan-chips { display: flex; flex-wrap: wrap; gap: 4px; }

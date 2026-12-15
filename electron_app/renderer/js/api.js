@@ -15,6 +15,9 @@ const API = (() => {
     if (res.status === 402 && res.body?.code === 'trial_expired') {
       window.dispatchEvent(new CustomEvent('api-trial-expired', { detail: res.body }));
     }
+    if (res.status === 402 && res.body?.code === 'package_required') {
+      window.dispatchEvent(new CustomEvent('api-package-required', { detail: res.body }));
+    }
     if (res.status === 403 && res.body?.code === 'feature_not_in_plan') {
       console.warn(`[plan] ${method} ${path} blocked: "${res.body.feature}" is not in this business's plan`);
       window.dispatchEvent(new CustomEvent('api-feature-not-in-plan', { detail: { ...res.body, method, path } }));
