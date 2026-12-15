@@ -20,6 +20,12 @@ class EnsureSubscriptionSettled
 
     public function handle(Request $request, Closure $next)
     {
+        // Platform admins are never asked to pick a plan or pay.
+        $requester = $request->user();
+        if ($requester instanceof User && $requester->hasRole('admin')) {
+            return $next($request);
+        }
+
         $business = $this->resolveBusinessForApi($request);
         if ($business instanceof JsonResponse) {
             // Let the real controller report its own business-resolution error.

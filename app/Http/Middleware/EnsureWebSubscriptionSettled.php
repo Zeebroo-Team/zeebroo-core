@@ -47,6 +47,13 @@ final class EnsureWebSubscriptionSettled
             return $next($request);
         }
 
+        // Platform admins are never asked to pick a plan or pay. While an admin
+        // impersonates someone, the request user is that person, so they are
+        // still checked as usual.
+        if ($user->hasRole('admin')) {
+            return $next($request);
+        }
+
         $business = Business::currentForNavbar($user);
         if ($business === null) {
             return $next($request);

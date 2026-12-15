@@ -28,6 +28,18 @@ beforeEach(function () {
         $t->rememberToken();
         $t->timestamps();
     });
+    // The subscription middlewares check hasRole('admin').
+    Schema::create('roles', function (Blueprint $t) {
+        $t->id();
+        $t->string('name');
+        $t->string('guard_name');
+        $t->timestamps();
+    });
+    Schema::create('model_has_roles', function (Blueprint $t) {
+        $t->unsignedBigInteger('role_id');
+        $t->string('model_type');
+        $t->unsignedBigInteger('model_id');
+    });
     Schema::create('packages', function (Blueprint $t) {
         $t->id();
         $t->string('name');
@@ -396,6 +408,40 @@ test('the POS API locks a business with no package with package_required', funct
     expect($response->getStatusCode())->toBe(402)
         ->and($response->getData(true)['code'])->toBe('package_required')
         ->and($response->getData(true)['can_change_plan'])->toBeTrue();
+});
+
+test('an admin account is never locked by the plan or payment checks', function () {
+    DB::table('businesses')->where('id', 7)->update(['package_id' => null]);
+
+    $admin = new class extends User
+    {
+        protected $table = 'users';
+
+        public function hasRole($roles, ?string $guard = null): bool
+        {
+            return $roles === 'admin';
+        }
+    };
+    $admin->forceFill(['id' => 1, 'name' => 'Admin', 'email' => 'admin@example.test'])->exists = true;
+
+    // POS API: passes straight through even though the business has no package.
+    $request = \Illuminate\Http\Request::create('/api/v1/pos/products', 'GET', ['business_id' => 7]);
+    $request->setUserResolver(fn () => $admin);
+    $pos = new class extends \Modules\Pos\Http\Middleware\EnsureSubscriptionSettled
+    {
+        public function resolveBusinessForApi(\Illuminate\Http\Request $request): Business|\Illuminate\Http\JsonResponse
+        {
+            return Business::find(7);
+        }
+    };
+    expect($pos->handle($request, fn () => response()->json(['ok' => true]))->getStatusCode())->toBe(200);
+
+    // Web: the admin panel opens instead of redirecting to the plan picker.
+    $web = \Illuminate\Http\Request::create('/admin', 'GET');
+    $web->setUserResolver(fn () => $admin);
+    $response = (new \App\Http\Middleware\EnsureWebSubscriptionSettled)->handle($web, fn () => response('admin panel'));
+    expect($response->getStatusCode())->toBe(200)
+        ->and($response->getContent())->toBe('admin panel');
 });
 
 test('only the owner of a trial business may change its plan', function () {
