@@ -103,7 +103,12 @@ class ProductService
         return $product;
     }
 
-    public function update(Product $product, array $data): Product
+    /**
+     * $stockBranchId: set when stock is kept per branch. The stock_quantity typed
+     * is then that branch's count, so it changes that branch's batches and moves
+     * the product's total by the difference instead of replacing it.
+     */
+    public function update(Product $product, array $data, ?int $stockBranchId = null): Product
     {
         $categoryIds = $data['product_category_ids'] ?? null;
         $brandIds = $data['product_brand_ids'] ?? null;
@@ -121,9 +126,26 @@ class ProductService
 
         $oldStock = (float) $product->stock_quantity;
 
-        DB::transaction(function () use ($product, $data, $oldStock): void {
+        $branchTarget = null;
+        if ($stockBranchId !== null && array_key_exists('stock_quantity', $data)) {
+            $branchTarget = $data['stock_quantity'] !== null ? max(0.0, (float) $data['stock_quantity']) : null;
+            unset($data['stock_quantity']);
+        }
+
+        DB::transaction(function () use ($product, $data, $oldStock, $stockBranchId, $branchTarget): void {
             $product->fill($data);
             $product->save();
+
+            if ($branchTarget !== null) {
+                $branchStock = $this->productStockLayerService->branchStock($product, $stockBranchId);
+                if (abs($branchTarget - $branchStock) > 0.0005) {
+                    $this->productStockLayerService->reconcileLayersToStock($product, $branchTarget, $stockBranchId);
+                    $product->stock_quantity = max(0.0, round($oldStock + $branchTarget - $branchStock, 3));
+                    $product->save();
+                }
+
+                return;
+            }
 
             if (array_key_exists('stock_quantity', $data)
                 && $data['stock_quantity'] !== null

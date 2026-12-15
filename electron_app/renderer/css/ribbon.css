@@ -7733,7 +7733,10 @@ body.dark .att-flag.missing { color: #f87171; }
 }
 
 .product-card:hover { border-color: var(--accent); transform: translateY(-1px); }
-.product-card.is-out { opacity: .5; cursor: not-allowed; pointer-events: none; }
+/* No pointer-events:none here - out-of-stock cards still need the right-click
+   menu (Edit product, Copy). Left-click is never bound to .is-out cards. */
+.product-card.is-out { opacity: .5; cursor: not-allowed; }
+.product-card.is-out:hover { border-color: var(--border); transform: none; }
 .product-card.kbd-selected {
   border-color: var(--accent); transform: translateY(-2px);
   box-shadow: 0 0 0 3px rgba(78,142,247,.22), var(--shadow-sm);

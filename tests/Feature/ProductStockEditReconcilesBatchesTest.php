@@ -23,6 +23,7 @@ beforeEach(function () {
         $t->string('name');
         $t->string('sku')->nullable();
         $t->decimal('unit_price', 12, 2)->nullable();
+        $t->decimal('cost_price', 12, 2)->nullable();
         $t->decimal('stock_quantity', 12, 3)->default(0);
         $t->boolean('is_active')->default(true);
         $t->boolean('is_bundle')->default(false);
@@ -38,6 +39,7 @@ beforeEach(function () {
         $t->unsignedBigInteger('branch_id')->nullable();
         $t->unsignedBigInteger('product_id');
         $t->unsignedBigInteger('goods_receive_note_item_id')->nullable();
+        $t->unsignedBigInteger('stock_transfer_line_id')->nullable();
         $t->decimal('quantity_received', 12, 3)->default(0);
         $t->decimal('quantity_remaining', 12, 3)->default(0);
         $t->decimal('unit_cost', 12, 2)->default(0);
@@ -90,11 +92,12 @@ function stockProduct(float $stock): Product
     return Product::query()->forceCreate(['business_id' => 84, 'name' => 'Coolant 4L', 'unit_price' => 2150, 'stock_quantity' => $stock])->fresh();
 }
 
-function stockBatch(Product $product, float $remaining, string $receivedAt = '2026-10-28'): ProductStockLayer
+function stockBatch(Product $product, float $remaining, string $receivedAt = '2026-10-28', ?int $grnItemId = null): ProductStockLayer
 {
     return ProductStockLayer::query()->forceCreate([
         'business_id' => 84,
         'product_id' => $product->id,
+        'goods_receive_note_item_id' => $grnItemId,
         'quantity_received' => $remaining,
         'quantity_remaining' => $remaining,
         'selling_unit_price' => 2150,
@@ -107,9 +110,10 @@ function sellableQty(Product $product): float
     return (float) ProductStockLayer::query()->where('product_id', $product->id)->sum('quantity_remaining');
 }
 
-test('raising stock on a product with batches adds a batch for the difference', function () {
+test('raising stock on a product with GRN batches adds a batch for the difference', function () {
     $product = stockProduct(4);
-    stockBatch($product, 4);
+    $grnItemId = DB::table('goods_receive_note_items')->insertGetId(['selling_unit_price' => 2150]);
+    stockBatch($product, 4, '2026-10-28', $grnItemId);
 
     app(ProductService::class)->update($product, ['stock_quantity' => 500]);
 
@@ -129,6 +133,82 @@ test('lowering stock draws the difference from the oldest batches first', functi
     expect((float) $old->fresh()->quantity_remaining)->toBe(0.0)
         ->and((float) $new->fresh()->quantity_remaining)->toBe(15.0)
         ->and(sellableQty($product))->toBe(15.0);
+});
+
+test('lowering stock corrects the opening batch count instead of showing it partly used', function () {
+    $product = stockProduct(30);
+    $opening = stockBatch($product, 30);
+
+    app(ProductService::class)->update($product, ['stock_quantity' => 20]);
+
+    $opening->refresh();
+    expect((float) $opening->quantity_remaining)->toBe(20.0)
+        ->and((float) $opening->quantity_received)->toBe(20.0);
+});
+
+test('lowering stock leaves the received count of a GRN batch alone', function () {
+    $product = stockProduct(30);
+    $grnItemId = DB::table('goods_receive_note_items')->insertGetId(['selling_unit_price' => 2150]);
+    $grn = stockBatch($product, 30, '2026-10-28', $grnItemId);
+
+    app(ProductService::class)->update($product, ['stock_quantity' => 20]);
+
+    $grn->refresh();
+    expect((float) $grn->quantity_remaining)->toBe(20.0)
+        ->and((float) $grn->quantity_received)->toBe(30.0);
+});
+
+test('raising stock grows the opening batch on the same price', function () {
+    $product = stockProduct(20);
+    $opening = stockBatch($product, 20);
+
+    app(ProductService::class)->update($product, ['stock_quantity' => 30]);
+
+    $opening->refresh();
+    expect(ProductStockLayer::query()->where('product_id', $product->id)->count())->toBe(1)
+        ->and((float) $opening->quantity_remaining)->toBe(30.0)
+        ->and((float) $opening->quantity_received)->toBe(30.0);
+});
+
+test('raising stock adds a new batch when the opening batch is on another price', function () {
+    $product = stockProduct(20);
+    $opening = stockBatch($product, 20);
+    $opening->forceFill(['selling_unit_price' => 1999])->save();
+
+    app(ProductService::class)->update($product, ['stock_quantity' => 30]);
+
+    expect(ProductStockLayer::query()->where('product_id', $product->id)->count())->toBe(2)
+        ->and((float) $opening->fresh()->quantity_received)->toBe(20.0)
+        ->and(sellableQty($product))->toBe(30.0);
+});
+
+test('with stock per branch, raising stock adds to that branch and moves the total by the difference', function () {
+    $product = stockProduct(50); // 0 left in branch 7, 50 in branch 9
+    $sold = stockBatch($product, 0);
+    $sold->forceFill(['branch_id' => 7, 'quantity_received' => 200, 'unit_cost' => 0])->save();
+    stockBatch($product, 50)->forceFill(['branch_id' => 9])->save();
+    $product->forceFill(['cost_price' => 200])->save();
+
+    app(ProductService::class)->update($product, ['stock_quantity' => 100], 7);
+
+    $branch7 = ProductStockLayer::query()->where('product_id', $product->id)->where('branch_id', 7);
+    expect((float) $branch7->sum('quantity_remaining'))->toBe(100.0)
+        ->and(ProductStockLayer::query()->whereNull('branch_id')->count())->toBe(0)
+        ->and((float) $product->fresh()->stock_quantity)->toBe(150.0);
+});
+
+test('with stock per branch, lowering stock only draws from that branch', function () {
+    $product = stockProduct(80);
+    $mine = stockBatch($product, 30);
+    $mine->forceFill(['branch_id' => 7])->save();
+    $other = stockBatch($product, 50);
+    $other->forceFill(['branch_id' => 9])->save();
+
+    app(ProductService::class)->update($product, ['stock_quantity' => 10], 7);
+
+    expect((float) $mine->fresh()->quantity_remaining)->toBe(10.0)
+        ->and((float) $other->fresh()->quantity_remaining)->toBe(50.0)
+        ->and((float) $product->fresh()->stock_quantity)->toBe(60.0);
 });
 
 test('a product without batches is left without batches', function () {

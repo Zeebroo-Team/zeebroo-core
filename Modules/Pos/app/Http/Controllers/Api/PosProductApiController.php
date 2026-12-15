@@ -371,7 +371,13 @@ class PosProductApiController extends Controller
 
         $oldPrice = (float) $product->unit_price;
 
-        $this->productService->update($product, $data);
+        // Stock kept per branch: the typed count is the current branch's
+        $branchId = $request->query('branch') ?? $request->header('X-Branch-Id');
+        $stockBranchId = is_numeric($branchId) && (bool) get_settings('business.branch_stock_separate', false, $business)
+            ? (int) $branchId
+            : null;
+
+        $this->productService->update($product, $data, $stockBranchId);
 
         // Keep variants' name, category, brand and shared options in step with the main product
         if ($product->has_variants) {
