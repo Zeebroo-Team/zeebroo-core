@@ -82,6 +82,26 @@ class UserManagementService
     }
 
     /**
+     * Admin edit of a user's sign-in details. Password is optional (blank = keep);
+     * the model's 'hashed' cast hashes it. Roles are not touched.
+     */
+    public function updateAccount(User $user, array $data): User
+    {
+        $user->name = $data['name'];
+        $user->email = $data['email'];
+
+        if (! empty($data['password'])) {
+            $user->password = $data['password'];
+            // Make the old password's "remember me" cookies stop working.
+            $user->setRememberToken(\Illuminate\Support\Str::random(60));
+        }
+
+        $user->save();
+
+        return $user;
+    }
+
+    /**
      * True if demoting $user away from 'admin' would leave the app with zero admins.
      */
     public function wouldRemoveLastAdmin(User $user, string $newRole): bool

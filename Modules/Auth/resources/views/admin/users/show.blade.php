@@ -16,7 +16,25 @@
 .uds-role--admin{background:color-mix(in srgb,#6366f1 13%,transparent);color:#6366f1;}
 .uds-role--user{background:color-mix(in srgb,#64748b 13%,transparent);color:#64748b;}
 .uds-protected{font-size:11px;color:var(--muted);font-style:italic;}
-.uds-impersonate{margin:0 0 0 auto;}
+.uds-actions{margin:0 0 0 auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.uds-impersonate{margin:0;}
+.uds-edit-btn{display:inline-flex;align-items:center;gap:7px;padding:9px 16px;border-radius:10px;border:1px solid var(--border);
+    background:var(--card);color:var(--text);font-size:13px;font-weight:700;font-family:inherit;cursor:pointer;}
+.uds-edit-btn:hover{border-color:var(--primary);color:var(--primary);}
+.uds-form{display:grid;gap:12px;}
+.uds-form-field{display:grid;gap:5px;}
+.uds-form-field label{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);}
+.uds-form-field input{width:100%;padding:9px 12px;border:1px solid var(--border);border-radius:9px;background:var(--card);color:var(--text);font-size:13px;font-family:inherit;box-sizing:border-box;}
+.uds-form-field input:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 3px color-mix(in srgb,var(--primary) 15%,transparent);}
+.uds-form-field input.is-invalid{border-color:#ef4444;}
+.uds-form-hint{margin:0;font-size:11.5px;color:var(--muted);}
+.uds-form-err{margin:0;font-size:11.5px;color:#dc2626;}
+.uds-pw-wrap{position:relative;}
+.uds-pw-wrap input{padding-right:40px;}
+.uds-pw-toggle{position:absolute;top:50%;right:6px;transform:translateY(-50%);width:28px;height:28px;border:none;background:transparent;color:var(--muted);cursor:pointer;border-radius:6px;}
+.uds-pw-toggle:hover{color:var(--text);}
+.uds-form-footer{display:flex;justify-content:flex-end;gap:8px;margin-top:6px;}
+.uds-btn-secondary{padding:9px 16px;border-radius:10px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:13px;font-weight:700;font-family:inherit;cursor:pointer;}
 .uds-impersonate-btn{display:inline-flex;align-items:center;gap:7px;padding:9px 16px;border-radius:10px;border:1px solid var(--primary);
     background:var(--primary);color:#fff;font-size:13px;font-weight:700;font-family:inherit;cursor:pointer;}
 .uds-impersonate-btn:hover{filter:brightness(.95);}
@@ -152,16 +170,21 @@
                 @endif
             </p>
         </div>
-        @if((int) $user->id !== (int) auth()->id() && $roleName !== 'admin')
-            <form method="POST" action="{{ route('admin.users.impersonate', $user) }}" class="uds-impersonate"
-                  onsubmit="return confirm(@js(__('Log in as :name? You will see their dashboard exactly as they do. Use “Return to admin” to come back.', ['name' => $user->name])));">
-                @csrf
-                <button type="submit" class="uds-impersonate-btn" @disabled(! $user->is_active)
-                        title="{{ $user->is_active ? __('Open this user\'s dashboard to check for errors') : __('Account is disabled') }}">
-                    <i class="fa fa-user-secret"></i> Login as user
-                </button>
-            </form>
-        @endif
+        <div class="uds-actions">
+            <button type="button" class="uds-edit-btn" id="uds-account-open">
+                <i class="fa fa-pen"></i> Edit account
+            </button>
+            @if((int) $user->id !== (int) auth()->id() && $roleName !== 'admin')
+                <form method="POST" action="{{ route('admin.users.impersonate', $user) }}" class="uds-impersonate"
+                      onsubmit="return confirm(@js(__('Log in as :name? You will see their dashboard exactly as they do. Use “Return to admin” to come back.', ['name' => $user->name])));">
+                    @csrf
+                    <button type="submit" class="uds-impersonate-btn" @disabled(! $user->is_active)
+                            title="{{ $user->is_active ? __('Open this user\'s dashboard to check for errors') : __('Account is disabled') }}">
+                        <i class="fa fa-user-secret"></i> Login as user
+                    </button>
+                </form>
+            @endif
+        </div>
     </div>
 
     @if(session('status'))
@@ -732,6 +755,66 @@
 
 @include('pos::admin.settings.assets')
 
+@php $acctErrors = $errors->getBag('account'); @endphp
+<div class="uds-modal-overlay {{ $acctErrors->any() ? 'is-open' : '' }}" id="uds-account-modal">
+    <div class="uds-modal" role="dialog" aria-modal="true" aria-labelledby="uds-account-modal-title">
+        <div class="uds-modal-header">
+            <button type="button" class="uds-modal-close" data-account-close aria-label="Close"><i class="fa fa-xmark"></i></button>
+            <h3 class="uds-modal-title" id="uds-account-modal-title"><i class="fa fa-user-pen" style="color:var(--primary);"></i> Edit account</h3>
+            <p class="uds-modal-sub">Change this user's name, sign-in email or password.</p>
+        </div>
+        <div class="uds-modal-body">
+            <form method="POST" action="{{ route('admin.users.account.update', $user) }}" class="uds-form" id="uds-account-form" autocomplete="off">
+                @csrf
+                @method('PUT')
+
+                <div class="uds-form-field">
+                    <label for="acct-name">Name</label>
+                    <input type="text" id="acct-name" name="name" required maxlength="255"
+                           value="{{ $acctErrors->any() ? old('name') : $user->name }}" @class(['is-invalid' => $acctErrors->has('name')])>
+                    @if($acctErrors->has('name'))<p class="uds-form-err">{{ $acctErrors->first('name') }}</p>@endif
+                </div>
+
+                <div class="uds-form-field">
+                    <label for="acct-email">Email (used to sign in)</label>
+                    <input type="email" id="acct-email" name="email" required maxlength="255"
+                           value="{{ $acctErrors->any() ? old('email') : $user->email }}" @class(['is-invalid' => $acctErrors->has('email')])>
+                    @if($acctErrors->has('email'))<p class="uds-form-err">{{ $acctErrors->first('email') }}</p>@endif
+                </div>
+
+                <hr class="uds-modal-divider" style="margin:4px 0;">
+
+                <div class="uds-form-field">
+                    <label for="acct-password">New password</label>
+                    <div class="uds-pw-wrap">
+                        <input type="password" id="acct-password" name="password" minlength="8" autocomplete="new-password"
+                               placeholder="Leave blank to keep the current password" @class(['is-invalid' => $acctErrors->has('password')])>
+                        <button type="button" class="uds-pw-toggle" data-pw-toggle="acct-password" aria-label="Show password"><i class="fa fa-eye"></i></button>
+                    </div>
+                    @if($acctErrors->has('password'))
+                        <p class="uds-form-err">{{ $acctErrors->first('password') }}</p>
+                    @else
+                        <p class="uds-form-hint">At least 8 characters.</p>
+                    @endif
+                </div>
+
+                <div class="uds-form-field">
+                    <label for="acct-password-confirm">Confirm new password</label>
+                    <div class="uds-pw-wrap">
+                        <input type="password" id="acct-password-confirm" name="password_confirmation" minlength="8" autocomplete="new-password">
+                        <button type="button" class="uds-pw-toggle" data-pw-toggle="acct-password-confirm" aria-label="Show password"><i class="fa fa-eye"></i></button>
+                    </div>
+                </div>
+
+                <div class="uds-form-footer">
+                    <button type="button" class="uds-btn-secondary" data-account-close>Cancel</button>
+                    <button type="submit" class="uds-impersonate-btn" id="uds-account-save"><i class="fa fa-floppy-disk"></i> Save changes</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
 <div class="uds-modal-overlay" id="uds-payment-modal">
     <div class="uds-modal" role="dialog" aria-modal="true" aria-labelledby="uds-payment-modal-title">
         <div class="uds-modal-header">
@@ -800,7 +883,7 @@ document.querySelectorAll('.uds-biz-tab').forEach(function (tab) {
 
     function fill(field, value) {
         var el = modal.querySelector('[data-field="' + field + '"]');
-        if (el) el.textContent = (value === null || value === undefined || value === '') ? '—' : value;
+        if (el) el.textContent = (value === null || value === undefined || value === '') ? '-' : value;
     }
 
     function openModal(payment) {
@@ -858,6 +941,50 @@ document.querySelectorAll('.uds-biz-tab').forEach(function (tab) {
     });
     document.addEventListener('keydown', function (e) {
         if (e.key === 'Escape') closeModal();
+    });
+})();
+
+(function () {
+    var modal = document.getElementById('uds-account-modal');
+    var openBtn = document.getElementById('uds-account-open');
+    if (! modal || ! openBtn) return;
+
+    var form = document.getElementById('uds-account-form');
+    var pw = document.getElementById('acct-password');
+    var pw2 = document.getElementById('acct-password-confirm');
+    var saveBtn = document.getElementById('uds-account-save');
+
+    function open() {
+        modal.classList.add('is-open');
+        setTimeout(function () { document.getElementById('acct-name').focus(); }, 30);
+    }
+    function close() { modal.classList.remove('is-open'); }
+
+    openBtn.addEventListener('click', open);
+    modal.querySelectorAll('[data-account-close]').forEach(function (b) { b.addEventListener('click', close); });
+    modal.addEventListener('click', function (e) { if (e.target === modal) close(); });
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && modal.classList.contains('is-open')) close();
+    });
+
+    modal.querySelectorAll('[data-pw-toggle]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var input = document.getElementById(btn.getAttribute('data-pw-toggle'));
+            var show = input.type === 'password';
+            input.type = show ? 'text' : 'password';
+            btn.innerHTML = show ? '<i class="fa fa-eye-slash"></i>' : '<i class="fa fa-eye"></i>';
+        });
+    });
+
+    function checkMatch() {
+        pw2.setCustomValidity(pw.value && pw.value !== pw2.value ? 'Passwords do not match.' : '');
+    }
+    pw.addEventListener('input', checkMatch);
+    pw2.addEventListener('input', checkMatch);
+
+    form.addEventListener('submit', function () {
+        saveBtn.disabled = true;
+        saveBtn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Saving...';
     });
 })();
 </script>

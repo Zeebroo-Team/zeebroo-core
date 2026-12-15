@@ -34,10 +34,19 @@ class PlanChangeService
         private readonly StripeSubscriptionService $stripe,
     ) {}
 
-    /** Only the owner of a business that is (or was) on the free trial uses this flow. */
+    /**
+     * Only the owner uses this flow, and only while the business is (or was)
+     * on the free trial, or has no package at all yet (needsPackage()).
+     */
     public function canChange(Business $business, User $user): bool
     {
-        return $business->isOnTrial() && (int) $business->user_id === (int) $user->id;
+        return $this->isChoosing($business) && (int) $business->user_id === (int) $user->id;
+    }
+
+    /** The business is in the "choose your plan" state: on a trial, or without any package. */
+    public function isChoosing(Business $business): bool
+    {
+        return $business->isOnTrial() || $business->needsPackage();
     }
 
     /** Packages the trial business may move to — never the trial package itself. */
@@ -121,7 +130,7 @@ class PlanChangeService
         string $cancelUrl,
     ): array {
         if (! $this->canChange($business, $user)) {
-            throw ValidationException::withMessages(['package_id' => ['Only the business owner can change the plan of a trial business.']]);
+            throw ValidationException::withMessages(['package_id' => ['Only the business owner can choose a plan for this business.']]);
         }
 
         $available = $this->options($platform)->contains('id', $target->id);

@@ -330,6 +330,27 @@ class AdminUserController extends Controller
         return redirect()->route('admin.users.index')->with('status', __('User updated.'));
     }
 
+    /**
+     * Name / email / password edit from the user detail page. Role is left alone
+     * (that stays on the users list), and we come back to the detail page.
+     */
+    public function updateAccount(Request $request, User $user): RedirectResponse
+    {
+        $validated = $request->validateWithBag('account', [
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
+            'password' => ['nullable', 'string', 'min:8', 'confirmed'],
+        ]);
+
+        $this->users->updateAccount($user, $validated);
+
+        $message = ! empty($validated['password'])
+            ? __('Account details and password updated.')
+            : __('Account details updated.');
+
+        return redirect()->route('admin.users.show', $user)->with('status', $message);
+    }
+
     public function destroy(Request $request, User $user): RedirectResponse
     {
         if ((int) $user->id === (int) $request->user()->id) {

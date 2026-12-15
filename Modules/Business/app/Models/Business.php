@@ -127,6 +127,20 @@ class Business extends Model
         return $this->trial_ends_at !== null && $this->trial_ends_at->isPast();
     }
 
+    /**
+     * No package, no trial and no admin feature grant (unlimited access or
+     * manual features) — the owner must pick a package before the business
+     * can be used. Admins who want a package-less business to keep working
+     * grant unlimited access or manual features instead.
+     */
+    public function needsPackage(): bool
+    {
+        return $this->package_id === null
+            && $this->trial_ends_at === null
+            && ! $this->has_unlimited_access
+            && ! $this->has_manual_features;
+    }
+
     /** Whole days left in an active trial (0 on the last day), or null when not on a running trial. */
     public function trialDaysLeft(): ?int
     {

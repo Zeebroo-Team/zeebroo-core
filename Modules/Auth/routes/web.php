@@ -5,6 +5,7 @@ use Modules\AppConnection\Http\Controllers\Admin\AppReleaseController;
 use Modules\Auth\Http\Controllers\AccountDeletionController;
 use Modules\Auth\Http\Controllers\AdminAffiliateController;
 use Modules\Auth\Http\Controllers\AdminLogController;
+use Modules\Auth\Http\Controllers\AdminProfileController;
 use Modules\Auth\Http\Controllers\AffiliateController;
 use Modules\Auth\Http\Controllers\AdminAffiliateWithdrawalController;
 use Modules\Auth\Http\Controllers\AffiliateSettingsController;
@@ -91,6 +92,10 @@ Route::middleware(['auth', 'role:affiliate'])->prefix('affiliate')->name('affili
 });
 
 Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->group(function (): void {
+    // The signed-in admin's own name, email and password
+    Route::get('/profile', [AdminProfileController::class, 'show'])->name('profile');
+    Route::put('/profile', [AdminProfileController::class, 'update'])->middleware('throttle:10,1')->name('profile.update');
+
     // Affiliate marketers (role "affiliate")
     Route::get('/affiliates', [AdminAffiliateController::class, 'index'])->name('affiliates.index');
     Route::post('/affiliates', [AdminAffiliateController::class, 'store'])->name('affiliates.store');
@@ -111,6 +116,7 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->grou
     Route::get('/users/{user}', [AdminUserController::class, 'show'])->name('users.show');
     Route::post('/users', [AdminUserController::class, 'store'])->name('users.store');
     Route::put('/users/{user}', [AdminUserController::class, 'update'])->name('users.update');
+    Route::put('/users/{user}/account', [AdminUserController::class, 'updateAccount'])->name('users.account.update');
     Route::patch('/users/{user}/toggle-status', [AdminUserController::class, 'toggleStatus'])->name('users.toggle-status');
     Route::delete('/users/{user}', [AdminUserController::class, 'destroy'])->name('users.destroy');
     Route::post('/users/{user}/impersonate', [ImpersonationController::class, 'start'])->name('users.impersonate');

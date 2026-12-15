@@ -52,6 +52,18 @@ final class EnsureWebSubscriptionSettled
             return $next($request);
         }
 
+        // No package at all - lock until the owner picks one.
+        if ($business->needsPackage()) {
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json([
+                    'message' => 'Your business does not have a plan yet. Choose a plan to start using Zeebroo.',
+                    'code' => 'package_required',
+                ], 402);
+            }
+
+            return redirect()->route('plan.choose');
+        }
+
         // Free trial ran out — lock until the owner picks a real plan.
         if ($business->trialHasExpired()) {
             if ($request->ajax() || $request->wantsJson()) {

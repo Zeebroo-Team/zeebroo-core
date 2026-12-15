@@ -13,7 +13,7 @@ use Modules\Pos\Http\Controllers\Api\Concerns\ResolvesPosBusinessForApi;
 
 /**
  * Desktop counterpart of the web "Choose your plan" page (Modules\Package\Http\Controllers\PlanController):
- * a trial business picks its real package. Exempt from EnsureSubscriptionSettled
+ * a trial business (or one with no package yet) picks its real package. Exempt from EnsureSubscriptionSettled
  * so it keeps working once the trial has expired.
  */
 class PosPlanApiController extends Controller
@@ -33,6 +33,8 @@ class PosPlanApiController extends Controller
         return response()->json([
             'data' => [
                 'trial' => $this->trialPayload($business),
+                // No package, no trial: the desktop app locks behind the plan picker until one is chosen.
+                'needs_package' => $business->needsPackage(),
                 'current_package' => $business->package ? [
                     'id' => $business->package->id,
                     'name' => $business->package->name,
@@ -40,7 +42,7 @@ class PosPlanApiController extends Controller
                     'feature_labels' => $business->package->featureLabels(),
                 ] : null,
                 'can_change' => $this->plans->canChange($business, $request->user()),
-                'packages' => $business->isOnTrial()
+                'packages' => $this->plans->isChoosing($business)
                     ? $this->plans->options($this->platform($request))->map(fn (Package $p) => $this->packagePayload($p))->values()
                     : [],
             ],
@@ -129,7 +131,7 @@ class PosPlanApiController extends Controller
         }
 
         if (! $this->plans->canChange($business, $request->user())) {
-            return response()->json(['message' => 'Only the owner of a business on the free trial can change its plan here.'], 403);
+            return response()->json(['message' => 'Only the owner of a business on the free trial or without a plan can choose its plan here.'], 403);
         }
 
         return $business;

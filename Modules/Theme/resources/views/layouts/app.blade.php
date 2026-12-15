@@ -1398,6 +1398,11 @@
                 @endif
                 @endunless
                 @if(auth()->user()?->hasAnyRole(['admin', 'affiliate']))
+                    @if(auth()->user()->hasRole('admin') && Route::has('admin.profile'))
+                        <a href="{{ route('admin.profile') }}" class="user-trigger" style="gap:8px;text-decoration:none;" title="Change your name, email or password">
+                            <i class="fa fa-user-gear"></i><span>My profile</span>
+                        </a>
+                    @endif
                     <form method="post" action="{{ route('logout') }}">
                         @csrf
                         <button type="submit" class="user-trigger" style="gap:8px;">

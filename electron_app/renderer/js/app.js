@@ -32133,7 +32133,7 @@ function _bbwzBuildFeatList() {
 }
 
 function _bbwzBuildReview() {
-  const catLabel    = _bbwz.cats.find(c => c.value === _bbwz.selectedCat)?.label || _bbwz.selectedCat || '—';
+  const catLabel    = _bbwz.cats.find(c => c.value === _bbwz.selectedCat)?.label || _bbwz.selectedCat || '-';
   const featureNames = [..._bbwz.selectedFeatures].map(k => _obFeatureDefs.find(f => f.key === k)?.name || k);
   $('#bbwz-review').innerHTML = `
     <div class="bbwz-review-row">
@@ -32146,7 +32146,7 @@ function _bbwzBuildReview() {
     </div>
     <div class="bbwz-review-row">
       <div class="bbwz-review-label">Package</div>
-      <div class="bbwz-review-val">${escHtml(_bbwz.selectedPackage?.name || '—')}</div>
+      <div class="bbwz-review-val">${escHtml(_bbwz.selectedPackage?.name || '-')}</div>
     </div>
     <div class="bbwz-review-row">
       <div class="bbwz-review-label">Features</div>
@@ -32170,6 +32170,8 @@ function _bbwzSetStep(n) {
   $('#bbwz-back-btn').style.display   = n > 1 ? '' : 'none';
   $('#bbwz-next-btn').style.display   = n < 5 ? '' : 'none';
   $('#bbwz-submit-btn').style.display = n === 5 ? '' : 'none';
+  const headStep = $('#bbwz-head-step');
+  if (headStep) headStep.innerHTML = `<i class="fa fa-circle-dot"></i> Step ${n} of 5`;
   if (n === 5) {
     _bbwzShowPayWaiting(false);
     _bbwzPopulatePaySummary();
@@ -32180,9 +32182,9 @@ function _bbwzSetStep(n) {
 // Fills panel 5's summary card — same free/discounted/price math as
 // _obPopulatePaySummary(), sourced from this wizard's own state.
 function _bbwzPopulatePaySummary() {
-  $('#bbwz-pay-business').textContent = $('#bbwz-name').value.trim() || '—';
+  $('#bbwz-pay-business').textContent = $('#bbwz-name').value.trim() || '-';
 
-  const catLabel = _bbwz.cats.find(c => c.value === _bbwz.selectedCat)?.label || _bbwz.selectedCat || '—';
+  const catLabel = _bbwz.cats.find(c => c.value === _bbwz.selectedCat)?.label || _bbwz.selectedCat || '-';
   $('#bbwz-pay-category').textContent = catLabel;
 
   const pkg = _bbwz.selectedPackage;
@@ -32250,6 +32252,21 @@ $('#bbwz-back-btn').addEventListener('click', () => {
 });
 
 $('#bbwz-cancel-btn').addEventListener('click', () => _bbwzClose());
+$('#bbwz-close-btn').addEventListener('click', () => _bbwzClose());
+
+// Maximize / restore the Add Business window; the choice is remembered.
+function _bbwzSetMax(on) {
+  const btn = $('#bbwz-max-btn');
+  $('#bbwz-overlay .bbwz-card').classList.toggle('is-max', on);
+  btn.querySelector('i').className = on ? 'fa fa-compress' : 'fa fa-expand';
+  btn.title = on ? 'Restore' : 'Maximize';
+  btn.setAttribute('aria-label', btn.title);
+  try { localStorage.setItem('bbwz-max', on ? '1' : '0'); } catch {}
+}
+$('#bbwz-max-btn').addEventListener('click', () => {
+  _bbwzSetMax(!$('#bbwz-overlay .bbwz-card').classList.contains('is-max'));
+});
+try { _bbwzSetMax(localStorage.getItem('bbwz-max') === '1'); } catch {}
 
 $('#bbwz-pay-cancel-btn').addEventListener('click', () => {
   _bbwzShowPayWaiting(false);
@@ -32351,7 +32368,7 @@ async function _bbwzVerifyPaymentAndProceed(paymentId) {
 
   const err = $('#bbwz-pay-waiting-error');
   if (err) {
-    err.textContent = 'Payment not confirmed yet — finish it in the browser window, then check again.';
+    err.textContent = 'Payment not confirmed yet - finish it in the browser window, then check again.';
     err.style.display = '';
   }
 }

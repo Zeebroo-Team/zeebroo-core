@@ -313,17 +313,20 @@ class ProductStockLayerService
      * from stock_quantity directly and are left alone. stock_quantity itself is not
      * touched — the caller has already set it to $targetQuantity.
      */
-    public function reconcileLayersToStock(Product $product, float $targetQuantity): void
+    public function reconcileLayersToStock(Product $product, float $targetQuantity, ?int $branchId = null): void
     {
         $layers = ProductStockLayer::query()
             ->where('product_id', $product->id)
             ->where('business_id', $product->business_id)
+            ->when($branchId !== null, fn ($q) => $q->where('branch_id', $branchId))
             ->orderBy('received_at')
             ->orderBy('id')
             ->lockForUpdate()
             ->get();
 
-        if ($layers->isEmpty()) {
+        // With stock kept per branch, a branch's stock is only what its batches
+        // hold, so a raised count always needs a batch of that branch.
+        if ($layers->isEmpty() && $branchId === null) {
             return;
         }
 
@@ -332,18 +335,37 @@ class ProductStockLayerService
         if ($diff > 0.0005) {
             $product->loadMissing('business');
             $unitCost = round(max(0.0, (float) $product->cost_price), 2);
+            $sell = $product->business instanceof Business
+                ? $this->resolveSellingUnitPrice($product->business, $product, $unitCost, null)
+                : ($product->unit_price !== null ? round((float) $product->unit_price, 2) : null);
+
+            // Raising the count of an opening batch on the same cost and price grows
+            // that batch, so editing opening stock 20 -> 30 shows one batch of 30.
+            $opening = $layers
+                ->filter(fn (ProductStockLayer $l) => $this->isOpeningLayer($l)
+                    && $this->samePrice((float) $l->unit_cost, $unitCost)
+                    && ($l->selling_unit_price === null || $sell === null
+                        ? $l->selling_unit_price === $sell
+                        : $this->samePrice((float) $l->selling_unit_price, (float) $sell)))
+                ->last();
+
+            if ($opening !== null) {
+                $opening->quantity_received = round((float) $opening->quantity_received + $diff, 3);
+                $opening->quantity_remaining = round((float) $opening->quantity_remaining + $diff, 3);
+                $opening->save();
+
+                return;
+            }
 
             $layer = ProductStockLayer::query()->create([
                 'business_id' => $product->business_id,
-                'branch_id' => null,
+                'branch_id' => $branchId,
                 'product_id' => $product->id,
                 'goods_receive_note_item_id' => null,
                 'quantity_received' => $diff,
                 'quantity_remaining' => $diff,
                 'unit_cost' => $unitCost,
-                'selling_unit_price' => $product->business instanceof Business
-                    ? $this->resolveSellingUnitPrice($product->business, $product, $unitCost, null)
-                    : ($product->unit_price !== null ? round((float) $product->unit_price, 2) : null),
+                'selling_unit_price' => $sell,
                 'received_at' => now()->toDateString(),
             ]);
 
@@ -363,6 +385,14 @@ class ProductStockLayerService
             }
             $take = min($toRemove, $available);
             $layer->quantity_remaining = round($available - $take, 3);
+            // Lowering an opening batch corrects its count; it was not sold, so it
+            // must not show as "Partially used" (e.g. 20 / 30 after 30 -> 20).
+            if ($this->isOpeningLayer($layer)) {
+                $layer->quantity_received = max(
+                    (float) $layer->quantity_remaining,
+                    round((float) $layer->quantity_received - $take, 3),
+                );
+            }
             $layer->save();
             $toRemove = round($toRemove - $take, 3);
         }
@@ -425,6 +455,22 @@ class ProductStockLayerService
     private function samePrice(float $a, float $b): bool
     {
         return abs($a - $b) < 0.005;
+    }
+
+    public function branchStock(Product $product, int $branchId): float
+    {
+        return (float) ProductStockLayer::query()
+            ->where('product_id', $product->id)
+            ->where('business_id', $product->business_id)
+            ->where('branch_id', $branchId)
+            ->sum('quantity_remaining');
+    }
+
+    /** Opening stock or a manual stock edit: not from a GRN or a branch transfer. */
+    private function isOpeningLayer(ProductStockLayer $layer): bool
+    {
+        return $layer->goods_receive_note_item_id === null
+            && $layer->getAttribute('stock_transfer_line_id') === null;
     }
 
     public function updateCostPrice(ProductStockLayer $layer, float $unitCost): ProductStockLayer
