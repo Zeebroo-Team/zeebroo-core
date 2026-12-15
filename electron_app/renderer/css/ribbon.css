@@ -5730,110 +5730,201 @@ body.dark .bwz-btn-next:hover { background: var(--accent-dark); }
 .bwz-ss-no:hover { border-color: var(--accent); color: var(--accent); }
 
 /* ── Business onboarding wizard ──────────────────────────────────── */
+/* A quiet macOS-style window, same look as the Offline & Sync panel (.osm). */
+#bbwz-overlay { background: rgba(0,0,0,.32); }
 .bbwz-card {
-  background: var(--surface);
-  border-radius: 18px;
-  width: 1040px;
-  max-width: 96vw;
-  max-height: 88vh;
-  box-shadow: 0 24px 60px rgba(0,0,0,.28);
+  --osm-fill: color-mix(in srgb, var(--text) 4.5%, var(--surface));
+  --osm-fill-hover: color-mix(in srgb, var(--text) 8%, var(--surface));
+  --osm-line: color-mix(in srgb, var(--text) 9%, transparent);
+  background: var(--surface); color: var(--text);
+  border-radius: 14px;
+  width: 80vw; max-width: 1180px; min-width: 640px;
+  height: 80vh; min-height: 460px; max-height: calc(100vh - 32px);
+  box-shadow: 0 0 0 .5px rgba(0,0,0,.18), 0 32px 80px rgba(0,0,0,.30), 0 8px 24px rgba(0,0,0,.12);
   position: relative;
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased; letter-spacing: -.005em;
+  transition: width .2s ease, height .2s ease, border-radius .2s ease;
 }
-/* Step track and footer stay fixed; only the active panel scrolls. */
+.bbwz-card.is-max {
+  width: calc(100vw - 30px); height: calc(100vh - 30px);
+  max-width: calc(100vw - 30px); max-height: calc(100vh - 30px);
+  min-width: 0; min-height: 0;
+}
+.bbwz-header { flex: 0 0 auto; }
+.bbwz-head-step i { color: var(--accent); font-size: 10px; }
+
+/* Header, step track and footer stay fixed; only the active panel scrolls. */
 .bbwz-card > .bwz-track,
 .bbwz-card > .bwz-footer {
   flex: 0 0 auto;
 }
+
+/* Step track - small, quiet stepper under the title bar */
 .bbwz-card > .bwz-track {
-  padding-bottom: 22px;
+  padding: 16px 28px 14px;
+  border-bottom: 1px solid var(--osm-line);
+  align-items: center;
 }
+.bbwz-card .bwz-track-step { flex-direction: row; gap: 8px; }
+.bbwz-card .bwz-track-circle {
+  width: 22px; height: 22px; border: none;
+  background: var(--osm-fill-hover); color: var(--text-muted);
+  font-size: 11px; font-weight: 600;
+}
+.bbwz-card .bwz-track-step.active .bwz-track-circle {
+  background: var(--accent); color: #fff; box-shadow: none;
+}
+.bbwz-card .bwz-track-step.done .bwz-track-circle {
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface)); color: var(--accent);
+}
+.bbwz-card .bwz-track-step.done .bwz-track-circle::after { font-size: 10px; }
+.bbwz-card .bwz-track-lbl {
+  font-size: 12.5px; font-weight: 500; text-transform: none; letter-spacing: 0;
+  color: var(--text-muted);
+}
+.bbwz-card .bwz-track-step.active .bwz-track-lbl { color: var(--text); font-weight: 600; }
+.bbwz-card .bwz-track-step.done .bwz-track-lbl { color: var(--text); }
+.bbwz-card .bwz-track-line {
+  height: 1px; margin: 0 14px; background: var(--osm-line);
+}
+.bbwz-card .bwz-track-line.filled { background: color-mix(in srgb, var(--accent) 45%, transparent); }
+
+/* Panel */
 .bbwz-card > .bwz-panel {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
+  padding: 26px 32px 24px;
 }
 /* Package + locked-feature grids reused inside the (already-scrolling) panel
-   — drop their own scroll area so there's only one scrollbar per panel. */
+   - drop their own scroll area so there's only one scrollbar per panel. */
 #bbwz-pkg-grid, #bbwz-feat-list {
   max-height: none;
   overflow-y: visible;
 }
-/* Cancel button: give it real button styling (was borderless/plain text) */
-.bbwz-card .bwz-footer #bbwz-cancel-btn {
-  height: 38px; padding: 0 18px;
-  background: var(--surface2); border: 1.5px solid var(--border);
-  border-radius: 8px; font-size: 13px; font-weight: 600; color: var(--text-muted);
-  cursor: pointer; display: flex; align-items: center; gap: 6px;
-  transition: border-color .15s, color .15s, background .15s;
+.bbwz-card .bwz-panel-icon {
+  width: 40px; height: 40px; border-radius: 10px; font-size: 16px; margin-bottom: 14px;
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface)) !important;
+  color: var(--accent); box-shadow: none !important;
 }
-.bbwz-card .bwz-footer #bbwz-cancel-btn:hover {
-  border-color: #ef4444; color: #ef4444;
-  background: color-mix(in srgb, #ef4444 8%, var(--surface2));
+.bbwz-card .bwz-panel-icon--purple { background: color-mix(in srgb, #8b5cf6 12%, var(--surface)) !important; color: #8b5cf6; }
+.bbwz-card .bwz-panel-icon--green  { background: color-mix(in srgb, #34c759 14%, var(--surface)) !important; color: #28a745; }
+.bbwz-card .bwz-panel-title { font-size: 20px; font-weight: 600; letter-spacing: -.01em; margin-bottom: 4px; }
+.bbwz-card .bwz-panel-sub   { font-size: 13px; color: var(--text-muted); margin-bottom: 22px; }
+
+/* Fields */
+.bbwz-card .bwz-field { margin-bottom: 20px; }
+.bbwz-card .bwz-label {
+  font-size: 13px; font-weight: 600; text-transform: none; letter-spacing: 0;
+  color: var(--text); margin-bottom: 8px;
 }
+.bbwz-card .bwz-opt { font-size: 12px; font-weight: 400; color: var(--text-muted); }
+.bbwz-card .bwz-input {
+  height: 38px; padding: 0 12px; border-radius: 8px;
+  border: 1px solid transparent; background: var(--osm-fill);
+  font-size: 13.5px;
+}
+.bbwz-card .bwz-input:hover { background: var(--osm-fill-hover); }
+.bbwz-card .bwz-input:focus {
+  background: var(--surface); border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+/* Footer - same as the Offline & Sync footer */
+.bbwz-card .bwz-footer {
+  padding: 12px 20px; margin-top: 0;
+  border-top: 1px solid var(--osm-line);
+}
+.bbwz-card .bwz-footer button,
+.bbwz-card .ob-pay-waiting-actions button {
+  height: 30px; padding: 0 14px; border: none; border-radius: 8px;
+  font: inherit; font-size: 13px; font-weight: 500; box-shadow: none;
+  display: inline-flex; align-items: center; gap: 7px; cursor: pointer;
+  transition: filter .15s, background .15s;
+}
+.bbwz-card .bwz-footer #bbwz-cancel-btn,
+.bbwz-card .bwz-footer .bwz-btn-back,
+.bbwz-card .ob-pay-waiting-actions .bwz-btn-skip {
+  background: var(--osm-fill-hover); color: var(--text); border: none;
+}
+.bbwz-card .bwz-footer #bbwz-cancel-btn:hover,
+.bbwz-card .bwz-footer .bwz-btn-back:hover,
+.bbwz-card .ob-pay-waiting-actions .bwz-btn-skip:hover {
+  background: color-mix(in srgb, var(--text) 12%, var(--surface)); color: var(--text); border: none;
+}
+.bbwz-card .bwz-btn-next,
+body.dark .bbwz-card .bwz-btn-next { background: var(--accent); color: #fff; }
+.bbwz-card .bwz-btn-next:hover:not(:disabled),
+body.dark .bbwz-card .bwz-btn-next:hover:not(:disabled) { background: var(--accent); filter: brightness(.94); }
+.bbwz-card .bwz-btn-next:disabled { opacity: .5; cursor: default; }
 
 /* Selected-package summary chip, shown in the footer once a package is picked */
 .bbwz-pkg-summary {
   display: flex; align-items: center; gap: 8px;
-  padding: 6px 14px;
-  border: 1px solid var(--border);
-  background: var(--surface2);
-  border-radius: 20px;
-  font-size: 12px; font-weight: 600; color: var(--text-muted);
+  padding: 5px 12px;
+  border: none;
+  background: var(--osm-fill);
+  border-radius: 999px;
+  font-size: 12px; font-weight: 500; color: var(--text-muted);
   white-space: nowrap;
 }
 .bbwz-pkg-summary i { color: var(--accent); font-size: 12px; }
-.bbwz-pkg-summary-name { color: var(--text); }
+.bbwz-pkg-summary-name { color: var(--text); font-weight: 600; }
 .bbwz-pkg-summary .ob-pkg-price-row { display: flex; align-items: baseline; gap: 5px; }
-.bbwz-pkg-summary .ob-pkg-price { font-size: 13px; font-weight: 800; }
+.bbwz-pkg-summary .ob-pkg-price { font-size: 13px; font-weight: 700; }
 .bbwz-pkg-summary .ob-pkg-price-strike { font-size: 10px; }
 
-/* category grid */
+/* Industry grid - soft filled tiles, accent ring when picked */
 .bbwz-cat-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
-  gap: 8px;
-  margin-top: 8px;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 10px;
+  margin-top: 4px;
 }
 .bbwz-cat-item {
-  display: flex; flex-direction: column; align-items: center; gap: 6px;
-  padding: 12px 8px; border-radius: 10px; border: 2px solid var(--border);
-  cursor: pointer; transition: border-color .15s, background .15s;
-  font-size: 11.5px; color: var(--text); text-align: center; line-height: 1.3;
-  background: var(--surface);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+  min-height: 96px; padding: 14px 10px; border-radius: 12px;
+  border: none; background: var(--osm-fill);
+  cursor: pointer; transition: background .15s, box-shadow .15s;
+  font-size: 12.5px; font-weight: 500; color: var(--text); text-align: center; line-height: 1.3;
 }
-.bbwz-cat-item:hover { border-color: var(--accent); }
+.bbwz-cat-item:hover { background: var(--osm-fill-hover); }
 .bbwz-cat-item.active {
-  border-color: var(--cat-color, var(--accent));
-  background: color-mix(in srgb, var(--cat-color, var(--accent)) 10%, var(--surface));
+  background: color-mix(in srgb, var(--cat-color, var(--accent)) 9%, var(--surface));
+  box-shadow: inset 0 0 0 1.5px var(--cat-color, var(--accent));
 }
 .bbwz-cat-icon {
-  width: 32px; height: 32px; border-radius: 8px;
-  background: color-mix(in srgb, var(--cat-color, var(--accent)) 15%, var(--surface));
+  width: 34px; height: 34px; border-radius: 9px;
+  background: color-mix(in srgb, var(--cat-color, var(--accent)) 14%, var(--surface));
   display: flex; align-items: center; justify-content: center;
-  color: var(--cat-color, var(--accent)); font-size: 14px;
+  color: var(--cat-color, var(--accent)); font-size: 15px;
 }
-/* review panel */
-.bbwz-review { margin-top: 4px; }
+
+/* Review panel - grouped list like a macOS settings card */
+.bbwz-review {
+  margin-top: 4px; padding: 0 16px; border-radius: 12px; background: var(--osm-fill);
+}
 .bbwz-review-row {
   display: flex; gap: 12px; align-items: flex-start;
-  padding: 10px 0; border-bottom: 1px solid var(--border);
+  padding: 12px 0; border-bottom: 1px solid var(--osm-line);
 }
 .bbwz-review-row:last-child { border-bottom: none; }
 .bbwz-review-label {
-  width: 90px; flex-shrink: 0;
-  font-size: 11px; font-weight: 700; text-transform: uppercase;
-  letter-spacing: .04em; color: var(--text-muted); padding-top: 2px;
+  width: 110px; flex-shrink: 0;
+  font-size: 13px; font-weight: 400; text-transform: none;
+  letter-spacing: 0; color: var(--text-muted); padding-top: 1px;
 }
-.bbwz-review-val { font-size: 13px; color: var(--text); line-height: 1.5; }
+.bbwz-review-val { font-size: 13px; font-weight: 500; color: var(--text); line-height: 1.5; }
 .bbwz-feat-tags { display: flex; flex-wrap: wrap; gap: 6px; }
 .bbwz-feat-tag {
-  font-size: 11px; font-weight: 600; padding: 2px 9px; border-radius: 999px;
-  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  font-size: 11.5px; font-weight: 500; padding: 2px 9px; border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
   color: var(--accent);
-  border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent);
+  border: none;
 }
 
 /* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

@@ -25131,6 +25131,14 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 <div id="bbwz-overlay" class="bwz-overlay" style="display:none" role="dialog" aria-modal="true">
   <div class="bbwz-card">
 
+    <!-- Title bar (macOS-style, matches the Offline & Sync panel) -->
+    <div class="osm-header bbwz-header">
+      <div class="osm-head-status bbwz-head-step" id="bbwz-head-step"><i class="fa fa-circle-dot"></i> Step 1 of 5</div>
+      <div class="osm-title">Add Business</div>
+      <button type="button" class="osm-close osm-max" id="bbwz-max-btn" title="Maximize" aria-label="Maximize"><i class="fa fa-expand"></i></button>
+      <button type="button" class="osm-close" id="bbwz-close-btn" title="Close" aria-label="Close"><i class="fa fa-xmark"></i></button>
+    </div>
+
     <!-- Step track -->
     <div class="bwz-track">
       <div class="bwz-track-step active" data-bbwz-dot="1">
@@ -25211,23 +25219,23 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <div class="ob-pay-summary">
           <div class="ob-pay-row">
             <span class="ob-pay-row-label">Business</span>
-            <span class="ob-pay-row-value" id="bbwz-pay-business">—</span>
+            <span class="ob-pay-row-value" id="bbwz-pay-business">-</span>
           </div>
           <div class="ob-pay-row">
             <span class="ob-pay-row-label">Industry</span>
-            <span class="ob-pay-row-value" id="bbwz-pay-category">—</span>
+            <span class="ob-pay-row-value" id="bbwz-pay-category">-</span>
           </div>
           <div class="ob-pay-row">
             <span class="ob-pay-row-label">Package</span>
-            <span class="ob-pay-row-value" id="bbwz-pay-package">—</span>
+            <span class="ob-pay-row-value" id="bbwz-pay-package">-</span>
           </div>
           <div class="ob-pay-row">
             <span class="ob-pay-row-label">Users included</span>
-            <span class="ob-pay-row-value" id="bbwz-pay-users">—</span>
+            <span class="ob-pay-row-value" id="bbwz-pay-users">-</span>
           </div>
           <div class="ob-pay-row" id="bbwz-pay-extra-user-row" style="display:none">
             <span class="ob-pay-row-label">Additional users</span>
-            <span class="ob-pay-row-value" id="bbwz-pay-extra-user">—</span>
+            <span class="ob-pay-row-value" id="bbwz-pay-extra-user">-</span>
           </div>
           <div class="ob-pay-divider"></div>
           <div class="ob-pay-row ob-pay-row--total">
@@ -25235,7 +25243,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <span class="ob-pay-row-value" id="bbwz-pay-total">$0.00</span>
           </div>
           <div class="ob-pay-cycle-badge" id="bbwz-pay-cycle-badge">
-            <i class="fa fa-rotate"></i> Billed monthly — recurring subscription
+            <i class="fa fa-rotate"></i> Billed monthly - recurring subscription
           </div>
         </div>
 
@@ -25245,7 +25253,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         </div>
         <div class="ob-pay-gateway" id="bbwz-pay-free-note" style="display:none">
           <div class="ob-pay-gateway-head"><i class="fa fa-gift"></i><span>No payment required</span></div>
-          <p class="ob-pay-gateway-sub">Your selected package is free — click below to create the business right away.</p>
+          <p class="ob-pay-gateway-sub">Your selected package is free - click below to create the business right away.</p>
         </div>
       </div>
 
@@ -25256,14 +25264,14 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <div id="bbwz-pay-waiting-error" class="alert alert-error" style="display:none"></div>
         <div class="ob-pay-waiting-actions">
           <button type="button" class="bwz-btn-skip" id="bbwz-pay-cancel-btn"><i class="fa fa-arrow-left"></i> Cancel</button>
-          <button type="button" class="bwz-btn-next" id="bbwz-pay-retry-btn"><i class="fa fa-rotate"></i> I already paid — Check again</button>
+          <button type="button" class="bwz-btn-next" id="bbwz-pay-retry-btn"><i class="fa fa-rotate"></i> I already paid - Check again</button>
         </div>
       </div>
     </div>
 
     <!-- Footer -->
     <div class="bwz-footer" id="bbwz-footer">
-      <button class="bwz-btn-skip" id="bbwz-cancel-btn"><i class="fa fa-xmark"></i> Cancel</button>
+      <button class="bwz-btn-skip" id="bbwz-cancel-btn">Cancel</button>
       <div class="bbwz-pkg-summary" id="bbwz-pkg-summary" style="display:none"></div>
       <div class="bwz-footer-right">
         <button class="bwz-btn-back" id="bbwz-back-btn" style="display:none"><i class="fa fa-arrow-left"></i> Back</button>
