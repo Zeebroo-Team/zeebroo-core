@@ -6,6 +6,7 @@ const http = require('http');
 const https = require('https');
 const { app, BrowserWindow, Menu, ipcMain, dialog, shell, nativeImage } = require('electron');
 const { API_BASE_URL } = require('./config');
+const { createOffline } = require('./offline');
 
 // ── Local config (token + selected business) ───────────────────────────────
 let CONFIG_PATH;
@@ -409,14 +410,14 @@ ipcMain.handle('toggle-fullscreen', () => {
 
 // ── API proxy (runs in the main process so the renderer never needs Node
 //    integration or has to fight the browser's CORS policy) ────────────────
-function apiRequest(method, path_, body, token, businessId, branchId) {
+function apiRequest(method, path_, body, token, businessId, branchId, timeoutMs = 30000, extraHeaders = {}) {
   return new Promise((resolve, reject) => {
     const base = API_BASE_URL.replace(/\/$/, '');
     const url = new URL(base + path_);
     const isHttps = url.protocol === 'https:';
     const lib = isHttps ? https : http;
 
-    const headers = { 'Content-Type': 'application/json', 'Accept': 'application/json' };
+    const headers = { 'Content-Type': 'application/json', 'Accept': 'application/json', ...extraHeaders };
     if (token) headers['Authorization'] = `Bearer ${token}`;
     if (businessId) headers['X-Business-Id'] = String(businessId);
     if (branchId) headers['X-Branch-Id'] = String(branchId);
@@ -430,7 +431,7 @@ function apiRequest(method, path_, body, token, businessId, branchId) {
       path: url.pathname + url.search,
       method,
       headers,
-      timeout: 30000,
+      timeout: timeoutMs,
     }, (res) => {
       let data = '';
       res.on('data', (chunk) => { data += chunk; });
@@ -440,20 +441,57 @@ function apiRequest(method, path_, body, token, businessId, branchId) {
       });
     });
 
-    req.on('timeout', () => { req.destroy(new Error('Request timed out after 30s')); });
+    req.on('timeout', () => { req.destroy(new Error(`Request timed out after ${Math.round(timeoutMs / 1000)}s`)); });
     req.on('error', (err) => resolve({ status: 0, body: { message: err.message } }));
     if (payload) req.write(payload);
     req.end();
   });
 }
 
+// ── Offline mode (see offline.js, a copy of electron_app/offline.js) ──────
+// Every renderer API call goes through it: pass-through while online, local
+// catalog + queued sales and changes while the internet is down.
+let offline = null;
+function getOffline() {
+  if (!offline) {
+    offline = createOffline({
+      userDataDir: app.getPath('userData'),
+      getConfig:   () => config,
+      request: (method, p, body, opts = {}) => apiRequest(
+        method, p, body, config.token,
+        opts.businessId ?? config.business_id,
+        opts.branchId !== undefined ? opts.branchId : config.branch_id,
+        opts.timeout,
+        // Exactly-once writes for the offline queue (ModulesPosHttpMiddlewarePosIdempotency)
+        opts.idempotencyKey ? { 'Idempotency-Key': opts.idempotencyKey } : {},
+      ),
+      notify: (status) => {
+        for (const w of [mainWindow, authWindow]) {
+          if (w && !w.isDestroyed()) w.webContents.send('offline-status', status);
+        }
+      },
+    });
+  }
+  return offline;
+}
+
+app.whenReady().then(() => getOffline().start());
+app.on('before-quit', () => offline?.stop());
+
 ipcMain.handle('api-request', async (_e, { method, path: p, body }) => {
   try {
-    return await apiRequest(method, p, body, config.token, config.business_id, config.branch_id);
+    return await getOffline().handle(method, p, body);
   } catch (err) {
     return { status: 0, body: { message: err.message } };
   }
 });
+
+ipcMain.handle('offline-status',  () => getOffline().status());
+ipcMain.handle('offline-outbox',  () => getOffline().listOutbox());
+ipcMain.handle('offline-sync',    (_e, opts) => getOffline().syncNow(opts || {}));
+ipcMain.handle('offline-retry',   (_e, id) => getOffline().retryEntry(id));
+ipcMain.handle('offline-discard', (_e, id) => getOffline().discardEntry(id));
+ipcMain.handle('offline-events',  () => getOffline().listEvents());
 
 // ── Multipart file upload (e.g. product image → file manager) ──────────────
 const MIME_EXT = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', pdf: 'application/pdf' };

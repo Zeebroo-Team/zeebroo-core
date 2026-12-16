@@ -14,6 +14,11 @@ const API = (() => {
     if (res?.status === 402 && res.body?.code === 'subscription_ended') {
       window.dispatchEvent(new CustomEvent('api-subscription-ended'));
     }
+    // Offline mode (offline.js) kept a change on this PC - js/offline-sync.js
+    // says so (checkout and sign-in show their own messages)
+    if (res?.offline && method !== 'GET' && res.status >= 200 && res.status < 300 && path !== '/online/checkout' && !path.startsWith('/auth/') && path !== '/cashier/login') {
+      window.dispatchEvent(new CustomEvent('api-saved-offline', { detail: res.body?.message }));
+    }
     return res;
   }
 

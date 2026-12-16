@@ -1003,6 +1003,7 @@ html, body {
 .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 .toast.error { background: var(--danger); }
 .toast.success { background: var(--success); }
+.toast.warning { background: #d97706; }
 
 /* ── Sale-completed receipt / invoice modal ─────────────────────────────── */
 .modal.modal-receipt { width: 460px; }

@@ -1,0 +1,209 @@
+/* Offline mode UI - js/offline-sync.js. The top-bar status pill, and the
+   "Offline & Sync" window. The macOS window shell (.mac-overlay > .mac-window,
+   .mac-titlebar, .mac-scroll, .mac-footer) is scoped to #osy-modal, because
+   Lite has no shared mac-window styles (same as css/custom-forms.css). */
+
+/* ── Top-bar pill ─────────────────────────────────────────────────────────── */
+.offline-pill {
+  -webkit-app-region: no-drag;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  margin-left: auto;
+  margin-right: 10px;
+  padding: 0 13px;
+  flex-shrink: 0;
+  border: 1px solid var(--border, #e2e5eb);
+  border-radius: 999px;
+  background: #fff;
+  color: #475569;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background .15s, border-color .15s;
+}
+.offline-pill:hover { background: #f6f7fb; }
+.offline-pill:focus-visible { outline: 2px solid #4f46e5; outline-offset: 2px; }
+.offline-pill > i { color: #16a34a; }
+.offline-pill.is-busy > i { color: #4f46e5; }
+/* Offline is a normal working mode, but must be easy to spot */
+.offline-pill.is-offline { background: #dc2626; border-color: #dc2626; color: #fff; }
+.offline-pill.is-offline:hover { background: #b91c1c; }
+.offline-pill.is-offline > i { color: #fff; }
+.offline-pill.is-failed { background: #fff7ed; border-color: #fdba74; color: #c2410c; }
+.offline-pill.is-failed > i { color: #ea580c; }
+.offline-pill .op-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; animation: opPulse 1.6s ease-in-out infinite; }
+@keyframes opPulse { 50% { opacity: .35; } }
+
+/* "Saved on this PC" notice after a change made offline (api-saved-offline) */
+.osy-notice {
+  position: fixed; top: 70px; left: 50%; z-index: 300; max-width: min(520px, 90vw);
+  display: flex; align-items: center; gap: 9px; padding: 10px 15px; border-radius: 10px;
+  background: #b45309; color: #fff; font-size: 13px; font-weight: 500; line-height: 1.4;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .2);
+  opacity: 0; pointer-events: none; transform: translate(-50%, -8px); transition: opacity .2s, transform .2s;
+}
+.osy-notice.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* ── Window shell ─────────────────────────────────────────────────────────── */
+#osy-modal {
+  --mac-accent: #4f46e5;
+  --mac-text: #1f2430;
+  --mac-muted: #6b7280;
+  --mac-line: rgba(20, 24, 40, 0.13);
+  --mac-fill: #f1f2f7;
+  --mac-panel: #fff;
+  -webkit-app-region: no-drag;
+  position: fixed;
+  inset: 0;
+  z-index: 260;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(20, 22, 34, 0.45);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  color: var(--mac-text);
+  font-family: inherit;
+  font-size: 13px;
+}
+#osy-modal *, #osy-modal *::before, #osy-modal *::after { box-sizing: border-box; }
+#osy-modal button { font-family: inherit; }
+
+#osy-modal .mac-window {
+  position: relative;
+  max-width: 96vw;
+  height: min(720px, 92vh);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--mac-panel);
+  box-shadow: 0 0 0 .5px rgba(0, 0, 0, .2), 0 30px 70px rgba(20, 24, 40, .32);
+  transition: width .25s ease, height .25s ease;
+}
+#osy-modal .osy-window { width: 680px; }
+#osy-modal.mac-in { animation: osyFade .18s ease-out both; }
+#osy-modal.mac-in .mac-window { animation: osyPop .24s cubic-bezier(.2, .8, .2, 1) both; }
+#osy-modal.mac-out { animation: osyFade .18s ease-in reverse both; }
+#osy-modal.mac-out .mac-window { animation: osyPop .18s ease-in reverse both; }
+@keyframes osyFade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes osyPop { from { opacity: 0; transform: translateY(12px) scale(.97); } to { opacity: 1; transform: none; } }
+
+#osy-modal .mac-titlebar {
+  display: flex; align-items: center; gap: 12px; padding: 12px 14px; flex-shrink: 0;
+  border-bottom: .5px solid var(--mac-line); background: linear-gradient(#fbfbfd, #f3f4f8);
+}
+#osy-modal .mac-title { display: flex; align-items: center; gap: 11px; min-width: 0; flex: 1; }
+#osy-modal .mac-title-icon {
+  width: 34px; height: 34px; flex-shrink: 0; border-radius: 10px; display: flex; align-items: center; justify-content: center;
+  color: #fff; font-size: 15px; background: linear-gradient(135deg, #4f46e5, #0ea5e9); box-shadow: 0 6px 14px rgba(79, 70, 229, .28);
+}
+#osy-modal .mac-title-text { min-width: 0; }
+#osy-modal .mac-title-main { font-size: 14.5px; font-weight: 700; }
+#osy-modal .mac-title-sub { margin-top: 2px; font-size: 12px; color: var(--mac-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#osy-modal .mac-win-btns { display: flex; gap: 4px; margin-left: auto; }
+#osy-modal .mac-btn {
+  width: 30px; height: 30px; border: 0; border-radius: 8px; background: transparent; color: var(--mac-muted);
+  font-size: 13px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+}
+#osy-modal .mac-btn:hover { background: var(--mac-fill); color: var(--mac-text); }
+#osy-modal .mac-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 18px 20px 22px; background: #f7f8fb; }
+#osy-modal .mac-footer {
+  display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 11px 14px; flex-shrink: 0;
+  border-top: .5px solid var(--mac-line); background: #fafbfc;
+}
+.osy-foot-note { margin-right: auto; min-width: 0; font-size: 12px; color: var(--mac-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.osy-foot-note.is-error { color: #dc2626; }
+
+/* ── Buttons ──────────────────────────────────────────────────────────────── */
+#osy-modal .osy-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 32px; padding: 0 13px;
+  border: 0; border-radius: 8px; cursor: pointer; font-size: 12.5px; font-weight: 600; white-space: nowrap;
+  background: var(--mac-panel); color: var(--mac-text); box-shadow: inset 0 0 0 .5px var(--mac-line), 0 1px 1px rgba(0, 0, 0, .04);
+}
+#osy-modal .osy-btn:hover { background: var(--mac-fill); }
+#osy-modal .osy-btn.primary { background: var(--mac-accent); color: #fff; box-shadow: 0 1px 2px rgba(79, 70, 229, .35); }
+#osy-modal .osy-btn.primary:hover { background: #4338ca; }
+#osy-modal .osy-btn.danger { background: #dc2626; color: #fff; box-shadow: none; }
+#osy-modal .osy-btn.danger:hover { background: #b91c1c; }
+#osy-modal .osy-btn:disabled { cursor: default; opacity: .6; }
+#osy-modal .osy-btn.small { height: 26px; padding: 0 10px; font-size: 11.5px; border-radius: 7px; }
+#osy-modal .osy-btn:focus-visible, #osy-modal .mac-btn:focus-visible, #osy-modal .osy-seg button:focus-visible { outline: 2px solid var(--mac-accent); outline-offset: 2px; }
+
+/* ── State banner ─────────────────────────────────────────────────────────── */
+.osy-hero { display: flex; gap: 13px; padding: 14px 16px; border-radius: 12px; background: #fff; box-shadow: 0 0 0 .5px var(--mac-line), 0 1px 2px rgba(0, 0, 0, .04); }
+.osy-hero-icon { width: 38px; height: 38px; flex-shrink: 0; border-radius: 11px; display: flex; align-items: center; justify-content: center; font-size: 16px; background: rgba(22, 163, 74, .12); color: #16a34a; }
+.osy-hero.is-offline .osy-hero-icon { background: rgba(220, 38, 38, .12); color: #dc2626; }
+.osy-hero.is-failed .osy-hero-icon { background: rgba(234, 88, 12, .12); color: #ea580c; }
+.osy-hero-text { flex: 1; min-width: 0; }
+.osy-hero-title { font-size: 14px; font-weight: 700; }
+.osy-hero-sub { margin-top: 3px; font-size: 12.5px; line-height: 1.5; color: var(--mac-muted); }
+.osy-sync-line { margin-top: 10px; font-size: 12px; color: var(--mac-accent); font-weight: 600; }
+.osy-progress { position: relative; height: 5px; margin-top: 6px; border-radius: 999px; overflow: hidden; background: var(--mac-fill); }
+.osy-progress > div { height: 100%; border-radius: inherit; background: var(--mac-accent); transition: width .3s ease; }
+.osy-progress.indeterminate > div { width: 35% !important; animation: osySlide 1.2s ease-in-out infinite; }
+@keyframes osySlide { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
+
+.osy-tiles { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 12px; }
+.osy-tile { display: flex; align-items: center; gap: 9px; padding: 10px 11px; border-radius: 11px; background: #fff; box-shadow: 0 0 0 .5px var(--mac-line); min-width: 0; }
+.osy-tile > i { color: var(--mac-accent); font-size: 13px; }
+.osy-tile > div { min-width: 0; }
+.osy-tile b { display: block; font-size: 15px; font-weight: 700; }
+.osy-tile b.is-warn { color: #d97706; }
+.osy-tile b.is-bad { color: #dc2626; }
+.osy-tile span { display: block; font-size: 11px; color: var(--mac-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ── Segmented control + list ─────────────────────────────────────────────── */
+.osy-seg { display: inline-flex; gap: 2px; margin: 18px 0 10px; padding: 2px; border-radius: 9px; background: #e9eaf0; }
+#osy-modal .osy-seg button { height: 28px; padding: 0 14px; border: 0; border-radius: 7px; background: transparent; color: var(--mac-text); font-size: 12.5px; font-weight: 600; cursor: pointer; }
+#osy-modal .osy-seg button.active { background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .1); }
+.osy-count:not(:empty) { display: inline-block; min-width: 18px; margin-left: 4px; padding: 0 6px; border-radius: 999px; font-size: 11px; background: var(--mac-accent); color: #fff; }
+
+.osy-group { border-radius: 12px; overflow: hidden; background: #fff; box-shadow: 0 0 0 .5px var(--mac-line); }
+.osy-row { display: flex; align-items: flex-start; gap: 11px; padding: 11px 14px; }
+.osy-row + .osy-row { border-top: .5px solid var(--mac-line); }
+.osy-row.is-failed { background: #fffaf5; }
+.osy-row-icon { width: 30px; height: 30px; flex-shrink: 0; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 12.5px; background: var(--mac-fill); color: #475569; }
+.osy-row-icon.is-failed { background: rgba(220, 38, 38, .1); color: #dc2626; }
+.osy-row-icon.is-uploaded, .osy-row-icon.is-online { background: rgba(22, 163, 74, .1); color: #16a34a; }
+.osy-row-icon.is-saved { background: rgba(217, 119, 6, .1); color: #d97706; }
+.osy-row-text { flex: 1; min-width: 0; }
+.osy-row-title { font-size: 13px; font-weight: 600; }
+.osy-row-sub { margin-top: 2px; font-size: 12px; color: var(--mac-muted); }
+.osy-row-error { margin-top: 5px; font-size: 12px; color: #dc2626; line-height: 1.45; }
+.osy-row-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; }
+.osy-row-time { font-size: 11.5px; color: var(--mac-muted); white-space: nowrap; }
+.osy-row-actions { display: flex; gap: 6px; margin-top: 4px; }
+.osy-badge { padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; background: var(--mac-fill); color: var(--mac-muted); }
+.osy-badge.is-warn { background: rgba(217, 119, 6, .13); color: #b45309; }
+.osy-badge.is-bad { background: rgba(220, 38, 38, .12); color: #b91c1c; }
+.osy-badge.is-ok { background: rgba(22, 163, 74, .12); color: #15803d; }
+.osy-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 36px 20px; border-radius: 12px; background: #fff; box-shadow: 0 0 0 .5px var(--mac-line); color: var(--mac-muted); font-size: 12.5px; text-align: center; }
+.osy-empty > i { font-size: 20px; color: var(--mac-accent); }
+
+/* ── Sheet over the window (discard confirm) ──────────────────────────────── */
+.osy-sheet-wrap { position: absolute; inset: 0; z-index: 5; display: flex; align-items: flex-start; justify-content: center; padding-top: 80px; background: rgba(20, 22, 34, .22); animation: osyFade .14s ease-out both; }
+.osy-sheet {
+  width: 340px; padding: 20px 20px 16px; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center;
+  border-radius: 14px; background: var(--mac-panel); box-shadow: 0 0 0 .5px var(--mac-line), 0 20px 50px rgba(0, 0, 0, .25); animation: osyPop .2s ease-out both;
+}
+.osy-sheet h3 { margin: 4px 0 0; font-size: 14px; }
+.osy-sheet p { margin: 0; font-size: 12.5px; color: var(--mac-muted); line-height: 1.5; }
+.osy-sheet-icon { width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 18px; color: #dc2626; background: rgba(220, 38, 38, .1); }
+.osy-sheet-btns { display: flex; gap: 8px; width: 100%; margin-top: 10px; }
+.osy-sheet-btns .osy-btn { flex: 1; }
+
+@media (max-width: 760px) {
+  .osy-tiles { grid-template-columns: repeat(3, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #osy-modal.mac-in, #osy-modal.mac-out, #osy-modal.mac-in .mac-window, #osy-modal.mac-out .mac-window,
+  .osy-sheet-wrap, .osy-sheet, .offline-pill .op-dot, .osy-progress.indeterminate > div { animation: none !important; }
+  .osy-notice { transition: none; }
+  #osy-modal .mac-window, .osy-progress > div { transition: none; }
+}

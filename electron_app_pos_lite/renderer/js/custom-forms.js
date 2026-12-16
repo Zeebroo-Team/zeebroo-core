@@ -30,8 +30,6 @@
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const tt = (s, p) => esc(t(s, p));
   const uid = (p) => p + Math.random().toString(36).slice(2, 10);
-  let bizId = 'default';
-  const cacheKey = () => `pos_lite_custom_forms_${bizId}`;
   const firstError = (res, fallback) => {
     const errors = res?.body?.errors;
     const first = errors ? Object.values(errors)[0] : null;
@@ -122,16 +120,14 @@
   }
 
   // ── Data ──────────────────────────────────────────────────────────────────
+  // Offline, the copy kept on this PC by offline.js answers (res.offline):
+  // shown view-only until the internet is back.
   async function load() {
     const res = await API.customForms().catch(() => ({ status: 0 }));
     if (res?.status === 200 && res.body?.data) {
       F.data = res.body.data;
-      F.offline = false;
-      try { localStorage.setItem(cacheKey(), JSON.stringify(F.data)); } catch (_) { /* storage full */ }
+      F.offline = !!res.offline;
       return true;
-    }
-    if (!F.data) {
-      try { F.data = JSON.parse(localStorage.getItem(cacheKey()) || 'null'); } catch (_) { F.data = null; }
     }
     F.offline = true;
     return !!F.data;
@@ -179,10 +175,6 @@
     if (isOpen()) return;
     F.changed = false;
     F.returnFocusTo = document.activeElement;
-    try {
-      const cfg = await window.electronAPI.getConfig();
-      if (cfg?.business_id) bizId = cfg.business_id;
-    } catch (_) { /* keep default key */ }
     const el = overlay();
     el.innerHTML = `<div class="mac-window cfm-window">${titlebar()}
       <div class="cfm-loading"><i class="fa-solid fa-spinner fa-spin"></i><span>${tt('Loading your forms...')}</span></div></div>`;

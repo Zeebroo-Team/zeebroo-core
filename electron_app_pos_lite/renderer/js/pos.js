@@ -2597,7 +2597,10 @@ checkoutCompleteBtn.addEventListener('click', async () => {
     }
   }
 
-  const { discountType: orderDiscountType, discountValue: orderDiscountValue, total: orderTotal } = currentOrderTotals();
+  const {
+    discountType: orderDiscountType, discountValue: orderDiscountValue, total: orderTotal,
+    subtotal: orderSubtotal, discountAmount: orderDiscountAmount, couponAmount: orderCouponAmount,
+  } = currentOrderTotals();
   const giftAmount = giftCardApplied(orderTotal);
   const notes = checkoutNoteInput.value.trim();
   const amountTendered = parseFloat(amountReceivedInput.value) || 0;
@@ -2605,6 +2608,7 @@ checkoutCompleteBtn.addEventListener('click', async () => {
   checkoutCompleteBtn.disabled = true;
   checkoutCompleteBtn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> ${t('Processing…')}`;
   try {
+    const cashierName = (await window.electronAPI.getConfig().catch(() => null))?.user?.name || null;
     const res = await API.checkout({
       items: cart.map((c) => {
         const item = {
@@ -2621,8 +2625,21 @@ checkoutCompleteBtn.addEventListener('click', async () => {
         }
         if (itemDiscountPercent(c) > 0) item.item_discount_percent = itemDiscountPercent(c);
         if (c.serialNumber) item.serial_number = c.serialNumber; // one unit, sold with its serial
+        // Offline mode only (stripped in offline.js before sending): the price the
+        // customer pays is kept when the sale is uploaded later, and the receipt name.
+        item.offline_unit_price = c.price;
+        item.offline_name = c.name;
         return item;
       }),
+      // Offline mode only: totals for the receipt printed before the sale is uploaded
+      offline_summary: {
+        subtotal: Math.round(orderSubtotal * 100) / 100,
+        discount_amount: Math.round(orderDiscountAmount * 100) / 100,
+        coupon_discount: Math.round(orderCouponAmount * 100) / 100,
+        gift_card_amount: checkoutGiftCard && giftAmount > 0 ? giftAmount : 0,
+        total: Math.round(orderTotal * 100) / 100,
+        cashier_name: cashierName,
+      },
       payment_method: paymentMethod,
       ...(orderDiscountValue > 0 && orderDiscountType === 'flat' ? { discount_flat: orderDiscountValue } : {}),
       ...(orderDiscountValue > 0 && orderDiscountType === 'percent' ? { discount_percent: orderDiscountValue } : {}),
@@ -2641,7 +2658,12 @@ checkoutCompleteBtn.addEventListener('click', async () => {
     }
 
     const sale = res.body.data;
-    showToast(t('Sale {number} completed — total {total}', { number: sale.sale_number, total: money(sale.total) }), 'success');
+    if (sale.offline) {
+      // No internet: saved on this PC (offline.js), uploads by itself when the internet is back
+      showToast(t('No internet - sale saved on this PC as {ref}. It will upload automatically.', { ref: sale.offline_ref }), 'warning');
+    } else {
+      showToast(t('Sale {number} completed — total {total}', { number: sale.sale_number, total: money(sale.total) }), 'success');
+    }
     cart = [];
     renderCart();
     clearCustomerSelection();

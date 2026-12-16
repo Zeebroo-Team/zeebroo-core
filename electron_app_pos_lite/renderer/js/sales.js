@@ -240,6 +240,11 @@
           <option value="completed">${t('Completed')}</option>
           <option value="void">${t('Reverted')}</option>
         </select>
+        <select class="salm-select" id="tx-origin">
+          <option value="">${t('All sales')}</option>
+          <option value="offline">${t('Made offline')}</option>
+          <option value="waiting">${t('Not uploaded yet')}</option>
+        </select>
         <button class="salm-icon-btn" id="tx-refresh"><i class="fa-solid fa-arrows-rotate"></i> ${t('Refresh')}</button>
         <span class="salm-count-pill" id="tx-count"></span>
       </div>
@@ -256,6 +261,7 @@
     document.getElementById('tx-search').addEventListener('input', debounce(applyTxFilters, 300));
     document.getElementById('tx-channel').addEventListener('change', applyTxFilters);
     document.getElementById('tx-status').addEventListener('change', applyTxFilters);
+    document.getElementById('tx-origin').addEventListener('change', applyTxFilters);
     document.getElementById('tx-refresh').addEventListener('click', loadTransactions);
     loadTransactions();
   }
@@ -273,16 +279,38 @@
     applyTxFilters();
   }
 
+  // Made while the till was offline: uploaded (has its OFF receipt number), or
+  // still waiting on this PC (offline.js lists those with offline: true).
+  const isOfflineSale = (s) => !!(s.offline_ref || s.offline);
+  function offlineTag(s) {
+    if (s.offline) return ` <span class="salm-offline-tag is-waiting" title="${esc(t('Saved on this PC. It uploads by itself when the internet is back.'))}"><i class="fa-solid fa-cloud-arrow-up"></i> ${t('Not uploaded')}</span>`;
+    if (s.offline_ref) return ` <span class="salm-offline-tag" title="${esc(t('Made offline as {ref}', { ref: s.offline_ref }))}"><i class="fa-solid fa-plug-circle-xmark"></i> ${t('Offline')}</span>`;
+    return '';
+  }
+
+  // Offline sales uploaded in the background: reload the open list so their
+  // "Not uploaded" rows turn into the real sales (js/offline-sync.js event).
+  let txLastPending = null;
+  window.addEventListener('offline-status', (e) => {
+    const pending = e.detail?.pending || 0;
+    const dropped = txLastPending !== null && pending < txLastPending;
+    txLastPending = pending;
+    if (dropped && document.getElementById('tx-rows') && txAll.some((s) => s.offline)) loadTransactions();
+  });
+
   function applyTxFilters() {
     const q = document.getElementById('tx-search').value.trim().toLowerCase();
     const channel = document.getElementById('tx-channel').value;
     const status = document.getElementById('tx-status').value;
+    const origin = document.getElementById('tx-origin').value;
 
     const list = txAll.filter((s) => {
       if (channel && s.channel !== channel) return false;
       if (status && s.status !== status) return false;
+      if (origin === 'offline' && !isOfflineSale(s)) return false;
+      if (origin === 'waiting' && !s.offline) return false;
       if (q) {
-        const hay = `${s.sale_number || ''} ${s.customer_name || ''} ${s.payment_method || ''}`.toLowerCase();
+        const hay = `${s.sale_number || ''} ${s.offline_ref || ''} ${s.customer_name || ''} ${s.payment_method || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -312,7 +340,7 @@
 
     rowsEl.innerHTML = list.map((s) => `
       <tr data-id="${s.id}">
-        <td class="salm-ref"><i class="fa-solid fa-receipt"></i>${esc(s.sale_number || `#${s.id}`)}</td>
+        <td class="salm-ref"><i class="fa-solid fa-receipt"></i>${esc(s.sale_number || `#${s.id}`)}${offlineTag(s)}</td>
         <td class="salm-muted-cell">${fmtDateTime(s.sold_at)}</td>
         <td class="salm-muted-cell">${esc(s.customer_name) || '—'}</td>
         <td><span class="salm-chip ${s.channel === 'online' ? 'online' : ''}">${s.channel === 'online' ? t('Online') : t('POS')}</span></td>

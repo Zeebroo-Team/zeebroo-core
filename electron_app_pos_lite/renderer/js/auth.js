@@ -136,6 +136,8 @@ function friendlyMessage(field, raw) {
 function describeApiError(res) {
   const body = res?.body;
   const status = res?.status;
+  // Offline mode (offline.js) explains itself, e.g. "The first sign-in on this PC needs internet"
+  if (res?.offline && body?.message && status !== 422) return { message: t(body.message) };
   if (status === 0) return { message: t("Can't reach the server. Check your internet connection and try again.") };
   if (status === 429) return { message: t('Too many attempts. Please wait a minute and try again.') };
   if (status >= 500) return { message: t('The server ran into a problem. Please try again in a moment.') };
