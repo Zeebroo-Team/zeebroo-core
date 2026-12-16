@@ -412,6 +412,8 @@ class Store extends Model
         'free_shipping_over',
         'min_order_amount',
         'checkout_fields',
+        'custom_template',
+        'custom_template_active',
         'announcement',
         'social_links',
         'seo_title',
@@ -436,7 +438,15 @@ class Store extends Model
             'chatbot'               => 'array',
             'contact_page'          => 'array',
             'checkout_fields'       => 'array',
+            'custom_template'       => 'array',
+            'custom_template_active' => 'boolean',
         ];
+    }
+
+    /** Does the live website show the uploaded custom template instead of the built-in design? */
+    public function usesCustomTemplate(): bool
+    {
+        return (bool) $this->custom_template_active && ! empty($this->custom_template['dir']);
     }
 
     /** The store's look key, falling back to classic for unknown values. */
@@ -630,6 +640,39 @@ class Store extends Model
     public function resolvedChatbot(): array
     {
         return self::normalizeChatbot(is_array($this->chatbot) ? $this->chatbot : []);
+    }
+
+    /**
+     * What the chat box script (partials/chat-script) answers from: the owner's questions, the
+     * FAQ section's items and the Store Setup contact details. Used by the built-in design and by
+     * the chat box added to a custom template.
+     */
+    public function chatClientConfig(array $chat, array $faqItems): array
+    {
+        $wa = $this->whatsappLink('Hi ' . $this->name . '!');
+
+        return [
+            'name'        => $chat['name'] ?: $this->name,
+            'welcome'     => $chat['welcome'],
+            'greeting'    => $chat['greeting'],
+            'teaser'      => $chat['teaser'],
+            'showContact' => $chat['show_contact'],
+            'smart'       => $chat['smart'],
+            'products'    => $chat['products'],
+            'fallback'    => $chat['fallback'],
+            'questions'   => $chat['questions'],
+            'faq'         => $chat['use_faq'] ? array_values($faqItems) : [],
+            'contact'     => [
+                'phone'   => $this->contact_phone,
+                'tel'     => $this->contact_phone ? preg_replace('/[^0-9+]/', '', (string) $this->contact_phone) : null,
+                'wa'      => $wa,
+                'waNo'    => $this->whatsapp_number,
+                'email'   => $this->contact_email,
+                'address' => $this->address,
+                'hours'   => $this->business_hours,
+                'map'     => $this->map_url,
+            ],
+        ];
     }
 
     /**

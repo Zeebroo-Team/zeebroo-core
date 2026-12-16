@@ -1855,3 +1855,85 @@ body.dark .ecom-mac-btn.primary { background: linear-gradient(180deg, #2a95ff, #
 .ecom-ctf .ecom-cf-extra .po-field-input { flex: 1; min-width: 180px; }
 .ecom-ctf .ecom-ct-width { width: auto; flex: 0 0 auto; }
 .ecom-ctf .ecom-ct-width button { flex: 0 0 auto; padding: 6px 12px; }
+
+/* ── Website Design > Style & colour: custom template + export (js/ecommerce.js, #ecom-ctpl-modal) ── */
+.ecom-ctpl-acts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+.ecom-ctpl-act {
+  display: flex; align-items: flex-start; gap: 10px; text-align: left; padding: 12px; border-radius: 10px; cursor: pointer; font: inherit; color: var(--text);
+  background: var(--mac-panel, #fff); border: 1px solid var(--border, #e5e7eb); transition: border-color .15s, box-shadow .15s;
+}
+.ecom-ctpl-act:hover:not(:disabled) { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent); }
+.ecom-ctpl-act:disabled { opacity: .7; cursor: progress; }
+.ecom-ctpl-act b, .ecom-ctpl-opt b { display: block; font-size: 13px; font-weight: 600; }
+.ecom-ctpl-act small, .ecom-ctpl-opt small { display: block; font-size: 11.5px; color: var(--text-muted); line-height: 1.4; margin-top: 2px; }
+.ecom-ctpl-act-ic {
+  flex-shrink: 0; width: 30px; height: 30px; border-radius: 8px; display: flex; align-items: center; justify-content: center;
+  color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); font-size: 13px;
+}
+.ecom-ctpl-status {
+  display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 10px 12px; border-radius: 10px;
+  background: var(--mac-fill, #f3f4f6); border: 1px solid var(--border, #e5e7eb);
+}
+.ecom-ctpl-status.on { background: color-mix(in srgb, #16a34a 8%, transparent); border-color: color-mix(in srgb, #16a34a 35%, transparent); }
+.ecom-ctpl-status b { display: block; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ecom-ctpl-status b small { font-weight: 400; color: var(--text-muted); }
+.ecom-ctpl-status > div > small { display: block; font-size: 11.5px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ecom-ctpl-file { flex-shrink: 0; width: 32px; height: 32px; border-radius: 8px; display: flex; align-items: center; justify-content: center; background: var(--mac-panel, #fff); color: var(--accent); }
+.ecom-ctpl-status.on .ecom-ctpl-file { color: #16a34a; }
+.ecom-ctpl-use { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 500; white-space: nowrap; cursor: pointer; flex-shrink: 0; }
+@media (max-width: 1100px) { .ecom-ctpl-acts { grid-template-columns: 1fr; } }
+
+/* Website extras: parts of the built-in design added to the custom template (grouped list, like macOS Settings) */
+.ecom-ctpl-extras { margin-top: 14px; }
+.ecom-ctpl-extras-head b { display: block; font-size: 13px; font-weight: 600; }
+.ecom-ctpl-extras-head small { display: block; font-size: 11.5px; color: var(--text-muted); margin-top: 1px; }
+.ecom-ctpl-extras-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 8px; }
+.ecom-ctpl-extra {
+  display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px;
+  background: var(--mac-panel, #fff); border: 1px solid var(--border, #e5e7eb);
+}
+.ecom-ctpl-extra-ic {
+  flex-shrink: 0; width: 30px; height: 30px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 14px;
+  color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.ecom-ctpl-extra-ic.is-whatsapp { color: #16a34a; background: rgba(37, 211, 102, .14); font-size: 16px; }
+.ecom-ctpl-extra-txt { flex: 1; min-width: 0; }
+.ecom-ctpl-extra-txt b { display: block; font-size: 13px; font-weight: 600; }
+.ecom-ctpl-extra-txt small { display: block; font-size: 11.5px; color: var(--text-muted); line-height: 1.4; margin-top: 1px; }
+.ecom-ctpl-extra.blocked .ecom-ctpl-extra-txt small { color: #b45309; }
+.ecom-ctpl-extra > .ecom-switch { flex-shrink: 0; }
+.ecom-ctpl-extra .ecom-ctpl-setup { flex-shrink: 0; height: 28px; padding: 0 12px; font-size: 12px; }
+@media (max-width: 1100px) { .ecom-ctpl-extras-list { grid-template-columns: 1fr; } }
+
+/* Live preview: which one to show (the design built here or the uploaded template) */
+.ecom-pv-src { align-self: center; max-width: 100%; }
+.ecom-pv-src button { min-width: 0; display: inline-flex; align-items: center; gap: 5px; }
+.ecom-pv-src button span { max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Report / export window: narrow macOS sheet */
+.mac-window.ecom-ctpl-window { width: 520px; max-width: 94vw; max-height: 86vh; }
+.ecom-ctpl-window .mac-scroll { padding: 20px 22px; }
+.ecom-ctpl-foot { justify-content: flex-end; gap: 8px; }
+.ecom-ctpl-window .mac-title-icon.ecom-ctpl-title-icon { background: var(--accent); color: #fff; }
+.ecom-ck-hero.ok { color: #16a34a; background: rgba(22, 163, 74, .12); }
+.ecom-ck-hero.fail { color: #dc2626; background: rgba(220, 38, 38, .10); }
+.ecom-ck-ver { font-size: 12px; font-weight: 400; color: var(--mac-muted); }
+.ecom-ck { display: flex; align-items: flex-start; gap: 10px; padding: 9px 14px; font-size: 13px; }
+.ecom-ck + .ecom-ck { border-top: .5px solid var(--mac-line); }
+.ecom-ck > i { margin-top: 2px; width: 14px; text-align: center; }
+.ecom-ck b { font-weight: 500; }
+.ecom-ck small { display: block; font-size: 12px; color: var(--mac-muted); line-height: 1.45; margin-top: 1px; overflow-wrap: anywhere; }
+.ecom-ck-ok > i { color: #16a34a; }
+.ecom-ck-warn > i { color: #d97706; }
+.ecom-ck-fail > i { color: #dc2626; }
+.ecom-ck-fail small { color: #b91c1c; }
+.ecom-ctpl-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+.ecom-ctpl-opt {
+  position: relative; display: flex; align-items: flex-start; gap: 10px; padding: 12px; border-radius: 10px; cursor: pointer;
+  background: var(--mac-panel); box-shadow: 0 0 0 .5px var(--mac-line), 0 1px 2px rgba(0,0,0,.04); transition: box-shadow .15s;
+}
+.ecom-ctpl-opt b small { font-weight: 400; display: inline; color: var(--mac-muted); }
+.ecom-ctpl-opt.selected { box-shadow: 0 0 0 1.5px var(--accent), 0 0 0 4px color-mix(in srgb, var(--accent) 16%, transparent); }
+.ecom-ctpl-opt.selected .ecom-tpl-check { display: flex; }
+.ecom-ctpl-opt .ecom-tpl-check { top: -7px; right: -7px; width: 20px; height: 20px; font-size: 10px; }
+@media (prefers-reduced-motion: reduce) { .ecom-ctpl-act, .ecom-ctpl-opt { transition: none; } }

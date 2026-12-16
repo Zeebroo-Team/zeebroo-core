@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://fonts.googleapis.com; font-src 'self' https://cdnjs.cloudflare.com https://fonts.gstatic.com; script-src 'self'; img-src 'self' http: https: data: file:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://fonts.googleapis.com; font-src 'self' https://cdnjs.cloudflare.com https://fonts.gstatic.com; script-src 'self'; img-src 'self' http: https: data: file:; frame-src 'self' http: https:">
 <title>Zeebroo POS</title>
 <link rel="icon" type="image/x-icon"  href="favicons/favicon.ico">
 <link rel="icon" type="image/png" sizes="32x32" href="favicons/favicon-32x32.png">
@@ -15001,6 +15001,26 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <button type="button" class="po-btn-primary" id="ecom-tpl-save" disabled><i class="fa fa-check"></i> Save design</button>
         <button type="button" class="po-btn-ghost" id="ecom-design-cancel">Close</button>
       </div>
+    </div>
+  </div>
+
+  <!-- ── E-Commerce: custom template check report / export website (Website Design > Style & colour). js/ecommerce.js ── -->
+  <div class="modal-overlay mac-overlay" id="ecom-ctpl-modal" style="display:none">
+    <div class="mac-window ecom-ctpl-window">
+      <div class="mac-titlebar">
+        <div class="mac-title">
+          <span class="mac-title-icon ecom-ctpl-title-icon"><i class="fa fa-code" id="ecom-ctpl-icon"></i></span>
+          <div style="min-width:0">
+            <div class="mac-title-main" id="ecom-ctpl-title">Custom template</div>
+            <div class="mac-title-sub" id="ecom-ctpl-sub"></div>
+          </div>
+        </div>
+        <div class="mac-win-btns" style="margin-left:auto">
+          <button type="button" class="mac-close-btn" id="ecom-ctpl-close" data-mac-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
+        </div>
+      </div>
+      <div class="mac-scroll" id="ecom-ctpl-body"></div>
+      <div class="po-aim-footer mac-footer ecom-ctpl-foot" id="ecom-ctpl-foot"></div>
     </div>
   </div>
 

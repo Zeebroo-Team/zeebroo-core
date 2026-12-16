@@ -295,6 +295,8 @@ const Ecom = (() => {
     if (settingsDirty() && !(await askDiscard('store settings'))) return;
     macHide($('#ecom-setup-modal'));
     s.settingsSaved = null;
+    // Store Setup may have added what a website extra needs (WhatsApp number).
+    if (designOpen() && s.ctpl?.template) loadCustomTemplate();
   }
 
   // ═══════════════════════════ WEBSITE DESIGN WINDOW ═══════════════════════
@@ -332,7 +334,9 @@ const Ecom = (() => {
       ? '<i class="fa fa-circle"></i> Unsaved design changes'
       : s.designSec === 'slider'
         ? '<i class="fa fa-circle-info"></i> Slide changes save straight away'
-        : '<i class="fa fa-circle-check"></i> Your website shows this design';
+        : s.ctpl?.active
+          ? '<i class="fa fa-code"></i> Your website shows your custom template'
+          : '<i class="fa fa-circle-check"></i> Your website shows this design';
     const btn = $('#ecom-tpl-save');
     if (btn && !btn.dataset.busy) btn.disabled = !dirty;
     const reset = $('#ecom-design-reset');
@@ -348,7 +352,7 @@ const Ecom = (() => {
     if (!wasOpen) { PV.key = null; await loadDesign(); }
   }
 
-  const loadDesign  = () => Promise.all([ensureStore(), loadTemplates(), loadSlides()]);
+  const loadDesign  = () => Promise.all([ensureStore(), loadTemplates(), loadSlides(), loadCustomTemplate()]);
   async function closeDesign() {
     if (designDirty() && !(await askDiscard('design changes'))) return;
     macHide($('#ecom-design-modal'));
@@ -2175,6 +2179,7 @@ const Ecom = (() => {
       const styles = cat.templates.filter(t => t.group === 'style');
       const shops  = cat.templates.filter(t => t.group !== 'style');
       setMain(main, `
+        <div id="ecom-ctpl-panel">${ctplPanelHtml()}</div>
         <div class="jt-sec">
           <div class="jt-sec-head"><span class="jt-sec-icon"><i class="fa fa-wand-magic-sparkles"></i></span><div style="flex:1;min-width:0"><h4>Quick start</h4><p>Pick a ready-made design. It sets every part and a matching brand colour - you can still change each part (list on the left) and the colour (below).</p></div></div>
           ${styles.length ? `<h5 class="ecom-qs-title"><i class="fa fa-swatchbook"></i> Styles <small>Modern, minimal, professional and more - fit any shop</small></h5>${qsGrid(styles)}` : ''}
@@ -2672,25 +2677,41 @@ const Ecom = (() => {
   // POST ecom/store/preview renders the page (nothing saved); shown in a sandboxed srcdoc
   // iframe scaled down from the real page width (same approach as Business Profile).
   const PV_W = { phone: 390, laptop: 1280 };
-  const PV   = { device: 'phone', key: null, html: null, seq: 0, timer: null, ro: null, shell: null };
+  // src: what the preview shows - 'builder' (the design built here) or 'custom' (the uploaded
+  // template, loaded from /shop/{slug}/preview where orders are not sent). tplStamp reloads it.
+  const PV   = { device: 'phone', src: 'builder', srcPicked: false, tplStamp: 0, key: null, html: null, seq: 0, timer: null, ro: null, shell: null };
+  const pvCustom = () => PV.src === 'custom' && !!s.ctpl?.template?.preview_url;
 
   function previewShell() {
     const wrap = $('#ecom-bld-live');
     if (!wrap) return null;
-    if (PV.shell === PV.device && wrap.querySelector('.ecom-live-box')) return wrap.querySelector('.ecom-live-box');
-    PV.shell = PV.device;
+    const t = s.ctpl?.template;
+    const shellKey = [PV.device, pvCustom() ? 'custom' : 'builder', t?.name || ''].join('|');
+    if (PV.shell === shellKey && wrap.querySelector('.ecom-live-box')) return wrap.querySelector('.ecom-live-box');
+    PV.shell = shellKey;
     const laptop = PV.device === 'laptop';
-    const seg = `
+    const custom = pvCustom();
+    // With an uploaded template the owner picks which one to look at.
+    const src = t ? `
+      <div class="crm-rep-ranges bp-seg ecom-pv-src" role="group" aria-label="Show">
+        <button type="button" data-ecom-pvsrc="builder" class="${custom ? '' : 'active'}" title="The design you build here"><i class="fa fa-swatchbook"></i> This design</button>
+        <button type="button" data-ecom-pvsrc="custom" class="${custom ? 'active' : ''}" title="${esc(t.name)}"><i class="fa fa-code"></i> <span>${esc(t.name)}</span></button>
+      </div>` : '';
+    const seg = `${src}
       <div class="crm-rep-ranges bp-seg bp-page-device" role="group" aria-label="Preview on">
         <button type="button" data-ecom-device="phone" class="${laptop ? '' : 'active'}"><i class="fa fa-mobile-screen"></i> Phone</button>
         <button type="button" data-ecom-device="laptop" class="${laptop ? 'active' : ''}"><i class="fa fa-laptop"></i> Laptop</button>
       </div>`;
     const box = '<div class="bp-live ecom-live-box" aria-label="Website preview"><div class="bp-live-skel"><i class="fa fa-spinner fa-spin"></i> Loading preview...</div></div>';
+    const hint = custom
+      ? '<i class="fa fa-code"></i> Your custom template. Orders and messages are not sent from the preview.'
+      : laptop ? '<i class="fa fa-laptop"></i> On a laptop or desktop. Scroll inside it to see the whole page.'
+        : '<i class="fa fa-mobile-screen"></i> On a phone. Scroll inside it to see the whole page.';
     wrap.innerHTML = laptop
       ? `<div class="bp-phone bp-laptop">${seg}<div class="bp-laptop-lid"><span class="bp-laptop-cam"></span>${box}</div><div class="bp-laptop-base"><span></span></div>
-           <small><i class="fa fa-laptop"></i> On a laptop or desktop. Scroll inside it to see the whole page.</small></div>`
+           <small>${hint}</small></div>`
       : `<div class="bp-phone">${seg}<div class="bp-phone-frame"><span class="bp-phone-notch"></span>${box}</div>
-           <small><i class="fa fa-mobile-screen"></i> On a phone. Scroll inside it to see the whole page.</small></div>`;
+           <small>${hint}</small></div>`;
     $('#ecom-design-modal .ecom-build')?.classList.toggle('is-laptop', laptop);
     const el = wrap.querySelector('.ecom-live-box');
     if (!PV.ro) PV.ro = new ResizeObserver(entries => entries.forEach(en => en.target.querySelectorAll('iframe').forEach(f => sizePreviewFrame(en.target, f))));
@@ -2709,6 +2730,7 @@ const Ecom = (() => {
   }
 
   function paintPreview() {
+    if (pvCustom()) { paintTemplatePreview(); return; }
     const box = previewShell();
     if (!box || !PV.html || box.dataset.key === PV.key) return;
     box.dataset.key = PV.key;
@@ -2741,8 +2763,62 @@ const Ecom = (() => {
     sizePreviewFrame(box, frame);
   }
 
+  // The uploaded template, straight from the server's preview address (it works before the
+  // template is switched on, and the server stops orders and messages there). It is the
+  // developer's code, so the frame gets scripts and forms only: no same-origin, popups or top
+  // navigation, so it cannot touch the app or leave the preview.
+  function paintTemplatePreview() {
+    const box = previewShell();
+    const t = s.ctpl?.template;
+    if (!box || !t?.preview_url) return;
+    const key = `custom|${t.preview_url}|${t.uploaded_at || ''}|${PV.tplStamp}`;
+    if (box.dataset.key === key) return;
+    box.dataset.key = key;
+    box.classList.remove('err');
+    const old = [...box.querySelectorAll('iframe')];
+    const frame = document.createElement('iframe');
+    frame.className = 'bp-live-frame on';
+    frame.setAttribute('sandbox', 'allow-scripts allow-forms');
+    frame.setAttribute('tabindex', '-1');
+    frame.title = `${t.name} preview`;
+    frame.addEventListener('load', () => {
+      setTimeout(() => { old.forEach(f => f.remove()); box.querySelector('.bp-live-skel')?.remove(); }, 250);
+    }, { once: true });
+    frame.src = `${t.preview_url}${t.preview_url.includes('?') ? '&' : '?'}v=${encodeURIComponent((t.uploaded_at || '') + '-' + PV.tplStamp)}`;
+    box.appendChild(frame);
+    sizePreviewFrame(box, frame);
+  }
+
+  // Switch the preview between the design built here and the uploaded template.
+  function setPreviewSource(src, picked = true) {
+    if (src === 'custom' && !s.ctpl?.template) src = 'builder';
+    if (picked) PV.srcPicked = true;
+    if (PV.src === src) return;
+    PV.src = src;
+    previewShell();
+    if (src === 'builder') { if (PV.html) paintPreview(); schedulePreview(0); } else paintPreview();
+  }
+
+  // The template or its extras changed on the server: load it again (show = switch to it first).
+  function reloadTemplatePreview(show = false) {
+    PV.tplStamp++;
+    if (show) setPreviewSource('custom');
+    refreshPreview();
+  }
+
+  // Redraw the preview after the custom template info changed (uploaded, removed, switched).
+  // A new shell (source switch added or gone) has an empty screen, so the page is drawn again.
+  function refreshPreview() {
+    if (!designOpen() || !$('#ecom-bld-live')) return;
+    const before = PV.shell;
+    if (!previewShell()) return;
+    if (pvCustom()) paintPreview();
+    else if (PV.shell !== before) { if (PV.html) paintPreview(); else schedulePreview(0); }
+  }
+
   async function loadPreview() {
     if (!s.dz.draft || !designOpen()) return;
+    if (pvCustom()) { paintPreview(); return; } // the template does not change with the draft
     const { template, layout, theme_color, sections, chatbot, contact_page } = s.dz.draft;
     // The order confirmation part previews its own page (with a sample order).
     const body = { template, layout, theme_color, sections, chatbot, contact_page, page: s.designSec === 'thanks' ? 'order' : 'store' };
@@ -2768,6 +2844,7 @@ const Ecom = (() => {
 
   // Show the page of the part being edited (checkout, cart, shop...) inside the preview.
   function previewShowPart() {
+    if (pvCustom()) return;
     $$('#ecom-bld-live .ecom-live-box iframe').forEach(f => { try { f.contentWindow?.postMessage({ sfPreview: s.designSec || 'style' }, '*'); } catch (_) {} });
   }
 
@@ -3549,6 +3626,8 @@ const Ecom = (() => {
     const t = e.target;
     const dev = t.closest('[data-ecom-device]');
     if (dev) { setPreviewDevice(dev.dataset.ecomDevice); return; }
+    const pvSrc = t.closest('[data-ecom-pvsrc]');
+    if (pvSrc) { setPreviewSource(pvSrc.dataset.ecomPvsrc); return; }
     const go = t.closest('[data-goto]');
     if (go) {
       e.preventDefault();
@@ -3562,6 +3641,8 @@ const Ecom = (() => {
     if (s.designSec === 'contact' && onContactClick(e)) return;
     const setup = t.closest('[data-open-setup]');
     if (setup) { e.preventDefault(); openSetup(setup.dataset.openSetup); return; }
+    const ct = t.closest('[data-ctpl]');
+    if (ct) { if (!ct.disabled) onCtplAction(ct.dataset.ctpl, ct); return; }
     const preset = t.closest('[data-preset]');
     if (preset) {
       const tpl = s.dz.cat.templates.find(x => x.key === preset.dataset.preset);
@@ -3604,6 +3685,8 @@ const Ecom = (() => {
     syncThemeColor(s.dz.saved.theme_color);
     alertEl('#ecom-tpl-alert', '');
     toast(s.store?.is_published ? 'Design saved - your website is updated.' : 'Design saved. Turn the store on to show it to customers.', 'success');
+    // The chat box design and settings are shared with the custom template's website extras.
+    if (s.ctpl?.template) loadCustomTemplate();
   }
 
   function resetDesign() {
@@ -3611,6 +3694,329 @@ const Ecom = (() => {
     s.dz.draft = structuredClone(s.dz.saved);
     renderBuilder();
     syncDesignNote();
+  }
+
+  // ═══════════════════════════ CUSTOM TEMPLATE + EXPORT ════════════════════
+  // Top of Style & colour. The owner downloads the starter template (a working HTML/CSS/JS
+  // shop on the public Shop API, with README.md and API.md), a developer changes it, and the
+  // owner uploads the .zip: the server checks it and the report shows in #ecom-ctpl-modal.
+  // Export downloads the website (custom template or built-in design) for another server.
+  // s.ctpl = GET ecom/custom-template: {template, active, api_url, limits}.
+
+  async function loadCustomTemplate() {
+    const res = await API.ecomCustomTemplate();
+    s.ctpl = res.status === 200 ? res.body.data : null;
+    renderCtplPanel();
+    syncDesignNote();
+    // The preview starts on what customers see, until the owner picks one.
+    if (!PV.srcPicked) PV.src = s.ctpl?.active ? 'custom' : 'builder';
+    PV.tplStamp++;
+    refreshPreview();
+  }
+
+  // Website extras: parts of the design built here that the owner adds to the custom template.
+  // Each is set up in its own place (chat box part, Store Setup), shown here with a link when it is not.
+  const EXTRAS = [
+    { key: 'chat', icon: 'fa fa-comments', name: 'Chat box', text: 'Answers questions with your Chat box settings', setup: '<button type="button" class="po-btn-ghost ecom-ctpl-setup" data-goto="chat">Set up</button>' },
+    { key: 'whatsapp', icon: 'fa-brands fa-whatsapp', name: 'WhatsApp button', text: 'A round WhatsApp button in the corner', setup: '<button type="button" class="po-btn-ghost ecom-ctpl-setup" data-open-setup="contact">Set up</button>' },
+  ];
+
+  function ctplExtrasHtml(t) {
+    const rows = EXTRAS.map(x => {
+      const e = t.extras?.[x.key] || {};
+      const blocked = e.blocked;
+      return `
+        <div class="ecom-ctpl-extra${blocked ? ' blocked' : ''}">
+          <span class="ecom-ctpl-extra-ic is-${x.key}"><i class="${x.icon}"></i></span>
+          <span class="ecom-ctpl-extra-txt"><b>${x.name}</b><small>${esc(blocked || x.text)}</small></span>
+          ${blocked ? x.setup : `<label class="ecom-switch" title="${e.on ? 'Remove from' : 'Add to'} your template"><input type="checkbox" data-ctpl-extra="${x.key}"${e.on ? ' checked' : ''} aria-label="${x.name}"><span></span></label>`}
+        </div>`;
+    }).join('');
+    return `
+      <div class="ecom-ctpl-extras">
+        <div class="ecom-ctpl-extras-head"><b>Website extras</b><small>Add parts of this design to your template. They look and work like here.</small></div>
+        <div class="ecom-ctpl-extras-list">${rows}</div>
+      </div>`;
+  }
+
+  async function setCtplExtra(cb) {
+    const key = cb.dataset.ctplExtra, on = cb.checked;
+    if (s.ctplBusy) { cb.checked = !on; return; }
+    s.ctplBusy = true;
+    cb.disabled = true;
+    const res = await API.ecomCustomTemplateUpdate({ extras: { [key]: on } });
+    s.ctplBusy = false;
+    if (res.status !== 200) { cb.checked = !on; cb.disabled = false; toast(errMsg(res, 'Could not change the website extras.'), 'error'); return; }
+    s.ctpl = res.body.data;
+    renderCtplPanel();
+    reloadTemplatePreview(true); // show the change on the template
+    const name = EXTRAS.find(x => x.key === key)?.name || 'Extra';
+    toast(on ? `${name} added to your custom template.` : `${name} removed from your custom template.`, 'success');
+  }
+
+  function renderCtplPanel() {
+    const el = $('#ecom-ctpl-panel');
+    if (el) el.innerHTML = ctplPanelHtml();
+  }
+
+  const fmtDay = iso => { const d = iso ? new Date(iso) : null; return d && !isNaN(d) ? d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '-'; };
+
+  function ctplPanelHtml() {
+    const c = s.ctpl, t = c?.template;
+    const act = (key, icon, title, text) => `
+      <button type="button" class="ecom-ctpl-act" data-ctpl="${key}">
+        <span class="ecom-ctpl-act-ic"><i class="fa ${icon}"></i></span>
+        <span style="min-width:0"><b>${title}</b><small>${text}</small></span>
+      </button>`;
+    const status = t ? `
+      <div class="ecom-ctpl-status${c.active ? ' on' : ''}">
+        <span class="ecom-ctpl-file"><i class="fa fa-file-zipper"></i></span>
+        <div style="flex:1;min-width:0">
+          <b>${esc(t.name)}${t.version ? ` <small>v${esc(t.version)}</small>` : ''}</b>
+          <small>${c.active ? 'Your website shows this template' : 'Uploaded - your website shows the design you build below'} · ${esc(fmtDay(t.uploaded_at))}</small>
+        </div>
+        <label class="ecom-ctpl-use" title="Show this template on your website instead of the design built here">
+          <span class="ecom-switch"><input type="checkbox" data-ctpl-active${c.active ? ' checked' : ''}><span></span></span> Use on website
+        </label>
+        <button type="button" class="mac-close-btn" data-ctpl="preview" title="Preview this template on the right"><i class="fa fa-eye"></i></button>
+        <button type="button" class="mac-close-btn" data-ctpl="package" title="Download the uploaded .zip (to send back to your developer)"><i class="fa fa-download"></i></button>
+        <button type="button" class="mac-close-btn" data-ctpl="remove" title="Remove this template"><i class="fa fa-trash"></i></button>
+      </div>
+      ${ctplExtrasHtml(t)}` : '';
+
+    return `
+      <div class="jt-sec ecom-ctpl">
+        <div class="jt-sec-head"><span class="jt-sec-icon"><i class="fa fa-code"></i></span><div style="flex:1;min-width:0"><h4>Custom template and export</h4><p>Have a developer build your own design, or put your website on another server. Products, stock and orders still come from here.</p></div></div>
+        <div class="ecom-ctpl-acts">
+          ${act('starter', 'fa-download', 'Download starter', 'Sample HTML shop and guide for your developer')}
+          ${act('upload', 'fa-upload', t ? 'Upload new version' : 'Upload template', 'The finished .zip, checked before it goes live')}
+          ${act('export', 'fa-arrow-up-from-bracket', 'Export website', 'Host your website on another server')}
+        </div>
+        ${status}
+      </div>`;
+  }
+
+  function ctplBtnBusy(btn, on) {
+    if (!btn) return;
+    if (on) {
+      btn.dataset.html = btn.innerHTML;
+      btn.disabled = true;
+      const ic = btn.querySelector('.ecom-ctpl-act-ic i, i');
+      if (ic) ic.className = 'fa fa-spinner fa-spin';
+    } else {
+      btn.disabled = false;
+      if (btn.dataset.html) btn.innerHTML = btn.dataset.html;
+      delete btn.dataset.html;
+    }
+  }
+
+  // Save a .zip the API sends (save dialog from the main process).
+  async function ctplDownload(path, name, btn, done) {
+    if (s.ctplBusy) return;
+    s.ctplBusy = true;
+    ctplBtnBusy(btn, true);
+    const res = await window.electronAPI.downloadFile(path, name);
+    ctplBtnBusy(btn, false);
+    s.ctplBusy = false;
+    if (res?.canceled) return false;
+    if (res?.status !== 200) { toast(res?.message || 'Could not download the file.', 'error'); return false; }
+    if (done) toast(done, 'success');
+    return true;
+  }
+
+  async function onCtplAction(key, btn) {
+    const slug = s.store?.slug || 'shop';
+    const t = s.ctpl?.template;
+    if (key === 'starter') {
+      await ctplDownload(API.ecomCustomTemplateStarterPath, `${slug}-starter-template.zip`, btn, 'Starter template saved. Give the .zip to your developer - README.md inside explains everything.');
+    } else if (key === 'package' && t) {
+      await ctplDownload(API.ecomCustomTemplatePackagePath, `${slug}-template-${t.version || '1'}.zip`, btn, 'Template saved.');
+    } else if (key === 'upload') {
+      await uploadCustomTemplate(btn);
+    } else if (key === 'preview' && t) {
+      reloadTemplatePreview(true);
+    } else if (key === 'export') {
+      openExport();
+    } else if (key === 'remove' && t) {
+      if (s.ctplBusy) return;
+      s.ctplBusy = true;
+      const ok = await ask('Remove custom template?', `"${t.name}" will be deleted.${s.ctpl.active ? ' Your website goes back to the design built here.' : ''}`, 'Remove');
+      if (!ok) { s.ctplBusy = false; return; }
+      const res = await API.ecomCustomTemplateDelete();
+      s.ctplBusy = false;
+      if (res.status !== 200) { toast(errMsg(res, 'Could not remove the template.'), 'error'); return; }
+      s.ctpl = res.body.data;
+      renderCtplPanel(); syncDesignNote();
+      PV.src = 'builder';
+      refreshPreview();
+      toast('Custom template removed.', 'info');
+    }
+  }
+
+  // "Use on website" switch.
+  async function setCtplActive(cb) {
+    const on = cb.checked;
+    if (s.ctplBusy) { cb.checked = !on; return; }
+    s.ctplBusy = true;
+    if (on && !(await ask('Use your custom template?', `Customers will see "${s.ctpl.template.name}" instead of the design built here. You can switch back any time.`, 'Use template', false))) {
+      cb.checked = false; s.ctplBusy = false; return;
+    }
+    cb.disabled = true;
+    const res = await API.ecomCustomTemplateUpdate({ active: on });
+    s.ctplBusy = false;
+    if (res.status !== 200) { cb.checked = !on; cb.disabled = false; toast(errMsg(res, 'Could not change the website.'), 'error'); return; }
+    s.ctpl = res.body.data;
+    renderCtplPanel(); syncDesignNote();
+    setPreviewSource(on ? 'custom' : 'builder'); // preview what customers now see
+    toast(on ? 'Your website now shows your custom template.' : 'Your website now shows the design built here.', 'success');
+  }
+
+  async function uploadCustomTemplate(btn) {
+    if (s.ctplBusy) return;
+    const pick = await window.electronAPI.showOpenDialog({ title: 'Upload template', properties: ['openFile'], filters: [{ name: 'Website template (.zip)', extensions: ['zip'] }] });
+    const file = pick?.filePaths?.[0];
+    if (pick?.canceled || !file) return;
+    s.ctplBusy = true;
+    // The report window may be open (Choose another file): spin its button instead.
+    const inWin = btn?.closest('#ecom-ctpl-modal');
+    if (inWin) { btn.disabled = true; btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Checking...'; } else ctplBtnBusy(btn, true);
+    const res = await window.electronAPI.apiUpload(API.ecomCustomTemplateUploadPath, file);
+    if (!inWin) ctplBtnBusy(btn, false);
+    s.ctplBusy = false;
+    const name = file.split(/[\\/]/).pop();
+
+    if (res.status === 201) {
+      s.ctpl = res.body.data;
+      renderCtplPanel(); syncDesignNote();
+      reloadTemplatePreview(); // a preview of the old version loads the new one
+      showCtplReport({ ok: true, name, checks: s.ctpl.template?.checks || [], previous: res.body.data.previous });
+    } else if (res.status === 422) {
+      showCtplReport({ ok: false, name, checks: res.body?.checks || [], message: res.body?.message });
+    } else {
+      if (inWin) ctplClose();
+      toast(res.body?.message || 'Could not upload the template. Check your connection and try again.', 'error');
+    }
+  }
+
+  // ── Report / export window ─────────────────────────────────────────────
+  function ctplOpen({ title, sub, icon, body, foot }) {
+    const o = $('#ecom-ctpl-modal');
+    $('#ecom-ctpl-title').textContent = title;
+    $('#ecom-ctpl-sub').textContent = sub || '';
+    $('#ecom-ctpl-icon').className = `fa ${icon}`;
+    $('#ecom-ctpl-body').innerHTML = body;
+    $('#ecom-ctpl-foot').innerHTML = foot;
+    $('#ecom-ctpl-body').scrollTop = 0;
+    if (!macIsOpen('#ecom-ctpl-modal')) macShow(o);
+  }
+
+  function ctplClose() {
+    if (s.ctplBusy) return;
+    macHide($('#ecom-ctpl-modal'));
+  }
+
+  const CK_ICON = { ok: 'fa-circle-check', warn: 'fa-triangle-exclamation', fail: 'fa-circle-xmark' };
+
+  function showCtplReport({ ok, name, checks, message, previous }) {
+    const t = s.ctpl?.template;
+    const active = ok && s.ctpl?.active;
+    // A new version of a template already uploaded: say what it replaced.
+    const updated = ok && previous
+      ? (previous.version && previous.version !== t?.version
+        ? `Updated from v${esc(previous.version)}${t?.version ? ` to v${esc(t.version)}` : ''}. `
+        : 'Updated. ')
+      : '';
+    const hero = ok
+      ? `<div class="tp-review-hero"><div class="tp-review-icon ecom-ck-hero ok"><i class="fa fa-circle-check"></i></div>
+          <h3>${esc(t?.name || 'Template')}${t?.version ? ` <small class="ecom-ck-ver">v${esc(t.version)}</small>` : ''}</h3>
+          <p>${updated}${active ? 'Passed every check. Your website shows this version now.' : 'Passed every check. Your website still shows the design built here until you switch it on.'}</p></div>`
+      : `<div class="tp-review-hero"><div class="tp-review-icon ecom-ck-hero fail"><i class="fa fa-circle-xmark"></i></div>
+          <h3>Template not accepted</h3>
+          <p>${esc(message || 'The template did not pass the checks.')}${checks.length ? ' Send the list below to your developer.' : ''}</p></div>`;
+    const rows = checks.length ? `<div class="tp-group">${checks.map(c => `
+        <div class="ecom-ck ecom-ck-${esc(c.status)}">
+          <i class="fa ${CK_ICON[c.status] || 'fa-circle'}"></i>
+          <div style="min-width:0"><b>${esc(c.label)}</b>${c.detail ? `<small>${esc(c.detail)}</small>` : ''}</div>
+        </div>`).join('')}</div>` : '';
+    const previewBtn = '<button type="button" class="po-btn-ghost" data-ctpl-win="preview"><i class="fa fa-eye"></i> Preview</button>';
+    const foot = ok
+      ? (active
+        ? previewBtn + '<button type="button" class="po-btn-primary" data-ctpl-win="close"><i class="fa fa-check"></i> Done</button>'
+        : '<button type="button" class="po-btn-ghost" data-ctpl-win="close">Not now</button>' + previewBtn + '<button type="button" class="po-btn-primary" data-ctpl-win="use"><i class="fa fa-globe"></i> Use on my website</button>')
+      : '<button type="button" class="po-btn-ghost" data-ctpl-win="close">Close</button><button type="button" class="po-btn-primary" data-ctpl-win="upload"><i class="fa fa-upload"></i> Choose another file</button>';
+    ctplOpen({ title: 'Template check', sub: name, icon: 'fa-list-check', body: hero + rows, foot });
+  }
+
+  function openExport() {
+    const t = s.ctpl?.template;
+    s.ctplExport = t ? (s.ctpl.active ? 'custom' : 'builder') : 'builder';
+    const opt = (key, icon, title, text) => `
+      <div class="ecom-ctpl-opt${s.ctplExport === key ? ' selected' : ''}" data-ctpl-src="${key}" role="button" tabindex="0" aria-pressed="${s.ctplExport === key}">
+        <span class="ecom-tpl-check"><i class="fa fa-check"></i></span>
+        <span class="ecom-ctpl-act-ic"><i class="fa ${icon}"></i></span>
+        <span style="min-width:0"><b>${title}</b><small>${text}</small></span>
+      </div>`;
+    const body = `
+      <div class="tp-review-hero"><div class="tp-review-icon"><i class="fa fa-arrow-up-from-bracket"></i></div>
+        <h3>Export website</h3>
+        <p>A .zip of your website for any web server or static host. It loads products and sends orders to this shop.</p></div>
+      ${t ? `<div class="ecom-ctpl-opts">
+        ${opt('custom', 'fa-code', esc(t.name) + (t.version ? ` <small>v${esc(t.version)}</small>` : ''), 'Your uploaded custom template')}
+        ${opt('builder', 'fa-swatchbook', 'Built-in design', 'The design you made here, as one page')}
+      </div>` : ''}
+      <div class="tp-group">
+        <div class="tp-row"><span>Products and stock</span><span>Always up to date</span></div>
+        <div class="tp-row"><span>Orders</span><span>Arrive in Web Orders as usual</span></div>
+        <div class="tp-row"><span>Online payment</span><span>Receipt opens on this shop</span></div>
+      </div>`;
+    const foot = '<button type="button" class="po-btn-ghost" data-ctpl-win="close">Cancel</button><button type="button" class="po-btn-primary" data-ctpl-win="export"><i class="fa fa-download"></i> Download .zip</button>';
+    ctplOpen({ title: 'Export website', sub: s.store?.name || '', icon: 'fa-arrow-up-from-bracket', body, foot });
+  }
+
+  function pickExportSource(el) {
+    s.ctplExport = el.dataset.ctplSrc;
+    $$('#ecom-ctpl-modal [data-ctpl-src]').forEach(o => { const on = o === el; o.classList.toggle('selected', on); o.setAttribute('aria-pressed', on); });
+  }
+
+  async function runExport(btn) {
+    if (s.ctplBusy) return;
+    s.ctplBusy = true;
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Preparing...';
+    const res = await window.electronAPI.downloadFile(API.ecomWebsiteExportPath(s.ctplExport), `${s.store?.slug || 'shop'}-website.zip`);
+    s.ctplBusy = false;
+    btn.disabled = false;
+    btn.innerHTML = '<i class="fa fa-download"></i> Download .zip';
+    if (res?.canceled) return;
+    if (res?.status !== 200) { toast(res?.message || 'Could not export the website.', 'error'); return; }
+    ctplClose();
+    toast('Website exported. Upload the files in the .zip to your web server - README.txt explains how.', 'success');
+  }
+
+  async function onCtplWinClick(e) {
+    const src = e.target.closest('[data-ctpl-src]');
+    if (src) { pickExportSource(src); return; }
+    const b = e.target.closest('[data-ctpl-win]');
+    if (!b || b.disabled) return;
+    const what = b.dataset.ctplWin;
+    if (what === 'close') ctplClose();
+    else if (what === 'preview') { ctplClose(); reloadTemplatePreview(true); }
+    else if (what === 'upload') uploadCustomTemplate(b);
+    else if (what === 'export') runExport(b);
+    else if (what === 'use') {
+      if (s.ctplBusy) return;
+      s.ctplBusy = true;
+      b.disabled = true;
+      b.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Switching...';
+      const res = await API.ecomCustomTemplateUpdate({ active: true });
+      s.ctplBusy = false;
+      if (res.status !== 200) { b.disabled = false; b.innerHTML = '<i class="fa fa-globe"></i> Use on my website'; toast(errMsg(res, 'Could not change the website.'), 'error'); return; }
+      s.ctpl = res.body.data;
+      renderCtplPanel(); syncDesignNote();
+      ctplClose();
+      setPreviewSource('custom');
+      toast('Your website now shows your custom template.', 'success');
+    }
   }
 
   // ═══════════════════════════ HOMEPAGE SLIDER ═════════════════════════════
@@ -4120,6 +4526,20 @@ const Ecom = (() => {
     $('#ecom-design-reset')?.addEventListener('click', resetDesign);
     const bld = $('#ecom-design-modal [data-dpane="build"]');
     bld?.addEventListener('click', onBuilderClick);
+    // Custom template: "Use on website" switch, and its report / export window
+    bld?.addEventListener('change', e => {
+      if (e.target.matches('[data-ctpl-active]')) setCtplActive(e.target);
+      else if (e.target.matches('[data-ctpl-extra]')) setCtplExtra(e.target);
+    });
+    const ctplWin = $('#ecom-ctpl-modal');
+    ctplWin?.addEventListener('click', onCtplWinClick);
+    ctplWin?.addEventListener('dblclick', e => { if (e.target.closest('[data-ctpl-src]')) $('#ecom-ctpl-foot [data-ctpl-win="export"]')?.click(); });
+    ctplWin?.addEventListener('keydown', e => {
+      const src = e.target.closest?.('[data-ctpl-src]');
+      if (src && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pickExportSource(src); }
+    });
+    ctplWin?.addEventListener('mousedown', e => { if (e.target === ctplWin) ctplClose(); });
+    $('#ecom-ctpl-close')?.addEventListener('click', ctplClose);
     // Double-clicking a popup's title bar: smooth full screen (instead of app.js's instant one)
     bld?.addEventListener('dblclick', e => {
       const bar = e.target.closest('.ecom-pop .mac-titlebar');

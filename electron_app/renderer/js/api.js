@@ -1075,6 +1075,15 @@ const API = (() => {
     ecomGateways:          ()          => request('GET',    '/ecom/payment-gateways'),
     ecomGatewayUpdate:     (key, body) => request('PATCH',  `/ecom/payment-gateways/${key}`, body),
     ecomTemplates:         ()          => request('GET',    '/ecom/templates'),
+    // Custom template (a developer's HTML site on the public Shop API) + website export.
+    // Upload through electronAPI.apiUpload (multipart "files[]"), .zip downloads through electronAPI.downloadFile.
+    ecomCustomTemplate:        ()       => request('GET',    '/ecom/custom-template'),
+    ecomCustomTemplateUpdate:  (body)   => request('PATCH',  '/ecom/custom-template', body),
+    ecomCustomTemplateDelete:  ()       => request('DELETE', '/ecom/custom-template'),
+    ecomCustomTemplateUploadPath:  '/ecom/custom-template',
+    ecomCustomTemplateStarterPath: '/ecom/custom-template/starter',
+    ecomCustomTemplatePackagePath: '/ecom/custom-template/package',
+    ecomWebsiteExportPath:     (source) => `/ecom/website/export?source=${encodeURIComponent(source)}`,
     ecomSlides:            ()          => request('GET',    '/ecom/slides'),
     ecomSlideCreate:       (body)      => request('POST',   '/ecom/slides', body),
     ecomSlideUpdate:       (id, body)  => request('PATCH',  `/ecom/slides/${id}`, body),

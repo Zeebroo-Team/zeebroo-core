@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\DB;
 use Modules\Ecommerce\Models\Order;
 use Modules\Ecommerce\Models\Store;
 use Modules\Ecommerce\Services\ContactMessageService;
+use Modules\Ecommerce\Services\CustomTemplateService;
 use Modules\Ecommerce\Services\OrderService;
 use Modules\Ecommerce\Services\PaymentGatewayService;
 use Modules\Ecommerce\Services\StorefrontService;
@@ -25,11 +26,87 @@ class StorefrontController extends Controller
         private readonly StorefrontService     $storefront,
     ) {}
 
-    public function show(string $slug): View
+    public function show(Request $request, string $slug, CustomTemplateService $templates): View|Response
     {
-        $store = Store::where('slug', $slug)->with('business')->firstOrFail();
+        $store = Store::where('slug', $slug)->firstOrFail();
 
-        return view('ecommerce::storefront', $this->storefront->pageData($store));
+        // An uploaded custom template replaces the built-in design (an offline store keeps the "coming soon" page).
+        if ($store->is_published && $store->usesCustomTemplate()) {
+            $visitor = $templates->visitorToken($store, $request->cookie(CustomTemplateService::VISITOR_COOKIE));
+            if ($file = $templates->file($store, null, $visitor)) {
+                return $this->templateResponse($request, $store, $file, $visitor);
+            }
+        }
+
+        return view('ecommerce::storefront', $this->storefront->pageData($store->load('business')));
+    }
+
+    /** Other files of the store's custom template (styles, scripts, images, extra pages). */
+    public function siteFile(Request $request, string $slug, string $path, CustomTemplateService $templates): Response
+    {
+        $store   = Store::where('slug', $slug)->firstOrFail();
+        $visitor = preg_match('/\.html?$/i', $path)
+            ? $templates->visitorToken($store, $request->cookie(CustomTemplateService::VISITOR_COOKIE))
+            : null;
+        $file = $store->custom_template ? $templates->file($store, $path, $visitor) : null;
+        abort_unless($file, 404);
+
+        return $this->templateResponse($request, $store, $file, str_starts_with($file[1], 'text/html') ? $visitor : null);
+    }
+
+    /**
+     * The custom template for the desktop's live preview (Website Design): works before it is
+     * switched on, sends no orders or messages, and is never cached so a new version shows at once.
+     */
+    public function previewFile(Request $request, string $slug, CustomTemplateService $templates, ?string $path = null): Response
+    {
+        $store = Store::where('slug', $slug)->firstOrFail();
+        $file  = $store->custom_template ? $templates->file($store, $path, null, true) : null;
+        abort_unless($file, 404);
+
+        $response = $this->templateResponse($request, $store, $file, null);
+        $response->headers->set('Cache-Control', 'no-store');
+
+        return $response;
+    }
+
+    /** Website extras (chat box, WhatsApp button) the owner added to the custom template, as one script. */
+    public function extras(string $slug, CustomTemplateService $templates): Response
+    {
+        $store = Store::where('slug', $slug)->firstOrFail();
+
+        return response($templates->extrasScript($store), 200, [
+            'Content-Type'           => 'text/javascript; charset=utf-8',
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control'          => 'no-cache',
+        ]);
+    }
+
+    /**
+     * Template files are someone else's code on this domain: sandboxed (opaque origin, so no
+     * access to this site's cookies or storage), never sniffed as another type, and readable
+     * cross-origin (the sandboxed page itself counts as another origin for fonts and modules).
+     * Pages also (re)set the visitor cookie that their saved storage hangs on.
+     */
+    private function templateResponse(Request $request, Store $store, array $file, ?string $visitor): Response
+    {
+        [$body, $type] = $file;
+        $page = $visitor !== null;
+
+        $response = response($body, 200, [
+            'Content-Type'                 => $type,
+            'Content-Security-Policy'      => CustomTemplateService::SANDBOX,
+            'X-Content-Type-Options'       => 'nosniff',
+            'Access-Control-Allow-Origin'  => '*',
+            'Referrer-Policy'              => 'strict-origin-when-cross-origin',
+            'Cache-Control'                => $page ? 'no-store' : 'public, max-age=300',
+        ]);
+        if ($page) {
+            $response->cookie(CustomTemplateService::VISITOR_COOKIE, $visitor, CustomTemplateService::VISITOR_DAYS * 24 * 60,
+                '/shop/' . $store->slug, null, $request->isSecure(), true, false, 'lax');
+        }
+
+        return $response;
     }
 
     /**

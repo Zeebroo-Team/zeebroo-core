@@ -1,0 +1,15 @@
+{
+  "name": "Starter shop",
+  "version": "1.0.0",
+  "author": "",
+  "description": "A simple, complete shop: home, shop, product, cart, checkout, order tracking, contact and policy pages.",
+  "zeebroo_api": 1,
+  "entry": "index.html",
+  "links": {
+    "shop": "#/shop",
+    "product": "#/p/{id}",
+    "track": "#/track",
+    "page": "#/page/{id}",
+    "contact": "#/contact"
+  }
+}

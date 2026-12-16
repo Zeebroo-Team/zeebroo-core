@@ -685,6 +685,8 @@ class EcommerceApiController extends Controller
             'banner_url'            => $s->banner_url,
             'theme_color'           => $s->theme_color,
             'template'              => $s->templateKey(),
+            // The website shows an uploaded custom template instead of the built-in design.
+            'custom_template_active' => $s->usesCustomTemplate(),
             'layout'                => $s->resolvedLayout(),
             'sections'              => $s->resolvedSections(),
             'chatbot'               => $s->resolvedChatbot(),
