@@ -312,9 +312,15 @@ class ProductStockLayerService
      * draws the difference out of the oldest batches. Products with no batches sell
      * from stock_quantity directly and are left alone. stock_quantity itself is not
      * touched — the caller has already set it to $targetQuantity.
+     *
+     * Returns every batch it changed, for the stock adjustment log.
+     *
+     * @return list<array{layer_id: int, before: float, after: float}>
      */
-    public function reconcileLayersToStock(Product $product, float $targetQuantity, ?int $branchId = null): void
+    public function reconcileLayersToStock(Product $product, float $targetQuantity, ?int $branchId = null): array
     {
+        $changes = [];
+
         $layers = ProductStockLayer::query()
             ->where('product_id', $product->id)
             ->where('business_id', $product->business_id)
@@ -327,7 +333,7 @@ class ProductStockLayerService
         // With stock kept per branch, a branch's stock is only what its batches
         // hold, so a raised count always needs a batch of that branch.
         if ($layers->isEmpty() && $branchId === null) {
-            return;
+            return $changes;
         }
 
         $diff = round(max(0.0, $targetQuantity) - (float) $layers->sum('quantity_remaining'), 3);
@@ -350,11 +356,12 @@ class ProductStockLayerService
                 ->last();
 
             if ($opening !== null) {
+                $before = (float) $opening->quantity_remaining;
                 $opening->quantity_received = round((float) $opening->quantity_received + $diff, 3);
-                $opening->quantity_remaining = round((float) $opening->quantity_remaining + $diff, 3);
+                $opening->quantity_remaining = round($before + $diff, 3);
                 $opening->save();
 
-                return;
+                return [['layer_id' => (int) $opening->id, 'before' => $before, 'after' => (float) $opening->quantity_remaining]];
             }
 
             $layer = ProductStockLayer::query()->create([
@@ -371,7 +378,7 @@ class ProductStockLayerService
 
             $this->assignBatchSku($layer, $product);
 
-            return;
+            return [['layer_id' => (int) $layer->id, 'before' => 0.0, 'after' => $diff]];
         }
 
         $toRemove = -$diff;
@@ -394,8 +401,11 @@ class ProductStockLayerService
                 );
             }
             $layer->save();
+            $changes[] = ['layer_id' => (int) $layer->id, 'before' => $available, 'after' => (float) $layer->quantity_remaining];
             $toRemove = round($toRemove - $take, 3);
         }
+
+        return $changes;
     }
 
     /**

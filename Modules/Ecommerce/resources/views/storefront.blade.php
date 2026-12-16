@@ -80,7 +80,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="csrf-token" content="{{ csrf_token() }}">
+<meta name="csrf-token" content="{{ empty($exported) ? csrf_token() : '' }}">
 <title>{{ $title }}</title>
 @if($store->seo_description)<meta name="description" content="{{ $store->seo_description }}">@endif
 <meta property="og:title" content="{{ $title }}">
@@ -342,59 +342,10 @@
 
     @if($chatOn)
         @php
-            $chatName = $chat['name'] ?: $store->name;
             // Everything the chat helper answers from: the owner's questions, the FAQ section and Store Setup.
-            $chatCfg = [
-                'name'        => $chatName,
-                'welcome'     => $chat['welcome'],
-                'greeting'    => $chat['greeting'],
-                'teaser'      => $chat['teaser'],
-                'showContact' => $chat['show_contact'],
-                'smart'       => $chat['smart'],
-                'products'    => $chat['products'],
-                'fallback'    => $chat['fallback'],
-                'questions'   => $chat['questions'],
-                'faq'         => $chat['use_faq'] ? array_values($faqBlock['items'] ?? []) : [],
-                'contact'     => [
-                    'phone'   => $store->contact_phone,
-                    'tel'     => $store->contact_phone ? $tel($store->contact_phone) : null,
-                    'wa'      => $wa ? $store->whatsappLink('Hi ' . $store->name . '!') : null,
-                    'waNo'    => $store->whatsapp_number,
-                    'email'   => $store->contact_email,
-                    'address' => $store->address,
-                    'hours'   => $store->business_hours,
-                    'map'     => $store->map_url,
-                ],
-            ];
+            $chatCfg = $store->chatClientConfig($chat, $faqBlock['items'] ?? []);
         @endphp
-        {{-- Chat box: button, greeting bubble and chat window. The script below fills the messages. --}}
-        @php
-            // Chat colour: the owner's pick, or the look's brand colour. Text and icons on it stay readable.
-            $chatVars = '--cc:' . ($chat['color'] ?: 'var(--accent)')
-                . ';--cc-on:' . ($chat['color'] ? Store::readableOn($chat['color']) : 'var(--on-accent)')
-                . ($chat['icon_color'] ? ';--cc-icx:' . $chat['icon_color'] : '');
-        @endphp
-        <div class="sf-chat pos-{{ $chat['position'] }} btn-{{ $chat['button_size'] }} shape-{{ $chat['button_shape'] }} win-{{ $chat['window_size'] }} box-{{ $chat['window_shape'] ?? 'rounded' }}" id="sf-chat" style="{{ $chatVars }}">
-            <div class="sf-chat-win" id="sf-chat-win" role="dialog" aria-label="Chat with {{ $chatName }}">
-                <header class="sf-chat-head">
-                    <span class="sf-chat-av">
-                        @if($chat['avatar'] === 'logo' && $store->logo_url)<img src="{{ $store->logo_url }}" alt="">@else<i class="fa {{ $chat['avatar'] === 'logo' ? 'fa-headset' : $chat['avatar'] }}"></i>@endif
-                    </span>
-                    <div class="sf-chat-who"><b>{{ $chatName }}</b><small><i></i> Online - we reply right away</small></div>
-                    <button class="sf-chat-x" id="sf-chat-x" type="button" aria-label="Close chat">&times;</button>
-                    <div class="sf-chat-hello" id="sf-chat-hello"></div>
-                </header>
-                <div class="sf-chat-body" id="sf-chat-body" aria-live="polite"></div>
-                <div class="sf-chat-sugg" id="sf-chat-sugg" aria-label="Suggested questions"></div>
-                <form class="sf-chat-form" id="sf-chat-form" autocomplete="off">
-                    <input type="text" id="sf-chat-in" maxlength="300" placeholder="Type your question..." aria-label="Your question">
-                    <button type="submit" aria-label="Send"><i class="fa fa-paper-plane"></i></button>
-                </form>
-            </div>
-            <button class="sf-chat-btn" id="sf-chat-btn" type="button" aria-expanded="false" aria-controls="sf-chat-win" aria-label="Chat with us">
-                <i class="fa {{ $chat['icon'] }} ic-open"></i><i class="fa fa-xmark ic-x"></i><span class="sf-chat-lbl">{{ $chat['button_text'] }}</span><i class="sf-chat-ping"></i>
-            </button>
-        </div>
+        @include('ecommerce::partials.chat-box')
     @endif
 
     {{-- Cart panel: side cart, mini cart or popup cart (Website Design → Cart); also holds the "Side drawer" checkout --}}
@@ -418,22 +369,23 @@
     <div class="sf-toast" id="sf-toast" role="status"></div>
 
     <script>
-    (function () {
+    {{-- Exported website (Website Design > Export): starts once the live catalog is loaded from the Shop API (LIVE); the copy below is the fallback. --}}
+    {!! empty($exported) ? '(function (LIVE) {' : 'window.__zbBoot = function (LIVE) {' !!}
       'use strict';
-      const PRODUCTS = @json($productList->values());
-      const CATS     = @json($categories->values());
-      const BRANDS   = @json($brands->values());
+      const PRODUCTS = (LIVE && LIVE.products) || @json($productList->values());
+      const CATS     = (LIVE && LIVE.categories) || @json($categories->values());
+      const BRANDS   = (LIVE && LIVE.brands) || @json($brands->values());
       const CUR      = @json($currency);
       // flat = island-wide fee; local = fee for the shop's own towns (only when towns are set).
       const SHIP     = {flat: {{ (float) $store->shipping_flat_rate }}, local: {{ (float) $store->local_shipping_rate }}, towns: @json($store->shopTowns()), freeOver: @json($store->free_shipping_over !== null ? (float) $store->free_shipping_over : null)};
       const MIN      = @json($store->min_order_amount !== null ? (float) $store->min_order_amount : null);
-      const PAY      = @json($payMethods);
+      const PAY      = (LIVE && LIVE.pay) || @json($payMethods);
       // Extra checkout fields added by the store owner (Store Setup > Checkout fields).
       const XFIELDS  = @json($store->checkoutFields());
       const BANK     = @json(\Modules\Ecommerce\Support\RichText::toHtml($store->bank_transfer_details)); // cleaned HTML, safe to insert
-      const CHECKOUT = @json(route('ecommerce.storefront.checkout', ['slug' => $store->slug]));
-      const CONTACT  = @json(route('ecommerce.storefront.contact', ['slug' => $store->slug]));
-      const TRACK    = @json(route('ecommerce.storefront.track', ['slug' => $store->slug]));
+      const CHECKOUT = @json(! empty($exported) ? $apiBase . '/checkout' : route('ecommerce.storefront.checkout', ['slug' => $store->slug]));
+      const CONTACT  = @json(! empty($exported) ? $apiBase . '/contact' : route('ecommerce.storefront.contact', ['slug' => $store->slug]));
+      const TRACK    = @json(! empty($exported) ? $apiBase . '/track' : route('ecommerce.storefront.track', ['slug' => $store->slug]));
       const LAYOUT   = @json($L);
       // Website Design preview (desktop builder): sample cart, no saving, the builder picks the page.
       const PREVIEW  = @json(! empty($preview));
@@ -455,10 +407,26 @@
       const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
       const money = n => (CUR ? CUR + ' ' : '') + (Number(n) || 0).toFixed(2);
       const HAS_PAGE = LAYOUT.product !== 'off';
+      // Where the chat box's links go (partials/chat-script): pages of this design are hash routes.
+      const CHAT_LINK = (what, id) => what === 'product' ? (HAS_PAGE ? '#p-' + id : '#shop') : what === 'page' ? '#page-' + id : '#' + what;
       const waLink = text => WA ? WA + '?text=' + encodeURIComponent(text) : null;
       const productUrl = p => location.origin + location.pathname + '#p-' + p.id;
       const discount = p => p.compare_at_price && p.compare_at_price > p.price ? Math.round((1 - p.price / p.compare_at_price) * 100) : 0;
       const shortText = t => { t = String(t).replace(/\s+/g, ' ').trim(); return t.length > 80 ? t.slice(0, 80).trim() + '...' : t; };
+      // Products with variants (Size, Color...) are one card; the customer picks the option on the product page.
+      const hasOpts = p => !!(p && p.variants && p.variants.length);
+      const fromTxt = p => hasOpts(p) && p.price_max > p.price ? 'From ' : '';
+      // Cart keys: "listingId", or "listingId:variantId" for a chosen option (Blue / M).
+      const keyOf = (pid, vid) => vid ? pid + ':' + vid : String(pid);
+      function lineOf(key) {
+        const [pid, vid] = String(key).split(':');
+        const p = byId[pid];
+        if (!p) return null;
+        if (!hasOpts(p)) return vid ? null : { key, p, v: null, title: p.title, label: '', price: p.price, compare_at_price: p.compare_at_price, image_url: p.image_url };
+        const v = p.variants.find(x => String(x.id) === vid);
+        if (!v) return null;
+        return { key, p, v, title: p.title + ' - ' + v.label, label: v.label, price: v.price, compare_at_price: v.compare_at_price, image_url: v.image_url || p.image_url };
+      }
       const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
 
       function toast(msg) {
@@ -557,9 +525,9 @@
       const load = (k, d) => { if (PREVIEW) return d; try { return JSON.parse(localStorage.getItem(k) || 'null') ?? d; } catch (_) { return d; } };
       let cart = load(KEY, {});
       // Preview: a sample cart so the cart and checkout pages show what customers will see.
-      if (PREVIEW) PRODUCTS.filter(p => p.in_stock).slice(0, 2).forEach((p, k) => { cart[p.id] = k + 1; });
+      if (PREVIEW) PRODUCTS.filter(p => p.in_stock).slice(0, 2).forEach((p, k) => { cart[keyOf(p.id, hasOpts(p) ? p.variants.find(v => v.in_stock)?.id : 0)] = k + 1; });
       if (typeof cart !== 'object' || Array.isArray(cart)) cart = {};
-      Object.keys(cart).forEach(id => { if (!byId[id]) delete cart[id]; }); // drop items no longer listed
+      Object.keys(cart).forEach(k => { if (!lineOf(k)) delete cart[k]; }); // drop items (or options) no longer listed
       let wish = load(WKEY, []);
       if (!Array.isArray(wish)) wish = [];
       wish = wish.map(String).filter(id => byId[id]);
@@ -575,7 +543,7 @@
         w.textContent = wish.length; w.hidden = !wish.length;
       }
 
-      const priceHtml = p => `${money(p.price)}${discount(p) ? `<s>${money(p.compare_at_price)}</s>` : ''}`;
+      const priceHtml = p => `${fromTxt(p)}${money(p.price)}${discount(p) ? `<s>${money(p.compare_at_price)}</s>` : ''}`;
 
       // ── Product card (shop grid, homepage rows, related products, wishlist) ──
       // Keep in step with partials/card.blade.php (server-rendered copy).
@@ -598,7 +566,9 @@
               ${p.description ? `<p class="sf-card-desc">${esc(shortText(p.description))}</p>` : ''}
               <div class="sf-price">${priceHtml(p)}${off ? `<em class="sf-off">-${off}%</em>` : ''}</div>
               ${off ? `<div class="sf-save">Save ${money(p.compare_at_price - p.price)}</div>` : ''}
-              <button class="sf-add" data-add="${p.id}" ${p.in_stock ? '' : 'disabled'} aria-label="Add ${esc(p.title)} to cart">${p.in_stock ? '<i class="fa fa-plus"></i><span> Add to cart</span>' : '<span>Out of stock</span>'}</button>
+              ${hasOpts(p)
+                ? `<button class="sf-add" data-open="${p.id}" ${p.in_stock ? '' : 'disabled'} aria-label="Choose options for ${esc(p.title)}">${p.in_stock ? '<i class="fa fa-sliders"></i><span> Choose options</span>' : '<span>Out of stock</span>'}</button>`
+                : `<button class="sf-add" data-add="${p.id}" ${p.in_stock ? '' : 'disabled'} aria-label="Add ${esc(p.title)} to cart">${p.in_stock ? '<i class="fa fa-plus"></i><span> Add to cart</span>' : '<span>Out of stock</span>'}</button>`}
             </div>
           </article>`;
       }
@@ -783,8 +753,8 @@
 
       // shipping is null while the fee depends on a town the customer has not entered yet.
       function totals() {
-        const subtotal = Object.entries(cart).reduce((s, [id, q]) => s + byId[id].price * q, 0);
-        const saved    = Object.entries(cart).reduce((s, [id, q]) => s + (discount(byId[id]) ? (byId[id].compare_at_price - byId[id].price) * q : 0), 0);
+        const subtotal = Object.entries(cart).reduce((s, [k, q]) => s + lineOf(k).price * q, 0);
+        const saved    = Object.entries(cart).reduce((s, [k, q]) => { const l = lineOf(k); return s + (discount(l) ? (l.compare_at_price - l.price) * q : 0); }, 0);
         let shipping, zone = null;
         if (SHIP.freeOver && subtotal >= SHIP.freeOver) shipping = 0;
         else if (!ZONED || SHIP.flat === SHIP.local) shipping = SHIP.flat;
@@ -807,20 +777,20 @@
 
       // One cart item: photo, name, unit price, quantity stepper (minus at 1 removes), Remove and line total.
       function lineHtml(id) {
-        const p = byId[id], q = cart[id];
-        const name = HAS_PAGE ? `<a href="#p-${p.id}">${esc(p.title)}</a>` : esc(p.title);
+        const l = lineOf(id), p = l.p, q = cart[id];
+        const name = HAS_PAGE || l.v ? `<a href="#p-${p.id}">${esc(p.title)}</a>` : esc(p.title);
         return `
           <div class="sf-line">
-            <div class="sf-line-img">${p.image_url ? `<img src="${esc(p.image_url)}" alt="" loading="lazy">` : '<i class="fa fa-image"></i>'}</div>
+            <div class="sf-line-img">${l.image_url ? `<img src="${esc(l.image_url)}" alt="" loading="lazy">` : '<i class="fa fa-image"></i>'}</div>
             <div class="sf-line-info">
-              <div class="sf-line-name">${name}</div>
-              <div class="sf-line-unit">${money(p.price)}${discount(p) ? ` <s>${money(p.compare_at_price)}</s>` : ''}${p.brand ? ` <span>| ${esc(p.brand.name)}</span>` : ''}</div>
+              <div class="sf-line-name">${name}${l.label ? `<div class="sf-muted" style="font-size:12px;font-weight:500">${esc(l.label)}</div>` : ''}</div>
+              <div class="sf-line-unit">${money(l.price)}${discount(l) ? ` <s>${money(l.compare_at_price)}</s>` : ''}${p.brand ? ` <span>| ${esc(p.brand.name)}</span>` : ''}</div>
               <div class="sf-line-ctl">
                 <div class="sf-qty"><button type="button" data-dec="${id}" aria-label="${q === 1 ? 'Remove' : 'Less'}"><i class="fa fa-minus"></i></button><span>${q}</span><button type="button" data-inc="${id}" aria-label="More" ${q >= 99 ? 'disabled' : ''}><i class="fa fa-plus"></i></button></div>
                 <button type="button" class="sf-line-rm" data-rm="${id}" aria-label="Remove ${esc(p.title)}"><i class="fa fa-trash-can"></i><span> Remove</span></button>
               </div>
             </div>
-            <strong class="sf-line-total">${money(p.price * q)}</strong>
+            <strong class="sf-line-total">${money(l.price * q)}</strong>
           </div>`;
       }
       const linesHtml = () => `<div class="sf-lines">${Object.keys(cart).map(lineHtml).join('')}</div>`;
@@ -933,8 +903,9 @@
 
       // Products to suggest on the cart page: same categories as the cart first.
       function cartSuggest() {
-        const cats = new Set(Object.keys(cart).flatMap(id => byId[id].category_ids || []));
-        const pool = PRODUCTS.filter(p => !cart[p.id] && p.in_stock);
+        const inCart = new Set(Object.keys(cart).map(k => k.split(':')[0]));
+        const cats = new Set([...inCart].flatMap(id => byId[id].category_ids || []));
+        const pool = PRODUCTS.filter(p => !inCart.has(String(p.id)) && p.in_stock);
         const near = pool.filter(p => (p.category_ids || []).some(c => cats.has(c)));
         return [...near, ...pool.filter(p => !near.includes(p))].slice(0, 8);
       }
@@ -1018,11 +989,51 @@
       }
       const row = (title, list) => list.length ? `<section class="sf-related"><h3>${title}</h3><div class="sf-grid sf-row">${list.map(cardHtml).join('')}</div></section>` : '';
 
+      // ── Product options (products with variants) ──
+      let psel = {}; // chosen value per option on the product page: {attrId: valueId}
+      const matchV = (p, sel) => p.variants.find(v => p.options.every(o => String(v.values[o.id]) === String(sel[o.id])));
+      function pickDefault(p) {
+        const v = p.variants.find(x => x.in_stock) || p.variants[0];
+        psel = Object.fromEntries(p.options.map(o => [o.id, v.values[o.id]]));
+      }
+      // Clicking a value keeps it; when that combination is not sold, the closest variant
+      // (most other options kept, in stock first) fills in the rest.
+      function chooseOpt(p, attrId, valId) {
+        const want = { ...psel, [attrId]: valId };
+        let v = matchV(p, want);
+        if (!v) {
+          const score = x => p.options.filter(o => String(x.values[o.id]) === String(want[o.id])).length * 2 + (x.in_stock ? 1 : 0);
+          v = p.variants.filter(x => String(x.values[attrId]) === String(valId)).sort((a, b) => score(b) - score(a))[0];
+        }
+        if (v) psel = Object.fromEntries(p.options.map(o => [o.id, v.values[o.id]]));
+      }
+      function optsHtml(p) {
+        return `<div class="sf-opts">${p.options.map(o => {
+          const cur = o.values.find(x => String(x.id) === String(psel[o.id]));
+          return `<div class="sf-opt">
+            <div class="sf-opt-h">Select ${esc(o.name)}${cur ? `<b>${esc(cur.name)}</b>` : ''}</div>
+            <div class="sf-opt-vals" role="radiogroup" aria-label="${esc(o.name)}">${o.values.map(val => {
+              const m   = matchV(p, { ...psel, [o.id]: val.id });
+              const on  = !!cur && cur.id === val.id;
+              const cls = ['sf-opt-v', on ? 'on' : '', val.image ? 'img' : '', !m ? 'na' : (!m.in_stock ? 'out' : '')].filter(Boolean).join(' ');
+              const tip = !m ? val.name + ' - with other options' : !m.in_stock ? val.name + ' - out of stock' : val.name;
+              return `<button type="button" class="${cls}" data-opt="${o.id}:${val.id}" role="radio" aria-checked="${on}" title="${esc(tip)}">${val.image ? `<img src="${esc(val.image)}" alt="${esc(val.name)}">` : esc(val.name)}</button>`;
+            }).join('')}</div>
+          </div>`;
+        }).join('')}</div>`;
+      }
+
       function productHtml(p) {
         const w     = isWished(p.id);
-        const off   = discount(p);
+        // With variants the page shows the chosen option's price, photo, SKU and stock.
+        const v     = hasOpts(p) ? matchV(p, psel) : null;
+        const s     = v ? lineOf(keyOf(p.id, v.id)) : p;
+        const inStock = v ? v.in_stock : p.in_stock;
+        const cartKey = keyOf(p.id, v?.id);
+        const off   = discount(s);
         const url   = productUrl(p);
-        const imgs  = p.images?.length ? p.images : (p.image_url ? [p.image_url] : []);
+        let imgs    = p.images?.length ? p.images : (p.image_url ? [p.image_url] : []);
+        if (v?.image_url) imgs = [v.image_url, ...imgs.filter(x => x !== v.image_url)];
         const cats  = (p.category_ids || []).map(id => catById[id]).filter(Boolean);
         const main  = cats.find(c => !c.parent_id) || cats[0];
         const sub   = cats.find(c => c.parent_id && (!main || c.parent_id === main.id));
@@ -1032,9 +1043,9 @@
         const specs = [
           ['Brand', p.brand ? esc(p.brand.name) : null],
           ['Category', cats.map(c => esc(c.name)).join(', ') || null],
-          ['SKU', p.sku ? esc(p.sku) : null],
+          ['SKU', (v?.sku || p.sku) ? esc(v?.sku || p.sku) : null],
           ['Warranty', p.warranty ? esc(p.warranty) : null],
-          ['Availability', p.in_stock ? 'In stock' : 'Out of stock'],
+          ['Availability', inStock ? 'In stock' : 'Out of stock'],
         ].filter(r => r[1]);
         const delivery = `
           <div class="sf-pd-perk"><i class="fa fa-truck-fast"></i><span><b>Delivery</b>${ZONED && SHIP.flat !== SHIP.local ? `${esc(SHIP.towns.join(', '))}: ${fee(SHIP.local)} · Island-wide: ${fee(SHIP.flat)}` : (SHIP.flat ? 'Delivery fee ' + money(SHIP.flat) : 'Free delivery')}${SHIP.freeOver && (SHIP.flat || (ZONED && SHIP.local)) ? `<small>Free on orders over ${money(SHIP.freeOver)}</small>` : ''}</span></div>
@@ -1052,20 +1063,21 @@
             <div class="sf-pd-info">
               <div class="sf-pd-tags">${p.is_featured ? '<span class="sf-pd-tag">Featured</span>' : ''}${off ? `<span class="sf-pd-tag sale">Save ${off}%</span>` : ''}</div>
               <h1>${esc(p.title)}</h1>
-              ${p.brand || p.sku ? `<div class="sf-pd-meta">${p.brand ? `Brand: <a href="#b-${p.brand.id}" data-fresh>${esc(p.brand.name)}</a>` : ''}${p.brand && p.sku ? '<span>|</span>' : ''}${p.sku ? `SKU: ${esc(p.sku)}` : ''}</div>` : ''}
+              ${(() => { const sku = v?.sku || p.sku; return p.brand || sku ? `<div class="sf-pd-meta">${p.brand ? `Brand: <a href="#b-${p.brand.id}" data-fresh>${esc(p.brand.name)}</a>` : ''}${p.brand && sku ? '<span>|</span>' : ''}${sku ? `SKU: ${esc(sku)}` : ''}</div>` : ''; })()}
               <div class="sf-pd-pricebox">
-                <div class="sf-price sf-pd-price">${money(p.price)}</div>
-                ${off ? `<div class="sf-pd-was"><s>${money(p.compare_at_price)}</s> <em class="sf-off">-${off}%</em></div>` : ''}
+                <div class="sf-price sf-pd-price">${money(s.price)}</div>
+                ${off ? `<div class="sf-pd-was"><s>${money(s.compare_at_price)}</s> <em class="sf-off">-${off}%</em></div>` : ''}
               </div>
-              <div class="sf-pd-stock ${p.in_stock ? 'ok' : 'no'}"><i class="fa ${p.in_stock ? 'fa-circle-check' : 'fa-circle-xmark'}"></i> ${p.in_stock ? 'In stock' : 'Out of stock'}</div>
+              <div class="sf-pd-stock ${inStock ? 'ok' : 'no'}"><i class="fa ${inStock ? 'fa-circle-check' : 'fa-circle-xmark'}"></i> ${inStock ? 'In stock' : (v && p.in_stock ? 'This option is out of stock' : 'Out of stock')}</div>
               ${p.description ? `<p class="sf-pd-short">${esc(p.description.length > 220 ? p.description.slice(0, 220).trim() + '...' : p.description)}</p>` : ''}
+              ${hasOpts(p) ? optsHtml(p) : ''}
               ${p.in_stock ? `
               <div class="sf-pd-buy">
                 <div class="sf-qty sf-qty-lg"><button type="button" data-pq="-1" aria-label="Less">−</button><span id="sf-pq">${pq}</span><button type="button" data-pq="1" aria-label="More">+</button></div>
-                <button class="sf-primary sf-buy-now" type="button" data-buy="${p.id}"><i class="fa fa-bolt"></i> Buy now</button>
-                <button class="sf-primary sf-add-big" type="button" data-addq="${p.id}"><i class="fa fa-bag-shopping"></i> Add to cart</button>
+                <button class="sf-primary sf-buy-now" type="button" data-buy="${cartKey}" ${inStock ? '' : 'disabled'}><i class="fa fa-bolt"></i> Buy now</button>
+                <button class="sf-primary sf-add-big" type="button" data-addq="${cartKey}" ${inStock ? '' : 'disabled'}><i class="fa fa-bag-shopping"></i> Add to cart</button>
               </div>` : ''}
-              ${WA ? `<button class="sf-wa-btn sf-pd-wa" type="button" data-wa-order="${p.id}"><i class="fa-brands fa-whatsapp"></i> ${p.in_stock ? 'Order on WhatsApp' : 'Ask about this product'}</button>` : ''}
+              ${WA ? `<button class="sf-wa-btn sf-pd-wa" type="button" data-wa-order="${p.id}"><i class="fa-brands fa-whatsapp"></i> ${inStock ? 'Order on WhatsApp' : 'Ask about this product'}</button>` : ''}
               <div class="sf-pd-actions">
                 <button type="button" class="sf-ghost${w ? ' on' : ''}" data-wish="${p.id}"><i class="fa${w ? '' : '-regular'} fa-heart"></i> ${w ? 'Saved' : 'Save'}</button>
                 <span class="sf-share">Share
@@ -1289,14 +1301,16 @@
         if (document.activeElement?.closest?.('.sf-allcats, .sf-catbar, .sf-nav-cats')) document.activeElement.blur();
         $('.sf-allcats')?.classList.add('closed');
         const m = h.match(/^#p-(\d+)$/);
-        if (m && HAS_PAGE && byId[m[1]]) {
+        // A product with options always gets its page (as a popup when product pages are off): it is where the option is chosen.
+        if (m && byId[m[1]] && (HAS_PAGE || hasOpts(byId[m[1]]))) {
           const p = byId[m[1]];
           if (current?.kind !== 'product' || current.id !== p.id) {
             pq = 1;
+            if (hasOpts(p)) pickDefault(p);
             seen = [String(p.id), ...seen.filter(id => id !== String(p.id))].slice(0, 12);
             save();
           }
-          setView('product', () => show('product', productHtml(p), LAYOUT.product === 'popup'), { id: p.id });
+          setView('product', () => show('product', productHtml(p), LAYOUT.product === 'popup' || !HAS_PAGE), { id: p.id });
           document.title = p.title + ' - ' + STORE;
           return;
         }
@@ -1348,8 +1362,8 @@
         const fd  = Object.fromEntries(new FormData(form).entries());
         fd.custom = {};
         Object.keys(fd).filter(k => k.startsWith('cf_')).forEach(k => { fd.custom[k.slice(3)] = fd[k]; delete fd[k]; });
-        fd.items  = Object.entries(cart).map(([id, q]) => ({ listing_id: Number(id), quantity: q }));
-        const lines = Object.entries(cart).map(([id, q]) => `${q} x ${byId[id].title}`).join('\n');
+        fd.items  = Object.entries(cart).map(([k, q]) => { const [lid, vid] = k.split(':'); return { listing_id: Number(lid), variant_id: vid ? Number(vid) : null, quantity: q }; });
+        const lines = Object.entries(cart).map(([k, q]) => `${q} x ${lineOf(k).title}`).join('\n');
         btn.disabled = true; msg.style.display = 'none';
         try {
           const res  = await fetch(CHECKOUT, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content }, body: JSON.stringify(fd) });
@@ -1437,6 +1451,12 @@
         if (wb) { e.preventDefault(); toggleWish(wb.dataset.wish); return; }
         const openEl = t.closest('[data-open]');
         if (openEl) { location.hash = 'p-' + openEl.dataset.open; return; }
+        const opt = t.closest('[data-opt]');
+        if (opt) {
+          const p = byId[current?.id];
+          if (p && hasOpts(p)) { const [a, b] = opt.dataset.opt.split(':'); chooseOpt(p, a, b); current.render(); }
+          return;
+        }
         const pqb = t.closest('[data-pq]');
         if (pqb) { pq = Math.max(1, Math.min(99, pq + Number(pqb.dataset.pq))); $('#sf-pq').textContent = pq; return; }
         const addq = t.closest('[data-addq]');
@@ -1467,9 +1487,11 @@
         const wo = t.closest('[data-wa-order]');
         if (wo) {
           const p = byId[wo.dataset.waOrder];
-          const text = p.in_stock
-            ? `Hi ${STORE}, I would like to order:\n${pq} x ${p.title} (${money(p.price)} each)\n${productUrl(p)}`
-            : `Hi ${STORE}, is this available?\n${p.title}\n${productUrl(p)}`;
+          const v = hasOpts(p) ? matchV(p, psel) : null;
+          const l = v ? lineOf(keyOf(p.id, v.id)) : lineOf(p.id);
+          const text = (v ? v.in_stock : p.in_stock)
+            ? `Hi ${STORE}, I would like to order:\n${pq} x ${l.title} (${money(l.price)} each)\n${productUrl(p)}`
+            : `Hi ${STORE}, is this available?\n${l.title}\n${productUrl(p)}`;
           window.open(waLink(text), '_blank', 'noopener');
           return;
         }
@@ -1503,7 +1525,7 @@
         }
         if (t.closest('[data-wa-cart]')) {
           const tt = totals();
-          const lines = Object.entries(cart).map(([id, q]) => `${q} x ${byId[id].title} (${money(byId[id].price * q)})`).join('\n');
+          const lines = Object.entries(cart).map(([k, q]) => `${q} x ${lineOf(k).title} (${money(lineOf(k).price * q)})`).join('\n');
           window.open(waLink(`Hi ${STORE}, I would like to order:\n${lines}\nTotal: ${money(tt.total)}`), '_blank', 'noopener');
           return;
         }
@@ -1588,6 +1610,7 @@
         if (part === 'shop') { resetFilters(); openShop(); return; }
         if (part === 'product' && HAS_PAGE && first) {
           pq = 1;
+          if (hasOpts(first)) pickDefault(first);
           setView('product', () => show('product', productHtml(first), LAYOUT.product === 'popup'), { id: first.id });
           return;
         }
@@ -1636,208 +1659,26 @@
         });
       }
 
-      // ── Chat box (chat-*): greets the customer by the time of day, suggests questions and answers
-      // them from the owner's questions, the FAQ section, Store Setup (delivery, payment, hours,
-      // location, tracking, returns) and the product list. All in the page - nothing is sent anywhere.
-      const chatEl = $('#sf-chat');
-      let chatStarted = false;
-      let chatIntro = () => {}; // set below when the chat box is on
-      function chatOpen(on) {
-        if (!chatEl) return;
-        chatEl.classList.toggle('open', on);
-        chatEl.classList.remove('ping');
-        $('#sf-chat-btn').setAttribute('aria-expanded', String(on));
-        chatEl.querySelector('.sf-chat-teaser')?.remove();
-        chatSeen();
-        if (on && !chatStarted) { chatStarted = true; chatIntro(); }
-        if (on && !PREVIEW && matchMedia('(min-width:561px)').matches) setTimeout(() => $('#sf-chat-in')?.focus(), 200);
-      }
-      const chatSeen = () => { if (!PREVIEW) try { sessionStorage.setItem(KEY.replace('sf-cart-', 'sf-chat-'), '1'); } catch (_) {} };
-      const chatWasSeen = () => { try { return !!sessionStorage.getItem(KEY.replace('sf-cart-', 'sf-chat-')); } catch (_) { return false; } };
-
-      if (CHAT && chatEl) (function () {
-        const C = CHAT.contact || {};
-        const body = $('#sf-chat-body');
-        const MSG_AV = document.body.classList.contains('chat-messenger') ? chatEl.querySelector('.sf-chat-av')?.innerHTML || '' : '';
-        const hour = new Date().getHours();
-        const daypart = hour >= 5 && hour < 12 ? 'Good morning' : hour >= 12 && hour < 17 ? 'Good afternoon' : 'Good evening';
-        const hello = (CHAT.greeting ? daypart : 'Hi there') + '!';
-        const textHtml = t => esc(t).split(/\n{2,}/).map(p => '<p>' + p.replace(/\n/g, '<br>').replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>') + '</p>').join('');
-        const hasContact = !!(C.phone || C.wa || C.email || C.address || C.hours);
-        const act = (href, label, icon, cls = '', blank = false) => `<a class="sf-chat-act ${cls}" href="${esc(href)}"${blank ? ' target="_blank" rel="noopener"' : ''}><i class="${icon}"></i> ${esc(label)}</a>`;
-
-        function contactHtml() {
-          const rows = [];
-          if (C.tel)   rows.push(`<a href="tel:${esc(C.tel)}"><i class="fa fa-phone"></i><span><b>Call us</b>${esc(C.phone)}</span></a>`);
-          if (C.wa)    rows.push(`<a href="${esc(C.wa)}" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i><span><b>WhatsApp</b>${esc(C.waNo)}</span></a>`);
-          if (C.email) rows.push(`<a href="mailto:${esc(C.email)}"><i class="fa fa-envelope"></i><span><b>Email</b>${esc(C.email)}</span></a>`);
-          if (C.address) rows.push(C.map
-            ? `<a href="${esc(C.map)}" target="_blank" rel="noopener"><i class="fa fa-location-dot"></i><span><b>Visit us</b>${esc(C.address)}</span></a>`
-            : `<div><i class="fa fa-location-dot"></i><span><b>Visit us</b>${esc(C.address)}</span></div>`);
-          if (C.hours) rows.push(`<div><i class="fa fa-clock"></i><span><b>Opening hours</b>${esc(C.hours)}</span></div>`);
-          return rows.length ? `<div class="sf-chat-contact">${rows.join('')}</div>` : '';
-        }
-
-        // ── What the helper knows. Each entry: q (shown as a suggestion), a() (the answer as HTML),
-        // and the words it is found by (its question, plus key words for the automatic answers).
-        const STOP = new Set('a an the is are am was do does did can could i im you your we us our my me to of for in on at it its this that and or with what whats how much many please pls any have has there be will would should about from by get got tell know want need just so if some'.split(' '));
-        const stem = w => w.length > 4 ? w.replace(/(ings|ing|ies|es|ed|s)$/, '') : w;
-        const toks = t => String(t || '').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(w => w && !STOP.has(w)).map(stem);
-        const KB = [];
-        const add = (q, a, words = '', weight = 1, extra = null) => KB.push({ q, a, weight, extra, t: new Set(toks(q + ' ' + words)), ta: new Set(typeof a === 'string' ? toks(a) : []) });
-
-        (CHAT.questions || []).forEach(x => add(x.q, x.a, '', 1.15));
-        (CHAT.faq || []).forEach(x => add(x.q, x.a, '', 1));
-
-        if (CHAT.smart) {
-          const shipHtml = () => {
-            const out = [];
-            if (SHIP.towns.length) out.push(`Delivery to ${esc(SHIP.towns.join(', '))} is <b>${SHIP.local > 0 ? money(SHIP.local) : 'free'}</b>. Everywhere else it is <b>${SHIP.flat > 0 ? money(SHIP.flat) : 'free'}</b>.`);
-            else out.push(SHIP.flat > 0 ? `Delivery is <b>${money(SHIP.flat)}</b> per order.` : 'Delivery is <b>free</b>.');
-            if (SHIP.freeOver) out.push(`Free delivery on orders over <b>${money(SHIP.freeOver)}</b>.`);
-            if (MIN) out.push(`The minimum order is <b>${money(MIN)}</b>.`);
-            return '<p>' + out.join(' ') + '</p>' + (POLICY.shipping ? `<div class="sf-chat-acts">${act('#page-shipping', 'Delivery details', 'fa fa-truck', 'alt')}</div>` : '');
-          };
-          add('How much is delivery?', shipHtml, 'delivery deliver shipping ship courier postage charge fee cost send dispatch free minimum island');
-          if (PAY.length) add('How can I pay?', () => `<p>You can pay by:</p><ul>${PAY.map(p => `<li>${esc(p.label)}</li>`).join('')}</ul>`, 'pay payment card cash cod bank transfer visa master online method credit debit delivery');
-          if (C.hours) add('What are your opening hours?', () => `<p>We are open <b>${esc(C.hours)}</b>.</p>`, 'open opening hour time close closing today weekend sunday saturday holiday');
-          if (C.address || C.map) add('Where are you located?', () => (C.address ? `<p>You can find us at <b>${esc(C.address)}</b>.</p>` : '<p>Here is how to find us.</p>')
-            + (C.map ? `<div class="sf-chat-acts">${act(C.map, 'Open in Maps', 'fa fa-map-location-dot', '', true)}</div>` : ''), 'where location locate address shop visit map direction branch outlet near');
-          add('How do I track my order?', () => `<p>Open <b>Track order</b> and enter your order number and phone number to see where your order is.</p><div class="sf-chat-acts">${act('#track', 'Track my order', 'fa fa-truck-fast')}</div>`, 'track tracking order status where parcel package arrive receive delivered late');
-          if (POLICY.returns) add('Can I return an item?', () => `<p>Yes - here is our ${esc(POLICY.returns.toLowerCase())} policy.</p><div class="sf-chat-acts">${act('#page-returns', POLICY.returns, 'fa fa-rotate-left', 'alt')}</div>`, 'return refund exchange replace replacement damage damaged wrong broken warranty');
-        }
-        if (hasContact) add('How can I contact you?', () => '<p>Here is how to reach us:</p>' + contactHtml(), 'contact call phone number email mail whatsapp talk speak human person agent reach support someone', 1, 'contact');
-
-        // Best match for a typed question: shared words (and close word forms) with each entry.
-        const overlap = (qt, set) => qt.reduce((n, w) => n + (set.has(w) ? 1 : w.length >= 4 && [...set].some(e => e.length >= 4 && (e.startsWith(w) || w.startsWith(e))) ? .6 : 0), 0);
-        function bestEntry(qt) {
-          let best = null, top = 0;
-          KB.forEach(e => {
-            const s = (overlap(qt, e.t) + overlap(qt, e.ta) * .25) * e.weight;
-            if (s > top) { top = s; best = e; }
-          });
-          return best && top >= 1 && top / qt.length >= .34 ? best : null;
-        }
-        const catName = Object.fromEntries(CATS.map(c => [c.id, c.name]));
-        const prodToks = PRODUCTS.map(p => new Set(toks([p.title, p.brand?.name, ...(p.category_ids || []).map(id => catName[id])].join(' '))));
-        function findProducts(qt) {
-          const need = Math.max(1, qt.length * .5);
-          return PRODUCTS.map((p, i) => [p, overlap(qt, prodToks[i])])
-            .filter(([, s]) => s >= need).sort((a, b) => b[1] - a[1] || b[0].in_stock - a[0].in_stock).slice(0, 3).map(([p]) => p);
-        }
-        const prodHtml = list => `<div class="sf-chat-prods">${list.map(p => `
-          <a class="sf-chat-prod" href="${HAS_PAGE ? '#p-' + p.id : '#shop'}">
-            <span class="sf-chat-prod-img"${p.image_url ? ` style="background-image:url('${esc(p.image_url).replace(/'/g, '%27')}')"` : ''}>${p.image_url ? '' : '<i class="fa fa-image"></i>'}</span>
-            <span><b>${esc(p.title)}</b><small>${money(p.price)} <em>- ${p.in_stock ? 'In stock' : 'Out of stock'}</em></small></span>
-          </a>`).join('')}</div>`;
-
-        // ── Messages
-        function say(html, who = 'bot') {
-          const m = document.createElement('div');
-          m.className = 'sf-chat-msg ' + who;
-          m.innerHTML = html;
-          // Messenger design: the helper's picture beside each answer.
-          if (who === 'bot' && MSG_AV) m.insertAdjacentHTML('afterbegin', `<span class="sf-chat-mav">${MSG_AV}</span>`);
-          body.appendChild(m);
-          body.scrollTop = body.scrollHeight;
-          return m;
-        }
-        function reply(html, then) {
-          const t = say('<span class="sf-chat-typing"><i></i><i></i><i></i></span>');
-          t.style.padding = '0';
-          setTimeout(() => { t.style.padding = ''; t.innerHTML = (MSG_AV ? `<span class="sf-chat-mav">${MSG_AV}</span>` : '') + html; body.scrollTop = body.scrollHeight; then?.(); }, PREVIEW ? 250 : 550 + Math.min(600, html.length));
-        }
-
-        // Suggested questions: the owner's first, then the automatic ones, then the FAQ.
-        let asked = new Set();
-        function suggestions(n) { return KB.filter(e => !asked.has(e)).slice(0, n); }
-        function renderChips() {
-          $('#sf-chat-sugg').innerHTML = suggestions(8).map(e => `<button type="button" class="sf-chat-chip" title="${esc(e.q)}" data-chat-q="${KB.indexOf(e)}">${esc(e.q)}</button>`).join('');
-        }
-        const answerOf = e => typeof e.a === 'function' ? e.a() : textHtml(e.a);
-
-        chatIntro = function () {
-          const welcome = CHAT.welcome ? textHtml(CHAT.welcome) : '';
-          if (document.body.classList.contains('chat-card')) {
-            // Welcome card: the greeting and contact buttons sit in the header, the questions as cards.
-            const acts = [C.wa && act(C.wa, 'WhatsApp', 'fa-brands fa-whatsapp', '', true), C.tel && act('tel:' + C.tel, 'Call', 'fa fa-phone'), C.email && act('mailto:' + C.email, 'Email', 'fa fa-envelope')].filter(Boolean);
-            $('#sf-chat-hello').innerHTML = `<b>${esc(hello)} &#128075;</b>${welcome ? `<p>${esc(CHAT.welcome)}</p>` : ''}${CHAT.showContact && acts.length ? `<div class="sf-chat-acts">${acts.join('')}</div>` : ''}`;
-            const list = suggestions(5);
-            if (list.length) {
-              const cards = document.createElement('div');
-              cards.className = 'sf-chat-qcards';
-              cards.innerHTML = '<b>Popular questions</b>' + list.map(e => `<button type="button" class="sf-chat-qcard" data-chat-q="${KB.indexOf(e)}">${esc(e.q)}<i class="fa fa-chevron-right"></i></button>`).join('');
-              body.appendChild(cards);
-            }
-            if (CHAT.showContact && (C.hours || C.address)) say(`<p>${C.hours ? `We are open <b>${esc(C.hours)}</b>.` : ''} ${C.address ? `Find us at ${esc(C.address)}.` : ''}</p>`);
-            renderChips();
-            return;
-          }
-          say(`<p><b>${esc(hello)}</b> Welcome to ${esc(STORE)}. &#128075;</p>${welcome}`);
-          if (CHAT.showContact && hasContact) setTimeout(() => say('<p>You can also reach us directly:</p>' + contactHtml()), PREVIEW ? 0 : 350);
-          renderChips();
-        };
-
-        function ask(text, entry) {
-          text = String(text || '').trim();
-          if (!text) return;
-          say(textHtml(text), 'me');
-          $('#sf-chat-body .sf-chat-qcards')?.remove();
-          if (entry) { asked.add(entry); reply(answerOf(entry), renderChips); return; }
-
-          const qt = toks(text);
-          const raw = text.toLowerCase();
-          if (/^(hi+|hello|hey|hai|good (morning|afternoon|evening)|ayubowan|vanakkam)\b/.test(raw) && qt.length <= 3) {
-            reply(`<p>${esc(hello)} How can we help you today?</p>`, renderChips); return;
-          }
-          if (/\b(thanks?|thank you|thx|ty)\b/.test(raw) && qt.length <= 4) { reply('<p>You are welcome! Anything else we can help with?</p>', renderChips); return; }
-          if (!qt.length) { reply('<p>Could you tell me a little more? You can also pick a question below.</p>', renderChips); return; }
-
-          const e = bestEntry(qt);
-          const found = CHAT.products ? findProducts(qt) : [];
-          let html = '';
-          if (e) { asked.add(e); html = answerOf(e); }
-          if (found.length) html += (e ? '<p>I also found these:</p>' : `<p>Here ${found.length === 1 ? 'is what' : 'are the products'} I found:</p>`) + prodHtml(found);
-          if (!html) {
-            html = textHtml(CHAT.fallback || 'Sorry, I do not have an answer for that yet.')
-              + (hasContact ? contactHtml() : '')
-              + (CHAT.products && PRODUCTS.length ? `<div class="sf-chat-acts">${act('#shop', 'Browse all products', 'fa fa-bag-shopping', 'alt')}</div>` : '');
-          }
-          reply(html, renderChips);
-        }
-
-        // ── Events
-        $('#sf-chat-btn').addEventListener('click', () => chatOpen(!chatEl.classList.contains('open')));
-        $('#sf-chat-x').addEventListener('click', () => chatOpen(false));
-        $('#sf-chat-form').addEventListener('submit', ev => { ev.preventDefault(); const i = $('#sf-chat-in'); ask(i.value); i.value = ''; });
-        chatEl.addEventListener('click', ev => {
-          const q = ev.target.closest('[data-chat-q]');
-          if (q) { const entry = KB[Number(q.dataset.chatQ)]; if (entry) ask(entry.q, entry); return; }
-          // A link to a page of the shop: show it, and on phones close the chat so the page is visible.
-          const a = ev.target.closest('.sf-chat-body a[href^="#"], .sf-chat-hello a[href^="#"]');
-          if (a && !matchMedia('(min-width:561px)').matches) chatOpen(false);
-        });
-        document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && chatEl.classList.contains('open')) chatOpen(false); });
-
-        // Greeting bubble next to the button after a few seconds (once per visit).
-        if (CHAT.teaser && !PREVIEW && !chatWasSeen()) setTimeout(() => {
-          if (chatEl.classList.contains('open') || chatStarted) return;
-          const t = document.createElement('div');
-          t.className = 'sf-chat-teaser';
-          t.setAttribute('role', 'status');
-          t.innerHTML = `<b>${esc(hello)} &#128075;</b>Need help? Ask us anything.<button type="button" class="sf-chat-tx" aria-label="Hide">&times;</button>`;
-          t.addEventListener('click', ev => { if (ev.target.closest('.sf-chat-tx')) { t.remove(); chatSeen(); return; } chatOpen(true); });
-          chatEl.insertBefore(t, $('#sf-chat-btn'));
-          chatEl.classList.add('ping');
-        }, 4000);
-      })();
+      @include('ecommerce::partials.chat-script')
 
       fillRows(); renderCounts();
       const startPart = PREVIEW ? document.querySelector('meta[name="sf-preview-part"]')?.content : null;
       if (startPart) previewGo(startPart); else route();
       markReveal();
+    {!! empty($exported) ? '})(null);' : '};' !!}
+    </script>
+    @if(! empty($exported))
+    <script>
+    (function () {
+      var base = @json($apiBase);
+      var get = function (u) { return fetch(u, { headers: { Accept: 'application/json' } }).then(function (r) { return r.ok ? r.json() : null; }); };
+      Promise.all([get(base + '/catalog'), get(base)]).then(function (r) {
+        var c = r[0] && r[0].data, st = r[1] && r[1].data;
+        window.__zbBoot(c ? { products: c.products, categories: c.categories, brands: c.brands, pay: st ? st.payment_methods : null } : null);
+      }).catch(function () { window.__zbBoot(null); });
     })();
     </script>
+    @endif
 @endif
 </body>
 </html>

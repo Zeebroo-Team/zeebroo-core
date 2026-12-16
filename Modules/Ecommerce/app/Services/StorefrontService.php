@@ -33,29 +33,36 @@ class StorefrontService
         $products = $listings->map(function ($l) use ($activeParents) {
             $p      = $l->product;
             $main   = $p?->imageUrl();
+            $vData  = $p?->has_variants ? $this->variantData($l) : null;
+            if ($p?->has_variants && ! $vData['variants']) {
+                return null; // no variant to sell: keep it off the website
+            }
             $images = collect([$main])
                 ->merge(($p?->productImages ?? collect())->map(fn ($i) => $i->file?->publicUrl()))
-                ->filter()->unique()->take(8)->values();
+                ->merge($vData ? collect($vData['variants'])->pluck('image_url') : [])
+                ->filter()->unique()->take(12)->values();
             $brand  = $p?->brands?->first();
 
-            return [
-                'id'               => $l->id,
-                'category_ids'     => ($p?->categories ?? collect())
-                    ->flatMap(fn ($c) => array_filter([$c->id, $activeParents->has($c->parent_id) ? $c->parent_id : null]))
-                    ->unique()->values(),
-                'title'            => $l->displayTitle(),
-                'description'      => $l->displayDescription(),
-                'image_url'        => $main ?: $images->first(),
-                'images'           => $images,
-                'brand'            => $brand ? ['id' => $brand->id, 'name' => $brand->name] : null,
-                'sku'              => $p?->sku ?: null,
-                'warranty'         => $p?->has_warranty ? ($p->warranty_duration ?: 'Included') : null,
+            if ($vData) {
+                $prices  = collect($vData['variants'])->pluck('price');
+                $compare = $l->compare_at_price !== null && (float) $l->compare_at_price > $prices->min() ? (float) $l->compare_at_price : null;
+
+                return $this->baseProduct($l, $p, $activeParents, $main, $images, $brand) + [
+                    'price'            => (float) $prices->min(),
+                    'price_max'        => (float) $prices->max(),
+                    'compare_at_price' => $compare,
+                    'in_stock'         => collect($vData['variants'])->contains('in_stock', true),
+                    'options'          => $vData['options'],
+                    'variants'         => $vData['variants'],
+                ];
+            }
+
+            return $this->baseProduct($l, $p, $activeParents, $main, $images, $brand) + [
                 'price'            => $l->price(),
                 'compare_at_price' => $l->compare_at_price !== null ? (float) $l->compare_at_price : null,
-                'is_featured'      => $l->is_featured,
                 'in_stock'         => (float) ($p?->stock_quantity ?? 0) > 0,
             ];
-        })->values();
+        })->filter()->values();
 
         // Brands of the products on sale online, for the "Shop by brand" section and the shop filters.
         $brands = $products->pluck('brand')->filter()->unique('id')->sortBy('name')->values();
@@ -74,6 +81,90 @@ class StorefrontService
             'chatbot'    => $store->resolvedChatbot(),
             'contactPage' => $store->resolvedContactPage(),
         ];
+    }
+
+    /** Fields every storefront product has, whether or not it has variants. */
+    private function baseProduct($l, $p, $activeParents, $main, $images, $brand): array
+    {
+        return [
+            'id'               => $l->id,
+            'category_ids'     => ($p?->categories ?? collect())
+                ->flatMap(fn ($c) => array_filter([$c->id, $activeParents->has($c->parent_id) ? $c->parent_id : null]))
+                ->unique()->values(),
+            'title'            => $l->displayTitle(),
+            'description'      => $l->displayDescription(),
+            'image_url'        => $main ?: $images->first(),
+            'images'           => $images,
+            'brand'            => $brand ? ['id' => $brand->id, 'name' => $brand->name] : null,
+            'sku'              => $p?->sku ?: null,
+            'warranty'         => $p?->has_warranty ? ($p->warranty_duration ?: 'Included') : null,
+            'is_featured'      => $l->is_featured,
+        ];
+    }
+
+    /**
+     * Options and variants of a main product's listing, for the product page pickers.
+     * options:  [{id, name, values: [{id, name, image}]}] in the product's attribute order
+     *           (a value's image is its first variant's photo, e.g. the Blue photo for "Blue").
+     * variants: [{id, label, values: {attrId: valueId}, price, compare_at_price, in_stock, sku, image_url}]
+     */
+    private function variantData($l): array
+    {
+        $p        = $l->product;
+        $variants = $l->sellableVariants();
+        $order    = array_map('intval', (array) ($p->variant_attribute_ids ?? []));
+
+        $attrs = [];
+        foreach ($variants as $v) {
+            foreach ($v->variantValues as $vv) {
+                $aid = (int) $vv->product_attribute_id;
+                $val = $vv->value;
+                if (! $val) {
+                    continue;
+                }
+                $attrs[$aid] ??= ['id' => $aid, 'name' => $vv->attribute?->name ?: 'Option', 'sort' => $vv->attribute?->sort_order ?? 0, 'values' => []];
+                $attrs[$aid]['values'][$val->id] ??= ['id' => (int) $val->id, 'name' => $val->name, 'sort' => (int) $val->sort_order, 'image' => null];
+                if (! $attrs[$aid]['values'][$val->id]['image']) {
+                    $attrs[$aid]['values'][$val->id]['image'] = $v->imageUrl();
+                }
+            }
+        }
+        // The product's own attribute order (Color then Size), unknown ones last.
+        uasort($attrs, function ($a, $b) use ($order) {
+            $ia = array_search($a['id'], $order, true);
+            $ib = array_search($b['id'], $order, true);
+
+            return [$ia === false ? 99 : $ia, $a['sort'], $a['id']] <=> [$ib === false ? 99 : $ib, $b['sort'], $b['id']];
+        });
+        $options = array_values(array_map(function ($a) {
+            $vals = array_values($a['values']);
+            usort($vals, fn ($x, $y) => [$x['sort'], $x['id']] <=> [$y['sort'], $y['id']]);
+            // Photos as swatches only where they tell the values apart (not one photo for all sizes).
+            $distinct = count(array_unique(array_filter(array_column($vals, 'image'))));
+
+            return [
+                'id'     => $a['id'],
+                'name'   => $a['name'],
+                'values' => array_map(fn ($v) => ['id' => $v['id'], 'name' => $v['name'], 'image' => $distinct > 1 ? $v['image'] : null], $vals),
+            ];
+        }, $attrs));
+
+        $rows = $variants->map(function ($v) use ($l) {
+            $price = $l->variantPrice($v);
+
+            return [
+                'id'               => (int) $v->id,
+                'label'            => $v->variant_label ?: $v->name,
+                'values'           => $v->variantValues->mapWithKeys(fn ($vv) => [(int) $vv->product_attribute_id => (int) $vv->product_attribute_value_id]),
+                'price'            => $price,
+                'compare_at_price' => $l->compare_at_price !== null && (float) $l->compare_at_price > $price ? (float) $l->compare_at_price : null,
+                'in_stock'         => (float) $v->stock_quantity > 0,
+                'sku'              => $v->sku ?: null,
+                'image_url'        => $v->imageUrl(),
+            ];
+        })->values()->all();
+
+        return ['options' => $options, 'variants' => $rows];
     }
 
     /**
@@ -117,8 +208,9 @@ class StorefrontService
     public function orderPageData(Store $store, Order $order, bool $cancelled = false, bool $preview = false): array
     {
         $productIds = $order->items->pluck('product_id')->filter()->unique();
-        $images     = $productIds->isEmpty() ? collect() : Product::with('imageFile')->whereIn('id', $productIds)->get()
-            ->mapWithKeys(fn ($p) => [$p->id => $p->imageUrl()]);
+        // A variant line (Blue / M) without its own photo shows its main product's photo.
+        $images     = $productIds->isEmpty() ? collect() : Product::with(['imageFile', 'parent.imageFile'])->whereIn('id', $productIds)->get()
+            ->mapWithKeys(fn ($p) => [$p->id => $p->imageUrl() ?: $p->parent?->imageUrl()]);
 
         $qty = fn ($q) => rtrim(rtrim(number_format((float) $q, 3), '0'), '.');
         $waText = "Hi {$store->name}, about my order {$order->order_no} (total " . trim(($store->currency ?: '') . ' ' . number_format((float) $order->total, 2)) . ").\n"

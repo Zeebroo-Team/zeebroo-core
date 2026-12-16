@@ -80,6 +80,8 @@
   .var-grid th { position:sticky; top:0; background:var(--bg); text-align:left; font-size:10.5px; text-transform:uppercase; letter-spacing:.04em; color:var(--text-muted); padding:7px 8px; z-index:1; white-space:nowrap; }
   .var-grid td { padding:5px 8px; border-top:1px solid var(--border-light, var(--border)); vertical-align:middle; }
   .var-grid tr.off td { opacity:.45; }
+  .var-grid tr.off td.var-c-check { opacity:1; }
+  .var-grid .var-skip { font-size:10px; color:var(--text-muted); font-weight:700; margin-left:4px; }
   .var-grid input.po-field-input { padding:5px 7px; font-size:12px; height:auto; min-width:0; width:100%; }
   .var-grid .var-c-check { width:28px; }
   .var-grid .var-c-label { font-weight:600; white-space:nowrap; }
@@ -129,6 +131,10 @@
   .var-grid th.var-c-act input { vertical-align:middle; margin:0 0 0 4px; accent-color:var(--accent); }
   .var-grid tr.var-group td { background:var(--bg); font-weight:700; font-size:12px; padding:6px 10px; border-top:1px solid var(--border); }
   .var-grid tr.var-group td span { font-weight:500; color:var(--text-muted); margin-left:6px; font-size:11px; }
+  .var-grid .var-group-in { display:flex; align-items:center; gap:8px; }
+  .var-grid .var-group-in span { margin-left:0; }
+  .var-grid .var-group-in em { font-style:normal; font-weight:500; font-size:11px; color:var(--accent); }
+  .var-grid .var-group-img { width:28px; height:28px; flex:none; }
   .var-grid tr[data-key]:hover td { background:rgba(0,0,0,.02); }
   .var-grid .var-c-label { padding-left:12px; }
   .var-stock { display:inline-block; padding:2px 9px; border-radius:999px; background:var(--bg); border:1px solid var(--border); font-size:11px; color:var(--text-muted); white-space:nowrap; }
@@ -1136,6 +1142,7 @@
       selectedValues: {},    // attrId -> Set(valueId)
       existing: [],          // variants already saved
       rows: new Map(),       // comboKey -> row
+      groupImages: {},       // first-attribute valueId -> { fileId, url } shared by the group
       bulk: { cost: '', price: '', wholesale: '', qty: '' },
     };
   }
@@ -1185,6 +1192,25 @@
             qty: '', stock: v.stock_quantity, active: v.is_active !== false,
             fileId: v.file_manager_file_id || null, imageUrl: v.image_url || null,
           });
+        }
+        // Combinations skipped earlier (e.g. Blue / M not supplied yet) come back
+        // unticked, so an unrelated edit does not create them by surprise.
+        // The user ticks the row when the stock arrives.
+        // A group whose saved variants all share one image keeps it as the group image,
+        // so a size added later (Blue / L) picks it up too.
+        if (V.form.attributeIds.length >= 2) {
+          const byGroup = {};
+          for (const row of V.form.rows.values()) (byGroup[row.valueIds[0]] ||= []).push(row);
+          for (const [g, list] of Object.entries(byGroup)) {
+            const first = list[0];
+            if (first.fileId && list.every(r => r.fileId === first.fileId)) {
+              V.form.groupImages[g] = { fileId: first.fileId, url: first.imageUrl };
+            }
+          }
+        }
+        syncRows();
+        for (const row of V.form.rows.values()) {
+          if (!row.existing) row.include = false;
         }
       } else {
         toast(firstError(res, 'Could not load the variants of this product.'), 'error');
@@ -1242,11 +1268,12 @@
     for (const ids of combos) {
       const key = comboKey(ids);
       if (!f.rows.has(key)) {
+        const gImg = f.attributeIds.length >= 2 ? f.groupImages[ids[0]] : null;
         f.rows.set(key, {
           id: null, key, include: true, existing: false, valueIds: ids,
           sku: '', cost: f.bulk.cost, price: f.bulk.price, wholesale: f.bulk.wholesale, qty: f.bulk.qty,
           loyalty: '', loyaltyWholesale: '',
-          stock: null, active: true, fileId: null, imageUrl: null,
+          stock: null, active: true, fileId: gImg?.fileId || null, imageUrl: gImg?.url || null,
         });
       }
     }
@@ -1341,9 +1368,12 @@
     const anyNew = rows.some(r => !r.existing);
     const allActive = rows.length > 0 && rows.every(r => r.active);
 
+    const skippedCount = rows.length - included;
     const countText = `<span><b>${included}</b> variant${included === 1 ? '' : 's'}</span>`
       + (savedCount ? `<span>${savedCount} saved</span>` : '')
-      + (newCount && savedCount ? `<span style="color:var(--accent)">${newCount} new</span>` : '');
+      + (newCount && savedCount ? `<span style="color:var(--accent)">${newCount} new</span>` : '')
+      + (skippedCount ? `<span>${skippedCount} skipped</span>` : '');
+    const dis = r => (r.include ? '' : ' disabled');
 
     const rowHtml = r => {
       const stock = parseFloat(r.stock || 0);
@@ -1351,17 +1381,17 @@
               <tr data-key="${r.key}" class="${r.include ? '' : 'off'}">
                 <td class="var-c-check">${r.existing
                   ? '<i class="fa fa-circle-check" style="color:var(--accent)" title="Saved variant"></i>'
-                  : `<input type="checkbox" data-f="include" ${r.include ? 'checked' : ''} title="Create this variant">`}</td>
-                <td class="var-c-label">${esc(grouped ? rowSubLabel(r) : rowLabel(r))}${r.existing ? '' : '<span class="var-new">NEW</span>'}</td>
-                <td class="var-c-sku"><input class="po-field-input" data-f="sku" maxlength="120" value="${esc(r.sku)}" placeholder="${esc(rowSkuPreview(r))}" title="Leave empty to use ${esc(rowSkuPreview(r))}"></td>
-                <td class="var-c-num"><input type="number" min="0" step="0.01" class="po-field-input" data-f="cost" value="${esc(r.cost)}" placeholder="0.00"></td>
-                <td class="var-c-num"><input type="number" min="0" step="0.01" class="po-field-input" data-f="price" value="${esc(r.price)}" placeholder="0.00"></td>
-                <td class="var-c-num"><input type="number" min="0" step="0.01" class="po-field-input" data-f="wholesale" value="${esc(r.wholesale)}" placeholder="-"></td>
+                  : `<input type="checkbox" data-f="include" ${r.include ? 'checked' : ''} title="${r.include ? 'Untick to skip this variant (you can add it later)' : 'Tick to create this variant'}">`}</td>
+                <td class="var-c-label">${esc(grouped ? rowSubLabel(r) : rowLabel(r))}${r.existing ? '' : r.include ? '<span class="var-new">NEW</span>' : '<span class="var-skip">SKIPPED</span>'}</td>
+                <td class="var-c-sku"><input class="po-field-input" data-f="sku" maxlength="120" value="${esc(r.sku)}" placeholder="${esc(rowSkuPreview(r))}" title="Leave empty to use ${esc(rowSkuPreview(r))}"${dis(r)}></td>
+                <td class="var-c-num"><input type="number" min="0" step="0.01" class="po-field-input" data-f="cost" value="${esc(r.cost)}" placeholder="0.00"${dis(r)}></td>
+                <td class="var-c-num"><input type="number" min="0" step="0.01" class="po-field-input" data-f="price" value="${esc(r.price)}" placeholder="0.00"${dis(r)}></td>
+                <td class="var-c-num"><input type="number" min="0" step="0.01" class="po-field-input" data-f="wholesale" value="${esc(r.wholesale)}" placeholder="-"${dis(r)}></td>
                 <td class="var-c-num">${r.existing
                   ? `<span class="var-stock${stock > 0 ? '' : ' zero'}" title="Add stock with Goods Receive">${stock} in stock</span>`
-                  : `<input type="number" min="0" step="0.001" class="po-field-input" data-f="qty" value="${esc(r.qty)}" placeholder="0">`}</td>
-                <td class="var-c-img"><button type="button" class="var-img-btn" data-f="img" title="${r.imageUrl ? 'Change image (right-click to remove)' : 'Optional image (uses the main image when empty)'}">${r.imageUrl ? `<img src="${esc(r.imageUrl)}" alt="">` : '<i class="fa fa-image"></i>'}</button></td>
-                <td class="var-c-act"><input type="checkbox" data-f="active" ${r.active ? 'checked' : ''} style="accent-color:var(--accent)" title="Sell this variant"></td>
+                  : `<input type="number" min="0" step="0.001" class="po-field-input" data-f="qty" value="${esc(r.qty)}" placeholder="0"${dis(r)}>`}</td>
+                <td class="var-c-img"><button type="button" class="var-img-btn" data-f="img" title="${r.imageUrl ? 'Change image (right-click to remove)' : 'Optional image (uses the main image when empty)'}"${dis(r)}>${r.imageUrl ? `<img src="${esc(r.imageUrl)}" alt="">` : '<i class="fa fa-image"></i>'}</button></td>
+                <td class="var-c-act"><input type="checkbox" data-f="active" ${r.active ? 'checked' : ''} style="accent-color:var(--accent)" title="Sell this variant"${dis(r)}></td>
               </tr>`;
     };
 
@@ -1372,8 +1402,13 @@
         if (r.valueIds[0] !== lastGroup) {
           lastGroup = r.valueIds[0];
           const name = valueById(attrById(f.attributeIds[0]), lastGroup)?.name || '?';
-          const n = rows.filter(x => x.valueIds[0] === lastGroup).length;
-          tbody += `<tr class="var-group"><td colspan="9">${esc(name)}<span>${n} variant${n === 1 ? '' : 's'}</span></td></tr>`;
+          const n = rows.filter(x => x.valueIds[0] === lastGroup && x.include).length;
+          const gImg = f.groupImages[lastGroup];
+          tbody += `<tr class="var-group"><td colspan="9"><div class="var-group-in">
+            <button type="button" class="var-img-btn var-group-img" data-group-img="${lastGroup}" title="${gImg ? `Change the ${esc(name)} image (right-click to remove)` : `One image for every ${esc(name)} variant`}">${gImg ? `<img src="${esc(gImg.url)}" alt="">` : '<i class="fa fa-image"></i>'}</button>
+            <b>${esc(name)}</b><span>${n} variant${n === 1 ? '' : 's'}</span>
+            ${gImg ? '' : `<em>Add one image for all ${esc(name)} sizes</em>`}
+          </div></td></tr>`;
         }
         tbody += rowHtml(r);
       }
@@ -1397,7 +1432,7 @@
         <div class="var-grid-wrap">
           <table class="var-grid">
             <thead><tr>
-              <th class="var-c-check"></th><th>Variant</th><th class="var-c-sku">SKU / Barcode</th>
+              <th class="var-c-check" title="Untick a row to skip it">Add</th><th>Variant</th><th class="var-c-sku">SKU / Barcode</th>
               <th class="var-c-num">Cost</th><th class="var-c-num">Selling *</th><th class="var-c-num">Wholesale</th>
               <th class="var-c-num">${anyNew ? 'Opening qty' : 'Stock'}</th><th class="var-c-img">Image</th>
               <th class="var-c-act">Active<input type="checkbox" id="var-all-active" ${allActive ? 'checked' : ''} title="Turn all on or off"></th>
@@ -1405,7 +1440,7 @@
             <tbody>${tbody}</tbody>
           </table>
         </div>
-        <div class="var-foot"><i class="fa fa-circle-info" style="margin-top:2px"></i><span>Empty SKUs are built from the main SKU and the value codes. Press Enter to jump to the next row. Stock of saved variants is added with Goods Receive.</span></div>
+        <div class="var-foot"><i class="fa fa-circle-info" style="margin-top:2px"></i><span>Not supplied yet? Untick the row to skip it, then open the product later and tick it to add it. Empty SKUs are built from the main SKU and the value codes. Press Enter to jump to the next row. Stock of saved variants is added with Goods Receive.</span></div>
       </div>`
       : (f.attributeIds.length ? '<div class="var-step"><div class="var-empty">Select at least one value for each attribute to create variants.</div></div>' : '');
 
@@ -1464,7 +1499,7 @@
         if (f.attributeIds.length >= MAX_ATTRIBUTES) { toast(`Choose up to ${MAX_ATTRIBUTES} attributes.`, 'error'); return; }
         f.attributeIds.push(id);
       }
-      f.rows = new Map(); // the shape of every combination changed
+      f.rows = new Map(); f.groupImages = {}; // the shape of every combination changed
       renderFormBody();
     }));
 
@@ -1503,7 +1538,7 @@
       if (idx < 0) return;
       f.attributeIds.splice(idx, 1);
       delete f.selectedValues[id];
-      f.rows = new Map(); // the shape of every combination changed
+      f.rows = new Map(); f.groupImages = {}; // the shape of every combination changed
       renderFormBody();
     }));
 
@@ -1549,13 +1584,40 @@
       renderFormBody();
     });
 
+    // One image for a whole group (e.g. Blue): every Blue size points to the same
+    // file, so it is stored once. A row's own image button can still override it.
+    body.querySelectorAll('[data-group-img]').forEach(btn => {
+      const g = Number(btn.dataset.groupImg);
+      const groupRows = () => [...f.rows.values()].filter(r => r.valueIds[0] === g);
+      btn.addEventListener('click', () => {
+        openImgPicker((fileId, url) => {
+          if (!fileId) return;
+          f.groupImages[g] = { fileId, url: url || null };
+          for (const r of groupRows()) { r.fileId = fileId; r.imageUrl = url || null; }
+          renderFormBody();
+        });
+      });
+      btn.addEventListener('contextmenu', e => {
+        e.preventDefault();
+        const old = f.groupImages[g];
+        if (!old) return;
+        delete f.groupImages[g];
+        // Clear only rows still using the group image, not ones given their own
+        for (const r of groupRows()) {
+          if (r.fileId === old.fileId) { r.fileId = null; r.imageUrl = null; }
+        }
+        renderFormBody();
+      });
+    });
+
     body.querySelectorAll('tr[data-key]').forEach(tr => {
       const row = f.rows.get(tr.dataset.key);
       if (!row) return;
       tr.querySelectorAll('input[data-f]').forEach(inp => {
         const field = inp.dataset.f;
         inp.addEventListener(inp.type === 'checkbox' ? 'change' : 'input', () => {
-          if (field === 'include') { row.include = inp.checked; tr.classList.toggle('off', !inp.checked); return; }
+          // Re-render so the count, badge and disabled boxes follow at once
+          if (field === 'include') { row.include = inp.checked; renderFormBody(); return; }
           if (field === 'active') {
             row.active = inp.checked;
             const all = body.querySelector('#var-all-active');

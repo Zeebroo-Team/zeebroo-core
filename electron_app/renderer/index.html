@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://fonts.googleapis.com; font-src 'self' https://cdnjs.cloudflare.com https://fonts.gstatic.com; script-src 'self'; img-src 'self' http: https: data: file:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://fonts.googleapis.com; font-src 'self' https://cdnjs.cloudflare.com https://fonts.gstatic.com; script-src 'self'; img-src 'self' http: https: data: file:; frame-src 'self' http: https:">
 <title>Zeebroo POS</title>
 <link rel="icon" type="image/x-icon"  href="favicons/favicon.ico">
 <link rel="icon" type="image/png" sizes="32x32" href="favicons/favicon-32x32.png">
@@ -6938,6 +6938,14 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
               <div class="po-field" id="prod-stock-field" style="display:none;max-width:220px">
                 <label class="po-field-label" id="prod-stock-label">Stock Quantity</label>
                 <input type="number" id="prod-f-stock" class="po-field-input" min="0" step="0.001" placeholder="0">
+              </div>
+              <!-- Edit mode: shown once the count is changed. Says which batches the change hits -->
+              <div id="prod-stock-adjust" class="prod-stock-adjust" style="display:none">
+                <div id="prod-stock-warn" class="prod-stock-warn"></div>
+                <div class="po-field prod-stock-reason">
+                  <label class="po-field-label" for="prod-f-stock-reason">Reason for change</label>
+                  <input type="text" id="prod-f-stock-reason" class="po-field-input" maxlength="255" placeholder="e.g. Damaged, count correction, expired">
+                </div>
               </div>
               <!-- Create mode: opening stock batch table -->
               <div id="prod-batch-section">
@@ -14532,17 +14540,27 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <i class="fa fa-plus"></i> Add Products
           </button>
         </div>
+        <div class="ecom-bulk-bar" id="ecom-lst-bulk" hidden>
+          <span class="ecom-bulk-count" id="ecom-lst-bulk-count">0 selected</span>
+          <button type="button" class="ecom-bulk-btn" data-bulk="publish"><i class="fa fa-eye"></i> Show on website</button>
+          <button type="button" class="ecom-bulk-btn" data-bulk="hide"><i class="fa fa-eye-slash"></i> Hide</button>
+          <button type="button" class="ecom-bulk-btn" data-bulk="feature"><i class="fa fa-star"></i> Feature</button>
+          <button type="button" class="ecom-bulk-btn" data-bulk="unfeature"><i class="fa-regular fa-star"></i> Unfeature</button>
+          <button type="button" class="ecom-bulk-btn ecom-bulk-btn--danger" data-bulk="delete"><i class="fa fa-trash"></i> Remove</button>
+          <button type="button" class="ecom-bulk-btn ecom-bulk-clear" id="ecom-lst-bulk-clear">Clear selection</button>
+        </div>
         <div style="flex:1;overflow-y:auto;padding:0 10px 10px">
           <table class="crm-table">
             <thead>
               <tr>
+                <th class="ecom-sel-cell"><input type="checkbox" id="ecom-lst-all" title="Select all" aria-label="Select all"></th>
                 <th style="width:48px"></th><th>Product</th><th>SKU</th><th>Category</th><th style="text-align:right">Catalog Price</th>
                 <th style="text-align:right">Web Price</th><th style="text-align:right">Stock</th>
                 <th style="text-align:center">Visible</th><th style="text-align:center">Featured</th>
                 <th style="width:90px;text-align:right">Actions</th>
               </tr>
             </thead>
-            <tbody id="ecom-lst-body"><tr><td colspan="10" class="ecom-empty">Loading…</td></tr></tbody>
+            <tbody id="ecom-lst-body"><tr><td colspan="11" class="ecom-empty">Loading…</td></tr></tbody>
           </table>
         </div>
       </div>
@@ -14986,6 +15004,26 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
     </div>
   </div>
 
+  <!-- ── E-Commerce: custom template check report / export website (Website Design > Style & colour). js/ecommerce.js ── -->
+  <div class="modal-overlay mac-overlay" id="ecom-ctpl-modal" style="display:none">
+    <div class="mac-window ecom-ctpl-window">
+      <div class="mac-titlebar">
+        <div class="mac-title">
+          <span class="mac-title-icon ecom-ctpl-title-icon"><i class="fa fa-code" id="ecom-ctpl-icon"></i></span>
+          <div style="min-width:0">
+            <div class="mac-title-main" id="ecom-ctpl-title">Custom template</div>
+            <div class="mac-title-sub" id="ecom-ctpl-sub"></div>
+          </div>
+        </div>
+        <div class="mac-win-btns" style="margin-left:auto">
+          <button type="button" class="mac-close-btn" id="ecom-ctpl-close" data-mac-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
+        </div>
+      </div>
+      <div class="mac-scroll" id="ecom-ctpl-body"></div>
+      <div class="po-aim-footer mac-footer ecom-ctpl-foot" id="ecom-ctpl-foot"></div>
+    </div>
+  </div>
+
   <!-- ── E-Commerce: web order detail ── -->
   <div class="modal-overlay mac-overlay" id="ecom-order-modal" style="display:none">
     <div class="mac-window ecom-om-window">
@@ -14993,7 +15031,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <div class="mac-title">
           <span class="mac-title-icon ecom-om-icon"><i class="fa fa-bag-shopping"></i></span>
           <div style="min-width:0">
-            <div class="mac-title-main" id="ecom-om-title">Order</div>
+            <div class="mac-title-main ecom-om-title-row"><span id="ecom-om-title">Order</span><button type="button" class="ecom-om-copy" id="ecom-om-copy-no" data-copy-label="Order number" title="Copy order number" style="display:none"><i class="fa fa-copy"></i></button></div>
             <div class="mac-title-sub" id="ecom-om-sub"></div>
           </div>
           <span id="ecom-om-tag"></span>
@@ -15053,7 +15091,10 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
               <div class="ecom-om-pane">
                 <label class="ecom-om-field">
                   <span>Tracking number <small>- shown to the customer</small></span>
-                  <input type="text" id="ecom-om-tracking" class="po-field-input" maxlength="80" placeholder="e.g. courier tracking no.">
+                  <span class="ecom-om-input-copy">
+                    <input type="text" id="ecom-om-tracking" class="po-field-input" maxlength="80" placeholder="e.g. courier tracking no.">
+                    <button type="button" class="ecom-om-copy" data-copy-from="#ecom-om-tracking" data-copy-label="Tracking number" title="Copy tracking number"><i class="fa fa-copy"></i></button>
+                  </span>
                 </label>
                 <label class="ecom-om-field">
                   <span>Internal note <small>- only your team sees this</small></span>
@@ -15170,6 +15211,12 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <span>Website Description</span>
           <textarea id="ecom-lm-desc" class="po-field-input" rows="3" maxlength="5000" placeholder="Defaults to product description" style="resize:vertical"></textarea>
         </label>
+        <div class="mac-field" id="ecom-lm-vars-wrap" hidden>
+          <span class="ecom-lm-vars-head">Variants on website <em id="ecom-lm-vars-count"></em>
+            <label class="ecom-lm-vars-all"><input type="checkbox" id="ecom-lm-vars-all"> All</label></span>
+          <div class="ecom-lm-vars" id="ecom-lm-vars"></div>
+          <small class="ecom-lm-vars-note" id="ecom-lm-vars-note"></small>
+        </div>
         <div style="display:flex;gap:24px">
           <label class="mac-switch-label"><input type="checkbox" class="mac-switch" id="ecom-lm-published"> Visible on website</label>
           <label class="mac-switch-label"><input type="checkbox" class="mac-switch" id="ecom-lm-featured"> Featured</label>

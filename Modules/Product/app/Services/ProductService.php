@@ -5,8 +5,10 @@ namespace Modules\Product\Services;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Modules\Business\Models\Business;
 use Modules\Product\Models\Product;
+use Modules\Product\Models\ProductStockAdjustment;
 
 class ProductService
 {
@@ -14,6 +16,7 @@ class ProductService
         private readonly ProductImageService $productImageService,
         private readonly ProductBundleService $productBundleService,
         private readonly ProductStockLayerService $productStockLayerService,
+        private readonly ProductStockAdjustmentService $productStockAdjustmentService,
     ) {
     }
 
@@ -124,7 +127,12 @@ class ProductService
         );
         unset($data['is_bundle']);
 
-        $oldStock = (float) $product->stock_quantity;
+        // Stock edit extras: the count the form was opened with (to refuse a save
+        // that would undo sales made meanwhile), why it changed and who changed it.
+        $expectedStock = isset($data['stock_quantity_expected']) ? (float) $data['stock_quantity_expected'] : null;
+        $adjustReason = $data['stock_adjustment_reason'] ?? null;
+        $adjustedBy = $data['stock_adjusted_by'] ?? auth()->id();
+        unset($data['stock_quantity_expected'], $data['stock_adjustment_reason'], $data['stock_adjusted_by']);
 
         $branchTarget = null;
         if ($stockBranchId !== null && array_key_exists('stock_quantity', $data)) {
@@ -132,25 +140,47 @@ class ProductService
             unset($data['stock_quantity']);
         }
 
-        DB::transaction(function () use ($product, $data, $oldStock, $stockBranchId, $branchTarget): void {
-            $product->fill($data);
-            $product->save();
+        DB::transaction(function () use ($product, $data, $stockBranchId, $branchTarget, $expectedStock, $adjustReason, $adjustedBy): void {
+            // Locked so a sale can't land between the check below and the save
+            $oldStock = (float) Product::query()->whereKey($product->id)->lockForUpdate()->value('stock_quantity');
 
             if ($branchTarget !== null) {
                 $branchStock = $this->productStockLayerService->branchStock($product, $stockBranchId);
+                $this->assertStockUnchanged($expectedStock, $branchStock);
+
+                $product->fill($data);
+                $product->save();
+
                 if (abs($branchTarget - $branchStock) > 0.0005) {
-                    $this->productStockLayerService->reconcileLayersToStock($product, $branchTarget, $stockBranchId);
+                    $changes = $this->productStockLayerService->reconcileLayersToStock($product, $branchTarget, $stockBranchId);
                     $product->stock_quantity = max(0.0, round($oldStock + $branchTarget - $branchStock, 3));
                     $product->save();
+                    $this->productStockAdjustmentService->record(
+                        $product, $branchStock, $branchTarget, $changes,
+                        ProductStockAdjustment::SOURCE_PRODUCT_EDIT, $adjustReason, $adjustedBy, $stockBranchId,
+                    );
                 }
 
                 return;
             }
 
-            if (array_key_exists('stock_quantity', $data)
+            $stockChanged = array_key_exists('stock_quantity', $data)
                 && $data['stock_quantity'] !== null
-                && abs((float) $data['stock_quantity'] - $oldStock) > 0.0005) {
-                $this->productStockLayerService->reconcileLayersToStock($product, (float) $data['stock_quantity']);
+                && abs((float) $data['stock_quantity'] - $oldStock) > 0.0005;
+            if (array_key_exists('stock_quantity', $data) && $data['stock_quantity'] !== null) {
+                $this->assertStockUnchanged($expectedStock, $oldStock);
+            }
+
+            $product->fill($data);
+            $product->save();
+
+            if ($stockChanged) {
+                $target = (float) $data['stock_quantity'];
+                $changes = $this->productStockLayerService->reconcileLayersToStock($product, $target);
+                $this->productStockAdjustmentService->record(
+                    $product, $oldStock, $target, $changes,
+                    ProductStockAdjustment::SOURCE_PRODUCT_EDIT, $adjustReason, $adjustedBy,
+                );
             }
         });
 
@@ -187,6 +217,23 @@ class ProductService
         } catch (\Throwable) {}
 
         return $product;
+    }
+
+    /**
+     * The form sends the count it was opened with. If stock moved since (a sale on
+     * another till), saving the typed count would silently undo it.
+     */
+    private function assertStockUnchanged(?float $expected, float $current): void
+    {
+        if ($expected === null || abs($expected - $current) <= 0.0005) {
+            return;
+        }
+
+        $fmt = fn (float $n) => rtrim(rtrim(number_format($n, 3, '.', ''), '0'), '.');
+
+        throw ValidationException::withMessages([
+            'stock_quantity' => ["Stock changed from {$fmt($expected)} to {$fmt($current)} since you opened this product. Close it and open it again to see the latest count."],
+        ]);
     }
 
     public function delete(Product $product): bool

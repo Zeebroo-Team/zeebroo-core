@@ -11,6 +11,8 @@
     $fmt     = fn ($n) => ($currency ? $currency . ' ' : '') . number_format((float) $n, 2, '.', '');
     $desc    = trim(preg_replace('/\s+/', ' ', (string) ($p['description'] ?? '')));
     $desc    = mb_strlen($desc) > 80 ? rtrim(mb_substr($desc, 0, 80)) . '...' : $desc;
+    $hasOpts = ! empty($p['variants']);
+    $from    = $hasOpts && ($p['price_max'] ?? 0) > $p['price'] ? 'From ' : '';
     $open    = $hasPage ? ' data-open="' . e($p['id']) . '" role="link" tabindex="0"' : '';
 @endphp
 <article class="sf-card{{ $hasPage ? ' clickable' : '' }}">
@@ -25,8 +27,12 @@
         @if(! empty($p['brand']))<div class="sf-card-brand">{{ $p['brand']['name'] }}</div>@endif
         <div class="sf-card-title"{!! $open !!}>{{ $p['title'] }}</div>
         @if($desc !== '')<p class="sf-card-desc">{{ $desc }}</p>@endif
-        <div class="sf-price">{{ $fmt($p['price']) }}@if($off)<s>{{ $fmt($cmp) }}</s><em class="sf-off">-{{ $off }}%</em>@endif</div>
+        <div class="sf-price">{{ $from }}{{ $fmt($p['price']) }}@if($off)<s>{{ $fmt($cmp) }}</s><em class="sf-off">-{{ $off }}%</em>@endif</div>
         @if($off)<div class="sf-save">Save {{ $fmt($cmp - $p['price']) }}</div>@endif
+        @if($hasOpts)
+        <button class="sf-add" data-open="{{ $p['id'] }}" @unless($p['in_stock']) disabled @endunless aria-label="Choose options for {{ $p['title'] }}">@if($p['in_stock'])<i class="fa fa-sliders"></i><span> Choose options</span>@else<span>Out of stock</span>@endif</button>
+        @else
         <button class="sf-add" data-add="{{ $p['id'] }}" @unless($p['in_stock']) disabled @endunless aria-label="Add {{ $p['title'] }} to cart">@if($p['in_stock'])<i class="fa fa-plus"></i><span> Add to cart</span>@else<span>Out of stock</span>@endif</button>
+        @endif
     </div>
 </article>

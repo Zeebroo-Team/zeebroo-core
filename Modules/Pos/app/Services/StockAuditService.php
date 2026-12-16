@@ -9,10 +9,18 @@ use Modules\Business\Models\Business;
 use Modules\Pos\Models\StockAudit;
 use Modules\Pos\Models\StockAuditLine;
 use Modules\Product\Models\Product;
+use Modules\Product\Models\ProductStockAdjustment;
+use Modules\Product\Services\ProductStockAdjustmentService;
+use Modules\Product\Services\ProductStockLayerService;
 
 class StockAuditService
 {
     private const PER_PAGE = 25;
+
+    public function __construct(
+        private readonly ProductStockLayerService $stockLayers,
+        private readonly ProductStockAdjustmentService $adjustments,
+    ) {}
 
     // ── Queries ────────────────────────────────────────────────────
 
@@ -127,9 +135,36 @@ class StockAuditService
                 ->whereNotNull('product_id')
                 ->get();
 
+            // Checkout sells from batches, so the counted figure must reach them too,
+            // not just stock_quantity. Each change is logged against this audit.
             foreach ($lines as $line) {
-                Product::where('id', $line->product_id)
-                    ->update(['stock_quantity' => (float) $line->counted_qty]);
+                $product = Product::query()
+                    ->where('business_id', $audit->business_id)
+                    ->whereKey($line->product_id)
+                    ->lockForUpdate()
+                    ->first();
+                if ($product === null) {
+                    continue;
+                }
+
+                $before = (float) $product->stock_quantity;
+                $counted = max(0.0, (float) $line->counted_qty);
+                if (abs($counted - $before) <= 0.0005) {
+                    continue;
+                }
+
+                $product->stock_quantity = $counted;
+                $product->save();
+
+                $changes = $this->stockLayers->reconcileLayersToStock($product, $counted);
+                $this->adjustments->record(
+                    $product, $before, $counted, $changes,
+                    ProductStockAdjustment::SOURCE_STOCK_AUDIT,
+                    'Stock audit '.$audit->audit_number,
+                    $user->id,
+                    null,
+                    (int) $audit->id,
+                );
             }
 
             $audit->update([

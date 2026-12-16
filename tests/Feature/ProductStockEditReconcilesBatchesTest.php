@@ -84,6 +84,22 @@ beforeEach(function () {
         $t->timestamps();
     });
 
+    Schema::create('product_stock_adjustments', function (Blueprint $t) {
+        $t->id();
+        $t->unsignedBigInteger('business_id');
+        $t->unsignedBigInteger('product_id');
+        $t->unsignedBigInteger('branch_id')->nullable();
+        $t->unsignedBigInteger('user_id')->nullable();
+        $t->string('source', 20)->default('product_edit');
+        $t->unsignedBigInteger('stock_audit_id')->nullable();
+        $t->decimal('quantity_before', 14, 3);
+        $t->decimal('quantity_after', 14, 3);
+        $t->decimal('quantity_change', 14, 3);
+        $t->string('reason', 255)->nullable();
+        $t->json('layer_changes')->nullable();
+        $t->timestamps();
+    });
+
     DB::table('businesses')->insert(['id' => 84, 'name' => 'Shop']);
 });
 

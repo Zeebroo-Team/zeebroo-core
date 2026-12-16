@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shop</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <!-- 1. Which shop to load (filled in for you on the live website). 2. The Shop API helper. -->
+  <script src="zeebroo.config.js"></script>
+  <script src="zeebroo.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap top-row">
+      <a class="brand" href="#/">
+        <img id="logo" alt="" hidden>
+        <span id="shop-name">Shop</span>
+      </a>
+      <nav class="menu">
+        <a href="#/shop">Shop</a>
+        <a href="#/track">Track order</a>
+        <a href="#/contact">Contact</a>
+      </nav>
+      <a class="cart-btn" href="#/cart" aria-label="Cart">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M7 18a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm10 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM5.2 4H2V2h4.8l.9 3H21l-2.6 9H8.2l-.4 2H19v2H5.4l1.1-5.4L5.2 4Z"/></svg>
+        <span id="cart-count">0</span>
+      </a>
+    </div>
+    <div class="announce" id="announce" hidden></div>
+  </header>
+
+  <!-- Every page is drawn into #view by assets/app.js (pages switch with the #/ address). -->
+  <main id="view" class="wrap">
+    <div class="loading">Loading...</div>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap foot-grid" id="foot"></div>
+  </footer>
+
+  <div class="toast" id="toast" role="status"></div>
+
+  <script src="assets/app.js"></script>
+</body>
+</html>
