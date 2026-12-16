@@ -116,6 +116,10 @@ const CRM_SCOPE = '/crm';
 const LEARNED_WARM_MAX  = 200;
 const LEARNED_WARM_MS   = 60 * 60 * 1000;
 const LEARNED_KEEP_MS   = 14 * 24 * 3600 * 1000;
+// A screen the server refused (403: the role or plan doesn't allow it) is not
+// asked for again by the background refresh for this long. Without this, every
+// 15-minute run re-requested ~30 CRM screens a cashier can't open.
+const DENIED_RETRY_MS   = 6 * 3600 * 1000;
 // How many of the most recent sales to keep in full (for returns / voids offline).
 const WARM_SALE_DETAILS = 30;
 // Per-user (not per-business) reads — also kept in the signed-in user's own cache,
@@ -337,6 +341,8 @@ function randomCode(len) {
 function createOffline({ userDataDir, getConfig, request, notify, backgroundGapMs = 250 }) {
   const st = {
     online: true,
+    // Screens the server answered 403 for: { key: business-branch|token, paths: Map<path, time> }.
+    denied: { key: null, paths: new Map() },
     userInFlight: 0,
     lastOnlineAt: null,
     probeTimer: null,
@@ -4157,12 +4163,20 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
       const refreshed = [...st.refreshCollections];
       // Fetches one screen; false once the connection is gone.
       let reachable = true;
+      // Forget refused screens when the business, branch or signed-in user changes.
+      const deniedKey = `${st.dirKey}|${getConfig().token || ''}`;
+      if (st.denied.key !== deniedKey) st.denied = { key: deniedKey, paths: new Map() };
+      const denied = st.denied.paths;
       const fetchScreen = async (p, maxAgeMs = 0) => {
         if (!reachable || under(p, pendingCollections)) return reachable;
+        // A manual full refresh asks again, so a permission just granted shows up.
+        if (!full && Date.now() - (denied.get(p) || 0) < DENIED_RETRY_MS) return true;
         const hit = s.cache[p];
         if (!full && maxAgeMs && hit && Date.now() - hit.at < maxAgeMs && !under(p, refreshed)) return true;
         const res = await bgNet('GET', p, null, { timeout: 30000 });
         if (isUnreachable(res.status)) { reachable = false; return false; }
+        if (res.status === 403) denied.set(p, Date.now());
+        else denied.delete(p);
         if (res.status === 200) remember(p, res.body);
         return true;
       };
