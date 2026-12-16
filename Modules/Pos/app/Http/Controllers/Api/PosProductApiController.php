@@ -285,6 +285,9 @@ class PosProductApiController extends Controller
             'cost_price'                => 'nullable|numeric|min:0',
             'wholesale_price'           => 'nullable|numeric|min:0',
             'stock_quantity'            => 'nullable|numeric|min:0',
+            // The count the form was opened with: refused if stock moved since
+            'stock_quantity_expected'   => 'nullable|numeric',
+            'stock_adjustment_reason'   => 'nullable|string|max:255',
             'product_unit_id'           => 'nullable|integer',
             'is_active'                 => 'boolean',
             'is_bundle'                 => 'boolean',
@@ -321,6 +324,7 @@ class PosProductApiController extends Controller
             'bundle_items.*.product_id' => 'required_with:bundle_items|integer',
             'bundle_items.*.quantity'   => 'required_with:bundle_items|numeric|min:0.001',
         ]);
+        $data['stock_adjusted_by'] = $request->user()?->id;
 
         if ($request->has('tags'))                   $data['tags']                 = $this->normalizeTags((array) $request->input('tags', []));
         if ($request->has('is_active'))              $data['is_active']            = $request->boolean('is_active');
@@ -355,7 +359,7 @@ class PosProductApiController extends Controller
         // A main product with variants holds no stock and can't become a
         // bundle / rental / subscription / dynamic-pricing product.
         if ($product->has_variants) {
-            unset($data['stock_quantity'], $data['bundle_items']);
+            unset($data['stock_quantity'], $data['stock_quantity_expected'], $data['bundle_items']);
             // Variants have their own prices; only the loyalty offer (inherited by them) applies.
             $data['loyalty_price'] = null;
             $data['loyalty_wholesale_price'] = null;

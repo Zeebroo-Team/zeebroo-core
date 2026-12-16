@@ -25436,6 +25436,11 @@ async function _prodOpenModal(editId, opts = {}) {
   $('#prod-f-price').value             = '';
   $('#prod-f-wholesale-price').value   = '';
   $('#prod-f-stock').value             = '';
+  $('#prod-f-stock-reason').value      = '';
+  $('#prod-stock-adjust').style.display = 'none';
+  _prod.stockLoaded = null;
+  _prod.stockLayers = [];
+  $('#prod-f-stock').oninput = _prodStockWarnUpdate;
   $('#prod-f-description').value = '';
   _prod.tags = [];
   _prodTagsRender();
@@ -25527,6 +25532,17 @@ async function _prodOpenModal(editId, opts = {}) {
     $('#prod-f-price').value             = p.unit_price  ?? p.price ?? '';
     $('#prod-f-wholesale-price').value   = p.wholesale_price != null ? p.wholesale_price : '';
     $('#prod-f-stock').value             = p.stock_quantity ?? p.total_stock ?? '';
+    // The count the form opened with: only a change to it is sent, and the server
+    // refuses it if stock moved meanwhile (a sale on another till).
+    const _loaded = parseFloat($('#prod-f-stock').value);
+    _prod.stockLoaded = isNaN(_loaded) ? null : _loaded;
+    // Batches the typed count would draw from, for the warning under the field
+    const _histFor = editId;
+    API.productStockHistory(editId).then(r => {
+      if (String(_prod.editingId) !== String(_histFor) || r.status !== 200) return;
+      _prod.stockLayers = r.body?.data || [];
+      _prodStockWarnUpdate();
+    }).catch(() => {});
     $('#prod-f-description').value = p.description || '';
     _prod.tags = Array.isArray(p.tags) ? p.tags.slice() : [];
     _prodTagsRender();
@@ -25765,6 +25781,85 @@ async function _prodLoadFormOptions() {
   _prod._optionsLoaded = true;
 }
 
+// What saving the typed stock count will do. Mirrors reconcileLayersToStock() on
+// the server: lowering draws from batches oldest first, raising adds a manual
+// batch. null when the count was not changed.
+function _prodStockPlan() {
+  if (!_prod.editingId || _prod.stockLoaded == null) return null;
+  const raw = $('#prod-f-stock').value;
+  if (raw === '') return null;
+  const target = Math.max(0, parseFloat(raw));
+  if (isNaN(target) || Math.abs(target - _prod.stockLoaded) < 0.0005) return null;
+
+  const layers = (_prod.stockLayers || []).slice().sort((a, b) =>
+    String(a.received_at || '').localeCompare(String(b.received_at || '')) || (a.id - b.id));
+  const layerSum = layers.reduce((s, l) => s + (parseFloat(l.quantity_remaining) || 0), 0);
+  const fromBatches = Math.round((target - layerSum) * 1000) / 1000;
+
+  const hits = [];
+  if (fromBatches < 0) {
+    let left = -fromBatches;
+    for (const l of layers) {
+      if (left <= 0.0005) break;
+      const avail = parseFloat(l.quantity_remaining) || 0;
+      if (avail <= 0) continue;
+      const take = Math.min(left, avail);
+      hits.push({ layer: l, before: avail, after: Math.round((avail - take) * 1000) / 1000 });
+      left -= take;
+    }
+  }
+  return {
+    loaded: _prod.stockLoaded,
+    target,
+    diff: Math.round((target - _prod.stockLoaded) * 1000) / 1000,
+    hits,
+    // GRN / PO / transfer batches: lowering them makes the document look partly sold
+    docHits: hits.filter(h => (h.layer.source_type || 'opening') !== 'opening'),
+    hasDocBatches: layers.some(l => (l.source_type || 'opening') !== 'opening' && parseFloat(l.quantity_remaining) > 0),
+  };
+}
+
+function _prodBatchLabel(l) {
+  if (l.grn_number)      return l.grn_number;
+  if (l.transfer_number) return l.transfer_number;
+  if ((l.source_type || 'opening') === 'opening') return 'Opening stock';
+  return l.batch_sku || `Batch #${l.id}`;
+}
+
+function _prodQty(n) {
+  n = Math.abs(Number(n) || 0);
+  return n % 1 === 0 ? String(n) : n.toFixed(3).replace(/\.?0+$/, '');
+}
+
+function _prodStockWarnUpdate() {
+  const box  = $('#prod-stock-adjust');
+  const warn = $('#prod-stock-warn');
+  if (!box || !warn) return;
+  const plan = $('#prod-stock-field')?.style.display === 'none' ? null : _prodStockPlan();
+  if (!plan) { box.style.display = 'none'; return; }
+
+  const by = _prodQty(plan.diff);
+  let level = 'info', title, text;
+  if (plan.docHits.length) {
+    level = 'danger';
+    title = 'This takes stock out of a GRN';
+    const list = plan.docHits.map(h => `<li><strong>${escHtml(_prodBatchLabel(h.layer))}</strong>: ${_prodQty(h.before)} → ${_prodQty(h.after)} left</li>`).join('');
+    text  = `Lowering stock by ${by} draws from these batches, oldest first:<ul>${list}</ul>`
+          + `The GRN will look partly sold although these units were not sold. The change is saved as a stock adjustment with your reason, so the history shows why.`;
+  } else if (plan.diff > 0 && plan.hasDocBatches) {
+    level = 'warn';
+    title = 'Stock added here is not from a GRN';
+    text  = `Adding ${by} creates a manual batch at the product's cost price, not linked to any GRN or supplier. To record goods you received, use Goods Receive instead. The change is saved as a stock adjustment.`;
+  } else {
+    title = plan.diff < 0 ? `Stock goes down by ${by}` : `Stock goes up by ${by}`;
+    text  = `${_prodQty(plan.loaded)} → ${_prodQty(plan.target)}. The change is saved as a stock adjustment.`;
+  }
+  warn.className = `prod-stock-warn is-${level}`;
+  warn.innerHTML = `<i class="fa ${level === 'info' ? 'fa-circle-info' : 'fa-triangle-exclamation'}"></i>
+    <div><div class="prod-stock-warn-title">${title}</div><div class="prod-stock-warn-text">${text}</div></div>`;
+  box.style.display = '';
+}
+
 async function _prodSave(andNew = false) {
   const name  = $('#prod-f-name').value.trim();
   // Product with variants: each variant has its own price, so the main price
@@ -25779,6 +25874,24 @@ async function _prodSave(andNew = false) {
   if (isNaN(price) || price < 0) { toast('Selling price must be 0 or more', 'error'); return; }
   const installmentProblem = window.Installments ? Installments.formProblem() : null;
   if (installmentProblem) { toast(installmentProblem, 'error'); return; }
+
+  // Stock count changed: lowering it out of a GRN needs a clear yes
+  const stockPlan = (_prod.editingId && !withVariants) ? _prodStockPlan() : null;
+  if (stockPlan?.docHits.length) {
+    if (_prod.stockConfirmOpen) return;
+    _prod.stockConfirmOpen = true;
+    const names = stockPlan.docHits.map(h => `${_prodBatchLabel(h.layer)} (${_prodQty(h.before)} → ${_prodQty(h.after)})`).join(', ');
+    const ok = await appConfirm({
+      minimal: true,
+      danger: true,
+      title: 'Take stock out of a GRN?',
+      message: `Stock goes from ${_prodQty(stockPlan.loaded)} to ${_prodQty(stockPlan.target)}. ${_prodQty(stockPlan.diff)} will be taken from ${names}. These units were not sold, so this is saved as a stock adjustment.`,
+      confirmText: 'Save change',
+      cancelText: 'Cancel',
+    });
+    _prod.stockConfirmOpen = false;
+    if (!ok) { $('#prod-f-stock-reason')?.focus(); return; }
+  }
 
   const btn    = $('#prod-modal-save');
   const btnNew = $('#prod-modal-save-new');
@@ -25841,8 +25954,10 @@ async function _prodSave(andNew = false) {
     unit_price:            price,
     cost_price:            parseFloat($('#prod-f-cost-price').value) || null,
     wholesale_price:       parseFloat($('#prod-f-wholesale-price').value) || null,
-    stock_quantity:        _prod.editingId ? (parseFloat($('#prod-f-stock').value) || 0) : 0,
-    description:           $('#prod-f-description').value.trim() || null,
+    // Edit: stock is only sent when the count was changed (see stockPlan below),
+    // so saving a price change can't overwrite sales made since the form opened.
+    ...(_prod.editingId ? {} : { stock_quantity: 0 }),
+    description:          $('#prod-f-description').value.trim() || null,
     tags:                  _prod.tags.slice(),
     product_unit_id:       parseInt($('#prod-f-unit').value)     || null,
     product_category_ids:  catIds,
@@ -25885,6 +26000,11 @@ async function _prodSave(andNew = false) {
     ...(window.Installments ? Installments.payload() : {}),
   };
   if (_prod.imageFileId) body.file_manager_file_ids = [_prod.imageFileId];
+  if (stockPlan) {
+    body.stock_quantity          = stockPlan.target;
+    body.stock_quantity_expected = stockPlan.loaded;
+    body.stock_adjustment_reason = $('#prod-f-stock-reason').value.trim() || null;
+  }
   if (withVariants) {
     // The main product holds no stock - each variant gets its own opening stock
     delete body.stock_quantity;
@@ -25961,6 +26081,11 @@ async function _prodSave(andNew = false) {
     }
   } else {
     const errors = res.body?.errors;
+    if (errors?.stock_quantity?.[0] && stockPlan) {
+      // Stock moved since the form opened: say so plainly, nothing was saved
+      await appAlert({ title: 'Stock has changed', message: errors.stock_quantity[0] });
+      return;
+    }
     const first  = errors ? Object.values(errors)[0]?.[0] : null;
     toast(first || res.body?.message || 'Failed to save', 'error');
   }
@@ -27274,10 +27399,11 @@ async function openProductDetail(productId, productName) {
   }
 
   const stockHistory = histRes.status === 200 ? (histRes.body?.data || []) : [];
-  renderProductDetail(p, stockHistory);
+  const adjustments  = histRes.status === 200 ? (histRes.body?.adjustments || []) : [];
+  renderProductDetail(p, stockHistory, adjustments);
 }
 
-function renderProductDetail(p, stockHistory = []) {
+function renderProductDetail(p, stockHistory = [], adjustments = []) {
   _prodActiveData = p;
   // ── Hero ──
   const images = p.images || p.product_images || (p.image ? [{ url: p.image }] : []);
@@ -27617,6 +27743,60 @@ function renderProductDetail(p, stockHistory = []) {
 
   _invLayerProductIds = Object.fromEntries(stockHistory.filter(h => h.product_id).map(h => [String(h.id), h.product_id]));
 
+  // Units taken out of / added to each batch by hand (Edit Product, Stock Audit),
+  // so a GRN that went down without sales says why.
+  const _qtyFmt = n => (Math.abs(n) % 1 === 0 ? String(Math.abs(n)) : Math.abs(n).toFixed(3).replace(/\.?0+$/, ''));
+  const adjustedByLayer = {};
+  adjustments.forEach(a => (a.layers || []).forEach(l => {
+    adjustedByLayer[l.layer_id] = (adjustedByLayer[l.layer_id] || 0) + (parseFloat(l.after) - parseFloat(l.before));
+  }));
+
+  const adjHtml = adjustments.length ? `
+    <div class="inv-section srh-section" style="margin-top:16px">
+      <div class="srh-section-header">
+        <span class="inv-section-title" style="margin:0"><i class="fa fa-sliders"></i> Stock Adjustments</span>
+        <span class="srh-count-badge">${adjustments.length}</span>
+      </div>
+      <div class="sadj-list">${adjustments.map(a => {
+        const ch    = parseFloat(a.quantity_change) || 0;
+        const down  = ch < 0;
+        const when  = a.created_at ? new Date(a.created_at).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '-';
+        const audit = a.source === 'stock_audit';
+        const how   = audit ? `Applied by ${a.reason || 'a stock audit'}` : 'Changed in Edit Product';
+
+        // One plain sentence per batch the change touched
+        const effects = (a.layers || []).filter(l => Math.abs(l.after - l.before) > 0.0005).map(l => {
+          const name  = escHtml(l.label);
+          const delta = _qtyFmt(l.after - l.before);
+          const doc   = l.source_type !== 'opening';
+          if (l.after < l.before) {
+            return doc
+              ? `Took <strong>${delta}</strong> out of <strong>${name}</strong> (${_qtyFmt(l.before)} → ${_qtyFmt(l.after)} left). Not sold - removed by hand.`
+              : `Took <strong>${delta}</strong> out of opening stock batch <strong>${name}</strong> (${_qtyFmt(l.before)} → ${_qtyFmt(l.after)} left).`;
+          }
+          return l.before <= 0.0005
+            ? `Added <strong>${delta}</strong> as a new opening stock batch <strong>${name}</strong>. Not linked to any GRN or supplier.`
+            : `Added <strong>${delta}</strong> to opening stock batch <strong>${name}</strong> (${_qtyFmt(l.before)} → ${_qtyFmt(l.after)}).`;
+        });
+        if (!effects.length) effects.push(down ? 'Removed from stock. The product had no batches to take it from.' : 'Added to stock. No batch was created.');
+
+        const reason = audit ? '' : (a.reason
+          ? `<div class="sadj-reason"><i class="fa fa-comment"></i> ${escHtml(a.reason)}</div>`
+          : `<div class="sadj-reason is-empty"><i class="fa fa-comment"></i> No reason given</div>`);
+
+        return `<div class="sadj-row">
+          <span class="sadj-change ${down ? 'is-down' : 'is-up'}">${down ? '-' : '+'}${_qtyFmt(ch)}</span>
+          <div class="sadj-main">
+            <div class="sadj-title">Stock ${down ? 'reduced' : 'increased'} by ${_qtyFmt(ch)}
+              <span class="sadj-from">from ${_qtyFmt(a.quantity_before)} to ${_qtyFmt(a.quantity_after)}</span></div>
+            <ul class="sadj-effects">${effects.map(e => `<li>${e}</li>`).join('')}</ul>
+            ${reason}
+            <div class="sadj-meta"><i class="fa fa-user"></i> ${escHtml(a.user_name || 'Unknown user')} · ${escHtml(how)} · ${escHtml(when)}</div>
+          </div>
+        </div>`;
+      }).join('')}</div>
+    </div>` : '';
+
   const grnHistHtml = (() => {
     if (!stockHistory.length) {
       return `<div class="inv-section" style="margin-top:16px">
@@ -27688,6 +27868,9 @@ function renderProductDetail(p, stockHistory = []) {
             <span class="srh-qty-mini-bar"><span class="srh-qty-mini-fill ${barCls}" style="width:${pct.toFixed(1)}%"></span></span>
             ${qtyDisp}
           </span>
+          ${src !== 'opening' && Math.abs(adjustedByLayer[h.id] || 0) > 0.0005
+            ? `<span class="srh-adj-chip" title="Changed by hand, not sold - see Stock Adjustments"><i class="fa fa-sliders"></i> ${adjustedByLayer[h.id] < 0 ? '-' : '+'}${_qtyFmt(adjustedByLayer[h.id])} adjusted</span>`
+            : ''}
           <span class="srh-date"><i class="fa fa-calendar-day"></i> ${date}</span>
         </div>
         <div class="srh-row-prices">
@@ -27741,7 +27924,7 @@ function renderProductDetail(p, stockHistory = []) {
         ${stockRows.map(([label, val]) => `
           <tr><td class="inv-dt-label">${escHtml(String(label))}</td><td class="inv-dt-val">${val}</td></tr>`).join('')}
       </table>
-    </div>${locHtml}${stockHistory.length ? stockSummaryHtml : ''}${grnHistHtml}`;
+    </div>${locHtml}${stockHistory.length ? stockSummaryHtml : ''}${grnHistHtml}${adjHtml}`;
 
   // Wire save buttons for per-layer cost, selling, and wholesale price
   _bindLayerCostSave(p.id, stockHistory);

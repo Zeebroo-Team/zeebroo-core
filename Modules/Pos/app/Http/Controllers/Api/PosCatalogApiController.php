@@ -11,6 +11,7 @@ use Modules\Pos\Http\Controllers\Api\Concerns\ResolvesPosBusinessForApi;
 use Modules\Pos\Services\PosCatalogService;
 use Modules\Pos\Services\PosOnlineApiService;
 use Modules\Product\Models\ProductStockLayer;
+use Modules\Product\Services\ProductStockAdjustmentService;
 use Modules\Product\Services\ProductStockLayerService;
 
 class PosCatalogApiController extends Controller
@@ -355,7 +356,15 @@ class PosCatalogApiController extends Controller
             ];
         });
 
-        return response()->json(['data' => $data]);
+        // Counts changed by hand (Edit Product, Stock Audit): explains a GRN batch
+        // that went down without sales.
+        $adjustments = app(ProductStockAdjustmentService::class)->historyFor(
+            (int) $business->id,
+            $product->has_variants ? array_keys($variantLabels) : [(int) $product->id],
+            $branchStockSeparate ? $branchId : null,
+        );
+
+        return response()->json(['data' => $data, 'adjustments' => $adjustments]);
     }
 
     public function productBySku(Request $request, string $sku): JsonResponse
