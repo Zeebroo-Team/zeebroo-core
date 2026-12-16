@@ -185,8 +185,84 @@
     return p;
   }
 
+  // ── POS layout (Default / Touch POS) ────────────────────────────────────
+  // A device setting in config.json, so a touch-screen till and an office PC
+  // can each use their own layout. js/touch-pos.js defines applyPosLayout on
+  // the POS screen; elsewhere the choice is just saved.
+  async function setPosLayout(layout) {
+    const value = layout === 'touch' ? 'touch' : 'default';
+    await window.electronAPI.setConfig({ pos_layout: value });
+    window.applyPosLayout?.(value);
+    return value;
+  }
+
   window.zeebrooConfirm = zeebrooConfirm;
   window.zeebrooAlert = zeebrooAlert;
+
+  // ── Custom Forms window (js/custom-forms.js + css/custom-forms.css) ──────
+  // Loaded the first time it is opened, so no page has to include it.
+  // openCustomForms({ onClose({ changed, forms }) }) - used by the profile menu
+  // and the product Installment tab (js/installments.js).
+  let cfmLoading = null;
+  function loadCustomForms() {
+    if (window.CustomForms) return Promise.resolve();
+    if (!cfmLoading) {
+      // Wait for the stylesheet too, so the window never shows unstyled
+      const css = document.querySelector('link[href="css/custom-forms.css"]') ? Promise.resolve() : new Promise((resolve) => {
+        const link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = 'css/custom-forms.css';
+        link.onload = resolve;
+        link.onerror = resolve;
+        document.head.appendChild(link);
+      });
+      const js = new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = 'js/custom-forms.js';
+        s.onload = resolve;
+        s.onerror = () => { s.remove(); reject(new Error('custom-forms.js failed to load')); };
+        document.body.appendChild(s);
+      });
+      cfmLoading = Promise.all([css, js]).catch((e) => { cfmLoading = null; throw e; });
+    }
+    return cfmLoading;
+  }
+  window.openCustomForms = async (opts) => {
+    try {
+      await loadCustomForms();
+      window.CustomForms.open(opts);
+    } catch (e) {
+      console.error('[custom-forms]', e);
+      zeebrooAlert(t('Could not open Custom Forms. Reload the page and try again.'), { tone: 'warning' });
+    }
+  };
+
+  // ── Notification bell (js/notifications.js + css/notifications.css) ─────
+  // Owner sessions only: loaded from renderIdentity() below once the config
+  // says this is not a cashier, so cashier tills never load or poll it.
+  let nfLoading = null;
+  function loadNotifications() {
+    if (window.ZbNotifications) return Promise.resolve();
+    if (!nfLoading) {
+      const css = document.querySelector('link[href="css/notifications.css"]') ? Promise.resolve() : new Promise((resolve) => {
+        const link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = 'css/notifications.css';
+        link.onload = resolve;
+        link.onerror = resolve;
+        document.head.appendChild(link);
+      });
+      const js = new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = 'js/notifications.js';
+        s.onload = resolve;
+        s.onerror = () => { s.remove(); reject(new Error('notifications.js failed to load')); };
+        document.body.appendChild(s);
+      });
+      nfLoading = Promise.all([css, js]).catch((e) => { nfLoading = null; throw e; });
+    }
+    return nfLoading;
+  }
 
   // ── Keyboard shortcuts ───────────────────────────────────────────────────
   // Only lists shortcuts that are actually wired up (below and in each
@@ -1256,6 +1332,7 @@
             <button class="sm-nav-item" type="button" data-sm-tab="branches"><i class="fa-solid fa-code-branch"></i><span>${t('Branches')}</span></button>
             <button class="sm-nav-item" type="button" data-sm-tab="receipt"><i class="fa-solid fa-receipt"></i><span>${t('Receipt Setting')}</span></button>
             <button class="sm-nav-item" type="button" data-sm-tab="invoice-setup"><i class="fa-solid fa-file-invoice"></i><span>${t('Invoice Setup')}</span></button>
+            <button class="sm-nav-item" type="button" data-sm-tab="quotation-setup"><i class="fa-solid fa-file-pen"></i><span>${t('Quotation Setup')}</span></button>
             <button class="sm-nav-item" type="button" data-sm-tab="printer"><i class="fa-solid fa-print"></i><span>${t('Printer')}</span></button>
           </nav>
           <div class="sm-content">
@@ -1305,6 +1382,17 @@
               </div>
             </div>
             <div class="sm-panel" id="sm-tab-general" style="display:none">
+              <div class="sm-section">
+                <div class="sm-section-label"><i class="fa-solid fa-hand-pointer"></i> ${t('POS Layout')}</div>
+                <div class="sm-field-row">
+                  <label class="sm-field-label" for="sm-pos-layout">${t('POS Layout')}</label>
+                  <select id="sm-pos-layout" class="sm-select">
+                    <option value="default">${t('Default')}</option>
+                    <option value="touch">${t('Touch POS (tile screen with large buttons for touch screens)')}</option>
+                  </select>
+                  <span class="sm-hint">${t('Saved on this device only, so a touch-screen till and an office PC can each use their own layout.')}</span>
+                </div>
+              </div>
               <div class="sm-section">
                 <div class="sm-section-label"><i class="fa-solid fa-receipt"></i> ${t('Receipts')}</div>
                 <div class="sm-field-row">
@@ -1362,6 +1450,20 @@
                     <span class="sm-toggle-desc">${t('Ask for a custom unit price before each product is added to the cart')}</span>
                   </div>
                   <label class="sm-switch"><input type="checkbox" id="sm-choose-price"><span class="sm-switch-track"></span></label>
+                </div>
+                <div class="sm-toggle-row">
+                  <div class="sm-toggle-info">
+                    <span class="sm-toggle-name">${t('Product variants')}</span>
+                    <span class="sm-toggle-desc">${t('Sell products in options like color or size, each with its own SKU, price and stock')}</span>
+                  </div>
+                  <label class="sm-switch"><input type="checkbox" id="sm-product-variants"><span class="sm-switch-track"></span></label>
+                </div>
+                <div class="sm-toggle-row">
+                  <div class="sm-toggle-info">
+                    <span class="sm-toggle-name">${t('Installment sales')}</span>
+                    <span class="sm-toggle-desc">${t('Sell products in installments at the POS and collect the payments (Installments tab)')}</span>
+                  </div>
+                  <label class="sm-switch"><input type="checkbox" id="sm-installments-enabled"><span class="sm-switch-track"></span></label>
                 </div>
               </div>
             </div>
@@ -1492,6 +1594,11 @@
       if (btn.dataset.smTab === 'invoice-setup') {
         close();
         openInvoiceSetupWindow();
+        return;
+      }
+      if (btn.dataset.smTab === 'quotation-setup') {
+        close();
+        openInvoiceSetupWindow('quotation');
         return;
       }
       tabs.forEach((b) => b.classList.toggle('active', b === btn));
@@ -1810,6 +1917,10 @@
       $('sm-checkout-modal').checked = !!d.checkout_modal_enabled;
       $('sm-stock-mode').value = d.stock_selection_mode || 'fifo';
       $('sm-choose-price').checked = !!d.choose_price;
+      $('sm-product-variants').checked = !!d.product_variants_enabled;
+      $('sm-installments-enabled').checked = d.installments_enabled !== false;
+      const cfg = await window.electronAPI.getConfig().catch(() => null);
+      $('sm-pos-layout').value = cfg?.pos_layout === 'touch' ? 'touch' : 'default';
     }
 
     async function save() {
@@ -1821,6 +1932,8 @@
 
       // Printer config is local to this device — saved independently of the server settings
       await savePrinterSettings().catch(() => showAlert(t('Could not save printer settings.')));
+      // POS layout is local to this device as well
+      await setPosLayout($('sm-pos-layout').value).catch(() => {});
 
       const payload = {
         business_name: $('sm-biz-name').value.trim(),
@@ -1837,6 +1950,8 @@
         checkout_modal_enabled: $('sm-checkout-modal').checked,
         stock_selection_mode: $('sm-stock-mode').value,
         choose_price: $('sm-choose-price').checked,
+        product_variants_enabled: $('sm-product-variants').checked,
+        installments_enabled: $('sm-installments-enabled').checked,
       };
 
       const res = await API.settingsUpdate(payload);
@@ -2059,6 +2174,33 @@
   // Sample bill figures shared by the layout editor's preview and its Test print
   const RECEIPT_SAMPLE = { subtotal: 155, discountPct: 3, discount: 5, total: 150, paid: 160, change: 10 };
 
+  // Ready-made receipt layouts (same set as the full desktop app's Receipt
+  // Editor, electron_app renderer/js/app.js `_RCPT_TEMPLATES`). Picking one fills
+  // in the switches, header and footer; the address line, logo, margins and
+  // language are left as they are. `payment` = the "Payment details" switch.
+  const RECEIPT_TEMPLATES = [
+    { id: 'classic',    name: 'Classic',      icon: 'fa-receipt',            color: '#4f8ef7', desc: 'Business name, cashier & payment info',        biz: true, addr: false, payment: true,  header: '',                                 footer: 'Thank you for your purchase!' },
+    { id: 'minimal',    name: 'Minimal',      icon: 'fa-align-justify',      color: '#6b7280', desc: 'Items and total only - no extras',             biz: true, addr: false, payment: false, header: '',                                 footer: '' },
+    { id: 'detailed',   name: 'Detailed',     icon: 'fa-list-ul',            color: '#10b981', desc: 'Full address, cashier & payment details',      biz: true, addr: true,  payment: true,  header: '',                                 footer: 'Returns accepted within 7 days.' },
+    { id: 'branded',    name: 'Branded',      icon: 'fa-star',               color: '#f59e0b', desc: 'Tagline header + promotional footer',          biz: true, addr: true,  payment: false, header: 'Quality you can trust.',           footer: 'Rate us online! Thank you for shopping with us.' },
+    { id: 'cafe',       name: 'Cafe',         icon: 'fa-mug-hot',            color: '#92400e', desc: 'Coffee shop with warm greeting footer',        biz: true, addr: false, payment: false, header: 'Crafted with care.',               footer: 'Come back for your next cup!' },
+    { id: 'restaurant', name: 'Restaurant',   icon: 'fa-utensils',           color: '#dc2626', desc: 'Dine-in receipt with warm thank-you',          biz: true, addr: true,  payment: true,  header: 'Good food, great memories.',       footer: 'Thank you for dining with us!' },
+    { id: 'boutique',   name: 'Boutique',     icon: 'fa-bag-shopping',       color: '#be185d', desc: 'Fashion & apparel with exchange policy',       biz: true, addr: false, payment: false, header: 'Style that speaks.',               footer: 'Exchange within 14 days with receipt.' },
+    { id: 'tech',       name: 'Tech Store',   icon: 'fa-microchip',          color: '#0ea5e9', desc: 'Electronics with warranty support info',       biz: true, addr: true,  payment: true,  header: 'Powering your world.',             footer: 'Warranty & support: visit our service centre.' },
+    { id: 'pharmacy',   name: 'Pharmacy',     icon: 'fa-pills',              color: '#16a34a', desc: 'Medical / pharmacy with safety reminder',      biz: true, addr: true,  payment: true,  header: 'Your health, our priority.',       footer: 'Keep medicines out of reach of children. Dispose responsibly.' },
+    { id: 'grocery',    name: 'Grocery',      icon: 'fa-basket-shopping',    color: '#65a30d', desc: 'Supermarket with savings tagline',             biz: true, addr: false, payment: true,  header: '',                                 footer: 'Fresh. Quality. Affordable. See you soon!' },
+    { id: 'salon',      name: 'Salon & Spa',  icon: 'fa-scissors',           color: '#a855f7', desc: 'Beauty services with booking reminder',        biz: true, addr: false, payment: false, header: 'Look good, feel great.',           footer: 'Book your next appointment today. We look forward to seeing you!' },
+    { id: 'loyalty',    name: 'Loyalty',      icon: 'fa-gift',               color: '#f97316', desc: 'Highlights points & loyalty program',          biz: true, addr: false, payment: true,  header: '',                                 footer: 'Earn points on every purchase! Ask us about our loyalty rewards program.' },
+    { id: 'corporate',  name: 'Corporate',    icon: 'fa-briefcase',          color: '#334155', desc: 'Formal "Official Receipt" with tax note',      biz: true, addr: true,  payment: true,  header: 'Official Receipt',                 footer: 'Retain this receipt for your records. Tax invoice available on request.' },
+    { id: 'festive',    name: 'Festive',      icon: 'fa-gifts',              color: '#e11d48', desc: 'Holiday greetings header & footer',            biz: true, addr: false, payment: false, header: "Season's Greetings!",              footer: 'Thank you and happy holidays! Wishing you joy and prosperity.' },
+    { id: 'eco',        name: 'Eco Friendly', icon: 'fa-leaf',               color: '#15803d', desc: 'Paperless-friendly with green reminder',       biz: true, addr: false, payment: false, header: '',                                 footer: 'Thank you for supporting our eco-friendly practices. Consider going paperless!' },
+    { id: 'hotel',      name: 'Hospitality',  icon: 'fa-hotel',              color: '#b45309', desc: 'Hotel & guest services receipt',               biz: true, addr: true,  payment: true,  header: 'Welcome, valued guest.',           footer: 'We hope you enjoyed your stay. See you again soon!' },
+    { id: 'bakery',     name: 'Bakery',       icon: 'fa-bread-slice',        color: '#d97706', desc: 'Fresh-baked with social media footer',         biz: true, addr: false, payment: false, header: 'Baked fresh daily.',               footer: 'Follow us on social media for daily specials!' },
+    { id: 'auto',       name: 'Auto Parts',   icon: 'fa-car',                color: '#1e40af', desc: 'Automotive with warranty terms footer',        biz: true, addr: true,  payment: true,  header: 'Quality parts, every time.',       footer: 'All sales subject to manufacturer warranty. No cash refunds.' },
+    { id: 'service',    name: 'Service Shop', icon: 'fa-screwdriver-wrench', color: '#7c3aed', desc: 'Repair & service with follow-up note',         biz: true, addr: true,  payment: true,  header: 'Professional service guaranteed.', footer: 'Thank you for trusting us. Call us for any follow-up queries.' },
+    { id: 'no-extras',  name: 'No Extras',    icon: 'fa-ban',                color: '#94a3b8', desc: 'Bare minimum - name, items, total only',       biz: true, addr: false, payment: false, header: '',                                 footer: '' },
+  ];
+
   function openReceiptLayoutWindow() {
     if ($('rle-backdrop')) return;
 
@@ -2091,6 +2233,19 @@
         <div id="rle-alert" class="bm-alert" style="display:none"></div>
         <div class="rle-body">
           <div class="rle-form">
+            <div class="sm-section-label rle-tpl-label"><i class="fa-solid fa-swatchbook"></i> ${t('Templates')}</div>
+            <div class="rle-tpl-hint">${t('Start from a ready-made layout, then change anything below.')}</div>
+            <div class="rle-tpl-grid" id="rle-tpl-grid">
+              ${RECEIPT_TEMPLATES.map((tp) => `
+              <button type="button" class="rle-tpl-card" data-tpl="${tp.id}" title="${esc(t(tp.desc))}">
+                <span class="rle-tpl-icon" style="background:${tp.color}"><i class="fa-solid ${tp.icon}"></i></span>
+                <span class="rle-tpl-text">
+                  <span class="rle-tpl-name">${esc(t(tp.name))}</span>
+                  <span class="rle-tpl-desc">${esc(t(tp.desc))}</span>
+                </span>
+              </button>`).join('')}
+            </div>
+
             <div class="sm-field-row">
               <label class="sm-field-label">${t('Receipt Logo')}</label>
               <div class="sm-logo-row">
@@ -2340,6 +2495,33 @@
 
     ['rle-address', 'rle-header', 'rle-footer', 'rle-logo-gap', ...MARGIN_SIDES.map((side) => 'rle-mg-' + side)].forEach((id) => $(id).addEventListener('input', renderPreview));
     ['rle-show-biz', 'rle-show-addr', 'rle-show-payment'].forEach((id) => $(id).addEventListener('change', renderPreview));
+
+    // Templates: highlight the one the current switches/header/footer match
+    function syncActiveTemplate() {
+      const header = $('rle-header').value.trim();
+      const footer = $('rle-footer').value.trim();
+      const match = RECEIPT_TEMPLATES.find((tp) => tp.biz === $('rle-show-biz').checked
+        && tp.addr === $('rle-show-addr').checked
+        && tp.payment === $('rle-show-payment').checked
+        && tp.header === header && tp.footer === footer);
+      el.querySelectorAll('.rle-tpl-card').forEach((c) => c.classList.toggle('active', !!match && c.dataset.tpl === match.id));
+    }
+    function applyTemplate(tp) {
+      $('rle-show-biz').checked = tp.biz;
+      $('rle-show-addr').checked = tp.addr;
+      $('rle-show-payment').checked = tp.payment;
+      $('rle-header').value = tp.header;
+      $('rle-footer').value = tp.footer;
+      renderPreview();
+      syncActiveTemplate();
+    }
+    $('rle-tpl-grid').addEventListener('click', (e) => {
+      const card = e.target.closest('.rle-tpl-card');
+      const tp = card && RECEIPT_TEMPLATES.find((x) => x.id === card.dataset.tpl);
+      if (tp) applyTemplate(tp);
+    });
+    ['rle-header', 'rle-footer'].forEach((id) => $(id).addEventListener('input', syncActiveTemplate));
+    ['rle-show-biz', 'rle-show-addr', 'rle-show-payment'].forEach((id) => $(id).addEventListener('change', syncActiveTemplate));
     $('rle-mg-reset').addEventListener('click', () => {
       MARGIN_SIDES.forEach((side) => { $('rle-mg-' + side).value = 0; });
       renderPreview();
@@ -2445,6 +2627,7 @@
       const mg = window.ReceiptPrinter.marginsFrom(d);
       MARGIN_SIDES.forEach((side) => { $('rle-mg-' + side).value = mg[side]; });
       setLang(['en', 'si', 'ta'].includes(d.receipt_language) ? d.receipt_language : 'en');
+      syncActiveTemplate();
     }
 
     async function save() {
@@ -2939,13 +3122,36 @@ ${ctx.hdrCss}</style></head><body><div class="pg">
     geom: iswGeom,
     hdrCss: iswHdrCss,
     pageAtCss: iswPageAtCss,
+    quoteWording: iswQuoteWording, // invoice wording → quotation wording (js/doc-print.js)
   };
 
-  function openInvoiceSetupWindow() {
+  // The sample templates are written with invoice wording; Quotation Setup
+  // swaps it for quotation wording (same as the full desktop app's
+  // `_isetupQuoteWording`).
+  function iswQuoteWording(html) {
+    return html
+      .replaceAll('INV-0024', 'QT-0024')
+      .replaceAll('>Invoice Details<', '>Quotation Details<')
+      .replaceAll('>Invoice<', '>Quotation<')
+      .replaceAll('>INVOICE<', '>QUOTATION<')
+      .replaceAll('>Invoice ', '>Quotation ')
+      .replaceAll('>Due Date<', '>Valid Until<')
+      .replaceAll('>Due<', '>Valid until<')
+      .replaceAll('>Total Due<', '>Quote Total<')
+      .replaceAll('>Amount Due<', '>Quote Total<');
+  }
+
+  // kind: 'invoice' (Invoice Setup, online/invoice-setup) or 'quotation'
+  // (Quotation Setup, /quotation-setup - the setup the server's quotation PDFs
+  // use, shared with the full desktop app). Quotation Setup has no header
+  // layout option. A "Custom HTML" quotation template set in the full app is
+  // kept as is unless the user picks another template here.
+  function openInvoiceSetupWindow(kind = 'invoice') {
     if ($('isw-backdrop')) return;
 
+    const isQt = kind === 'quotation';
     const returnFocusTo = document.activeElement;
-    const state = { template: 'classic', accentColor: '', businessName: '', address: '', currency: '' };
+    const state = { template: 'classic', accentColor: '', businessName: '', address: '', currency: '', hasCustom: false };
     const view = { fitScale: 0.5, zoom: 1, panX: 0, panY: 0, lastGeom: { wPx: 794, hPx: 1123 } };
 
     const el = document.createElement('div');
@@ -2958,10 +3164,10 @@ ${ctx.hdrCss}</style></head><body><div class="pg">
       <div class="isw-modal">
         <div class="isw-hdr">
           <div class="isw-hdr-left">
-            <div class="isw-hdr-icon"><i class="fa-solid fa-file-invoice"></i></div>
+            <div class="isw-hdr-icon"><i class="fa-solid ${isQt ? 'fa-file-pen' : 'fa-file-invoice'}"></i></div>
             <div>
-              <div class="isw-hdr-title" id="isw-title">${t('Invoice Setup')}</div>
-              <div class="isw-hdr-sub">${t('Configure template, paper size and print layout')}</div>
+              <div class="isw-hdr-title" id="isw-title">${isQt ? t('Quotation Setup') : t('Invoice Setup')}</div>
+              <div class="isw-hdr-sub">${isQt ? t('How your quotations look when printed or sent as PDF') : t('Configure template, paper size and print layout')}</div>
             </div>
           </div>
           <button class="isw-close" type="button" id="isw-close" aria-label="${t('Close')}"><i class="fa-solid fa-xmark"></i></button>
@@ -2991,12 +3197,12 @@ ${ctx.hdrCss}</style></head><body><div class="pg">
             <div class="isw-margin-grid">
               <div class="isw-margin-field"><label class="isw-lbl">${t('Top')}</label><input type="number" id="isw-mg-top" class="isw-num" value="20" min="0" max="80" step="1"></div>
               <div class="isw-margin-field"><label class="isw-lbl">${t('Bottom')}</label><input type="number" id="isw-mg-bot" class="isw-num" value="20" min="0" max="80" step="1"></div>
-              <div class="isw-margin-field"><label class="isw-lbl">${t('Left')}</label><input type="number" id="isw-mg-left" class="isw-num" value="15" min="0" max="80" step="1"></div>
-              <div class="isw-margin-field"><label class="isw-lbl">${t('Right')}</label><input type="number" id="isw-mg-right" class="isw-num" value="15" min="0" max="80" step="1"></div>
+              <div class="isw-margin-field"><label class="isw-lbl">${t('Left')}</label><input type="number" id="isw-mg-left" class="isw-num" value="15" min="0" max="${isQt ? 60 : 80}" step="1"></div>
+              <div class="isw-margin-field"><label class="isw-lbl">${t('Right')}</label><input type="number" id="isw-mg-right" class="isw-num" value="15" min="0" max="${isQt ? 60 : 80}" step="1"></div>
             </div>
 
-            <div class="isw-sec-title" style="margin-top:20px"><i class="fa-solid fa-table-columns"></i> ${t('Arrangement')}</div>
-            <div class="isw-field">
+            <div class="isw-sec-title" style="margin-top:20px${isQt ? ';display:none' : ''}"><i class="fa-solid fa-table-columns"></i> ${t('Arrangement')}</div>
+            <div class="isw-field"${isQt ? ' style="display:none"' : ''}>
               <label class="isw-lbl">${t('Header layout')}</label>
               <select id="isw-hdr-layout" class="isw-sel">
                 <option value="num-left">${t('Number left, status right')}</option>
@@ -3115,7 +3321,8 @@ ${ctx.hdrCss}</style></head><body><div class="pg">
       return {
         paperSize: $('isw-paper').value || 'a4',
         orientation: el.querySelector('input[name="isw-orient"]:checked')?.value || 'portrait',
-        headerLayout: $('isw-hdr-layout').value || 'num-left',
+        // Quotations have no header layout setting: templates keep their own header
+        headerLayout: isQt ? '' : ($('isw-hdr-layout').value || 'num-left'),
         mg: readMargins(),
       };
     }
@@ -3142,7 +3349,13 @@ ${ctx.hdrCss}</style></head><body><div class="pg">
       scaler.style.height = geom.hPx + 'px';
       iframe.style.width = geom.wPx + 'px';
       iframe.style.height = geom.hPx + 'px';
-      iframe.srcdoc = build(ctx);
+      let html = build(ctx);
+      if (isQt) html = iswQuoteWording(html);
+      if (state.template === 'custom') {
+        // Custom HTML is edited in the full desktop app; show a note over a sample
+        html = html.replace('<body>', `<body><div style="position:sticky;top:0;z-index:9;background:#fef3c7;color:#92400e;font:600 13px Inter,Arial,sans-serif;padding:10px 16px;text-align:center">${esc(t('This business prints quotations from its own Custom HTML layout, set in the Zeebroo desktop app. Pick another template to replace it.'))}</div>`);
+      }
+      iframe.srcdoc = html;
 
       renderTemplates();
       renderColors();
@@ -3150,7 +3363,10 @@ ${ctx.hdrCss}</style></head><body><div class="pg">
     }
 
     function renderTemplates() {
-      $('isw-tpl-list').innerHTML = INV_TEMPLATES.map((tpl) => `
+      const list = state.hasCustom
+        ? [...INV_TEMPLATES, { id: 'custom', name: 'Custom HTML', desc: 'Your own layout, set in the desktop app', swatch: 'linear-gradient(135deg,#1e3a8a 0%,#1e3a8a 50%,#f59e0b 50%)' }]
+        : INV_TEMPLATES;
+      $('isw-tpl-list').innerHTML = list.map((tpl) => `
         <div class="isw-tpl-card${tpl.id === state.template ? ' active' : ''}" data-tpl-id="${tpl.id}">
           <div class="isw-tpl-swatch" style="background:${tpl.swatch}"></div>
           <div class="isw-tpl-info">
@@ -3235,8 +3451,23 @@ ${ctx.hdrCss}</style></head><body><div class="pg">
       document.addEventListener('mouseup', onMouseUp);
     })();
 
+    // Quotation Setup keeps the full desktop app's quotation_* key names
+    // (color, paper, mg_bot...); map them to and from the Invoice Setup shape.
+    function quotationToInvoiceShape(q) {
+      return {
+        template: q.template,
+        accent_color: q.color || '',
+        paper_size: q.paper,
+        orientation: q.orientation,
+        margin_top: q.mg_top,
+        margin_bottom: q.mg_bot,
+        margin_left: q.mg_left,
+        margin_right: q.mg_right,
+      };
+    }
+
     async function load() {
-      const [settingsRes, setupRes] = await Promise.all([API.settingsGet(), API.invoiceSetupGet()]);
+      const [settingsRes, setupRes] = await Promise.all([API.settingsGet(), isQt ? API.quotationSetupGet() : API.invoiceSetupGet()]);
 
       if (settingsRes.status === 200) {
         const sd = settingsRes.body?.data || {};
@@ -3247,10 +3478,12 @@ ${ctx.hdrCss}</style></head><body><div class="pg">
 
       let d = {};
       if (setupRes.status !== 200) {
-        showAlert(setupRes.body?.message || t('Could not load invoice setup.'));
+        showAlert(setupRes.body?.message || (isQt ? t('Could not load quotation setup.') : t('Could not load invoice setup.')));
       } else {
         d = setupRes.body?.data || {};
-        state.template = INV_TEMPLATES.some((tp) => tp.id === d.template) ? d.template : 'classic';
+        if (isQt) d = quotationToInvoiceShape(d);
+        state.hasCustom = isQt && d.template === 'custom';
+        state.template = (state.hasCustom || INV_TEMPLATES.some((tp) => tp.id === d.template)) ? d.template : 'classic';
         state.accentColor = d.accent_color || '';
       }
 
@@ -3286,15 +3519,28 @@ ${ctx.hdrCss}</style></head><body><div class="pg">
         header_layout: live.headerLayout,
       };
 
-      const res = await API.invoiceSetupUpdate(payload);
+      // Quotation Setup: whole mm, left/right at most 60 (server limits)
+      const mm = (v, max) => Math.min(max, Math.max(0, Math.round(Number(v) || 0)));
+      const res = isQt
+        ? await API.quotationSetupUpdate({
+          template: state.template,
+          color: state.accentColor || '',
+          paper: live.paperSize,
+          orientation: live.orientation,
+          mg_top: mm(live.mg.top, 80),
+          mg_bot: mm(live.mg.bot, 80),
+          mg_left: mm(live.mg.left, 60),
+          mg_right: mm(live.mg.right, 60),
+        })
+        : await API.invoiceSetupUpdate(payload);
       btn.disabled = false;
       btn.innerHTML = originalHtml;
 
       if (res.status !== 200) {
-        showAlert(res.body?.message || t('Could not save the invoice setup.'));
+        showAlert(t(res.body?.message) || (isQt ? t('Could not save the quotation setup.') : t('Could not save the invoice setup.')));
         return;
       }
-      showAlert(t('Invoice setup saved.'), 'success');
+      showAlert(isQt ? t('Quotation setup saved.') : t('Invoice setup saved.'), 'success');
     }
 
     $('isw-save').addEventListener('click', save);
@@ -3337,6 +3583,12 @@ ${ctx.hdrCss}</style></head><body><div class="pg">
   const topbarRight = document.createElement('div');
   topbarRight.className = 'topbar-right';
   mount.parentNode.insertBefore(topbarRight, mount);
+  // Notification bell spot - filled by js/notifications.js for owners (renderIdentity)
+  const nfWrap = document.createElement('div');
+  nfWrap.className = 'nf-wrap';
+  nfWrap.id = 'nf-wrap';
+  nfWrap.hidden = true;
+  topbarRight.appendChild(nfWrap);
   topbarRight.appendChild(bsw);
   topbarRight.appendChild(mount);
 
@@ -3438,10 +3690,19 @@ ${ctx.hdrCss}</style></head><body><div class="pg">
         <span class="um-item-value">${i18n.current().native}</span>
       </button>
       <div class="um-sep" data-owner-only></div>
+      <button class="um-item" id="um-notifications" type="button" role="menuitem" data-owner-only>
+        <i class="fa-solid fa-bell"></i> <span>${t('Notifications')}</span>
+        <span class="um-item-value nf-menu-count" id="um-notif-count" hidden></span>
+      </button>
       <button class="um-item" id="um-billing" type="button" role="menuitem" data-owner-only><i class="fa-solid fa-file-invoice-dollar"></i> ${t('Billing & Payments')}</button>
       <div class="um-sep" data-owner-only></div>
       <button class="um-item" id="um-settings" type="button" role="menuitem" data-owner-only><i class="fa-solid fa-gear"></i> ${t('Settings')}</button>
+      <button class="um-item" id="um-custom-forms" type="button" role="menuitem" data-owner-only><i class="fa-solid fa-file-pen"></i> ${t('Custom Forms')}</button>
       <div class="um-sep"></div>
+      <button class="um-item" id="um-touch-layout" type="button" role="menuitemcheckbox" aria-checked="false" title="${t('Large, finger-friendly buttons for touch-screen tills (this device only)')}" style="display:none">
+        <i class="fa-solid fa-hand-pointer"></i> <span>${t('Touch POS Layout')}</span>
+        <span class="um-item-value"><i class="fa-solid fa-toggle-off" id="um-touch-icon"></i></span>
+      </button>
       <button class="um-item" id="um-shortcuts" type="button" role="menuitem">
         <i class="fa-solid fa-keyboard"></i> <span>${t('Keyboard Shortcuts')}</span>
         <span class="um-item-value">?</span>
@@ -3481,9 +3742,39 @@ ${ctx.hdrCss}</style></head><body><div class="pg">
   $('um-profile').addEventListener('click', () => { setOpen(false); openProfileWindow(); });
   $('um-language').addEventListener('click', () => { setOpen(false); openLanguageWindow(); });
   $('um-billing').addEventListener('click', () => { setOpen(false); openBillingWindow(); });
+  $('um-notifications').addEventListener('click', async () => {
+    setOpen(false);
+    try {
+      await loadNotifications();
+      window.ZbNotifications.openWindow();
+    } catch (e) {
+      console.error('[notifications]', e);
+      zeebrooAlert(t('Could not open Notifications. Reload the page and try again.'), { tone: 'warning' });
+    }
+  });
   $('um-settings').addEventListener('click', () => { setOpen(false); openSettingsWindow(); });
+  $('um-custom-forms').addEventListener('click', () => { setOpen(false); window.openCustomForms(); });
   $('um-shortcuts').addEventListener('click', () => { setOpen(false); openShortcutsWindow(); });
   $('um-updates').addEventListener('click', () => { setOpen(false); openUpdateWindow(); });
+
+  // Touch POS layout switch: only on the POS screen (js/touch-pos.js), open to cashiers too
+  if ($('tpos-cust-card')) {
+    const touchItem = $('um-touch-layout');
+    const syncTouchItem = () => {
+      const on = document.body.classList.contains('touch-layout');
+      touchItem.setAttribute('aria-checked', String(on));
+      const icon = $('um-touch-icon');
+      icon.className = `fa-solid ${on ? 'fa-toggle-on' : 'fa-toggle-off'}`;
+      icon.style.color = on ? '#4f46e5' : '';
+    };
+    touchItem.style.display = '';
+    syncTouchItem();
+    new MutationObserver(syncTouchItem).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    touchItem.addEventListener('click', async () => {
+      setOpen(false);
+      await setPosLayout(document.body.classList.contains('touch-layout') ? 'default' : 'touch').catch(() => {});
+    });
+  }
 
   // Background check once per app launch (sessionStorage lives as long as the
   // main window) — only pops the window when a newer Lite release exists.
@@ -3762,6 +4053,12 @@ ${ctx.hdrCss}</style></head><body><div class="pg">
       ? `${t('Cashier')}${cfg.user?.username ? ` · @${cfg.user.username}` : ''}`
       : cfg.user?.email || '';
     if (cfg.is_cashier) mount.querySelectorAll('[data-owner-only]').forEach((el) => el.remove());
+    else {
+      // #user-menu is only on signed-in screens, so this is an owner session
+      loadNotifications()
+        .then(() => window.ZbNotifications.init({ host: nfWrap, menuCount: $('um-notif-count'), closeMenu: () => setOpen(false) }))
+        .catch((e) => console.error('[notifications]', e));
+    }
     const business = cfg.business_name || (cfg.business_id ? `#${cfg.business_id}` : '');
     const letters = initials(name, email);
 

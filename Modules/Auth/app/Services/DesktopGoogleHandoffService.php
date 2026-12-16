@@ -13,7 +13,8 @@ use Illuminate\Support\Str;
  *
  * The desktop app opens GET /auth/google/desktop?state=<random> in the browser.
  * After Google returns, the callback issues a short-lived one-time code bound to
- * that state and sends the browser to socibiz://oauth?code=…&state=…. The app
+ * that state and sends the browser to socibiz://oauth?code=…&state=… (POS Lite,
+ * which passes app=lite: zeebroopos://oauth?…). The app
  * swaps code + state for a Sanctum token at POST /api/v1/pos/auth/google/exchange.
  *
  * The token never appears in a URL, a code works only once, and it only works
@@ -26,10 +27,40 @@ final class DesktopGoogleHandoffService
 
     private const CODE_PREFIX = 'desktop-google-handoff:';
 
+    /**
+     * Desktop clients that can start a Google sign-in, by the `app` query value
+     * on /auth/google/desktop. Each has its own link scheme (both apps can be
+     * installed side by side), so the browser must reopen the one that asked.
+     * Fixed list: the scheme is never taken from the request.
+     */
+    private const CLIENTS = [
+        'desktop' => ['scheme' => 'socibiz', 'name' => 'Zeebroo POS'],
+        'lite' => ['scheme' => 'zeebroopos', 'name' => 'Zeebroo POS Lite'],
+    ];
+
     /** A state is the hex string the desktop app generates (crypto.randomBytes). */
     public static function isValidState(mixed $state): bool
     {
         return is_string($state) && preg_match('/^[A-Za-z0-9_-]{32,128}$/', $state) === 1;
+    }
+
+    /** Known client key for an `app` value; anything else is the full desktop app. */
+    public static function client(mixed $app): string
+    {
+        return is_string($app) && isset(self::CLIENTS[$app]) ? $app : 'desktop';
+    }
+
+    /** socibiz://oauth?… or zeebroopos://oauth?… for the given client. */
+    public static function deepLink(string $client, array $query): string
+    {
+        $scheme = self::CLIENTS[self::client($client)]['scheme'];
+
+        return $scheme.'://oauth?'.http_build_query($query, '', '&', PHP_QUERY_RFC3986);
+    }
+
+    public static function appName(string $client): string
+    {
+        return self::CLIENTS[self::client($client)]['name'];
     }
 
     public function issue(User $user, string $state, bool $isNewUser): string

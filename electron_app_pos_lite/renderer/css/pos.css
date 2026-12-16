@@ -181,6 +181,11 @@ html, body {
 
 /* ── Category chips ──────────────────────────────────────────────────── */
 .chip-scroll-wrap { display: flex; align-items: center; gap: 6px; margin-bottom: 16px; }
+/* Installments mode (js/installment-collect.js) replaces the search, chips and grid */
+.pos-installments-section { flex: 1; min-height: 0; overflow-y: auto; }
+.products-pane.mode-installments .search-row,
+.products-pane.mode-installments .chip-scroll-wrap,
+.products-pane.mode-installments .product-grid { display: none; }
 .chip-arrow {
   flex-shrink: 0;
   display: inline-flex;

@@ -193,10 +193,21 @@ document.querySelectorAll('.mode-tab').forEach((btn) => {
     document.querySelectorAll('.mode-tab').forEach((b) => b.classList.remove('active'));
     btn.classList.add('active');
     currentMode = btn.dataset.mode;
+    // Installments mode swaps the product grid for the plans list (js/installment-collect.js)
+    const instEl = document.getElementById('pos-installments-section');
+    const inInstallments = currentMode === 'installments';
+    document.querySelector('.products-pane')?.classList.toggle('mode-installments', inInstallments);
+    if (instEl) instEl.style.display = inInstallments ? '' : 'none';
+    if (inInstallments) {
+      window.InstallmentCollect?.mountPos(instEl);
+      return;
+    }
     loadProducts(searchInput.value.trim());
     focusSearch();
   });
 });
+// An installment sale took stock: refresh the cards
+window.addEventListener('installments:sold', () => { if (currentMode !== 'installments') loadProducts(searchInput.value.trim()); });
 
 // ── Category chips ──────────────────────────────────────────────────────
 async function loadCategories() {
@@ -362,7 +373,7 @@ apSaveBtn.addEventListener('click', saveAddProduct);
 // ── Quick setup: unpriced, unstocked product (e.g. from the SQL dump import) ──
 // Clicking it asks for a selling price + opening stock, saves, then adds it to the cart.
 function needsQuickSetup(p) {
-  return !p.is_dynamic_pricing && !p.is_bundle && !p.is_rental && !p.is_subscription
+  return !p.has_variants && !p.is_dynamic_pricing && !p.is_bundle && !p.is_rental && !p.is_subscription
     && (Number(p.unit_sell_price) || 0) <= 0
     && (Number(p.stock_quantity) || 0) <= 0;
 }
@@ -441,6 +452,7 @@ function unitPrice(p) {
 }
 
 function priceLabel(p) {
+  if (p.has_variants && window.Variants) return Variants.priceRangeText(p, money);
   if (p.is_rental) return `${money(p.rental_daily_rate)}/${t('day')}`;
   if (p.is_dynamic_pricing) return p.dynamic_price_qty_linked ? t('Enter amount') : t('Set price');
   return money(unitPrice(p));
@@ -473,12 +485,15 @@ function emptyProductsMessage() {
 }
 
 function renderProducts() {
-  if (!products.length) {
+  // The grid lists main products only. Variant cards in `products` came from the
+  // variant picker or a barcode scan and are kept just so they can be added to the cart.
+  const shown = products.filter((p) => !p.parent_product_id);
+  if (!shown.length) {
     grid.innerHTML = `<div class="empty-state">${emptyProductsMessage()}</div>`;
     return;
   }
 
-  grid.innerHTML = products.map((p) => {
+  grid.innerHTML = shown.map((p) => {
     const needsSetup = needsQuickSetup(p);
     const outOfStock = !needsSetup && Number(p.stock_quantity) <= 0;
     const stockLabel = needsSetup
@@ -487,11 +502,16 @@ function renderProducts() {
     const thumb = p.image_url
       ? `<img src="${p.image_url}" alt="">`
       : '<i class="fa-solid fa-box"></i>';
-    const badge = p.is_rental
-      ? `<span class="product-badge rental">${t('Rental')}</span>`
-      : p.is_dynamic_pricing
-        ? `<span class="product-badge dynamic">${t('Dynamic')}</span>`
-        : '';
+    const variantCount = Number(p.variant_count) || 0;
+    const badge = p.has_variants
+      ? `<span class="product-badge variants" style="background:var(--accent);color:#fff">${esc(t(variantCount === 1 ? '{n} variant' : '{n} variants', { n: variantCount }))}</span>`
+      : p.is_rental
+        ? `<span class="product-badge rental">${t('Rental')}</span>`
+        : p.is_dynamic_pricing
+          ? `<span class="product-badge dynamic">${t('Dynamic')}</span>`
+          : window.Installments?.sellable(p)
+            ? `<span class="product-badge" style="background:#0f766e;color:#fff">${t('Installments')}</span>`
+            : '';
 
     const tags = [];
     if (p.has_warranty) {
@@ -535,7 +555,8 @@ async function loadProducts(query = '') {
   const seq = ++loadProductsSeq;
   grid.innerHTML = `<div class="loading-state">${t('Loading products…')}</div>`;
   const filter = currentMode === 'rental' ? 'rental' : currentMode === 'dynamic' ? 'dynamic' : null;
-  const res = await API.products(query, { filter, categoryId: currentCategoryId || null });
+  // grouped: a product with variants is one card; its variants are chosen in a picker
+  const res = await API.products(query, { filter, categoryId: currentCategoryId || null, grouped: true });
   // A newer request (e.g. the reset after a barcode scan) superseded this one
   if (seq !== loadProductsSeq) return;
   if (res.status !== 200) {
@@ -568,15 +589,24 @@ function clearSearchAfterScan() {
 async function addByScan(code, { remote = true } = {}) {
   if (!code) return false;
   let product = findScanMatch(code);
+  let scannedSerial = null;
   if (!product && remote) {
+    // The server also matches the in-stock serial number of a serial-tracked unit
     const res = await API.productBySku(code);
     const card = res.status === 200 ? (res.body?.data || null) : null;
     if (card && card.id) {
       product = products.find((p) => p.id === card.id) || card;
       if (!products.includes(product)) products.push(product);
+      scannedSerial = card.matched_serial || null;
     }
   }
   if (!product) return false;
+  if (scannedSerial) {
+    // That exact unit goes to the cart
+    routeAddToCart(product.id, { serial: scannedSerial });
+    clearSearchAfterScan();
+    return true;
+  }
   if (Number(product.stock_quantity) <= 0 && !product.is_rental && !product.is_dynamic_pricing && !needsQuickSetup(product)) {
     showToast(t('{name} is out of stock', { name: product.name }), 'error');
     clearSearchAfterScan();
@@ -623,13 +653,52 @@ function focusSearch() {
 }
 
 // ── Add-to-cart routing (plain product vs. rental vs. dynamic pricing) ──
-function routeAddToCart(productId) {
+// opts.serial: a scanned serial number (passed on to addToCart)
+function routeAddToCart(productId, opts = {}) {
   const product = products.find((p) => p.id === productId);
   if (!product) return;
+  if (product.has_variants) return void pickVariantAndAdd(product);
   if (needsQuickSetup(product)) return void openQuickSetupModal(product);
+  // Installment product: full payment (normal cart) or pay in installments (js/installment-sale.js)
+  if (!opts.full && window.InstallmentSale && window.Installments?.sellable(product)) return void chooseInstallment(product, opts);
   if (product.is_rental) return void addRentalToCart(product);
   if (product.is_dynamic_pricing) return void addDynamicToCart(product);
-  return addToCart(productId);
+  return addToCart(productId, opts);
+}
+
+// Installment product: ask how the customer pays. Installments open the sale
+// window (its own bill, no cart); full payment adds it to the cart as usual.
+let installmentChoiceBusy = false;
+async function chooseInstallment(product, opts = {}) {
+  if (installmentChoiceBusy) return;
+  installmentChoiceBusy = true;
+  try {
+    const how = await InstallmentSale.choose(product);
+    if (how === 'full') routeAddToCart(product.id, { ...opts, full: true });
+    else if (how === 'installment') await InstallmentSale.open(product);
+    else focusSearch();
+  } finally {
+    installmentChoiceBusy = false;
+  }
+}
+
+// A main product with variants: choose the variant, then add it like any product.
+let variantPickBusy = false;
+async function pickVariantAndAdd(parent) {
+  if (!window.Variants || variantPickBusy) return;
+  variantPickBusy = true;
+  // Keep the clicked card for the fly-to-cart animation, aimed at the chosen variant
+  const fly = flySrc && flySrc.productId === parent.id ? flySrc : null;
+  try {
+    const variant = await Variants.pickVariant(parent, { money });
+    if (!variant) { focusSearch(); return; }
+    const idx = products.findIndex((p) => p.id === variant.id);
+    if (idx >= 0) products[idx] = variant; else products.push(variant);
+    if (fly) flySrc = { ...fly, productId: variant.id, at: Date.now() };
+    routeAddToCart(variant.id);
+  } finally {
+    variantPickBusy = false;
+  }
 }
 
 // ── Cart: plain products ─────────────────────────────────────────────────
@@ -747,9 +816,30 @@ function popCartBadge(diff) {
   plus.addEventListener('animationend', () => plus.remove(), { once: true });
 }
 
-async function addToCart(productId) {
+// Serials of a product already in the cart (a unit can't be sold twice)
+function serialsInCart(productId) {
+  return cart.filter((c) => c.product_id === productId && c.serialNumber).map((c) => c.serialNumber);
+}
+
+// opts.serial: preset by a serial-number scan (that exact unit goes to the cart)
+async function addToCart(productId, opts = {}) {
   const product = products.find((p) => p.id === productId);
   if (!product) return;
+
+  // Serial-tracked product: ask which unit is sold. Each unit is its own cart line.
+  let serialNumber = null;
+  if (product.track_serial && window.Serials) {
+    const inCart = serialsInCart(productId);
+    if (opts.serial) {
+      serialNumber = Serials.normalize(opts.serial);
+      if (inCart.includes(serialNumber)) { showToast(t('{serial} is already in the cart.', { serial: serialNumber }), 'error'); return; }
+    } else {
+      if (inCart.length >= (Number(product.stock_quantity) || 0)) { showToast(t('No more stock available for this item.'), 'error'); return; }
+      const picked = await Serials.pick(product, { exclude: inCart });
+      if (!picked) { focusSearch(); return; }
+      serialNumber = picked.serial;
+    }
+  }
 
   // Changeable-price products: cashier confirms / edits the selling price first
   let changeablePrice = null;
@@ -759,12 +849,14 @@ async function addToCart(productId) {
     changeablePrice = Math.round(result.amount * 100) / 100;
   }
 
-  playBeep();
-
-  // Changeable-price items merge only with lines sold at the same price
-  const cartKey = changeablePrice != null ? `p-${productId}-cp-${changeablePrice}` : `p-${productId}`;
+  // Changeable-price items merge only with lines sold at the same price;
+  // a serial line never merges (one unit, one serial)
+  const cartKey = serialNumber
+    ? `p-${productId}-sn-${serialNumber}`
+    : changeablePrice != null ? `p-${productId}-cp-${changeablePrice}` : `p-${productId}`;
   const existing = cart.find((c) => c.cartKey === cartKey);
   if (existing) {
+    playBeep();
     if (existing.qty < product.stock_quantity) {
       existing.qty += 1;
       flyToCart(productId);
@@ -776,14 +868,14 @@ async function addToCart(productId) {
   let price = changeablePrice ?? unitPrice(product);
   let customPrice = changeablePrice;
   if (changeablePrice == null && posSettings.choose_price) {
-    const input = window.prompt(t('Enter unit price for {name}:', { name: product.name }), price.toFixed(2));
-    if (input === null) return; // cashier cancelled — don't add the item
-    const parsed = parseFloat(input);
-    if (!isNaN(parsed) && parsed > 0) {
-      price = parsed;
-      customPrice = parsed;
-    }
+    // "Set price at checkout": the in-app price dialog, not a native prompt
+    const result = await pickDynamicPrice({ ...product, dynamic_price_qty_linked: false }, { prefill: price });
+    if (!result) return; // cashier cancelled - don't add the item
+    price = Math.round(result.amount * 100) / 100;
+    customPrice = price;
   }
+
+  playBeep();
 
   let hasWarranty = false;
   let warrantyType = null;
@@ -807,6 +899,7 @@ async function addToCart(productId) {
     warrantyType,
     warrantyDate,
     itemDiscountPercent: 0,
+    serialNumber,
   });
   flyToCart(productId);
   renderCart();
@@ -884,6 +977,13 @@ async function addDynamicToCart(product) {
 function changeQty(cartKey, delta) {
   const item = cart.find((c) => c.cartKey === cartKey);
   if (!item) return;
+  // A serial line is one unit: + adds the next unit as its own line (after
+  // asking for its serial), - removes this unit
+  if (item.serialNumber) {
+    if (delta > 0) addToCart(item.product_id);
+    else removeFromCart(cartKey);
+    return;
+  }
   item.qty += delta;
   if (item.qty <= 0) cart = cart.filter((c) => c.cartKey !== cartKey);
   else if (item.qty > item.stock) item.qty = item.stock;
@@ -923,12 +1023,14 @@ function renderCart() {
         <div class="cart-item-info">
           <div class="cart-item-name">${c.name}</div>
           <div class="cart-item-price">${sub}</div>
+          ${c.serialNumber && window.Serials ? Serials.lineHtml(c.serialNumber) : ''}
         </div>
         <div class="qty-stepper">
           <button data-action="dec">−</button>
           <span>${c.qty}</span>
           <button data-action="inc">+</button>
         </div>
+        <div class="cart-item-total">${money(lineTotal(c))}</div>
         <div class="cart-item-remove" data-action="remove"><i class="fa-solid fa-trash"></i></div>
       </div>`;
     }).join('');
@@ -947,6 +1049,7 @@ function renderCart() {
   sumItemsEl.textContent = itemCount;
   sumTotalEl.textContent = money(total);
   checkoutBtn.disabled = cart.length === 0;
+  window.tposRefresh?.(); // Touch layout Pay tile (js/touch-pos.js)
 }
 
 // Order-level discount, entered either as a % of the subtotal or as a flat
@@ -1079,12 +1182,15 @@ function refreshCheckoutCustomerBox() {
     cartCustomerEmptyEl.hidden = false;
   }
   syncChequeSection();
+  window.tposRefresh?.(); // Touch layout customer card
 }
 
 function selectCustomer(customer) {
   selectedCustomer = {
     id: customer.id,
     label: customer.name + (customer.phone ? ` · ${customer.phone}` : ''),
+    name: customer.name,
+    phone: customer.phone || '',
   };
   customerChipLabelEl.textContent = selectedCustomer.label;
   customerChipEl.hidden = false;
@@ -1563,6 +1669,7 @@ function _rfndRenderDetail(sale) {
       <div style="flex:1;min-width:0">
         <div class="rfnd-item-name">${esc(it.product_name || t('Item'))}</div>
         <div class="rfnd-item-meta">${t('Qty')}: ${fmtQty(it.quantity)}  ${t('Returned')}: ${fmtQty(it.returned_quantity || 0)}  ${t('Available')}: ${fmtQty(returnable > 0 ? returnable : 0)}</div>
+        ${it.serial_number ? `<div class="rfnd-item-meta" style="font-family:ui-monospace,Consolas,monospace" title="${esc(t('Returning this unit puts its serial back in stock'))}"><i class="fa-solid fa-barcode"></i> S/N ${esc(it.serial_number)}</div>` : ''}
       </div>
       <div class="rfnd-item-qty-wrap">
         <span class="rfnd-item-qty-label">${t('Qty')}</span>
@@ -1746,6 +1853,7 @@ function buildReceiptData(sale) {
       discountPct: itemDiscountPctFromSale(it),
       warranty: warrantyLabel(it, rt),
       rental: rentalLabel(it, rt),
+      serial: it.serial_number || null,
     })),
   };
 }
@@ -1770,6 +1878,7 @@ function renderBillHtml(data) {
       <td class="rd-center-col rd-col-disc${it.discountPct > 0.05 ? ' rd-discount' : ''}">${it.discountPct > 0.05 ? esc(fmtPct(it.discountPct)) + '%' : '—'}</td>
       <td class="rd-right"><strong>${esc(money(it.line))}</strong></td>
     </tr>`;
+    if (it.serial) row += `<tr><td colspan="5" class="rd-note">S/N: ${esc(it.serial)}</td></tr>`;
     if (it.warranty) row += `<tr><td colspan="5" class="rd-note rd-warranty">${esc(it.warranty)}</td></tr>`;
     if (it.rental) row += `<tr><td colspan="5" class="rd-note rd-rental">${esc(it.rental)}</td></tr>`;
     return row;
@@ -1854,6 +1963,7 @@ function buildEscposReceiptData(data) {
         price: Number(it.unit) || 0,
         total: Number(it.line) || 0,
         discount: Math.max(0, Math.round((gross - (Number(it.line) || 0)) * 100) / 100), // unit is pre-discount
+        serial: it.serial || '',
       };
     }),
     subtotal: Number(data.subtotal) || 0,
@@ -1901,7 +2011,7 @@ function buildInvoiceDocument(data) {
 
   const items = data.items.map((it) => ({
     name: esc(it.name),
-    desc: esc([it.sku, it.discountPct > 0.05 ? t('{pct}% off', { pct: fmtPct(it.discountPct) }) : null, it.warranty, it.rental].filter(Boolean).join(' · ')),
+    desc: esc([it.sku, it.serial ? `S/N ${it.serial}` : null, it.discountPct > 0.05 ? t('{pct}% off', { pct: fmtPct(it.discountPct) }) : null, it.warranty, it.rental].filter(Boolean).join(' · ')),
     qty: esc(fmtQty(it.qty)),
     price: esc(money(it.unit)),
     total: esc(money(it.line)),
@@ -2137,6 +2247,7 @@ function renderOrderItemsTable() {
         <td>
           <div class="oi-name">${esc(c.name)}</div>
           ${sub ? `<div class="oi-sub">${esc(sub)}</div>` : ''}
+          ${c.serialNumber ? `<div class="oi-sub" style="font-family:ui-monospace,Consolas,monospace">S/N ${esc(c.serialNumber)}</div>` : ''}
         </td>
         <td>${c.qty}</td>
         <td class="oi-right">${money(c.price)}</td>
@@ -2429,6 +2540,7 @@ checkoutCompleteBtn.addEventListener('click', async () => {
           if (c.warrantyType === 'date' && c.warrantyDate) item.warranty_date = c.warrantyDate;
         }
         if (itemDiscountPercent(c) > 0) item.item_discount_percent = itemDiscountPercent(c);
+        if (c.serialNumber) item.serial_number = c.serialNumber; // one unit, sold with its serial
         return item;
       }),
       payment_method: paymentMethod,
@@ -2455,6 +2567,7 @@ checkoutCompleteBtn.addEventListener('click', async () => {
     clearCustomerSelection();
     loadProducts(searchInput.value.trim()); // refresh stock counts
     closeCheckoutModal();
+    window._tposLastSale = sale; // Touch layout "Last receipt" tile
     await showReceiptModal(sale, { afterSale: true });
   } catch (err) {
     showToast(err.message, 'error');
@@ -2900,6 +3013,9 @@ async function loadSettings() {
   const [settingsRes, invoiceSetupRes] = await Promise.all([API.settingsGet(), API.invoiceSetupGet()]);
   if (settingsRes.status === 200) posSettings = settingsRes.body?.data || {};
   if (invoiceSetupRes.status === 200) posInvoiceSetup = invoiceSetupRes.body?.data || {};
+  // Installments tab (Alt+4): Settings "Enable installment sales" (on unless turned off)
+  const instTab = document.querySelector('.mode-tab[data-mode="installments"]');
+  if (instTab) instTab.style.display = window.InstallmentCollect && posSettings.installments_enabled !== false ? '' : 'none';
   discountRow.style.display = posSettings.discount_field_enabled ? '' : 'none';
   discountTypeFlatBtn.textContent = (posSettings.currency || 'LKR').toUpperCase();
   renderProducts();
@@ -2908,6 +3024,7 @@ async function loadSettings() {
 
 // ── Keyboard shortcuts (see js/navbar.js for the app-wide F1/F11 ones) ──
 function isAnyPosModalOpen() {
+  if (window.Variants?.isPickerOpen() || window.Serials?.isOpen() || window.Installments?.isOpen()) return true;
   return [rentalModal, dynamicModal, customerPickerModal, checkoutModal, receiptModal, refundModal,
     shiftOpenModal, eodModal, cashWithdrawModal, passwordConfirmModal, addProductModal, quickSetupModal,
     giftCheckModal, couponCheckModal]
@@ -2925,12 +3042,13 @@ document.addEventListener('keydown', (e) => {
     if (k === 'k') { e.preventDefault(); openCouponCheckModal(); return; }
   }
 
-  // Alt+1…3 switch Products / Rental / Dynamic mode tabs
+  // Alt+1…4 switch Products / Rental / Dynamic / Installments mode tabs
   if (e.altKey && !mod && !e.shiftKey) {
-    const mode = { '1': 'products', '2': 'rental', '3': 'dynamic' }[e.key];
-    if (mode) {
+    const mode = { '1': 'products', '2': 'rental', '3': 'dynamic', '4': 'installments' }[e.key];
+    const tab = mode && document.querySelector(`.mode-tab[data-mode="${mode}"]`);
+    if (tab) {
       e.preventDefault();
-      document.querySelector(`.mode-tab[data-mode="${mode}"]`)?.click();
+      if (tab.style.display !== 'none') tab.click();
       return;
     }
   }
@@ -2938,11 +3056,13 @@ document.addEventListener('keydown', (e) => {
   switch (e.key) {
     case 'F2':
       e.preventDefault();
+      if (currentMode === 'installments') { document.getElementById('insc-q')?.select(); break; }
       searchInput.focus();
       searchInput.select();
       break;
     case 'F5':
       e.preventDefault();
+      if (currentMode === 'installments') { window.InstallmentCollect?.refreshPos(); break; }
       loadCategories();
       loadProducts(searchInput.value.trim());
       break;
@@ -2969,9 +3089,11 @@ document.addEventListener('keydown', (e) => {
       const editable = el && (['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) || el.isContentEditable);
       if (editable || mod || e.altKey || e.key.length !== 1) return;
       e.preventDefault();
-      searchInput.focus();
-      searchInput.value += e.key;
-      searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+      // Installments mode: typing / a scanned agreement goes to the plans search
+      const target = currentMode === 'installments' ? (document.getElementById('insc-q') || searchInput) : searchInput;
+      target.focus();
+      target.value += e.key;
+      target.dispatchEvent(new Event('input', { bubbles: true }));
     }
   }
 });

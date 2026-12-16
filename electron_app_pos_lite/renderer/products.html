@@ -62,6 +62,8 @@
             <span class="count-pill" id="product-count-pill"></span>
             <button class="ghost-btn" id="inv-import-csv-btn"><i class="fa-solid fa-file-csv"></i> Import CSV</button>
             <button class="ghost-btn" id="inv-dump-import-btn"><i class="fa-solid fa-database"></i> Import from SQL Dump</button>
+            <button class="ghost-btn" id="inv-serial-lookup-btn" title="Find a serial number: product, customer, bill and warranty left"><i class="fa-solid fa-barcode"></i> Serial Lookup</button>
+            <button class="ghost-btn" id="inv-variants-btn" title="Variant attributes such as Color and Size"><i class="fa-solid fa-swatchbook"></i> Variants</button>
             <button class="primary-btn" id="add-product-btn"><i class="fa-solid fa-plus"></i> Add Product</button>
           </div>
           <div class="table-card">
@@ -113,6 +115,7 @@
             <button class="inv-tab" data-tab="stock">Stock</button>
             <button class="inv-tab" data-tab="images">Images</button>
             <button class="inv-tab" data-tab="variants">Variants</button>
+            <button class="inv-tab" data-tab="serials" id="inv-tab-serials" style="display:none"><i class="fa-solid fa-barcode"></i> Serial Numbers</button>
             <button class="inv-tab" data-tab="delivery" id="inv-tab-delivery" style="display:none"><i class="fa-solid fa-truck"></i> Delivery</button>
             <button class="inv-tab" data-tab="rental" id="inv-tab-rental" style="display:none">Rental</button>
           </div>
@@ -123,6 +126,7 @@
             <div class="inv-tab-pane" id="inv-pane-stock"></div>
             <div class="inv-tab-pane" id="inv-pane-images"></div>
             <div class="inv-tab-pane" id="inv-pane-variants"></div>
+            <div class="inv-tab-pane" id="inv-pane-serials"></div>
             <div class="inv-tab-pane" id="inv-pane-delivery"></div>
             <div class="inv-tab-pane" id="inv-pane-rental"></div>
           </div>
@@ -216,6 +220,7 @@
         <button type="button" class="modal-tab" data-tab="media"><i class="fa-regular fa-image"></i> Media</button>
         <button type="button" class="modal-tab" data-tab="advanced"><i class="fa-solid fa-sliders"></i> Advanced</button>
         <button type="button" class="modal-tab" data-tab="delivery"><i class="fa-solid fa-truck"></i> Delivery</button>
+        <button type="button" class="modal-tab" data-tab="installment" style="display:none"><i class="fa-solid fa-calendar-days"></i> Installment</button>
       </div>
 
       <div class="modal-body modal-body-tabs">
@@ -361,7 +366,7 @@
               <div id="prod-bundle-dd" class="tag-input-dd" style="display:none"></div>
             </div>
             <div id="prod-bundle-items" class="prod-bundle-list">
-              <div class="prod-bundle-empty"><i class="fa-solid fa-box-open"></i> No items yet — search above to add products</div>
+              <div class="prod-bundle-empty"><i class="fa-solid fa-box-open"></i> No items yet - search above to add products</div>
             </div>
             <div class="prod-bundle-footer">
               <span id="prod-bundle-count" class="prod-bundle-count-label">0 items in bundle</span>
@@ -524,6 +529,22 @@
                 <div class="prod-adv-card-sw"><div class="prod-adv-card-knob"></div></div>
               </label>
             </div>
+            <!-- Serial Number Tracking (js/serials.js) -->
+            <div class="prod-adv-card">
+              <input type="checkbox" id="prod-f-track-serial" class="prod-adv-card-chk">
+              <label class="prod-adv-card-top" for="prod-f-track-serial">
+                <div class="prod-adv-card-icon"><i class="fa-solid fa-barcode"></i></div>
+                <div class="prod-adv-card-text">
+                  <span class="prod-adv-card-name">Serial Number Tracking</span>
+                  <span class="prod-adv-card-desc">Every unit has its own serial, picked or scanned when it is sold</span>
+                </div>
+                <div class="prod-adv-card-sw"><div class="prod-adv-card-knob"></div></div>
+              </label>
+              <div class="prod-adv-card-fields" id="prod-serial-row">
+                <button type="button" class="ghost-btn" id="prod-serial-manage"><i class="fa-solid fa-list-ol"></i> Serial numbers</button>
+                <div class="po-field-label" style="margin-top:6px;font-weight:400">Add serials when stock comes in (Goods Receive), or here for units already in stock.</div>
+              </div>
+            </div>
             <!-- Item Wise Tax -->
             <div class="prod-adv-card">
               <input type="checkbox" id="prod-f-item-tax" class="prod-adv-card-chk">
@@ -548,6 +569,30 @@
                 <div class="prod-adv-card-sw"><div class="prod-adv-card-knob"></div></div>
               </label>
             </div>
+            <!-- Pay as Installment (js/installments.js) -->
+            <div class="prod-adv-card">
+              <input type="checkbox" id="prod-f-installment" class="prod-adv-card-chk">
+              <label class="prod-adv-card-top" for="prod-f-installment">
+                <div class="prod-adv-card-icon"><i class="fa-solid fa-calendar-days"></i></div>
+                <div class="prod-adv-card-text">
+                  <span class="prod-adv-card-name">Pay as Installment</span>
+                  <span class="prod-adv-card-desc">Customers can pay over time. Set the plans on the Installment tab</span>
+                </div>
+                <div class="prod-adv-card-sw"><div class="prod-adv-card-knob"></div></div>
+              </label>
+            </div>
+            <!-- Product Variants (shown by js/variants.js when the variants setting is on) -->
+            <div class="prod-adv-card" id="prod-adv-variants-card" style="display:none">
+              <input type="checkbox" id="prod-f-has-variants" class="prod-adv-card-chk">
+              <label class="prod-adv-card-top" for="prod-f-has-variants">
+                <div class="prod-adv-card-icon"><i class="fa-solid fa-swatchbook"></i></div>
+                <div class="prod-adv-card-text">
+                  <span class="prod-adv-card-name">Product Variants</span>
+                  <span class="prod-adv-card-desc">Sell in options like color, size or gang. Set them up in Pricing &amp; Stock</span>
+                </div>
+                <div class="prod-adv-card-sw"><div class="prod-adv-card-knob"></div></div>
+              </label>
+            </div>
           </div>
         </div>
 
@@ -560,13 +605,16 @@
           </div>
           <div id="prod-delivery-partners" class="prod-delivery-partners"></div>
         </div>
+
+        <!-- Installment (shown by the Advanced "Pay as Installment" switch; js/installments.js fills it) -->
+        <div class="tab-pane" data-pane="installment" style="display:none"></div>
       </div>
 
       <div class="modal-foot">
-        <button class="ghost-btn" data-close="product-modal">Cancel</button>
-        <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;margin-left:auto">
-          <button class="primary-btn" id="product-save-btn">Save Product</button>
-          <button class="save-add-link" id="prod-modal-save-new" type="button" style="display:none"><i class="fa-solid fa-plus"></i> Save &amp; add another</button>
+        <button class="ghost-btn" data-close="product-modal"><i class="fa-solid fa-xmark"></i> Cancel</button>
+        <div class="prod-foot-actions">
+          <button class="outline-btn" id="prod-modal-save-new" type="button" style="display:none"><i class="fa-solid fa-plus"></i> Save &amp; add another</button>
+          <button class="primary-btn" id="product-save-btn"><i class="fa-solid fa-check"></i> Save Product</button>
         </div>
       </div>
     </div>
@@ -888,6 +936,9 @@
   <script src="js/i18n.js"></script>
   <script src="js/navbar.js"></script>
   <script src="js/api.js"></script>
+  <script src="js/variants.js"></script>
+  <script src="js/serials.js"></script>
+  <script src="js/installments.js"></script>
   <script src="js/products.js"></script>
 </body>
 </html>

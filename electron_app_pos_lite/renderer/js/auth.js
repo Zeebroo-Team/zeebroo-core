@@ -15,6 +15,10 @@ const forgotForm = document.getElementById('forgot-form');
 const resetForm = document.getElementById('reset-form');
 const loginSuccess = document.getElementById('login-success');
 
+// Set while a Google sign-in with no business yet finishes in the sign-up
+// wizard ({ user }): the account exists, so only the business is created.
+let obGoogle = null;
+
 // 'login' | 'cashier' | 'forgot' | 'reset' | 'signup' — all but sign-up live under the Login tab.
 function showTab(which) {
   const isLogin = which !== 'signup';
@@ -32,6 +36,7 @@ function showTab(which) {
   setError(signupError, '');
   setSuccess('');
   if (!isLogin && !wasSignupActive) _obSetStep(1); // fresh entry into sign-up: start the wizard over
+  if (isLogin && obGoogle) _leaveGoogleSignup(); // gave up adding a business: sign the Google account out
 }
 
 tabLogin.addEventListener('click', () => showTab('login'));
@@ -53,6 +58,8 @@ const FIELD_INPUTS = {
   forgot: { email: 'forgot-email' },
   reset: { otp: 'reset-otp', password: 'reset-password' },
   signup: { name: 'su-name', business_name: 'su-business', business_category: 'su-category', email: 'su-email', password: 'su-password' },
+  // POST /businesses (Google sign-up: the account already exists)
+  googleBusiness: { name: 'su-business', category: 'su-category' },
 };
 
 function clearFieldErrors() {
@@ -523,6 +530,7 @@ function _obRenderPaymentSummary() {
 signupForm.addEventListener('submit', (e) => {
   e.preventDefault();
   setError(signupError, '');
+  if (obGoogle) { _obSetStep(2); return; } // Google account: no password to check
   const password = document.getElementById('su-password').value;
   const password2 = document.getElementById('su-password2').value;
   if (password.length < 8) {
@@ -589,27 +597,38 @@ async function doCreateAccountOrPay() {
   setBusy(submitBtn, true, wasFree ? t('Creating account…') : t('Starting checkout…'));
   setError(signupError, '');
   try {
-    const res = await API.register({
-      name,
-      business_name: businessName,
-      business_category: businessCategory,
-      email,
-      password,
-      package_id: obPackage ? obPackage.id : null,
-    });
+    // Google sign-up: the account exists and is signed in, only the business is missing.
+    const res = obGoogle
+      ? await API.createBusiness({
+        name: businessName,
+        category: businessCategory,
+        package_id: obPackage ? obPackage.id : null,
+      })
+      : await API.register({
+        name,
+        business_name: businessName,
+        business_category: businessCategory,
+        email,
+        password,
+        package_id: obPackage ? obPackage.id : null,
+      });
     if (res.status !== 201) {
       setBusy(submitBtn, false, wasFree ? t('Create Account') : t('Pay & Create Account'));
       // Jump back to the step that owns the bad field BEFORE showing the error —
       // _obSetStep() clears the error box, which used to hide "email taken".
-      const step1Fields = ['name', 'business_name', 'business_category', 'email', 'password'];
+      const step1Fields = ['name', 'business_name', 'business_category', 'email', 'password', 'category'];
       const errKey = res.body?.errors ? Object.keys(res.body.errors)[0] : null;
       if (step1Fields.includes(errKey)) _obSetStep(1);
       else if (errKey === 'package_id') _obSetStep(2);
-      showApiError(signupError, res, 'signup');
+      showApiError(signupError, res, obGoogle ? 'googleBusiness' : 'signup');
       return;
     }
 
-    await persistSession(res.body.access_token, res.body.user);
+    if (obGoogle) {
+      await window.electronAPI.setConfig({ business_id: res.body.data.id, business_name: res.body.data.name, branch_id: null });
+    } else {
+      await persistSession(res.body.access_token, res.body.user);
+    }
 
     const payment = res.body.payment;
     if (!payment?.required) {
@@ -656,3 +675,131 @@ async function _obVerifyPaymentAndProceed(paymentId) {
   err.textContent = t('Payment not confirmed yet — finish it in the browser window, then check again.');
   err.style.display = '';
 }
+
+// ── Google sign-in / sign-up ───────────────────────────────────────────────
+// main.js opens {web}/auth/google/desktop?app=lite in the default browser.
+// After Google, the browser opens zeebroopos://oauth?code=…&state=…, main.js
+// checks the state and sends { code, state } (or { error }) here, and the code
+// is swapped for a token. An account with a business goes straight in; a new
+// Google account (or one with no business) finishes in the sign-up wizard,
+// which then creates just the business (POST /businesses) and its plan.
+const GOOGLE_AVAILABLE = !!window.electronAPI?.startGoogleSignIn;
+let _googleWaitTimer = null;
+let _googleBusy = false;
+
+if (!GOOGLE_AVAILABLE) {
+  document.querySelectorAll('.js-google-signin, .js-google-only').forEach((el) => el.remove());
+}
+
+function _googleErrorBox() {
+  return tabSignup.classList.contains('active') ? signupError : loginError;
+}
+
+function _googleSetWaiting(waiting) {
+  clearTimeout(_googleWaitTimer);
+  document.querySelectorAll('.js-google-signin').forEach((btn) => {
+    const lbl = btn.querySelector('.js-google-label');
+    if (!lbl) return;
+    if (!btn.dataset.label) btn.dataset.label = lbl.textContent;
+    lbl.textContent = waiting ? t('Continue in your browser…') : btn.dataset.label;
+  });
+  // Stays clickable so the user can start over if they closed the browser tab.
+  if (waiting) _googleWaitTimer = setTimeout(() => _googleSetWaiting(false), 5 * 60 * 1000);
+}
+
+async function startGoogleSignIn() {
+  setError(loginError, '');
+  setError(signupError, '');
+  const res = await window.electronAPI.startGoogleSignIn();
+  if (!res?.ok) {
+    setError(_googleErrorBox(), res?.message || t('Could not open your browser for Google sign-in.'));
+    return;
+  }
+  setSuccess(t('Finish signing in with Google in your browser, then come back here.'));
+  _googleSetWaiting(true);
+}
+
+document.querySelectorAll('.js-google-signin').forEach((btn) => btn.addEventListener('click', (e) => {
+  e.preventDefault();
+  startGoogleSignIn();
+}));
+
+// Sign-up step 1 in Google mode: hide name / email / password (the account
+// exists) and show which Google account is signed in.
+function _setGoogleSignupMode(on, user = null) {
+  document.querySelectorAll('#signup-form .js-su-account').forEach((el) => { el.style.display = on ? 'none' : ''; });
+  ['su-name', 'su-email', 'su-password', 'su-password2'].forEach((id) => { document.getElementById(id).required = !on; });
+  document.getElementById('su-google-note').style.display = on ? '' : 'none';
+  document.getElementById('su-google-email').textContent = on ? (user?.email || '') : '';
+}
+
+function _enterGoogleSignup(user) {
+  obGoogle = { user };
+  obPendingPaymentId = null;
+  // Filled so the Review step shows them; not sent (the account already has them).
+  document.getElementById('su-name').value = user?.name || '';
+  document.getElementById('su-email').value = user?.email || '';
+  document.getElementById('su-password').value = '';
+  document.getElementById('su-password2').value = '';
+  _setGoogleSignupMode(true, user);
+  showTab('signup');
+  _obSetStep(1);
+  document.getElementById('su-business').focus();
+}
+
+// Back to Log In before a business was made: sign this Google session out again.
+function _leaveGoogleSignup() {
+  obGoogle = null;
+  obPendingPaymentId = null;
+  _setGoogleSignupMode(false);
+  document.getElementById('su-name').value = '';
+  document.getElementById('su-email').value = '';
+  API.revokeToken().catch(() => {}).finally(() => window.electronAPI.setConfig({
+    token: null, user: null, business_id: null, business_name: null, branch_id: null,
+  }));
+}
+
+window.electronAPI.onGoogleAuthResult?.(async ({ code, state, error } = {}) => {
+  _googleSetWaiting(false);
+  setSuccess('');
+  const box = _googleErrorBox();
+  if (error || !code) {
+    setError(box, t(error || 'Google sign-in did not complete. Please try again.'));
+    return;
+  }
+  if (_googleBusy) return;
+  _googleBusy = true;
+  setSuccess(t('Signing you in…'));
+  try {
+    const res = await API.googleExchange(code, state);
+    if (res.status !== 200 || !res.body?.access_token) {
+      setSuccess('');
+      showApiError(box, res, null);
+      return;
+    }
+    const { access_token: token, user } = res.body;
+    await window.electronAPI.setConfig({ token, user, is_cashier: false, business_id: null, business_name: null, branch_id: null });
+
+    const bizRes = await API.businesses();
+    if (bizRes.status !== 200) {
+      setSuccess('');
+      showApiError(box, bizRes, null);
+      return;
+    }
+    const business = (bizRes.body.data || [])[0];
+    if (business) {
+      await window.electronAPI.setConfig({ business_id: business.id, business_name: business.name, branch_id: null });
+      await window.electronAPI.authSuccess();
+      return;
+    }
+
+    // New Google account (or one with no business yet): add the business in the wizard.
+    setSuccess('');
+    _enterGoogleSignup(user);
+  } catch (err) {
+    setSuccess('');
+    setError(box, err.message);
+  } finally {
+    _googleBusy = false;
+  }
+});

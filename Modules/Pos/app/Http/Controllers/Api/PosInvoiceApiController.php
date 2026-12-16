@@ -205,6 +205,8 @@ class PosInvoiceApiController extends Controller
                 'id'             => (int) $item->id,
                 'product_id'     => $item->product_id,
                 'item_type'      => $item->product_id ? 'product' : ($item->service_item_id ? 'service' : 'custom'),
+                // Sent back unchanged when the invoice is edited, so a service line keeps its link
+                'service_item_id'=> $item->service_item_id ? (int) $item->service_item_id : null,
                 'is_subscription'=> (bool) $item->product?->is_subscription,
                 'description'    => $item->description,
                 'serial_number'  => $item->serial_number,

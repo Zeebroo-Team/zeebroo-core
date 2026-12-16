@@ -35,6 +35,14 @@ const API = (() => {
       request('POST', '/auth/register', { ...payload, platform: 'pos_lite', password_confirmation: payload.password, device_name: 'pos-lite' }),
     businessCategories: () => request('GET', '/auth/business-categories'),
     businesses: () => request('GET', '/businesses'),
+    // Google sign-in: swap the one-time code from zeebroopos://oauth for a token
+    // (PosAuthApiController googleExchange). Response also has is_new_user.
+    googleExchange: (code, state) =>
+      request('POST', '/auth/google/exchange', { code, state, device_name: 'pos-lite' }),
+    // Business for a signed-in account that has none yet (Google sign-up), with
+    // the same `payment` block as /auth/register (PosBusinessesApiController store).
+    createBusiness: (payload) => request('POST', '/businesses', { ...payload, platform: 'pos_lite' }),
+    revokeToken: () => request('POST', '/auth/revoke'),
 
     // Onboarding: the single "Support POS Lite" package, and its Stripe checkout
     packages: () => request('GET', '/auth/packages?platform=pos_lite'),
@@ -52,12 +60,33 @@ const API = (() => {
     cancelBillingSubscription: () => request('POST', '/auth/payment/subscription/cancel'),
     resumeBillingSubscription: () => request('POST', '/auth/payment/subscription/resume'),
 
+    // Notification bell (js/notifications.js -> PosNotificationApiController).
+    // `types` limits to the alerts Lite has screens for, so the list, unread count,
+    // mark-all-read and clear-all leave the full app's CRM / Finance alerts alone.
+    notifications: ({ status, limit, types } = {}) => {
+      const qs = new URLSearchParams();
+      if (status) qs.set('status', status);
+      if (limit) qs.set('limit', String(limit));
+      if (types && types.length) qs.set('types', types.join(','));
+      return request('GET', `/notifications?${qs.toString()}`);
+    },
+    notificationMarkRead: (id) => request('POST', `/notifications/${id}/read`, {}),
+    notificationMarkUnread: (id) => request('POST', `/notifications/${id}/unread`, {}),
+    notificationsMarkAllRead: (types) => request('POST', `/notifications/read-all${types?.length ? `?types=${types.join(',')}` : ''}`, {}),
+    notificationDelete: (id) => request('DELETE', `/notifications/${id}`),
+    notificationsClearAll: (types) => request('DELETE', `/notifications/clear-all${types?.length ? `?types=${types.join(',')}` : ''}`),
+    notificationSettings: () => request('GET', '/notifications/settings'),
+    notificationSettingsUpdate: (data) => request('PUT', '/notifications/settings', data),
+
     // Catalog / sales
     products: (q, opts = {}) => {
       const qs = new URLSearchParams();
       if (q) qs.set('q', q);
       if (opts.filter) qs.set('filter', opts.filter); // 'rental' | 'dynamic' — POS mode tabs
       if (opts.categoryId) qs.set('category', opts.categoryId);
+      // grouped: main products only, variants picked in a popup (POS grid, js/variants.js).
+      // Pickers (quotations, purchase orders ...) keep the default flat list.
+      if (opts.grouped) qs.set('variants', 'group');
       const suffix = qs.toString();
       return request('GET', '/online/products' + (suffix ? `?${suffix}` : ''));
     },
@@ -77,8 +106,29 @@ const API = (() => {
       if (params.categoryId) qs.set('category', params.categoryId);
       qs.set('per_page', params.perPage || 20);
       qs.set('page', params.page || 1);
+      if (params.grouped) qs.set('variants', 'group'); // main products with a variant count (Products page)
       return request('GET', '/online/products?' + qs.toString());
     },
+
+    // Product variants (js/variants.js) — PosProductVariantApiController / PosProductAttributeApiController.
+    // Every variant is a normal product on the server, so cart, checkout and stock code are unchanged.
+    productVariantCards: (parentId) => request('GET', `/online/products?parent=${parentId}&per_page=100`),
+    productVariants: (id) => request('GET', `/online/products/${id}/variants`),
+    saveProductVariants: (id, payload) => request('PUT', `/online/products/${id}/variants`, payload),
+    productAttributes: () => request('GET', '/product-attributes'),
+    createProductAttribute: (payload) => request('POST', '/product-attributes', payload),
+    updateProductAttribute: (id, payload) => request('PATCH', `/product-attributes/${id}`, payload),
+    deleteProductAttribute: (id) => request('DELETE', `/product-attributes/${id}`),
+
+    // Serial number tracking (js/serials.js) — PosProductSerialApiController.
+    productSerials: (id, { status = '', q = '', limit = 500, branch_id } = {}) => {
+      const qs = new URLSearchParams({ status, q, limit: String(limit) });
+      if (branch_id) qs.set('branch_id', String(branch_id));
+      return request('GET', `/online/products/${id}/serials?${qs.toString()}`);
+    },
+    addProductSerials: (id, serials, layerId = null) => request('POST', `/online/products/${id}/serials`, { serial_numbers: serials, ...(layerId ? { product_stock_layer_id: layerId } : {}) }),
+    deleteProductSerial: (id, serialId) => request('DELETE', `/online/products/${id}/serials/${serialId}`),
+    serialLookup: (q) => request('GET', `/online/serials/lookup?q=${encodeURIComponent(q || '')}`),
     product: (id) => request('GET', `/online/products/${id}`),
     createProduct: (payload) => request('POST', '/online/products', payload),
     importProducts: (rows) => request('POST', '/online/products/import', { rows }),
@@ -133,6 +183,24 @@ const API = (() => {
     // Invoice Setup (template, paper, margins, arrangement — no letterhead)
     invoiceSetupGet: () => request('GET', '/online/invoice-setup'),
     invoiceSetupUpdate: (payload) => request('PATCH', '/online/invoice-setup', payload),
+    // Quotation Setup - its own template/colour/paper/margins, kept on the server
+    // (PosQuotationSetupApiController) so quotation PDFs use the same look
+    quotationSetupGet: () => request('GET', '/quotation-setup'),
+    quotationSetupUpdate: (payload) => request('PUT', '/quotation-setup', payload),
+
+    // Custom forms - js/custom-forms.js (account menu) and installment products (PosCustomFormApiController)
+    customForms: () => request('GET', '/custom-forms'),
+    customForm: (id) => request('GET', `/custom-forms/${id}`),
+    customFormCreate: (body) => request('POST', '/custom-forms', body),
+    customFormUpdate: (id, body) => request('PUT', `/custom-forms/${id}`, body),
+    customFormDuplicate: (id) => request('POST', `/custom-forms/${id}/duplicate`),
+    customFormDelete: (id) => request('DELETE', `/custom-forms/${id}`),
+
+    // Installment sales - js/installments.js, installment-sale.js, installment-collect.js (PosInstallmentApiController)
+    installmentPlans: (params = {}) => request('GET', `/installments?${new URLSearchParams(Object.entries(params).filter(([, v]) => v !== '' && v != null)).toString()}`),
+    installmentPlan: (id) => request('GET', `/installments/${id}`),
+    installmentSell: (body) => request('POST', '/installments', body),
+    installmentPay: (id, body) => request('POST', `/installments/${id}/payments`, body),
 
     // Customers
     customers: (params = {}) => {
@@ -262,6 +330,28 @@ const API = (() => {
     markQuotationAccepted: (id) => request('POST', `/quotations/${id}/accept`),
     markQuotationRejected: (id) => request('POST', `/quotations/${id}/reject`),
 
+    // Sales orders - js/sales.js (PosSalesOrderApiController). Confirm turns the order into an invoice.
+    salesOrders: (q, status) => request('GET', `/sales-orders?q=${encodeURIComponent(q || '')}&status=${encodeURIComponent(status || 'all')}`),
+    salesOrder: (id) => request('GET', `/sales-orders/${id}`),
+    createSalesOrder: (body) => request('POST', '/sales-orders', body),
+    updateSalesOrder: (id, body) => request('PATCH', `/sales-orders/${id}`, body),
+    confirmSalesOrder: (id) => request('POST', `/sales-orders/${id}/confirm`),
+    processSalesOrder: (id) => request('POST', `/sales-orders/${id}/process`),
+    completeSalesOrder: (id) => request('POST', `/sales-orders/${id}/complete`),
+    cancelSalesOrder: (id) => request('POST', `/sales-orders/${id}/cancel`),
+    deleteSalesOrder: (id) => request('DELETE', `/sales-orders/${id}`),
+
+    // Sales invoices - js/sales.js (PosInvoiceApiController)
+    invoices: (q, status) => request('GET', `/invoices?q=${encodeURIComponent(q || '')}&status=${encodeURIComponent(status || 'all')}`),
+    invoice: (id) => request('GET', `/invoices/${id}`),
+    createInvoice: (body) => request('POST', '/invoices', body),
+    updateInvoice: (id, body) => request('PATCH', `/invoices/${id}`, body),
+    invoiceSent: (id) => request('POST', `/invoices/${id}/mark-sent`),
+    invoicePaid: (id) => request('POST', `/invoices/${id}/mark-paid`),
+    invoiceOverdue: (id) => request('POST', `/invoices/${id}/mark-overdue`),
+    invoiceCancel: (id) => request('POST', `/invoices/${id}/cancel`),
+    deleteInvoice: (id) => request('DELETE', `/invoices/${id}`),
+
     // Sales Management — Recurring Sales (customer subscriptions)
     subscriptions: (params = {}) => {
       const qs = new URLSearchParams();
@@ -354,6 +444,21 @@ const API = (() => {
     couponLookup: (code) => request('GET', `/coupons/lookup?code=${encodeURIComponent(code || '')}`),
     couponGenerateCode: () => request('GET', '/coupons/generate-code'),
 
+    // Product discounts - a % or flat price cut on one product / selling unit
+    discounts: (q, status) => request('GET', `/discounts?q=${encodeURIComponent(q || '')}&status=${status || ''}`),
+    // includeMain: also list main products ("Polo (all variants)") for the discount / campaign pickers
+    discountProductOpts: (q, includeMain = false) => request('GET', `/discounts/product-options?q=${encodeURIComponent(q || '')}${includeMain ? '&include_main=1' : ''}`),
+    createDiscount: (payload) => request('POST', '/discounts', payload),
+    updateDiscount: (id, payload) => request('PATCH', `/discounts/${id}`, payload),
+    deleteDiscount: (id) => request('DELETE', `/discounts/${id}`),
+
+    // Sale campaigns - storewide or per-product discounts between two dates
+    saleCampaigns: (q, status) => request('GET', `/sale-campaigns?q=${encodeURIComponent(q || '')}&status=${status || ''}`),
+    saleCampaign: (id) => request('GET', `/sale-campaigns/${id}`),
+    createSaleCampaign: (payload) => request('POST', '/sale-campaigns', payload),
+    updateSaleCampaign: (id, payload) => request('PATCH', `/sale-campaigns/${id}`, payload),
+    deleteSaleCampaign: (id) => request('DELETE', `/sale-campaigns/${id}`),
+
     // Reports & Summaries
     todaySummary: () => request('GET', '/today-summary'),
     profitReport: (period) => request('GET', `/profit-report?period=${period || 30}`),
@@ -377,5 +482,15 @@ const API = (() => {
     branchUpdate: (id, payload) => request('PUT', `/branches/${id}`, payload),
     branchRemove: (id) => request('DELETE', `/branches/${id}`),
     branchesOnline: () => request('GET', '/online/branches'),
+
+    // Stock Audit (js/stock.js) — PosStockAuditApiController. Creating an audit
+    // snapshots every active product's stock; lines are saved as { [lineId]: { counted_qty, notes } }
+    // and finalizing writes the counted figures back to stock.
+    stockAudits: (page) => request('GET', `/stock-audits?page=${page || 1}`),
+    stockAudit: (id) => request('GET', `/stock-audits/${id}`),
+    createStockAudit: (payload) => request('POST', '/stock-audits', payload),
+    saveStockAuditLines: (id, lines) => request('PUT', `/stock-audits/${id}/lines`, { lines }),
+    finalizeStockAudit: (id) => request('POST', `/stock-audits/${id}/finalize`),
+    deleteStockAudit: (id) => request('DELETE', `/stock-audits/${id}`),
   };
 })();

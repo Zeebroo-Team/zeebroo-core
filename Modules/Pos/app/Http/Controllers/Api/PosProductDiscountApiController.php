@@ -30,8 +30,10 @@ class PosProductDiscountApiController extends Controller
             ->orderByDesc('created_at');
 
         if ($q !== '') {
-            $query->whereHas('product', fn ($pq) => $pq->where('name', 'like', "%{$q}%"))
-                  ->orWhere('name', 'like', "%{$q}%");
+            // Grouped, so the OR stays inside this business's discounts.
+            $query->where(fn ($w) => $w
+                ->whereHas('product', fn ($pq) => $pq->where('name', 'like', "%{$q}%"))
+                ->orWhere('name', 'like', "%{$q}%"));
         }
 
         if ($status === 'active') {

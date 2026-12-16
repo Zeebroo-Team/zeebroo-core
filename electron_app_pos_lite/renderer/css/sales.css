@@ -641,6 +641,17 @@
   width: fit-content;
 }
 
+/* Sales order / invoice form: several tags under one line (catalog item, S/N, own discount) */
+.df-line-tags { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+.qf-line-row input:disabled { background: var(--surface2); color: var(--muted); cursor: not-allowed; }
+
+/* Link-style button inside a detail row (Sales order → its invoice) */
+.salm-link-btn {
+  display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none;
+  font: inherit; font-weight: 600; color: var(--accent); cursor: pointer;
+}
+.salm-link-btn:hover { text-decoration: underline; }
+
 .qf-add-line-row { display: flex; gap: 16px; margin-top: 10px; }
 
 .qf-add-line {

@@ -161,6 +161,36 @@ test('each recipient gets a queued email unless they turned CRM emails off', fun
     expect(crmNotified(CrmNotifier::TYPE_LEAD_CLOSED))->toBe([3, 6]);
 });
 
+test('a types filter (POS Lite bell) narrows the list, the unread count, mark-all-read and clear-all', function () {
+    app(CrmNotifier::class)->notify($this->lead, [3], CrmNotifier::TYPE_LEAD_ASSIGNED, 'Lead assigned to you', 'Hi');
+    PosNotification::query()->create([
+        'business_id' => 7, 'user_id' => null, 'branch_id' => null,
+        'type' => PosNotification::TYPE_STOCK_LOW, 'reference_type' => 'stock_summary', 'reference_id' => 0,
+        'title' => 'Low stock', 'message' => '2 products', 'payload' => [],
+    ]);
+    $svc  = app(PosNotificationService::class);
+    $biz  = Business::find(7);
+    $lite = [PosNotification::TYPE_STOCK_LOW, PosNotification::TYPE_STOCK_OUT];
+
+    $list = $svc->list($biz, null, 50, 3, $lite);
+    expect(collect($list['data'])->pluck('type')->all())->toBe([PosNotification::TYPE_STOCK_LOW])
+        ->and($list['unread_count'])->toBe(1);
+
+    // No filter still lists both (the full desktop app)
+    expect(collect($svc->list($biz, null, 50, 3)['data'])->pluck('type')->all())
+        ->toContain(PosNotification::TYPE_STOCK_LOW, CrmNotifier::TYPE_LEAD_ASSIGNED);
+
+    // Lite's mark-all-read and clear-all leave the CRM alert alone
+    $svc->markAllRead($biz, 3, $lite);
+    expect(PosNotification::query()->where('type', CrmNotifier::TYPE_LEAD_ASSIGNED)->sole()->read_at)->toBeNull();
+    $svc->clearAll($biz, 3, $lite);
+    expect(PosNotification::query()->where('type', PosNotification::TYPE_STOCK_LOW)->exists())->toBeFalse()
+        ->and(PosNotification::query()->where('type', CrmNotifier::TYPE_LEAD_ASSIGNED)->exists())->toBeTrue();
+
+    // A filter with nothing in it matches nothing
+    expect($svc->list($biz, null, 50, 3, [])['data'])->toBe([]);
+});
+
 test('the desktop bell lists CRM notifications with their deep link', function () {
     app(CrmNotifier::class)->notify($this->lead, [3], CrmNotifier::TYPE_LEAD_ASSIGNED, 'Lead assigned to you', 'Hi');
 
