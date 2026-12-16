@@ -58,6 +58,9 @@ const API = (() => {
       if (q) qs.set('q', q);
       if (opts.filter) qs.set('filter', opts.filter); // 'rental' | 'dynamic' — POS mode tabs
       if (opts.categoryId) qs.set('category', opts.categoryId);
+      // grouped: main products only, variants picked in a popup (POS grid, js/variants.js).
+      // Pickers (quotations, purchase orders ...) keep the default flat list.
+      if (opts.grouped) qs.set('variants', 'group');
       const suffix = qs.toString();
       return request('GET', '/online/products' + (suffix ? `?${suffix}` : ''));
     },
@@ -77,8 +80,29 @@ const API = (() => {
       if (params.categoryId) qs.set('category', params.categoryId);
       qs.set('per_page', params.perPage || 20);
       qs.set('page', params.page || 1);
+      if (params.grouped) qs.set('variants', 'group'); // main products with a variant count (Products page)
       return request('GET', '/online/products?' + qs.toString());
     },
+
+    // Product variants (js/variants.js) — PosProductVariantApiController / PosProductAttributeApiController.
+    // Every variant is a normal product on the server, so cart, checkout and stock code are unchanged.
+    productVariantCards: (parentId) => request('GET', `/online/products?parent=${parentId}&per_page=100`),
+    productVariants: (id) => request('GET', `/online/products/${id}/variants`),
+    saveProductVariants: (id, payload) => request('PUT', `/online/products/${id}/variants`, payload),
+    productAttributes: () => request('GET', '/product-attributes'),
+    createProductAttribute: (payload) => request('POST', '/product-attributes', payload),
+    updateProductAttribute: (id, payload) => request('PATCH', `/product-attributes/${id}`, payload),
+    deleteProductAttribute: (id) => request('DELETE', `/product-attributes/${id}`),
+
+    // Serial number tracking (js/serials.js) — PosProductSerialApiController.
+    productSerials: (id, { status = '', q = '', limit = 500, branch_id } = {}) => {
+      const qs = new URLSearchParams({ status, q, limit: String(limit) });
+      if (branch_id) qs.set('branch_id', String(branch_id));
+      return request('GET', `/online/products/${id}/serials?${qs.toString()}`);
+    },
+    addProductSerials: (id, serials, layerId = null) => request('POST', `/online/products/${id}/serials`, { serial_numbers: serials, ...(layerId ? { product_stock_layer_id: layerId } : {}) }),
+    deleteProductSerial: (id, serialId) => request('DELETE', `/online/products/${id}/serials/${serialId}`),
+    serialLookup: (q) => request('GET', `/online/serials/lookup?q=${encodeURIComponent(q || '')}`),
     product: (id) => request('GET', `/online/products/${id}`),
     createProduct: (payload) => request('POST', '/online/products', payload),
     importProducts: (rows) => request('POST', '/online/products/import', { rows }),
@@ -133,6 +157,16 @@ const API = (() => {
     // Invoice Setup (template, paper, margins, arrangement — no letterhead)
     invoiceSetupGet: () => request('GET', '/online/invoice-setup'),
     invoiceSetupUpdate: (payload) => request('PATCH', '/online/invoice-setup', payload),
+
+    // Custom forms (read only here; built in the full desktop app) - customer details of installment products
+    customForms: () => request('GET', '/custom-forms'),
+    customForm: (id) => request('GET', `/custom-forms/${id}`),
+
+    // Installment sales - js/installments.js, installment-sale.js, installment-collect.js (PosInstallmentApiController)
+    installmentPlans: (params = {}) => request('GET', `/installments?${new URLSearchParams(Object.entries(params).filter(([, v]) => v !== '' && v != null)).toString()}`),
+    installmentPlan: (id) => request('GET', `/installments/${id}`),
+    installmentSell: (body) => request('POST', '/installments', body),
+    installmentPay: (id, body) => request('POST', `/installments/${id}/payments`, body),
 
     // Customers
     customers: (params = {}) => {

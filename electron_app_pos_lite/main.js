@@ -724,6 +724,7 @@ function _escposBuffer(receipt, paperWidth, margins = {}, logo = null) {
     const total = parseFloat(item.total).toFixed(2).padStart(TOTF);
     println((name + qty + price + total).slice(0, COL));
     if (parseFloat(item.discount) > 0) println(('  Discount: -' + parseFloat(item.discount).toFixed(2)).slice(0, COL));
+    if (item.serial) println(('  S/N: ' + item.serial).slice(0, COL)); // serial-numbered unit
   }
   line();
 

@@ -446,15 +446,18 @@ function renderProductRows() {
       p.is_subscription ? `<span class="row-flag" title="${t('Subscription')}"><i class="fa-solid fa-repeat"></i></span>` : '',
       p.is_bundle ? `<span class="row-flag" title="${t('Bundle')}"><i class="fa-solid fa-cubes"></i></span>` : '',
     ].join('');
+    const priceText = p.has_variants && window.Variants
+      ? Variants.priceRangeText(p, money)
+      : money(p.discounted_sell_price ?? p.unit_sell_price);
     return `
     <tr data-id="${p.id}">
       <td>
-        <div class="row-title">${esc(p.name)} ${badges}</div>
+        <div class="row-title">${esc(p.name)} ${badges}${window.Variants ? Variants.badgeHtml(p) : ''}</div>
         ${p.sku ? `<div class="row-sub">${esc(p.sku)}</div>` : ''}
       </td>
       <td>${esc(categoryName(p.category_ids))}</td>
       <td>${esc(p.unit) || '—'}</td>
-      <td>${money(p.discounted_sell_price ?? p.unit_sell_price)}</td>
+      <td>${priceText}</td>
       <td>${Math.floor(stock)}</td>
       <td><span class="status-badge ${stockClass}">${stockLabel}</span></td>
       <td>
@@ -487,6 +490,7 @@ async function loadProducts() {
     categoryId: document.getElementById('product-category-filter').value,
     page: productsPage,
     perPage: PRODUCTS_PER_PAGE,
+    grouped: true, // a product with variants is one row (its variants are in the detail view)
   });
   if (res.status !== 200) {
     document.getElementById('product-rows').innerHTML =
@@ -553,19 +557,25 @@ $('#prod-sku-gen')?.addEventListener('click', _prodGenerateSku);
 $('#prod-f-sku')?.addEventListener('input', () => { if (!_prod.editingId) _prodBatchRender(); });
 
 // ── Image picker (upload or browse the online file manager) ───────────
-const _imgPicker = { _pendingFilePath: null, _folderId: null };
+const _imgPicker = { _pendingFilePath: null, _folderId: null, _onPick: null };
 
-function _imgPickerOpen() {
+// onPick(fileId, url) receives the chosen image instead of the main product
+// image (used by the variant rows).
+function _imgPickerOpen(onPick) {
+  _imgPicker._onPick = typeof onPick === 'function' ? onPick : null;
   openModal('img-picker-modal');
   _imgPickerTabSwitch('upload');
 }
 function _imgPickerSelected(fileId, url) {
-  _prodSetImage(fileId, url);
+  if (_imgPicker._onPick) _imgPicker._onPick(fileId, url);
+  else _prodSetImage(fileId, url);
   _imgPickerClose();
 }
+window.openProductImagePicker = (onPick) => _imgPickerOpen(onPick);
 function _imgPickerClose() {
   closeModal('img-picker-modal');
   _imgPicker._pendingFilePath = null;
+  _imgPicker._onPick = null;
   $('#img-upload-preview').style.display = 'none';
   $('#img-upload-drop').style.display = 'block';
 }
@@ -1078,6 +1088,7 @@ async function _prodOpenModal(editId) {
   $('#prod-f-warranty-duration').value = '';
   $$('#prod-warranty-duration-row .warranty-chip').forEach((c) => c.classList.remove('active'));
   $('#prod-f-expiry').checked = false;
+  $('#prod-f-track-serial').checked = false;
   $('#prod-f-exp-date').value = '';
   $('#prod-f-loyalty').checked = false;
   $('#prod-f-customer-required').checked = false;
@@ -1163,6 +1174,7 @@ async function _prodOpenModal(editId) {
     $('#prod-f-warranty-duration').value = p.warranty_duration || '';
     _prodSyncWarrantyChips();
     $('#prod-f-expiry').checked = !!p.track_expiry;
+    $('#prod-f-track-serial').checked = !!p.track_serial;
     $('#prod-f-exp-date').value = p.exp_date || '';
     $('#prod-f-loyalty').checked = !!p.loyalty_redeemable;
     $('#prod-f-model-no').value = p.model_no || '';
@@ -1216,19 +1228,42 @@ async function _prodOpenModal(editId) {
     _prod.batches.push({ qty: '', cost: '', selling: '', wholesale: '' });
     _prodBatchRender();
   }
+
+  // Variants section on the Pricing & Stock tab (hides the single price / stock
+  // fields while the product has variants)
+  if (window.Variants) await Variants.onProductModalOpen(isEdit ? editData : null);
+  // Advanced "Pay as Installment" switch + its Installment tab (js/installments.js)
+  if (window.Installments) await Installments.onProductModalOpen(isEdit ? editData : null);
 }
 
 document.getElementById('add-product-btn').addEventListener('click', () => _prodOpenModal(null));
+document.getElementById('inv-variants-btn')?.addEventListener('click', () => { if (window.Variants) Variants.onManageClick(); });
+document.getElementById('inv-serial-lookup-btn')?.addEventListener('click', () => { if (window.Serials) Serials.lookup(); });
+
+// Serial Number Tracking card: the product's serials (js/serials.js). A new
+// product is saved first, so its serials have something to belong to.
+$('#prod-serial-manage')?.addEventListener('click', () => {
+  if (!window.Serials) return;
+  if (!_prod.editingId) { showToast(t('Save the product first, then add its serial numbers.'), 'error'); return; }
+  Serials.manage({ id: _prod.editingId, name: $('#prod-f-name').value.trim() || t('Product') });
+});
 async function openEditProduct(id) { await _prodOpenModal(id); }
 
 // ── Save ──────────────────────────────────────────────────────────────
 async function _prodSave(andNew) {
   const name = $('#prod-f-name').value.trim();
-  const price = parseFloat($('#prod-f-price').value);
+  const withVariants = !!(window.Variants && Variants.formActive());
+  // With variants the main product's price follows its lowest variant price
+  const price = withVariants ? Variants.formMinPrice() : parseFloat($('#prod-f-price').value);
   const errEl = document.getElementById('product-error');
   errEl.classList.remove('show');
   if (!name) { errEl.textContent = t('Product name is required.'); errEl.classList.add('show'); return; }
-  if (isNaN(price) || price < 0) { errEl.textContent = t('Selling price must be 0 or more.'); errEl.classList.add('show'); return; }
+  if (withVariants) {
+    const problem = Variants.formProblem();
+    if (problem) { errEl.textContent = problem; errEl.classList.add('show'); switchProductTab('pricing'); return; }
+  } else if (isNaN(price) || price < 0) { errEl.textContent = t('Selling price must be 0 or more.'); errEl.classList.add('show'); return; }
+  const installmentProblem = window.Installments ? Installments.formProblem() : '';
+  if (installmentProblem) { errEl.textContent = installmentProblem; errEl.classList.add('show'); switchProductTab('installment'); return; }
 
   const btn = $('#prod-modal-save') || document.getElementById('product-save-btn');
   const btnNew = $('#prod-modal-save-new');
@@ -1290,6 +1325,7 @@ async function _prodSave(andNew) {
     has_warranty: $('#prod-f-warranty').checked,
     warranty_duration: $('#prod-f-warranty').checked ? ($('#prod-f-warranty-duration').value.trim() || null) : null,
     track_expiry: $('#prod-f-expiry').checked,
+    track_serial: $('#prod-f-track-serial').checked,
     delivery_methods: $$('#prod-delivery-partners [data-delivery-key]')
       .filter((chk) => chk.checked)
       .map((chk) => ({ key: chk.dataset.deliveryKey, price: parseFloat($(`#prod-delivery-price-${chk.dataset.deliveryKey}`).value) || 0 })),
@@ -1314,6 +1350,7 @@ async function _prodSave(andNew) {
     item_wise_discount: $('#prod-f-item-discount').checked,
   };
   if (_prod.imageFileId) payload.file_manager_file_ids = [_prod.imageFileId];
+  if (window.Installments) Object.assign(payload, Installments.payload());
   if (!_prod.editingId) {
     payload.opening_batches = _prod.batches
       .filter((b) => parseFloat(b.qty) > 0)
@@ -1323,6 +1360,13 @@ async function _prodSave(andNew) {
         selling_price: _prod.batchPricing ? (parseFloat(b.selling) || null) : null,
         wholesale_price: _prod.batchPricing ? (parseFloat(b.wholesale) || null) : null,
       }));
+  }
+  if (withVariants) {
+    // Stock lives on the variants: the main product keeps none
+    delete payload.stock_quantity;
+    payload.opening_batches = [];
+    payload.cost_price = null;
+    payload.wholesale_price = null;
   }
 
   try {
@@ -1335,7 +1379,27 @@ async function _prodSave(andNew) {
       errEl.classList.add('show');
       return;
     }
+    if (withVariants) {
+      const productId = _prod.editingId || res.body?.data?.id;
+      if (!(await Variants.saveForm(productId))) {
+        // The product is saved; keep the form open as an edit so the variants can be fixed and saved again
+        if (!_prod.editingId && productId) {
+          _prod.editingId = productId;
+          document.getElementById('product-modal-title').innerHTML = `<i class="fa-solid fa-box"></i> ${t('Edit Product')}`;
+          const saveNewBtn = $('#prod-modal-save-new');
+          if (saveNewBtn) saveNewBtn.style.display = 'none';
+        }
+        loadProducts();
+        return;
+      }
+    }
     showToast(t(_prod.editingId ? '{name} updated.' : '{name} added.', { name: res.body.data?.name || name }), 'success');
+    // New serial-tracked product with opening stock: record the units' serials now
+    const saved = res.body?.data;
+    const openingQty = (payload.opening_batches || []).reduce((s, b) => s + (Number(b.quantity) || 0), 0);
+    if (!_prod.editingId && payload.track_serial && !withVariants && saved?.id && openingQty > 0 && window.Serials) {
+      Serials.manage({ id: saved.id, name: saved.name || name }, { expected: openingQty });
+    }
     if (andNew && !_prod.editingId) {
       loadProducts();
       _prodOpenModal(null);
@@ -1367,6 +1431,7 @@ const _PROD_PANE_META = {
   media: { label: 'Media', icon: 'fa-image' },
   advanced: { label: 'Advanced', icon: 'fa-sliders' },
   delivery: { label: 'Delivery', icon: 'fa-truck' },
+  installment: { label: 'Installment', icon: 'fa-calendar-days' },
 };
 
 const _PROD_FIELD_MAP = [
@@ -1386,6 +1451,8 @@ const _PROD_FIELD_MAP = [
   { id: 'brands', label: 'Brands', icon: 'fa-trademark', section: 'Media', getEl() { return document.getElementById('prod-brand-wrap')?.closest('.po-field'); } },
   { id: 'bundle', label: 'Bundle Product', icon: 'fa-cubes', section: 'Advanced', getEl() { return document.querySelector('#product-modal .prod-bundle-toggle-row'); } },
   { id: 'warranty', label: 'Warranty', icon: 'fa-shield-halved', section: 'Advanced', getEl() { return document.getElementById('prod-f-warranty')?.closest('.prod-adv-card'); } },
+  { id: 'track-serial', label: 'Serial Number Tracking', icon: 'fa-barcode', section: 'Advanced', getEl() { return document.getElementById('prod-f-track-serial')?.closest('.prod-adv-card'); } },
+  { id: 'installment', label: 'Pay as Installment', icon: 'fa-calendar-days', section: 'Advanced', getEl() { return document.getElementById('prod-f-installment')?.closest('.prod-adv-card'); } },
   { id: 'expiry', label: 'Expiration', icon: 'fa-calendar-xmark', section: 'Advanced', getEl() { return document.getElementById('prod-f-expiry')?.closest('.prod-adv-card'); } },
   { id: 'loyalty', label: 'Loyalty Redeemable', icon: 'fa-star', section: 'Advanced', getEl() { return document.getElementById('prod-f-loyalty')?.closest('.prod-adv-card'); } },
   { id: 'customer-required', label: 'Customer Required', icon: 'fa-user-check', section: 'Advanced', getEl() { return document.getElementById('prod-f-customer-required')?.closest('.prod-adv-card'); } },
@@ -1612,7 +1679,8 @@ async function openProductDetail(productId, productName) {
   $('#inv-hero-img').innerHTML = '<div class="inv-thumb-ph inv-thumb-lg"><i class="fa-solid fa-box"></i></div>';
   $('#inv-tab-delivery').style.display = 'none';
   $('#inv-tab-rental').style.display = 'none';
-  ['overview', 'pricing', 'stock', 'images', 'variants', 'delivery', 'rental'].forEach((t) => {
+  $('#inv-tab-serials').style.display = 'none';
+  ['overview', 'pricing', 'stock', 'images', 'variants', 'serials', 'delivery', 'rental'].forEach((t) => {
     $(`#inv-pane-${t}`).innerHTML = `<div class="inv-pane-loading"><i class="fa-solid fa-spinner fa-spin"></i> ${window.t('Loading…')}</div>`;
   });
 
@@ -1781,6 +1849,8 @@ function renderProductDetail(p, stockHistory = []) {
   }
   if (p.is_bundle) badges.push(`<span class="inv-badge inv-badge-purple"><i class="fa-solid fa-cubes"></i> ${t('Bundle')}</span>`);
   if (p.has_warranty) badges.push(`<span class="inv-badge inv-badge-blue"><i class="fa-solid fa-shield-halved"></i> ${t('Warranty')}</span>`);
+  if (p.track_serial) badges.push(`<span class="inv-badge inv-badge-gray"><i class="fa-solid fa-barcode"></i> ${t('Serial numbers')}</span>`);
+  if (p.is_installment) badges.push(`<span class="inv-badge inv-badge-green"><i class="fa-solid fa-calendar-days"></i> ${t('Installments')}</span>`);
   if (p.track_expiry) badges.push(`<span class="inv-badge inv-badge-amber"><i class="fa-solid fa-calendar-xmark"></i> ${t('Expiry')}</span>`);
   if (p.courier_delivery || p.delivery_methods?.length) badges.push(`<span class="inv-badge inv-badge-purple"><i class="fa-solid fa-truck"></i> ${t('Courier')}</span>`);
   if (p.loyalty_redeemable) badges.push(`<span class="inv-badge inv-badge-green"><i class="fa-solid fa-star"></i> ${t('Loyalty')}</span>`);
@@ -1908,6 +1978,12 @@ function renderProductDetail(p, stockHistory = []) {
         <table class="inv-detail-table inv-variants-table"><thead><tr><th class="inv-dt-label">${t('Variant')}</th><th class="inv-dt-val">${t('SKU')}</th><th class="inv-dt-val">${t('Price')}</th><th class="inv-dt-val">${t('Stock')}</th><th class="inv-dt-val">${t('Status')}</th></tr></thead>
         <tbody>${variants.map((v) => `<tr><td class="inv-dt-label">${esc(v.name || v.variant_name || '—')}</td><td class="inv-dt-val">${esc(v.sku || '—')}</td><td class="inv-dt-val">${v.price != null ? money(v.price) : '—'}</td><td class="inv-dt-val">${v.stock_quantity ?? v.stock ?? '—'}</td><td class="inv-dt-val"><span class="inv-badge ${v.is_active !== false ? 'inv-badge-green' : 'inv-badge-gray'}">${v.is_active !== false ? t('Active') : t('Inactive')}</span></td></tr>`).join('')}</tbody></table></div>`
     : `<div class="inv-pane-empty"><i class="fa-solid fa-layer-group"></i><p>${t('No variants for this product')}</p></div>`;
+
+  // ── Serial Numbers tab (Serial Number Tracking on). A main product with
+  // variants holds no stock: each variant has its own serials. ──
+  const showSerials = !!p.track_serial && !p.has_variants && !!window.Serials;
+  $('#inv-tab-serials').style.display = showSerials ? '' : 'none';
+  if (showSerials) Serials.renderTab($('#inv-pane-serials'), p);
 
   // ── Delivery tab ──
   const deliveryMethods = Array.isArray(p.delivery_methods) ? p.delivery_methods : [];

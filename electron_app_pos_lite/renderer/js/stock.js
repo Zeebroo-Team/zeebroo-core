@@ -1043,9 +1043,12 @@
       document.getElementById('grnpo-total').textContent = money(total);
     }
 
+    // Serial-numbered products: serials of the units received, per purchase item
+    const poSerials = new Map();
+
     document.getElementById('grnpo-line-rows').innerHTML = items.map((it) => `
       <div class="qf-line-row" data-purchase-item-id="${it.id}">
-        <div class="qf-line-desc-wrap"><input type="text" class="qf-line-desc" value="${esc(it.product_name)} (${t('{n} remaining', { n: it.quantity_remaining })})" disabled></div>
+        <div class="qf-line-desc-wrap"><input type="text" class="qf-line-desc" value="${esc(it.product_name)} (${t('{n} remaining', { n: it.quantity_remaining })})" disabled>${it.track_serial ? serialLineBtn(0) : ''}</div>
         <input type="number" class="qf-line-qty" min="0" max="${it.quantity_remaining}" step="0.001" value="${it.quantity_remaining}">
         <input type="number" class="qf-line-price" min="0" step="0.01" value="${it.unit_cost}">
         <span class="qf-line-total">${money(it.quantity_remaining * it.unit_cost)}</span>
@@ -1054,6 +1057,18 @@
 
     document.querySelectorAll('#grnpo-line-rows .qf-line-qty, #grnpo-line-rows .qf-line-price').forEach((inp) => inp.addEventListener('input', recalc));
     recalc();
+    document.querySelectorAll('#grnpo-line-rows .qf-sn-btn').forEach((btn) => btn.addEventListener('click', async () => {
+      const row = btn.closest('.qf-line-row');
+      const itemId = Number(row.dataset.purchaseItemId);
+      const it = items.find((x) => x.id === itemId);
+      const max = parseFloat(row.querySelector('.qf-line-qty').value) || 0;
+      if (!it || !window.Serials) return;
+      if (max <= 0) { showToast(t('Enter the quantity received first.'), 'error'); return; }
+      const list = await Serials.multi({ id: it.product_id, name: it.product_name }, { mode: 'receive', max, initial: poSerials.get(itemId) || [] });
+      if (!list) return;
+      poSerials.set(itemId, list);
+      btn.innerHTML = serialLineLabel(list.length);
+    }));
 
     document.getElementById('grnpo-back').addEventListener('click', renderGoodsReceive);
     document.getElementById('grnpo-cancel').addEventListener('click', renderGoodsReceive);
@@ -1062,12 +1077,23 @@
     await populateBranchSelect(document.getElementById('grnpo-branch'), purchase.branch_id);
 
     document.getElementById('grnpo-save').addEventListener('click', async () => {
-      const lines = [...document.querySelectorAll('#grnpo-line-rows .qf-line-row')].map((row) => ({
-        purchase_item_id: Number(row.dataset.purchaseItemId),
-        quantity_received: parseFloat(row.querySelector('.qf-line-qty').value) || 0,
-      })).filter((l) => l.quantity_received > 0);
+      const lines = [...document.querySelectorAll('#grnpo-line-rows .qf-line-row')].map((row) => {
+        const itemId = Number(row.dataset.purchaseItemId);
+        const serials = poSerials.get(itemId) || [];
+        return {
+          purchase_item_id: itemId,
+          quantity_received: parseFloat(row.querySelector('.qf-line-qty').value) || 0,
+          ...(serials.length ? { serial_numbers: serials } : {}),
+        };
+      }).filter((l) => l.quantity_received > 0);
 
       if (!lines.length) { await zeebrooAlert(t('Enter a quantity for at least one item.'), { tone: 'warning', title: t('Missing information') }); return; }
+      const tooMany = lines.find((l) => (l.serial_numbers || []).length > l.quantity_received);
+      if (tooMany) {
+        const it = items.find((x) => x.id === tooMany.purchase_item_id);
+        await zeebrooAlert(t('{name} has more serial numbers than units received. Remove some serials or raise the quantity.', { name: it?.product_name || '' }), { tone: 'warning', title: t('Missing information') });
+        return;
+      }
 
       const payload = {
         received_date: document.getElementById('grnpo-date').value,
@@ -1104,7 +1130,7 @@
     }
     rowsEl.innerHTML = grnDirectLines.map((line, idx) => `
       <div class="qf-line-row" data-idx="${idx}">
-        <div class="qf-line-desc-wrap"><input type="text" class="qf-line-desc" value="${esc(line.name)}" disabled></div>
+        <div class="qf-line-desc-wrap"><input type="text" class="qf-line-desc" value="${esc(line.name)}" disabled>${line.track_serial ? serialLineBtn((line.serials || []).length) : ''}</div>
         <input type="number" class="qf-line-qty" min="0.001" step="0.001" value="${line.quantity}">
         <input type="number" class="qf-line-price" min="0" step="0.01" value="${line.unit_cost}">
         <span class="qf-line-total">${money(line.quantity * line.unit_cost)}</span>
@@ -1124,7 +1150,30 @@
         recalcGrnDirectTotal();
       });
       row.querySelector('.qf-line-remove').addEventListener('click', () => { grnDirectLines.splice(idx, 1); renderGrnDirectLines(); recalcGrnDirectTotal(); });
+      // Serial-numbered product: serials of the units received on this line
+      const snBtn = row.querySelector('.qf-sn-btn');
+      snBtn?.addEventListener('click', async () => {
+        const line = grnDirectLines[idx];
+        if (!line || !window.Serials) return;
+        if (!(line.quantity > 0)) { showToast(t('Enter the quantity received first.'), 'error'); return; }
+        const list = await Serials.multi({ id: line.product_id, name: line.name }, { mode: 'receive', max: line.quantity, initial: line.serials || [] });
+        if (!list) return;
+        line.serials = list;
+        snBtn.innerHTML = serialLineLabel(list.length);
+      });
     });
+  }
+
+  // ── Serial-numbered lines (Goods Receive, Stock Transfer; js/serials.js) ──
+  function serialLineLabel(count, need = null) {
+    const text = need != null
+      ? t('{n} of {need} serials', { n: count, need })
+      : count ? t(count === 1 ? '{n} serial' : '{n} serials', { n: count }) : t('Add serials');
+    return `<i class="fa-solid fa-barcode"></i> ${esc(text)}`;
+  }
+  function serialLineBtn(count, need = null) {
+    const short = need != null && count !== need;
+    return `<button type="button" class="salm-btn-ghost qf-sn-btn" style="height:24px;padding:0 9px;font-size:11px;margin-top:4px${short ? ';color:#b45309' : ''}">${serialLineLabel(count, need)}</button>`;
   }
 
   function recalcGrnDirectTotal() {
@@ -1191,7 +1240,7 @@
     document.getElementById('grndirect-back').addEventListener('click', renderGoodsReceive);
     document.getElementById('grndirect-cancel').addEventListener('click', renderGoodsReceive);
     document.getElementById('grndirect-add-line').addEventListener('click', () => openProductPicker((p) => {
-      grnDirectLines.push({ product_id: p.id, name: p.name, quantity: 1, unit_cost: p.cost_price ?? p.unit_sell_price ?? 0 });
+      grnDirectLines.push({ product_id: p.id, name: p.name, quantity: 1, unit_cost: p.cost_price ?? p.unit_sell_price ?? 0, track_serial: !!p.track_serial, serials: [] });
       renderGrnDirectLines();
       recalcGrnDirectTotal();
     }));
@@ -1217,6 +1266,11 @@
 
   async function submitGrnDirectForm() {
     if (!grnDirectLines.length) { await zeebrooAlert(t('Add at least one line item.'), { tone: 'warning', title: t('Missing information') }); return; }
+    const tooMany = grnDirectLines.find((l) => (l.serials || []).length > l.quantity);
+    if (tooMany) {
+      await zeebrooAlert(t('{name} has more serial numbers than units received. Remove some serials or raise the quantity.', { name: tooMany.name }), { tone: 'warning', title: t('Missing information') });
+      return;
+    }
 
     const supplierId = document.getElementById('grndirect-supplier').value;
     const payload = {
@@ -1225,7 +1279,10 @@
       received_date: document.getElementById('grndirect-date').value,
       reference: document.getElementById('grndirect-reference').value.trim() || null,
       notes: document.getElementById('grndirect-notes').value.trim() || null,
-      items: grnDirectLines.filter((l) => l.quantity > 0).map((l) => ({ product_id: l.product_id, quantity_received: l.quantity, unit_cost: l.unit_cost })),
+      items: grnDirectLines.filter((l) => l.quantity > 0).map((l) => ({
+        product_id: l.product_id, quantity_received: l.quantity, unit_cost: l.unit_cost,
+        ...(l.track_serial && l.serials?.length ? { serial_numbers: l.serials } : {}),
+      })),
       ...readPaymentFields('grndirect-pay'),
     };
 
@@ -1435,7 +1492,8 @@
 
     const linesHtml = (tr.lines || []).map((l) => `
       <div class="salm-item-row">
-        <div><div class="salm-item-name">${esc(l.product_name)}</div><div class="salm-item-meta">${esc(l.sku) || ''}</div></div>
+        <div><div class="salm-item-name">${esc(l.product_name)}</div><div class="salm-item-meta">${esc(l.sku) || ''}</div>
+          ${(l.serial_numbers || []).length ? `<div class="salm-item-meta" style="font-family:ui-monospace,Consolas,monospace;white-space:normal"><i class="fa-solid fa-barcode"></i> ${l.serial_numbers.map(esc).join(', ')}</div>` : ''}</div>
         <div class="salm-item-total">${l.quantity}</div>
       </div>`).join('') || `<div class="salm-item-row"><span class="salm-item-meta">${t('No items.')}</span></div>`;
 
@@ -1488,16 +1546,41 @@
     }
     rowsEl.innerHTML = trLines.map((line, idx) => `
       <div class="qf-line-row" data-idx="${idx}" style="grid-template-columns:1fr 120px 40px">
-        <div class="qf-line-desc-wrap"><input type="text" class="qf-line-desc" value="${esc(line.name)}" disabled></div>
-        <input type="number" class="qf-line-qty" min="0.001" step="0.001" value="${line.quantity}">
+        <div class="qf-line-desc-wrap"><input type="text" class="qf-line-desc" value="${esc(line.name)}" disabled>${line.track_serial ? serialLineBtn((line.serials || []).length, line.quantity) : ''}</div>
+        <input type="number" class="qf-line-qty" min="${line.track_serial ? 1 : 0.001}" step="${line.track_serial ? 1 : 0.001}" value="${line.quantity}">
         <button type="button" class="qf-line-remove" title="${t('Remove')}"><i class="fa-solid fa-trash"></i></button>
       </div>`).join('');
 
     rowsEl.querySelectorAll('.qf-line-row').forEach((row) => {
       const idx = Number(row.dataset.idx);
-      row.querySelector('.qf-line-qty').addEventListener('input', (e) => { trLines[idx].quantity = parseFloat(e.target.value) || 0; });
+      const snBtn = row.querySelector('.qf-sn-btn');
+      const paintSn = () => {
+        if (!snBtn) return;
+        const l = trLines[idx];
+        snBtn.innerHTML = serialLineLabel((l.serials || []).length, l.quantity);
+        snBtn.style.color = (l.serials || []).length !== l.quantity ? '#b45309' : '';
+      };
+      row.querySelector('.qf-line-qty').addEventListener('input', (e) => { trLines[idx].quantity = parseFloat(e.target.value) || 0; paintSn(); });
       row.querySelector('.qf-line-remove').addEventListener('click', () => { trLines.splice(idx, 1); renderTrLines(); });
+      snBtn?.addEventListener('click', async () => { await pickTransferSerials(trLines[idx]); paintSn(); });
     });
+  }
+
+  // Serial-numbered product: tick which units go on the transfer (one per unit)
+  async function pickTransferSerials(line) {
+    if (!line || !window.Serials) return false;
+    if (!Number.isInteger(line.quantity) || line.quantity < 1) {
+      showToast(t('This product has serial numbers - enter a whole quantity.'), 'error');
+      return false;
+    }
+    const fromId = document.getElementById('tr-from')?.value;
+    if (!fromId) { showToast(t('Select the source branch first.'), 'error'); return false; }
+    const list = await Serials.multi({ id: line.product_id, name: line.name }, {
+      mode: 'send', max: line.quantity, initial: (line.serials || []).slice(0, line.quantity), branchId: Number(fromId),
+    });
+    if (!list) return false;
+    line.serials = list;
+    return true;
   }
 
   async function renderStockTransferForm() {
@@ -1542,9 +1625,20 @@
     document.getElementById('tr-form-back').addEventListener('click', renderStockTransfers);
     document.getElementById('tr-form-cancel').addEventListener('click', renderStockTransfers);
     document.getElementById('tr-add-line').addEventListener('click', () => openProductPicker((p) => {
-      trLines.push({ product_id: p.id, name: p.name, quantity: 1 });
+      const line = { product_id: p.id, name: p.name, quantity: 1, track_serial: !!p.track_serial, serials: [] };
+      trLines.push(line);
       renderTrLines();
+      // Serial-numbered product: pick the unit now (the branch must be chosen first)
+      if (line.track_serial && document.getElementById('tr-from')?.value) pickTransferSerials(line).then(renderTrLines);
     }));
+    // Serials are per branch: a different source branch means picking them again
+    document.getElementById('tr-from').addEventListener('change', () => {
+      if (trLines.some((l) => l.serials?.length)) {
+        trLines.forEach((l) => { l.serials = []; });
+        renderTrLines();
+        showToast(t('Source branch changed - pick the serial numbers again.'), 'error');
+      }
+    });
     document.getElementById('tr-save').addEventListener('click', submitStockTransferForm);
 
     renderTrLines();
@@ -1563,12 +1657,22 @@
     if (!fromId || !toId) { await zeebrooAlert(t('Select both a source and destination branch.'), { tone: 'warning', title: t('Missing information') }); return; }
     if (fromId === toId) { await zeebrooAlert(t('The destination branch must be different from the source branch.'), { tone: 'warning', title: t('Invalid selection') }); return; }
     if (!trLines.length) { await zeebrooAlert(t('Add at least one line item.'), { tone: 'warning', title: t('Missing information') }); return; }
+    // Serial-numbered products move unit by unit, with their serials
+    const short = trLines.find((l) => l.track_serial && l.quantity > 0 && (l.serials || []).length !== l.quantity);
+    if (short) {
+      await zeebrooAlert(t('Tick {n} serial numbers for {name}.', { n: short.quantity, name: short.name }), { tone: 'warning', title: t('Missing information') });
+      if (await pickTransferSerials(short)) renderTrLines();
+      return;
+    }
 
     const payload = {
       from_branch_id: Number(fromId),
       to_branch_id: Number(toId),
       notes: document.getElementById('tr-notes').value.trim() || null,
-      lines: trLines.filter((l) => l.quantity > 0).map((l) => ({ product_id: l.product_id, quantity: l.quantity })),
+      lines: trLines.filter((l) => l.quantity > 0).map((l) => ({
+        product_id: l.product_id, quantity: l.quantity,
+        ...(l.track_serial ? { serial_numbers: l.serials || [] } : {}),
+      })),
     };
 
     const saveBtn = document.getElementById('tr-save');

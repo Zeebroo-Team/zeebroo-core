@@ -1363,6 +1363,20 @@
                   </div>
                   <label class="sm-switch"><input type="checkbox" id="sm-choose-price"><span class="sm-switch-track"></span></label>
                 </div>
+                <div class="sm-toggle-row">
+                  <div class="sm-toggle-info">
+                    <span class="sm-toggle-name">${t('Product variants')}</span>
+                    <span class="sm-toggle-desc">${t('Sell products in options like color or size, each with its own SKU, price and stock')}</span>
+                  </div>
+                  <label class="sm-switch"><input type="checkbox" id="sm-product-variants"><span class="sm-switch-track"></span></label>
+                </div>
+                <div class="sm-toggle-row">
+                  <div class="sm-toggle-info">
+                    <span class="sm-toggle-name">${t('Installment sales')}</span>
+                    <span class="sm-toggle-desc">${t('Sell products in installments at the POS and collect the payments (Installments tab)')}</span>
+                  </div>
+                  <label class="sm-switch"><input type="checkbox" id="sm-installments-enabled"><span class="sm-switch-track"></span></label>
+                </div>
               </div>
             </div>
             <div class="sm-panel" id="sm-tab-accounts" style="display:none">
@@ -1810,6 +1824,8 @@
       $('sm-checkout-modal').checked = !!d.checkout_modal_enabled;
       $('sm-stock-mode').value = d.stock_selection_mode || 'fifo';
       $('sm-choose-price').checked = !!d.choose_price;
+      $('sm-product-variants').checked = !!d.product_variants_enabled;
+      $('sm-installments-enabled').checked = d.installments_enabled !== false;
     }
 
     async function save() {
@@ -1837,6 +1853,8 @@
         checkout_modal_enabled: $('sm-checkout-modal').checked,
         stock_selection_mode: $('sm-stock-mode').value,
         choose_price: $('sm-choose-price').checked,
+        product_variants_enabled: $('sm-product-variants').checked,
+        installments_enabled: $('sm-installments-enabled').checked,
       };
 
       const res = await API.settingsUpdate(payload);

@@ -34,6 +34,7 @@
     { key: 'reverts', icon: 'fa-ban', title: 'Reverted Bills', desc: 'Bills undone because they were entered by mistake, with the reason.', accent: '#dc2626' },
     { key: 'cheques', icon: 'fa-money-check', title: 'Cheques', desc: 'Customer cheques taken at checkout — claim them once deposited.', accent: '#0284c7' },
     { key: 'credits', icon: 'fa-hand-holding-dollar', title: 'Pending Credits', desc: 'Unpaid credit sales by customer — receive their payments.', accent: '#ea580c' },
+    { key: 'installments', icon: 'fa-calendar-days', title: 'Installments', desc: 'Installment plans, what is due or overdue, and their payments.', accent: '#0f766e' },
   ];
 
   // ── Small shared helpers ──────────────────────────────────────────────────
@@ -187,6 +188,11 @@
     reverts: renderReverts,
     cheques: renderCheques,
     credits: renderCredits,
+    // js/installment-collect.js
+    installments: () => {
+      if (window.InstallmentCollect) InstallmentCollect.renderSalesSection(sectionBody);
+      else sectionBody.innerHTML = `<div class="salm-empty">${t('Installments are not available here.')}</div>`;
+    },
   };
 
   function openSection(key) {
@@ -318,6 +324,14 @@
     wirePayButtons(rowsEl, list, () => { closeDetail(); loadTransactions(); });
   }
 
+  // Serial-numbered unit: its serial under the line (a returned or reverted unit's serial is back in stock)
+  function serialMeta(it) {
+    if (!it.serial_number) return '';
+    const flag = it.serial_conflict
+      ? ` <span style="color:#b45309" title="${esc(t('This serial was already sold when this offline sale synced'))}"><i class="fa-solid fa-triangle-exclamation"></i></span>` : '';
+    return `<div class="salm-item-meta" style="font-family:ui-monospace,Consolas,monospace"><i class="fa-solid fa-barcode"></i> S/N ${esc(it.serial_number)}${flag}</div>`;
+  }
+
   async function openSaleDetail(id) {
     openDetail({ title: t('Loading…'), bodyHtml: `<div class="salm-loading">${t('Loading…')}</div>` });
     const res = await API.sale(id);
@@ -330,7 +344,7 @@
 
     const itemsHtml = (s.items || []).map((it) => `
       <div class="salm-item-row">
-        <div><div class="salm-item-name">${esc(it.product_name)}</div><div class="salm-item-meta">${it.quantity} × ${money(it.unit_sell_price)}</div></div>
+        <div><div class="salm-item-name">${esc(it.product_name)}</div><div class="salm-item-meta">${it.quantity} × ${money(it.unit_sell_price)}</div>${serialMeta(it)}</div>
         <div class="salm-item-total">${money(it.line_total)}</div>
       </div>`).join('') || `<div class="salm-item-row"><span class="salm-item-meta">${t('No items.')}</span></div>`;
 
@@ -719,6 +733,7 @@
         <div>
           <div class="salm-item-name">${esc(it.product_name)}${it.type === 'service' ? ` <span class="salm-muted-inline">(${t('service')})</span>` : ''}</div>
           <div class="salm-item-meta">${qty(it.quantity)} × ${money(it.unit_sell_price)}${returned ? ` · ${t('returned before')} ${qty(returned)}` : ''} · ${t('restocked')} ${restocked ? qty(restocked) : '—'}</div>
+          ${serialMeta(it)}
         </div>
         <div class="salm-item-total">${money(it.line_total)}</div>
       </div>`;
