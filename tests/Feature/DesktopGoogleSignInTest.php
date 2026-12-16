@@ -132,6 +132,45 @@ it('sends Google errors back to the desktop app', function () {
         ->assertSee('socibiz://oauth?error=', false);
 });
 
+it('remembers which desktop app started the sign-in', function () {
+    $this->get('/auth/google/desktop?app=lite&state='.$this->state)
+        ->assertRedirect()
+        ->assertSessionHas('oauth_desktop_app', 'lite');
+
+    // Unknown app values fall back to the full desktop app; the scheme is never taken from the request.
+    $this->get('/auth/google/desktop?app=evil://x&state='.$this->state)
+        ->assertSessionHas('oauth_desktop_app', 'desktop');
+});
+
+it('sends POS Lite back to its own zeebroopos:// link', function () {
+    User::query()->create(['name' => 'Jane', 'email' => 'jane@example.com', 'password' => 'x']);
+    fakeGoogleUser('g-123', 'jane@example.com');
+
+    $res = $this->withSession(['oauth_desktop_state' => $this->state, 'oauth_desktop_app' => 'lite'])
+        ->get('/auth/google/callback');
+
+    $res->assertOk()
+        ->assertSee('zeebroopos://oauth?code=', false)
+        ->assertDontSee('socibiz://', false)
+        ->assertSee('Open Zeebroo POS Lite');
+
+    preg_match('/zeebroopos:\/\/oauth\?code=([A-Za-z0-9]+)&amp;state=([A-Za-z0-9]+)/', $res->getContent(), $m);
+    $this->postJson('/api/v1/pos/auth/google/exchange', ['code' => $m[1], 'state' => $this->state, 'device_name' => 'pos-lite'])
+        ->assertOk()
+        ->assertJsonPath('user.email', 'jane@example.com');
+});
+
+it('sends POS Lite Google errors back to zeebroopos://', function () {
+    $provider = Mockery::mock();
+    $provider->shouldReceive('redirectUrl')->andReturnSelf();
+    $provider->shouldReceive('user')->andThrow(new RuntimeException('denied'));
+    Socialite::shouldReceive('driver')->with('google')->andReturn($provider);
+
+    $this->withSession(['oauth_desktop_state' => $this->state, 'oauth_desktop_app' => 'lite'])->get('/auth/google/callback')
+        ->assertOk()
+        ->assertSee('zeebroopos://oauth?error=', false);
+});
+
 it('only redeems a code once and only with its own state', function () {
     $user = User::query()->create(['name' => 'Jane', 'email' => 'jane@example.com', 'password' => 'x']);
     $code = app(DesktopGoogleHandoffService::class)->issue($user, $this->state, true);

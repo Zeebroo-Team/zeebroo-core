@@ -42,6 +42,7 @@ final class GoogleAuthService
         $portalOrigin = (bool)   $request->session()->pull('oauth_origin_portal', false);
         $desktopState = $request->session()->pull('oauth_desktop_state');
         $desktopState = DesktopGoogleHandoffService::isValidState($desktopState) ? (string) $desktopState : null;
+        $desktopClient = DesktopGoogleHandoffService::client($request->session()->pull('oauth_desktop_app'));
 
         try {
             /** @var SocialiteUser $googleUser */
@@ -52,7 +53,7 @@ final class GoogleAuthService
             $message = __('Google sign-in was cancelled or failed. Please try again.');
 
             return $desktopState !== null
-                ? $this->desktopReturn($desktopState, null, $message)
+                ? $this->desktopReturn($desktopClient, $desktopState, null, $message)
                 : redirect()->route($failRoute)->withErrors(['email' => $message]);
         }
 
@@ -61,7 +62,7 @@ final class GoogleAuthService
             $message = __('Your Google account did not share an email address.');
 
             return $desktopState !== null
-                ? $this->desktopReturn($desktopState, null, $message)
+                ? $this->desktopReturn($desktopClient, $desktopState, null, $message)
                 : redirect()->route($failRoute)->withErrors(['email' => $message]);
         }
 
@@ -76,7 +77,7 @@ final class GoogleAuthService
         $resolved = $this->resolveWorkspaceUser($googleUser, $gid, $email);
         if (is_string($resolved)) {
             return $desktopState !== null
-                ? $this->desktopReturn($desktopState, null, $resolved)
+                ? $this->desktopReturn($desktopClient, $desktopState, null, $resolved)
                 : redirect()->route($failRoute)->withErrors(['email' => $resolved]);
         }
 
@@ -92,7 +93,7 @@ final class GoogleAuthService
         // ── Desktop app: hand a one-time code back to the app, don't sign the browser in ─
         if ($desktopState !== null) {
             if (! $user->is_active) {
-                return $this->desktopReturn($desktopState, null, __('Your account has been disabled. Contact an administrator.'));
+                return $this->desktopReturn($desktopClient, $desktopState, null, __('Your account has been disabled. Contact an administrator.'));
             }
 
             UserActivityLog::record(
@@ -105,7 +106,7 @@ final class GoogleAuthService
 
             $code = app(DesktopGoogleHandoffService::class)->issue($user, $desktopState, $isNewUser);
 
-            return $this->desktopReturn($desktopState, $code, null);
+            return $this->desktopReturn($desktopClient, $desktopState, $code, null);
         }
 
         Auth::login($user, true);
@@ -180,9 +181,10 @@ final class GoogleAuthService
 
     /**
      * Page shown in the browser at the end of a desktop-app Google sign-in. It
-     * opens socibiz://oauth so the app picks up the one-time code (or the error).
+     * opens socibiz://oauth (POS Lite: zeebroopos://oauth) so the app that
+     * started it picks up the one-time code (or the error).
      */
-    private function desktopReturn(string $state, ?string $code, ?string $error): Response
+    private function desktopReturn(string $client, string $state, ?string $code, ?string $error): Response
     {
         $query = $code !== null
             ? ['code' => $code, 'state' => $state]
@@ -190,7 +192,8 @@ final class GoogleAuthService
 
         return response()
             ->view('auth::auth.google-desktop-return', [
-                'deepLink' => 'socibiz://oauth?'.http_build_query($query, '', '&', PHP_QUERY_RFC3986),
+                'deepLink' => DesktopGoogleHandoffService::deepLink($client, $query),
+                'appName' => DesktopGoogleHandoffService::appName($client),
                 'success' => $code !== null,
                 'error' => $error,
             ])

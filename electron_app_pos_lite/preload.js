@@ -18,6 +18,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
   openExternal: (url) => ipcRenderer.invoke('open-external', url),
   onPaymentDeepLink: (cb) => ipcRenderer.on('payment-deep-link', (_e, payload) => cb(payload)),
 
+  // Google sign-in: opens the system browser; the result comes back via
+  // onGoogleAuthResult as { code, state } or { error } (zeebroopos://oauth, see main.js).
+  startGoogleSignIn: () => ipcRenderer.invoke('google-sign-in-start'),
+  onGoogleAuthResult: (cb) => ipcRenderer.on('google-auth-result', (_e, payload) => cb(payload)),
+
   // Laravel POS API (Modules/Pos/routes/api.php, prefix /api/v1/pos)
   apiRequest: (method, path, body) => ipcRenderer.invoke('api-request', { method, path, body }),
 

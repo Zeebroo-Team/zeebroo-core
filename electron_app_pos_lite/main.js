@@ -100,6 +100,14 @@ function createAuthWindow() {
   attachMacShortcuts(authWindow);
   authWindow.loadFile(path.join(__dirname, 'renderer', 'auth.html'));
   authWindow.once('ready-to-show', () => authWindow.show());
+  // A Google sign-in link that arrived while the window was (re)loading.
+  authWindow.webContents.on('did-finish-load', () => {
+    if (!queuedGoogleResult) return;
+    const payload = queuedGoogleResult;
+    queuedGoogleResult = null;
+    // Give auth.js a moment to register its listener after the DOM loads.
+    setTimeout(() => authWindow?.webContents.send('google-auth-result', payload), 500);
+  });
   authWindow.on('closed', () => { authWindow = null; });
 }
 
@@ -146,6 +154,86 @@ if (process.defaultApp) {
   app.setAsDefaultProtocolClient('zeebroopos');
 }
 
+// ── Google sign-in (system browser → zeebroopos://oauth?code=…&state=…) ──
+// Same flow as the full desktop app (electron_app/main.js): the renderer asks
+// main to start; main makes a random `state`, opens
+// {web}/auth/google/desktop?app=lite&state=… in the default browser and
+// remembers the state. `app=lite` makes the server send the browser back to
+// zeebroopos:// instead of the full app's socibiz://. Only a link carrying the
+// same state is forwarded to the auth window, which swaps code + state for a
+// token at POST /auth/google/exchange. The token never travels in a URL.
+const crypto = require('crypto');
+const GOOGLE_STATE_TTL_MS = 10 * 60 * 1000;
+let pendingGoogleState = null;   // { state, at }
+let queuedGoogleResult = null;   // deep link that arrived before the auth window was ready
+
+function webBaseUrl() {
+  return API_BASE_URL.replace(/\/+$/, '').replace(/\/api\/v1\/pos$/, '');
+}
+
+function rememberGoogleState(state) {
+  pendingGoogleState = { state, at: Date.now() };
+  // Also on disk, so a link that cold-launches the app (app was closed) still matches.
+  config = { ...config, google_oauth_state: pendingGoogleState };
+  try { saveConfig(config); } catch (_) {}
+}
+
+function takeGoogleState() {
+  const pending = pendingGoogleState || config.google_oauth_state || null;
+  pendingGoogleState = null;
+  if (config.google_oauth_state) {
+    const { google_oauth_state, ...rest } = config;
+    config = rest;
+    try { saveConfig(config); } catch (_) {}
+  }
+  if (!pending || Date.now() - pending.at > GOOGLE_STATE_TTL_MS) return null;
+  return pending.state;
+}
+
+function sendGoogleResult(payload) {
+  // Already signed in (main window open): a stale browser tab re-opened the link.
+  if (!authWindow && mainWindow) return;
+  if (authWindow && !authWindow.webContents.isLoading()) {
+    if (authWindow.isMinimized()) authWindow.restore();
+    authWindow.focus();
+    authWindow.webContents.send('google-auth-result', payload);
+  } else {
+    queuedGoogleResult = payload;
+    if (!authWindow && app.isReady()) createAuthWindow();
+  }
+}
+
+function handleGoogleDeepLink(parsed) {
+  const state = parsed.searchParams.get('state') || '';
+  const code = parsed.searchParams.get('code');
+  const error = parsed.searchParams.get('error');
+  const expected = takeGoogleState();
+  const matches = !!expected && state.length === expected.length
+    && crypto.timingSafeEqual(Buffer.from(state), Buffer.from(expected));
+
+  if (!matches) {
+    sendGoogleResult({ error: 'This Google sign-in was not started from this app or has expired. Please try again.' });
+    return;
+  }
+  if (error || !code) {
+    sendGoogleResult({ error: error || 'Google sign-in did not complete. Please try again.' });
+    return;
+  }
+  sendGoogleResult({ code, state });
+}
+
+ipcMain.handle('google-sign-in-start', async () => {
+  const state = crypto.randomBytes(32).toString('hex');
+  rememberGoogleState(state);
+  const url = `${webBaseUrl()}/auth/google/desktop?app=lite&state=${encodeURIComponent(state)}`;
+  try {
+    await shell.openExternal(url);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, message: e.message };
+  }
+});
+
 // Forwards the payment result to whichever window is open — the onboarding
 // wizard lives in the auth window, so that's the one that needs the event.
 // Never trust the link's status alone; the renderer re-verifies against the
@@ -153,6 +241,7 @@ if (process.defaultApp) {
 function handleDeepLink(url) {
   try {
     const parsed = new URL(url);
+    if (parsed.host === 'oauth') { handleGoogleDeepLink(parsed); return; }
     if (parsed.host !== 'payment') return;
     const status = parsed.searchParams.get('status');
     const paymentId = parsed.searchParams.get('payment_id');
@@ -183,9 +272,16 @@ if (!gotLock) {
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
 
+  // Cold launch from a Google sign-in link (Windows/Linux pass the URL as argv):
+  // queue the result; the auth window delivers it once loaded.
   const alreadyLoggedIn = !!(config.token && config.business_id);
+  const coldUrl = process.platform !== 'darwin' ? process.argv.find((a) => a.startsWith('zeebroopos://oauth')) : null;
+  if (coldUrl && !alreadyLoggedIn) {
+    try { handleGoogleDeepLink(new URL(coldUrl)); } catch (_) {}
+  }
+
   if (alreadyLoggedIn) createMainWindow();
-  else createAuthWindow();
+  else if (!authWindow) createAuthWindow();
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {

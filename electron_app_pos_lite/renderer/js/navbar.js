@@ -188,6 +188,44 @@
   window.zeebrooConfirm = zeebrooConfirm;
   window.zeebrooAlert = zeebrooAlert;
 
+  // ── Custom Forms window (js/custom-forms.js + css/custom-forms.css) ──────
+  // Loaded the first time it is opened, so no page has to include it.
+  // openCustomForms({ onClose({ changed, forms }) }) - used by the profile menu
+  // and the product Installment tab (js/installments.js).
+  let cfmLoading = null;
+  function loadCustomForms() {
+    if (window.CustomForms) return Promise.resolve();
+    if (!cfmLoading) {
+      // Wait for the stylesheet too, so the window never shows unstyled
+      const css = document.querySelector('link[href="css/custom-forms.css"]') ? Promise.resolve() : new Promise((resolve) => {
+        const link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = 'css/custom-forms.css';
+        link.onload = resolve;
+        link.onerror = resolve;
+        document.head.appendChild(link);
+      });
+      const js = new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = 'js/custom-forms.js';
+        s.onload = resolve;
+        s.onerror = () => { s.remove(); reject(new Error('custom-forms.js failed to load')); };
+        document.body.appendChild(s);
+      });
+      cfmLoading = Promise.all([css, js]).catch((e) => { cfmLoading = null; throw e; });
+    }
+    return cfmLoading;
+  }
+  window.openCustomForms = async (opts) => {
+    try {
+      await loadCustomForms();
+      window.CustomForms.open(opts);
+    } catch (e) {
+      console.error('[custom-forms]', e);
+      zeebrooAlert(t('Could not open Custom Forms. Reload the page and try again.'), { tone: 'warning' });
+    }
+  };
+
   // ── Keyboard shortcuts ───────────────────────────────────────────────────
   // Only lists shortcuts that are actually wired up (below and in each
   // screen's own script) — screens with no shortcuts of their own just show
@@ -3459,6 +3497,7 @@ ${ctx.hdrCss}</style></head><body><div class="pg">
       <button class="um-item" id="um-billing" type="button" role="menuitem" data-owner-only><i class="fa-solid fa-file-invoice-dollar"></i> ${t('Billing & Payments')}</button>
       <div class="um-sep" data-owner-only></div>
       <button class="um-item" id="um-settings" type="button" role="menuitem" data-owner-only><i class="fa-solid fa-gear"></i> ${t('Settings')}</button>
+      <button class="um-item" id="um-custom-forms" type="button" role="menuitem" data-owner-only><i class="fa-solid fa-file-pen"></i> ${t('Custom Forms')}</button>
       <div class="um-sep"></div>
       <button class="um-item" id="um-shortcuts" type="button" role="menuitem">
         <i class="fa-solid fa-keyboard"></i> <span>${t('Keyboard Shortcuts')}</span>
@@ -3500,6 +3539,7 @@ ${ctx.hdrCss}</style></head><body><div class="pg">
   $('um-language').addEventListener('click', () => { setOpen(false); openLanguageWindow(); });
   $('um-billing').addEventListener('click', () => { setOpen(false); openBillingWindow(); });
   $('um-settings').addEventListener('click', () => { setOpen(false); openSettingsWindow(); });
+  $('um-custom-forms').addEventListener('click', () => { setOpen(false); window.openCustomForms(); });
   $('um-shortcuts').addEventListener('click', () => { setOpen(false); openShortcutsWindow(); });
   $('um-updates').addEventListener('click', () => { setOpen(false); openUpdateWindow(); });
 

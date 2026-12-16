@@ -35,6 +35,14 @@ const API = (() => {
       request('POST', '/auth/register', { ...payload, platform: 'pos_lite', password_confirmation: payload.password, device_name: 'pos-lite' }),
     businessCategories: () => request('GET', '/auth/business-categories'),
     businesses: () => request('GET', '/businesses'),
+    // Google sign-in: swap the one-time code from zeebroopos://oauth for a token
+    // (PosAuthApiController googleExchange). Response also has is_new_user.
+    googleExchange: (code, state) =>
+      request('POST', '/auth/google/exchange', { code, state, device_name: 'pos-lite' }),
+    // Business for a signed-in account that has none yet (Google sign-up), with
+    // the same `payment` block as /auth/register (PosBusinessesApiController store).
+    createBusiness: (payload) => request('POST', '/businesses', { ...payload, platform: 'pos_lite' }),
+    revokeToken: () => request('POST', '/auth/revoke'),
 
     // Onboarding: the single "Support POS Lite" package, and its Stripe checkout
     packages: () => request('GET', '/auth/packages?platform=pos_lite'),
@@ -158,9 +166,13 @@ const API = (() => {
     invoiceSetupGet: () => request('GET', '/online/invoice-setup'),
     invoiceSetupUpdate: (payload) => request('PATCH', '/online/invoice-setup', payload),
 
-    // Custom forms (read only here; built in the full desktop app) - customer details of installment products
+    // Custom forms - js/custom-forms.js (account menu) and installment products (PosCustomFormApiController)
     customForms: () => request('GET', '/custom-forms'),
     customForm: (id) => request('GET', `/custom-forms/${id}`),
+    customFormCreate: (body) => request('POST', '/custom-forms', body),
+    customFormUpdate: (id, body) => request('PUT', `/custom-forms/${id}`, body),
+    customFormDuplicate: (id) => request('POST', `/custom-forms/${id}/duplicate`),
+    customFormDelete: (id) => request('DELETE', `/custom-forms/${id}`),
 
     // Installment sales - js/installments.js, installment-sale.js, installment-collect.js (PosInstallmentApiController)
     installmentPlans: (params = {}) => request('GET', `/installments?${new URLSearchParams(Object.entries(params).filter(([, v]) => v !== '' && v != null)).toString()}`),

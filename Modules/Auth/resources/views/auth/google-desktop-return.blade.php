@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>Zeebroo POS - {{ $success ? __('Signed in') : __('Sign-in failed') }}</title>
+@php($appName = $appName ?? 'Zeebroo POS')
+<title>{{ $appName }} - {{ $success ? __('Signed in') : __('Sign-in failed') }}</title>
 <style>
   :root { color-scheme: light dark; }
   body {
@@ -41,13 +42,13 @@
   @if ($success)
     <div class="icon icon--success">&#10003;</div>
     <h1>{{ __('You are signed in') }}</h1>
-    <p>{{ __('Return to the Zeebroo POS app to continue. You can close this tab.') }}</p>
+    <p>{{ __('Return to the :app app to continue. You can close this tab.', ['app' => $appName]) }}</p>
   @else
     <div class="icon icon--failed">&times;</div>
     <h1>{{ __('Google sign-in did not complete') }}</h1>
     <p>{{ $error }}</p>
   @endif
-  <a class="btn" id="return-link" href="{{ $deepLink }}">{{ __('Open Zeebroo POS') }}</a>
+  <a class="btn" id="return-link" href="{{ $deepLink }}">{{ __('Open :app', ['app' => $appName]) }}</a>
 </div>
 <script>
   // Best-effort auto-return. Some browsers only open a custom protocol after

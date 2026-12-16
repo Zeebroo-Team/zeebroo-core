@@ -129,6 +129,16 @@
   .lv-mini { height:26px; padding:0 9px; border-radius:7px; border:1px solid var(--border); background:#fff; color:var(--muted); font-size:11.5px; font-weight:600; cursor:pointer; white-space:nowrap; }
   .lv-mini:hover { border-color:var(--accent); color:var(--accent); }
   .lv-mini:disabled { opacity:.4; pointer-events:none; }
+  .lv-quick { background:#f6f8fa; border:1px solid var(--border); border-radius:8px; padding:10px 12px; margin-bottom:10px; }
+  .lv-quick-title { font-size:12px; font-weight:600; margin-bottom:8px; display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+  .lv-quick-title span { font-weight:500; color:var(--muted); }
+  .lv-quick .lv-bulk { background:none; border:none; padding:0; margin:0; }
+  .lv-grid tr.lv-group td { background:#f6f8fa; font-weight:700; font-size:12px; padding:6px 10px; }
+  .lv-group-in { display:flex; align-items:center; gap:8px; }
+  .lv-group-in span { font-weight:500; color:var(--muted); font-size:11px; }
+  .lv-group-in em { font-style:normal; font-weight:500; font-size:11px; color:var(--accent); cursor:pointer; }
+  .lv-group-in em:hover { text-decoration:underline; }
+  .lv-grid .lv-group-img { width:28px; height:28px; flex:none; }
   .lv-bulk { display:flex; flex-wrap:wrap; gap:8px; align-items:flex-end; background:#f6f8fa; border:1px solid var(--border); border-radius:8px; padding:10px 12px; margin-bottom:10px; }
   .lv-bulk label { display:flex; flex-direction:column; gap:4px; font-size:11px; font-weight:600; color:var(--muted); }
   .lv-bulk input { width:105px; height:32px; }
@@ -538,6 +548,7 @@
       selectedValues: {},       // attrId -> Set(valueId)
       existing: [],             // variants already saved
       rows: new Map(),          // comboKey -> row
+      groupImages: {},          // first-attribute valueId -> { fileId, url } shared by the group
       bulk: { cost: '', price: '', wholesale: '', qty: '' },
     };
   }
@@ -591,6 +602,18 @@
         }
         // Combinations skipped earlier come back unticked, so an unrelated edit
         // does not create them by surprise.
+        // A group whose saved variants all share one image keeps it as the group
+        // image, so a size added later (Blue / L) picks it up too.
+        if (V.form.attributeIds.length >= 2) {
+          const byGroup = {};
+          for (const row of V.form.rows.values()) (byGroup[row.valueIds[0]] ||= []).push(row);
+          for (const [g, list] of Object.entries(byGroup)) {
+            const first = list[0];
+            if (first.fileId && list.every((r) => r.fileId === first.fileId)) {
+              V.form.groupImages[g] = { fileId: first.fileId, url: first.imageUrl };
+            }
+          }
+        }
         syncRows();
         for (const row of V.form.rows.values()) if (!row.existing) row.include = false;
       } else {
@@ -644,10 +667,11 @@
     for (const ids of combos) {
       const key = comboKey(ids);
       if (!f.rows.has(key)) {
+        const gImg = f.attributeIds.length >= 2 ? f.groupImages[ids[0]] : null;
         f.rows.set(key, {
           id: null, key, include: true, existing: false, valueIds: ids,
           sku: '', cost: f.bulk.cost, price: f.bulk.price, wholesale: f.bulk.wholesale, qty: f.bulk.qty,
-          stock: null, active: true, fileId: null, imageUrl: null,
+          stock: null, active: true, fileId: gImg?.fileId || null, imageUrl: gImg?.url || null,
         });
       }
     }
@@ -656,6 +680,11 @@
 
   function rowLabel(row) {
     return V.form.attributeIds.map((a, i) => valueById(attrById(a), row.valueIds[i])?.name || '?').join(' / ');
+  }
+
+  /** Label without the first value (shown in the group header instead). */
+  function rowSubLabel(row) {
+    return V.form.attributeIds.slice(1).map((a, i) => valueById(attrById(a), row.valueIds[i + 1])?.name || '?').join(' / ');
   }
 
   function rowSkuPreview(row) {
@@ -746,6 +775,7 @@
     const newCount = rows.filter((r) => r.include && !r.existing).length;
     const skipped = rows.length - included;
     const anyNew = rows.some((r) => !r.existing);
+    const grouped = f.attributeIds.length >= 2;
     const allActive = rows.length > 0 && rows.every((r) => r.active);
     const countText = `<span><b>${included}</b> ${esc(t(included === 1 ? 'variant' : 'variants'))}</span>`
       + (savedCount ? `<span>${esc(t('{n} saved', { n: savedCount }))}</span>` : '')
@@ -760,7 +790,7 @@
           <td class="lv-c-check">${r.existing
             ? `<i class="fa-solid fa-circle-check" style="color:var(--accent)" title="${esc(t('Saved variant'))}"></i>`
             : `<input type="checkbox" data-f="include" ${r.include ? 'checked' : ''} title="${esc(t(r.include ? 'Untick to skip this variant (you can add it later)' : 'Tick to create this variant'))}">`}</td>
-          <td class="lv-c-label">${esc(rowLabel(r))}${r.existing ? '' : r.include ? `<span class="lv-tag new">${esc(t('NEW'))}</span>` : `<span class="lv-tag skip">${esc(t('SKIPPED'))}</span>`}</td>
+          <td class="lv-c-label">${esc(grouped ? rowSubLabel(r) : rowLabel(r))}${r.existing ? '' : r.include ? `<span class="lv-tag new">${esc(t('NEW'))}</span>` : `<span class="lv-tag skip">${esc(t('SKIPPED'))}</span>`}</td>
           <td class="lv-c-sku"><input class="lv-input" data-f="sku" maxlength="120" value="${esc(r.sku)}" placeholder="${esc(rowSkuPreview(r))}"${dis(r)}></td>
           <td class="lv-c-num"><input type="number" min="0" step="0.01" class="lv-input" data-f="cost" value="${esc(r.cost)}" placeholder="0.00"${dis(r)}></td>
           <td class="lv-c-num"><input type="number" min="0" step="0.01" class="lv-input" data-f="price" value="${esc(r.price)}" placeholder="0.00"${dis(r)}></td>
@@ -773,15 +803,41 @@
         </tr>`;
     };
 
+    // With 2+ attributes, rows are grouped by the first one (Red, Blue) under a
+    // header row that also sets one image for the whole group.
+    let tbody = '';
+    if (grouped) {
+      let lastGroup = null;
+      for (const r of rows) {
+        if (r.valueIds[0] !== lastGroup) {
+          lastGroup = r.valueIds[0];
+          const name = valueById(attrById(f.attributeIds[0]), lastGroup)?.name || '?';
+          const n = rows.filter((x) => x.valueIds[0] === lastGroup && x.include).length;
+          const gImg = f.groupImages[lastGroup];
+          tbody += `<tr class="lv-group"><td colspan="9"><div class="lv-group-in">
+            <button type="button" class="lv-img-btn lv-group-img" data-group-img="${lastGroup}" title="${esc(gImg ? t('Change the {name} image (right-click to remove)', { name }) : t('One image for every {name} variant', { name }))}">${gImg ? `<img src="${esc(gImg.url)}" alt="">` : '<i class="fa-regular fa-image"></i>'}</button>
+            <b>${esc(name)}</b><span>${esc(t(n === 1 ? '{n} variant' : '{n} variants', { n }))}</span>
+            ${gImg ? '' : `<em data-group-img-link="${lastGroup}">${esc(t('Add one image for all {name} sizes', { name }))}</em>`}
+          </div></td></tr>`;
+        }
+        tbody += rowHtml(r);
+      }
+    } else {
+      tbody = rows.map(rowHtml).join('');
+    }
+
     const grid = rows.length ? `
       <div class="lv-step">
         ${step(3, t('Set prices and stock'), '', countText)}
-        <div class="lv-bulk">
-          <label>${esc(t('Cost'))}<input type="number" min="0" step="0.01" class="lv-input" data-bulk="cost" value="${esc(f.bulk.cost)}" placeholder="0.00"></label>
-          <label>${esc(t('Selling'))} *<input type="number" min="0" step="0.01" class="lv-input" data-bulk="price" value="${esc(f.bulk.price)}" placeholder="0.00"></label>
-          <label>${esc(t('Wholesale'))}<input type="number" min="0" step="0.01" class="lv-input" data-bulk="wholesale" value="${esc(f.bulk.wholesale)}" placeholder="-"></label>
-          ${anyNew ? `<label>${esc(t('Opening qty'))}<input type="number" min="0" step="0.001" class="lv-input" data-bulk="qty" value="${esc(f.bulk.qty)}" placeholder="0"></label>` : ''}
-          <button class="lv-btn" type="button" id="lv-bulk-apply"><i class="fa-solid fa-arrow-down"></i> ${esc(t('Fill all rows'))}</button>
+        <div class="lv-quick">
+          <div class="lv-quick-title"><i class="fa-solid fa-bolt" style="color:var(--accent)"></i> ${esc(t('Quick fill'))} <span>- ${esc(t('type a value and press Apply to copy it to every row. Empty boxes are skipped.'))}</span></div>
+          <div class="lv-bulk">
+            <label>${esc(t('Cost'))}<input type="number" min="0" step="0.01" class="lv-input" data-bulk="cost" value="${esc(f.bulk.cost)}" placeholder="0.00"></label>
+            <label>${esc(t('Selling'))} *<input type="number" min="0" step="0.01" class="lv-input" data-bulk="price" value="${esc(f.bulk.price)}" placeholder="0.00"></label>
+            <label>${esc(t('Wholesale'))}<input type="number" min="0" step="0.01" class="lv-input" data-bulk="wholesale" value="${esc(f.bulk.wholesale)}" placeholder="${esc(t('optional'))}"></label>
+            ${anyNew ? `<label>${esc(t('Opening qty'))}<input type="number" min="0" step="0.001" class="lv-input" data-bulk="qty" value="${esc(f.bulk.qty)}" placeholder="0"></label>` : ''}
+            <button class="lv-btn" type="button" id="lv-bulk-apply"><i class="fa-solid fa-arrow-down"></i> ${esc(t('Apply to all rows'))}</button>
+          </div>
         </div>
         <div class="lv-grid-wrap">
           <table class="lv-grid">
@@ -791,7 +847,7 @@
               <th class="lv-c-num">${esc(t(anyNew ? 'Opening qty' : 'Stock'))}</th><th class="lv-c-img">${esc(t('Image'))}</th>
               <th class="lv-c-act">${esc(t('Active'))}<br><input type="checkbox" id="lv-all-active" ${allActive ? 'checked' : ''} title="${esc(t('Turn all on or off'))}"></th>
             </tr></thead>
-            <tbody>${rows.map(rowHtml).join('')}</tbody>
+            <tbody>${tbody}</tbody>
           </table>
         </div>
         <div class="lv-foot"><i class="fa-solid fa-circle-info" style="margin-top:2px"></i><span>${esc(t('Not supplied yet? Untick the row to skip it, and tick it later to add it. Empty SKUs are built from the main SKU and the value codes. Press Enter to jump to the next row. Stock of saved variants is added with Goods Receive.'))}</span></div>
@@ -829,7 +885,7 @@
         if (f.attributeIds.length >= MAX_ATTRIBUTES) { toast(t('Choose up to {n} attributes.', { n: MAX_ATTRIBUTES }), 'error'); return; }
         f.attributeIds.push(id);
       }
-      f.rows = new Map(); // the shape of every combination changed
+      f.rows = new Map(); f.groupImages = {}; // the shape of every combination changed
       renderFormBody();
     }));
 
@@ -901,6 +957,34 @@
         if (f.bulk.qty !== '' && !row.existing) row.qty = f.bulk.qty;
       }
       renderFormBody();
+    });
+
+    // One image for a whole group (e.g. Blue): every Blue size points to the same
+    // file, so it is stored once. A row's own image button can still override it.
+    const pickGroupImage = (g) => {
+      if (typeof window.openProductImagePicker !== 'function') return;
+      window.openProductImagePicker((fileId, url) => {
+        if (!fileId) return;
+        f.groupImages[g] = { fileId, url: url || null };
+        for (const r of f.rows.values()) if (r.valueIds[0] === g) { r.fileId = fileId; r.imageUrl = url || null; }
+        renderFormBody();
+      });
+    };
+    body.querySelectorAll('[data-group-img-link]').forEach((el) => el.addEventListener('click', () => pickGroupImage(Number(el.dataset.groupImgLink))));
+    body.querySelectorAll('[data-group-img]').forEach((btn) => {
+      const g = Number(btn.dataset.groupImg);
+      btn.addEventListener('click', () => pickGroupImage(g));
+      btn.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        const old = f.groupImages[g];
+        if (!old) return;
+        delete f.groupImages[g];
+        // Clear only rows still using the group image, not ones given their own
+        for (const r of f.rows.values()) {
+          if (r.valueIds[0] === g && r.fileId === old.fileId) { r.fileId = null; r.imageUrl = null; }
+        }
+        renderFormBody();
+      });
     });
 
     body.querySelectorAll('tr[data-key]').forEach((tr) => {
