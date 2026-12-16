@@ -60,6 +60,24 @@ const API = (() => {
     cancelBillingSubscription: () => request('POST', '/auth/payment/subscription/cancel'),
     resumeBillingSubscription: () => request('POST', '/auth/payment/subscription/resume'),
 
+    // Notification bell (js/notifications.js -> PosNotificationApiController).
+    // `types` limits to the alerts Lite has screens for, so the list, unread count,
+    // mark-all-read and clear-all leave the full app's CRM / Finance alerts alone.
+    notifications: ({ status, limit, types } = {}) => {
+      const qs = new URLSearchParams();
+      if (status) qs.set('status', status);
+      if (limit) qs.set('limit', String(limit));
+      if (types && types.length) qs.set('types', types.join(','));
+      return request('GET', `/notifications?${qs.toString()}`);
+    },
+    notificationMarkRead: (id) => request('POST', `/notifications/${id}/read`, {}),
+    notificationMarkUnread: (id) => request('POST', `/notifications/${id}/unread`, {}),
+    notificationsMarkAllRead: (types) => request('POST', `/notifications/read-all${types?.length ? `?types=${types.join(',')}` : ''}`, {}),
+    notificationDelete: (id) => request('DELETE', `/notifications/${id}`),
+    notificationsClearAll: (types) => request('DELETE', `/notifications/clear-all${types?.length ? `?types=${types.join(',')}` : ''}`),
+    notificationSettings: () => request('GET', '/notifications/settings'),
+    notificationSettingsUpdate: (data) => request('PUT', '/notifications/settings', data),
+
     // Catalog / sales
     products: (q, opts = {}) => {
       const qs = new URLSearchParams();
@@ -165,6 +183,10 @@ const API = (() => {
     // Invoice Setup (template, paper, margins, arrangement — no letterhead)
     invoiceSetupGet: () => request('GET', '/online/invoice-setup'),
     invoiceSetupUpdate: (payload) => request('PATCH', '/online/invoice-setup', payload),
+    // Quotation Setup - its own template/colour/paper/margins, kept on the server
+    // (PosQuotationSetupApiController) so quotation PDFs use the same look
+    quotationSetupGet: () => request('GET', '/quotation-setup'),
+    quotationSetupUpdate: (payload) => request('PUT', '/quotation-setup', payload),
 
     // Custom forms - js/custom-forms.js (account menu) and installment products (PosCustomFormApiController)
     customForms: () => request('GET', '/custom-forms'),
@@ -308,6 +330,28 @@ const API = (() => {
     markQuotationAccepted: (id) => request('POST', `/quotations/${id}/accept`),
     markQuotationRejected: (id) => request('POST', `/quotations/${id}/reject`),
 
+    // Sales orders - js/sales.js (PosSalesOrderApiController). Confirm turns the order into an invoice.
+    salesOrders: (q, status) => request('GET', `/sales-orders?q=${encodeURIComponent(q || '')}&status=${encodeURIComponent(status || 'all')}`),
+    salesOrder: (id) => request('GET', `/sales-orders/${id}`),
+    createSalesOrder: (body) => request('POST', '/sales-orders', body),
+    updateSalesOrder: (id, body) => request('PATCH', `/sales-orders/${id}`, body),
+    confirmSalesOrder: (id) => request('POST', `/sales-orders/${id}/confirm`),
+    processSalesOrder: (id) => request('POST', `/sales-orders/${id}/process`),
+    completeSalesOrder: (id) => request('POST', `/sales-orders/${id}/complete`),
+    cancelSalesOrder: (id) => request('POST', `/sales-orders/${id}/cancel`),
+    deleteSalesOrder: (id) => request('DELETE', `/sales-orders/${id}`),
+
+    // Sales invoices - js/sales.js (PosInvoiceApiController)
+    invoices: (q, status) => request('GET', `/invoices?q=${encodeURIComponent(q || '')}&status=${encodeURIComponent(status || 'all')}`),
+    invoice: (id) => request('GET', `/invoices/${id}`),
+    createInvoice: (body) => request('POST', '/invoices', body),
+    updateInvoice: (id, body) => request('PATCH', `/invoices/${id}`, body),
+    invoiceSent: (id) => request('POST', `/invoices/${id}/mark-sent`),
+    invoicePaid: (id) => request('POST', `/invoices/${id}/mark-paid`),
+    invoiceOverdue: (id) => request('POST', `/invoices/${id}/mark-overdue`),
+    invoiceCancel: (id) => request('POST', `/invoices/${id}/cancel`),
+    deleteInvoice: (id) => request('DELETE', `/invoices/${id}`),
+
     // Sales Management — Recurring Sales (customer subscriptions)
     subscriptions: (params = {}) => {
       const qs = new URLSearchParams();
@@ -399,6 +443,21 @@ const API = (() => {
     deleteCoupon: (id) => request('DELETE', `/coupons/${id}`),
     couponLookup: (code) => request('GET', `/coupons/lookup?code=${encodeURIComponent(code || '')}`),
     couponGenerateCode: () => request('GET', '/coupons/generate-code'),
+
+    // Product discounts - a % or flat price cut on one product / selling unit
+    discounts: (q, status) => request('GET', `/discounts?q=${encodeURIComponent(q || '')}&status=${status || ''}`),
+    // includeMain: also list main products ("Polo (all variants)") for the discount / campaign pickers
+    discountProductOpts: (q, includeMain = false) => request('GET', `/discounts/product-options?q=${encodeURIComponent(q || '')}${includeMain ? '&include_main=1' : ''}`),
+    createDiscount: (payload) => request('POST', '/discounts', payload),
+    updateDiscount: (id, payload) => request('PATCH', `/discounts/${id}`, payload),
+    deleteDiscount: (id) => request('DELETE', `/discounts/${id}`),
+
+    // Sale campaigns - storewide or per-product discounts between two dates
+    saleCampaigns: (q, status) => request('GET', `/sale-campaigns?q=${encodeURIComponent(q || '')}&status=${status || ''}`),
+    saleCampaign: (id) => request('GET', `/sale-campaigns/${id}`),
+    createSaleCampaign: (payload) => request('POST', '/sale-campaigns', payload),
+    updateSaleCampaign: (id, payload) => request('PATCH', `/sale-campaigns/${id}`, payload),
+    deleteSaleCampaign: (id) => request('DELETE', `/sale-campaigns/${id}`),
 
     // Reports & Summaries
     todaySummary: () => request('GET', '/today-summary'),

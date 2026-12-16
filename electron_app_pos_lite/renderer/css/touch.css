@@ -1,0 +1,452 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   Touch POS layout (POS Lite)
+   ───────────────────────────────────────────────────────────────────────────
+   Turned on per device in Settings > General > POS Layout (or the account
+   menu on the POS screen), which adds body.touch-layout. Ported from the main
+   desktop app (electron_app/renderer/css/touch.css) and fitted to the Lite
+   till markup in pos.html.
+
+   The till becomes a tile screen: customer card, cart table and totals on the
+   left; mode tabs, category tiles, product tiles, action tiles and a Pay bar
+   on the right. Tile actions live in js/touch-pos.js.
+   Targets follow the common 44-48 px touch guideline.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* Touch-only parts stay hidden in the Default layout */
+#tpos-cust-card, #tpos-cart-head, #tpos-actions, #tpos-paybar, #tpos-add-product, .cart-item-total { display: none; }
+
+/* ── 1. Global floor ─────────────────────────────────────────────────────── */
+
+body.touch-layout {
+  touch-action: manipulation;          /* no double-tap zoom delay */
+  -webkit-tap-highlight-color: transparent;
+
+  --tp-left: clamp(360px, 38vw, 600px);
+  --tp-gap: 8px;
+  --tp-tile-h: 66px;
+  --tp-cat-h: 64px;
+  --tp-pay-h: 78px;
+  --tp-prod-h: 150px;
+  --tp-row-h: 58px;
+  --tp-surface2: #f8f9fb;
+  --tp-line: #f0f1f4;
+  --tp-tint: #eef0ff;
+  --tp-fn:   #3b8dc2;  --tp-fn-ink:   #ffffff;
+  --tp-soft: #c6e5f5;  --tp-soft-ink: #0c3a56;
+  --tp-go:   #8cc63f;  --tp-go-ink:   #142a06;
+  --tp-stop: #e2484c;  --tp-stop-ink: #ffffff;
+  --tp-warn: #f4c331;  --tp-warn-ink: #3b2b00;
+  --tp-band: #d3ecf8;  --tp-band-ink: #0c3a56;
+}
+
+:where(body.touch-layout) :where(button, [role="button"]) { min-height: 40px; min-width: 40px; }
+:where(body.touch-layout) :where(
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):not([type="hidden"]),
+  select
+) { min-height: 42px; }
+:where(body.touch-layout) :where(textarea) { min-height: 60px; }
+:where(body.touch-layout) :where(input[type="checkbox"], input[type="radio"]) { transform: scale(1.35); transform-origin: center; }
+:where(body.touch-layout) :where(tbody tr) { height: 48px; }
+
+body.touch-layout ::-webkit-scrollbar { width: 12px; height: 12px; }
+
+/* Keyboard hints (Alt+1, F12) mean nothing on a touch screen */
+body.touch-layout kbd { display: none; }
+
+body.touch-layout :is(button, .product-card, .chip, .mode-tab, .cart-item) { -webkit-user-select: none; user-select: none; }
+body.touch-layout :is(.product-card, .chip, .mode-tab, .qty-stepper button, .pm-btn, .numpad button):active { transform: scale(.96); }
+
+/* Top bar */
+body.touch-layout .topbar { padding: 8px 14px; }
+body.touch-layout :is(.icon-btn, .topbar-add-product-btn, .topbar-eod-btn, .topbar-return-btn) { min-height: 46px; font-size: 14px; padding-left: 16px; padding-right: 16px; }
+
+/* ── 2. Till: tile layout ────────────────────────────────────────────────── */
+
+body.touch-layout .body {
+  display: grid;
+  grid-template-columns: var(--tp-left) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto auto;
+  grid-template-areas:
+    "cart products"
+    "cart actions"
+    "cart pay";
+}
+
+/* Right column: search, mode tabs, category tiles, product tiles */
+body.touch-layout .products-pane { grid-area: products; min-height: 0; padding: 10px 10px 8px; }
+
+body.touch-layout .search-row { margin-bottom: 8px; padding: 0 14px; border-width: 1.5px; border-radius: 10px; }
+body.touch-layout .search-row input { height: 50px; font-size: 15px; }
+
+body.touch-layout .mode-tabs { gap: 6px; margin-bottom: 8px; overflow-x: auto; scrollbar-width: none; }
+body.touch-layout .mode-tab { min-height: 50px; padding: 0 20px; border-width: 1.5px; font-size: 14.5px; white-space: nowrap; }
+body.touch-layout .mode-tab.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+body.touch-layout .chip-scroll-wrap { gap: 6px; margin-bottom: 8px; }
+body.touch-layout #tpos-add-product {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 var(--tp-cat-h);
+  height: var(--tp-cat-h);
+  border: 0;
+  border-radius: 6px;
+  background: var(--tp-go);
+  color: var(--tp-go-ink);
+  font-size: 26px;
+  cursor: pointer;
+}
+body.touch-layout #tpos-add-product:active { transform: scale(.95); }
+body.touch-layout.cashier-mode #tpos-add-product { display: none; }
+body.touch-layout .chip-arrow { width: 40px; height: var(--tp-cat-h); border-radius: 6px; border-width: 1.5px; font-size: 15px; }
+body.touch-layout .chip-row { gap: 6px; }
+body.touch-layout :is(.chip, .chip:hover) {
+  justify-content: center;
+  min-width: 108px;
+  max-width: 190px;
+  height: var(--tp-cat-h);
+  padding: 0 14px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 6px;
+  background: var(--tp-fn);
+  color: var(--tp-fn-ink);
+  font-size: 14.5px;
+  line-height: 1.2;
+  text-align: center;
+  white-space: normal;
+}
+body.touch-layout .chip.active { box-shadow: inset 0 0 0 3px rgba(255,255,255,.9); filter: brightness(.86); }
+
+/* Product tiles: picture on top, name and price on a band underneath */
+body.touch-layout .product-grid {
+  grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
+  grid-auto-rows: var(--tp-prod-h);   /* fixed tile height: a short grid scrolls instead of squashing tiles */
+  gap: var(--tp-gap);
+}
+body.touch-layout .product-card {
+  position: relative;
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 6px;
+  box-shadow: 0 0 0 1px var(--border);
+}
+body.touch-layout .product-card:hover { box-shadow: 0 0 0 2px var(--tp-fn); }
+body.touch-layout .product-card .product-thumb { flex: 1 1 auto; min-height: 0; aspect-ratio: auto; border-radius: 0; font-size: 30px; }
+body.touch-layout .product-card :is(.product-name, .product-meta) {
+  padding: 0 8px;
+  background: var(--tp-band);
+  color: var(--tp-band-ink);
+  text-align: center;
+}
+body.touch-layout .product-card .product-name {
+  display: block;
+  padding-top: 6px;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+body.touch-layout .product-card .product-meta { justify-content: center; padding-bottom: 7px; }
+body.touch-layout .product-card .product-price { color: inherit; font-size: 16px; }
+body.touch-layout .product-card :is(.product-stock, .product-tags) { display: none; }
+body.touch-layout .product-card .product-badge { position: absolute; top: 6px; left: 6px; z-index: 1; }
+/* Unpriced products keep their "Set price & stock" hint, over the picture */
+body.touch-layout .product-card.needs-setup { box-shadow: 0 0 0 2px var(--accent); }
+body.touch-layout .product-card.needs-setup .product-stock {
+  display: block;
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  right: 6px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  background: #fff;
+  font-size: 11px;
+  text-align: center;
+  box-shadow: 0 1px 4px rgba(0,0,0,.12);
+}
+
+/* Left column: customer card, cart table, totals */
+body.touch-layout .cart-pane {
+  grid-area: cart;
+  width: auto;
+  min-width: 0;
+  min-height: 0;
+  border-left: 0;
+  border-right: 1px solid var(--border);
+  container: tpcart / inline-size;
+}
+body.touch-layout .cart-header,
+body.touch-layout #cart-customer-box { display: none; } /* replaced by tiles and the customer card */
+
+body.touch-layout #tpos-cust-card { display: block; padding: 14px; border-bottom: 1px solid var(--tp-line); }
+body.touch-layout .tpos-cust-top { display: flex; align-items: center; gap: 12px; }
+body.touch-layout .tpos-cust-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: var(--tp-tint);
+  color: var(--accent);
+  font-size: 19px;
+  font-weight: 800;
+}
+body.touch-layout .tpos-cust.is-empty .tpos-cust-avatar { background: var(--tp-surface2); color: var(--muted); }
+body.touch-layout .tpos-cust-id { flex: 1; min-width: 0; }
+body.touch-layout :is(.tpos-cust-name, .tpos-cust-sub) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.touch-layout .tpos-cust-name { font-size: 19px; font-weight: 700; color: var(--text); }
+body.touch-layout .tpos-cust.is-empty .tpos-cust-name { font-size: 16px; color: var(--muted); }
+body.touch-layout .tpos-cust-sub { margin-top: 2px; font-size: 13.5px; color: var(--muted); }
+body.touch-layout .tpos-cust-x,
+body.touch-layout .tpos-cust-pick {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--tp-surface2);
+  color: var(--muted);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+body.touch-layout .tpos-cust-pick { border: 0; background: var(--tp-warn); color: var(--tp-warn-ink); font-weight: 700; }
+body.touch-layout :is(.tpos-cust-x, .tpos-cust-pick):active { transform: scale(.96); }
+body.touch-layout .tpos-cust-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 14px; }
+body.touch-layout .tpos-cust-stats > div { min-width: 0; padding: 0 12px; border-left: 1px solid var(--tp-line); }
+body.touch-layout .tpos-cust-stats > div:first-child { padding-left: 0; border-left: 0; }
+body.touch-layout .tpos-cust-stats span {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+body.touch-layout .tpos-cust-stats strong {
+  display: block;
+  margin-top: 4px;
+  overflow: hidden;
+  font-size: 20px;
+  font-weight: 700;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+body.touch-layout .tpos-cust-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
+body.touch-layout .tpos-cust-btn {
+  min-height: 46px;
+  border: 0;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+body.touch-layout .tpos-cust-btn:active { transform: scale(.97); }
+body.touch-layout .tpos-cust-btn--change { background: var(--tp-warn); color: var(--tp-warn-ink); }
+body.touch-layout .tpos-cust-btn--purch { background: var(--tp-soft); color: var(--tp-soft-ink); }
+body.touch-layout .tpos-cust-btn--purch.is-on { box-shadow: inset 0 0 0 2px var(--tp-fn); }
+body.touch-layout .tpos-cust-purchases {
+  max-height: 176px;
+  margin-top: 8px;
+  overflow-y: auto;
+  border: 1px solid var(--tp-line);
+  border-radius: 8px;
+}
+body.touch-layout .tpos-cust-prow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 12px;
+  padding: 10px 12px;
+  font-size: 13.5px;
+}
+body.touch-layout .tpos-cust-prow:nth-child(even) { background: var(--tp-surface2); }
+body.touch-layout .tpos-cust-pno { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+body.touch-layout .tpos-cust-pdate { color: var(--muted); }
+body.touch-layout .tpos-cust-ptotal { font-weight: 700; text-align: right; }
+body.touch-layout .tpos-cust-pempty { padding: 14px; text-align: center; color: var(--muted); }
+
+/* Cart as a table: Item | Qty | Total | remove */
+body.touch-layout :is(#tpos-cart-head, .cart-item) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 140px 104px 40px;
+  align-items: center;
+  gap: 8px;
+}
+body.touch-layout #tpos-cart-head {
+  min-height: 40px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--tp-line);
+  background: var(--tp-surface2);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+body.touch-layout #tpos-cart-head .fa-cart-shopping { margin-right: 4px; color: var(--accent); }
+body.touch-layout .tpos-col-qty { text-align: center; }
+body.touch-layout .tpos-col-price { text-align: right; }
+body.touch-layout .cart-items { padding: 0; }
+body.touch-layout .cart-empty { padding: 40px 10px; font-size: 14px; }
+body.touch-layout .cart-item { min-height: var(--tp-row-h); padding: 8px 12px; border-bottom: 0; }
+body.touch-layout .cart-item:nth-child(even) { background: var(--tp-surface2); }
+body.touch-layout .cart-item-name  { font-size: 15px; }
+body.touch-layout .cart-item-price { font-size: 12.5px; }
+body.touch-layout .qty-stepper { justify-content: center; gap: 4px; }
+body.touch-layout .qty-stepper button { width: 40px; height: 40px; font-size: 20px; border-radius: 8px; }
+body.touch-layout .qty-stepper span { min-width: 40px; font-size: 16px; font-weight: 600; }
+body.touch-layout .cart-item-total { display: block; overflow: hidden; font-size: 16px; font-weight: 700; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+body.touch-layout .cart-item-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  justify-self: end;
+  width: 40px;
+  height: 40px;
+  font-size: 17px;
+  border-radius: 8px;
+}
+body.touch-layout .cart-item-remove:active { background: #fff1f1; }
+/* A narrow cart shows the price under the name only */
+@container tpcart (max-width: 420px) {
+  body.touch-layout :is(#tpos-cart-head, .cart-item) { grid-template-columns: minmax(0, 1fr) 140px 40px; }
+  body.touch-layout :is(.tpos-col-price, .cart-item-total) { display: none; }
+}
+
+/* Totals stay on screen; Clear and Checkout are tiles now */
+body.touch-layout .cart-footer { padding: 12px 16px 14px; border-top: 2px solid var(--border); }
+body.touch-layout .cart-footer { display: flex; flex-direction: column; }
+body.touch-layout .cart-footer .summary-row { font-size: 14px; }
+body.touch-layout .cart-footer .summary-row.total {
+  order: -1;
+  margin: 0 0 6px;
+  padding: 0 0 6px;
+  border-bottom: 1px solid var(--tp-line);
+  font-size: 28px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+body.touch-layout .cart-actions { display: none; }
+
+/* Action tiles: one row of till functions, one row of extras. A row that
+   does not fit scrolls sideways instead of wrapping. */
+body.touch-layout #tpos-actions {
+  grid-area: actions;
+  display: flex;
+  flex-direction: column;
+  gap: var(--tp-gap);
+  min-width: 0;
+  padding: 0 10px 8px;
+}
+body.touch-layout .tpos-tiles {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(96px, 1fr);
+  gap: var(--tp-gap);
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+body.touch-layout .tpos-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: var(--tp-tile-h);
+  padding: 8px 6px;
+  border: 0;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  cursor: pointer;
+  transition: transform .08s, filter .12s;
+}
+body.touch-layout .tpos-tile i { font-size: 20px; }
+body.touch-layout .tpos-tile:hover { filter: brightness(1.06); }
+body.touch-layout .tpos-tile:active { transform: scale(.96); filter: brightness(.9); }
+body.touch-layout .tpos-tiles--fn .tpos-tile   { background: var(--tp-fn);   color: var(--tp-fn-ink); }
+body.touch-layout .tpos-tiles--soft .tpos-tile { background: var(--tp-soft); color: var(--tp-soft-ink); }
+
+/* Pay bar: Customer | Clear sale | PAY */
+body.touch-layout #tpos-paybar {
+  grid-area: pay;
+  display: flex;
+  gap: var(--tp-gap);
+  min-width: 0;
+  padding: 0 10px 10px;
+}
+body.touch-layout #tpos-paybar .tpos-tile { flex: 1 1 0; min-height: var(--tp-pay-h); font-size: 13.5px; }
+body.touch-layout .tpos-tile--warn { background: var(--tp-warn); color: var(--tp-warn-ink); }
+body.touch-layout #tpos-paybar .tpos-tile--stop {
+  flex-grow: 2;
+  flex-direction: row;
+  gap: 10px;
+  background: var(--tp-stop);
+  color: var(--tp-stop-ink);
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+body.touch-layout #tpos-paybar #tpos-pay {
+  flex-grow: 3;
+  flex-direction: row;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 24px;
+  background: var(--tp-go);
+  color: var(--tp-go-ink);
+}
+body.touch-layout .tpos-pay-label { font-size: 24px; font-weight: 800; letter-spacing: .06em; white-space: nowrap; }
+body.touch-layout .tpos-pay-total { overflow: hidden; font-size: 21px; font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
+body.touch-layout #tpos-pay.is-empty { opacity: .6; }
+
+/* Short screens: smaller tiles so the product grid keeps some room */
+@media (max-height: 860px) {
+  body.touch-layout { --tp-tile-h: 52px; --tp-cat-h: 52px; --tp-pay-h: 62px; --tp-prod-h: 126px; --tp-row-h: 50px; }
+  body.touch-layout .tpos-tile { gap: 4px; font-size: 12px; }
+  body.touch-layout .tpos-tile i { font-size: 17px; }
+  body.touch-layout #tpos-cust-card { padding-top: 10px; padding-bottom: 10px; }
+  body.touch-layout .tpos-cust-avatar { flex-basis: 42px; height: 42px; font-size: 16px; }
+  body.touch-layout .tpos-cust-name { font-size: 16.5px; }
+  body.touch-layout .tpos-cust-stats { margin-top: 8px; }
+  body.touch-layout .tpos-cust-stats strong { margin-top: 2px; font-size: 16px; }
+  body.touch-layout .tpos-cust-btns { margin-top: 8px; }
+  body.touch-layout .tpos-cust-btn { min-height: 40px; }
+  body.touch-layout .cart-item { padding-top: 5px; padding-bottom: 5px; }
+  body.touch-layout .cart-footer .summary-row.total { font-size: 24px; }
+  body.touch-layout .cart-footer { padding-top: 8px; padding-bottom: 8px; }
+  body.touch-layout .search-row input, body.touch-layout .mode-tab { min-height: 44px; height: 44px; }
+}
+
+/* ── 3. Modals and checkout ──────────────────────────────────────────────── */
+
+body.touch-layout .modal-close { min-width: 44px; min-height: 44px; font-size: 22px; }
+body.touch-layout .modal-foot .ghost-btn { min-height: 48px; padding-left: 18px; padding-right: 18px; font-size: 14px; }
+body.touch-layout .field input, body.touch-layout .field select { font-size: 15px; min-height: 46px; }
+body.touch-layout .customer-option { padding: 14px 16px; font-size: 15px; }
+body.touch-layout .pm-btn { min-height: 56px; font-size: 15px; }
+body.touch-layout .amount-received-input { min-height: 60px; font-size: 30px; }
+body.touch-layout .numpad button { min-height: 54px; font-size: 22px; }
+body.touch-layout .numpad .numpad-action { font-size: 15px; }
+body.touch-layout .checkout-complete-btn { min-height: 60px; font-size: 18px; }
+body.touch-layout .co-gc-toggle, body.touch-layout .co-gc-apply { min-height: 46px; font-size: 14px; }

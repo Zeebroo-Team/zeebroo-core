@@ -1932,8 +1932,54 @@ function renderProductDetail(p, stockHistory = []) {
       ? `<span style="font-weight:700;color:${profit >= 0 ? 'var(--accent)' : 'var(--danger)'}">${profit >= 0 ? '+' : ''}${money(profit)}${marginPct != null ? ` <span style="font-size:11px;opacity:.8">(${marginPct >= 0 ? '+' : ''}${t('{pct}% margin', { pct: marginPct })})</span>` : ''}</span>`
       : `<span class="inv-detail-none">${esc(t('— set cost & selling price'))}</span>`],
   ];
+  // Product with variants: each variant has its own prices, so show the ranges
+  // and a per-variant table instead of the main product's (unused) prices.
+  let variantPricingHtml = '';
+  const pricedVariants = (p.variants || []).filter((v) => v.is_active !== false);
+  if (p.has_variants && pricedVariants.length) {
+    const num = (v) => (v == null || v === '' || isNaN(v) ? null : Number(v));
+    const range = (vals, style) => {
+      const nums = vals.map(num).filter((v) => v != null);
+      if (!nums.length) return '<span class="inv-detail-none">-</span>';
+      const lo = Math.min(...nums), hi = Math.max(...nums);
+      return `<span style="${style}">${money(lo)}${hi - lo > 0.004 ? ` - ${money(hi)}` : ''}</span>`;
+    };
+    const profitOf = (v) => (num(v.unit_price) != null && num(v.cost_price) != null ? num(v.unit_price) - num(v.cost_price) : null);
+    const profits = pricedVariants.map(profitOf).filter((v) => v != null);
+    priceRows.length = 0;
+    priceRows.push(
+      [t('Cost Price'), range(pricedVariants.map((v) => v.cost_price), 'font-weight:700;font-size:16px')],
+      [t('Selling Price'), range(pricedVariants.map((v) => v.unit_price), 'font-weight:700;font-size:18px;color:var(--accent)')],
+      [t('Wholesale Price'), range(pricedVariants.map((v) => v.wholesale_price), 'color:#d97706;font-weight:600')],
+      [t('Profit'), profits.length
+        ? range(profits, 'font-weight:700;color:var(--accent)')
+        : `<span class="inv-detail-none">${esc(t('- set cost & selling price on the variants'))}</span>`],
+    );
+    const cell = (v) => (num(v) != null ? money(num(v)) : '-');
+    variantPricingHtml = `
+      <div class="inv-section" style="margin-top:14px">
+        <div class="inv-section-title"><i class="fa-solid fa-swatchbook"></i> ${t('Variant Prices ({n})', { n: pricedVariants.length })}</div>
+        <div class="inv-variant-price-wrap">
+          <table class="inv-detail-table inv-variant-price-table">
+            <thead><tr><th style="text-align:left">${t('Variant')}</th><th>${t('Cost')}</th><th>${t('Selling')}</th><th>${t('Wholesale')}</th><th>${t('Profit')}</th></tr></thead>
+            <tbody>${pricedVariants.map((v) => {
+              const pr = profitOf(v);
+              return `<tr>
+                <td class="inv-dt-label">${esc(v.name || v.variant_label || '-')}</td>
+                <td>${cell(v.cost_price)}</td>
+                <td style="font-weight:600;color:var(--accent)">${cell(v.unit_price)}</td>
+                <td>${cell(v.wholesale_price)}</td>
+                <td style="font-weight:600;color:${pr == null ? 'inherit' : pr >= 0 ? 'var(--accent)' : 'var(--danger)'}">${pr != null ? money(pr) : '-'}</td>
+              </tr>`;
+            }).join('')}</tbody>
+          </table>
+        </div>
+      </div>`;
+  }
+
   $('#inv-pane-pricing').innerHTML = `<div class="inv-section"><div class="inv-section-title"><i class="fa-solid fa-tag"></i> ${t('Pricing')}</div>
-    <table class="inv-detail-table">${priceRows.map(([l, v]) => `<tr><td class="inv-dt-label">${l}</td><td class="inv-dt-val">${v}</td></tr>`).join('')}</table></div>`;
+    <table class="inv-detail-table">${priceRows.map(([l, v]) => `<tr><td class="inv-dt-label">${l}</td><td class="inv-dt-val">${v}</td></tr>`).join('')}</table></div>
+    ${variantPricingHtml}`;
 
   // ── Stock tab ──
   const totalReceived = stockHistory.reduce((s, h) => s + parseFloat(h.quantity_received || 0), 0);

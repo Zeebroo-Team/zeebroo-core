@@ -1030,6 +1030,7 @@ function renderCart() {
           <span>${c.qty}</span>
           <button data-action="inc">+</button>
         </div>
+        <div class="cart-item-total">${money(lineTotal(c))}</div>
         <div class="cart-item-remove" data-action="remove"><i class="fa-solid fa-trash"></i></div>
       </div>`;
     }).join('');
@@ -1048,6 +1049,7 @@ function renderCart() {
   sumItemsEl.textContent = itemCount;
   sumTotalEl.textContent = money(total);
   checkoutBtn.disabled = cart.length === 0;
+  window.tposRefresh?.(); // Touch layout Pay tile (js/touch-pos.js)
 }
 
 // Order-level discount, entered either as a % of the subtotal or as a flat
@@ -1180,12 +1182,15 @@ function refreshCheckoutCustomerBox() {
     cartCustomerEmptyEl.hidden = false;
   }
   syncChequeSection();
+  window.tposRefresh?.(); // Touch layout customer card
 }
 
 function selectCustomer(customer) {
   selectedCustomer = {
     id: customer.id,
     label: customer.name + (customer.phone ? ` · ${customer.phone}` : ''),
+    name: customer.name,
+    phone: customer.phone || '',
   };
   customerChipLabelEl.textContent = selectedCustomer.label;
   customerChipEl.hidden = false;
@@ -2562,6 +2567,7 @@ checkoutCompleteBtn.addEventListener('click', async () => {
     clearCustomerSelection();
     loadProducts(searchInput.value.trim()); // refresh stock counts
     closeCheckoutModal();
+    window._tposLastSale = sale; // Touch layout "Last receipt" tile
     await showReceiptModal(sale, { afterSale: true });
   } catch (err) {
     showToast(err.message, 'error');

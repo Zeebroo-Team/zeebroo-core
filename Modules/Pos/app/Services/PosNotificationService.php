@@ -59,10 +59,13 @@ class PosNotificationService
         });
     }
 
-    /** @return array{data: array<int, array<string, mixed>>, unread_count: int} */
-    public function list(Business $business, ?string $status = null, int $limit = 50, ?int $userId = null): array
+    /**
+     * @param string[]|null $types only these types (null = all)
+     * @return array{data: array<int, array<string, mixed>>, unread_count: int}
+     */
+    public function list(Business $business, ?string $status = null, int $limit = 50, ?int $userId = null, ?array $types = null): array
     {
-        $query = $this->visible($business, $userId)
+        $query = $this->visible($business, $userId, $types)
             ->notDismissed()
             ->orderByDesc('created_at');
 
@@ -73,7 +76,7 @@ class PosNotificationService
         }
 
         $notifications = $query->limit($limit)->get();
-        $unreadCount = $this->visible($business, $userId)->notDismissed()->unread()->count();
+        $unreadCount = $this->visible($business, $userId, $types)->notDismissed()->unread()->count();
 
         return [
             'data' => $notifications->map(fn (PosNotification $n) => $this->format($n))->all(),
@@ -95,9 +98,10 @@ class PosNotificationService
             ->update(['read_at' => null]);
     }
 
-    public function markAllRead(Business $business, ?int $userId = null): int
+    /** @param string[]|null $types only these types (null = all) */
+    public function markAllRead(Business $business, ?int $userId = null, ?array $types = null): int
     {
-        return $this->visible($business, $userId)
+        return $this->visible($business, $userId, $types)
             ->whereNull('read_at')
             ->update(['read_at' => now()]);
     }
@@ -114,9 +118,10 @@ class PosNotificationService
             ->update(['dismissed_at' => now()]);
     }
 
-    public function clearAll(Business $business, ?int $userId = null): int
+    /** @param string[]|null $types only these types (null = all) */
+    public function clearAll(Business $business, ?int $userId = null, ?array $types = null): int
     {
-        return $this->visible($business, $userId)->delete();
+        return $this->visible($business, $userId, $types)->delete();
     }
 
     /** @return array<string, mixed> */
@@ -314,7 +319,7 @@ class PosNotificationService
                 referenceType: 'inbox_thread',
                 referenceId: (int) $thread->id,
                 title: "New message from {$sender}",
-                message: "{$thread->subject} — {$snippet}",
+                message: "{$thread->subject} - {$snippet}",
                 payload: ['thread_id' => $thread->id, 'message_id' => $message->id, 'subject' => $thread->subject],
             );
         }
@@ -404,7 +409,7 @@ class PosNotificationService
             referenceId: (int) $request->id,
             title: $approved ? 'Delete request approved' : 'Delete request rejected',
             message: $approved
-                ? "{$owner} approved your request — \"{$task->title}\" in {$project->name} was deleted."
+                ? "{$owner} approved your request - \"{$task->title}\" in {$project->name} was deleted."
                 : "{$owner} rejected your request to delete \"{$task->title}\" in {$project->name}.",
             payload: [
                 'request_id' => $request->id,
@@ -683,7 +688,7 @@ class PosNotificationService
                 referenceType: 'sale',
                 referenceId: (int) $sale->id,
                 title: 'Credit payment overdue',
-                message: "{$who} still owes ".number_format($due, 2)." on {$sale->sale_number} — due {$sale->credit_due_date->toFormattedDateString()}.",
+                message: "{$who} still owes ".number_format($due, 2)." on {$sale->sale_number} - due {$sale->credit_due_date->toFormattedDateString()}.",
                 payload: [
                     'sale_id'     => $sale->id,
                     'sale_number' => $sale->sale_number,
@@ -748,12 +753,19 @@ class PosNotificationService
 
     // ---- Shared helpers ----
 
-    /** Notifications in this business that the given user may see. */
-    private function visible(Business $business, ?int $userId)
+    /**
+     * Notifications in this business that the given user may see.
+     * $types narrows to those types (POS Lite only shows the ones it has screens for);
+     * null means every type.
+     *
+     * @param string[]|null $types
+     */
+    private function visible(Business $business, ?int $userId, ?array $types = null)
     {
         return PosNotification::query()
             ->where('business_id', $business->id)
-            ->visibleTo($userId);
+            ->visibleTo($userId)
+            ->when($types !== null, fn ($q) => $q->whereIn('type', $types));
     }
 
     /**

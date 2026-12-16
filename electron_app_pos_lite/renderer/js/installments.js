@@ -241,25 +241,9 @@
   .ins-choice button small { color:var(--muted, #6b7280); font-size:12px; text-align:center; }
   .ins-choice button kbd { font-size:10.5px; border:1px solid var(--border, #d1d5db); border-radius:4px; padding:0 5px; color:var(--muted, #6b7280); }
   .ins-choice button:hover, .ins-choice button:focus { border-color:var(--accent, #16a34a); outline:none; background:color-mix(in srgb, var(--accent, #16a34a) 5%, #fff); }
-  /* Product form tab */
-  .ins-pf { display:flex; flex-direction:column; gap:14px; }
-  .ins-pf-card { border:1px solid var(--border, #e6e8ee); border-radius:10px; padding:12px 14px; display:flex; flex-direction:column; gap:10px; }
-  .ins-pf-card-head { display:flex; align-items:center; gap:10px; }
-  .ins-pf-card-head b { font-size:13.5px; }
-  .ins-pf-card-head .ins-hint { margin-left:auto; }
-  .ins-pf-switch { display:inline-flex; align-items:center; gap:8px; font-size:13px; font-weight:600; cursor:pointer; }
-  .ins-pf-switch input { width:16px; height:16px; accent-color:var(--accent, #16a34a); }
-  .ins-plan-tags { display:flex; flex-wrap:wrap; gap:6px; }
-  .ins-plan-tag { display:inline-flex; align-items:center; gap:4px; border:1px solid var(--accent, #16a34a); color:var(--accent, #16a34a); background:color-mix(in srgb, var(--accent, #16a34a) 8%, #fff); border-radius:999px; padding:3px 4px 3px 11px; font-size:12.5px; font-weight:600; }
-  .ins-plan-tag button { border:0; background:transparent; color:inherit; cursor:pointer; padding:1px 5px; border-radius:999px; font-size:11px; }
-  .ins-plan-tag button:hover { background:#fee2e2; color:#dc2626; }
-  .ins-field-row { display:grid; grid-template-columns:1.6fr 1fr auto auto; gap:6px; align-items:center; }
-  .ins-field-row .ins-opts { grid-column:1 / -1; }
-  .ins-field-row label { font-size:12px; display:inline-flex; align-items:center; gap:4px; white-space:nowrap; }
   .ins-icon-btn { border:0; background:transparent; color:var(--muted, #6b7280); cursor:pointer; padding:5px 7px; border-radius:6px; }
   .ins-icon-btn:hover { background:#fee2e2; color:#dc2626; }
   .ins-icon-btn.print:hover { background:#f1f5f9; color:var(--accent, #16a34a); }
-  .ins-preview { background:#f8fafc; border:1px dashed var(--border, #d1d5db); border-radius:10px; padding:12px 14px; }
   `;
   const styleEl = document.createElement('style');
   styleEl.id = 'ins-installments-css';

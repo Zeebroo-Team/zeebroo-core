@@ -28,6 +28,8 @@
     { key: 'transactions', icon: 'fa-receipt', title: 'Transactions', desc: 'Every completed and voided POS sale.', accent: '#0d9488' },
     { key: 'history', icon: 'fa-clock-rotate-left', title: 'History', desc: 'Full sales history with dates and summaries.', accent: '#4f46e5' },
     { key: 'quotations', icon: 'fa-file-lines', title: 'Quotations', desc: 'Quotes sent to customers awaiting approval.', accent: '#d97706' },
+    { key: 'orders', icon: 'fa-cart-flatbed', title: 'Sales Orders', desc: 'Customer orders to confirm, prepare and deliver.', accent: '#2563eb' },
+    { key: 'invoices', icon: 'fa-file-invoice-dollar', title: 'Invoices', desc: 'Invoices to send, track and mark as paid.', accent: '#16a34a' },
     { key: 'subscriptions', icon: 'fa-repeat', title: 'Recurring Sales', desc: 'Subscription sales and their billing cycles.', accent: '#7c3aed' },
     { key: 'rentals', icon: 'fa-calendar-days', title: 'Rental', desc: 'Rented items, due dates, and returns.', accent: '#e11d48' },
     { key: 'returns', icon: 'fa-rotate-left', title: 'Returns', desc: 'Processed refunds and returned items (view only).', accent: '#64748b' },
@@ -86,11 +88,12 @@
   }
 
   const BADGE_CLASS = {
-    completed: 'green', accepted: 'green', active: 'green', returned: 'green',
+    completed: 'green', accepted: 'green', active: 'green', returned: 'green', paid: 'green',
     void: 'red', rejected: 'red', cancelled: 'red', overdue: 'red',
-    sent: 'blue', trial: 'blue',
+    sent: 'blue', trial: 'blue', confirmed: 'blue',
     draft: 'gray', paused: 'gray',
-    expired: 'amber',
+    expired: 'amber', pending: 'amber',
+    processing: 'purple',
   };
   function badgeClass(status) { return BADGE_CLASS[status] || 'gray'; }
 
@@ -182,6 +185,8 @@
     transactions: renderTransactions,
     history: renderHistory,
     quotations: renderQuotations,
+    orders: renderSalesOrders,
+    invoices: renderInvoices,
     subscriptions: renderSubscriptions,
     rentals: renderRentals,
     returns: renderReturns,
@@ -1304,7 +1309,7 @@
         <div class="salm-view-row grand"><span>${t('Total')}</span><span>${money(q.total)}</span></div>
       </div>`;
 
-    const actions = [];
+    const actions = [`<button class="salm-btn-ghost" id="quo-print-btn" type="button"><i class="fa-solid fa-print"></i> ${t('Print')}</button>`];
     if (q.status === 'draft') actions.push(`<button class="salm-btn-primary" id="quo-sent-btn" type="button"><i class="fa-solid fa-paper-plane"></i> ${t('Mark Sent')}</button>`);
     if (q.status === 'sent') {
       actions.push(`<button class="salm-btn-ghost danger" id="quo-reject-btn" type="button"><i class="fa-solid fa-xmark"></i> ${t('Reject')}</button>`);
@@ -1320,6 +1325,7 @@
       showToast(successMsg, 'success');
       loadQuotations();
     }
+    document.getElementById('quo-print-btn')?.addEventListener('click', (e) => window.DocPrint.withButton(e.currentTarget, () => window.DocPrint.quotation(q), showToast));
     document.getElementById('quo-sent-btn')?.addEventListener('click', () => runAction(() => API.markQuotationSent(id), t('Quotation marked as sent.')));
     document.getElementById('quo-accept-btn')?.addEventListener('click', () => runAction(() => API.markQuotationAccepted(id), t('Quotation accepted.')));
     document.getElementById('quo-reject-btn')?.addEventListener('click', async () => {
@@ -1400,7 +1406,7 @@
 
     document.getElementById('qf-back').addEventListener('click', renderQuotations);
     document.getElementById('qf-cancel').addEventListener('click', renderQuotations);
-    document.getElementById('qf-add-line').addEventListener('click', openQfProductPicker);
+    document.getElementById('qf-add-line').addEventListener('click', () => openQfProductPicker());
     document.getElementById('qf-add-custom-line').addEventListener('click', () => { qfLines.push(blankQfLine()); renderQfLines(); recalcQfSummary(); });
     document.getElementById('qf-discount').addEventListener('input', recalcQfSummary);
     document.getElementById('qf-tax').addEventListener('input', recalcQfSummary);
@@ -1462,8 +1468,15 @@
   // ── Product picker for "Add Line" (mirrors the full desktop app's
   // "Add Product" dialog) — searches the catalog and adds the picked
   // product as a new quotation line, pre-filled with its price. ──────────
-  function openQfProductPicker() {
+  // onPick(product): used by the sales order / invoice forms; without it the
+  // picked product becomes a new quotation line.
+  function openQfProductPicker(onPick) {
     if (document.getElementById('qf-picker-backdrop')) return;
+    const pick = typeof onPick === 'function' ? onPick : (p) => {
+      qfLines.push({ product_id: p.id, description: p.name, quantity: 1, unit_price: qfUnitPrice(p) });
+      renderQfLines();
+      recalcQfSummary();
+    };
 
     const el = document.createElement('div');
     el.className = 'qf-picker-backdrop';
@@ -1518,9 +1531,7 @@
         row.addEventListener('click', () => {
           const p = lastResults.find((x) => String(x.id) === row.dataset.id);
           if (!p) return;
-          qfLines.push({ product_id: p.id, description: p.name, quantity: 1, unit_price: qfUnitPrice(p) });
-          renderQfLines();
-          recalcQfSummary();
+          pick(p);
           close();
         });
       });
@@ -1581,6 +1592,572 @@
     }
     await zeebrooAlert(t(res.body?.message || 'Quotation created.'), { tone: 'success', title: t('Quotation saved') });
     renderQuotations();
+  }
+
+  // ════════════════════════════════════════════════════════════════════════
+  // Sales Orders + Invoices
+  // Server: PosSalesOrderApiController (/sales-orders), PosInvoiceApiController
+  // (/invoices). Confirming an order turns it into an invoice on the server.
+  // Both use one form (renderDocForm) built on the quotation form's pieces.
+  // ════════════════════════════════════════════════════════════════════════
+  const PAYMENT_METHODS = [['cash', 'Cash'], ['card', 'Card'], ['bank_transfer', 'Bank Transfer'], ['credit_payment', 'Credit Payment']];
+
+  const todayLocal = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+  const dash = (v) => (v ? esc(v) : '-');
+  const fmtD = (d) => (d ? fmtDate(`${d}T00:00:00`) : '-');
+  const firstErr = (res, fallback) => {
+    const e = res?.body?.errors ? Object.values(res.body.errors)[0] : null;
+    return t((Array.isArray(e) ? e[0] : e) || res?.body?.message || fallback);
+  };
+
+  // A line's total with its own discount / tax (lines made in the full desktop app can have them)
+  function docLineTotal(l) {
+    const gross = (Number(l.quantity) || 0) * (Number(l.unit_price) || 0);
+    const x = l.extra || {};
+    const dv = Number(x.discount_value) || 0;
+    const disc = x.discount_type === 'flat' ? Math.min(dv, gross) : (gross * dv) / 100;
+    const net = Math.max(0, gross - disc);
+    const tv = Number(x.tax_pct) || 0;
+    const tax = x.tax_type === 'flat' ? tv : (net * tv) / 100;
+    return net + tax;
+  }
+
+  // Small notes under an item: serial number, own discount / tax
+  function docItemMeta(it) {
+    const bits = [];
+    if (it.serial_number) bits.push(`<i class="fa-solid fa-barcode"></i> ${t('S/N {sn}', { sn: esc(it.serial_number) })}`);
+    if (Number(it.discount_value) > 0) bits.push(t('Discount {v}', { v: it.discount_type === 'flat' ? money(it.discount_value) : `${Number(it.discount_value)}%` }));
+    if (Number(it.tax_pct) > 0) bits.push(t('Tax {v}', { v: it.tax_type === 'flat' ? money(it.tax_pct) : `${Number(it.tax_pct)}%` }));
+    return bits.length ? `<div class="salm-item-meta">${bits.join(' · ')}</div>` : '';
+  }
+
+  function docItemsHtml(items) {
+    return (items || []).map((it) => `
+      <div class="salm-item-row">
+        <div><div class="salm-item-name">${esc(it.description) || t('Item')}</div><div class="salm-item-meta">${Number(it.quantity)} × ${money(it.unit_price)}</div>${docItemMeta(it)}</div>
+        <div class="salm-item-total">${money(it.line_total)}</div>
+      </div>`).join('') || `<div class="salm-item-row"><span class="salm-item-meta">${t('No items.')}</span></div>`;
+  }
+
+  function docTotalsHtml(d) {
+    return `
+      <div class="salm-totals">
+        <div class="salm-view-row"><span>${t('Subtotal')}</span><span>${money(d.subtotal)}</span></div>
+        ${Number(d.discount_amount) > 0 ? `<div class="salm-view-row"><span>${t('Discount')}</span><span>-${money(d.discount_amount)}</span></div>` : ''}
+        ${Number(d.tax_amount) > 0 ? `<div class="salm-view-row"><span>${t('Tax')}</span><span>${money(d.tax_amount)}</span></div>` : ''}
+        <div class="salm-view-row grand"><span>${t('Total')}</span><span>${money(d.total)}</span></div>
+      </div>`;
+  }
+
+  // Runs one status change from a detail popup. The footer buttons are
+  // disabled meanwhile so a second click does not send it twice.
+  async function runDocAction(call, fallback) {
+    const btns = detailFoot.querySelectorAll('button');
+    btns.forEach((b) => { b.disabled = true; });
+    const res = await call().catch(() => ({ status: 0 }));
+    btns.forEach((b) => { b.disabled = false; });
+    if (res.status !== 200) {
+      showToast(res.status === 0 ? t('Cannot reach the server. Check your internet connection.') : firstErr(res, fallback), 'error');
+      return null;
+    }
+    return res;
+  }
+
+  // ── Sales Orders: list ──────────────────────────────────────────────────
+  const SO_STATUSES = [['pending', 'Pending'], ['confirmed', 'Confirmed'], ['processing', 'Processing'], ['completed', 'Completed'], ['cancelled', 'Cancelled']];
+  let soAll = [];
+
+  function renderSalesOrders() {
+    sectionBody.innerHTML = `
+      <div class="salm-toolbar">
+        <div class="salm-search"><i class="fa-solid fa-magnifying-glass"></i><input id="so-search" type="text" placeholder="${t('Search order #, customer, reference…')}"></div>
+        <select class="salm-select" id="so-status">
+          <option value="all">${t('All statuses')}</option>
+          ${SO_STATUSES.map(([k, l]) => `<option value="${k}">${t(l)}</option>`).join('')}
+        </select>
+        <button class="salm-icon-btn" id="so-refresh"><i class="fa-solid fa-arrows-rotate"></i> ${t('Refresh')}</button>
+        <button class="salm-btn-primary" id="so-new-btn" type="button"><i class="fa-solid fa-plus"></i> ${t('New Order')}</button>
+        <span class="salm-count-pill" id="so-count"></span>
+      </div>
+      <div class="salm-table-card"><table class="salm-table">
+        <thead><tr><th>${t('Order #')}</th><th>${t('Customer')}</th><th>${t('Order Date')}</th><th>${t('Delivery')}</th><th>${t('Status')}</th><th>${t('Invoice')}</th><th style="text-align:right">${t('Total')}</th><th></th></tr></thead>
+        <tbody id="so-rows"><tr><td colspan="8" class="salm-loading">${t('Loading…')}</td></tr></tbody>
+      </table></div>`;
+
+    document.getElementById('so-search').addEventListener('input', debounce(loadSalesOrders, 350));
+    document.getElementById('so-status').addEventListener('change', loadSalesOrders);
+    document.getElementById('so-refresh').addEventListener('click', loadSalesOrders);
+    document.getElementById('so-new-btn').addEventListener('click', () => renderDocForm('order', null));
+    loadSalesOrders();
+  }
+
+  async function loadSalesOrders() {
+    const rowsEl = document.getElementById('so-rows');
+    if (!rowsEl) return;
+    rowsEl.innerHTML = `<tr><td colspan="8" class="salm-loading">${t('Loading…')}</td></tr>`;
+    await loadSettings();
+    const res = await API.salesOrders(document.getElementById('so-search').value.trim(), document.getElementById('so-status').value).catch(() => ({ status: 0 }));
+    if (!document.getElementById('so-rows')) return; // left the section meanwhile
+    if (res.status !== 200) {
+      rowsEl.innerHTML = `<tr><td colspan="8" class="salm-empty">${t('Could not load sales orders ({reason}).', { reason: t(res.body?.message) || res.status || t('no connection') })}</td></tr>`;
+      return;
+    }
+    soAll = res.body.data || [];
+    document.getElementById('so-count').textContent = soAll.length ? t(soAll.length === 1 ? '{n} order' : '{n} orders', { n: soAll.length }) : t('No orders');
+    if (!soAll.length) {
+      rowsEl.innerHTML = `<tr><td colspan="8" class="salm-empty">${t('No sales orders found.')}</td></tr>`;
+      return;
+    }
+    rowsEl.innerHTML = soAll.map((o) => `
+      <tr data-id="${o.id}">
+        <td class="salm-ref"><i class="fa-solid fa-cart-flatbed"></i>${esc(o.order_number)}</td>
+        <td class="salm-muted-cell">${o.customer_name ? esc(o.customer_name) : t('Walk-in')}</td>
+        <td class="salm-muted-cell">${fmtD(o.order_date)}</td>
+        <td class="salm-muted-cell">${fmtD(o.expected_delivery_date)}</td>
+        <td><span class="salm-badge ${badgeClass(o.status)}">${esc(t(o.status_label || o.status))}</span></td>
+        <td class="salm-muted-cell">${dash(o.invoice_number)}</td>
+        <td class="salm-amt-cell">${money(o.total)}</td>
+        <td><div class="salm-row-actions"><button data-view title="${t('View')}"><i class="fa-solid fa-eye"></i></button></div></td>
+      </tr>`).join('');
+    rowsEl.querySelectorAll('tr[data-id]').forEach((tr) => tr.addEventListener('click', () => openSalesOrderDetail(Number(tr.dataset.id))));
+  }
+
+  // ── Sales Orders: detail ────────────────────────────────────────────────
+  async function openSalesOrderDetail(id) {
+    openDetail({ title: t('Loading…'), bodyHtml: `<div class="salm-loading">${t('Loading…')}</div>` });
+    await loadSettings();
+    const res = await API.salesOrder(id).catch(() => ({ status: 0 }));
+    if (res.status !== 200) {
+      openDetail({ title: t('Sales Order'), bodyHtml: `<div class="salm-empty">${t('Could not load sales order ({reason}).', { reason: t(res.body?.message) || res.status || t('no connection') })}</div>` });
+      return;
+    }
+    const o = res.body.data;
+
+    const bodyHtml = `
+      <div class="salm-view-row"><span>${t('Status')}</span><span><span class="salm-badge ${badgeClass(o.status)}">${esc(t(o.status_label || o.status))}</span></span></div>
+      <div class="salm-view-row"><span>${t('Customer')}</span><span>${o.customer_name ? esc(o.customer_name) : t('Walk-in')}</span></div>
+      <div class="salm-view-row"><span>${t('Order date')}</span><span>${fmtD(o.order_date)}</span></div>
+      <div class="salm-view-row"><span>${t('Expected delivery')}</span><span>${fmtD(o.expected_delivery_date)}</span></div>
+      ${o.reference ? `<div class="salm-view-row"><span>${t('Reference')}</span><span>${esc(o.reference)}</span></div>` : ''}
+      ${o.invoice_id ? `<div class="salm-view-row"><span>${t('Invoice')}</span><span><button type="button" class="salm-link-btn" id="so-open-invoice"><i class="fa-solid fa-file-invoice-dollar"></i> ${esc(o.invoice_number || t('Open invoice'))}</button></span></div>` : ''}
+      ${o.notes ? `<div class="salm-view-row"><span>${t('Notes')}</span><span>${esc(o.notes)}</span></div>` : ''}
+      <div class="salm-section-label">${t('Items')}</div>
+      <div class="salm-item-list">${docItemsHtml(o.items)}</div>
+      ${docTotalsHtml(o)}`;
+
+    const acts = [];
+    if (['pending', 'cancelled'].includes(o.status)) acts.push(`<button class="salm-btn-ghost danger" id="so-delete-btn" type="button"><i class="fa-solid fa-trash"></i> ${t('Delete')}</button>`);
+    if (!['cancelled', 'completed'].includes(o.status)) acts.push(`<button class="salm-btn-ghost" id="so-cancel-btn" type="button"><i class="fa-solid fa-ban"></i> ${t('Cancel order')}</button>`);
+    if (o.is_editable) acts.push(`<button class="salm-btn-ghost" id="so-edit-btn" type="button"><i class="fa-solid fa-pen"></i> ${t('Edit')}</button>`);
+    if (o.status === 'pending') acts.push(`<button class="salm-btn-primary" id="so-confirm-btn" type="button"><i class="fa-solid fa-circle-check"></i> ${t('Confirm')}</button>`);
+    if (o.status === 'confirmed') acts.push(`<button class="salm-btn-primary" id="so-process-btn" type="button"><i class="fa-solid fa-gears"></i> ${t('Mark Processing')}</button>`);
+    if (o.status === 'processing') acts.push(`<button class="salm-btn-primary" id="so-complete-btn" type="button"><i class="fa-solid fa-check-double"></i> ${t('Complete')}</button>`);
+
+    openDetail({ title: o.order_number, bodyHtml, footHtml: acts.join('') });
+
+    const done = (msg) => { showToast(msg, 'success'); loadSalesOrders(); openSalesOrderDetail(id); };
+    document.getElementById('so-open-invoice')?.addEventListener('click', () => { openSection('invoices'); openInvoiceDetail(o.invoice_id); });
+    document.getElementById('so-edit-btn')?.addEventListener('click', () => renderDocForm('order', o));
+    document.getElementById('so-process-btn')?.addEventListener('click', async () => {
+      if (await runDocAction(() => API.processSalesOrder(id), 'Could not update the order.')) done(t('Order marked as processing.'));
+    });
+    document.getElementById('so-complete-btn')?.addEventListener('click', async () => {
+      if (await runDocAction(() => API.completeSalesOrder(id), 'Could not update the order.')) done(t('Order completed.'));
+    });
+    document.getElementById('so-confirm-btn')?.addEventListener('click', async () => {
+      if (!await zeebrooConfirm(t('Confirming {n} creates an invoice for it. You can still cancel the order later.', { n: o.order_number }), { title: t('Confirm order?'), okText: t('Confirm order') })) return;
+      const r = await runDocAction(() => API.confirmSalesOrder(id), 'Could not confirm the order.');
+      if (!r) return;
+      loadSalesOrders();
+      openSalesOrderDetail(id);
+      const invId = r.body?.invoice_id;
+      const view = await zeebrooConfirm(
+        r.body?.invoice_number ? t('Order {o} is confirmed and was converted to invoice {i}.', { o: o.order_number, i: r.body.invoice_number }) : t('Order {o} is confirmed.', { o: o.order_number }),
+        { title: t('Order confirmed'), tone: 'success', okText: invId ? t('View invoice') : t('OK'), cancelText: invId ? t('Close') : null },
+      );
+      if (view && invId) { openSection('invoices'); openInvoiceDetail(invId); }
+    });
+    document.getElementById('so-cancel-btn')?.addEventListener('click', async () => {
+      if (!await zeebrooConfirm(t('Cancel order {n}?', { n: o.order_number }), { okText: t('Cancel order'), cancelText: t('Keep order'), tone: 'danger' })) return;
+      if (await runDocAction(() => API.cancelSalesOrder(id), 'Could not cancel the order.')) done(t('Order cancelled.'));
+    });
+    document.getElementById('so-delete-btn')?.addEventListener('click', async () => {
+      if (!await zeebrooConfirm(t('Delete order {n}? This cannot be undone.', { n: o.order_number }), { okText: t('Delete'), tone: 'danger' })) return;
+      if (await runDocAction(() => API.deleteSalesOrder(id), 'Could not delete the order.')) { closeDetail(); showToast(t('Order deleted.'), 'success'); loadSalesOrders(); }
+    });
+  }
+
+  // ── Invoices: list ──────────────────────────────────────────────────────
+  const INV_STATUSES = [['draft', 'Draft'], ['sent', 'Sent'], ['paid', 'Paid'], ['overdue', 'Overdue'], ['cancelled', 'Cancelled']];
+  let invAll = [];
+  const invIsLate = (i) => i.is_overdue && !['paid', 'cancelled'].includes(i.status);
+
+  function renderInvoices() {
+    sectionBody.innerHTML = `
+      <div class="salm-toolbar">
+        <div class="salm-search"><i class="fa-solid fa-magnifying-glass"></i><input id="inv-search" type="text" placeholder="${t('Search invoice #, customer, reference…')}"></div>
+        <select class="salm-select" id="inv-status">
+          <option value="all">${t('All statuses')}</option>
+          ${INV_STATUSES.map(([k, l]) => `<option value="${k}">${t(l)}</option>`).join('')}
+        </select>
+        <button class="salm-icon-btn" id="inv-refresh"><i class="fa-solid fa-arrows-rotate"></i> ${t('Refresh')}</button>
+        <button class="salm-btn-primary" id="inv-new-btn" type="button"><i class="fa-solid fa-plus"></i> ${t('New Invoice')}</button>
+        <span class="salm-count-pill" id="inv-count"></span>
+      </div>
+      <div class="salm-table-card"><table class="salm-table">
+        <thead><tr><th>${t('Invoice #')}</th><th>${t('Customer')}</th><th>${t('Issue Date')}</th><th>${t('Due Date')}</th><th>${t('Status')}</th><th>${t('Payment')}</th><th style="text-align:right">${t('Total')}</th><th></th></tr></thead>
+        <tbody id="inv-rows"><tr><td colspan="8" class="salm-loading">${t('Loading…')}</td></tr></tbody>
+      </table></div>`;
+
+    document.getElementById('inv-search').addEventListener('input', debounce(loadInvoices, 350));
+    document.getElementById('inv-status').addEventListener('change', loadInvoices);
+    document.getElementById('inv-refresh').addEventListener('click', loadInvoices);
+    document.getElementById('inv-new-btn').addEventListener('click', () => renderDocForm('invoice', null));
+    loadInvoices();
+  }
+
+  async function loadInvoices() {
+    const rowsEl = document.getElementById('inv-rows');
+    if (!rowsEl) return;
+    rowsEl.innerHTML = `<tr><td colspan="8" class="salm-loading">${t('Loading…')}</td></tr>`;
+    await loadSettings();
+    const res = await API.invoices(document.getElementById('inv-search').value.trim(), document.getElementById('inv-status').value).catch(() => ({ status: 0 }));
+    if (!document.getElementById('inv-rows')) return;
+    if (res.status !== 200) {
+      rowsEl.innerHTML = `<tr><td colspan="8" class="salm-empty">${t('Could not load invoices ({reason}).', { reason: t(res.body?.message) || res.status || t('no connection') })}</td></tr>`;
+      return;
+    }
+    invAll = res.body.data || [];
+    const totalVal = invAll.filter((i) => i.status !== 'cancelled').reduce((s, i) => s + (Number(i.total) || 0), 0);
+    document.getElementById('inv-count').textContent = invAll.length
+      ? `${t(invAll.length === 1 ? '{n} invoice' : '{n} invoices', { n: invAll.length })} - ${money(totalVal)}`
+      : t('No invoices');
+    if (!invAll.length) {
+      rowsEl.innerHTML = `<tr><td colspan="8" class="salm-empty">${t('No invoices found.')}</td></tr>`;
+      return;
+    }
+    rowsEl.innerHTML = invAll.map((i) => {
+      const late = invIsLate(i);
+      return `
+      <tr data-id="${i.id}">
+        <td class="salm-ref"><i class="fa-solid fa-file-invoice-dollar"></i>${esc(i.invoice_number)}</td>
+        <td class="salm-muted-cell">${i.customer_name ? esc(i.customer_name) : t('Walk-in')}</td>
+        <td class="salm-muted-cell">${fmtD(i.issue_date)}</td>
+        <td class="salm-muted-cell${late ? ' salm-overdue-val' : ''}">${fmtD(i.due_date)}</td>
+        <td><span class="salm-badge ${badgeClass(late ? 'overdue' : i.status)}">${esc(late && i.status !== 'overdue' ? t('Overdue') : t(i.status_label || i.status))}</span></td>
+        <td class="salm-muted-cell">${i.payment_method_label ? esc(t(i.payment_method_label)) : '-'}</td>
+        <td class="salm-amt-cell">${money(i.total)}</td>
+        <td><div class="salm-row-actions"><button data-view title="${t('View')}"><i class="fa-solid fa-eye"></i></button></div></td>
+      </tr>`;
+    }).join('');
+    rowsEl.querySelectorAll('tr[data-id]').forEach((tr) => tr.addEventListener('click', () => openInvoiceDetail(Number(tr.dataset.id))));
+  }
+
+  // ── Invoices: detail ────────────────────────────────────────────────────
+  async function openInvoiceDetail(id) {
+    openDetail({ title: t('Loading…'), bodyHtml: `<div class="salm-loading">${t('Loading…')}</div>` });
+    await loadSettings();
+    const res = await API.invoice(id).catch(() => ({ status: 0 }));
+    if (res.status !== 200) {
+      openDetail({ title: t('Invoice'), bodyHtml: `<div class="salm-empty">${t('Could not load invoice ({reason}).', { reason: t(res.body?.message) || res.status || t('no connection') })}</div>` });
+      return;
+    }
+    const inv = res.body.data;
+    const late = invIsLate(inv);
+
+    const bodyHtml = `
+      <div class="salm-view-row"><span>${t('Status')}</span><span><span class="salm-badge ${badgeClass(late ? 'overdue' : inv.status)}">${esc(late && inv.status !== 'overdue' ? t('Overdue') : t(inv.status_label || inv.status))}</span></span></div>
+      <div class="salm-view-row"><span>${t('Customer')}</span><span>${inv.customer_name ? esc(inv.customer_name) : t('Walk-in')}</span></div>
+      <div class="salm-view-row"><span>${t('Issue date')}</span><span>${fmtD(inv.issue_date)}</span></div>
+      <div class="salm-view-row${late ? ' salm-overdue' : ''}"><span>${t('Due date')}</span><span>${fmtD(inv.due_date)}</span></div>
+      ${inv.payment_method_label ? `<div class="salm-view-row"><span>${t('Payment method')}</span><span>${esc(t(inv.payment_method_label))}</span></div>` : ''}
+      ${inv.reference ? `<div class="salm-view-row"><span>${t('Reference')}</span><span>${esc(inv.reference)}</span></div>` : ''}
+      ${inv.notes ? `<div class="salm-view-row"><span>${t('Notes')}</span><span>${esc(inv.notes)}</span></div>` : ''}
+      <div class="salm-section-label">${t('Items')}</div>
+      <div class="salm-item-list">${docItemsHtml(inv.items)}</div>
+      ${docTotalsHtml(inv)}`;
+
+    const acts = [`<button class="salm-btn-ghost" id="inv-print-btn" type="button"><i class="fa-solid fa-print"></i> ${t('Print')}</button>`];
+    if (inv.status !== 'paid') acts.push(`<button class="salm-btn-ghost danger" id="inv-delete-btn" type="button"><i class="fa-solid fa-trash"></i> ${t('Delete')}</button>`);
+    if (!['paid', 'cancelled'].includes(inv.status)) acts.push(`<button class="salm-btn-ghost" id="inv-cancel-btn" type="button"><i class="fa-solid fa-ban"></i> ${t('Cancel invoice')}</button>`);
+    if (inv.is_editable) acts.push(`<button class="salm-btn-ghost" id="inv-edit-btn" type="button"><i class="fa-solid fa-pen"></i> ${t('Edit')}</button>`);
+    if (inv.status === 'sent') acts.push(`<button class="salm-btn-ghost" id="inv-overdue-btn" type="button"><i class="fa-solid fa-circle-exclamation"></i> ${t('Mark Overdue')}</button>`);
+    if (inv.status === 'draft') acts.push(`<button class="salm-btn-primary" id="inv-sent-btn" type="button"><i class="fa-solid fa-paper-plane"></i> ${t('Mark Sent')}</button>`);
+    if (['sent', 'overdue'].includes(inv.status)) acts.push(`<button class="salm-btn-primary" id="inv-paid-btn" type="button"><i class="fa-solid fa-circle-check"></i> ${t('Mark Paid')}</button>`);
+
+    openDetail({ title: inv.invoice_number, bodyHtml, footHtml: acts.join('') });
+
+    const done = (msg) => { showToast(msg, 'success'); loadInvoices(); openInvoiceDetail(id); };
+    document.getElementById('inv-print-btn')?.addEventListener('click', (e) => window.DocPrint.withButton(e.currentTarget, () => window.DocPrint.invoice(inv), showToast));
+    document.getElementById('inv-edit-btn')?.addEventListener('click', async () => {
+      if (inv.status === 'paid' && !await zeebrooConfirm(
+        t('This invoice is already paid. Changing items, quantities or prices changes the total, and product stock is adjusted to the new quantities. Payments already received are not changed, and copies already sent will no longer match.'),
+        { title: t('Edit paid invoice {n}?', { n: inv.invoice_number }), okText: t('Edit anyway'), tone: 'warning' },
+      )) return;
+      renderDocForm('invoice', inv);
+    });
+    document.getElementById('inv-sent-btn')?.addEventListener('click', async () => {
+      if (await runDocAction(() => API.invoiceSent(id), 'Could not update the invoice.')) done(t('Invoice marked as sent.'));
+    });
+    document.getElementById('inv-paid-btn')?.addEventListener('click', async () => {
+      if (await runDocAction(() => API.invoicePaid(id), 'Could not update the invoice.')) done(t('Invoice marked as paid.'));
+    });
+    document.getElementById('inv-overdue-btn')?.addEventListener('click', async () => {
+      if (await runDocAction(() => API.invoiceOverdue(id), 'Could not update the invoice.')) done(t('Invoice marked as overdue.'));
+    });
+    document.getElementById('inv-cancel-btn')?.addEventListener('click', async () => {
+      if (!await zeebrooConfirm(t('Cancel invoice {n}?', { n: inv.invoice_number }), { okText: t('Cancel invoice'), cancelText: t('Keep invoice'), tone: 'danger' })) return;
+      if (await runDocAction(() => API.invoiceCancel(id), 'Could not cancel the invoice.')) done(t('Invoice cancelled.'));
+    });
+    document.getElementById('inv-delete-btn')?.addEventListener('click', async () => {
+      if (!await zeebrooConfirm(t('Delete invoice {n}? This cannot be undone.', { n: inv.invoice_number }), { okText: t('Delete'), tone: 'danger' })) return;
+      if (await runDocAction(() => API.deleteInvoice(id), 'Could not delete the invoice.')) { closeDetail(); showToast(t('Invoice deleted.'), 'success'); loadInvoices(); }
+    });
+  }
+
+  // ── New / Edit form (sales order or invoice) ────────────────────────────
+  // Line fields the form does not show are kept and sent back unchanged, so
+  // editing here never drops what the full desktop app set on a line.
+  const DOC_FORMS = {
+    order: {
+      newTitle: 'New Sales Order', editTitle: 'Edit {n}', numberKey: 'order_number',
+      cardTitle: 'Order Details', saveText: 'Save Order',
+      dates: [['order_date', 'Order Date', true], ['expected_delivery_date', 'Expected Delivery', false]],
+      payment: false,
+      notesPh: 'Delivery notes or instructions for this order…',
+      keep: ['discount_type', 'discount_value', 'tax_pct', 'tax_type'],
+      back: () => renderSalesOrders(),
+      save: (id, body) => (id ? API.updateSalesOrder(id, body) : API.createSalesOrder(body)),
+      open: (id) => openSalesOrderDetail(id),
+      fallback: 'Could not save the order.',
+    },
+    invoice: {
+      newTitle: 'New Invoice', editTitle: 'Edit {n}', numberKey: 'invoice_number',
+      cardTitle: 'Invoice Details', saveText: 'Save Invoice',
+      dates: [['issue_date', 'Issue Date', true], ['due_date', 'Due Date', false]],
+      payment: true,
+      notesPh: 'Payment terms or notes for this invoice…',
+      keep: ['item_type', 'service_item_id', 'serial_number', 'discount_type', 'discount_value', 'tax_pct', 'tax_type',
+        'warranty_type', 'warranty_date', 'rental_daily_rate', 'rental_return_date', 'rental_late_fee_multiplier'],
+      back: () => renderInvoices(),
+      save: (id, body) => (id ? API.updateInvoice(id, body) : API.createInvoice(body)),
+      open: (id) => openInvoiceDetail(id),
+      fallback: 'Could not save the invoice.',
+    },
+  };
+  let df = null; // { kind, id, lines, saving }
+
+  async function renderDocForm(kind, doc) {
+    closeDetail();
+    const cfg = DOC_FORMS[kind];
+    df = {
+      kind,
+      id: doc?.id || null,
+      saving: false,
+      lines: (doc?.items || []).map((it) => ({
+        product_id: it.product_id || null,
+        description: it.description || '',
+        quantity: Number(it.quantity) || 0,
+        unit_price: Number(it.unit_price) || 0,
+        extra: Object.fromEntries(cfg.keep.filter((k) => it[k] !== undefined && it[k] !== null).map((k) => [k, it[k]])),
+      })),
+    };
+    const v = (k) => esc(doc?.[k] ?? '');
+    const title = doc ? t(cfg.editTitle, { n: doc[cfg.numberKey] }) : t(cfg.newTitle);
+
+    sectionBody.innerHTML = `
+      <div class="inv-detail-header qf-form-header">
+        <button class="inv-back-btn" id="df-back"><i class="fa-solid fa-arrow-left"></i> ${t('Back')}</button>
+        <span class="inv-detail-breadcrumb">${esc(title)}</span>
+      </div>
+
+      <div class="qf-card">
+        <div class="qf-card-title"><i class="fa-solid fa-circle-info"></i> ${t(cfg.cardTitle)}</div>
+        <div class="qf-grid">
+          <label class="qf-field"><span>${t('Customer')}</span>
+            <select id="df-customer"><option value="">${t('Walk-in customer')}</option>${doc?.customer_id ? `<option value="${doc.customer_id}" selected>${esc(doc.customer_name || '')}</option>` : ''}</select>
+          </label>
+          <label class="qf-field"><span>${t('Reference No.')}</span>
+            <input type="text" id="df-reference" maxlength="120" placeholder="${t('e.g. PO-123')}" value="${v('reference')}">
+          </label>
+          ${cfg.dates.map(([k, l, req]) => `<label class="qf-field"><span>${t(l)}${req ? ' *' : ''}</span>
+            <input type="date" id="df-${k}" value="${doc ? v(k) : (req ? todayLocal() : '')}"></label>`).join('')}
+          ${cfg.payment ? `<label class="qf-field"><span>${t('Payment Method')}</span>
+            <select id="df-payment"><option value="">${t('Not set')}</option>${PAYMENT_METHODS.map(([k, l]) => `<option value="${k}"${doc?.payment_method === k ? ' selected' : ''}>${t(l)}</option>`).join('')}</select>
+          </label>` : ''}
+        </div>
+      </div>
+
+      <div class="qf-card">
+        <div class="qf-card-title"><i class="fa-solid fa-list"></i> ${t('Line Items')}</div>
+        <div class="qf-line-table">
+          <div class="qf-line-head">
+            <span>${t('Description')}</span><span>${t('Qty')}</span><span>${t('Unit Price')}</span><span>${t('Total')}</span><span></span>
+          </div>
+          <div id="df-line-rows"></div>
+        </div>
+        <div class="qf-add-line-row">
+          <button class="qf-add-line" id="df-add-line" type="button"><i class="fa-solid fa-plus"></i> ${t('Add Line')}</button>
+          <button class="qf-add-line qf-add-line-custom" id="df-add-custom-line" type="button"><i class="fa-solid fa-pen"></i> ${t('Custom item')}</button>
+        </div>
+      </div>
+
+      <div class="qf-bottom">
+        <div class="qf-card qf-notes-card">
+          <div class="qf-card-title"><i class="fa-solid fa-note-sticky"></i> ${t('Notes')}</div>
+          <textarea id="df-notes" maxlength="5000" placeholder="${t(cfg.notesPh)}">${v('notes')}</textarea>
+        </div>
+        <div class="qf-card qf-summary-card">
+          <div class="qf-card-title"><i class="fa-solid fa-receipt"></i> ${t('Summary')}</div>
+          <div class="qf-summary-row"><span>${t('Subtotal')}</span><span id="df-subtotal">0.00</span></div>
+          <div class="qf-summary-row"><span>${t('Discount')}</span><input type="number" id="df-discount" min="0" step="0.01" value="${Number(doc?.discount_amount) || 0}"></div>
+          <div class="qf-summary-row"><span>${t('Tax')}</span><input type="number" id="df-tax" min="0" step="0.01" value="${Number(doc?.tax_amount) || 0}"></div>
+          <div class="qf-summary-row qf-total"><span>${t('Total')}</span><span id="df-total">0.00</span></div>
+        </div>
+      </div>
+
+      <div class="qf-actions">
+        <button class="salm-btn-ghost" id="df-cancel" type="button">${t('Cancel')}</button>
+        <button class="salm-btn-primary" id="df-save" type="button"><i class="fa-solid fa-check"></i> ${t(cfg.saveText)}</button>
+      </div>`;
+
+    const leave = () => (doc ? (cfg.back(), cfg.open(doc.id)) : cfg.back());
+    document.getElementById('df-back').addEventListener('click', leave);
+    document.getElementById('df-cancel').addEventListener('click', leave);
+    document.getElementById('df-add-line').addEventListener('click', () => openQfProductPicker((p) => {
+      df.lines.push({ product_id: p.id, description: p.name, quantity: 1, unit_price: Number(qfUnitPrice(p)) || 0, extra: kind === 'invoice' ? { item_type: 'product' } : {} });
+      renderDfLines();
+      recalcDfSummary();
+    }));
+    document.getElementById('df-add-custom-line').addEventListener('click', () => {
+      df.lines.push({ product_id: null, description: '', quantity: 1, unit_price: 0, extra: {} });
+      renderDfLines();
+      recalcDfSummary();
+      const rows = document.querySelectorAll('#df-line-rows .qf-line-desc');
+      rows[rows.length - 1]?.focus();
+    });
+    document.getElementById('df-discount').addEventListener('input', recalcDfSummary);
+    document.getElementById('df-tax').addEventListener('input', recalcDfSummary);
+    document.getElementById('df-save').addEventListener('click', submitDocForm);
+
+    renderDfLines();
+    await loadSettings();
+    recalcDfSummary();
+
+    const custRes = await API.customers().catch(() => ({ status: 0 }));
+    const sel = document.getElementById('df-customer');
+    if (custRes.status === 200 && sel) {
+      const picked = sel.value;
+      sel.innerHTML = `<option value="">${t('Walk-in customer')}</option>`
+        + (custRes.body.data || []).map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
+      if (picked && !sel.querySelector(`option[value="${picked}"]`)) sel.insertAdjacentHTML('beforeend', `<option value="${picked}">${esc(doc?.customer_name || '')}</option>`);
+      sel.value = picked;
+    }
+  }
+
+  function renderDfLines() {
+    const rowsEl = document.getElementById('df-line-rows');
+    if (!rowsEl || !df) return;
+    if (!df.lines.length) {
+      rowsEl.innerHTML = `<div class="qf-line-empty">${t('No items yet - add a line to include products or charges.')}</div>`;
+      return;
+    }
+    rowsEl.innerHTML = df.lines.map((line, idx) => {
+      const x = line.extra || {};
+      const tags = [];
+      if (line.product_id) tags.push(`<span class="qf-line-tag"><i class="fa-solid fa-box"></i> ${t('Catalog item')}</span>`);
+      if (x.serial_number) tags.push(`<span class="qf-line-tag"><i class="fa-solid fa-barcode"></i> ${t('S/N {sn}', { sn: esc(x.serial_number) })}</span>`);
+      if (Number(x.discount_value) > 0 || Number(x.tax_pct) > 0) tags.push(`<span class="qf-line-tag"><i class="fa-solid fa-percent"></i> ${t('Own discount / tax kept')}</span>`);
+      return `
+      <div class="qf-line-row" data-idx="${idx}">
+        <div class="qf-line-desc-wrap">
+          <input type="text" class="qf-line-desc" maxlength="255" placeholder="${t('Item description')}" value="${esc(line.description)}">
+          ${tags.length ? `<div class="df-line-tags">${tags.join('')}</div>` : ''}
+        </div>
+        <input type="number" class="qf-line-qty" min="0" step="0.001" value="${line.quantity}"${x.serial_number ? ' disabled title="' + t('One serial number per line') + '"' : ''}>
+        <input type="number" class="qf-line-price" min="0" step="0.01" value="${line.unit_price}">
+        <span class="qf-line-total">${money(docLineTotal(line))}</span>
+        <button type="button" class="qf-line-remove" title="${t('Remove')}"><i class="fa-solid fa-trash"></i></button>
+      </div>`;
+    }).join('');
+
+    rowsEl.querySelectorAll('.qf-line-row').forEach((row) => {
+      const idx = Number(row.dataset.idx);
+      const line = df.lines[idx];
+      const refresh = () => { row.querySelector('.qf-line-total').textContent = money(docLineTotal(line)); recalcDfSummary(); };
+      row.querySelector('.qf-line-desc').addEventListener('input', (e) => { line.description = e.target.value; });
+      row.querySelector('.qf-line-qty').addEventListener('input', (e) => { line.quantity = parseFloat(e.target.value) || 0; refresh(); });
+      row.querySelector('.qf-line-price').addEventListener('input', (e) => { line.unit_price = parseFloat(e.target.value) || 0; refresh(); });
+      row.querySelector('.qf-line-remove').addEventListener('click', () => {
+        df.lines.splice(idx, 1);
+        renderDfLines();
+        recalcDfSummary();
+      });
+    });
+  }
+
+  function recalcDfSummary() {
+    if (!df || !document.getElementById('df-subtotal')) return;
+    const subtotal = df.lines.reduce((s, l) => s + docLineTotal(l), 0);
+    const discount = parseFloat(document.getElementById('df-discount')?.value) || 0;
+    const tax = parseFloat(document.getElementById('df-tax')?.value) || 0;
+    document.getElementById('df-subtotal').textContent = money(subtotal);
+    document.getElementById('df-total').textContent = money(Math.max(0, subtotal - discount + tax));
+  }
+
+  async function submitDocForm() {
+    if (!df || df.saving) return;
+    const cfg = DOC_FORMS[df.kind];
+    const missing = (msg) => zeebrooAlert(t(msg), { tone: 'warning', title: t('Missing information') });
+
+    const body = {};
+    for (const [k, l, req] of cfg.dates) {
+      body[k] = document.getElementById(`df-${k}`).value || null;
+      if (req && !body[k]) { await missing(`${l} is required.`); return; }
+    }
+    const lines = df.lines.filter((l) => l.quantity > 0);
+    if (lines.some((l) => !l.product_id && !l.description.trim())) { await missing('Give every custom item a description.'); return; }
+    if (!lines.length) { await missing('Add at least one line item.'); return; }
+
+    const customerId = document.getElementById('df-customer').value;
+    Object.assign(body, {
+      customer_id: customerId ? Number(customerId) : null,
+      reference: document.getElementById('df-reference').value.trim() || null,
+      notes: document.getElementById('df-notes').value.trim() || null,
+      discount_amount: parseFloat(document.getElementById('df-discount').value) || 0,
+      tax_amount: parseFloat(document.getElementById('df-tax').value) || 0,
+      items: lines.map((l) => ({
+        ...l.extra,
+        ...(df.kind === 'invoice' && !l.extra?.item_type ? { item_type: l.product_id ? 'product' : 'custom' } : {}),
+        product_id: l.product_id || null,
+        description: l.description.trim() || null,
+        quantity: l.quantity,
+        unit_price: l.unit_price,
+      })),
+    });
+    if (cfg.payment) body.payment_method = document.getElementById('df-payment').value || null;
+
+    const saveBtn = document.getElementById('df-save');
+    const oldHtml = saveBtn.innerHTML;
+    df.saving = true;
+    saveBtn.disabled = true;
+    saveBtn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> ${t('Saving…')}`;
+    const res = await cfg.save(df.id, body).catch(() => ({ status: 0 }));
+    df.saving = false;
+    if (saveBtn.isConnected) { saveBtn.disabled = false; saveBtn.innerHTML = oldHtml; }
+
+    if (res.status !== 200 && res.status !== 201) {
+      await zeebrooAlert(res.status === 0 ? t('Cannot reach the server. Check your internet connection.') : firstErr(res, cfg.fallback), { tone: 'danger', title: t('Could not save') });
+      return;
+    }
+    showToast(t(res.body?.message || 'Saved.'), 'success');
+    const saved = res.body?.data;
+    df = null;
+    cfg.back();
+    if (saved?.id) cfg.open(saved.id);
   }
 
   // ════════════════════════════════════════════════════════════════════════
@@ -1894,8 +2471,12 @@
   // Mirrors js/navbar.js's openSettingsWindow (same .salm-modal-backdrop /
   // .salm-modal-card shell as .sm-backdrop / .sm-card) so this dialog looks
   // and behaves the same as the Settings dialog.
-  function openSalesModal() {
+  // opts (optional, used by the notification bell, js/notifications.js):
+  //   { section: 'transactions' | 'credits' | ..., saleId } opens that section,
+  //   then that sale's detail on top.
+  function openSalesModal(opts) {
     if (document.getElementById('salm-modal-backdrop')) return;
+    const jump = opts && typeof opts === 'object' && !(opts instanceof Event) ? opts : {};
 
     const returnFocusTo = document.activeElement;
 
@@ -1965,6 +2546,7 @@
 
     function onKey(e) {
       if (e.key !== 'Escape') return;
+      if (document.getElementById('dpp-backdrop')) return; // the print preview (js/doc-print.js) closes first
       e.preventDefault();
       e.stopPropagation();
       if (detailView.classList.contains('open')) { closeDetail(); return; }
@@ -1981,6 +2563,8 @@
 
     requestAnimationFrame(() => el.classList.add('open'));
     goHome();
+    if (jump.section && VIEWS[jump.section]) openSection(jump.section);
+    if (jump.saleId) openSaleDetail(Number(jump.saleId));
   }
 
   window.openSalesModal = openSalesModal;

@@ -1,0 +1,62 @@
+/* Discounts dialog (js/discounts.js). Reuses the .gcm-* / .gcf-* pieces from
+   css/giftcards.css and .cpf-type from css/coupons.css; the product picker
+   (.dsc-pick / .dsc-dd) is shared with js/campaigns.js. Orange accent. */
+
+.dsc-head-icon { background: #ffedd5 !important; color: #ea580c !important; }
+.dsc-off { font-weight: 800; color: #c2410c; white-space: nowrap; }
+.dsc-empty i { color: #fdba74; }
+.dsc-price-cell { white-space: nowrap; }
+.dsc-price-cell s { color: var(--muted); font-size: 11.5px; margin-right: 4px; }
+
+.dsc-type button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.dsc-type button.active { background: #ea580c; }
+
+/* Product picker: a search box with a dropdown, or the chosen product */
+.dsc-pick { position: relative; text-transform: none; letter-spacing: normal; }
+.dsc-pick-search { position: relative; }
+.dsc-pick-search i { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 12px; pointer-events: none; }
+.qf-field .dsc-pick-search input { width: 100%; padding-left: 32px; box-sizing: border-box; }
+
+.dsc-pick-chosen {
+  display: flex; align-items: center; gap: 10px;
+  border: 1px solid #fed7aa; background: #fff7ed; border-radius: 8px; padding: 8px 10px;
+  font-size: 13px; color: var(--text);
+}
+.dsc-pick-chosen > i { color: #ea580c; }
+.dsc-pick-name { flex: 1; min-width: 0; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dsc-pick-price { font-weight: 700; color: var(--muted); white-space: nowrap; }
+.dsc-pick-change {
+  border: 1px solid var(--border); background: #fff; color: var(--text); border-radius: 6px;
+  padding: 4px 10px; font-size: 12px; font-weight: 700; cursor: pointer;
+}
+.dsc-pick-change:hover { border-color: #ea580c; color: #ea580c; }
+
+.dsc-dd {
+  display: none; position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 20;
+  background: #fff; border: 1px solid var(--border); border-radius: 10px;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, .14); max-height: 260px; overflow-y: auto;
+}
+.dsc-dd.open { display: block; }
+.dsc-dd-row {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 12px;
+  border: none; border-bottom: 1px solid #f1f2f5; background: #fff; cursor: pointer;
+  font-size: 13px; color: var(--text); text-align: left;
+}
+.dsc-dd-row:last-child { border-bottom: none; }
+.dsc-dd-row:hover { background: #fff7ed; }
+.dsc-dd-row > i { color: var(--muted); width: 14px; text-align: center; }
+.dsc-dd-row.added > i { color: #16a34a; }
+.dsc-dd-row.added { opacity: .7; }
+.dsc-dd-name { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dsc-dd-name small { color: var(--muted); font-weight: 500; margin-left: 4px; }
+.dsc-dd-price { font-weight: 700; white-space: nowrap; }
+.dsc-dd-empty { padding: 14px; text-align: center; font-size: 12.5px; color: var(--muted); }
+
+/* Price before/after under the form */
+.dsc-preview {
+  margin-top: 14px; padding: 10px 12px; border-radius: 8px; background: #fff7ed; color: #9a3412;
+  font-size: 13px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+}
+.dsc-preview s { color: var(--muted); }
+.dsc-preview strong { font-size: 15px; }
+.dsc-preview-note { font-size: 12px; color: var(--muted); margin-left: auto; }

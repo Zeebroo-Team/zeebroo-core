@@ -30,6 +30,8 @@
     // Lives in its own dialog (js/giftcards.js) — this tile hands off to it.
     { key: 'giftcards', icon: 'fa-gift', title: 'Gift Cards', desc: 'Create gift cards, track balances, and usage.', accent: '#db2777', modal: 'openGiftCardsModal' },
     { key: 'coupons', icon: 'fa-ticket', title: 'Coupons', desc: 'Create discount coupons with one shared code.', accent: '#0d9488', modal: 'openCouponsModal' },
+    { key: 'discounts', icon: 'fa-tag', title: 'Discounts', desc: 'Set a % or fixed discount on a product, with start and end dates.', accent: '#ea580c', modal: 'openDiscountsModal' },
+    { key: 'campaigns', icon: 'fa-bullhorn', title: 'Sale Campaigns', desc: 'Run a store-wide sale or discount chosen products.', accent: '#7c3aed', modal: 'openCampaignsModal' },
   ];
 
   // ── Small shared helpers (same as js/sales.js) ──────────────────────────
@@ -469,7 +471,7 @@
         <div class="salm-view-row grand"><span>${t('Total')}</span><span>${money(p.total)}</span></div>
       </div>`;
 
-    const actions = [];
+    const actions = [`<button class="salm-btn-ghost" id="po-print-btn" type="button"><i class="fa-solid fa-print"></i> ${t('Print')}</button>`];
     if (p.status === 'draft') {
       actions.push(`<button class="salm-btn-ghost danger" id="po-cancel-btn" type="button"><i class="fa-solid fa-ban"></i> ${t('Cancel')}</button>`);
       actions.push(`<button class="salm-btn-primary" id="po-place-btn" type="button"><i class="fa-solid fa-paper-plane"></i> ${t('Place Order')}</button>`);
@@ -478,6 +480,8 @@
     }
 
     openDetail({ title: p.po_number, bodyHtml, footHtml: actions.join('') });
+
+    document.getElementById('po-print-btn')?.addEventListener('click', (e) => window.DocPrint.withButton(e.currentTarget, () => window.DocPrint.purchaseOrder(p), showToast));
 
     document.getElementById('po-place-btn')?.addEventListener('click', async () => {
       const res2 = await API.placePurchaseOrder(id);
@@ -853,7 +857,7 @@
       ${paymentsHtml ? `<div class="salm-section-label">${t('Payments')}</div><div class="salm-item-list">${paymentsHtml}</div>` : ''}
       <div id="grn-pay-form"></div>`;
 
-    const actions = [];
+    const actions = [`<button class="salm-btn-ghost" id="grn-print-btn" type="button"><i class="fa-solid fa-print"></i> ${t('Print')}</button>`];
     if (g.approval_status === 'pending') {
       actions.push(`<button class="salm-btn-ghost danger" id="grn-reject-btn" type="button"><i class="fa-solid fa-xmark"></i> ${t('Reject')}</button>`);
       actions.push(`<button class="salm-btn-primary" id="grn-approve-btn" type="button"><i class="fa-solid fa-check"></i> ${t('Approve')}</button>`);
@@ -863,6 +867,8 @@
     }
 
     openDetail({ title: g.grn_number, bodyHtml, footHtml: actions.join('') });
+
+    document.getElementById('grn-print-btn')?.addEventListener('click', (e) => window.DocPrint.withButton(e.currentTarget, () => window.DocPrint.grn(g), showToast));
 
     document.getElementById('grn-approve-btn')?.addEventListener('click', async () => {
       const res2 = await API.approveGrn(id);
@@ -2069,8 +2075,12 @@
   }
 
   // ── Dialog shell: build the DOM, wire close/back handlers, show it ──────
-  function openStockModal() {
+  // opts (optional, used by the notification bell, js/notifications.js):
+  //   { section: 'purchase-orders' | 'cheques' | ..., purchaseId } opens that
+  //   section, then that purchase order's detail on top.
+  function openStockModal(opts) {
     if (document.getElementById('stkm-modal-backdrop')) return;
+    const jump = opts && typeof opts === 'object' && !(opts instanceof Event) ? opts : {};
 
     const returnFocusTo = document.activeElement;
 
@@ -2149,6 +2159,7 @@
     function onKey(e) {
       if (e.key !== 'Escape') return;
       if (document.querySelector('.zc-backdrop.open, .zc-overlay.open')) return; // let a confirm dialog handle it
+      if (document.getElementById('dpp-backdrop')) return; // the print preview (js/doc-print.js) closes first
       e.preventDefault();
       e.stopPropagation();
       if (detailView.classList.contains('open')) { closeDetail(); return; }
@@ -2167,6 +2178,8 @@
 
     requestAnimationFrame(() => el.classList.add('open'));
     goHome();
+    if (jump.section && VIEWS[jump.section]) openSection(jump.section);
+    if (jump.purchaseId) openPurchaseOrderDetail(Number(jump.purchaseId));
   }
 
   window.openStockModal = openStockModal;

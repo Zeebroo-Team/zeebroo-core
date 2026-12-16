@@ -22,7 +22,7 @@ class PosNotificationApiController extends Controller
         $status = (string) $request->query('status', 'all');
         $limit = max(1, min(200, (int) $request->query('limit', 50)));
 
-        return response()->json($this->service->list($business, $status, $limit, $request->user()?->id));
+        return response()->json($this->service->list($business, $status, $limit, $request->user()?->id, $this->types($request)));
     }
 
     public function markRead(Request $request, int $id): JsonResponse
@@ -44,7 +44,7 @@ class PosNotificationApiController extends Controller
     public function markAllRead(Request $request): JsonResponse
     {
         $business = $this->businessOrAbort($request);
-        $this->service->markAllRead($business, $request->user()?->id);
+        $this->service->markAllRead($business, $request->user()?->id, $this->types($request));
 
         return response()->json(['message' => 'All notifications marked as read.']);
     }
@@ -60,7 +60,7 @@ class PosNotificationApiController extends Controller
     public function clearAll(Request $request): JsonResponse
     {
         $business = $this->businessOrAbort($request);
-        $this->service->clearAll($business, $request->user()?->id);
+        $this->service->clearAll($business, $request->user()?->id, $this->types($request));
 
         return response()->json(['message' => 'All notifications cleared.']);
     }
@@ -83,5 +83,28 @@ class PosNotificationApiController extends Controller
         $this->service->updateSettings($business, $validated);
 
         return response()->json(['data' => $this->service->getSettings($business)]);
+    }
+
+    /**
+     * Optional ?types=stock_out,stock_low (or types[]=...) filter. POS Lite sends the
+     * types it has screens for, so its list, unread count, mark-all-read and clear-all
+     * leave the full app's other alerts (CRM, Finance ...) alone. Null = every type.
+     *
+     * @return string[]|null
+     */
+    private function types(Request $request): ?array
+    {
+        $raw = $request->query('types');
+        if ($raw === null || $raw === '' || $raw === []) {
+            return null;
+        }
+        $list = is_array($raw) ? $raw : explode(',', (string) $raw);
+        $list = array_values(array_unique(array_filter(
+            array_map(fn ($t) => trim((string) $t), $list),
+            fn (string $t) => preg_match('/^[a-z0-9_]{1,64}$/', $t) === 1
+        )));
+
+        // A filter that was sent but held nothing valid matches nothing, never "all"
+        return $list;
     }
 }

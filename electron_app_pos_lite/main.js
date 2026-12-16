@@ -25,6 +25,7 @@ function loadConfig() {
     business_id: null,
     branch_id: null,
     user: null,
+    pos_layout: 'default', // 'default' | 'touch' (Touch POS layout, per device)
   };
 }
 

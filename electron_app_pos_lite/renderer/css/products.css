@@ -711,6 +711,12 @@ tbody tr:hover { background: #fafbff; }
 .inv-dt-val { padding: 9px 0; font-size: 13px; color: var(--text); text-align: right; }
 .inv-variants-table .inv-dt-label, .inv-variants-table .inv-dt-val { text-align: left; }
 .inv-variants-table th.inv-dt-val, .inv-variants-table td.inv-dt-val { text-align: left; }
+.inv-variant-price-wrap { overflow-x: auto; }
+.inv-variant-price-table th, .inv-variant-price-table td { padding: 9px 12px; text-align: right; white-space: nowrap; font-size: 13px; }
+.inv-variant-price-table th { font-size: 10px; border-bottom: 1px solid var(--border-light); }
+.inv-variant-price-table th:first-child, .inv-variant-price-table td:first-child { padding-left: 0; text-align: left; width: auto; }
+.inv-variant-price-table td:first-child { color: var(--text); font-weight: 500; }
+.inv-variant-price-table th:last-child, .inv-variant-price-table td:last-child { padding-right: 0; }
 
 .inv-chart-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
 .inv-chart-title { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: var(--text-muted); display: flex; align-items: center; gap: 7px; }

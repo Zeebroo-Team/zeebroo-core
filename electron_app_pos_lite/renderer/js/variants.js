@@ -144,8 +144,14 @@
   .lv-bulk input { width:105px; height:32px; }
   .lv-grid-wrap { overflow:auto; max-height:46vh; border:1px solid var(--border); border-radius:8px; }
   .lv-grid { width:100%; border-collapse:collapse; font-size:12px; }
-  .lv-grid th { position:sticky; top:0; background:#f6f8fa; text-align:left; font-size:10.5px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); padding:7px 8px; z-index:1; white-space:nowrap; }
+  .lv-grid th { position:sticky; top:0; background:#f6f8fa; text-align:left; vertical-align:middle; height:38px; font-size:10.5px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); padding:0 8px; z-index:2; white-space:nowrap; box-shadow:inset 0 -1px 0 var(--border); }
   .lv-grid td { padding:5px 8px; border-top:1px solid var(--border); vertical-align:middle; }
+  .lv-grid tbody tr:first-child td { border-top:none; }
+  .lv-grid th.lv-c-num { text-align:right; padding-right:16px; }
+  .lv-grid td.lv-c-num { text-align:right; }
+  .lv-grid th.lv-c-img, .lv-grid th.lv-c-act { text-align:center; }
+  .lv-grid td.lv-c-img .lv-img-btn { margin:0 auto; }
+  .lv-th-act { display:inline-flex; align-items:center; gap:6px; cursor:pointer; }
   .lv-grid tr.off td { opacity:.45; }
   .lv-grid tr.off td.lv-c-check { opacity:1; }
   .lv-grid input.lv-input { height:30px; padding:0 7px; font-size:12px; }
@@ -155,7 +161,7 @@
   .lv-grid .lv-c-num { width:92px; }
   .lv-grid .lv-c-num input { text-align:right; }
   .lv-grid .lv-c-img { width:44px; }
-  .lv-grid .lv-c-act { width:54px; text-align:center; }
+  .lv-grid .lv-c-act { width:80px; text-align:center; }
   .lv-grid input[type=checkbox] { accent-color:var(--accent); width:15px; height:15px; cursor:pointer; }
   .lv-tag { font-size:10px; font-weight:700; margin-left:5px; }
   .lv-tag.new { color:var(--accent); }
@@ -845,7 +851,7 @@
               <th class="lv-c-check">${esc(t('Add'))}</th><th>${esc(t('Variant'))}</th><th class="lv-c-sku">${esc(t('SKU / Barcode'))}</th>
               <th class="lv-c-num">${esc(t('Cost'))}</th><th class="lv-c-num">${esc(t('Selling'))} *</th><th class="lv-c-num">${esc(t('Wholesale'))}</th>
               <th class="lv-c-num">${esc(t(anyNew ? 'Opening qty' : 'Stock'))}</th><th class="lv-c-img">${esc(t('Image'))}</th>
-              <th class="lv-c-act">${esc(t('Active'))}<br><input type="checkbox" id="lv-all-active" ${allActive ? 'checked' : ''} title="${esc(t('Turn all on or off'))}"></th>
+              <th class="lv-c-act"><label class="lv-th-act">${esc(t('Active'))}<input type="checkbox" id="lv-all-active" ${allActive ? 'checked' : ''} title="${esc(t('Turn all on or off'))}"></label></th>
             </tr></thead>
             <tbody>${tbody}</tbody>
           </table>
