@@ -38,7 +38,7 @@
     credit_payment:  ['fa-hand-holding-dollar', 'Credit payment'],
     installment:     ['fa-calendar-days', 'Installment'],
     down_payment:    ['fa-calendar-days', 'Installment payment'],
-    generic:         ['fa-pen-to-square', 'Change'],
+    generic:         ['fa-pen-to-square', 'Other change'],
   };
   const EVENT_ICON = {
     online: 'fa-wifi', offline: 'fa-plug-circle-xmark', saved: 'fa-floppy-disk', uploaded: 'fa-cloud-arrow-up',
@@ -273,7 +273,7 @@
       list.innerHTML = view.events.length ? `<div class="osy-group">${view.events.map((e) => `
         <div class="osy-row">
           <span class="osy-row-icon is-${esc(e.type)}"><i class="fa-solid ${EVENT_ICON[e.type] || 'fa-circle-info'}"></i></span>
-          <div class="osy-row-text"><div class="osy-row-title">${esc(e.title || e.text)}</div>${e.title && e.text !== e.title ? `<div class="osy-row-sub">${esc(e.text)}</div>` : ''}</div>
+          <div class="osy-row-text"><div class="osy-row-title">${esc(tr(e.title || e.text || ''))}</div>${e.title && e.text !== e.title ? `<div class="osy-row-sub">${esc(tr(e.text || ''))}</div>` : ''}</div>
           <span class="osy-row-time">${esc(when(e.at))}</span>
         </div>`).join('')}</div>`
         : `<div class="osy-empty"><i class="fa-solid fa-clock-rotate-left"></i><span>${esc(tr('Nothing has happened yet.'))}</span></div>`;
@@ -301,7 +301,7 @@
           <div class="osy-row-text">
             <div class="osy-row-title">${esc(title)}</div>
             ${sub ? `<div class="osy-row-sub">${esc(sub)}</div>` : ''}
-            ${r.status === 'failed' && r.error ? `<div class="osy-row-error"><i class="fa-solid fa-circle-exclamation"></i> ${esc(r.error)}</div>` : ''}
+            ${r.status === 'failed' && r.error ? `<div class="osy-row-error"><i class="fa-solid fa-circle-exclamation"></i> ${esc(tr(r.error))}</div>` : ''}
           </div>
           <div class="osy-row-side">
             <span class="osy-badge ${badge[0]}">${esc(badge[1])}</span>
