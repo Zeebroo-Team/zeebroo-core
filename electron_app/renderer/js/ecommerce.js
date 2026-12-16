@@ -32,7 +32,7 @@ const Ecom = (() => {
     view: 'dashboard',
     store: null,
     ordQ: '', ordStatus: '', ordPage: 1,
-    lstQ: '', lstState: '', lstCat: '', listings: [], categories: [],
+    lstQ: '', lstState: '', lstCat: '', listings: [], categories: [], lstSel: new Set(), bulkBusy: false,
     candidates: [], picked: new Set(),
     order: null,
     logoUrl: null, bannerUrl: null,
@@ -1063,21 +1063,25 @@ const Ecom = (() => {
 
   async function loadListings() {
     const tbody = $('#ecom-lst-body');
-    tbody.innerHTML = '<tr><td colspan="10" class="ecom-empty">Loading…</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="11" class="ecom-empty">Loading…</td></tr>';
     await ensureStore();
     loadCategories();
     const res = await API.ecomListings(s.lstQ, s.lstState, s.lstCat);
     if (res.status !== 200) {
-      tbody.innerHTML = `<tr><td colspan="10" class="ecom-empty" style="color:#ef4444">${esc(errMsg(res, 'Failed to load online products.'))}</td></tr>`;
+      s.listings = [];
+      syncSelection();
+      tbody.innerHTML = `<tr><td colspan="11" class="ecom-empty" style="color:#ef4444">${esc(errMsg(res, 'Failed to load online products.'))}</td></tr>`;
       return;
     }
     s.listings = res.body.data || [];
+    syncSelection();
     if (!s.listings.length) {
-      tbody.innerHTML = `<tr><td colspan="10" class="ecom-empty">${s.lstQ || s.lstState || s.lstCat ? 'No matching online products.' : 'No products on your website yet. Click <strong>Add Products</strong> to publish items from your catalog.'}</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="11" class="ecom-empty">${s.lstQ || s.lstState || s.lstCat ? 'No matching online products.' : 'No products on your website yet. Click <strong>Add Products</strong> to publish items from your catalog.'}</td></tr>`;
       return;
     }
     tbody.innerHTML = s.listings.map(l => `
-      <tr>
+      <tr class="${s.lstSel.has(l.id) ? 'is-selected' : ''}">
+        <td class="ecom-sel-cell"><input type="checkbox" data-sel="${l.id}" aria-label="Select" ${s.lstSel.has(l.id) ? 'checked' : ''}></td>
         <td>${l.image_url ? `<img class="ecom-thumb" src="${esc(l.image_url)}" alt="">` : '<span class="ecom-thumb"><i class="fa fa-image"></i></span>'}</td>
         <td style="font-size:12px;font-weight:600">${esc(l.title)}${l.custom_title ? `<div style="font-weight:400;color:var(--text-muted);font-size:11px">${esc(l.product_name)}</div>` : ''}${l.product_active ? '' : '<div style="color:#ef4444;font-size:11px"><i class="fa fa-triangle-exclamation"></i> Product inactive - hidden on website</div>'}</td>
         <td style="font-size:12px;color:var(--text-muted)">${esc(l.sku || '-')}</td>
@@ -1093,6 +1097,12 @@ const Ecom = (() => {
         </td>
       </tr>`).join('');
 
+    tbody.querySelectorAll('[data-sel]').forEach(cb => cb.addEventListener('change', () => {
+      const id = Number(cb.dataset.sel);
+      cb.checked ? s.lstSel.add(id) : s.lstSel.delete(id);
+      cb.closest('tr').classList.toggle('is-selected', cb.checked);
+      syncSelection();
+    }));
     tbody.querySelectorAll('[data-toggle]').forEach(cb => cb.addEventListener('change', async () => {
       const res = await API.ecomListingUpdate(cb.dataset.id, { [cb.dataset.toggle]: cb.checked });
       if (res.status !== 200) { cb.checked = !cb.checked; toast(errMsg(res, 'Update failed.'), 'error'); }
@@ -1103,6 +1113,59 @@ const Ecom = (() => {
       const res = await API.ecomListingDelete(b.dataset.remove);
       if (res.status === 200) loadListings(); else toast(errMsg(res, 'Remove failed.'), 'error');
     }));
+  }
+
+  // ── Multi-select + bulk actions ──────────────────────────────────────────
+  // Drops ids no longer in the shown list, then refreshes the header box and the bulk bar.
+  function syncSelection() {
+    if (!s.lstSel) s.lstSel = new Set();
+    const shown = new Set((s.listings || []).map(l => l.id));
+    [...s.lstSel].forEach(id => { if (!shown.has(id)) s.lstSel.delete(id); });
+    const n = s.lstSel.size, total = shown.size;
+    const all = $('#ecom-lst-all');
+    if (all) {
+      all.checked = total > 0 && n === total;
+      all.indeterminate = n > 0 && n < total;
+      all.disabled = total === 0;
+    }
+    const bar = $('#ecom-lst-bulk');
+    if (bar) bar.hidden = n === 0;
+    const cnt = $('#ecom-lst-bulk-count');
+    if (cnt) cnt.textContent = `${n} selected`;
+  }
+
+  function selectAllListings(on) {
+    s.lstSel = new Set(on ? (s.listings || []).map(l => l.id) : []);
+    $('#ecom-lst-body').querySelectorAll('[data-sel]').forEach(cb => {
+      cb.checked = on;
+      cb.closest('tr').classList.toggle('is-selected', on);
+    });
+    syncSelection();
+  }
+
+  const BULK_DONE = { publish: 'shown on your website', hide: 'hidden', feature: 'featured', unfeature: 'unfeatured', delete: 'removed from your website' };
+
+  async function runBulk(action, btn) {
+    if (s.bulkBusy || !s.lstSel.size) return;
+    const ids = [...s.lstSel];
+    const n = ids.length, noun = `product${n === 1 ? '' : 's'}`;
+    s.bulkBusy = true;
+    if (action === 'delete' && !(await ask(`Remove ${n} ${noun} from website?`, 'They will no longer show on your website. They stay in your catalog.', 'Remove'))) {
+      s.bulkBusy = false;
+      return;
+    }
+    const btns = [...$('#ecom-lst-bulk').querySelectorAll('button')];
+    const html = btn.innerHTML;
+    btns.forEach(b => { b.disabled = true; });
+    btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Working...';
+    const res = await API.ecomListingsBulk(ids, action);
+    btns.forEach(b => { b.disabled = false; });
+    btn.innerHTML = html;
+    s.bulkBusy = false;
+    if (res.status !== 200) { toast(errMsg(res, 'Bulk update failed.'), 'error'); return; }
+    if (action === 'delete') s.lstSel.clear();
+    toast(`${n} ${noun} ${BULK_DONE[action]}.`, 'info');
+    loadListings();
   }
 
   function openListing(l) {
@@ -4030,6 +4093,12 @@ const Ecom = (() => {
     $('#ecom-lst-search')?.addEventListener('input', debounce(e => { s.lstQ = e.target.value.trim(); loadListings(); }));
     $('#ecom-lst-state')?.addEventListener('change', e => { s.lstState = e.target.value; loadListings(); });
     $('#ecom-lst-cat')?.addEventListener('change',   e => { s.lstCat = e.target.value; loadListings(); });
+    $('#ecom-lst-all')?.addEventListener('change',   e => selectAllListings(e.target.checked));
+    $('#ecom-lst-bulk-clear')?.addEventListener('click', () => selectAllListings(false));
+    $('#ecom-lst-bulk')?.addEventListener('click', e => {
+      const b = e.target.closest('[data-bulk]');
+      if (b) runBulk(b.dataset.bulk, b);
+    });
     $('#ecom-add-cat')?.addEventListener('change',   loadCandidates);
     $('#ecom-lst-add')?.addEventListener('click', openAdd);
     const closeLst = () => macHide($('#ecom-lst-modal'));

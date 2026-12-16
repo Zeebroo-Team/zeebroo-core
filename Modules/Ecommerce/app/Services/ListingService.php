@@ -166,6 +166,23 @@ class ListingService
         return $listing->fresh(['product.imageFile', 'product.categories' => $this->activeCats()]);
     }
 
+    /**
+     * Apply one action to many listings of a business at once (the desktop list's bulk bar).
+     * Returns how many listings were changed or removed.
+     */
+    public function bulk(Business $business, array $ids, string $action): int
+    {
+        $query = Listing::where('business_id', $business->id)->whereIn('id', $ids);
+
+        return match ($action) {
+            'publish'   => $query->update(['is_published' => true]),
+            'hide'      => $query->update(['is_published' => false]),
+            'feature'   => $query->update(['is_featured' => true]),
+            'unfeature' => $query->update(['is_featured' => false]),
+            'delete'    => $query->delete(),
+        };
+    }
+
     /** Published listings for the public storefront (active products only). */
     public function storefront(Business $business, string $search = ''): Collection
     {

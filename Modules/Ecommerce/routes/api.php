@@ -34,7 +34,8 @@ Route::middleware([
     Route::get   ('ecom/listings/candidates',    [$c, 'listingCandidates'])->name('ecom.listings.candidates');
     Route::get   ('ecom/listings/categories',    [$c, 'listingCategories'])->name('ecom.listings.categories');
     Route::post  ('ecom/listings',               [$c, 'listingStore'])     ->name('ecom.listings.store');
-    Route::patch ('ecom/listings/{id}',          [$c, 'listingUpdate'])    ->where('id', '[0-9]+')->name('ecom.listings.update');
+    Route::post  ('ecom/listings/bulk',          [$c, 'listingBulk'])      ->name('ecom.listings.bulk');
+    Route::patch ('ecom/listings/{id}',         [$c, 'listingUpdate'])    ->where('id', '[0-9]+')->name('ecom.listings.update');
     Route::delete('ecom/listings/{id}',          [$c, 'listingDestroy'])   ->where('id', '[0-9]+')->name('ecom.listings.destroy');
 
     // Web orders

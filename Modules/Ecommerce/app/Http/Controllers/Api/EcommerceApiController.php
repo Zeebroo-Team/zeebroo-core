@@ -377,6 +377,20 @@ class EcommerceApiController extends Controller
         return response()->json(['data' => ['deleted' => true]]);
     }
 
+    public function listingBulk(Request $request): JsonResponse
+    {
+        $business  = $this->ecomBusiness($request);
+        $validated = $request->validate([
+            'ids'    => 'required|array|min:1|max:5000',
+            'ids.*'  => 'integer',
+            'action' => 'required|in:publish,hide,feature,unfeature,delete',
+        ]);
+
+        $affected = $this->listings->bulk($business, $validated['ids'], $validated['action']);
+
+        return response()->json(['data' => ['affected' => $affected]]);
+    }
+
     // ── Orders ───────────────────────────────────────────────────────────────
 
     public function orderIndex(Request $request): JsonResponse

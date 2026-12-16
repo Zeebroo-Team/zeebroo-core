@@ -394,6 +394,17 @@ body.dark .ecom-st-refunded   { background: rgba(239,68,68,.16); color: #fca5a5;
 
 /* Product rows */
 .ecom-thumb { width: 36px; height: 36px; border-radius: 8px; object-fit: cover; background: var(--surface2); display: inline-flex; align-items: center; justify-content: center; color: var(--text-light); vertical-align: middle; }
+.ecom-sel-cell { width: 28px; padding-right: 0 !important; }
+.ecom-sel-cell input[type="checkbox"] { width: 15px; height: 15px; margin: 0; accent-color: var(--accent); cursor: pointer; vertical-align: middle; }
+#ecom-lst-body tr.is-selected td { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.ecom-bulk-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0 10px 8px; padding: 6px 10px; border-radius: 8px; background: color-mix(in srgb, var(--accent) 9%, var(--surface)); border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent); flex-shrink: 0; }
+.ecom-bulk-bar[hidden] { display: none; }
+.ecom-bulk-count { font-size: 12px; font-weight: 600; color: var(--accent); margin-right: 6px; }
+.ecom-bulk-btn { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; font-size: 12px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer; }
+.ecom-bulk-btn:hover:not(:disabled) { background: var(--surface2); }
+.ecom-bulk-btn:disabled { opacity: .55; cursor: default; }
+.ecom-bulk-btn--danger { color: #ef4444; }
+.ecom-bulk-clear { margin-left: auto; border-color: transparent; background: transparent; color: var(--text-muted); }
 .ecom-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ecom-switch { position: relative; display: inline-block; width: 34px; height: 18px; vertical-align: middle; }
 .ecom-switch input { opacity: 0; width: 0; height: 0; }

@@ -1062,6 +1062,7 @@ const API = (() => {
     ecomListingsAdd:       (ids)       => request('POST',   '/ecom/listings', { product_ids: ids }),
     ecomListingUpdate:     (id, body)  => request('PATCH',  `/ecom/listings/${id}`, body),
     ecomListingDelete:     (id)        => request('DELETE', `/ecom/listings/${id}`),
+    ecomListingsBulk:      (ids, action) => request('POST', '/ecom/listings/bulk', { ids, action }),
     ecomOrders:            (q, status, page) => request('GET', `/ecom/orders?q=${encodeURIComponent(q||'')}&status=${encodeURIComponent(status||'')}&page=${page||1}`),
     ecomOrder:             (id)        => request('GET',    `/ecom/orders/${id}`),
     ecomOrderUpdate:       (id, body)  => request('PATCH',  `/ecom/orders/${id}`, body),

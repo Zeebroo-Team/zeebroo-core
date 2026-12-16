@@ -27762,15 +27762,25 @@ function renderProductDetail(p, stockHistory = []) {
 
   // ── Images tab ──
   // Variant images (each variant may have its own; it uses the main image otherwise)
-  const variantImages = (p.variants || []).filter(v => v.image_url);
+  // Variants sharing one file (e.g. Blue S / M / L) show as one tile: the file is stored once.
+  const variantImageMap = new Map();
+  for (const v of (p.variants || []).filter(v => v.image_url)) {
+    const key = v.file_manager_file_id || v.image_url;
+    if (!variantImageMap.has(key)) variantImageMap.set(key, { url: v.image_url, names: [] });
+    variantImageMap.get(key).names.push(v.variant_label || v.name || '');
+  }
+  const variantImages = [...variantImageMap.values()];
   const variantImagesHtml = variantImages.length ? `
       <div class="inv-section">
         <div class="inv-section-title"><i class="fa fa-swatchbook"></i> Variant Images (${variantImages.length})</div>
         <div class="inv-images-grid">
-          ${variantImages.map(v => `<div class="inv-img-card" title="${escHtml(v.name || '')}">
-              <img src="${v.image_url}" alt="${escHtml(v.name || '')}" loading="lazy">
-              <div style="font-size:11px;font-weight:600;text-align:center;padding:4px">${escHtml(v.name || '')}</div>
-            </div>`).join('')}
+          ${variantImages.map(img => {
+            const label = img.names.length > 1 ? `Used by ${img.names.length} variants` : img.names[0];
+            return `<div class="inv-img-card" title="${escHtml(img.names.join(', '))}">
+              <img src="${img.url}" alt="${escHtml(img.names[0] || '')}" loading="lazy">
+              <div style="font-size:11px;font-weight:600;text-align:center;padding:4px">${escHtml(label)}</div>
+            </div>`;
+          }).join('')}
         </div>
       </div>` : '';
   if (!images.length && variantImagesHtml) {
