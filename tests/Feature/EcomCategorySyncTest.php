@@ -17,6 +17,8 @@ beforeEach(function () {
         $t->decimal('stock_quantity', 12, 2)->default(0);
         $t->boolean('is_active')->default(true);
         $t->unsignedBigInteger('image_file_id')->nullable();
+        $t->unsignedBigInteger('parent_product_id')->nullable();
+        $t->boolean('has_variants')->default(false);
         $t->timestamps();
     });
     Schema::create('product_categories', function (Blueprint $t) {
@@ -44,6 +46,7 @@ beforeEach(function () {
         $t->decimal('compare_at_price', 12, 2)->nullable();
         $t->string('title')->nullable();
         $t->text('description')->nullable();
+        $t->json('variant_ids')->nullable();
         $t->integer('sort_order')->default(0);
         $t->timestamps();
     });
