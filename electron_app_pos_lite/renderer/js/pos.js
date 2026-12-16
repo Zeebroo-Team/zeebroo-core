@@ -97,6 +97,7 @@ const receiptSaleNumberEl = document.getElementById('receipt-sale-number');
 const receiptPreviewEl = document.getElementById('receipt-preview');
 const receiptPrintBtn = document.getElementById('receipt-print-btn');
 const receiptDownloadBtn = document.getElementById('receipt-download-btn');
+const receiptWhatsappBtn = document.getElementById('receipt-whatsapp-btn');
 
 // Dynamic pricing picker
 const dynamicModal = document.getElementById('dynamic-modal');
@@ -153,7 +154,9 @@ let searchDebounce = null;
 let posSettings = {}; // POS/Sale settings from the General tab (Settings → General)
 // Receipt Layout Editor saved (js/navbar.js) — next receipt uses the new layout/language
 window.addEventListener('receipt-layout-saved', (e) => { posSettings = { ...posSettings, ...e.detail }; });
-let posInvoiceSetup = {}; // Template/paper/margins/accent color from Settings → Invoice Setup
+let posInvoiceSetup = {}; // Template/paper/margins/accent color/custom data from Settings → Invoice Setup
+// Invoice Setup saved (js/navbar.js) — next invoice prints with the new setup
+window.addEventListener('invoice-setup-saved', (e) => { posInvoiceSetup = e.detail || {}; });
 
 let currentMode = 'products'; // 'products' | 'rental' | 'dynamic'
 let categories = [];
@@ -1928,6 +1931,7 @@ function renderBillHtml(data) {
     <hr>
     ${totals}
     ${data.notes ? `<hr><div class="rd-note">${esc(rt('Notes'))}: ${esc(data.notes)}</div>` : ''}
+    ${receiptQrHtml()}
     <hr>
     <div class="rd-footer">${esc(footer)}</div>
   `;
@@ -1980,7 +1984,14 @@ function buildEscposReceiptData(data) {
     change: Number(data.changeAmount) || 0,
     paymentMethod: data.paymentLabel || '',
     notes: data.notes || '',
+    // QR code above the thank-you line (Receipt Layout Editor → QR Code; js/share.js)
+    qr: window.ReceiptQR ? window.ReceiptQR.escpos(window.ReceiptQR.resolve(posSettings)) : null,
   };
+}
+
+// QR code on the HTML bill (Receipt Layout Editor → QR Code; js/share.js)
+function receiptQrHtml() {
+  return window.ReceiptQR ? window.ReceiptQR.html(window.ReceiptQR.resolve(posSettings)) : '';
 }
 
 // Builds the "Invoice" mode document using the SAME 5 real templates (Classic /
@@ -2055,7 +2066,41 @@ function buildInvoiceDocument(data) {
     footerRight: '',
   };
 
-  return { html: build(ctx), width: geom.wPx, height: geom.hPx };
+  // A "Custom HTML" layout gets the sale as plain document data; then the
+  // custom data blocks (bank details, terms...) go on either layout.
+  const inv = {
+    kind: 'invoice',
+    invoice_number: `${posSettings.invoice_prefix || 'INV'}-${data.saleNumber}`,
+    issue_date: data.soldAtDate,
+    due_date: data.soldAtDate,
+    status: 'paid',
+    status_label: t('Paid'),
+    customer_name: data.customerName || t('Walk-in Customer'),
+    notes: data.notes || '',
+    items: data.items.map((it) => {
+      const gross = (Number(it.unit) || 0) * (Number(it.qty) || 0);
+      return {
+        description: [it.name, [it.sku, it.serial ? `S/N ${it.serial}` : null, it.warranty, it.rental].filter(Boolean).join(' · ')].filter(Boolean).join('\n'),
+        quantity: Number(it.qty) || 0,
+        unit_price: Number(it.unit) || 0,
+        discount_amount: Math.max(0, gross - (Number(it.line) || 0)),
+        tax_amount: 0,
+      };
+    }),
+    subtotal: Number(data.subtotal) || 0,
+    discount_amount: (Number(data.discountAmount) || 0) + (Number(data.couponDiscount) || 0),
+    tax_amount: 0,
+    total: Number(data.total) || 0,
+  };
+  const biz = {
+    name: posSettings.business_name || '',
+    address: posSettings.receipt_address_line || '',
+    logoUrl: posSettings.business_logo_url || posSettings.receipt_logo_url || '',
+    currency: (posSettings.currency || '').toUpperCase(),
+  };
+  const html = IT.finish ? IT.finish(setup, build(ctx), inv, biz) : build(ctx);
+
+  return { html, width: geom.wPx, height: geom.hPx };
 }
 
 let currentReceiptDoc = null; // { mode, data, html } for the open receipt modal
@@ -2081,10 +2126,10 @@ async function showReceiptModal(sale, { afterSale = false } = {}) {
   const built = mode === 'invoice' ? buildInvoiceDocument(data) : null;
   if (built) {
     renderInvoicePreview(built);
-    currentReceiptDoc = { mode: 'invoice', data, html: built.html };
+    currentReceiptDoc = { mode: 'invoice', data, html: built.html, sale };
   } else {
     receiptPreviewEl.innerHTML = `<div class="receipt-doc receipt-doc--bill" data-paper="${paperWidth}" style="max-width:${window.ReceiptPrinter.previewWidthPx(paperWidth)}px">${renderBillHtml(data)}</div>`;
-    currentReceiptDoc = { mode: 'bill', data, html: buildFullReceiptDocument(data, paperWidth) };
+    currentReceiptDoc = { mode: 'bill', data, html: buildFullReceiptDocument(data, paperWidth), sale };
 
     if (afterSale && printerCfg.showPreview === false) {
       const res = await window.ReceiptPrinter.print({
@@ -2120,6 +2165,41 @@ receiptPrintBtn.addEventListener('click', async () => {
     showToast(err.message, 'error');
   } finally {
     receiptPrintBtn.disabled = false;
+  }
+});
+
+// Send the bill on WhatsApp as text (js/share.js), to the customer's number when the
+// sale has a customer with a phone; otherwise WhatsApp asks who to send it to.
+receiptWhatsappBtn?.addEventListener('click', async () => {
+  if (!currentReceiptDoc || !window.Share) return;
+  const { data, sale } = currentReceiptDoc;
+  receiptWhatsappBtn.disabled = true;
+  try {
+    let phone = sale?.customer_phone || sale?.customer?.phone || '';
+    const custId = sale?.pos_customer_id || sale?.customer_id || sale?.customer?.id;
+    if (!phone && custId) {
+      const res = await API.customer(custId).catch(() => null);
+      if (res?.status === 200) phone = res.body?.data?.phone || '';
+    }
+    const text = Share.billText({
+      businessName: posSettings.business_name || '',
+      saleNumber: data.saleNumber,
+      date: data.soldAt,
+      customerName: data.customerName,
+      items: data.items,
+      subtotal: data.subtotal,
+      discount: data.discountAmount,
+      coupon: data.couponDiscount,
+      total: data.total,
+      paidLabel: data.paymentLabel,
+      paid: data.amountPaid ?? data.total,
+      tendered: data.amountTendered != null ? data.amountTendered : null,
+      change: data.changeAmount,
+      footer: posSettings.receipt_footer || t('Thank you for your purchase!'),
+    }, money);
+    Share.whatsapp(phone, text);
+  } finally {
+    receiptWhatsappBtn.disabled = false;
   }
 });
 

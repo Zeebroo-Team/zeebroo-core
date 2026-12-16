@@ -7,8 +7,9 @@
 // Invoices and quotations print with the same 5 templates as Settings →
 // Invoice Setup (window.InvoiceTemplates, js/navbar.js): invoices with the
 // Invoice Setup (online/invoice-setup), quotations with Quotation Setup
-// (/quotation-setup) and quotation wording. A "Custom HTML" quotation template
-// (full desktop app only) prints with Classic here.
+// (/quotation-setup) and quotation wording. A "Custom HTML" template prints
+// from the business's own layout, and the custom data blocks (bank details,
+// terms...) are added to every layout (window.InvoiceTemplates.finish).
 // Purchase orders and GRNs use their own clean A4 layout, like the full
 // desktop app's print-po.html / print-grn.html (no letterhead in Lite).
 //
@@ -110,6 +111,48 @@
 
     let html = IT.builders[template](ctx);
     if (quotation && IT.quoteWording) html = IT.quoteWording(html);
+
+    // A "Custom HTML" layout gets the document as plain data; then the custom
+    // data blocks (bank details, terms...) go on either layout.
+    if (IT.finish) {
+      const inv = {
+        kind: quotation ? 'quotation' : 'invoice',
+        invoice_number: doc.number || '',
+        issue_date: doc.issueDate || '',
+        due_date: doc.dueDate || '',
+        reference: doc.reference || '',
+        status: doc.status || '',
+        status_label: doc.statusLabel || '',
+        customer_name: doc.customer_name || 'Walk-in Customer',
+        customer_address: doc.customer_address || '',
+        customer_phone: doc.customer_phone || '',
+        customer_email: doc.customer_email || '',
+        notes: doc.notes || '',
+        items: (doc.items || []).map((it) => {
+          const qty = Number(it.quantity) || 0;
+          const unit = Number(it.unit_price) || 0;
+          const line = Number(it.line_total);
+          const disc = it.discount_amount != null ? Number(it.discount_amount) || 0 : (Number.isFinite(line) ? Math.max(0, qty * unit - line) : 0);
+          return {
+            description: [it.description || it.product_name || 'Item', it.serial_number ? `S/N ${it.serial_number}` : ''].filter(Boolean).join('\n'),
+            quantity: qty,
+            unit_price: unit,
+            discount_amount: disc,
+            tax_rate: it.tax_rate ?? it.tax_pct,
+            tax_amount: it.tax_amount != null ? it.tax_amount : (it.tax_rate == null && it.tax_pct == null ? 0 : undefined),
+            notes: it.notes || '',
+          };
+        }),
+        subtotal: doc.subtotal, discount_amount: doc.discount_amount, tax_amount: doc.tax_amount, total: doc.total,
+      };
+      const biz = {
+        name: settings.business_name || '',
+        address: settings.receipt_address_line || '',
+        logoUrl: settings.business_logo_url || settings.receipt_logo_url || '',
+        currency: (settings.currency || '').toUpperCase(),
+      };
+      html = IT.finish(setup, html, inv, biz);
+    }
     return { html, width: geom.wPx, height: geom.hPx };
   }
 
@@ -133,12 +176,13 @@
   async function quotation(q) {
     const [settings, setupRes] = await Promise.all([loadSettings(), API.quotationSetupGet().catch(() => ({ status: 0 }))]);
     const s = setupRes.status === 200 ? (setupRes.body?.data || {}) : {};
-    // Quotation Setup keeps the full app's quotation_* names; "custom" prints as Classic here
+    // Quotation Setup keeps the full app's quotation_* names
     const setup = {
-      template: s.template === 'custom' ? 'classic' : s.template,
+      template: s.template,
       accent_color: s.color || '',
       paper_size: s.paper, orientation: s.orientation,
       margin_top: s.mg_top, margin_bottom: s.mg_bot, margin_left: s.mg_left, margin_right: s.mg_right,
+      custom_html: s.custom_html || '', custom_blocks: s.custom_blocks || [],
     };
     const built = buildFromTemplate(setup, settings, {
       number: q.quote_number,

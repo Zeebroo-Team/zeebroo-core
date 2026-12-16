@@ -25,6 +25,22 @@ class InvoiceAppearanceService
 
     public const KEY_HEADER_LAYOUT = 'sales_invoice.header_layout';
 
+    // POS Lite's Invoice Setup extras (the web Sales pages don't use these)
+    public const KEY_PRINTER = 'sales_invoice.printer';
+
+    public const KEY_CUSTOM_HTML = 'sales_invoice.custom_html';
+
+    public const KEY_CUSTOM_BLOCKS = 'sales_invoice.custom_blocks';
+
+    /** The user's own HTML layout. Only POS Lite prints it; the web pages fall back to Classic. */
+    public const CUSTOM_TEMPLATE = 'custom';
+
+    /** @var list<string> */
+    public const PRINTERS = ['laser_a4', 'laser_a5'];
+
+    /** Same limit as the Quotation Setup custom HTML (settings column). */
+    public const MAX_CUSTOM_HTML = QuotationTemplateService::MAX_HTML;
+
     /** @var array<string, array{name: string, desc: string, accent: string}> */
     public const TEMPLATES = [
         'classic'   => ['name' => 'Classic',     'desc' => 'Traditional bordered table with letterhead', 'accent' => '#1d4ed8'],
@@ -85,11 +101,57 @@ class InvoiceAppearanceService
         ];
     }
 
+    /**
+     * POS Lite's Invoice Setup: the shared settings plus printer type, the
+     * Custom HTML layout and the custom data blocks. Unlike forBusiness(), a
+     * saved `custom` template is returned as is.
+     */
+    public function forPos(Business $business): array
+    {
+        $settings = $this->forBusiness($business);
+        if ((string) $business->getSetting(self::KEY_TEMPLATE, '') === self::CUSTOM_TEMPLATE) {
+            $settings['template'] = self::CUSTOM_TEMPLATE;
+        }
+
+        $printer = (string) ($business->getSetting(self::KEY_PRINTER, '') ?: '');
+        $settings['printer'] = in_array($printer, self::PRINTERS, true)
+            ? $printer
+            : ($settings['paper_size'] === 'a5' ? 'laser_a5' : 'laser_a4');
+        $settings['custom_html'] = (string) ($business->getSetting(self::KEY_CUSTOM_HTML, '') ?: '');
+
+        $blocks = $business->getSetting(self::KEY_CUSTOM_BLOCKS, []);
+        if (is_string($blocks)) {
+            $blocks = json_decode($blocks, true);
+        }
+        $settings['custom_blocks'] = $this->quotations()->normalizeBlocks(is_array($blocks) ? $blocks : []);
+
+        return $settings;
+    }
+
+    private function quotations(): QuotationTemplateService
+    {
+        return app(QuotationTemplateService::class);
+    }
+
     public function saveForBusiness(Business $business, array $data): void
     {
         if (array_key_exists('template', $data)) {
             $template = (string) ($data['template'] ?? 'classic');
-            $business->setSetting(self::KEY_TEMPLATE, array_key_exists($template, self::TEMPLATES) ? $template : 'classic');
+            $valid = array_key_exists($template, self::TEMPLATES) || $template === self::CUSTOM_TEMPLATE;
+            $business->setSetting(self::KEY_TEMPLATE, $valid ? $template : 'classic');
+        }
+
+        if (array_key_exists('printer', $data)) {
+            $printer = (string) ($data['printer'] ?? '');
+            $business->setSetting(self::KEY_PRINTER, in_array($printer, self::PRINTERS, true) ? $printer : 'laser_a4');
+        }
+
+        if (array_key_exists('custom_html', $data)) {
+            $business->setSetting(self::KEY_CUSTOM_HTML, mb_substr((string) ($data['custom_html'] ?? ''), 0, self::MAX_CUSTOM_HTML));
+        }
+
+        if (array_key_exists('custom_blocks', $data)) {
+            $business->setSetting(self::KEY_CUSTOM_BLOCKS, $this->quotations()->normalizeBlocks((array) ($data['custom_blocks'] ?? [])));
         }
 
         if (array_key_exists('accent_color', $data)) {

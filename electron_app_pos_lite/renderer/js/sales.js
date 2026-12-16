@@ -385,14 +385,47 @@
 
     const canClaim = s.cheque?.is_claimable && s.status !== 'void';
     const canPay = isCredit && s.status !== 'void' && s.pos_customer_id && (Number(s.due_amount) || 0) > 0.005;
+    const waBtn = window.Share
+      ? `<button class="salm-btn-ghost" id="tx-wa-btn" type="button" title="${t('Send the bill on WhatsApp')}"><i class="fa-brands fa-whatsapp" style="color:#25d366"></i> WhatsApp</button>`
+      : '';
     const footHtml = s.status !== 'void'
-      ? `${canClaim ? `<button class="salm-btn-primary" id="tx-chq-claim-btn" type="button"><i class="fa-solid fa-building-columns"></i> ${t('Claim Cheque')}</button>` : ''}
+      ? `${waBtn}${canClaim ? `<button class="salm-btn-primary" id="tx-chq-claim-btn" type="button"><i class="fa-solid fa-building-columns"></i> ${t('Claim Cheque')}</button>` : ''}
          ${canPay ? `<button class="salm-btn-primary" id="tx-credit-pay-btn" type="button"><i class="fa-solid fa-hand-holding-dollar"></i> ${t('Receive Payment')}</button>` : ''}
          <button class="salm-btn-ghost danger" id="tx-void-btn" type="button" title="${t('Undo a bill entered by mistake — restores stock and payment')}"><i class="fa-solid fa-ban"></i> ${t('Revert Bill')}</button>`
       : '';
 
     openDetail({ title: s.sale_number || `#${s.id}`, bodyHtml, footHtml });
     document.getElementById('tx-void-btn')?.addEventListener('click', () => openRevertForm(s));
+    // WhatsApp: the bill as text, to the customer's phone when known (js/share.js)
+    document.getElementById('tx-wa-btn')?.addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
+      if (btn.disabled) return;
+      btn.disabled = true;
+      let phone = s.customer_phone || s.customer?.phone || '';
+      try {
+        if (!phone && s.pos_customer_id) {
+          const r = await API.customer(s.pos_customer_id);
+          if (r.status === 200) phone = r.body?.data?.phone || '';
+        }
+      } catch (_) { /* send without a number - WhatsApp asks for one */ }
+      btn.disabled = false;
+      const paidLabel = s.payment_method_label || s.payment_method || '';
+      const text = window.Share.billText({
+        businessName: posSettings.business_name || '',
+        saleNumber: s.sale_number || `#${s.id}`,
+        date: fmtDateTime(s.sold_at),
+        customerName: s.customer_name || '',
+        items: (s.items || []).map((it) => ({ name: it.product_name, qty: it.quantity, line: it.line_total, serial: it.serial_number || '' })),
+        subtotal: s.subtotal,
+        discount: s.discount_amount,
+        coupon: s.coupon_discount,
+        total: s.total,
+        paidLabel,
+        paid: isCredit ? null : s.amount_paid,
+        footer: posSettings.receipt_footer || '',
+      }, money);
+      window.Share.whatsapp(phone, text);
+    });
     document.getElementById('tx-credit-pay-btn')?.addEventListener('click', () => openCreditPayForm({
       customerId: s.pos_customer_id, customerName: s.customer_name,
       saleId: s.id, saleNumber: s.sale_number, due: s.due_amount,
@@ -1881,6 +1914,7 @@
       ${docTotalsHtml(inv)}`;
 
     const acts = [`<button class="salm-btn-ghost" id="inv-print-btn" type="button"><i class="fa-solid fa-print"></i> ${t('Print')}</button>`];
+    if (window.Share && inv.status !== 'cancelled') acts.push(`<button class="salm-btn-ghost" id="inv-share-btn" type="button"><i class="fa-solid fa-share-nodes"></i> ${t('Share')}</button>`);
     if (inv.status !== 'paid') acts.push(`<button class="salm-btn-ghost danger" id="inv-delete-btn" type="button"><i class="fa-solid fa-trash"></i> ${t('Delete')}</button>`);
     if (!['paid', 'cancelled'].includes(inv.status)) acts.push(`<button class="salm-btn-ghost" id="inv-cancel-btn" type="button"><i class="fa-solid fa-ban"></i> ${t('Cancel invoice')}</button>`);
     if (inv.is_editable) acts.push(`<button class="salm-btn-ghost" id="inv-edit-btn" type="button"><i class="fa-solid fa-pen"></i> ${t('Edit')}</button>`);
@@ -1892,6 +1926,17 @@
 
     const done = (msg) => { showToast(msg, 'success'); loadInvoices(); openInvoiceDetail(id); };
     document.getElementById('inv-print-btn')?.addEventListener('click', (e) => window.DocPrint.withButton(e.currentTarget, () => window.DocPrint.invoice(inv), showToast));
+    // Share: public link + QR code, WhatsApp, Email, PDF (js/share.js)
+    document.getElementById('inv-share-btn')?.addEventListener('click', () => window.Share.invoice(inv, {
+      businessName: posSettings.business_name || '',
+      toast: showToast,
+      onPdf: (btn) => window.DocPrint.withButton(btn, () => window.DocPrint.invoice(inv), showToast),
+      onSent: async () => {
+        if (!await runDocAction(() => API.invoiceSent(id), 'Could not update the invoice.')) return false;
+        done(t('Invoice marked as sent.'));
+        return true;
+      },
+    }));
     document.getElementById('inv-edit-btn')?.addEventListener('click', async () => {
       if (inv.status === 'paid' && !await zeebrooConfirm(
         t('This invoice is already paid. Changing items, quantities or prices changes the total, and product stock is adjusted to the new quantities. Payments already received are not changed, and copies already sent will no longer match.'),

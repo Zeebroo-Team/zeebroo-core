@@ -723,6 +723,50 @@ async function _loadLogoRaster(url, sizePct = 100, maxWidthDots = 576) {
 }
 
 // ESC/POS builder — pure Node.js, no native modules
+// QR code as a raster image (GS v 0), so it prints on any ESC/POS printer - not every
+// model has the native GS ( k QR command. Same as the full desktop app's main.js.
+// qr: { size: n, dark: '0101…' (n × n, row-major), text, sizePct }
+function _escposQr(qr, { paperWidth, LPAD, RPAD, COL, push, buf, feedMm, println, ctr }) {
+  const n = parseInt(qr?.size, 10);
+  const dark = String(qr?.dark || '');
+  if (!n || n < 21 || n > 177 || dark.length !== n * n) return;
+  // ≈21 / 26 mm at 8 dots per mm, times the size % (50–200), never wider than the printable area
+  const headDots = paperWidth === 58 ? 384 : 576;
+  const scale  = Math.min(2, Math.max(0.5, (parseFloat(qr.sizePct) || 100) / 100));
+  const areaL  = LPAD * 12;
+  const areaW  = headDots - LPAD * 12 - RPAD * 12;
+  const target = Math.min(areaW, Math.round((paperWidth === 58 ? 168 : 208) * scale));
+  const m = Math.max(2, Math.min(16, Math.floor(target / n)));
+  const width = n * m;
+  const bytesPerRow = Math.ceil(width / 8);
+  const bits = Buffer.alloc(bytesPerRow * width);
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      if (dark.charCodeAt(r * n + c) !== 49) continue; // '1'
+      for (let dy = 0; dy < m; dy++) {
+        const row = (r * m + dy) * bytesPerRow;
+        for (let dx = 0; dx < m; dx++) {
+          const x = c * m + dx;
+          bits[row + (x >> 3)] |= 0x80 >> (x & 7);
+        }
+      }
+    }
+  }
+  // Centred inside the margins by left-padding each row with blank bytes (like the logo)
+  const padBytes = Math.max(0, Math.floor((areaL + Math.max(0, (areaW - width) / 2)) / 8));
+  const rowBytes = Math.min(Math.ceil(headDots / 8), padBytes + bytesPerRow);
+  const copy = rowBytes - padBytes;
+  feedMm(2);
+  push(0x1D, 0x76, 0x30, 0x00, rowBytes & 0xFF, rowBytes >> 8, width & 0xFF, width >> 8);
+  for (let y = 0; y < width; y++) {
+    for (let p = 0; p < padBytes; p++) buf.push(0);
+    for (let b = 0; b < copy; b++) buf.push(bits[y * bytesPerRow + b]);
+  }
+  feedMm(1);
+  const txt = _escposAscii(String(qr.text || '')).trim();
+  for (let i = 0; i < txt.length; i += COL) println(ctr(txt.slice(i, i + COL)));
+}
+
 function _escposBuffer(receipt, paperWidth, margins = {}, logo = null) {
   // Font A is 12 dots wide (1.5 mm at 203 dpi): 80mm heads print 576 dots (48 cols), 58mm heads 384 dots (32 cols)
   const MM_PER_COL = 1.5;
@@ -848,6 +892,9 @@ function _escposBuffer(receipt, paperWidth, margins = {}, logo = null) {
     line(); alignL();
     for (const l of receipt.notes.split('\n')) println(l.slice(0, COL));
   }
+
+  // QR code (and optionally its link) above the thank-you line - js/share.js ReceiptQR.escpos()
+  if (receipt.qr) _escposQr(receipt.qr, { paperWidth, LPAD, RPAD, COL, push, buf, feedMm, println, ctr });
 
   feed(1);
   alignC(); boldOn();

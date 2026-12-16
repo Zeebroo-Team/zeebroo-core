@@ -347,6 +347,8 @@ const API = (() => {
     createInvoice: (body) => request('POST', '/invoices', body),
     updateInvoice: (id, body) => request('PATCH', `/invoices/${id}`, body),
     invoiceSent: (id) => request('POST', `/invoices/${id}/mark-sent`),
+    // Public link anyone can open without signing in (js/share.js) - returns { share_token, share_url }
+    invoiceEnableShare: (id) => request('POST', `/invoices/${id}/enable-share`),
     invoicePaid: (id) => request('POST', `/invoices/${id}/mark-paid`),
     invoiceOverdue: (id) => request('POST', `/invoices/${id}/mark-overdue`),
     invoiceCancel: (id) => request('POST', `/invoices/${id}/cancel`),

@@ -227,6 +227,28 @@
     }
     return cfmLoading;
   }
+  // ── QR + share helpers (js/qrcode.js + js/share.js) ─────────────────────
+  // pos.html and dashboard.html include them; other pages load them on demand
+  // (Receipt Layout Editor's QR code section and its preview).
+  let shareLoading = null;
+  function loadShareScripts() {
+    if (window.ReceiptQR && typeof qrcode === 'function') return Promise.resolve();
+    if (!shareLoading) {
+      const add = (src) => new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = src;
+        s.onload = resolve;
+        s.onerror = () => { s.remove(); reject(new Error(src + ' failed to load')); };
+        document.body.appendChild(s);
+      });
+      shareLoading = (typeof qrcode === 'function' ? Promise.resolve() : add('js/qrcode.js'))
+        .then(() => (window.ReceiptQR ? null : add('js/share.js')))
+        .catch((e) => { shareLoading = null; throw e; });
+    }
+    return shareLoading;
+  }
+  window.loadShareScripts = loadShareScripts;
+
   window.openCustomForms = async (opts) => {
     try {
       await loadCustomForms();
@@ -2212,6 +2234,7 @@
       businessName: '',
       currency: 'LKR',
       currencyPosition: 'after',
+      qrLinks: {}, // receipt_qr_links from the settings (profile / online shop addresses)
     };
 
     const el = document.createElement('div');
@@ -2300,6 +2323,41 @@
             <div class="sm-toggle-row">
               <div class="sm-toggle-info"><span class="sm-toggle-name">${t('Payment details')}</span></div>
               <label class="sm-switch"><input type="checkbox" id="rle-show-payment"><span class="sm-switch-track"></span></label>
+            </div>
+
+            <div class="sm-section-label"><i class="fa-solid fa-qrcode"></i> ${t('QR Code')}</div>
+            <div class="sm-toggle-row">
+              <div class="sm-toggle-info">
+                <span class="sm-toggle-name">${t('Print a QR code')}</span>
+                <span class="sm-toggle-desc">${t('Customers scan it with a phone to open your page')}</span>
+              </div>
+              <label class="sm-switch"><input type="checkbox" id="rle-qr-on"><span class="sm-switch-track"></span></label>
+            </div>
+            <div id="rle-qr-fields" style="display:none">
+              <div class="sm-field-row">
+                <label class="sm-field-label" for="rle-qr-source">${t('Link')}</label>
+                <select id="rle-qr-source" class="sm-input">
+                  <option value="profile">${t('Business profile page')}</option>
+                  <option value="ecommerce">${t('Online shop')}</option>
+                  <option value="custom">${t('My own link')}</option>
+                </select>
+              </div>
+              <div class="sm-field-row" id="rle-qr-custom-row" style="display:none">
+                <input type="text" id="rle-qr-custom" class="sm-input" maxlength="500" placeholder="https://example.com">
+              </div>
+              <div class="rle-mg-hint" id="rle-qr-hint"></div>
+              <div class="sm-field-row">
+                <label class="sm-field-label" for="rle-qr-mode">${t('Show')}</label>
+                <select id="rle-qr-mode" class="sm-input">
+                  <option value="qr_url">${t('QR code and the link under it')}</option>
+                  <option value="qr">${t('QR code only')}</option>
+                </select>
+              </div>
+              <div class="rle-logo-gap">
+                <label for="rle-qr-size">${t('QR code size')}</label>
+                <span class="rle-mg-field"><input type="number" id="rle-qr-size" min="50" max="200" step="10" value="100"><em>%</em></span>
+              </div>
+              <input type="range" id="rle-qr-size-range" class="rle-logo-range" min="50" max="200" step="5" value="100" aria-label="${t('QR code size')}">
             </div>
 
             <div class="sm-section-label"><i class="fa-solid fa-expand"></i> ${t('Print margins (mm)')}</div>
@@ -2458,12 +2516,69 @@
         <div class="rle-kv rle-kv-total"><span>${esc(L('Total'))}</span><span>${money(S.total)}</span></div>
         ${showPayment ? `<div class="rle-kv"><span>${esc(L('Cash Received'))}</span><span>${money(S.paid)}</span></div>
         <div class="rle-kv rle-kv-change"><span>${esc(L('Change'))}</span><span>${money(S.change)}</span></div>` : ''}
+        ${qrHtml()}
         ${footer ? `<div class="rle-paper-footer">${esc(footer)}</div>` : ''}
       `;
+      syncQrFields();
       // Show the print margins on the sample paper (CSS adds them to the base padding)
       const mg = currentMargins();
       MARGIN_SIDES.forEach((side) => $('rle-paper').style.setProperty('--rle-mg-' + side, mg[side] + 'mm'));
     }
+
+    // ── QR code (js/share.js ReceiptQR; loaded on demand on pages without it) ──
+    function currentQrSettings() {
+      return {
+        receipt_qr_enabled: $('rle-qr-on').checked,
+        receipt_qr_source: $('rle-qr-source').value,
+        receipt_qr_custom_url: $('rle-qr-custom').value.trim(),
+        receipt_qr_mode: $('rle-qr-mode').value,
+        receipt_qr_size: currentQrSize(),
+      };
+    }
+    function currentQrSize() {
+      const v = parseFloat($('rle-qr-size').value);
+      return Number.isFinite(v) ? Math.round(Math.min(200, Math.max(50, v))) : 100;
+    }
+    function currentQr() {
+      return window.ReceiptQR ? window.ReceiptQR.resolve(currentQrSettings(), state.qrLinks) : null;
+    }
+    function qrHtml() {
+      const qr = currentQr();
+      return qr ? window.ReceiptQR.html(qr) : '';
+    }
+    // Show the fields that apply, and say why nothing prints when the link is missing
+    function syncQrFields() {
+      const on = $('rle-qr-on').checked;
+      const src = $('rle-qr-source').value;
+      const links = state.qrLinks || {};
+      $('rle-qr-fields').style.display = on ? '' : 'none';
+      $('rle-qr-custom-row').style.display = src === 'custom' ? '' : 'none';
+      const ecomOpt = $('rle-qr-source').querySelector('option[value="ecommerce"]');
+      if (ecomOpt) ecomOpt.hidden = !links.ecommerce_enabled && src !== 'ecommerce';
+      let hint = '';
+      if (on && !window.ReceiptQR) hint = t('Loading the QR code…');
+      else if (on && src === 'profile') {
+        hint = !links.profile_url ? t('Set up your business profile page first, or use your own link.')
+          : !links.profile_published ? t('Your business profile page is not published yet, so the QR code opens a page customers can not see.') : '';
+      } else if (on && src === 'ecommerce') {
+        hint = !links.ecommerce_enabled || !links.ecommerce_url ? t('The online shop is not set up, so no QR code prints.')
+          : !links.ecommerce_published ? t('Your online shop is not published yet, so the QR code opens a page customers can not see.') : '';
+      } else if (on && src === 'custom' && !window.ReceiptQR.normUrl($('rle-qr-custom').value)) {
+        hint = t('Type the link, for example https://example.com');
+      }
+      $('rle-qr-hint').textContent = hint;
+      $('rle-qr-hint').style.display = hint ? '' : 'none';
+    }
+    $('rle-qr-size-range').addEventListener('input', (e) => { $('rle-qr-size').value = e.target.value; renderPreview(); });
+    $('rle-qr-size').addEventListener('input', (e) => {
+      const v = parseFloat(e.target.value);
+      if (Number.isFinite(v)) $('rle-qr-size-range').value = v;
+      renderPreview();
+    });
+    $('rle-qr-size').addEventListener('change', (e) => { e.target.value = $('rle-qr-size-range').value = currentQrSize(); renderPreview(); });
+    ['rle-qr-on', 'rle-qr-source', 'rle-qr-mode'].forEach((id) => $(id).addEventListener('change', renderPreview));
+    $('rle-qr-custom').addEventListener('input', renderPreview);
+    if (window.loadShareScripts) window.loadShareScripts().then(() => { if (el.isConnected) renderPreview(); }).catch(() => {});
 
     const MARGIN_SIDES = ['top', 'right', 'bottom', 'left'];
     function currentMargins() {
@@ -2580,6 +2695,7 @@
           <div class="rd-row rd-total"><span>${esc(L('Total'))}</span><span>${esc(money(S.total))}</span></div>
           ${showPayment ? `<div class="rd-row"><span>${esc(L('Cash Received'))}</span><span>${esc(money(S.paid))}</span></div>
           <div class="rd-row"><span>${esc(L('Change'))}</span><span>${esc(money(S.change))}</span></div>` : ''}
+          ${qrHtml()}
           ${footer ? `<hr><div class="rd-footer">${esc(footer)}</div>` : ''}
         </body></html>`;
 
@@ -2591,6 +2707,7 @@
           items, subtotal: S.subtotal, discount: S.discount, discountPct: S.discountPct, total: S.total,
           paid: showPayment ? S.paid : S.total, change: showPayment ? S.change : 0, paymentMethod: 'Cash',
           lang: state.lang,
+          qr: window.ReceiptQR ? window.ReceiptQR.escpos(currentQr()) : null,
         };
 
         const res = await RP.print({ html, escpos, cfg, margins: currentMargins() });
@@ -2624,6 +2741,12 @@
       $('rle-header').value = d.receipt_header || '';
       $('rle-footer').value = d.receipt_footer || '';
       $('rle-show-payment').checked = d.show_account_info !== false;
+      state.qrLinks = d.receipt_qr_links || {};
+      $('rle-qr-on').checked = !!d.receipt_qr_enabled;
+      $('rle-qr-source').value = ['profile', 'ecommerce', 'custom'].includes(d.receipt_qr_source) ? d.receipt_qr_source : 'profile';
+      $('rle-qr-custom').value = d.receipt_qr_custom_url || '';
+      $('rle-qr-mode').value = d.receipt_qr_mode === 'qr' ? 'qr' : 'qr_url';
+      $('rle-qr-size').value = $('rle-qr-size-range').value = Number.isFinite(parseFloat(d.receipt_qr_size)) ? Math.round(Math.min(200, Math.max(50, parseFloat(d.receipt_qr_size)))) : 100;
       const mg = window.ReceiptPrinter.marginsFrom(d);
       MARGIN_SIDES.forEach((side) => { $('rle-mg-' + side).value = mg[side]; });
       setLang(['en', 'si', 'ta'].includes(d.receipt_language) ? d.receipt_language : 'en');
@@ -2648,7 +2771,18 @@
         receipt_footer: $('rle-footer').value.trim(),
         show_account_info: $('rle-show-payment').checked,
         receipt_language: state.lang,
+        ...currentQrSettings(),
       };
+      if (payload.receipt_qr_enabled && payload.receipt_qr_source === 'custom') {
+        const url = window.ReceiptQR ? window.ReceiptQR.normUrl(payload.receipt_qr_custom_url) : payload.receipt_qr_custom_url;
+        if (!url) {
+          btn.disabled = false;
+          btn.innerHTML = originalHtml;
+          showAlert(t('Type the link for the QR code, for example https://example.com'));
+          return;
+        }
+        payload.receipt_qr_custom_url = url;
+      }
       const mg = currentMargins();
       MARGIN_SIDES.forEach((side) => { payload['receipt_margin_' + side] = mg[side]; });
 
@@ -2717,8 +2851,11 @@
   // two-column header container (business block + invoice-number block).
   function iswHdrCss(headerLayout) {
     const sel = '.top,.banner,.hdr-top,.topbar';
-    if (headerLayout === 'num-left') return `${sel}{flex-direction:row-reverse}`;
-    if (headerLayout === 'num-center') return `${sel}{justify-content:center;gap:48px}`;
+    // Title + number lines of the number block, right-aligned by every template;
+    // re-align them with the block so the number sits flush under the title.
+    const num = '.it,.in,.il,.b-lbl,.b-num,.inv-word,.inv-ref,.tb-il,.tb-in';
+    if (headerLayout === 'num-left') return `${sel}{flex-direction:row-reverse}${num}{text-align:left}`;
+    if (headerLayout === 'num-center') return `${sel}{justify-content:center;gap:48px}${num}{text-align:center}`;
     return '';
   }
 
@@ -3111,10 +3248,441 @@ ${ctx.hdrCss}</style></head><body><div class="pg">
 
   const INV_TPL_BUILDERS = { classic: iTplClassic, bold: iTplBold, minimal: iTplMinimal, compact: iTplCompact, executive: iTplExecutive };
 
-  // Exposes the invoice template engine to js/pos.js (loaded after this file),
-  // so the sale-completed "Invoice" preview/print/download can render with the
-  // same template/accent/paper/margins the business configured here, fed with
-  // the real sale's data instead of this wizard's own hard-coded demo content.
+  // "Custom HTML" template card - prints from the business's own HTML layout
+  const INV_CUSTOM_TPL = { id: 'custom', name: 'Custom HTML', desc: 'Your own uploaded / edited HTML layout', swatch: 'linear-gradient(135deg,#1e3a8a 0%,#1e3a8a 50%,#f59e0b 50%)', accent: '#1e3a8a' };
+  // Server limits (InvoiceAppearanceService / QuotationTemplateService)
+  const QTPL_MAX_HTML = 60000;
+  const ICD_MAX_HTML = 5000;
+  const ICD_MAX_BLOCKS = 12;
+
+  // ── Custom data blocks ─────────────────────────────────────────────────
+  // Ported from the full desktop app (`_icd*` in electron_app app.js). Rich
+  // text blocks (bank details, payment terms, signature line...) added in
+  // Invoice / Quotation Setup. Each block sits in a named spot of the layout
+  // or at a free x/y position (mm from the page's top-left) set by dragging it
+  // on the preview. Block: { id, title, html, pos, align, width, size, style, x, y, show, border }
+  const ICD_POSITIONS = {
+    'after-header': 'Below the header',
+    'before-items': 'Above the items table',
+    'after-items': 'Below the items table',
+    'after-totals': 'Below the totals',
+    bottom: 'Bottom of the invoice',
+    free: 'Free position',
+  };
+
+  function icdNormalize(b) {
+    const n = (v, lo, hi, d) => { const x = parseFloat(v); return isNaN(x) ? d : Math.min(hi, Math.max(lo, x)); };
+    return {
+      id: String(b?.id || ('cd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6))),
+      title: String(b?.title || '').slice(0, 80),
+      html: String(b?.html || ''),
+      pos: ICD_POSITIONS[b?.pos] ? b.pos : 'after-totals',
+      align: ['left', 'center', 'right'].includes(b?.align) ? b.align : 'left',
+      width: Math.round(n(b?.width, 10, 100, 100)),
+      size: Math.round(n(b?.size, 8, 20, 11)),
+      style: ['plain', 'box', 'accent'].includes(b?.style) ? b.style : 'plain',
+      x: Math.round(n(b?.x, 0, 400, 15) * 10) / 10,
+      y: Math.round(n(b?.y, 0, 2000, 40) * 10) / 10,
+      show: b?.show !== false,
+      border: b?.border !== false,
+    };
+  }
+
+  function icdHasContent(b) {
+    return !!(b.title.trim() || (b.html || '').replace(/<[^>]*>|&nbsp;/g, '').trim() || /<(hr|li)\b/i.test(b.html || ''));
+  }
+
+  // Inserts the blocks into a finished invoice document (any template, or a
+  // Custom HTML layout). opts: { accent, mg: { left, right }, editable, selId }.
+  // editable adds the preview-only drag affordances.
+  function icdInject(html, blocks, opts = {}) {
+    const list = (blocks || []).map(icdNormalize).filter((b) => b.show && icdHasContent(b));
+    if (!list.length || typeof DOMParser === 'undefined') return html;
+    let doc;
+    try { doc = new DOMParser().parseFromString(html, 'text/html'); } catch (_) { return html; }
+    const a = /^#[0-9a-f]{3,8}$/i.test(opts.accent || '') ? opts.accent : '#1d4ed8';
+    const mL = parseFloat(opts.mg?.left) || 0, mR = parseFloat(opts.mg?.right) || 0;
+
+    const css = doc.createElement('style');
+    css.textContent = `
+.icd-blk{color:#334155;line-height:1.5;box-sizing:border-box;page-break-inside:avoid;break-inside:avoid;word-wrap:break-word}
+.icd-blk.icd-slot{margin-top:14px;margin-bottom:14px}
+.icd-blk.icd-free{position:absolute;z-index:3;margin:0}
+.icd-blk.icd-box{border:1px solid #e2e8f0;background:#f8fafc;border-radius:6px;padding:10px 12px}
+.icd-blk.icd-accent{border-left:3px solid ${a};padding:2px 0 2px 10px}
+.icd-blk.icd-accent.icd-r{border-left:0;border-right:3px solid ${a};padding:2px 10px 2px 0}
+.icd-blk.icd-nob{border:0}
+.icd-blk.icd-accent.icd-nob{padding:0}
+.icd-t{font-size:.82em;font-weight:700;text-transform:uppercase;letter-spacing:.1em;color:#94a3b8;margin-bottom:5px}
+.icd-accent .icd-t{color:${a}}
+.icd-blk p,.icd-blk ul,.icd-blk ol,.icd-blk blockquote{margin:0 0 .45em}
+.icd-blk>.icd-c>:last-child{margin-bottom:0}
+.icd-blk h2{font-size:1.3em;font-weight:800;margin:0 0 .35em;color:#0f172a}
+.icd-blk h3{font-size:1.1em;font-weight:700;margin:0 0 .3em;color:#0f172a}
+.icd-blk ul,.icd-blk ol{padding-left:1.4em}.icd-blk ul{list-style:disc}.icd-blk ol{list-style:decimal}
+.icd-blk.icd-r ul,.icd-blk.icd-r ol{list-style-position:inside;padding-left:0}
+.icd-blk blockquote{border-left:2px solid #cbd5e1;padding-left:8px;color:#64748b}
+.icd-blk hr{border:0;border-top:1px solid #cbd5e1;margin:.5em 0}
+.icd-blk a{color:inherit}
+${opts.editable ? `.icd-blk{cursor:move;user-select:none}.icd-blk:hover{outline:1.5px dashed ${a};outline-offset:3px}
+.icd-blk.icd-sel{outline:1.5px dashed ${a};outline-offset:5px}.icd-blk.icd-drag{opacity:.85;outline-style:solid}` : ''}`;
+    doc.head.appendChild(css);
+
+    const pg = doc.querySelector('.pg') || doc.body;
+    const table = pg.querySelector('table');
+    // The column that holds the items table (.pg itself, or a padded .body)
+    const col = table?.parentElement || pg;
+    const childOf = (root, el) => { while (el && el.parentElement !== root) el = el.parentElement; return el; };
+    const anchor = (pos) => {
+      const hdr = doc.querySelector('.top,.banner,.hdr-top,.topbar,.hdr,header');
+      const ft = col.querySelector(':scope > .ft, :scope > footer');
+      switch (pos) {
+        case 'after-header': {
+          if (col !== pg) return { parent: col, before: col.firstChild };
+          const h = hdr && childOf(col, hdr);
+          return h ? { parent: col, before: h.nextSibling } : { parent: col, before: col.firstChild };
+        }
+        case 'before-items': return table ? { parent: table.parentElement, before: table } : { parent: col, before: ft || null };
+        case 'after-items': return table ? { parent: table.parentElement, before: table.nextSibling } : { parent: col, before: ft || null };
+        case 'after-totals': {
+          const tot = table?.nextElementSibling;
+          if (tot && tot !== ft) return { parent: col, before: tot.nextSibling };
+          return table ? { parent: table.parentElement, before: table.nextSibling } : { parent: col, before: ft || null };
+        }
+        default: return { parent: col, before: ft || null }; // bottom
+      }
+    };
+
+    // Saved blocks were cleaned by the server; the editor's live copy by RichText
+    const clean = (h) => (window.RichText ? window.RichText.clean(h) : qtplSanitize(h));
+    const build = (b) => {
+      const el = doc.createElement('div');
+      el.dataset.icd = b.id;
+      const free = b.pos === 'free';
+      el.className = `icd-blk ${free ? 'icd-free' : 'icd-slot'}${b.style !== 'plain' ? ' icd-' + b.style : ''}${b.border ? '' : ' icd-nob'}${b.align === 'right' ? ' icd-r' : ''}${opts.selId === b.id ? ' icd-sel' : ''}`;
+      let st = `font-size:${b.size}px;text-align:${b.align};`;
+      if (free) {
+        st += `left:${b.x}mm;top:${b.y}mm;width:calc((100% - ${mL + mR}mm) * ${b.width / 100});`;
+      } else {
+        st += `width:${b.width}%;`;
+        if (b.align === 'center') st += 'margin-left:auto;margin-right:auto;';
+        if (b.align === 'right') st += 'margin-left:auto;';
+      }
+      el.setAttribute('style', st);
+      el.innerHTML = (b.title.trim() ? `<div class="icd-t">${esc(b.title.trim())}</div>` : '') + `<div class="icd-c">${clean(b.html)}</div>`;
+      return el;
+    };
+
+    // Blocks keep their list order within a spot. Every anchor is found before
+    // anything is inserted, so one spot's blocks never shift another's anchor.
+    const groups = {};
+    list.forEach((b) => { (groups[b.pos] = groups[b.pos] || []).push(b); });
+    const spots = Object.keys(ICD_POSITIONS).filter((p) => p !== 'free' && groups[p]).map((p) => ({ p, ...anchor(p) }));
+    spots.forEach(({ p, parent, before }) => {
+      const frag = doc.createDocumentFragment();
+      groups[p].forEach((b) => frag.appendChild(build(b)));
+      parent.insertBefore(frag, before && before.parentNode === parent ? before : null);
+    });
+    if (groups.free) {
+      if (pg === doc.body && !doc.body.style.position) doc.body.style.position = 'relative';
+      groups.free.forEach((b) => pg.appendChild(build(b)));
+    }
+    return '<!DOCTYPE html>\n' + doc.documentElement.outerHTML;
+  }
+
+  // ── Custom HTML templates ──────────────────────────────────────────────
+  // Ported from the full desktop app (`_qtpl*`). Invoice / Quotation Setup can
+  // print from the business's own HTML (uploaded as a .html file or edited in
+  // the setup window). Placeholders, mustache-style:
+  //   {{field}}              escaped value - newlines become <br>
+  //   {{{field}}}            raw HTML
+  //   {{#items}}…{{/items}}  repeated once per line item (item fields win inside)
+  //   {{#field}}…{{/field}}  shown when field is truthy, {{^field}}…{{/field}} when not
+  const QTPL_FIELDS = [
+    { group: 'Document', items: [
+      ['doc_title', 'Quotation / Invoice'], ['doc_title_upper', 'QUOTATION / INVOICE'], ['number', 'Document number'],
+      ['date', 'Issue date (dd/mm/yyyy)'], ['valid_until', 'Valid until / due date'], ['reference', 'Customer reference'],
+      ['status', 'Status'], ['notes', 'Notes'],
+    ] },
+    { group: 'Customer', items: [
+      ['customer_name', 'Name'], ['customer_contact', 'Contact person'], ['customer_address', 'Address'], ['customer_phone', 'Phone'], ['customer_email', 'Email'],
+    ] },
+    { group: 'Business', items: [
+      ['business_name', 'Business name'], ['business_address', 'Address'], ['logo_url', 'Logo image URL'], ['accent', 'Accent colour'],
+    ] },
+    { group: 'Totals', items: [
+      ['subtotal', 'Subtotal'], ['discount', 'Discount'], ['tax_amount', 'Tax / VAT'], ['total', 'Grand total'],
+      ['tax_rate', 'Tax rate %'], ['currency', 'Currency'],
+    ] },
+    { group: 'Line items - inside {{#items}}', items: [
+      ['no_padded', 'Line no. (01)'], ['name', 'Item name (1st line)'], ['details', 'Item details (other lines + note)'], ['note', 'Item note only'],
+      ['qty', 'Quantity'], ['unit_price', 'Unit price'], ['net', 'Price after discount'], ['tax', 'Tax'], ['total', 'Line total incl. tax'],
+    ] },
+  ];
+
+  function qtplParse(src) {
+    const root = { children: [] }, stack = [root];
+    const re = /\{\{\{\s*([\w.]+)\s*\}\}\}|\{\{\s*([#^/]?)\s*([\w.]+)\s*\}\}/g;
+    let last = 0, m;
+    while ((m = re.exec(src))) {
+      const top = stack[stack.length - 1];
+      if (m.index > last) top.children.push(src.slice(last, m.index));
+      last = re.lastIndex;
+      if (m[1]) { top.children.push({ t: 'raw', k: m[1] }); continue; }
+      const op = m[2], key = m[3];
+      if (op === '#' || op === '^') {
+        const node = { t: op, k: key, children: [] };
+        top.children.push(node);
+        stack.push(node);
+      } else if (op === '/') {
+        if (stack.length > 1 && top.k === key) stack.pop();
+      } else {
+        top.children.push({ t: 'var', k: key });
+      }
+    }
+    if (last < src.length) stack[stack.length - 1].children.push(src.slice(last));
+    return root;
+  }
+
+  function qtplLookup(ctxs, key) {
+    const [head, ...rest] = key.split('.');
+    for (let i = ctxs.length - 1; i >= 0; i--) {
+      const c = ctxs[i];
+      if (c && typeof c === 'object' && head in c) return rest.reduce((v, p) => (v == null ? v : v[p]), c[head]);
+    }
+    return undefined;
+  }
+
+  function qtplRenderNodes(nodes, ctxs) {
+    return nodes.map((n) => {
+      if (typeof n === 'string') return n;
+      const v = qtplLookup(ctxs, n.k);
+      if (n.t === 'var') return v == null ? '' : esc(v).replace(/\r?\n/g, '<br>');
+      if (n.t === 'raw') return v == null ? '' : String(v);
+      const truthy = Array.isArray(v) ? v.length > 0 : !!v;
+      if (n.t === '^') return truthy ? '' : qtplRenderNodes(n.children, ctxs);
+      if (!truthy) return '';
+      if (Array.isArray(v)) return v.map((item) => qtplRenderNodes(n.children, [...ctxs, item])).join('');
+      return qtplRenderNodes(n.children, typeof v === 'object' ? [...ctxs, v] : ctxs);
+    }).join('');
+  }
+
+  // Uploaded HTML must not run code in the app: strips scripts, frames,
+  // inline handlers and javascript: links.
+  function qtplSanitize(html) {
+    return String(html || '')
+      .replace(/<script\b[\s\S]*?<\/script\s*>/gi, '')
+      .replace(/<script\b[^>]*>/gi, '')
+      .replace(/<(iframe|object|embed)\b[\s\S]*?<\/\1\s*>/gi, '')
+      .replace(/<(iframe|object|embed)\b[^>]*>/gi, '')
+      .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+      .replace(/(href|src)\s*=\s*(["'])\s*javascript:[^"']*\2/gi, '$1=$2#$2');
+  }
+
+  function qtplNum(n) {
+    return (parseFloat(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  // 'YYYY-MM-DD…' → dd/mm/yyyy; anything else is passed through unchanged
+  function qtplDate(v) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v || '');
+    return m ? `${m[3]}/${m[2]}/${m[1]}` : (v || '');
+  }
+
+  // ic: { paper, orientation, color, mgTop, mgBot, mgLeft, mgRight }
+  // biz: { name, address, logoUrl, currency }
+  // inv: { invoice_number, issue_date, due_date, reference, status, status_label,
+  //        notes, customer_*, items[{ description, quantity, unit_price,
+  //        discount_amount, tax_rate, tax_amount, notes }], subtotal,
+  //        discount_amount, tax_amount, total, kind: 'invoice'|'quotation' }
+  function qtplData(inv, ic, biz = {}) {
+    const isQt = inv.kind === 'quotation';
+    const docTitle = isQt ? 'Quotation' : 'Invoice';
+    const rates = [];
+    const items = (inv.items || []).map((it, i) => {
+      const qty = parseFloat(it.quantity) || 0;
+      const unit = parseFloat(it.unit_price) || 0;
+      const gross = qty * unit;
+      const disc = Math.min(gross, parseFloat(it.discount_amount) || 0);
+      const net = Math.max(0, gross - disc);
+      const rate = parseFloat(it.tax_rate) || 0;
+      const tax = it.tax_amount != null ? parseFloat(it.tax_amount) || 0 : net * rate / 100;
+      if (rate > 0) rates.push(rate);
+      const lines = String(it.description || '').split(/\r?\n/);
+      const qtyStr = qty % 1 === 0 ? String(qty) : qty.toFixed(2);
+      const note = String(it.notes || '').trim();
+      return {
+        no: i + 1,
+        no_padded: String(i + 1).padStart(2, '0'),
+        name: lines[0],
+        details: [lines.slice(1).join('\n').trim(), note].filter(Boolean).join('\n'),
+        description: it.description || '',
+        note,
+        qty: qtyStr,
+        qty_padded: qty % 1 === 0 ? qtyStr.padStart(2, '0') : qtyStr,
+        unit_price: qtplNum(unit),
+        gross: qtplNum(gross),
+        discount: qtplNum(disc),
+        has_discount: disc > 0.001,
+        net: qtplNum(net),
+        unit_net: qtplNum(qty ? net / qty : 0),
+        tax: qtplNum(tax),
+        tax_rate: rate || '',
+        total: qtplNum(net + tax),
+      };
+    });
+    const disc = parseFloat(inv.discount_amount) || 0;
+    const tax = parseFloat(inv.tax_amount) || 0;
+    const geom = iswGeom(ic.paper, ic.orientation);
+    return {
+      doc_title: docTitle,
+      doc_title_upper: docTitle.toUpperCase(),
+      is_quotation: isQt,
+      is_invoice: !isQt,
+      number: inv.invoice_number || '',
+      date: qtplDate(inv.issue_date),
+      valid_until: qtplDate(inv.due_date),
+      due_date: qtplDate(inv.due_date),
+      reference: inv.reference || '',
+      status: inv.status_label || inv.status || '',
+      notes: inv.notes || '',
+      customer_name: inv.customer_name || 'Walk-in Customer',
+      customer_contact: inv.customer_contact || '',
+      customer_address: inv.customer_address || '',
+      customer_phone: inv.customer_phone || '',
+      customer_email: inv.customer_email || '',
+      business_name: biz.name || 'Your Business',
+      business_address: biz.address || '',
+      logo_url: biz.logoUrl || '',
+      accent: ic.color || INV_CUSTOM_TPL.accent,
+      currency: biz.currency || '',
+      items,
+      subtotal: qtplNum(inv.subtotal),
+      discount: qtplNum(disc),
+      has_discount: disc > 0.001,
+      tax_amount: qtplNum(tax),
+      has_tax: tax > 0.001,
+      total: qtplNum(inv.total),
+      // Most common line tax rate, for headings like "VAT (18%)"
+      tax_rate: rates.length ? rates.sort((x, y) => rates.filter((r) => r === y).length - rates.filter((r) => r === x).length)[0] : '',
+      page_width_mm: geom.wMm,
+      page_height_mm: geom.hMm,
+      mg_top: ic.mgTop ?? 20,
+      mg_bottom: ic.mgBot ?? 20,
+      mg_left: ic.mgLeft ?? 15,
+      mg_right: ic.mgRight ?? 15,
+    };
+  }
+
+  function qtplBuildDoc(html, inv, ic, biz) {
+    const out = qtplRenderNodes(qtplParse(qtplSanitize(html)).children, [qtplData(inv, ic, biz)]);
+    // Paper size from the setup goes first so the template's own @page can still override it
+    const pageCss = `<style>${iswPageAtCss(iswGeom(ic.paper, ic.orientation))}</style>`;
+    if (/<head\b[^>]*>/i.test(out)) return out.replace(/<head\b[^>]*>/i, (h) => h + pageCss);
+    return `<!DOCTYPE html><html><head><meta charset="UTF-8">${pageCss}</head><body>${out}</body></html>`;
+  }
+
+  // Sample document for the setup preview, in the wording of the kind being edited
+  function qtplSampleInv(kind) {
+    const isQt = kind === 'quotation';
+    const today = new Date();
+    const iso = (d) => d.toISOString().slice(0, 10);
+    const items = [
+      { description: 'Brand Identity Design\nLogo, colour palette, typography kit', quantity: 1, unit_price: 18000, discount_amount: 1000, tax_rate: 18 },
+      { description: 'UI / UX Design\n10 screens, mobile-first', quantity: 1, unit_price: 35000, discount_amount: 0, tax_rate: 18 },
+      { description: 'Monthly Hosting & Support\nVPS, monitoring, daily backups', quantity: 3, unit_price: 1200, discount_amount: 0, tax_rate: 18 },
+    ];
+    let sub = 0, disc = 0, tax = 0;
+    items.forEach((it) => {
+      const g = it.quantity * it.unit_price;
+      sub += g;
+      disc += it.discount_amount;
+      tax += (g - it.discount_amount) * it.tax_rate / 100;
+    });
+    return {
+      kind: isQt ? 'quotation' : 'invoice',
+      invoice_number: isQt ? 'QT-0024' : 'INV-0024',
+      issue_date: iso(today),
+      due_date: iso(new Date(today.getTime() + 14 * 864e5)),
+      reference: 'PO-118',
+      status: 'paid',
+      status_label: isQt ? 'Draft' : 'Paid',
+      customer_name: 'Acme Corporation',
+      customer_address: '45 Commerce Drive\nColombo 03',
+      customer_phone: '011-2000000',
+      customer_email: 'accounts@acme.example',
+      notes: 'Thank you for your business!',
+      items,
+      subtotal: sub,
+      discount_amount: disc,
+      tax_amount: tax,
+      total: sub - disc + tax,
+    };
+  }
+
+  // Starter layouts for the "Start from a layout" menu
+  const QTPL_STARTERS = {
+    blank: `<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#111;background:#fff}
+  .page{padding:{{mg_top}}mm {{mg_right}}mm {{mg_bottom}}mm {{mg_left}}mm}
+  h1{color:{{accent}};font-size:26px}
+  table{width:100%;border-collapse:collapse;margin-top:6mm}
+  th,td{border:1px solid #ccc;padding:6px 8px}
+  th{background:{{accent}};color:#fff;text-align:left}
+  .r{text-align:right}
+</style>
+</head>
+<body>
+<div class="page">
+  {{#logo_url}}<img src="{{logo_url}}" alt="" style="height:60px">{{/logo_url}}
+  <h1>{{doc_title_upper}} {{number}}</h1>
+  <p>{{business_name}}<br>{{business_address}}</p>
+  <p style="margin-top:4mm"><b>To:</b> {{customer_name}}<br>{{customer_address}}</p>
+  <p><b>Date:</b> {{date}} &nbsp; <b>{{#is_quotation}}Valid until{{/is_quotation}}{{^is_quotation}}Due{{/is_quotation}}:</b> {{valid_until}}</p>
+  <table>
+    <thead><tr><th>#</th><th>Item</th><th class="r">Qty</th><th class="r">Unit Price</th><th class="r">Total</th></tr></thead>
+    <tbody>
+      {{#items}}<tr><td>{{no}}</td><td><b>{{name}}</b><br>{{details}}</td><td class="r">{{qty}}</td><td class="r">{{unit_price}}</td><td class="r">{{total}}</td></tr>{{/items}}
+    </tbody>
+  </table>
+  <p class="r" style="margin-top:4mm">Subtotal: {{subtotal}}<br>Discount: {{discount}}<br>Tax: {{tax_amount}}<br><b>Total: {{currency}} {{total}}</b></p>
+  {{#notes}}<p style="margin-top:4mm">{{notes}}</p>{{/notes}}
+</div>
+</body>
+</html>
+`,
+  };
+
+  // The finished print document for a saved setup: the business's Custom HTML
+  // layout (when chosen and not empty) or the template HTML the caller built,
+  // plus the custom data blocks. setup is the Invoice Setup shape (server
+  // `online/invoice-setup` fields, incl. custom_html / custom_blocks).
+  function invFinishDoc(setup, templateHtml, inv, biz) {
+    const s = setup || {};
+    const isCustom = s.template === 'custom' && String(s.custom_html || '').trim() !== '';
+    const num = (v, d) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Number(v) : d);
+    const ic = {
+      paper: INV_PAPER_MM[s.paper_size] ? s.paper_size : 'a4',
+      orientation: s.orientation === 'landscape' ? 'landscape' : 'portrait',
+      color: s.accent_color || '',
+      mgTop: num(s.margin_top, 20), mgBot: num(s.margin_bottom, 20), mgLeft: num(s.margin_left, 15), mgRight: num(s.margin_right, 15),
+    };
+    const html = isCustom ? qtplBuildDoc(s.custom_html, inv, ic, biz) : templateHtml;
+    const blocks = Array.isArray(s.custom_blocks) ? s.custom_blocks : [];
+    if (!blocks.length) return html;
+    const accent = s.accent_color || (isCustom ? INV_CUSTOM_TPL.accent : iswTplById(s.template).accent);
+    return icdInject(html, blocks, { accent, mg: { left: ic.mgLeft, right: ic.mgRight } });
+  }
+
+  // Exposes the invoice template engine to js/pos.js and js/doc-print.js
+  // (loaded after this file), so printed invoices / quotations render with the
+  // same template/accent/paper/margins/custom data the business configured
+  // here, fed with the real document's data instead of this window's demo content.
   window.InvoiceTemplates = {
     builders: INV_TPL_BUILDERS,
     templates: INV_TEMPLATES,
@@ -3123,6 +3691,7 @@ ${ctx.hdrCss}</style></head><body><div class="pg">
     hdrCss: iswHdrCss,
     pageAtCss: iswPageAtCss,
     quoteWording: iswQuoteWording, // invoice wording → quotation wording (js/doc-print.js)
+    finish: invFinishDoc, // Custom HTML layout + custom data blocks
   };
 
   // The sample templates are written with invoice wording; Quotation Setup
@@ -3141,18 +3710,45 @@ ${ctx.hdrCss}</style></head><body><div class="pg">
       .replaceAll('>Amount Due<', '>Quote Total<');
   }
 
+  // The block editor's rich text field (js/rich-text.js), loaded the first
+  // time Invoice / Quotation Setup opens so no page has to include it.
+  let rteLoading = null;
+  function loadRichText() {
+    if (window.RichText) return Promise.resolve();
+    if (!rteLoading) {
+      rteLoading = new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = 'js/rich-text.js';
+        s.onload = resolve;
+        s.onerror = () => { s.remove(); rteLoading = null; reject(new Error('rich-text.js failed to load')); };
+        document.body.appendChild(s);
+      });
+    }
+    return rteLoading;
+  }
+
   // kind: 'invoice' (Invoice Setup, online/invoice-setup) or 'quotation'
   // (Quotation Setup, /quotation-setup - the setup the server's quotation PDFs
-  // use, shared with the full desktop app). Quotation Setup has no header
-  // layout option. A "Custom HTML" quotation template set in the full app is
-  // kept as is unless the user picks another template here.
+  // use, shared with the full desktop app). Mirrors the full app's
+  // openInvoiceSetup: printer type, paper, margins, header layout, custom data
+  // blocks (drag them on the preview), the Custom HTML template (edit, upload,
+  // download, start from a layout) and accent colour. No letterhead in POS
+  // Lite. Quotation Setup has no printer type or header layout (the server
+  // doesn't keep them for quotations).
   function openInvoiceSetupWindow(kind = 'invoice') {
     if ($('isw-backdrop')) return;
 
     const isQt = kind === 'quotation';
     const returnFocusTo = document.activeElement;
-    const state = { template: 'classic', accentColor: '', businessName: '', address: '', currency: '', hasCustom: false };
+    const state = {
+      template: 'classic', accentColor: '', businessName: '', address: '', currency: '', logoUrl: '',
+      customHtml: '', blocks: [], blockSel: null,
+    };
     const view = { fitScale: 0.5, zoom: 1, panX: 0, panY: 0, lastGeom: { wPx: 794, hPx: 1123 } };
+    let busy = false; // a confirm dialog is open (Esc / double clicks must not stack another)
+
+    const fieldOpts = QTPL_FIELDS.map((g) => `<optgroup label="${esc(t(g.group))}">${g.items.map(([k, lbl]) =>
+      `<option value="${k}">${esc(t(lbl))} - {{${k}}}</option>`).join('')}</optgroup>`).join('');
 
     const el = document.createElement('div');
     el.className = 'isw-backdrop';
@@ -3161,7 +3757,7 @@ ${ctx.hdrCss}</style></head><body><div class="pg">
     el.setAttribute('aria-modal', 'true');
     el.setAttribute('aria-labelledby', 'isw-title');
     el.innerHTML = `
-      <div class="isw-modal">
+      <div class="isw-modal" id="isw-modal">
         <div class="isw-hdr">
           <div class="isw-hdr-left">
             <div class="isw-hdr-icon"><i class="fa-solid ${isQt ? 'fa-file-pen' : 'fa-file-invoice'}"></i></div>
@@ -3173,11 +3769,35 @@ ${ctx.hdrCss}</style></head><body><div class="pg">
           <button class="isw-close" type="button" id="isw-close" aria-label="${t('Close')}"><i class="fa-solid fa-xmark"></i></button>
         </div>
         <div id="isw-alert" class="bm-alert" style="display:none;margin:0 20px 12px"></div>
-        <div class="isw-body">
+        <div class="isw-body" id="isw-body">
+          <div class="isw-code" id="isw-code-pane">
+            <div class="isw-code-bar">
+              <span class="isw-sec-title"><i class="fa-solid fa-code"></i> ${t('HTML Template')}</span>
+              <div class="isw-code-actions">
+                <button type="button" class="isw-code-btn" id="isw-code-img" title="${esc(t('Upload an image to File Manager and insert its link'))}"><i class="fa-solid fa-image"></i> ${t('Image')}</button>
+                <select id="isw-code-ph" class="isw-sel isw-code-ph" title="${esc(t('Insert a data placeholder at the cursor'))}">
+                  <option value="">${t('Insert field...')}</option>
+                  <option value="__items">${t('Line-item loop block')}</option>
+                  ${fieldOpts}
+                </select>
+                <button type="button" class="isw-code-btn is-primary" id="isw-code-done"><i class="fa-solid fa-check"></i> ${t('Done')}</button>
+              </div>
+            </div>
+            <textarea id="isw-code-text" class="isw-code-text" spellcheck="false" autocomplete="off" wrap="off"></textarea>
+            <div class="isw-hint">${t('The preview updates as you type. <code>{{field}}</code> inserts data, <code>{{#items}}...{{/items}}</code> repeats per line item, <code>{{#field}}...{{/field}}</code> shows only when it has a value. Scripts are removed.')}</div>
+          </div>
+
           <div class="isw-left">
             <div class="isw-sec-title"><i class="fa-solid fa-print"></i> ${t('Printer & Paper')}</div>
+            <div class="isw-field"${isQt ? ' style="display:none"' : ''}>
+              <label class="isw-lbl" for="isw-printer">${t('Printer Type')}</label>
+              <select id="isw-printer" class="isw-sel">
+                <option value="laser_a4">${t('Laser / Inkjet - A4')}</option>
+                <option value="laser_a5">${t('Laser / Inkjet - A5')}</option>
+              </select>
+            </div>
             <div class="isw-field">
-              <label class="isw-lbl">${t('Paper Size')}</label>
+              <label class="isw-lbl" for="isw-paper">${t('Paper Size')}</label>
               <select id="isw-paper" class="isw-sel">
                 <option value="a4">A4  (210 × 297 mm)</option>
                 <option value="a5">A5  (148 × 210 mm)</option>
@@ -3202,13 +3822,91 @@ ${ctx.hdrCss}</style></head><body><div class="pg">
             </div>
 
             <div class="isw-sec-title" style="margin-top:20px${isQt ? ';display:none' : ''}"><i class="fa-solid fa-table-columns"></i> ${t('Arrangement')}</div>
-            <div class="isw-field"${isQt ? ' style="display:none"' : ''}>
-              <label class="isw-lbl">${t('Header layout')}</label>
+            <div class="isw-field isw-hdr-field"${isQt ? ' style="display:none"' : ''}>
+              <label class="isw-lbl" for="isw-hdr-layout">${t('Header layout')}</label>
               <select id="isw-hdr-layout" class="isw-sel">
                 <option value="num-left">${t('Number left, status right')}</option>
                 <option value="num-center">${t('Centered number & title')}</option>
                 <option value="num-right">${t('Number right')}</option>
               </select>
+            </div>
+
+            <div class="isw-sec-title" style="margin-top:20px"><i class="fa-solid fa-note-sticky"></i> ${t('Custom Data')}</div>
+            <div class="isw-hint isw-cd-intro">${isQt ? t('Add your own details, like bank account or payment terms, and place them anywhere on the quotation.') : t('Add your own details, like bank account or payment terms, and place them anywhere on the invoice.')}</div>
+            <div id="isw-cd-list" class="isw-cd-list"></div>
+            <div class="isw-cd-add">
+              <select id="isw-cd-preset" class="isw-sel" title="${esc(t('What to start the new block with'))}">
+                <option value="blank">${t('Blank block')}</option>
+                <option value="bank">${t('Bank details')}</option>
+                <option value="terms">${t('Payment terms')}</option>
+                <option value="sign">${t('Signature line')}</option>
+              </select>
+              <button type="button" class="isw-custom-btn is-primary" id="isw-cd-add"><i class="fa-solid fa-plus"></i> ${t('Add')}</button>
+            </div>
+
+            <div id="isw-cd-editor" class="isw-cd-editor" style="display:none">
+              <div class="isw-field">
+                <label class="isw-lbl" for="isw-cd-title">${t('Title')}</label>
+                <input type="text" id="isw-cd-title" class="isw-sel" maxlength="80" placeholder="${esc(t('e.g. Bank Details (leave empty to hide)'))}">
+              </div>
+              <div class="isw-field">
+                <label class="isw-lbl" for="isw-cd-text">${t('Content')}</label>
+                <textarea id="isw-cd-text" class="isw-sel" rows="5" placeholder="${esc(t('Type the details to print...'))}"></textarea>
+              </div>
+              <div class="isw-field">
+                <label class="isw-lbl" for="isw-cd-pos">${t('Position')}</label>
+                <select id="isw-cd-pos" class="isw-sel">
+                  <option value="after-header">${t('Below the header')}</option>
+                  <option value="before-items">${t('Above the items table')}</option>
+                  <option value="after-items">${t('Below the items table')}</option>
+                  <option value="after-totals">${t('Below the totals')}</option>
+                  <option value="bottom">${isQt ? t('Bottom of the quotation') : t('Bottom of the invoice')}</option>
+                  <option value="free">${t('Free position (drag on preview)')}</option>
+                </select>
+              </div>
+              <div class="isw-margin-grid" id="isw-cd-free">
+                <div class="isw-margin-field">
+                  <label class="isw-lbl" for="isw-cd-x">${t('From left (mm)')}</label>
+                  <input type="number" id="isw-cd-x" class="isw-num" min="0" max="400" step="1">
+                </div>
+                <div class="isw-margin-field">
+                  <label class="isw-lbl" for="isw-cd-y">${t('From top (mm)')}</label>
+                  <input type="number" id="isw-cd-y" class="isw-num" min="0" max="2000" step="1">
+                </div>
+              </div>
+              <div class="isw-field">
+                <label class="isw-lbl">${t('Alignment')}</label>
+                <div class="isw-cd-seg" id="isw-cd-align">
+                  <button type="button" data-align="left" title="${esc(t('Left'))}"><i class="fa-solid fa-align-left"></i></button>
+                  <button type="button" data-align="center" title="${esc(t('Center'))}"><i class="fa-solid fa-align-center"></i></button>
+                  <button type="button" data-align="right" title="${esc(t('Right'))}"><i class="fa-solid fa-align-right"></i></button>
+                </div>
+              </div>
+              <div class="isw-margin-grid">
+                <div class="isw-margin-field">
+                  <label class="isw-lbl" for="isw-cd-width">${t('Width (%)')}</label>
+                  <input type="number" id="isw-cd-width" class="isw-num" min="10" max="100" step="5">
+                </div>
+                <div class="isw-margin-field">
+                  <label class="isw-lbl" for="isw-cd-size">${t('Text size (px)')}</label>
+                  <input type="number" id="isw-cd-size" class="isw-num" min="8" max="20" step="1">
+                </div>
+              </div>
+              <div class="isw-field" style="margin-top:8px">
+                <label class="isw-lbl" for="isw-cd-style">${t('Style')}</label>
+                <select id="isw-cd-style" class="isw-sel">
+                  <option value="plain">${t('Plain text')}</option>
+                  <option value="box">${t('Light box')}</option>
+                  <option value="accent">${t('Accent bar')}</option>
+                </select>
+              </div>
+              <div class="isw-field" id="isw-cd-border-field">
+                <label class="isw-toggle-row" for="isw-cd-border">
+                  <span>${t('Show border')}</span>
+                  <input type="checkbox" id="isw-cd-border" checked>
+                </label>
+              </div>
+              <div class="isw-hint"><i class="fa-solid fa-hand-pointer"></i> ${t('Drag a block on the preview to move it to any spot.')}</div>
             </div>
           </div>
 
@@ -3232,6 +3930,22 @@ ${ctx.hdrCss}</style></head><body><div class="pg">
           <div class="isw-right">
             <div class="isw-sec-title"><i class="fa-solid fa-palette"></i> ${t('Templates')}</div>
             <div id="isw-tpl-list" class="isw-tpl-list"></div>
+
+            <div id="isw-custom-box" class="isw-custom-box" style="display:none">
+              <div class="isw-sec-title"><i class="fa-solid fa-code"></i> ${t('Custom HTML')} <span class="isw-unit" id="isw-custom-size"></span></div>
+              <button type="button" class="isw-custom-btn is-primary" id="isw-custom-edit"><i class="fa-solid fa-pen-to-square"></i> ${t('Edit HTML')}</button>
+              <div class="isw-custom-row">
+                <button type="button" class="isw-custom-btn" id="isw-custom-upload"><i class="fa-solid fa-file-arrow-up"></i> ${t('Upload .html')}</button>
+                <button type="button" class="isw-custom-btn" id="isw-custom-download"><i class="fa-solid fa-file-arrow-down"></i> ${t('Download')}</button>
+              </div>
+              <select id="isw-custom-starter" class="isw-sel">
+                <option value="">${t('Start from a layout...')}</option>
+                <option value="blank">${t('Blank skeleton')}</option>
+              </select>
+              <input type="file" id="isw-custom-file" accept=".html,.htm,text/html" hidden>
+              <div class="isw-hint">${t('Images: use <b>Image</b> in the editor to upload one and insert its link. Use <code>{{accent}}</code> to follow the colour below.')}</div>
+            </div>
+
             <div class="isw-sec-title" style="margin-top:20px"><i class="fa-solid fa-fill-drip"></i> ${t('Accent Color')}</div>
             <div id="isw-color-list" class="isw-color-list"></div>
           </div>
@@ -3248,16 +3962,24 @@ ${ctx.hdrCss}</style></head><body><div class="pg">
       document.removeEventListener('mousemove', onMouseMove);
       document.removeEventListener('mouseup', onMouseUp);
       window.removeEventListener('resize', onResize);
+      clearTimeout(cdTimer);
+      clearTimeout(codeTimer);
       el.classList.remove('open');
       setTimeout(() => el.remove(), 200);
       if (returnFocusTo && returnFocusTo.focus) returnFocusTo.focus();
     }
     function onKey(e) {
-      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
+      if (e.key !== 'Escape') return;
+      // A confirm dialog or the editor's link field handles its own Esc
+      if (busy || document.querySelector('.zc-backdrop') || e.target.closest?.('.bp-rte-link')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if ($('isw-body').classList.contains('is-coding')) { finishCoding(); return; }
+      close();
     }
     $('isw-close').addEventListener('click', close);
     $('isw-cancel').addEventListener('click', close);
-    el.addEventListener('mousedown', (e) => { if (e.target === el) close(); });
+    el.addEventListener('mousedown', (e) => { if (e.target === el && !busy) close(); });
     document.addEventListener('keydown', onKey, true);
 
     function showAlert(msg, tone) {
@@ -3267,9 +3989,11 @@ ${ctx.hdrCss}</style></head><body><div class="pg">
       a.style.color = tone === 'success' ? '#15803d' : '#b91c1c';
       a.style.display = 'block';
     }
+    function hideAlert() { $('isw-alert').style.display = 'none'; }
 
     function effectiveAccent() {
-      return state.accentColor || iswTplById(state.template).accent;
+      if (state.accentColor) return state.accentColor;
+      return state.template === 'custom' ? INV_CUSTOM_TPL.accent : iswTplById(state.template).accent;
     }
 
     // ── Pan / zoom ───────────────────────────────────────────────────────
@@ -3287,7 +4011,8 @@ ${ctx.hdrCss}</style></head><body><div class="pg">
       if (!bg) return;
       const w = bg.clientWidth, h = bg.clientHeight;
       if (!w || !h) return;
-      const pw = view.lastGeom.wPx, ph = view.lastGeom.hPx;
+      const pw = view.lastGeom.wPx;
+      const ph = parseFloat($('isw-prev-scaler')?.style.height) || view.lastGeom.hPx;
       view.fitScale = Math.min((w - 40) / pw, (h - 40) / ph);
       view.zoom = 1;
       view.panX = (w - pw * view.fitScale) / 2;
@@ -3319,6 +4044,7 @@ ${ctx.hdrCss}</style></head><body><div class="pg">
     }
     function readLive() {
       return {
+        printer: $('isw-printer').value || 'laser_a4',
         paperSize: $('isw-paper').value || 'a4',
         orientation: el.querySelector('input[name="isw-orient"]:checked')?.value || 'portrait',
         // Quotations have no header layout setting: templates keep their own header
@@ -3327,20 +4053,42 @@ ${ctx.hdrCss}</style></head><body><div class="pg">
       };
     }
 
-    function updatePreview() {
+    function blockList() { return state.blocks; }
+    const selBlock = () => state.blocks.find((b) => b.id === state.blockSel) || null;
+
+    // keepView (live HTML / block editing) leaves the user's zoom and pan where they are
+    function updatePreview(keepView) {
       const live = readLive();
       const geom = iswGeom(live.paperSize, live.orientation);
-      const ctx = {
-        a: effectiveAccent(),
-        mg: live.mg,
-        cur: state.currency,
-        biz: state.businessName,
-        addr: state.address,
-        geomW: geom.wPx,
-        geomMinH: `min-height:${geom.hPx}px;`,
-        hdrCss: iswHdrCss(live.headerLayout) + iswPageAtCss(geom),
-      };
-      const build = INV_TPL_BUILDERS[state.template] || iTplClassic;
+      const accent = effectiveAccent();
+      let html;
+
+      if (state.template === 'custom') {
+        const ic = {
+          paper: live.paperSize, orientation: live.orientation, color: state.accentColor || '',
+          mgTop: live.mg.top, mgBot: live.mg.bot, mgLeft: live.mg.left, mgRight: live.mg.right,
+        };
+        html = state.customHtml.trim()
+          ? qtplBuildDoc(state.customHtml, qtplSampleInv(kind), ic, { name: state.businessName, address: state.address, logoUrl: state.logoUrl, currency: state.currency })
+          : `<!DOCTYPE html><html><body style="margin:0;font-family:Arial,sans-serif;color:#64748b;background:#fff">
+<div style="padding:120px 40px;text-align:center"><div style="font-size:42px;color:#cbd5e1">&lt;/&gt;</div>
+<div style="font-size:16px;font-weight:bold;color:#334155;margin-top:12px">${esc(t('No custom HTML yet'))}</div>
+<div style="font-size:13px;margin-top:8px;line-height:1.5">${esc(isQt ? t('Upload your own .html quotation layout, write one with Edit HTML, or start from the blank skeleton.') : t('Upload your own .html invoice layout, write one with Edit HTML, or start from the blank skeleton.'))}</div></div></body></html>`;
+      } else {
+        const ctx = {
+          a: accent,
+          mg: live.mg,
+          cur: state.currency,
+          biz: state.businessName,
+          addr: state.address,
+          geomW: geom.wPx,
+          geomMinH: `min-height:${geom.hPx}px;`,
+          hdrCss: iswHdrCss(live.headerLayout) + iswPageAtCss(geom),
+        };
+        html = (INV_TPL_BUILDERS[state.template] || iTplClassic)(ctx);
+        if (isQt) html = iswQuoteWording(html);
+      }
+      html = icdInject(html, blockList(), { accent, mg: live.mg, editable: true, selId: state.blockSel });
 
       view.lastGeom = geom;
       const scaler = $('isw-prev-scaler');
@@ -3349,23 +4097,101 @@ ${ctx.hdrCss}</style></head><body><div class="pg">
       scaler.style.height = geom.hPx + 'px';
       iframe.style.width = geom.wPx + 'px';
       iframe.style.height = geom.hPx + 'px';
-      let html = build(ctx);
-      if (isQt) html = iswQuoteWording(html);
-      if (state.template === 'custom') {
-        // Custom HTML is edited in the full desktop app; show a note over a sample
-        html = html.replace('<body>', `<body><div style="position:sticky;top:0;z-index:9;background:#fef3c7;color:#92400e;font:600 13px Inter,Arial,sans-serif;padding:10px 16px;text-align:center">${esc(t('This business prints quotations from its own Custom HTML layout, set in the Zeebroo desktop app. Pick another template to replace it.'))}</div>`);
-      }
+      frameKeepView = keepView === true;
       iframe.srcdoc = html;
 
       renderTemplates();
       renderColors();
-      setTimeout(resetView, 40);
+      syncCustomUI();
+    }
+
+    // Once the preview loads: grow it to the content height (a long invoice on
+    // A5 runs past one page; dashed lines mark the page breaks), then let the
+    // user click / drag the custom data blocks on it.
+    let frameKeepView = false;
+    $('isw-prev-frame').addEventListener('load', () => {
+      const frame = $('isw-prev-frame');
+      const scaler = $('isw-prev-scaler');
+      let doc;
+      try { doc = frame.contentDocument; } catch (_) { return; }
+      if (!doc) return;
+      const pageH = view.lastGeom.hPx;
+      const h = Math.max(pageH, doc.documentElement.scrollHeight || 0);
+      frame.style.height = h + 'px';
+      scaler.style.height = h + 'px';
+      scaler.querySelectorAll('.isw-page-break').forEach((m) => m.remove());
+      for (let y = pageH; y < h; y += pageH) {
+        const m = document.createElement('div');
+        m.className = 'isw-page-break';
+        m.style.top = y + 'px';
+        scaler.appendChild(m);
+      }
+      if (!frameKeepView) resetView();
+      bindBlockDrag(doc);
+    });
+
+    // Clicking a block selects it; dragging it more than a few pixels turns it
+    // into a free-position block at the drop spot.
+    function bindBlockDrag(doc) {
+      doc.addEventListener('mousedown', (e) => {
+        const blk = e.target.closest?.('[data-icd]');
+        if (!blk || e.button !== 0) return;
+        const b = state.blocks.find((x) => x.id === blk.dataset.icd);
+        if (!b) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const pg = doc.querySelector('.pg') || doc.body;
+        const sx = e.clientX, sy = e.clientY;
+        let started = false, ox = 0, oy = 0, w = 0, pw = 0, x = 0, y = 0;
+        const move = (ev) => {
+          const dx = ev.clientX - sx, dy = ev.clientY - sy;
+          if (!started) {
+            if (Math.abs(dx) < 4 && Math.abs(dy) < 4) return;
+            started = true;
+            const pr = pg.getBoundingClientRect(), r = blk.getBoundingClientRect();
+            ox = r.left - pr.left; oy = r.top - pr.top; w = r.width; pw = pr.width;
+            if (getComputedStyle(pg).position === 'static') pg.style.position = 'relative';
+            blk.classList.remove('icd-slot');
+            blk.classList.add('icd-free', 'icd-drag');
+            blk.style.margin = '0';
+            blk.style.width = w + 'px';
+            pg.appendChild(blk);
+          }
+          x = Math.max(0, Math.min(pw - w, ox + dx));
+          y = Math.max(0, oy + dy);
+          blk.style.left = x + 'px';
+          blk.style.top = y + 'px';
+        };
+        let done = false;
+        const up = () => {
+          if (done) return;
+          done = true;
+          doc.removeEventListener('mousemove', move);
+          doc.removeEventListener('mouseup', up);
+          window.removeEventListener('mouseup', up);
+          if (started) {
+            if (b.pos !== 'free') {
+              // Keep the on-screen width when leaving the layout flow
+              const mg = readMargins();
+              const content = pw - (mg.left + mg.right) * INV_MM_PX;
+              b.width = Math.round(Math.min(100, Math.max(10, content > 0 ? w / content * 100 : 100)));
+            }
+            b.pos = 'free';
+            b.x = Math.round(x / INV_MM_PX * 10) / 10;
+            b.y = Math.round(y / INV_MM_PX * 10) / 10;
+          }
+          selectBlock(b.id);
+          blocksChanged(true);
+        };
+        doc.addEventListener('mousemove', move);
+        doc.addEventListener('mouseup', up);
+        // Released outside the page (over the grey area or the side panels)
+        window.addEventListener('mouseup', up);
+      });
     }
 
     function renderTemplates() {
-      const list = state.hasCustom
-        ? [...INV_TEMPLATES, { id: 'custom', name: 'Custom HTML', desc: 'Your own layout, set in the desktop app', swatch: 'linear-gradient(135deg,#1e3a8a 0%,#1e3a8a 50%,#f59e0b 50%)' }]
-        : INV_TEMPLATES;
+      const list = [...INV_TEMPLATES, INV_CUSTOM_TPL];
       $('isw-tpl-list').innerHTML = list.map((tpl) => `
         <div class="isw-tpl-card${tpl.id === state.template ? ' active' : ''}" data-tpl-id="${tpl.id}">
           <div class="isw-tpl-swatch" style="background:${tpl.swatch}"></div>
@@ -3378,9 +4204,9 @@ ${ctx.hdrCss}</style></head><body><div class="pg">
     }
 
     function renderColors() {
-      const tpl = iswTplById(state.template);
+      const defAccent = state.template === 'custom' ? INV_CUSTOM_TPL.accent : iswTplById(state.template).accent;
       const active = state.accentColor || '';
-      const opts = [{ val: '', hex: tpl.accent, icon: 'fa-rotate-left', title: t('Template default') },
+      const opts = [{ val: '', hex: defAccent, icon: 'fa-rotate-left', title: t('Template default') },
         ...INV_COLOR_PRESETS.map((hex) => ({ val: hex, hex, icon: '', title: hex }))];
       $('isw-color-list').innerHTML = `
         <div class="isw-color-grid">
@@ -3390,13 +4216,13 @@ ${ctx.hdrCss}</style></head><body><div class="pg">
             </button>`).join('')}
         </div>
         <label class="isw-color-custom-row">
-          <input type="color" id="isw-color-custom" value="${active || tpl.accent}">
+          <input type="color" id="isw-color-custom" value="${active || defAccent}">
           <span>${t('Custom color')}</span>
         </label>`;
       $('isw-color-custom').addEventListener('input', (e) => {
         state.accentColor = e.target.value;
         $('isw-color-list').querySelectorAll('.isw-color-swatch').forEach((s) => s.classList.remove('active'));
-        updatePreview();
+        updatePreview(true);
       });
     }
 
@@ -3404,20 +4230,26 @@ ${ctx.hdrCss}</style></head><body><div class="pg">
       const card = e.target.closest('[data-tpl-id]');
       if (!card) return;
       state.template = card.dataset.tplId;
+      if (state.template !== 'custom') setCoding(false);
       updatePreview();
     });
     $('isw-color-list').addEventListener('click', (e) => {
       const btn = e.target.closest('.isw-color-swatch');
       if (!btn) return;
       state.accentColor = btn.dataset.color || '';
-      updatePreview();
+      updatePreview(true);
     });
 
     ['isw-paper', 'isw-mg-top', 'isw-mg-bot', 'isw-mg-left', 'isw-mg-right', 'isw-hdr-layout'].forEach((id) => {
-      $(id).addEventListener('change', updatePreview);
-      $(id).addEventListener('input', updatePreview);
+      $(id).addEventListener('change', () => updatePreview());
+      $(id).addEventListener('input', () => updatePreview());
     });
-    el.querySelectorAll('input[name="isw-orient"]').forEach((r) => r.addEventListener('change', updatePreview));
+    el.querySelectorAll('input[name="isw-orient"]').forEach((r) => r.addEventListener('change', () => updatePreview()));
+    // The printer type seeds the matching sheet size
+    $('isw-printer').addEventListener('change', (e) => {
+      $('isw-paper').value = e.target.value === 'laser_a5' ? 'a5' : 'a4';
+      updatePreview();
+    });
 
     $('isw-zoom-in').addEventListener('click', () => zoomAt(view.zoom * 1.25));
     $('isw-zoom-out').addEventListener('click', () => zoomAt(view.zoom / 1.25));
@@ -3451,6 +4283,302 @@ ${ctx.hdrCss}</style></head><body><div class="pg">
       document.addEventListener('mouseup', onMouseUp);
     })();
 
+    // ── Custom data blocks ─────────────────────────────────────────────────
+    const ICD_PRESETS = {
+      blank: () => ({ title: '', html: '', pos: 'after-totals', style: 'plain', width: 100 }),
+      bank: () => ({
+        title: 'Bank Details', pos: 'after-totals', style: 'box', width: 55,
+        html: `<p><strong>Bank:</strong> Your bank name<br><strong>Account name:</strong> ${esc(state.businessName || 'Your business')}<br><strong>Account no:</strong> 0000 0000 0000<br><strong>Branch:</strong> Main branch</p>`,
+      }),
+      terms: () => ({
+        title: 'Payment Terms', pos: 'bottom', style: 'plain', width: 100,
+        html: isQt
+          ? '<ul><li>This quotation is valid until the date shown above.</li><li>Prices may change after the validity date.</li></ul>'
+          : '<ul><li>Payment is due within 14 days of the invoice date.</li><li>Please quote the invoice number with your payment.</li></ul>',
+      }),
+      sign: () => ({
+        title: '', pos: 'bottom', style: 'plain', width: 40, align: 'right',
+        html: '<p><br><br>______________________________<br>Authorised Signature</p>',
+      }),
+    };
+
+    function blockName(b) {
+      return b.title.trim() || (b.html || '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40) || t('Untitled block');
+    }
+
+    function renderBlockList() {
+      const posLabel = (p) => (p === 'bottom' && isQt ? t('Bottom of the quotation') : t(ICD_POSITIONS[p]));
+      $('isw-cd-list').innerHTML = state.blocks.map((b, i) => `
+        <div class="isw-cd-row${b.id === state.blockSel ? ' active' : ''}${b.show ? '' : ' off'}" data-cd-id="${esc(b.id)}">
+          <div class="isw-cd-info"><div class="isw-cd-name">${esc(blockName(b))}</div><div class="isw-cd-where">${esc(posLabel(b.pos))}</div></div>
+          <button type="button" class="isw-cd-act" data-cd-act="up" title="${esc(t('Move up'))}"${i === 0 ? ' disabled' : ''}><i class="fa-solid fa-arrow-up"></i></button>
+          <button type="button" class="isw-cd-act" data-cd-act="toggle" title="${esc(b.show ? t('Hide when printing') : t('Show when printing'))}"><i class="fa-solid ${b.show ? 'fa-eye' : 'fa-eye-slash'}"></i></button>
+          <button type="button" class="isw-cd-act is-danger" data-cd-act="del" title="${esc(t('Delete'))}"><i class="fa-solid fa-trash"></i></button>
+        </div>`).join('');
+      $('isw-cd-add').disabled = state.blocks.length >= ICD_MAX_BLOCKS;
+    }
+
+    // Fills the editor fields from the selected block (no preview refresh)
+    function fillBlockEditor() {
+      const ed = $('isw-cd-editor');
+      const b = selBlock();
+      ed.style.display = b ? '' : 'none';
+      if (!b) return;
+      const ta = $('isw-cd-text');
+      if (!ta._rte && window.RichText) window.RichText.mount(ta, { placeholder: t('Type the details to print...') });
+      ta.value = b.html;
+      if (ta._rte) window.RichText.refresh(ta);
+      $('isw-cd-title').value = b.title;
+      $('isw-cd-pos').value = b.pos;
+      $('isw-cd-x').value = b.x;
+      $('isw-cd-y').value = b.y;
+      $('isw-cd-width').value = b.width;
+      $('isw-cd-size').value = b.size;
+      $('isw-cd-style').value = b.style;
+      $('isw-cd-border').checked = b.border;
+      syncBlockControls();
+    }
+
+    function syncBlockControls() {
+      const b = selBlock();
+      if (!b) return;
+      $('isw-cd-free').style.display = b.pos === 'free' ? '' : 'none';
+      // Plain text has no border to remove
+      $('isw-cd-border-field').style.display = b.style === 'plain' ? 'none' : '';
+      $('isw-cd-align').querySelectorAll('button').forEach((btn) => btn.classList.toggle('on', btn.dataset.align === b.align));
+    }
+
+    function selectBlock(id) {
+      state.blockSel = id;
+      renderBlockList();
+      fillBlockEditor();
+    }
+
+    let cdTimer = null;
+    function blocksChanged(now) {
+      clearTimeout(cdTimer);
+      if (now) { updatePreview(true); return; }
+      cdTimer = setTimeout(() => updatePreview(true), 160);
+    }
+
+    $('isw-cd-add').addEventListener('click', () => {
+      if (state.blocks.length >= ICD_MAX_BLOCKS) return;
+      const preset = ICD_PRESETS[$('isw-cd-preset').value] || ICD_PRESETS.blank;
+      const b = icdNormalize(preset());
+      state.blocks.push(b);
+      selectBlock(b.id);
+      blocksChanged(true);
+      setTimeout(() => ($('isw-cd-title').value ? $('isw-cd-text')._rte?.body : $('isw-cd-title'))?.focus(), 30);
+    });
+
+    $('isw-cd-list').addEventListener('click', async (e) => {
+      const row = e.target.closest('[data-cd-id]');
+      if (!row) return;
+      const id = row.dataset.cdId;
+      const act = e.target.closest('[data-cd-act]')?.dataset.cdAct;
+      const i = state.blocks.findIndex((b) => b.id === id);
+      if (i < 0) return;
+      if (act === 'up') {
+        if (i > 0) [state.blocks[i - 1], state.blocks[i]] = [state.blocks[i], state.blocks[i - 1]];
+        renderBlockList();
+        blocksChanged(true);
+      } else if (act === 'toggle') {
+        state.blocks[i].show = !state.blocks[i].show;
+        renderBlockList();
+        blocksChanged(true);
+      } else if (act === 'del') {
+        if (busy) return;
+        busy = true;
+        const ok = await zeebrooConfirm(isQt ? t('It will be removed from the quotation when you save the setup.') : t('It will be removed from the invoice when you save the setup.'), {
+          title: t('Delete this block?'), okText: t('Delete'), cancelText: t('Cancel'), tone: 'danger',
+        });
+        busy = false;
+        if (!ok) return;
+        state.blocks = state.blocks.filter((b) => b.id !== id);
+        if (state.blockSel === id) state.blockSel = state.blocks[0]?.id || null;
+        renderBlockList();
+        fillBlockEditor();
+        blocksChanged(true);
+      } else if (state.blockSel !== id) {
+        selectBlock(id);
+        blocksChanged(true);
+      }
+    });
+
+    // The rich text body fires input after it has written its HTML back to the textarea
+    $('isw-cd-editor').addEventListener('input', (e) => {
+      const b = selBlock();
+      if (!b) return;
+      const tg = e.target;
+      if (tg.id === 'isw-cd-title') { b.title = tg.value.slice(0, 80); renderBlockList(); }
+      else if (tg.closest?.('.bp-rte-body') || tg.id === 'isw-cd-text') { b.html = $('isw-cd-text').value || ''; renderBlockList(); }
+      else if (['isw-cd-x', 'isw-cd-y', 'isw-cd-width', 'isw-cd-size'].includes(tg.id)) {
+        if (tg.value === '') return;
+        const key = { 'isw-cd-x': 'x', 'isw-cd-y': 'y', 'isw-cd-width': 'width', 'isw-cd-size': 'size' }[tg.id];
+        Object.assign(b, icdNormalize({ ...b, [key]: tg.value }));
+      } else return;
+      blocksChanged();
+    });
+    $('isw-cd-editor').addEventListener('change', (e) => {
+      const b = selBlock();
+      if (!b) return;
+      const tg = e.target;
+      if (tg.id === 'isw-cd-pos') { b.pos = tg.value; renderBlockList(); syncBlockControls(); }
+      else if (tg.id === 'isw-cd-style') { b.style = tg.value; syncBlockControls(); }
+      else if (tg.id === 'isw-cd-border') b.border = tg.checked;
+      else if (['isw-cd-x', 'isw-cd-y', 'isw-cd-width', 'isw-cd-size'].includes(tg.id)) {
+        // Show the clamped value once the user leaves the field
+        $('isw-cd-x').value = b.x; $('isw-cd-y').value = b.y;
+        $('isw-cd-width').value = b.width; $('isw-cd-size').value = b.size;
+        return;
+      } else return;
+      blocksChanged(true);
+    });
+    $('isw-cd-align').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-align]');
+      const b = selBlock();
+      if (!btn || !b) return;
+      b.align = btn.dataset.align;
+      syncBlockControls();
+      blocksChanged(true);
+    });
+
+    // ── Custom HTML template ──────────────────────────────────────────────
+    // Shows the Custom HTML tools (and dims settings a custom layout ignores)
+    // only while the Custom HTML template card is selected.
+    function syncCustomUI() {
+      const isCustom = state.template === 'custom';
+      $('isw-modal').classList.toggle('is-custom', isCustom);
+      $('isw-custom-box').style.display = isCustom ? '' : 'none';
+      $('isw-custom-size').textContent = `${(new Blob([state.customHtml]).size / 1024).toFixed(1)} KB`;
+      $('isw-custom-download').disabled = !state.customHtml.trim();
+    }
+
+    // Code-editing mode swaps the print-settings column for a wide HTML editor
+    function setCoding(on) {
+      $('isw-body').classList.toggle('is-coding', !!on);
+      // The preview column changes width: fit the page to it again
+      setTimeout(resetView, 40);
+      if (on) {
+        const ta = $('isw-code-text');
+        ta.value = state.customHtml;
+        ta.focus();
+        ta.setSelectionRange(0, 0);
+        ta.scrollTop = 0;
+      }
+    }
+    function finishCoding() {
+      clearTimeout(codeTimer);
+      state.customHtml = $('isw-code-text').value;
+      setCoding(false);
+      updatePreview();
+    }
+
+    function codeInsert(text) {
+      const ta = $('isw-code-text');
+      ta.focus();
+      ta.setRangeText(text, ta.selectionStart, ta.selectionEnd, 'end');
+      ta.dispatchEvent(new Event('input'));
+    }
+
+    function applyCustomHtml(html, msg) {
+      state.customHtml = html;
+      $('isw-code-text').value = html;
+      updatePreview();
+      if (msg) showAlert(msg, 'success');
+    }
+
+    let codeTimer = null;
+    $('isw-code-text').addEventListener('input', () => {
+      clearTimeout(codeTimer);
+      codeTimer = setTimeout(() => {
+        state.customHtml = $('isw-code-text').value;
+        updatePreview(true);
+      }, 350);
+    });
+    // Tab indents instead of leaving the editor
+    $('isw-code-text').addEventListener('keydown', (e) => {
+      if (e.key !== 'Tab') return;
+      e.preventDefault();
+      codeInsert('  ');
+    });
+
+    $('isw-code-ph').addEventListener('change', () => {
+      const k = $('isw-code-ph').value;
+      $('isw-code-ph').value = '';
+      if (!k) return;
+      codeInsert(k === '__items'
+        ? '{{#items}}\n<tr><td>{{no}}</td><td>{{name}}</td><td>{{qty}}</td><td>{{unit_price}}</td><td>{{total}}</td></tr>\n{{/items}}'
+        : `{{${k}}}`);
+    });
+
+    // An image uploaded to File Manager goes in as its link: with the cursor
+    // inside an src="" it fills that src, otherwise a new <img>.
+    $('isw-code-img').addEventListener('click', async () => {
+      const ta = $('isw-code-text');
+      const a = ta.selectionStart, b = ta.selectionEnd;
+      const pick = await window.electronAPI.showOpenDialog({
+        title: t('Select Image'),
+        filters: [{ name: t('Images'), extensions: ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg'] }],
+        properties: ['openFile'],
+      });
+      if (pick.canceled || !pick.filePaths?.length) return;
+      const btn = $('isw-code-img');
+      const original = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> ${t('Uploading…')}`;
+      const res = await window.electronAPI.apiUpload('/online/file-manager/upload', pick.filePaths[0]).catch(() => ({ status: 0 }));
+      btn.disabled = false;
+      btn.innerHTML = original;
+      const url = res.status === 201 ? res.body?.data?.[0]?.url : null;
+      if (!url) { showAlert(t(res.body?.message) || t('Upload failed')); return; }
+      ta.focus();
+      ta.setSelectionRange(a, b);
+      const inSrc = /src=["'][^"']*$/.test(ta.value.slice(0, a)) && /^[^"'<>]*["']/.test(ta.value.slice(b));
+      codeInsert(inSrc ? url : `<img src="${esc(url)}" alt="" style="max-width:100%">`);
+    });
+
+    $('isw-code-done').addEventListener('click', finishCoding);
+    $('isw-custom-edit').addEventListener('click', () => setCoding(true));
+
+    $('isw-custom-upload').addEventListener('click', () => $('isw-custom-file').click());
+    $('isw-custom-file').addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      if (!file) return;
+      const text = await file.text().catch(() => null);
+      if (text == null) { showAlert(t('Could not read the file')); return; }
+      if (!/<[a-z!][\s\S]*>/i.test(text)) { showAlert(t('That file does not look like HTML')); return; }
+      if (text.length > QTPL_MAX_HTML) { showAlert(t('HTML template is too large (max 60,000 characters) - link images from File Manager instead of embedding them')); return; }
+      applyCustomHtml(text, t('Loaded {name} - Save Setup to keep it', { name: file.name }));
+    });
+
+    $('isw-custom-download').addEventListener('click', () => {
+      if (!state.customHtml.trim()) return;
+      const name = (isQt ? 'quotation' : 'invoice') + '-template.html';
+      const url = URL.createObjectURL(new Blob([state.customHtml], { type: 'text/html' }));
+      const a = Object.assign(document.createElement('a'), { href: url, download: name });
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
+
+    $('isw-custom-starter').addEventListener('change', async (e) => {
+      const key = e.target.value;
+      e.target.value = '';
+      if (!QTPL_STARTERS[key] || busy) return;
+      let ok = !state.customHtml.trim();
+      if (!ok) {
+        busy = true;
+        ok = await zeebrooConfirm(t('Your current custom HTML in this setup will be replaced by the starter layout. Download it first if you want to keep a copy.'), {
+          title: t('Replace the current HTML?'), okText: t('Replace'), cancelText: t('Cancel'), tone: 'warning',
+        });
+        busy = false;
+      }
+      if (ok) applyCustomHtml(QTPL_STARTERS[key], t('Starter loaded - Save Setup to keep it'));
+    });
+
     // Quotation Setup keeps the full desktop app's quotation_* key names
     // (color, paper, mg_bot...); map them to and from the Invoice Setup shape.
     function quotationToInvoiceShape(q) {
@@ -3463,17 +4591,24 @@ ${ctx.hdrCss}</style></head><body><div class="pg">
         margin_bottom: q.mg_bot,
         margin_left: q.mg_left,
         margin_right: q.mg_right,
+        custom_html: q.custom_html || '',
+        custom_blocks: q.custom_blocks || [],
       };
     }
 
     async function load() {
-      const [settingsRes, setupRes] = await Promise.all([API.settingsGet(), isQt ? API.quotationSetupGet() : API.invoiceSetupGet()]);
+      const [settingsRes, setupRes] = await Promise.all([
+        API.settingsGet(),
+        isQt ? API.quotationSetupGet() : API.invoiceSetupGet(),
+        loadRichText().catch(() => {}), // block content falls back to a plain text box
+      ]);
 
       if (settingsRes.status === 200) {
         const sd = settingsRes.body?.data || {};
         state.businessName = sd.business_name || '';
         state.address = sd.receipt_address_line || '';
         state.currency = (sd.currency || '').toUpperCase();
+        state.logoUrl = sd.business_logo_url || sd.receipt_logo_url || '';
       }
 
       let d = {};
@@ -3482,11 +4617,14 @@ ${ctx.hdrCss}</style></head><body><div class="pg">
       } else {
         d = setupRes.body?.data || {};
         if (isQt) d = quotationToInvoiceShape(d);
-        state.hasCustom = isQt && d.template === 'custom';
-        state.template = (state.hasCustom || INV_TEMPLATES.some((tp) => tp.id === d.template)) ? d.template : 'classic';
+        state.template = (d.template === 'custom' || INV_TEMPLATES.some((tp) => tp.id === d.template)) ? d.template : 'classic';
         state.accentColor = d.accent_color || '';
+        state.customHtml = d.custom_html || '';
+        state.blocks = (Array.isArray(d.custom_blocks) ? d.custom_blocks : []).map(icdNormalize);
+        state.blockSel = state.blocks[0]?.id || null;
       }
 
+      $('isw-printer').value = d.printer === 'laser_a5' ? 'laser_a5' : 'laser_a4';
       $('isw-paper').value = INV_PAPER_MM[d.paper_size] ? d.paper_size : 'a4';
       $('isw-mg-top').value = Number.isFinite(d.margin_top) ? d.margin_top : 20;
       $('isw-mg-bot').value = Number.isFinite(d.margin_bottom) ? d.margin_bottom : 20;
@@ -3496,30 +4634,40 @@ ${ctx.hdrCss}</style></head><body><div class="pg">
       const orientEl = el.querySelector(`input[name="isw-orient"][value="${d.orientation === 'landscape' ? 'landscape' : 'portrait'}"]`);
       if (orientEl) orientEl.checked = true;
 
+      renderBlockList();
+      fillBlockEditor();
       updatePreview();
     }
 
     async function save() {
+      if ($('isw-body').classList.contains('is-coding')) {
+        clearTimeout(codeTimer);
+        state.customHtml = $('isw-code-text').value;
+      }
+      hideAlert();
+      const live = readLive();
+      const blocks = state.blocks.map(icdNormalize).filter(icdHasContent);
+
+      if (state.template === 'custom' && !state.customHtml.trim()) {
+        showAlert(t('Custom HTML is empty - upload an .html layout or write one with Edit HTML first.'));
+        return;
+      }
+      const longBlock = blocks.find((b) => b.html.length > ICD_MAX_HTML);
+      if (longBlock) {
+        showAlert(t('The custom data block "{name}" is too long (max 5,000 characters). Shorten it and save again.', { name: longBlock.title || t('Untitled block') }));
+        return;
+      }
+      if (state.customHtml.length > QTPL_MAX_HTML) {
+        showAlert(t('Custom HTML is too long (max 60,000 characters). Link images from File Manager instead of embedding them.'));
+        return;
+      }
+
       const btn = $('isw-save');
       const originalHtml = btn.innerHTML;
       btn.disabled = true;
       btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> ${t('Saving…')}`;
-      $('isw-alert').style.display = 'none';
 
-      const live = readLive();
-      const payload = {
-        template: state.template,
-        accent_color: state.accentColor || '',
-        paper_size: live.paperSize,
-        orientation: live.orientation,
-        margin_top: live.mg.top,
-        margin_bottom: live.mg.bot,
-        margin_left: live.mg.left,
-        margin_right: live.mg.right,
-        header_layout: live.headerLayout,
-      };
-
-      // Quotation Setup: whole mm, left/right at most 60 (server limits)
+      // Whole mm; Quotation Setup left/right at most 60 (server limits)
       const mm = (v, max) => Math.min(max, Math.max(0, Math.round(Number(v) || 0)));
       const res = isQt
         ? await API.quotationSetupUpdate({
@@ -3531,8 +4679,23 @@ ${ctx.hdrCss}</style></head><body><div class="pg">
           mg_bot: mm(live.mg.bot, 80),
           mg_left: mm(live.mg.left, 60),
           mg_right: mm(live.mg.right, 60),
+          custom_html: state.customHtml,
+          custom_blocks: blocks,
         })
-        : await API.invoiceSetupUpdate(payload);
+        : await API.invoiceSetupUpdate({
+          template: state.template,
+          accent_color: state.accentColor || '',
+          printer: live.printer,
+          paper_size: live.paperSize,
+          orientation: live.orientation,
+          margin_top: mm(live.mg.top, 80),
+          margin_bottom: mm(live.mg.bot, 80),
+          margin_left: mm(live.mg.left, 80),
+          margin_right: mm(live.mg.right, 80),
+          header_layout: live.headerLayout,
+          custom_html: state.customHtml,
+          custom_blocks: blocks,
+        });
       btn.disabled = false;
       btn.innerHTML = originalHtml;
 
@@ -3540,6 +4703,8 @@ ${ctx.hdrCss}</style></head><body><div class="pg">
         showAlert(t(res.body?.message) || (isQt ? t('Could not save the quotation setup.') : t('Could not save the invoice setup.')));
         return;
       }
+      // The POS screen prints the next invoice with the new setup
+      if (!isQt) window.dispatchEvent(new CustomEvent('invoice-setup-saved', { detail: res.body?.data || {} }));
       showAlert(isQt ? t('Quotation setup saved.') : t('Invoice setup saved.'), 'success');
     }
 
