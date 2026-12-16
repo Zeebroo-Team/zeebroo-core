@@ -26,6 +26,7 @@
     { key: 'goods-receive', icon: 'fa-dolly', title: 'Goods Receive', desc: 'Record incoming stock and supplier payments.', accent: '#059669' },
     { key: 'cheques', icon: 'fa-money-check-dollar', title: 'Cheques', desc: 'Track supplier cheque payments and due dates.', accent: '#d97706' },
     { key: 'stock-transfers', icon: 'fa-right-left', title: 'Stock Transfer', desc: 'Move stock between branches.', accent: '#7c3aed' },
+    { key: 'stock-audits', icon: 'fa-clipboard-check', title: 'Stock Audit', desc: 'Count what is on the shelf and correct the stock.', accent: '#0891b2' },
     // Lives in its own dialog (js/giftcards.js) — this tile hands off to it.
     { key: 'giftcards', icon: 'fa-gift', title: 'Gift Cards', desc: 'Create gift cards, track balances, and usage.', accent: '#db2777', modal: 'openGiftCardsModal' },
     { key: 'coupons', icon: 'fa-ticket', title: 'Coupons', desc: 'Create discount coupons with one shared code.', accent: '#0d9488', modal: 'openCouponsModal' },
@@ -161,6 +162,7 @@
     'goods-receive': renderGoodsReceive,
     cheques: renderCheques,
     'stock-transfers': renderStockTransfers,
+    'stock-audits': renderStockAudits,
   };
 
   function openSection(key) {
@@ -1583,6 +1585,385 @@
     renderStockTransfers();
   }
 
+  // ════════════════════════════════════════════════════════════════════════
+  // Stock Audit — PosStockAuditApiController. Creating an audit snapshots
+  // every active product's stock (expected_qty); the count sheet fills in
+  // counted_qty; finalizing writes the counted figures back to stock.
+  // ════════════════════════════════════════════════════════════════════════
+  let auditPage = 1;
+  // The open count sheet: { audit, dirty: Map<lineId, {counted_qty, notes}>, filter, q }
+  let auditSheet = null;
+
+  function fmtQty(v) {
+    if (v === null || v === undefined || v === '') return '';
+    const n = Number(v);
+    if (!isFinite(n)) return '';
+    return String(Math.round(n * 1000) / 1000);
+  }
+
+  function auditVariance(line) {
+    if (line.counted_qty === null || line.counted_qty === undefined || line.counted_qty === '') return null;
+    return Math.round((Number(line.counted_qty) - Number(line.expected_qty)) * 1000) / 1000;
+  }
+
+  function auditStatusBadge(status) {
+    return status === 'finalized'
+      ? `<span class="salm-badge green">${t('Finalized')}</span>`
+      : `<span class="salm-badge blue">${t('Open')}</span>`;
+  }
+
+  // Unsaved counts on the sheet? Ask before leaving it. Resolves true when it's OK to leave.
+  let auditLeaveAsking = false;
+  async function confirmLeaveAudit() {
+    if (!auditSheet || !auditSheet.dirty.size) return true;
+    if (auditLeaveAsking) return false;
+    auditLeaveAsking = true;
+    const ok = await zeebrooConfirm(t('You have unsaved counts. Leave without saving?'), { okText: t('Leave'), tone: 'danger' });
+    auditLeaveAsking = false;
+    if (ok) auditSheet = null;
+    return ok;
+  }
+
+  function renderStockAudits() {
+    auditSheet = null;
+    sectionBody.innerHTML = `
+      <div class="salm-toolbar">
+        <button class="salm-icon-btn" id="aud-refresh"><i class="fa-solid fa-arrows-rotate"></i> ${t('Refresh')}</button>
+        <span class="salm-count-pill" id="aud-count"></span>
+        <button class="salm-btn-primary" id="aud-new-btn" type="button"><i class="fa-solid fa-plus"></i> ${t('New Audit')}</button>
+      </div>
+      <div class="salm-table-card"><table class="salm-table">
+        <thead><tr><th>${t('Audit #')}</th><th>${t('Date')}</th><th>${t('Products')}</th><th>${t('Status')}</th><th>${t('Notes')}</th><th></th></tr></thead>
+        <tbody id="aud-rows"><tr><td colspan="6" class="salm-loading">${t('Loading…')}</td></tr></tbody>
+      </table></div>
+      <div class="salm-pagination" id="aud-pagination"></div>`;
+
+    document.getElementById('aud-refresh').addEventListener('click', () => loadStockAudits(auditPage));
+    document.getElementById('aud-new-btn').addEventListener('click', openNewAuditForm);
+    loadStockAudits(1);
+  }
+
+  async function loadStockAudits(page) {
+    auditPage = page;
+    const rowsEl = document.getElementById('aud-rows');
+    if (!rowsEl) return;
+    rowsEl.innerHTML = `<tr><td colspan="6" class="salm-loading">${t('Loading…')}</td></tr>`;
+    const res = await API.stockAudits(page);
+    if (!document.getElementById('aud-rows')) return; // view changed while loading
+    if (res.status !== 200) {
+      rowsEl.innerHTML = `<tr><td colspan="6" class="salm-empty">${t('Could not load stock audits ({reason}).', { reason: t(res.body?.message) || res.status })}</td></tr>`;
+      document.getElementById('aud-pagination').innerHTML = '';
+      return;
+    }
+    const list = res.body.data || [];
+    const total = res.body.meta?.total ?? list.length;
+    document.getElementById('aud-count').textContent = total ? t(total === 1 ? '{n} audit' : '{n} audits', { n: total }) : t('No audits');
+
+    if (!list.length) {
+      rowsEl.innerHTML = `<tr><td colspan="6" class="salm-empty">${t('No stock audits yet. Start one to count what is on the shelf.')}</td></tr>`;
+    } else {
+      rowsEl.innerHTML = list.map((a) => `
+        <tr data-id="${a.id}">
+          <td class="salm-ref"><i class="fa-solid fa-clipboard-check"></i>${esc(a.audit_number)}</td>
+          <td class="salm-muted-cell">${fmtDate(a.audit_date)}</td>
+          <td class="salm-muted-cell">${a.lines_count ?? 0}</td>
+          <td>${auditStatusBadge(a.status)}</td>
+          <td class="salm-muted-cell">${esc(a.notes || '-')}</td>
+          <td><div class="salm-row-actions"><button title="${t('Open')}"><i class="fa-solid fa-${a.status === 'finalized' ? 'eye' : 'pen'}"></i></button></div></td>
+        </tr>`).join('');
+      rowsEl.querySelectorAll('tr[data-id]').forEach((tr) => tr.addEventListener('click', () => openAuditSheet(Number(tr.dataset.id))));
+    }
+    renderPagination(document.getElementById('aud-pagination'), res.body.meta, loadStockAudits);
+  }
+
+  function openNewAuditForm() {
+    const today = new Date();
+    const ymd = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    openDetail({
+      title: t('New Stock Audit'),
+      bodyHtml: `
+        <p class="aud-hint">${t('Starting an audit takes a snapshot of the current stock of every active product. You then count each product and enter what you find.')}</p>
+        <div class="qf-grid aud-new-grid">
+          <label class="qf-field"><span>${t('Audit date')} *</span><input type="date" id="aud-new-date" value="${ymd}"></label>
+          <label class="qf-field aud-span2"><span>${t('Notes')}</span><textarea id="aud-new-notes" rows="2" maxlength="2000" placeholder="${t('e.g. Month-end count (optional)')}"></textarea></label>
+        </div>`,
+      footHtml: `
+        <button class="salm-btn-ghost" id="aud-new-cancel" type="button">${t('Cancel')}</button>
+        <button class="salm-btn-primary" id="aud-new-save" type="button"><i class="fa-solid fa-play"></i> ${t('Start Audit')}</button>`,
+    });
+    document.getElementById('aud-new-cancel').addEventListener('click', closeDetail);
+    document.getElementById('aud-new-save').addEventListener('click', async () => {
+      const date = document.getElementById('aud-new-date').value;
+      if (!date) { showToast(t('Pick the audit date.'), 'error'); return; }
+      const btn = document.getElementById('aud-new-save');
+      btn.disabled = true;
+      btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> ${t('Starting…')}`;
+      const res = await API.createStockAudit({ audit_date: date, notes: document.getElementById('aud-new-notes').value.trim() || null });
+      if (res.status !== 201 && res.status !== 200) {
+        btn.disabled = false;
+        btn.innerHTML = `<i class="fa-solid fa-play"></i> ${t('Start Audit')}`;
+        const first = res.body?.errors ? Object.values(res.body.errors)[0]?.[0] : null;
+        showToast(t(first || res.body?.message || 'Could not start the audit.'), 'error');
+        return;
+      }
+      closeDetail();
+      showToast(t('{label} started.', { label: res.body.data.audit_number }), 'success');
+      openAuditSheet(res.body.data.id, res.body.data);
+    });
+    setTimeout(() => document.getElementById('aud-new-date')?.focus(), 60);
+  }
+
+  // ── Count sheet ─────────────────────────────────────────────────────────
+  async function openAuditSheet(id, preloaded = null) {
+    closeDetail();
+    sectionBody.innerHTML = `<div class="salm-loading">${t('Loading…')}</div>`;
+    let audit = preloaded && Array.isArray(preloaded.lines) ? preloaded : null;
+    if (!audit) {
+      const res = await API.stockAudit(id);
+      if (res.status !== 200) {
+        sectionBody.innerHTML = `<div class="salm-empty">${t('Could not load the audit ({reason}).', { reason: t(res.body?.message) || res.status })}</div>`;
+        return;
+      }
+      audit = res.body.data;
+    }
+    auditSheet = { audit, dirty: new Map(), filter: 'all', q: '' };
+    paintAuditSheet();
+  }
+
+  function paintAuditSheet() {
+    const { audit } = auditSheet;
+    const locked = audit.status === 'finalized';
+
+    sectionBody.innerHTML = `
+      <div class="inv-detail-header qf-form-header">
+        <button class="inv-back-btn" id="aud-back"><i class="fa-solid fa-arrow-left"></i> ${t('All audits')}</button>
+        <span class="inv-detail-breadcrumb">${esc(audit.audit_number)} · ${fmtDate(audit.audit_date)}</span>
+        ${auditStatusBadge(audit.status)}
+      </div>
+      ${audit.notes ? `<p class="aud-hint">${esc(audit.notes)}</p>` : ''}
+      <div class="salm-kpi-bar" id="aud-kpis"></div>
+      <div class="salm-toolbar">
+        <div class="salm-search"><i class="fa-solid fa-barcode"></i><input id="aud-search" type="text" placeholder="${t('Scan a barcode or search a product…')}" autocomplete="off"></div>
+        <div class="aud-filter" id="aud-filter">
+          <button type="button" data-f="all" class="active">${t('All')}</button>
+          <button type="button" data-f="uncounted">${t('Not counted')}</button>
+          <button type="button" data-f="variance">${t('With difference')}</button>
+        </div>
+      </div>
+      <div class="salm-table-card aud-table-card"><table class="salm-table aud-table">
+        <thead><tr><th>${t('Product')}</th><th>${t('SKU')}</th><th class="aud-num">${t('Expected')}</th><th class="aud-num">${t('Counted')}</th><th class="aud-num">${t('Difference')}</th><th>${t('Note')}</th></tr></thead>
+        <tbody id="aud-lines"></tbody>
+      </table></div>
+      <div class="qf-actions">
+        ${locked ? '' : `
+          <button class="salm-btn-ghost danger" id="aud-delete" type="button"><i class="fa-solid fa-trash"></i> ${t('Delete')}</button>
+          <button class="salm-btn-ghost" id="aud-save" type="button"><i class="fa-solid fa-floppy-disk"></i> ${t('Save')}</button>
+          <button class="salm-btn-primary" id="aud-finalize" type="button"><i class="fa-solid fa-check-double"></i> ${t('Finalize')}</button>`}
+      </div>`;
+
+    document.getElementById('aud-back').addEventListener('click', async () => {
+      if (await confirmLeaveAudit()) renderStockAudits();
+    });
+
+    const searchEl = document.getElementById('aud-search');
+    searchEl.addEventListener('input', debounce(() => { auditSheet.q = searchEl.value.trim(); paintAuditLines(); }, 200));
+    // Enter (a barcode scanner sends one) jumps to the exact SKU match, or the only match.
+    searchEl.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      const code = searchEl.value.trim().toLowerCase();
+      if (!code) return;
+      const lines = auditSheet.audit.lines || [];
+      let hit = lines.find((l) => (l.sku || '').toLowerCase() === code);
+      if (!hit) {
+        const matches = lines.filter((l) => (l.product_name || '').toLowerCase().includes(code) || (l.sku || '').toLowerCase().includes(code));
+        if (matches.length === 1) hit = matches[0];
+      }
+      if (!hit) { showToast(t('No product matches "{code}".', { code: searchEl.value.trim() }), 'error'); return; }
+      auditSheet.q = ''; searchEl.value = '';
+      if (auditSheet.filter !== 'all') setAuditFilter('all'); else paintAuditLines();
+      const input = sectionBody.querySelector(`.aud-count-input[data-id="${hit.id}"]`);
+      if (input) { input.scrollIntoView({ block: 'center' }); input.focus(); input.select(); }
+    });
+
+    document.querySelectorAll('#aud-filter button').forEach((b) => b.addEventListener('click', () => setAuditFilter(b.dataset.f)));
+
+    if (!locked) {
+      document.getElementById('aud-save').addEventListener('click', () => saveAuditLines());
+      document.getElementById('aud-finalize').addEventListener('click', finalizeAudit);
+      document.getElementById('aud-delete').addEventListener('click', deleteAudit);
+    }
+
+    paintAuditLines();
+    paintAuditKpis();
+    if (!locked) setTimeout(() => searchEl.focus(), 60);
+  }
+
+  function setAuditFilter(f) {
+    auditSheet.filter = f;
+    document.querySelectorAll('#aud-filter button').forEach((b) => b.classList.toggle('active', b.dataset.f === f));
+    paintAuditLines();
+  }
+
+  function visibleAuditLines() {
+    const { audit, filter, q } = auditSheet;
+    const needle = q.toLowerCase();
+    return (audit.lines || []).filter((l) => {
+      if (needle && !(l.product_name || '').toLowerCase().includes(needle) && !(l.sku || '').toLowerCase().includes(needle)) return false;
+      const v = auditVariance(l);
+      if (filter === 'uncounted') return v === null;
+      if (filter === 'variance') return v !== null && v !== 0;
+      return true;
+    });
+  }
+
+  function varianceCell(line) {
+    const v = auditVariance(line);
+    if (v === null) return '<span class="aud-var">-</span>';
+    if (v === 0) return '<span class="aud-var ok"><i class="fa-solid fa-check"></i></span>';
+    return `<span class="aud-var ${v > 0 ? 'up' : 'down'}">${v > 0 ? '+' : ''}${fmtQty(v)}</span>`;
+  }
+
+  function paintAuditLines() {
+    const tbody = document.getElementById('aud-lines');
+    if (!tbody) return;
+    const locked = auditSheet.audit.status === 'finalized';
+    const lines = visibleAuditLines();
+
+    if (!lines.length) {
+      tbody.innerHTML = `<tr><td colspan="6" class="salm-empty">${(auditSheet.audit.lines || []).length ? t('No products match.') : t('This audit has no products.')}</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = lines.map((l) => `
+      <tr data-line="${l.id}">
+        <td><strong>${esc(l.product_name)}</strong>${l.unit ? ` <small class="gcm-muted">${esc(l.unit)}</small>` : ''}</td>
+        <td class="salm-muted-cell">${esc(l.sku || '-')}</td>
+        <td class="aud-num">${fmtQty(l.expected_qty)}</td>
+        <td class="aud-num">${locked
+          ? (fmtQty(l.counted_qty) || '-')
+          : `<input type="number" class="aud-count-input" data-id="${l.id}" min="0" step="any" value="${fmtQty(l.counted_qty)}" placeholder="-">`}</td>
+        <td class="aud-num" data-var>${varianceCell(l)}</td>
+        <td>${locked
+          ? `<span class="salm-muted-cell">${esc(l.notes || '')}</span>`
+          : `<input type="text" class="aud-note-input" data-id="${l.id}" maxlength="500" value="${esc(l.notes || '')}">`}</td>
+      </tr>`).join('');
+
+    if (locked) return;
+
+    const byId = (id) => (auditSheet.audit.lines || []).find((x) => x.id === id);
+    const markDirty = (line) => auditSheet.dirty.set(line.id, { counted_qty: line.counted_qty === '' ? null : line.counted_qty, notes: line.notes || null });
+
+    tbody.querySelectorAll('.aud-count-input').forEach((input) => {
+      input.addEventListener('input', () => {
+        const line = byId(Number(input.dataset.id));
+        const raw = input.value.trim();
+        line.counted_qty = raw === '' ? null : Math.max(0, Number(raw));
+        markDirty(line);
+        input.closest('tr').querySelector('[data-var]').innerHTML = varianceCell(line);
+        paintAuditKpis();
+      });
+      // Enter moves to the next product's count box, like a spreadsheet.
+      input.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        const all = [...tbody.querySelectorAll('.aud-count-input')];
+        const next = all[all.indexOf(input) + 1];
+        if (next) { next.focus(); next.select(); } else document.getElementById('aud-search')?.focus();
+      });
+    });
+    tbody.querySelectorAll('.aud-note-input').forEach((input) => {
+      input.addEventListener('input', () => {
+        const line = byId(Number(input.dataset.id));
+        line.notes = input.value;
+        markDirty(line);
+        paintAuditKpis();
+      });
+    });
+  }
+
+  function paintAuditKpis() {
+    const el = document.getElementById('aud-kpis');
+    if (!el) return;
+    const lines = auditSheet.audit.lines || [];
+    let counted = 0; let diff = 0; let up = 0; let down = 0;
+    lines.forEach((l) => {
+      const v = auditVariance(l);
+      if (v === null) return;
+      counted++;
+      if (v !== 0) diff++;
+      if (v > 0) up += v; else down += v;
+    });
+    const unsaved = auditSheet.dirty.size;
+    el.innerHTML = `
+      <div class="salm-kpi-item"><span class="salm-kpi-label">${t('Counted')}</span><span class="salm-kpi-val">${counted} / ${lines.length}</span></div>
+      <div class="salm-kpi-item"><span class="salm-kpi-label">${t('With difference')}</span><span class="salm-kpi-val">${diff}</span></div>
+      <div class="salm-kpi-item"><span class="salm-kpi-label">${t('Extra found')}</span><span class="salm-kpi-val aud-var up">+${fmtQty(up)}</span></div>
+      <div class="salm-kpi-item"><span class="salm-kpi-label">${t('Missing')}</span><span class="salm-kpi-val aud-var down">${fmtQty(down)}</span></div>
+      ${unsaved ? `<div class="salm-kpi-item"><span class="salm-kpi-label">${t('Unsaved')}</span><span class="salm-kpi-val aud-unsaved">${unsaved}</span></div>` : ''}`;
+  }
+
+  // Sends only the changed lines. Returns true when everything is saved.
+  async function saveAuditLines({ quiet = false } = {}) {
+    if (!auditSheet) return false;
+    if (!auditSheet.dirty.size) { if (!quiet) showToast(t('Nothing to save.')); return true; }
+    const btn = document.getElementById('aud-save');
+    if (btn) { btn.disabled = true; btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> ${t('Saving…')}`; }
+    const payload = Object.fromEntries(auditSheet.dirty);
+    const res = await API.saveStockAuditLines(auditSheet.audit.id, payload);
+    if (btn) { btn.disabled = false; btn.innerHTML = `<i class="fa-solid fa-floppy-disk"></i> ${t('Save')}`; }
+    if (res.status !== 200) {
+      const first = res.body?.errors ? Object.values(res.body.errors)[0]?.[0] : null;
+      showToast(t(first || res.body?.message || 'Could not save the counts.'), 'error');
+      return false;
+    }
+    auditSheet.dirty.clear();
+    if (res.body?.data?.lines) auditSheet.audit.lines = res.body.data.lines;
+    paintAuditKpis();
+    if (!quiet) showToast(t('Counts saved.'), 'success');
+    return true;
+  }
+
+  let auditFinalizing = false;
+  async function finalizeAudit() {
+    if (auditFinalizing) return;
+    const lines = auditSheet.audit.lines || [];
+    const counted = lines.filter((l) => auditVariance(l) !== null);
+    if (!counted.length) {
+      await zeebrooAlert(t('Enter the counted quantity for at least one product before finalizing.'), { tone: 'warning', title: t('Nothing counted') });
+      return;
+    }
+    const diff = counted.filter((l) => auditVariance(l) !== 0).length;
+    const msg = t('Finalize {label}? The stock of {n} products with a difference will be set to the counted quantity. Products you did not count stay as they are. This cannot be undone.', { label: auditSheet.audit.audit_number, n: diff });
+    auditFinalizing = true;
+    try {
+      if (!await zeebrooConfirm(msg, { okText: t('Finalize'), tone: 'primary' })) return;
+      if (!await saveAuditLines({ quiet: true })) return;
+      const btn = document.getElementById('aud-finalize');
+      if (btn) { btn.disabled = true; btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> ${t('Finalizing…')}`; }
+      const res = await API.finalizeStockAudit(auditSheet.audit.id);
+      if (res.status !== 200) {
+        if (btn) { btn.disabled = false; btn.innerHTML = `<i class="fa-solid fa-check-double"></i> ${t('Finalize')}`; }
+        showToast(t(res.body?.message || 'Could not finalize the audit.'), 'error');
+        return;
+      }
+      showToast(t('{label} finalized. Stock updated.', { label: auditSheet.audit.audit_number }), 'success');
+      openAuditSheet(auditSheet.audit.id);
+    } finally {
+      auditFinalizing = false;
+    }
+  }
+
+  async function deleteAudit() {
+    const label = auditSheet.audit.audit_number;
+    if (!await zeebrooConfirm(t('Delete {label}? The counts entered so far will be lost.', { label }), { okText: t('Delete'), tone: 'danger' })) return;
+    const res = await API.deleteStockAudit(auditSheet.audit.id);
+    if (res.status !== 200) { showToast(t(res.body?.message || 'Could not delete the audit.'), 'error'); return; }
+    auditSheet = null;
+    showToast(t('{label} deleted.', { label }), 'success');
+    renderStockAudits();
+  }
+
   // ── Dialog shell: build the DOM, wire close/back handlers, show it ──────
   function openStockModal() {
     if (document.getElementById('stkm-modal-backdrop')) return;
@@ -1652,22 +2033,31 @@
       setTimeout(() => el.remove(), 200);
       if (returnFocusTo && returnFocusTo.focus) returnFocusTo.focus();
       closeModal = null;
+      auditSheet = null;
     }
     closeModal = close;
 
+    // An open Stock Audit count sheet with unsaved counts asks first.
+    async function tryClose() {
+      if (await confirmLeaveAudit()) close();
+    }
+
     function onKey(e) {
       if (e.key !== 'Escape') return;
+      if (document.querySelector('.zc-backdrop.open, .zc-overlay.open')) return; // let a confirm dialog handle it
       e.preventDefault();
       e.stopPropagation();
       if (detailView.classList.contains('open')) { closeDetail(); return; }
-      close();
+      tryClose();
     }
 
-    el.querySelector('.salm-modal-close').addEventListener('click', close);
-    el.addEventListener('mousedown', (e) => { if (e.target === el) close(); });
+    el.querySelector('.salm-modal-close').addEventListener('click', tryClose);
+    el.addEventListener('mousedown', (e) => { if (e.target === el) tryClose(); });
     document.addEventListener('keydown', onKey, true);
 
-    document.getElementById('stk-section-back').addEventListener('click', goHome);
+    document.getElementById('stk-section-back').addEventListener('click', async () => {
+      if (await confirmLeaveAudit()) goHome();
+    });
     document.getElementById('stk-detail-back').addEventListener('click', closeDetail);
     detailView.addEventListener('mousedown', (e) => { if (e.target === detailView) closeDetail(); });
 

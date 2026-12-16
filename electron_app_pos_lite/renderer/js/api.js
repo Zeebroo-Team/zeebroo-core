@@ -377,5 +377,15 @@ const API = (() => {
     branchUpdate: (id, payload) => request('PUT', `/branches/${id}`, payload),
     branchRemove: (id) => request('DELETE', `/branches/${id}`),
     branchesOnline: () => request('GET', '/online/branches'),
+
+    // Stock Audit (js/stock.js) — PosStockAuditApiController. Creating an audit
+    // snapshots every active product's stock; lines are saved as { [lineId]: { counted_qty, notes } }
+    // and finalizing writes the counted figures back to stock.
+    stockAudits: (page) => request('GET', `/stock-audits?page=${page || 1}`),
+    stockAudit: (id) => request('GET', `/stock-audits/${id}`),
+    createStockAudit: (payload) => request('POST', '/stock-audits', payload),
+    saveStockAuditLines: (id, lines) => request('PUT', `/stock-audits/${id}/lines`, { lines }),
+    finalizeStockAudit: (id) => request('POST', `/stock-audits/${id}/finalize`),
+    deleteStockAudit: (id) => request('DELETE', `/stock-audits/${id}`),
   };
 })();
