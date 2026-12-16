@@ -55,31 +55,38 @@ class OrderService
      * Place a storefront order. Prices are always re-read from the published
      * listings — the browser only sends listing ids and quantities.
      *
-     * @param array<int, array{listing_id:int, quantity:numeric}> $lines
+     * A listing of a main product needs a variant_id per line (the option the customer chose);
+     * the order line then records that variant, so stock and reports see Blue / M, not the main product.
+     *
+     * @param array<int, array{listing_id:int, variant_id?:?int, quantity:numeric}> $lines
      */
     public function place(Store $store, array $customer, array $lines, string $paymentMethod): Order
     {
-        $qtyByListing = [];
+        $qtyByLine = []; // "listingId:variantId" => qty
         foreach ($lines as $line) {
             $id  = (int) ($line['listing_id'] ?? 0);
+            $vid = (int) ($line['variant_id'] ?? 0);
             $qty = (float) ($line['quantity'] ?? 0);
             if ($id > 0 && $qty > 0) {
-                $qtyByListing[$id] = ($qtyByListing[$id] ?? 0) + $qty;
+                $key = $id . ':' . $vid;
+                $qtyByLine[$key] = ($qtyByLine[$key] ?? 0) + $qty;
             }
         }
-        if (! $qtyByListing) {
+        if (! $qtyByLine) {
             throw ValidationException::withMessages(['items' => 'Your cart is empty.']);
         }
+        $listingIds = array_values(array_unique(array_map(fn ($k) => (int) explode(':', $k)[0], array_keys($qtyByLine))));
 
         $listings = Listing::query()
             ->where('business_id', $store->business_id)
             ->where('is_published', true)
-            ->whereIn('id', array_keys($qtyByListing))
+            ->whereIn('id', $listingIds)
             ->whereHas('product', fn ($p) => $p->where('is_active', true))
-            ->with('product')
-            ->get();
+            ->with(['product.variants'])
+            ->get()
+            ->keyBy('id');
 
-        if ($listings->count() !== count($qtyByListing)) {
+        if ($listings->count() !== count($listingIds)) {
             throw ValidationException::withMessages(['items' => 'Some items in your cart are no longer available. Please refresh and try again.']);
         }
 
@@ -89,15 +96,35 @@ class OrderService
 
         $items    = [];
         $subtotal = 0.0;
-        foreach ($listings as $l) {
-            $qty        = $qtyByListing[$l->id];
-            $price      = $l->price();
+        foreach ($qtyByLine as $key => $qty) {
+            [$lid, $vid] = array_map('intval', explode(':', $key));
+            $l = $listings[$lid];
+
+            if ($l->product?->has_variants) {
+                $variant = $vid > 0 ? $l->sellableVariants()->firstWhere('id', $vid) : null;
+                if (! $variant) {
+                    throw ValidationException::withMessages(['items' => $vid > 0
+                        ? 'An option you chose for "' . $l->displayTitle() . '" is no longer available. Please refresh and try again.'
+                        : 'Choose the options (for example size or colour) for "' . $l->displayTitle() . '".']);
+                }
+                $price = $l->variantPrice($variant);
+                $item  = [
+                    'product_id' => $variant->id,
+                    'name'       => $l->displayTitle() . ' - ' . ($variant->variant_label ?: $variant->name),
+                    'sku'        => $variant->sku,
+                ];
+            } else {
+                $price = $l->price();
+                $item  = [
+                    'product_id' => $l->product_id,
+                    'name'       => $l->displayTitle(),
+                    'sku'        => $l->product?->sku,
+                ];
+            }
+
             $lineTotal  = round($price * $qty, 2);
             $subtotal  += $lineTotal;
-            $items[]    = [
-                'product_id' => $l->product_id,
-                'name'       => $l->displayTitle(),
-                'sku'        => $l->product?->sku,
+            $items[]    = $item + [
                 'unit_price' => $price,
                 'quantity'   => $qty,
                 'line_total' => $lineTotal,

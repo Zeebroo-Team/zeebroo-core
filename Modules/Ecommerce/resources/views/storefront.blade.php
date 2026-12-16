@@ -459,6 +459,20 @@
       const productUrl = p => location.origin + location.pathname + '#p-' + p.id;
       const discount = p => p.compare_at_price && p.compare_at_price > p.price ? Math.round((1 - p.price / p.compare_at_price) * 100) : 0;
       const shortText = t => { t = String(t).replace(/\s+/g, ' ').trim(); return t.length > 80 ? t.slice(0, 80).trim() + '...' : t; };
+      // Products with variants (Size, Color...) are one card; the customer picks the option on the product page.
+      const hasOpts = p => !!(p && p.variants && p.variants.length);
+      const fromTxt = p => hasOpts(p) && p.price_max > p.price ? 'From ' : '';
+      // Cart keys: "listingId", or "listingId:variantId" for a chosen option (Blue / M).
+      const keyOf = (pid, vid) => vid ? pid + ':' + vid : String(pid);
+      function lineOf(key) {
+        const [pid, vid] = String(key).split(':');
+        const p = byId[pid];
+        if (!p) return null;
+        if (!hasOpts(p)) return vid ? null : { key, p, v: null, title: p.title, label: '', price: p.price, compare_at_price: p.compare_at_price, image_url: p.image_url };
+        const v = p.variants.find(x => String(x.id) === vid);
+        if (!v) return null;
+        return { key, p, v, title: p.title + ' - ' + v.label, label: v.label, price: v.price, compare_at_price: v.compare_at_price, image_url: v.image_url || p.image_url };
+      }
       const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
 
       function toast(msg) {
@@ -557,9 +571,9 @@
       const load = (k, d) => { if (PREVIEW) return d; try { return JSON.parse(localStorage.getItem(k) || 'null') ?? d; } catch (_) { return d; } };
       let cart = load(KEY, {});
       // Preview: a sample cart so the cart and checkout pages show what customers will see.
-      if (PREVIEW) PRODUCTS.filter(p => p.in_stock).slice(0, 2).forEach((p, k) => { cart[p.id] = k + 1; });
+      if (PREVIEW) PRODUCTS.filter(p => p.in_stock).slice(0, 2).forEach((p, k) => { cart[keyOf(p.id, hasOpts(p) ? p.variants.find(v => v.in_stock)?.id : 0)] = k + 1; });
       if (typeof cart !== 'object' || Array.isArray(cart)) cart = {};
-      Object.keys(cart).forEach(id => { if (!byId[id]) delete cart[id]; }); // drop items no longer listed
+      Object.keys(cart).forEach(k => { if (!lineOf(k)) delete cart[k]; }); // drop items (or options) no longer listed
       let wish = load(WKEY, []);
       if (!Array.isArray(wish)) wish = [];
       wish = wish.map(String).filter(id => byId[id]);
@@ -575,7 +589,7 @@
         w.textContent = wish.length; w.hidden = !wish.length;
       }
 
-      const priceHtml = p => `${money(p.price)}${discount(p) ? `<s>${money(p.compare_at_price)}</s>` : ''}`;
+      const priceHtml = p => `${fromTxt(p)}${money(p.price)}${discount(p) ? `<s>${money(p.compare_at_price)}</s>` : ''}`;
 
       // ── Product card (shop grid, homepage rows, related products, wishlist) ──
       // Keep in step with partials/card.blade.php (server-rendered copy).
@@ -598,7 +612,9 @@
               ${p.description ? `<p class="sf-card-desc">${esc(shortText(p.description))}</p>` : ''}
               <div class="sf-price">${priceHtml(p)}${off ? `<em class="sf-off">-${off}%</em>` : ''}</div>
               ${off ? `<div class="sf-save">Save ${money(p.compare_at_price - p.price)}</div>` : ''}
-              <button class="sf-add" data-add="${p.id}" ${p.in_stock ? '' : 'disabled'} aria-label="Add ${esc(p.title)} to cart">${p.in_stock ? '<i class="fa fa-plus"></i><span> Add to cart</span>' : '<span>Out of stock</span>'}</button>
+              ${hasOpts(p)
+                ? `<button class="sf-add" data-open="${p.id}" ${p.in_stock ? '' : 'disabled'} aria-label="Choose options for ${esc(p.title)}">${p.in_stock ? '<i class="fa fa-sliders"></i><span> Choose options</span>' : '<span>Out of stock</span>'}</button>`
+                : `<button class="sf-add" data-add="${p.id}" ${p.in_stock ? '' : 'disabled'} aria-label="Add ${esc(p.title)} to cart">${p.in_stock ? '<i class="fa fa-plus"></i><span> Add to cart</span>' : '<span>Out of stock</span>'}</button>`}
             </div>
           </article>`;
       }
@@ -783,8 +799,8 @@
 
       // shipping is null while the fee depends on a town the customer has not entered yet.
       function totals() {
-        const subtotal = Object.entries(cart).reduce((s, [id, q]) => s + byId[id].price * q, 0);
-        const saved    = Object.entries(cart).reduce((s, [id, q]) => s + (discount(byId[id]) ? (byId[id].compare_at_price - byId[id].price) * q : 0), 0);
+        const subtotal = Object.entries(cart).reduce((s, [k, q]) => s + lineOf(k).price * q, 0);
+        const saved    = Object.entries(cart).reduce((s, [k, q]) => { const l = lineOf(k); return s + (discount(l) ? (l.compare_at_price - l.price) * q : 0); }, 0);
         let shipping, zone = null;
         if (SHIP.freeOver && subtotal >= SHIP.freeOver) shipping = 0;
         else if (!ZONED || SHIP.flat === SHIP.local) shipping = SHIP.flat;
@@ -807,20 +823,20 @@
 
       // One cart item: photo, name, unit price, quantity stepper (minus at 1 removes), Remove and line total.
       function lineHtml(id) {
-        const p = byId[id], q = cart[id];
-        const name = HAS_PAGE ? `<a href="#p-${p.id}">${esc(p.title)}</a>` : esc(p.title);
+        const l = lineOf(id), p = l.p, q = cart[id];
+        const name = HAS_PAGE || l.v ? `<a href="#p-${p.id}">${esc(p.title)}</a>` : esc(p.title);
         return `
           <div class="sf-line">
-            <div class="sf-line-img">${p.image_url ? `<img src="${esc(p.image_url)}" alt="" loading="lazy">` : '<i class="fa fa-image"></i>'}</div>
+            <div class="sf-line-img">${l.image_url ? `<img src="${esc(l.image_url)}" alt="" loading="lazy">` : '<i class="fa fa-image"></i>'}</div>
             <div class="sf-line-info">
-              <div class="sf-line-name">${name}</div>
-              <div class="sf-line-unit">${money(p.price)}${discount(p) ? ` <s>${money(p.compare_at_price)}</s>` : ''}${p.brand ? ` <span>| ${esc(p.brand.name)}</span>` : ''}</div>
+              <div class="sf-line-name">${name}${l.label ? `<div class="sf-muted" style="font-size:12px;font-weight:500">${esc(l.label)}</div>` : ''}</div>
+              <div class="sf-line-unit">${money(l.price)}${discount(l) ? ` <s>${money(l.compare_at_price)}</s>` : ''}${p.brand ? ` <span>| ${esc(p.brand.name)}</span>` : ''}</div>
               <div class="sf-line-ctl">
                 <div class="sf-qty"><button type="button" data-dec="${id}" aria-label="${q === 1 ? 'Remove' : 'Less'}"><i class="fa fa-minus"></i></button><span>${q}</span><button type="button" data-inc="${id}" aria-label="More" ${q >= 99 ? 'disabled' : ''}><i class="fa fa-plus"></i></button></div>
                 <button type="button" class="sf-line-rm" data-rm="${id}" aria-label="Remove ${esc(p.title)}"><i class="fa fa-trash-can"></i><span> Remove</span></button>
               </div>
             </div>
-            <strong class="sf-line-total">${money(p.price * q)}</strong>
+            <strong class="sf-line-total">${money(l.price * q)}</strong>
           </div>`;
       }
       const linesHtml = () => `<div class="sf-lines">${Object.keys(cart).map(lineHtml).join('')}</div>`;
@@ -933,8 +949,9 @@
 
       // Products to suggest on the cart page: same categories as the cart first.
       function cartSuggest() {
-        const cats = new Set(Object.keys(cart).flatMap(id => byId[id].category_ids || []));
-        const pool = PRODUCTS.filter(p => !cart[p.id] && p.in_stock);
+        const inCart = new Set(Object.keys(cart).map(k => k.split(':')[0]));
+        const cats = new Set([...inCart].flatMap(id => byId[id].category_ids || []));
+        const pool = PRODUCTS.filter(p => !inCart.has(String(p.id)) && p.in_stock);
         const near = pool.filter(p => (p.category_ids || []).some(c => cats.has(c)));
         return [...near, ...pool.filter(p => !near.includes(p))].slice(0, 8);
       }
@@ -1018,11 +1035,51 @@
       }
       const row = (title, list) => list.length ? `<section class="sf-related"><h3>${title}</h3><div class="sf-grid sf-row">${list.map(cardHtml).join('')}</div></section>` : '';
 
+      // ── Product options (products with variants) ──
+      let psel = {}; // chosen value per option on the product page: {attrId: valueId}
+      const matchV = (p, sel) => p.variants.find(v => p.options.every(o => String(v.values[o.id]) === String(sel[o.id])));
+      function pickDefault(p) {
+        const v = p.variants.find(x => x.in_stock) || p.variants[0];
+        psel = Object.fromEntries(p.options.map(o => [o.id, v.values[o.id]]));
+      }
+      // Clicking a value keeps it; when that combination is not sold, the closest variant
+      // (most other options kept, in stock first) fills in the rest.
+      function chooseOpt(p, attrId, valId) {
+        const want = { ...psel, [attrId]: valId };
+        let v = matchV(p, want);
+        if (!v) {
+          const score = x => p.options.filter(o => String(x.values[o.id]) === String(want[o.id])).length * 2 + (x.in_stock ? 1 : 0);
+          v = p.variants.filter(x => String(x.values[attrId]) === String(valId)).sort((a, b) => score(b) - score(a))[0];
+        }
+        if (v) psel = Object.fromEntries(p.options.map(o => [o.id, v.values[o.id]]));
+      }
+      function optsHtml(p) {
+        return `<div class="sf-opts">${p.options.map(o => {
+          const cur = o.values.find(x => String(x.id) === String(psel[o.id]));
+          return `<div class="sf-opt">
+            <div class="sf-opt-h">Select ${esc(o.name)}${cur ? `<b>${esc(cur.name)}</b>` : ''}</div>
+            <div class="sf-opt-vals" role="radiogroup" aria-label="${esc(o.name)}">${o.values.map(val => {
+              const m   = matchV(p, { ...psel, [o.id]: val.id });
+              const on  = !!cur && cur.id === val.id;
+              const cls = ['sf-opt-v', on ? 'on' : '', val.image ? 'img' : '', !m ? 'na' : (!m.in_stock ? 'out' : '')].filter(Boolean).join(' ');
+              const tip = !m ? val.name + ' - with other options' : !m.in_stock ? val.name + ' - out of stock' : val.name;
+              return `<button type="button" class="${cls}" data-opt="${o.id}:${val.id}" role="radio" aria-checked="${on}" title="${esc(tip)}">${val.image ? `<img src="${esc(val.image)}" alt="${esc(val.name)}">` : esc(val.name)}</button>`;
+            }).join('')}</div>
+          </div>`;
+        }).join('')}</div>`;
+      }
+
       function productHtml(p) {
         const w     = isWished(p.id);
-        const off   = discount(p);
+        // With variants the page shows the chosen option's price, photo, SKU and stock.
+        const v     = hasOpts(p) ? matchV(p, psel) : null;
+        const s     = v ? lineOf(keyOf(p.id, v.id)) : p;
+        const inStock = v ? v.in_stock : p.in_stock;
+        const cartKey = keyOf(p.id, v?.id);
+        const off   = discount(s);
         const url   = productUrl(p);
-        const imgs  = p.images?.length ? p.images : (p.image_url ? [p.image_url] : []);
+        let imgs    = p.images?.length ? p.images : (p.image_url ? [p.image_url] : []);
+        if (v?.image_url) imgs = [v.image_url, ...imgs.filter(x => x !== v.image_url)];
         const cats  = (p.category_ids || []).map(id => catById[id]).filter(Boolean);
         const main  = cats.find(c => !c.parent_id) || cats[0];
         const sub   = cats.find(c => c.parent_id && (!main || c.parent_id === main.id));
@@ -1032,9 +1089,9 @@
         const specs = [
           ['Brand', p.brand ? esc(p.brand.name) : null],
           ['Category', cats.map(c => esc(c.name)).join(', ') || null],
-          ['SKU', p.sku ? esc(p.sku) : null],
+          ['SKU', (v?.sku || p.sku) ? esc(v?.sku || p.sku) : null],
           ['Warranty', p.warranty ? esc(p.warranty) : null],
-          ['Availability', p.in_stock ? 'In stock' : 'Out of stock'],
+          ['Availability', inStock ? 'In stock' : 'Out of stock'],
         ].filter(r => r[1]);
         const delivery = `
           <div class="sf-pd-perk"><i class="fa fa-truck-fast"></i><span><b>Delivery</b>${ZONED && SHIP.flat !== SHIP.local ? `${esc(SHIP.towns.join(', '))}: ${fee(SHIP.local)} · Island-wide: ${fee(SHIP.flat)}` : (SHIP.flat ? 'Delivery fee ' + money(SHIP.flat) : 'Free delivery')}${SHIP.freeOver && (SHIP.flat || (ZONED && SHIP.local)) ? `<small>Free on orders over ${money(SHIP.freeOver)}</small>` : ''}</span></div>
@@ -1052,20 +1109,21 @@
             <div class="sf-pd-info">
               <div class="sf-pd-tags">${p.is_featured ? '<span class="sf-pd-tag">Featured</span>' : ''}${off ? `<span class="sf-pd-tag sale">Save ${off}%</span>` : ''}</div>
               <h1>${esc(p.title)}</h1>
-              ${p.brand || p.sku ? `<div class="sf-pd-meta">${p.brand ? `Brand: <a href="#b-${p.brand.id}" data-fresh>${esc(p.brand.name)}</a>` : ''}${p.brand && p.sku ? '<span>|</span>' : ''}${p.sku ? `SKU: ${esc(p.sku)}` : ''}</div>` : ''}
+              ${(() => { const sku = v?.sku || p.sku; return p.brand || sku ? `<div class="sf-pd-meta">${p.brand ? `Brand: <a href="#b-${p.brand.id}" data-fresh>${esc(p.brand.name)}</a>` : ''}${p.brand && sku ? '<span>|</span>' : ''}${sku ? `SKU: ${esc(sku)}` : ''}</div>` : ''; })()}
               <div class="sf-pd-pricebox">
-                <div class="sf-price sf-pd-price">${money(p.price)}</div>
-                ${off ? `<div class="sf-pd-was"><s>${money(p.compare_at_price)}</s> <em class="sf-off">-${off}%</em></div>` : ''}
+                <div class="sf-price sf-pd-price">${money(s.price)}</div>
+                ${off ? `<div class="sf-pd-was"><s>${money(s.compare_at_price)}</s> <em class="sf-off">-${off}%</em></div>` : ''}
               </div>
-              <div class="sf-pd-stock ${p.in_stock ? 'ok' : 'no'}"><i class="fa ${p.in_stock ? 'fa-circle-check' : 'fa-circle-xmark'}"></i> ${p.in_stock ? 'In stock' : 'Out of stock'}</div>
+              <div class="sf-pd-stock ${inStock ? 'ok' : 'no'}"><i class="fa ${inStock ? 'fa-circle-check' : 'fa-circle-xmark'}"></i> ${inStock ? 'In stock' : (v && p.in_stock ? 'This option is out of stock' : 'Out of stock')}</div>
               ${p.description ? `<p class="sf-pd-short">${esc(p.description.length > 220 ? p.description.slice(0, 220).trim() + '...' : p.description)}</p>` : ''}
+              ${hasOpts(p) ? optsHtml(p) : ''}
               ${p.in_stock ? `
               <div class="sf-pd-buy">
                 <div class="sf-qty sf-qty-lg"><button type="button" data-pq="-1" aria-label="Less">−</button><span id="sf-pq">${pq}</span><button type="button" data-pq="1" aria-label="More">+</button></div>
-                <button class="sf-primary sf-buy-now" type="button" data-buy="${p.id}"><i class="fa fa-bolt"></i> Buy now</button>
-                <button class="sf-primary sf-add-big" type="button" data-addq="${p.id}"><i class="fa fa-bag-shopping"></i> Add to cart</button>
+                <button class="sf-primary sf-buy-now" type="button" data-buy="${cartKey}" ${inStock ? '' : 'disabled'}><i class="fa fa-bolt"></i> Buy now</button>
+                <button class="sf-primary sf-add-big" type="button" data-addq="${cartKey}" ${inStock ? '' : 'disabled'}><i class="fa fa-bag-shopping"></i> Add to cart</button>
               </div>` : ''}
-              ${WA ? `<button class="sf-wa-btn sf-pd-wa" type="button" data-wa-order="${p.id}"><i class="fa-brands fa-whatsapp"></i> ${p.in_stock ? 'Order on WhatsApp' : 'Ask about this product'}</button>` : ''}
+              ${WA ? `<button class="sf-wa-btn sf-pd-wa" type="button" data-wa-order="${p.id}"><i class="fa-brands fa-whatsapp"></i> ${inStock ? 'Order on WhatsApp' : 'Ask about this product'}</button>` : ''}
               <div class="sf-pd-actions">
                 <button type="button" class="sf-ghost${w ? ' on' : ''}" data-wish="${p.id}"><i class="fa${w ? '' : '-regular'} fa-heart"></i> ${w ? 'Saved' : 'Save'}</button>
                 <span class="sf-share">Share
@@ -1289,14 +1347,16 @@
         if (document.activeElement?.closest?.('.sf-allcats, .sf-catbar, .sf-nav-cats')) document.activeElement.blur();
         $('.sf-allcats')?.classList.add('closed');
         const m = h.match(/^#p-(\d+)$/);
-        if (m && HAS_PAGE && byId[m[1]]) {
+        // A product with options always gets its page (as a popup when product pages are off): it is where the option is chosen.
+        if (m && byId[m[1]] && (HAS_PAGE || hasOpts(byId[m[1]]))) {
           const p = byId[m[1]];
           if (current?.kind !== 'product' || current.id !== p.id) {
             pq = 1;
+            if (hasOpts(p)) pickDefault(p);
             seen = [String(p.id), ...seen.filter(id => id !== String(p.id))].slice(0, 12);
             save();
           }
-          setView('product', () => show('product', productHtml(p), LAYOUT.product === 'popup'), { id: p.id });
+          setView('product', () => show('product', productHtml(p), LAYOUT.product === 'popup' || !HAS_PAGE), { id: p.id });
           document.title = p.title + ' - ' + STORE;
           return;
         }
@@ -1348,8 +1408,8 @@
         const fd  = Object.fromEntries(new FormData(form).entries());
         fd.custom = {};
         Object.keys(fd).filter(k => k.startsWith('cf_')).forEach(k => { fd.custom[k.slice(3)] = fd[k]; delete fd[k]; });
-        fd.items  = Object.entries(cart).map(([id, q]) => ({ listing_id: Number(id), quantity: q }));
-        const lines = Object.entries(cart).map(([id, q]) => `${q} x ${byId[id].title}`).join('\n');
+        fd.items  = Object.entries(cart).map(([k, q]) => { const [lid, vid] = k.split(':'); return { listing_id: Number(lid), variant_id: vid ? Number(vid) : null, quantity: q }; });
+        const lines = Object.entries(cart).map(([k, q]) => `${q} x ${lineOf(k).title}`).join('\n');
         btn.disabled = true; msg.style.display = 'none';
         try {
           const res  = await fetch(CHECKOUT, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content }, body: JSON.stringify(fd) });
@@ -1437,6 +1497,12 @@
         if (wb) { e.preventDefault(); toggleWish(wb.dataset.wish); return; }
         const openEl = t.closest('[data-open]');
         if (openEl) { location.hash = 'p-' + openEl.dataset.open; return; }
+        const opt = t.closest('[data-opt]');
+        if (opt) {
+          const p = byId[current?.id];
+          if (p && hasOpts(p)) { const [a, b] = opt.dataset.opt.split(':'); chooseOpt(p, a, b); current.render(); }
+          return;
+        }
         const pqb = t.closest('[data-pq]');
         if (pqb) { pq = Math.max(1, Math.min(99, pq + Number(pqb.dataset.pq))); $('#sf-pq').textContent = pq; return; }
         const addq = t.closest('[data-addq]');
@@ -1467,9 +1533,11 @@
         const wo = t.closest('[data-wa-order]');
         if (wo) {
           const p = byId[wo.dataset.waOrder];
-          const text = p.in_stock
-            ? `Hi ${STORE}, I would like to order:\n${pq} x ${p.title} (${money(p.price)} each)\n${productUrl(p)}`
-            : `Hi ${STORE}, is this available?\n${p.title}\n${productUrl(p)}`;
+          const v = hasOpts(p) ? matchV(p, psel) : null;
+          const l = v ? lineOf(keyOf(p.id, v.id)) : lineOf(p.id);
+          const text = (v ? v.in_stock : p.in_stock)
+            ? `Hi ${STORE}, I would like to order:\n${pq} x ${l.title} (${money(l.price)} each)\n${productUrl(p)}`
+            : `Hi ${STORE}, is this available?\n${l.title}\n${productUrl(p)}`;
           window.open(waLink(text), '_blank', 'noopener');
           return;
         }
@@ -1503,7 +1571,7 @@
         }
         if (t.closest('[data-wa-cart]')) {
           const tt = totals();
-          const lines = Object.entries(cart).map(([id, q]) => `${q} x ${byId[id].title} (${money(byId[id].price * q)})`).join('\n');
+          const lines = Object.entries(cart).map(([k, q]) => `${q} x ${lineOf(k).title} (${money(lineOf(k).price * q)})`).join('\n');
           window.open(waLink(`Hi ${STORE}, I would like to order:\n${lines}\nTotal: ${money(tt.total)}`), '_blank', 'noopener');
           return;
         }
@@ -1588,6 +1656,7 @@
         if (part === 'shop') { resetFilters(); openShop(); return; }
         if (part === 'product' && HAS_PAGE && first) {
           pq = 1;
+          if (hasOpts(first)) pickDefault(first);
           setView('product', () => show('product', productHtml(first), LAYOUT.product === 'popup'), { id: first.id });
           return;
         }

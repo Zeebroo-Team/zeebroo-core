@@ -106,6 +106,7 @@ class StorefrontController extends Controller
             'payment_method'       => 'required|string|in:' . implode(',', Order::paymentMethods()),
             'items'                => 'required|array|min:1|max:100',
             'items.*.listing_id'   => 'required|integer',
+            'items.*.variant_id'   => 'nullable|integer', // the chosen option of a product with variants
             'items.*.quantity'     => 'required|numeric|min:1|max:999',
         ], [
             'city.required'        => 'Enter your town so we can work out the delivery charge.',

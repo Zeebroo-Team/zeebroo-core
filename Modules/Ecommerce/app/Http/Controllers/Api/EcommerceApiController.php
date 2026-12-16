@@ -327,15 +327,30 @@ class EcommerceApiController extends Controller
             (int) $request->query('category_id', 0),
         );
 
-        return response()->json(['data' => $products->map(fn ($p) => [
-            'id'             => $p->id,
-            'name'           => $p->name,
-            'sku'            => $p->sku,
-            'categories'     => $this->listings->categoryList($p),
-            'unit_price'     => (float) $p->unit_price,
-            'stock_quantity' => (float) $p->stock_quantity,
-            'image_url'      => $p->imageUrl(),
-        ])->values()]);
+        return response()->json(['data' => $products->map(function ($p) {
+            $variants = $p->has_variants ? $p->variants : collect();
+
+            return [
+                'id'             => $p->id,
+                'name'           => $p->name,
+                'sku'            => $p->sku,
+                'categories'     => $this->listings->categoryList($p),
+                'unit_price'     => (float) $p->unit_price,
+                // A main product holds no stock itself: show its variants' total
+                'stock_quantity' => $p->has_variants ? (float) $variants->sum('stock_quantity') : (float) $p->stock_quantity,
+                'image_url'      => $p->imageUrl() ?: $variants->map(fn ($v) => $v->imageUrl())->filter()->first(),
+                'has_variants'   => (bool) $p->has_variants,
+                // Active variants, so the picker can show them under the main product
+                'variants'       => $variants->map(fn ($v) => [
+                    'id'             => $v->id,
+                    'label'          => $v->variant_label ?: $v->name,
+                    'sku'            => $v->sku,
+                    'unit_price'     => (float) $v->unit_price,
+                    'stock_quantity' => (float) $v->stock_quantity,
+                    'image_url'      => $v->imageUrl(),
+                ])->values(),
+            ];
+        })->values()]);
     }
 
     public function listingStore(Request $request): JsonResponse
@@ -344,9 +359,13 @@ class EcommerceApiController extends Controller
         $validated = $request->validate([
             'product_ids'   => 'required|array|min:1|max:500',
             'product_ids.*' => 'integer',
+            // Optional: main product id => the variant ids to sell (left out = all of them)
+            'variant_ids'   => 'sometimes|array',
+            'variant_ids.*' => 'array',
+            'variant_ids.*.*' => 'integer',
         ]);
 
-        $added = $this->listings->publish($business, $validated['product_ids']);
+        $added = $this->listings->publish($business, $validated['product_ids'], $validated['variant_ids'] ?? []);
 
         return response()->json(['data' => ['added' => $added]], 201);
     }
@@ -364,6 +383,9 @@ class EcommerceApiController extends Controller
             'title'            => 'nullable|string|max:200',
             'description'      => 'nullable|string|max:5000',
             'sort_order'       => 'sometimes|integer|min:0',
+            // Main products: the variant ids to sell; null = all, also ones added later
+            'variant_ids'      => 'sometimes|nullable|array|max:500',
+            'variant_ids.*'    => 'integer',
         ]);
 
         return response()->json(['data' => $this->listings->format($this->listings->update($listing, $validated))]);

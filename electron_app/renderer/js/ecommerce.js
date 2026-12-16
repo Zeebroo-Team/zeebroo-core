@@ -1083,7 +1083,7 @@ const Ecom = (() => {
       <tr class="${s.lstSel.has(l.id) ? 'is-selected' : ''}">
         <td class="ecom-sel-cell"><input type="checkbox" data-sel="${l.id}" aria-label="Select" ${s.lstSel.has(l.id) ? 'checked' : ''}></td>
         <td>${l.image_url ? `<img class="ecom-thumb" src="${esc(l.image_url)}" alt="">` : '<span class="ecom-thumb"><i class="fa fa-image"></i></span>'}</td>
-        <td style="font-size:12px;font-weight:600">${esc(l.title)}${l.custom_title ? `<div style="font-weight:400;color:var(--text-muted);font-size:11px">${esc(l.product_name)}</div>` : ''}${l.product_active ? '' : '<div style="color:#ef4444;font-size:11px"><i class="fa fa-triangle-exclamation"></i> Product inactive - hidden on website</div>'}</td>
+        <td style="font-size:12px;font-weight:600">${esc(l.title)}${l.custom_title ? `<div style="font-weight:400;color:var(--text-muted);font-size:11px">${esc(l.product_name)}</div>` : ''}${l.product_active ? '' : '<div style="color:#ef4444;font-size:11px"><i class="fa fa-triangle-exclamation"></i> Product inactive - hidden on website</div>'}${l.has_variants ? `<div style="font-weight:500;color:${l.variants_online ? 'var(--accent)' : '#ef4444'};font-size:11px"><i class="fa fa-layer-group"></i> ${l.variants_online ? `${l.variants_online === l.variants_total ? 'All' : `${l.variants_online} of`} ${l.variants_total} variants on website` : 'No variants on sale - hidden on website'}</div>` : ''}</td>
         <td style="font-size:12px;color:var(--text-muted)">${esc(l.sku || '-')}</td>
         <td>${catChips(l.categories)}</td>
         <td class="ecom-num" style="font-size:12px;color:var(--text-muted)">${money(l.base_price)}</td>
@@ -1180,9 +1180,41 @@ const Ecom = (() => {
     $('#ecom-lm-desc').value       = l.description || '';
     $('#ecom-lm-published').checked = l.is_published;
     $('#ecom-lm-featured').checked  = l.is_featured;
+    // A product with variants: tick which ones are sold on the website
+    s.lmVars = l.has_variants ? new Set((l.variants || []).filter(v => v.on).map(v => v.id)) : null;
+    s.lmVarList = l.has_variants ? (l.variants || []) : [];
+    $('#ecom-lm-vars-wrap').hidden = !l.has_variants || !s.lmVarList.length;
+    renderLmVars();
     alertEl('#ecom-lm-alert', '');
     macShow($('#ecom-lst-modal'));
     setTimeout(() => $('#ecom-lm-price')?.focus(), 80);
+  }
+
+  function renderLmVars() {
+    const box = $('#ecom-lm-vars');
+    if (!s.lmVars || !box) return;
+    const list = s.lmVarList;
+    const n = s.lmVars.size, all = n === list.length;
+    box.innerHTML = list.map(v => `
+      <label class="ecom-pick-row">
+        <input type="checkbox" data-lm-var="${v.id}" ${s.lmVars.has(v.id) ? 'checked' : ''}>
+        ${v.image_url ? `<img class="ecom-thumb" src="${esc(v.image_url)}" alt="">` : '<span class="ecom-thumb"><i class="fa fa-image"></i></span>'}
+        <span style="flex:1;min-width:0">${esc(v.label)}<div style="color:var(--text-muted);font-size:11px">${esc(v.sku || 'No SKU')} · stock ${+v.stock_quantity}</div></span>
+        <strong class="ecom-num">${money(v.unit_price)}</strong>
+      </label>`).join('');
+    $('#ecom-lm-vars-count').textContent = `${n} of ${list.length}`;
+    const allCb = $('#ecom-lm-vars-all');
+    allCb.checked = all;
+    allCb.indeterminate = n > 0 && !all;
+    $('#ecom-lm-vars-note').textContent = all
+      ? 'All variants are on sale. Sizes or colours you add later show up on the website too.'
+      : n ? 'Only the ticked variants are on sale. Variants you add later stay off the website until you tick them here.'
+        : 'Tick at least one variant.';
+    box.querySelectorAll('[data-lm-var]').forEach(cb => cb.addEventListener('change', () => {
+      const id = Number(cb.dataset.lmVar);
+      if (cb.checked) s.lmVars.add(id); else s.lmVars.delete(id);
+      renderLmVars();
+    }));
   }
 
   async function saveListing() {
@@ -1195,6 +1227,11 @@ const Ecom = (() => {
       is_published:     $('#ecom-lm-published').checked,
       is_featured:      $('#ecom-lm-featured').checked,
     };
+    if (s.lmVars && s.lmVarList.length) {
+      if (!s.lmVars.size) { alertEl('#ecom-lm-alert', 'Tick at least one variant, or turn off "Visible on website" to hide the product.'); return; }
+      // Every variant ticked = all, so variants added later show up too
+      body.variant_ids = s.lmVars.size === s.lmVarList.length ? null : [...s.lmVars];
+    }
     const effective = body.online_price ?? s.listings.find(l => String(l.id) === id)?.base_price ?? 0;
     if (body.compare_at_price !== null && body.compare_at_price <= effective) {
       alertEl('#ecom-lm-alert', 'Compare-at price should be higher than the web price.');
@@ -1212,9 +1249,12 @@ const Ecom = (() => {
   // ── Add products picker ──────────────────────────────────────────────────
   function openAdd() {
     s.picked = new Set();
+    s.pickVar = new Map(); // main product id -> Set of ticked variant ids
+    s.openVar = new Set(); // main products whose variant list is open
     $('#ecom-add-search').value = '';
     $('#ecom-add-cat').value    = '';
     $('#ecom-add-all').checked  = false;
+    $('#ecom-add-list').innerHTML = ''; // fresh spinner, not last time's rows
     alertEl('#ecom-add-alert', '');
     updateAddBtn();
     macShow($('#ecom-add-modal'));
@@ -1223,29 +1263,117 @@ const Ecom = (() => {
     setTimeout(() => $('#ecom-add-search')?.focus(), 80);
   }
 
+  // Each search sends a request; only the newest one may draw the list, or a slow older reply
+  // lands after a newer one and shows the wrong products. While loading, the current rows stay
+  // (dimmed) so the window does not collapse to a one-line box on every keystroke.
+  let candSeq = 0;
   async function loadCandidates() {
     const list = $('#ecom-add-list');
-    list.innerHTML = '<div class="ecom-empty">Loading...</div>';
+    const seq = ++candSeq;
     const catId = $('#ecom-add-cat').value;
-    const res = await API.ecomListingCandidates($('#ecom-add-search').value.trim(), catId);
+    const q = $('#ecom-add-search').value.trim();
+    if (list.querySelector('.ecom-pick-row')) list.classList.add('is-loading');
+    else list.innerHTML = '<div class="ecom-empty ecom-pick-loading"><i class="fa fa-spinner fa-spin"></i> Loading products...</div>';
+    let res;
+    try {
+      res = await API.ecomListingCandidates(q, catId);
+    } catch (e) {
+      res = { status: 0, body: { message: 'Could not reach the server.' } };
+    }
+    if (seq !== candSeq) return; // a newer search has started
+    list.classList.remove('is-loading');
     if (res.status !== 200) { list.innerHTML = `<div class="ecom-empty" style="color:#ef4444">${esc(errMsg(res, 'Failed to load products.'))}</div>`; return; }
-    s.candidates = res.body.data || [];
+    s.candidates = res.body?.data || [];
     const cat = s.categories.find(c => String(c.id) === catId);
     $('#ecom-add-all-lbl').textContent = cat ? `Select all in "${cat.name}" (${s.candidates.length})` : 'Select all shown';
     $('#ecom-add-all').checked = s.candidates.length > 0 && s.candidates.every(p => s.picked.has(p.id));
+    renderCandidates();
+  }
+
+  // A product with variants is one row (one product on the website) with an arrow that opens
+  // its variants, so the ones to sell can be ticked one by one. All ticked = every variant,
+  // also sizes added later.
+  const hasVars = p => !!(p.has_variants && (p.variants || []).length);
+  function pickAll(p, on) {
+    if (on) s.picked.add(p.id); else s.picked.delete(p.id);
+    if (hasVars(p)) {
+      if (on) s.pickVar.set(p.id, new Set(p.variants.map(v => v.id)));
+      else s.pickVar.delete(p.id);
+    }
+  }
+  function priceRange(p) {
+    if (!hasVars(p)) return money(p.unit_price);
+    const ps = p.variants.map(v => +v.unit_price);
+    const lo = Math.min(...ps), hi = Math.max(...ps);
+    return lo === hi ? money(lo) : `${money(lo)} - ${money(hi)}`;
+  }
+
+  function renderCandidates() {
+    const list = $('#ecom-add-list');
+    const catId = $('#ecom-add-cat').value;
+    const thumb = url => url ? `<img class="ecom-thumb" src="${esc(url)}" alt="">` : '<span class="ecom-thumb"><i class="fa fa-image"></i></span>';
+    const catsTxt = p => (p.categories || []).length ? ' · ' + esc(p.categories.map(c => c.name).join(', ')) : '';
     list.innerHTML = s.candidates.length
-      ? s.candidates.map(p => `
+      ? s.candidates.map(p => {
+        if (!hasVars(p)) {
+          return `
         <label class="ecom-pick-row">
           <input type="checkbox" data-pick="${p.id}" ${s.picked.has(p.id) ? 'checked' : ''}>
-          ${p.image_url ? `<img class="ecom-thumb" src="${esc(p.image_url)}" alt="">` : '<span class="ecom-thumb"><i class="fa fa-image"></i></span>'}
-          <span style="flex:1;min-width:0">${esc(p.name)}<div style="color:var(--text-muted);font-size:11px">${esc(p.sku || 'No SKU')} · stock ${+p.stock_quantity}${(p.categories || []).length ? ' · ' + esc(p.categories.map(c => c.name).join(', ')) : ''}</div></span>
+          ${thumb(p.image_url)}
+          <span style="flex:1;min-width:0">${esc(p.name)}<div style="color:var(--text-muted);font-size:11px">${esc(p.sku || 'No SKU')} · stock ${+p.stock_quantity}${catsTxt(p)}</div></span>
           <strong class="ecom-num">${money(p.unit_price)}</strong>
-        </label>`).join('')
+        </label>`;
+        }
+        const sel = s.pickVar.get(p.id) || new Set();
+        const open = s.openVar.has(p.id);
+        const n = p.variants.length;
+        return `
+        <div class="ecom-pick-group${open ? ' open' : ''}">
+          <label class="ecom-pick-row">
+            <input type="checkbox" data-pick="${p.id}" ${sel.size ? 'checked' : ''}>
+            ${thumb(p.image_url)}
+            <span style="flex:1;min-width:0">${esc(p.name)}<div style="color:var(--text-muted);font-size:11px">${esc(p.sku || 'No SKU')} · <b class="ecom-pick-varcount">${sel.size && sel.size < n ? `${sel.size} of ${n}` : n} variants</b> · stock ${+p.stock_quantity}${catsTxt(p)}</div></span>
+            <strong class="ecom-num">${priceRange(p)}</strong>
+            <button type="button" class="ecom-pick-arrow" data-var-toggle="${p.id}" title="${open ? 'Hide' : 'Show'} variants" aria-expanded="${open}"><i class="fa fa-chevron-down"></i></button>
+          </label>
+          ${open ? `<div class="ecom-pick-vars">${p.variants.map(v => `
+            <label class="ecom-pick-row ecom-pick-var">
+              <input type="checkbox" data-pick-var="${p.id}:${v.id}" ${sel.has(v.id) ? 'checked' : ''}>
+              ${thumb(v.image_url || p.image_url)}
+              <span style="flex:1;min-width:0">${esc(v.label)}<div style="color:var(--text-muted);font-size:11px">${esc(v.sku || 'No SKU')} · stock ${+v.stock_quantity}</div></span>
+              <strong class="ecom-num">${money(v.unit_price)}</strong>
+            </label>`).join('')}</div>` : ''}
+        </div>`;
+      }).join('')
       : `<div class="ecom-empty">${catId ? 'Every active product in this category is already on your website.' : 'All active catalog products are already on your website.'}</div>`;
+
+    // Some variants ticked: the main box shows a dash
+    s.candidates.filter(hasVars).forEach(p => {
+      const cb = list.querySelector(`[data-pick="${p.id}"]`);
+      const k = (s.pickVar.get(p.id) || new Set()).size;
+      if (cb) cb.indeterminate = k > 0 && k < p.variants.length;
+    });
+
     list.querySelectorAll('[data-pick]').forEach(cb => cb.addEventListener('change', () => {
-      const id = Number(cb.dataset.pick);
-      cb.checked ? s.picked.add(id) : s.picked.delete(id);
+      const p = s.candidates.find(x => x.id === Number(cb.dataset.pick));
+      if (!p) return;
+      pickAll(p, cb.checked);
+      if (hasVars(p)) renderCandidates();
       updateAddBtn();
+    }));
+    list.querySelectorAll('[data-pick-var]').forEach(cb => cb.addEventListener('change', () => {
+      const [pid, vid] = cb.dataset.pickVar.split(':').map(Number);
+      const set = s.pickVar.get(pid) || new Set();
+      if (cb.checked) set.add(vid); else set.delete(vid);
+      if (set.size) { s.pickVar.set(pid, set); s.picked.add(pid); } else { s.pickVar.delete(pid); s.picked.delete(pid); }
+      renderCandidates();
+      updateAddBtn();
+    }));
+    list.querySelectorAll('[data-var-toggle]').forEach(b => b.addEventListener('click', e => {
+      e.preventDefault(); // inside the row's label: do not tick the box
+      const id = Number(b.dataset.varToggle);
+      if (s.openVar.has(id)) s.openVar.delete(id); else s.openVar.add(id);
+      renderCandidates();
     }));
   }
 
@@ -1259,7 +1387,10 @@ const Ecom = (() => {
     if (!s.picked.size) return;
     const btn = $('#ecom-add-save');
     btn.disabled = true;
-    const res = await API.ecomListingsAdd([...s.picked]);
+    // Ticked variants per main product (the server treats "all ticked" as every variant)
+    const variantIds = {};
+    s.pickVar.forEach((set, pid) => { if (s.picked.has(pid)) variantIds[pid] = [...set]; });
+    const res = await API.ecomListingsAdd([...s.picked], variantIds);
     btn.disabled = false;
     if (res.status !== 201) { alertEl('#ecom-add-alert', errMsg(res, 'Could not add products.')); return; }
     macHide($('#ecom-add-modal'));
@@ -4107,12 +4238,18 @@ const Ecom = (() => {
     $('#ecom-lm-save')?.addEventListener('click',   saveListing);
     $('#ecom-lst-modal')?.addEventListener('click', e => { if (e.target.id === 'ecom-lst-modal') closeLst(); });
 
+    $('#ecom-lm-vars-all')?.addEventListener('change', e => {
+      if (!s.lmVars) return;
+      s.lmVars = e.target.checked ? new Set(s.lmVarList.map(v => v.id)) : new Set();
+      renderLmVars();
+    });
+
     // Add products picker
     const closeAdd = () => macHide($('#ecom-add-modal'));
     $('#ecom-add-search')?.addEventListener('input', debounce(loadCandidates));
     $('#ecom-add-all')?.addEventListener('change', e => {
-      s.candidates.forEach(p => e.target.checked ? s.picked.add(p.id) : s.picked.delete(p.id));
-      $$('#ecom-add-list [data-pick]').forEach(cb => { cb.checked = e.target.checked; });
+      s.candidates.forEach(p => pickAll(p, e.target.checked));
+      renderCandidates();
       updateAddBtn();
     });
     $('#ecom-add-close')?.addEventListener('click',  closeAdd);

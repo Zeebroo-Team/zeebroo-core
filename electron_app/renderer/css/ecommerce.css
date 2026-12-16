@@ -473,11 +473,35 @@ body.dark .ecom-st-refunded   { background: rgba(239,68,68,.16); color: #fca5a5;
 .ecom-pick-row:last-child { border-bottom: 0; }
 .ecom-pick-row:hover { background: var(--surface2); }
 /* mac-style Add Products window */
-.ecom-add-window .ecom-pick-list { border: 0; max-height: 380px; }
+.ecom-add-window .ecom-pick-list { border: 0; max-height: 380px; min-height: 160px; transition: opacity .15s; }
+.ecom-add-window .ecom-pick-list.is-loading { opacity: .5; pointer-events: none; }
+.ecom-add-window .ecom-pick-loading { padding: 64px 28px; }
 .ecom-add-window .ecom-pick-row { padding: 9px 14px; font-size: 13px; color: var(--mac-text, var(--text)); border-bottom-color: var(--mac-line, var(--border-light)); }
 .ecom-add-window .ecom-pick-row:hover { background: var(--mac-hover, var(--surface2)); }
 .ecom-add-window .ecom-pick-row:has(input:checked) { background: color-mix(in srgb, var(--accent) 8%, transparent); }
 .ecom-add-window .ecom-pick-row .ecom-thumb { border-radius: 7px; }
+/* A product with variants: one row, arrow opens its variants */
+.ecom-pick-group { border-bottom: 1px solid var(--mac-line, var(--border-light)); }
+.ecom-pick-group:last-child { border-bottom: 0; }
+.ecom-pick-group > .ecom-pick-row { border-bottom: 0; }
+.ecom-pick-arrow { width: 28px; height: 28px; flex: none; border: 0; border-radius: 7px; background: transparent; color: var(--mac-muted, var(--text-muted)); cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.ecom-pick-arrow:hover { background: var(--mac-hover, var(--surface2)); color: var(--mac-text, var(--text)); }
+.ecom-pick-arrow i { transition: transform .18s; }
+.ecom-pick-group.open .ecom-pick-arrow i { transform: rotate(180deg); }
+.ecom-pick-varcount { font-weight: 600; color: var(--accent); }
+.ecom-pick-vars { background: var(--mac-fill, var(--surface2)); border-top: 1px solid var(--mac-line, var(--border-light)); }
+.ecom-add-window .ecom-pick-row.ecom-pick-var { padding-left: 40px; font-size: 12.5px; }
+.ecom-pick-row.ecom-pick-var .ecom-thumb { width: 30px; height: 30px; }
+@media (prefers-reduced-motion: reduce) { .ecom-pick-arrow i { transition: none; } }
+/* Edit Online Product: which variants are sold */
+.ecom-lm-vars-head { display: flex; align-items: center; gap: 6px; }
+.ecom-lm-vars-head em { font-style: normal; font-weight: 500; color: var(--mac-muted, var(--text-muted)); }
+.ecom-lm-vars-all { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-weight: 500; cursor: pointer; }
+.ecom-lm-vars { border: 1px solid var(--mac-line, var(--border-light)); border-radius: 9px; max-height: 220px; overflow-y: auto; }
+.ecom-lm-vars .ecom-pick-row { padding: 7px 12px; font-size: 12.5px; }
+.ecom-lm-vars .ecom-pick-row:has(input:checked) { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.ecom-lm-vars .ecom-thumb { width: 30px; height: 30px; border-radius: 6px; }
+.ecom-lm-vars-note { color: var(--mac-muted, var(--text-muted)); font-size: 11.5px; }
 .ecom-add-window input[type="checkbox"] { width: 15px; height: 15px; margin: 0; accent-color: var(--mac-accent, var(--accent)); cursor: pointer; flex-shrink: 0; }
 /* full-screen (zoomed): the product list / description grow to fill the window */
 .ecom-add-window.mac-zoomed .mac-form-body,

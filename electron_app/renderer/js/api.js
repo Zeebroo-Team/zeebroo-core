@@ -1059,7 +1059,7 @@ const API = (() => {
     ecomListings:          (q, state, cat) => request('GET', `/ecom/listings?q=${encodeURIComponent(q||'')}&state=${encodeURIComponent(state||'')}&category_id=${encodeURIComponent(cat||'')}`),
     ecomListingCandidates: (q, cat)    => request('GET',    `/ecom/listings/candidates?q=${encodeURIComponent(q||'')}&category_id=${encodeURIComponent(cat||'')}`),
     ecomListingCategories: ()          => request('GET',    '/ecom/listings/categories'),
-    ecomListingsAdd:       (ids)       => request('POST',   '/ecom/listings', { product_ids: ids }),
+    ecomListingsAdd:       (ids, variantIds) => request('POST', '/ecom/listings', { product_ids: ids, ...(variantIds && Object.keys(variantIds).length ? { variant_ids: variantIds } : {}) }),
     ecomListingUpdate:     (id, body)  => request('PATCH',  `/ecom/listings/${id}`, body),
     ecomListingDelete:     (id)        => request('DELETE', `/ecom/listings/${id}`),
     ecomListingsBulk:      (ids, action) => request('POST', '/ecom/listings/bulk', { ids, action }),
