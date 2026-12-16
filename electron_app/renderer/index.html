@@ -15031,7 +15031,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <div class="mac-title">
           <span class="mac-title-icon ecom-om-icon"><i class="fa fa-bag-shopping"></i></span>
           <div style="min-width:0">
-            <div class="mac-title-main" id="ecom-om-title">Order</div>
+            <div class="mac-title-main ecom-om-title-row"><span id="ecom-om-title">Order</span><button type="button" class="ecom-om-copy" id="ecom-om-copy-no" data-copy-label="Order number" title="Copy order number" style="display:none"><i class="fa fa-copy"></i></button></div>
             <div class="mac-title-sub" id="ecom-om-sub"></div>
           </div>
           <span id="ecom-om-tag"></span>
@@ -15091,7 +15091,10 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
               <div class="ecom-om-pane">
                 <label class="ecom-om-field">
                   <span>Tracking number <small>- shown to the customer</small></span>
-                  <input type="text" id="ecom-om-tracking" class="po-field-input" maxlength="80" placeholder="e.g. courier tracking no.">
+                  <span class="ecom-om-input-copy">
+                    <input type="text" id="ecom-om-tracking" class="po-field-input" maxlength="80" placeholder="e.g. courier tracking no.">
+                    <button type="button" class="ecom-om-copy" data-copy-from="#ecom-om-tracking" data-copy-label="Tracking number" title="Copy tracking number"><i class="fa fa-copy"></i></button>
+                  </span>
                 </label>
                 <label class="ecom-om-field">
                   <span>Internal note <small>- only your team sees this</small></span>

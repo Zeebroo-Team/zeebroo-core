@@ -767,6 +767,7 @@ const Ecom = (() => {
     $('#ecom-om-title').textContent = 'Loading…';
     $('#ecom-om-sub').textContent = '';
     $('#ecom-om-tag').innerHTML = '';
+    $('#ecom-om-copy-no').style.display = 'none';
     ['#ecom-om-customer', '#ecom-om-ship', '#ecom-om-placed', '#ecom-om-cnote', '#ecom-om-payment', '#ecom-om-items',
      '#ecom-om-steps', '#ecom-om-pay-seg', '#ecom-om-pay-note', '#ecom-om-timeline'].forEach(sel => { $(sel).innerHTML = ''; });
     $('#ecom-om-count').textContent = '';
@@ -778,6 +779,11 @@ const Ecom = (() => {
     fillOrder(res.body.data);
   }
 
+  // Small copy icon next to a value in the order window (one handler in wireOrderWindow)
+  const copyBtn = (value, label) => value
+    ? `<button type="button" class="ecom-om-copy" data-copy="${esc(value)}" data-copy-label="${esc(label)}" title="Copy ${esc(label.toLowerCase())}"><i class="fa fa-copy"></i></button>`
+    : '';
+
   // Status as a coloured dot + label (macOS style), used in the order window
   const dotTag = (map, key) =>
     `<span class="ecom-om-tag"><span class="ed-dot ed-dot-${esc(key)}"></span>${esc(map[key]?.label || key)}</span>`;
@@ -788,27 +794,32 @@ const Ecom = (() => {
     const items = o.items || [];
     const nItems = items.reduce((a, i) => a + (+i.quantity || 0), 0);
     $('#ecom-om-title').textContent = `Order ${o.order_no}`;
+    const copyNo = $('#ecom-om-copy-no');
+    copyNo.dataset.copy = o.order_no || '';
+    copyNo.style.display = o.order_no ? '' : 'none';
     $('#ecom-om-sub').textContent   = `Placed ${fmtDate(o.placed_at)} · ${nItems} item${nItems === 1 ? '' : 's'}`;
     $('#ecom-om-tag').innerHTML     = dotTag(STATUS, o.status);
 
     const initial = ((o.customer_name || '?').trim()[0] || '?').toUpperCase();
     const contact = [
-      o.customer_phone ? `<a href="#" data-tel="${esc(o.customer_phone)}" title="Copy phone"><i class="fa fa-phone"></i> ${esc(o.customer_phone)}</a>` : '',
-      o.customer_email ? `<a href="#" data-mail="${esc(o.customer_email)}" title="Send email"><i class="fa fa-envelope"></i> ${esc(o.customer_email)}</a>` : '',
+      o.customer_phone ? `<span class="ecom-om-copyable"><a href="#" data-tel="${esc(o.customer_phone)}" title="Copy phone"><i class="fa fa-phone"></i> ${esc(o.customer_phone)}</a>${copyBtn(o.customer_phone, 'Phone number')}</span>` : '',
+      o.customer_email ? `<span class="ecom-om-copyable"><a href="#" data-mail="${esc(o.customer_email)}" title="Send email"><i class="fa fa-envelope"></i> ${esc(o.customer_email)}</a>${copyBtn(o.customer_email, 'Email')}</span>` : '',
     ].filter(Boolean).join('');
     $('#ecom-om-customer').innerHTML = `
       <span class="ecom-om-avatar">${esc(initial)}</span>
       <span class="ecom-om-party-body">
         <span class="ecom-om-label">Customer</span>
-        <span class="ecom-om-name">${esc(o.customer_name || '-')}</span>
+        <span class="ecom-om-name ecom-om-copyable"><span class="ecom-om-ellipsis">${esc(o.customer_name || '-')}</span>${copyBtn(o.customer_name, 'Customer name')}</span>
         <span class="ecom-om-contact">${contact || '<span>-</span>'}</span>
       </span>`;
+    const showCity = o.shipping_city && o.shipping_city.trim().toLowerCase() !== (o.shipping_address || '').trim().toLowerCase();
+    const fullAddress = [o.shipping_address, showCity ? o.shipping_city : ''].map(v => (v || '').trim()).filter(Boolean).join(', ');
     $('#ecom-om-ship').innerHTML = `
       <span class="ecom-om-avatar"><i class="fa fa-truck-fast"></i></span>
       <span class="ecom-om-party-body">
         <span class="ecom-om-label">Ship to</span>
-        <span class="ecom-om-name is-wrap">${esc(o.shipping_address || '-')}</span>
-        ${o.shipping_city && o.shipping_city.trim().toLowerCase() !== (o.shipping_address || '').trim().toLowerCase() ? `<span class="ecom-om-chip"><i class="fa fa-location-dot"></i> ${esc(o.shipping_city)}</span>` : ''}
+        <span class="ecom-om-name is-wrap ecom-om-copyable">${copyBtn(fullAddress, 'Address')}<span>${esc(o.shipping_address || '-')}</span></span>
+        ${showCity ? `<span class="ecom-om-chip"><i class="fa fa-location-dot"></i> ${esc(o.shipping_city)}</span>` : ''}
       </span>`;
     $('#ecom-om-placed').textContent = fmtDate(o.placed_at);
     $('#ecom-om-cnote').innerHTML = o.notes
@@ -818,7 +829,7 @@ const Ecom = (() => {
     if (answers.length) {
       $('#ecom-om-cnote').insertAdjacentHTML('beforeend', `
         <div class="ecom-om-answers"><div class="ecom-om-answers-h"><i class="fa fa-list-check"></i> Checkout details</div>
-          ${answers.map(a => `<div class="ecom-om-ans"><span>${esc(a.label)}</span><b>${esc(a.value || '-')}</b></div>`).join('')}
+          ${answers.map(a => `<div class="ecom-om-ans ecom-om-copyable"><span>${esc(a.label)}</span><b>${esc(a.value || '-')}</b>${copyBtn(a.value, a.label || 'Value')}</div>`).join('')}
         </div>`);
     }
     $('#ecom-om-customer').querySelector('[data-mail]')?.addEventListener('click', e => {
@@ -827,8 +838,8 @@ const Ecom = (() => {
     });
     $('#ecom-om-customer').querySelector('[data-tel]')?.addEventListener('click', e => {
       e.preventDefault();
-      copyToClipboard(e.currentTarget.dataset.tel);
-      toast('Phone number copied.', 'info');
+      const a = e.currentTarget;
+      copyToClipboard(a.dataset.tel).then(() => flashCopiedBadge(a, 'Phone number copied'), () => toast('Could not copy.', 'error'));
     });
 
     const fig = (label, val, cls = '') => `<div class="ecom-om-fig${cls}">${label}<b>${val}</b></div>`;
@@ -846,7 +857,7 @@ const Ecom = (() => {
           <span class="ecom-om-qty">${+i.quantity}×</span>
           <span class="ecom-om-item-main">
             <b>${esc(i.name)}</b>
-            <small>${i.sku ? 'SKU ' + esc(i.sku) + ' · ' : ''}${money(i.unit_price)} each</small>
+            <small class="ecom-om-copyable">${i.sku ? 'SKU ' + esc(i.sku) + copyBtn(i.sku, 'SKU') + ' · ' : ''}${money(i.unit_price)} each</small>
           </span>
           <span class="ecom-om-item-total">${money(i.line_total)}</span>
         </div>`).join('')
@@ -930,7 +941,7 @@ const Ecom = (() => {
     else if (o.payment_method === 'cod') note = `<i class="fa fa-money-bill-wave"></i> Collect <b>${money(o.total)}</b> in cash on delivery.`;
     else if (o.payment_method === 'bank_transfer') note = `<i class="fa fa-building-columns"></i> Waiting for a bank transfer of <b>${money(o.total)}</b>. Mark paid once it reaches your account.`;
     else note = `<i class="fa fa-clock"></i> Waiting for the ${method} payment.`;
-    if (o.payment_reference) note += `<div class="ecom-om-ref">Reference: <code>${esc(o.payment_reference)}</code></div>`;
+    if (o.payment_reference) note += `<div class="ecom-om-ref ecom-om-copyable">Reference: <code>${esc(o.payment_reference)}</code>${copyBtn(o.payment_reference, 'Payment reference')}</div>`;
     $('#ecom-om-pay-note').innerHTML = note;
   }
 
@@ -1022,6 +1033,23 @@ const Ecom = (() => {
   };
 
   function wireOrderWindow() {
+    // Every copy icon in the window: data-copy holds the value, data-copy-from points at an input
+    $('#ecom-order-modal')?.addEventListener('click', e => {
+      const b = e.target.closest('.ecom-om-copy');
+      if (!b) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const value = (b.dataset.copyFrom ? $(b.dataset.copyFrom)?.value : b.dataset.copy || '').trim();
+      const label = b.dataset.copyLabel || 'Text';
+      if (!value) { flashCopiedBadge(b, `No ${label.toLowerCase()} to copy`); return; }
+      copyToClipboard(value).then(() => {
+        flashCopiedBadge(b, `${label} copied`);
+        b.classList.add('is-copied');
+        b.innerHTML = '<i class="fa fa-check"></i>';
+        clearTimeout(b._t);
+        b._t = setTimeout(() => { b.classList.remove('is-copied'); b.innerHTML = '<i class="fa fa-copy"></i>'; }, 1400);
+      }, () => toast('Could not copy.', 'error'));
+    });
     $('#ecom-om-steps')?.addEventListener('click', e => {
       const b = e.target.closest('[data-step]');
       if (b && !b.disabled) setStatus(b.dataset.step);

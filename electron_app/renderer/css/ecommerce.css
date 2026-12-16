@@ -315,6 +315,29 @@ body.dark .ecom-om-seg-btn.is-on { background: rgba(255,255,255,.14); }
 .ecom-om-ref { margin-top: 4px; font-size: 11.5px; color: var(--mac-muted); }
 .ecom-om-ref code { font-size: 11.5px; padding: 1px 5px; border-radius: 4px; background: var(--mac-fill); color: var(--mac-text); user-select: all; }
 
+/* copy icons: faint until you hover the value, then a small button */
+.ecom-om-copy { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin: 0 2px; padding: 0;
+  border: 0; border-radius: 5px; background: none; color: var(--mac-muted); font-size: 11px; cursor: pointer; opacity: .45; vertical-align: middle;
+  transition: opacity .15s, background .15s, color .15s; }
+.ecom-om-copy:hover { opacity: 1; background: var(--mac-fill); color: var(--mac-accent); }
+.ecom-om-copy:focus-visible { opacity: 1; outline: 2px solid var(--mac-accent); outline-offset: 1px; }
+.ecom-om-copy.is-copied { opacity: 1; color: #34c759; }
+.ecom-om-copyable:hover > .ecom-om-copy,
+.ecom-om-title-row:hover > .ecom-om-copy,
+.ecom-om-input-copy:hover > .ecom-om-copy { opacity: 1; }
+.ecom-om-copyable { display: inline-flex; align-items: center; gap: 2px; min-width: 0; }
+.ecom-om-name.ecom-om-copyable { display: flex; max-width: 100%; }
+.ecom-om-ellipsis { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ecom-om-ans.ecom-om-copyable { display: flex; }
+.ecom-om-ans.ecom-om-copyable > b { margin-left: auto; }
+.ecom-om-item-main small.ecom-om-copyable { display: block; }
+.ecom-om-ref.ecom-om-copyable { display: flex; gap: 4px; }
+.ecom-om-title-row { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.ecom-om-title-row .ecom-om-copy { width: 22px; height: 22px; font-size: 12px; }
+.ecom-om-input-copy { position: relative; display: block; }
+.ecom-om-input-copy .po-field-input { padding-right: 32px; }
+.ecom-om-input-copy .ecom-om-copy { position: absolute; right: 5px; top: 50%; transform: translateY(-50%); margin: 0; }
+
 /* activity timeline */
 .ecom-om-timeline { padding: 8px 16px 10px; max-height: 280px; overflow-y: auto; }
 .ecom-om-tl { position: relative; display: flex; gap: 12px; padding: 8px 0; }
