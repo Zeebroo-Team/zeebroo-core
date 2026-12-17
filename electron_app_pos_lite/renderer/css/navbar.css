@@ -1862,6 +1862,26 @@ textarea.isw-sel { resize: vertical; min-height: 90px; line-height: 1.5; }
   font-size: 12px;
 }
 .isw-cd-seg button.on { border-color: var(--isw-accent); background: rgba(79, 70, 229, 0.08); color: var(--isw-accent); }
+/* Signature block */
+.isw-sig-signer { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+.isw-sig-pad {
+  height: 64px;
+  border-radius: 8px;
+  border: 1.5px dashed var(--border, #e2e5eb);
+  background: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  color: #94a3b8;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.isw-sig-pad:hover { border-color: var(--isw-accent); }
+.isw-sig-pad img { max-width: 92%; max-height: 54px; }
+.isw-sig-pad.is-busy { cursor: progress; }
+.isw-sig-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.isw-sig-btns .isw-custom-btn:disabled { opacity: 0.45; cursor: default; }
 
 /* Rich text editor (js/rich-text.js) - used by the custom data block editor */
 .bp-rte { position: relative; display: flex; flex-direction: column; border-radius: 8px; background: #f8f9fc; border: 1.5px solid var(--border, #e2e5eb); overflow: hidden; }

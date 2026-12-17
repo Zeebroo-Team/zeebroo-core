@@ -87,7 +87,7 @@ body,b,strong,th{font-family:'DejaVu Sans',sans-serif;}
 @php
     $fmtQty     = fn ($q) => rtrim(rtrim(number_format((float) $q, 3), '0'), '.');
     $money      = fn ($n) => trim(number_format((float) $n, 2) . ' ' . $currency);
-    $validUntil = $quotation->expiry_date ? $quotation->expiry_date->format('Y-m-d') : '—';
+    $validUntil = $quotation->expiry_date ? $quotation->expiry_date->format('Y-m-d') : '-';
     $address    = $mainBranch?->address;
     $phone      = $mainBranch?->phone;
     // Discount / tax columns only when a line has one (lead quotations)
@@ -192,7 +192,7 @@ body,b,strong,th{font-family:'DejaVu Sans',sans-serif;}
                 @php
                     $isService     = $item->service_item_id && $item->serviceItem;
                     $boundProducts = $isService ? $item->serviceItem->products : collect();
-                    $label         = $item->serviceItem?->name ?? $item->product?->name ?? ($item->description ?: '—');
+                    $label         = $item->serviceItem?->name ?? $item->product?->name ?? ($item->description ?: '-');
                     $sublabel      = (!$item->serviceItem && $item->product && $item->description && $item->description !== $item->product->name)
                                    ? $item->description : null;
                     $rowClass      = $loop->even ? 'alt' : '';
@@ -217,14 +217,14 @@ body,b,strong,th{font-family:'DejaVu Sans',sans-serif;}
                         @if((float) $item->discount_amount > 0)
                             <td class="r" style="color:#ef4444;">−{{ number_format($item->discount_amount, 2) }}</td>
                         @else
-                            <td class="r muted">—</td>
+                            <td class="r muted">-</td>
                         @endif
                     @endif
                     @if($lineTaxes)
                         @if((float) $item->tax_amount > 0)
                             <td class="r" style="color:#10b981;">{{ number_format($item->tax_amount, 2) }} ({{ $fmtQty($item->tax_rate) }}%)</td>
                         @else
-                            <td class="r muted">—</td>
+                            <td class="r muted">-</td>
                         @endif
                     @endif
                     <td class="r b">{{ $money($item->line_total) }}</td>

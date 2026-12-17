@@ -23204,7 +23204,7 @@ button.mp-row-del:hover { color: #dc2626; background: color-mix(in srgb, #dc2626
 .pm-ms-select { font-size: 11px; padding: 2px 6px; border: 1px solid var(--border); border-radius: 5px; background: var(--surface2); color: var(--text); max-width: 150px; cursor: pointer; }
 .pm-ms-select:hover, .pm-ms-select:focus { border-color: var(--accent); outline: none; }
 /* Searchable popup for task-row selects (assignee) */
-.pm-ss-pop { position: fixed; z-index: 3000; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); box-shadow: 0 8px 24px rgba(0,0,0,.15); padding: 6px; }
+.pm-ss-pop { position: fixed; z-index: 9000; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); box-shadow: 0 8px 24px rgba(0,0,0,.15); padding: 6px; }
 .pm-ss-input { width: 100%; box-sizing: border-box; font-size: 12px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 5px; background: var(--surface2); color: var(--text); margin-bottom: 4px; }
 .pm-ss-input:focus { border-color: var(--accent); outline: none; }
 .pm-ss-list { max-height: 220px; overflow-y: auto; }
@@ -23628,6 +23628,7 @@ button.mp-row-del:hover { color: #dc2626; background: color-mix(in srgb, #dc2626
 }
 .isetup-cd-row:hover { border-color: var(--accent); }
 .isetup-cd-row.active { border-color: var(--accent); background: rgba(78,142,247,.08); }
+.isetup-cd-row.off .isetup-cd-ico { opacity: .5; }
 .isetup-cd-row.off .isetup-cd-name { opacity: .5; text-decoration: line-through; }
 .isetup-cd-info { flex: 1; min-width: 0; }
 .isetup-cd-name { font-size: 12px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -23639,8 +23640,49 @@ button.mp-row-del:hover { color: #dc2626; background: color-mix(in srgb, #dc2626
 .isetup-cd-act:hover { background: rgba(0,0,0,.07); color: var(--text); }
 .isetup-cd-act.is-danger:hover { color: #ef4444; }
 .isetup-cd-act:disabled { opacity: .3; cursor: default; background: transparent; }
-.isetup-cd-add { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.isetup-cd-ico {
+  width: 28px; height: 28px; flex-shrink: 0; border-radius: 7px; display: inline-flex; align-items: center; justify-content: center;
+  background: rgba(78,142,247,.12); color: var(--accent); font-size: 12px;
+}
+/* Add-a-section tiles */
+.isetup-cd-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.isetup-cd-tile {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto;
+  column-gap: 8px; row-gap: 2px; align-items: center; align-content: center; text-align: left;
+  min-height: 48px; min-width: 0;
+  padding: 8px 9px; border-radius: 8px; border: 1.5px dashed var(--border); background: var(--surface2);
+  color: var(--text); cursor: pointer; font: inherit;
+}
+.isetup-cd-tile:hover:not(:disabled) { border-color: var(--accent); border-style: solid; background: rgba(78,142,247,.06); }
+.isetup-cd-tile:disabled { opacity: .45; cursor: default; }
+.isetup-cd-tile > i { grid-row: 1 / span 2; align-self: center; width: 24px; text-align: center; color: var(--accent); font-size: 14px; }
+.isetup-cd-tile-name, .isetup-cd-tile-sub { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.isetup-cd-tile-name { font-size: 11.5px; font-weight: 700; line-height: 1.2; align-self: end; }
+.isetup-cd-tile-sub { font-size: 10px; color: var(--text-muted); line-height: 1.2; align-self: start; }
 .isetup-cd-editor { margin-top: 12px; padding-top: 12px; border-top: 1.5px dashed var(--border); }
+.isetup-cd-ed-head {
+  font-size: 12.5px; font-weight: 700; color: var(--text); margin-bottom: 10px;
+  display: flex; align-items: center; gap: 6px; min-width: 0;
+}
+.isetup-cd-ed-head i { color: var(--accent); font-size: 11px; }
+.isetup-cd-ed-head span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.isetup-cd-grp-title {
+  font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em;
+  color: var(--text-muted); margin: 14px 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--border);
+}
+.isetup-cd-ed-head + .isetup-cd-grp-title { margin-top: 0; }
+.isetup-cd-drag-tip { margin: -4px 0 4px; }
+.isetup-cd-more > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 6px; user-select: none; }
+.isetup-cd-more > summary::-webkit-details-marker { display: none; }
+.isetup-cd-more > summary i { font-size: 9px; transition: transform .15s; }
+.isetup-cd-more[open] > summary i { transform: rotate(90deg); }
+.isetup-cd-more > summary:hover { color: var(--text); }
+@media (prefers-reduced-motion: reduce) { .isetup-cd-more > summary i { transition: none; } }
+/* Signature size slider */
+.isetup-cd-range-lbl { display: flex; justify-content: space-between; }
+.isetup-cd-range-lbl span:last-child { font-weight: 600; color: var(--text); }
+.isetup-cd-range { display: flex; align-items: center; gap: 8px; font-size: 10.5px; color: var(--text-muted); }
+.isetup-cd-range input { flex: 1; min-width: 0; accent-color: var(--accent); cursor: pointer; }
 .isetup-cd-editor .bp-rte-bar { padding: 4px; gap: 1px; }
 .isetup-cd-editor .bp-rte-btn { width: 25px; height: 24px; font-size: 11px; }
 .isetup-cd-editor .bp-rte-sep { margin: 0 2px; }
@@ -23652,6 +23694,18 @@ button.mp-row-del:hover { color: #dc2626; background: color-mix(in srgb, #dc2626
   color: var(--text-muted); cursor: pointer; font-size: 12px;
 }
 .isetup-cd-seg button.on { border-color: var(--accent); background: rgba(78,142,247,.08); color: var(--accent); }
+/* Signature block */
+.isetup-sig-signer { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+.isetup-sig-pad {
+  height: 64px; border-radius: 8px; border: 1.5px dashed var(--border); background: #fff;
+  display: flex; align-items: center; justify-content: center; overflow: hidden;
+  color: #94a3b8; font-size: 11.5px; cursor: pointer;
+}
+.isetup-sig-pad:hover { border-color: var(--accent); }
+.isetup-sig-pad img { max-width: 92%; max-height: 54px; }
+.isetup-sig-pad.is-busy { cursor: progress; }
+.isetup-sig-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.isetup-sig-btns .isetup-custom-btn:disabled { opacity: .45; cursor: default; }
 
 /* ── Invoice Preview Modal ─────────────────────────────────────────────────── */
 .inv-preview-modal {

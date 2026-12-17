@@ -33620,13 +33620,13 @@ ${hdrCss}</style></head><body>${lhLayer}<div class="pg">${lhCorner}
   <tbody>
     <tr><td class="n">1</td><td><b>Brand Identity Design</b><span class="ds">Logo, colour palette, typography kit</span></td><td class="r">1</td><td class="r">1,800.00${c}</td><td class="r b">1,800.00${c}</td></tr>
     <tr><td class="n">2</td><td><b>UI / UX Design</b><span class="ds">10 screens, mobile-first, Figma source files</span></td><td class="r">1</td><td class="r">3,500.00${c}</td><td class="r b">3,500.00${c}</td></tr>
-    <tr><td class="n">3</td><td><b>Frontend Development</b><span class="ds">React, Next.js, Tailwind CSS — 40 hrs</span></td><td class="r">40</td><td class="r">85.00${c}</td><td class="r b">3,400.00${c}</td></tr>
+    <tr><td class="n">3</td><td><b>Frontend Development</b><span class="ds">React, Next.js, Tailwind CSS - 40 hrs</span></td><td class="r">40</td><td class="r">85.00${c}</td><td class="r b">3,400.00${c}</td></tr>
     <tr><td class="n">4</td><td><b>SEO Optimisation</b><span class="ds">On-page audit + 3-month strategy</span></td><td class="r">1</td><td class="r">650.00${c}</td><td class="r b">650.00${c}</td></tr>
     <tr><td class="n">5</td><td><b>Monthly Hosting &amp; Support</b><span class="ds">VPS, monitoring, daily backups</span></td><td class="r">3</td><td class="r">120.00${c}</td><td class="r b">360.00${c}</td></tr>
   </tbody>
 </table>
 <div class="bot">
-  <div class="nb"><div class="nl">Notes &amp; Terms</div><div class="nt">Payment due within 14 days.<br>Bank transfer only — details on file.<br>Thank you for your business!</div></div>
+  <div class="nb"><div class="nl">Notes &amp; Terms</div><div class="nt">Payment due within 14 days.<br>Bank transfer only - details on file.<br>Thank you for your business!</div></div>
   <div>
     <div class="tr"><span>Subtotal</span><span>9,710.00${c}</span></div>
     <div class="tr"><span>Discount (5%)</span><span style="color:#ef4444">−485.50${c}</span></div>
@@ -33693,7 +33693,7 @@ ${hdrCss}</style></head><body>${lhLayer}<div class="pg">${lhCorner}
     <tbody>
       <tr><td class="n">1</td><td><b>Brand Identity Design</b><span class="ds">Logo, palette, typography</span></td><td class="r">1</td><td class="r">1,800.00${c}</td><td class="r b">1,800.00${c}</td></tr>
       <tr><td class="n">2</td><td><b>UI / UX Design</b><span class="ds">10 screens, Figma files</span></td><td class="r">1</td><td class="r">3,500.00${c}</td><td class="r b">3,500.00${c}</td></tr>
-      <tr><td class="n">3</td><td><b>Frontend Development</b><span class="ds">React, Next.js — 40 hrs</span></td><td class="r">40</td><td class="r">85.00${c}</td><td class="r b">3,400.00${c}</td></tr>
+      <tr><td class="n">3</td><td><b>Frontend Development</b><span class="ds">React, Next.js - 40 hrs</span></td><td class="r">40</td><td class="r">85.00${c}</td><td class="r b">3,400.00${c}</td></tr>
       <tr><td class="n">4</td><td><b>SEO Optimisation</b><span class="ds">Audit + 3-month strategy</span></td><td class="r">1</td><td class="r">650.00${c}</td><td class="r b">650.00${c}</td></tr>
       <tr><td class="n">5</td><td><b>Monthly Hosting &amp; Support</b><span class="ds">VPS, monitoring, backups</span></td><td class="r">3</td><td class="r">120.00${c}</td><td class="r b">360.00${c}</td></tr>
     </tbody>
@@ -33758,13 +33758,13 @@ ${hdrCss}</style></head><body>${lhLayer}<div class="pg">${lhCorner}
     <tbody>
       <tr><td class="n">1</td><td><b>Brand Identity Design</b><span class="ds">Logo, colour palette, typography kit</span></td><td class="r">1</td><td class="r">1,800.00${c}</td><td class="r b">1,800.00${c}</td></tr>
       <tr><td class="n">2</td><td><b>UI / UX Design</b><span class="ds">10 screens, mobile-first, Figma files</span></td><td class="r">1</td><td class="r">3,500.00${c}</td><td class="r b">3,500.00${c}</td></tr>
-      <tr><td class="n">3</td><td><b>Frontend Development</b><span class="ds">React, Next.js, Tailwind CSS — 40 hrs</span></td><td class="r">40</td><td class="r">85.00${c}</td><td class="r b">3,400.00${c}</td></tr>
+      <tr><td class="n">3</td><td><b>Frontend Development</b><span class="ds">React, Next.js, Tailwind CSS - 40 hrs</span></td><td class="r">40</td><td class="r">85.00${c}</td><td class="r b">3,400.00${c}</td></tr>
       <tr><td class="n">4</td><td><b>SEO Optimisation</b><span class="ds">On-page audit + 3-month strategy plan</span></td><td class="r">1</td><td class="r">650.00${c}</td><td class="r b">650.00${c}</td></tr>
       <tr><td class="n">5</td><td><b>Monthly Hosting &amp; Support</b><span class="ds">VPS, monitoring, daily backups</span></td><td class="r">3</td><td class="r">120.00${c}</td><td class="r b">360.00${c}</td></tr>
     </tbody>
   </table>
   <div class="bot">
-    <div class="nb"><div class="nl">Notes &amp; Terms</div><div class="nt">Payment due within 14 days.<br>Bank transfer only — details on file.<br>Thank you for your business!</div></div>
+    <div class="nb"><div class="nl">Notes &amp; Terms</div><div class="nt">Payment due within 14 days.<br>Bank transfer only - details on file.<br>Thank you for your business!</div></div>
     <div class="tc">
       <div class="tr"><span>Subtotal</span><span>9,710.00${c}</span></div>
       <div class="tr"><span>Discount (5%)</span><span style="color:#ef4444">−485.50${c}</span></div>
@@ -33829,13 +33829,13 @@ ${hdrCss}</style></head><body>${lhLayer}<div class="pg">${lhCorner}
   <tbody>
     <tr><td class="n"><i>1</i></td><td><b>Brand Identity Design</b><span class="ds">Logo, colour palette, typography kit</span></td><td class="r">1</td><td class="r">1,800.00${c}</td><td class="r b">1,800.00${c}</td></tr>
     <tr><td class="n"><i>2</i></td><td><b>UI / UX Design</b><span class="ds">10 screens, mobile-first, Figma source files</span></td><td class="r">1</td><td class="r">3,500.00${c}</td><td class="r b">3,500.00${c}</td></tr>
-    <tr><td class="n"><i>3</i></td><td><b>Frontend Development</b><span class="ds">React, Next.js, Tailwind CSS — 40 hrs</span></td><td class="r">40</td><td class="r">85.00${c}</td><td class="r b">3,400.00${c}</td></tr>
+    <tr><td class="n"><i>3</i></td><td><b>Frontend Development</b><span class="ds">React, Next.js, Tailwind CSS - 40 hrs</span></td><td class="r">40</td><td class="r">85.00${c}</td><td class="r b">3,400.00${c}</td></tr>
     <tr><td class="n"><i>4</i></td><td><b>SEO Optimisation</b><span class="ds">On-page audit + 3-month strategy plan</span></td><td class="r">1</td><td class="r">650.00${c}</td><td class="r b">650.00${c}</td></tr>
     <tr><td class="n"><i>5</i></td><td><b>Monthly Hosting &amp; Support</b><span class="ds">VPS, monitoring, daily backups</span></td><td class="r">3</td><td class="r">120.00${c}</td><td class="r b">360.00${c}</td></tr>
   </tbody>
 </table>
 <div class="bot">
-  <div class="nt">Payment due within 14 days of invoice date.<br>Bank transfer only — account details on file.<br>Late payments may incur a 1.5% monthly fee.</div>
+  <div class="nt">Payment due within 14 days of invoice date.<br>Bank transfer only - account details on file.<br>Late payments may incur a 1.5% monthly fee.</div>
   <div>
     <div class="tr"><span>Subtotal</span><span>9,710.00${c}</span></div>
     <div class="tr"><span>Discount (5%)</span><span>−485.50${c}</span></div>
@@ -33905,13 +33905,13 @@ ${hdrCss}</style></head><body>${lhLayer}<div class="pg">${lhCorner}
   <tbody>
     <tr><td class="n">1</td><td><b>Brand Identity Design</b><span class="ds">Logo, colour palette, typography kit</span></td><td class="r">1</td><td class="r">1,800.00${c}</td><td class="r b">1,800.00${c}</td></tr>
     <tr><td class="n">2</td><td><b>UI / UX Design</b><span class="ds">10 screens, mobile-first, Figma source files</span></td><td class="r">1</td><td class="r">3,500.00${c}</td><td class="r b">3,500.00${c}</td></tr>
-    <tr><td class="n">3</td><td><b>Frontend Development</b><span class="ds">React, Next.js, Tailwind CSS — 40 hrs</span></td><td class="r">40</td><td class="r">85.00${c}</td><td class="r b">3,400.00${c}</td></tr>
+    <tr><td class="n">3</td><td><b>Frontend Development</b><span class="ds">React, Next.js, Tailwind CSS - 40 hrs</span></td><td class="r">40</td><td class="r">85.00${c}</td><td class="r b">3,400.00${c}</td></tr>
     <tr><td class="n">4</td><td><b>SEO Optimisation</b><span class="ds">On-page audit + 3-month strategy plan</span></td><td class="r">1</td><td class="r">650.00${c}</td><td class="r b">650.00${c}</td></tr>
     <tr><td class="n">5</td><td><b>Monthly Hosting &amp; Support</b><span class="ds">VPS, monitoring, daily backups</span></td><td class="r">3</td><td class="r">120.00${c}</td><td class="r b">360.00${c}</td></tr>
   </tbody>
 </table>
 <div class="bot">
-  <div class="nb"><div class="nl">Notes &amp; Terms</div><div class="nt">Payment due within 14 days.<br>Bank transfer only — details on file.<br>Thank you for your business!</div></div>
+  <div class="nb"><div class="nl">Notes &amp; Terms</div><div class="nt">Payment due within 14 days.<br>Bank transfer only - details on file.<br>Thank you for your business!</div></div>
   <div class="tc">
     <div class="tr"><span>Subtotal</span><span>9,710.00${c}</span></div>
     <div class="tr"><span>Discount (5%)</span><span style="color:#ef4444">−485.50${c}</span></div>
@@ -33986,13 +33986,13 @@ ${hdrCss}</style></head><body>${lhLayer}<div class="pg">${lhCorner}
     <tbody>
       <tr><td class="n">1</td><td><b>Brand Identity Design</b><span class="ds">Logo, colour palette, typography kit</span></td><td class="r">1</td><td class="r">1,800.00${c}</td><td class="r b">1,800.00${c}</td></tr>
       <tr><td class="n">2</td><td><b>UI / UX Design</b><span class="ds">10 screens, mobile-first, Figma source files</span></td><td class="r">1</td><td class="r">3,500.00${c}</td><td class="r b">3,500.00${c}</td></tr>
-      <tr><td class="n">3</td><td><b>Frontend Development</b><span class="ds">React, Next.js, Tailwind CSS — 40 hrs</span></td><td class="r">40</td><td class="r">85.00${c}</td><td class="r b">3,400.00${c}</td></tr>
+      <tr><td class="n">3</td><td><b>Frontend Development</b><span class="ds">React, Next.js, Tailwind CSS - 40 hrs</span></td><td class="r">40</td><td class="r">85.00${c}</td><td class="r b">3,400.00${c}</td></tr>
       <tr><td class="n">4</td><td><b>SEO Optimisation</b><span class="ds">On-page audit + 3-month strategy plan</span></td><td class="r">1</td><td class="r">650.00${c}</td><td class="r b">650.00${c}</td></tr>
       <tr><td class="n">5</td><td><b>Monthly Hosting &amp; Support</b><span class="ds">VPS, monitoring, daily backups</span></td><td class="r">3</td><td class="r">120.00${c}</td><td class="r b">360.00${c}</td></tr>
     </tbody>
   </table>
   <div class="bot">
-    <div class="nb"><div class="nl">Notes &amp; Terms</div><div class="nt">Payment due within 14 days.<br>Bank transfer only — details on file.<br>Thank you for your business!</div></div>
+    <div class="nb"><div class="nl">Notes &amp; Terms</div><div class="nt">Payment due within 14 days.<br>Bank transfer only - details on file.<br>Thank you for your business!</div></div>
     <div>
       <div class="tr"><span>Subtotal</span><span>9,710.00${c}</span></div>
       <div class="tr"><span>Discount (5%)</span><span style="color:#ef4444">−485.50${c}</span></div>
@@ -34017,7 +34017,7 @@ function _invBuildActualDoc(inv, ic, cur, lhDataUrl = null) {
   const accent = ic.template === 'custom'
     ? (ic.color || _isetupResolveTpl('custom').accent)
     : _isetupResolveTpl(ic.template, ic.color).accent;
-  return _icdInject(html, blocks, { accent, mg: { left: ic.mgLeft, right: ic.mgRight } });
+  return _icdInject(html, blocks, { accent, mg: { left: ic.mgLeft, right: ic.mgRight }, date: inv.issue_date });
 }
 
 function _invBuildActualDocRaw(inv, ic, cur, lhDataUrl = null) {
@@ -34034,7 +34034,7 @@ function _invBuildActualDocRaw(inv, ic, cur, lhDataUrl = null) {
 
   const invNum  = escHtml(inv.invoice_number || '');
   const issDate = escHtml(inv.issue_date     || '');
-  const dueDate = escHtml(inv.due_date       || '—');
+  const dueDate = escHtml(inv.due_date       || '-');
   const cust    = escHtml(inv.customer_name  || 'Walk-in Customer');
   const sLabel  = escHtml(inv.status_label   || inv.status || '');
   const sColor  = ({ paid:'#15803d', overdue:'#ef4444', sent:'#0891b2', cancelled:'#ef4444', accepted:'#15803d', rejected:'#ef4444', expired:'#ef4444' })[inv.status] || '#64748b';
@@ -34113,7 +34113,7 @@ function _invBuildActualDocRaw(inv, ic, cur, lhDataUrl = null) {
       const da = dt === 'flat' ? Math.min(dv, g) : (g * dv / 100);
       discTd = dv > 0
         ? `<td class="r" style="color:#ef4444;font-size:10px">${dt === 'flat' ? `−${money(da.toFixed(2))}` : `${dv}%`}</td>`
-        : `<td class="r" style="color:#94a3b8">—</td>`;
+        : `<td class="r" style="color:#94a3b8">-</td>`;
     }
 
     let taxTd = '';
@@ -34129,7 +34129,7 @@ function _invBuildActualDocRaw(inv, ic, cur, lhDataUrl = null) {
           : (tt === 'flat' ? money(tv) : tv + '%');
         taxTd = `<td class="r" style="color:#10b981;font-size:10px">${lbl}</td>`;
       } else {
-        taxTd = `<td class="r" style="color:#94a3b8">—</td>`;
+        taxTd = `<td class="r" style="color:#94a3b8">-</td>`;
       }
     }
 
@@ -34775,6 +34775,7 @@ async function openInvoiceSetup(kind = 'invoice') {
   _isetupSetCoding(false);
 
   _isetupBlocks   = cfg.customBlocks.map(_icdNormalize);
+  _icdBankList    = null; // pick up bank accounts added since last time
   _isetupBlockSel = _isetupBlocks[0]?.id || null;
   _isetupRenderBlockList();
   _isetupFillBlockEditor();
@@ -34811,12 +34812,16 @@ async function _isetupSave() {
   const isQt   = _isetupKind === 'quotation';
   const prefix = isQt ? 'quotation_' : 'invoice_';
   if (tpl === 'custom' && !values.custom_html.trim()) {
-    toast('Custom HTML is empty — upload an .html layout or write one with Edit HTML first.', 'error');
+    toast('Custom HTML is empty - upload an .html layout or write one with Edit HTML first.', 'error');
     return;
   }
   const longBlock = values.custom_blocks.find(b => b.html.length > ICD_MAX_HTML);
   if (longBlock) {
     toast(`The custom data block "${longBlock.title || 'Untitled block'}" is too long (max ${ICD_MAX_HTML.toLocaleString()} characters). Shorten it and save again.`, 'error');
+    return;
+  }
+  if (JSON.stringify(values.custom_blocks).length > ICD_MAX_BLOCKS_JSON) {
+    toast('The signature images take too much space. Remove one, or use fewer signature blocks.', 'error');
     return;
   }
   if (values.custom_html.length > QTPL_MAX_HTML) {
@@ -34847,7 +34852,14 @@ async function _isetupSave() {
 // or at a free x/y position (mm from the page's top-left) set by dragging it
 // on the preview. Saved per computer as invoice_custom_blocks /
 // quotation_custom_blocks, like the rest of the print layout.
-// Block: { id, title, html, pos, align, width, size, style, x, y, show }
+// Block: { id, title, html, pos, anchor, align, width, size, style, x, y, show, border }
+// A free block's anchor is the layout spot it was dropped next to: x / y are
+// mm from that spot and width is % of its column, so the block moves with the
+// content when a real invoice has more or fewer lines than the sample. Anchor
+// 'page' (older setups) keeps x / y from the page's top-left.
+// A signature block (kind 'sign') also has sig_* fields: uploaded signature
+// image(s), line, label, name, date (the document's date, a blank line or
+// none) and layout. Same rules on the server (QuotationTemplateService).
 const ICD_POSITIONS = {
   'after-header': 'Below the header',
   'before-items': 'Above the items table',
@@ -34856,15 +34868,22 @@ const ICD_POSITIONS = {
   'bottom':       'Bottom of the invoice',
   'free':         'Free position',
 };
+// The layout spots a free block can be pinned to
+const ICD_ANCHORS = ['after-header', 'before-items', 'after-items', 'after-totals', 'bottom'];
 const ICD_MAX_BLOCKS = 12;
+// One signature image (data URL) and all blocks together - server limits
+const ICD_MAX_SIGN = 24000;
+const ICD_MAX_BLOCKS_JSON = 60000;
 
 function _icdNormalize(b) {
   const n = (v, lo, hi, d) => { const x = parseFloat(v); return isNaN(x) ? d : Math.min(hi, Math.max(lo, x)); };
   return {
+    ...(b?.kind === 'sign' ? _icdNormalizeSign(b, n) : { kind: 'text' }),
     id:    String(b?.id || ('cd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6))),
     title: String(b?.title || '').slice(0, 80),
     html:  String(b?.html || ''),
     pos:   ICD_POSITIONS[b?.pos] ? b.pos : 'after-totals',
+    anchor: ICD_ANCHORS.includes(b?.anchor) ? b.anchor : 'page',
     align: ['left', 'center', 'right'].includes(b?.align) ? b.align : 'left',
     width: Math.round(n(b?.width, 10, 100, 100)),
     size:  Math.round(n(b?.size, 8, 20, 11)),
@@ -34876,13 +34895,128 @@ function _icdNormalize(b) {
   };
 }
 
+// A label left empty stays empty; a missing one gets the default
+function _icdNormalizeSign(b, n) {
+  const str = (k, max, d) => (b[k] === undefined ? d : String(b[k] ?? '').slice(0, max));
+  const img = k => (typeof b[k] === 'string' && b[k].length <= ICD_MAX_SIGN ? _qtSignatureSrc(b[k]) : '');
+  return {
+    kind:       'sign',
+    sig_img:    img('sig_img'),
+    sig_img2:   img('sig_img2'),
+    sig_label:  str('sig_label', 60, 'Authorised Signature'),
+    sig_label2: str('sig_label2', 60, 'Received By'),
+    sig_name:   str('sig_name', 80, ''),
+    sig_name2:  str('sig_name2', 80, ''),
+    sig_dlabel: str('sig_dlabel', 40, 'Date'),
+    sig_line:   b.sig_line !== false,
+    sig_date:   ['auto', 'blank', 'off'].includes(b.sig_date) ? b.sig_date : 'auto',
+    sig_layout: ['side', 'stack', 'two'].includes(b.sig_layout) ? b.sig_layout : 'side',
+    sig_h:      Math.round(n(b.sig_h, 8, 40, 16)),
+  };
+}
+
 function _icdHasContent(b) {
+  if (b.kind === 'sign') return true;
   return !!(b.title.trim() || (b.html || '').replace(/<[^>]*>|&nbsp;/g, '').trim() || /<(hr|li)\b/i.test(b.html || ''));
 }
 
+// 'YYYY-MM-DD…' → '17 Dec 2026' (the server prints the same); anything else as is
+function _icdFmtDate(v) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v || ''));
+  if (!m) return String(v || '');
+  return `${m[3]} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+m[2] - 1] || m[2]} ${m[1]}`;
+}
+
+// A signature block's body: signer cell(s) with image, line, label and name,
+// and the date beside or under it. Tables, not flex, so the server's dompdf
+// PDFs match. Mirrors QuotationTemplateService::signHtml.
+function _icdSignHtml(b, date) {
+  const h = b.sig_h;
+  const dateTxt = b.sig_date === 'auto' ? _icdFmtDate(date) : '';
+  const dl = escHtml(b.sig_dlabel);
+  const line = '<div class="icd-sg-l"></div>';
+  const area = (inner, hh) => `<table class="icd-sg-a" style="height:${hh}mm"><tr><td>${inner}</td></tr></table>`;
+  const cell = (src, label, name, extra = '') => area(src ? `<img src="${escHtml(src)}" alt="" style="max-height:${h}mm">` : '', h)
+    + (b.sig_line ? line : '')
+    + (label ? `<div class="icd-sg-b">${escHtml(label)}</div>` : '')
+    + (name ? `<div class="icd-sg-n">${escHtml(name)}</div>` : '')
+    + extra;
+  const dateCell = hh => area(escHtml(dateTxt), hh)
+    + (b.sig_line || !dateTxt ? line : '')
+    + (dl ? `<div class="icd-sg-b">${dl}</div>` : '');
+  const inline = b.sig_date === 'off' ? '' : `<div class="icd-sg-d">${dl ? dl + ': ' : ''}${dateTxt ? escHtml(dateTxt) : '<span class="icd-sg-dl"></span>'}</div>`;
+  const row = cells => {
+    const w = Math.round((100 - 8 * (cells.length - 1)) / cells.length * 100) / 100;
+    return `<table class="icd-sg"><tr>${cells.map((c, i) => (i ? '<td style="width:8%"></td>' : '') + `<td style="width:${w}%">${c}</td>`).join('')}</tr></table>`;
+  };
+  if (b.sig_layout === 'two') {
+    return row([cell(b.sig_img, b.sig_label, b.sig_name, inline), cell(b.sig_img2, b.sig_label2, b.sig_name2, inline)]);
+  }
+  const sign = cell(b.sig_img, b.sig_label, b.sig_name);
+  if (b.sig_date === 'off') return row([sign]);
+  return b.sig_layout === 'stack'
+    ? row([sign + '<div class="icd-sg-sp"></div>' + dateCell(7)])
+    : row([sign, dateCell(h)]);
+}
+
+// Reads a signature photo or scan: the paper turns transparent, the image is
+// cropped to the ink and shrunk until the PNG fits ICD_MAX_SIGN characters.
+async function _icdReadSignature(file) {
+  if (!/^image\/(png|jpe?g)$/i.test(file?.type || '')) throw new Error('Choose a PNG or JPG image.');
+  if (file.size > 10 * 1024 * 1024) throw new Error('That image is too large (max 10 MB).');
+  // A data: URL, not blob: - the page's CSP img-src does not allow blob:
+  const url = await new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result);
+    r.onerror = () => reject(new Error('Could not read that image.'));
+    r.readAsDataURL(file);
+  });
+  {
+    const img = await new Promise((resolve, reject) => {
+      const i = new Image();
+      i.onload = () => resolve(i);
+      i.onerror = () => reject(new Error('Could not read that image.'));
+      i.src = url;
+    });
+    const s = Math.min(1, 1400 / Math.max(img.naturalWidth, img.naturalHeight, 1));
+    const w = Math.max(1, Math.round(img.naturalWidth * s)), h = Math.max(1, Math.round(img.naturalHeight * s));
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0, w, h);
+    const d = ctx.getImageData(0, 0, w, h), px = d.data;
+    let x0 = w, y0 = h, x1 = -1, y1 = -1;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4;
+        const lum = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
+        // Light paper fades out; ink keeps its colour with soft edges
+        const a = px[i + 3] * Math.max(0, Math.min(1, (225 - lum) / 60));
+        px[i + 3] = a;
+        if (a > 24) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      }
+    }
+    if (x1 < 0) throw new Error('No signature found in that image. Use dark ink on a light background.');
+    ctx.putImageData(d, 0, 0);
+    x0 = Math.max(0, x0 - 4); y0 = Math.max(0, y0 - 4); x1 = Math.min(w - 1, x1 + 4); y1 = Math.min(h - 1, y1 + 4);
+    const cw = x1 - x0 + 1, ch = y1 - y0 + 1;
+    let scale = Math.min(1, 600 / cw, 200 / ch);
+    for (let k = 0; k < 14; k++) {
+      const o = document.createElement('canvas');
+      o.width = Math.max(1, Math.round(cw * scale));
+      o.height = Math.max(1, Math.round(ch * scale));
+      o.getContext('2d').drawImage(c, x0, y0, cw, ch, 0, 0, o.width, o.height);
+      const out = o.toDataURL('image/png');
+      if (out.length <= ICD_MAX_SIGN) return out;
+      scale *= 0.82;
+    }
+    throw new Error('That signature image is too detailed. Try a cleaner scan.');
+  }
+}
+
 // Inserts the blocks into a finished invoice document (any template, or a
-// Custom HTML layout). opts: { accent, mg: { left, right }, editable, selId }.
-// editable adds the preview-only drag affordances.
+// Custom HTML layout). opts: { accent, mg: { left, right }, date, editable, selId }.
+// date is what signature blocks print; editable adds the preview-only drag affordances.
 function _icdInject(html, blocks, opts = {}) {
   const list = (blocks || []).map(_icdNormalize).filter(b => b.show && _icdHasContent(b));
   if (!list.length || typeof DOMParser === 'undefined') return html;
@@ -34896,6 +35030,7 @@ function _icdInject(html, blocks, opts = {}) {
 .icd-blk{color:#334155;line-height:1.5;box-sizing:border-box;page-break-inside:avoid;break-inside:avoid;word-wrap:break-word}
 .icd-blk.icd-slot{margin-top:14px;margin-bottom:14px}
 .icd-blk.icd-free{position:absolute;z-index:3;margin:0}
+.icd-pin{position:relative;height:0;margin:0;padding:0;border:0;overflow:visible}
 .icd-blk.icd-box{border:1px solid #e2e8f0;background:#f8fafc;border-radius:6px;padding:10px 12px}
 .icd-blk.icd-accent{border-left:3px solid ${a};padding:2px 0 2px 10px}
 .icd-blk.icd-accent.icd-r{border-left:0;border-right:3px solid ${a};padding:2px 10px 2px 0}
@@ -34912,8 +35047,21 @@ function _icdInject(html, blocks, opts = {}) {
 .icd-blk blockquote{border-left:2px solid #cbd5e1;padding-left:8px;color:#64748b}
 .icd-blk hr{border:0;border-top:1px solid #cbd5e1;margin:.5em 0}
 .icd-blk a{color:inherit}
+.icd-blk .icd-sg,.icd-blk .icd-sg-a{width:100% !important;border-collapse:collapse;table-layout:fixed;margin:0 !important;border:0 !important;font-size:inherit !important}
+.icd-blk .icd-sg td{border:0 !important;background:transparent !important;padding:0 !important;text-align:center !important;font-size:inherit !important;color:inherit;vertical-align:top}
+.icd-blk .icd-sg-a td{vertical-align:bottom;padding-bottom:2px !important}
+.icd-sg-a img{max-width:100%;-webkit-user-drag:none}
+.icd-sg-l{border-top:1px solid #475569;margin:0 6%}
+.icd-sg-b{font-size:.88em;color:#64748b;margin-top:3px}
+.icd-sg-n{font-weight:700;color:#0f172a;margin-top:1px}
+.icd-sg-d{font-size:.88em;color:#64748b;margin-top:5px}
+.icd-sg-dl{display:inline-block;width:50%;height:.9em;border-bottom:1px solid #475569}
+.icd-sg-sp{height:4mm}
 ${opts.editable ? `.icd-blk{cursor:move;user-select:none}.icd-blk:hover{outline:1.5px dashed ${a};outline-offset:3px}
-.icd-blk.icd-sel{outline:1.5px dashed ${a};outline-offset:5px}.icd-blk.icd-drag{opacity:.85;outline-style:solid}` : ''}`;
+.icd-blk.icd-sel{outline:1.5px dashed ${a};outline-offset:5px}.icd-blk.icd-drag{opacity:.85;outline-style:solid}
+.icd-blk.icd-slot.icd-sel{position:relative}
+.icd-rz{position:absolute;right:-11px;bottom:-11px;width:11px;height:11px;border-radius:3px;background:#fff;border:2px solid ${a};cursor:nwse-resize;z-index:4;box-sizing:border-box}
+.icd-rz:hover{background:${a}}` : ''}`;
   doc.head.appendChild(css);
 
   const pg    = doc.querySelector('.pg') || doc.body;
@@ -34947,7 +35095,10 @@ ${opts.editable ? `.icd-blk{cursor:move;user-select:none}.icd-blk:hover{outline:
     const free = b.pos === 'free';
     el.className = `icd-blk ${free ? 'icd-free' : 'icd-slot'}${b.style !== 'plain' ? ' icd-' + b.style : ''}${b.border ? '' : ' icd-nob'}${b.align === 'right' ? ' icd-r' : ''}${opts.selId === b.id ? ' icd-sel' : ''}`;
     let st = `font-size:${b.size}px;text-align:${b.align};`;
-    if (free) {
+    if (free && b.anchor !== 'page') {
+      // Inside its spot's pin: x / y from the spot, width % of the column
+      st += `left:${b.x}mm;top:${b.y}mm;width:${b.width}%;`;
+    } else if (free) {
       st += `left:${b.x}mm;top:${b.y}mm;width:calc((100% - ${mL + mR}mm) * ${b.width / 100});`;
     } else {
       st += `width:${b.width}%;`;
@@ -34956,18 +35107,34 @@ ${opts.editable ? `.icd-blk{cursor:move;user-select:none}.icd-blk:hover{outline:
     }
     el.setAttribute('style', st);
     el.innerHTML = (b.title.trim() ? `<div class="icd-t">${escHtml(b.title.trim())}</div>` : '')
-      + `<div class="icd-c">${typeof RichText !== 'undefined' ? RichText.clean(b.html) : _qtplSanitize(b.html)}</div>`;
+      + `<div class="icd-c">${b.kind === 'sign' ? _icdSignHtml(b, opts.date) : typeof RichText !== 'undefined' ? RichText.clean(b.html) : _qtplSanitize(b.html)}</div>`
+      // Preview only: the corner handle that resizes the selected block
+      + (opts.editable && opts.selId === b.id ? `<span class="icd-rz" title="${b.kind === 'sign' ? 'Drag to resize the signature' : 'Drag to change the width'}"></span>` : '');
     return el;
   };
 
   // Blocks keep their list order within a spot. Every anchor is found before
   // anything is inserted, so one spot's blocks never shift another's anchor.
-  const groups = {};
-  list.forEach(b => { (groups[b.pos] = groups[b.pos] || []).push(b); });
-  const spots = Object.keys(ICD_POSITIONS).filter(p => p !== 'free' && groups[p]).map(p => ({ p, ...anchor(p) }));
+  // Free blocks pinned to a spot go in a zero-height pin at the top of that
+  // spot. The editable preview gets a pin at every spot, so a drop can be
+  // measured against the nearest one above it.
+  const groups = {}, pins = {};
+  list.forEach(b => {
+    const key = b.pos === 'free' && b.anchor !== 'page' ? b.anchor : b.pos;
+    const into = b.pos === 'free' && b.anchor !== 'page' ? pins : groups;
+    (into[key] = into[key] || []).push(b);
+  });
+  const spots = ICD_ANCHORS.filter(p => groups[p] || pins[p] || opts.editable).map(p => ({ p, ...anchor(p) }));
   spots.forEach(({ p, parent, before }) => {
     const frag = doc.createDocumentFragment();
-    groups[p].forEach(b => frag.appendChild(build(b)));
+    if (pins[p] || opts.editable) {
+      const pin = doc.createElement('div');
+      pin.className = 'icd-pin';
+      pin.dataset.icdPin = p;
+      (pins[p] || []).forEach(b => pin.appendChild(build(b)));
+      frag.appendChild(pin);
+    }
+    (groups[p] || []).forEach(b => frag.appendChild(build(b)));
     parent.insertBefore(frag, before && before.parentNode === parent ? before : null);
   });
   if (groups.free) {
@@ -34992,32 +35159,86 @@ const ICD_PRESETS = {
     title: 'Payment Terms', pos: 'bottom', style: 'plain', width: 100,
     html: '<ul><li>Payment is due within 14 days of the invoice date.</li><li>Please quote the invoice number with your payment.</li></ul>',
   }),
-  sign:  () => ({
-    title: '', pos: 'bottom', style: 'plain', width: 40, align: 'right',
-    html: '<p><br><br>______________________________<br>Authorised Signature</p>',
-  }),
+  sign:  () => ({ kind: 'sign', title: '', pos: 'bottom', style: 'plain', width: 70, align: 'right' }),
 };
+
+// ── Bank details block: filled from the business's own bank accounts ──
+// Accounts with no account number, and petty cash / card / loan accounts,
+// are left out. Operating accounts come first, then savings.
+let _icdBankList = null;
+async function _icdBankAccounts() {
+  if (_icdBankList) return _icdBankList;
+  try {
+    const res = await API.accounts();
+    if (res.status !== 200) return [];
+    const rank = { operating: 0, savings: 1 };
+    _icdBankList = (res.body?.data ?? [])
+      .filter(a => (a.bank_account_number || '').trim() && !['petty_cash', 'credit_card', 'loan'].includes(a.category))
+      .sort((a, b) => (rank[a.category] ?? 2) - (rank[b.category] ?? 2));
+    return _icdBankList;
+  } catch (_) { return []; }
+}
+function _icdBankHtml(a) {
+  const rows = [['Bank', a.bank_name], ['Account name', a.account_name], ['Account no', a.bank_account_number], ['Branch', a.branch]]
+    .filter(([, v]) => (v || '').toString().trim())
+    .map(([k, v]) => `<strong>${k}:</strong> ${escHtml(String(v).trim())}`);
+  return `<p>${rows.join('<br>')}</p>`;
+}
+const _icdIsBank = b => !!b && b.kind !== 'sign' && /bank|account/i.test(b.title || '');
+
+// Shows the "Fill from account" picker for a bank block when accounts exist
+async function _isetupSyncBankPicker() {
+  const field = $('#isetup-cd-bank-field'), sel = $('#isetup-cd-bank');
+  if (!field || !sel) return;
+  const b = _isetupSelBlock();
+  if (!_icdIsBank(b)) { field.style.display = 'none'; return; }
+  const list = await _icdBankAccounts();
+  if (_isetupSelBlock() !== b) return;
+  field.style.display = list.length ? '' : 'none';
+  sel.innerHTML = '<option value="" disabled selected hidden>Choose an account...</option>'
+    + list.map(a => `<option value="${escHtml(String(a.id))}">${escHtml(a.account_name || '')}${a.bank_name ? ' · ' + escHtml(a.bank_name) : ''} · ${escHtml(a.bank_account_number)}</option>`).join('');
+}
 
 const _isetupSelBlock = () => _isetupBlocks.find(b => b.id === _isetupBlockSel) || null;
 
 function _isetupPreviewBlocks(html, accent, mg) {
-  return _icdInject(html, _isetupBlocks, { accent, mg, editable: true, selId: _isetupBlockSel });
+  const d = new Date();
+  const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return _icdInject(html, _isetupBlocks, { accent, mg, date: today, editable: true, selId: _isetupBlockSel });
+}
+
+// What the setup list calls a block, and its icon
+function _icdBlockName(b) {
+  return b.title.trim() || (b.kind === 'sign' ? 'Signature' : '')
+    || (b.html || '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40) || 'Text note';
+}
+function _icdBlockIcon(b) {
+  if (b.kind === 'sign') return 'fa-signature';
+  if (/bank|account/i.test(b.title)) return 'fa-building-columns';
+  if (/terms|payment|condition/i.test(b.title)) return 'fa-file-contract';
+  return 'fa-note-sticky';
 }
 
 function _isetupRenderBlockList() {
   const list = $('#isetup-cd-list');
   if (!list) return;
   list.innerHTML = _isetupBlocks.map((b, i) => {
-    const name = b.title.trim() || (b.html || '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40) || 'Untitled block';
     return `<div class="isetup-cd-row${b.id === _isetupBlockSel ? ' active' : ''}${b.show ? '' : ' off'}" data-cd-id="${escHtml(b.id)}">
-      <div class="isetup-cd-info"><div class="isetup-cd-name">${escHtml(name)}</div><div class="isetup-cd-where">${escHtml(ICD_POSITIONS[b.pos])}</div></div>
+      <span class="isetup-cd-ico"><i class="fa ${_icdBlockIcon(b)}"></i></span>
+      <div class="isetup-cd-info"><div class="isetup-cd-name">${escHtml(_icdBlockName(b))}</div><div class="isetup-cd-where">${escHtml(ICD_POSITIONS[b.pos])}${b.show ? '' : ' - hidden'}</div></div>
       <button type="button" class="isetup-cd-act" data-cd-act="up" title="Move up"${i === 0 ? ' disabled' : ''}><i class="fa fa-arrow-up"></i></button>
       <button type="button" class="isetup-cd-act" data-cd-act="toggle" title="${b.show ? 'Hide on invoice' : 'Show on invoice'}"><i class="fa ${b.show ? 'fa-eye' : 'fa-eye-slash'}"></i></button>
       <button type="button" class="isetup-cd-act is-danger" data-cd-act="del" title="Delete"><i class="fa fa-trash"></i></button>
     </div>`;
   }).join('');
-  const addBtn = $('#isetup-cd-add');
-  if (addBtn) addBtn.disabled = _isetupBlocks.length >= ICD_MAX_BLOCKS;
+  const full = _isetupBlocks.length >= ICD_MAX_BLOCKS;
+  $('#isetup-cd-tiles')?.querySelectorAll('[data-cd-preset]').forEach(t => {
+    t.disabled = full;
+    t.title = full ? `You can add up to ${ICD_MAX_BLOCKS} sections.` : '';
+  });
+  const nm = $('#isetup-cd-ed-name');
+  const sel = _isetupSelBlock();
+  if (nm && sel) nm.textContent = 'Editing: ' + _icdBlockName(sel);
 }
 
 // Fills the editor fields from the selected block (no preview refresh)
@@ -35038,18 +35259,81 @@ function _isetupFillBlockEditor() {
   $('#isetup-cd-size').value  = b.size;
   $('#isetup-cd-style').value = b.style;
   $('#isetup-cd-border').checked = b.border;
+  if (b.kind === 'sign') {
+    $('#isetup-cd-sig-layout').value  = b.sig_layout;
+    $('#isetup-cd-sig-label').value   = b.sig_label;
+    $('#isetup-cd-sig-name').value    = b.sig_name;
+    $('#isetup-cd-sig-label2').value  = b.sig_label2;
+    $('#isetup-cd-sig-name2').value   = b.sig_name2;
+    $('#isetup-cd-sig-date').value    = b.sig_date;
+    $('#isetup-cd-sig-dlabel').value  = b.sig_dlabel;
+    $('#isetup-cd-sig-h').value       = b.sig_h;
+    _isetupSigSizeLabel(b);
+    $('#isetup-cd-sig-line').checked  = b.sig_line;
+    const auto = $('#isetup-cd-sig-date option[value="auto"]');
+    if (auto) auto.textContent = _isetupKind === 'quotation' ? 'Quotation date' : 'Invoice date';
+  }
+  const nm = $('#isetup-cd-ed-name');
+  if (nm) nm.textContent = 'Editing: ' + _icdBlockName(b);
   _isetupSyncBlockControls();
+}
+
+function _isetupSigSizeLabel(b) {
+  const v = $('#isetup-cd-sig-h-val');
+  if (v) v.textContent = `${b.sig_h} mm`;
+}
+
+// The uploaded signature thumbnails and their Remove buttons
+function _isetupRenderSigPads() {
+  const b = _isetupSelBlock();
+  if (!b || b.kind !== 'sign') return;
+  [1, 2].forEach(n => {
+    const src = n === 1 ? b.sig_img : b.sig_img2;
+    const pad = $(`#isetup-cd-sig-pad${n}`);
+    if (pad) {
+      pad.innerHTML = src ? `<img src="${escHtml(src)}" alt="Signature">` : '<span><i class="fa fa-signature"></i> Click to upload a signature</span>';
+      pad.title = 'PNG or JPG. The paper background is removed.';
+    }
+    const rm = document.querySelector(`[data-sig-rm="${n}"]`);
+    if (rm) rm.disabled = !src;
+  });
 }
 
 function _isetupSyncBlockControls() {
   const b = _isetupSelBlock();
   if (!b) return;
+  const sign = b.kind === 'sign';
+  $('#isetup-cd-text-field').style.display = sign ? 'none' : '';
+  $('#isetup-cd-sig').style.display = sign ? '' : 'none';
+  if (sign) {
+    const two = b.sig_layout === 'two';
+    $('#isetup-cd-sig-signer2').style.display = two ? '' : 'none';
+    $('#isetup-cd-sig-head1').textContent = two ? 'First signature' : 'Signature';
+    const dl = $('#isetup-cd-sig-dlabel-field');
+    if (dl) dl.style.display = b.sig_date === 'off' ? 'none' : '';
+    _isetupRenderSigPads();
+  }
+  // A signature has no heading (unless an older one already has one),
+  // and text size / style do little for it
+  const show = (id, on) => { const el = $(id); if (el) el.style.display = on ? '' : 'none'; };
+  show('#isetup-cd-title-field', !sign || !!b.title.trim());
+  show('#isetup-cd-size-field', !sign);
+  show('#isetup-cd-style-field', !sign);
   const free = $('#isetup-cd-free');
   if (free) free.style.display = b.pos === 'free' ? '' : 'none';
+  // A pinned block's x / y count from its spot, not the page corner
+  const pinned = b.pos === 'free' && b.anchor !== 'page';
+  const xl = $('#isetup-cd-x-lbl'), yl = $('#isetup-cd-y-lbl'), ah = $('#isetup-cd-anchor-hint');
+  if (xl) xl.textContent = pinned ? 'Across (mm)' : 'From left (mm)';
+  if (yl) yl.textContent = pinned ? 'Down (mm)' : 'From top (mm)';
+  if (ah) {
+    ah.style.display = pinned ? '' : 'none';
+    ah.querySelector('span').textContent = pinned ? `Moves with: ${ICD_POSITIONS[b.anchor]}` : '';
+  }
   // Plain text has no border to remove
-  const bf = $('#isetup-cd-border-field');
-  if (bf) bf.style.display = b.style === 'plain' ? 'none' : '';
+  show('#isetup-cd-border-field', !sign && b.style !== 'plain');
   $('#isetup-cd-align')?.querySelectorAll('button').forEach(btn => btn.classList.toggle('on', btn.dataset.align === b.align));
+  _isetupSyncBankPicker();
 }
 
 function _isetupSelectBlock(id) {
@@ -35065,14 +35349,26 @@ function _isetupBlocksChanged(now) {
   _isetupCdTimer = setTimeout(() => _isetupUpdatePreview(true), 160);
 }
 
-$('#isetup-cd-add')?.addEventListener('click', () => {
-  if (_isetupBlocks.length >= ICD_MAX_BLOCKS) return;
-  const preset = ICD_PRESETS[$('#isetup-cd-preset')?.value] || ICD_PRESETS.blank;
+$('#isetup-cd-tiles')?.addEventListener('click', e => {
+  const tile = e.target.closest('[data-cd-preset]');
+  if (!tile || tile.disabled || _isetupBlocks.length >= ICD_MAX_BLOCKS) return;
+  const preset = ICD_PRESETS[tile.dataset.cdPreset] || ICD_PRESETS.blank;
   const b = _icdNormalize(preset());
   _isetupBlocks.push(b);
   _isetupSelectBlock(b.id);
   _isetupBlocksChanged(true);
-  setTimeout(() => ($('#isetup-cd-title')?.value ? $('#isetup-cd-text')?._rte?.body : $('#isetup-cd-title'))?.focus(), 30);
+  // A new bank block takes the first bank account, unless the text was
+  // already typed over while the list loaded
+  if (tile.dataset.cdPreset === 'bank') {
+    const sample = b.html;
+    _icdBankAccounts().then(list => {
+      if (list.length && b.html === sample && _isetupBlocks.includes(b)) _isetupSetBlockHtml(b, _icdBankHtml(list[0]));
+    });
+  }
+  setTimeout(() => {
+    $('#isetup-cd-editor')?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    if (b.kind !== 'sign') ($('#isetup-cd-title')?.value ? $('#isetup-cd-text')?._rte?.body : $('#isetup-cd-title'))?.focus({ preventScroll: true });
+  }, 30);
 });
 
 $('#isetup-cd-list')?.addEventListener('click', async e => {
@@ -35112,13 +35408,88 @@ $('#isetup-cd-editor')?.addEventListener('input', e => {
   const b = _isetupSelBlock();
   if (!b) return;
   const t = e.target;
-  if (t.id === 'isetup-cd-title') { b.title = t.value.slice(0, 80); _isetupRenderBlockList(); }
+  if (t.id === 'isetup-cd-title') { b.title = t.value.slice(0, 80); _isetupRenderBlockList(); _isetupSyncBankPicker(); }
   else if (t.closest?.('.bp-rte-body')) { b.html = $('#isetup-cd-text')?.value || ''; _isetupRenderBlockList(); }
-  else if (t.id === 'isetup-cd-x' || t.id === 'isetup-cd-y' || t.id === 'isetup-cd-width' || t.id === 'isetup-cd-size') {
+  else if (t.id === 'isetup-cd-x' || t.id === 'isetup-cd-y' || t.id === 'isetup-cd-width' || t.id === 'isetup-cd-size' || t.id === 'isetup-cd-sig-h') {
     if (t.value === '') return;
-    Object.assign(b, _icdNormalize({ ...b, [{ 'isetup-cd-x': 'x', 'isetup-cd-y': 'y', 'isetup-cd-width': 'width', 'isetup-cd-size': 'size' }[t.id]]: t.value }));
+    Object.assign(b, _icdNormalize({ ...b, [{ 'isetup-cd-x': 'x', 'isetup-cd-y': 'y', 'isetup-cd-width': 'width', 'isetup-cd-size': 'size', 'isetup-cd-sig-h': 'sig_h' }[t.id]]: t.value }));
+    if (t.id === 'isetup-cd-sig-h') _isetupSigSizeLabel(b);
+  } else if (ISETUP_SIG_TEXT[t.id]) {
+    Object.assign(b, _icdNormalize({ ...b, [ISETUP_SIG_TEXT[t.id]]: t.value }));
   } else return;
   _isetupBlocksChanged();
+});
+
+// "Fill from account": writes the chosen account into the bank block's text.
+// The text stays editable afterwards.
+function _isetupSetBlockHtml(b, html) {
+  b.html = html;
+  if (_isetupSelBlock() === b) {
+    const ta = $('#isetup-cd-text');
+    if (ta) { ta.value = html; if (ta._rte) RichText.refresh(ta); }
+  }
+  _isetupRenderBlockList();
+  _isetupBlocksChanged(true);
+}
+// In-app styled list instead of the OS dropdown
+if ($('#isetup-cd-bank')) makeSelectSearchable($('#isetup-cd-bank'));
+$('#isetup-cd-bank')?.addEventListener('change', async e => {
+  const b = _isetupSelBlock();
+  const a = (await _icdBankAccounts()).find(x => String(x.id) === e.target.value);
+  e.target.value = '';
+  if (b && a) _isetupSetBlockHtml(b, _icdBankHtml(a));
+});
+
+// Signature block text fields → block keys
+const ISETUP_SIG_TEXT = {
+  'isetup-cd-sig-label':  'sig_label',
+  'isetup-cd-sig-name':   'sig_name',
+  'isetup-cd-sig-label2': 'sig_label2',
+  'isetup-cd-sig-name2':  'sig_name2',
+  'isetup-cd-sig-dlabel': 'sig_dlabel',
+};
+
+// Upload / remove a signature image. Which signer the file picker is for.
+let _isetupSigSlot = 1;
+let _isetupSigBusy = false;
+$('#isetup-cd-sig')?.addEventListener('click', e => {
+  const b = _isetupSelBlock();
+  if (!b || b.kind !== 'sign') return;
+  const pad = e.target.closest('.isetup-sig-pad');
+  const up  = e.target.closest('[data-sig-up]');
+  const rm  = e.target.closest('[data-sig-rm]');
+  if (up || pad) {
+    if (_isetupSigBusy) return;
+    _isetupSigSlot = up ? +up.dataset.sigUp : (pad.id.endsWith('2') ? 2 : 1);
+    const f = $('#isetup-cd-sig-file');
+    f.value = '';
+    f.click();
+  } else if (rm) {
+    b[+rm.dataset.sigRm === 2 ? 'sig_img2' : 'sig_img'] = '';
+    _isetupRenderSigPads();
+    _isetupBlocksChanged(true);
+  }
+});
+$('#isetup-cd-sig-file')?.addEventListener('change', async e => {
+  const file = e.target.files?.[0];
+  const b = _isetupSelBlock();
+  if (!file || !b || b.kind !== 'sign') return;
+  const slot = _isetupSigSlot;
+  const pad = $(`#isetup-cd-sig-pad${slot}`);
+  _isetupSigBusy = true;
+  pad?.classList.add('is-busy');
+  if (pad) pad.innerHTML = '<i class="fa fa-spinner fa-spin"></i>';
+  try {
+    b[slot === 2 ? 'sig_img2' : 'sig_img'] = await _icdReadSignature(file);
+    _isetupBlocksChanged(true);
+  } catch (err) {
+    toast(err.message || 'Could not read that image.', 'error');
+  } finally {
+    _isetupSigBusy = false;
+    pad?.classList.remove('is-busy');
+    // The user may have picked another block meanwhile
+    _isetupRenderSigPads();
+  }
 });
 $('#isetup-cd-editor')?.addEventListener('change', e => {
   const b = _isetupSelBlock();
@@ -35127,10 +35498,14 @@ $('#isetup-cd-editor')?.addEventListener('change', e => {
   if (t.id === 'isetup-cd-pos') { b.pos = t.value; _isetupRenderBlockList(); _isetupSyncBlockControls(); }
   else if (t.id === 'isetup-cd-style') { b.style = t.value; _isetupSyncBlockControls(); }
   else if (t.id === 'isetup-cd-border') b.border = t.checked;
-  else if (['isetup-cd-x', 'isetup-cd-y', 'isetup-cd-width', 'isetup-cd-size'].includes(t.id)) {
+  else if (t.id === 'isetup-cd-sig-layout') { b.sig_layout = t.value; _isetupSyncBlockControls(); }
+  else if (t.id === 'isetup-cd-sig-date') { b.sig_date = t.value; _isetupSyncBlockControls(); }
+  else if (t.id === 'isetup-cd-sig-line') b.sig_line = t.checked;
+  else if (['isetup-cd-x', 'isetup-cd-y', 'isetup-cd-width', 'isetup-cd-size', 'isetup-cd-sig-h'].includes(t.id)) {
     // Show the clamped value once the user leaves the field
     $('#isetup-cd-x').value = b.x; $('#isetup-cd-y').value = b.y;
     $('#isetup-cd-width').value = b.width; $('#isetup-cd-size').value = b.size;
+    if (b.kind === 'sign') $('#isetup-cd-sig-h').value = b.sig_h;
     return;
   } else return;
   _isetupBlocksChanged(true);
@@ -35143,6 +35518,72 @@ $('#isetup-cd-align')?.addEventListener('click', e => {
   _isetupSyncBlockControls();
   _isetupBlocksChanged(true);
 });
+
+// Drag the corner handle of the selected block on the preview. A text block
+// changes width; a signature grows or shrinks as a whole (width and
+// signature height together). The preview is changed in place while
+// dragging and redrawn from the block on release.
+function _isetupResizeBlock(doc, el, b, e) {
+  const sx = e.clientX, sy = e.clientY;
+  const r  = el.getBoundingClientRect();
+  const w0 = r.width || 1, h0 = r.height || 1;
+  const sign = b.kind === 'sign';
+  const sh0 = b.sig_h;
+  let avail;
+  if (b.pos === 'free' && el.parentElement?.classList.contains('icd-pin')) {
+    // A pinned block's width % is of its pin (the spot's column)
+    avail = el.parentElement.getBoundingClientRect().width;
+  } else if (b.pos === 'free') {
+    const pg = doc.querySelector('.pg') || doc.body;
+    const lv = _isetupReadLive();
+    avail = pg.getBoundingClientRect().width - ((lv.mgLeft || 0) + (lv.mgRight || 0)) * INV_MM_PX;
+  } else if (el.parentElement) {
+    // A slot block's width % is of its parent's content box
+    const ps = getComputedStyle(el.parentElement);
+    avail = el.parentElement.clientWidth - (parseFloat(ps.paddingLeft) || 0) - (parseFloat(ps.paddingRight) || 0);
+  }
+  if (!(avail > 0)) avail = w0;
+  const minW = avail * 0.1;
+  // The signature areas (not the fixed-height date box of the stacked layout)
+  const areas = sign ? [...el.querySelectorAll('.icd-sg-a')].filter(t => t.style.height === `${sh0}mm`) : [];
+  const imgs  = sign ? [...el.querySelectorAll('.icd-sg-a img')] : [];
+  let nw = w0, nh = sh0, moved = false;
+  el.classList.add('icd-drag');
+  const move = ev => {
+    const dx = ev.clientX - sx, dy = ev.clientY - sy;
+    if (!moved && Math.abs(dx) < 2 && Math.abs(dy) < 2) return;
+    moved = true;
+    if (sign) {
+      // Diagonal drag scales the whole signature
+      let k = ((w0 + dx) / w0 + (h0 + dy) / h0) / 2;
+      const lo = Math.max(8 / sh0, minW / w0), hi = Math.min(40 / sh0, avail / w0);
+      k = lo <= hi ? Math.min(hi, Math.max(lo, k)) : Math.min(40 / sh0, Math.max(8 / sh0, k));
+      nw = Math.min(avail, Math.max(minW, w0 * k));
+      nh = Math.min(40, Math.max(8, sh0 * k));
+      areas.forEach(t => { t.style.height = nh + 'mm'; });
+      imgs.forEach(i => { i.style.maxHeight = nh + 'mm'; });
+    } else {
+      nw = Math.min(avail, Math.max(minW, w0 + dx));
+    }
+    el.style.width = nw + 'px';
+  };
+  let done = false;
+  const up = () => {
+    if (done) return;
+    done = true;
+    doc.removeEventListener('mousemove', move);
+    doc.removeEventListener('mouseup', up);
+    window.removeEventListener('mouseup', up);
+    el.classList.remove('icd-drag');
+    if (!moved) return;
+    Object.assign(b, _icdNormalize({ ...b, width: Math.round(nw / avail * 100), ...(sign ? { sig_h: Math.round(nh) } : {}) }));
+    _isetupFillBlockEditor();
+    _isetupBlocksChanged(true);
+  };
+  doc.addEventListener('mousemove', move);
+  doc.addEventListener('mouseup', up);
+  window.addEventListener('mouseup', up);
+}
 
 // Drag blocks on the preview. Clicking a block selects it; dragging it more
 // than a few pixels turns it into a free-position block at the drop spot.
@@ -35158,6 +35599,7 @@ $('#isetup-prev-frame')?.addEventListener('load', () => {
     if (!b) return;
     e.preventDefault();
     e.stopPropagation();
+    if (e.target.closest('.icd-rz')) { _isetupResizeBlock(doc, el, b, e); return; }
     const pg = doc.querySelector('.pg') || doc.body;
     const sx = e.clientX, sy = e.clientY;
     let started = false, ox = 0, oy = 0, w = 0, pw = 0, x = 0, y = 0;
@@ -35188,15 +35630,30 @@ $('#isetup-prev-frame')?.addEventListener('load', () => {
       doc.removeEventListener('mouseup', up);
       window.removeEventListener('mouseup', up);
       if (started) {
-        if (b.pos !== 'free') {
-          // Keep the on-screen width when leaving the layout flow
-          const lv = _isetupReadLive();
-          const content = pw - ((lv.mgLeft || 0) + (lv.mgRight || 0)) * INV_MM_PX;
-          b.width = Math.round(Math.min(100, Math.max(10, content > 0 ? w / content * 100 : 100)));
-        }
+        // Pin the block to the nearest layout spot above where it was
+        // dropped, so it moves with that part of the invoice when a real
+        // one is longer or shorter than the sample
+        const r = el.getBoundingClientRect();
+        let pin = null;
+        doc.querySelectorAll('[data-icd-pin]').forEach(p => {
+          if (p.getBoundingClientRect().top <= r.top + 1) pin = p;
+        });
+        const pct = basis => Math.round(Math.min(100, Math.max(10, basis > 0 ? w / basis * 100 : 100)));
         b.pos = 'free';
-        b.x = Math.round(x / INV_MM_PX * 10) / 10;
-        b.y = Math.round(y / INV_MM_PX * 10) / 10;
+        if (pin) {
+          const pr = pin.getBoundingClientRect();
+          b.anchor = pin.dataset.icdPin;
+          b.x = Math.round(Math.max(0, r.left - pr.left) / INV_MM_PX * 10) / 10;
+          b.y = Math.round(Math.max(0, r.top - pr.top) / INV_MM_PX * 10) / 10;
+          b.width = pct(pr.width);
+        } else {
+          // Dropped in the header, above every spot: from the page's top-left
+          const lv = _isetupReadLive();
+          b.anchor = 'page';
+          b.x = Math.round(x / INV_MM_PX * 10) / 10;
+          b.y = Math.round(y / INV_MM_PX * 10) / 10;
+          b.width = pct(pw - ((lv.mgLeft || 0) + (lv.mgRight || 0)) * INV_MM_PX);
+        }
       }
       _isetupSelectBlock(b.id);
       _isetupBlocksChanged(true);

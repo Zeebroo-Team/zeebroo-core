@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Invoice {{ $invoice->invoice_number }} — {{ $business->name }}</title>
+<title>Invoice {{ $invoice->invoice_number }} - {{ $business->name }}</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;}
 body{font-family:'Segoe UI',Arial,sans-serif;font-size:14px;color:#1e293b;background:#f1f5f9;min-height:100vh;padding:32px 16px 60px;}
@@ -202,7 +202,7 @@ tbody td.muted{color:#64748b;font-size:12px;}
                         @php
                             $isService     = $item->service_item_id && $item->serviceItem;
                             $boundProducts = $isService ? $item->serviceItem->products : collect();
-                            $label         = $item->serviceItem?->name ?? $item->product?->name ?? ($item->description ?: '—');
+                            $label         = $item->serviceItem?->name ?? $item->product?->name ?? ($item->description ?: '-');
                             $sublabel      = (!$item->serviceItem && $item->product && $item->description && $item->description !== $item->product->name)
                                            ? $item->description : null;
                         @endphp

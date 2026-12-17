@@ -20202,30 +20202,94 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         </div>
 
         <!-- Custom data blocks (bank details, terms...) placed anywhere on the page -->
-        <div class="isetup-sec-title" style="margin-top:20px"><i class="fa fa-note-sticky"></i> Custom Data</div>
-        <div class="isetup-hint isetup-cd-intro">Add your own details, like bank account or payment terms, and place them anywhere on the invoice.</div>
+        <div class="isetup-sec-title" style="margin-top:20px"><i class="fa fa-layer-group"></i> Extra Sections</div>
+        <div class="isetup-hint isetup-cd-intro">Add bank details, payment terms or a signature to every invoice.</div>
         <div id="isetup-cd-list" class="isetup-cd-list"></div>
-        <div class="isetup-cd-add">
-          <select id="isetup-cd-preset" class="isetup-sel" title="What to start the new block with">
-            <option value="blank">Blank block</option>
-            <option value="bank">Bank details</option>
-            <option value="terms">Payment terms</option>
-            <option value="sign">Signature line</option>
-          </select>
-          <button type="button" class="isetup-custom-btn is-primary" id="isetup-cd-add"><i class="fa fa-plus"></i> Add</button>
+        <div class="isetup-cd-tiles" id="isetup-cd-tiles">
+          <button type="button" class="isetup-cd-tile" data-cd-preset="bank" title="Bank details - Where to pay"><i class="fa fa-building-columns"></i><span class="isetup-cd-tile-name">Bank details</span><span class="isetup-cd-tile-sub">Where to pay</span></button>
+          <button type="button" class="isetup-cd-tile" data-cd-preset="terms" title="Payment terms - Due dates, rules"><i class="fa fa-file-contract"></i><span class="isetup-cd-tile-name">Payment terms</span><span class="isetup-cd-tile-sub">Due dates, rules</span></button>
+          <button type="button" class="isetup-cd-tile" data-cd-preset="sign" title="Signature - Upload and sign"><i class="fa fa-signature"></i><span class="isetup-cd-tile-name">Signature</span><span class="isetup-cd-tile-sub">Upload and sign</span></button>
+          <button type="button" class="isetup-cd-tile" data-cd-preset="blank" title="Text note - Any other text"><i class="fa fa-note-sticky"></i><span class="isetup-cd-tile-name">Text note</span><span class="isetup-cd-tile-sub">Any other text</span></button>
         </div>
 
         <div id="isetup-cd-editor" class="isetup-cd-editor" style="display:none">
-          <div class="isetup-field">
-            <label class="isetup-lbl" for="isetup-cd-title">Title</label>
-            <input type="text" id="isetup-cd-title" class="isetup-sel" maxlength="80" placeholder="e.g. Bank Details (leave empty to hide)">
+          <div class="isetup-cd-ed-head"><i class="fa fa-pen"></i> <span id="isetup-cd-ed-name">Edit section</span></div>
+
+          <div class="isetup-cd-grp-title">Content</div>
+          <div class="isetup-field" id="isetup-cd-title-field">
+            <label class="isetup-lbl" for="isetup-cd-title">Heading</label>
+            <input type="text" id="isetup-cd-title" class="isetup-sel" maxlength="80" placeholder="e.g. Bank Details (leave empty for no heading)">
           </div>
-          <div class="isetup-field">
-            <label class="isetup-lbl" for="isetup-cd-text">Content</label>
+          <div class="isetup-field" id="isetup-cd-bank-field" style="display:none">
+            <label class="isetup-lbl" for="isetup-cd-bank">Fill from account</label>
+            <select id="isetup-cd-bank" class="isetup-sel"></select>
+          </div>
+          <div class="isetup-field" id="isetup-cd-text-field">
+            <label class="isetup-lbl" for="isetup-cd-text">Text</label>
             <textarea id="isetup-cd-text" placeholder="Type the details to print..."></textarea>
           </div>
+          <!-- Signature block (kind 'sign') -->
+          <div id="isetup-cd-sig" class="isetup-cd-sig" style="display:none">
+            <div class="isetup-field">
+              <label class="isetup-lbl" for="isetup-cd-sig-layout">Layout</label>
+              <select id="isetup-cd-sig-layout" class="isetup-sel">
+                <option value="side">Signature and date side by side</option>
+                <option value="stack">Date under the signature</option>
+                <option value="two">Two signatures</option>
+              </select>
+            </div>
+            <div class="isetup-sig-signer">
+              <div class="isetup-lbl" id="isetup-cd-sig-head1">Signature</div>
+              <div class="isetup-sig-pad" id="isetup-cd-sig-pad1"></div>
+              <div class="isetup-sig-btns">
+                <button type="button" class="isetup-custom-btn" data-sig-up="1"><i class="fa fa-file-arrow-up"></i> Upload</button>
+                <button type="button" class="isetup-custom-btn" data-sig-rm="1"><i class="fa fa-trash"></i> Remove</button>
+              </div>
+              <input type="text" id="isetup-cd-sig-label" class="isetup-sel" maxlength="60" placeholder="Label, e.g. Authorised Signature" title="Label under the line">
+              <input type="text" id="isetup-cd-sig-name" class="isetup-sel" maxlength="80" placeholder="Name or title (optional)" title="Name or title under the label">
+            </div>
+            <div class="isetup-sig-signer" id="isetup-cd-sig-signer2">
+              <div class="isetup-lbl">Second signature</div>
+              <div class="isetup-sig-pad" id="isetup-cd-sig-pad2"></div>
+              <div class="isetup-sig-btns">
+                <button type="button" class="isetup-custom-btn" data-sig-up="2"><i class="fa fa-file-arrow-up"></i> Upload</button>
+                <button type="button" class="isetup-custom-btn" data-sig-rm="2"><i class="fa fa-trash"></i> Remove</button>
+              </div>
+              <input type="text" id="isetup-cd-sig-label2" class="isetup-sel" maxlength="60" placeholder="Label, e.g. Received By" title="Label under the line">
+              <input type="text" id="isetup-cd-sig-name2" class="isetup-sel" maxlength="80" placeholder="Name or title (optional)" title="Name or title under the label">
+            </div>
+            <div class="isetup-field">
+              <label class="isetup-lbl" for="isetup-cd-sig-date">Date</label>
+              <select id="isetup-cd-sig-date" class="isetup-sel">
+                <option value="auto">Invoice date</option>
+                <option value="blank">Blank line to fill by hand</option>
+                <option value="off">Don't show</option>
+              </select>
+            </div>
+            <div class="isetup-field" id="isetup-cd-sig-dlabel-field">
+              <label class="isetup-lbl" for="isetup-cd-sig-dlabel">Date label</label>
+              <input type="text" id="isetup-cd-sig-dlabel" class="isetup-sel" maxlength="40">
+            </div>
+            <div class="isetup-field">
+              <label class="isetup-lbl isetup-cd-range-lbl" for="isetup-cd-sig-h"><span>Signature size</span><span id="isetup-cd-sig-h-val"></span></label>
+              <div class="isetup-cd-range">
+                <span>Small</span>
+                <input type="range" id="isetup-cd-sig-h" min="8" max="40" step="1">
+                <span>Large</span>
+              </div>
+              <div class="isetup-hint">Or drag the corner handle of the signature on the preview.</div>
+            </div>
+            <div class="isetup-field">
+              <label class="isetup-toggle-row" for="isetup-cd-sig-line">
+                <span>Signature line</span>
+                <input type="checkbox" id="isetup-cd-sig-line" checked>
+              </label>
+            </div>
+            <input type="file" id="isetup-cd-sig-file" accept="image/png,image/jpeg" hidden>
+          </div>
+          <div class="isetup-cd-grp-title">Position</div>
           <div class="isetup-field">
-            <label class="isetup-lbl" for="isetup-cd-pos">Position</label>
+            <label class="isetup-lbl" for="isetup-cd-pos">Where on the invoice</label>
             <select id="isetup-cd-pos" class="isetup-sel">
               <option value="after-header">Below the header</option>
               <option value="before-items">Above the items table</option>
@@ -20237,14 +20301,19 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           </div>
           <div class="isetup-margin-grid" id="isetup-cd-free">
             <div class="isetup-margin-field">
-              <label class="isetup-lbl" for="isetup-cd-x">From left (mm)</label>
+              <label class="isetup-lbl" id="isetup-cd-x-lbl" for="isetup-cd-x">From left (mm)</label>
               <input type="number" id="isetup-cd-x" class="isetup-num" min="0" max="400" step="1">
             </div>
             <div class="isetup-margin-field">
-              <label class="isetup-lbl" for="isetup-cd-y">From top (mm)</label>
+              <label class="isetup-lbl" id="isetup-cd-y-lbl" for="isetup-cd-y">From top (mm)</label>
               <input type="number" id="isetup-cd-y" class="isetup-num" min="0" max="2000" step="1">
             </div>
           </div>
+          <div class="isetup-hint" id="isetup-cd-anchor-hint" style="display:none"><i class="fa fa-link"></i> <span></span></div>
+          <div class="isetup-hint isetup-cd-drag-tip"><i class="fa fa-hand-pointer"></i> Tip: drag the section on the preview to move it anywhere. Drag its corner handle to resize it.</div>
+
+          <details class="isetup-cd-more" id="isetup-cd-more">
+          <summary class="isetup-cd-grp-title"><i class="fa fa-chevron-right"></i> Appearance</summary>
           <div class="isetup-field">
             <label class="isetup-lbl">Alignment</label>
             <div class="isetup-cd-seg" id="isetup-cd-align">
@@ -20258,12 +20327,12 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
               <label class="isetup-lbl" for="isetup-cd-width">Width (%)</label>
               <input type="number" id="isetup-cd-width" class="isetup-num" min="10" max="100" step="5">
             </div>
-            <div class="isetup-margin-field">
+            <div class="isetup-margin-field" id="isetup-cd-size-field">
               <label class="isetup-lbl" for="isetup-cd-size">Text size (px)</label>
               <input type="number" id="isetup-cd-size" class="isetup-num" min="8" max="20" step="1">
             </div>
           </div>
-          <div class="isetup-field" style="margin-top:8px">
+          <div class="isetup-field" id="isetup-cd-style-field" style="margin-top:8px">
             <label class="isetup-lbl" for="isetup-cd-style">Style</label>
             <select id="isetup-cd-style" class="isetup-sel">
               <option value="plain">Plain text</option>
@@ -20277,7 +20346,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
               <input type="checkbox" id="isetup-cd-border" checked>
             </label>
           </div>
-          <div class="isetup-hint"><i class="fa fa-hand-pointer"></i> Drag a block on the preview to move it to any spot.</div>
+          </details>
         </div>
 
       </div>

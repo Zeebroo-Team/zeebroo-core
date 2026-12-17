@@ -1710,7 +1710,7 @@
           <td><div class="rd-item-name">${esc(it.name)}</div></td>
           <td class="rd-center-col">${it.qty}</td>
           <td class="rd-right rd-col-price">${esc(fmt(it.price))}</td>
-          <td class="rd-center-col rd-col-disc${it.discount ? ' rd-discount' : ''}">${it.discount ? '25%' : '—'}</td>
+          <td class="rd-center-col rd-col-disc${it.discount ? ' rd-discount' : ''}">${it.discount ? '25%' : '-'}</td>
           <td class="rd-right"><strong>${esc(fmt(it.total))}</strong></td>
         </tr>`).join('');
       const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>TEST-0001</title><style>${RP.docStyles(cfg.paperWidth)}</style></head><body>
@@ -2670,7 +2670,7 @@
             <td><div class="rd-item-name">${esc(it.name)}</div></td>
             <td class="rd-center-col">${it.qty}</td>
             <td class="rd-right rd-col-price">${esc(money(it.price))}</td>
-            <td class="rd-center-col rd-col-disc">—</td>
+            <td class="rd-center-col rd-col-disc">-</td>
             <td class="rd-right"><strong>${esc(money(it.total))}</strong></td>
           </tr>`).join('');
         const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>TEST-0001</title><style>${RP.docStyles(cfg.paperWidth === 58 ? 58 : 80)}</style></head><body>
@@ -2888,7 +2888,7 @@
     const defaultItems = [
       { name: 'Brand Identity Design', desc: 'Logo, colour palette, typography kit', qty: '1', price: `1,800.00${c}`, total: `1,800.00${c}` },
       { name: 'UI / UX Design', desc: '10 screens, mobile-first, Figma source files', qty: '1', price: `3,500.00${c}`, total: `3,500.00${c}` },
-      { name: 'Frontend Development', desc: 'React, Next.js, Tailwind CSS — 40 hrs', qty: '40', price: `85.00${c}`, total: `3,400.00${c}` },
+      { name: 'Frontend Development', desc: 'React, Next.js, Tailwind CSS - 40 hrs', qty: '40', price: `85.00${c}`, total: `3,400.00${c}` },
       { name: 'SEO Optimisation', desc: 'On-page audit + 3-month strategy', qty: '1', price: `650.00${c}`, total: `650.00${c}` },
       { name: 'Monthly Hosting &amp; Support', desc: 'VPS, monitoring, daily backups', qty: '3', price: `120.00${c}`, total: `360.00${c}` },
     ];
@@ -2916,7 +2916,7 @@
       totalsRows,
       grandLabel: nz(ctx.grandLabel, nz(opts.grandLabelDefault, 'Total Due')),
       grandValue: nz(ctx.grandValue, `10,608.17${c}`),
-      notesHtml: nz(ctx.notesHtml, nz(opts.notesDefault, 'Payment due within 14 days.<br>Bank transfer only — details on file.<br>Thank you for your business!')),
+      notesHtml: nz(ctx.notesHtml, nz(opts.notesDefault, 'Payment due within 14 days.<br>Bank transfer only - details on file.<br>Thank you for your business!')),
       footerRight: nz(ctx.footerRight, ''),
     };
   }
@@ -3047,7 +3047,7 @@ ${ctx.hdrCss}</style></head><body><div class="pg">
     const a = ctx.a, mg = ctx.mg, { biz, addr, c } = iswDummy(ctx);
     const d = iswDocData(ctx, c, {
       italicIndex: true,
-      notesDefault: 'Payment due within 14 days of invoice date.<br>Bank transfer only — account details on file.<br>Late payments may incur a 1.5% monthly fee.',
+      notesDefault: 'Payment due within 14 days of invoice date.<br>Bank transfer only - account details on file.<br>Late payments may incur a 1.5% monthly fee.',
       grandLabelDefault: 'Total',
     });
     return `<!DOCTYPE html><html><head><meta charset="UTF-8"><style>
@@ -3254,6 +3254,8 @@ ${ctx.hdrCss}</style></head><body><div class="pg">
   const QTPL_MAX_HTML = 60000;
   const ICD_MAX_HTML = 5000;
   const ICD_MAX_BLOCKS = 12;
+  const ICD_MAX_SIGN = 24000; // one signature image (data URL)
+  const ICD_MAX_BLOCKS_JSON = 60000; // all blocks together
 
   // ── Custom data blocks ─────────────────────────────────────────────────
   // Ported from the full desktop app (`_icd*` in electron_app app.js). Rich
@@ -3261,6 +3263,9 @@ ${ctx.hdrCss}</style></head><body><div class="pg">
   // Invoice / Quotation Setup. Each block sits in a named spot of the layout
   // or at a free x/y position (mm from the page's top-left) set by dragging it
   // on the preview. Block: { id, title, html, pos, align, width, size, style, x, y, show, border }
+  // A signature block (kind 'sign') also has sig_* fields: uploaded signature
+  // image(s), line, label, name, date (the document's date, a blank line or
+  // none) and layout. Same rules on the server (QuotationTemplateService).
   const ICD_POSITIONS = {
     'after-header': 'Below the header',
     'before-items': 'Above the items table',
@@ -3269,14 +3274,20 @@ ${ctx.hdrCss}</style></head><body><div class="pg">
     bottom: 'Bottom of the invoice',
     free: 'Free position',
   };
+  // The layout spots a free block can be pinned to: x / y are mm from the spot
+  // and width is % of its column, so the block moves with the content. Anchor
+  // 'page' (older setups) keeps x / y from the page's top-left.
+  const ICD_ANCHORS = ['after-header', 'before-items', 'after-items', 'after-totals', 'bottom'];
 
   function icdNormalize(b) {
     const n = (v, lo, hi, d) => { const x = parseFloat(v); return isNaN(x) ? d : Math.min(hi, Math.max(lo, x)); };
     return {
+      ...(b?.kind === 'sign' ? icdNormalizeSign(b, n) : { kind: 'text' }),
       id: String(b?.id || ('cd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6))),
       title: String(b?.title || '').slice(0, 80),
       html: String(b?.html || ''),
       pos: ICD_POSITIONS[b?.pos] ? b.pos : 'after-totals',
+      anchor: ICD_ANCHORS.includes(b?.anchor) ? b.anchor : 'page',
       align: ['left', 'center', 'right'].includes(b?.align) ? b.align : 'left',
       width: Math.round(n(b?.width, 10, 100, 100)),
       size: Math.round(n(b?.size, 8, 20, 11)),
@@ -3288,13 +3299,126 @@ ${ctx.hdrCss}</style></head><body><div class="pg">
     };
   }
 
+  const icdSignSrc = (v) => (typeof v === 'string' && v.length <= ICD_MAX_SIGN && /^data:image\/(png|jpe?g);base64,[A-Za-z0-9+/=]+$/.test(v) ? v : '');
+
+  // A label left empty stays empty; a missing one gets the default
+  function icdNormalizeSign(b, n) {
+    const str = (k, max, d) => (b[k] === undefined ? d : String(b[k] ?? '').slice(0, max));
+    return {
+      kind: 'sign',
+      sig_img: icdSignSrc(b.sig_img),
+      sig_img2: icdSignSrc(b.sig_img2),
+      sig_label: str('sig_label', 60, 'Authorised Signature'),
+      sig_label2: str('sig_label2', 60, 'Received By'),
+      sig_name: str('sig_name', 80, ''),
+      sig_name2: str('sig_name2', 80, ''),
+      sig_dlabel: str('sig_dlabel', 40, 'Date'),
+      sig_line: b.sig_line !== false,
+      sig_date: ['auto', 'blank', 'off'].includes(b.sig_date) ? b.sig_date : 'auto',
+      sig_layout: ['side', 'stack', 'two'].includes(b.sig_layout) ? b.sig_layout : 'side',
+      sig_h: Math.round(n(b.sig_h, 8, 40, 16)),
+    };
+  }
+
   function icdHasContent(b) {
+    if (b.kind === 'sign') return true;
     return !!(b.title.trim() || (b.html || '').replace(/<[^>]*>|&nbsp;/g, '').trim() || /<(hr|li)\b/i.test(b.html || ''));
   }
 
+  // 'YYYY-MM-DD…' → '17 Dec 2026' (the server prints the same); anything else as is
+  function icdFmtDate(v) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v || ''));
+    if (!m) return String(v || '');
+    return `${m[3]} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+m[2] - 1] || m[2]} ${m[1]}`;
+  }
+
+  // A signature block's body: signer cell(s) with image, line, label and name,
+  // and the date beside or under it. Tables, not flex, so the server's dompdf
+  // PDFs match. Mirrors QuotationTemplateService::signHtml.
+  function icdSignHtml(b, date) {
+    const h = b.sig_h;
+    const dateTxt = b.sig_date === 'auto' ? icdFmtDate(date) : '';
+    const dl = esc(b.sig_dlabel);
+    const line = '<div class="icd-sg-l"></div>';
+    const area = (inner, hh) => `<table class="icd-sg-a" style="height:${hh}mm"><tr><td>${inner}</td></tr></table>`;
+    const cell = (src, label, name, extra = '') => area(src ? `<img src="${esc(src)}" alt="" style="max-height:${h}mm">` : '', h)
+      + (b.sig_line ? line : '')
+      + (label ? `<div class="icd-sg-b">${esc(label)}</div>` : '')
+      + (name ? `<div class="icd-sg-n">${esc(name)}</div>` : '')
+      + extra;
+    const dateCell = (hh) => area(esc(dateTxt), hh)
+      + (b.sig_line || !dateTxt ? line : '')
+      + (dl ? `<div class="icd-sg-b">${dl}</div>` : '');
+    const inline = b.sig_date === 'off' ? '' : `<div class="icd-sg-d">${dl ? dl + ': ' : ''}${dateTxt ? esc(dateTxt) : '<span class="icd-sg-dl"></span>'}</div>`;
+    const row = (cells) => {
+      const w = Math.round((100 - 8 * (cells.length - 1)) / cells.length * 100) / 100;
+      return `<table class="icd-sg"><tr>${cells.map((c, i) => (i ? '<td style="width:8%"></td>' : '') + `<td style="width:${w}%">${c}</td>`).join('')}</tr></table>`;
+    };
+    if (b.sig_layout === 'two') {
+      return row([cell(b.sig_img, b.sig_label, b.sig_name, inline), cell(b.sig_img2, b.sig_label2, b.sig_name2, inline)]);
+    }
+    const sign = cell(b.sig_img, b.sig_label, b.sig_name);
+    if (b.sig_date === 'off') return row([sign]);
+    return b.sig_layout === 'stack'
+      ? row([sign + '<div class="icd-sg-sp"></div>' + dateCell(7)])
+      : row([sign, dateCell(h)]);
+  }
+
+  // Reads a signature photo or scan: the paper turns transparent, the image is
+  // cropped to the ink and shrunk until the PNG fits ICD_MAX_SIGN characters.
+  // Errors carry an English message for t().
+  async function icdReadSignature(file) {
+    if (!/^image\/(png|jpe?g)$/i.test(file?.type || '')) throw new Error('Choose a PNG or JPG image.');
+    if (file.size > 10 * 1024 * 1024) throw new Error('That image is too large (max 10 MB).');
+    const url = URL.createObjectURL(file);
+    try {
+      const img = await new Promise((resolve, reject) => {
+        const i = new Image();
+        i.onload = () => resolve(i);
+        i.onerror = () => reject(new Error('Could not read that image.'));
+        i.src = url;
+      });
+      const s = Math.min(1, 1400 / Math.max(img.naturalWidth, img.naturalHeight, 1));
+      const w = Math.max(1, Math.round(img.naturalWidth * s)), h = Math.max(1, Math.round(img.naturalHeight * s));
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      const ctx = c.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(img, 0, 0, w, h);
+      const d = ctx.getImageData(0, 0, w, h), px = d.data;
+      let x0 = w, y0 = h, x1 = -1, y1 = -1;
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const i = (y * w + x) * 4;
+          const lum = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
+          // Light paper fades out; ink keeps its colour with soft edges
+          const a = px[i + 3] * Math.max(0, Math.min(1, (225 - lum) / 60));
+          px[i + 3] = a;
+          if (a > 24) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+        }
+      }
+      if (x1 < 0) throw new Error('No signature found in that image. Use dark ink on a light background.');
+      ctx.putImageData(d, 0, 0);
+      x0 = Math.max(0, x0 - 4); y0 = Math.max(0, y0 - 4); x1 = Math.min(w - 1, x1 + 4); y1 = Math.min(h - 1, y1 + 4);
+      const cw = x1 - x0 + 1, ch = y1 - y0 + 1;
+      let scale = Math.min(1, 600 / cw, 200 / ch);
+      for (let k = 0; k < 14; k++) {
+        const o = document.createElement('canvas');
+        o.width = Math.max(1, Math.round(cw * scale));
+        o.height = Math.max(1, Math.round(ch * scale));
+        o.getContext('2d').drawImage(c, x0, y0, cw, ch, 0, 0, o.width, o.height);
+        const out = o.toDataURL('image/png');
+        if (out.length <= ICD_MAX_SIGN) return out;
+        scale *= 0.82;
+      }
+      throw new Error('That signature image is too detailed. Try a cleaner scan.');
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+
   // Inserts the blocks into a finished invoice document (any template, or a
-  // Custom HTML layout). opts: { accent, mg: { left, right }, editable, selId }.
-  // editable adds the preview-only drag affordances.
+  // Custom HTML layout). opts: { accent, mg: { left, right }, date, editable, selId }.
+  // date is what signature blocks print; editable adds the preview-only drag affordances.
   function icdInject(html, blocks, opts = {}) {
     const list = (blocks || []).map(icdNormalize).filter((b) => b.show && icdHasContent(b));
     if (!list.length || typeof DOMParser === 'undefined') return html;
@@ -3308,6 +3432,7 @@ ${ctx.hdrCss}</style></head><body><div class="pg">
 .icd-blk{color:#334155;line-height:1.5;box-sizing:border-box;page-break-inside:avoid;break-inside:avoid;word-wrap:break-word}
 .icd-blk.icd-slot{margin-top:14px;margin-bottom:14px}
 .icd-blk.icd-free{position:absolute;z-index:3;margin:0}
+.icd-pin{position:relative;height:0;margin:0;padding:0;border:0;overflow:visible}
 .icd-blk.icd-box{border:1px solid #e2e8f0;background:#f8fafc;border-radius:6px;padding:10px 12px}
 .icd-blk.icd-accent{border-left:3px solid ${a};padding:2px 0 2px 10px}
 .icd-blk.icd-accent.icd-r{border-left:0;border-right:3px solid ${a};padding:2px 10px 2px 0}
@@ -3324,6 +3449,16 @@ ${ctx.hdrCss}</style></head><body><div class="pg">
 .icd-blk blockquote{border-left:2px solid #cbd5e1;padding-left:8px;color:#64748b}
 .icd-blk hr{border:0;border-top:1px solid #cbd5e1;margin:.5em 0}
 .icd-blk a{color:inherit}
+.icd-blk .icd-sg,.icd-blk .icd-sg-a{width:100% !important;border-collapse:collapse;table-layout:fixed;margin:0 !important;border:0 !important;font-size:inherit !important}
+.icd-blk .icd-sg td{border:0 !important;background:transparent !important;padding:0 !important;text-align:center !important;font-size:inherit !important;color:inherit;vertical-align:top}
+.icd-blk .icd-sg-a td{vertical-align:bottom;padding-bottom:2px !important}
+.icd-sg-a img{max-width:100%;-webkit-user-drag:none}
+.icd-sg-l{border-top:1px solid #475569;margin:0 6%}
+.icd-sg-b{font-size:.88em;color:#64748b;margin-top:3px}
+.icd-sg-n{font-weight:700;color:#0f172a;margin-top:1px}
+.icd-sg-d{font-size:.88em;color:#64748b;margin-top:5px}
+.icd-sg-dl{display:inline-block;width:50%;height:.9em;border-bottom:1px solid #475569}
+.icd-sg-sp{height:4mm}
 ${opts.editable ? `.icd-blk{cursor:move;user-select:none}.icd-blk:hover{outline:1.5px dashed ${a};outline-offset:3px}
 .icd-blk.icd-sel{outline:1.5px dashed ${a};outline-offset:5px}.icd-blk.icd-drag{opacity:.85;outline-style:solid}` : ''}`;
     doc.head.appendChild(css);
@@ -3361,7 +3496,10 @@ ${opts.editable ? `.icd-blk{cursor:move;user-select:none}.icd-blk:hover{outline:
       const free = b.pos === 'free';
       el.className = `icd-blk ${free ? 'icd-free' : 'icd-slot'}${b.style !== 'plain' ? ' icd-' + b.style : ''}${b.border ? '' : ' icd-nob'}${b.align === 'right' ? ' icd-r' : ''}${opts.selId === b.id ? ' icd-sel' : ''}`;
       let st = `font-size:${b.size}px;text-align:${b.align};`;
-      if (free) {
+      if (free && b.anchor !== 'page') {
+        // Inside its spot's pin: x / y from the spot, width % of the column
+        st += `left:${b.x}mm;top:${b.y}mm;width:${b.width}%;`;
+      } else if (free) {
         st += `left:${b.x}mm;top:${b.y}mm;width:calc((100% - ${mL + mR}mm) * ${b.width / 100});`;
       } else {
         st += `width:${b.width}%;`;
@@ -3369,18 +3507,33 @@ ${opts.editable ? `.icd-blk{cursor:move;user-select:none}.icd-blk:hover{outline:
         if (b.align === 'right') st += 'margin-left:auto;';
       }
       el.setAttribute('style', st);
-      el.innerHTML = (b.title.trim() ? `<div class="icd-t">${esc(b.title.trim())}</div>` : '') + `<div class="icd-c">${clean(b.html)}</div>`;
+      el.innerHTML = (b.title.trim() ? `<div class="icd-t">${esc(b.title.trim())}</div>` : '') + `<div class="icd-c">${b.kind === 'sign' ? icdSignHtml(b, opts.date) : clean(b.html)}</div>`;
       return el;
     };
 
     // Blocks keep their list order within a spot. Every anchor is found before
     // anything is inserted, so one spot's blocks never shift another's anchor.
-    const groups = {};
-    list.forEach((b) => { (groups[b.pos] = groups[b.pos] || []).push(b); });
-    const spots = Object.keys(ICD_POSITIONS).filter((p) => p !== 'free' && groups[p]).map((p) => ({ p, ...anchor(p) }));
+    // Free blocks pinned to a spot go in a zero-height pin at the top of that
+    // spot. The editable preview gets a pin at every spot, so a drop can be
+    // measured against the nearest one above it.
+    const groups = {}, pins = {};
+    list.forEach((b) => {
+      const pinned = b.pos === 'free' && b.anchor !== 'page';
+      const into = pinned ? pins : groups;
+      const key = pinned ? b.anchor : b.pos;
+      (into[key] = into[key] || []).push(b);
+    });
+    const spots = ICD_ANCHORS.filter((p) => groups[p] || pins[p] || opts.editable).map((p) => ({ p, ...anchor(p) }));
     spots.forEach(({ p, parent, before }) => {
       const frag = doc.createDocumentFragment();
-      groups[p].forEach((b) => frag.appendChild(build(b)));
+      if (pins[p] || opts.editable) {
+        const pin = doc.createElement('div');
+        pin.className = 'icd-pin';
+        pin.dataset.icdPin = p;
+        (pins[p] || []).forEach((b) => pin.appendChild(build(b)));
+        frag.appendChild(pin);
+      }
+      (groups[p] || []).forEach((b) => frag.appendChild(build(b)));
       parent.insertBefore(frag, before && before.parentNode === parent ? before : null);
     });
     if (groups.free) {
@@ -3676,7 +3829,7 @@ ${opts.editable ? `.icd-blk{cursor:move;user-select:none}.icd-blk:hover{outline:
     const blocks = Array.isArray(s.custom_blocks) ? s.custom_blocks : [];
     if (!blocks.length) return html;
     const accent = s.accent_color || (isCustom ? INV_CUSTOM_TPL.accent : iswTplById(s.template).accent);
-    return icdInject(html, blocks, { accent, mg: { left: ic.mgLeft, right: ic.mgRight } });
+    return icdInject(html, blocks, { accent, mg: { left: ic.mgLeft, right: ic.mgRight }, date: inv?.issue_date });
   }
 
   // Exposes the invoice template engine to js/pos.js and js/doc-print.js
@@ -3839,7 +3992,7 @@ ${opts.editable ? `.icd-blk{cursor:move;user-select:none}.icd-blk:hover{outline:
                 <option value="blank">${t('Blank block')}</option>
                 <option value="bank">${t('Bank details')}</option>
                 <option value="terms">${t('Payment terms')}</option>
-                <option value="sign">${t('Signature line')}</option>
+                <option value="sign">${t('Signature')}</option>
               </select>
               <button type="button" class="isw-custom-btn is-primary" id="isw-cd-add"><i class="fa-solid fa-plus"></i> ${t('Add')}</button>
             </div>
@@ -3849,9 +4002,69 @@ ${opts.editable ? `.icd-blk{cursor:move;user-select:none}.icd-blk:hover{outline:
                 <label class="isw-lbl" for="isw-cd-title">${t('Title')}</label>
                 <input type="text" id="isw-cd-title" class="isw-sel" maxlength="80" placeholder="${esc(t('e.g. Bank Details (leave empty to hide)'))}">
               </div>
-              <div class="isw-field">
+              <div class="isw-field" id="isw-cd-bank-field" style="display:none">
+                <label class="isw-lbl" for="isw-cd-bank">${t('Fill from account')}</label>
+                <select id="isw-cd-bank" class="isw-sel"></select>
+              </div>
+              <div class="isw-field" id="isw-cd-text-field">
                 <label class="isw-lbl" for="isw-cd-text">${t('Content')}</label>
                 <textarea id="isw-cd-text" class="isw-sel" rows="5" placeholder="${esc(t('Type the details to print...'))}"></textarea>
+              </div>
+              <!-- Signature block (kind 'sign') -->
+              <div id="isw-cd-sig" style="display:none">
+                <div class="isw-field">
+                  <label class="isw-lbl" for="isw-cd-sig-layout">${t('Layout')}</label>
+                  <select id="isw-cd-sig-layout" class="isw-sel">
+                    <option value="side">${t('Signature and date side by side')}</option>
+                    <option value="stack">${t('Date under the signature')}</option>
+                    <option value="two">${t('Two signatures')}</option>
+                  </select>
+                </div>
+                <div class="isw-sig-signer">
+                  <div class="isw-lbl" id="isw-cd-sig-head1">${t('Signature')}</div>
+                  <div class="isw-sig-pad" id="isw-cd-sig-pad1"></div>
+                  <div class="isw-sig-btns">
+                    <button type="button" class="isw-custom-btn" data-sig-up="1"><i class="fa-solid fa-file-arrow-up"></i> ${t('Upload')}</button>
+                    <button type="button" class="isw-custom-btn" data-sig-rm="1"><i class="fa-solid fa-trash"></i> ${t('Remove')}</button>
+                  </div>
+                  <input type="text" id="isw-cd-sig-label" class="isw-sel" maxlength="60" placeholder="${esc(t('Label, e.g. Authorised Signature'))}" title="${esc(t('Label under the line'))}">
+                  <input type="text" id="isw-cd-sig-name" class="isw-sel" maxlength="80" placeholder="${esc(t('Name or title (optional)'))}" title="${esc(t('Name or title under the label'))}">
+                </div>
+                <div class="isw-sig-signer" id="isw-cd-sig-signer2">
+                  <div class="isw-lbl">${t('Second signature')}</div>
+                  <div class="isw-sig-pad" id="isw-cd-sig-pad2"></div>
+                  <div class="isw-sig-btns">
+                    <button type="button" class="isw-custom-btn" data-sig-up="2"><i class="fa-solid fa-file-arrow-up"></i> ${t('Upload')}</button>
+                    <button type="button" class="isw-custom-btn" data-sig-rm="2"><i class="fa-solid fa-trash"></i> ${t('Remove')}</button>
+                  </div>
+                  <input type="text" id="isw-cd-sig-label2" class="isw-sel" maxlength="60" placeholder="${esc(t('Label, e.g. Received By'))}" title="${esc(t('Label under the line'))}">
+                  <input type="text" id="isw-cd-sig-name2" class="isw-sel" maxlength="80" placeholder="${esc(t('Name or title (optional)'))}" title="${esc(t('Name or title under the label'))}">
+                </div>
+                <div class="isw-field">
+                  <label class="isw-lbl" for="isw-cd-sig-date">${t('Date')}</label>
+                  <select id="isw-cd-sig-date" class="isw-sel">
+                    <option value="auto">${isQt ? t('Quotation date') : t('Invoice date')}</option>
+                    <option value="blank">${t('Blank line to fill by hand')}</option>
+                    <option value="off">${t("Don't show")}</option>
+                  </select>
+                </div>
+                <div class="isw-margin-grid">
+                  <div class="isw-margin-field">
+                    <label class="isw-lbl" for="isw-cd-sig-dlabel">${t('Date label')}</label>
+                    <input type="text" id="isw-cd-sig-dlabel" class="isw-num" maxlength="40">
+                  </div>
+                  <div class="isw-margin-field">
+                    <label class="isw-lbl" for="isw-cd-sig-h">${t('Signature height (mm)')}</label>
+                    <input type="number" id="isw-cd-sig-h" class="isw-num" min="8" max="40" step="1">
+                  </div>
+                </div>
+                <div class="isw-field">
+                  <label class="isw-toggle-row" for="isw-cd-sig-line">
+                    <span>${t('Signature line')}</span>
+                    <input type="checkbox" id="isw-cd-sig-line" checked>
+                  </label>
+                </div>
+                <input type="file" id="isw-cd-sig-file" accept="image/png,image/jpeg" hidden>
               </div>
               <div class="isw-field">
                 <label class="isw-lbl" for="isw-cd-pos">${t('Position')}</label>
@@ -3866,14 +4079,15 @@ ${opts.editable ? `.icd-blk{cursor:move;user-select:none}.icd-blk:hover{outline:
               </div>
               <div class="isw-margin-grid" id="isw-cd-free">
                 <div class="isw-margin-field">
-                  <label class="isw-lbl" for="isw-cd-x">${t('From left (mm)')}</label>
+                  <label class="isw-lbl" id="isw-cd-x-lbl" for="isw-cd-x">${t('From left (mm)')}</label>
                   <input type="number" id="isw-cd-x" class="isw-num" min="0" max="400" step="1">
                 </div>
                 <div class="isw-margin-field">
-                  <label class="isw-lbl" for="isw-cd-y">${t('From top (mm)')}</label>
+                  <label class="isw-lbl" id="isw-cd-y-lbl" for="isw-cd-y">${t('From top (mm)')}</label>
                   <input type="number" id="isw-cd-y" class="isw-num" min="0" max="2000" step="1">
                 </div>
               </div>
+              <div class="isw-hint" id="isw-cd-anchor-hint" style="display:none"><i class="fa-solid fa-link"></i> <span></span></div>
               <div class="isw-field">
                 <label class="isw-lbl">${t('Alignment')}</label>
                 <div class="isw-cd-seg" id="isw-cd-align">
@@ -4088,7 +4302,9 @@ ${opts.editable ? `.icd-blk{cursor:move;user-select:none}.icd-blk:hover{outline:
         html = (INV_TPL_BUILDERS[state.template] || iTplClassic)(ctx);
         if (isQt) html = iswQuoteWording(html);
       }
-      html = icdInject(html, blockList(), { accent, mg: live.mg, editable: true, selId: state.blockSel });
+      const now = new Date();
+      const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      html = icdInject(html, blockList(), { accent, mg: live.mg, date: today, editable: true, selId: state.blockSel });
 
       view.lastGeom = geom;
       const scaler = $('isw-prev-scaler');
@@ -4170,15 +4386,30 @@ ${opts.editable ? `.icd-blk{cursor:move;user-select:none}.icd-blk:hover{outline:
           doc.removeEventListener('mouseup', up);
           window.removeEventListener('mouseup', up);
           if (started) {
-            if (b.pos !== 'free') {
-              // Keep the on-screen width when leaving the layout flow
-              const mg = readMargins();
-              const content = pw - (mg.left + mg.right) * INV_MM_PX;
-              b.width = Math.round(Math.min(100, Math.max(10, content > 0 ? w / content * 100 : 100)));
-            }
+            // Pin the block to the nearest layout spot above where it was
+            // dropped, so it moves with that part of the invoice when a real
+            // one is longer or shorter than the sample
+            const r = blk.getBoundingClientRect();
+            let pin = null;
+            doc.querySelectorAll('[data-icd-pin]').forEach((p) => {
+              if (p.getBoundingClientRect().top <= r.top + 1) pin = p;
+            });
+            const pct = (basis) => Math.round(Math.min(100, Math.max(10, basis > 0 ? w / basis * 100 : 100)));
             b.pos = 'free';
-            b.x = Math.round(x / INV_MM_PX * 10) / 10;
-            b.y = Math.round(y / INV_MM_PX * 10) / 10;
+            if (pin) {
+              const pr = pin.getBoundingClientRect();
+              b.anchor = pin.dataset.icdPin;
+              b.x = Math.round(Math.max(0, r.left - pr.left) / INV_MM_PX * 10) / 10;
+              b.y = Math.round(Math.max(0, r.top - pr.top) / INV_MM_PX * 10) / 10;
+              b.width = pct(pr.width);
+            } else {
+              // Dropped in the header, above every spot: from the page's top-left
+              const mg = readMargins();
+              b.anchor = 'page';
+              b.x = Math.round(x / INV_MM_PX * 10) / 10;
+              b.y = Math.round(y / INV_MM_PX * 10) / 10;
+              b.width = pct(pw - (mg.left + mg.right) * INV_MM_PX);
+            }
           }
           selectBlock(b.id);
           blocksChanged(true);
@@ -4297,13 +4528,62 @@ ${opts.editable ? `.icd-blk{cursor:move;user-select:none}.icd-blk:hover{outline:
           : '<ul><li>Payment is due within 14 days of the invoice date.</li><li>Please quote the invoice number with your payment.</li></ul>',
       }),
       sign: () => ({
-        title: '', pos: 'bottom', style: 'plain', width: 40, align: 'right',
-        html: '<p><br><br>______________________________<br>Authorised Signature</p>',
+        kind: 'sign', title: '', pos: 'bottom', style: 'plain', width: 70, align: 'right',
+        sig_label: t('Authorised Signature'), sig_label2: t('Received By'), sig_dlabel: t('Date'),
       }),
     };
 
+    // ── Bank details block: filled from the business's own bank accounts ──
+    // Accounts with no account number, and petty cash / card / loan accounts,
+    // are left out. Operating accounts come first, then savings. Fetched once
+    // per setup window, so accounts added meanwhile show the next time.
+    let bankList = null;
+    async function bankAccounts() {
+      if (bankList) return bankList;
+      try {
+        const res = await API.accounts();
+        if (res.status !== 200) return [];
+        const rank = { operating: 0, savings: 1 };
+        bankList = (res.body?.data || [])
+          .filter((a) => String(a.bank_account_number || '').trim() && !['petty_cash', 'credit_card', 'loan'].includes(a.category))
+          .sort((a, b) => (rank[a.category] ?? 2) - (rank[b.category] ?? 2));
+        return bankList;
+      } catch (_) { return []; }
+    }
+    function bankHtml(a) {
+      const rows = [['Bank', a.bank_name], ['Account name', a.account_name], ['Account no', a.bank_account_number], ['Branch', a.branch]]
+        .filter(([, v]) => String(v || '').trim())
+        .map(([k, v]) => `<strong>${k}:</strong> ${esc(String(v).trim())}`);
+      return `<p>${rows.join('<br>')}</p>`;
+    }
+    const isBankBlock = (b) => !!b && b.kind !== 'sign' && (/bank|account/i.test(b.title || '') || (b.title || '') === t('Bank Details'));
+
+    // Shows the "Fill from account" picker for a bank block when accounts exist
+    async function syncBankPicker() {
+      const field = $('isw-cd-bank-field'), sel = $('isw-cd-bank');
+      const b = selBlock();
+      if (!isBankBlock(b)) { field.style.display = 'none'; return; }
+      const list = await bankAccounts();
+      if (selBlock() !== b) return;
+      field.style.display = list.length ? '' : 'none';
+      sel.innerHTML = `<option value="">${esc(t('Choose an account...'))}</option>`
+        + list.map((a) => `<option value="${esc(String(a.id))}">${esc(a.account_name || '')}${a.bank_name ? ' · ' + esc(a.bank_name) : ''} · ${esc(a.bank_account_number)}</option>`).join('');
+    }
+
+    // Writes text into a block (and the editor, when it is the selected one)
+    function setBlockHtml(b, html) {
+      b.html = html;
+      if (selBlock() === b) {
+        const ta = $('isw-cd-text');
+        ta.value = html;
+        if (ta._rte) window.RichText.refresh(ta);
+      }
+      renderBlockList();
+      blocksChanged(true);
+    }
+
     function blockName(b) {
-      return b.title.trim() || (b.html || '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40) || t('Untitled block');
+      return b.title.trim() || (b.kind === 'sign' ? t('Signature') : '') || (b.html || '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40) || t('Untitled block');
     }
 
     function renderBlockList() {
@@ -4336,16 +4616,57 @@ ${opts.editable ? `.icd-blk{cursor:move;user-select:none}.icd-blk:hover{outline:
       $('isw-cd-size').value = b.size;
       $('isw-cd-style').value = b.style;
       $('isw-cd-border').checked = b.border;
+      if (b.kind === 'sign') {
+        $('isw-cd-sig-layout').value = b.sig_layout;
+        $('isw-cd-sig-label').value = b.sig_label;
+        $('isw-cd-sig-name').value = b.sig_name;
+        $('isw-cd-sig-label2').value = b.sig_label2;
+        $('isw-cd-sig-name2').value = b.sig_name2;
+        $('isw-cd-sig-date').value = b.sig_date;
+        $('isw-cd-sig-dlabel').value = b.sig_dlabel;
+        $('isw-cd-sig-h').value = b.sig_h;
+        $('isw-cd-sig-line').checked = b.sig_line;
+      }
       syncBlockControls();
+    }
+
+    // The uploaded signature thumbnails and their Remove buttons
+    function renderSigPads() {
+      const b = selBlock();
+      if (!b || b.kind !== 'sign') return;
+      [1, 2].forEach((n) => {
+        const src = n === 1 ? b.sig_img : b.sig_img2;
+        const pad = $(`isw-cd-sig-pad${n}`);
+        pad.innerHTML = src ? `<img src="${esc(src)}" alt="">` : `<span><i class="fa-solid fa-signature"></i> ${esc(t('Click to upload a signature'))}</span>`;
+        pad.title = t('PNG or JPG. The paper background is removed.');
+        el.querySelector(`[data-sig-rm="${n}"]`).disabled = !src;
+      });
     }
 
     function syncBlockControls() {
       const b = selBlock();
       if (!b) return;
+      const sign = b.kind === 'sign';
+      $('isw-cd-text-field').style.display = sign ? 'none' : '';
+      $('isw-cd-sig').style.display = sign ? '' : 'none';
+      if (sign) {
+        const two = b.sig_layout === 'two';
+        $('isw-cd-sig-signer2').style.display = two ? '' : 'none';
+        $('isw-cd-sig-head1').textContent = two ? t('First signature') : t('Signature');
+        renderSigPads();
+      }
       $('isw-cd-free').style.display = b.pos === 'free' ? '' : 'none';
+      // A pinned block's x / y count from its spot, not the page corner
+      const pinned = b.pos === 'free' && b.anchor !== 'page';
+      $('isw-cd-x-lbl').textContent = pinned ? t('Across (mm)') : t('From left (mm)');
+      $('isw-cd-y-lbl').textContent = pinned ? t('Down (mm)') : t('From top (mm)');
+      const ah = $('isw-cd-anchor-hint');
+      ah.style.display = pinned ? '' : 'none';
+      ah.querySelector('span').textContent = pinned ? t('Moves with: {spot}').replace('{spot}', t(ICD_POSITIONS[b.anchor])) : '';
       // Plain text has no border to remove
       $('isw-cd-border-field').style.display = b.style === 'plain' ? 'none' : '';
       $('isw-cd-align').querySelectorAll('button').forEach((btn) => btn.classList.toggle('on', btn.dataset.align === b.align));
+      syncBankPicker();
     }
 
     function selectBlock(id) {
@@ -4363,11 +4684,20 @@ ${opts.editable ? `.icd-blk{cursor:move;user-select:none}.icd-blk:hover{outline:
 
     $('isw-cd-add').addEventListener('click', () => {
       if (state.blocks.length >= ICD_MAX_BLOCKS) return;
-      const preset = ICD_PRESETS[$('isw-cd-preset').value] || ICD_PRESETS.blank;
+      const presetKey = $('isw-cd-preset').value;
+      const preset = ICD_PRESETS[presetKey] || ICD_PRESETS.blank;
       const b = icdNormalize(preset());
       state.blocks.push(b);
       selectBlock(b.id);
       blocksChanged(true);
+      // A new bank block takes the first bank account, unless the text was
+      // already typed over while the list loaded
+      if (presetKey === 'bank') {
+        const sample = b.html;
+        bankAccounts().then((list) => {
+          if (list.length && b.html === sample && state.blocks.includes(b)) setBlockHtml(b, bankHtml(list[0]));
+        });
+      }
       setTimeout(() => ($('isw-cd-title').value ? $('isw-cd-text')._rte?.body : $('isw-cd-title'))?.focus(), 30);
     });
 
@@ -4410,14 +4740,77 @@ ${opts.editable ? `.icd-blk{cursor:move;user-select:none}.icd-blk:hover{outline:
       const b = selBlock();
       if (!b) return;
       const tg = e.target;
-      if (tg.id === 'isw-cd-title') { b.title = tg.value.slice(0, 80); renderBlockList(); }
+      if (tg.id === 'isw-cd-title') { b.title = tg.value.slice(0, 80); renderBlockList(); syncBankPicker(); }
       else if (tg.closest?.('.bp-rte-body') || tg.id === 'isw-cd-text') { b.html = $('isw-cd-text').value || ''; renderBlockList(); }
-      else if (['isw-cd-x', 'isw-cd-y', 'isw-cd-width', 'isw-cd-size'].includes(tg.id)) {
+      else if (['isw-cd-x', 'isw-cd-y', 'isw-cd-width', 'isw-cd-size', 'isw-cd-sig-h'].includes(tg.id)) {
         if (tg.value === '') return;
-        const key = { 'isw-cd-x': 'x', 'isw-cd-y': 'y', 'isw-cd-width': 'width', 'isw-cd-size': 'size' }[tg.id];
+        const key = { 'isw-cd-x': 'x', 'isw-cd-y': 'y', 'isw-cd-width': 'width', 'isw-cd-size': 'size', 'isw-cd-sig-h': 'sig_h' }[tg.id];
         Object.assign(b, icdNormalize({ ...b, [key]: tg.value }));
+      } else if (SIG_TEXT[tg.id]) {
+        Object.assign(b, icdNormalize({ ...b, [SIG_TEXT[tg.id]]: tg.value }));
       } else return;
       blocksChanged();
+    });
+
+    // "Fill from account": writes the chosen account into the bank block's
+    // text. The text stays editable afterwards.
+    $('isw-cd-bank').addEventListener('change', async (e) => {
+      const b = selBlock();
+      const a = (await bankAccounts()).find((x) => String(x.id) === e.target.value);
+      e.target.value = '';
+      if (b && a) setBlockHtml(b, bankHtml(a));
+    });
+
+    // Signature block text fields → block keys
+    const SIG_TEXT = {
+      'isw-cd-sig-label': 'sig_label',
+      'isw-cd-sig-name': 'sig_name',
+      'isw-cd-sig-label2': 'sig_label2',
+      'isw-cd-sig-name2': 'sig_name2',
+      'isw-cd-sig-dlabel': 'sig_dlabel',
+    };
+
+    // Upload / remove a signature image; sigSlot = which signer the file picker is for
+    let sigSlot = 1;
+    let sigBusy = false;
+    $('isw-cd-sig').addEventListener('click', (e) => {
+      const b = selBlock();
+      if (!b || b.kind !== 'sign') return;
+      const pad = e.target.closest('.isw-sig-pad');
+      const up = e.target.closest('[data-sig-up]');
+      const rm = e.target.closest('[data-sig-rm]');
+      if (up || pad) {
+        if (sigBusy) return;
+        sigSlot = up ? Number(up.dataset.sigUp) : (pad.id.endsWith('2') ? 2 : 1);
+        const f = $('isw-cd-sig-file');
+        f.value = '';
+        f.click();
+      } else if (rm) {
+        b[Number(rm.dataset.sigRm) === 2 ? 'sig_img2' : 'sig_img'] = '';
+        renderSigPads();
+        blocksChanged(true);
+      }
+    });
+    $('isw-cd-sig-file').addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      const b = selBlock();
+      if (!file || !b || b.kind !== 'sign') return;
+      const slot = sigSlot;
+      const pad = $(`isw-cd-sig-pad${slot}`);
+      sigBusy = true;
+      pad.classList.add('is-busy');
+      pad.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
+      try {
+        b[slot === 2 ? 'sig_img2' : 'sig_img'] = await icdReadSignature(file);
+        blocksChanged(true);
+      } catch (err) {
+        showAlert(t(err.message || 'Could not read that image.'));
+      } finally {
+        sigBusy = false;
+        pad.classList.remove('is-busy');
+        // The user may have picked another block meanwhile
+        renderSigPads();
+      }
     });
     $('isw-cd-editor').addEventListener('change', (e) => {
       const b = selBlock();
@@ -4426,10 +4819,14 @@ ${opts.editable ? `.icd-blk{cursor:move;user-select:none}.icd-blk:hover{outline:
       if (tg.id === 'isw-cd-pos') { b.pos = tg.value; renderBlockList(); syncBlockControls(); }
       else if (tg.id === 'isw-cd-style') { b.style = tg.value; syncBlockControls(); }
       else if (tg.id === 'isw-cd-border') b.border = tg.checked;
-      else if (['isw-cd-x', 'isw-cd-y', 'isw-cd-width', 'isw-cd-size'].includes(tg.id)) {
+      else if (tg.id === 'isw-cd-sig-layout') { b.sig_layout = tg.value; syncBlockControls(); }
+      else if (tg.id === 'isw-cd-sig-date') b.sig_date = tg.value;
+      else if (tg.id === 'isw-cd-sig-line') b.sig_line = tg.checked;
+      else if (['isw-cd-x', 'isw-cd-y', 'isw-cd-width', 'isw-cd-size', 'isw-cd-sig-h'].includes(tg.id)) {
         // Show the clamped value once the user leaves the field
         $('isw-cd-x').value = b.x; $('isw-cd-y').value = b.y;
         $('isw-cd-width').value = b.width; $('isw-cd-size').value = b.size;
+        if (b.kind === 'sign') $('isw-cd-sig-h').value = b.sig_h;
         return;
       } else return;
       blocksChanged(true);
@@ -4655,6 +5052,10 @@ ${opts.editable ? `.icd-blk{cursor:move;user-select:none}.icd-blk:hover{outline:
       const longBlock = blocks.find((b) => b.html.length > ICD_MAX_HTML);
       if (longBlock) {
         showAlert(t('The custom data block "{name}" is too long (max 5,000 characters). Shorten it and save again.', { name: longBlock.title || t('Untitled block') }));
+        return;
+      }
+      if (JSON.stringify(blocks).length > ICD_MAX_BLOCKS_JSON) {
+        showAlert(t('The signature images take too much space. Remove one, or use fewer signature blocks.'));
         return;
       }
       if (state.customHtml.length > QTPL_MAX_HTML) {

@@ -46,26 +46,24 @@ class PosQuotationSetupApiController extends Controller
             'mg_left'     => ['sometimes', 'nullable', 'integer', 'min:0', 'max:60'],
             'mg_right'    => ['sometimes', 'nullable', 'integer', 'min:0', 'max:60'],
             'custom_html' => ['sometimes', 'nullable', 'string', 'max:' . QuotationTemplateService::MAX_HTML],
-            // Custom data blocks (bank details, terms...); the service cleans each one
-            'custom_blocks'          => ['sometimes', 'nullable', 'array', 'max:' . QuotationTemplateService::MAX_BLOCKS],
-            'custom_blocks.*'        => ['array'],
-            'custom_blocks.*.id'     => ['nullable', 'string', 'max:40'],
-            'custom_blocks.*.title'  => ['nullable', 'string', 'max:80'],
-            'custom_blocks.*.html'   => ['nullable', 'string', 'max:' . QuotationTemplateService::MAX_BLOCK_HTML],
-            'custom_blocks.*.pos'    => ['nullable', 'string', Rule::in(QuotationTemplateService::BLOCK_POSITIONS)],
-            'custom_blocks.*.align'  => ['nullable', 'string', Rule::in(['left', 'center', 'right'])],
-            'custom_blocks.*.style'  => ['nullable', 'string', Rule::in(['plain', 'box', 'accent'])],
-            'custom_blocks.*.width'  => ['nullable', 'numeric', 'min:10', 'max:100'],
-            'custom_blocks.*.size'   => ['nullable', 'numeric', 'min:8', 'max:20'],
-            'custom_blocks.*.x'      => ['nullable', 'numeric', 'min:0', 'max:400'],
-            'custom_blocks.*.y'      => ['nullable', 'numeric', 'min:0', 'max:2000'],
-            'custom_blocks.*.show'   => ['nullable', 'boolean'],
-            'custom_blocks.*.border' => ['nullable', 'boolean'],
-        ]);
+            // Custom data blocks (bank details, terms, signatures...); the service cleans each one
+            ...QuotationTemplateService::blockRules(),
+        ], QuotationTemplateService::blockMessages());
+
+        if ($this->templates->blocksTooLarge((array) ($data['custom_blocks'] ?? []))) {
+            return $this->blocksTooLargeResponse();
+        }
 
         return response()->json([
             'message' => 'Quotation setup saved.',
             'data'    => $this->templates->save($business, $data),
         ]);
+    }
+
+    private function blocksTooLargeResponse(): JsonResponse
+    {
+        $message = 'The signature images take too much space. Remove one, or use fewer signature blocks.';
+
+        return response()->json(['message' => $message, 'errors' => ['custom_blocks' => [$message]]], 422);
     }
 }

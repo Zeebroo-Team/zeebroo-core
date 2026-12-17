@@ -2,7 +2,9 @@
 
 namespace Modules\Sales\Services;
 
+use Carbon\Carbon;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 use Modules\Business\Models\Business;
 use Modules\Sales\Models\Quotation;
 use Modules\Sales\Models\QuotationItem;
@@ -37,6 +39,20 @@ class QuotationTemplateService
     public const MAX_BLOCK_HTML = 5000;
 
     public const BLOCK_POSITIONS = ['after-header', 'before-items', 'after-items', 'after-totals', 'bottom', 'free'];
+
+    /** The layout spots a free block can be pinned to, so it moves with the content. */
+    public const BLOCK_ANCHORS = ['after-header', 'before-items', 'after-items', 'after-totals', 'bottom'];
+
+    /** One signature image (a data: PNG / JPEG URL). The desktop crops and shrinks uploads to fit. */
+    public const MAX_SIGN_IMG = 24000;
+
+    /** All blocks together, as stored: the settings value column is TEXT (64 KB). */
+    public const MAX_BLOCKS_JSON = 60000;
+
+    public const SIGN_LAYOUTS = ['side', 'stack', 'two'];
+
+    /** auto = the document's date printed, blank = a line to fill in by hand, off = no date */
+    public const SIGN_DATES = ['auto', 'blank', 'off'];
 
     /** Tags the block editor produces; everything else is stripped. */
     private const BLOCK_TAGS = ['p', 'br', 'hr', 'strong', 'b', 'em', 'i', 'u', 's', 'h2', 'h3', 'ul', 'ol', 'li', 'blockquote', 'a'];
@@ -97,6 +113,65 @@ class QuotationTemplateService
 
     // ── Custom data blocks — mirrors the desktop's _icdNormalize / _icdInject ────
 
+    /** Validation rules for custom_blocks, shared by Invoice Setup and Quotation Setup. */
+    public static function blockRules(): array
+    {
+        $text = fn (int $max) => ['nullable', 'string', 'max:' . $max];
+
+        return [
+            'custom_blocks'              => ['sometimes', 'nullable', 'array', 'max:' . self::MAX_BLOCKS],
+            'custom_blocks.*'            => ['array'],
+            'custom_blocks.*.id'         => $text(40),
+            'custom_blocks.*.title'      => $text(80),
+            'custom_blocks.*.html'       => $text(self::MAX_BLOCK_HTML),
+            'custom_blocks.*.pos'        => ['nullable', 'string', Rule::in(self::BLOCK_POSITIONS)],
+            'custom_blocks.*.anchor'     => ['nullable', 'string', Rule::in([...self::BLOCK_ANCHORS, 'page'])],
+            'custom_blocks.*.align'      => ['nullable', 'string', Rule::in(['left', 'center', 'right'])],
+            'custom_blocks.*.style'      => ['nullable', 'string', Rule::in(['plain', 'box', 'accent'])],
+            'custom_blocks.*.width'      => ['nullable', 'numeric', 'min:10', 'max:100'],
+            'custom_blocks.*.size'       => ['nullable', 'numeric', 'min:8', 'max:20'],
+            'custom_blocks.*.x'          => ['nullable', 'numeric', 'min:0', 'max:400'],
+            'custom_blocks.*.y'          => ['nullable', 'numeric', 'min:0', 'max:2000'],
+            'custom_blocks.*.show'       => ['nullable', 'boolean'],
+            'custom_blocks.*.border'     => ['nullable', 'boolean'],
+            // Signature blocks
+            'custom_blocks.*.kind'       => ['nullable', 'string', Rule::in(['text', 'sign'])],
+            'custom_blocks.*.sig_img'    => $text(self::MAX_SIGN_IMG),
+            'custom_blocks.*.sig_img2'   => $text(self::MAX_SIGN_IMG),
+            'custom_blocks.*.sig_label'  => $text(60),
+            'custom_blocks.*.sig_label2' => $text(60),
+            'custom_blocks.*.sig_name'   => $text(80),
+            'custom_blocks.*.sig_name2'  => $text(80),
+            'custom_blocks.*.sig_dlabel' => $text(40),
+            'custom_blocks.*.sig_line'   => ['nullable', 'boolean'],
+            'custom_blocks.*.sig_date'   => ['nullable', 'string', Rule::in(self::SIGN_DATES)],
+            'custom_blocks.*.sig_layout' => ['nullable', 'string', Rule::in(self::SIGN_LAYOUTS)],
+            'custom_blocks.*.sig_h'      => ['nullable', 'numeric', 'min:8', 'max:40'],
+        ];
+    }
+
+    /** @return array<string, string> */
+    public static function blockMessages(): array
+    {
+        return [
+            'custom_blocks.*.html.max'     => 'A custom data block is too long (max 5,000 characters).',
+            'custom_blocks.*.sig_img.max'  => 'A signature image is too large. Upload it again so it is made smaller.',
+            'custom_blocks.*.sig_img2.max' => 'A signature image is too large. Upload it again so it is made smaller.',
+        ];
+    }
+
+    /** True when the cleaned blocks would not fit in the settings value column. */
+    public function blocksTooLarge(array $blocks): bool
+    {
+        return strlen((string) json_encode($this->normalizeBlocks($blocks), JSON_UNESCAPED_UNICODE)) > self::MAX_BLOCKS_JSON;
+    }
+
+    /** The date a signature block prints for this quotation, as the desktop shows it (17 Dec 2026). */
+    public function blockDate(Quotation $quotation): string
+    {
+        return $quotation->quote_date ? Carbon::parse($quotation->quote_date)->format('d M Y') : '';
+    }
+
     /**
      * @param  array<int, mixed>  $blocks
      * @return array<int, array<string, mixed>>
@@ -114,6 +189,8 @@ class QuotationTemplateService
                 'title'  => mb_substr(trim(strip_tags((string) ($b['title'] ?? ''))), 0, 80),
                 'html'   => $this->cleanBlockHtml(mb_substr((string) ($b['html'] ?? ''), 0, self::MAX_BLOCK_HTML)),
                 'pos'    => in_array($b['pos'] ?? null, self::BLOCK_POSITIONS, true) ? $b['pos'] : 'after-totals',
+                // A free block's spot: x / y are mm from it ('page' = from the page's top-left)
+                'anchor' => in_array($b['anchor'] ?? null, self::BLOCK_ANCHORS, true) ? $b['anchor'] : 'page',
                 'align'  => in_array($b['align'] ?? null, ['left', 'center', 'right'], true) ? $b['align'] : 'left',
                 'width'  => (int) round($num($b['width'] ?? null, 10, 100, 100)),
                 'size'   => (int) round($num($b['size'] ?? null, 8, 20, 11)),
@@ -123,12 +200,87 @@ class QuotationTemplateService
                 'show'   => filter_var($b['show'] ?? true, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true,
                 'border' => filter_var($b['border'] ?? true, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true,
             ];
-            if ($block['title'] !== '' || $this->blockHasText($block['html'])) {
+            if (($b['kind'] ?? null) === 'sign') {
+                $out[] = $block + $this->normalizeSign($b, $num);
+            } elseif ($block['title'] !== '' || $this->blockHasText($block['html'])) {
                 $out[] = $block;
             }
         }
 
         return $out;
+    }
+
+    /** A signature block's own fields. A label left empty stays empty; a missing one gets the default. */
+    private function normalizeSign(array $b, callable $num): array
+    {
+        $str  = fn (string $k, int $max, string $d) => array_key_exists($k, $b)
+            ? mb_substr(trim(strip_tags((string) ($b[$k] ?? ''))), 0, $max)
+            : $d;
+        $img  = fn (string $k) => is_string($b[$k] ?? null) && strlen($b[$k]) <= self::MAX_SIGN_IMG
+            && preg_match('#^data:image/(png|jpe?g);base64,[A-Za-z0-9+/=]+$#', $b[$k]) ? $b[$k] : '';
+
+        return [
+            'kind'       => 'sign',
+            'sig_img'    => $img('sig_img'),
+            'sig_img2'   => $img('sig_img2'),
+            'sig_label'  => $str('sig_label', 60, 'Authorised Signature'),
+            'sig_label2' => $str('sig_label2', 60, 'Received By'),
+            'sig_name'   => $str('sig_name', 80, ''),
+            'sig_name2'  => $str('sig_name2', 80, ''),
+            'sig_dlabel' => $str('sig_dlabel', 40, 'Date'),
+            'sig_line'   => filter_var($b['sig_line'] ?? true, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true,
+            'sig_date'   => in_array($b['sig_date'] ?? null, self::SIGN_DATES, true) ? $b['sig_date'] : 'auto',
+            'sig_layout' => in_array($b['sig_layout'] ?? null, self::SIGN_LAYOUTS, true) ? $b['sig_layout'] : 'side',
+            'sig_h'      => (int) round($num($b['sig_h'] ?? null, 8, 40, 16)),
+        ];
+    }
+
+    /**
+     * A signature block's body: signer cell(s) with image, line, label and name, and the date
+     * beside or under it. Tables, not flex, so dompdf lays it out like the desktop.
+     * Mirrors the desktop's _icdSignHtml.
+     */
+    private function signHtml(array $b, string $date): string
+    {
+        $h        = $b['sig_h'];
+        $dateTxt  = $b['sig_date'] === 'auto' ? $date : '';
+        $dl       = e($b['sig_dlabel']);
+        $line     = '<div class="icd-sg-l"></div>';
+        $area     = fn (string $inner, int $hh) => '<table class="icd-sg-a" style="height:' . $hh . 'mm"><tr><td>' . $inner . '</td></tr></table>';
+        $cell     = fn (string $src, string $label, string $name, string $extra = '') => $area($src !== '' ? '<img src="' . e($src) . '" alt="" style="max-height:' . $h . 'mm">' : '', $h)
+            . ($b['sig_line'] ? $line : '')
+            . ($label !== '' ? '<div class="icd-sg-b">' . e($label) . '</div>' : '')
+            . ($name !== '' ? '<div class="icd-sg-n">' . e($name) . '</div>' : '')
+            . $extra;
+        $dateCell = fn (int $hh) => $area(e($dateTxt), $hh)
+            . ($b['sig_line'] || $dateTxt === '' ? $line : '')
+            . ($dl !== '' ? '<div class="icd-sg-b">' . $dl . '</div>' : '');
+        $inline   = $b['sig_date'] === 'off' ? '' : '<div class="icd-sg-d">' . ($dl !== '' ? $dl . ': ' : '')
+            . ($dateTxt !== '' ? e($dateTxt) : '<span class="icd-sg-dl"></span>') . '</div>';
+        $row      = function (array $cells): string {
+            $w   = round((100 - 8 * (count($cells) - 1)) / count($cells), 2);
+            $tds = '';
+            foreach ($cells as $i => $c) {
+                $tds .= ($i ? '<td style="width:8%"></td>' : '') . '<td style="width:' . $w . '%">' . $c . '</td>';
+            }
+
+            return '<table class="icd-sg"><tr>' . $tds . '</tr></table>';
+        };
+
+        if ($b['sig_layout'] === 'two') {
+            return $row([
+                $cell($b['sig_img'], $b['sig_label'], $b['sig_name'], $inline),
+                $cell($b['sig_img2'], $b['sig_label2'], $b['sig_name2'], $inline),
+            ]);
+        }
+        $sign = $cell($b['sig_img'], $b['sig_label'], $b['sig_name']);
+        if ($b['sig_date'] === 'off') {
+            return $row([$sign]);
+        }
+
+        return $b['sig_layout'] === 'stack'
+            ? $row([$sign . '<div class="icd-sg-sp"></div>' . $dateCell(7)])
+            : $row([$sign, $dateCell($h)]);
     }
 
     private function blockHasText(string $html): bool
@@ -171,6 +323,7 @@ class QuotationTemplateService
             . '.icd-blk{color:#334155;line-height:1.5;page-break-inside:avoid;word-wrap:break-word}'
             . '.icd-blk.icd-slot{margin-top:14px;margin-bottom:14px}'
             . '.icd-blk.icd-free{position:absolute;z-index:3;margin:0}'
+            . '.icd-pin{position:relative;height:0;margin:0;padding:0;border:0;overflow:visible}'
             . '.icd-blk.icd-box{border:1px solid #e2e8f0;background:#f8fafc;border-radius:6px;padding:10px 12px}'
             . ".icd-blk.icd-accent{border-left:3px solid {$a};padding:2px 0 2px 10px}"
             . ".icd-blk.icd-accent.icd-r{border-left:0;border-right:3px solid {$a};padding:2px 10px 2px 0}"
@@ -184,6 +337,17 @@ class QuotationTemplateService
             . '.icd-blk blockquote{border-left:2px solid #cbd5e1;padding-left:8px;color:#64748b}'
             . '.icd-blk hr{border:0;border-top:1px solid #cbd5e1;margin:.5em 0}'
             . '.icd-blk a{color:inherit}'
+            // Signature blocks: reset whatever the template does to tables
+            . '.icd-blk .icd-sg,.icd-blk .icd-sg-a{width:100% !important;border-collapse:collapse;table-layout:fixed;margin:0 !important;border:0 !important;font-size:inherit !important}'
+            . '.icd-blk .icd-sg td{border:0 !important;background:transparent !important;padding:0 !important;text-align:center !important;font-size:inherit !important;color:inherit;vertical-align:top}'
+            . '.icd-blk .icd-sg-a td{vertical-align:bottom;padding-bottom:2px !important}'
+            . '.icd-sg-a img{max-width:100%}'
+            . '.icd-sg-l{border-top:1px solid #475569;margin:0 6%}'
+            . '.icd-sg-b{font-size:.88em;color:#64748b;margin-top:3px}'
+            . '.icd-sg-n{font-weight:bold;color:#0f172a;margin-top:1px}'
+            . '.icd-sg-d{font-size:.88em;color:#64748b;margin-top:5px}'
+            . '.icd-sg-dl{display:inline-block;width:50%;height:.9em;border-bottom:1px solid #475569}'
+            . '.icd-sg-sp{height:4mm}'
             . '</style>';
     }
 
@@ -192,21 +356,31 @@ class QuotationTemplateService
      *
      * @param  array<int, array<string, mixed>>  $blocks
      * @param  array{0: float, 1: float}  $offset  mm subtracted from free x / y (page margins the layout already adds)
+     * @param  string  $date  what signature blocks print as the date (already formatted)
      */
-    public function blocksHtml(array $blocks, string $pos, float $contentWidthMm, array $offset = [0, 0]): string
+    public function blocksHtml(array $blocks, string $pos, float $contentWidthMm, array $offset = [0, 0], string $date = ''): string
     {
-        $out = '';
+        $out    = '';
+        $pinned = '';
         foreach ($blocks as $b) {
-            if ($b['pos'] !== $pos || ! $b['show']) {
+            if (! $b['show']) {
                 continue;
             }
-            $free  = $pos === 'free';
+            $anchor = ($b['anchor'] ?? 'page');
+            // Free blocks pinned to this spot sit in its zero-height pin, from the spot
+            $pin = $b['pos'] === 'free' && $anchor !== 'page';
+            if ($pin ? $anchor !== $pos : ($b['pos'] !== $pos)) {
+                continue;
+            }
+            $free  = $b['pos'] === 'free';
             $class = 'icd-blk ' . ($free ? 'icd-free' : 'icd-slot')
                 . ($b['style'] !== 'plain' ? ' icd-' . $b['style'] : '')
                 . ($b['border'] ? '' : ' icd-nob')
                 . ($b['align'] === 'right' ? ' icd-r' : '');
             $style = "font-size:{$b['size']}px;text-align:{$b['align']};";
-            if ($free) {
+            if ($pin) {
+                $style .= "left:{$b['x']}mm;top:{$b['y']}mm;width:{$b['width']}%;";
+            } elseif ($free) {
                 $style .= 'left:' . max(0, $b['x'] - $offset[0]) . 'mm;top:' . max(0, $b['y'] - $offset[1]) . 'mm;'
                     . 'width:' . round($contentWidthMm * $b['width'] / 100, 1) . 'mm;';
             } else {
@@ -215,10 +389,16 @@ class QuotationTemplateService
                     . ($b['align'] === 'right' ? 'margin-left:auto;' : '');
             }
             $title = $b['title'] !== '' ? '<div class="icd-t">' . e($b['title']) . '</div>' : '';
-            $out  .= '<div class="' . $class . '" style="' . $style . '">' . $title . '<div class="icd-c">' . $this->cleanBlockHtml($b['html']) . '</div></div>';
+            $body  = ($b['kind'] ?? 'text') === 'sign' ? $this->signHtml($b, $date) : $this->cleanBlockHtml($b['html']);
+            $html  = '<div class="' . $class . '" style="' . $style . '">' . $title . '<div class="icd-c">' . $body . '</div></div>';
+            if ($pin) {
+                $pinned .= $html;
+            } else {
+                $out .= $html;
+            }
         }
 
-        return $out;
+        return ($pinned !== '' ? '<div class="icd-pin">' . $pinned . '</div>' : '') . $out;
     }
 
     /**
@@ -227,7 +407,7 @@ class QuotationTemplateService
      * @param  array{0: float, 1: float}  $offset
      * @return array<string, string>
      */
-    public function blockSlots(Business $business, string $fallbackAccent, array $offset = [0, 0]): array
+    public function blockSlots(Business $business, string $fallbackAccent, array $offset = [0, 0], string $date = ''): array
     {
         $setup  = $this->get($business);
         $blocks = array_values(array_filter($setup['custom_blocks'], fn ($b) => $b['show']));
@@ -238,7 +418,7 @@ class QuotationTemplateService
         $content = max(20, $w - $setup['mg_left'] - $setup['mg_right']);
         $slots   = ['css' => $this->blocksCss($setup['color'] ?: $fallbackAccent)];
         foreach (self::BLOCK_POSITIONS as $pos) {
-            $slots[$pos] = $this->blocksHtml($blocks, $pos, $content, $offset);
+            $slots[$pos] = $this->blocksHtml($blocks, $pos, $content, $offset, $date);
         }
 
         return $slots;
@@ -250,14 +430,14 @@ class QuotationTemplateService
      *
      * @param  array<string, mixed>  $setup
      */
-    private function injectBlocks(string $html, array $setup, float $pageWidthMm): string
+    private function injectBlocks(string $html, array $setup, float $pageWidthMm, string $date = ''): string
     {
         $blocks = array_values(array_filter($setup['custom_blocks'], fn ($b) => $b['show']));
         if (! $blocks) {
             return $html;
         }
         $content = max(20, $pageWidthMm - $setup['mg_left'] - $setup['mg_right']);
-        $render  = fn (string $pos) => $this->blocksHtml($blocks, $pos, $content);
+        $render  = fn (string $pos) => $this->blocksHtml($blocks, $pos, $content, [0, 0], $date);
 
         $bodyOpen  = preg_match('/<body\b[^>]*>/i', $html, $m, PREG_OFFSET_CAPTURE) ? $m[0][1] + strlen($m[0][0]) : 0;
         $bodyClose = preg_match('/<\/body\s*>/i', $html, $m, PREG_OFFSET_CAPTURE) ? $m[0][1] : strlen($html);
@@ -340,7 +520,7 @@ class QuotationTemplateService
         // Paper size first. dompdf merges every @page rule (even inside @media), so the
         // zero margin is only a default for templates that set no page margins themselves.
         [$w, $h] = $this->paper($business);
-        $out = $this->injectBlocks($out, $setup, $w);
+        $out = $this->injectBlocks($out, $setup, $w, $this->blockDate($quotation));
         $pageCss = '<style>@page{size:' . $w . 'mm ' . $h . 'mm' . (str_contains($html, '@page') ? '' : ';margin:0') . '}</style>';
         if (preg_match('/<head\b[^>]*>/i', $out)) {
             return preg_replace('/<head\b[^>]*>/i', '$0' . $pageCss, $out, 1);
