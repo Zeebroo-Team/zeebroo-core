@@ -16,6 +16,7 @@ class QuotationService
         ?string $search = null,
         ?string $status = null,
         ?int $customerId = null,
+        array $filters = [],
     ): Collection {
         $query = Quotation::query()
             ->select('quotations.*')
@@ -41,6 +42,22 @@ class QuotationService
 
         if ($customerId !== null) {
             $query->where('customer_id', $customerId);
+        }
+
+        // Sales → Quotations date bar: quote date range (Y-m-d, both ends inclusive)
+        if (! empty($filters['date_from'])) {
+            $query->whereDate('quote_date', '>=', $filters['date_from']);
+        }
+        if (! empty($filters['date_to'])) {
+            $query->whereDate('quote_date', '<=', $filters['date_to']);
+        }
+
+        // Still valid = no expiry date or expires today or later
+        $today = now()->toDateString();
+        if (($filters['validity'] ?? null) === 'valid') {
+            $query->where(fn ($q) => $q->whereNull('expiry_date')->orWhereDate('expiry_date', '>=', $today));
+        } elseif (($filters['validity'] ?? null) === 'expired') {
+            $query->whereNotNull('expiry_date')->whereDate('expiry_date', '<', $today);
         }
 
         return $query->orderByDesc('quote_date')->orderByDesc('id')->get();

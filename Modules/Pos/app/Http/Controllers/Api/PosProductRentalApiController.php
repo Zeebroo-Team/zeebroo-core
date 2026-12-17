@@ -26,6 +26,10 @@ class PosProductRentalApiController extends Controller
 
         $status = (string) $request->query('status', 'all');
         $search = trim((string) $request->query('q', ''));
+        $filters = $request->validate([
+            'date_from' => ['nullable', 'date_format:Y-m-d'],
+            'date_to'   => ['nullable', 'date_format:Y-m-d', 'after_or_equal:date_from'],
+        ]);
 
         $page = $this->rentals->list(
             $business,
@@ -33,6 +37,7 @@ class PosProductRentalApiController extends Controller
             $search !== '' ? $search : null,
             (int) $request->query('per_page', 25),
             $request->filled('customer_id') ? (int) $request->query('customer_id') : null,
+            $filters,
         );
 
         return response()->json([

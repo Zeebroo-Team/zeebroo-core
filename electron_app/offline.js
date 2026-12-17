@@ -48,7 +48,8 @@ const WARM_PATHS = [
   '/cash-drawer', '/today-summary', '/eod', '/sales?q=', '/online/return-reasons', '/sale-reverts/reasons',
   '/online/sale-campaigns/products', '/service/pos/catalog?q=&category=',
   '/gift-cards?q=&status=', '/coupons?q=&status=',
-  '/product-rentals?q=&status=all', '/product-rentals?q=&status=active', '/product-rentals?q=&status=overdue',
+  // Sales → Rental asks for up to 100 rows (per_page=100)
+  '/product-rentals?q=&status=all&per_page=100', '/product-rentals?q=&status=active&per_page=100', '/product-rentals?q=&status=overdue&per_page=100',
   // Repair jobs (POS → Jobs, Services → Jobs)
   '/jobs/statuses', '/jobs/templates', '/jobs/orders?q=&status=ready&page=1', '/jobs/orders?q=&status=open&page=1', '/jobs/orders?q=&status=&page=1',
   // The forms an installment sale asks, and the customer display design
@@ -62,7 +63,7 @@ const WARM_PATHS = [
 const MODULE_WARM_PATHS = [
   // Sales
   '/invoices?q=&status=all', '/quotations?q=&status=all', '/sales-orders?q=&status=all',
-  '/subscriptions?q=&status=all', '/sales/pending-credits', '/sale-reverts?page=1', '/sale-cheques?page=1',
+  '/subscriptions?q=&status=all&per_page=100', '/sales/pending-credits', '/sale-reverts?page=1', '/sale-cheques?page=1',
   // Inventory
   '/categories?q=&status=&page=1', '/categories/parent-options', '/brands?q=&status=', '/product-countries?q=&status=', '/discounts?q=&status=',
   '/sale-campaigns?q=&status=', '/gift-card-groups?q=&status=', '/stock-audits?page=1', '/stock-transfers?page=1&q=',
@@ -1115,6 +1116,82 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
     return { status: 200, offline: true, cachedAt: best.hit.at, body };
   }
 
+  // ── Sales tabs: date bar and extra filters offline ─────────────────────
+  // Sales → Quotations, Invoices, Sales Orders, Recurring Sales, Rental,
+  // Reverted Bills and Cheques send date_from / date_to (and validity,
+  // date_field, period). The downloaded copy is the unfiltered list, so its
+  // rows are filtered here the way the server's services do. These screens add
+  // up their totals from the rows, except Reverted Bills and Cheques, whose
+  // summary is worked out again below. Those two download only their first
+  // page, so offline they show what that page holds.
+  const salesDay = v => (v ? localYmd(new Date(String(v).length <= 10 ? `${v}T00:00:00` : v)) : '');
+  const SALES_DATE_LISTS = {
+    '/quotations': {
+      day: () => r => r.quote_date,
+      validity: (r, v, today) => (v === 'valid' ? (!r.expiry_date || r.expiry_date >= today) : (!!r.expiry_date && r.expiry_date < today)),
+    },
+    '/invoices':        { day: p => (p.get('date_field') === 'due' ? r => r.due_date : r => r.issue_date) },
+    '/sales-orders':    { day: () => r => r.order_date },
+    '/subscriptions':   { day: () => r => r.started_at, period: (r, v) => r.recurring_period === v },
+    '/product-rentals': { day: () => r => r.rented_at },
+    '/sale-reverts': {
+      day: () => r => r.reverted_at,
+      summary: rows => ({
+        count: rows.length,
+        sale_total: instR2(rows.reduce((a, r) => a + Number(r.sale_total || 0), 0)),
+        amount_refunded: instR2(rows.reduce((a, r) => a + Number(r.amount_refunded || 0), 0)),
+        account_reversed: instR2(rows.reduce((a, r) => a + Number(r.account_reversed || 0), 0)),
+        stock_restored_qty: Math.round(rows.reduce((a, r) => a + Number(r.stock_restored_qty || 0), 0) * 1000) / 1000,
+      }),
+    },
+    '/sale-cheques': {
+      day: () => r => r.cheque_date,
+      summary: (rows, today) => {
+        const sum = list => instR2(list.reduce((a, r) => a + Number(r.amount || 0), 0));
+        const pending = rows.filter(r => r.status === 'pending');
+        const due = pending.filter(r => r.cheque_date && r.cheque_date <= today);
+        const cleared = rows.filter(r => r.status === 'cleared');
+        const bounced = rows.filter(r => r.status === 'bounced');
+        return {
+          pending_count: pending.length, pending_total: sum(pending), due_count: due.length, due_total: sum(due),
+          cleared_count: cleared.length, cleared_total: sum(cleared), bounced_count: bounced.length, bounced_total: sum(bounced),
+        };
+      },
+    },
+  };
+  const SALES_FILTER_PARAMS = ['date_from', 'date_to', 'date_field', 'validity', 'period'];
+
+  function localSalesDateList(s, pathname, params) {
+    const cfg = SALES_DATE_LISTS[pathname];
+    if (!cfg || !SALES_FILTER_PARAMS.some(k => params.get(k))) return null;
+    const base = new URLSearchParams(params);
+    SALES_FILTER_PARAMS.forEach(k => base.delete(k));
+    const res = localListFallback(s, pathname, base);
+    const found = res && findRows(res.body);
+    if (!found) return null;
+
+    const today = localYmd();
+    const from = params.get('date_from') || '';
+    const to = params.get('date_to') || '';
+    const dayOf = cfg.day(params);
+    let rows = found.holder[found.key];
+    if (from || to) {
+      rows = rows.filter(r => {
+        const day = salesDay(dayOf(r));
+        return !!day && (!from || day >= from) && (!to || day <= to);
+      });
+    }
+    ['validity', 'period'].forEach(k => {
+      const v = params.get(k);
+      if (v && cfg[k]) rows = rows.filter(r => cfg[k](r, v, today));
+    });
+    found.holder[found.key] = rows;
+    const meta = res.body.meta;
+    if (meta) Object.assign(meta, { total: rows.length, current_page: 1, last_page: 1 });
+    if (cfg.summary && res.body.summary) res.body.summary = cfg.summary(rows, today);
+    return res;
+  }
+
   // ── Repair jobs offline ────────────────────────────────────────────────
   // Every job this PC knows (all downloaded lists + opened jobs + jobs taken
   // in offline), searched and filtered the way JobOrderService::list() does.
@@ -1501,6 +1578,17 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
     soonDate.setDate(soonDate.getDate() + 7);
     const soon = localYmd(soonDate);
     let rows = plans.map(p => planView(p, today));
+    // Sales → Installments date bar: plans whose sale falls in the range. Like the
+    // server, the counts and money below follow it.
+    const dateFrom = params.get('date_from') || '';
+    const dateTo = params.get('date_to') || '';
+    if (dateFrom || dateTo) {
+      rows = rows.filter(v => {
+        if (!v.sale?.sold_at) return false;
+        const day = localYmd(new Date(v.sale.sold_at));
+        return (!dateFrom || day >= dateFrom) && (!dateTo || day <= dateTo);
+      });
+    }
 
     // Counts and money cover every plan, like the server (not just this search)
     const counts = { all: rows.length };
@@ -1926,6 +2014,9 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
       const c = s.customers.items.find(x => String(x.id) === customerMatch[1]);
       if (c) return { status: 200, offline: true, body: { data: c } };
     }
+
+    // Sales tabs with a date bar / extra filter never downloaded: filter the saved list
+    if (!s.cache[p]) { const l = localSalesDateList(s, pathname, params); if (l) return l; }
 
     const hit = s.cache[p];
     if (hit) return { status: 200, offline: true, cachedAt: hit.at, body: hit.body };

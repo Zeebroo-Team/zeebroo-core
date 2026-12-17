@@ -54,7 +54,11 @@ class PosInstallmentApiController extends Controller
             'customer_id' => ['nullable', 'integer', 'min:1'],
             'page' => ['nullable', 'integer', 'min:1'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
+            // Sales → Installments date bar (date of the plan's sale)
+            'date_from' => ['nullable', 'date_format:Y-m-d'],
+            'date_to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:date_from'],
         ]);
+        $dates = array_intersect_key($validated, array_flip(['date_from', 'date_to']));
 
         $page = $this->service->list($business, $validated);
 
@@ -68,8 +72,8 @@ class PosInstallmentApiController extends Controller
                 'from' => $page->firstItem(),
                 'to' => $page->lastItem(),
             ],
-            'counts' => $this->service->counts($business),
-            'summary' => $this->service->summary($business),
+            'counts' => $this->service->counts($business, $dates),
+            'summary' => $this->service->summary($business, $dates),
         ]);
     }
 

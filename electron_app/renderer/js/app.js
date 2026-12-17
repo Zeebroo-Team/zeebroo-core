@@ -1127,16 +1127,692 @@ async function loadSalesPage() {
   </table>`;
 }
 
+// ── Sales tabs: shared date filter bar ─────────────────────────────────────
+// One look for every Sales tab: All time / Today / 7 days / 30 days / This Month
+// / Custom (from-to + Apply). Each tab keeps its own choice (localStorage).
+const SAL_DATE_PERIODS = [
+  ['all', 'All time'], ['today', 'Today'], ['7', '7 days'], ['30', '30 days'],
+  ['month', 'This Month'], ['custom', 'Custom'],
+];
+
+// Y-m-d in local time (toISOString() would give yesterday before 05:30 in Sri Lanka)
+function salLocalDate(d) {
+  const p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+// { from, to } as Y-m-d, both '' for All time
+function salDateBarRange(st) {
+  const today = new Date();
+  const to = salLocalDate(today);
+  switch (st.period) {
+    case 'today':  return { from: to, to };
+    case 'month':  return { from: salLocalDate(new Date(today.getFullYear(), today.getMonth(), 1)), to };
+    case 'custom': return { from: st.from || '', to: st.to || '' };
+    case '7': case '30': {
+      const from = new Date(today);
+      from.setDate(from.getDate() - (Number(st.period) - 1));
+      return { from: salLocalDate(from), to };
+    }
+    default: return { from: '', to: '' };
+  }
+}
+
+// el: an empty element inside a .sal-period-bar. Returns { range(), isFiltered() }.
+function mountSalDateBar(el, { key, onChange, defaultPeriod = 'all' }) {
+  const storeKey = `sal-datebar:${key}`;
+  let st = { period: defaultPeriod, from: '', to: '' };
+  try { st = { ...st, ...JSON.parse(localStorage.getItem(storeKey) || '{}') }; } catch (_) {}
+  if (!SAL_DATE_PERIODS.some(([k]) => k === st.period)) st.period = defaultPeriod;
+  if (st.period === 'custom' && !(st.from && st.to)) st.period = defaultPeriod;
+
+  el.classList.add('sal-datebar');
+  el.innerHTML = `
+    ${SAL_DATE_PERIODS.map(([k, lbl]) => `<button type="button" class="sal-period-btn" data-dbp="${k}">${lbl}</button>`).join('')}
+    <div class="sal-date-range" style="display:none">
+      <input type="date" class="sal-date-input" data-db="from" title="From">
+      <span class="sal-datebar-sep">-</span>
+      <input type="date" class="sal-date-input" data-db="to" title="To">
+      <button type="button" class="sal-date-apply"><i class="fa fa-check"></i> Apply</button>
+    </div>`;
+
+  const rangeEl = el.querySelector('.sal-date-range');
+  const fromEl  = el.querySelector('[data-db="from"]');
+  const toEl    = el.querySelector('[data-db="to"]');
+  const save    = () => { try { localStorage.setItem(storeKey, JSON.stringify(st)); } catch (_) {} };
+
+  // "Custom" stays highlighted while its date boxes are open, even before Apply
+  let shown = st.period;
+  const paint = () => {
+    el.querySelectorAll('[data-dbp]').forEach(b => b.classList.toggle('active', b.dataset.dbp === shown));
+    rangeEl.style.display = shown === 'custom' ? '' : 'none';
+  };
+
+  el.querySelectorAll('[data-dbp]').forEach(btn => btn.addEventListener('click', () => {
+    const p = btn.dataset.dbp;
+    if (p === 'custom') {
+      shown = 'custom';
+      const r = salDateBarRange(st.period === 'all' ? { period: 'month' } : st);
+      fromEl.value = st.from || r.from;
+      toEl.value   = st.to   || r.to;
+      paint();
+      fromEl.focus();
+      return;
+    }
+    // Closing the Custom boxes back to the range already in use: nothing to reload
+    if (p === st.period) { shown = p; paint(); return; }
+    st = { period: p, from: '', to: '' };
+    shown = p;
+    save(); paint(); onChange?.();
+  }));
+
+  el.querySelector('.sal-date-apply').addEventListener('click', () => {
+    const from = fromEl.value, to = toEl.value;
+    if (!from || !to) { toast('Pick both a start and an end date', 'error'); return; }
+    if (from > to)    { toast('The start date is after the end date', 'error'); return; }
+    st = { period: 'custom', from, to };
+    save(); paint(); onChange?.();
+  });
+  [fromEl, toEl].forEach(inp => inp.addEventListener('keydown', e => {
+    if (e.key === 'Enter') el.querySelector('.sal-date-apply').click();
+  }));
+
+  paint();
+  return {
+    range: () => salDateBarRange(st),
+    isFiltered: () => st.period !== 'all',
+  };
+}
+
+// ── Sales → Report window ──────────────────────────────────────────────────
+// Each Sales tab has a Report button that opens this window on that tab's data only,
+// starting from the date range and drop-downs the tab is showing. The sidebar lists
+// that tab's views (all records, by customer, by status, by month...). The data comes
+// from GET /sales/reports/{report}?view= (SalesTabReportService); PDF / CSV are built
+// on the server too. Reports need the internet: offline lists are only partial.
+const _SREP_TABS = {
+  transactions: 'Transactions', history: 'History', credits: 'Pending Credits', quotations: 'Quotations',
+  invoices: 'Invoices', orders: 'Sales Orders', subscriptions: 'Recurring Sales', rentals: 'Rental',
+  reverts: 'Reverted Bills', cheques: 'Cheques', installments: 'Installments',
+  // Customers window: every customer, and one customer (opened with { customer })
+  customers: 'Customers', customer: 'Customer',
+};
+const _srepViewsCache = {}; // report → [{key, label, hint, icon}] from the server, so the sidebar draws at once next time
+
+// The tab drop-downs a report starts from: report filter key → the tab's current value
+const _SREP_TAB_FILTERS = {
+  transactions:  () => ({ status: $('#sal-txn-status')?.value, payment_method: $('#sal-txn-payment')?.value }),
+  history:       () => ({ channel: $('#sal-hist-channel')?.value, status: $('#sal-hist-status')?.value, payment_method: $('#sal-hist-payment')?.value }),
+  credits:       () => ({ due: $('#sal-credits-due')?.value }),
+  quotations:    () => ({ status: _qt.status, validity: $('#qt-validity')?.value }),
+  invoices:      () => ({ date_field: $('#sinv-date-field')?.value, status: _inv.status, payment_method: $('#sinv-payment')?.value }),
+  orders:        () => ({ status: $('#so-status-filter')?.value }),
+  subscriptions: () => ({ status: $('#subs-status-filter')?.value, period: $('#subs-period-filter')?.value }),
+  rentals:       () => ({ status: $('#prental-status-filter')?.value }),
+  reverts:       () => ({ reason: $('#srv-reason-filter')?.value }),
+  cheques:       () => ({ status: $('#schq-status-filter')?.value }),
+  installments:  () => ({}),
+};
+
+// fixed: params every request carries (the Customers window's customer_id); label: the sidebar heading
+const _srep = { key: 'transactions', view: 'list', from: '', to: '', q: '', filters: {}, fixed: {}, label: '', data: null, seq: 0, sort: null, chart: true, searchTimer: null, recCache: {} };
+try { _srep.chart = localStorage.getItem('sal-report-chart') !== '0'; } catch (_) {}
+
+/** The date range the tab is showing (History keeps its own period buttons). */
+function _srepTabRange(key) {
+  if (key === 'history') {
+    const d = _salHistDates();
+    return { from: d.date_from || '', to: d.date_to || '' };
+  }
+  let st = { period: 'all' };
+  try { st = { ...st, ...JSON.parse(localStorage.getItem(`sal-datebar:${key}`) || '{}') }; } catch (_) {}
+  return salDateBarRange(st);
+}
+
+function _srepTabFilters(key) {
+  const out = {};
+  Object.entries(_SREP_TAB_FILTERS[key]?.() || {}).forEach(([k, v]) => { if (v && v !== 'all') out[k] = String(v); });
+  return out;
+}
+
+// opts.customer {id, name}: one customer's report (key 'customer'), opened from the Customers window
+function openSalesTabReport(key, opts = {}) {
+  if (!_SREP_TABS[key]) key = 'transactions';
+  if (key === 'customer' && !opts.customer?.id) return;
+  _srep.key = key;
+  _srep.view = 'list'; // every tab's first view is its plain list
+  _srep.fixed = key === 'customer' ? { customer_id: opts.customer.id } : {};
+  _srep.label = key === 'customer' ? opts.customer.name : _SREP_TABS[key];
+  $('#sal-report-win-title').textContent = key === 'customer' ? `Customer Report - ${opts.customer.name}` : `${_SREP_TABS[key]} Report`;
+  Object.assign(_srep, _srepTabRange(key));
+  _srep.filters = _srepTabFilters(key);
+  _srep.q = '';
+  _srep.sort = null;
+  _srep.data = null;
+  $('#sal-report-search').value = '';
+  $('#sal-report-filters').hidden = true;
+  $('#sal-report-more').setAttribute('aria-expanded', 'false');
+  _srepSidebar();
+  const overlay = $('#sal-report-modal');
+  // Above whatever window opened it (the Customers window can be raised over other windows)
+  const under = $('#customers-modal');
+  overlay.style.zIndex = under?.style.display === 'flex' ? String((parseInt(getComputedStyle(under).zIndex) || 800) + 1) : '';
+  overlay.classList.remove('mac-out');
+  overlay.style.display = 'flex';
+  overlay.classList.add('mac-in');
+  // Hold the redraw until the window has zoomed in, so the open doesn't stutter
+  _srepLoad(new Promise(r => setTimeout(r, 380)));
+}
+
+function _srepClose() {
+  const overlay = $('#sal-report-modal');
+  if (overlay.style.display === 'none') return;
+  _srepDlMenu(false);
+  _srepColsOpen(false);
+  overlay.classList.remove('mac-in');
+  overlay.classList.add('mac-out');
+  setTimeout(() => {
+    if (!overlay.classList.contains('mac-out')) return;
+    overlay.classList.remove('mac-out');
+    overlay.style.display = 'none';
+  }, 190);
+}
+
+/** This tab's views only (the list, then the same rows grouped). */
+function _srepSidebar() {
+  const views = _srepViewsCache[_srep.key] || [];
+  $('#sal-report-groups').innerHTML = `<div class="crm-rep-section">${escHtml(_srep.label || _SREP_TABS[_srep.key])}</div>` + views.map(v =>
+    `<button type="button" class="crm-rep-group-btn${v.key === _srep.view ? ' active' : ''}" data-srep-view="${escHtml(v.key)}">
+      <i class="fa ${escHtml(v.icon)}"></i><span>${escHtml(v.label)}<small>${escHtml(v.hint)}</small></span></button>`).join('');
+}
+
+function _srepParams() {
+  return { from: _srep.from, to: _srep.to, q: _srep.q, view: _srep.view === 'list' ? '' : _srep.view, ..._srep.filters, ..._srep.fixed };
+}
+
+function _srepDay(v) {
+  if (!v) return '';
+  const s = String(v);
+  const d = s.length === 10 ? new Date(`${s}T00:00:00`) : new Date(s.replace(' ', 'T'));
+  return isNaN(d) ? s : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+function _srepCell(type, v) {
+  if (v == null || v === '') return type === 'text' ? '' : '<span class="crm-rep-zero">-</span>';
+  switch (type) {
+    case 'money': return escHtml(formatMoney(v));
+    case 'int':   return Number(v).toLocaleString();
+    case 'qty':   return Number(v).toLocaleString(undefined, { maximumFractionDigits: 3 });
+    case 'pct':   return `${Number(v).toLocaleString(undefined, { maximumFractionDigits: 1 })}%`;
+    case 'date':  return escHtml(_srepDay(v));
+    case 'datetime': {
+      const d = new Date(String(v).replace(' ', 'T'));
+      return isNaN(d) ? escHtml(String(v)) : escHtml(`${_srepDay(v)} ${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`);
+    }
+    default: return escHtml(String(v));
+  }
+}
+
+/** Quick ranges: all time, today, this week (from Monday), this month, the last 30 days, this year. */
+function _srepRange(key) {
+  const now = new Date();
+  const to = salLocalDate(now);
+  const day = (y, m, d) => salLocalDate(new Date(y, m, d));
+  switch (key) {
+    case 'all':   return { from: '', to: '' };
+    case 'today': return { from: to, to };
+    case 'week':  return { from: day(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7)), to };
+    case 'month': return { from: day(now.getFullYear(), now.getMonth(), 1), to };
+    case '30':    return { from: day(now.getFullYear(), now.getMonth(), now.getDate() - 29), to };
+    default:      return { from: day(now.getFullYear(), 0, 1), to };
+  }
+}
+
+function _srepPaintRange() {
+  $('#sal-report-from').value = _srep.from;
+  $('#sal-report-to').value = _srep.to;
+  $$('#sal-report-ranges [data-srep-range]').forEach(b => {
+    const r = _srepRange(b.dataset.srepRange);
+    b.classList.toggle('active', r.from === _srep.from && r.to === _srep.to);
+  });
+}
+
+/** The report's own drop-downs (from the server), its chips, and the count on Filters. */
+function _srepFilters(d) {
+  const opts = d?.options || [];
+  $('#sal-report-filters').innerHTML = opts.map(o => `<label class="mac-field">${escHtml(o.label)}<select class="po-field-input" data-srep-filter="${escHtml(o.key)}">${
+    o.choices.map(([v, label]) => `<option value="${escHtml(v)}"${(_srep.filters[o.key] || '') === v ? ' selected' : ''}>${escHtml(label)}</option>`).join('')}</select></label>`).join('')
+    + (opts.length ? '<div class="crm-rep-filters-end"><button type="button" class="po-btn-ghost" data-srep-clear="all"><i class="fa fa-eraser"></i> Clear all filters</button></div>' : '<div class="crm-rep-hint">This report has no extra filters.</div>');
+
+  const chips = [];
+  if (_srep.q) chips.push(['q', 'Search', _srep.q]);
+  opts.forEach(o => {
+    const v = _srep.filters[o.key];
+    const anyFirst = o.choices[0]?.[0] === '';
+    if (!v || !anyFirst) return; // "Dates by" has no "any" choice: it is a setting, not a filter
+    chips.push([o.key, o.label, o.choices.find(c => c[0] === v)?.[1] || v]);
+  });
+  $('#sal-report-chips').innerHTML = chips.map(([k, label, value]) =>
+    `<button type="button" class="crm-rep-chip" data-srep-clear="${escHtml(k)}" title="Remove this filter"><span>${escHtml(label)}:</span> ${escHtml(value)} <i class="fa fa-xmark"></i></button>`).join('')
+    + (chips.length > 1 ? '<button type="button" class="crm-rep-chip" data-srep-clear="all" title="Remove every filter">Clear all <i class="fa fa-xmark"></i></button>' : '');
+  $('#sal-report-more-count').textContent = chips.filter(c => c[0] !== 'q').length || '';
+  return chips.length;
+}
+
+function _srepTiles(d) {
+  $('#sal-report-tiles').innerHTML = (d.tiles || []).map(t => {
+    const value = t.type === 'money' ? escHtml(formatMoney(t.value, { decimals: 0 })) : _srepCell(t.type, t.value);
+    return `<div class="crm-rep-tile${t.tone ? ` crm-rep-tile--${escHtml(t.tone)}` : ''}"><b>${value}</b><span>${escHtml(t.label)}</span>${t.sub ? `<small>${escHtml(t.sub)}</small>` : ''}</div>`;
+  }).join('');
+}
+
+/** Over time: one column per day or month. Per group: ranked horizontal bars. */
+function _srepChart(d) {
+  const box = $('#sal-report-chart');
+  const c = d.chart;
+  const btn = $('#sal-report-chart-toggle');
+  btn.style.display = c ? '' : 'none';
+  btn.classList.toggle('active', _srep.chart);
+  btn.innerHTML = `<i class="fa fa-chart-bar"></i> ${_srep.chart ? 'Hide chart' : 'Show chart'}`;
+  if (!_srep.chart || !c || !c.points?.length || c.points.every(p => !p.value)) { box.innerHTML = ''; return; }
+  const max = Math.max(1, ...c.points.map(p => Math.abs(p.value)));
+  if (c.kind === 'time') {
+    const pts = c.points;
+    box.innerHTML = `<div class="crm-rep-chart-title">${escHtml(c.title)}</div>
+      <div class="sal-rep-cols">${pts.map(p => `<span class="sal-rep-col" title="${escHtml(p.label)}: ${escHtml(c.type === 'money' ? formatMoney(p.value) : String(p.value))}"><i style="height:${Math.max(p.value ? 1 : 0, Math.abs(p.value) / max * 100)}%"></i></span>`).join('')}</div>
+      <div class="sal-rep-cols-axis"><span>${escHtml(pts[0].label)}</span>${pts.length > 2 ? `<span>${escHtml(pts[Math.floor(pts.length / 2)].label)}</span>` : ''}${pts.length > 1 ? `<span>${escHtml(pts[pts.length - 1].label)}</span>` : ''}</div>`;
+    return;
+  }
+  box.innerHTML = `<div class="crm-rep-chart-title">${escHtml(c.title)}</div><div class="crm-dash-bars">${c.points.map(p => `
+    <div class="crm-dash-bar-row" title="${escHtml(p.label)}">
+      <span class="crm-dash-bar-label">${escHtml(p.label)}</span>
+      <span class="crm-dash-bar-track"><span class="crm-dash-bar" style="width:${Math.max(p.value ? 2 : 0, Math.abs(p.value) / max * 100)}%;background:var(--accent)"></span></span>
+      <span class="crm-dash-bar-value">${_srepCell(c.type, p.value)}</span>
+    </div>`).join('')}</div>`;
+}
+
+function _srepTable(d) {
+  const right = c => ['money', 'int', 'qty', 'pct'].includes(c.type) ? ' r' : '';
+  const cols = _srepShownCols(d);
+  const sort = _srep.sort && cols.some(c => c.key === _srep.sort.key) ? _srep.sort : null;
+  $('#sal-report-head').innerHTML = `<tr>${cols.map(c => {
+    const on = sort?.key === c.key;
+    return `<th class="${right(c)}${on ? ' sorted' : ''}" data-srep-sort="${escHtml(c.key)}">${escHtml(c.label)}<i class="fa ${on ? (sort.dir === 'asc' ? 'fa-arrow-up' : 'fa-arrow-down') : 'fa-sort'} crm-rep-sort"></i></th>`;
+  }).join('')}</tr>`;
+
+  if (!d.rows.length) {
+    const filtered = _srepFilters(d) > 0;
+    const allTime = !_srep.from && !_srep.to;
+    $('#sal-report-rows').innerHTML = `<tr><td colspan="${cols.length}"><div class="crm-rep-empty">
+      <i class="fa fa-magnifying-glass-chart"></i><b>Nothing to show${allTime ? '' : ' for these dates'}</b>
+      ${filtered ? 'Try removing a filter' + (allTime ? '.' : ', or pick a longer period.') : (allTime ? 'There is nothing in this report yet.' : 'Try a longer period.')}
+      <div class="crm-rep-empty-actions">
+        ${allTime ? '' : '<button type="button" class="po-btn-ghost" data-srep-range="all"><i class="fa fa-calendar"></i> Show all time</button>'}
+        ${filtered ? '<button type="button" class="po-btn-ghost" data-srep-clear="all"><i class="fa fa-eraser"></i> Clear filters</button>' : ''}
+      </div></div></td></tr>`;
+    $('#sal-report-foot').innerHTML = '';
+    return;
+  }
+
+  let rows = d.rows;
+  if (sort) {
+    const col = cols.find(c => c.key === sort.key);
+    const numeric = right(col) !== '';
+    rows = [...rows].sort((a, b) => {
+      const [x, y] = [a[sort.key], b[sort.key]];
+      if (x == null || x === '') return 1;
+      if (y == null || y === '') return -1;
+      const cmp = numeric ? Number(x) - Number(y) : String(x).localeCompare(String(y), undefined, { numeric: true });
+      return sort.dir === 'asc' ? cmp : -cmp;
+    });
+  }
+  // A list row opens in place to show the record in full (grouped rows have no _id)
+  $('#sal-report-rows').innerHTML = rows.map(r => `<tr${r._id != null ? ` data-srep-row="${escHtml(String(r._id))}" title="Click to see this in full"` : ''}>${cols.map(c => `<td class="${right(c)}">${_srepCell(c.type, r[c.key])}</td>`).join('')}</tr>`).join('');
+  const t = d.totals || {};
+  $('#sal-report-foot').innerHTML = `<tr>${cols.map((c, i) => `<td class="${right(c)}">${i === 0 ? 'Total' : (c.key in t ? _srepCell(c.type, t[c.key]) : '')}</td>`).join('')}</tr>`;
+}
+
+// ── Columns: the list hides its extra columns until they are picked (saved per report) ──
+function _srepPickedCols(key) {
+  try { const v = JSON.parse(localStorage.getItem(`sal-report-cols:${key}`) || 'null'); return Array.isArray(v) ? v : null; } catch (_) { return null; }
+}
+
+function _srepShownCols(d) {
+  const base = d.columns.filter(c => !c.extra);
+  if (base.length === d.columns.length) return d.columns;
+  const picked = _srepPickedCols(_srep.key);
+  const shown = picked ? d.columns.filter((c, i) => i === 0 || picked.includes(c.key)) : base;
+  return shown.length > 1 ? shown : base;
+}
+
+function _srepColsOpen(open) {
+  $('#sal-report-cols-menu').hidden = !open;
+  $('#sal-report-cols-btn').setAttribute('aria-expanded', String(open));
+}
+
+function _srepColsMenu(d) {
+  const btn = $('#sal-report-cols-btn');
+  const has = !!d && !d.records?.length && d.columns.some(c => c.extra);
+  btn.style.display = has ? '' : 'none';
+  if (!has) { _srepColsOpen(false); return; }
+  const shown = new Set(_srepShownCols(d).map(c => c.key));
+  $('#sal-report-cols-count').textContent = `${shown.size} of ${d.columns.length}`;
+  $('#sal-report-cols-menu').innerHTML = `<div class="sal-rep-cols-head"><span>Show columns</span>
+      <button type="button" data-srep-cols="all">Show all</button><button type="button" data-srep-cols="default">Default</button></div>
+    <div class="sal-rep-cols-list">${d.columns.map((c, i) => `<label${i === 0 ? ' class="is-locked" title="Always shown"' : ''}>
+      <input type="checkbox" data-srep-col="${escHtml(c.key)}"${shown.has(c.key) ? ' checked' : ''}${i === 0 ? ' disabled' : ''}> ${escHtml(c.label)}${c.extra ? '' : '<small>default</small>'}</label>`).join('')}</div>`;
+}
+
+function _srepColsSave(keys) {
+  try {
+    if (keys) localStorage.setItem(`sal-report-cols:${_srep.key}`, JSON.stringify(keys));
+    else localStorage.removeItem(`sal-report-cols:${_srep.key}`);
+  } catch (_) {}
+  if (!_srep.data) return;
+  _srepColsMenu(_srep.data);
+  _srepTable(_srep.data);
+}
+
+// ── One record in full: In detail, and a list row opened in place ──
+function _srepTone(status) {
+  if (['Paid', 'Completed', 'Claimed', 'Returned'].includes(status)) return 'good';
+  if (['Overdue', 'Bounced', 'Reverted', 'Cancelled'].includes(status)) return 'bad';
+  if (['Due soon', 'Part paid', 'Due to claim', 'Pending'].includes(status)) return 'warn';
+  return '';
+}
+
+function _srepSectionHtml(s) {
+  const right = c => ['money', 'int', 'qty', 'pct'].includes(c.type) ? 'r' : '';
+  if (!s.rows.length) return `<section class="sal-rec-sec"><h4>${escHtml(s.title)}</h4><div class="sal-rec-none">None yet.</div></section>`;
+  const t = s.totals || {};
+  const foot = Object.keys(t).length
+    ? `<tfoot><tr>${s.columns.map((c, i) => `<td class="${right(c)}">${i === 0 ? 'Total' : (c.key in t ? _srepCell(c.type, t[c.key]) : '')}</td>`).join('')}</tr></tfoot>` : '';
+  return `<section class="sal-rec-sec"><h4>${escHtml(s.title)}<span>${s.rows.length}</span></h4><div class="sal-rec-scroll"><table class="sal-rec-lines">
+    <thead><tr>${s.columns.map(c => `<th class="${right(c)}">${escHtml(c.label)}</th>`).join('')}</tr></thead>
+    <tbody>${s.rows.map(r => `<tr>${s.columns.map(c => `<td class="${right(c)}">${c.key === 'status' && r.status
+      ? `<span class="sal-rec-pill ${_srepTone(r.status)}">${escHtml(r.status)}</span>` : _srepCell(c.type, r[c.key])}</td>`).join('')}</tr>`).join('')}</tbody>${foot}</table></div></section>`;
+}
+
+function _srepRecordHtml(rec, inline) {
+  const val = f => f.type === 'money' ? escHtml(formatMoney(f.value)) : _srepCell(f.type, f.value);
+  const head = inline ? '' : `<header class="sal-rec-head">
+      <div class="sal-rec-name"><b>${escHtml(rec.title)}</b>${rec.status ? `<span class="sal-rec-pill ${escHtml(rec.tone || '')}">${escHtml(rec.status)}</span>` : ''}${rec.subtitle ? `<small>${escHtml(rec.subtitle)}</small>` : ''}</div>
+      <div class="sal-rec-amount"><small>${escHtml(rec.amount.label)}</small><b>${escHtml(formatMoney(rec.amount.value))}</b></div></header>`;
+  return `<article class="sal-rec${inline ? ' sal-rec--inline' : ''}">${head}
+    <dl class="sal-rec-fields">${rec.fields.map(f => `<div><dt>${escHtml(f.label)}</dt><dd>${val(f)}</dd></div>`).join('')}</dl>
+    ${rec.sections.map(_srepSectionHtml).join('')}
+    ${rec.notes ? `<div class="sal-rec-notes"><i class="fa fa-note-sticky"></i>${escHtml(rec.notes)}</div>` : ''}</article>`;
+}
+
+function _srepRecords(d) {
+  $('#sal-report-records').innerHTML = d.records.map(r => _srepRecordHtml(r, false)).join('')
+    + (d.records_truncated ? `<div class="crm-rep-hint">Only the first ${d.records.length.toLocaleString()} are shown. Pick a shorter period or a filter to see the rest.</div>` : '');
+}
+
+async function _srepToggleRow(tr) {
+  const next = tr.nextElementSibling;
+  if (next?.classList.contains('sal-rep-exp')) { next.remove(); tr.classList.remove('open'); return; }
+  const id = tr.dataset.srepRow;
+  tr.classList.add('open');
+  const exp = document.createElement('tr');
+  exp.className = 'sal-rep-exp';
+  exp.innerHTML = `<td colspan="${tr.children.length}"><div class="sal-rep-exp-body"><i class="fa fa-spinner fa-spin"></i> Loading…</div></td>`;
+  tr.after(exp);
+  const body = exp.querySelector('.sal-rep-exp-body');
+  const cacheKey = `${_srep.key}:${_srep.view}:${id}`;
+  let rec = _srep.recCache[cacheKey];
+  if (!rec) {
+    const res = await API.salesTabReportRecord(_srep.key, id, _srepParams()).catch(() => ({ status: 0 }));
+    if (!exp.isConnected) return;
+    if (res.status !== 200) {
+      const offline = [0, 502, 503, 504].includes(res.status);
+      body.innerHTML = `<span class="sal-rep-exp-err"><i class="fa fa-triangle-exclamation"></i> ${escHtml(offline ? 'You are offline. Try again when you are back online.' : (res.body?.message || 'Could not load this record.'))}</span>`;
+      return;
+    }
+    rec = _srep.recCache[cacheKey] = res.body.data;
+  }
+  body.innerHTML = _srepRecordHtml(rec, true);
+}
+
+function _srepSpan() {
+  const { from, to } = _srep;
+  if (from && to) return from === to ? _srepDay(from) : `${_srepDay(from)} - ${_srepDay(to)}`;
+  if (from) return `From ${_srepDay(from)}`;
+  if (to) return `Up to ${_srepDay(to)}`;
+  return 'All dates';
+}
+
+function _srepMessage(html) {
+  $('#sal-report-main .crm-rep-card').hidden = false;
+  $('#sal-report-records').hidden = true;
+  _srepColsMenu(null);
+  $('#sal-report-hint').textContent = '';
+  $('#sal-report-tiles').innerHTML = '';
+  $('#sal-report-chart').innerHTML = '';
+  $('#sal-report-head').innerHTML = '';
+  $('#sal-report-foot').innerHTML = '';
+  $('#sal-report-rows').innerHTML = `<tr><td><div class="crm-rep-empty">${html}</div></td></tr>`;
+}
+
+// settled: hold the redraw until this resolves (the window's open animation)
+async function _srepLoad(settled) {
+  const seq = ++_srep.seq;
+  const viewMeta = (_srepViewsCache[_srep.key] || []).find(v => v.key === _srep.view);
+  const heading = _srep.label || _SREP_TABS[_srep.key];
+  $('#sal-report-title').textContent = viewMeta && (_srep.view !== 'list' || _srep.key === 'customer') ? `${heading} - ${viewMeta.label}` : heading;
+  $('#sal-report-summary').textContent = _srepSpan();
+  _srepPaintRange();
+  const card = $('#sal-report-main .crm-rep-card');
+
+  if (!_offline.online) {
+    await settled;
+    if (seq !== _srep.seq) return;
+    card.classList.remove('loading');
+    _srep.data = null;
+    $('#sal-report-desc').textContent = '';
+    $('#sal-report-chart-toggle').style.display = 'none';
+    _srepFilters(null);
+    _srepMessage('<i class="fa fa-wifi"></i><b>Reports need an internet connection</b>Your sales are saved on this computer and will sync when you are back online. Open the report again then.');
+    $('#sal-report-foot-note').textContent = '';
+    $('#sal-report-download').disabled = true;
+    return;
+  }
+
+  _srep.recCache = {};
+  if (_srep.data) card.classList.add('loading');
+  else _srepMessage('<i class="fa fa-spinner fa-spin"></i> Loading…');
+  const [res] = await Promise.all([API.salesTabReport(_srep.key, _srepParams()).catch(() => ({ status: 0 })), settled]);
+  if (seq !== _srep.seq) return; // a newer change took over
+  card.classList.remove('loading');
+
+  if (res.status !== 200) {
+    _srep.data = null;
+    _srepFilters(null);
+    const offline = [0, 502, 503, 504].includes(res.status);
+    _srepMessage(offline
+      ? '<i class="fa fa-wifi"></i><b>Reports need an internet connection</b>Try again when you are back online.'
+      : `<i class="fa fa-triangle-exclamation"></i><b>Could not load this report</b>${escHtml(res.body?.message || 'Please try again.')}`);
+    $('#sal-report-foot-note').textContent = '';
+    $('#sal-report-download').disabled = true;
+    return;
+  }
+
+  const d = _srep.data = res.body.data;
+  _srepViewsCache[_srep.key] = d.views || [];
+  _srep.view = d.view || 'list';
+  _srepSidebar();
+  // The server only applies filters this report knows; keep what it used
+  _srep.filters = Object.fromEntries((d.options || []).map(o => [o.key, _srep.filters[o.key] || '']).filter(([, v]) => v));
+  $('#sal-report-title').textContent = d.title;
+  $('#sal-report-desc').textContent = d.description || '';
+  _srepFilters(d);
+  _srepTiles(d);
+  _srepChart(d);
+  // In detail: every record in full instead of the table
+  const detail = Array.isArray(d.records) && d.records.length > 0;
+  card.hidden = detail;
+  $('#sal-report-records').hidden = !detail;
+  if (detail) { _srepRecords(d); $('#sal-report-records').scrollIntoView?.({ block: 'nearest' }); } else { $('#sal-report-records').innerHTML = ''; _srepTable(d); }
+  _srepColsMenu(d);
+  $('#sal-report-hint').textContent = detail ? ''
+    : d.rows[0]?._id != null ? 'Click a row to see it in full. Click a column heading to sort.' : 'Click a column heading to sort.';
+  $('#sal-report-download').disabled = !d.rows.length;
+  const n = detail ? d.records.length : d.rows.length;
+  $('#sal-report-foot-note').innerHTML = `${n.toLocaleString()} ${detail ? (n === 1 ? 'record' : 'records') : (n === 1 ? 'row' : 'rows')} · ${escHtml(_srepSpan())}`
+    + (d.truncated ? ` · <span class="sal-rep-truncated">only the first ${d.rows.length.toLocaleString()} are shown; pick a shorter period</span>` : '');
+}
+
+function _srepDlMenu(open) {
+  $('#sal-report-dl-menu').hidden = !open;
+  $('#sal-report-download').setAttribute('aria-expanded', String(open));
+}
+
+async function _srepDownload(format) {
+  if (!_srep.data) return;
+  const span = _srep.from || _srep.to ? `${_srep.from || 'start'}-to-${_srep.to || salLocalDate(new Date())}` : 'all-dates';
+  const slug = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const name = _srep.key === 'customer'
+    ? `customer-${slug(_srep.label) || 'statement'}-${_srep.view === 'list' ? 'statement' : _srep.view}-${span}.${format}`
+    : `${_srep.key === 'customers' ? 'customers-report' : `sales-${_srep.key}-report`}${_srep.view === 'list' ? '' : _srep.view === 'detail' ? '-in-detail' : `-by-${_srep.view}`}-${span}.${format}`;
+  const btn = $('#sal-report-download');
+  btn.disabled = true;
+  // PDF and CSV have every column, also the ones hidden here under Columns
+  const res = await window.electronAPI.downloadFile(API.salesTabReportExportPath(_srep.key, format, _srepParams()), name).catch(() => null);
+  btn.disabled = false;
+  if (res?.canceled) return;
+  if (res?.status !== 200) { toast(res?.message || 'Download failed', 'error'); return; }
+  toast(`Saved ${name} - click to show in folder`, 'info', () => window.electronAPI.showInFolder(res.savedPath));
+}
+
+function _srepClear(target) {
+  if (target === 'all') {
+    _srep.q = '';
+    $('#sal-report-search').value = '';
+    // Keep settings without an "any" choice (Dates by)
+    const keep = (_srep.data?.options || []).filter(o => o.choices[0]?.[0] !== '').map(o => o.key);
+    _srep.filters = Object.fromEntries(Object.entries(_srep.filters).filter(([k]) => keep.includes(k)));
+  } else if (target === 'q') {
+    _srep.q = '';
+    $('#sal-report-search').value = '';
+  } else {
+    delete _srep.filters[target];
+  }
+  _srepLoad();
+}
+
+// Report button on every Sales tab
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-sal-report]');
+  if (b) openSalesTabReport(b.dataset.salReport);
+});
+$('#sal-report-groups')?.addEventListener('click', e => {
+  const b = e.target.closest('[data-srep-view]');
+  if (!b || b.dataset.srepView === _srep.view) return;
+  // Same tab, another view: dates, search and filters stay
+  _srep.view = b.dataset.srepView;
+  _srep.sort = null;
+  _srepSidebar();
+  _srepLoad();
+});
+$('#sal-report-ranges')?.addEventListener('click', e => {
+  const b = e.target.closest('[data-srep-range]');
+  if (!b) return;
+  Object.assign(_srep, _srepRange(b.dataset.srepRange));
+  _srepLoad();
+});
+['#sal-report-from', '#sal-report-to'].forEach(id => $(id)?.addEventListener('change', () => {
+  const from = $('#sal-report-from').value, to = $('#sal-report-to').value;
+  if (from && to && from > to) { toast('The start date must be on or before the end date', 'error'); _srepPaintRange(); return; }
+  _srep.from = from;
+  _srep.to = to;
+  _srepLoad();
+}));
+$('#sal-report-search')?.addEventListener('input', e => {
+  clearTimeout(_srep.searchTimer);
+  _srep.searchTimer = setTimeout(() => { _srep.q = e.target.value.trim(); _srepLoad(); }, 400);
+});
+$('#sal-report-search')?.addEventListener('keydown', e => {
+  if (e.key !== 'Enter') return;
+  clearTimeout(_srep.searchTimer);
+  _srep.q = e.target.value.trim();
+  _srepLoad();
+});
+$('#sal-report-more')?.addEventListener('click', e => {
+  const panel = $('#sal-report-filters');
+  panel.hidden = !panel.hidden;
+  e.currentTarget.setAttribute('aria-expanded', String(!panel.hidden));
+});
+$('#sal-report-filters')?.addEventListener('change', e => {
+  const s = e.target.closest('[data-srep-filter]');
+  if (!s) return;
+  if (s.value) _srep.filters[s.dataset.srepFilter] = s.value;
+  else delete _srep.filters[s.dataset.srepFilter];
+  _srepLoad();
+});
+['#sal-report-filters', '#sal-report-chips'].forEach(id => $(id)?.addEventListener('click', e => {
+  const c = e.target.closest('[data-srep-clear]');
+  if (c) _srepClear(c.dataset.srepClear);
+}));
+$('#sal-report-main')?.addEventListener('click', e => {
+  if (e.target.closest('#sal-report-chart-toggle')) {
+    _srep.chart = !_srep.chart;
+    try { localStorage.setItem('sal-report-chart', _srep.chart ? '1' : '0'); } catch (_) {}
+    if (_srep.data) _srepChart(_srep.data);
+    return;
+  }
+  const th = e.target.closest('[data-srep-sort]');
+  if (th && _srep.data) {
+    // Click: first direction → the other → back to the report's own order
+    const key = th.dataset.srepSort, cur = _srep.sort;
+    const type = _srep.data.columns.find(c => c.key === key)?.type;
+    const first = ['money', 'int', 'qty', 'pct', 'date', 'datetime'].includes(type) ? 'desc' : 'asc';
+    _srep.sort = cur?.key !== key ? { key, dir: first } : cur.dir === first ? { key, dir: first === 'asc' ? 'desc' : 'asc' } : null;
+    _srepTable(_srep.data);
+    return;
+  }
+  const range = e.target.closest('[data-srep-range]');
+  if (range) { Object.assign(_srep, _srepRange(range.dataset.srepRange)); _srepLoad(); return; }
+  const clear = e.target.closest('[data-srep-clear]');
+  if (clear) { _srepClear(clear.dataset.srepClear); return; }
+  if (e.target.closest('#sal-report-cols-btn')) { _srepColsOpen($('#sal-report-cols-menu').hidden); return; }
+  const preset = e.target.closest('[data-srep-cols]');
+  if (preset && _srep.data) { _srepColsSave(preset.dataset.srepCols === 'all' ? _srep.data.columns.map(c => c.key) : null); return; }
+  const row = e.target.closest('#sal-report-rows tr[data-srep-row]');
+  if (row && !window.getSelection()?.toString()) _srepToggleRow(row);
+});
+$('#sal-report-cols-menu')?.addEventListener('change', e => {
+  if (!e.target.matches('[data-srep-col]')) return;
+  _srepColsSave($$('#sal-report-cols-menu [data-srep-col]').filter(i => i.checked).map(i => i.dataset.srepCol));
+});
+document.addEventListener('click', e => { if (!e.target.closest('#sal-report-modal .sal-rep-cols-wrap')) _srepColsOpen(false); });
+$('#sal-report-download')?.addEventListener('click', e => { e.stopPropagation(); _srepDlMenu($('#sal-report-dl-menu').hidden); });
+$('#sal-report-dl-menu')?.addEventListener('click', e => {
+  const b = e.target.closest('[data-srep-dl]');
+  if (!b) return;
+  _srepDlMenu(false);
+  _srepDownload(b.dataset.srepDl);
+});
+document.addEventListener('click', e => { if (!e.target.closest('#sal-report-modal .crm-rep-dl')) _srepDlMenu(false); });
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  const menu = $('#sal-report-dl-menu'), cols = $('#sal-report-cols-menu');
+  if (menu && !menu.hidden) { e.stopPropagation(); _srepDlMenu(false); }
+  else if (cols && !cols.hidden) { e.stopPropagation(); _srepColsOpen(false); }
+}, true);
+$('#sal-report-refresh')?.addEventListener('click', () => _srepLoad());
+['#sal-report-close', '#sal-report-close-btn'].forEach(id => $(id)?.addEventListener('click', _srepClose));
+
 // ── Sales Panel ────────────────────────────────────────────────────────────
 const _sal = {
   all: [], filtered: [],
-  channel: '', status: '', search: '',
+  channel: '', status: '', payment: '', search: '',
   // Tick boxes next to the search: sales made online / printed offline
   showOnline: true, showOffline: true,
   activeSale: null,
   view: 'transactions',   // 'transactions' | 'history' | 'quotes'
 };
 let _salSearchTimer;
+let _salTxnDateBar = null;   // Transactions date bar (mountSalDateBar)
 
 // The API sends status 'void' for voided / reverted bills ('voided' kept for older payloads)
 function _isVoidSale(s) {
@@ -1188,7 +1864,8 @@ function _salSwitchView(view) {
 }
 
 // ── Subscriptions (Sales panel tab) ─────────────────────────────────────────
-const _subs = { list: [], search: '', status: 'all', searchTimer: null };
+const _subs = { list: [], search: '', status: 'all', period: '', searchTimer: null };
+let _subsDateBar = null;   // start date range (mountSalDateBar)
 const _subsShowNotify = false; // temporarily hidden
 
 async function loadSubscriptionsList() {
@@ -1196,7 +1873,8 @@ async function loadSubscriptionsList() {
   $('#subs-body').innerHTML = '';
   $('#subs-count').textContent = '—';
 
-  const res = await API.subscriptions(_subs.search, _subs.status);
+  const { from, to } = _subsDateBar ? _subsDateBar.range() : { from: '', to: '' };
+  const res = await API.subscriptions(_subs.search, _subs.status, { date_from: from, date_to: to, period: _subs.period, per_page: 100 });
   $('#subs-loading').style.display = 'none';
 
   if (res.status !== 200) {
@@ -1206,7 +1884,10 @@ async function loadSubscriptionsList() {
   }
 
   _subs.list = res.body?.data || [];
-  $('#subs-count').textContent = `${_subs.list.length} subscription${_subs.list.length !== 1 ? 's' : ''}`;
+  const subsTotal = Number(res.body?.meta?.total) || _subs.list.length;
+  $('#subs-count').textContent = subsTotal > _subs.list.length
+    ? `Showing ${_subs.list.length} of ${subsTotal} subscriptions`
+    : `${_subs.list.length} subscription${_subs.list.length !== 1 ? 's' : ''}`;
   _subsRenderStats();
   _subsRenderList();
 }
@@ -1264,7 +1945,9 @@ function _subsRenderList() {
     $('#subs-body').innerHTML = `<div class="qt-empty">
       <i class="fa fa-repeat"></i>
       <h4>No Subscriptions</h4>
-      <p>Subscriptions are created automatically when a subscription product is sold.</p>
+      <p>${_subs.search || _subs.status !== 'all' || _subs.period || _subsDateBar?.isFiltered()
+        ? 'No subscriptions match these filters.'
+        : 'Subscriptions are created automatically when a subscription product is sold.'}</p>
     </div>`;
     return;
   }
@@ -1520,16 +2203,20 @@ $('#subs-status-filter')?.addEventListener('change', () => {
   loadSubscriptionsList();
 });
 $('#subs-refresh')?.addEventListener('click', loadSubscriptionsList);
+_subsDateBar = mountSalDateBar($('#subs-datebar'), { key: 'subscriptions', onChange: loadSubscriptionsList });
+$('#subs-period-filter').addEventListener('change', e => { _subs.period = e.target.value; loadSubscriptionsList(); });
 
 // ── Product Rentals (Sales panel tab) ───────────────────────────────────────
 const _prental = { list: [], search: '', status: 'all', searchTimer: null };
+let _prentalDateBar = null;   // rented date range (mountSalDateBar)
 
 async function loadRentalsList() {
   $('#prental-loading').style.display = '';
   $('#prental-body').innerHTML = '';
   $('#prental-count').textContent = '—';
 
-  const res = await API.productRentals(_prental.search, _prental.status);
+  const { from, to } = _prentalDateBar ? _prentalDateBar.range() : { from: '', to: '' };
+  const res = await API.productRentals(_prental.search, _prental.status, { date_from: from, date_to: to, per_page: 100 });
   $('#prental-loading').style.display = 'none';
 
   if (res.status !== 200) {
@@ -1539,7 +2226,10 @@ async function loadRentalsList() {
   }
 
   _prental.list = res.body?.data || [];
-  $('#prental-count').textContent = `${_prental.list.length} rental${_prental.list.length !== 1 ? 's' : ''}`;
+  const rentTotal = Number(res.body?.meta?.total) || _prental.list.length;
+  $('#prental-count').textContent = rentTotal > _prental.list.length
+    ? `Showing ${_prental.list.length} of ${rentTotal} rentals`
+    : `${_prental.list.length} rental${_prental.list.length !== 1 ? 's' : ''}`;
   _prentalRenderStats();
   _prentalRenderList();
 }
@@ -1852,6 +2542,7 @@ $('#prental-status-filter')?.addEventListener('change', () => {
   loadRentalsList();
 });
 $('#prental-refresh')?.addEventListener('click', loadRentalsList);
+_prentalDateBar = mountSalDateBar($('#prental-datebar'), { key: 'rentals', onChange: loadRentalsList });
 
 async function loadSalesList() {
   _salCloseDetail();
@@ -1864,6 +2555,7 @@ async function loadSalesList() {
     return;
   }
   _sal.all = res.body?.data || [];
+  _salFillPaymentOptions();
   _salApplyFilters();
 }
 
@@ -1963,6 +2655,39 @@ function _salWirePayButtons(wrap, list, onDone) {
 // ── Pending Credits ──────────────────────────────────────────────────────────
 let _pcAll = [];   // all customer groups from API
 let _pcSearch = '';
+let _pcDue = '';          // '' | 'overdue' | 'soon' (due in the next 7 days)
+let _pcDateBar = null;    // sale date range (mountSalDateBar); the API sends every open credit, so this filters here
+
+// One customer group cut down to the bills that pass the date bar and the due filter,
+// with its totals worked out again. null when no bill is left.
+function _pcFilterGroup(g) {
+  const { from, to } = _pcDateBar ? _pcDateBar.range() : { from: '', to: '' };
+  const today = salLocalDate(new Date());
+  const soon  = new Date(); soon.setDate(soon.getDate() + 7);
+  const soonStr = salLocalDate(soon);
+  const sales = g.sales.filter(s => {
+    if (from || to) {
+      if (!s.sold_at) return false;
+      const day = salLocalDate(new Date(s.sold_at));
+      if ((from && day < from) || (to && day > to)) return false;
+    }
+    if (_pcDue === 'overdue' && !s.is_overdue) return false;
+    if (_pcDue === 'soon' && (s.is_overdue || !s.credit_due_date || s.credit_due_date < today || s.credit_due_date > soonStr)) return false;
+    return true;
+  });
+  if (!sales.length) return null;
+  if (sales.length === g.sales.length) return g;
+  const due = s => Number(s.due_amount ?? s.total) || 0;
+  const overdue = sales.filter(s => s.is_overdue);
+  return {
+    ...g, sales,
+    total_owed:     Math.round(sales.reduce((n, s) => n + due(s), 0) * 100) / 100,
+    overdue_amount: Math.round(overdue.reduce((n, s) => n + due(s), 0) * 100) / 100,
+    has_overdue:    overdue.length > 0,
+    sale_count:     sales.length,
+    full_owed:      g.total_owed,   // the customer's whole balance, for the Pay button
+  };
+}
 
 async function loadPendingCredits() {
   const body = $('#sal-credits-body');
@@ -1990,7 +2715,7 @@ function _pcRender() {
     (g.customer_name || '').toLowerCase().includes(q) ||
     (g.customer_phone || '').toLowerCase().includes(q) ||
     g.sales.some(s => [s.sale_number, s.offline_ref].some(v => (v || '').toLowerCase().includes(q)))
-  );
+  ).map(_pcFilterGroup).filter(Boolean);
 
   // KPI totals
   const totalOwed    = groups.reduce((s, g) => s + g.total_owed, 0);
@@ -2021,7 +2746,9 @@ function _pcRender() {
 
   if (!groups.length) {
     body.innerHTML = `<div class="pc-empty"><i class="fa fa-circle-check" style="color:#22c55e"></i>${
-      _pcSearch ? 'No results for "' + escHtml(_pcSearch) + '"' : 'No pending credit sales — all clear!'
+      _pcSearch ? 'No results for "' + escHtml(_pcSearch) + '"'
+        : (_pcDue || _pcDateBar?.isFiltered()) ? 'No pending credits match these filters.'
+        : 'No pending credit sales - all clear!'
     }</div>`;
     return;
   }
@@ -2086,7 +2813,7 @@ function _pcRender() {
     btn.addEventListener('click', e => {
       e.stopPropagation();
       const g = groups[Number(btn.dataset.pcPayCust)];
-      if (g) openCreditPayment({ customerId: g.customer_id, customerName: g.customer_name, due: g.total_owed, onDone: loadPendingCredits });
+      if (g) openCreditPayment({ customerId: g.customer_id, customerName: g.customer_name, due: g.full_owed ?? g.total_owed, onDone: loadPendingCredits });
     });
   });
   body.querySelectorAll('[data-pc-pay-sale]').forEach(btn => {
@@ -2104,14 +2831,37 @@ function _pcRender() {
 // or still waiting on this PC (offline.js lists those with offline: true).
 const _salIsOfflineSale = s => !!(s.offline_ref || s.offline);
 
+// Payment drop-down: the methods that appear in the loaded sales
+function _salFillPaymentOptions() {
+  const sel = $('#sal-txn-payment');
+  if (!sel) return;
+  const methods = [...new Set(_sal.all.map(s => s.payment_method).filter(Boolean))].sort();
+  if (_sal.payment && !methods.includes(_sal.payment)) methods.push(_sal.payment);
+  const label = m => m.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+  sel.innerHTML = '<option value="">All Payments</option>' +
+    methods.map(m => `<option value="${escHtml(m)}">${escHtml(label(m))}</option>`).join('');
+  sel.value = _sal.payment;
+}
+
 function _salApplyFilters() {
   const q = _sal.search.toLowerCase();
-  const offlineCount = _sal.all.filter(_salIsOfflineSale).length;
-  $('#sal-count-online').textContent  = _sal.all.length - offlineCount;
+  // Online / offline counts follow the date bar, so they match the list below
+  const { from, to } = _salTxnDateBar ? _salTxnDateBar.range() : { from: '', to: '' };
+  const inRange = s => {
+    if (!from && !to) return true;
+    if (!s.sold_at) return false;
+    const day = salLocalDate(new Date(s.sold_at));
+    return (!from || day >= from) && (!to || day <= to);
+  };
+  const dated = _sal.all.filter(inRange);
+  const offlineCount = dated.filter(_salIsOfflineSale).length;
+  $('#sal-count-online').textContent  = dated.length - offlineCount;
   $('#sal-count-offline').textContent = offlineCount;
-  _sal.filtered = _sal.all.filter(s => {
+  _sal.filtered = dated.filter(s => {
     if (_sal.channel && s.channel !== _sal.channel) return false;
-    if (_sal.status  && s.status  !== _sal.status)  return false;
+    if (_sal.status === 'void' && !_isVoidSale(s)) return false;
+    if (_sal.status === 'completed' && _isVoidSale(s)) return false;
+    if (_sal.payment && s.payment_method !== _sal.payment) return false;
     if (!(_salIsOfflineSale(s) ? _sal.showOffline : _sal.showOnline)) return false;
     if (q && !(
       (s.sale_number  || '').toLowerCase().includes(q) ||
@@ -2170,7 +2920,7 @@ function _salRenderList() {
   $('#sal-count').textContent = list.length ? `${list.length} transaction${list.length !== 1 ? 's' : ''}` : 'No transactions';
 
   if (!list.length) {
-    $('#sal-table-wrap').innerHTML = '<div class="finance-loading">No sales found.</div>';
+    $('#sal-table-wrap').innerHTML = `<div class="finance-loading">${_sal.all.length ? 'No sales match these filters.' : 'No sales found.'}</div>`;
     return;
   }
 
@@ -2487,6 +3237,8 @@ $('#sal-credits-search')?.addEventListener('input', e => {
   _pcSearch = e.target.value.trim();
   _pcSearchTimer = setTimeout(_pcRender, 200);
 });
+_pcDateBar = mountSalDateBar($('#sal-credits-datebar'), { key: 'credits', onChange: _pcRender });
+$('#sal-credits-due').addEventListener('change', e => { _pcDue = e.target.value; _pcRender(); });
 $('#sal-credits-refresh')?.addEventListener('click', () => {
   _pcSearch = '';
   const inp = $('#sal-credits-search');
@@ -2503,6 +3255,10 @@ $('#sal-search').addEventListener('input', e => {
   _sal.search = e.target.value.trim();
   _salSearchTimer = setTimeout(_salApplyFilters, 250);
 });
+// All sales are already on this PC, so the date bar filters here (works offline too)
+_salTxnDateBar = mountSalDateBar($('#sal-txn-datebar'), { key: 'transactions', onChange: _salApplyFilters });
+$('#sal-txn-payment').addEventListener('change', e => { _sal.payment = e.target.value; _salApplyFilters(); });
+$('#sal-txn-status').addEventListener('change',  e => { _sal.status  = e.target.value; _salApplyFilters(); });
 
 // ── Detail actions ────────────────────────────────────────────────────────
 $('#sal-detail-back').addEventListener('click', _salCloseDetail);
@@ -2539,9 +3295,10 @@ const _srv = {
   reasons: null,           // { key: label } from the server
   sale: null,              // sale being reverted
   list: [], page: 1, lastPage: 1,
-  q: '', reason: 'all', dateFrom: '', dateTo: '',
+  q: '', reason: 'all',
   searchTimer: null,
 };
+let _srvDateBar = null;    // reverted date range (mountSalDateBar)
 
 async function _srvLoadReasons() {
   if (_srv.reasons) return _srv.reasons;
@@ -2657,7 +3414,7 @@ async function loadSaleReverts() {
   _srvLoadReasons();
 
   const res = await API.saleReverts({
-    q: _srv.q, reason: _srv.reason, date_from: _srv.dateFrom, date_to: _srv.dateTo, page: _srv.page,
+    q: _srv.q, reason: _srv.reason, date_from: _srvDateBar?.range().from, date_to: _srvDateBar?.range().to, page: _srv.page,
   });
   if (res.status !== 200) {
     body.innerHTML = '<div class="finance-loading"><i class="fa fa-circle-exclamation" style="color:#ef4444"></i> Failed to load reverted bills</div>';
@@ -2794,8 +3551,8 @@ $('#srv-search').addEventListener('input', e => {
   _srv.searchTimer = setTimeout(() => { _srv.page = 1; loadSaleReverts(); }, 300);
 });
 $('#srv-reason-filter').addEventListener('change', e => { _srv.reason = e.target.value; _srv.page = 1; loadSaleReverts(); });
-$('#srv-date-from').addEventListener('change', e => { _srv.dateFrom = e.target.value; _srv.page = 1; loadSaleReverts(); });
-$('#srv-date-to').addEventListener('change', e => { _srv.dateTo = e.target.value; _srv.page = 1; loadSaleReverts(); });
+// Date bar (reverted date); the range is worked out on each load, so "Today" stays today
+_srvDateBar = mountSalDateBar($('#srv-datebar'), { key: 'reverts', onChange: () => { _srv.page = 1; loadSaleReverts(); } });
 $('#srv-refresh').addEventListener('click', () => loadSaleReverts());
 
 // ── Cheques tab ───────────────────────────────────────────────────────────
@@ -2803,11 +3560,12 @@ $('#srv-refresh').addEventListener('click', () => loadSaleReverts());
 // claimed (deposited — the money goes into an account) or marked bounced.
 const _schq = {
   list: [], page: 1, lastPage: 1,
-  q: '', status: 'all', dateFrom: '', dateTo: '',
+  q: '', status: 'all',
   searchTimer: null,
   accounts: null,
   dialog: null,             // { cheque, mode: 'claim' | 'bounce', onDone }
 };
+let _schqDateBar = null;   // cheque date range (mountSalDateBar)
 
 // Pending cheques whose date has arrived show as "Due" so the cashier knows to bank them
 function _schqBadge(c) {
@@ -2844,7 +3602,7 @@ async function loadSaleCheques() {
   $('#schq-kpi').style.display = 'none';
 
   const res = await API.saleCheques({
-    q: _schq.q, status: _schq.status, date_from: _schq.dateFrom, date_to: _schq.dateTo, page: _schq.page,
+    q: _schq.q, status: _schq.status, date_from: _schqDateBar?.range().from, date_to: _schqDateBar?.range().to, page: _schq.page,
   });
   if (res.status !== 200) {
     body.innerHTML = '<div class="finance-loading"><i class="fa fa-circle-exclamation" style="color:#ef4444"></i> Failed to load cheques</div>';
@@ -2872,7 +3630,8 @@ function _schqRender(summary, meta) {
   } else {
     kpi.style.display = 'none';
   }
-  _schqSetTabCount(summary?.due_count || 0);
+  // The tab badge counts every cheque due to claim, so a date range must not shrink it
+  if (!_schqDateBar?.isFiltered()) _schqSetTabCount(summary?.due_count || 0);
 
   const total = meta?.total ?? list.length;
   $('#schq-count').textContent = total ? `${total} cheque${total !== 1 ? 's' : ''}` : 'No cheques';
@@ -3033,8 +3792,8 @@ $('#schq-search').addEventListener('input', e => {
   _schq.searchTimer = setTimeout(() => { _schq.page = 1; loadSaleCheques(); }, 300);
 });
 $('#schq-status-filter').addEventListener('change', e => { _schq.status = e.target.value; _schq.page = 1; loadSaleCheques(); });
-$('#schq-date-from').addEventListener('change', e => { _schq.dateFrom = e.target.value; _schq.page = 1; loadSaleCheques(); });
-$('#schq-date-to').addEventListener('change', e => { _schq.dateTo = e.target.value; _schq.page = 1; loadSaleCheques(); });
+// Date bar (cheque date); the range is worked out on each load, so "Today" stays today
+_schqDateBar = mountSalDateBar($('#schq-datebar'), { key: 'cheques', onChange: () => { _schq.page = 1; loadSaleCheques(); } });
 $('#schq-refresh').addEventListener('click', () => loadSaleCheques());
 
 // ── History view ──────────────────────────────────────────────────────────
@@ -3067,6 +3826,7 @@ async function loadSalesHistory(page) {
     ...dates,
     channel: $('#sal-hist-channel').value || '',
     status:  $('#sal-hist-status').value  || 'all',
+    payment_method: $('#sal-hist-payment').value || '',
     page:    _salHist.page,
   };
 
@@ -3254,6 +4014,7 @@ $('#sal-hist-date-apply').addEventListener('click', () => {
 // Channel / status selects
 $('#sal-hist-channel').addEventListener('change', () => loadSalesHistory(1));
 $('#sal-hist-status').addEventListener('change',  () => loadSalesHistory(1));
+$('#sal-hist-payment').addEventListener('change', () => loadSalesHistory(1));
 
 // Refresh button
 $('#sal-hist-refresh').addEventListener('click', () => loadSalesHistory(1));
@@ -3727,12 +4488,14 @@ const _qt = {
   list:        [],
   status:      'all',
   search:      '',
+  validity:    '',     // '' | 'valid' | 'expired'
   activeId:    null,
   editingId:   null,   // null = new, number = edit
   customers:   [],
   lineSeq:     0,
 };
 let _qtSearchTimer = null;
+let _qtDateBar = null;   // quote date range (mountSalDateBar)
 
 // ── List ──────────────────────────────────────────────────────────────────
 async function loadQuotesList() {
@@ -3740,7 +4503,8 @@ async function loadQuotesList() {
   $('#qt-list-loading').style.display = '';
   $('#qt-list-body').innerHTML = '';
 
-  const res = await API.quotations(_qt.search, _qt.status);
+  const { from, to } = _qtDateBar ? _qtDateBar.range() : { from: '', to: '' };
+  const res = await API.quotations(_qt.search, _qt.status, { date_from: from, date_to: to, validity: _qt.validity });
   $('#qt-list-loading').style.display = 'none';
 
   if (res.status !== 200) {
@@ -3755,10 +4519,11 @@ async function loadQuotesList() {
 function _qtRenderList() {
   const cur = state.currency || '';
   if (!_qt.list.length) {
+    const filtered = _qt.search || _qt.status !== 'all' || _qt.validity || _qtDateBar?.isFiltered();
     $('#qt-list-body').innerHTML = `<div class="qt-empty">
       <i class="fa fa-file-circle-question"></i>
       <h4>No Quotations Found</h4>
-      <p>Create your first quotation to get started.</p>
+      <p>${filtered ? 'No quotations match these filters.' : 'Create your first quotation to get started.'}</p>
     </div>`;
     return;
   }
@@ -4387,6 +5152,7 @@ function _qtShowView(view) {
     return; // _salSwitchView → loadQuotesList → _qtShowView('list')
   }
   $('#qt-list-view').style.display   = view === 'list'   ? ''     : 'none';
+  $('#qt-filter-bar').style.display  = view === 'list'   ? ''     : 'none';
   $('#qt-detail-view').style.display = view === 'detail' ? 'flex' : 'none';
   $('#qt-form-view').style.display   = view === 'form'   ? 'flex' : 'none';
 }
@@ -4408,6 +5174,10 @@ $$('.qt-chip[data-qst]').forEach(btn => {
   });
 });
 
+// Date bar (quote date) + validity
+_qtDateBar = mountSalDateBar($('#qt-datebar'), { key: 'quotations', onChange: () => loadQuotesList() });
+$('#qt-validity').addEventListener('change', e => { _qt.validity = e.target.value; loadQuotesList(); });
+
 // Ribbon buttons (switch to quotes view first, then act)
 $('#rb-qt-new')?.addEventListener('click', () => { _salSwitchView('quotes'); setTimeout(() => _qtOpenForm(null), 50); });
 $('#rb-qt-refresh')?.addEventListener('click', () => { _salSwitchView('quotes'); });
@@ -4420,11 +5190,13 @@ $('#qt-new-btn').addEventListener('click', () => _qtOpenForm(null));
 // ── End Quotations Panel ──────────────────────────────────────────────────
 
 // ── Invoices Panel ────────────────────────────────────────────────────────
-const _inv = { view: 'list', search: '', status: 'all', activeId: null, editingId: null };
+const _inv = { view: 'list', search: '', status: 'all', dateField: 'issue', payment: '', activeId: null, editingId: null };
 let _invSearchTimer;
+let _invDateBar = null;   // issue / due date range (mountSalDateBar)
 
 function _invShowView(v) {
   $('#sinv-list-view').style.display   = v === 'list'   ? '' : 'none';
+  $('#sinv-filter-bar').style.display  = v === 'list'   ? '' : 'none';
   $('#sinv-detail-view').style.display = v === 'detail' ? 'flex' : 'none';
   $('#sinv-form-view').style.display   = v === 'form'   ? 'flex' : 'none';
   _inv.view = v;
@@ -4435,7 +5207,12 @@ async function loadInvoicesList() {
   $('#sinv-list-loading').style.display = '';
   $('#sinv-list-body').innerHTML = '';
 
-  const res = await API.invoices(_inv.search, _inv.status);
+  const { from, to } = _invDateBar ? _invDateBar.range() : { from: '', to: '' };
+  const res = await API.invoices(_inv.search, _inv.status, {
+    date_from: from, date_to: to,
+    date_field: from || to ? _inv.dateField : '',
+    payment_method: _inv.payment,
+  });
   $('#sinv-list-loading').style.display = 'none';
 
   if (res.status !== 200) {
@@ -4445,7 +5222,14 @@ async function loadInvoicesList() {
 
   const items = res.body?.data || [];
   if (!items.length) {
-    $('#sinv-list-body').innerHTML = `<div class="qt-empty">
+    const filtered = _inv.search || _inv.status !== 'all' || _inv.payment || _invDateBar?.isFiltered();
+    $('#sinv-list-body').innerHTML = filtered
+      ? `<div class="qt-empty">
+      <i class="fa fa-file-invoice"></i>
+      <h4>No Invoices Found</h4>
+      <p>No invoices match these filters.</p>
+    </div>`
+      : `<div class="qt-empty">
       <i class="fa fa-file-invoice"></i>
       <h4>No Invoices Found</h4>
       <p>Create your first invoice to get started.</p>
@@ -5843,11 +6627,23 @@ $$('.sinv-chip').forEach(btn => {
   });
 });
 
+// Date bar (by issue or due date) + payment method. The "by" choice is remembered too.
+_inv.dateField = localStorage.getItem('sal-datebar:invoices-field') === 'due' ? 'due' : 'issue';
+$('#sinv-date-field').value = _inv.dateField;
+_invDateBar = mountSalDateBar($('#sinv-datebar'), { key: 'invoices', onChange: () => loadInvoicesList() });
+$('#sinv-date-field').addEventListener('change', e => {
+  _inv.dateField = e.target.value === 'due' ? 'due' : 'issue';
+  try { localStorage.setItem('sal-datebar:invoices-field', _inv.dateField); } catch (_) {}
+  if (_invDateBar.isFiltered()) loadInvoicesList();
+});
+$('#sinv-payment').addEventListener('change', e => { _inv.payment = e.target.value; loadInvoicesList(); });
+
 $('#sinv-new-btn').addEventListener('click', () => _invOpenForm(null));
 // ── End Invoices Panel ────────────────────────────────────────────────────
 
 // ── Sales Orders ─────────────────────────────────────────────────────────────
 const _so = { list: [], activeId: null, search: '', status: 'all', searchTimer: null, editingId: null, items: [], customers: [] };
+let _soDateBar = null;   // order date range (mountSalDateBar)
 
 function _soShowView(v) {
   $('#so-list-view').style.display   = v === 'list'   ? 'flex' : 'none';
@@ -5860,7 +6656,8 @@ async function loadSalesOrderList() {
   $('#so-list-loading').style.display = '';
   $('#so-list-body').innerHTML = '';
 
-  const res = await API.salesOrders(_so.search, _so.status);
+  const { from, to } = _soDateBar ? _soDateBar.range() : { from: '', to: '' };
+  const res = await API.salesOrders(_so.search, _so.status, { date_from: from, date_to: to });
   $('#so-list-loading').style.display = 'none';
 
   if (res.status !== 200) {
@@ -5878,7 +6675,7 @@ function _soRenderList() {
     $('#so-list-body').innerHTML = `<div class="qt-empty">
       <i class="fa fa-box-open"></i>
       <h4>No Sales Orders</h4>
-      <p>Create a new order to get started.</p>
+      <p>${_so.search || _so.status !== 'all' || _soDateBar?.isFiltered() ? 'No orders match these filters.' : 'Create a new order to get started.'}</p>
     </div>`;
     return;
   }
@@ -6445,6 +7242,7 @@ $('#so-status-filter').addEventListener('change', () => {
   _so.status = $('#so-status-filter').value;
   loadSalesOrderList();
 });
+_soDateBar = mountSalDateBar($('#so-datebar'), { key: 'orders', onChange: () => loadSalesOrderList() });
 $('#so-f-discount').addEventListener('input', _soCalcTotals);
 $('#so-f-tax').addEventListener('input', _soCalcTotals);
 $('#so-settings-btn').addEventListener('click', _soOpenSettings);
@@ -31477,6 +32275,13 @@ $('#cm-btn-edit')?.addEventListener('click', async () => {
   const c = res.body?.data;
   _cm.editingId = _cm.selectedId;
   _cmShowForm(true, c);
+});
+
+// Reports: every customer (header), or the selected one (statement, bills, installments...)
+$('#cm-report-btn')?.addEventListener('click', () => openSalesTabReport('customers'));
+$('#cm-btn-report')?.addEventListener('click', () => {
+  const c = _cm.list.find(x => x.id === _cm.selectedId);
+  if (c) openSalesTabReport('customer', { customer: { id: c.id, name: c.name } });
 });
 
 $('#cm-btn-assign')?.addEventListener('click', () => {

@@ -120,6 +120,10 @@ class SaleService
             $query->where('channel', Sale::CHANNEL_ONLINE);
         }
 
+        if (filled($filters['payment_method'] ?? null)) {
+            $query->where('payment_method', $filters['payment_method']);
+        }
+
         return $query
             ->selectRaw('DATE(sold_at) as date, COUNT(*) as count, SUM(total) as total')
             ->groupBy('date')
@@ -178,7 +182,7 @@ class SaleService
     }
 
     /** @param  array{q?: string, status?: string, date_from?: string, date_to?: string, channel?: string}  $filters */
-    private function applyIndexFilters(\Illuminate\Database\Eloquent\Builder|\Illuminate\Database\Eloquent\Relations\Relation $query, array $filters): void
+    public function applyIndexFilters(\Illuminate\Database\Eloquent\Builder|\Illuminate\Database\Eloquent\Relations\Relation $query, array $filters): void
     {
         $term = trim((string) ($filters['q'] ?? ''));
         if ($term !== '') {
@@ -210,6 +214,10 @@ class SaleService
             $query->where('channel', Sale::CHANNEL_RETAIL);
         } elseif ($channel === Sale::CHANNEL_ONLINE) {
             $query->where('channel', Sale::CHANNEL_ONLINE);
+        }
+
+        if (filled($filters['payment_method'] ?? null)) {
+            $query->where('payment_method', $filters['payment_method']);
         }
     }
 

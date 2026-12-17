@@ -26,11 +26,18 @@ class PosQuotationApiController extends Controller
         $business = $this->businessOrAbort($request);
         $search   = trim((string) $request->query('q', ''));
         $status   = (string) $request->query('status', 'all');
+        $filters  = $request->validate([
+            'date_from' => ['nullable', 'date_format:Y-m-d'],
+            'date_to'   => ['nullable', 'date_format:Y-m-d', 'after_or_equal:date_from'],
+            'validity'  => ['nullable', 'in:valid,expired'],
+        ]);
 
         $list = $this->quotations->listForBusiness(
             $business,
             $search !== '' ? $search : null,
             $status,
+            null,
+            $filters,
         );
 
         return response()->json([

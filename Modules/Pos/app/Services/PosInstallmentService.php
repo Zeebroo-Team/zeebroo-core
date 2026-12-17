@@ -447,6 +447,7 @@ class PosInstallmentService
             $query->where('pos_customer_id', (int) $filters['customer_id']);
         }
         $this->applyStatus($query, (string) ($filters['status'] ?? 'all'));
+        $this->applyPlanDates($query, $filters);
 
         return $query->paginate(max(1, min(100, (int) ($filters['per_page'] ?? 30))));
     }
@@ -485,10 +486,18 @@ class PosInstallmentService
             ->values()->all();
     }
 
-    /** @return array<string, int> */
-    public function counts(Business $business): array
+    /**
+     * @param  array{date_from?: ?string, date_to?: ?string}  $filters  chip counts follow the date bar
+     * @return array<string, int>
+     */
+    public function counts(Business $business, array $filters = []): array
     {
-        $base = fn () => InstallmentPlan::query()->where('business_id', $business->id);
+        $base = function () use ($business, $filters) {
+            $q = InstallmentPlan::query()->where('business_id', $business->id);
+            $this->applyPlanDates($q, $filters);
+
+            return $q;
+        };
         $out = [];
         foreach (['due', 'overdue', 'active', 'completed', 'cancelled'] as $status) {
             $q = $base();
@@ -500,10 +509,14 @@ class PosInstallmentService
         return $out;
     }
 
-    /** @return array{outstanding: float, overdue: float, collected: float, active: int} */
-    public function summary(Business $business): array
+    /**
+     * @param  array{date_from?: ?string, date_to?: ?string}  $filters  KPI cards follow the date bar
+     * @return array{outstanding: float, overdue: float, collected: float, active: int}
+     */
+    public function summary(Business $business, array $filters = []): array
     {
         $active = InstallmentPlan::query()->where('business_id', $business->id)->where('status', InstallmentPlan::STATUS_ACTIVE);
+        $this->applyPlanDates($active, $filters);
         $today = now()->toDateString();
 
         return [
@@ -513,7 +526,10 @@ class PosInstallmentService
                 ->where('due_date', '<', $today)
                 ->sum(DB::raw('amount - paid_amount')), 2),
             'collected' => round((float) InstallmentPayment::query()->where('business_id', $business->id)
-                ->whereHas('plan', fn ($p) => $p->where('status', '!=', InstallmentPlan::STATUS_CANCELLED))
+                ->whereHas('plan', function ($p) use ($filters) {
+                    $p->where('status', '!=', InstallmentPlan::STATUS_CANCELLED);
+                    $this->applyPlanDates($p, $filters);
+                })
                 ->sum('amount'), 2),
             'active' => (clone $active)->count(),
         ];
@@ -648,7 +664,30 @@ class PosInstallmentService
         return $id !== null ? $this->find($business, (int) $id) : null;
     }
 
-    private function applyStatus($query, string $status): void
+    /**
+     * Sales → Installments date bar: plans whose sale was made in the range
+     * (the sale date, so plans sold offline and uploaded later still land on their day).
+     *
+     * @param  array{date_from?: ?string, date_to?: ?string}  $filters
+     */
+    public function applyPlanDates($query, array $filters): void
+    {
+        $from = $filters['date_from'] ?? null;
+        $to = $filters['date_to'] ?? null;
+        if (empty($from) && empty($to)) {
+            return;
+        }
+        $query->whereHas('sale', function ($s) use ($from, $to) {
+            if (! empty($from)) {
+                $s->whereDate('sold_at', '>=', $from);
+            }
+            if (! empty($to)) {
+                $s->whereDate('sold_at', '<=', $to);
+            }
+        });
+    }
+
+    public function applyStatus($query, string $status): void
     {
         $today = now()->toDateString();
         $overdue = fn ($q) => $q->where('due_date', '<', $today)->whereColumn('paid_amount', '<', 'amount');

@@ -21,6 +21,7 @@ class SalesOrderService
         Business $business,
         ?string $search = null,
         ?string $status = null,
+        array $filters = [],
     ): Collection {
         $query = SalesOrder::query()
             ->where('business_id', $business->id)
@@ -36,6 +37,14 @@ class SalesOrderService
 
         if (filled($status) && $status !== 'all') {
             $query->where('status', $status);
+        }
+
+        // Sales → Sales Orders date bar: order date range (Y-m-d, inclusive)
+        if (! empty($filters['date_from'])) {
+            $query->whereDate('order_date', '>=', $filters['date_from']);
+        }
+        if (! empty($filters['date_to'])) {
+            $query->whereDate('order_date', '<=', $filters['date_to']);
         }
 
         return $query->orderByDesc('order_date')->orderByDesc('id')->get();

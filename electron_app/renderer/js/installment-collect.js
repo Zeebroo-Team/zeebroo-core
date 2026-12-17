@@ -692,12 +692,18 @@
   }
 
   let salSeq = 0;
+  let salDateBar = null;   // shared Sales date bar (mountSalDateBar in app.js)
   async function loadSales() {
     const body = $('#sinst-body');
     if (!body) return;
     const seq = ++salSeq;
     body.innerHTML = '<div class="finance-loading"><i class="fa fa-spinner fa-spin"></i> Loading…</div>';
-    const res = await API.installmentPlans({ q: C.sal.q, status: C.sal.status, page: C.sal.page, per_page: SAL_PER_PAGE }).catch(() => ({ status: 0 }));
+    const params = { q: C.sal.q, status: C.sal.status, page: C.sal.page, per_page: SAL_PER_PAGE };
+    // Sales → Installments date bar (date the plan was sold); left out on All time
+    const range = salDateBar?.range();
+    if (range?.from) params.date_from = range.from;
+    if (range?.to) params.date_to = range.to;
+    const res = await API.installmentPlans(params).catch(() => ({ status: 0 }));
     if (seq !== salSeq) return;
     if (res.status !== 200) {
       body.innerHTML = `<div class="finance-loading"><i class="fa fa-circle-exclamation" style="color:#ef4444"></i> ${res.status === 0 ? 'No internet connection.' : 'Failed to load installments'}</div>`;
@@ -713,7 +719,8 @@
       C.sal.page = C.sal.lastPage;
       return loadSales();
     }
-    setTabCount(res.body?.counts?.overdue || 0);
+    // The tab badge counts every overdue plan, so a date range must not shrink it
+    if (!params.date_from && !params.date_to) setTabCount(res.body?.counts?.overdue || 0);
     renderSales(res.body?.summary, res.body?.meta, res.body?.counts || {});
   }
 
@@ -845,6 +852,9 @@
       loadSales().then(() => { const w = $('#sinst-body'); if (w) w.scrollTop = 0; });
     });
     $('#sinst-refresh')?.addEventListener('click', loadSales);
+    if ($('#sinst-datebar') && typeof mountSalDateBar === 'function') {
+      salDateBar = mountSalDateBar($('#sinst-datebar'), { key: 'installments', onChange: () => { C.sal.page = 1; loadSales(); } });
+    }
   })();
 
   Object.assign(window.InstallmentSale, {

@@ -34,6 +34,7 @@ class InvoiceService
         ?string $search = null,
         ?string $status = null,
         ?int $customerId = null,
+        array $filters = [],
     ): Collection {
         $query = Invoice::query()
             ->select('invoices.*')
@@ -59,6 +60,19 @@ class InvoiceService
 
         if ($customerId !== null) {
             $query->where('customer_id', $customerId);
+        }
+
+        // Sales → Invoices date bar: range on the issue date (default) or the due date
+        $dateColumn = ($filters['date_field'] ?? null) === 'due' ? 'due_date' : 'issue_date';
+        if (! empty($filters['date_from'])) {
+            $query->whereDate($dateColumn, '>=', $filters['date_from']);
+        }
+        if (! empty($filters['date_to'])) {
+            $query->whereDate($dateColumn, '<=', $filters['date_to']);
+        }
+
+        if (! empty($filters['payment_method'])) {
+            $query->where('payment_method', $filters['payment_method']);
         }
 
         return $query->orderByDesc('issue_date')->orderByDesc('id')->get();

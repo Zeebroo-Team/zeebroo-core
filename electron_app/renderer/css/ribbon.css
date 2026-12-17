@@ -6384,6 +6384,9 @@ body.dark .schq-badge--bounced { color: #f87171; }
 .sal-period-right {
   display: flex; align-items: center; gap: 6px; margin-left: auto;
 }
+/* Shared date bar on the Sales tabs (mountSalDateBar in app.js) */
+.sal-datebar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.sal-datebar-sep { color: var(--text-muted); font-size: 12px; }
 .sal-hist-select {
   padding: 4px 8px; border-radius: 6px; border: 1px solid var(--border);
   background: var(--surface2); color: var(--text); font-size: 12px;

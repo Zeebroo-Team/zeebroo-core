@@ -34,6 +34,15 @@ const API = (() => {
     return window.electronAPI.apiRequest(method, path, body);
   }
 
+  // Extra query params as "&k=v&…", skipping empty values (list filters)
+  function _qsExtra(extra) {
+    if (!extra) return '';
+    return Object.entries(extra)
+      .filter(([, v]) => v !== undefined && v !== null && v !== '')
+      .map(([k, v]) => `&${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
+      .join('');
+  }
+
   return {
     // Auth
     login:        (email, password, deviceName) =>
@@ -150,7 +159,8 @@ const API = (() => {
     deleteProduct: (id)                => request('DELETE', `/online/products/${id}`),
 
     // Invoices
-    invoices:       (q, status) => request('GET',    `/invoices?q=${encodeURIComponent(q||'')}&status=${status||'all'}`),
+    // extra: { date_from, date_to, date_field: 'issue'|'due', payment_method } - empty values are left out
+    invoices:       (q, status, extra) => request('GET', `/invoices?q=${encodeURIComponent(q||'')}&status=${status||'all'}${_qsExtra(extra)}`),
     invoice:        (id)        => request('GET',    `/invoices/${id}`),
     createInvoice:  (body)      => request('POST',   '/invoices', body),
     updateInvoice:  (id, body)  => request('PATCH',  `/invoices/${id}`, body),
@@ -162,7 +172,8 @@ const API = (() => {
     deleteInvoice:  (id)        => request('DELETE', `/invoices/${id}`),
 
     // Quotations
-    quotations:      (q, status) => request('GET',    `/quotations?q=${encodeURIComponent(q||'')}&status=${status||'all'}`),
+    // extra: { date_from, date_to, validity: 'valid'|'expired' } - empty values are left out
+    quotations:      (q, status, extra) => request('GET', `/quotations?q=${encodeURIComponent(q||'')}&status=${status||'all'}${_qsExtra(extra)}`),
     quotation:       (id)        => request('GET',    `/quotations/${id}`),
     createQuotation: (body)      => request('POST',   '/quotations', body),
     updateQuotation: (id, body)  => request('PATCH',  `/quotations/${id}`, body),
@@ -175,7 +186,7 @@ const API = (() => {
     saveQuotationSetup: (body)   => request('PUT',    '/quotation-setup', body),
 
     // Sales Orders
-    salesOrders:          (q, status) => request('GET',    `/sales-orders?q=${encodeURIComponent(q||'')}&status=${status||'all'}`),
+    salesOrders:          (q, status, extra) => request('GET', `/sales-orders?q=${encodeURIComponent(q||'')}&status=${status||'all'}${_qsExtra(extra)}`),
     salesOrder:           (id)        => request('GET',    `/sales-orders/${id}`),
     createSalesOrder:     (body)      => request('POST',   '/sales-orders', body),
     updateSalesOrder:     (id, body)  => request('PATCH',  `/sales-orders/${id}`, body),
@@ -186,7 +197,7 @@ const API = (() => {
     deleteSalesOrder:     (id)        => request('DELETE', `/sales-orders/${id}`),
 
     // Customer Subscriptions
-    subscriptions:        (q, status) => request('GET',    `/subscriptions?q=${encodeURIComponent(q||'')}&status=${status||'all'}`),
+    subscriptions:        (q, status, extra) => request('GET', `/subscriptions?q=${encodeURIComponent(q||'')}&status=${status||'all'}${_qsExtra(extra)}`),
     subscription:         (id)        => request('GET',    `/subscriptions/${id}`),
     customerSubscriptions:(customerId)=> request('GET',    `/customers/${customerId}/subscriptions`),
     customerWarranties:   (customerId)=> request('GET',    `/customers/${customerId}/warranties`),
@@ -200,7 +211,12 @@ const API = (() => {
     notifySubscription:   (id)        => request('POST',   `/subscriptions/${id}/notify`),
 
     // Product Rentals
-    productRentals:       (q, status) => request('GET',    `/product-rentals?q=${encodeURIComponent(q||'')}&status=${status||'all'}`),
+    productRentals:       (q, status, extra) => request('GET', `/product-rentals?q=${encodeURIComponent(q||'')}&status=${status||'all'}${_qsExtra(extra)}`),
+    // Sales → Report window: one report per Sales tab (sales/reports/{report}); format: pdf | csv
+    salesTabReport:        (report, params = {})         => request('GET', `/sales/reports/${report}?${new URLSearchParams(Object.entries(params).filter(([, v]) => v !== '' && v != null)).toString()}`),
+    // One report row in full (items, payments, schedule...); History's id is the Y-m-d day
+    salesTabReportRecord:  (report, id, params = {})     => request('GET', `/sales/reports/${report}/record/${encodeURIComponent(id)}?${new URLSearchParams(Object.entries(params).filter(([, v]) => v !== '' && v != null)).toString()}`),
+    salesTabReportExportPath: (report, format, params = {}) => `/sales/reports/${report}/${format}?${new URLSearchParams(Object.entries(params).filter(([, v]) => v !== '' && v != null)).toString()}`,
     productRental:        (id)        => request('GET',    `/product-rentals/${id}`),
     returnProductRental:  (id)        => request('POST',   `/product-rentals/${id}/return`),
 
@@ -223,6 +239,7 @@ const API = (() => {
       if (params?.channel)   p.set('channel',    params.channel);
       if (params?.date_from) p.set('date_from',  params.date_from);
       if (params?.date_to)   p.set('date_to',    params.date_to);
+      if (params?.payment_method) p.set('payment_method', params.payment_method);
       if (params?.page)      p.set('page',       String(params.page));
       return request('GET', `/sales/history?${p.toString()}`);
     },

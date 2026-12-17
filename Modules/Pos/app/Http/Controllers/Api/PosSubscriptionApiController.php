@@ -26,6 +26,11 @@ class PosSubscriptionApiController extends Controller
         $status     = (string) $request->query('status', 'all');
         $search     = trim((string) $request->query('q', ''));
         $customerId = $request->query('customer_id');
+        $filters    = $request->validate([
+            'date_from' => ['nullable', 'date_format:Y-m-d'],
+            'date_to'   => ['nullable', 'date_format:Y-m-d', 'after_or_equal:date_from'],
+            'period'    => ['nullable', 'in:weekly,monthly,quarterly,yearly'],
+        ]);
 
         $page = $this->subscriptions->list(
             $business,
@@ -33,6 +38,7 @@ class PosSubscriptionApiController extends Controller
             $customerId !== null ? (int) $customerId : null,
             $search !== '' ? $search : null,
             (int) $request->query('per_page', 25),
+            $filters,
         );
 
         return response()->json([

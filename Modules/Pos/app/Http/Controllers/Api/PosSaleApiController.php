@@ -211,6 +211,8 @@ class PosSaleApiController extends Controller
             'channel'   => (string) $request->query('channel', 'all'),
             'date_from' => (string) $request->query('date_from', ''),
             'date_to'   => (string) $request->query('date_to', ''),
+            // Sales → History payment drop-down (cash, card, credit, cheque, ...)
+            'payment_method' => preg_replace('/[^a-z_]/', '', strtolower((string) $request->query('payment_method', ''))),
         ];
 
         $paginator = $this->sales->indexForBusiness($business, $filters);
