@@ -14,6 +14,11 @@ const API = (() => {
     if (res?.status === 402 && res.body?.code === 'subscription_ended') {
       window.dispatchEvent(new CustomEvent('api-subscription-ended'));
     }
+    // Offline mode (offline.js) kept a change on this PC - js/offline-sync.js
+    // says so (checkout and sign-in show their own messages)
+    if (res?.offline && method !== 'GET' && res.status >= 200 && res.status < 300 && path !== '/online/checkout' && !path.startsWith('/auth/') && path !== '/cashier/login') {
+      window.dispatchEvent(new CustomEvent('api-saved-offline', { detail: res.body?.message }));
+    }
     return res;
   }
 
@@ -347,6 +352,8 @@ const API = (() => {
     createInvoice: (body) => request('POST', '/invoices', body),
     updateInvoice: (id, body) => request('PATCH', `/invoices/${id}`, body),
     invoiceSent: (id) => request('POST', `/invoices/${id}/mark-sent`),
+    // Public link anyone can open without signing in (js/share.js) - returns { share_token, share_url }
+    invoiceEnableShare: (id) => request('POST', `/invoices/${id}/enable-share`),
     invoicePaid: (id) => request('POST', `/invoices/${id}/mark-paid`),
     invoiceOverdue: (id) => request('POST', `/invoices/${id}/mark-overdue`),
     invoiceCancel: (id) => request('POST', `/invoices/${id}/cancel`),

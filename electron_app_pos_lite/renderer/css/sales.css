@@ -285,6 +285,9 @@
   color: #4f46e5;
 }
 .salm-chip.online { background: #f3e8ff; color: #7c3aed; }
+/* Sale made offline (js/sales.js offlineTag): uploaded, or still waiting on this PC */
+.salm-offline-tag { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; padding: 1px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 600; background: #f1f5f9; color: #475569; vertical-align: middle; }
+.salm-offline-tag.is-waiting { background: #fef3c7; color: #b45309; }
 
 .salm-badge {
   display: inline-flex;

@@ -26,6 +26,20 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Laravel POS API (Modules/Pos/routes/api.php, prefix /api/v1/pos)
   apiRequest: (method, path, body) => ipcRenderer.invoke('api-request', { method, path, body }),
 
+  // Offline mode - local catalog + queued sales and changes (offline.js).
+  // The status pill and Offline & Sync window live in js/offline-sync.js.
+  offlineStatus:   ()     => ipcRenderer.invoke('offline-status'),
+  offlineOutbox:   ()     => ipcRenderer.invoke('offline-outbox'),
+  offlineSync:     (opts) => ipcRenderer.invoke('offline-sync', opts),
+  offlineRetry:    (id)   => ipcRenderer.invoke('offline-retry', id),
+  offlineDiscard:  (id)   => ipcRenderer.invoke('offline-discard', id),
+  offlineEvents:   ()     => ipcRenderer.invoke('offline-events'),
+  onOfflineStatus: (cb)   => {
+    const handler = (_e, s) => cb(s);
+    ipcRenderer.on('offline-status', handler);
+    return () => ipcRenderer.removeListener('offline-status', handler);
+  },
+
   // Binary download (e.g. a billing receipt PDF) -> native "Save As" dialog
   downloadFile: (path, suggestedFilename) => ipcRenderer.invoke('api-download-file', { path, suggestedFilename }),
 

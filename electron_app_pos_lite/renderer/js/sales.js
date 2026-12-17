@@ -240,6 +240,11 @@
           <option value="completed">${t('Completed')}</option>
           <option value="void">${t('Reverted')}</option>
         </select>
+        <select class="salm-select" id="tx-origin">
+          <option value="">${t('All sales')}</option>
+          <option value="offline">${t('Made offline')}</option>
+          <option value="waiting">${t('Not uploaded yet')}</option>
+        </select>
         <button class="salm-icon-btn" id="tx-refresh"><i class="fa-solid fa-arrows-rotate"></i> ${t('Refresh')}</button>
         <span class="salm-count-pill" id="tx-count"></span>
       </div>
@@ -256,6 +261,7 @@
     document.getElementById('tx-search').addEventListener('input', debounce(applyTxFilters, 300));
     document.getElementById('tx-channel').addEventListener('change', applyTxFilters);
     document.getElementById('tx-status').addEventListener('change', applyTxFilters);
+    document.getElementById('tx-origin').addEventListener('change', applyTxFilters);
     document.getElementById('tx-refresh').addEventListener('click', loadTransactions);
     loadTransactions();
   }
@@ -273,16 +279,38 @@
     applyTxFilters();
   }
 
+  // Made while the till was offline: uploaded (has its OFF receipt number), or
+  // still waiting on this PC (offline.js lists those with offline: true).
+  const isOfflineSale = (s) => !!(s.offline_ref || s.offline);
+  function offlineTag(s) {
+    if (s.offline) return ` <span class="salm-offline-tag is-waiting" title="${esc(t('Saved on this PC. It uploads by itself when the internet is back.'))}"><i class="fa-solid fa-cloud-arrow-up"></i> ${t('Not uploaded')}</span>`;
+    if (s.offline_ref) return ` <span class="salm-offline-tag" title="${esc(t('Made offline as {ref}', { ref: s.offline_ref }))}"><i class="fa-solid fa-plug-circle-xmark"></i> ${t('Offline')}</span>`;
+    return '';
+  }
+
+  // Offline sales uploaded in the background: reload the open list so their
+  // "Not uploaded" rows turn into the real sales (js/offline-sync.js event).
+  let txLastPending = null;
+  window.addEventListener('offline-status', (e) => {
+    const pending = e.detail?.pending || 0;
+    const dropped = txLastPending !== null && pending < txLastPending;
+    txLastPending = pending;
+    if (dropped && document.getElementById('tx-rows') && txAll.some((s) => s.offline)) loadTransactions();
+  });
+
   function applyTxFilters() {
     const q = document.getElementById('tx-search').value.trim().toLowerCase();
     const channel = document.getElementById('tx-channel').value;
     const status = document.getElementById('tx-status').value;
+    const origin = document.getElementById('tx-origin').value;
 
     const list = txAll.filter((s) => {
       if (channel && s.channel !== channel) return false;
       if (status && s.status !== status) return false;
+      if (origin === 'offline' && !isOfflineSale(s)) return false;
+      if (origin === 'waiting' && !s.offline) return false;
       if (q) {
-        const hay = `${s.sale_number || ''} ${s.customer_name || ''} ${s.payment_method || ''}`.toLowerCase();
+        const hay = `${s.sale_number || ''} ${s.offline_ref || ''} ${s.customer_name || ''} ${s.payment_method || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -312,7 +340,7 @@
 
     rowsEl.innerHTML = list.map((s) => `
       <tr data-id="${s.id}">
-        <td class="salm-ref"><i class="fa-solid fa-receipt"></i>${esc(s.sale_number || `#${s.id}`)}</td>
+        <td class="salm-ref"><i class="fa-solid fa-receipt"></i>${esc(s.sale_number || `#${s.id}`)}${offlineTag(s)}</td>
         <td class="salm-muted-cell">${fmtDateTime(s.sold_at)}</td>
         <td class="salm-muted-cell">${esc(s.customer_name) || '—'}</td>
         <td><span class="salm-chip ${s.channel === 'online' ? 'online' : ''}">${s.channel === 'online' ? t('Online') : t('POS')}</span></td>
@@ -385,14 +413,47 @@
 
     const canClaim = s.cheque?.is_claimable && s.status !== 'void';
     const canPay = isCredit && s.status !== 'void' && s.pos_customer_id && (Number(s.due_amount) || 0) > 0.005;
+    const waBtn = window.Share
+      ? `<button class="salm-btn-ghost" id="tx-wa-btn" type="button" title="${t('Send the bill on WhatsApp')}"><i class="fa-brands fa-whatsapp" style="color:#25d366"></i> WhatsApp</button>`
+      : '';
     const footHtml = s.status !== 'void'
-      ? `${canClaim ? `<button class="salm-btn-primary" id="tx-chq-claim-btn" type="button"><i class="fa-solid fa-building-columns"></i> ${t('Claim Cheque')}</button>` : ''}
+      ? `${waBtn}${canClaim ? `<button class="salm-btn-primary" id="tx-chq-claim-btn" type="button"><i class="fa-solid fa-building-columns"></i> ${t('Claim Cheque')}</button>` : ''}
          ${canPay ? `<button class="salm-btn-primary" id="tx-credit-pay-btn" type="button"><i class="fa-solid fa-hand-holding-dollar"></i> ${t('Receive Payment')}</button>` : ''}
          <button class="salm-btn-ghost danger" id="tx-void-btn" type="button" title="${t('Undo a bill entered by mistake — restores stock and payment')}"><i class="fa-solid fa-ban"></i> ${t('Revert Bill')}</button>`
       : '';
 
     openDetail({ title: s.sale_number || `#${s.id}`, bodyHtml, footHtml });
     document.getElementById('tx-void-btn')?.addEventListener('click', () => openRevertForm(s));
+    // WhatsApp: the bill as text, to the customer's phone when known (js/share.js)
+    document.getElementById('tx-wa-btn')?.addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
+      if (btn.disabled) return;
+      btn.disabled = true;
+      let phone = s.customer_phone || s.customer?.phone || '';
+      try {
+        if (!phone && s.pos_customer_id) {
+          const r = await API.customer(s.pos_customer_id);
+          if (r.status === 200) phone = r.body?.data?.phone || '';
+        }
+      } catch (_) { /* send without a number - WhatsApp asks for one */ }
+      btn.disabled = false;
+      const paidLabel = s.payment_method_label || s.payment_method || '';
+      const text = window.Share.billText({
+        businessName: posSettings.business_name || '',
+        saleNumber: s.sale_number || `#${s.id}`,
+        date: fmtDateTime(s.sold_at),
+        customerName: s.customer_name || '',
+        items: (s.items || []).map((it) => ({ name: it.product_name, qty: it.quantity, line: it.line_total, serial: it.serial_number || '' })),
+        subtotal: s.subtotal,
+        discount: s.discount_amount,
+        coupon: s.coupon_discount,
+        total: s.total,
+        paidLabel,
+        paid: isCredit ? null : s.amount_paid,
+        footer: posSettings.receipt_footer || '',
+      }, money);
+      window.Share.whatsapp(phone, text);
+    });
     document.getElementById('tx-credit-pay-btn')?.addEventListener('click', () => openCreditPayForm({
       customerId: s.pos_customer_id, customerName: s.customer_name,
       saleId: s.id, saleNumber: s.sale_number, due: s.due_amount,
@@ -1881,6 +1942,7 @@
       ${docTotalsHtml(inv)}`;
 
     const acts = [`<button class="salm-btn-ghost" id="inv-print-btn" type="button"><i class="fa-solid fa-print"></i> ${t('Print')}</button>`];
+    if (window.Share && inv.status !== 'cancelled') acts.push(`<button class="salm-btn-ghost" id="inv-share-btn" type="button"><i class="fa-solid fa-share-nodes"></i> ${t('Share')}</button>`);
     if (inv.status !== 'paid') acts.push(`<button class="salm-btn-ghost danger" id="inv-delete-btn" type="button"><i class="fa-solid fa-trash"></i> ${t('Delete')}</button>`);
     if (!['paid', 'cancelled'].includes(inv.status)) acts.push(`<button class="salm-btn-ghost" id="inv-cancel-btn" type="button"><i class="fa-solid fa-ban"></i> ${t('Cancel invoice')}</button>`);
     if (inv.is_editable) acts.push(`<button class="salm-btn-ghost" id="inv-edit-btn" type="button"><i class="fa-solid fa-pen"></i> ${t('Edit')}</button>`);
@@ -1892,6 +1954,17 @@
 
     const done = (msg) => { showToast(msg, 'success'); loadInvoices(); openInvoiceDetail(id); };
     document.getElementById('inv-print-btn')?.addEventListener('click', (e) => window.DocPrint.withButton(e.currentTarget, () => window.DocPrint.invoice(inv), showToast));
+    // Share: public link + QR code, WhatsApp, Email, PDF (js/share.js)
+    document.getElementById('inv-share-btn')?.addEventListener('click', () => window.Share.invoice(inv, {
+      businessName: posSettings.business_name || '',
+      toast: showToast,
+      onPdf: (btn) => window.DocPrint.withButton(btn, () => window.DocPrint.invoice(inv), showToast),
+      onSent: async () => {
+        if (!await runDocAction(() => API.invoiceSent(id), 'Could not update the invoice.')) return false;
+        done(t('Invoice marked as sent.'));
+        return true;
+      },
+    }));
     document.getElementById('inv-edit-btn')?.addEventListener('click', async () => {
       if (inv.status === 'paid' && !await zeebrooConfirm(
         t('This invoice is already paid. Changing items, quantities or prices changes the total, and product stock is adjusted to the new quantities. Payments already received are not changed, and copies already sent will no longer match.'),

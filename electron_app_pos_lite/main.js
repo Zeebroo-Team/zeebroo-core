@@ -6,6 +6,7 @@ const http = require('http');
 const https = require('https');
 const { app, BrowserWindow, Menu, ipcMain, dialog, shell, nativeImage } = require('electron');
 const { API_BASE_URL } = require('./config');
+const { createOffline } = require('./offline');
 
 // ── Local config (token + selected business) ───────────────────────────────
 let CONFIG_PATH;
@@ -409,14 +410,14 @@ ipcMain.handle('toggle-fullscreen', () => {
 
 // ── API proxy (runs in the main process so the renderer never needs Node
 //    integration or has to fight the browser's CORS policy) ────────────────
-function apiRequest(method, path_, body, token, businessId, branchId) {
+function apiRequest(method, path_, body, token, businessId, branchId, timeoutMs = 30000, extraHeaders = {}) {
   return new Promise((resolve, reject) => {
     const base = API_BASE_URL.replace(/\/$/, '');
     const url = new URL(base + path_);
     const isHttps = url.protocol === 'https:';
     const lib = isHttps ? https : http;
 
-    const headers = { 'Content-Type': 'application/json', 'Accept': 'application/json' };
+    const headers = { 'Content-Type': 'application/json', 'Accept': 'application/json', ...extraHeaders };
     if (token) headers['Authorization'] = `Bearer ${token}`;
     if (businessId) headers['X-Business-Id'] = String(businessId);
     if (branchId) headers['X-Branch-Id'] = String(branchId);
@@ -430,7 +431,7 @@ function apiRequest(method, path_, body, token, businessId, branchId) {
       path: url.pathname + url.search,
       method,
       headers,
-      timeout: 30000,
+      timeout: timeoutMs,
     }, (res) => {
       let data = '';
       res.on('data', (chunk) => { data += chunk; });
@@ -440,20 +441,57 @@ function apiRequest(method, path_, body, token, businessId, branchId) {
       });
     });
 
-    req.on('timeout', () => { req.destroy(new Error('Request timed out after 30s')); });
+    req.on('timeout', () => { req.destroy(new Error(`Request timed out after ${Math.round(timeoutMs / 1000)}s`)); });
     req.on('error', (err) => resolve({ status: 0, body: { message: err.message } }));
     if (payload) req.write(payload);
     req.end();
   });
 }
 
+// ── Offline mode (see offline.js, a copy of electron_app/offline.js) ──────
+// Every renderer API call goes through it: pass-through while online, local
+// catalog + queued sales and changes while the internet is down.
+let offline = null;
+function getOffline() {
+  if (!offline) {
+    offline = createOffline({
+      userDataDir: app.getPath('userData'),
+      getConfig:   () => config,
+      request: (method, p, body, opts = {}) => apiRequest(
+        method, p, body, config.token,
+        opts.businessId ?? config.business_id,
+        opts.branchId !== undefined ? opts.branchId : config.branch_id,
+        opts.timeout,
+        // Exactly-once writes for the offline queue (ModulesPosHttpMiddlewarePosIdempotency)
+        opts.idempotencyKey ? { 'Idempotency-Key': opts.idempotencyKey } : {},
+      ),
+      notify: (status) => {
+        for (const w of [mainWindow, authWindow]) {
+          if (w && !w.isDestroyed()) w.webContents.send('offline-status', status);
+        }
+      },
+    });
+  }
+  return offline;
+}
+
+app.whenReady().then(() => getOffline().start());
+app.on('before-quit', () => offline?.stop());
+
 ipcMain.handle('api-request', async (_e, { method, path: p, body }) => {
   try {
-    return await apiRequest(method, p, body, config.token, config.business_id, config.branch_id);
+    return await getOffline().handle(method, p, body);
   } catch (err) {
     return { status: 0, body: { message: err.message } };
   }
 });
+
+ipcMain.handle('offline-status',  () => getOffline().status());
+ipcMain.handle('offline-outbox',  () => getOffline().listOutbox());
+ipcMain.handle('offline-sync',    (_e, opts) => getOffline().syncNow(opts || {}));
+ipcMain.handle('offline-retry',   (_e, id) => getOffline().retryEntry(id));
+ipcMain.handle('offline-discard', (_e, id) => getOffline().discardEntry(id));
+ipcMain.handle('offline-events',  () => getOffline().listEvents());
 
 // ── Multipart file upload (e.g. product image → file manager) ──────────────
 const MIME_EXT = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', pdf: 'application/pdf' };
@@ -723,6 +761,50 @@ async function _loadLogoRaster(url, sizePct = 100, maxWidthDots = 576) {
 }
 
 // ESC/POS builder — pure Node.js, no native modules
+// QR code as a raster image (GS v 0), so it prints on any ESC/POS printer - not every
+// model has the native GS ( k QR command. Same as the full desktop app's main.js.
+// qr: { size: n, dark: '0101…' (n × n, row-major), text, sizePct }
+function _escposQr(qr, { paperWidth, LPAD, RPAD, COL, push, buf, feedMm, println, ctr }) {
+  const n = parseInt(qr?.size, 10);
+  const dark = String(qr?.dark || '');
+  if (!n || n < 21 || n > 177 || dark.length !== n * n) return;
+  // ≈21 / 26 mm at 8 dots per mm, times the size % (50–200), never wider than the printable area
+  const headDots = paperWidth === 58 ? 384 : 576;
+  const scale  = Math.min(2, Math.max(0.5, (parseFloat(qr.sizePct) || 100) / 100));
+  const areaL  = LPAD * 12;
+  const areaW  = headDots - LPAD * 12 - RPAD * 12;
+  const target = Math.min(areaW, Math.round((paperWidth === 58 ? 168 : 208) * scale));
+  const m = Math.max(2, Math.min(16, Math.floor(target / n)));
+  const width = n * m;
+  const bytesPerRow = Math.ceil(width / 8);
+  const bits = Buffer.alloc(bytesPerRow * width);
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      if (dark.charCodeAt(r * n + c) !== 49) continue; // '1'
+      for (let dy = 0; dy < m; dy++) {
+        const row = (r * m + dy) * bytesPerRow;
+        for (let dx = 0; dx < m; dx++) {
+          const x = c * m + dx;
+          bits[row + (x >> 3)] |= 0x80 >> (x & 7);
+        }
+      }
+    }
+  }
+  // Centred inside the margins by left-padding each row with blank bytes (like the logo)
+  const padBytes = Math.max(0, Math.floor((areaL + Math.max(0, (areaW - width) / 2)) / 8));
+  const rowBytes = Math.min(Math.ceil(headDots / 8), padBytes + bytesPerRow);
+  const copy = rowBytes - padBytes;
+  feedMm(2);
+  push(0x1D, 0x76, 0x30, 0x00, rowBytes & 0xFF, rowBytes >> 8, width & 0xFF, width >> 8);
+  for (let y = 0; y < width; y++) {
+    for (let p = 0; p < padBytes; p++) buf.push(0);
+    for (let b = 0; b < copy; b++) buf.push(bits[y * bytesPerRow + b]);
+  }
+  feedMm(1);
+  const txt = _escposAscii(String(qr.text || '')).trim();
+  for (let i = 0; i < txt.length; i += COL) println(ctr(txt.slice(i, i + COL)));
+}
+
 function _escposBuffer(receipt, paperWidth, margins = {}, logo = null) {
   // Font A is 12 dots wide (1.5 mm at 203 dpi): 80mm heads print 576 dots (48 cols), 58mm heads 384 dots (32 cols)
   const MM_PER_COL = 1.5;
@@ -848,6 +930,9 @@ function _escposBuffer(receipt, paperWidth, margins = {}, logo = null) {
     line(); alignL();
     for (const l of receipt.notes.split('\n')) println(l.slice(0, COL));
   }
+
+  // QR code (and optionally its link) above the thank-you line - js/share.js ReceiptQR.escpos()
+  if (receipt.qr) _escposQr(receipt.qr, { paperWidth, LPAD, RPAD, COL, push, buf, feedMm, println, ctr });
 
   feed(1);
   alignC(); boldOn();
