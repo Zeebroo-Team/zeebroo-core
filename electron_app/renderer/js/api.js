@@ -134,6 +134,7 @@ const API = (() => {
     checkout:     (body)              => request('POST', '/online/checkout', body),
     createProduct: (body)              => request('POST',   '/online/products', body),
     importProducts:(rows, branchIds = []) => request('POST', '/online/products/import', { rows, branch_ids: branchIds }),
+    importCheckSkus:(skus) => request('POST', '/online/products/import/check-skus', { skus }),
     exportProducts:(filters = {}, page = 1, perPage = 1000, ids = []) => {
       const p = new URLSearchParams({ page, per_page: perPage });
       if (filters.q)           p.set('q',            filters.q);

@@ -137,6 +137,7 @@ const API = (() => {
     product: (id) => request('GET', `/online/products/${id}`),
     createProduct: (payload) => request('POST', '/online/products', payload),
     importProducts: (rows) => request('POST', '/online/products/import', { rows }),
+    importCheckSkus: (skus) => request('POST', '/online/products/import/check-skus', { skus }),
     updateProduct: (id, payload) => request('PATCH', `/online/products/${id}`, payload),
     quickSetupProduct: (id, payload) => request('POST', `/online/products/${id}/quick-setup`, payload),
     deleteProduct: (id) => request('DELETE', `/online/products/${id}`),

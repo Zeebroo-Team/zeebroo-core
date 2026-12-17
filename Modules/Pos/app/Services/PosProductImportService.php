@@ -130,6 +130,7 @@ class PosProductImportService
             'name'           => $row['name'],
             'sku'            => $row['sku'] ?? null,
             'unit_price'     => (float) $row['unit_price'],
+            'cost_price'     => $this->costOf($row),
             'stock_quantity' => isset($row['stock_quantity']) ? (float) $row['stock_quantity'] : 0,
             'branch_ids'     => $branchIds,
         ]);
@@ -301,6 +302,7 @@ class PosProductImportService
                         'value_ids'        => $valueIds,
                         'sku'              => filled($row['sku'] ?? null) ? trim((string) $row['sku']) : null,
                         'unit_price'       => $row['unit_price'],
+                        'cost_price'       => $this->costOf($row),
                         'wholesale_price'  => isset($row['wholesale_price']) && $row['wholesale_price'] !== '' ? $row['wholesale_price'] : null,
                         'opening_quantity' => isset($row['stock_quantity']) ? (float) $row['stock_quantity'] : 0,
                     ];
@@ -410,6 +412,81 @@ class PosProductImportService
         }
 
         return $out;
+    }
+
+    /**
+     * For the import preview: the products that already use these SKUs.
+     *
+     * kind: main (has variants) | variant | product (plain). A main product
+     * lists its variants' options (lower-cased attribute => value) so the
+     * preview can tell an update of an existing variant from a new one.
+     *
+     * @param  list<string|null>  $skus
+     * @return array<string, array<string, mixed>>
+     */
+    public function existingSkus(Business $business, array $skus): array
+    {
+        $wanted = [];
+        foreach ($skus as $sku) {
+            $sku = trim((string) $sku);
+            if ($sku !== '') {
+                $wanted[mb_strtolower($sku)] = $sku;
+            }
+        }
+        if ($wanted === []) {
+            return [];
+        }
+
+        $out = [];
+        foreach (array_chunk(array_keys($wanted), 500) as $chunk) {
+            // Case-insensitive on every database (SQLite compares case-sensitively)
+            $products = $business->products()
+                ->whereIn(DB::raw('LOWER(sku)'), $chunk)
+                ->with(['variants.variantValues.attribute', 'variants.variantValues.value'])
+                ->get(['id', 'business_id', 'name', 'sku', 'parent_product_id', 'has_variants', 'stock_quantity']);
+
+            foreach ($products as $product) {
+                $key = mb_strtolower((string) $product->sku);
+                if (! isset($wanted[$key])) {
+                    continue;
+                }
+                $kind = $product->parent_product_id !== null ? 'variant' : ($product->has_variants ? 'main' : 'product');
+                $entry = [
+                    'id'        => (int) $product->id,
+                    'name'      => $product->name,
+                    'sku'       => $product->sku,
+                    'kind'      => $kind,
+                    'has_stock' => abs((float) $product->stock_quantity) > 0.0005,
+                    'variants'  => [],
+                ];
+                if ($kind === 'main') {
+                    foreach ($product->variants as $variant) {
+                        $options = [];
+                        foreach ($variant->variantValues as $vv) {
+                            if ($vv->attribute && $vv->value) {
+                                $options[mb_strtolower($vv->attribute->name)] = mb_strtolower($vv->value->name);
+                            }
+                        }
+                        $entry['variants'][] = ['sku' => $variant->sku, 'options' => $options];
+                    }
+                }
+                $out[$key] = $entry;
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Optional cost price; blank means none.
+     *
+     * @param  array<string, mixed>  $row
+     */
+    private function costOf(array $row): ?float
+    {
+        $cost = $row['cost_price'] ?? null;
+
+        return $cost === null || $cost === '' ? null : (float) $cost;
     }
 
     /** @param array<string, mixed> $row */

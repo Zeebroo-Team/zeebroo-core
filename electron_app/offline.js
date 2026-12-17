@@ -232,7 +232,7 @@ const ONLINE_ONLY_WRITES = new RegExp([
   // Product variants: created with real ids, SKU checks and batch barcodes on the server
   '^/(product-attributes|online/products/\\d+/variants)(/|$)',
   '^/mail/(send|sync|test|verify-credentials)$',
-  '/(generate-ai|ai-chat|ai-content|ai-fill|scan|preview|stock-check|generate-skus|enable-share|notify|import|install|force-delete)$',
+  '/(generate-ai|ai-chat|ai-content|ai-fill|scan|preview|stock-check|generate-skus|check-skus|enable-share|notify|import|install|force-delete)$',
   // "Write with AI" drafts (Website Design / Store Setup): never queued
   '/ai/',
 ].join('|'));

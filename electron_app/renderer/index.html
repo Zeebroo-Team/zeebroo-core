@@ -21124,22 +21124,33 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 
     <!-- Step 1: Upload -->
     <div class="csv-import-body" id="csv-step-1">
+      <div class="csv-type-tabs" role="tablist">
+        <button type="button" class="csv-type-tab active" data-csv-type="simple" role="tab"><i class="fa fa-box"></i> Normal products</button>
+        <button type="button" class="csv-type-tab" data-csv-type="variant" role="tab"><i class="fa fa-layer-group"></i> Products with variants</button>
+      </div>
       <div class="csv-dropzone" id="csv-dropzone">
         <i class="fa fa-cloud-arrow-up csv-dropzone-icon"></i>
         <p class="csv-dropzone-text">Drag &amp; drop your CSV file here</p>
         <p class="csv-dropzone-sub">or click to browse</p>
         <input type="file" id="csv-file-input" accept=".csv,text/csv" style="position:absolute;inset:0;opacity:0;cursor:pointer">
       </div>
-      <div class="csv-upload-info">
+      <div class="csv-upload-info" data-csv-pane="simple">
         <div class="csv-info-item"><i class="fa fa-circle-check"></i> First row must be column headers</div>
         <div class="csv-info-item"><i class="fa fa-circle-check"></i> Required columns: <strong>name</strong>, <strong>price</strong></div>
-        <div class="csv-info-item"><i class="fa fa-circle-check"></i> Optional: sku, stock, category, brand, description, country_of_origin, country_of_manufacture, warranty (e.g. 1 Year)</div>
-        <div class="csv-info-item"><i class="fa fa-circle-check"></i> Variants (optional): <strong>parent_sku</strong> + <strong>variant_options</strong> like Color=Red;Size=M. Variants must be turned on in Settings.</div>
+        <div class="csv-info-item"><i class="fa fa-circle-check"></i> Optional: sku, cost, wholesale_price, stock, category, brand, description, country_of_origin, country_of_manufacture, warranty (e.g. 1 Year)</div>
         <div class="csv-info-item"><i class="fa fa-circle-check"></i> Max 500 rows per import</div>
       </div>
+      <div class="csv-upload-info" data-csv-pane="variant" style="display:none">
+        <div class="csv-variant-off" id="csv-variant-off" style="display:none"><i class="fa fa-circle-info"></i> Product variants are turned off. Turn them on in Settings - General - Product variants to import this file.</div>
+        <div class="csv-info-item"><i class="fa fa-circle-check"></i> One row per variant (for example each colour and size of a shirt)</div>
+        <div class="csv-info-item"><i class="fa fa-circle-check"></i> Required columns: <strong>product_name</strong>, <strong>price</strong> and at least one option column like <strong>Color</strong> or <strong>Size</strong></div>
+        <div class="csv-info-item"><i class="fa fa-circle-check"></i> Rows with the same main_sku (or product_name) become one product. Up to 3 option columns.</div>
+        <div class="csv-info-item"><i class="fa fa-circle-check"></i> Optional: main_sku, variant_sku, cost, wholesale_price, stock, category, brand, description</div>
+        <div class="csv-info-item"><i class="fa fa-circle-check"></i> main_sku is the main product (TEE-1001), variant_sku is each size or colour (TEE-1001-RED-S). A blank variant_sku is built automatically.</div>
+      </div>
       <div class="csv-import-footer">
-        <button class="csv-sample-btn" id="csv-download-sample"><i class="fa fa-download"></i> Download Sample CSV</button>
-        <button class="csv-sample-btn" id="csv-download-variant-sample"><i class="fa fa-layer-group"></i> Sample with Variants</button>
+        <button class="csv-sample-btn" id="csv-download-sample" data-csv-pane="simple"><i class="fa fa-download"></i> Download Sample CSV</button>
+        <button class="csv-sample-btn" id="csv-download-variant-sample" data-csv-pane="variant" style="display:none"><i class="fa fa-download"></i> Download Variant Sample CSV</button>
       </div>
     </div>
 
@@ -21170,7 +21181,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
       <div class="csv-branch-list" id="csv-branch-list"></div>
       <div class="csv-import-footer">
         <button class="psm-btn-cancel" id="csv-branch-back-btn"><i class="fa fa-arrow-left"></i> Back</button>
-        <button class="eod-settle-btn" id="csv-import-btn"><i class="fa fa-file-import"></i> Import <span id="csv-import-count"></span> Products</button>
+        <button class="eod-settle-btn" id="csv-import-btn"><i class="fa fa-file-import"></i> Import <span id="csv-import-count"></span></button>
       </div>
     </div>
 

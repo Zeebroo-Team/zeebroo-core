@@ -523,6 +523,7 @@ class PosProductApiController extends Controller
             'rows.*.unit_price'     => ['required', 'numeric', 'min:0'],
             'rows.*.stock_quantity' => ['nullable', 'numeric', 'min:0'],
             'rows.*.wholesale_price' => ['nullable', 'numeric', 'min:0'],
+            'rows.*.cost_price'     => ['nullable', 'numeric', 'min:0'],
             'rows.*.category'       => ['nullable', 'string', 'max:255'],
             'rows.*.brand'          => ['nullable', 'string', 'max:255'],
             'rows.*.description'    => ['nullable', 'string', 'max:5000'],
@@ -546,5 +547,21 @@ class PosProductApiController extends Controller
 
         // {imported, skipped, errors[]} - same shape as always
         return response()->json($this->importer->import($business, array_values($request->input('rows')), $branchIds));
+    }
+
+    /**
+     * CSV import preview: which of these SKUs are already products, and the
+     * option values of their variants. {data: {"<lower sku>": {...}}}
+     */
+    public function importCheckSkus(Request $request): JsonResponse
+    {
+        $business = $this->businessOrAbort($request);
+
+        $data = $request->validate([
+            'skus'   => ['required', 'array', 'max:1000'],
+            'skus.*' => ['nullable', 'string', 'max:120'],
+        ]);
+
+        return response()->json(['data' => $this->importer->existingSkus($business, $data['skus'])]);
     }
 }

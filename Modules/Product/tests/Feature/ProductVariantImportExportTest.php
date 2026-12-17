@@ -249,3 +249,64 @@ test('bad option text and a missing main product are reported per row', function
         ->and($errors[4]['message'])->toContain('at most 3')
         ->and(Product::count())->toBe(0);
 });
+
+test('an optional cost price is saved on plain products and variants', function () {
+    $business = ieBusiness();
+    $result = ieImport($business, [
+        ['name' => 'Kettle', 'sku' => 'KET', 'unit_price' => 2500, 'cost_price' => 1800, 'stock_quantity' => 2],
+        ['name' => 'Mug', 'sku' => 'MUG', 'unit_price' => 300, 'cost_price' => ''],
+        ['name' => 'Polo', 'sku' => 'POLO', 'unit_price' => 3000, 'stock_quantity' => 0],
+        ['name' => 'Polo - Red / S', 'unit_price' => 3000, 'cost_price' => 2000, 'stock_quantity' => 5, 'parent_sku' => 'POLO', 'variant_options' => 'Color=Red;Size=S'],
+        ['name' => 'Polo - Red / M', 'unit_price' => 3100, 'stock_quantity' => 5, 'parent_sku' => 'POLO', 'variant_options' => 'Color=Red;Size=M'],
+    ]);
+
+    expect($result['skipped'])->toBe(0)
+        ->and((float) Product::where('sku', 'KET')->value('cost_price'))->toBe(1800.0)
+        ->and(Product::where('sku', 'MUG')->value('cost_price'))->toBeNull()
+        ->and((float) ProductStockLayer::where('product_id', Product::where('sku', 'KET')->value('id'))->value('unit_cost'))->toBe(1800.0);
+
+    $variants = Product::whereNotNull('parent_product_id')->orderBy('unit_price')->get();
+    expect((float) $variants[0]->cost_price)->toBe(2000.0)
+        ->and($variants[1]->cost_price)->toBeNull();
+});
+
+test('the rows the "Products with variants" tab sends import as one product with variants', function () {
+    $business = ieBusiness();
+    // What the desktop builds from: product_name,product_sku,Color,Size,sku,cost,price,stock
+    $result = ieImport($business, [
+        ['name' => 'Polo T-Shirt', 'sku' => 'PLO-67677', 'unit_price' => 3000, 'stock_quantity' => 0, 'category' => 'Clothing', 'brand' => 'Acme'],
+        ['name' => 'Polo T-Shirt - Red / S', 'unit_price' => 3000, 'cost_price' => 2000, 'wholesale_price' => 2500, 'stock_quantity' => 10, 'parent_sku' => 'PLO-67677', 'variant_options' => 'Color=Red;Size=S'],
+        ['name' => 'Polo T-Shirt - Red / M', 'unit_price' => 3100, 'cost_price' => 2100, 'stock_quantity' => 10, 'parent_sku' => 'PLO-67677', 'variant_options' => 'Color=Red;Size=M'],
+        ['name' => 'Polo T-Shirt - Blue / S', 'sku' => 'PLO-67677-BLU-S', 'unit_price' => 3200, 'stock_quantity' => 8, 'parent_sku' => 'PLO-67677', 'variant_options' => 'Color=Blue;Size=S'],
+    ]);
+
+    expect($result)->toBe(['imported' => 4, 'skipped' => 0, 'errors' => []]);
+
+    $main = Product::where('sku', 'PLO-67677')->first();
+    $variants = Product::where('parent_product_id', $main->id)->orderBy('unit_price')->get();
+    expect($main->has_variants)->toBeTrue()
+        ->and($variants)->toHaveCount(3)
+        ->and($variants[0]->sku)->toStartWith('PLO-67677-')
+        ->and((float) $variants[0]->cost_price)->toBe(2000.0)
+        ->and((float) $variants[0]->stock_quantity)->toBe(10.0)
+        ->and($variants[2]->sku)->toBe('PLO-67677-BLU-S')
+        ->and($variants[2]->cost_price)->toBeNull();
+});
+
+test('the import preview check lists existing SKUs with their variant options', function () {
+    $business = ieBusiness();
+    ieImport($business, [
+        ['name' => 'Tee', 'sku' => 'TEE', 'unit_price' => 100, 'stock_quantity' => 0],
+        ['name' => 'Tee - Red / S', 'unit_price' => 100, 'stock_quantity' => 2, 'parent_sku' => 'TEE', 'variant_options' => 'Color=Red;Size=S'],
+        ['name' => 'Kettle', 'sku' => 'KET', 'unit_price' => 50, 'stock_quantity' => 3],
+    ]);
+
+    $found = app(PosProductImportService::class)->existingSkus($business, ['tee', 'KET', 'TEE-RED-S', 'NOPE', '', null]);
+
+    expect(array_keys($found))->toEqualCanonicalizing(['tee', 'ket', 'tee-red-s'])
+        ->and($found['tee']['kind'])->toBe('main')
+        ->and($found['tee']['variants'])->toBe([['sku' => 'TEE-RED-S', 'options' => ['color' => 'red', 'size' => 's']]])
+        ->and($found['ket']['kind'])->toBe('product')
+        ->and($found['ket']['has_stock'])->toBeTrue()
+        ->and($found['tee-red-s']['kind'])->toBe('variant');
+});

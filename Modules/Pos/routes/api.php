@@ -172,6 +172,7 @@ Route::middleware(['auth:sanctum', EnsureSubscriptionSettled::class, \Modules\Po
 
     Route::post('online/products',        [PosProductApiController::class, 'store']  )->name('online.products.store');
     Route::post('online/products/import', [PosProductApiController::class, 'import'] )->name('online.products.import');
+    Route::post('online/products/import/check-skus', [PosProductApiController::class, 'importCheckSkus'])->name('online.products.import.check-skus');
     Route::get ('online/products/export', [PosProductApiController::class, 'export'] )->name('online.products.export');
     Route::patch('online/products/{product}', [PosProductApiController::class, 'update'])->name('online.products.update');
     Route::post('online/products/{product}/quick-setup', [PosProductApiController::class, 'quickSetup'])->name('online.products.quick-setup');

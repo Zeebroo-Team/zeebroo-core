@@ -26595,25 +26595,49 @@ function _importParseWarranty(raw) {
 }
 
 const _CSV_SAMPLE = [
-  'name,sku,price,wholesale_price,stock,category,brand,description,country_of_origin,country_of_manufacture,warranty',
-  'Apple iPhone 15,IPH15-128,999.99,850.00,50,Electronics,Apple,Apple flagship smartphone,United States,China,1 Year',
-  'Samsung Galaxy S24,SAM-S24-256,849.99,720.00,30,Electronics,Samsung,Samsung flagship phone,South Korea,Vietnam,2 Years',
-  'Wireless Headphones,WH-BT-001,149.99,,100,Electronics,,Bluetooth over-ear headphones,,,6 Months',
-  'Coffee Beans 500g,CB-ARABICA-500,12.50,10.00,200,Food & Beverages,Lavazza,Premium arabica coffee beans,Brazil,Italy,',
-  'Office Chair,CHAIR-ERG-01,299.00,,15,Furniture,,Ergonomic adjustable office chair,,,Yes',
+  'name,sku,cost,price,wholesale_price,stock,category,brand,description,country_of_origin,country_of_manufacture,warranty',
+  'Apple iPhone 15,IPH15-128,820.00,999.99,850.00,50,Electronics,Apple,Apple flagship smartphone,United States,China,1 Year',
+  'Samsung Galaxy S24,SAM-S24-256,700.00,849.99,720.00,30,Electronics,Samsung,Samsung flagship phone,South Korea,Vietnam,2 Years',
+  'Wireless Headphones,WH-BT-001,,149.99,,100,Electronics,,Bluetooth over-ear headphones,,,6 Months',
+  'Coffee Beans 500g,CB-ARABICA-500,9.00,12.50,10.00,200,Food & Beverages,Lavazza,Premium arabica coffee beans,Brazil,Italy,',
+  'Office Chair,CHAIR-ERG-01,,299.00,,15,Furniture,,Ergonomic adjustable office chair,,,Yes',
 ].join('\n');
 
-// Product variants: the main product row (no stock) is followed by its variants.
-// A variant row names its main product in parent_sku and its options in attribute
-// order (Color=Red;Size=M). A blank variant SKU is generated (TSHIRT-RED-M).
+// "Products with variants" tab: one row per variant, each option in its own
+// column (Color, Size...). main_sku is the main product's SKU (same on every row
+// of one product); variant_sku is the variant's own SKU (blank = TEE-1001-RED-S).
 const _CSV_VARIANT_SAMPLE = [
-  'name,sku,price,wholesale_price,stock,category,brand,description,parent_sku,variant_options',
-  'Polo T-Shirt,TSHIRT,1500.00,,0,Clothing,Acme,Cotton polo t-shirt,,',
-  'Polo T-Shirt - Red / M,,1500.00,1200.00,10,,,,TSHIRT,Color=Red;Size=M',
-  'Polo T-Shirt - Red / L,,1600.00,1250.00,8,,,,TSHIRT,Color=Red;Size=L',
-  'Polo T-Shirt - Blue / M,TSHIRT-BLUE-M,1500.00,1200.00,5,,,,TSHIRT,Color=Blue;Size=M',
-  'Coffee Mug,MUG-01,450.00,,25,Kitchen,,Ceramic mug,,',
+  'product_name,main_sku,category,brand,description,Color,Size,variant_sku,cost,price,wholesale_price,stock',
+  'Polo T-Shirt,TEE-1001,Clothing,Acme,Cotton polo t-shirt,Red,S,TEE-1001-RED-S,2000.00,3000.00,2500.00,10',
+  'Polo T-Shirt,TEE-1001,Clothing,Acme,Cotton polo t-shirt,Red,M,TEE-1001-RED-M,2100.00,3100.00,2600.00,10',
+  'Polo T-Shirt,TEE-1001,Clothing,Acme,Cotton polo t-shirt,Red,L,TEE-1001-RED-L,2200.00,3200.00,2700.00,10',
+  'Polo T-Shirt,TEE-1001,Clothing,Acme,Cotton polo t-shirt,Blue,S,TEE-1001-BLU-S,2200.00,3200.00,2700.00,8',
+  'Polo T-Shirt,TEE-1001,Clothing,Acme,Cotton polo t-shirt,Blue,M,TEE-1001-BLU-M,2300.00,3300.00,2800.00,8',
+  'Running Shoe,RUN-100,Footwear,Stride,Light running shoe,Black,40,RUN-100-BLK-40,,8500.00,,4',
+  'Running Shoe,RUN-100,Footwear,Stride,Light running shoe,Black,41,RUN-100-BLK-41,,8500.00,,6',
+  'Running Shoe,RUN-100,Footwear,Stride,Light running shoe,White,41,RUN-100-WHT-41,,8900.00,,3',
 ].join('\n');
+
+// Variant tab columns; any other column is an option (Color, Size, Material...).
+const _CSV_VAR_COL_MAP = {
+  'product_name': 'product_name', 'product name': 'product_name', 'product': 'product_name', 'name': 'product_name',
+  'item': 'product_name', 'item name': 'product_name',
+  'product_sku': 'product_sku', 'product sku': 'product_sku', 'main sku': 'product_sku', 'main_sku': 'product_sku',
+  'parent_sku': 'product_sku', 'parent sku': 'product_sku',
+  'main_product_sku': 'product_sku', 'main product sku': 'product_sku',
+  'sku': 'sku', 'variant_sku': 'sku', 'variant sku': 'sku', 'barcode': 'sku', 'code': 'sku',
+  'price': 'unit_price', 'unit_price': 'unit_price', 'unit price': 'unit_price', 'selling_price': 'unit_price',
+  'selling price': 'unit_price', 'sell_price': 'unit_price', 'sell price': 'unit_price',
+  'cost': 'cost_price', 'cost_price': 'cost_price', 'cost price': 'cost_price', 'cost price (avg)': 'cost_price',
+  'wholesale_price': 'wholesale_price', 'wholesale price': 'wholesale_price', 'wholesale': 'wholesale_price',
+  'stock': 'stock_quantity', 'stock_quantity': 'stock_quantity', 'quantity': 'stock_quantity', 'qty': 'stock_quantity',
+  'opening stock': 'stock_quantity', 'opening_stock': 'stock_quantity',
+  'category': 'category', 'brand': 'brand', 'description': 'description',
+  'country_of_origin': 'origin_country', 'country of origin': 'origin_country',
+  'country_of_manufacture': 'manufacture_country', 'country of manufacture': 'manufacture_country',
+  'warranty': 'warranty',
+};
+const _CSV_VAR_MAX_OPTIONS = 3;
 
 // Column name aliases → canonical key
 const _CSV_COL_MAP = {
@@ -26627,7 +26651,8 @@ const _CSV_COL_MAP = {
   'sku': 'sku', 'code': 'sku', 'barcode': 'sku', 'product code': 'sku',
   'price': 'unit_price', 'unit_price': 'unit_price', 'sell_price': 'unit_price',
   'selling_price': 'unit_price', 'unit price': 'unit_price', 'sell price': 'unit_price',
-  'cost': 'unit_price',
+  // Optional cost price (what was paid per unit)
+  'cost': 'cost_price', 'cost_price': 'cost_price', 'cost price': 'cost_price', 'cost price (avg)': 'cost_price',
   'stock': 'stock_quantity', 'stock_quantity': 'stock_quantity', 'quantity': 'stock_quantity',
   'qty': 'stock_quantity', 'opening stock': 'stock_quantity', 'opening_stock': 'stock_quantity',
   'wholesale_price': 'wholesale_price', 'wholesale price': 'wholesale_price', 'trade price': 'wholesale_price',
@@ -26685,6 +26710,7 @@ function _csvParseFile(text) {
       const wp = parseFloat(row.wholesale_price);
       row.wholesale_price = isNaN(wp) ? null : Math.max(0, wp);
     } else { row.wholesale_price = null; }
+    row.cost_price = _csvParseCost(row.cost_price, row._errors);
     Object.assign(row, _importParseWarranty(row.warranty));
 
     // Product variants: a variant row needs both its main product SKU and its options
@@ -26714,6 +26740,305 @@ function _csvParseLine(line) {
   }
   cells.push(cur);
   return cells;
+}
+
+// Optional cost: blank -> null, bad text -> row error.
+function _csvParseCost(raw, errors) {
+  const v = String(raw ?? '').trim();
+  if (v === '') return null;
+  const n = parseFloat(v);
+  if (isNaN(n) || n < 0) { errors.push('Invalid cost'); return null; }
+  return n;
+}
+
+// ── "Products with variants" tab ──────────────────────────────────────────
+let _csvMode = 'simple';          // 'simple' | 'variant'
+let _csvVariantsOn = null;        // null = not checked yet
+let _csvVarGroups = [];           // parsed products for the variant preview
+let _csvExistingUnchecked = false; // the existing-SKU check could not reach the server
+let _csvChecking = false;          // existing-SKU check in flight (ignore a second file)
+
+function _csvMainSkuFor(name) {
+  const letters = String(name || '').toUpperCase().replace(/[^A-Z]/g, '');
+  const head = (letters.replace(/[AEIOU]/g, '').slice(0, 3) || letters.slice(0, 3) || 'PRD').padEnd(3, 'X');
+  return `${head}-${Math.floor(10000 + Math.random() * 90000)}`;
+}
+
+/**
+ * One row per variant, options in their own columns. Returns the products
+ * (for the preview) and the rows to send, in the parent_sku / variant_options
+ * shape the import endpoint reads.
+ */
+function _csvParseVariantFile(text) {
+  const lines = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n').filter(l => l.trim());
+  if (lines.length < 2) return { error: 'File must have a header row and at least one data row.' };
+
+  const rawHeaders = _csvParseLine(lines[0]).map(h => h.trim());
+  const colMap = {};
+  const optionCols = [];   // [{ name, index }]
+  rawHeaders.forEach((h, i) => {
+    if (!h) return;
+    const key = _CSV_VAR_COL_MAP[h.toLowerCase()];
+    if (key) { if (colMap[key] === undefined) colMap[key] = i; }
+    else optionCols.push({ name: h.replace(/\s+/g, ' '), index: i });
+  });
+
+  if (colMap.product_name === undefined) return { error: 'Missing required column: "product_name".' };
+  if (colMap.unit_price === undefined)   return { error: 'Missing required column: "price".' };
+  if (!optionCols.length) return { error: 'Add at least one option column, for example "Color" or "Size".' };
+  if (optionCols.length > _CSV_VAR_MAX_OPTIONS) {
+    return { error: `A product can have at most ${_CSV_VAR_MAX_OPTIONS} option columns. Found: ${optionCols.map(o => o.name).join(', ')}.` };
+  }
+  const badHeader = optionCols.find(o => /[=;]/.test(o.name));
+  if (badHeader) return { error: `Option column "${badHeader.name}" cannot contain "=" or ";".` };
+
+  const groups = [];
+  const bySku = new Map(), byName = new Map();
+  for (let i = 1; i < lines.length; i++) {
+    const cells = _csvParseLine(lines[i]);
+    const get = k => colMap[k] === undefined ? '' : String(cells[colMap[k]] ?? '').trim();
+    const row = { _rowNum: i + 1, _errors: [] };
+    row.product_name = get('product_name');
+    row.product_sku  = get('product_sku');
+    row.sku          = get('sku');
+    row.category     = get('category');
+    row.brand        = get('brand');
+    row.description  = get('description');
+    row.origin_country      = get('origin_country');
+    row.manufacture_country = get('manufacture_country');
+    row.warranty     = get('warranty');
+
+    if (!row.product_name) row._errors.push('product_name is required');
+    const p = parseFloat(get('unit_price'));
+    if (isNaN(p) || p < 0) row._errors.push('Invalid price'); else row.unit_price = p;
+    row.cost_price = _csvParseCost(get('cost_price'), row._errors);
+    const wp = get('wholesale_price');
+    row.wholesale_price = wp === '' ? null : (isNaN(parseFloat(wp)) ? null : Math.max(0, parseFloat(wp)));
+    const s = parseFloat(get('stock_quantity'));
+    row.stock_quantity = isNaN(s) ? 0 : Math.max(0, s);
+
+    // Options this row fills in, in column order
+    row.options = [];
+    optionCols.forEach(o => {
+      const v = String(cells[o.index] ?? '').trim().replace(/\s+/g, ' ');
+      if (!v) return;
+      if (/[=;]/.test(v)) row._errors.push(`${o.name} cannot contain "=" or ";"`);
+      row.options.push({ name: o.name, value: v });
+    });
+    if (!row.options.length) row._errors.push(`Fill in at least one option (${optionCols.map(o => o.name).join(', ')})`);
+
+    // Find this row's product: by main_sku, else by product_name
+    const skuKey = row.product_sku.toLowerCase();
+    const nameKey = row.product_name.toLowerCase();
+    let g = skuKey ? bySku.get(skuKey) : null;
+    if (!g && nameKey) {
+      const named = byName.get(nameKey);
+      if (named && (!skuKey || !named.skuGiven)) g = named;
+    }
+    if (!g) {
+      g = { name: row.product_name, sku: row.product_sku, skuGiven: !!row.product_sku, rows: [], first: row };
+      groups.push(g);
+      if (nameKey && !byName.has(nameKey)) byName.set(nameKey, g);
+    }
+    if (skuKey && !g.skuGiven) { g.sku = row.product_sku; g.skuGiven = true; }
+    if (skuKey) bySku.set(skuKey, g);
+    g.rows.push(row);
+  }
+
+  // Per product checks: same options on every row, no repeated combination
+  groups.forEach(g => {
+    if (!g.sku) g.sku = _csvMainSkuFor(g.name);
+    const names = g.rows.find(r => r.options.length)?.options.map(o => o.name) || [];
+    g.optionNames = names;
+    const seen = new Set();
+    g.rows.forEach(r => {
+      if (!r.options.length) return;
+      if (r.options.map(o => o.name).join('|') !== names.join('|')) {
+        r._errors.push(`Every row of ${g.name || 'this product'} needs the same options (${names.join(', ')})`);
+        return;
+      }
+      const combo = r.options.map(o => o.value.toLowerCase()).join('|');
+      if (seen.has(combo)) r._errors.push('This option combination is listed twice');
+      seen.add(combo);
+    });
+    g.bad = g.rows.some(r => r._errors.length);
+  });
+
+  return { groups, rowCount: lines.length - 1 };
+}
+
+/** Ask the server which product / variant SKUs of the file already exist. Null when it can't be reached. */
+async function _csvFetchExisting(groups) {
+  const skus = new Set();
+  groups.forEach(g => {
+    if (g.skuGiven) skus.add(g.sku);
+    g.rows.forEach(r => { if (r.sku) skus.add(r.sku); });
+  });
+  if (!skus.size) return {};
+  try {
+    const res = await API.importCheckSkus([...skus]);
+    return res.status === 200 && res.body?.data && typeof res.body.data === 'object' ? res.body.data : null;
+  } catch (_) { return null; }
+}
+
+/**
+ * Mark products that already exist: an existing main product is updated
+ * (matching variants get the new prices, their stock is not changed; new
+ * options are added with their stock). Cases the import would refuse are
+ * turned into row errors here.
+ */
+function _csvApplyExisting(groups, found) {
+  if (!found) return;
+  const lc = s => String(s || '').toLowerCase();
+  groups.forEach(g => {
+    const ex = found[lc(g.sku)];
+    if (ex && g.skuGiven) {
+      g.existing = ex;
+      if (ex.kind === 'variant') {
+        g.rows.forEach(r => r._errors.push(`${g.sku} is a variant of another product. Use the main product SKU.`));
+      } else if (ex.kind === 'product' && ex.has_stock) {
+        g.rows.forEach(r => r._errors.push(`${g.sku} (${ex.name}) already exists and has stock, so it cannot get variants. Use a new main_sku.`));
+      } else if (ex.kind === 'main') {
+        const exNames = Object.keys(ex.variants[0]?.options || {}).sort().join('|');
+        const ourNames = g.optionNames.map(lc).sort().join('|');
+        if (exNames && exNames !== ourNames) {
+          const shown = Object.keys(ex.variants[0].options).join(', ');
+          g.rows.forEach(r => r._errors.push(`${g.sku} already has the options ${shown}. Use the same option columns.`));
+        }
+      }
+    }
+    g.rows.forEach(r => {
+      const match = g.existing?.kind === 'main'
+        ? g.existing.variants.find(v => r.options.length === Object.keys(v.options).length
+            && r.options.every(o => v.options[lc(o.name)] === lc(o.value)))
+        : null;
+      r.existingVariant = match || null;
+      const own = r.sku ? found[lc(r.sku)] : null;
+      if (own && !(match && lc(match.sku) === lc(r.sku))) {
+        r._errors.push(`SKU ${r.sku} is already used by ${own.name}`);
+      }
+    });
+    g.bad = g.rows.some(r => r._errors.length);
+  });
+}
+
+/** Rows for the import endpoint: each good product's main row, then its variants. */
+function _csvBuildVariantPayload(groups) {
+  const payloadRows = [];
+  groups.filter(g => !g.bad).forEach(g => {
+    const f = g.first;
+    payloadRows.push({
+      _rowNum: f._rowNum, _isMain: true,
+      name: g.name, sku: g.sku,
+      unit_price: Math.min(...g.rows.map(r => r.unit_price)),
+      cost_price: null, wholesale_price: null, stock_quantity: 0,
+      category: f.category, brand: f.brand, description: f.description,
+      origin_country: f.origin_country, manufacture_country: f.manufacture_country,
+      ..._importParseWarranty(f.warranty),
+    });
+    g.rows.forEach(r => payloadRows.push({
+      _rowNum: r._rowNum,
+      name: `${g.name} - ${r.options.map(o => o.value).join(' / ')}`,
+      sku: r.sku,
+      unit_price: r.unit_price, cost_price: r.cost_price,
+      wholesale_price: r.wholesale_price, stock_quantity: r.stock_quantity,
+      parent_sku: g.sku,
+      variant_options: r.options.map(o => `${o.name}=${o.value}`).join(';'),
+    }));
+  });
+  return payloadRows;
+}
+
+function _csvShowVariantPreview(groups, payloadRows, rowCount) {
+  _csvVarGroups = groups;
+  _csvValidRows = payloadRows;
+  const okGroups  = groups.filter(g => !g.bad);
+  const okVariant = okGroups.reduce((n, g) => n + g.rows.length, 0);
+  const badRows   = groups.reduce((n, g) => n + g.rows.filter(r => r._errors.length).length, 0);
+  const exGroups  = okGroups.filter(g => g.existing).length;
+  const money = v => (v === null || v === undefined || isNaN(v)) ? '-' : parseFloat(v).toFixed(2);
+
+  $('#csv-preview-summary').innerHTML = `
+    <b>${rowCount} row${rowCount !== 1 ? 's' : ''} found</b>
+    <span class="csv-preview-badge ok"><i class="fa fa-layer-group"></i> ${okGroups.length} product${okGroups.length !== 1 ? 's' : ''}, ${okVariant} variant${okVariant !== 1 ? 's' : ''}</span>
+    ${exGroups ? `<span class="csv-preview-badge warn"><i class="fa fa-circle-exclamation"></i> ${exGroups} already exist${exGroups === 1 ? 's' : ''} - will be updated</span>` : ''}
+    ${badRows ? `<span class="csv-preview-badge error"><i class="fa fa-triangle-exclamation"></i> ${badRows} with errors</span>` : ''}
+    ${_csvExistingUnchecked ? '<span class="csv-preview-badge warn"><i class="fa fa-wifi"></i> Could not check for existing products</span>' : ''}`;
+
+  $('#csv-preview-thead').innerHTML = `<tr>
+    <th>#</th><th>Variant</th><th>SKU</th><th>Cost</th><th>Selling</th><th>Wholesale</th><th>Stock</th><th>Status</th>
+  </tr>`;
+
+  const html = [];
+  groups.forEach(g => {
+    const meta = [`Main SKU ${g.sku}`, g.first.category, g.first.brand].filter(Boolean).map(escHtml).join(' · ');
+    html.push(`<tr class="csv-var-product"><td></td><td colspan="7">
+      <i class="fa fa-layer-group" style="color:var(--accent)"></i> ${escHtml(g.name || '-')}
+      <span style="color:var(--text-muted);font-weight:400;font-size:11px;margin-left:6px">${meta}${meta ? ' · ' : ''}${g.rows.length} variant${g.rows.length !== 1 ? 's' : ''}${g.optionNames.length ? ' · ' + g.optionNames.map(escHtml).join(' / ') : ''}</span>
+    </td></tr>`);
+    if (g.existing && !g.bad) {
+      const ex = g.existing;
+      const msg = ex.kind === 'main'
+        ? `${ex.sku} already exists as "${ex.name}". Variants that are already there get the new prices - their stock is not changed (use Goods Receive to add stock). New variants are added with their stock. The product's name, category and brand stay as they are.`
+        : `${ex.sku} already exists as "${ex.name}" without variants. It will be turned into a product with these variants.`;
+      html.push(`<tr class="csv-var-notice"><td></td><td colspan="7"><i class="fa fa-circle-exclamation"></i> ${escHtml(msg)}</td></tr>`);
+    }
+
+    // With 2+ options, group the rows under their first option (Red, Blue...)
+    const split = g.optionNames.length > 1;
+    let lastHead = null;
+    g.rows.forEach(r => {
+      const head = split ? (r.options[0]?.value || '') : null;
+      if (split && head.toLowerCase() !== (lastHead ?? '').toLowerCase()) {
+        lastHead = head;
+        const n = g.rows.filter(x => (x.options[0]?.value || '').toLowerCase() === head.toLowerCase()).length;
+        html.push(`<tr class="csv-var-group"><td></td><td colspan="7" class="csv-var-indent"><b>${escHtml(head || '-')}</b>${n} variant${n !== 1 ? 's' : ''}</td></tr>`);
+      }
+      const label = (split ? r.options.slice(1) : r.options).map(o => o.value).join(' / ') || '-';
+      const isErr = r._errors.length > 0;
+      const status = isErr
+        ? `<span class="csv-row-error-msg"><i class="fa fa-triangle-exclamation"></i> ${escHtml(r._errors.join('; '))}</span>`
+        : g.bad
+          ? '<span style="color:var(--text-muted);font-size:11px">Not imported - fix the other rows of this product</span>'
+          : r.existingVariant
+            ? `<span class="csv-var-exists"><i class="fa fa-arrows-rotate"></i> Exists - prices updated${r.stock_quantity > 0 ? ', stock not added' : ''}</span>`
+            : g.existing
+              ? '<span style="color:#10b981;font-size:11px"><i class="fa fa-plus"></i> New variant</span>'
+              : '<span style="color:#10b981;font-size:11px"><i class="fa fa-circle-check"></i> OK</span>';
+      html.push(`<tr class="${isErr ? 'csv-row-error' : ''}">
+        <td style="color:var(--text-muted)">${r._rowNum}</td>
+        <td class="${split ? 'csv-var-indent' : ''}"><strong>${escHtml(label)}</strong></td>
+        <td>${r.sku ? escHtml(r.sku) : '<span class="csv-var-auto">auto</span>'}</td>
+        <td>${money(r.cost_price)}</td>
+        <td>${money(r.unit_price)}</td>
+        <td style="color:#d97706">${money(r.wholesale_price)}</td>
+        <td>${r.existingVariant && r.stock_quantity > 0 && !g.bad ? `<s style="color:var(--text-muted)">${r.stock_quantity}</s>` : (r.stock_quantity || 0)}</td>
+        <td>${status}</td>
+      </tr>`);
+    });
+  });
+  $('#csv-preview-tbody').innerHTML = html.join('');
+
+  $('#csv-import-count').textContent = `${okVariant} variant${okVariant !== 1 ? 's' : ''} of ${okGroups.length} product${okGroups.length !== 1 ? 's' : ''}`;
+  $('#csv-next-btn').disabled = okGroups.length === 0;
+  _csvSetStep(2);
+}
+
+async function _csvSetMode(mode) {
+  _csvMode = mode === 'variant' ? 'variant' : 'simple';
+  document.querySelectorAll('#csv-import-modal .csv-type-tab').forEach(b => {
+    const on = b.dataset.csvType === _csvMode;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  document.querySelectorAll('#csv-step-1 [data-csv-pane]').forEach(el => {
+    el.style.display = el.dataset.csvPane === _csvMode ? '' : 'none';
+  });
+  if (_csvMode === 'variant' && window.Variants?.loadEnabled) {
+    _csvVariantsOn = await window.Variants.loadEnabled(true);
+    const off = $('#csv-variant-off');
+    if (off && _csvMode === 'variant') off.style.display = _csvVariantsOn ? 'none' : '';
+  }
 }
 
 function _csvSetStep(n) {
@@ -26746,7 +27071,7 @@ function _csvShowPreview(rows) {
   const mainSkus = new Set(rows.filter(r => r.parent_sku).map(r => String(r.parent_sku).toLowerCase()));
   const hasVariants = mainSkus.size > 0;
   $('#csv-preview-thead').innerHTML = `<tr>
-    <th>#</th><th>Name</th><th>SKU</th><th>Price</th><th>Wholesale</th><th>Stock</th>
+    <th>#</th><th>Name</th><th>SKU</th><th>Cost</th><th>Price</th><th>Wholesale</th><th>Stock</th>
     <th>Category</th><th>Brand</th><th>Origin</th><th>Manufacture</th><th>Warranty</th>${hasVariants ? '<th>Variant</th>' : ''}<th>Status</th>
   </tr>`;
   $('#csv-preview-tbody').innerHTML = display.map(r => {
@@ -26764,6 +27089,7 @@ function _csvShowPreview(rows) {
       <td style="color:var(--text-muted)">${r._rowNum}</td>
       <td><strong>${escHtml(r.name || '—')}</strong></td>
       <td style="color:var(--text-muted)">${escHtml(r.sku || '—')}</td>
+      <td>${r.cost_price != null ? parseFloat(r.cost_price).toFixed(2) : '-'}</td>
       <td>${r.unit_price !== undefined && !isNaN(r.unit_price) ? parseFloat(r.unit_price).toFixed(2) : '—'}</td>
       <td style="color:#d97706">${r.wholesale_price != null ? parseFloat(r.wholesale_price).toFixed(2) : '—'}</td>
       <td>${r.stock_quantity || 0}</td>
@@ -26777,7 +27103,7 @@ function _csvShowPreview(rows) {
     </tr>`;
   }).join('');
 
-  $('#csv-import-count').textContent = valid.length;
+  $('#csv-import-count').textContent = `${valid.length} Product${valid.length !== 1 ? 's' : ''}`;
   $('#csv-next-btn').disabled = valid.length === 0;
   _csvSetStep(2);
 }
@@ -26827,6 +27153,7 @@ function _csvSyncBranchAll() {
 function _csvReset() {
   _csvParsedRows = [];
   _csvValidRows  = [];
+  _csvVarGroups  = [];
   _csvBranches   = null;
   $('#csv-file-input').value = '';
   _csvSetStep(1);
@@ -26834,6 +27161,7 @@ function _csvReset() {
 
 function _csvOpenModal() {
   _csvReset();
+  _csvSetMode('simple');
   $('#csv-import-modal').style.display = 'flex';
 }
 
@@ -26855,8 +27183,32 @@ function _csvDownloadSample(content = _CSV_SAMPLE, filename = 'products-sample.c
 
 function _csvHandleFile(file) {
   if (!file || !file.name.match(/\.csv$/i)) { toast('Please select a .csv file', 'error'); return; }
+  if (_csvMode === 'variant' && _csvVariantsOn === false) {
+    toast('Product variants are turned off. Turn them on in Settings first.', 'error');
+    $('#csv-file-input').value = '';
+    return;
+  }
+  if (_csvChecking) return;
   const reader = new FileReader();
-  reader.onload = (e) => {
+  reader.onload = async (e) => {
+    if (_csvMode === 'variant') {
+      const res = _csvParseVariantFile(e.target.result);
+      $('#csv-file-input').value = '';
+      if (res.error) { toast(res.error, 'error'); return; }
+      if (res.rowCount > 500) { toast(`CSV has ${res.rowCount} rows. Import up to 500 rows at a time.`, 'error'); return; }
+      // Look up products that already exist, with a spinner in the drop zone
+      const txt = $('#csv-dropzone .csv-dropzone-text');
+      const txtHtml = txt?.innerHTML;
+      _csvChecking = true;
+      if (txt) txt.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Checking for existing products...';
+      const found = await _csvFetchExisting(res.groups);
+      _csvChecking = false;
+      if (txt) txt.innerHTML = txtHtml;
+      _csvExistingUnchecked = found === null;
+      _csvApplyExisting(res.groups, found);
+      _csvShowVariantPreview(res.groups, _csvBuildVariantPayload(res.groups), res.rowCount);
+      return;
+    }
     const { rows, error } = _csvParseFile(e.target.result);
     if (error) { toast(error, 'error'); return; }
     if (rows.length > 500) { toast(`CSV has ${rows.length} rows. Only the first 500 will be imported.`, 'error'); }
@@ -26879,6 +27231,8 @@ if (_csvDz) {
 $('#csv-file-input')?.addEventListener('change', e => _csvHandleFile(e.target.files[0]));
 $('#csv-download-sample')?.addEventListener('click', () => _csvDownloadSample());
 $('#csv-download-variant-sample')?.addEventListener('click', () => _csvDownloadSample(_CSV_VARIANT_SAMPLE, 'products-variants-sample.csv'));
+document.querySelectorAll('#csv-import-modal .csv-type-tab').forEach(b =>
+  b.addEventListener('click', () => _csvSetMode(b.dataset.csvType)));
 $('#csv-import-close')?.addEventListener('click',  _csvCloseModal);
 $('#csv-import-modal')?.addEventListener('click',  e => { if (e.target === e.currentTarget) _csvCloseModal(); });
 $('#csv-back-btn')?.addEventListener('click',      _csvReset);
@@ -26914,6 +27268,7 @@ $('#csv-import-btn')?.addEventListener('click', async () => {
     name:            r.name,
     sku:             r.sku || undefined,
     unit_price:      parseFloat(r.unit_price),
+    cost_price:      r.cost_price != null ? r.cost_price : undefined,
     wholesale_price: r.wholesale_price != null ? r.wholesale_price : undefined,
     stock_quantity:  parseFloat(r.stock_quantity) || 0,
     category:        r.category || undefined,
@@ -26947,11 +27302,17 @@ $('#csv-import-btn')?.addEventListener('click', async () => {
       <div class="csv-result-stat-label"><i class="fa fa-triangle-exclamation"></i> Rows skipped</div>
     </div>`;
 
+  // The server numbers rows by their place in the request; show the CSV line
+  // instead (one line per message - a product's main row shares its first line).
+  const sent = _csvValidRows;
+  const seenErr = new Set();
+  const shown = (errors || []).map(e => ({ ...e, row: sent[e.row - 1]?._rowNum ?? e.row }))
+    .filter(e => { const k = `${e.row}|${e.message}`; if (seenErr.has(k)) return false; seenErr.add(k); return true; });
   const errWrap = $('#csv-result-errors');
-  if (errors && errors.length) {
+  if (shown.length) {
     errWrap.style.display = '';
-    $('#csv-result-errors-list').innerHTML = errors.map(e =>
-      `<div class="csv-result-error-row"><b>Row ${e.row}${e.name ? ' — ' + escHtml(e.name) : ''}:</b><span>${escHtml(e.message)}</span></div>`
+    $('#csv-result-errors-list').innerHTML = shown.map(e =>
+      `<div class="csv-result-error-row"><b>Row ${e.row}${e.name ? ' - ' + escHtml(e.name) : ''}:</b><span>${escHtml(e.message)}</span></div>`
     ).join('');
   } else {
     errWrap.style.display = 'none';
