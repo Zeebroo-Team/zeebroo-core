@@ -1127,16 +1127,692 @@ async function loadSalesPage() {
   </table>`;
 }
 
+// ── Sales tabs: shared date filter bar ─────────────────────────────────────
+// One look for every Sales tab: All time / Today / 7 days / 30 days / This Month
+// / Custom (from-to + Apply). Each tab keeps its own choice (localStorage).
+const SAL_DATE_PERIODS = [
+  ['all', 'All time'], ['today', 'Today'], ['7', '7 days'], ['30', '30 days'],
+  ['month', 'This Month'], ['custom', 'Custom'],
+];
+
+// Y-m-d in local time (toISOString() would give yesterday before 05:30 in Sri Lanka)
+function salLocalDate(d) {
+  const p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+// { from, to } as Y-m-d, both '' for All time
+function salDateBarRange(st) {
+  const today = new Date();
+  const to = salLocalDate(today);
+  switch (st.period) {
+    case 'today':  return { from: to, to };
+    case 'month':  return { from: salLocalDate(new Date(today.getFullYear(), today.getMonth(), 1)), to };
+    case 'custom': return { from: st.from || '', to: st.to || '' };
+    case '7': case '30': {
+      const from = new Date(today);
+      from.setDate(from.getDate() - (Number(st.period) - 1));
+      return { from: salLocalDate(from), to };
+    }
+    default: return { from: '', to: '' };
+  }
+}
+
+// el: an empty element inside a .sal-period-bar. Returns { range(), isFiltered() }.
+function mountSalDateBar(el, { key, onChange, defaultPeriod = 'all' }) {
+  const storeKey = `sal-datebar:${key}`;
+  let st = { period: defaultPeriod, from: '', to: '' };
+  try { st = { ...st, ...JSON.parse(localStorage.getItem(storeKey) || '{}') }; } catch (_) {}
+  if (!SAL_DATE_PERIODS.some(([k]) => k === st.period)) st.period = defaultPeriod;
+  if (st.period === 'custom' && !(st.from && st.to)) st.period = defaultPeriod;
+
+  el.classList.add('sal-datebar');
+  el.innerHTML = `
+    ${SAL_DATE_PERIODS.map(([k, lbl]) => `<button type="button" class="sal-period-btn" data-dbp="${k}">${lbl}</button>`).join('')}
+    <div class="sal-date-range" style="display:none">
+      <input type="date" class="sal-date-input" data-db="from" title="From">
+      <span class="sal-datebar-sep">-</span>
+      <input type="date" class="sal-date-input" data-db="to" title="To">
+      <button type="button" class="sal-date-apply"><i class="fa fa-check"></i> Apply</button>
+    </div>`;
+
+  const rangeEl = el.querySelector('.sal-date-range');
+  const fromEl  = el.querySelector('[data-db="from"]');
+  const toEl    = el.querySelector('[data-db="to"]');
+  const save    = () => { try { localStorage.setItem(storeKey, JSON.stringify(st)); } catch (_) {} };
+
+  // "Custom" stays highlighted while its date boxes are open, even before Apply
+  let shown = st.period;
+  const paint = () => {
+    el.querySelectorAll('[data-dbp]').forEach(b => b.classList.toggle('active', b.dataset.dbp === shown));
+    rangeEl.style.display = shown === 'custom' ? '' : 'none';
+  };
+
+  el.querySelectorAll('[data-dbp]').forEach(btn => btn.addEventListener('click', () => {
+    const p = btn.dataset.dbp;
+    if (p === 'custom') {
+      shown = 'custom';
+      const r = salDateBarRange(st.period === 'all' ? { period: 'month' } : st);
+      fromEl.value = st.from || r.from;
+      toEl.value   = st.to   || r.to;
+      paint();
+      fromEl.focus();
+      return;
+    }
+    // Closing the Custom boxes back to the range already in use: nothing to reload
+    if (p === st.period) { shown = p; paint(); return; }
+    st = { period: p, from: '', to: '' };
+    shown = p;
+    save(); paint(); onChange?.();
+  }));
+
+  el.querySelector('.sal-date-apply').addEventListener('click', () => {
+    const from = fromEl.value, to = toEl.value;
+    if (!from || !to) { toast('Pick both a start and an end date', 'error'); return; }
+    if (from > to)    { toast('The start date is after the end date', 'error'); return; }
+    st = { period: 'custom', from, to };
+    save(); paint(); onChange?.();
+  });
+  [fromEl, toEl].forEach(inp => inp.addEventListener('keydown', e => {
+    if (e.key === 'Enter') el.querySelector('.sal-date-apply').click();
+  }));
+
+  paint();
+  return {
+    range: () => salDateBarRange(st),
+    isFiltered: () => st.period !== 'all',
+  };
+}
+
+// ── Sales → Report window ──────────────────────────────────────────────────
+// Each Sales tab has a Report button that opens this window on that tab's data only,
+// starting from the date range and drop-downs the tab is showing. The sidebar lists
+// that tab's views (all records, by customer, by status, by month...). The data comes
+// from GET /sales/reports/{report}?view= (SalesTabReportService); PDF / CSV are built
+// on the server too. Reports need the internet: offline lists are only partial.
+const _SREP_TABS = {
+  transactions: 'Transactions', history: 'History', credits: 'Pending Credits', quotations: 'Quotations',
+  invoices: 'Invoices', orders: 'Sales Orders', subscriptions: 'Recurring Sales', rentals: 'Rental',
+  reverts: 'Reverted Bills', cheques: 'Cheques', installments: 'Installments',
+  // Customers window: every customer, and one customer (opened with { customer })
+  customers: 'Customers', customer: 'Customer',
+};
+const _srepViewsCache = {}; // report → [{key, label, hint, icon}] from the server, so the sidebar draws at once next time
+
+// The tab drop-downs a report starts from: report filter key → the tab's current value
+const _SREP_TAB_FILTERS = {
+  transactions:  () => ({ status: $('#sal-txn-status')?.value, payment_method: $('#sal-txn-payment')?.value }),
+  history:       () => ({ channel: $('#sal-hist-channel')?.value, status: $('#sal-hist-status')?.value, payment_method: $('#sal-hist-payment')?.value }),
+  credits:       () => ({ due: $('#sal-credits-due')?.value }),
+  quotations:    () => ({ status: _qt.status, validity: $('#qt-validity')?.value }),
+  invoices:      () => ({ date_field: $('#sinv-date-field')?.value, status: _inv.status, payment_method: $('#sinv-payment')?.value }),
+  orders:        () => ({ status: $('#so-status-filter')?.value }),
+  subscriptions: () => ({ status: $('#subs-status-filter')?.value, period: $('#subs-period-filter')?.value }),
+  rentals:       () => ({ status: $('#prental-status-filter')?.value }),
+  reverts:       () => ({ reason: $('#srv-reason-filter')?.value }),
+  cheques:       () => ({ status: $('#schq-status-filter')?.value }),
+  installments:  () => ({}),
+};
+
+// fixed: params every request carries (the Customers window's customer_id); label: the sidebar heading
+const _srep = { key: 'transactions', view: 'list', from: '', to: '', q: '', filters: {}, fixed: {}, label: '', data: null, seq: 0, sort: null, chart: true, searchTimer: null, recCache: {} };
+try { _srep.chart = localStorage.getItem('sal-report-chart') !== '0'; } catch (_) {}
+
+/** The date range the tab is showing (History keeps its own period buttons). */
+function _srepTabRange(key) {
+  if (key === 'history') {
+    const d = _salHistDates();
+    return { from: d.date_from || '', to: d.date_to || '' };
+  }
+  let st = { period: 'all' };
+  try { st = { ...st, ...JSON.parse(localStorage.getItem(`sal-datebar:${key}`) || '{}') }; } catch (_) {}
+  return salDateBarRange(st);
+}
+
+function _srepTabFilters(key) {
+  const out = {};
+  Object.entries(_SREP_TAB_FILTERS[key]?.() || {}).forEach(([k, v]) => { if (v && v !== 'all') out[k] = String(v); });
+  return out;
+}
+
+// opts.customer {id, name}: one customer's report (key 'customer'), opened from the Customers window
+function openSalesTabReport(key, opts = {}) {
+  if (!_SREP_TABS[key]) key = 'transactions';
+  if (key === 'customer' && !opts.customer?.id) return;
+  _srep.key = key;
+  _srep.view = 'list'; // every tab's first view is its plain list
+  _srep.fixed = key === 'customer' ? { customer_id: opts.customer.id } : {};
+  _srep.label = key === 'customer' ? opts.customer.name : _SREP_TABS[key];
+  $('#sal-report-win-title').textContent = key === 'customer' ? `Customer Report - ${opts.customer.name}` : `${_SREP_TABS[key]} Report`;
+  Object.assign(_srep, _srepTabRange(key));
+  _srep.filters = _srepTabFilters(key);
+  _srep.q = '';
+  _srep.sort = null;
+  _srep.data = null;
+  $('#sal-report-search').value = '';
+  $('#sal-report-filters').hidden = true;
+  $('#sal-report-more').setAttribute('aria-expanded', 'false');
+  _srepSidebar();
+  const overlay = $('#sal-report-modal');
+  // Above whatever window opened it (the Customers window can be raised over other windows)
+  const under = $('#customers-modal');
+  overlay.style.zIndex = under?.style.display === 'flex' ? String((parseInt(getComputedStyle(under).zIndex) || 800) + 1) : '';
+  overlay.classList.remove('mac-out');
+  overlay.style.display = 'flex';
+  overlay.classList.add('mac-in');
+  // Hold the redraw until the window has zoomed in, so the open doesn't stutter
+  _srepLoad(new Promise(r => setTimeout(r, 380)));
+}
+
+function _srepClose() {
+  const overlay = $('#sal-report-modal');
+  if (overlay.style.display === 'none') return;
+  _srepDlMenu(false);
+  _srepColsOpen(false);
+  overlay.classList.remove('mac-in');
+  overlay.classList.add('mac-out');
+  setTimeout(() => {
+    if (!overlay.classList.contains('mac-out')) return;
+    overlay.classList.remove('mac-out');
+    overlay.style.display = 'none';
+  }, 190);
+}
+
+/** This tab's views only (the list, then the same rows grouped). */
+function _srepSidebar() {
+  const views = _srepViewsCache[_srep.key] || [];
+  $('#sal-report-groups').innerHTML = `<div class="crm-rep-section">${escHtml(_srep.label || _SREP_TABS[_srep.key])}</div>` + views.map(v =>
+    `<button type="button" class="crm-rep-group-btn${v.key === _srep.view ? ' active' : ''}" data-srep-view="${escHtml(v.key)}">
+      <i class="fa ${escHtml(v.icon)}"></i><span>${escHtml(v.label)}<small>${escHtml(v.hint)}</small></span></button>`).join('');
+}
+
+function _srepParams() {
+  return { from: _srep.from, to: _srep.to, q: _srep.q, view: _srep.view === 'list' ? '' : _srep.view, ..._srep.filters, ..._srep.fixed };
+}
+
+function _srepDay(v) {
+  if (!v) return '';
+  const s = String(v);
+  const d = s.length === 10 ? new Date(`${s}T00:00:00`) : new Date(s.replace(' ', 'T'));
+  return isNaN(d) ? s : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+function _srepCell(type, v) {
+  if (v == null || v === '') return type === 'text' ? '' : '<span class="crm-rep-zero">-</span>';
+  switch (type) {
+    case 'money': return escHtml(formatMoney(v));
+    case 'int':   return Number(v).toLocaleString();
+    case 'qty':   return Number(v).toLocaleString(undefined, { maximumFractionDigits: 3 });
+    case 'pct':   return `${Number(v).toLocaleString(undefined, { maximumFractionDigits: 1 })}%`;
+    case 'date':  return escHtml(_srepDay(v));
+    case 'datetime': {
+      const d = new Date(String(v).replace(' ', 'T'));
+      return isNaN(d) ? escHtml(String(v)) : escHtml(`${_srepDay(v)} ${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`);
+    }
+    default: return escHtml(String(v));
+  }
+}
+
+/** Quick ranges: all time, today, this week (from Monday), this month, the last 30 days, this year. */
+function _srepRange(key) {
+  const now = new Date();
+  const to = salLocalDate(now);
+  const day = (y, m, d) => salLocalDate(new Date(y, m, d));
+  switch (key) {
+    case 'all':   return { from: '', to: '' };
+    case 'today': return { from: to, to };
+    case 'week':  return { from: day(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7)), to };
+    case 'month': return { from: day(now.getFullYear(), now.getMonth(), 1), to };
+    case '30':    return { from: day(now.getFullYear(), now.getMonth(), now.getDate() - 29), to };
+    default:      return { from: day(now.getFullYear(), 0, 1), to };
+  }
+}
+
+function _srepPaintRange() {
+  $('#sal-report-from').value = _srep.from;
+  $('#sal-report-to').value = _srep.to;
+  $$('#sal-report-ranges [data-srep-range]').forEach(b => {
+    const r = _srepRange(b.dataset.srepRange);
+    b.classList.toggle('active', r.from === _srep.from && r.to === _srep.to);
+  });
+}
+
+/** The report's own drop-downs (from the server), its chips, and the count on Filters. */
+function _srepFilters(d) {
+  const opts = d?.options || [];
+  $('#sal-report-filters').innerHTML = opts.map(o => `<label class="mac-field">${escHtml(o.label)}<select class="po-field-input" data-srep-filter="${escHtml(o.key)}">${
+    o.choices.map(([v, label]) => `<option value="${escHtml(v)}"${(_srep.filters[o.key] || '') === v ? ' selected' : ''}>${escHtml(label)}</option>`).join('')}</select></label>`).join('')
+    + (opts.length ? '<div class="crm-rep-filters-end"><button type="button" class="po-btn-ghost" data-srep-clear="all"><i class="fa fa-eraser"></i> Clear all filters</button></div>' : '<div class="crm-rep-hint">This report has no extra filters.</div>');
+
+  const chips = [];
+  if (_srep.q) chips.push(['q', 'Search', _srep.q]);
+  opts.forEach(o => {
+    const v = _srep.filters[o.key];
+    const anyFirst = o.choices[0]?.[0] === '';
+    if (!v || !anyFirst) return; // "Dates by" has no "any" choice: it is a setting, not a filter
+    chips.push([o.key, o.label, o.choices.find(c => c[0] === v)?.[1] || v]);
+  });
+  $('#sal-report-chips').innerHTML = chips.map(([k, label, value]) =>
+    `<button type="button" class="crm-rep-chip" data-srep-clear="${escHtml(k)}" title="Remove this filter"><span>${escHtml(label)}:</span> ${escHtml(value)} <i class="fa fa-xmark"></i></button>`).join('')
+    + (chips.length > 1 ? '<button type="button" class="crm-rep-chip" data-srep-clear="all" title="Remove every filter">Clear all <i class="fa fa-xmark"></i></button>' : '');
+  $('#sal-report-more-count').textContent = chips.filter(c => c[0] !== 'q').length || '';
+  return chips.length;
+}
+
+function _srepTiles(d) {
+  $('#sal-report-tiles').innerHTML = (d.tiles || []).map(t => {
+    const value = t.type === 'money' ? escHtml(formatMoney(t.value, { decimals: 0 })) : _srepCell(t.type, t.value);
+    return `<div class="crm-rep-tile${t.tone ? ` crm-rep-tile--${escHtml(t.tone)}` : ''}"><b>${value}</b><span>${escHtml(t.label)}</span>${t.sub ? `<small>${escHtml(t.sub)}</small>` : ''}</div>`;
+  }).join('');
+}
+
+/** Over time: one column per day or month. Per group: ranked horizontal bars. */
+function _srepChart(d) {
+  const box = $('#sal-report-chart');
+  const c = d.chart;
+  const btn = $('#sal-report-chart-toggle');
+  btn.style.display = c ? '' : 'none';
+  btn.classList.toggle('active', _srep.chart);
+  btn.innerHTML = `<i class="fa fa-chart-bar"></i> ${_srep.chart ? 'Hide chart' : 'Show chart'}`;
+  if (!_srep.chart || !c || !c.points?.length || c.points.every(p => !p.value)) { box.innerHTML = ''; return; }
+  const max = Math.max(1, ...c.points.map(p => Math.abs(p.value)));
+  if (c.kind === 'time') {
+    const pts = c.points;
+    box.innerHTML = `<div class="crm-rep-chart-title">${escHtml(c.title)}</div>
+      <div class="sal-rep-cols">${pts.map(p => `<span class="sal-rep-col" title="${escHtml(p.label)}: ${escHtml(c.type === 'money' ? formatMoney(p.value) : String(p.value))}"><i style="height:${Math.max(p.value ? 1 : 0, Math.abs(p.value) / max * 100)}%"></i></span>`).join('')}</div>
+      <div class="sal-rep-cols-axis"><span>${escHtml(pts[0].label)}</span>${pts.length > 2 ? `<span>${escHtml(pts[Math.floor(pts.length / 2)].label)}</span>` : ''}${pts.length > 1 ? `<span>${escHtml(pts[pts.length - 1].label)}</span>` : ''}</div>`;
+    return;
+  }
+  box.innerHTML = `<div class="crm-rep-chart-title">${escHtml(c.title)}</div><div class="crm-dash-bars">${c.points.map(p => `
+    <div class="crm-dash-bar-row" title="${escHtml(p.label)}">
+      <span class="crm-dash-bar-label">${escHtml(p.label)}</span>
+      <span class="crm-dash-bar-track"><span class="crm-dash-bar" style="width:${Math.max(p.value ? 2 : 0, Math.abs(p.value) / max * 100)}%;background:var(--accent)"></span></span>
+      <span class="crm-dash-bar-value">${_srepCell(c.type, p.value)}</span>
+    </div>`).join('')}</div>`;
+}
+
+function _srepTable(d) {
+  const right = c => ['money', 'int', 'qty', 'pct'].includes(c.type) ? ' r' : '';
+  const cols = _srepShownCols(d);
+  const sort = _srep.sort && cols.some(c => c.key === _srep.sort.key) ? _srep.sort : null;
+  $('#sal-report-head').innerHTML = `<tr>${cols.map(c => {
+    const on = sort?.key === c.key;
+    return `<th class="${right(c)}${on ? ' sorted' : ''}" data-srep-sort="${escHtml(c.key)}">${escHtml(c.label)}<i class="fa ${on ? (sort.dir === 'asc' ? 'fa-arrow-up' : 'fa-arrow-down') : 'fa-sort'} crm-rep-sort"></i></th>`;
+  }).join('')}</tr>`;
+
+  if (!d.rows.length) {
+    const filtered = _srepFilters(d) > 0;
+    const allTime = !_srep.from && !_srep.to;
+    $('#sal-report-rows').innerHTML = `<tr><td colspan="${cols.length}"><div class="crm-rep-empty">
+      <i class="fa fa-magnifying-glass-chart"></i><b>Nothing to show${allTime ? '' : ' for these dates'}</b>
+      ${filtered ? 'Try removing a filter' + (allTime ? '.' : ', or pick a longer period.') : (allTime ? 'There is nothing in this report yet.' : 'Try a longer period.')}
+      <div class="crm-rep-empty-actions">
+        ${allTime ? '' : '<button type="button" class="po-btn-ghost" data-srep-range="all"><i class="fa fa-calendar"></i> Show all time</button>'}
+        ${filtered ? '<button type="button" class="po-btn-ghost" data-srep-clear="all"><i class="fa fa-eraser"></i> Clear filters</button>' : ''}
+      </div></div></td></tr>`;
+    $('#sal-report-foot').innerHTML = '';
+    return;
+  }
+
+  let rows = d.rows;
+  if (sort) {
+    const col = cols.find(c => c.key === sort.key);
+    const numeric = right(col) !== '';
+    rows = [...rows].sort((a, b) => {
+      const [x, y] = [a[sort.key], b[sort.key]];
+      if (x == null || x === '') return 1;
+      if (y == null || y === '') return -1;
+      const cmp = numeric ? Number(x) - Number(y) : String(x).localeCompare(String(y), undefined, { numeric: true });
+      return sort.dir === 'asc' ? cmp : -cmp;
+    });
+  }
+  // A list row opens in place to show the record in full (grouped rows have no _id)
+  $('#sal-report-rows').innerHTML = rows.map(r => `<tr${r._id != null ? ` data-srep-row="${escHtml(String(r._id))}" title="Click to see this in full"` : ''}>${cols.map(c => `<td class="${right(c)}">${_srepCell(c.type, r[c.key])}</td>`).join('')}</tr>`).join('');
+  const t = d.totals || {};
+  $('#sal-report-foot').innerHTML = `<tr>${cols.map((c, i) => `<td class="${right(c)}">${i === 0 ? 'Total' : (c.key in t ? _srepCell(c.type, t[c.key]) : '')}</td>`).join('')}</tr>`;
+}
+
+// ── Columns: the list hides its extra columns until they are picked (saved per report) ──
+function _srepPickedCols(key) {
+  try { const v = JSON.parse(localStorage.getItem(`sal-report-cols:${key}`) || 'null'); return Array.isArray(v) ? v : null; } catch (_) { return null; }
+}
+
+function _srepShownCols(d) {
+  const base = d.columns.filter(c => !c.extra);
+  if (base.length === d.columns.length) return d.columns;
+  const picked = _srepPickedCols(_srep.key);
+  const shown = picked ? d.columns.filter((c, i) => i === 0 || picked.includes(c.key)) : base;
+  return shown.length > 1 ? shown : base;
+}
+
+function _srepColsOpen(open) {
+  $('#sal-report-cols-menu').hidden = !open;
+  $('#sal-report-cols-btn').setAttribute('aria-expanded', String(open));
+}
+
+function _srepColsMenu(d) {
+  const btn = $('#sal-report-cols-btn');
+  const has = !!d && !d.records?.length && d.columns.some(c => c.extra);
+  btn.style.display = has ? '' : 'none';
+  if (!has) { _srepColsOpen(false); return; }
+  const shown = new Set(_srepShownCols(d).map(c => c.key));
+  $('#sal-report-cols-count').textContent = `${shown.size} of ${d.columns.length}`;
+  $('#sal-report-cols-menu').innerHTML = `<div class="sal-rep-cols-head"><span>Show columns</span>
+      <button type="button" data-srep-cols="all">Show all</button><button type="button" data-srep-cols="default">Default</button></div>
+    <div class="sal-rep-cols-list">${d.columns.map((c, i) => `<label${i === 0 ? ' class="is-locked" title="Always shown"' : ''}>
+      <input type="checkbox" data-srep-col="${escHtml(c.key)}"${shown.has(c.key) ? ' checked' : ''}${i === 0 ? ' disabled' : ''}> ${escHtml(c.label)}${c.extra ? '' : '<small>default</small>'}</label>`).join('')}</div>`;
+}
+
+function _srepColsSave(keys) {
+  try {
+    if (keys) localStorage.setItem(`sal-report-cols:${_srep.key}`, JSON.stringify(keys));
+    else localStorage.removeItem(`sal-report-cols:${_srep.key}`);
+  } catch (_) {}
+  if (!_srep.data) return;
+  _srepColsMenu(_srep.data);
+  _srepTable(_srep.data);
+}
+
+// ── One record in full: In detail, and a list row opened in place ──
+function _srepTone(status) {
+  if (['Paid', 'Completed', 'Claimed', 'Returned'].includes(status)) return 'good';
+  if (['Overdue', 'Bounced', 'Reverted', 'Cancelled'].includes(status)) return 'bad';
+  if (['Due soon', 'Part paid', 'Due to claim', 'Pending'].includes(status)) return 'warn';
+  return '';
+}
+
+function _srepSectionHtml(s) {
+  const right = c => ['money', 'int', 'qty', 'pct'].includes(c.type) ? 'r' : '';
+  if (!s.rows.length) return `<section class="sal-rec-sec"><h4>${escHtml(s.title)}</h4><div class="sal-rec-none">None yet.</div></section>`;
+  const t = s.totals || {};
+  const foot = Object.keys(t).length
+    ? `<tfoot><tr>${s.columns.map((c, i) => `<td class="${right(c)}">${i === 0 ? 'Total' : (c.key in t ? _srepCell(c.type, t[c.key]) : '')}</td>`).join('')}</tr></tfoot>` : '';
+  return `<section class="sal-rec-sec"><h4>${escHtml(s.title)}<span>${s.rows.length}</span></h4><div class="sal-rec-scroll"><table class="sal-rec-lines">
+    <thead><tr>${s.columns.map(c => `<th class="${right(c)}">${escHtml(c.label)}</th>`).join('')}</tr></thead>
+    <tbody>${s.rows.map(r => `<tr>${s.columns.map(c => `<td class="${right(c)}">${c.key === 'status' && r.status
+      ? `<span class="sal-rec-pill ${_srepTone(r.status)}">${escHtml(r.status)}</span>` : _srepCell(c.type, r[c.key])}</td>`).join('')}</tr>`).join('')}</tbody>${foot}</table></div></section>`;
+}
+
+function _srepRecordHtml(rec, inline) {
+  const val = f => f.type === 'money' ? escHtml(formatMoney(f.value)) : _srepCell(f.type, f.value);
+  const head = inline ? '' : `<header class="sal-rec-head">
+      <div class="sal-rec-name"><b>${escHtml(rec.title)}</b>${rec.status ? `<span class="sal-rec-pill ${escHtml(rec.tone || '')}">${escHtml(rec.status)}</span>` : ''}${rec.subtitle ? `<small>${escHtml(rec.subtitle)}</small>` : ''}</div>
+      <div class="sal-rec-amount"><small>${escHtml(rec.amount.label)}</small><b>${escHtml(formatMoney(rec.amount.value))}</b></div></header>`;
+  return `<article class="sal-rec${inline ? ' sal-rec--inline' : ''}">${head}
+    <dl class="sal-rec-fields">${rec.fields.map(f => `<div><dt>${escHtml(f.label)}</dt><dd>${val(f)}</dd></div>`).join('')}</dl>
+    ${rec.sections.map(_srepSectionHtml).join('')}
+    ${rec.notes ? `<div class="sal-rec-notes"><i class="fa fa-note-sticky"></i>${escHtml(rec.notes)}</div>` : ''}</article>`;
+}
+
+function _srepRecords(d) {
+  $('#sal-report-records').innerHTML = d.records.map(r => _srepRecordHtml(r, false)).join('')
+    + (d.records_truncated ? `<div class="crm-rep-hint">Only the first ${d.records.length.toLocaleString()} are shown. Pick a shorter period or a filter to see the rest.</div>` : '');
+}
+
+async function _srepToggleRow(tr) {
+  const next = tr.nextElementSibling;
+  if (next?.classList.contains('sal-rep-exp')) { next.remove(); tr.classList.remove('open'); return; }
+  const id = tr.dataset.srepRow;
+  tr.classList.add('open');
+  const exp = document.createElement('tr');
+  exp.className = 'sal-rep-exp';
+  exp.innerHTML = `<td colspan="${tr.children.length}"><div class="sal-rep-exp-body"><i class="fa fa-spinner fa-spin"></i> Loading…</div></td>`;
+  tr.after(exp);
+  const body = exp.querySelector('.sal-rep-exp-body');
+  const cacheKey = `${_srep.key}:${_srep.view}:${id}`;
+  let rec = _srep.recCache[cacheKey];
+  if (!rec) {
+    const res = await API.salesTabReportRecord(_srep.key, id, _srepParams()).catch(() => ({ status: 0 }));
+    if (!exp.isConnected) return;
+    if (res.status !== 200) {
+      const offline = [0, 502, 503, 504].includes(res.status);
+      body.innerHTML = `<span class="sal-rep-exp-err"><i class="fa fa-triangle-exclamation"></i> ${escHtml(offline ? 'You are offline. Try again when you are back online.' : (res.body?.message || 'Could not load this record.'))}</span>`;
+      return;
+    }
+    rec = _srep.recCache[cacheKey] = res.body.data;
+  }
+  body.innerHTML = _srepRecordHtml(rec, true);
+}
+
+function _srepSpan() {
+  const { from, to } = _srep;
+  if (from && to) return from === to ? _srepDay(from) : `${_srepDay(from)} - ${_srepDay(to)}`;
+  if (from) return `From ${_srepDay(from)}`;
+  if (to) return `Up to ${_srepDay(to)}`;
+  return 'All dates';
+}
+
+function _srepMessage(html) {
+  $('#sal-report-main .crm-rep-card').hidden = false;
+  $('#sal-report-records').hidden = true;
+  _srepColsMenu(null);
+  $('#sal-report-hint').textContent = '';
+  $('#sal-report-tiles').innerHTML = '';
+  $('#sal-report-chart').innerHTML = '';
+  $('#sal-report-head').innerHTML = '';
+  $('#sal-report-foot').innerHTML = '';
+  $('#sal-report-rows').innerHTML = `<tr><td><div class="crm-rep-empty">${html}</div></td></tr>`;
+}
+
+// settled: hold the redraw until this resolves (the window's open animation)
+async function _srepLoad(settled) {
+  const seq = ++_srep.seq;
+  const viewMeta = (_srepViewsCache[_srep.key] || []).find(v => v.key === _srep.view);
+  const heading = _srep.label || _SREP_TABS[_srep.key];
+  $('#sal-report-title').textContent = viewMeta && (_srep.view !== 'list' || _srep.key === 'customer') ? `${heading} - ${viewMeta.label}` : heading;
+  $('#sal-report-summary').textContent = _srepSpan();
+  _srepPaintRange();
+  const card = $('#sal-report-main .crm-rep-card');
+
+  if (!_offline.online) {
+    await settled;
+    if (seq !== _srep.seq) return;
+    card.classList.remove('loading');
+    _srep.data = null;
+    $('#sal-report-desc').textContent = '';
+    $('#sal-report-chart-toggle').style.display = 'none';
+    _srepFilters(null);
+    _srepMessage('<i class="fa fa-wifi"></i><b>Reports need an internet connection</b>Your sales are saved on this computer and will sync when you are back online. Open the report again then.');
+    $('#sal-report-foot-note').textContent = '';
+    $('#sal-report-download').disabled = true;
+    return;
+  }
+
+  _srep.recCache = {};
+  if (_srep.data) card.classList.add('loading');
+  else _srepMessage('<i class="fa fa-spinner fa-spin"></i> Loading…');
+  const [res] = await Promise.all([API.salesTabReport(_srep.key, _srepParams()).catch(() => ({ status: 0 })), settled]);
+  if (seq !== _srep.seq) return; // a newer change took over
+  card.classList.remove('loading');
+
+  if (res.status !== 200) {
+    _srep.data = null;
+    _srepFilters(null);
+    const offline = [0, 502, 503, 504].includes(res.status);
+    _srepMessage(offline
+      ? '<i class="fa fa-wifi"></i><b>Reports need an internet connection</b>Try again when you are back online.'
+      : `<i class="fa fa-triangle-exclamation"></i><b>Could not load this report</b>${escHtml(res.body?.message || 'Please try again.')}`);
+    $('#sal-report-foot-note').textContent = '';
+    $('#sal-report-download').disabled = true;
+    return;
+  }
+
+  const d = _srep.data = res.body.data;
+  _srepViewsCache[_srep.key] = d.views || [];
+  _srep.view = d.view || 'list';
+  _srepSidebar();
+  // The server only applies filters this report knows; keep what it used
+  _srep.filters = Object.fromEntries((d.options || []).map(o => [o.key, _srep.filters[o.key] || '']).filter(([, v]) => v));
+  $('#sal-report-title').textContent = d.title;
+  $('#sal-report-desc').textContent = d.description || '';
+  _srepFilters(d);
+  _srepTiles(d);
+  _srepChart(d);
+  // In detail: every record in full instead of the table
+  const detail = Array.isArray(d.records) && d.records.length > 0;
+  card.hidden = detail;
+  $('#sal-report-records').hidden = !detail;
+  if (detail) { _srepRecords(d); $('#sal-report-records').scrollIntoView?.({ block: 'nearest' }); } else { $('#sal-report-records').innerHTML = ''; _srepTable(d); }
+  _srepColsMenu(d);
+  $('#sal-report-hint').textContent = detail ? ''
+    : d.rows[0]?._id != null ? 'Click a row to see it in full. Click a column heading to sort.' : 'Click a column heading to sort.';
+  $('#sal-report-download').disabled = !d.rows.length;
+  const n = detail ? d.records.length : d.rows.length;
+  $('#sal-report-foot-note').innerHTML = `${n.toLocaleString()} ${detail ? (n === 1 ? 'record' : 'records') : (n === 1 ? 'row' : 'rows')} · ${escHtml(_srepSpan())}`
+    + (d.truncated ? ` · <span class="sal-rep-truncated">only the first ${d.rows.length.toLocaleString()} are shown; pick a shorter period</span>` : '');
+}
+
+function _srepDlMenu(open) {
+  $('#sal-report-dl-menu').hidden = !open;
+  $('#sal-report-download').setAttribute('aria-expanded', String(open));
+}
+
+async function _srepDownload(format) {
+  if (!_srep.data) return;
+  const span = _srep.from || _srep.to ? `${_srep.from || 'start'}-to-${_srep.to || salLocalDate(new Date())}` : 'all-dates';
+  const slug = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const name = _srep.key === 'customer'
+    ? `customer-${slug(_srep.label) || 'statement'}-${_srep.view === 'list' ? 'statement' : _srep.view}-${span}.${format}`
+    : `${_srep.key === 'customers' ? 'customers-report' : `sales-${_srep.key}-report`}${_srep.view === 'list' ? '' : _srep.view === 'detail' ? '-in-detail' : `-by-${_srep.view}`}-${span}.${format}`;
+  const btn = $('#sal-report-download');
+  btn.disabled = true;
+  // PDF and CSV have every column, also the ones hidden here under Columns
+  const res = await window.electronAPI.downloadFile(API.salesTabReportExportPath(_srep.key, format, _srepParams()), name).catch(() => null);
+  btn.disabled = false;
+  if (res?.canceled) return;
+  if (res?.status !== 200) { toast(res?.message || 'Download failed', 'error'); return; }
+  toast(`Saved ${name} - click to show in folder`, 'info', () => window.electronAPI.showInFolder(res.savedPath));
+}
+
+function _srepClear(target) {
+  if (target === 'all') {
+    _srep.q = '';
+    $('#sal-report-search').value = '';
+    // Keep settings without an "any" choice (Dates by)
+    const keep = (_srep.data?.options || []).filter(o => o.choices[0]?.[0] !== '').map(o => o.key);
+    _srep.filters = Object.fromEntries(Object.entries(_srep.filters).filter(([k]) => keep.includes(k)));
+  } else if (target === 'q') {
+    _srep.q = '';
+    $('#sal-report-search').value = '';
+  } else {
+    delete _srep.filters[target];
+  }
+  _srepLoad();
+}
+
+// Report button on every Sales tab
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-sal-report]');
+  if (b) openSalesTabReport(b.dataset.salReport);
+});
+$('#sal-report-groups')?.addEventListener('click', e => {
+  const b = e.target.closest('[data-srep-view]');
+  if (!b || b.dataset.srepView === _srep.view) return;
+  // Same tab, another view: dates, search and filters stay
+  _srep.view = b.dataset.srepView;
+  _srep.sort = null;
+  _srepSidebar();
+  _srepLoad();
+});
+$('#sal-report-ranges')?.addEventListener('click', e => {
+  const b = e.target.closest('[data-srep-range]');
+  if (!b) return;
+  Object.assign(_srep, _srepRange(b.dataset.srepRange));
+  _srepLoad();
+});
+['#sal-report-from', '#sal-report-to'].forEach(id => $(id)?.addEventListener('change', () => {
+  const from = $('#sal-report-from').value, to = $('#sal-report-to').value;
+  if (from && to && from > to) { toast('The start date must be on or before the end date', 'error'); _srepPaintRange(); return; }
+  _srep.from = from;
+  _srep.to = to;
+  _srepLoad();
+}));
+$('#sal-report-search')?.addEventListener('input', e => {
+  clearTimeout(_srep.searchTimer);
+  _srep.searchTimer = setTimeout(() => { _srep.q = e.target.value.trim(); _srepLoad(); }, 400);
+});
+$('#sal-report-search')?.addEventListener('keydown', e => {
+  if (e.key !== 'Enter') return;
+  clearTimeout(_srep.searchTimer);
+  _srep.q = e.target.value.trim();
+  _srepLoad();
+});
+$('#sal-report-more')?.addEventListener('click', e => {
+  const panel = $('#sal-report-filters');
+  panel.hidden = !panel.hidden;
+  e.currentTarget.setAttribute('aria-expanded', String(!panel.hidden));
+});
+$('#sal-report-filters')?.addEventListener('change', e => {
+  const s = e.target.closest('[data-srep-filter]');
+  if (!s) return;
+  if (s.value) _srep.filters[s.dataset.srepFilter] = s.value;
+  else delete _srep.filters[s.dataset.srepFilter];
+  _srepLoad();
+});
+['#sal-report-filters', '#sal-report-chips'].forEach(id => $(id)?.addEventListener('click', e => {
+  const c = e.target.closest('[data-srep-clear]');
+  if (c) _srepClear(c.dataset.srepClear);
+}));
+$('#sal-report-main')?.addEventListener('click', e => {
+  if (e.target.closest('#sal-report-chart-toggle')) {
+    _srep.chart = !_srep.chart;
+    try { localStorage.setItem('sal-report-chart', _srep.chart ? '1' : '0'); } catch (_) {}
+    if (_srep.data) _srepChart(_srep.data);
+    return;
+  }
+  const th = e.target.closest('[data-srep-sort]');
+  if (th && _srep.data) {
+    // Click: first direction → the other → back to the report's own order
+    const key = th.dataset.srepSort, cur = _srep.sort;
+    const type = _srep.data.columns.find(c => c.key === key)?.type;
+    const first = ['money', 'int', 'qty', 'pct', 'date', 'datetime'].includes(type) ? 'desc' : 'asc';
+    _srep.sort = cur?.key !== key ? { key, dir: first } : cur.dir === first ? { key, dir: first === 'asc' ? 'desc' : 'asc' } : null;
+    _srepTable(_srep.data);
+    return;
+  }
+  const range = e.target.closest('[data-srep-range]');
+  if (range) { Object.assign(_srep, _srepRange(range.dataset.srepRange)); _srepLoad(); return; }
+  const clear = e.target.closest('[data-srep-clear]');
+  if (clear) { _srepClear(clear.dataset.srepClear); return; }
+  if (e.target.closest('#sal-report-cols-btn')) { _srepColsOpen($('#sal-report-cols-menu').hidden); return; }
+  const preset = e.target.closest('[data-srep-cols]');
+  if (preset && _srep.data) { _srepColsSave(preset.dataset.srepCols === 'all' ? _srep.data.columns.map(c => c.key) : null); return; }
+  const row = e.target.closest('#sal-report-rows tr[data-srep-row]');
+  if (row && !window.getSelection()?.toString()) _srepToggleRow(row);
+});
+$('#sal-report-cols-menu')?.addEventListener('change', e => {
+  if (!e.target.matches('[data-srep-col]')) return;
+  _srepColsSave($$('#sal-report-cols-menu [data-srep-col]').filter(i => i.checked).map(i => i.dataset.srepCol));
+});
+document.addEventListener('click', e => { if (!e.target.closest('#sal-report-modal .sal-rep-cols-wrap')) _srepColsOpen(false); });
+$('#sal-report-download')?.addEventListener('click', e => { e.stopPropagation(); _srepDlMenu($('#sal-report-dl-menu').hidden); });
+$('#sal-report-dl-menu')?.addEventListener('click', e => {
+  const b = e.target.closest('[data-srep-dl]');
+  if (!b) return;
+  _srepDlMenu(false);
+  _srepDownload(b.dataset.srepDl);
+});
+document.addEventListener('click', e => { if (!e.target.closest('#sal-report-modal .crm-rep-dl')) _srepDlMenu(false); });
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  const menu = $('#sal-report-dl-menu'), cols = $('#sal-report-cols-menu');
+  if (menu && !menu.hidden) { e.stopPropagation(); _srepDlMenu(false); }
+  else if (cols && !cols.hidden) { e.stopPropagation(); _srepColsOpen(false); }
+}, true);
+$('#sal-report-refresh')?.addEventListener('click', () => _srepLoad());
+['#sal-report-close', '#sal-report-close-btn'].forEach(id => $(id)?.addEventListener('click', _srepClose));
+
 // ── Sales Panel ────────────────────────────────────────────────────────────
 const _sal = {
   all: [], filtered: [],
-  channel: '', status: '', search: '',
+  channel: '', status: '', payment: '', search: '',
   // Tick boxes next to the search: sales made online / printed offline
   showOnline: true, showOffline: true,
   activeSale: null,
   view: 'transactions',   // 'transactions' | 'history' | 'quotes'
 };
 let _salSearchTimer;
+let _salTxnDateBar = null;   // Transactions date bar (mountSalDateBar)
 
 // The API sends status 'void' for voided / reverted bills ('voided' kept for older payloads)
 function _isVoidSale(s) {
@@ -1188,7 +1864,8 @@ function _salSwitchView(view) {
 }
 
 // ── Subscriptions (Sales panel tab) ─────────────────────────────────────────
-const _subs = { list: [], search: '', status: 'all', searchTimer: null };
+const _subs = { list: [], search: '', status: 'all', period: '', searchTimer: null };
+let _subsDateBar = null;   // start date range (mountSalDateBar)
 const _subsShowNotify = false; // temporarily hidden
 
 async function loadSubscriptionsList() {
@@ -1196,7 +1873,8 @@ async function loadSubscriptionsList() {
   $('#subs-body').innerHTML = '';
   $('#subs-count').textContent = '—';
 
-  const res = await API.subscriptions(_subs.search, _subs.status);
+  const { from, to } = _subsDateBar ? _subsDateBar.range() : { from: '', to: '' };
+  const res = await API.subscriptions(_subs.search, _subs.status, { date_from: from, date_to: to, period: _subs.period, per_page: 100 });
   $('#subs-loading').style.display = 'none';
 
   if (res.status !== 200) {
@@ -1206,7 +1884,10 @@ async function loadSubscriptionsList() {
   }
 
   _subs.list = res.body?.data || [];
-  $('#subs-count').textContent = `${_subs.list.length} subscription${_subs.list.length !== 1 ? 's' : ''}`;
+  const subsTotal = Number(res.body?.meta?.total) || _subs.list.length;
+  $('#subs-count').textContent = subsTotal > _subs.list.length
+    ? `Showing ${_subs.list.length} of ${subsTotal} subscriptions`
+    : `${_subs.list.length} subscription${_subs.list.length !== 1 ? 's' : ''}`;
   _subsRenderStats();
   _subsRenderList();
 }
@@ -1264,7 +1945,9 @@ function _subsRenderList() {
     $('#subs-body').innerHTML = `<div class="qt-empty">
       <i class="fa fa-repeat"></i>
       <h4>No Subscriptions</h4>
-      <p>Subscriptions are created automatically when a subscription product is sold.</p>
+      <p>${_subs.search || _subs.status !== 'all' || _subs.period || _subsDateBar?.isFiltered()
+        ? 'No subscriptions match these filters.'
+        : 'Subscriptions are created automatically when a subscription product is sold.'}</p>
     </div>`;
     return;
   }
@@ -1520,16 +2203,20 @@ $('#subs-status-filter')?.addEventListener('change', () => {
   loadSubscriptionsList();
 });
 $('#subs-refresh')?.addEventListener('click', loadSubscriptionsList);
+_subsDateBar = mountSalDateBar($('#subs-datebar'), { key: 'subscriptions', onChange: loadSubscriptionsList });
+$('#subs-period-filter').addEventListener('change', e => { _subs.period = e.target.value; loadSubscriptionsList(); });
 
 // ── Product Rentals (Sales panel tab) ───────────────────────────────────────
 const _prental = { list: [], search: '', status: 'all', searchTimer: null };
+let _prentalDateBar = null;   // rented date range (mountSalDateBar)
 
 async function loadRentalsList() {
   $('#prental-loading').style.display = '';
   $('#prental-body').innerHTML = '';
   $('#prental-count').textContent = '—';
 
-  const res = await API.productRentals(_prental.search, _prental.status);
+  const { from, to } = _prentalDateBar ? _prentalDateBar.range() : { from: '', to: '' };
+  const res = await API.productRentals(_prental.search, _prental.status, { date_from: from, date_to: to, per_page: 100 });
   $('#prental-loading').style.display = 'none';
 
   if (res.status !== 200) {
@@ -1539,7 +2226,10 @@ async function loadRentalsList() {
   }
 
   _prental.list = res.body?.data || [];
-  $('#prental-count').textContent = `${_prental.list.length} rental${_prental.list.length !== 1 ? 's' : ''}`;
+  const rentTotal = Number(res.body?.meta?.total) || _prental.list.length;
+  $('#prental-count').textContent = rentTotal > _prental.list.length
+    ? `Showing ${_prental.list.length} of ${rentTotal} rentals`
+    : `${_prental.list.length} rental${_prental.list.length !== 1 ? 's' : ''}`;
   _prentalRenderStats();
   _prentalRenderList();
 }
@@ -1852,6 +2542,7 @@ $('#prental-status-filter')?.addEventListener('change', () => {
   loadRentalsList();
 });
 $('#prental-refresh')?.addEventListener('click', loadRentalsList);
+_prentalDateBar = mountSalDateBar($('#prental-datebar'), { key: 'rentals', onChange: loadRentalsList });
 
 async function loadSalesList() {
   _salCloseDetail();
@@ -1864,6 +2555,7 @@ async function loadSalesList() {
     return;
   }
   _sal.all = res.body?.data || [];
+  _salFillPaymentOptions();
   _salApplyFilters();
 }
 
@@ -1963,6 +2655,39 @@ function _salWirePayButtons(wrap, list, onDone) {
 // ── Pending Credits ──────────────────────────────────────────────────────────
 let _pcAll = [];   // all customer groups from API
 let _pcSearch = '';
+let _pcDue = '';          // '' | 'overdue' | 'soon' (due in the next 7 days)
+let _pcDateBar = null;    // sale date range (mountSalDateBar); the API sends every open credit, so this filters here
+
+// One customer group cut down to the bills that pass the date bar and the due filter,
+// with its totals worked out again. null when no bill is left.
+function _pcFilterGroup(g) {
+  const { from, to } = _pcDateBar ? _pcDateBar.range() : { from: '', to: '' };
+  const today = salLocalDate(new Date());
+  const soon  = new Date(); soon.setDate(soon.getDate() + 7);
+  const soonStr = salLocalDate(soon);
+  const sales = g.sales.filter(s => {
+    if (from || to) {
+      if (!s.sold_at) return false;
+      const day = salLocalDate(new Date(s.sold_at));
+      if ((from && day < from) || (to && day > to)) return false;
+    }
+    if (_pcDue === 'overdue' && !s.is_overdue) return false;
+    if (_pcDue === 'soon' && (s.is_overdue || !s.credit_due_date || s.credit_due_date < today || s.credit_due_date > soonStr)) return false;
+    return true;
+  });
+  if (!sales.length) return null;
+  if (sales.length === g.sales.length) return g;
+  const due = s => Number(s.due_amount ?? s.total) || 0;
+  const overdue = sales.filter(s => s.is_overdue);
+  return {
+    ...g, sales,
+    total_owed:     Math.round(sales.reduce((n, s) => n + due(s), 0) * 100) / 100,
+    overdue_amount: Math.round(overdue.reduce((n, s) => n + due(s), 0) * 100) / 100,
+    has_overdue:    overdue.length > 0,
+    sale_count:     sales.length,
+    full_owed:      g.total_owed,   // the customer's whole balance, for the Pay button
+  };
+}
 
 async function loadPendingCredits() {
   const body = $('#sal-credits-body');
@@ -1990,7 +2715,7 @@ function _pcRender() {
     (g.customer_name || '').toLowerCase().includes(q) ||
     (g.customer_phone || '').toLowerCase().includes(q) ||
     g.sales.some(s => [s.sale_number, s.offline_ref].some(v => (v || '').toLowerCase().includes(q)))
-  );
+  ).map(_pcFilterGroup).filter(Boolean);
 
   // KPI totals
   const totalOwed    = groups.reduce((s, g) => s + g.total_owed, 0);
@@ -2021,7 +2746,9 @@ function _pcRender() {
 
   if (!groups.length) {
     body.innerHTML = `<div class="pc-empty"><i class="fa fa-circle-check" style="color:#22c55e"></i>${
-      _pcSearch ? 'No results for "' + escHtml(_pcSearch) + '"' : 'No pending credit sales — all clear!'
+      _pcSearch ? 'No results for "' + escHtml(_pcSearch) + '"'
+        : (_pcDue || _pcDateBar?.isFiltered()) ? 'No pending credits match these filters.'
+        : 'No pending credit sales - all clear!'
     }</div>`;
     return;
   }
@@ -2086,7 +2813,7 @@ function _pcRender() {
     btn.addEventListener('click', e => {
       e.stopPropagation();
       const g = groups[Number(btn.dataset.pcPayCust)];
-      if (g) openCreditPayment({ customerId: g.customer_id, customerName: g.customer_name, due: g.total_owed, onDone: loadPendingCredits });
+      if (g) openCreditPayment({ customerId: g.customer_id, customerName: g.customer_name, due: g.full_owed ?? g.total_owed, onDone: loadPendingCredits });
     });
   });
   body.querySelectorAll('[data-pc-pay-sale]').forEach(btn => {
@@ -2104,14 +2831,37 @@ function _pcRender() {
 // or still waiting on this PC (offline.js lists those with offline: true).
 const _salIsOfflineSale = s => !!(s.offline_ref || s.offline);
 
+// Payment drop-down: the methods that appear in the loaded sales
+function _salFillPaymentOptions() {
+  const sel = $('#sal-txn-payment');
+  if (!sel) return;
+  const methods = [...new Set(_sal.all.map(s => s.payment_method).filter(Boolean))].sort();
+  if (_sal.payment && !methods.includes(_sal.payment)) methods.push(_sal.payment);
+  const label = m => m.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+  sel.innerHTML = '<option value="">All Payments</option>' +
+    methods.map(m => `<option value="${escHtml(m)}">${escHtml(label(m))}</option>`).join('');
+  sel.value = _sal.payment;
+}
+
 function _salApplyFilters() {
   const q = _sal.search.toLowerCase();
-  const offlineCount = _sal.all.filter(_salIsOfflineSale).length;
-  $('#sal-count-online').textContent  = _sal.all.length - offlineCount;
+  // Online / offline counts follow the date bar, so they match the list below
+  const { from, to } = _salTxnDateBar ? _salTxnDateBar.range() : { from: '', to: '' };
+  const inRange = s => {
+    if (!from && !to) return true;
+    if (!s.sold_at) return false;
+    const day = salLocalDate(new Date(s.sold_at));
+    return (!from || day >= from) && (!to || day <= to);
+  };
+  const dated = _sal.all.filter(inRange);
+  const offlineCount = dated.filter(_salIsOfflineSale).length;
+  $('#sal-count-online').textContent  = dated.length - offlineCount;
   $('#sal-count-offline').textContent = offlineCount;
-  _sal.filtered = _sal.all.filter(s => {
+  _sal.filtered = dated.filter(s => {
     if (_sal.channel && s.channel !== _sal.channel) return false;
-    if (_sal.status  && s.status  !== _sal.status)  return false;
+    if (_sal.status === 'void' && !_isVoidSale(s)) return false;
+    if (_sal.status === 'completed' && _isVoidSale(s)) return false;
+    if (_sal.payment && s.payment_method !== _sal.payment) return false;
     if (!(_salIsOfflineSale(s) ? _sal.showOffline : _sal.showOnline)) return false;
     if (q && !(
       (s.sale_number  || '').toLowerCase().includes(q) ||
@@ -2170,7 +2920,7 @@ function _salRenderList() {
   $('#sal-count').textContent = list.length ? `${list.length} transaction${list.length !== 1 ? 's' : ''}` : 'No transactions';
 
   if (!list.length) {
-    $('#sal-table-wrap').innerHTML = '<div class="finance-loading">No sales found.</div>';
+    $('#sal-table-wrap').innerHTML = `<div class="finance-loading">${_sal.all.length ? 'No sales match these filters.' : 'No sales found.'}</div>`;
     return;
   }
 
@@ -2487,6 +3237,8 @@ $('#sal-credits-search')?.addEventListener('input', e => {
   _pcSearch = e.target.value.trim();
   _pcSearchTimer = setTimeout(_pcRender, 200);
 });
+_pcDateBar = mountSalDateBar($('#sal-credits-datebar'), { key: 'credits', onChange: _pcRender });
+$('#sal-credits-due').addEventListener('change', e => { _pcDue = e.target.value; _pcRender(); });
 $('#sal-credits-refresh')?.addEventListener('click', () => {
   _pcSearch = '';
   const inp = $('#sal-credits-search');
@@ -2503,6 +3255,10 @@ $('#sal-search').addEventListener('input', e => {
   _sal.search = e.target.value.trim();
   _salSearchTimer = setTimeout(_salApplyFilters, 250);
 });
+// All sales are already on this PC, so the date bar filters here (works offline too)
+_salTxnDateBar = mountSalDateBar($('#sal-txn-datebar'), { key: 'transactions', onChange: _salApplyFilters });
+$('#sal-txn-payment').addEventListener('change', e => { _sal.payment = e.target.value; _salApplyFilters(); });
+$('#sal-txn-status').addEventListener('change',  e => { _sal.status  = e.target.value; _salApplyFilters(); });
 
 // ── Detail actions ────────────────────────────────────────────────────────
 $('#sal-detail-back').addEventListener('click', _salCloseDetail);
@@ -2539,9 +3295,10 @@ const _srv = {
   reasons: null,           // { key: label } from the server
   sale: null,              // sale being reverted
   list: [], page: 1, lastPage: 1,
-  q: '', reason: 'all', dateFrom: '', dateTo: '',
+  q: '', reason: 'all',
   searchTimer: null,
 };
+let _srvDateBar = null;    // reverted date range (mountSalDateBar)
 
 async function _srvLoadReasons() {
   if (_srv.reasons) return _srv.reasons;
@@ -2657,7 +3414,7 @@ async function loadSaleReverts() {
   _srvLoadReasons();
 
   const res = await API.saleReverts({
-    q: _srv.q, reason: _srv.reason, date_from: _srv.dateFrom, date_to: _srv.dateTo, page: _srv.page,
+    q: _srv.q, reason: _srv.reason, date_from: _srvDateBar?.range().from, date_to: _srvDateBar?.range().to, page: _srv.page,
   });
   if (res.status !== 200) {
     body.innerHTML = '<div class="finance-loading"><i class="fa fa-circle-exclamation" style="color:#ef4444"></i> Failed to load reverted bills</div>';
@@ -2794,8 +3551,8 @@ $('#srv-search').addEventListener('input', e => {
   _srv.searchTimer = setTimeout(() => { _srv.page = 1; loadSaleReverts(); }, 300);
 });
 $('#srv-reason-filter').addEventListener('change', e => { _srv.reason = e.target.value; _srv.page = 1; loadSaleReverts(); });
-$('#srv-date-from').addEventListener('change', e => { _srv.dateFrom = e.target.value; _srv.page = 1; loadSaleReverts(); });
-$('#srv-date-to').addEventListener('change', e => { _srv.dateTo = e.target.value; _srv.page = 1; loadSaleReverts(); });
+// Date bar (reverted date); the range is worked out on each load, so "Today" stays today
+_srvDateBar = mountSalDateBar($('#srv-datebar'), { key: 'reverts', onChange: () => { _srv.page = 1; loadSaleReverts(); } });
 $('#srv-refresh').addEventListener('click', () => loadSaleReverts());
 
 // ── Cheques tab ───────────────────────────────────────────────────────────
@@ -2803,11 +3560,12 @@ $('#srv-refresh').addEventListener('click', () => loadSaleReverts());
 // claimed (deposited — the money goes into an account) or marked bounced.
 const _schq = {
   list: [], page: 1, lastPage: 1,
-  q: '', status: 'all', dateFrom: '', dateTo: '',
+  q: '', status: 'all',
   searchTimer: null,
   accounts: null,
   dialog: null,             // { cheque, mode: 'claim' | 'bounce', onDone }
 };
+let _schqDateBar = null;   // cheque date range (mountSalDateBar)
 
 // Pending cheques whose date has arrived show as "Due" so the cashier knows to bank them
 function _schqBadge(c) {
@@ -2844,7 +3602,7 @@ async function loadSaleCheques() {
   $('#schq-kpi').style.display = 'none';
 
   const res = await API.saleCheques({
-    q: _schq.q, status: _schq.status, date_from: _schq.dateFrom, date_to: _schq.dateTo, page: _schq.page,
+    q: _schq.q, status: _schq.status, date_from: _schqDateBar?.range().from, date_to: _schqDateBar?.range().to, page: _schq.page,
   });
   if (res.status !== 200) {
     body.innerHTML = '<div class="finance-loading"><i class="fa fa-circle-exclamation" style="color:#ef4444"></i> Failed to load cheques</div>';
@@ -2872,7 +3630,8 @@ function _schqRender(summary, meta) {
   } else {
     kpi.style.display = 'none';
   }
-  _schqSetTabCount(summary?.due_count || 0);
+  // The tab badge counts every cheque due to claim, so a date range must not shrink it
+  if (!_schqDateBar?.isFiltered()) _schqSetTabCount(summary?.due_count || 0);
 
   const total = meta?.total ?? list.length;
   $('#schq-count').textContent = total ? `${total} cheque${total !== 1 ? 's' : ''}` : 'No cheques';
@@ -3033,8 +3792,8 @@ $('#schq-search').addEventListener('input', e => {
   _schq.searchTimer = setTimeout(() => { _schq.page = 1; loadSaleCheques(); }, 300);
 });
 $('#schq-status-filter').addEventListener('change', e => { _schq.status = e.target.value; _schq.page = 1; loadSaleCheques(); });
-$('#schq-date-from').addEventListener('change', e => { _schq.dateFrom = e.target.value; _schq.page = 1; loadSaleCheques(); });
-$('#schq-date-to').addEventListener('change', e => { _schq.dateTo = e.target.value; _schq.page = 1; loadSaleCheques(); });
+// Date bar (cheque date); the range is worked out on each load, so "Today" stays today
+_schqDateBar = mountSalDateBar($('#schq-datebar'), { key: 'cheques', onChange: () => { _schq.page = 1; loadSaleCheques(); } });
 $('#schq-refresh').addEventListener('click', () => loadSaleCheques());
 
 // ── History view ──────────────────────────────────────────────────────────
@@ -3067,6 +3826,7 @@ async function loadSalesHistory(page) {
     ...dates,
     channel: $('#sal-hist-channel').value || '',
     status:  $('#sal-hist-status').value  || 'all',
+    payment_method: $('#sal-hist-payment').value || '',
     page:    _salHist.page,
   };
 
@@ -3254,6 +4014,7 @@ $('#sal-hist-date-apply').addEventListener('click', () => {
 // Channel / status selects
 $('#sal-hist-channel').addEventListener('change', () => loadSalesHistory(1));
 $('#sal-hist-status').addEventListener('change',  () => loadSalesHistory(1));
+$('#sal-hist-payment').addEventListener('change', () => loadSalesHistory(1));
 
 // Refresh button
 $('#sal-hist-refresh').addEventListener('click', () => loadSalesHistory(1));
@@ -3727,12 +4488,14 @@ const _qt = {
   list:        [],
   status:      'all',
   search:      '',
+  validity:    '',     // '' | 'valid' | 'expired'
   activeId:    null,
   editingId:   null,   // null = new, number = edit
   customers:   [],
   lineSeq:     0,
 };
 let _qtSearchTimer = null;
+let _qtDateBar = null;   // quote date range (mountSalDateBar)
 
 // ── List ──────────────────────────────────────────────────────────────────
 async function loadQuotesList() {
@@ -3740,7 +4503,8 @@ async function loadQuotesList() {
   $('#qt-list-loading').style.display = '';
   $('#qt-list-body').innerHTML = '';
 
-  const res = await API.quotations(_qt.search, _qt.status);
+  const { from, to } = _qtDateBar ? _qtDateBar.range() : { from: '', to: '' };
+  const res = await API.quotations(_qt.search, _qt.status, { date_from: from, date_to: to, validity: _qt.validity });
   $('#qt-list-loading').style.display = 'none';
 
   if (res.status !== 200) {
@@ -3755,10 +4519,11 @@ async function loadQuotesList() {
 function _qtRenderList() {
   const cur = state.currency || '';
   if (!_qt.list.length) {
+    const filtered = _qt.search || _qt.status !== 'all' || _qt.validity || _qtDateBar?.isFiltered();
     $('#qt-list-body').innerHTML = `<div class="qt-empty">
       <i class="fa fa-file-circle-question"></i>
       <h4>No Quotations Found</h4>
-      <p>Create your first quotation to get started.</p>
+      <p>${filtered ? 'No quotations match these filters.' : 'Create your first quotation to get started.'}</p>
     </div>`;
     return;
   }
@@ -4387,6 +5152,7 @@ function _qtShowView(view) {
     return; // _salSwitchView → loadQuotesList → _qtShowView('list')
   }
   $('#qt-list-view').style.display   = view === 'list'   ? ''     : 'none';
+  $('#qt-filter-bar').style.display  = view === 'list'   ? ''     : 'none';
   $('#qt-detail-view').style.display = view === 'detail' ? 'flex' : 'none';
   $('#qt-form-view').style.display   = view === 'form'   ? 'flex' : 'none';
 }
@@ -4408,6 +5174,10 @@ $$('.qt-chip[data-qst]').forEach(btn => {
   });
 });
 
+// Date bar (quote date) + validity
+_qtDateBar = mountSalDateBar($('#qt-datebar'), { key: 'quotations', onChange: () => loadQuotesList() });
+$('#qt-validity').addEventListener('change', e => { _qt.validity = e.target.value; loadQuotesList(); });
+
 // Ribbon buttons (switch to quotes view first, then act)
 $('#rb-qt-new')?.addEventListener('click', () => { _salSwitchView('quotes'); setTimeout(() => _qtOpenForm(null), 50); });
 $('#rb-qt-refresh')?.addEventListener('click', () => { _salSwitchView('quotes'); });
@@ -4420,11 +5190,13 @@ $('#qt-new-btn').addEventListener('click', () => _qtOpenForm(null));
 // ── End Quotations Panel ──────────────────────────────────────────────────
 
 // ── Invoices Panel ────────────────────────────────────────────────────────
-const _inv = { view: 'list', search: '', status: 'all', activeId: null, editingId: null };
+const _inv = { view: 'list', search: '', status: 'all', dateField: 'issue', payment: '', activeId: null, editingId: null };
 let _invSearchTimer;
+let _invDateBar = null;   // issue / due date range (mountSalDateBar)
 
 function _invShowView(v) {
   $('#sinv-list-view').style.display   = v === 'list'   ? '' : 'none';
+  $('#sinv-filter-bar').style.display  = v === 'list'   ? '' : 'none';
   $('#sinv-detail-view').style.display = v === 'detail' ? 'flex' : 'none';
   $('#sinv-form-view').style.display   = v === 'form'   ? 'flex' : 'none';
   _inv.view = v;
@@ -4435,7 +5207,12 @@ async function loadInvoicesList() {
   $('#sinv-list-loading').style.display = '';
   $('#sinv-list-body').innerHTML = '';
 
-  const res = await API.invoices(_inv.search, _inv.status);
+  const { from, to } = _invDateBar ? _invDateBar.range() : { from: '', to: '' };
+  const res = await API.invoices(_inv.search, _inv.status, {
+    date_from: from, date_to: to,
+    date_field: from || to ? _inv.dateField : '',
+    payment_method: _inv.payment,
+  });
   $('#sinv-list-loading').style.display = 'none';
 
   if (res.status !== 200) {
@@ -4445,7 +5222,14 @@ async function loadInvoicesList() {
 
   const items = res.body?.data || [];
   if (!items.length) {
-    $('#sinv-list-body').innerHTML = `<div class="qt-empty">
+    const filtered = _inv.search || _inv.status !== 'all' || _inv.payment || _invDateBar?.isFiltered();
+    $('#sinv-list-body').innerHTML = filtered
+      ? `<div class="qt-empty">
+      <i class="fa fa-file-invoice"></i>
+      <h4>No Invoices Found</h4>
+      <p>No invoices match these filters.</p>
+    </div>`
+      : `<div class="qt-empty">
       <i class="fa fa-file-invoice"></i>
       <h4>No Invoices Found</h4>
       <p>Create your first invoice to get started.</p>
@@ -5843,11 +6627,23 @@ $$('.sinv-chip').forEach(btn => {
   });
 });
 
+// Date bar (by issue or due date) + payment method. The "by" choice is remembered too.
+_inv.dateField = localStorage.getItem('sal-datebar:invoices-field') === 'due' ? 'due' : 'issue';
+$('#sinv-date-field').value = _inv.dateField;
+_invDateBar = mountSalDateBar($('#sinv-datebar'), { key: 'invoices', onChange: () => loadInvoicesList() });
+$('#sinv-date-field').addEventListener('change', e => {
+  _inv.dateField = e.target.value === 'due' ? 'due' : 'issue';
+  try { localStorage.setItem('sal-datebar:invoices-field', _inv.dateField); } catch (_) {}
+  if (_invDateBar.isFiltered()) loadInvoicesList();
+});
+$('#sinv-payment').addEventListener('change', e => { _inv.payment = e.target.value; loadInvoicesList(); });
+
 $('#sinv-new-btn').addEventListener('click', () => _invOpenForm(null));
 // ── End Invoices Panel ────────────────────────────────────────────────────
 
 // ── Sales Orders ─────────────────────────────────────────────────────────────
 const _so = { list: [], activeId: null, search: '', status: 'all', searchTimer: null, editingId: null, items: [], customers: [] };
+let _soDateBar = null;   // order date range (mountSalDateBar)
 
 function _soShowView(v) {
   $('#so-list-view').style.display   = v === 'list'   ? 'flex' : 'none';
@@ -5860,7 +6656,8 @@ async function loadSalesOrderList() {
   $('#so-list-loading').style.display = '';
   $('#so-list-body').innerHTML = '';
 
-  const res = await API.salesOrders(_so.search, _so.status);
+  const { from, to } = _soDateBar ? _soDateBar.range() : { from: '', to: '' };
+  const res = await API.salesOrders(_so.search, _so.status, { date_from: from, date_to: to });
   $('#so-list-loading').style.display = 'none';
 
   if (res.status !== 200) {
@@ -5878,7 +6675,7 @@ function _soRenderList() {
     $('#so-list-body').innerHTML = `<div class="qt-empty">
       <i class="fa fa-box-open"></i>
       <h4>No Sales Orders</h4>
-      <p>Create a new order to get started.</p>
+      <p>${_so.search || _so.status !== 'all' || _soDateBar?.isFiltered() ? 'No orders match these filters.' : 'Create a new order to get started.'}</p>
     </div>`;
     return;
   }
@@ -6445,6 +7242,7 @@ $('#so-status-filter').addEventListener('change', () => {
   _so.status = $('#so-status-filter').value;
   loadSalesOrderList();
 });
+_soDateBar = mountSalDateBar($('#so-datebar'), { key: 'orders', onChange: () => loadSalesOrderList() });
 $('#so-f-discount').addEventListener('input', _soCalcTotals);
 $('#so-f-tax').addEventListener('input', _soCalcTotals);
 $('#so-settings-btn').addEventListener('click', _soOpenSettings);
@@ -26595,25 +27393,49 @@ function _importParseWarranty(raw) {
 }
 
 const _CSV_SAMPLE = [
-  'name,sku,price,wholesale_price,stock,category,brand,description,country_of_origin,country_of_manufacture,warranty',
-  'Apple iPhone 15,IPH15-128,999.99,850.00,50,Electronics,Apple,Apple flagship smartphone,United States,China,1 Year',
-  'Samsung Galaxy S24,SAM-S24-256,849.99,720.00,30,Electronics,Samsung,Samsung flagship phone,South Korea,Vietnam,2 Years',
-  'Wireless Headphones,WH-BT-001,149.99,,100,Electronics,,Bluetooth over-ear headphones,,,6 Months',
-  'Coffee Beans 500g,CB-ARABICA-500,12.50,10.00,200,Food & Beverages,Lavazza,Premium arabica coffee beans,Brazil,Italy,',
-  'Office Chair,CHAIR-ERG-01,299.00,,15,Furniture,,Ergonomic adjustable office chair,,,Yes',
+  'name,sku,cost,price,wholesale_price,stock,category,brand,description,country_of_origin,country_of_manufacture,warranty',
+  'Apple iPhone 15,IPH15-128,820.00,999.99,850.00,50,Electronics,Apple,Apple flagship smartphone,United States,China,1 Year',
+  'Samsung Galaxy S24,SAM-S24-256,700.00,849.99,720.00,30,Electronics,Samsung,Samsung flagship phone,South Korea,Vietnam,2 Years',
+  'Wireless Headphones,WH-BT-001,,149.99,,100,Electronics,,Bluetooth over-ear headphones,,,6 Months',
+  'Coffee Beans 500g,CB-ARABICA-500,9.00,12.50,10.00,200,Food & Beverages,Lavazza,Premium arabica coffee beans,Brazil,Italy,',
+  'Office Chair,CHAIR-ERG-01,,299.00,,15,Furniture,,Ergonomic adjustable office chair,,,Yes',
 ].join('\n');
 
-// Product variants: the main product row (no stock) is followed by its variants.
-// A variant row names its main product in parent_sku and its options in attribute
-// order (Color=Red;Size=M). A blank variant SKU is generated (TSHIRT-RED-M).
+// "Products with variants" tab: one row per variant, each option in its own
+// column (Color, Size...). main_sku is the main product's SKU (same on every row
+// of one product); variant_sku is the variant's own SKU (blank = TEE-1001-RED-S).
 const _CSV_VARIANT_SAMPLE = [
-  'name,sku,price,wholesale_price,stock,category,brand,description,parent_sku,variant_options',
-  'Polo T-Shirt,TSHIRT,1500.00,,0,Clothing,Acme,Cotton polo t-shirt,,',
-  'Polo T-Shirt - Red / M,,1500.00,1200.00,10,,,,TSHIRT,Color=Red;Size=M',
-  'Polo T-Shirt - Red / L,,1600.00,1250.00,8,,,,TSHIRT,Color=Red;Size=L',
-  'Polo T-Shirt - Blue / M,TSHIRT-BLUE-M,1500.00,1200.00,5,,,,TSHIRT,Color=Blue;Size=M',
-  'Coffee Mug,MUG-01,450.00,,25,Kitchen,,Ceramic mug,,',
+  'product_name,main_sku,category,brand,description,Color,Size,variant_sku,cost,price,wholesale_price,stock',
+  'Polo T-Shirt,TEE-1001,Clothing,Acme,Cotton polo t-shirt,Red,S,TEE-1001-RED-S,2000.00,3000.00,2500.00,10',
+  'Polo T-Shirt,TEE-1001,Clothing,Acme,Cotton polo t-shirt,Red,M,TEE-1001-RED-M,2100.00,3100.00,2600.00,10',
+  'Polo T-Shirt,TEE-1001,Clothing,Acme,Cotton polo t-shirt,Red,L,TEE-1001-RED-L,2200.00,3200.00,2700.00,10',
+  'Polo T-Shirt,TEE-1001,Clothing,Acme,Cotton polo t-shirt,Blue,S,TEE-1001-BLU-S,2200.00,3200.00,2700.00,8',
+  'Polo T-Shirt,TEE-1001,Clothing,Acme,Cotton polo t-shirt,Blue,M,TEE-1001-BLU-M,2300.00,3300.00,2800.00,8',
+  'Running Shoe,RUN-100,Footwear,Stride,Light running shoe,Black,40,RUN-100-BLK-40,,8500.00,,4',
+  'Running Shoe,RUN-100,Footwear,Stride,Light running shoe,Black,41,RUN-100-BLK-41,,8500.00,,6',
+  'Running Shoe,RUN-100,Footwear,Stride,Light running shoe,White,41,RUN-100-WHT-41,,8900.00,,3',
 ].join('\n');
+
+// Variant tab columns; any other column is an option (Color, Size, Material...).
+const _CSV_VAR_COL_MAP = {
+  'product_name': 'product_name', 'product name': 'product_name', 'product': 'product_name', 'name': 'product_name',
+  'item': 'product_name', 'item name': 'product_name',
+  'product_sku': 'product_sku', 'product sku': 'product_sku', 'main sku': 'product_sku', 'main_sku': 'product_sku',
+  'parent_sku': 'product_sku', 'parent sku': 'product_sku',
+  'main_product_sku': 'product_sku', 'main product sku': 'product_sku',
+  'sku': 'sku', 'variant_sku': 'sku', 'variant sku': 'sku', 'barcode': 'sku', 'code': 'sku',
+  'price': 'unit_price', 'unit_price': 'unit_price', 'unit price': 'unit_price', 'selling_price': 'unit_price',
+  'selling price': 'unit_price', 'sell_price': 'unit_price', 'sell price': 'unit_price',
+  'cost': 'cost_price', 'cost_price': 'cost_price', 'cost price': 'cost_price', 'cost price (avg)': 'cost_price',
+  'wholesale_price': 'wholesale_price', 'wholesale price': 'wholesale_price', 'wholesale': 'wholesale_price',
+  'stock': 'stock_quantity', 'stock_quantity': 'stock_quantity', 'quantity': 'stock_quantity', 'qty': 'stock_quantity',
+  'opening stock': 'stock_quantity', 'opening_stock': 'stock_quantity',
+  'category': 'category', 'brand': 'brand', 'description': 'description',
+  'country_of_origin': 'origin_country', 'country of origin': 'origin_country',
+  'country_of_manufacture': 'manufacture_country', 'country of manufacture': 'manufacture_country',
+  'warranty': 'warranty',
+};
+const _CSV_VAR_MAX_OPTIONS = 3;
 
 // Column name aliases → canonical key
 const _CSV_COL_MAP = {
@@ -26627,7 +27449,8 @@ const _CSV_COL_MAP = {
   'sku': 'sku', 'code': 'sku', 'barcode': 'sku', 'product code': 'sku',
   'price': 'unit_price', 'unit_price': 'unit_price', 'sell_price': 'unit_price',
   'selling_price': 'unit_price', 'unit price': 'unit_price', 'sell price': 'unit_price',
-  'cost': 'unit_price',
+  // Optional cost price (what was paid per unit)
+  'cost': 'cost_price', 'cost_price': 'cost_price', 'cost price': 'cost_price', 'cost price (avg)': 'cost_price',
   'stock': 'stock_quantity', 'stock_quantity': 'stock_quantity', 'quantity': 'stock_quantity',
   'qty': 'stock_quantity', 'opening stock': 'stock_quantity', 'opening_stock': 'stock_quantity',
   'wholesale_price': 'wholesale_price', 'wholesale price': 'wholesale_price', 'trade price': 'wholesale_price',
@@ -26685,6 +27508,7 @@ function _csvParseFile(text) {
       const wp = parseFloat(row.wholesale_price);
       row.wholesale_price = isNaN(wp) ? null : Math.max(0, wp);
     } else { row.wholesale_price = null; }
+    row.cost_price = _csvParseCost(row.cost_price, row._errors);
     Object.assign(row, _importParseWarranty(row.warranty));
 
     // Product variants: a variant row needs both its main product SKU and its options
@@ -26714,6 +27538,305 @@ function _csvParseLine(line) {
   }
   cells.push(cur);
   return cells;
+}
+
+// Optional cost: blank -> null, bad text -> row error.
+function _csvParseCost(raw, errors) {
+  const v = String(raw ?? '').trim();
+  if (v === '') return null;
+  const n = parseFloat(v);
+  if (isNaN(n) || n < 0) { errors.push('Invalid cost'); return null; }
+  return n;
+}
+
+// ── "Products with variants" tab ──────────────────────────────────────────
+let _csvMode = 'simple';          // 'simple' | 'variant'
+let _csvVariantsOn = null;        // null = not checked yet
+let _csvVarGroups = [];           // parsed products for the variant preview
+let _csvExistingUnchecked = false; // the existing-SKU check could not reach the server
+let _csvChecking = false;          // existing-SKU check in flight (ignore a second file)
+
+function _csvMainSkuFor(name) {
+  const letters = String(name || '').toUpperCase().replace(/[^A-Z]/g, '');
+  const head = (letters.replace(/[AEIOU]/g, '').slice(0, 3) || letters.slice(0, 3) || 'PRD').padEnd(3, 'X');
+  return `${head}-${Math.floor(10000 + Math.random() * 90000)}`;
+}
+
+/**
+ * One row per variant, options in their own columns. Returns the products
+ * (for the preview) and the rows to send, in the parent_sku / variant_options
+ * shape the import endpoint reads.
+ */
+function _csvParseVariantFile(text) {
+  const lines = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n').filter(l => l.trim());
+  if (lines.length < 2) return { error: 'File must have a header row and at least one data row.' };
+
+  const rawHeaders = _csvParseLine(lines[0]).map(h => h.trim());
+  const colMap = {};
+  const optionCols = [];   // [{ name, index }]
+  rawHeaders.forEach((h, i) => {
+    if (!h) return;
+    const key = _CSV_VAR_COL_MAP[h.toLowerCase()];
+    if (key) { if (colMap[key] === undefined) colMap[key] = i; }
+    else optionCols.push({ name: h.replace(/\s+/g, ' '), index: i });
+  });
+
+  if (colMap.product_name === undefined) return { error: 'Missing required column: "product_name".' };
+  if (colMap.unit_price === undefined)   return { error: 'Missing required column: "price".' };
+  if (!optionCols.length) return { error: 'Add at least one option column, for example "Color" or "Size".' };
+  if (optionCols.length > _CSV_VAR_MAX_OPTIONS) {
+    return { error: `A product can have at most ${_CSV_VAR_MAX_OPTIONS} option columns. Found: ${optionCols.map(o => o.name).join(', ')}.` };
+  }
+  const badHeader = optionCols.find(o => /[=;]/.test(o.name));
+  if (badHeader) return { error: `Option column "${badHeader.name}" cannot contain "=" or ";".` };
+
+  const groups = [];
+  const bySku = new Map(), byName = new Map();
+  for (let i = 1; i < lines.length; i++) {
+    const cells = _csvParseLine(lines[i]);
+    const get = k => colMap[k] === undefined ? '' : String(cells[colMap[k]] ?? '').trim();
+    const row = { _rowNum: i + 1, _errors: [] };
+    row.product_name = get('product_name');
+    row.product_sku  = get('product_sku');
+    row.sku          = get('sku');
+    row.category     = get('category');
+    row.brand        = get('brand');
+    row.description  = get('description');
+    row.origin_country      = get('origin_country');
+    row.manufacture_country = get('manufacture_country');
+    row.warranty     = get('warranty');
+
+    if (!row.product_name) row._errors.push('product_name is required');
+    const p = parseFloat(get('unit_price'));
+    if (isNaN(p) || p < 0) row._errors.push('Invalid price'); else row.unit_price = p;
+    row.cost_price = _csvParseCost(get('cost_price'), row._errors);
+    const wp = get('wholesale_price');
+    row.wholesale_price = wp === '' ? null : (isNaN(parseFloat(wp)) ? null : Math.max(0, parseFloat(wp)));
+    const s = parseFloat(get('stock_quantity'));
+    row.stock_quantity = isNaN(s) ? 0 : Math.max(0, s);
+
+    // Options this row fills in, in column order
+    row.options = [];
+    optionCols.forEach(o => {
+      const v = String(cells[o.index] ?? '').trim().replace(/\s+/g, ' ');
+      if (!v) return;
+      if (/[=;]/.test(v)) row._errors.push(`${o.name} cannot contain "=" or ";"`);
+      row.options.push({ name: o.name, value: v });
+    });
+    if (!row.options.length) row._errors.push(`Fill in at least one option (${optionCols.map(o => o.name).join(', ')})`);
+
+    // Find this row's product: by main_sku, else by product_name
+    const skuKey = row.product_sku.toLowerCase();
+    const nameKey = row.product_name.toLowerCase();
+    let g = skuKey ? bySku.get(skuKey) : null;
+    if (!g && nameKey) {
+      const named = byName.get(nameKey);
+      if (named && (!skuKey || !named.skuGiven)) g = named;
+    }
+    if (!g) {
+      g = { name: row.product_name, sku: row.product_sku, skuGiven: !!row.product_sku, rows: [], first: row };
+      groups.push(g);
+      if (nameKey && !byName.has(nameKey)) byName.set(nameKey, g);
+    }
+    if (skuKey && !g.skuGiven) { g.sku = row.product_sku; g.skuGiven = true; }
+    if (skuKey) bySku.set(skuKey, g);
+    g.rows.push(row);
+  }
+
+  // Per product checks: same options on every row, no repeated combination
+  groups.forEach(g => {
+    if (!g.sku) g.sku = _csvMainSkuFor(g.name);
+    const names = g.rows.find(r => r.options.length)?.options.map(o => o.name) || [];
+    g.optionNames = names;
+    const seen = new Set();
+    g.rows.forEach(r => {
+      if (!r.options.length) return;
+      if (r.options.map(o => o.name).join('|') !== names.join('|')) {
+        r._errors.push(`Every row of ${g.name || 'this product'} needs the same options (${names.join(', ')})`);
+        return;
+      }
+      const combo = r.options.map(o => o.value.toLowerCase()).join('|');
+      if (seen.has(combo)) r._errors.push('This option combination is listed twice');
+      seen.add(combo);
+    });
+    g.bad = g.rows.some(r => r._errors.length);
+  });
+
+  return { groups, rowCount: lines.length - 1 };
+}
+
+/** Ask the server which product / variant SKUs of the file already exist. Null when it can't be reached. */
+async function _csvFetchExisting(groups) {
+  const skus = new Set();
+  groups.forEach(g => {
+    if (g.skuGiven) skus.add(g.sku);
+    g.rows.forEach(r => { if (r.sku) skus.add(r.sku); });
+  });
+  if (!skus.size) return {};
+  try {
+    const res = await API.importCheckSkus([...skus]);
+    return res.status === 200 && res.body?.data && typeof res.body.data === 'object' ? res.body.data : null;
+  } catch (_) { return null; }
+}
+
+/**
+ * Mark products that already exist: an existing main product is updated
+ * (matching variants get the new prices, their stock is not changed; new
+ * options are added with their stock). Cases the import would refuse are
+ * turned into row errors here.
+ */
+function _csvApplyExisting(groups, found) {
+  if (!found) return;
+  const lc = s => String(s || '').toLowerCase();
+  groups.forEach(g => {
+    const ex = found[lc(g.sku)];
+    if (ex && g.skuGiven) {
+      g.existing = ex;
+      if (ex.kind === 'variant') {
+        g.rows.forEach(r => r._errors.push(`${g.sku} is a variant of another product. Use the main product SKU.`));
+      } else if (ex.kind === 'product' && ex.has_stock) {
+        g.rows.forEach(r => r._errors.push(`${g.sku} (${ex.name}) already exists and has stock, so it cannot get variants. Use a new main_sku.`));
+      } else if (ex.kind === 'main') {
+        const exNames = Object.keys(ex.variants[0]?.options || {}).sort().join('|');
+        const ourNames = g.optionNames.map(lc).sort().join('|');
+        if (exNames && exNames !== ourNames) {
+          const shown = Object.keys(ex.variants[0].options).join(', ');
+          g.rows.forEach(r => r._errors.push(`${g.sku} already has the options ${shown}. Use the same option columns.`));
+        }
+      }
+    }
+    g.rows.forEach(r => {
+      const match = g.existing?.kind === 'main'
+        ? g.existing.variants.find(v => r.options.length === Object.keys(v.options).length
+            && r.options.every(o => v.options[lc(o.name)] === lc(o.value)))
+        : null;
+      r.existingVariant = match || null;
+      const own = r.sku ? found[lc(r.sku)] : null;
+      if (own && !(match && lc(match.sku) === lc(r.sku))) {
+        r._errors.push(`SKU ${r.sku} is already used by ${own.name}`);
+      }
+    });
+    g.bad = g.rows.some(r => r._errors.length);
+  });
+}
+
+/** Rows for the import endpoint: each good product's main row, then its variants. */
+function _csvBuildVariantPayload(groups) {
+  const payloadRows = [];
+  groups.filter(g => !g.bad).forEach(g => {
+    const f = g.first;
+    payloadRows.push({
+      _rowNum: f._rowNum, _isMain: true,
+      name: g.name, sku: g.sku,
+      unit_price: Math.min(...g.rows.map(r => r.unit_price)),
+      cost_price: null, wholesale_price: null, stock_quantity: 0,
+      category: f.category, brand: f.brand, description: f.description,
+      origin_country: f.origin_country, manufacture_country: f.manufacture_country,
+      ..._importParseWarranty(f.warranty),
+    });
+    g.rows.forEach(r => payloadRows.push({
+      _rowNum: r._rowNum,
+      name: `${g.name} - ${r.options.map(o => o.value).join(' / ')}`,
+      sku: r.sku,
+      unit_price: r.unit_price, cost_price: r.cost_price,
+      wholesale_price: r.wholesale_price, stock_quantity: r.stock_quantity,
+      parent_sku: g.sku,
+      variant_options: r.options.map(o => `${o.name}=${o.value}`).join(';'),
+    }));
+  });
+  return payloadRows;
+}
+
+function _csvShowVariantPreview(groups, payloadRows, rowCount) {
+  _csvVarGroups = groups;
+  _csvValidRows = payloadRows;
+  const okGroups  = groups.filter(g => !g.bad);
+  const okVariant = okGroups.reduce((n, g) => n + g.rows.length, 0);
+  const badRows   = groups.reduce((n, g) => n + g.rows.filter(r => r._errors.length).length, 0);
+  const exGroups  = okGroups.filter(g => g.existing).length;
+  const money = v => (v === null || v === undefined || isNaN(v)) ? '-' : parseFloat(v).toFixed(2);
+
+  $('#csv-preview-summary').innerHTML = `
+    <b>${rowCount} row${rowCount !== 1 ? 's' : ''} found</b>
+    <span class="csv-preview-badge ok"><i class="fa fa-layer-group"></i> ${okGroups.length} product${okGroups.length !== 1 ? 's' : ''}, ${okVariant} variant${okVariant !== 1 ? 's' : ''}</span>
+    ${exGroups ? `<span class="csv-preview-badge warn"><i class="fa fa-circle-exclamation"></i> ${exGroups} already exist${exGroups === 1 ? 's' : ''} - will be updated</span>` : ''}
+    ${badRows ? `<span class="csv-preview-badge error"><i class="fa fa-triangle-exclamation"></i> ${badRows} with errors</span>` : ''}
+    ${_csvExistingUnchecked ? '<span class="csv-preview-badge warn"><i class="fa fa-wifi"></i> Could not check for existing products</span>' : ''}`;
+
+  $('#csv-preview-thead').innerHTML = `<tr>
+    <th>#</th><th>Variant</th><th>SKU</th><th>Cost</th><th>Selling</th><th>Wholesale</th><th>Stock</th><th>Status</th>
+  </tr>`;
+
+  const html = [];
+  groups.forEach(g => {
+    const meta = [`Main SKU ${g.sku}`, g.first.category, g.first.brand].filter(Boolean).map(escHtml).join(' · ');
+    html.push(`<tr class="csv-var-product"><td></td><td colspan="7">
+      <i class="fa fa-layer-group" style="color:var(--accent)"></i> ${escHtml(g.name || '-')}
+      <span style="color:var(--text-muted);font-weight:400;font-size:11px;margin-left:6px">${meta}${meta ? ' · ' : ''}${g.rows.length} variant${g.rows.length !== 1 ? 's' : ''}${g.optionNames.length ? ' · ' + g.optionNames.map(escHtml).join(' / ') : ''}</span>
+    </td></tr>`);
+    if (g.existing && !g.bad) {
+      const ex = g.existing;
+      const msg = ex.kind === 'main'
+        ? `${ex.sku} already exists as "${ex.name}". Variants that are already there get the new prices - their stock is not changed (use Goods Receive to add stock). New variants are added with their stock. The product's name, category and brand stay as they are.`
+        : `${ex.sku} already exists as "${ex.name}" without variants. It will be turned into a product with these variants.`;
+      html.push(`<tr class="csv-var-notice"><td></td><td colspan="7"><i class="fa fa-circle-exclamation"></i> ${escHtml(msg)}</td></tr>`);
+    }
+
+    // With 2+ options, group the rows under their first option (Red, Blue...)
+    const split = g.optionNames.length > 1;
+    let lastHead = null;
+    g.rows.forEach(r => {
+      const head = split ? (r.options[0]?.value || '') : null;
+      if (split && head.toLowerCase() !== (lastHead ?? '').toLowerCase()) {
+        lastHead = head;
+        const n = g.rows.filter(x => (x.options[0]?.value || '').toLowerCase() === head.toLowerCase()).length;
+        html.push(`<tr class="csv-var-group"><td></td><td colspan="7" class="csv-var-indent"><b>${escHtml(head || '-')}</b>${n} variant${n !== 1 ? 's' : ''}</td></tr>`);
+      }
+      const label = (split ? r.options.slice(1) : r.options).map(o => o.value).join(' / ') || '-';
+      const isErr = r._errors.length > 0;
+      const status = isErr
+        ? `<span class="csv-row-error-msg"><i class="fa fa-triangle-exclamation"></i> ${escHtml(r._errors.join('; '))}</span>`
+        : g.bad
+          ? '<span style="color:var(--text-muted);font-size:11px">Not imported - fix the other rows of this product</span>'
+          : r.existingVariant
+            ? `<span class="csv-var-exists"><i class="fa fa-arrows-rotate"></i> Exists - prices updated${r.stock_quantity > 0 ? ', stock not added' : ''}</span>`
+            : g.existing
+              ? '<span style="color:#10b981;font-size:11px"><i class="fa fa-plus"></i> New variant</span>'
+              : '<span style="color:#10b981;font-size:11px"><i class="fa fa-circle-check"></i> OK</span>';
+      html.push(`<tr class="${isErr ? 'csv-row-error' : ''}">
+        <td style="color:var(--text-muted)">${r._rowNum}</td>
+        <td class="${split ? 'csv-var-indent' : ''}"><strong>${escHtml(label)}</strong></td>
+        <td>${r.sku ? escHtml(r.sku) : '<span class="csv-var-auto">auto</span>'}</td>
+        <td>${money(r.cost_price)}</td>
+        <td>${money(r.unit_price)}</td>
+        <td style="color:#d97706">${money(r.wholesale_price)}</td>
+        <td>${r.existingVariant && r.stock_quantity > 0 && !g.bad ? `<s style="color:var(--text-muted)">${r.stock_quantity}</s>` : (r.stock_quantity || 0)}</td>
+        <td>${status}</td>
+      </tr>`);
+    });
+  });
+  $('#csv-preview-tbody').innerHTML = html.join('');
+
+  $('#csv-import-count').textContent = `${okVariant} variant${okVariant !== 1 ? 's' : ''} of ${okGroups.length} product${okGroups.length !== 1 ? 's' : ''}`;
+  $('#csv-next-btn').disabled = okGroups.length === 0;
+  _csvSetStep(2);
+}
+
+async function _csvSetMode(mode) {
+  _csvMode = mode === 'variant' ? 'variant' : 'simple';
+  document.querySelectorAll('#csv-import-modal .csv-type-tab').forEach(b => {
+    const on = b.dataset.csvType === _csvMode;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  document.querySelectorAll('#csv-step-1 [data-csv-pane]').forEach(el => {
+    el.style.display = el.dataset.csvPane === _csvMode ? '' : 'none';
+  });
+  if (_csvMode === 'variant' && window.Variants?.loadEnabled) {
+    _csvVariantsOn = await window.Variants.loadEnabled(true);
+    const off = $('#csv-variant-off');
+    if (off && _csvMode === 'variant') off.style.display = _csvVariantsOn ? 'none' : '';
+  }
 }
 
 function _csvSetStep(n) {
@@ -26746,7 +27869,7 @@ function _csvShowPreview(rows) {
   const mainSkus = new Set(rows.filter(r => r.parent_sku).map(r => String(r.parent_sku).toLowerCase()));
   const hasVariants = mainSkus.size > 0;
   $('#csv-preview-thead').innerHTML = `<tr>
-    <th>#</th><th>Name</th><th>SKU</th><th>Price</th><th>Wholesale</th><th>Stock</th>
+    <th>#</th><th>Name</th><th>SKU</th><th>Cost</th><th>Price</th><th>Wholesale</th><th>Stock</th>
     <th>Category</th><th>Brand</th><th>Origin</th><th>Manufacture</th><th>Warranty</th>${hasVariants ? '<th>Variant</th>' : ''}<th>Status</th>
   </tr>`;
   $('#csv-preview-tbody').innerHTML = display.map(r => {
@@ -26764,6 +27887,7 @@ function _csvShowPreview(rows) {
       <td style="color:var(--text-muted)">${r._rowNum}</td>
       <td><strong>${escHtml(r.name || '—')}</strong></td>
       <td style="color:var(--text-muted)">${escHtml(r.sku || '—')}</td>
+      <td>${r.cost_price != null ? parseFloat(r.cost_price).toFixed(2) : '-'}</td>
       <td>${r.unit_price !== undefined && !isNaN(r.unit_price) ? parseFloat(r.unit_price).toFixed(2) : '—'}</td>
       <td style="color:#d97706">${r.wholesale_price != null ? parseFloat(r.wholesale_price).toFixed(2) : '—'}</td>
       <td>${r.stock_quantity || 0}</td>
@@ -26777,7 +27901,7 @@ function _csvShowPreview(rows) {
     </tr>`;
   }).join('');
 
-  $('#csv-import-count').textContent = valid.length;
+  $('#csv-import-count').textContent = `${valid.length} Product${valid.length !== 1 ? 's' : ''}`;
   $('#csv-next-btn').disabled = valid.length === 0;
   _csvSetStep(2);
 }
@@ -26827,6 +27951,7 @@ function _csvSyncBranchAll() {
 function _csvReset() {
   _csvParsedRows = [];
   _csvValidRows  = [];
+  _csvVarGroups  = [];
   _csvBranches   = null;
   $('#csv-file-input').value = '';
   _csvSetStep(1);
@@ -26834,6 +27959,7 @@ function _csvReset() {
 
 function _csvOpenModal() {
   _csvReset();
+  _csvSetMode('simple');
   $('#csv-import-modal').style.display = 'flex';
 }
 
@@ -26855,8 +27981,32 @@ function _csvDownloadSample(content = _CSV_SAMPLE, filename = 'products-sample.c
 
 function _csvHandleFile(file) {
   if (!file || !file.name.match(/\.csv$/i)) { toast('Please select a .csv file', 'error'); return; }
+  if (_csvMode === 'variant' && _csvVariantsOn === false) {
+    toast('Product variants are turned off. Turn them on in Settings first.', 'error');
+    $('#csv-file-input').value = '';
+    return;
+  }
+  if (_csvChecking) return;
   const reader = new FileReader();
-  reader.onload = (e) => {
+  reader.onload = async (e) => {
+    if (_csvMode === 'variant') {
+      const res = _csvParseVariantFile(e.target.result);
+      $('#csv-file-input').value = '';
+      if (res.error) { toast(res.error, 'error'); return; }
+      if (res.rowCount > 500) { toast(`CSV has ${res.rowCount} rows. Import up to 500 rows at a time.`, 'error'); return; }
+      // Look up products that already exist, with a spinner in the drop zone
+      const txt = $('#csv-dropzone .csv-dropzone-text');
+      const txtHtml = txt?.innerHTML;
+      _csvChecking = true;
+      if (txt) txt.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Checking for existing products...';
+      const found = await _csvFetchExisting(res.groups);
+      _csvChecking = false;
+      if (txt) txt.innerHTML = txtHtml;
+      _csvExistingUnchecked = found === null;
+      _csvApplyExisting(res.groups, found);
+      _csvShowVariantPreview(res.groups, _csvBuildVariantPayload(res.groups), res.rowCount);
+      return;
+    }
     const { rows, error } = _csvParseFile(e.target.result);
     if (error) { toast(error, 'error'); return; }
     if (rows.length > 500) { toast(`CSV has ${rows.length} rows. Only the first 500 will be imported.`, 'error'); }
@@ -26879,6 +28029,8 @@ if (_csvDz) {
 $('#csv-file-input')?.addEventListener('change', e => _csvHandleFile(e.target.files[0]));
 $('#csv-download-sample')?.addEventListener('click', () => _csvDownloadSample());
 $('#csv-download-variant-sample')?.addEventListener('click', () => _csvDownloadSample(_CSV_VARIANT_SAMPLE, 'products-variants-sample.csv'));
+document.querySelectorAll('#csv-import-modal .csv-type-tab').forEach(b =>
+  b.addEventListener('click', () => _csvSetMode(b.dataset.csvType)));
 $('#csv-import-close')?.addEventListener('click',  _csvCloseModal);
 $('#csv-import-modal')?.addEventListener('click',  e => { if (e.target === e.currentTarget) _csvCloseModal(); });
 $('#csv-back-btn')?.addEventListener('click',      _csvReset);
@@ -26914,6 +28066,7 @@ $('#csv-import-btn')?.addEventListener('click', async () => {
     name:            r.name,
     sku:             r.sku || undefined,
     unit_price:      parseFloat(r.unit_price),
+    cost_price:      r.cost_price != null ? r.cost_price : undefined,
     wholesale_price: r.wholesale_price != null ? r.wholesale_price : undefined,
     stock_quantity:  parseFloat(r.stock_quantity) || 0,
     category:        r.category || undefined,
@@ -26947,11 +28100,17 @@ $('#csv-import-btn')?.addEventListener('click', async () => {
       <div class="csv-result-stat-label"><i class="fa fa-triangle-exclamation"></i> Rows skipped</div>
     </div>`;
 
+  // The server numbers rows by their place in the request; show the CSV line
+  // instead (one line per message - a product's main row shares its first line).
+  const sent = _csvValidRows;
+  const seenErr = new Set();
+  const shown = (errors || []).map(e => ({ ...e, row: sent[e.row - 1]?._rowNum ?? e.row }))
+    .filter(e => { const k = `${e.row}|${e.message}`; if (seenErr.has(k)) return false; seenErr.add(k); return true; });
   const errWrap = $('#csv-result-errors');
-  if (errors && errors.length) {
+  if (shown.length) {
     errWrap.style.display = '';
-    $('#csv-result-errors-list').innerHTML = errors.map(e =>
-      `<div class="csv-result-error-row"><b>Row ${e.row}${e.name ? ' — ' + escHtml(e.name) : ''}:</b><span>${escHtml(e.message)}</span></div>`
+    $('#csv-result-errors-list').innerHTML = shown.map(e =>
+      `<div class="csv-result-error-row"><b>Row ${e.row}${e.name ? ' - ' + escHtml(e.name) : ''}:</b><span>${escHtml(e.message)}</span></div>`
     ).join('');
   } else {
     errWrap.style.display = 'none';
@@ -31118,6 +32277,13 @@ $('#cm-btn-edit')?.addEventListener('click', async () => {
   _cmShowForm(true, c);
 });
 
+// Reports: every customer (header), or the selected one (statement, bills, installments...)
+$('#cm-report-btn')?.addEventListener('click', () => openSalesTabReport('customers'));
+$('#cm-btn-report')?.addEventListener('click', () => {
+  const c = _cm.list.find(x => x.id === _cm.selectedId);
+  if (c) openSalesTabReport('customer', { customer: { id: c.id, name: c.name } });
+});
+
 $('#cm-btn-assign')?.addEventListener('click', () => {
   const c = _cm.list.find(x => x.id === _cm.selectedId);
   if (!c) return;
@@ -33620,13 +34786,13 @@ ${hdrCss}</style></head><body>${lhLayer}<div class="pg">${lhCorner}
   <tbody>
     <tr><td class="n">1</td><td><b>Brand Identity Design</b><span class="ds">Logo, colour palette, typography kit</span></td><td class="r">1</td><td class="r">1,800.00${c}</td><td class="r b">1,800.00${c}</td></tr>
     <tr><td class="n">2</td><td><b>UI / UX Design</b><span class="ds">10 screens, mobile-first, Figma source files</span></td><td class="r">1</td><td class="r">3,500.00${c}</td><td class="r b">3,500.00${c}</td></tr>
-    <tr><td class="n">3</td><td><b>Frontend Development</b><span class="ds">React, Next.js, Tailwind CSS — 40 hrs</span></td><td class="r">40</td><td class="r">85.00${c}</td><td class="r b">3,400.00${c}</td></tr>
+    <tr><td class="n">3</td><td><b>Frontend Development</b><span class="ds">React, Next.js, Tailwind CSS - 40 hrs</span></td><td class="r">40</td><td class="r">85.00${c}</td><td class="r b">3,400.00${c}</td></tr>
     <tr><td class="n">4</td><td><b>SEO Optimisation</b><span class="ds">On-page audit + 3-month strategy</span></td><td class="r">1</td><td class="r">650.00${c}</td><td class="r b">650.00${c}</td></tr>
     <tr><td class="n">5</td><td><b>Monthly Hosting &amp; Support</b><span class="ds">VPS, monitoring, daily backups</span></td><td class="r">3</td><td class="r">120.00${c}</td><td class="r b">360.00${c}</td></tr>
   </tbody>
 </table>
 <div class="bot">
-  <div class="nb"><div class="nl">Notes &amp; Terms</div><div class="nt">Payment due within 14 days.<br>Bank transfer only — details on file.<br>Thank you for your business!</div></div>
+  <div class="nb"><div class="nl">Notes &amp; Terms</div><div class="nt">Payment due within 14 days.<br>Bank transfer only - details on file.<br>Thank you for your business!</div></div>
   <div>
     <div class="tr"><span>Subtotal</span><span>9,710.00${c}</span></div>
     <div class="tr"><span>Discount (5%)</span><span style="color:#ef4444">−485.50${c}</span></div>
@@ -33693,7 +34859,7 @@ ${hdrCss}</style></head><body>${lhLayer}<div class="pg">${lhCorner}
     <tbody>
       <tr><td class="n">1</td><td><b>Brand Identity Design</b><span class="ds">Logo, palette, typography</span></td><td class="r">1</td><td class="r">1,800.00${c}</td><td class="r b">1,800.00${c}</td></tr>
       <tr><td class="n">2</td><td><b>UI / UX Design</b><span class="ds">10 screens, Figma files</span></td><td class="r">1</td><td class="r">3,500.00${c}</td><td class="r b">3,500.00${c}</td></tr>
-      <tr><td class="n">3</td><td><b>Frontend Development</b><span class="ds">React, Next.js — 40 hrs</span></td><td class="r">40</td><td class="r">85.00${c}</td><td class="r b">3,400.00${c}</td></tr>
+      <tr><td class="n">3</td><td><b>Frontend Development</b><span class="ds">React, Next.js - 40 hrs</span></td><td class="r">40</td><td class="r">85.00${c}</td><td class="r b">3,400.00${c}</td></tr>
       <tr><td class="n">4</td><td><b>SEO Optimisation</b><span class="ds">Audit + 3-month strategy</span></td><td class="r">1</td><td class="r">650.00${c}</td><td class="r b">650.00${c}</td></tr>
       <tr><td class="n">5</td><td><b>Monthly Hosting &amp; Support</b><span class="ds">VPS, monitoring, backups</span></td><td class="r">3</td><td class="r">120.00${c}</td><td class="r b">360.00${c}</td></tr>
     </tbody>
@@ -33758,13 +34924,13 @@ ${hdrCss}</style></head><body>${lhLayer}<div class="pg">${lhCorner}
     <tbody>
       <tr><td class="n">1</td><td><b>Brand Identity Design</b><span class="ds">Logo, colour palette, typography kit</span></td><td class="r">1</td><td class="r">1,800.00${c}</td><td class="r b">1,800.00${c}</td></tr>
       <tr><td class="n">2</td><td><b>UI / UX Design</b><span class="ds">10 screens, mobile-first, Figma files</span></td><td class="r">1</td><td class="r">3,500.00${c}</td><td class="r b">3,500.00${c}</td></tr>
-      <tr><td class="n">3</td><td><b>Frontend Development</b><span class="ds">React, Next.js, Tailwind CSS — 40 hrs</span></td><td class="r">40</td><td class="r">85.00${c}</td><td class="r b">3,400.00${c}</td></tr>
+      <tr><td class="n">3</td><td><b>Frontend Development</b><span class="ds">React, Next.js, Tailwind CSS - 40 hrs</span></td><td class="r">40</td><td class="r">85.00${c}</td><td class="r b">3,400.00${c}</td></tr>
       <tr><td class="n">4</td><td><b>SEO Optimisation</b><span class="ds">On-page audit + 3-month strategy plan</span></td><td class="r">1</td><td class="r">650.00${c}</td><td class="r b">650.00${c}</td></tr>
       <tr><td class="n">5</td><td><b>Monthly Hosting &amp; Support</b><span class="ds">VPS, monitoring, daily backups</span></td><td class="r">3</td><td class="r">120.00${c}</td><td class="r b">360.00${c}</td></tr>
     </tbody>
   </table>
   <div class="bot">
-    <div class="nb"><div class="nl">Notes &amp; Terms</div><div class="nt">Payment due within 14 days.<br>Bank transfer only — details on file.<br>Thank you for your business!</div></div>
+    <div class="nb"><div class="nl">Notes &amp; Terms</div><div class="nt">Payment due within 14 days.<br>Bank transfer only - details on file.<br>Thank you for your business!</div></div>
     <div class="tc">
       <div class="tr"><span>Subtotal</span><span>9,710.00${c}</span></div>
       <div class="tr"><span>Discount (5%)</span><span style="color:#ef4444">−485.50${c}</span></div>
@@ -33829,13 +34995,13 @@ ${hdrCss}</style></head><body>${lhLayer}<div class="pg">${lhCorner}
   <tbody>
     <tr><td class="n"><i>1</i></td><td><b>Brand Identity Design</b><span class="ds">Logo, colour palette, typography kit</span></td><td class="r">1</td><td class="r">1,800.00${c}</td><td class="r b">1,800.00${c}</td></tr>
     <tr><td class="n"><i>2</i></td><td><b>UI / UX Design</b><span class="ds">10 screens, mobile-first, Figma source files</span></td><td class="r">1</td><td class="r">3,500.00${c}</td><td class="r b">3,500.00${c}</td></tr>
-    <tr><td class="n"><i>3</i></td><td><b>Frontend Development</b><span class="ds">React, Next.js, Tailwind CSS — 40 hrs</span></td><td class="r">40</td><td class="r">85.00${c}</td><td class="r b">3,400.00${c}</td></tr>
+    <tr><td class="n"><i>3</i></td><td><b>Frontend Development</b><span class="ds">React, Next.js, Tailwind CSS - 40 hrs</span></td><td class="r">40</td><td class="r">85.00${c}</td><td class="r b">3,400.00${c}</td></tr>
     <tr><td class="n"><i>4</i></td><td><b>SEO Optimisation</b><span class="ds">On-page audit + 3-month strategy plan</span></td><td class="r">1</td><td class="r">650.00${c}</td><td class="r b">650.00${c}</td></tr>
     <tr><td class="n"><i>5</i></td><td><b>Monthly Hosting &amp; Support</b><span class="ds">VPS, monitoring, daily backups</span></td><td class="r">3</td><td class="r">120.00${c}</td><td class="r b">360.00${c}</td></tr>
   </tbody>
 </table>
 <div class="bot">
-  <div class="nt">Payment due within 14 days of invoice date.<br>Bank transfer only — account details on file.<br>Late payments may incur a 1.5% monthly fee.</div>
+  <div class="nt">Payment due within 14 days of invoice date.<br>Bank transfer only - account details on file.<br>Late payments may incur a 1.5% monthly fee.</div>
   <div>
     <div class="tr"><span>Subtotal</span><span>9,710.00${c}</span></div>
     <div class="tr"><span>Discount (5%)</span><span>−485.50${c}</span></div>
@@ -33905,13 +35071,13 @@ ${hdrCss}</style></head><body>${lhLayer}<div class="pg">${lhCorner}
   <tbody>
     <tr><td class="n">1</td><td><b>Brand Identity Design</b><span class="ds">Logo, colour palette, typography kit</span></td><td class="r">1</td><td class="r">1,800.00${c}</td><td class="r b">1,800.00${c}</td></tr>
     <tr><td class="n">2</td><td><b>UI / UX Design</b><span class="ds">10 screens, mobile-first, Figma source files</span></td><td class="r">1</td><td class="r">3,500.00${c}</td><td class="r b">3,500.00${c}</td></tr>
-    <tr><td class="n">3</td><td><b>Frontend Development</b><span class="ds">React, Next.js, Tailwind CSS — 40 hrs</span></td><td class="r">40</td><td class="r">85.00${c}</td><td class="r b">3,400.00${c}</td></tr>
+    <tr><td class="n">3</td><td><b>Frontend Development</b><span class="ds">React, Next.js, Tailwind CSS - 40 hrs</span></td><td class="r">40</td><td class="r">85.00${c}</td><td class="r b">3,400.00${c}</td></tr>
     <tr><td class="n">4</td><td><b>SEO Optimisation</b><span class="ds">On-page audit + 3-month strategy plan</span></td><td class="r">1</td><td class="r">650.00${c}</td><td class="r b">650.00${c}</td></tr>
     <tr><td class="n">5</td><td><b>Monthly Hosting &amp; Support</b><span class="ds">VPS, monitoring, daily backups</span></td><td class="r">3</td><td class="r">120.00${c}</td><td class="r b">360.00${c}</td></tr>
   </tbody>
 </table>
 <div class="bot">
-  <div class="nb"><div class="nl">Notes &amp; Terms</div><div class="nt">Payment due within 14 days.<br>Bank transfer only — details on file.<br>Thank you for your business!</div></div>
+  <div class="nb"><div class="nl">Notes &amp; Terms</div><div class="nt">Payment due within 14 days.<br>Bank transfer only - details on file.<br>Thank you for your business!</div></div>
   <div class="tc">
     <div class="tr"><span>Subtotal</span><span>9,710.00${c}</span></div>
     <div class="tr"><span>Discount (5%)</span><span style="color:#ef4444">−485.50${c}</span></div>
@@ -33986,13 +35152,13 @@ ${hdrCss}</style></head><body>${lhLayer}<div class="pg">${lhCorner}
     <tbody>
       <tr><td class="n">1</td><td><b>Brand Identity Design</b><span class="ds">Logo, colour palette, typography kit</span></td><td class="r">1</td><td class="r">1,800.00${c}</td><td class="r b">1,800.00${c}</td></tr>
       <tr><td class="n">2</td><td><b>UI / UX Design</b><span class="ds">10 screens, mobile-first, Figma source files</span></td><td class="r">1</td><td class="r">3,500.00${c}</td><td class="r b">3,500.00${c}</td></tr>
-      <tr><td class="n">3</td><td><b>Frontend Development</b><span class="ds">React, Next.js, Tailwind CSS — 40 hrs</span></td><td class="r">40</td><td class="r">85.00${c}</td><td class="r b">3,400.00${c}</td></tr>
+      <tr><td class="n">3</td><td><b>Frontend Development</b><span class="ds">React, Next.js, Tailwind CSS - 40 hrs</span></td><td class="r">40</td><td class="r">85.00${c}</td><td class="r b">3,400.00${c}</td></tr>
       <tr><td class="n">4</td><td><b>SEO Optimisation</b><span class="ds">On-page audit + 3-month strategy plan</span></td><td class="r">1</td><td class="r">650.00${c}</td><td class="r b">650.00${c}</td></tr>
       <tr><td class="n">5</td><td><b>Monthly Hosting &amp; Support</b><span class="ds">VPS, monitoring, daily backups</span></td><td class="r">3</td><td class="r">120.00${c}</td><td class="r b">360.00${c}</td></tr>
     </tbody>
   </table>
   <div class="bot">
-    <div class="nb"><div class="nl">Notes &amp; Terms</div><div class="nt">Payment due within 14 days.<br>Bank transfer only — details on file.<br>Thank you for your business!</div></div>
+    <div class="nb"><div class="nl">Notes &amp; Terms</div><div class="nt">Payment due within 14 days.<br>Bank transfer only - details on file.<br>Thank you for your business!</div></div>
     <div>
       <div class="tr"><span>Subtotal</span><span>9,710.00${c}</span></div>
       <div class="tr"><span>Discount (5%)</span><span style="color:#ef4444">−485.50${c}</span></div>
@@ -34017,7 +35183,7 @@ function _invBuildActualDoc(inv, ic, cur, lhDataUrl = null) {
   const accent = ic.template === 'custom'
     ? (ic.color || _isetupResolveTpl('custom').accent)
     : _isetupResolveTpl(ic.template, ic.color).accent;
-  return _icdInject(html, blocks, { accent, mg: { left: ic.mgLeft, right: ic.mgRight } });
+  return _icdInject(html, blocks, { accent, mg: { left: ic.mgLeft, right: ic.mgRight }, date: inv.issue_date });
 }
 
 function _invBuildActualDocRaw(inv, ic, cur, lhDataUrl = null) {
@@ -34034,7 +35200,7 @@ function _invBuildActualDocRaw(inv, ic, cur, lhDataUrl = null) {
 
   const invNum  = escHtml(inv.invoice_number || '');
   const issDate = escHtml(inv.issue_date     || '');
-  const dueDate = escHtml(inv.due_date       || '—');
+  const dueDate = escHtml(inv.due_date       || '-');
   const cust    = escHtml(inv.customer_name  || 'Walk-in Customer');
   const sLabel  = escHtml(inv.status_label   || inv.status || '');
   const sColor  = ({ paid:'#15803d', overdue:'#ef4444', sent:'#0891b2', cancelled:'#ef4444', accepted:'#15803d', rejected:'#ef4444', expired:'#ef4444' })[inv.status] || '#64748b';
@@ -34113,7 +35279,7 @@ function _invBuildActualDocRaw(inv, ic, cur, lhDataUrl = null) {
       const da = dt === 'flat' ? Math.min(dv, g) : (g * dv / 100);
       discTd = dv > 0
         ? `<td class="r" style="color:#ef4444;font-size:10px">${dt === 'flat' ? `−${money(da.toFixed(2))}` : `${dv}%`}</td>`
-        : `<td class="r" style="color:#94a3b8">—</td>`;
+        : `<td class="r" style="color:#94a3b8">-</td>`;
     }
 
     let taxTd = '';
@@ -34129,7 +35295,7 @@ function _invBuildActualDocRaw(inv, ic, cur, lhDataUrl = null) {
           : (tt === 'flat' ? money(tv) : tv + '%');
         taxTd = `<td class="r" style="color:#10b981;font-size:10px">${lbl}</td>`;
       } else {
-        taxTd = `<td class="r" style="color:#94a3b8">—</td>`;
+        taxTd = `<td class="r" style="color:#94a3b8">-</td>`;
       }
     }
 
@@ -34775,6 +35941,7 @@ async function openInvoiceSetup(kind = 'invoice') {
   _isetupSetCoding(false);
 
   _isetupBlocks   = cfg.customBlocks.map(_icdNormalize);
+  _icdBankList    = null; // pick up bank accounts added since last time
   _isetupBlockSel = _isetupBlocks[0]?.id || null;
   _isetupRenderBlockList();
   _isetupFillBlockEditor();
@@ -34811,12 +35978,16 @@ async function _isetupSave() {
   const isQt   = _isetupKind === 'quotation';
   const prefix = isQt ? 'quotation_' : 'invoice_';
   if (tpl === 'custom' && !values.custom_html.trim()) {
-    toast('Custom HTML is empty — upload an .html layout or write one with Edit HTML first.', 'error');
+    toast('Custom HTML is empty - upload an .html layout or write one with Edit HTML first.', 'error');
     return;
   }
   const longBlock = values.custom_blocks.find(b => b.html.length > ICD_MAX_HTML);
   if (longBlock) {
     toast(`The custom data block "${longBlock.title || 'Untitled block'}" is too long (max ${ICD_MAX_HTML.toLocaleString()} characters). Shorten it and save again.`, 'error');
+    return;
+  }
+  if (JSON.stringify(values.custom_blocks).length > ICD_MAX_BLOCKS_JSON) {
+    toast('The signature images take too much space. Remove one, or use fewer signature blocks.', 'error');
     return;
   }
   if (values.custom_html.length > QTPL_MAX_HTML) {
@@ -34847,7 +36018,14 @@ async function _isetupSave() {
 // or at a free x/y position (mm from the page's top-left) set by dragging it
 // on the preview. Saved per computer as invoice_custom_blocks /
 // quotation_custom_blocks, like the rest of the print layout.
-// Block: { id, title, html, pos, align, width, size, style, x, y, show }
+// Block: { id, title, html, pos, anchor, align, width, size, style, x, y, show, border }
+// A free block's anchor is the layout spot it was dropped next to: x / y are
+// mm from that spot and width is % of its column, so the block moves with the
+// content when a real invoice has more or fewer lines than the sample. Anchor
+// 'page' (older setups) keeps x / y from the page's top-left.
+// A signature block (kind 'sign') also has sig_* fields: uploaded signature
+// image(s), line, label, name, date (the document's date, a blank line or
+// none) and layout. Same rules on the server (QuotationTemplateService).
 const ICD_POSITIONS = {
   'after-header': 'Below the header',
   'before-items': 'Above the items table',
@@ -34856,15 +36034,22 @@ const ICD_POSITIONS = {
   'bottom':       'Bottom of the invoice',
   'free':         'Free position',
 };
+// The layout spots a free block can be pinned to
+const ICD_ANCHORS = ['after-header', 'before-items', 'after-items', 'after-totals', 'bottom'];
 const ICD_MAX_BLOCKS = 12;
+// One signature image (data URL) and all blocks together - server limits
+const ICD_MAX_SIGN = 24000;
+const ICD_MAX_BLOCKS_JSON = 60000;
 
 function _icdNormalize(b) {
   const n = (v, lo, hi, d) => { const x = parseFloat(v); return isNaN(x) ? d : Math.min(hi, Math.max(lo, x)); };
   return {
+    ...(b?.kind === 'sign' ? _icdNormalizeSign(b, n) : { kind: 'text' }),
     id:    String(b?.id || ('cd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6))),
     title: String(b?.title || '').slice(0, 80),
     html:  String(b?.html || ''),
     pos:   ICD_POSITIONS[b?.pos] ? b.pos : 'after-totals',
+    anchor: ICD_ANCHORS.includes(b?.anchor) ? b.anchor : 'page',
     align: ['left', 'center', 'right'].includes(b?.align) ? b.align : 'left',
     width: Math.round(n(b?.width, 10, 100, 100)),
     size:  Math.round(n(b?.size, 8, 20, 11)),
@@ -34876,13 +36061,128 @@ function _icdNormalize(b) {
   };
 }
 
+// A label left empty stays empty; a missing one gets the default
+function _icdNormalizeSign(b, n) {
+  const str = (k, max, d) => (b[k] === undefined ? d : String(b[k] ?? '').slice(0, max));
+  const img = k => (typeof b[k] === 'string' && b[k].length <= ICD_MAX_SIGN ? _qtSignatureSrc(b[k]) : '');
+  return {
+    kind:       'sign',
+    sig_img:    img('sig_img'),
+    sig_img2:   img('sig_img2'),
+    sig_label:  str('sig_label', 60, 'Authorised Signature'),
+    sig_label2: str('sig_label2', 60, 'Received By'),
+    sig_name:   str('sig_name', 80, ''),
+    sig_name2:  str('sig_name2', 80, ''),
+    sig_dlabel: str('sig_dlabel', 40, 'Date'),
+    sig_line:   b.sig_line !== false,
+    sig_date:   ['auto', 'blank', 'off'].includes(b.sig_date) ? b.sig_date : 'auto',
+    sig_layout: ['side', 'stack', 'two'].includes(b.sig_layout) ? b.sig_layout : 'side',
+    sig_h:      Math.round(n(b.sig_h, 8, 40, 16)),
+  };
+}
+
 function _icdHasContent(b) {
+  if (b.kind === 'sign') return true;
   return !!(b.title.trim() || (b.html || '').replace(/<[^>]*>|&nbsp;/g, '').trim() || /<(hr|li)\b/i.test(b.html || ''));
 }
 
+// 'YYYY-MM-DD…' → '17 Dec 2026' (the server prints the same); anything else as is
+function _icdFmtDate(v) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v || ''));
+  if (!m) return String(v || '');
+  return `${m[3]} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+m[2] - 1] || m[2]} ${m[1]}`;
+}
+
+// A signature block's body: signer cell(s) with image, line, label and name,
+// and the date beside or under it. Tables, not flex, so the server's dompdf
+// PDFs match. Mirrors QuotationTemplateService::signHtml.
+function _icdSignHtml(b, date) {
+  const h = b.sig_h;
+  const dateTxt = b.sig_date === 'auto' ? _icdFmtDate(date) : '';
+  const dl = escHtml(b.sig_dlabel);
+  const line = '<div class="icd-sg-l"></div>';
+  const area = (inner, hh) => `<table class="icd-sg-a" style="height:${hh}mm"><tr><td>${inner}</td></tr></table>`;
+  const cell = (src, label, name, extra = '') => area(src ? `<img src="${escHtml(src)}" alt="" style="max-height:${h}mm">` : '', h)
+    + (b.sig_line ? line : '')
+    + (label ? `<div class="icd-sg-b">${escHtml(label)}</div>` : '')
+    + (name ? `<div class="icd-sg-n">${escHtml(name)}</div>` : '')
+    + extra;
+  const dateCell = hh => area(escHtml(dateTxt), hh)
+    + (b.sig_line || !dateTxt ? line : '')
+    + (dl ? `<div class="icd-sg-b">${dl}</div>` : '');
+  const inline = b.sig_date === 'off' ? '' : `<div class="icd-sg-d">${dl ? dl + ': ' : ''}${dateTxt ? escHtml(dateTxt) : '<span class="icd-sg-dl"></span>'}</div>`;
+  const row = cells => {
+    const w = Math.round((100 - 8 * (cells.length - 1)) / cells.length * 100) / 100;
+    return `<table class="icd-sg"><tr>${cells.map((c, i) => (i ? '<td style="width:8%"></td>' : '') + `<td style="width:${w}%">${c}</td>`).join('')}</tr></table>`;
+  };
+  if (b.sig_layout === 'two') {
+    return row([cell(b.sig_img, b.sig_label, b.sig_name, inline), cell(b.sig_img2, b.sig_label2, b.sig_name2, inline)]);
+  }
+  const sign = cell(b.sig_img, b.sig_label, b.sig_name);
+  if (b.sig_date === 'off') return row([sign]);
+  return b.sig_layout === 'stack'
+    ? row([sign + '<div class="icd-sg-sp"></div>' + dateCell(7)])
+    : row([sign, dateCell(h)]);
+}
+
+// Reads a signature photo or scan: the paper turns transparent, the image is
+// cropped to the ink and shrunk until the PNG fits ICD_MAX_SIGN characters.
+async function _icdReadSignature(file) {
+  if (!/^image\/(png|jpe?g)$/i.test(file?.type || '')) throw new Error('Choose a PNG or JPG image.');
+  if (file.size > 10 * 1024 * 1024) throw new Error('That image is too large (max 10 MB).');
+  // A data: URL, not blob: - the page's CSP img-src does not allow blob:
+  const url = await new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result);
+    r.onerror = () => reject(new Error('Could not read that image.'));
+    r.readAsDataURL(file);
+  });
+  {
+    const img = await new Promise((resolve, reject) => {
+      const i = new Image();
+      i.onload = () => resolve(i);
+      i.onerror = () => reject(new Error('Could not read that image.'));
+      i.src = url;
+    });
+    const s = Math.min(1, 1400 / Math.max(img.naturalWidth, img.naturalHeight, 1));
+    const w = Math.max(1, Math.round(img.naturalWidth * s)), h = Math.max(1, Math.round(img.naturalHeight * s));
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0, w, h);
+    const d = ctx.getImageData(0, 0, w, h), px = d.data;
+    let x0 = w, y0 = h, x1 = -1, y1 = -1;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4;
+        const lum = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
+        // Light paper fades out; ink keeps its colour with soft edges
+        const a = px[i + 3] * Math.max(0, Math.min(1, (225 - lum) / 60));
+        px[i + 3] = a;
+        if (a > 24) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      }
+    }
+    if (x1 < 0) throw new Error('No signature found in that image. Use dark ink on a light background.');
+    ctx.putImageData(d, 0, 0);
+    x0 = Math.max(0, x0 - 4); y0 = Math.max(0, y0 - 4); x1 = Math.min(w - 1, x1 + 4); y1 = Math.min(h - 1, y1 + 4);
+    const cw = x1 - x0 + 1, ch = y1 - y0 + 1;
+    let scale = Math.min(1, 600 / cw, 200 / ch);
+    for (let k = 0; k < 14; k++) {
+      const o = document.createElement('canvas');
+      o.width = Math.max(1, Math.round(cw * scale));
+      o.height = Math.max(1, Math.round(ch * scale));
+      o.getContext('2d').drawImage(c, x0, y0, cw, ch, 0, 0, o.width, o.height);
+      const out = o.toDataURL('image/png');
+      if (out.length <= ICD_MAX_SIGN) return out;
+      scale *= 0.82;
+    }
+    throw new Error('That signature image is too detailed. Try a cleaner scan.');
+  }
+}
+
 // Inserts the blocks into a finished invoice document (any template, or a
-// Custom HTML layout). opts: { accent, mg: { left, right }, editable, selId }.
-// editable adds the preview-only drag affordances.
+// Custom HTML layout). opts: { accent, mg: { left, right }, date, editable, selId }.
+// date is what signature blocks print; editable adds the preview-only drag affordances.
 function _icdInject(html, blocks, opts = {}) {
   const list = (blocks || []).map(_icdNormalize).filter(b => b.show && _icdHasContent(b));
   if (!list.length || typeof DOMParser === 'undefined') return html;
@@ -34896,6 +36196,7 @@ function _icdInject(html, blocks, opts = {}) {
 .icd-blk{color:#334155;line-height:1.5;box-sizing:border-box;page-break-inside:avoid;break-inside:avoid;word-wrap:break-word}
 .icd-blk.icd-slot{margin-top:14px;margin-bottom:14px}
 .icd-blk.icd-free{position:absolute;z-index:3;margin:0}
+.icd-pin{position:relative;height:0;margin:0;padding:0;border:0;overflow:visible}
 .icd-blk.icd-box{border:1px solid #e2e8f0;background:#f8fafc;border-radius:6px;padding:10px 12px}
 .icd-blk.icd-accent{border-left:3px solid ${a};padding:2px 0 2px 10px}
 .icd-blk.icd-accent.icd-r{border-left:0;border-right:3px solid ${a};padding:2px 10px 2px 0}
@@ -34912,8 +36213,21 @@ function _icdInject(html, blocks, opts = {}) {
 .icd-blk blockquote{border-left:2px solid #cbd5e1;padding-left:8px;color:#64748b}
 .icd-blk hr{border:0;border-top:1px solid #cbd5e1;margin:.5em 0}
 .icd-blk a{color:inherit}
+.icd-blk .icd-sg,.icd-blk .icd-sg-a{width:100% !important;border-collapse:collapse;table-layout:fixed;margin:0 !important;border:0 !important;font-size:inherit !important}
+.icd-blk .icd-sg td{border:0 !important;background:transparent !important;padding:0 !important;text-align:center !important;font-size:inherit !important;color:inherit;vertical-align:top}
+.icd-blk .icd-sg-a td{vertical-align:bottom;padding-bottom:2px !important}
+.icd-sg-a img{max-width:100%;-webkit-user-drag:none}
+.icd-sg-l{border-top:1px solid #475569;margin:0 6%}
+.icd-sg-b{font-size:.88em;color:#64748b;margin-top:3px}
+.icd-sg-n{font-weight:700;color:#0f172a;margin-top:1px}
+.icd-sg-d{font-size:.88em;color:#64748b;margin-top:5px}
+.icd-sg-dl{display:inline-block;width:50%;height:.9em;border-bottom:1px solid #475569}
+.icd-sg-sp{height:4mm}
 ${opts.editable ? `.icd-blk{cursor:move;user-select:none}.icd-blk:hover{outline:1.5px dashed ${a};outline-offset:3px}
-.icd-blk.icd-sel{outline:1.5px dashed ${a};outline-offset:5px}.icd-blk.icd-drag{opacity:.85;outline-style:solid}` : ''}`;
+.icd-blk.icd-sel{outline:1.5px dashed ${a};outline-offset:5px}.icd-blk.icd-drag{opacity:.85;outline-style:solid}
+.icd-blk.icd-slot.icd-sel{position:relative}
+.icd-rz{position:absolute;right:-11px;bottom:-11px;width:11px;height:11px;border-radius:3px;background:#fff;border:2px solid ${a};cursor:nwse-resize;z-index:4;box-sizing:border-box}
+.icd-rz:hover{background:${a}}` : ''}`;
   doc.head.appendChild(css);
 
   const pg    = doc.querySelector('.pg') || doc.body;
@@ -34947,7 +36261,10 @@ ${opts.editable ? `.icd-blk{cursor:move;user-select:none}.icd-blk:hover{outline:
     const free = b.pos === 'free';
     el.className = `icd-blk ${free ? 'icd-free' : 'icd-slot'}${b.style !== 'plain' ? ' icd-' + b.style : ''}${b.border ? '' : ' icd-nob'}${b.align === 'right' ? ' icd-r' : ''}${opts.selId === b.id ? ' icd-sel' : ''}`;
     let st = `font-size:${b.size}px;text-align:${b.align};`;
-    if (free) {
+    if (free && b.anchor !== 'page') {
+      // Inside its spot's pin: x / y from the spot, width % of the column
+      st += `left:${b.x}mm;top:${b.y}mm;width:${b.width}%;`;
+    } else if (free) {
       st += `left:${b.x}mm;top:${b.y}mm;width:calc((100% - ${mL + mR}mm) * ${b.width / 100});`;
     } else {
       st += `width:${b.width}%;`;
@@ -34956,18 +36273,34 @@ ${opts.editable ? `.icd-blk{cursor:move;user-select:none}.icd-blk:hover{outline:
     }
     el.setAttribute('style', st);
     el.innerHTML = (b.title.trim() ? `<div class="icd-t">${escHtml(b.title.trim())}</div>` : '')
-      + `<div class="icd-c">${typeof RichText !== 'undefined' ? RichText.clean(b.html) : _qtplSanitize(b.html)}</div>`;
+      + `<div class="icd-c">${b.kind === 'sign' ? _icdSignHtml(b, opts.date) : typeof RichText !== 'undefined' ? RichText.clean(b.html) : _qtplSanitize(b.html)}</div>`
+      // Preview only: the corner handle that resizes the selected block
+      + (opts.editable && opts.selId === b.id ? `<span class="icd-rz" title="${b.kind === 'sign' ? 'Drag to resize the signature' : 'Drag to change the width'}"></span>` : '');
     return el;
   };
 
   // Blocks keep their list order within a spot. Every anchor is found before
   // anything is inserted, so one spot's blocks never shift another's anchor.
-  const groups = {};
-  list.forEach(b => { (groups[b.pos] = groups[b.pos] || []).push(b); });
-  const spots = Object.keys(ICD_POSITIONS).filter(p => p !== 'free' && groups[p]).map(p => ({ p, ...anchor(p) }));
+  // Free blocks pinned to a spot go in a zero-height pin at the top of that
+  // spot. The editable preview gets a pin at every spot, so a drop can be
+  // measured against the nearest one above it.
+  const groups = {}, pins = {};
+  list.forEach(b => {
+    const key = b.pos === 'free' && b.anchor !== 'page' ? b.anchor : b.pos;
+    const into = b.pos === 'free' && b.anchor !== 'page' ? pins : groups;
+    (into[key] = into[key] || []).push(b);
+  });
+  const spots = ICD_ANCHORS.filter(p => groups[p] || pins[p] || opts.editable).map(p => ({ p, ...anchor(p) }));
   spots.forEach(({ p, parent, before }) => {
     const frag = doc.createDocumentFragment();
-    groups[p].forEach(b => frag.appendChild(build(b)));
+    if (pins[p] || opts.editable) {
+      const pin = doc.createElement('div');
+      pin.className = 'icd-pin';
+      pin.dataset.icdPin = p;
+      (pins[p] || []).forEach(b => pin.appendChild(build(b)));
+      frag.appendChild(pin);
+    }
+    (groups[p] || []).forEach(b => frag.appendChild(build(b)));
     parent.insertBefore(frag, before && before.parentNode === parent ? before : null);
   });
   if (groups.free) {
@@ -34992,32 +36325,86 @@ const ICD_PRESETS = {
     title: 'Payment Terms', pos: 'bottom', style: 'plain', width: 100,
     html: '<ul><li>Payment is due within 14 days of the invoice date.</li><li>Please quote the invoice number with your payment.</li></ul>',
   }),
-  sign:  () => ({
-    title: '', pos: 'bottom', style: 'plain', width: 40, align: 'right',
-    html: '<p><br><br>______________________________<br>Authorised Signature</p>',
-  }),
+  sign:  () => ({ kind: 'sign', title: '', pos: 'bottom', style: 'plain', width: 70, align: 'right' }),
 };
+
+// ── Bank details block: filled from the business's own bank accounts ──
+// Accounts with no account number, and petty cash / card / loan accounts,
+// are left out. Operating accounts come first, then savings.
+let _icdBankList = null;
+async function _icdBankAccounts() {
+  if (_icdBankList) return _icdBankList;
+  try {
+    const res = await API.accounts();
+    if (res.status !== 200) return [];
+    const rank = { operating: 0, savings: 1 };
+    _icdBankList = (res.body?.data ?? [])
+      .filter(a => (a.bank_account_number || '').trim() && !['petty_cash', 'credit_card', 'loan'].includes(a.category))
+      .sort((a, b) => (rank[a.category] ?? 2) - (rank[b.category] ?? 2));
+    return _icdBankList;
+  } catch (_) { return []; }
+}
+function _icdBankHtml(a) {
+  const rows = [['Bank', a.bank_name], ['Account name', a.account_name], ['Account no', a.bank_account_number], ['Branch', a.branch]]
+    .filter(([, v]) => (v || '').toString().trim())
+    .map(([k, v]) => `<strong>${k}:</strong> ${escHtml(String(v).trim())}`);
+  return `<p>${rows.join('<br>')}</p>`;
+}
+const _icdIsBank = b => !!b && b.kind !== 'sign' && /bank|account/i.test(b.title || '');
+
+// Shows the "Fill from account" picker for a bank block when accounts exist
+async function _isetupSyncBankPicker() {
+  const field = $('#isetup-cd-bank-field'), sel = $('#isetup-cd-bank');
+  if (!field || !sel) return;
+  const b = _isetupSelBlock();
+  if (!_icdIsBank(b)) { field.style.display = 'none'; return; }
+  const list = await _icdBankAccounts();
+  if (_isetupSelBlock() !== b) return;
+  field.style.display = list.length ? '' : 'none';
+  sel.innerHTML = '<option value="" disabled selected hidden>Choose an account...</option>'
+    + list.map(a => `<option value="${escHtml(String(a.id))}">${escHtml(a.account_name || '')}${a.bank_name ? ' · ' + escHtml(a.bank_name) : ''} · ${escHtml(a.bank_account_number)}</option>`).join('');
+}
 
 const _isetupSelBlock = () => _isetupBlocks.find(b => b.id === _isetupBlockSel) || null;
 
 function _isetupPreviewBlocks(html, accent, mg) {
-  return _icdInject(html, _isetupBlocks, { accent, mg, editable: true, selId: _isetupBlockSel });
+  const d = new Date();
+  const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return _icdInject(html, _isetupBlocks, { accent, mg, date: today, editable: true, selId: _isetupBlockSel });
+}
+
+// What the setup list calls a block, and its icon
+function _icdBlockName(b) {
+  return b.title.trim() || (b.kind === 'sign' ? 'Signature' : '')
+    || (b.html || '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40) || 'Text note';
+}
+function _icdBlockIcon(b) {
+  if (b.kind === 'sign') return 'fa-signature';
+  if (/bank|account/i.test(b.title)) return 'fa-building-columns';
+  if (/terms|payment|condition/i.test(b.title)) return 'fa-file-contract';
+  return 'fa-note-sticky';
 }
 
 function _isetupRenderBlockList() {
   const list = $('#isetup-cd-list');
   if (!list) return;
   list.innerHTML = _isetupBlocks.map((b, i) => {
-    const name = b.title.trim() || (b.html || '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40) || 'Untitled block';
     return `<div class="isetup-cd-row${b.id === _isetupBlockSel ? ' active' : ''}${b.show ? '' : ' off'}" data-cd-id="${escHtml(b.id)}">
-      <div class="isetup-cd-info"><div class="isetup-cd-name">${escHtml(name)}</div><div class="isetup-cd-where">${escHtml(ICD_POSITIONS[b.pos])}</div></div>
+      <span class="isetup-cd-ico"><i class="fa ${_icdBlockIcon(b)}"></i></span>
+      <div class="isetup-cd-info"><div class="isetup-cd-name">${escHtml(_icdBlockName(b))}</div><div class="isetup-cd-where">${escHtml(ICD_POSITIONS[b.pos])}${b.show ? '' : ' - hidden'}</div></div>
       <button type="button" class="isetup-cd-act" data-cd-act="up" title="Move up"${i === 0 ? ' disabled' : ''}><i class="fa fa-arrow-up"></i></button>
       <button type="button" class="isetup-cd-act" data-cd-act="toggle" title="${b.show ? 'Hide on invoice' : 'Show on invoice'}"><i class="fa ${b.show ? 'fa-eye' : 'fa-eye-slash'}"></i></button>
       <button type="button" class="isetup-cd-act is-danger" data-cd-act="del" title="Delete"><i class="fa fa-trash"></i></button>
     </div>`;
   }).join('');
-  const addBtn = $('#isetup-cd-add');
-  if (addBtn) addBtn.disabled = _isetupBlocks.length >= ICD_MAX_BLOCKS;
+  const full = _isetupBlocks.length >= ICD_MAX_BLOCKS;
+  $('#isetup-cd-tiles')?.querySelectorAll('[data-cd-preset]').forEach(t => {
+    t.disabled = full;
+    t.title = full ? `You can add up to ${ICD_MAX_BLOCKS} sections.` : '';
+  });
+  const nm = $('#isetup-cd-ed-name');
+  const sel = _isetupSelBlock();
+  if (nm && sel) nm.textContent = 'Editing: ' + _icdBlockName(sel);
 }
 
 // Fills the editor fields from the selected block (no preview refresh)
@@ -35038,18 +36425,81 @@ function _isetupFillBlockEditor() {
   $('#isetup-cd-size').value  = b.size;
   $('#isetup-cd-style').value = b.style;
   $('#isetup-cd-border').checked = b.border;
+  if (b.kind === 'sign') {
+    $('#isetup-cd-sig-layout').value  = b.sig_layout;
+    $('#isetup-cd-sig-label').value   = b.sig_label;
+    $('#isetup-cd-sig-name').value    = b.sig_name;
+    $('#isetup-cd-sig-label2').value  = b.sig_label2;
+    $('#isetup-cd-sig-name2').value   = b.sig_name2;
+    $('#isetup-cd-sig-date').value    = b.sig_date;
+    $('#isetup-cd-sig-dlabel').value  = b.sig_dlabel;
+    $('#isetup-cd-sig-h').value       = b.sig_h;
+    _isetupSigSizeLabel(b);
+    $('#isetup-cd-sig-line').checked  = b.sig_line;
+    const auto = $('#isetup-cd-sig-date option[value="auto"]');
+    if (auto) auto.textContent = _isetupKind === 'quotation' ? 'Quotation date' : 'Invoice date';
+  }
+  const nm = $('#isetup-cd-ed-name');
+  if (nm) nm.textContent = 'Editing: ' + _icdBlockName(b);
   _isetupSyncBlockControls();
+}
+
+function _isetupSigSizeLabel(b) {
+  const v = $('#isetup-cd-sig-h-val');
+  if (v) v.textContent = `${b.sig_h} mm`;
+}
+
+// The uploaded signature thumbnails and their Remove buttons
+function _isetupRenderSigPads() {
+  const b = _isetupSelBlock();
+  if (!b || b.kind !== 'sign') return;
+  [1, 2].forEach(n => {
+    const src = n === 1 ? b.sig_img : b.sig_img2;
+    const pad = $(`#isetup-cd-sig-pad${n}`);
+    if (pad) {
+      pad.innerHTML = src ? `<img src="${escHtml(src)}" alt="Signature">` : '<span><i class="fa fa-signature"></i> Click to upload a signature</span>';
+      pad.title = 'PNG or JPG. The paper background is removed.';
+    }
+    const rm = document.querySelector(`[data-sig-rm="${n}"]`);
+    if (rm) rm.disabled = !src;
+  });
 }
 
 function _isetupSyncBlockControls() {
   const b = _isetupSelBlock();
   if (!b) return;
+  const sign = b.kind === 'sign';
+  $('#isetup-cd-text-field').style.display = sign ? 'none' : '';
+  $('#isetup-cd-sig').style.display = sign ? '' : 'none';
+  if (sign) {
+    const two = b.sig_layout === 'two';
+    $('#isetup-cd-sig-signer2').style.display = two ? '' : 'none';
+    $('#isetup-cd-sig-head1').textContent = two ? 'First signature' : 'Signature';
+    const dl = $('#isetup-cd-sig-dlabel-field');
+    if (dl) dl.style.display = b.sig_date === 'off' ? 'none' : '';
+    _isetupRenderSigPads();
+  }
+  // A signature has no heading (unless an older one already has one),
+  // and text size / style do little for it
+  const show = (id, on) => { const el = $(id); if (el) el.style.display = on ? '' : 'none'; };
+  show('#isetup-cd-title-field', !sign || !!b.title.trim());
+  show('#isetup-cd-size-field', !sign);
+  show('#isetup-cd-style-field', !sign);
   const free = $('#isetup-cd-free');
   if (free) free.style.display = b.pos === 'free' ? '' : 'none';
+  // A pinned block's x / y count from its spot, not the page corner
+  const pinned = b.pos === 'free' && b.anchor !== 'page';
+  const xl = $('#isetup-cd-x-lbl'), yl = $('#isetup-cd-y-lbl'), ah = $('#isetup-cd-anchor-hint');
+  if (xl) xl.textContent = pinned ? 'Across (mm)' : 'From left (mm)';
+  if (yl) yl.textContent = pinned ? 'Down (mm)' : 'From top (mm)';
+  if (ah) {
+    ah.style.display = pinned ? '' : 'none';
+    ah.querySelector('span').textContent = pinned ? `Moves with: ${ICD_POSITIONS[b.anchor]}` : '';
+  }
   // Plain text has no border to remove
-  const bf = $('#isetup-cd-border-field');
-  if (bf) bf.style.display = b.style === 'plain' ? 'none' : '';
+  show('#isetup-cd-border-field', !sign && b.style !== 'plain');
   $('#isetup-cd-align')?.querySelectorAll('button').forEach(btn => btn.classList.toggle('on', btn.dataset.align === b.align));
+  _isetupSyncBankPicker();
 }
 
 function _isetupSelectBlock(id) {
@@ -35065,14 +36515,26 @@ function _isetupBlocksChanged(now) {
   _isetupCdTimer = setTimeout(() => _isetupUpdatePreview(true), 160);
 }
 
-$('#isetup-cd-add')?.addEventListener('click', () => {
-  if (_isetupBlocks.length >= ICD_MAX_BLOCKS) return;
-  const preset = ICD_PRESETS[$('#isetup-cd-preset')?.value] || ICD_PRESETS.blank;
+$('#isetup-cd-tiles')?.addEventListener('click', e => {
+  const tile = e.target.closest('[data-cd-preset]');
+  if (!tile || tile.disabled || _isetupBlocks.length >= ICD_MAX_BLOCKS) return;
+  const preset = ICD_PRESETS[tile.dataset.cdPreset] || ICD_PRESETS.blank;
   const b = _icdNormalize(preset());
   _isetupBlocks.push(b);
   _isetupSelectBlock(b.id);
   _isetupBlocksChanged(true);
-  setTimeout(() => ($('#isetup-cd-title')?.value ? $('#isetup-cd-text')?._rte?.body : $('#isetup-cd-title'))?.focus(), 30);
+  // A new bank block takes the first bank account, unless the text was
+  // already typed over while the list loaded
+  if (tile.dataset.cdPreset === 'bank') {
+    const sample = b.html;
+    _icdBankAccounts().then(list => {
+      if (list.length && b.html === sample && _isetupBlocks.includes(b)) _isetupSetBlockHtml(b, _icdBankHtml(list[0]));
+    });
+  }
+  setTimeout(() => {
+    $('#isetup-cd-editor')?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    if (b.kind !== 'sign') ($('#isetup-cd-title')?.value ? $('#isetup-cd-text')?._rte?.body : $('#isetup-cd-title'))?.focus({ preventScroll: true });
+  }, 30);
 });
 
 $('#isetup-cd-list')?.addEventListener('click', async e => {
@@ -35112,13 +36574,88 @@ $('#isetup-cd-editor')?.addEventListener('input', e => {
   const b = _isetupSelBlock();
   if (!b) return;
   const t = e.target;
-  if (t.id === 'isetup-cd-title') { b.title = t.value.slice(0, 80); _isetupRenderBlockList(); }
+  if (t.id === 'isetup-cd-title') { b.title = t.value.slice(0, 80); _isetupRenderBlockList(); _isetupSyncBankPicker(); }
   else if (t.closest?.('.bp-rte-body')) { b.html = $('#isetup-cd-text')?.value || ''; _isetupRenderBlockList(); }
-  else if (t.id === 'isetup-cd-x' || t.id === 'isetup-cd-y' || t.id === 'isetup-cd-width' || t.id === 'isetup-cd-size') {
+  else if (t.id === 'isetup-cd-x' || t.id === 'isetup-cd-y' || t.id === 'isetup-cd-width' || t.id === 'isetup-cd-size' || t.id === 'isetup-cd-sig-h') {
     if (t.value === '') return;
-    Object.assign(b, _icdNormalize({ ...b, [{ 'isetup-cd-x': 'x', 'isetup-cd-y': 'y', 'isetup-cd-width': 'width', 'isetup-cd-size': 'size' }[t.id]]: t.value }));
+    Object.assign(b, _icdNormalize({ ...b, [{ 'isetup-cd-x': 'x', 'isetup-cd-y': 'y', 'isetup-cd-width': 'width', 'isetup-cd-size': 'size', 'isetup-cd-sig-h': 'sig_h' }[t.id]]: t.value }));
+    if (t.id === 'isetup-cd-sig-h') _isetupSigSizeLabel(b);
+  } else if (ISETUP_SIG_TEXT[t.id]) {
+    Object.assign(b, _icdNormalize({ ...b, [ISETUP_SIG_TEXT[t.id]]: t.value }));
   } else return;
   _isetupBlocksChanged();
+});
+
+// "Fill from account": writes the chosen account into the bank block's text.
+// The text stays editable afterwards.
+function _isetupSetBlockHtml(b, html) {
+  b.html = html;
+  if (_isetupSelBlock() === b) {
+    const ta = $('#isetup-cd-text');
+    if (ta) { ta.value = html; if (ta._rte) RichText.refresh(ta); }
+  }
+  _isetupRenderBlockList();
+  _isetupBlocksChanged(true);
+}
+// In-app styled list instead of the OS dropdown
+if ($('#isetup-cd-bank')) makeSelectSearchable($('#isetup-cd-bank'));
+$('#isetup-cd-bank')?.addEventListener('change', async e => {
+  const b = _isetupSelBlock();
+  const a = (await _icdBankAccounts()).find(x => String(x.id) === e.target.value);
+  e.target.value = '';
+  if (b && a) _isetupSetBlockHtml(b, _icdBankHtml(a));
+});
+
+// Signature block text fields → block keys
+const ISETUP_SIG_TEXT = {
+  'isetup-cd-sig-label':  'sig_label',
+  'isetup-cd-sig-name':   'sig_name',
+  'isetup-cd-sig-label2': 'sig_label2',
+  'isetup-cd-sig-name2':  'sig_name2',
+  'isetup-cd-sig-dlabel': 'sig_dlabel',
+};
+
+// Upload / remove a signature image. Which signer the file picker is for.
+let _isetupSigSlot = 1;
+let _isetupSigBusy = false;
+$('#isetup-cd-sig')?.addEventListener('click', e => {
+  const b = _isetupSelBlock();
+  if (!b || b.kind !== 'sign') return;
+  const pad = e.target.closest('.isetup-sig-pad');
+  const up  = e.target.closest('[data-sig-up]');
+  const rm  = e.target.closest('[data-sig-rm]');
+  if (up || pad) {
+    if (_isetupSigBusy) return;
+    _isetupSigSlot = up ? +up.dataset.sigUp : (pad.id.endsWith('2') ? 2 : 1);
+    const f = $('#isetup-cd-sig-file');
+    f.value = '';
+    f.click();
+  } else if (rm) {
+    b[+rm.dataset.sigRm === 2 ? 'sig_img2' : 'sig_img'] = '';
+    _isetupRenderSigPads();
+    _isetupBlocksChanged(true);
+  }
+});
+$('#isetup-cd-sig-file')?.addEventListener('change', async e => {
+  const file = e.target.files?.[0];
+  const b = _isetupSelBlock();
+  if (!file || !b || b.kind !== 'sign') return;
+  const slot = _isetupSigSlot;
+  const pad = $(`#isetup-cd-sig-pad${slot}`);
+  _isetupSigBusy = true;
+  pad?.classList.add('is-busy');
+  if (pad) pad.innerHTML = '<i class="fa fa-spinner fa-spin"></i>';
+  try {
+    b[slot === 2 ? 'sig_img2' : 'sig_img'] = await _icdReadSignature(file);
+    _isetupBlocksChanged(true);
+  } catch (err) {
+    toast(err.message || 'Could not read that image.', 'error');
+  } finally {
+    _isetupSigBusy = false;
+    pad?.classList.remove('is-busy');
+    // The user may have picked another block meanwhile
+    _isetupRenderSigPads();
+  }
 });
 $('#isetup-cd-editor')?.addEventListener('change', e => {
   const b = _isetupSelBlock();
@@ -35127,10 +36664,14 @@ $('#isetup-cd-editor')?.addEventListener('change', e => {
   if (t.id === 'isetup-cd-pos') { b.pos = t.value; _isetupRenderBlockList(); _isetupSyncBlockControls(); }
   else if (t.id === 'isetup-cd-style') { b.style = t.value; _isetupSyncBlockControls(); }
   else if (t.id === 'isetup-cd-border') b.border = t.checked;
-  else if (['isetup-cd-x', 'isetup-cd-y', 'isetup-cd-width', 'isetup-cd-size'].includes(t.id)) {
+  else if (t.id === 'isetup-cd-sig-layout') { b.sig_layout = t.value; _isetupSyncBlockControls(); }
+  else if (t.id === 'isetup-cd-sig-date') { b.sig_date = t.value; _isetupSyncBlockControls(); }
+  else if (t.id === 'isetup-cd-sig-line') b.sig_line = t.checked;
+  else if (['isetup-cd-x', 'isetup-cd-y', 'isetup-cd-width', 'isetup-cd-size', 'isetup-cd-sig-h'].includes(t.id)) {
     // Show the clamped value once the user leaves the field
     $('#isetup-cd-x').value = b.x; $('#isetup-cd-y').value = b.y;
     $('#isetup-cd-width').value = b.width; $('#isetup-cd-size').value = b.size;
+    if (b.kind === 'sign') $('#isetup-cd-sig-h').value = b.sig_h;
     return;
   } else return;
   _isetupBlocksChanged(true);
@@ -35143,6 +36684,72 @@ $('#isetup-cd-align')?.addEventListener('click', e => {
   _isetupSyncBlockControls();
   _isetupBlocksChanged(true);
 });
+
+// Drag the corner handle of the selected block on the preview. A text block
+// changes width; a signature grows or shrinks as a whole (width and
+// signature height together). The preview is changed in place while
+// dragging and redrawn from the block on release.
+function _isetupResizeBlock(doc, el, b, e) {
+  const sx = e.clientX, sy = e.clientY;
+  const r  = el.getBoundingClientRect();
+  const w0 = r.width || 1, h0 = r.height || 1;
+  const sign = b.kind === 'sign';
+  const sh0 = b.sig_h;
+  let avail;
+  if (b.pos === 'free' && el.parentElement?.classList.contains('icd-pin')) {
+    // A pinned block's width % is of its pin (the spot's column)
+    avail = el.parentElement.getBoundingClientRect().width;
+  } else if (b.pos === 'free') {
+    const pg = doc.querySelector('.pg') || doc.body;
+    const lv = _isetupReadLive();
+    avail = pg.getBoundingClientRect().width - ((lv.mgLeft || 0) + (lv.mgRight || 0)) * INV_MM_PX;
+  } else if (el.parentElement) {
+    // A slot block's width % is of its parent's content box
+    const ps = getComputedStyle(el.parentElement);
+    avail = el.parentElement.clientWidth - (parseFloat(ps.paddingLeft) || 0) - (parseFloat(ps.paddingRight) || 0);
+  }
+  if (!(avail > 0)) avail = w0;
+  const minW = avail * 0.1;
+  // The signature areas (not the fixed-height date box of the stacked layout)
+  const areas = sign ? [...el.querySelectorAll('.icd-sg-a')].filter(t => t.style.height === `${sh0}mm`) : [];
+  const imgs  = sign ? [...el.querySelectorAll('.icd-sg-a img')] : [];
+  let nw = w0, nh = sh0, moved = false;
+  el.classList.add('icd-drag');
+  const move = ev => {
+    const dx = ev.clientX - sx, dy = ev.clientY - sy;
+    if (!moved && Math.abs(dx) < 2 && Math.abs(dy) < 2) return;
+    moved = true;
+    if (sign) {
+      // Diagonal drag scales the whole signature
+      let k = ((w0 + dx) / w0 + (h0 + dy) / h0) / 2;
+      const lo = Math.max(8 / sh0, minW / w0), hi = Math.min(40 / sh0, avail / w0);
+      k = lo <= hi ? Math.min(hi, Math.max(lo, k)) : Math.min(40 / sh0, Math.max(8 / sh0, k));
+      nw = Math.min(avail, Math.max(minW, w0 * k));
+      nh = Math.min(40, Math.max(8, sh0 * k));
+      areas.forEach(t => { t.style.height = nh + 'mm'; });
+      imgs.forEach(i => { i.style.maxHeight = nh + 'mm'; });
+    } else {
+      nw = Math.min(avail, Math.max(minW, w0 + dx));
+    }
+    el.style.width = nw + 'px';
+  };
+  let done = false;
+  const up = () => {
+    if (done) return;
+    done = true;
+    doc.removeEventListener('mousemove', move);
+    doc.removeEventListener('mouseup', up);
+    window.removeEventListener('mouseup', up);
+    el.classList.remove('icd-drag');
+    if (!moved) return;
+    Object.assign(b, _icdNormalize({ ...b, width: Math.round(nw / avail * 100), ...(sign ? { sig_h: Math.round(nh) } : {}) }));
+    _isetupFillBlockEditor();
+    _isetupBlocksChanged(true);
+  };
+  doc.addEventListener('mousemove', move);
+  doc.addEventListener('mouseup', up);
+  window.addEventListener('mouseup', up);
+}
 
 // Drag blocks on the preview. Clicking a block selects it; dragging it more
 // than a few pixels turns it into a free-position block at the drop spot.
@@ -35158,6 +36765,7 @@ $('#isetup-prev-frame')?.addEventListener('load', () => {
     if (!b) return;
     e.preventDefault();
     e.stopPropagation();
+    if (e.target.closest('.icd-rz')) { _isetupResizeBlock(doc, el, b, e); return; }
     const pg = doc.querySelector('.pg') || doc.body;
     const sx = e.clientX, sy = e.clientY;
     let started = false, ox = 0, oy = 0, w = 0, pw = 0, x = 0, y = 0;
@@ -35188,15 +36796,30 @@ $('#isetup-prev-frame')?.addEventListener('load', () => {
       doc.removeEventListener('mouseup', up);
       window.removeEventListener('mouseup', up);
       if (started) {
-        if (b.pos !== 'free') {
-          // Keep the on-screen width when leaving the layout flow
-          const lv = _isetupReadLive();
-          const content = pw - ((lv.mgLeft || 0) + (lv.mgRight || 0)) * INV_MM_PX;
-          b.width = Math.round(Math.min(100, Math.max(10, content > 0 ? w / content * 100 : 100)));
-        }
+        // Pin the block to the nearest layout spot above where it was
+        // dropped, so it moves with that part of the invoice when a real
+        // one is longer or shorter than the sample
+        const r = el.getBoundingClientRect();
+        let pin = null;
+        doc.querySelectorAll('[data-icd-pin]').forEach(p => {
+          if (p.getBoundingClientRect().top <= r.top + 1) pin = p;
+        });
+        const pct = basis => Math.round(Math.min(100, Math.max(10, basis > 0 ? w / basis * 100 : 100)));
         b.pos = 'free';
-        b.x = Math.round(x / INV_MM_PX * 10) / 10;
-        b.y = Math.round(y / INV_MM_PX * 10) / 10;
+        if (pin) {
+          const pr = pin.getBoundingClientRect();
+          b.anchor = pin.dataset.icdPin;
+          b.x = Math.round(Math.max(0, r.left - pr.left) / INV_MM_PX * 10) / 10;
+          b.y = Math.round(Math.max(0, r.top - pr.top) / INV_MM_PX * 10) / 10;
+          b.width = pct(pr.width);
+        } else {
+          // Dropped in the header, above every spot: from the page's top-left
+          const lv = _isetupReadLive();
+          b.anchor = 'page';
+          b.x = Math.round(x / INV_MM_PX * 10) / 10;
+          b.y = Math.round(y / INV_MM_PX * 10) / 10;
+          b.width = pct(pw - ((lv.mgLeft || 0) + (lv.mgRight || 0)) * INV_MM_PX);
+        }
       }
       _isetupSelectBlock(b.id);
       _isetupBlocksChanged(true);

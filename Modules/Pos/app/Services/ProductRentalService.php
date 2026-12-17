@@ -44,13 +44,16 @@ class ProductRentalService
     }
 
     /**
+     * @param  array{date_from?: ?string, date_to?: ?string}  $filters  Sales → Rental date bar (rented date)
      * @return LengthAwarePaginator<int, ProductRental>
      */
-    public function list(Business $business, ?string $status, ?string $search, int $perPage = 25, ?int $customerId = null): LengthAwarePaginator
+    public function list(Business $business, ?string $status, ?string $search, int $perPage = 25, ?int $customerId = null, array $filters = []): LengthAwarePaginator
     {
         return ProductRental::query()
             ->where('business_id', $business->id)
             ->when($customerId, fn ($q) => $q->where('pos_customer_id', $customerId))
+            ->when(! empty($filters['date_from']), fn ($q) => $q->whereDate('rented_at', '>=', $filters['date_from']))
+            ->when(! empty($filters['date_to']), fn ($q) => $q->whereDate('rented_at', '<=', $filters['date_to']))
             ->with(['customer:id,name,phone,email', 'product:id,name,sku', 'sale:id,sale_number'])
             ->when($status && $status !== 'all', function ($q) use ($status) {
                 if ($status === 'overdue') {

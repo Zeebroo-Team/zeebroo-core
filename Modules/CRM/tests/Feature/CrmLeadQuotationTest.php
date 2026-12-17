@@ -963,6 +963,58 @@ test('custom data blocks print in the built-in quotation layout and its PDF', fu
     expect($pdf->getStatusCode())->toBe(200);
 });
 
+test('signature blocks print the uploaded signature, labels and the quotation date', function () {
+    $png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    $q   = crmQuoteCreate();
+    $q->forceFill(['quote_date' => '2026-03-05'])->save();
+    crmQuoteSetupSave(['custom_blocks' => [
+        ['kind' => 'sign', 'sig_img' => $png, 'sig_name' => 'A. Perera <b>x</b>', 'pos' => 'bottom'],
+    ]]);
+
+    $html = view('sales::quotations.print', app(QuotationPrintService::class)->viewData($this->business, $q->fresh()))->render();
+
+    expect($html)->toContain('<table class="icd-sg">')
+        ->toContain('src="' . $png . '"')
+        ->toContain('Authorised Signature')
+        ->toContain('A. Perera x')
+        // side by side: the quotation's date above the "Date" label
+        ->toContain('05 Mar 2026')
+        ->and(crmQuote('pdf', 3, [$this->lead->id, $q->id])->getStatusCode())->toBe(200);
+
+    // Custom HTML layouts get it too; a blank date prints a line to fill in, not the date
+    crmQuoteSetupSave([
+        'template'      => 'custom',
+        'custom_html'   => '<html><head></head><body><p>END</p></body></html>',
+        'custom_blocks' => [['kind' => 'sign', 'sig_date' => 'blank', 'sig_layout' => 'two', 'pos' => 'bottom']],
+    ]);
+    $custom = app(QuotationTemplateService::class)->render($this->business, $q->fresh());
+
+    expect($custom)->toContain('Received By')
+        ->toContain('class="icd-sg-dl"')
+        ->not->toContain('05 Mar 2026');
+});
+
+test('signature blocks keep only PNG / JPEG images and refuse blocks too large to store', function () {
+    $res = crmQuoteSetupSave(['custom_blocks' => [
+        ['kind' => 'sign', 'sig_img' => 'data:image/svg+xml;base64,PHN2Zz4=', 'sig_label' => '', 'sig_h' => 30],
+    ]]);
+    $b = $res->getData(true)['data']['custom_blocks'][0];
+
+    expect($b['kind'])->toBe('sign')
+        ->and($b['sig_img'])->toBe('')
+        // emptied on purpose stays empty; missing gets the default
+        ->and($b['sig_label'])->toBe('')
+        ->and($b['sig_label2'])->toBe('Received By')
+        ->and($b['sig_date'])->toBe('auto')
+        ->and($b['sig_h'])->toBe(30);
+
+    $big   = 'data:image/png;base64,' . str_repeat('A', QuotationTemplateService::MAX_SIGN_IMG - 30);
+    $three = array_fill(0, 3, ['kind' => 'sign', 'sig_img' => $big, 'sig_img2' => $big]);
+    expect(crmQuoteSetupSave(['custom_blocks' => $three])->getStatusCode())->toBe(422)
+        ->and(crmQuoteStatus(fn () => crmQuoteSetupSave(['custom_blocks' => [['kind' => 'sign', 'sig_img' => $big . str_repeat('A', 100)]]])))->toBe(422)
+        ->and(crmQuoteStatus(fn () => crmQuoteSetupSave(['custom_blocks' => [['kind' => 'sign', 'sig_layout' => 'diagonal']]])))->toBe(422);
+});
+
 test('custom data blocks are placed around the tables of a custom HTML quotation', function () {
     $q = crmQuoteCreate();
     crmQuoteSetupSave([
@@ -993,6 +1045,27 @@ test('custom data blocks are placed around the tables of a custom HTML quotation
         ->and($at('TOTALSBLK'))->toBeLessThan($at('END'))
         ->and($at('BOTTOMBLK'))->toBeGreaterThan($at('END'))
         ->and($at('FREEBLK'))->toBeGreaterThan($at('BOTTOMBLK'));
+});
+
+test('a free block pinned to a spot is drawn in that spot, from the spot', function () {
+    $q = crmQuoteCreate();
+    crmQuoteSetupSave([
+        'template'      => 'custom',
+        'custom_html'   => '<html><head></head><body><h1>HEAD</h1><table><tr><td>ITEMS</td></tr></table><p>END</p></body></html>',
+        'custom_blocks' => [
+            ['title' => 'BANKBLK', 'pos' => 'after-totals'],
+            ['title' => 'SIGNBLK', 'pos' => 'free', 'anchor' => 'after-totals', 'x' => 100, 'y' => 4, 'width' => 40],
+        ],
+    ]);
+
+    $html = app(QuotationTemplateService::class)->render($this->business, $q->fresh());
+    $at   = fn (string $s) => strpos($html, $s);
+
+    expect($html)->toContain('<div class="icd-pin"><div class="icd-blk icd-free" style="font-size:11px;text-align:left;left:100mm;top:4mm;width:40%;">')
+        ->and($at('SIGNBLK'))->toBeGreaterThan($at('ITEMS'))
+        ->and($at('SIGNBLK'))->toBeLessThan($at('BANKBLK'))
+        ->and($at('BANKBLK'))->toBeLessThan($at('END'))
+        ->and(crmQuoteStatus(fn () => crmQuoteSetupSave(['custom_blocks' => [['pos' => 'free', 'anchor' => 'sideways']]])))->toBe(422);
 });
 
 test('the new migrations roll back and run again on SQLite', function () {

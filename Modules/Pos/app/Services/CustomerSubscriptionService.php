@@ -95,14 +95,18 @@ class CustomerSubscriptionService
     }
 
     /**
+     * @param  array{date_from?: ?string, date_to?: ?string, period?: ?string}  $filters  Sales → Recurring Sales filter bar (start date, period)
      * @return LengthAwarePaginator<int, CustomerSubscription>
      */
-    public function list(Business $business, ?string $status, ?int $customerId, ?string $search, int $perPage = 25): LengthAwarePaginator
+    public function list(Business $business, ?string $status, ?int $customerId, ?string $search, int $perPage = 25, array $filters = []): LengthAwarePaginator
     {
         return CustomerSubscription::query()
             ->where('business_id', $business->id)
             ->with(['customer:id,name,phone,email', 'product:id,name,sku'])
             ->when($status && $status !== 'all', fn ($q) => $q->where('status', $status))
+            ->when(! empty($filters['date_from']), fn ($q) => $q->whereDate('started_at', '>=', $filters['date_from']))
+            ->when(! empty($filters['date_to']), fn ($q) => $q->whereDate('started_at', '<=', $filters['date_to']))
+            ->when(! empty($filters['period']), fn ($q) => $q->where('recurring_period', $filters['period']))
             ->when($customerId, fn ($q) => $q->where('pos_customer_id', $customerId))
             ->when($search, function ($q) use ($search) {
                 $q->where(function ($qq) use ($search) {

@@ -172,6 +172,7 @@ Route::middleware(['auth:sanctum', EnsureSubscriptionSettled::class, \Modules\Po
 
     Route::post('online/products',        [PosProductApiController::class, 'store']  )->name('online.products.store');
     Route::post('online/products/import', [PosProductApiController::class, 'import'] )->name('online.products.import');
+    Route::post('online/products/import/check-skus', [PosProductApiController::class, 'importCheckSkus'])->name('online.products.import.check-skus');
     Route::get ('online/products/export', [PosProductApiController::class, 'export'] )->name('online.products.export');
     Route::patch('online/products/{product}', [PosProductApiController::class, 'update'])->name('online.products.update');
     Route::post('online/products/{product}/quick-setup', [PosProductApiController::class, 'quickSetup'])->name('online.products.quick-setup');
@@ -303,6 +304,13 @@ Route::middleware(['auth:sanctum', EnsureSubscriptionSettled::class, \Modules\Po
     Route::post ('expenses/offline',       [PosOfflineRecordApiController::class, 'storeExpense'] )->name('expenses.offline');
     Route::get  ('sales/history',          [PosSaleApiController::class, 'history']         )->name('sales.history');
     Route::get  ('sales/pending-credits',  [PosSaleApiController::class, 'pendingCredits']  )->name('sales.pending-credits');
+    // Sales → Report window: one report per Sales tab, previewed and saved as PDF / CSV (SalesTabReportService)
+    $salesReports = implode('|', array_keys(\Modules\Pos\Services\SalesTabReportService::REPORTS));
+    Route::get  ('sales/reports/{report}',     [\Modules\Pos\Http\Controllers\Api\PosSalesTabReportApiController::class, 'show'])->where('report', $salesReports)->name('sales.reports.show');
+    Route::get  ('sales/reports/{report}/pdf', [\Modules\Pos\Http\Controllers\Api\PosSalesTabReportApiController::class, 'pdf']) ->where('report', $salesReports)->name('sales.reports.pdf');
+    Route::get  ('sales/reports/{report}/csv', [\Modules\Pos\Http\Controllers\Api\PosSalesTabReportApiController::class, 'csv']) ->where('report', $salesReports)->name('sales.reports.csv');
+    Route::get  ('sales/reports/{report}/record/{id}', [\Modules\Pos\Http\Controllers\Api\PosSalesTabReportApiController::class, 'record'])
+        ->where(['report' => $salesReports, 'id' => '[0-9]+|\d{4}-\d{2}-\d{2}'])->name('sales.reports.record');
     Route::get  ('sales/{sale}',           [PosSaleApiController::class, 'show']            )->name('sales.show');
     Route::post ('sales/{sale}/void',      [PosSaleApiController::class, 'void']            )->name('sales.void');
     Route::post ('sales/{sale}/return',    [PosSaleReturnApiController::class, 'store']     )->name('sales.return');

@@ -40,14 +40,14 @@
             @if($item['discountValue'] > 0)
                 {{ $item['discountType'] === 'flat' ? '−'.$money($discAmt) : $fmtPct($item['discountValue']).'%' }}
             @else
-                —
+                -
             @endif
         </td>
         <td class="r" style="{{ $item['taxValue'] > 0 ? 'color:#10b981;font-size:10px' : 'color:#94a3b8' }}">
             @if($item['taxValue'] > 0)
                 {{ $item['taxType'] === 'flat' ? $money($item['taxValue']) : $fmtPct($item['taxValue']).'%' }}
             @else
-                —
+                -
             @endif
         </td>
         <td class="r b">{{ $money($item['lineTotal']) }}</td>

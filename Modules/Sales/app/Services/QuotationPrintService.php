@@ -69,7 +69,7 @@ class QuotationPrintService
             'accentColor'          => $accentColor,
             'letterheadCanvasJson' => $letterheadCanvasJson,
             // Quotation Setup → Custom Data blocks, by position (+ 'css')
-            'quotationBlocks'      => $this->templates->blockSlots($business, $accentColor),
+            'quotationBlocks'      => $this->templates->blockSlots($business, $accentColor, [0, 0], $this->templates->blockDate($quotation)),
         ];
     }
 
@@ -102,7 +102,7 @@ class QuotationPrintService
                 'pdf'     => true,
                 'logoSrc' => $this->logoDataUri($business),
                 // Free-position blocks are measured from the page edge; the PDF's @page margins (15mm / 16mm) already shift them
-                'quotationBlocks' => $this->templates->blockSlots($business, $view['accentColor'], [15, 16]),
+                'quotationBlocks' => $this->templates->blockSlots($business, $view['accentColor'], [15, 16], $this->templates->blockDate($quotation)),
             ] + $view;
             $binary = Pdf::loadView('sales::quotations.print', $data)->setPaper('a4')->output();
         }

@@ -318,8 +318,8 @@ body.dark .mac-window select.po-field-input option{background:#2c2c30;color:#f5f
 .crm-imp-help-icon{width:26px;height:26px;border-radius:7px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:13px;color:#fff;background:var(--tile);box-shadow:none}
 .crm-imp-help-icon--plain{color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent)}
 /* CRM dialogs: flat ribbon blue title icons and primary buttons, no gradients */
-.modal-overlay[id^="crm-"] .mac-title-icon{color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent);box-shadow:none;font-size:15px}
-.modal-overlay[id^="crm-"] .po-btn-primary{background:var(--accent);box-shadow:none}
+.modal-overlay[id^="crm-"] .mac-title-icon,#sal-report-modal .mac-title-icon{color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent);box-shadow:none;font-size:15px}
+.modal-overlay[id^="crm-"] .po-btn-primary,#sal-report-modal .po-btn-primary{background:var(--accent);box-shadow:none}
 .crm-imp-note{display:flex;align-items:center;gap:8px;padding:9px 14px;border-radius:10px;background:rgba(0,122,255,.07);color:var(--mac-text);font-size:12.5px}
 .crm-imp-note i{color:var(--mac-accent)}
 .crm-imp-history td:nth-child(n+6):not(:last-child),.crm-imp-history th:nth-child(n+6):not(:last-child){text-align:right;font-variant-numeric:tabular-nums}
@@ -2046,6 +2046,96 @@ body.dark .crm-assign-win .crm-assign-primary:has(input:checked){color:#ffb340}
 .crm-audit-table td div{word-break:break-all}
 /* CRM sales analysis report (ribbon → Report) */
 .crm-rep-win{container-type:inline-size}
+/* Sales → Report window (same layout as CRM Reports) */
+.sal-rep-win{width:1240px;max-width:96vw;height:86vh;container-type:inline-size}
+.sal-rep-cols{display:flex;align-items:flex-end;gap:3px;height:120px;padding-top:4px}
+.sal-rep-col{flex:1 1 0;min-width:3px;display:flex;flex-direction:column;justify-content:flex-end;height:100%}
+.sal-rep-col i{display:block;border-radius:3px 3px 0 0;background:var(--accent);min-height:1px}
+.sal-rep-col:hover i{opacity:.75}
+.sal-rep-cols-axis{display:flex;justify-content:space-between;font-size:10.5px;color:var(--mac-muted);margin-top:4px}
+.sal-rep-truncated{color:#b45309}
+/* Footer: row count on the left, Close then Download (primary last) on the right */
+.sal-rep-footer{align-items:center}
+.sal-rep-footer .crm-rep-foot-note{margin-right:auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sal-rep-footer .crm-rep-dl-menu{left:auto;right:0}
+#sal-report-modal .po-btn-primary:hover:not(:disabled){opacity:1;filter:brightness(1.06)}
+#sal-report-modal .po-btn-primary:focus:not(:focus-visible){outline:none}
+.sal-rep-dl-caret{font-size:9px;opacity:.85;margin-left:1px}
+/* Columns picker */
+.sal-rep-cols-wrap{position:relative;margin-left:auto}
+#sal-report-modal .crm-rep-toolbar .crm-rep-chart-toggle{margin-left:0}
+#sal-report-cols-btn[aria-expanded=true]{color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.sal-rep-cols-count{font-size:11px;color:var(--mac-muted);font-variant-numeric:tabular-nums}
+.sal-rep-cols-menu{position:absolute;top:calc(100% + 6px);right:0;width:270px;max-height:380px;display:flex;flex-direction:column;border-radius:10px;background:var(--mac-panel,#fff);box-shadow:0 0 0 .5px rgba(0,0,0,.18),0 10px 30px rgba(0,0,0,.18);z-index:30;overflow:hidden}
+.sal-rep-cols-menu[hidden]{display:none}
+body.dark .sal-rep-cols-menu{background:#2c2c30}
+.sal-rep-cols-head{display:flex;align-items:center;gap:4px;padding:9px 10px 7px 12px;border-bottom:1px solid var(--mac-line)}
+.sal-rep-cols-head span{flex:1;font-size:12px;font-weight:600;color:var(--mac-text)}
+.sal-rep-cols-head button{border:0;background:transparent;color:var(--accent);font:inherit;font-size:12px;padding:3px 6px;border-radius:5px;cursor:pointer}
+.sal-rep-cols-head button:hover{background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.sal-rep-cols-list{overflow-y:auto;padding:5px}
+.sal-rep-cols-list label{display:flex;align-items:center;gap:9px;padding:5px 8px;border-radius:6px;font-size:12.5px;color:var(--mac-text);cursor:pointer}
+.sal-rep-cols-list label:hover{background:var(--mac-hover,rgba(0,0,0,.05))}
+.sal-rep-cols-list input{accent-color:var(--accent);margin:0}
+.sal-rep-cols-list label.is-locked{opacity:.55;cursor:default}
+.sal-rep-cols-list small{margin-left:auto;font-size:10.5px;color:var(--mac-muted)}
+/* Rows open in place */
+.crm-rep-main > .crm-rep-card[hidden]{display:none}
+#sal-report-hint:empty{display:none}
+#sal-report-rows tr[data-srep-row]{cursor:pointer}
+#sal-report-rows tr[data-srep-row]:hover td{background:color-mix(in srgb,var(--accent) 5%,transparent)}
+#sal-report-rows tr[data-srep-row].open td{background:color-mix(in srgb,var(--accent) 9%,transparent);border-bottom-color:transparent}
+#sal-report-rows tr[data-srep-row] td:first-child::before{content:"\f054";font-family:"Font Awesome 6 Free","FontAwesome";font-weight:900;font-size:8px;display:inline-block;width:12px;color:var(--mac-muted);transition:transform .15s}
+#sal-report-rows tr[data-srep-row].open td:first-child::before{transform:rotate(90deg);color:var(--accent)}
+#sal-report-rows tr.sal-rep-exp > td{padding:0 10px 12px 22px;background:color-mix(in srgb,var(--accent) 4%,transparent);cursor:default}
+.sal-rep-exp-body{padding:10px 0 0;font-size:12.5px;color:var(--mac-muted)}
+.sal-rep-exp-err{color:#dc2626}
+/* One record in full (In detail, or a row opened in place) */
+.sal-rep-records{display:flex;flex-direction:column;gap:12px;flex-shrink:0}
+.sal-rep-records[hidden]{display:none}
+.sal-rec{background:var(--mac-panel);border-radius:12px;box-shadow:0 0 0 .5px var(--mac-line),0 1px 3px rgba(0,0,0,.05);overflow:hidden;color:var(--mac-text);font-size:12.5px}
+.sal-rec--inline{background:transparent;box-shadow:none;border-radius:0;overflow:visible}
+.sal-rec div,.sal-rec dd{word-break:normal}
+.sal-rec-head{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--mac-line);background:color-mix(in srgb,var(--accent) 4%,transparent)}
+.sal-rec-name{flex:1;min-width:0}
+.sal-rec-name b{font-size:14px;font-weight:600}
+.sal-rec-name small{display:block;font-size:12px;color:var(--mac-muted);margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sal-rec-amount{text-align:right;flex-shrink:0}
+.sal-rec-amount small{display:block;font-size:11px;color:var(--mac-muted)}
+.sal-rec-amount b{font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}
+.sal-rec-pill{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:999px;font-size:10.5px;font-weight:600;vertical-align:2px;background:var(--mac-fill,rgba(118,118,128,.12));color:var(--mac-muted);white-space:nowrap}
+.sal-rec-lines .sal-rec-pill{margin-left:0;vertical-align:0}
+.sal-rec-pill.good{background:rgba(22,163,74,.12);color:#15803d}
+.sal-rec-pill.bad{background:rgba(220,38,38,.11);color:#dc2626}
+.sal-rec-pill.warn{background:rgba(217,119,6,.13);color:#b45309}
+body.dark .sal-rec-pill.good{color:#4ade80}
+body.dark .sal-rec-pill.bad{color:#f87171}
+body.dark .sal-rec-pill.warn{color:#fbbf24}
+.sal-rec-fields{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px 18px;margin:0;padding:14px 16px}
+.sal-rec--inline .sal-rec-fields{padding:12px 0 4px}
+.sal-rec-fields dt{font-size:11px;color:var(--mac-muted);margin:0 0 1px}
+.sal-rec-fields dd{margin:0;font-weight:500;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.sal-rec-sec{padding:0 16px 14px}
+.sal-rec--inline .sal-rec-sec{padding:6px 0 0}
+.sal-rec-sec h4{margin:0 0 6px;font-size:12px;font-weight:600;color:var(--mac-text)}
+.sal-rec-sec h4 span{font-weight:500;color:var(--mac-muted);margin-left:4px}
+.sal-rec-none{font-size:12px;color:var(--mac-muted)}
+.sal-rec-scroll{overflow-x:auto;border-radius:8px;box-shadow:0 0 0 .5px var(--mac-line)}
+.sal-rec-lines{width:100%;border-collapse:collapse;font-size:12px;background:var(--mac-panel)}
+#sal-report-modal .sal-rec-lines th{position:static;background:var(--mac-head,#fafafa);font-size:10px;text-transform:uppercase;letter-spacing:.04em;color:var(--mac-muted);font-weight:600;text-align:left;padding:6px 9px;border-bottom:1px solid var(--mac-line);white-space:nowrap}
+#sal-report-modal .sal-rec-lines td{padding:6px 9px;border-bottom:1px solid var(--mac-line);vertical-align:top;background:transparent;cursor:default}
+#sal-report-modal .sal-rec-lines tbody tr:last-child td{border-bottom:0}
+#sal-report-modal .sal-rec-lines tfoot td{font-weight:600;border-top:1px solid var(--mac-line);border-bottom:0;background:var(--mac-head,#fafafa)}
+#sal-report-modal .sal-rec-lines .r{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+body.dark #sal-report-modal .sal-rec-lines th,body.dark #sal-report-modal .sal-rec-lines tfoot td{background:rgba(255,255,255,.04)}
+.sal-rec-notes{margin:0 16px 14px;padding:8px 11px;border-radius:8px;background:rgba(245,158,11,.1);font-size:12px;white-space:pre-wrap}
+.sal-rec-notes i{color:#d97706;margin-right:4px}
+.sal-rec--inline .sal-rec-notes{margin:10px 0 0}
+@media (prefers-reduced-motion: reduce){#sal-report-rows tr[data-srep-row] td:first-child::before{transition:none}}
+.sal-report-btn{white-space:nowrap}
+/* Customers window: Report button next to New Customer */
+.cm-report-btn{display:flex;align-items:center;gap:6px;padding:6px 14px;font-size:12px;font-weight:700;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface2);color:var(--text);cursor:pointer;transition:background .12s,color .12s,border-color .12s}
+.cm-report-btn:hover{border-color:var(--accent);background:var(--accent-light);color:var(--accent)}
 .crm-rep-table{border-collapse:separate;border-spacing:0}
 .crm-rep-table td.r{text-align:right;white-space:nowrap}
 .crm-rep-table th.r{text-align:right}
@@ -2063,6 +2153,7 @@ body.dark .crm-assign-win .crm-assign-primary:has(input:checked){color:#ffb340}
 .crm-rep-group-btn i{width:28px;height:28px;flex-shrink:0;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent)}
 .crm-rep-group-btn small{display:block;font-size:11px;color:var(--mac-muted)}
 .crm-rep-group-btn.active{background:var(--mac-accent);color:#fff}
+#sal-report-modal .crm-rep-group-btn.active{background:var(--accent)}
 .crm-rep-group-btn.active i{color:#fff;background:rgba(255,255,255,.25)}
 .crm-rep-group-btn.active small{color:rgba(255,255,255,.82)}
 .crm-rep-detail{overflow:hidden;padding:16px 18px}
@@ -2185,7 +2276,7 @@ body.dark .crm-rep-card{--crm-rep-solid:#2d2d31}
   .crm-rep-detail{padding:12px}
 }
 @container (max-width:720px){
-  .crm-rep-win .mac-split{flex-direction:column}
+  .crm-rep-win .mac-split,.sal-rep-win .mac-split{flex-direction:column}
   .crm-rep-side{width:auto;max-height:30%;border-right:0;border-bottom:1px solid var(--mac-line)}
   .crm-rep-groups{flex-direction:row;flex-wrap:wrap;gap:4px}
   .crm-rep-section{display:none}
@@ -6024,6 +6115,20 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             </label>
           </div>
         </div>
+        <div class="sal-period-bar">
+          <div id="sal-txn-datebar"></div>
+          <div class="sal-period-right">
+            <select class="sal-hist-select" id="sal-txn-payment" title="Payment method">
+              <option value="">All Payments</option>
+            </select>
+            <select class="sal-hist-select" id="sal-txn-status" title="Status">
+              <option value="">All Status</option>
+              <option value="completed">Completed</option>
+              <option value="void">Reverted</option>
+            </select>
+            <button type="button" class="po-btn-ghost sal-report-btn" data-sal-report="transactions" title="Open the report for this tab"><i class="fa fa-file-lines"></i> Report</button>
+          </div>
+        </div>
         <div class="sal-content-card">
           <div class="sal-kpi-bar" id="sal-kpi-bar" style="display:none"></div>
           <div class="sal-table-wrap" id="sal-table-wrap">
@@ -6057,7 +6162,18 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <i class="fa fa-magnifying-glass"></i>
             <input type="text" id="sal-credits-search" placeholder="Search customer or sale number…">
           </div>
-          <button class="po-btn-ghost" id="sal-credits-refresh" style="margin-left:auto"><i class="fa fa-arrows-rotate"></i> Refresh</button>
+          <button type="button" class="po-btn-ghost sal-report-btn" data-sal-report="credits" title="Open the report for this tab" style="margin-left:auto"><i class="fa fa-file-lines"></i> Report</button>
+          <button class="po-btn-ghost" id="sal-credits-refresh"><i class="fa fa-arrows-rotate"></i> Refresh</button>
+        </div>
+        <div class="sal-period-bar">
+          <div id="sal-credits-datebar"></div>
+          <div class="sal-period-right">
+            <select class="sal-hist-select" id="sal-credits-due" title="When the credit is due">
+              <option value="">All Credits</option>
+              <option value="overdue">Overdue Only</option>
+              <option value="soon">Due in 7 Days</option>
+            </select>
+          </div>
         </div>
         <div id="sal-credits-kpi" class="pc-kpi-bar" style="display:none"></div>
         <div class="sal-content-card">
@@ -6092,8 +6208,17 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <select class="sal-hist-select" id="sal-hist-status">
               <option value="all">All Status</option>
               <option value="completed">Completed</option>
-              <option value="voided">Voided</option>
+              <option value="void">Voided</option>
             </select>
+            <select class="sal-hist-select" id="sal-hist-payment" title="Payment method">
+              <option value="">All Payments</option>
+              <option value="cash">Cash</option>
+              <option value="card">Card</option>
+              <option value="credit">Credit</option>
+              <option value="cheque">Cheque</option>
+              <option value="installment">Installment</option>
+            </select>
+            <button type="button" class="po-btn-ghost sal-report-btn" data-sal-report="history" title="Open the report for this tab"><i class="fa fa-file-lines"></i> Report</button>
             <button class="finance-create-btn" id="sal-hist-refresh"><i class="fa fa-rotate"></i> Refresh</button>
           </div>
         </div>
@@ -6140,6 +6265,17 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <button class="qt-chip" data-qst="rejected">Rejected</button>
           </div>
           <button class="qt-new-btn" id="qt-new-btn"><i class="fa fa-file-circle-plus"></i> New Quote</button>
+        </div>
+        <div class="sal-period-bar" id="qt-filter-bar">
+          <div id="qt-datebar"></div>
+          <div class="sal-period-right">
+            <select class="sal-hist-select" id="qt-validity" title="Valid until">
+              <option value="">Any Validity</option>
+              <option value="valid">Still Valid</option>
+              <option value="expired">Expired</option>
+            </select>
+            <button type="button" class="po-btn-ghost sal-report-btn" data-sal-report="quotations" title="Open the report for this tab"><i class="fa fa-file-lines"></i> Report</button>
+          </div>
         </div>
 
         <!-- List -->
@@ -6248,6 +6384,23 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <button class="qt-chip sinv-chip" data-ist="cancelled">Cancelled</button>
           </div>
           <button class="qt-new-btn" id="sinv-new-btn"><i class="fa fa-file-circle-plus"></i> New Invoice</button>
+        </div>
+        <div class="sal-period-bar" id="sinv-filter-bar">
+          <select class="sal-hist-select" id="sinv-date-field" title="Which date the range applies to">
+            <option value="issue">By Issue Date</option>
+            <option value="due">By Due Date</option>
+          </select>
+          <div id="sinv-datebar"></div>
+          <div class="sal-period-right">
+            <select class="sal-hist-select" id="sinv-payment" title="Payment method">
+              <option value="">All Payments</option>
+              <option value="cash">Cash</option>
+              <option value="card">Card</option>
+              <option value="bank_transfer">Bank Transfer</option>
+              <option value="credit_payment">Credit Payment</option>
+            </select>
+            <button type="button" class="po-btn-ghost sal-report-btn" data-sal-report="invoices" title="Open the report for this tab"><i class="fa fa-file-lines"></i> Report</button>
+          </div>
         </div>
 
         <!-- List -->
@@ -6378,6 +6531,10 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <button class="qt-act-btn accent" id="so-new-btn" style="margin-left:auto"><i class="fa fa-plus"></i> New Order</button>
             <button class="qt-act-btn" id="so-settings-btn" title="Sales Order Settings"><i class="fa fa-gear"></i></button>
           </div>
+          <div class="sal-period-bar">
+            <div id="so-datebar"></div>
+            <div class="sal-period-right"><button type="button" class="po-btn-ghost sal-report-btn" data-sal-report="orders" title="Open the report for this tab"><i class="fa fa-file-lines"></i> Report</button></div>
+          </div>
           <div class="sal-content-card">
             <div id="so-list-loading" style="display:none;padding:40px;text-align:center;color:var(--muted)"><i class="fa fa-spinner fa-spin"></i> Loading…</div>
             <div id="so-list-body" style="flex:1;overflow-y:auto;padding:16px 20px"></div>
@@ -6479,7 +6636,20 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <option value="paused">Paused</option>
             <option value="cancelled">Cancelled</option>
           </select>
-          <button class="po-btn-ghost" id="subs-refresh" style="margin-left:auto"><i class="fa fa-arrows-rotate"></i> Refresh</button>
+          <button type="button" class="po-btn-ghost sal-report-btn" data-sal-report="subscriptions" title="Open the report for this tab" style="margin-left:auto"><i class="fa fa-file-lines"></i> Report</button>
+          <button class="po-btn-ghost" id="subs-refresh"><i class="fa fa-arrows-rotate"></i> Refresh</button>
+        </div>
+        <div class="sal-period-bar">
+          <div id="subs-datebar" title="Start date"></div>
+          <div class="sal-period-right">
+            <select class="sal-hist-select" id="subs-period-filter" title="Billing period">
+              <option value="">All Periods</option>
+              <option value="weekly">Weekly</option>
+              <option value="monthly">Monthly</option>
+              <option value="quarterly">Quarterly</option>
+              <option value="yearly">Yearly</option>
+            </select>
+          </div>
         </div>
         <div id="subs-stats" class="subs-stats-bar"></div>
         <div class="sal-content-card">
@@ -6503,7 +6673,11 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <option value="returned">Returned</option>
             <option value="cancelled">Cancelled</option>
           </select>
-          <button class="po-btn-ghost" id="prental-refresh" style="margin-left:auto"><i class="fa fa-arrows-rotate"></i> Refresh</button>
+          <button type="button" class="po-btn-ghost sal-report-btn" data-sal-report="rentals" title="Open the report for this tab" style="margin-left:auto"><i class="fa fa-file-lines"></i> Report</button>
+          <button class="po-btn-ghost" id="prental-refresh"><i class="fa fa-arrows-rotate"></i> Refresh</button>
+        </div>
+        <div class="sal-period-bar">
+          <div id="prental-datebar" title="Rented date"></div>
         </div>
         <div id="prental-stats" class="subs-stats-bar"></div>
         <div class="sal-content-card">
@@ -6523,10 +6697,11 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <select class="sal-hist-select" id="srv-reason-filter" style="margin-left:8px">
             <option value="all">All Reasons</option>
           </select>
-          <input type="date" id="srv-date-from" class="sal-date-input" style="margin-left:8px" title="Reverted from">
-          <span style="color:var(--text-muted);font-size:12px">—</span>
-          <input type="date" id="srv-date-to" class="sal-date-input" title="Reverted to">
-          <button class="po-btn-ghost" id="srv-refresh" style="margin-left:auto"><i class="fa fa-arrows-rotate"></i> Refresh</button>
+          <button type="button" class="po-btn-ghost sal-report-btn" data-sal-report="reverts" title="Open the report for this tab" style="margin-left:auto"><i class="fa fa-file-lines"></i> Report</button>
+          <button class="po-btn-ghost" id="srv-refresh"><i class="fa fa-arrows-rotate"></i> Refresh</button>
+        </div>
+        <div class="sal-period-bar">
+          <div id="srv-datebar" title="Reverted date"></div>
         </div>
         <div class="sal-content-card">
           <div class="sal-kpi-bar" id="srv-kpi" style="display:none"></div>
@@ -6555,10 +6730,11 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <option value="bounced">Bounced</option>
             <option value="cancelled">Cancelled</option>
           </select>
-          <input type="date" id="schq-date-from" class="sal-date-input" style="margin-left:8px" title="Cheque date from">
-          <span style="color:var(--text-muted);font-size:12px">—</span>
-          <input type="date" id="schq-date-to" class="sal-date-input" title="Cheque date to">
-          <button class="po-btn-ghost" id="schq-refresh" style="margin-left:auto"><i class="fa fa-arrows-rotate"></i> Refresh</button>
+          <button type="button" class="po-btn-ghost sal-report-btn" data-sal-report="cheques" title="Open the report for this tab" style="margin-left:auto"><i class="fa fa-file-lines"></i> Report</button>
+          <button class="po-btn-ghost" id="schq-refresh"><i class="fa fa-arrows-rotate"></i> Refresh</button>
+        </div>
+        <div class="sal-period-bar">
+          <div id="schq-datebar" title="Cheque date"></div>
         </div>
         <div class="sal-content-card">
           <div class="sal-kpi-bar" id="schq-kpi" style="display:none"></div>
@@ -6580,7 +6756,11 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <input type="text" id="sinst-search" placeholder="Search plan #, bill #, customer, phone, product…">
           </div>
           <div class="sinst-chips" id="sinst-chips"></div>
-          <button class="po-btn-ghost" id="sinst-refresh" style="margin-left:auto"><i class="fa fa-arrows-rotate"></i> Refresh</button>
+          <button type="button" class="po-btn-ghost sal-report-btn" data-sal-report="installments" title="Open the report for this tab" style="margin-left:auto"><i class="fa fa-file-lines"></i> Report</button>
+          <button class="po-btn-ghost" id="sinst-refresh"><i class="fa fa-arrows-rotate"></i> Refresh</button>
+        </div>
+        <div class="sal-period-bar">
+          <div id="sinst-datebar" title="Date the plan was sold"></div>
         </div>
         <div class="sal-content-card">
           <div class="sal-kpi-bar" id="sinst-kpi" style="display:none"></div>
@@ -16532,6 +16712,94 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
     </div>
   </div>
 
+  <!-- ── Sales → Report: one report per Sales tab, previewed here and saved as PDF / CSV ── -->
+  <div class="modal-overlay mac-overlay" id="sal-report-modal" style="display:none">
+    <div class="mac-window sal-rep-win">
+      <div class="mac-titlebar">
+        <div class="mac-title">
+          <span class="mac-title-icon"><i class="fa fa-file-lines"></i></span>
+          <div style="min-width:0"><div class="mac-title-main" id="sal-report-win-title">Sales Report</div><div class="mac-title-sub" id="sal-report-summary"></div></div>
+        </div>
+        <div class="mac-win-btns" style="margin-left:auto">
+          <button type="button" class="mac-close-btn" id="sal-report-refresh" title="Refresh"><i class="fa fa-rotate"></i></button>
+          <button type="button" class="mac-close-btn mac-zoom-btn" data-mac-zoom title="Full screen"><i class="fa fa-expand"></i></button>
+          <button type="button" class="mac-close-btn" data-mac-close id="sal-report-close" title="Close (Esc)"><i class="fa fa-xmark"></i></button>
+        </div>
+      </div>
+
+      <div class="mac-split">
+        <aside class="mac-sidebar crm-rep-side">
+          <div class="crm-rep-side-scroll">
+            <div class="crm-rep-groups" id="sal-report-groups"></div>
+          </div>
+        </aside>
+
+        <section class="mac-detail crm-rep-detail">
+          <div class="crm-rep-filterbar" id="sal-report-filterbar">
+            <div class="crm-rep-filterbar-row">
+              <div class="mac-search crm-rep-search"><i class="fa fa-magnifying-glass"></i><input type="search" id="sal-report-search" placeholder="Search" title="Search by number, customer or phone" autocomplete="off"></div>
+              <div class="crm-rep-ranges" id="sal-report-ranges" role="group" aria-label="Period">
+                <button type="button" data-srep-range="all">All time</button>
+                <button type="button" data-srep-range="today">Today</button>
+                <button type="button" data-srep-range="week">This week</button>
+                <button type="button" data-srep-range="month">This month</button>
+                <button type="button" data-srep-range="30">Last 30 days</button>
+                <button type="button" data-srep-range="year">This year</button>
+              </div>
+              <div class="crm-rep-dates" title="Custom date range">
+                <input id="sal-report-from" class="po-field-input" type="date" aria-label="From">
+                <span>→</span>
+                <input id="sal-report-to" class="po-field-input" type="date" aria-label="To">
+              </div>
+              <button type="button" class="crm-rep-more" id="sal-report-more" aria-expanded="false"><i class="fa fa-sliders"></i> Filters<b id="sal-report-more-count"></b></button>
+            </div>
+            <div class="crm-rep-filters" id="sal-report-filters" hidden></div>
+            <div class="crm-rep-chips" id="sal-report-chips"></div>
+          </div>
+
+          <div class="crm-rep-main" id="sal-report-main">
+            <div class="crm-rep-head">
+              <div class="crm-rep-head-text">
+                <h2 id="sal-report-title">Report</h2>
+                <p id="sal-report-desc"></p>
+              </div>
+              <div class="crm-rep-toolbar">
+                <div class="sal-rep-cols-wrap">
+                  <button type="button" class="crm-rep-chart-toggle" id="sal-report-cols-btn" aria-haspopup="true" aria-expanded="false" title="Choose the columns to show"><i class="fa fa-table-columns"></i> Columns <span class="sal-rep-cols-count" id="sal-report-cols-count"></span></button>
+                  <div class="sal-rep-cols-menu" id="sal-report-cols-menu" hidden></div>
+                </div>
+                <button type="button" class="crm-rep-chart-toggle" id="sal-report-chart-toggle" title="Show or hide the chart"><i class="fa fa-chart-bar"></i> Chart</button>
+              </div>
+            </div>
+            <div class="crm-rep-tiles" id="sal-report-tiles"></div>
+            <div class="crm-rep-chart" id="sal-report-chart"></div>
+            <div class="crm-rep-card">
+              <table class="crm-audit-table crm-rep-table">
+                <thead id="sal-report-head"></thead>
+                <tbody id="sal-report-rows"></tbody>
+                <tfoot id="sal-report-foot"></tfoot>
+              </table>
+            </div>
+            <div class="sal-rep-records" id="sal-report-records" hidden></div>
+            <div class="crm-rep-hint" id="sal-report-hint">Click a column heading to sort.</div>
+          </div>
+        </section>
+      </div>
+
+      <div class="po-aim-footer mac-footer sal-rep-footer">
+        <span class="crm-rep-foot-note" id="sal-report-foot-note"></span>
+        <button type="button" class="po-btn-ghost" id="sal-report-close-btn">Close</button>
+        <div class="crm-rep-dl">
+          <button type="button" class="po-btn-primary" id="sal-report-download" aria-haspopup="menu" aria-expanded="false"><i class="fa fa-download"></i> Download <i class="fa fa-chevron-up sal-rep-dl-caret"></i></button>
+          <div class="crm-rep-dl-menu" id="sal-report-dl-menu" role="menu" hidden>
+            <button type="button" role="menuitem" data-srep-dl="pdf"><i class="fa fa-file-pdf" style="color:#dc2626"></i><span>PDF<small>Ready to print or email</small></span></button>
+            <button type="button" role="menuitem" data-srep-dl="csv"><i class="fa fa-file-csv" style="color:#16a34a"></i><span>CSV<small>Opens in Excel or Google Sheets</small></span></button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- ── CRM: reason asked when a lead moves to a lost stage / a stage that needs a reason / on hold ── -->
   <div class="modal-overlay" id="crm-move-reason-modal" style="display:none;z-index:2050">
     <div class="po-aim-shell" style="width:420px;display:flex;flex-direction:column">
@@ -20202,30 +20470,94 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         </div>
 
         <!-- Custom data blocks (bank details, terms...) placed anywhere on the page -->
-        <div class="isetup-sec-title" style="margin-top:20px"><i class="fa fa-note-sticky"></i> Custom Data</div>
-        <div class="isetup-hint isetup-cd-intro">Add your own details, like bank account or payment terms, and place them anywhere on the invoice.</div>
+        <div class="isetup-sec-title" style="margin-top:20px"><i class="fa fa-layer-group"></i> Extra Sections</div>
+        <div class="isetup-hint isetup-cd-intro">Add bank details, payment terms or a signature to every invoice.</div>
         <div id="isetup-cd-list" class="isetup-cd-list"></div>
-        <div class="isetup-cd-add">
-          <select id="isetup-cd-preset" class="isetup-sel" title="What to start the new block with">
-            <option value="blank">Blank block</option>
-            <option value="bank">Bank details</option>
-            <option value="terms">Payment terms</option>
-            <option value="sign">Signature line</option>
-          </select>
-          <button type="button" class="isetup-custom-btn is-primary" id="isetup-cd-add"><i class="fa fa-plus"></i> Add</button>
+        <div class="isetup-cd-tiles" id="isetup-cd-tiles">
+          <button type="button" class="isetup-cd-tile" data-cd-preset="bank" title="Bank details - Where to pay"><i class="fa fa-building-columns"></i><span class="isetup-cd-tile-name">Bank details</span><span class="isetup-cd-tile-sub">Where to pay</span></button>
+          <button type="button" class="isetup-cd-tile" data-cd-preset="terms" title="Payment terms - Due dates, rules"><i class="fa fa-file-contract"></i><span class="isetup-cd-tile-name">Payment terms</span><span class="isetup-cd-tile-sub">Due dates, rules</span></button>
+          <button type="button" class="isetup-cd-tile" data-cd-preset="sign" title="Signature - Upload and sign"><i class="fa fa-signature"></i><span class="isetup-cd-tile-name">Signature</span><span class="isetup-cd-tile-sub">Upload and sign</span></button>
+          <button type="button" class="isetup-cd-tile" data-cd-preset="blank" title="Text note - Any other text"><i class="fa fa-note-sticky"></i><span class="isetup-cd-tile-name">Text note</span><span class="isetup-cd-tile-sub">Any other text</span></button>
         </div>
 
         <div id="isetup-cd-editor" class="isetup-cd-editor" style="display:none">
-          <div class="isetup-field">
-            <label class="isetup-lbl" for="isetup-cd-title">Title</label>
-            <input type="text" id="isetup-cd-title" class="isetup-sel" maxlength="80" placeholder="e.g. Bank Details (leave empty to hide)">
+          <div class="isetup-cd-ed-head"><i class="fa fa-pen"></i> <span id="isetup-cd-ed-name">Edit section</span></div>
+
+          <div class="isetup-cd-grp-title">Content</div>
+          <div class="isetup-field" id="isetup-cd-title-field">
+            <label class="isetup-lbl" for="isetup-cd-title">Heading</label>
+            <input type="text" id="isetup-cd-title" class="isetup-sel" maxlength="80" placeholder="e.g. Bank Details (leave empty for no heading)">
           </div>
-          <div class="isetup-field">
-            <label class="isetup-lbl" for="isetup-cd-text">Content</label>
+          <div class="isetup-field" id="isetup-cd-bank-field" style="display:none">
+            <label class="isetup-lbl" for="isetup-cd-bank">Fill from account</label>
+            <select id="isetup-cd-bank" class="isetup-sel"></select>
+          </div>
+          <div class="isetup-field" id="isetup-cd-text-field">
+            <label class="isetup-lbl" for="isetup-cd-text">Text</label>
             <textarea id="isetup-cd-text" placeholder="Type the details to print..."></textarea>
           </div>
+          <!-- Signature block (kind 'sign') -->
+          <div id="isetup-cd-sig" class="isetup-cd-sig" style="display:none">
+            <div class="isetup-field">
+              <label class="isetup-lbl" for="isetup-cd-sig-layout">Layout</label>
+              <select id="isetup-cd-sig-layout" class="isetup-sel">
+                <option value="side">Signature and date side by side</option>
+                <option value="stack">Date under the signature</option>
+                <option value="two">Two signatures</option>
+              </select>
+            </div>
+            <div class="isetup-sig-signer">
+              <div class="isetup-lbl" id="isetup-cd-sig-head1">Signature</div>
+              <div class="isetup-sig-pad" id="isetup-cd-sig-pad1"></div>
+              <div class="isetup-sig-btns">
+                <button type="button" class="isetup-custom-btn" data-sig-up="1"><i class="fa fa-file-arrow-up"></i> Upload</button>
+                <button type="button" class="isetup-custom-btn" data-sig-rm="1"><i class="fa fa-trash"></i> Remove</button>
+              </div>
+              <input type="text" id="isetup-cd-sig-label" class="isetup-sel" maxlength="60" placeholder="Label, e.g. Authorised Signature" title="Label under the line">
+              <input type="text" id="isetup-cd-sig-name" class="isetup-sel" maxlength="80" placeholder="Name or title (optional)" title="Name or title under the label">
+            </div>
+            <div class="isetup-sig-signer" id="isetup-cd-sig-signer2">
+              <div class="isetup-lbl">Second signature</div>
+              <div class="isetup-sig-pad" id="isetup-cd-sig-pad2"></div>
+              <div class="isetup-sig-btns">
+                <button type="button" class="isetup-custom-btn" data-sig-up="2"><i class="fa fa-file-arrow-up"></i> Upload</button>
+                <button type="button" class="isetup-custom-btn" data-sig-rm="2"><i class="fa fa-trash"></i> Remove</button>
+              </div>
+              <input type="text" id="isetup-cd-sig-label2" class="isetup-sel" maxlength="60" placeholder="Label, e.g. Received By" title="Label under the line">
+              <input type="text" id="isetup-cd-sig-name2" class="isetup-sel" maxlength="80" placeholder="Name or title (optional)" title="Name or title under the label">
+            </div>
+            <div class="isetup-field">
+              <label class="isetup-lbl" for="isetup-cd-sig-date">Date</label>
+              <select id="isetup-cd-sig-date" class="isetup-sel">
+                <option value="auto">Invoice date</option>
+                <option value="blank">Blank line to fill by hand</option>
+                <option value="off">Don't show</option>
+              </select>
+            </div>
+            <div class="isetup-field" id="isetup-cd-sig-dlabel-field">
+              <label class="isetup-lbl" for="isetup-cd-sig-dlabel">Date label</label>
+              <input type="text" id="isetup-cd-sig-dlabel" class="isetup-sel" maxlength="40">
+            </div>
+            <div class="isetup-field">
+              <label class="isetup-lbl isetup-cd-range-lbl" for="isetup-cd-sig-h"><span>Signature size</span><span id="isetup-cd-sig-h-val"></span></label>
+              <div class="isetup-cd-range">
+                <span>Small</span>
+                <input type="range" id="isetup-cd-sig-h" min="8" max="40" step="1">
+                <span>Large</span>
+              </div>
+              <div class="isetup-hint">Or drag the corner handle of the signature on the preview.</div>
+            </div>
+            <div class="isetup-field">
+              <label class="isetup-toggle-row" for="isetup-cd-sig-line">
+                <span>Signature line</span>
+                <input type="checkbox" id="isetup-cd-sig-line" checked>
+              </label>
+            </div>
+            <input type="file" id="isetup-cd-sig-file" accept="image/png,image/jpeg" hidden>
+          </div>
+          <div class="isetup-cd-grp-title">Position</div>
           <div class="isetup-field">
-            <label class="isetup-lbl" for="isetup-cd-pos">Position</label>
+            <label class="isetup-lbl" for="isetup-cd-pos">Where on the invoice</label>
             <select id="isetup-cd-pos" class="isetup-sel">
               <option value="after-header">Below the header</option>
               <option value="before-items">Above the items table</option>
@@ -20237,14 +20569,19 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           </div>
           <div class="isetup-margin-grid" id="isetup-cd-free">
             <div class="isetup-margin-field">
-              <label class="isetup-lbl" for="isetup-cd-x">From left (mm)</label>
+              <label class="isetup-lbl" id="isetup-cd-x-lbl" for="isetup-cd-x">From left (mm)</label>
               <input type="number" id="isetup-cd-x" class="isetup-num" min="0" max="400" step="1">
             </div>
             <div class="isetup-margin-field">
-              <label class="isetup-lbl" for="isetup-cd-y">From top (mm)</label>
+              <label class="isetup-lbl" id="isetup-cd-y-lbl" for="isetup-cd-y">From top (mm)</label>
               <input type="number" id="isetup-cd-y" class="isetup-num" min="0" max="2000" step="1">
             </div>
           </div>
+          <div class="isetup-hint" id="isetup-cd-anchor-hint" style="display:none"><i class="fa fa-link"></i> <span></span></div>
+          <div class="isetup-hint isetup-cd-drag-tip"><i class="fa fa-hand-pointer"></i> Tip: drag the section on the preview to move it anywhere. Drag its corner handle to resize it.</div>
+
+          <details class="isetup-cd-more" id="isetup-cd-more">
+          <summary class="isetup-cd-grp-title"><i class="fa fa-chevron-right"></i> Appearance</summary>
           <div class="isetup-field">
             <label class="isetup-lbl">Alignment</label>
             <div class="isetup-cd-seg" id="isetup-cd-align">
@@ -20258,12 +20595,12 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
               <label class="isetup-lbl" for="isetup-cd-width">Width (%)</label>
               <input type="number" id="isetup-cd-width" class="isetup-num" min="10" max="100" step="5">
             </div>
-            <div class="isetup-margin-field">
+            <div class="isetup-margin-field" id="isetup-cd-size-field">
               <label class="isetup-lbl" for="isetup-cd-size">Text size (px)</label>
               <input type="number" id="isetup-cd-size" class="isetup-num" min="8" max="20" step="1">
             </div>
           </div>
-          <div class="isetup-field" style="margin-top:8px">
+          <div class="isetup-field" id="isetup-cd-style-field" style="margin-top:8px">
             <label class="isetup-lbl" for="isetup-cd-style">Style</label>
             <select id="isetup-cd-style" class="isetup-sel">
               <option value="plain">Plain text</option>
@@ -20277,7 +20614,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
               <input type="checkbox" id="isetup-cd-border" checked>
             </label>
           </div>
-          <div class="isetup-hint"><i class="fa fa-hand-pointer"></i> Drag a block on the preview to move it to any spot.</div>
+          </details>
         </div>
 
       </div>
@@ -21055,22 +21392,33 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 
     <!-- Step 1: Upload -->
     <div class="csv-import-body" id="csv-step-1">
+      <div class="csv-type-tabs" role="tablist">
+        <button type="button" class="csv-type-tab active" data-csv-type="simple" role="tab"><i class="fa fa-box"></i> Normal products</button>
+        <button type="button" class="csv-type-tab" data-csv-type="variant" role="tab"><i class="fa fa-layer-group"></i> Products with variants</button>
+      </div>
       <div class="csv-dropzone" id="csv-dropzone">
         <i class="fa fa-cloud-arrow-up csv-dropzone-icon"></i>
         <p class="csv-dropzone-text">Drag &amp; drop your CSV file here</p>
         <p class="csv-dropzone-sub">or click to browse</p>
         <input type="file" id="csv-file-input" accept=".csv,text/csv" style="position:absolute;inset:0;opacity:0;cursor:pointer">
       </div>
-      <div class="csv-upload-info">
+      <div class="csv-upload-info" data-csv-pane="simple">
         <div class="csv-info-item"><i class="fa fa-circle-check"></i> First row must be column headers</div>
         <div class="csv-info-item"><i class="fa fa-circle-check"></i> Required columns: <strong>name</strong>, <strong>price</strong></div>
-        <div class="csv-info-item"><i class="fa fa-circle-check"></i> Optional: sku, stock, category, brand, description, country_of_origin, country_of_manufacture, warranty (e.g. 1 Year)</div>
-        <div class="csv-info-item"><i class="fa fa-circle-check"></i> Variants (optional): <strong>parent_sku</strong> + <strong>variant_options</strong> like Color=Red;Size=M. Variants must be turned on in Settings.</div>
+        <div class="csv-info-item"><i class="fa fa-circle-check"></i> Optional: sku, cost, wholesale_price, stock, category, brand, description, country_of_origin, country_of_manufacture, warranty (e.g. 1 Year)</div>
         <div class="csv-info-item"><i class="fa fa-circle-check"></i> Max 500 rows per import</div>
       </div>
+      <div class="csv-upload-info" data-csv-pane="variant" style="display:none">
+        <div class="csv-variant-off" id="csv-variant-off" style="display:none"><i class="fa fa-circle-info"></i> Product variants are turned off. Turn them on in Settings - General - Product variants to import this file.</div>
+        <div class="csv-info-item"><i class="fa fa-circle-check"></i> One row per variant (for example each colour and size of a shirt)</div>
+        <div class="csv-info-item"><i class="fa fa-circle-check"></i> Required columns: <strong>product_name</strong>, <strong>price</strong> and at least one option column like <strong>Color</strong> or <strong>Size</strong></div>
+        <div class="csv-info-item"><i class="fa fa-circle-check"></i> Rows with the same main_sku (or product_name) become one product. Up to 3 option columns.</div>
+        <div class="csv-info-item"><i class="fa fa-circle-check"></i> Optional: main_sku, variant_sku, cost, wholesale_price, stock, category, brand, description</div>
+        <div class="csv-info-item"><i class="fa fa-circle-check"></i> main_sku is the main product (TEE-1001), variant_sku is each size or colour (TEE-1001-RED-S). A blank variant_sku is built automatically.</div>
+      </div>
       <div class="csv-import-footer">
-        <button class="csv-sample-btn" id="csv-download-sample"><i class="fa fa-download"></i> Download Sample CSV</button>
-        <button class="csv-sample-btn" id="csv-download-variant-sample"><i class="fa fa-layer-group"></i> Sample with Variants</button>
+        <button class="csv-sample-btn" id="csv-download-sample" data-csv-pane="simple"><i class="fa fa-download"></i> Download Sample CSV</button>
+        <button class="csv-sample-btn" id="csv-download-variant-sample" data-csv-pane="variant" style="display:none"><i class="fa fa-download"></i> Download Variant Sample CSV</button>
       </div>
     </div>
 
@@ -21101,7 +21449,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
       <div class="csv-branch-list" id="csv-branch-list"></div>
       <div class="csv-import-footer">
         <button class="psm-btn-cancel" id="csv-branch-back-btn"><i class="fa fa-arrow-left"></i> Back</button>
-        <button class="eod-settle-btn" id="csv-import-btn"><i class="fa fa-file-import"></i> Import <span id="csv-import-count"></span> Products</button>
+        <button class="eod-settle-btn" id="csv-import-btn"><i class="fa fa-file-import"></i> Import <span id="csv-import-count"></span></button>
       </div>
     </div>
 
@@ -22981,6 +23329,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
     <div class="cm-header">
       <i class="fa fa-users" style="color:var(--accent)"></i>
       <span>Customers</span>
+      <button class="cm-report-btn" id="cm-report-btn" title="Report on every customer: spending, what they owe, new and inactive customers"><i class="fa fa-chart-column"></i> Report</button>
       <button class="cm-new-btn" id="cm-new-btn"><i class="fa fa-user-plus"></i> New Customer</button>
       <button class="psm-close" id="cm-settings-btn" title="Customer Settings"><i class="fa fa-gear"></i></button>
       <button class="psm-close" id="cm-close"><i class="fa fa-xmark"></i></button>
@@ -23045,6 +23394,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           </div>
           <div class="cm-dv-actions">
             <button class="cm-btn-edit"   id="cm-btn-edit"><i class="fa fa-pen"></i> Edit</button>
+            <button class="cm-btn-edit" id="cm-btn-report" title="This customer's statement, bills, installments and more, as PDF or CSV"><i class="fa fa-file-invoice-dollar"></i> Report</button>
             <button class="cm-btn-assign" id="cm-btn-assign"><i class="fa fa-cart-plus"></i> Assign to Sale</button>
             <button class="cm-btn-delete" id="cm-btn-delete"><i class="fa fa-trash"></i> Delete</button>
           </div>

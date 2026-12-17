@@ -180,7 +180,7 @@ class SaleChequeService
     }
 
     /** @param  array{q?: string, status?: string, customer_id?: int|string|null, date_from?: string, date_to?: string}  $filters */
-    private function applyFilters(Builder $query, array $filters): void
+    public function applyFilters(Builder $query, array $filters): void
     {
         $term = trim((string) ($filters['q'] ?? ''));
         if ($term !== '') {

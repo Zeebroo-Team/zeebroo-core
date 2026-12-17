@@ -1878,7 +1878,7 @@ function renderBillHtml(data) {
       <td><div class="rd-item-name">${esc(it.name)}</div>${it.sku ? `<div class="rd-item-sub">${esc(it.sku)}</div>` : ''}</td>
       <td class="rd-center-col">${esc(fmtQty(it.qty))}</td>
       <td class="rd-right rd-col-price">${esc(money(it.unit))}</td>
-      <td class="rd-center-col rd-col-disc${it.discountPct > 0.05 ? ' rd-discount' : ''}">${it.discountPct > 0.05 ? esc(fmtPct(it.discountPct)) + '%' : '—'}</td>
+      <td class="rd-center-col rd-col-disc${it.discountPct > 0.05 ? ' rd-discount' : ''}">${it.discountPct > 0.05 ? esc(fmtPct(it.discountPct)) + '%' : '-'}</td>
       <td class="rd-right"><strong>${esc(money(it.line))}</strong></td>
     </tr>`;
     if (it.serial) row += `<tr><td colspan="5" class="rd-note">S/N: ${esc(it.serial)}</td></tr>`;

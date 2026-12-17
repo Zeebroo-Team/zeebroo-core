@@ -25,12 +25,19 @@ class PosInvoiceApiController extends Controller
         $search     = trim((string) $request->query('q', ''));
         $status     = (string) $request->query('status', 'all');
         $customerId = $request->query('customer_id') ? (int) $request->query('customer_id') : null;
+        $filters    = $request->validate([
+            'date_from'      => ['nullable', 'date_format:Y-m-d'],
+            'date_to'        => ['nullable', 'date_format:Y-m-d', 'after_or_equal:date_from'],
+            'date_field'     => ['nullable', 'in:issue,due'],
+            'payment_method' => ['nullable', 'in:'.implode(',', array_keys(Invoice::PAYMENT_METHODS))],
+        ]);
 
         $list = $this->invoices->listForBusiness(
             $business,
             $search !== '' ? $search : null,
             $status !== 'all' ? $status : null,
             $customerId,
+            $filters,
         );
 
         return response()->json([

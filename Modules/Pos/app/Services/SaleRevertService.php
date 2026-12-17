@@ -265,7 +265,7 @@ class SaleRevertService
     }
 
     /** @param  array{q?: string, reason?: string, date_from?: string, date_to?: string}  $filters */
-    private function applyFilters(\Illuminate\Database\Eloquent\Builder $query, array $filters): void
+    public function applyFilters(\Illuminate\Database\Eloquent\Builder $query, array $filters): void
     {
         $term = trim((string) ($filters['q'] ?? ''));
         if ($term !== '') {

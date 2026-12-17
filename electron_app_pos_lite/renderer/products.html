@@ -735,17 +735,29 @@
       <div class="modal-body modal-body-tabs">
         <!-- Step 1: Upload -->
         <div class="csv-import-body" id="csv-step-1">
+          <div class="csv-type-tabs" role="tablist">
+            <button type="button" class="csv-type-tab active" data-csv-type="simple" role="tab"><i class="fa-solid fa-box"></i> <span>Normal products</span></button>
+            <button type="button" class="csv-type-tab" data-csv-type="variant" role="tab"><i class="fa-solid fa-layer-group"></i> <span>Products with variants</span></button>
+          </div>
           <div class="csv-dropzone" id="csv-dropzone">
             <i class="fa-solid fa-cloud-arrow-up csv-dropzone-icon"></i>
             <p class="csv-dropzone-text">Drag &amp; drop your CSV file here</p>
             <p class="csv-dropzone-sub">or click to browse</p>
             <input type="file" id="csv-file-input" accept=".csv,text/csv" style="position:absolute;inset:0;opacity:0;cursor:pointer">
           </div>
-          <div class="csv-upload-info">
+          <div class="csv-upload-info" data-csv-pane="simple">
             <div class="csv-info-item"><i class="fa-solid fa-circle-check"></i> First row must be column headers</div>
             <div class="csv-info-item"><i class="fa-solid fa-circle-check"></i> Required columns: <strong>name</strong>, <strong>price</strong></div>
-            <div class="csv-info-item"><i class="fa-solid fa-circle-check"></i> Optional: sku, stock, category, brand, description</div>
+            <div class="csv-info-item"><i class="fa-solid fa-circle-check"></i> <span>Optional: sku, cost, wholesale_price, stock, category, brand, description</span></div>
             <div class="csv-info-item"><i class="fa-solid fa-circle-check"></i> Max 500 rows per import</div>
+          </div>
+          <div class="csv-upload-info" data-csv-pane="variant" style="display:none">
+            <div class="csv-variant-off" id="csv-variant-off" style="display:none"><i class="fa-solid fa-circle-info"></i> <span>Product variants are turned off. Turn them on in Settings - General - Product variants to import this file.</span></div>
+            <div class="csv-info-item"><i class="fa-solid fa-circle-check"></i> <span>One row per variant (for example each colour and size of a shirt)</span></div>
+            <div class="csv-info-item"><i class="fa-solid fa-circle-check"></i> <span>Required columns: product_name, price and at least one option column like Color or Size</span></div>
+            <div class="csv-info-item"><i class="fa-solid fa-circle-check"></i> <span>Rows with the same main_sku (or product_name) become one product. Up to 3 option columns.</span></div>
+            <div class="csv-info-item"><i class="fa-solid fa-circle-check"></i> <span>Optional: main_sku, variant_sku, cost, wholesale_price, stock, category, brand, description</span></div>
+            <div class="csv-info-item"><i class="fa-solid fa-circle-check"></i> <span>main_sku is the main product (TEE-1001), variant_sku is each size or colour (TEE-1001-RED-S). A blank variant_sku is built automatically.</span></div>
           </div>
         </div>
 
@@ -772,9 +784,10 @@
 
       <div class="modal-foot">
         <button class="ghost-btn" id="csv-download-sample" style="margin-right:auto"><i class="fa-solid fa-download"></i> Download Sample CSV</button>
+        <button class="ghost-btn" id="csv-download-variant-sample" style="margin-right:auto;display:none"><i class="fa-solid fa-download"></i> <span>Download Variant Sample CSV</span></button>
         <button class="ghost-btn" id="csv-back-btn" style="display:none">Back</button>
         <button class="ghost-btn" id="csv-done-btn" style="display:none">Done</button>
-        <button class="primary-btn" id="csv-import-btn" style="display:none" disabled><i class="fa-solid fa-file-import"></i> Import <span id="csv-import-count"></span> Products</button>
+        <button class="primary-btn" id="csv-import-btn" style="display:none" disabled><i class="fa-solid fa-file-import"></i> <span id="csv-import-label">Import</span></button>
         <button class="primary-btn" id="csv-import-more-btn" style="display:none"><i class="fa-solid fa-plus"></i> Import More</button>
       </div>
     </div>

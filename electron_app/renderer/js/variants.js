@@ -2010,6 +2010,7 @@
   });
 
   window.Variants = {
+    loadEnabled,
     setEnabled,
     refreshEnabled,
     openManager,

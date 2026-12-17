@@ -111,6 +111,27 @@ test('rejects an unknown printer type and too long custom HTML', function () {
     expect(fn () => invSetupCall('update', invSetupBody(['custom_html' => str_repeat('a', 60001)])))->toThrow(ValidationException::class);
 });
 
+test('saves a signature block with its image and refuses blocks too large to store', function () {
+    $png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    $res = invSetupCall('update', invSetupBody(['custom_blocks' => [
+        ['id' => 'sg', 'kind' => 'sign', 'sig_img' => $png, 'sig_layout' => 'two', 'sig_line' => false, 'pos' => 'bottom'],
+    ]]));
+
+    expect($res->getStatusCode())->toBe(200);
+    $b = invSetupCall('show')->getData(true)['data']['custom_blocks'][0];
+    expect($b['kind'])->toBe('sign')
+        ->and($b['sig_img'])->toBe($png)
+        ->and($b['sig_layout'])->toBe('two')
+        ->and($b['sig_line'])->toBeFalse()
+        ->and($b['sig_date'])->toBe('auto');
+
+    $big = 'data:image/png;base64,' . str_repeat('A', 23900);
+    $res = invSetupCall('update', invSetupBody(['custom_blocks' => array_fill(0, 3, ['kind' => 'sign', 'sig_img' => $big, 'sig_img2' => $big])]));
+    expect($res->getStatusCode())->toBe(422)
+        // the saved block is untouched
+        ->and(invSetupCall('show')->getData(true)['data']['custom_blocks'][0]['sig_img'])->toBe($png);
+});
+
 test('saving without the new fields keeps them', function () {
     invSetupCall('update', invSetupBody(['printer' => 'laser_a5', 'custom_blocks' => [['title' => 'Terms', 'html' => '<p>14 days</p>']]]));
     invSetupCall('update', invSetupBody(['template' => 'bold']));

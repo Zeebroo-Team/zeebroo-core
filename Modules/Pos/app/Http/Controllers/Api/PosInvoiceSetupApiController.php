@@ -56,24 +56,17 @@ class PosInvoiceSetupApiController extends Controller
             'header_layout' => ['required', 'string', 'in:num-left,num-right,num-center'],
             'custom_html'   => ['sometimes', 'nullable', 'string', 'max:' . InvoiceAppearanceService::MAX_CUSTOM_HTML],
             // Custom data blocks; the service cleans each one (same rules as Quotation Setup)
-            'custom_blocks'          => ['sometimes', 'nullable', 'array', 'max:' . QuotationTemplateService::MAX_BLOCKS],
-            'custom_blocks.*'        => ['array'],
-            'custom_blocks.*.id'     => ['nullable', 'string', 'max:40'],
-            'custom_blocks.*.title'  => ['nullable', 'string', 'max:80'],
-            'custom_blocks.*.html'   => ['nullable', 'string', 'max:' . QuotationTemplateService::MAX_BLOCK_HTML],
-            'custom_blocks.*.pos'    => ['nullable', 'string', Rule::in(QuotationTemplateService::BLOCK_POSITIONS)],
-            'custom_blocks.*.align'  => ['nullable', 'string', Rule::in(['left', 'center', 'right'])],
-            'custom_blocks.*.style'  => ['nullable', 'string', Rule::in(['plain', 'box', 'accent'])],
-            'custom_blocks.*.width'  => ['nullable', 'numeric', 'min:10', 'max:100'],
-            'custom_blocks.*.size'   => ['nullable', 'numeric', 'min:8', 'max:20'],
-            'custom_blocks.*.x'      => ['nullable', 'numeric', 'min:0', 'max:400'],
-            'custom_blocks.*.y'      => ['nullable', 'numeric', 'min:0', 'max:2000'],
-            'custom_blocks.*.show'   => ['nullable', 'boolean'],
-            'custom_blocks.*.border' => ['nullable', 'boolean'],
+            ...QuotationTemplateService::blockRules(),
         ], [
             'custom_html.max' => 'Custom HTML is too long (max 60,000 characters). Link images from File Manager instead of embedding them.',
-            'custom_blocks.*.html.max' => 'A custom data block is too long (max 5,000 characters).',
+            ...QuotationTemplateService::blockMessages(),
         ]);
+
+        if (app(QuotationTemplateService::class)->blocksTooLarge((array) ($validated['custom_blocks'] ?? []))) {
+            $message = 'The signature images take too much space. Remove one, or use fewer signature blocks.';
+
+            return response()->json(['message' => $message, 'errors' => ['custom_blocks' => [$message]]], 422);
+        }
 
         if ($validated['template'] === InvoiceAppearanceService::CUSTOM_TEMPLATE
             && trim((string) ($validated['custom_html'] ?? $this->appearance->forPos($business)['custom_html'])) === '') {
