@@ -517,7 +517,7 @@ class PosProductApiController extends Controller
         $business = $this->businessOrAbort($request);
 
         $request->validate([
-            'rows'                  => ['required', 'array', 'min:1', 'max:500'],
+            'rows'                  => ['required', 'array', 'min:1', 'max:1000'],
             'rows.*.name'           => ['required', 'string', 'max:255'],
             'rows.*.sku'            => ['nullable', 'string', 'max:120'],
             'rows.*.unit_price'     => ['required', 'numeric', 'min:0'],

@@ -754,8 +754,10 @@
           <div class="csv-upload-info" data-csv-pane="variant" style="display:none">
             <div class="csv-variant-off" id="csv-variant-off" style="display:none"><i class="fa-solid fa-circle-info"></i> <span>Product variants are turned off. Turn them on in Settings - General - Product variants to import this file.</span></div>
             <div class="csv-info-item"><i class="fa-solid fa-circle-check"></i> <span>One row per variant (for example each colour and size of a shirt)</span></div>
-            <div class="csv-info-item"><i class="fa-solid fa-circle-check"></i> <span>Required columns: product_name, price and at least one option column like Color or Size</span></div>
-            <div class="csv-info-item"><i class="fa-solid fa-circle-check"></i> <span>Rows with the same main_sku (or product_name) become one product. Up to 3 option columns.</span></div>
+            <div class="csv-info-item"><i class="fa-solid fa-circle-check"></i> <span>Required columns: product_name, price and option columns like Color, Size, Dosage or RAM</span></div>
+            <div class="csv-info-item"><i class="fa-solid fa-circle-check"></i> <span>Rows with the same main_sku (or product_name) become one product. The file can have any number of option columns - each product uses up to 5 of them.</span></div>
+            <div class="csv-info-item"><i class="fa-solid fa-circle-check"></i> <span>Many kinds of products? Use Option1 Name, Option1 Value, Option2 Name... instead of one column per option.</span></div>
+            <div class="csv-info-item"><i class="fa-solid fa-circle-check"></i> <span>A row with no options is added as a normal product.</span></div>
             <div class="csv-info-item"><i class="fa-solid fa-circle-check"></i> <span>Optional: main_sku, variant_sku, cost, wholesale_price, stock, category, brand, description</span></div>
             <div class="csv-info-item"><i class="fa-solid fa-circle-check"></i> <span>main_sku is the main product (TEE-1001), variant_sku is each size or colour (TEE-1001-RED-S). A blank variant_sku is built automatically.</span></div>
           </div>
@@ -784,7 +786,17 @@
 
       <div class="modal-foot">
         <button class="ghost-btn" id="csv-download-sample" style="margin-right:auto"><i class="fa-solid fa-download"></i> Download Sample CSV</button>
-        <button class="ghost-btn" id="csv-download-variant-sample" style="margin-right:auto;display:none"><i class="fa-solid fa-download"></i> <span>Download Variant Sample CSV</span></button>
+        <div class="csv-sample-group" id="csv-variant-sample-group" style="margin-right:auto;display:none">
+          <select class="csv-sample-select" id="csv-variant-sample-type" aria-label="Sample for">
+            <option value="clothing">Clothing &amp; footwear</option>
+            <option value="pharmacy">Pharmacy</option>
+            <option value="hardware">Hardware &amp; paint</option>
+            <option value="computers">Computers &amp; phones</option>
+            <option value="grocery">Grocery &amp; food</option>
+            <option value="pairs">Any shop - Option name / value columns</option>
+          </select>
+          <button class="ghost-btn" id="csv-download-variant-sample"><i class="fa-solid fa-download"></i> <span>Download Sample CSV</span></button>
+        </div>
         <button class="ghost-btn" id="csv-back-btn" style="display:none">Back</button>
         <button class="ghost-btn" id="csv-done-btn" style="display:none">Done</button>
         <button class="primary-btn" id="csv-import-btn" style="display:none" disabled><i class="fa-solid fa-file-import"></i> <span id="csv-import-label">Import</span></button>

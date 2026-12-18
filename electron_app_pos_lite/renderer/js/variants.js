@@ -21,8 +21,8 @@
  * (window.openProductImagePicker).
  */
 (function () {
-  const MAX_ATTRIBUTES = 3;
-  const MAX_VARIANTS = 200;
+  const MAX_ATTRIBUTES = 5;
+  const MAX_VARIANTS = 500;
 
   const V = {
     enabled: null,   // business setting, null = not loaded yet

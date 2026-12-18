@@ -237,7 +237,7 @@ test('bad option text and a missing main product are reported per row', function
         ['name' => 'A', 'unit_price' => 1, 'parent_sku' => 'NOPE', 'variant_options' => 'Color=Red'],
         ['name' => 'B', 'unit_price' => 1, 'parent_sku' => 'X', 'variant_options' => 'Red'],
         ['name' => 'X', 'sku' => 'X', 'unit_price' => 1],
-        ['name' => 'C', 'unit_price' => 1, 'parent_sku' => 'Y', 'variant_options' => 'A=1;B=2;C=3;D=4'],
+        ['name' => 'C', 'unit_price' => 1, 'parent_sku' => 'Y', 'variant_options' => 'A=1;B=2;C=3;D=4;E=5;F=6'],
         ['name' => 'Y', 'sku' => 'Y', 'unit_price' => 1],
     ]);
     $errors = collect($result['errors'])->keyBy('row');
@@ -246,7 +246,7 @@ test('bad option text and a missing main product are reported per row', function
         ->and($errors[1]['message'])->toContain('was not found')
         ->and($errors[2]['message'])->toContain('Name=Value')
         ->and($errors[3]['message'])->toContain('another row of this product')
-        ->and($errors[4]['message'])->toContain('at most 3')
+        ->and($errors[4]['message'])->toContain('at most 5')
         ->and(Product::count())->toBe(0);
 });
 
@@ -291,6 +291,23 @@ test('the rows the "Products with variants" tab sends import as one product with
         ->and((float) $variants[0]->stock_quantity)->toBe(10.0)
         ->and($variants[2]->sku)->toBe('PLO-67677-BLU-S')
         ->and($variants[2]->cost_price)->toBeNull();
+});
+
+test('a product with 5 options imports, next to a normal product in the same file', function () {
+    $business = ieBusiness();
+    $opts = 'Processor=Core i5;RAM=8GB;Storage=512GB SSD;Screen=FHD;Color=Silver';
+    $result = ieImport($business, [
+        ['name' => 'ProBook 15', 'sku' => 'LAP-2001', 'unit_price' => 195000, 'stock_quantity' => 0],
+        ['name' => 'ProBook 15 - a', 'unit_price' => 195000, 'stock_quantity' => 3, 'parent_sku' => 'LAP-2001', 'variant_options' => $opts],
+        ['name' => 'ProBook 15 - b', 'unit_price' => 212000, 'stock_quantity' => 2, 'parent_sku' => 'LAP-2001', 'variant_options' => str_replace('8GB', '16GB', $opts)],
+        ['name' => 'USB-C Charger', 'sku' => 'ACC-4001', 'unit_price' => 3500, 'stock_quantity' => 30],
+    ]);
+
+    $main = Product::where('sku', 'LAP-2001')->first();
+    expect($result)->toBe(['imported' => 4, 'skipped' => 0, 'errors' => []])
+        ->and($main->has_variants)->toBeTrue()
+        ->and(Product::where('parent_product_id', $main->id)->count())->toBe(2)
+        ->and(Product::where('sku', 'ACC-4001')->whereNull('parent_product_id')->exists())->toBeTrue();
 });
 
 test('the import preview check lists existing SKUs with their variant options', function () {

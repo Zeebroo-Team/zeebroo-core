@@ -28,9 +28,9 @@ class ProductVariantService
 {
     public const SETTING_KEY = 'pos.product_variants_enabled';
 
-    public const MAX_ATTRIBUTES = 3;
+    public const MAX_ATTRIBUTES = 5;
 
-    public const MAX_VARIANTS = 200;
+    public const MAX_VARIANTS = 500;
 
     /** Fields every variant copies from its main product (kept in sync on edit). */
     private const INHERITED_FIELDS = [

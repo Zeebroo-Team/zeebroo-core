@@ -21411,14 +21411,26 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
       <div class="csv-upload-info" data-csv-pane="variant" style="display:none">
         <div class="csv-variant-off" id="csv-variant-off" style="display:none"><i class="fa fa-circle-info"></i> Product variants are turned off. Turn them on in Settings - General - Product variants to import this file.</div>
         <div class="csv-info-item"><i class="fa fa-circle-check"></i> One row per variant (for example each colour and size of a shirt)</div>
-        <div class="csv-info-item"><i class="fa fa-circle-check"></i> Required columns: <strong>product_name</strong>, <strong>price</strong> and at least one option column like <strong>Color</strong> or <strong>Size</strong></div>
-        <div class="csv-info-item"><i class="fa fa-circle-check"></i> Rows with the same main_sku (or product_name) become one product. Up to 3 option columns.</div>
+        <div class="csv-info-item"><i class="fa fa-circle-check"></i> Required columns: <strong>product_name</strong>, <strong>price</strong> and option columns like <strong>Color</strong>, <strong>Size</strong>, <strong>Dosage</strong> or <strong>RAM</strong></div>
+        <div class="csv-info-item"><i class="fa fa-circle-check"></i> Rows with the same main_sku (or product_name) become one product. The file can have any number of option columns - each product uses up to 5 of them.</div>
+        <div class="csv-info-item"><i class="fa fa-circle-check"></i> Many kinds of products? Use <strong>Option1 Name</strong>, <strong>Option1 Value</strong>, <strong>Option2 Name</strong>... instead of one column per option.</div>
+        <div class="csv-info-item"><i class="fa fa-circle-check"></i> A row with no options is added as a normal product.</div>
         <div class="csv-info-item"><i class="fa fa-circle-check"></i> Optional: main_sku, variant_sku, cost, wholesale_price, stock, category, brand, description</div>
         <div class="csv-info-item"><i class="fa fa-circle-check"></i> main_sku is the main product (TEE-1001), variant_sku is each size or colour (TEE-1001-RED-S). A blank variant_sku is built automatically.</div>
       </div>
       <div class="csv-import-footer">
         <button class="csv-sample-btn" id="csv-download-sample" data-csv-pane="simple"><i class="fa fa-download"></i> Download Sample CSV</button>
-        <button class="csv-sample-btn" id="csv-download-variant-sample" data-csv-pane="variant" style="display:none"><i class="fa fa-download"></i> Download Variant Sample CSV</button>
+        <div class="csv-sample-group" data-csv-pane="variant" style="display:none">
+          <select class="csv-sample-select" id="csv-variant-sample-type" aria-label="Sample for">
+            <option value="clothing">Clothing &amp; footwear</option>
+            <option value="pharmacy">Pharmacy</option>
+            <option value="hardware">Hardware &amp; paint</option>
+            <option value="computers">Computers &amp; phones</option>
+            <option value="grocery">Grocery &amp; food</option>
+            <option value="pairs">Any shop - Option name / value columns</option>
+          </select>
+          <button class="csv-sample-btn" id="csv-download-variant-sample"><i class="fa fa-download"></i> Download Sample CSV</button>
+        </div>
       </div>
     </div>
 

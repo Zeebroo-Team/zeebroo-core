@@ -20266,6 +20266,13 @@ body.dark .svc-req-num { background: color-mix(in srgb, var(--accent) 15%, trans
   cursor: pointer; transition: all .12s;
 }
 .csv-sample-btn:hover { border-color: var(--accent); color: var(--accent); }
+.csv-sample-group { display: flex; align-items: center; gap: 8px; }
+.csv-sample-select {
+  padding: 6px 10px; border-radius: var(--radius-xs);
+  border: 1.5px solid var(--border); background: var(--surface);
+  color: var(--text); font-size: 12px; font-weight: 600; cursor: pointer;
+}
+.csv-sample-select:focus { outline: none; border-color: var(--accent); }
 
 /* Upload step: Normal products / Products with variants */
 .csv-type-tabs {
