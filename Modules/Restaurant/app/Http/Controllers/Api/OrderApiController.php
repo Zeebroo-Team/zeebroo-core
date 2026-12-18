@@ -51,7 +51,7 @@ class OrderApiController extends Controller
             ]);
 
         $categories = $this->menu->categoriesForBusiness($business)
-            ->load('menuItems')
+            ->load('menuItems.imageFile')
             ->map(fn ($c) => [
                 'id'    => (int) $c->id,
                 'name'  => $c->name,
@@ -62,7 +62,7 @@ class OrderApiController extends Controller
                         'id'        => (int) $m->id,
                         'name'      => $m->name,
                         'price'     => (float) $m->price,
-                        'image_url' => $m->image_url ?: null,
+                        'image_url' => $m->imageFile?->publicUrl(),
                         // Option groups for the POS picker ("Size: pick 1", "Extras").
                         'option_groups' => $m->option_groups ?? [],
                     ]),

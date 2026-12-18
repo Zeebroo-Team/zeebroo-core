@@ -223,7 +223,7 @@ class MenuItemApiController extends Controller
     {
         $imageUrl = null;
         if ($i->relationLoaded('imageFile') && $i->imageFile) {
-            $imageUrl = $i->imageFile->url ?? null;
+            $imageUrl = $i->imageFile->publicUrl();
         }
 
         return [

@@ -52360,6 +52360,10 @@ function _rstPosRenderTabBar() {
     scroll.appendChild(_rstPosTabEl(key, key, key === 'takeaway' ? 'Takeaway' : 'Delivery', cnt > 0 ? String(cnt) : '', _rstPos.carts[key]?.paidAmount > 0));
   });
 
+  const sep = document.createElement('span');
+  sep.className = 'rst-tbl-sep';
+  scroll.appendChild(sep);
+
   _rst.tables.forEach(t => {
     const cartObj = (_rstPos.carts[String(t.id)]?.cart) || {};
     const cnt = Object.values(cartObj).reduce((s, l) => s + l.qty, 0);
@@ -52904,7 +52908,7 @@ function _rstPosRenderGrid(items) {
     const card = document.createElement('div');
     card.className = 'rst-pos-card';
     const thumbHtml = item.image_url
-      ? `<div class="rst-pos-card-icon" style="padding:0;overflow:hidden"><img src="${escHtml(item.image_url)}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:8px"></div>`
+      ? `<div class="rst-pos-card-icon" style="padding:0;overflow:hidden"><img src="${escHtml(item.image_url)}" alt="" style="width:100%;height:100%;object-fit:cover;display:block"></div>`
       : `<div class="rst-pos-card-icon"><i class="fa fa-utensils"></i></div>`;
     card.innerHTML = `${thumbHtml}
       <div class="rst-pos-card-name">${escHtml(item.name)}</div>
@@ -54142,7 +54146,7 @@ function _rstMiRender() {
     const avail = item.is_available
       ? `<span class="rst-mi-avail-badge rst-mi-avail-on">Available</span>`
       : `<span class="rst-mi-avail-badge rst-mi-avail-off">Unavailable</span>`;
-    const prep = item.prep_label && item.prep_label !== '—' ? `<div style="font-size:10px;color:var(--text-muted);margin-top:2px"><i class="fa fa-clock" style="margin-right:3px"></i>${item.prep_label}</div>` : '';
+    const prep = item.prep_label && item.prep_label !== '—' ? `<span class="rst-mi-card-prep"><i class="fa fa-clock"></i>${escHtml(item.prep_label)}</span>` : '';
     const thumbHtml = item.image_url
       ? `<img src="${escHtml(item.image_url)}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:inherit">`
       : `<i class="fa fa-utensils"></i>`;
@@ -54150,13 +54154,12 @@ function _rstMiRender() {
       <div class="rst-mi-card-thumb">${thumbHtml}</div>
       <div class="rst-mi-card-body">
         <div class="rst-mi-card-name">${escHtml(item.name)}</div>
-        ${cats ? `<div class="rst-mi-card-cats">${cats}</div>` : ''}
-        ${prep}
+        ${cats || prep ? `<div class="rst-mi-card-cats">${cats}${prep}</div>` : ''}
         ${tags ? `<div class="rst-mi-card-tags">${tags}</div>` : ''}
       </div>
       <div class="rst-mi-card-footer">
         <span class="rst-mi-card-price">${item.price.toFixed(2)}</span>
-        <div style="display:flex;align-items:center;gap:6px">
+        <div style="display:flex;align-items:center;gap:4px">
           ${avail}
           <button class="rst-mi-toggle-btn" data-id="${item.id}" title="Toggle availability">
             <i class="fa fa-${item.is_available ? 'eye-slash' : 'eye'}"></i>
@@ -54627,14 +54630,18 @@ function _rstMcRender() {
     const desc = c.description
       ? `<div class="rst-mc-card-desc">${escHtml(c.description)}</div>` : '';
     return `<div class="rst-mc-card" data-id="${c.id}">
-      <div class="rst-mc-card-top">
-        <div class="rst-mc-card-icon"><i class="fa fa-tag"></i></div>
-        ${activeBadge}
+      <div class="rst-mc-card-icon"><i class="fa fa-tag"></i></div>
+      <div class="rst-mc-card-main">
+        <div class="rst-mc-card-top">
+          <div class="rst-mc-card-name">${escHtml(c.name)}</div>
+          ${activeBadge}
+        </div>
+        ${desc}
+        <div class="rst-mc-card-meta">
+          <span><i class="fa fa-utensils"></i>${c.item_count} item${c.item_count !== 1 ? 's' : ''}</span>
+          <span><i class="fa fa-sort"></i>Sort ${c.sort_order || '-'}</span>
+        </div>
       </div>
-      <div class="rst-mc-card-name">${escHtml(c.name)}</div>
-      ${desc}
-      <div class="rst-mc-card-meta"><i class="fa fa-utensils" style="margin-right:4px"></i>${c.item_count} item${c.item_count !== 1 ? 's' : ''}</div>
-      <div class="rst-mc-card-order"><i class="fa fa-sort"></i> Sort order: ${c.sort_order || '—'}</div>
     </div>`;
   }).join('');
 
