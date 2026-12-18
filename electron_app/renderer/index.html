@@ -22,6 +22,7 @@
   <link rel="stylesheet" href="css/crm-website-api.css">
   <link rel="stylesheet" href="css/installment-sale.css">
   <link rel="stylesheet" href="css/setup-wizard.css">
+  <link rel="stylesheet" href="css/restaurant-guide.css">
   <link rel="stylesheet" href="css/mail.css">
 <style>
 /* ── Mail: thread list ─────────────────────────────────────────────── */
@@ -4704,6 +4705,15 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <div class="ribbon-group-label">Data</div>
         </div>
 
+        <div class="ribbon-group">
+          <div class="ribbon-group-content">
+            <button class="ribbon-btn-lg" id="rb-rst-guide" title="How to use the Restaurant tab, button by button">
+              <i class="fa fa-circle-question"></i>Guide
+            </button>
+          </div>
+          <div class="ribbon-group-label">Help</div>
+        </div>
+
       </div><!-- /restaurant page -->
 
       <!-- ── Restaurant POS page ── -->
@@ -4767,6 +4777,15 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             </button>
           </div>
           <div class="ribbon-group-label">Data</div>
+        </div>
+
+        <div class="ribbon-group">
+          <div class="ribbon-group-content">
+            <button class="ribbon-btn-lg" id="rb-rst-pos-guide" title="How to use Restaurant POS, button by button">
+              <i class="fa fa-circle-question"></i>Guide
+            </button>
+          </div>
+          <div class="ribbon-group-label">Help</div>
         </div>
 
       </div><!-- /rst-pos page -->
@@ -12545,6 +12564,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <button class="fin-subnav-btn"        data-rst="menu-categories"><i class="fa fa-tags"></i> Categories</button>
         <button class="fin-subnav-btn"        data-rst="ingredients"><i class="fa fa-boxes-stacked"></i> Ingredients</button>
         <button class="fin-subnav-btn"        data-rst="kitchen"><i class="fa fa-fire-burner"></i> Kitchen Display</button>
+        <button class="rgd-launch" type="button" data-rgd-tab="restaurant" title="Guide - how to use the Restaurant tab" aria-label="Open the Restaurant guide"><i class="fa fa-circle-question"></i></button>
       </div>
 
       <!-- ── Orders view ── -->
@@ -12865,6 +12885,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <!-- ── Table tabs bar ── -->
         <div class="rst-tbl-tabs-bar">
           <div id="rst-tbl-tabs-scroll" class="rst-tbl-tabs-scroll"></div>
+          <button class="rgd-launch" type="button" data-rgd-tab="rst-pos" title="Guide - how to use Restaurant POS" aria-label="Open the Restaurant POS guide"><i class="fa fa-circle-question"></i></button>
         </div>
 
         <!-- ── Split body: left menu + right order panel ── -->
@@ -27963,6 +27984,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 <script src="js/home-subnav-customize.js"></script>
 <script src="js/guide-config.js"></script>
 <script src="js/guide.js"></script>
+<script src="js/restaurant-guide.js"></script>
 
 
 </body>

@@ -783,7 +783,9 @@ function activateTab(tabName) {
   if (tabName === 'design')     { _dsAllData = []; switchDesignView('studio'); }
   if (tabName === 'restaurant') { switchRstView('orders'); }
   if (tabName === 'rst-pos')    { rstPosInit(); }
-  if (tabName === 'mail')       { switchMailView('compose'); }
+  // First visit: open the read-only how-to guide (js/restaurant-guide.js)
+  if (tabName === 'restaurant' || tabName === 'rst-pos') window.rstGuideMaybeOpen?.(tabName);
+  if (tabName === 'mail')      { switchMailView('compose'); }
   if (tabName === 'crm')        { switchCrmView('overview'); }
   if (tabName === 'automations'){ loadAutomations(); }
   if (tabName === 'projects')    { switchPmView('overview'); }
