@@ -6,6 +6,7 @@ use Modules\Restaurant\Http\Controllers\Api\IngredientPurchaseApiController;
 use Modules\Restaurant\Http\Controllers\Api\MenuCategoryApiController;
 use Modules\Restaurant\Http\Controllers\Api\MenuItemApiController;
 use Modules\Restaurant\Http\Controllers\Api\OrderApiController;
+use Modules\Restaurant\Http\Controllers\Api\RestaurantSettingsApiController;
 use Modules\Restaurant\Http\Controllers\Api\TableApiController;
 use Modules\Pos\Http\Middleware\PosIdempotency;
 
@@ -19,6 +20,12 @@ Route::middleware(['api', 'auth:sanctum', PosIdempotency::class])->prefix('resta
     Route::post('/orders',                                       [OrderApiController::class, 'store'])          ->name('api.restaurant.orders.store');
     Route::get('/orders/{order}',                                [OrderApiController::class, 'show'])           ->name('api.restaurant.orders.show');
     Route::patch('/orders/{order}/status',                       [OrderApiController::class, 'transition'])     ->name('api.restaurant.orders.transition');
+    Route::patch('/orders/{order}/delivery',                     [OrderApiController::class, 'updateDelivery']) ->name('api.restaurant.orders.delivery');
+    Route::patch('/orders/{order}/charges',                      [OrderApiController::class, 'updateCharges'])  ->name('api.restaurant.orders.charges');
+
+    // Billing settings: service charge per order type, which tax rules apply
+    Route::get('/settings', [RestaurantSettingsApiController::class, 'show'])  ->name('api.restaurant.settings.show');
+    Route::put('/settings', [RestaurantSettingsApiController::class, 'update'])->name('api.restaurant.settings.update');
     Route::post('/orders/{order}/items',                         [OrderApiController::class, 'addItems'])       ->name('api.restaurant.orders.add-items');
     Route::patch('/orders/{order}/items/{item}/status',          [OrderApiController::class, 'updateItemStatus'])->name('api.restaurant.orders.item-status');
     Route::delete('/orders/{order}/items/{item}',                [OrderApiController::class, 'deleteItem'])     ->name('api.restaurant.orders.delete-item');
@@ -34,6 +41,8 @@ Route::middleware(['api', 'auth:sanctum', PosIdempotency::class])->prefix('resta
     Route::patch('/menu-items/{menuItem}/toggle',          [MenuItemApiController::class, 'toggleAvailability'])->name('api.restaurant.menu-items.toggle');
     Route::get('/menu-items/{menuItem}/ingredients',       [MenuItemApiController::class, 'getIngredients'])    ->name('api.restaurant.menu-items.ingredients.index');
     Route::put('/menu-items/{menuItem}/ingredients',       [MenuItemApiController::class, 'syncIngredients'])   ->name('api.restaurant.menu-items.ingredients.sync');
+    Route::get('/menu-items/{menuItem}/options',           [MenuItemApiController::class, 'getOptions'])        ->name('api.restaurant.menu-items.options.index');
+    Route::put('/menu-items/{menuItem}/options',           [MenuItemApiController::class, 'syncOptions'])       ->name('api.restaurant.menu-items.options.sync');
 
     // Menu Categories (reorder before {menuCategory} wildcard)
     Route::post('/menu-categories/reorder',          [MenuCategoryApiController::class, 'reorder']) ->name('api.restaurant.menu-cats.reorder');

@@ -21,15 +21,29 @@ class Order extends Model
         'status',
         'customer_name',
         'customer_phone',
+        'delivery_address',
+        'rider_name',
         'notes',
         'subtotal',
         'discount_amount',
+        'service_charge_percent',
+        'service_charge_waived',
+        'service_charge',
+        'tax_lines',
+        'tax_amount',
+        'delivery_fee',
         'total',
     ];
 
     protected $casts = [
         'subtotal'        => 'decimal:2',
         'discount_amount' => 'decimal:2',
+        'delivery_fee'    => 'decimal:2',
+        'service_charge_percent' => 'decimal:2',
+        'service_charge_waived'  => 'boolean',
+        'service_charge'  => 'decimal:2',
+        'tax_lines'       => 'array',
+        'tax_amount'      => 'decimal:2',
         'total'           => 'decimal:2',
     ];
 

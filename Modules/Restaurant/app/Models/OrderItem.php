@@ -14,16 +14,20 @@ class OrderItem extends Model
         'order_id',
         'menu_item_id',
         'product_id',
+        'stock_allocations',
         'name',
         'quantity',
         'unit_price',
         'notes',
+        'options',
         'status',
     ];
 
     protected $casts = [
         'quantity'   => 'integer',
         'unit_price' => 'decimal:2',
+        'stock_allocations' => 'array',
+        'options'           => 'array',
     ];
 
     public function order(): BelongsTo
@@ -39,6 +43,20 @@ class OrderItem extends Model
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class, 'product_id');
+    }
+
+    /** "Large, Extra cheese" - the picked options, or '' when none. */
+    public function optionsLabel(): string
+    {
+        return implode(', ', array_map(fn ($o) => (string) ($o['name'] ?? ''), $this->options ?? []));
+    }
+
+    /** Name with its options, for the sale and receipts: "Pizza (Large, Extra cheese)". */
+    public function displayName(): string
+    {
+        $opts = $this->optionsLabel();
+
+        return $opts === '' ? $this->name : "{$this->name} ({$opts})";
     }
 
     public function lineTotal(): float

@@ -24,6 +24,7 @@ class MenuItem extends Model
         'is_available',
         'prep_time_minutes',
         'dietary_tags',
+        'option_groups',
         'sort_order',
     ];
 
@@ -32,6 +33,7 @@ class MenuItem extends Model
         'is_available'      => 'boolean',
         'prep_time_minutes' => 'integer',
         'dietary_tags'      => 'array',
+        'option_groups'     => 'array',
         'sort_order'        => 'integer',
     ];
 
@@ -75,7 +77,7 @@ class MenuItem extends Model
     public function prepLabel(): string
     {
         if (! $this->prep_time_minutes) {
-            return '—';
+            return '-';
         }
 
         $h = intdiv($this->prep_time_minutes, 60);

@@ -333,6 +333,9 @@
               {{-- Name + note --}}
               <div class="km-item__body">
                 <div class="km-item__name" title="{{ $item->name }}">{{ $item->name }}</div>
+                @if($item->optionsLabel() !== '')
+                  <div class="km-item__note" style="font-weight:600;">{{ $item->optionsLabel() }}</div>
+                @endif
                 @if($item->notes)
                   <div class="km-item__note">
                     <i class="fa fa-note-sticky" style="font-size:9px;"></i> {{ $item->notes }}
@@ -440,7 +443,7 @@
 
   /* ── Clear single order ── */
   window.clearOrder = function(orderId, btn) {
-    if (!confirm('Clear this order from the kitchen monitor?')) return;
+    if (!confirm('Clear this order from the kitchen monitor? If it is not fully served it will be cancelled.')) return;
     btn.disabled = true;
     btn.innerHTML = '<i class="fa fa-spinner fa-spin" style="font-size:9px;"></i>';
     clearFetch(orderId, function(ok){
@@ -471,7 +474,7 @@
   /* ── Clear all orders ── */
   window.clearAllOrders = function(btn) {
     var cards = Array.from(document.querySelectorAll('.km-card:not(.km-hidden):not(.km-clearing)'));
-    if (!cards.length || !confirm('Clear all '+cards.length+' order(s)?')) return;
+    if (!cards.length || !confirm('Clear all '+cards.length+' order(s)? Orders that are not fully served will be cancelled.')) return;
     btn.disabled = true; btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Clearing…';
     var done = 0;
     cards.forEach(function(card){

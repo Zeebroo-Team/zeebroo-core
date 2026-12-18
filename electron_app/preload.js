@@ -36,6 +36,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
   setPrinterConfig:    (cfg)   => ipcRenderer.invoke('set-printer-config', cfg),
   printReceiptThermal: (opts)  => ipcRenderer.invoke('print-receipt-thermal', opts),
   printReceiptEscpos:  (opts)  => ipcRenderer.invoke('print-receipt-escpos', opts),
+  // Restaurant kitchen tickets: printer per station, saved on this computer
+  getKitchenPrinters:  ()      => ipcRenderer.invoke('get-kitchen-printers'),
+  setKitchenPrinters:  (map)   => ipcRenderer.invoke('set-kitchen-printers', map),
+  printKitchenTicket:  (opts)  => ipcRenderer.invoke('print-kitchen-ticket', opts),
   previewReceiptPdf:   (opts)  => ipcRenderer.invoke('preview-receipt-pdf', opts),
   saveHtmlPdf:         (opts)  => ipcRenderer.invoke('save-html-pdf', opts),
   saveDocPdf:          (opts)  => ipcRenderer.invoke('save-doc-pdf', opts),

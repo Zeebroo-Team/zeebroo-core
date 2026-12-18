@@ -142,7 +142,7 @@ class IngredientStockService
                     'type'            => 'adjustment',
                     'quantity_change' => $restored,
                     'quantity_after'  => $newQty,
-                    'notes'           => "Restored — order #{$order->order_number} cancelled",
+                    'notes'           => "Restored - order #{$order->order_number} cancelled",
                     'reference_type'  => Order::class,
                     'reference_id'    => $order->id,
                 ]);

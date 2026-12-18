@@ -429,6 +429,13 @@
           "items": [
             { "type": "lg", "id": "rb-rst-kitchen",       "icon": "fa-kitchen-set",        "label": "Kitchen\nDisplay" }
           ]
+        },
+        {
+          "label": "Settings",
+          "items": [
+            { "type": "lg", "id": "rb-rst-billing",       "icon": "fa-percent",            "label": "Billing" },
+            { "type": "lg", "id": "rb-rst-kitchen-printers", "icon": "fa-print",           "label": "Kitchen\nPrinters" }
+          ]
         }
       ]
     },
@@ -440,14 +447,17 @@
           "label": "Order",
           "items": [
             { "type": "lg", "id": "rb-rst-pos-takeaway",  "icon": "fa-bag-shopping",       "label": "Takeaway" },
-            { "type": "lg", "id": "rb-rst-pos-tables",    "icon": "fa-table-cells",        "label": "Tables" }
+            { "type": "lg", "id": "rb-rst-pos-delivery",  "icon": "fa-motorcycle",         "label": "Delivery" },
+            { "type": "lg", "id": "rb-rst-pos-tables",    "icon": "fa-table-cells",        "label": "Tables" },
+            { "type": "lg", "id": "rb-rst-pos-reprint",   "icon": "fa-receipt",            "label": "Reprint\nTicket" }
           ]
         },
         {
           "label": "Navigate",
           "items": [
             { "type": "lg", "id": "rb-rst-pos-go-rst",    "icon": "fa-utensils",           "label": "Restaurant" },
-            { "type": "lg", "id": "rb-rst-pos-kds",       "icon": "fa-kitchen-set",        "label": "Kitchen\nDisplay" }
+            { "type": "lg", "id": "rb-rst-pos-kds",       "icon": "fa-kitchen-set",        "label": "Kitchen\nDisplay" },
+            { "type": "lg", "id": "rb-rst-pos-printers",  "icon": "fa-print",              "label": "Kitchen\nPrinters" }
           ]
         }
       ]
