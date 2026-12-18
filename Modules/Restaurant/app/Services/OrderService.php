@@ -31,7 +31,7 @@ class OrderService
 
     public function listForBusiness(Business $business, string $status = 'all', string $type = 'all'): LengthAwarePaginator
     {
-        $query = Order::where('business_id', $business->id)->with(['table', 'items']);
+        $query = Order::where('business_id', $business->id)->with(['table', 'items', 'payments']);
 
         if ($status !== 'all') {
             $query->where('status', $status);
@@ -113,6 +113,9 @@ class OrderService
             ], $data));
             if (array_key_exists('customer_name', $data))  $fields['customer_name']  = $data['customer_name'];
             if (array_key_exists('customer_phone', $data)) $fields['customer_phone'] = $data['customer_phone'];
+            if (round((float) $fields['delivery_fee'], 2) !== round((float) $order->delivery_fee, 2)) {
+                $this->assertNothingPaid($order, 'change the delivery fee');
+            }
 
             $order->update($fields);
             $this->recalculate($order);
@@ -125,6 +128,7 @@ class OrderService
     public function removeItem(Order $order, OrderItem $item): void
     {
         $this->assertOpen($order);
+        $this->assertNothingPaid($order, 'remove items');
 
         DB::transaction(function () use ($order, $item) {
             $this->restoreItemStock($item);
@@ -177,6 +181,7 @@ class OrderService
         if ($order->status === Order::STATUS_CANCELLED) {
             return;
         }
+        $this->assertNothingPaid($order, 'cancel it');
 
         DB::transaction(fn () => $this->markCancelled($order));
     }
@@ -226,67 +231,104 @@ class OrderService
             if ($order->status === Order::STATUS_CANCELLED) {
                 throw ValidationException::withMessages(['order' => "Order {$order->order_number} was cancelled."]);
             }
+            if ($order->payments()->exists()) {
+                throw ValidationException::withMessages(['order' => "Part of order {$order->order_number} is already paid. Pay the rest as a split."]);
+            }
 
             $order->load('items');
-            $total    = round((float) $order->total, 2);
-            $method   = $paymentMethod === 'transfer' ? Sale::PAYMENT_CARD : $paymentMethod;
-            $tendered = $amountTendered ?? $total;
-
-            $sale = $business->sales()->create([
-                'user_id'           => $user->id,
-                'sale_number'       => app(SaleService::class)->nextSaleNumber($business),
-                'status'            => Sale::STATUS_COMPLETED,
-                'payment_method'    => $method,
-                'channel'           => Sale::CHANNEL_RETAIL,
-                'credit_account_id' => $creditAccountId,
-                'subtotal'          => $total,
-                'total'             => $total,
-                'amount_paid'       => $total,
-                'amount_tendered'   => $tendered,
-                'change_amount'     => max(0, round($tendered - $total, 2)),
-                'notes'             => 'Restaurant Order #' . $order->order_number,
-                'sold_at'           => now(),
-                'is_settled'        => true,
-                'settled_at'        => now(),
-            ]);
-
-            $sort = 0;
+            $lines = [];
             foreach ($order->items as $item) {
-                SaleItem::create([
-                    'pos_sale_id'     => $sale->id,
-                    'product_name'    => mb_substr($item->displayName(), 0, 255),
-                    'quantity'        => $item->quantity,
-                    'unit_sell_price' => $item->unit_price,
-                    'line_total'      => $item->lineTotal(),
-                    'sort_order'      => $sort++,
-                ]);
+                $lines[] = [$item->displayName(), $item->quantity, (float) $item->unit_price, $item->lineTotal()];
             }
-
             // Charges are part of the total, so each gets its own line and the sale adds up.
             foreach ($this->chargeLines($order) as [$label, $amount]) {
-                SaleItem::create([
-                    'pos_sale_id'     => $sale->id,
-                    'product_name'    => $label,
-                    'quantity'        => 1,
-                    'unit_sell_price' => $amount,
-                    'line_total'      => $amount,
-                    'sort_order'      => $sort++,
-                ]);
+                $lines[] = [$label, 1, $amount, $amount];
             }
 
-            // Ingredients come off when the order is served; an order paid
-            // straight from an earlier status still has to use them up.
-            if ($order->status !== Order::STATUS_SERVED) {
-                $this->ingredients->deductForOrder($order);
-            }
-
-            $order->update(['sale_id' => $sale->id, 'status' => Order::STATUS_PAID]);
-            $this->releaseTable($order->table_id);
-
-            app(SalePaymentSettlementService::class)->settle($sale, $business, $user, $creditAccountId, $total, $method);
+            $sale = $this->recordSale(
+                $business, $user, $paymentMethod, $amountTendered, $creditAccountId,
+                round((float) $order->total, 2), 'Restaurant Order #' . $order->order_number, $lines,
+            );
+            $this->markPaid($order, $sale->id);
 
             return $sale;
         });
+    }
+
+    /**
+     * Create and settle the POS sale for a payment. Call inside a transaction.
+     *
+     * @param  list<array{0: string, 1: int|float, 2: float, 3: float}>  $lines  [name, qty, unit price, line total]
+     */
+    public function recordSale(
+        Business $business,
+        User $user,
+        string $paymentMethod,
+        ?float $amountTendered,
+        ?int $creditAccountId,
+        float $total,
+        string $notes,
+        array $lines,
+    ): Sale {
+        $total    = round($total, 2);
+        $method   = $paymentMethod === 'transfer' ? Sale::PAYMENT_CARD : $paymentMethod;
+        $tendered = $amountTendered ?? $total;
+
+        $sale = $business->sales()->create([
+            'user_id'           => $user->id,
+            'sale_number'       => app(SaleService::class)->nextSaleNumber($business),
+            'status'            => Sale::STATUS_COMPLETED,
+            'payment_method'    => $method,
+            'channel'           => Sale::CHANNEL_RETAIL,
+            'credit_account_id' => $creditAccountId,
+            'subtotal'          => $total,
+            'total'             => $total,
+            'amount_paid'       => $total,
+            'amount_tendered'   => $tendered,
+            'change_amount'     => max(0, round($tendered - $total, 2)),
+            'notes'             => $notes,
+            'sold_at'           => now(),
+            'is_settled'        => true,
+            'settled_at'        => now(),
+        ]);
+
+        foreach (array_values($lines) as $sort => [$name, $qty, $unit, $lineTotal]) {
+            SaleItem::create([
+                'pos_sale_id'     => $sale->id,
+                'product_name'    => mb_substr((string) $name, 0, 255),
+                'quantity'        => $qty,
+                'unit_sell_price' => round($unit, 2),
+                'line_total'      => round($lineTotal, 2),
+                'sort_order'      => $sort,
+            ]);
+        }
+
+        app(SalePaymentSettlementService::class)->settle($sale, $business, $user, $creditAccountId, $total, $method);
+
+        return $sale;
+    }
+
+    /** The bill is settled: use up the ingredients if not yet served, close the order, free the table. */
+    public function markPaid(Order $order, int $saleId): void
+    {
+        // Ingredients come off when the order is served; an order paid
+        // straight from an earlier status still has to use them up.
+        if ($order->status !== Order::STATUS_SERVED) {
+            $this->ingredients->deductForOrder($order);
+        }
+
+        $order->update(['sale_id' => $saleId, 'status' => Order::STATUS_PAID]);
+        $this->releaseTable($order->table_id);
+    }
+
+    /** Once a part of the bill is paid, nothing may lower what the order owes. */
+    private function assertNothingPaid(Order $order, string $what): void
+    {
+        if ($order->payments()->exists()) {
+            throw ValidationException::withMessages([
+                'order' => "Part of order {$order->order_number} is already paid, so you can't {$what}.",
+            ]);
+        }
     }
 
     public function linkSale(Order $order, int $saleId): void
@@ -410,6 +452,9 @@ class OrderService
     public function setServiceChargeWaived(Order $order, bool $waived): Order
     {
         $this->assertOpen($order);
+        if ($waived !== (bool) $order->service_charge_waived) {
+            $this->assertNothingPaid($order, 'change the service charge');
+        }
 
         return DB::transaction(function () use ($order, $waived) {
             $order->update(['service_charge_waived' => $waived]);

@@ -74,6 +74,37 @@ class Order extends Model
         return $this->hasMany(OrderItem::class, 'order_id');
     }
 
+    /** Parts of a split bill paid so far. */
+    public function payments(): HasMany
+    {
+        return $this->hasMany(OrderPayment::class, 'order_id');
+    }
+
+    public function paidAmount(): float
+    {
+        return round((float) $this->payments->sum('amount'), 2);
+    }
+
+    /** What is still owed (the whole total until a part is paid). */
+    public function balance(): float
+    {
+        return $this->status === self::STATUS_PAID ? 0.0 : max(0.0, round((float) $this->total - $this->paidAmount(), 2));
+    }
+
+    /** @return array<int, int> order_item_id => quantity already paid by item */
+    public function paidQuantities(): array
+    {
+        $out = [];
+        foreach ($this->payments as $p) {
+            foreach ($p->items ?? [] as $row) {
+                $id = (int) ($row['order_item_id'] ?? 0);
+                $out[$id] = ($out[$id] ?? 0) + (int) ($row['quantity'] ?? 0);
+            }
+        }
+
+        return $out;
+    }
+
     public function statusColor(): string
     {
         return match ($this->status) {

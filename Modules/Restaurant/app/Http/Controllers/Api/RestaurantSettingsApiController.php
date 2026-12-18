@@ -44,6 +44,9 @@ class RestaurantSettingsApiController extends Controller
             'stations.*.name'         => ['required', 'string', 'max:40'],
             'stations.*.category_ids'   => ['nullable', 'array'],
             'stations.*.category_ids.*' => ['integer'],
+            'customer_copy'           => ['sometimes', 'string', 'in:' . implode(',', RestaurantSettingsService::CUSTOMER_COPY_MODES)],
+            'bill_print'              => ['sometimes', 'string', 'in:' . implode(',', RestaurantSettingsService::BILL_PRINT_MODES)],
+            'kitchen_print'           => ['sometimes', 'string', 'in:' . implode(',', RestaurantSettingsService::KITCHEN_PRINT_MODES)],
         ], [
             'stations.*.name.required' => 'Every station needs a name.',
         ]);

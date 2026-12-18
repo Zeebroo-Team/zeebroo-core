@@ -13991,6 +13991,23 @@ body.dark .pc-modal-head {
   display: flex; justify-content: center; align-items: flex-start; background: #e8e8e8;
   min-height: 0;
 }
+/* Restaurant kitchen ticket preview: one ticket per station, stacked */
+.rkp-preview-wrap { flex-direction: column; align-items: center; gap: 8px; }
+.rkp-preview-wrap .rcpt-paper { flex-shrink: 0; margin-bottom: 10px; }
+.rkp-preview-label { font-size: 12px; font-weight: 600; color: #444; display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 302px; }
+.rkp-preview-label select { flex: 1; min-width: 0; max-width: 200px; }
+/* Printer picker under the receipt preview toolbar */
+.rcpt-printer-bar {
+  display: flex; align-items: center; gap: 10px; flex-shrink: 0;
+  padding: 8px 18px; background: var(--surface); border-bottom: 1px solid var(--border);
+  font-size: 12.5px; color: var(--text-muted);
+}
+.rcpt-printer-bar span { white-space: nowrap; }
+.rcpt-printer-bar select { flex: 1; min-width: 0; }
+.rcpt-printer-bar select, .rkp-preview-label select {
+  height: 30px; padding: 0 8px; font-size: 12.5px; color: var(--text);
+  background: var(--surface); border: 1px solid var(--border); border-radius: 7px;
+}
 
 /* Receipt paper simulation */
 .rcpt-paper {
@@ -14013,6 +14030,10 @@ body.dark .pc-modal-head {
 .rcpt-divider { border: none; border-top: 1px dashed #999; margin: 8px 0; }
 .rcpt-divider-solid { border: none; border-top: 1px solid #555; margin: 8px 0; }
 .rcpt-meta { display: flex; justify-content: space-between; font-size: 10.5px; color: #444; margin: 2px 0; }
+/* Document heading on a receipt, e.g. a restaurant "BILL - NOT PAID" or "CUSTOMER COPY" */
+.rcpt-doc-title { text-align: center; font-weight: 700; font-size: 9pt; letter-spacing: .06em; margin: 2px 0; }
+/* Restaurant customer copy: the order number, printed large */
+.rcpt-big-number { text-align: center; font-weight: 800; font-size: 15pt; line-height: 1.2; margin: 2px 0 4px; letter-spacing: 0; word-break: normal; overflow-wrap: anywhere; }
 .rcpt-items-header {
   display: flex; font-size: 10px; font-weight: 700; text-transform: uppercase;
   color: #555; padding: 4px 0; border-top: 1px dashed #aaa; border-bottom: 1px dashed #aaa; margin: 6px 0;
@@ -16707,6 +16728,11 @@ tr:hover .qt-tbl-cust-btn, .qt-tbl-cust-btn:focus-visible { opacity: 1; }
   border: 1px solid var(--border); border-radius: 7px; background: var(--surface2); color: var(--text); outline: none;
 }
 .rss-pct input:focus { border-color: var(--accent); }
+.rss-select {
+  max-width: 220px; padding: 5px 8px; font-size: 13px; font-family: inherit;
+  border: 1px solid var(--border); border-radius: 7px; background: var(--surface2); color: var(--text); outline: none;
+}
+.rss-select:focus { border-color: var(--accent); }
 .rss-check { cursor: pointer; }
 .rss-check input { width: 16px; height: 16px; accent-color: var(--accent); cursor: pointer; }
 .rss-empty { color: var(--mac-muted, var(--text-muted)); }
@@ -16810,6 +16836,8 @@ tr:hover .qt-tbl-cust-btn, .qt-tbl-cust-btn:focus-visible { opacity: 1; }
   font-size: 13px; font-weight: 600; cursor: pointer; transition: opacity .13s;
 }
 .rst-od-action-btn:hover { opacity: .85; }
+.rst-od-balance-row .rst-od-item-name,
+.rst-od-balance-row .rst-od-item-price { font-weight: 700; color: var(--text); }
 .rst-od-action-btn.rst-od-reprint { background: var(--surface2); color: var(--text); box-shadow: inset 0 0 0 1px var(--border); }
 .rst-od-action-btn:disabled { opacity: .6; cursor: default; }
 
@@ -16838,6 +16866,14 @@ tr:hover .qt-tbl-cust-btn, .qt-tbl-cust-btn:focus-visible { opacity: 1; }
   transition: all .13s; white-space: nowrap; position: relative;
 }
 .rst-tbl-tab:hover { border-color: var(--accent); color: var(--text); }
+/* No tables yet: dine-in needs them */
+.rst-tbl-add-hint {
+  display: flex; align-items: center; gap: 6px; flex-shrink: 0;
+  padding: 6px 14px; border-radius: 8px; white-space: nowrap; cursor: pointer;
+  font-size: 12px; font-weight: 600; font-family: inherit;
+  border: 1.5px dashed var(--border); background: transparent; color: var(--accent);
+}
+.rst-tbl-add-hint:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
 .rst-tbl-tab.active {
   background: var(--surface); border-color: var(--accent);
   color: var(--text); box-shadow: 0 2px 8px rgba(0,0,0,.1);
@@ -17393,8 +17429,8 @@ textarea.rt-form-input { resize: vertical; }
 
 /* Right column: tabs panel */
 .rst-mi-modal-right {
-  width: 310px; flex-shrink: 0; padding: 20px 20px 20px;
-  overflow-y: auto; background: var(--surface2);
+  width: 380px; flex-shrink: 0; padding: 20px 20px 20px;
+  overflow-y: auto; overflow-x: hidden; background: var(--surface2);
   display: flex; flex-direction: column; gap: 10px;
 }
 
@@ -17440,11 +17476,13 @@ textarea.rt-form-input { resize: vertical; }
   border: 1.5px solid var(--border);
 }
 .rst-mi-right-tab {
-  flex: 1; padding: 7px 4px; border-radius: 7px; border: none;
+  flex: 1 1 0; min-width: 0; padding: 7px 4px; border-radius: 7px; border: none;
   background: transparent; color: var(--text-muted); font-size: 11px; font-weight: 600;
   cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 4px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   transition: all .12s;
 }
+.rst-mi-right-tab:not(.active):hover { background: var(--surface2); color: var(--text); }
 .rst-mi-right-tab.active { background: var(--accent); color: #fff; box-shadow: 0 2px 6px rgba(78,142,247,.3); }
 .rst-mi-right-panel { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
 .rst-mi-panel-label {
@@ -17724,7 +17762,20 @@ textarea.rt-form-input { resize: vertical; }
 }
 
 /* Complete Order button */
+/* Preview Bill + Complete Order side by side */
+.rst-pos-pay-row { display: flex; gap: 6px; }
+.rst-pos-pay-row > button { margin-top: 6px; }
+#rst-pos-bill-btn {
+  flex: 1; padding: 11px 12px; border-radius: 9px; white-space: nowrap;
+  background: var(--surface); color: var(--text); border: 1px solid var(--border);
+  font-size: 13px; font-weight: 600; cursor: pointer;
+  display: flex; align-items: center; justify-content: center; gap: 7px;
+  transition: background .15s;
+}
+#rst-pos-bill-btn:hover:not(:disabled) { background: var(--hover, rgba(127,127,127,.12)); }
+#rst-pos-bill-btn:disabled { opacity: .6; cursor: not-allowed; }
 #rst-pos-complete-btn {
+  flex: 1.6;
   width: 100%; margin-top: 6px; padding: 11px; border-radius: 9px;
   background: #16a34a; color: #fff; border: none;
   font-size: 14px; font-weight: 700; cursor: pointer; transition: background .15s;
@@ -17767,6 +17818,47 @@ textarea.rt-form-input { resize: vertical; }
 .rst-pay-methods {
   display: flex; gap: 8px; margin-bottom: 14px;
 }
+/* Split bill */
+.rst-pay-modes {
+  display: flex; gap: 3px; padding: 3px; margin-bottom: 12px;
+  background: var(--surface2); border-radius: 9px;
+}
+.rst-pay-mode-btn {
+  flex: 1; padding: 7px 6px; border: none; border-radius: 7px; background: transparent;
+  color: var(--text-muted); font-size: 12px; font-weight: 600; font-family: inherit; cursor: pointer;
+}
+.rst-pay-mode-btn.active { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.15); }
+.rst-pay-mode-btn:disabled { opacity: .4; cursor: default; }
+.rst-pay-paid span:last-child { color: #16a34a; }
+.rst-pay-split {
+  border: 1px solid var(--border); border-radius: 9px; padding: 10px 12px; margin-bottom: 14px;
+}
+.rst-pay-split-row, .rst-pay-split-due, .rst-pay-pick {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+}
+.rst-pay-split-row { font-size: 13px; color: var(--text); }
+.rst-pay-split-due {
+  font-size: 13px; color: var(--text-muted); margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border);
+}
+.rst-pay-split-due strong { font-size: 16px; color: var(--text); }
+.rst-pay-split-list { max-height: 210px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.rst-pay-split-empty { font-size: 12px; color: var(--text-muted); text-align: center; padding: 8px; }
+.rst-pay-pick { font-size: 12.5px; color: var(--text); padding: 4px 6px; border-radius: 7px; }
+.rst-pay-pick.on { background: color-mix(in srgb, var(--accent) 9%, transparent); }
+.rst-pay-pick-name { min-width: 0; }
+.rst-pay-pick-left { display: block; font-size: 11px; color: var(--text-muted); }
+.rst-pay-stepper { display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.rst-pay-stepper strong { min-width: 18px; text-align: center; font-size: 14px; }
+.rst-pay-stepper button {
+  width: 26px; height: 26px; border-radius: 7px; border: 1px solid var(--border);
+  background: var(--surface); color: var(--text); cursor: pointer; font-size: 11px;
+}
+.rst-pay-stepper button:disabled { opacity: .35; cursor: default; }
+.rst-tbl-part {
+  margin-left: 5px; padding: 1px 6px; border-radius: 999px; font-size: 10px; font-weight: 700;
+  background: rgba(22,163,74,.14); color: #16a34a; white-space: nowrap;
+}
+.rst-pos-paid-row span:last-child { color: #16a34a; }
 .rst-pay-method-btn {
   flex: 1; padding: 9px 6px; border-radius: 8px;
   border: 2px solid var(--border); background: transparent;
@@ -17816,48 +17908,6 @@ textarea.rt-form-input { resize: vertical; }
 }
 .rst-pay-confirm-btn:hover:not(:disabled) { filter: brightness(1.1); }
 .rst-pay-confirm-btn:disabled { opacity: .45; cursor: not-allowed; }
-
-/* ── Receipt Modal ─────────────────────────────────────────────────────────── */
-.rst-receipt-overlay {
-  position: fixed; inset: 0; z-index: 9001;
-  background: rgba(0,0,0,.65); backdrop-filter: blur(3px);
-  display: flex; align-items: center; justify-content: center;
-}
-.rst-receipt-box {
-  background: var(--surface); border-radius: 14px;
-  width: 360px; max-width: 95vw; max-height: 90vh;
-  border: 1px solid var(--border); box-shadow: 0 20px 60px rgba(0,0,0,.5);
-  display: flex; flex-direction: column;
-}
-.rst-receipt-hdr {
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 14px 16px; border-bottom: 1px solid var(--border);
-  flex-shrink: 0;
-}
-.rst-receipt-body {
-  padding: 16px; flex: 1; overflow-y: auto;
-  font-family: 'Courier New', monospace; font-size: 12px; color: var(--text);
-}
-.rst-receipt-biz-name { text-align: center; font-size: 15px; font-weight: 800; margin-bottom: 4px; }
-.rst-receipt-divider  { border: none; border-top: 1px dashed var(--border); margin: 10px 0; }
-.rst-receipt-line {
-  display: flex; justify-content: space-between; margin-bottom: 4px; gap: 8px;
-}
-.rst-receipt-line.total {
-  font-weight: 800; font-size: 13px;
-  border-top: 1px dashed var(--border); padding-top: 6px; margin-top: 6px;
-}
-.rst-receipt-footer-btns {
-  display: flex; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--border);
-  flex-shrink: 0;
-}
-.rst-receipt-done-btn {
-  flex: 1; padding: 10px; border-radius: 8px; font-size: 13px; font-weight: 700;
-  cursor: pointer; border: none; background: var(--accent); color: #000;
-  display: flex; align-items: center; justify-content: center; gap: 6px;
-  transition: filter .15s;
-}
-.rst-receipt-done-btn:hover { filter: brightness(1.1); }
 
 /* ── Ingredient Purchase Orders ─────────────────────────────────────────────── */
 .rst-po-list-pane {

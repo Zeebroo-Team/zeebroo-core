@@ -9,6 +9,20 @@
     ['takeaway', 'Takeaway', 'fa-bag-shopping'],
     ['delivery', 'Delivery', 'fa-motorcycle'],
   ];
+  const COPY_MODES = [
+    ['ask',    'Ask each time'],
+    ['always', 'Always print'],
+    ['never',  'Never print'],
+  ];
+  const PRINT_MODES = [
+    ['pos',     'Same as POS printer settings'],
+    ['preview', 'Show preview first'],
+    ['print',   'Print straight away'],
+  ];
+  const KITCHEN_MODES = [
+    ['print',   'Print straight away'],
+    ['preview', 'Show preview first'],
+  ];
   let opening = false;
 
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -71,8 +85,34 @@
               </label>`).join('')
             : `<div class="rss-row rss-empty">No tax rules yet. Add them in POS settings under Tax.</div>`}
         </div>
+        ${data.tax_follows_pos && rules.length
+          ? '<p class="rss-note">Following your POS tax settings. Save here to choose the rules for restaurant orders yourself.</p>'
+          : ''}
 
         <p class="rss-note">Applies to new orders. Open orders keep their rates.</p>
+
+        <div class="rss-group-title">Printing</div>
+        <div class="rss-group">
+          <label class="rss-row">
+            <span class="rss-row-lbl"><i class="fa fa-eye"></i> Bills and slips</span>
+            <select class="rss-select" id="rss-bill-print">
+              ${PRINT_MODES.map(([v, l]) => `<option value="${v}"${(data.bill_print || 'pos') === v ? ' selected' : ''}>${l}</option>`).join('')}
+            </select>
+          </label>
+          <label class="rss-row">
+            <span class="rss-row-lbl"><i class="fa fa-ticket"></i> Customer order slip</span>
+            <select class="rss-select" id="rss-customer-copy">
+              ${COPY_MODES.map(([v, l]) => `<option value="${v}"${(data.customer_copy || 'ask') === v ? ' selected' : ''}>${l}</option>`).join('')}
+            </select>
+          </label>
+          <label class="rss-row">
+            <span class="rss-row-lbl"><i class="fa fa-fire-burner"></i> Kitchen tickets</span>
+            <select class="rss-select" id="rss-kitchen-print">
+              ${KITCHEN_MODES.map(([v, l]) => `<option value="${v}"${(data.kitchen_print || 'print') === v ? ' selected' : ''}>${l}</option>`).join('')}
+            </select>
+          </label>
+        </div>
+        <p class="rss-note">The order slip shows the order number in large print and the items. It prints when the order is sent to the kitchen, and as a customer copy after payment.</p>
       </div>
       <div class="po-aim-footer mac-footer">
         <button type="button" class="po-btn-ghost" data-rss-close>Cancel</button>
@@ -97,11 +137,14 @@
       }
       service_charge[inp.dataset.sc] = v;
     }
-    const tax_rule_ids = [...el.querySelectorAll('[data-tax]:checked')].map(c => c.dataset.tax);
+    const tax_rule_ids  = [...el.querySelectorAll('[data-tax]:checked')].map(c => c.dataset.tax);
+    const customer_copy = el.querySelector('#rss-customer-copy')?.value || 'ask';
+    const bill_print    = el.querySelector('#rss-bill-print')?.value || 'pos';
+    const kitchen_print = el.querySelector('#rss-kitchen-print')?.value || 'print';
 
     btn.disabled = true;
     btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Saving';
-    const res = await API.rstSaveSettings({ service_charge, tax_rule_ids });
+    const res = await API.rstSaveSettings({ service_charge, tax_rule_ids, customer_copy, bill_print, kitchen_print });
     btn.disabled = false;
     btn.innerHTML = '<i class="fa fa-check"></i> Save';
 
@@ -112,7 +155,15 @@
     }
 
     // The POS previews bills with these rates: make it reload them.
-    if (typeof _rst !== 'undefined') _rst.bootstrapLoaded = false;
+    if (typeof _rst !== 'undefined') {
+      _rst.bootstrapLoaded = false;
+      _rst.receipt = {
+        ...(_rst.receipt || {}),
+        customer_copy: res.body?.data?.customer_copy || customer_copy,
+        bill_print:    res.body?.data?.bill_print    || bill_print,
+        kitchen_print: res.body?.data?.kitchen_print || kitchen_print,
+      };
+    }
     toast('Restaurant billing saved', 'success');
     close();
   }

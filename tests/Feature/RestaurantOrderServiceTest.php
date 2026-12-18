@@ -11,6 +11,8 @@ use Modules\Restaurant\Models\MenuItem;
 use Modules\Restaurant\Models\Order;
 use Modules\Restaurant\Models\OrderItem;
 use Modules\Restaurant\Models\RestaurantTable;
+use Modules\Pos\Models\Sale;
+use Modules\Restaurant\Services\BillSplitService;
 use Modules\Restaurant\Services\IngredientStockService;
 use Modules\Restaurant\Services\MenuOptionService;
 use Modules\Restaurant\Services\OrderService;
@@ -59,6 +61,7 @@ beforeEach(function () {
         '2026_12_18_110000_add_delivery_details_to_restaurant_orders',
         '2026_12_18_120000_add_service_charge_and_tax_to_restaurant_orders',
         '2026_12_18_130000_add_options_to_restaurant_menu_and_order_items',
+        '2026_12_18_140000_create_restaurant_order_payments_table',
     ] as $m) {
         (require base_path("Modules/Restaurant/database/migrations/{$m}.php"))->up();
     }
@@ -385,6 +388,148 @@ it('cleans option groups from the menu editor', function () {
         ->and($groups[0]['options'][0]['price'])->toBe(-50.0)
         ->and($groups[0]['options'][1]['price'])->toBe(300.0)
         ->and($groups[0]['options'][1]['id'])->not->toBe('');
+});
+
+/**
+ * Split bills, with the POS sale itself stubbed: each recorded sale lands in
+ * $sales as [total, lines].
+ *
+ * @return array{0: OrderService, 1: BillSplitService}
+ */
+function rstSplitServices(array &$sales, array $charges = []): array
+{
+    $ingredients = tap(Mockery::mock(IngredientStockService::class), function ($m) {
+        $m->shouldReceive('deductForOrder')->byDefault();
+        $m->shouldReceive('restoreForOrder')->byDefault();
+    });
+    $settings = Mockery::mock(RestaurantSettingsService::class);
+    $settings->shouldReceive('snapshotFor')->andReturn([
+        'service_charge_percent' => $charges[0] ?? 0,
+        'tax_lines'              => $charges[1] ?? [],
+    ]);
+
+    $orders = Mockery::mock(OrderService::class, [Mockery::mock(SaleStockConsumptionService::class), $ingredients, $settings])
+        ->makePartial();
+    $orders->shouldReceive('recordSale')->andReturnUsing(function (...$args) use (&$sales) {
+        $sales[] = ['total' => $args[5], 'lines' => $args[7]];
+        $sale = new Sale();
+        $sale->id = count($sales);
+
+        return $sale;
+    });
+
+    return [$orders, new BillSplitService($orders)];
+}
+
+function rstPay(BillSplitService $split, array $orderIds, array $part): array
+{
+    return $split->payPart(Business::findOrFail(1), User::findOrFail(1), $orderIds, $part, 'cash');
+}
+
+it('splits a bill evenly and frees the table only when the last share is paid', function () {
+    $sales = [];
+    [$orders, $split] = rstSplitServices($sales);
+    $order = rstPlace($orders, 1, 5, [['name' => 'Kottu', 'quantity' => 1, 'unit_price' => 1000]]);
+
+    $first = rstPay($split, [$order->id], ['mode' => 'amount', 'amount' => 333.33]);
+    rstPay($split, [$order->id], ['mode' => 'amount', 'amount' => 333.33]);
+
+    expect($first['balance'])->toEqual(666.67)
+        ->and($order->fresh()->status)->toBe('pending')
+        ->and(rstTableStatus())->toBe('occupied');
+
+    expect(fn () => rstPay($split, [$order->id], ['mode' => 'amount', 'amount' => 400]))
+        ->toThrow(ValidationException::class);
+
+    $last = rstPay($split, [$order->id], ['mode' => 'amount', 'amount' => 333.34]);
+
+    expect($last['closed_order_ids'])->toBe([$order->id])
+        ->and($order->fresh()->status)->toBe('paid')
+        ->and(rstTableStatus())->toBe('available')
+        ->and(array_column($sales, 'total'))->toBe([333.33, 333.33, 333.34]);
+});
+
+it('splits by item across two orders with each its share of the service charge', function () {
+    $sales = [];
+    [$orders, $split] = rstSplitServices($sales, [10, []]);
+    $a = rstPlace($orders, 1, 5, [['name' => 'Kottu', 'quantity' => 2, 'unit_price' => 500]]); // 1100
+    $b = rstPlace($orders, 1, 5, [['name' => 'Tea', 'quantity' => 2, 'unit_price' => 100]]);   // 220
+    $kottu = $a->items()->firstOrFail()->id;
+    $tea   = $b->items()->firstOrFail()->id;
+
+    $part = rstPay($split, [$a->id, $b->id], ['mode' => 'items', 'items' => [
+        ['order_item_id' => $kottu, 'quantity' => 1],
+        ['order_item_id' => $tea, 'quantity' => 1],
+    ]]);
+
+    expect($part['amount'])->toEqual(660.0)          // 550 + 110
+        ->and($part['balance'])->toEqual(660.0)
+        ->and($sales[0]['lines'])->toBe([
+            ['Kottu', 1, 500.0, 500.0],
+            ['Service charge, tax and fees (share)', 1, 50.0, 50.0],
+            ['Tea', 1, 100.0, 100.0],
+            ['Service charge, tax and fees (share)', 1, 10.0, 10.0],
+        ]);
+
+    // The same dish can't be paid twice.
+    expect(fn () => rstPay($split, [$a->id, $b->id], ['mode' => 'items', 'items' => [['order_item_id' => $kottu, 'quantity' => 2]]]))
+        ->toThrow(ValidationException::class);
+
+    $rest = rstPay($split, [$a->id, $b->id], ['mode' => 'items', 'items' => [
+        ['order_item_id' => $kottu, 'quantity' => 1],
+        ['order_item_id' => $tea, 'quantity' => 1],
+    ]]);
+
+    expect($rest['closed_order_ids'])->toBe([$a->id, $b->id])
+        ->and($rest['balance'])->toEqual(0.0)
+        ->and(rstTableStatus())->toBe('available');
+});
+
+it('leaves no cent behind when item shares round', function () {
+    $sales = [];
+    [$orders, $split] = rstSplitServices($sales, [10, [['name' => 'VAT', 'type' => 'percentage', 'value' => 18, 'amount' => 0]]]);
+    $order = rstPlace($orders, 1, null, [['name' => 'Bun', 'quantity' => 3, 'unit_price' => 33.33]]);
+    $bun = $order->items()->firstOrFail()->id;
+
+    foreach ([1, 1, 1] as $qty) {
+        rstPay($split, [$order->id], ['mode' => 'items', 'items' => [['order_item_id' => $bun, 'quantity' => $qty]]]);
+    }
+
+    expect(round(array_sum(array_column($sales, 'total')), 2))->toEqual((float) $order->fresh()->total)
+        ->and($order->fresh()->status)->toBe('paid');
+});
+
+it('locks the bill once a part is paid', function () {
+    $sales = [];
+    [$orders, $split] = rstSplitServices($sales, [10, []]);
+    $order = rstPlace($orders, 1, 5, [
+        ['name' => 'Kottu', 'quantity' => 1, 'unit_price' => 900],
+        ['name' => 'Tea', 'quantity' => 1, 'unit_price' => 100],
+    ]);
+
+    rstPay($split, [$order->id], ['mode' => 'amount', 'amount' => 500]);
+    $order = $order->fresh();
+
+    expect(fn () => $orders->removeItem($order, $order->items()->firstOrFail()))->toThrow(ValidationException::class)
+        ->and(fn () => $orders->cancel($order))->toThrow(ValidationException::class)
+        ->and(fn () => $orders->setServiceChargeWaived($order, true))->toThrow(ValidationException::class)
+        ->and(fn () => $orders->complete($order, Business::findOrFail(1), User::findOrFail(1), 'cash'))->toThrow(ValidationException::class)
+        // Split evenly: the rest can't switch to items.
+        ->and(fn () => rstPay($split, [$order->id], ['mode' => 'items', 'items' => [['order_item_id' => $order->items()->firstOrFail()->id, 'quantity' => 1]]]))
+        ->toThrow(ValidationException::class);
+
+    // Adding a dish after a part is paid is fine: it goes on the balance.
+    $orders->addItem($order, ['name' => 'Cake', 'quantity' => 1, 'unit_price' => 200]);
+    expect($order->fresh()->load('payments')->balance())->toEqual(820.0); // 1320 - 500
+});
+
+it('does not take part payments for another business orders', function () {
+    $sales = [];
+    [$orders, $split] = rstSplitServices($sales);
+    $theirs = rstPlace($orders, 2);
+
+    expect(fn () => rstPay($split, [$theirs->id], ['mode' => 'amount', 'amount' => 100]))
+        ->toThrow(ValidationException::class);
 });
 
 it('kitchen clear moves finished orders to served and cancels unfinished ones', function () {

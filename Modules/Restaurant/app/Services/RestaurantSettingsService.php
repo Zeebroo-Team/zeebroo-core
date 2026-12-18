@@ -17,6 +17,24 @@ class RestaurantSettingsService
     public const KEY_SERVICE_CHARGE = 'restaurant.service_charge';
     public const KEY_TAX_RULE_IDS   = 'restaurant.tax_rule_ids';
     public const KEY_STATIONS       = 'restaurant.stations';
+    public const KEY_CUSTOMER_COPY  = 'restaurant.customer_copy';
+
+    /** After payment: ask the cashier, always print or never print the customer copy. */
+    public const CUSTOMER_COPY_MODES   = ['ask', 'always', 'never'];
+    public const DEFAULT_CUSTOMER_COPY = 'ask';
+
+    /**
+     * Restaurant bills and order slips: follow the POS printer setting, always
+     * show the preview first, or print straight away (silent).
+     */
+    public const KEY_BILL_PRINT     = 'restaurant.bill_print';
+    public const BILL_PRINT_MODES   = ['pos', 'preview', 'print'];
+    public const DEFAULT_BILL_PRINT = 'pos';
+
+    /** Kitchen tickets at Send to Kitchen: print straight away (silent) or show a preview first. */
+    public const KEY_KITCHEN_PRINT     = 'restaurant.kitchen_print';
+    public const KITCHEN_PRINT_MODES   = ['print', 'preview'];
+    public const DEFAULT_KITCHEN_PRINT = 'print';
 
     public const MAX_STATIONS = 12;
 
@@ -32,16 +50,49 @@ class RestaurantSettingsService
     {
         $rules    = $this->posTaxRules($business);
         $validIds = array_column($rules, 'id');
-        $saved    = $business->getSetting(self::KEY_TAX_RULE_IDS, []);
-        $saved    = is_array($saved) ? $saved : [];
+        $saved    = $business->getSetting(self::KEY_TAX_RULE_IDS, null);
+
+        // Until restaurant Billing is saved, follow the POS: every POS tax rule
+        // applies when "Enable tax on sales" is on, none when it is off.
+        $followsPos = ! is_array($saved);
+        $ids = $followsPos
+            ? (filter_var($business->getSetting(PosSettingsService::KEY_TAX_ENABLED, false), FILTER_VALIDATE_BOOLEAN) ? $validIds : [])
+            : array_values(array_intersect($saved, $validIds)); // rules deleted from POS settings drop out
 
         return [
-            'service_charge' => $this->serviceCharge($business),
-            // Ids of rules that were deleted from POS settings drop out here.
-            'tax_rule_ids'   => array_values(array_intersect($saved, $validIds)),
-            'tax_rules'      => $rules,
+            'service_charge'  => $this->serviceCharge($business),
+            'tax_rule_ids'    => array_values($ids),
+            'tax_follows_pos' => $followsPos,
+            'tax_rules'       => $rules,
             'stations'       => $this->stations($business),
+            'customer_copy'  => $this->customerCopy($business),
+            'bill_print'     => $this->billPrint($business),
+            'kitchen_print'  => $this->kitchenPrint($business),
         ];
+    }
+
+    /** print | preview: how kitchen tickets are printed at Send to Kitchen. */
+    public function kitchenPrint(Business $business): string
+    {
+        $saved = (string) $business->getSetting(self::KEY_KITCHEN_PRINT, self::DEFAULT_KITCHEN_PRINT);
+
+        return in_array($saved, self::KITCHEN_PRINT_MODES, true) ? $saved : self::DEFAULT_KITCHEN_PRINT;
+    }
+
+    /** pos | preview | print: how restaurant bills and order slips are printed. */
+    public function billPrint(Business $business): string
+    {
+        $saved = (string) $business->getSetting(self::KEY_BILL_PRINT, self::DEFAULT_BILL_PRINT);
+
+        return in_array($saved, self::BILL_PRINT_MODES, true) ? $saved : self::DEFAULT_BILL_PRINT;
+    }
+
+    /** ask | always | never: printing the order number slip after payment. */
+    public function customerCopy(Business $business): string
+    {
+        $saved = (string) $business->getSetting(self::KEY_CUSTOMER_COPY, self::DEFAULT_CUSTOMER_COPY);
+
+        return in_array($saved, self::CUSTOMER_COPY_MODES, true) ? $saved : self::DEFAULT_CUSTOMER_COPY;
     }
 
     /**
@@ -122,6 +173,30 @@ class RestaurantSettingsService
         if (array_key_exists('stations', $data)) {
             $stations = $this->sanitizeStations($business, is_array($data['stations']) ? $data['stations'] : []);
             $business->setSetting(self::KEY_STATIONS, $stations ?: self::DEFAULT_STATIONS);
+        }
+
+        if (array_key_exists('customer_copy', $data)) {
+            $mode = (string) $data['customer_copy'];
+            $business->setSetting(
+                self::KEY_CUSTOMER_COPY,
+                in_array($mode, self::CUSTOMER_COPY_MODES, true) ? $mode : self::DEFAULT_CUSTOMER_COPY,
+            );
+        }
+
+        if (array_key_exists('bill_print', $data)) {
+            $mode = (string) $data['bill_print'];
+            $business->setSetting(
+                self::KEY_BILL_PRINT,
+                in_array($mode, self::BILL_PRINT_MODES, true) ? $mode : self::DEFAULT_BILL_PRINT,
+            );
+        }
+
+        if (array_key_exists('kitchen_print', $data)) {
+            $mode = (string) $data['kitchen_print'];
+            $business->setSetting(
+                self::KEY_KITCHEN_PRINT,
+                in_array($mode, self::KITCHEN_PRINT_MODES, true) ? $mode : self::DEFAULT_KITCHEN_PRINT,
+            );
         }
 
         return $this->get($business);

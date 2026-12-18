@@ -61,6 +61,20 @@ it('saves rates within 0-100 and keeps only tax rules that exist', function () {
     ]);
 });
 
+it('uses every POS tax rule while POS tax is on and Billing was never saved', function () {
+    $svc = app(RestaurantSettingsService::class);
+    $biz = Business::findOrFail(3);
+    $biz->setSetting(PosSettingsService::KEY_TAX_ENABLED, true);
+
+    expect($svc->get($biz)['tax_rule_ids'])->toBe(['vat', 'bag'])
+        ->and($svc->get($biz)['tax_follows_pos'])->toBeTrue();
+
+    // Once Billing is saved, its choice wins, even an empty one.
+    $svc->save($biz, ['tax_rule_ids' => []]);
+    expect($svc->get($biz)['tax_rule_ids'])->toBe([])
+        ->and($svc->get($biz)['tax_follows_pos'])->toBeFalse();
+});
+
 it('has one Kitchen station until the business sets up its own', function () {
     expect(app(RestaurantSettingsService::class)->stations(Business::findOrFail(3)))
         ->toBe([['id' => 'kitchen', 'name' => 'Kitchen', 'category_ids' => []]]);
@@ -84,4 +98,39 @@ it('saves stations with each of the business categories on one station only', fu
 
     // Removing them all falls back to the single Kitchen station.
     expect($svc->save($biz, ['stations' => []])['stations'][0]['id'])->toBe('kitchen');
+});
+
+it('asks about the customer copy until the business picks always or never', function () {
+    $svc = app(RestaurantSettingsService::class);
+    $biz = Business::findOrFail(3);
+
+    expect($svc->get($biz)['customer_copy'])->toBe('ask');
+
+    expect($svc->save($biz, ['customer_copy' => 'always'])['customer_copy'])->toBe('always')
+        ->and($svc->customerCopy($biz))->toBe('always');
+
+    // Anything unknown goes back to asking.
+    expect($svc->save($biz, ['customer_copy' => 'sometimes'])['customer_copy'])->toBe('ask');
+});
+
+it('prints bills like the POS until the business picks preview or straight to the printer', function () {
+    $svc = app(RestaurantSettingsService::class);
+    $biz = Business::findOrFail(3);
+
+    expect($svc->get($biz)['bill_print'])->toBe('pos');
+
+    expect($svc->save($biz, ['bill_print' => 'print'])['bill_print'])->toBe('print')
+        ->and($svc->billPrint($biz))->toBe('print')
+        ->and($svc->save($biz, ['bill_print' => 'loud'])['bill_print'])->toBe('pos');
+});
+
+it('prints kitchen tickets straight away until the business picks a preview', function () {
+    $svc = app(RestaurantSettingsService::class);
+    $biz = Business::findOrFail(3);
+
+    expect($svc->get($biz)['kitchen_print'])->toBe('print');
+
+    expect($svc->save($biz, ['kitchen_print' => 'preview'])['kitchen_print'])->toBe('preview')
+        ->and($svc->kitchenPrint($biz))->toBe('preview')
+        ->and($svc->save($biz, ['kitchen_print' => 'loud'])['kitchen_print'])->toBe('print');
 });

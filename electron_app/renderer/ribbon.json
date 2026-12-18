@@ -436,6 +436,12 @@
             { "type": "lg", "id": "rb-rst-billing",       "icon": "fa-percent",            "label": "Billing" },
             { "type": "lg", "id": "rb-rst-kitchen-printers", "icon": "fa-print",           "label": "Kitchen\nPrinters" }
           ]
+        },
+        {
+          "label": "Data",
+          "items": [
+            { "type": "lg", "id": "rb-rst-refresh",       "icon": "fa-arrows-rotate",      "label": "Refresh", "title": "Reload the open restaurant list" }
+          ]
         }
       ]
     },
@@ -453,11 +459,26 @@
           ]
         },
         {
+          "label": "Bill",
+          "items": [
+            { "type": "lg", "id": "rb-rst-pos-bill",          "icon": "fa-file-invoice", "label": "Preview\nBill" },
+            { "type": "lg", "id": "rb-rst-pos-slip",          "icon": "fa-ticket",       "label": "Reprint\nSlip" },
+            { "type": "lg", "id": "rb-rst-pos-rcpt-layout",   "icon": "fa-pen-ruler",    "label": "Receipt\nLayout" },
+            { "type": "lg", "id": "rb-rst-pos-bill-settings", "icon": "fa-sliders",      "label": "Bill\nSettings" }
+          ]
+        },
+        {
           "label": "Navigate",
           "items": [
             { "type": "lg", "id": "rb-rst-pos-go-rst",    "icon": "fa-utensils",           "label": "Restaurant" },
             { "type": "lg", "id": "rb-rst-pos-kds",       "icon": "fa-kitchen-set",        "label": "Kitchen\nDisplay" },
             { "type": "lg", "id": "rb-rst-pos-printers",  "icon": "fa-print",              "label": "Kitchen\nPrinters" }
+          ]
+        },
+        {
+          "label": "Data",
+          "items": [
+            { "type": "lg", "id": "rb-rst-pos-refresh",   "icon": "fa-arrows-rotate",      "label": "Refresh", "title": "Reload menu items, tables and open orders" }
           ]
         }
       ]

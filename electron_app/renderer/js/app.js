@@ -9173,6 +9173,7 @@ async function _syncTick() {
       _rst.currency        = d.currency   || _rst.currency;
       _rst.charges         = d.charges    || _rst.charges;
       _rst.stations        = d.stations   || _rst.stations;
+      _rst.receipt         = d.receipt    || _rst.receipt;
       _rst.bootstrapLoaded = true;
       if (tab === 'rst-pos') {
         _rstPos.allItems = [];
@@ -38956,6 +38957,9 @@ $('#psm-save').addEventListener('click', async () => {
     return;
   }
 
+  // Restaurant bills can follow these tax rules: make the Restaurant POS reload them.
+  if (typeof _rst !== 'undefined') _rst.bootstrapLoaded = false;
+
   // Apply purchasing mode immediately from the dropdown
   _applyPurchaseOrderMode($('#psm-purchasing-mode')?.value || 'po_only');
 
@@ -39326,6 +39330,20 @@ function _rcptPaidAmount(sale) {
     : parseFloat(sale?.amount_paid || sale?.total || 0);
 }
 
+// Restaurant bill (sale._restaurant from restaurant-receipt.js): the order
+// number, table or order type and delivery details, as [label, value] rows.
+function _rcptRstRows(sale) {
+  const r = sale?._restaurant;
+  if (!r) return [];
+  const rows = [];
+  if (r.orderNumbers?.length) rows.push([r.orderNumbers.length > 1 ? 'Orders' : 'Order No.', r.orderNumbers.join(', ')]);
+  if (r.place) rows.push([r.placeLabel || 'Type', r.place]);
+  if (r.phone) rows.push(['Phone', r.phone]);
+  if (r.address) rows.push(['Deliver to', r.address]);
+  if (r.rider) rows.push(['Rider', r.rider]);
+  return rows;
+}
+
 // ── Receipt QR code ─────────────────────────────────────────────────────────
 // Printed above the thank-you line. The link is the Business Profile page, the
 // E-Commerce store (only while E-Commerce is on) or a custom address; the server
@@ -39423,7 +39441,9 @@ function buildReceiptHTML(sale, overrides = {}) {
   const showBizName  = 'show_business_name'    in overrides ? overrides.show_business_name    : s.show_business_name  !== false;
   const showAddr     = 'show_business_address'  in overrides ? overrides.show_business_address : !!s.show_business_address;
   const showCashier  = 'show_cashier'           in overrides ? overrides.show_cashier           : true;
-  const showAcct     = 'show_account_info'      in overrides ? overrides.show_account_info      : s.show_account_info  !== false;
+  // A restaurant bill printed before payment has no payment lines
+  const unpaid       = !!sale._restaurant?.unpaid;
+  const showAcct     = !unpaid && ('show_account_info' in overrides ? overrides.show_account_info : s.show_account_info !== false);
   const bizName      = showBizName ? (state._bizName || 'Your Business') : '';
   const addrText     = 'receipt_address_line'   in overrides ? overrides.receipt_address_line   : (s.receipt_address_line || '');
   const headerText   = 'receipt_header'         in overrides ? overrides.receipt_header         : (s.receipt_header  || '');
@@ -39474,9 +39494,12 @@ function buildReceiptHTML(sale, overrides = {}) {
 
   const couponAmt = parseFloat(sale.coupon_discount || 0);
   const afterDiscount = parseFloat(sale.subtotal) - discount - couponAmt;
-  const rcptTaxes = (Array.isArray(sale._taxBreakdown) && sale._taxBreakdown.length)
-    ? sale._taxBreakdown
-    : _coGetTaxBreakdown(afterDiscount);
+  // A restaurant bill carries its own charges (service charge, taxes, delivery fee)
+  const rcptTaxes = sale._restaurant
+    ? (sale._taxBreakdown || [])
+    : (Array.isArray(sale._taxBreakdown) && sale._taxBreakdown.length)
+      ? sale._taxBreakdown
+      : _coGetTaxBreakdown(afterDiscount);
 
   let totalsHTML = `<div class="rcpt-total-row"><span>${lbl.subtotal}</span><span>${formatMoney(sale.subtotal)}</span></div>`;
   if (discount > 0) {
@@ -39526,9 +39549,11 @@ function buildReceiptHTML(sale, overrides = {}) {
     ${addrLines}
     ${headerText ? `<div class="rcpt-biz-sub">${escHtml(headerText)}</div>` : ''}
     <hr class="rcpt-divider">
-    <div class="rcpt-meta"><span>${lbl.receiptNo}</span><span>${escHtml(sale.sale_number || '')}</span></div>
+    ${sale._restaurant?.title ? `<div class="rcpt-doc-title">${escHtml(sale._restaurant.title)}</div><hr class="rcpt-divider">` : ''}
+    ${sale.sale_number ? `<div class="rcpt-meta"><span>${lbl.receiptNo}</span><span>${escHtml(sale.sale_number)}</span></div>` : ''}
     ${_salOfflineRef(sale) ? `<div class="rcpt-meta"><span>Offline receipt #</span><span>${escHtml(_salOfflineRef(sale))}</span></div>` : ''}
     <div class="rcpt-meta"><span>${lbl.date}</span><span>${dateStr}</span></div>
+    ${_rcptRstRows(sale).map(([l, v]) => `<div class="rcpt-meta"><span>${escHtml(l)}</span><span style="white-space:pre-line;text-align:right">${escHtml(v)}</span></div>`).join('')}
     ${customerName ? `<div class="rcpt-meta"><span>${lbl.customer}</span><span>${escHtml(customerName)}</span></div>` : ''}
     ${showCashier && sale.cashier?.name ? `<div class="rcpt-meta"><span>${lbl.cashier}</span><span>${escHtml(sale.cashier.name)}</span></div>` : ''}
     <hr class="rcpt-divider">
@@ -39720,7 +39745,11 @@ function _rcptApplyMarginVars(el, mg = _rcptMargins()) {
 
 // Build flat receipt data from _receiptSale for ESC/POS printing
 function _buildEscposReceiptData(sale, s = state.receiptSettings || {}) {
+  // An unpaid restaurant bill has no receipt number: its order number takes that line
+  const rstRows  = _rcptRstRows(sale);
+  const noNumber = !sale?.sale_number && sale?._restaurant?.orderNumbers?.length > 0;
   return {
+    ...(noNumber ? { numberLabel: rstRows[0][0] + ':' } : {}),
     businessName:  state._bizName || '',
     logoUrl:       s.receipt_logo_url || '',
     logoGap:       _rcptLogoGap(s),
@@ -39730,13 +39759,17 @@ function _buildEscposReceiptData(sale, s = state.receiptSettings || {}) {
     footer:        s.receipt_footer || 'Thank you for your purchase!',
     currency:      state.currency || '',
     currencyPosition: currencyPosition(),
-    saleNumber:    sale?.sale_number || '',
+    saleNumber:    noNumber ? rstRows[0][1] : (sale?.sale_number || ''),
     offlineRef:    _salOfflineRef(sale) || '',
     date:          sale?.sold_at
       ? new Date(sale.sold_at).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })
       : new Date().toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }),
     customer:      sale?.customer?.name || sale?.customer_name || '',
     cashier:       sale?.cashier?.name || '',
+    // Restaurant bill: "BILL - NOT PAID" heading, order number / table rows, no payment lines when unpaid
+    title:         sale?._restaurant?.title || '',
+    extraRows:     noNumber ? rstRows.slice(1) : rstRows,
+    unpaid:        !!sale?._restaurant?.unpaid,
     items:         (sale?.items || []).map(i => {
       const qty  = parseFloat(i.quantity);
       const disc = parseFloat(i.discount_amount || 0);   // per unit
@@ -40129,8 +40162,41 @@ function showReceiptEditor() {
   _buildReceiptTemplates();
   _syncEditorPreview();
   _rcptApplyPaperWidth($('#rcpt-ed-paper'));
+  _rcptEdLoadPrinting();
   $('#receipt-editor-modal').style.display = 'flex';
   _rcptEdRefreshQrLinks();
+}
+
+// Paper size and "preview or print straight away" live in the local printer
+// config (Settings - Printer); the layout editor shows and saves them too.
+async function _rcptEdLoadPrinting() {
+  const cfg = await window.electronAPI.getPrinterConfig().catch(() => null);
+  const w   = cfg?.paperWidth === 58 ? '58' : '80';
+  $('#rcpt-ed-paper-' + w).checked = true;
+  $(cfg?.showPreview === false ? '#rcpt-ed-after-print' : '#rcpt-ed-after-preview').checked = true;
+}
+
+function _rcptEdPaperChoice() {
+  return $('#rcpt-ed-paper-58').checked ? 58 : 80;
+}
+
+['rcpt-ed-paper-80', 'rcpt-ed-paper-58'].forEach(id => {
+  $('#' + id).addEventListener('change', () => {
+    $('#rcpt-ed-paper').dataset.paper = String(_rcptEdPaperChoice());
+  });
+});
+
+async function _rcptEdSavePrinting() {
+  const cfg = await window.electronAPI.getPrinterConfig().catch(() => null) || {};
+  const paperWidth  = _rcptEdPaperChoice();
+  const showPreview = !$('#rcpt-ed-after-print').checked;
+  if (cfg.paperWidth === paperWidth && (cfg.showPreview !== false) === showPreview) return;
+  await window.electronAPI.setPrinterConfig({ ...cfg, paperWidth, showPreview });
+  // Settings - Printer may be open with the old values: keep it in step
+  const paperSel = $('#psm-printer-paper');
+  if (paperSel) paperSel.value = String(paperWidth);
+  const prevChk = $('#psm-printer-preview');
+  if (prevChk) prevChk.checked = showPreview;
 }
 
 // The profile page / online store may have been set up or published since the
@@ -40207,7 +40273,9 @@ $('#rcpt-ed-test').addEventListener('click', async () => {
   btn.disabled = true;
   btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Printing…';
   try {
-    const cfg      = await window.electronAPI.getPrinterConfig().catch(() => null);
+    // The paper size picked here, even before it is saved
+    const saved    = await window.electronAPI.getPrinterConfig().catch(() => null);
+    const cfg      = { ...(saved || {}), paperWidth: _rcptEdPaperChoice() };
     const ov       = _rcptEdOverrides();
     const settings = { ...(state.receiptSettings || {}), ...ov, ..._rcptEdMarginSettings() };
     const sale     = { ..._RCPT_SAMPLE, sale_number: 'TEST-0001', sold_at: new Date().toISOString() };
@@ -40266,6 +40334,9 @@ $('#rcpt-ed-save').addEventListener('click', async () => {
     toast('Failed to save: ' + (res.body?.message ?? 'unknown error'), 'error');
     return;
   }
+
+  // Paper size and preview-or-print are saved on this computer
+  try { await _rcptEdSavePrinting(); } catch (err) { toast('Printer settings not saved: ' + (err?.message || err), 'error'); }
 
   // Sync into in-session state
   const saved = res.body?.data || {};
@@ -44194,13 +44265,53 @@ $('#rb-rst-billing')?.addEventListener('click',          () => { window.openRest
 $('#rb-rst-kitchen-printers')?.addEventListener('click', () => { window.openKitchenPrinters?.(); });
 $('#rb-rst-pos-printers')?.addEventListener('click',     () => { window.openKitchenPrinters?.(); });
 $('#rb-rst-pos-reprint')?.addEventListener('click',      () => { activateTab('rst-pos'); _rstPosReprintTickets(); });
+$('#rb-rst-pos-bill')?.addEventListener('click',         () => { activateTab('rst-pos'); _rstPosPreviewBill(); });
+$('#rb-rst-pos-slip')?.addEventListener('click',         () => { activateTab('rst-pos'); _rstPosReprintSlip(); });
+// The restaurant bill shares the POS receipt layout and printer settings
+$('#rb-rst-pos-rcpt-layout')?.addEventListener('click',  () => showReceiptEditor());
+$('#rb-rst-pos-bill-settings')?.addEventListener('click', () => window.openRestaurantSettings?.());
 
 // Restaurant POS ribbon page
 $('#rb-rst-pos-takeaway')?.addEventListener('click', () => { activateTab('rst-pos'); _rstPosSwitchTab('takeaway'); });
 $('#rb-rst-pos-delivery')?.addEventListener('click', () => { activateTab('rst-pos'); _rstPosSwitchTab('delivery'); });
-$('#rb-rst-pos-tables')?.addEventListener('click',   () => { activateTab('rst-pos'); });
+// Jump to the first table (dine-in), or to adding tables when there are none.
+$('#rb-rst-pos-tables')?.addEventListener('click',   () => {
+  activateTab('rst-pos');
+  if (!_rst.bootstrapLoaded) return; // the POS is still loading its tables
+  const first = _rst.tables.find(t => t.status === 'available') || _rst.tables[0];
+  if (first) _rstPosSwitchTab(first.id);
+  else _rstPosGoAddTables();
+});
 $('#rb-rst-pos-go-rst')?.addEventListener('click',   () => { activateTab('restaurant'); });
 $('#rb-rst-pos-kds')?.addEventListener('click',      () => { window.electronAPI.openKds(); });
+
+// Refresh: reload the open Restaurant sub-view. Orders keep their search,
+// status filter and page. The POS menu/tables are refetched next time it opens.
+// (No activateTab here: it would reset the view to Orders, and this ribbon
+// page only shows while the Restaurant tab is open anyway.)
+$('#rb-rst-refresh')?.addEventListener('click', () => {
+  _rst.bootstrapLoaded = false;
+  const active = $('#panel-restaurant > .fin-subnav .fin-subnav-btn[data-rst].active');
+  const view = active ? active.dataset.rst : 'orders';
+  if (view === 'orders' && $('#rst-orders-view')?.style.display !== 'none') rstLoadOrders();
+  else switchRstView(view);
+});
+
+// Refresh the Restaurant POS: refetch menu, tables and open table orders.
+// Unsent cart lines stay; server items are merged in by dbId.
+$('#rb-rst-pos-refresh')?.addEventListener('click', async () => {
+  const b = $('#rb-rst-pos-refresh');
+  if (b?.disabled) return;
+  if (b) b.disabled = true;
+  b?.querySelector('i')?.classList.add('fa-spin');
+  try {
+    _rst.bootstrapLoaded = false;
+    await rstPosInit();
+  } finally {
+    if (b) b.disabled = false;
+    b?.querySelector('i')?.classList.remove('fa-spin');
+  }
+});
 
 $('#rb-create-bill').addEventListener('click', () => { activateTab('finance'); switchFinView('bills'); openBillCreateModal(); });
 $('#rb-bills-list').addEventListener('click', () => { activateTab('finance'); switchFinView('bills'); });
@@ -51658,7 +51769,7 @@ async function rstLoadOrders(search, status, page) {
       <span class="rst-order-type-lbl">${escHtml(order.type_label)}</span>
       <div class="rst-order-info">${custLine}${tableLine}</div>
       <div class="rst-order-total">${formatMoney(order.total, {currency: _rst.currency})}</div>
-      <span class="rst-status-badge" style="background:${badgeColor}">${escHtml(order.status)}</span>
+      <span class="rst-status-badge" style="background:${badgeColor}">${escHtml(order.status)}</span>${order.paid_amount > 0 && order.status !== 'paid' ? '<span class="rst-tbl-part">Part paid</span>' : ''}
       <div class="rst-order-time">${_rstTimeAgo(order.created_at)}</div>`;
     row.addEventListener('click', () => rstOpenDetail(order));
     area.appendChild(row);
@@ -51705,7 +51816,19 @@ function rstOpenDetail(order) {
         <div class="rst-od-item-name">${escHtml(l.label)}</div>
         <div class="rst-od-item-qty"></div>
         <div class="rst-od-item-price">${formatMoney(l.amount, {currency: cur})}</div>
-      </div>`).join('');
+      </div>`).join('') +
+    // Split bill: what the paid parts covered and what is left.
+    (order.paid_amount > 0 && order.status !== 'paid' ? `
+      <div class="rst-od-item-row rst-od-charge-row">
+        <div class="rst-od-item-name">Paid so far (${order.parts_paid} part${order.parts_paid === 1 ? '' : 's'})</div>
+        <div class="rst-od-item-qty"></div>
+        <div class="rst-od-item-price">-${formatMoney(order.paid_amount, {currency: cur})}</div>
+      </div>
+      <div class="rst-od-item-row rst-od-charge-row rst-od-balance-row">
+        <div class="rst-od-item-name">Left to pay</div>
+        <div class="rst-od-item-qty"></div>
+        <div class="rst-od-item-price">${formatMoney(order.balance, {currency: cur})}</div>
+      </div>` : '');
 
   // Status transition buttons
   const flow = {
@@ -51716,7 +51839,8 @@ function rstOpenDetail(order) {
     paid:      [],
     cancelled: [],
   };
-  const actions = flow[order.status] || [];
+  // A part-paid order can't be cancelled (the server refuses too).
+  const actions = (flow[order.status] || []).filter(a => !(a.status === 'cancelled' && order.paid_amount > 0));
   const actEl = $('#rst-od-actions');
   actEl.innerHTML = actions.map(a =>
     `<button class="rst-od-action-btn" data-status="${escHtml(a.status)}" style="background:${a.color};color:#fff">${escHtml(a.label)}</button>`
@@ -51787,6 +51911,7 @@ async function rstOpenCreateModal() {
       _rst.menuCats = d.categories || [];
       _rst.charges  = d.charges    || null;
       _rst.stations = d.stations   || null;
+      _rst.receipt  = d.receipt    || null;
       if (d.currency) { _rst.currency = d.currency; $('#rst-om-currency').textContent = d.currency; }
       _rst.bootstrapLoaded = true;
     }
@@ -52029,7 +52154,8 @@ function _rstPosIsTableTab(tab) { return tab !== 'takeaway' && tab !== 'delivery
 function _rstPosNewCart() {
   // feeOrderId: the order the delivery fee was saved on (only one per delivery).
   // scWaived: service charge switched off for this bill.
-  return { cart: {}, custName: '', custPhone: '', delAddress: '', delFee: '', delRider: '', feeOrderId: null, scWaived: false };
+  // paidAmount: parts of a split bill already paid.
+  return { cart: {}, custName: '', custPhone: '', delAddress: '', delFee: '', delRider: '', feeOrderId: null, scWaived: false, paidAmount: 0 };
 }
 
 function _rstPosOrderType(tab) {
@@ -52116,6 +52242,7 @@ async function rstPosInit() {
       _rst.currency        = d.currency   || '';
       _rst.charges         = d.charges    || null;
       _rst.stations        = d.stations   || null;
+      _rst.receipt         = d.receipt    || null;
       _rst.bootstrapLoaded = true;
     }
   }
@@ -52230,24 +52357,46 @@ function _rstPosRenderTabBar() {
   ['takeaway', 'delivery'].forEach(key => {
     const cartObj = (_rstPos.carts[key]?.cart) || {};
     const cnt = Object.values(cartObj).reduce((s, l) => s + l.qty, 0);
-    scroll.appendChild(_rstPosTabEl(key, key, key === 'takeaway' ? 'Takeaway' : 'Delivery', cnt > 0 ? String(cnt) : ''));
+    scroll.appendChild(_rstPosTabEl(key, key, key === 'takeaway' ? 'Takeaway' : 'Delivery', cnt > 0 ? String(cnt) : '', _rstPos.carts[key]?.paidAmount > 0));
   });
 
   _rst.tables.forEach(t => {
     const cartObj = (_rstPos.carts[String(t.id)]?.cart) || {};
     const cnt = Object.values(cartObj).reduce((s, l) => s + l.qty, 0);
-    scroll.appendChild(_rstPosTabEl(t.id, t.status, t.name, cnt > 0 ? String(cnt) : ''));
+    scroll.appendChild(_rstPosTabEl(t.id, t.status, t.name, cnt > 0 ? String(cnt) : '', _rstPos.carts[String(t.id)]?.paidAmount > 0));
   });
+
+  // Dine-in works through table tabs: with no tables yet, say how to add them.
+  if (!_rst.tables.length) {
+    const hint = document.createElement('button');
+    hint.type = 'button';
+    hint.className = 'rst-tbl-add-hint';
+    hint.innerHTML = '<i class="fa fa-plus"></i> Add tables for dine-in';
+    hint.addEventListener('click', _rstPosGoAddTables);
+    scroll.appendChild(hint);
+  }
 }
 
-function _rstPosTabEl(tabId, dotClass, label, badge) {
+/** Dine-in needs tables: open Restaurant → Tables, or explain who can add them. */
+function _rstPosGoAddTables() {
+  const manageBtn = $('#rb-rst-tables');
+  if (manageBtn && manageBtn.style.display !== 'none' && state._tabFeatures?.restaurant !== false) {
+    activateTab('restaurant');
+    switchRstView('tables');
+  } else {
+    toast('No tables yet. Ask a manager to add them in Restaurant → Tables.', 'info');
+  }
+}
+
+function _rstPosTabEl(tabId, dotClass, label, badge, partPaid = false) {
   const el = document.createElement('div');
   el.className = 'rst-tbl-tab' + (_rstPosTabKey(tabId) === _rstPosTabKey(_rstPos.activeTab) ? ' active' : '');
   el.dataset.tab = tabId;
   el.innerHTML =
     `<span class="rst-tbl-dot ${dotClass}"></span>` +
     escHtml(label) +
-    (badge ? ` <span class="rst-tbl-cnt">${escHtml(badge)}</span>` : '');
+    (badge ? ` <span class="rst-tbl-cnt">${escHtml(badge)}</span>` : '') +
+    (partPaid ? ' <span class="rst-tbl-part">Part paid</span>' : '');
   el.addEventListener('click', () => _rstPosSwitchTab(tabId));
   return el;
 }
@@ -52321,6 +52470,7 @@ async function _rstPosLoadTableOrder(tableId) {
   if (orders.length) {
     const cartObj = _rstPosGetCart(tabKey);
     if (orders.some(o => o.service_charge_waived)) cartObj.scWaived = true;
+    cartObj.paidAmount = Math.round(orders.reduce((s, o) => s + (Number(o.paid_amount) || 0), 0) * 100) / 100;
     const { cart } = cartObj;
     orders.forEach(order => {
       (order.items || []).forEach(item => {
@@ -52654,10 +52804,11 @@ function _rstPosRenderCart() {
     }
     est.lines.forEach(l => rows.push(`<div class="rst-pos-charge-row"><span>${escHtml(l.label)}</span><span>${money(l.amount)}</span></div>`));
     if (fee > 0) rows.push(`<div class="rst-pos-charge-row"><span>Delivery fee</span><span>${money(fee)}</span></div>`);
+    if (cartNow.paidAmount > 0) rows.push(`<div class="rst-pos-charge-row rst-pos-paid-row"><span>Paid so far (split)</span><span>-${money(cartNow.paidAmount)}</span></div>`);
     chargesEl.innerHTML = rows.join('');
     chargesEl.querySelector('#rst-pos-sc-toggle')?.addEventListener('click', _rstPosToggleServiceCharge);
   }
-  $('#rst-pos-total').textContent = (total + est.service + est.tax + fee).toFixed(2);
+  $('#rst-pos-total').textContent = Math.max(0, total + est.service + est.tax + fee - (cartNow.paidAmount || 0)).toFixed(2);
 
   // Show Send button only when new items exist
   const submitBtn = $('#rst-pos-submit');
@@ -52671,6 +52822,9 @@ function _rstPosRenderCart() {
       && newEntries.length === 0;
     completeBtn.style.display = canComplete ? '' : 'none';
   }
+  // Preview Bill as soon as anything has been sent to the kitchen
+  const billBtn = $('#rst-pos-bill-btn');
+  if (billBtn) billBtn.style.display = orderedEntries.length ? '' : 'none';
 }
 
 // ── Category chips ────────────────────────────────────────────────────────────
@@ -52904,9 +53058,37 @@ $('#rst-pos-submit')?.addEventListener('click', async () => {
     const ticketItems = returnedItems.length
       ? returnedItems
       : newEntries.map(([, i]) => ({ menu_item_id: i.id || null, name: i.name, quantity: i.qty, options_label: i.optionsLabel, notes: i.notes }));
-    window.rstKitchenPrint?.(ticketOrder, ticketItems, { added: !!canAddToExisting });
+    // With the kitchen preview on this waits until it is closed: one window at a time.
+    try { await window.rstKitchenPrint?.(ticketOrder, ticketItems, { added: !!canAddToExisting }); }
+    catch (err) { toast(`Kitchen ticket not printed: ${err?.message || err}`, 'error'); }
+    // Order slip for the customer: the order number and what was just ordered
+    window.rstReceiptOrderSlip?.(ticketOrder, ticketItems, {
+      added: !!canAddToExisting,
+      cust:  { custName, custPhone, delAddress: cartObj.delAddress },
+    });
   }
 });
+
+// ── Reprint the customer's order slip for the open tab ───────────────────────
+let _rstPosSlipBusy = false;
+async function _rstPosReprintSlip() {
+  if (_rstPosSlipBusy) return;
+  const cartObj  = _rstPosGetCart();
+  const orderIds = [...new Set(Object.values(cartObj.cart).filter(i => i.status === 'ordered').map(i => i.orderId).filter(Boolean))];
+  if (!orderIds.length) { toast('Nothing has been sent to the kitchen on this tab yet.', 'info'); return; }
+  _rstPosSlipBusy = true;
+  try {
+    const orders = [];
+    for (const id of orderIds) {
+      const res = await API.rstOrder(id);
+      if (res.status !== 200) { toast(res.body?.message || 'Could not load the order', 'error'); return; }
+      orders.push(res.body?.data || {});
+    }
+    window.rstReceiptReprintSlip(orders, cartObj);
+  } finally {
+    _rstPosSlipBusy = false;
+  }
+}
 
 // ── Reprint the kitchen tickets of the open tab ──────────────────────────────
 let _rstPosReprintBusy = false;
@@ -52949,62 +53131,209 @@ $('#rst-pos-complete-btn')?.addEventListener('click', async () => {
   // A delivery's fee or address may have just been edited: save it so the bill matches.
   if (_rstPos.activeTab === 'delivery' && cartObj.feeOrderId && !(await _rstPosSaveDelivery())) { done(); return; }
 
-  // The server's figures are the bill: service charge, tax and fee per order.
-  const orderTotals = {};
-  const chargeMap   = new Map();
+  // The server's figures are the bill: service charge, tax, fee and any parts already paid.
+  const orders = [];
   for (const id of orderIds) {
     const res = await API.rstOrder(id);
     if (res.status !== 200) { done(); toast(res.body?.message || 'Could not load the bill', 'error'); return; }
-    const o = res.body?.data || {};
-    orderTotals[id] = Number(o.total) || 0;
-    (o.charge_lines || []).forEach(l => chargeMap.set(l.label, (chargeMap.get(l.label) || 0) + Number(l.amount)));
+    orders.push(res.body?.data || {});
   }
   done();
 
-  const chargeLines = [...chargeMap].map(([label, amount]) => ({ label, amount: Math.round(amount * 100) / 100 }));
-  const total = Math.round(Object.values(orderTotals).reduce((s, v) => s + v, 0) * 100) / 100;
-  _rstPosOpenPayment(orderIds, items, total, chargeLines, orderTotals);
+  _rstPosOpenPayment(orderIds, items, orders);
 });
 
 // ── Payment Modal ─────────────────────────────────────────────────────────────
-const _rstPay = { orderIds: [], items: [], total: 0, chargeLines: [], orderTotals: {}, method: 'cash', input: '' };
+// mode: 'all' (one sale per order, or the rest of a split bill), 'even' (equal
+// shares), 'items' (chosen dishes). total is what this payment takes.
+const _rstPay = {
+  orderIds: [], items: [], orders: [], chargeLines: [], orderTotals: {},
+  total: 0, method: 'cash', input: '', mode: 'all', people: 2, picks: {},
+};
 
-function _rstPosOpenPayment(orderIds, items, total, chargeLines = [], orderTotals = {}) {
-  Object.assign(_rstPay, { orderIds, items, total, chargeLines, orderTotals, method: 'cash', input: '' });
+const _rstRound2 = v => Math.round((Number(v) || 0) * 100) / 100;
+
+/** Bill figures from the orders the server sent. */
+function _rstPayBill() {
+  // Orders a split part already closed stay in the totals; only open ones take payment.
+  const all    = _rstPay.orders.filter(o => o.status !== 'cancelled');
+  const orders = all.filter(o => o.status !== 'paid');
+  const sum    = (list, f) => _rstRound2(list.reduce((s, o) => s + (Number(o[f]) || 0), 0));
+  return {
+    orders,
+    total:     sum(all, 'total'),
+    paid:      sum(all, 'paid_amount'),
+    balance:   sum(orders, 'balance'),
+    partsPaid: all.reduce((m, o) => Math.max(m, Number(o.parts_paid) || 0), 0),
+    splitMode: all.map(o => o.split_mode).find(Boolean) || null,
+  };
+}
+
+/** Unpaid dish lines for "By item": what is left of each. */
+function _rstPayItemRows(bill) {
+  const rows = [];
+  bill.orders.forEach(o => (o.items || []).forEach(i => {
+    const left = (Number(i.quantity) || 0) - (Number(i.paid_quantity) || 0);
+    if (left > 0 && i.status !== 'cancelled') rows.push({ order: o, item: i, left });
+  }));
+  return rows;
+}
+
+/** What this payment takes, mirroring the server's sums (it has the final say). */
+function _rstPayDue(bill) {
+  if (_rstPay.mode === 'all') return bill.paid > 0 ? bill.balance : bill.total;
+  if (_rstPay.mode === 'even') {
+    const left = Math.max(1, _rstPay.people - bill.partsPaid);
+    return left === 1 ? bill.balance : _rstRound2(bill.balance / left);
+  }
+  let due = 0;
+  bill.orders.forEach(o => {
+    const items = (o.items || []).filter(i => i.status !== 'cancelled');
+    let sub = 0, all = true;
+    items.forEach(i => {
+      const pick = _rstPay.picks[i.id] || 0;
+      sub += pick * Number(i.unit_price);
+      if ((Number(i.paid_quantity) || 0) + pick < Number(i.quantity)) all = false;
+    });
+    if (!sub) return;
+    const st = Number(o.subtotal) || 0;
+    const share = all ? Number(o.balance) : _rstRound2(st > 0 ? sub * Number(o.total) / st : sub);
+    due += Math.min(share, Number(o.balance));
+  });
+  return _rstRound2(due);
+}
+
+function _rstPosOpenPayment(orderIds, items, orders) {
+  const cartObj = _rstPosGetCart();
+  Object.assign(_rstPay, { orderIds, items, orders, method: 'cash', input: '', picks: {}, sales: [] });
+  const bill = _rstPayBill();
+  _rstPay.mode   = bill.paid > 0 ? (bill.splitMode === 'items' ? 'items' : 'even') : 'all';
+  _rstPay.people = Math.max(2, cartObj.splitPeople || 0, bill.partsPaid + 1);
 
   const overlay = $('#rst-pay-modal');
   if (!overlay) return;
-
-  const summaryEl = $('#rst-pay-summary');
-  if (summaryEl) {
-    summaryEl.innerHTML =
-      items.map(i =>
-        `<div class="rst-pay-summary-item">
-           <span>${escHtml(i.name)}${i.optionsLabel ? ` <small class="rst-pay-opts">(${escHtml(i.optionsLabel)})</small>` : ''} ×${i.qty}</span>
-           <span>${formatMoney((i.price * i.qty), {currency: _rstPos.currency})}</span>
-         </div>`
-      ).join('') +
-      chargeLines.map(l =>
-        `<div class="rst-pay-summary-item">
-           <span>${escHtml(l.label)}</span>
-           <span>${formatMoney(l.amount, {currency: _rstPos.currency})}</span>
-         </div>`
-      ).join('') +
-      `<div class="rst-pay-summary-total">
-         <span>Total</span>
-         <strong>${formatMoney(total, {currency: _rstPos.currency})}</strong>
-       </div>`;
-  }
 
   $$('#rst-pay-modal .rst-pay-method-btn').forEach(b => b.classList.toggle('active', b.dataset.method === 'cash'));
   const cashSection = $('#rst-pay-cash-section');
   if (cashSection) cashSection.style.display = '';
 
-  _rstPayBuildQuick(total);
-  _rstPay.input = '';
-  _rstPayUpdateDisplay();
+  _rstPayRender();
   overlay.style.display = '';
 }
+
+function _rstPayRender() {
+  const bill  = _rstPayBill();
+  const money = v => formatMoney(v, {currency: _rstPos.currency});
+
+  // Charges per label across the bill's orders
+  const chargeMap = new Map();
+  bill.orders.forEach(o => (o.charge_lines || []).forEach(l => chargeMap.set(l.label, (chargeMap.get(l.label) || 0) + Number(l.amount))));
+  _rstPay.chargeLines = [...chargeMap].map(([label, amount]) => ({ label, amount: _rstRound2(amount) }));
+  _rstPay.orderTotals = Object.fromEntries(bill.orders.map(o => [o.id, Number(o.total) || 0]));
+
+  // Mode switch: by item is closed once the bill was split evenly.
+  $$('#rst-pay-modes .rst-pay-mode-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.mode === _rstPay.mode);
+    if (b.dataset.mode === 'items') b.disabled = bill.splitMode === 'amount';
+    if (b.dataset.mode === 'all') b.textContent = bill.paid > 0 ? 'Pay the rest' : 'Pay all';
+  });
+
+  const summaryEl = $('#rst-pay-summary');
+  if (summaryEl) {
+    summaryEl.innerHTML =
+      _rstPay.items.map(i =>
+        `<div class="rst-pay-summary-item">
+           <span>${escHtml(i.name)}${i.optionsLabel ? ` <small class="rst-pay-opts">(${escHtml(i.optionsLabel)})</small>` : ''} ×${i.qty}</span>
+           <span>${money(i.price * i.qty)}</span>
+         </div>`).join('') +
+      _rstPay.chargeLines.map(l =>
+        `<div class="rst-pay-summary-item"><span>${escHtml(l.label)}</span><span>${money(l.amount)}</span></div>`).join('') +
+      `<div class="rst-pay-summary-total"><span>Total</span><strong>${money(bill.total)}</strong></div>` +
+      (bill.paid > 0
+        ? `<div class="rst-pay-summary-item rst-pay-paid"><span>Paid so far</span><span>-${money(bill.paid)}</span></div>
+           <div class="rst-pay-summary-total"><span>Left to pay</span><strong>${money(bill.balance)}</strong></div>`
+        : '');
+  }
+
+  const split = $('#rst-pay-split');
+  const due   = _rstPayDue(bill);
+  if (split) {
+    if (_rstPay.mode === 'even') {
+      const left = Math.max(1, _rstPay.people - bill.partsPaid);
+      split.style.display = '';
+      split.innerHTML = `
+        <div class="rst-pay-split-row">
+          <span>Number of people</span>
+          <span class="rst-pay-stepper">
+            <button type="button" data-people="-1"${_rstPay.people <= Math.max(2, bill.partsPaid + 1) ? ' disabled' : ''}><i class="fa fa-minus"></i></button>
+            <strong>${_rstPay.people}</strong>
+            <button type="button" data-people="1"${_rstPay.people >= 30 ? ' disabled' : ''}><i class="fa fa-plus"></i></button>
+          </span>
+        </div>
+        <div class="rst-pay-split-due">
+          <span>Share ${bill.partsPaid + 1} of ${_rstPay.people}${left > 1 ? '' : ' (last)'}</span>
+          <strong>${money(due)}</strong>
+        </div>`;
+    } else if (_rstPay.mode === 'items') {
+      const rows = _rstPayItemRows(bill);
+      split.style.display = '';
+      split.innerHTML = `
+        <div class="rst-pay-split-list">
+          ${rows.map(r => {
+            const n = _rstPay.picks[r.item.id] || 0;
+            return `<div class="rst-pay-pick${n ? ' on' : ''}">
+              <span class="rst-pay-pick-name">${escHtml(r.item.name)}${r.item.options_label ? ` <small class="rst-pay-opts">(${escHtml(r.item.options_label)})</small>` : ''}
+                <small class="rst-pay-pick-left">${r.left} left · ${money(r.item.unit_price)} each</small></span>
+              <span class="rst-pay-stepper">
+                <button type="button" data-pick="${r.item.id}" data-d="-1"${n ? '' : ' disabled'}><i class="fa fa-minus"></i></button>
+                <strong>${n}</strong>
+                <button type="button" data-pick="${r.item.id}" data-d="1"${n >= r.left ? ' disabled' : ''}><i class="fa fa-plus"></i></button>
+              </span>
+            </div>`;
+          }).join('') || '<div class="rst-pay-split-empty">Every item is paid.</div>'}
+        </div>
+        <div class="rst-pay-split-due"><span>This part (with its share of charges)</span><strong>${money(due)}</strong></div>`;
+    } else {
+      split.style.display = 'none';
+      split.innerHTML = '';
+    }
+  }
+
+  _rstPay.total = due;
+  _rstPay.input = '';
+  _rstPayBuildQuick(due);
+  _rstPayUpdateDisplay();
+  const confirmBtn = $('#rst-pay-confirm');
+  if (confirmBtn && !confirmBtn.disabled) {
+    confirmBtn.innerHTML = `<i class="fa fa-check"></i> ${_rstPay.mode === 'all' && !bill.paid ? 'Confirm Payment' : `Pay ${escHtml(money(due))}`}`;
+  }
+}
+
+$('#rst-pay-modes')?.addEventListener('click', e => {
+  const btn = e.target.closest('.rst-pay-mode-btn');
+  if (!btn || btn.disabled || btn.dataset.mode === _rstPay.mode) return;
+  _rstPay.mode  = btn.dataset.mode;
+  _rstPay.picks = {};
+  _rstPayRender();
+});
+
+$('#rst-pay-split')?.addEventListener('click', e => {
+  const people = e.target.closest('[data-people]');
+  if (people && !people.disabled) {
+    _rstPay.people = Math.min(30, Math.max(2, _rstPay.people + Number(people.dataset.people)));
+    _rstPosGetCart().splitPeople = _rstPay.people;
+    _rstPayRender();
+    return;
+  }
+  const pick = e.target.closest('[data-pick]');
+  if (pick && !pick.disabled) {
+    const id  = Number(pick.dataset.pick);
+    const row = _rstPayItemRows(_rstPayBill()).find(r => r.item.id === id);
+    const n   = Math.min(row?.left || 0, Math.max(0, (_rstPay.picks[id] || 0) + Number(pick.dataset.d)));
+    if (n) _rstPay.picks[id] = n; else delete _rstPay.picks[id];
+    _rstPayRender();
+  }
+});
 
 function _rstPayBuildQuick(total) {
   const el = $('#rst-pay-quick');
@@ -53071,8 +53400,12 @@ $('#rst-pay-close')?.addEventListener('click', () => {
 
 $('#rst-pay-confirm')?.addEventListener('click', async () => {
   const confirmBtn = $('#rst-pay-confirm');
+  if (confirmBtn.disabled) return;
   const { orderIds, total, method, input } = _rstPay;
   if (!orderIds.length) return;
+  const bill = _rstPayBill();
+
+  if (_rstPay.mode !== 'all' || bill.paid > 0) { await _rstPayPart(bill); return; }
 
   const amountTendered = method === 'cash' ? (parseFloat(input) || total) : total;
   if (method === 'cash' && amountTendered < total) {
@@ -53084,6 +53417,8 @@ $('#rst-pay-confirm')?.addEventListener('click', async () => {
 
   // Per-order totals from the server, so each sale gets its own order's amount.
   const orderTotals = _rstPay.orderTotals || {};
+  // Each order is its own POS sale: keep them for the receipt (numbers, cashier).
+  _rstPay.sales = _rstPay.sales || [];
 
   for (const orderId of [...orderIds]) {
     const orderTotal = orderTotals[orderId] ?? total;
@@ -53094,6 +53429,7 @@ $('#rst-pay-confirm')?.addEventListener('click', async () => {
       toast(res.body?.message || 'Payment failed', 'error');
       return;
     }
+    if (res.body?.data?.sale) _rstPay.sales.push(res.body.data.sale);
     // Paid: drop it so pressing Confirm again after a failure doesn't charge it twice.
     _rstPay.orderIds = _rstPay.orderIds.filter(id => id !== orderId);
   }
@@ -53103,9 +53439,97 @@ $('#rst-pay-confirm')?.addEventListener('click', async () => {
 
   const o = $('#rst-pay-modal'); if (o) o.style.display = 'none';
 
-  // Show receipt before clearing the cart (receipt reads custName from cart state)
-  _rstPosShowReceipt(_rstPay.items, total, method, amountTendered, _rstPay.chargeLines);
+  // Print the bill (and the customer copy) before the tab is cleared: it reads
+  // the customer name and delivery details from the cart.
+  const sales = _rstPay.sales;
+  _rstPay.sales = [];
+  const cust  = _rstPosGetCart();
+  const sale  = {
+    sale_number: sales.map(s => s.sale_number).filter(Boolean).join(', '),
+    sold_at:     sales[0]?.sold_at,
+    cashier:     sales[0]?.cashier,
+  };
+  const receipt = window.rstReceiptBillSale(bill.orders, { cust, sale, method, tendered: amountTendered });
+  window.rstReceiptAfterPayment(receipt, { orders: bill.orders, cust, total: receipt.total, method });
+  _rstPosFinishBill();
+});
 
+/** One part of a split bill: its own sale; the bill stays open until the last part. */
+async function _rstPayPart(bill) {
+  const confirmBtn = $('#rst-pay-confirm');
+  const { method, input } = _rstPay;
+  const due = _rstPay.total;
+
+  const body = { order_ids: bill.orders.map(o => o.id), payment_method: method };
+  let receiptItems, receiptCharges = [];
+  if (_rstPay.mode === 'items') {
+    const rows = _rstPayItemRows(bill).filter(r => _rstPay.picks[r.item.id]);
+    if (!rows.length) { toast('Choose the items for this part', 'warning'); return; }
+    body.mode  = 'items';
+    body.items = rows.map(r => ({ order_item_id: r.item.id, quantity: _rstPay.picks[r.item.id] }));
+    receiptItems = rows.map(r => ({ name: r.item.name, optionsLabel: r.item.options_label || '', qty: _rstPay.picks[r.item.id], price: Number(r.item.unit_price) }));
+  } else {
+    const label = _rstPay.mode === 'even' ? `Share ${bill.partsPaid + 1} of ${_rstPay.people}` : 'Rest of the bill';
+    body.mode   = 'amount';
+    body.amount = due;
+    body.label  = label;
+    receiptItems = [{ name: label, optionsLabel: '', qty: 1, price: due }];
+  }
+  if (due <= 0) { toast('Nothing to pay on this part', 'warning'); return; }
+
+  const tendered = method === 'cash' ? (parseFloat(input) || due) : due;
+  if (method === 'cash' && tendered < due) { toast('Amount received is less than this part', 'error'); return; }
+  body.amount_tendered = tendered;
+
+  confirmBtn.disabled = true;
+  confirmBtn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Processing…';
+  const res = await API.rstPayPart(body);
+  confirmBtn.disabled = false;
+
+  if (res.status !== 200) {
+    _rstPayRender();
+    toast(res.body?.errors ? Object.values(res.body.errors).flat()[0] : (res.body?.message || 'Payment failed'), 'error');
+    return;
+  }
+
+  const d = res.body?.data || {};
+  const paid = Number(d.amount) || due;
+  if (_rstPay.mode === 'items') {
+    const extra = _rstRound2(paid - receiptItems.reduce((s, i) => s + i.qty * i.price, 0));
+    if (Math.abs(extra) >= 0.01) receiptCharges = [{ label: extra > 0 ? 'Service charge, tax and fees (share)' : 'Discount (share)', amount: extra }];
+  } else {
+    receiptItems[0].price = paid;
+  }
+
+  // This part's own receipt; the customer copy once the last part is paid.
+  const cust     = _rstPosGetCart();
+  const allPaid  = (Number(d.balance) || 0) < 0.005;
+  const partRcpt = window.rstReceiptPartSale(bill.orders, {
+    cust, items: receiptItems, charges: receiptCharges, total: paid, sale: d.sale, method, tendered,
+  });
+  window.rstReceiptAfterPayment(partRcpt, allPaid ? { orders: d.orders || bill.orders, cust, total: _rstPayBill().total, method: '' } : null);  // parts may use different methods
+
+  if (allPaid) {
+    const o = $('#rst-pay-modal'); if (o) o.style.display = 'none';
+    _rstPosFinishBill();
+    return;
+  }
+
+  // More to pay: carry on with the server's figures.
+  _rstPay.orders = d.orders || _rstPay.orders;
+  _rstPay.picks  = {};
+  const cartObj  = _rstPosGetCart();
+  cartObj.paidAmount = _rstPayBill().paid;
+  // Orders paid in full drop out of the bill.
+  (d.closed_order_ids || []).forEach(id => { _rstPay.orderIds = _rstPay.orderIds.filter(x => x !== id); });
+  _rstPayRender();
+  _rstPosRenderCart();
+  _rstPosRenderTabBar();
+  toast(`Part paid. ${formatMoney(d.balance, {currency: _rstPos.currency})} left.`, 'success');
+}
+
+/** The whole bill is paid: clear the tab and free the table. */
+function _rstPosFinishBill() {
   const tabKey = _rstPosTabKey(_rstPos.activeTab);
   if (_rstPos.carts[tabKey]) {
     _rstPos.carts[tabKey] = _rstPosNewCart();
@@ -53129,58 +53553,42 @@ $('#rst-pay-confirm')?.addEventListener('click', async () => {
 
   _rstPosRenderCart();
   _rstPosRenderTabBar();
-});
-
-// ── Receipt Modal ─────────────────────────────────────────────────────────────
-function _rstPosShowReceipt(items, total, method, amountTendered, chargeLines = []) {
-  const overlay = $('#rst-receipt-modal');
-  if (!overlay) return;
-  const change = method === 'cash' ? Math.max(0, amountTendered - total) : 0;
-  const now    = new Date().toLocaleString();
-
-  // Derive table/customer from cart state (works even with multiple orders)
-  const tab      = _rstPos.activeTab;
-  const table    = _rstPosIsTableTab(tab) ? _rst.tables.find(t => t.id === tab) : null;
-  const { custName, custPhone, delAddress } = _rstPosGetCart();
-  const isDelivery = tab === 'delivery';
-
-  const bodyEl = $('#rst-receipt-body');
-  if (bodyEl) {
-    bodyEl.innerHTML = `
-      <div class="rst-receipt-biz-name"><i class="fa fa-utensils"></i> Restaurant</div>
-      <div style="text-align:center;color:var(--text-muted);font-size:11px;margin-bottom:8px">${escHtml(now)}</div>
-      <hr class="rst-receipt-divider">
-      ${table ? `<div class="rst-receipt-line"><span>Table</span><span>${escHtml(table.name || '')}</span></div>` : ''}
-      ${custName ? `<div class="rst-receipt-line"><span>Customer</span><span>${escHtml(custName)}</span></div>` : ''}
-      ${isDelivery && custPhone ? `<div class="rst-receipt-line"><span>Phone</span><span>${escHtml(custPhone)}</span></div>` : ''}
-      ${isDelivery && delAddress ? `<div class="rst-receipt-line"><span>Deliver to</span><span style="text-align:right;white-space:pre-line">${escHtml(delAddress)}</span></div>` : ''}
-      <hr class="rst-receipt-divider">
-      ${items.map(i =>
-        `<div class="rst-receipt-line">
-           <span>${escHtml(i.name)}${i.optionsLabel ? ` (${escHtml(i.optionsLabel)})` : ''} ×${i.qty}</span>
-           <span>${formatMoney((i.price * i.qty), {currency: _rstPos.currency})}</span>
-         </div>`
-      ).join('')}
-      ${chargeLines.map(l => `<div class="rst-receipt-line"><span>${escHtml(l.label)}</span><span>${formatMoney(l.amount, {currency: _rstPos.currency})}</span></div>`).join('')}
-      <div class="rst-receipt-line total"><span>TOTAL</span><span>${formatMoney(total, {currency: _rstPos.currency})}</span></div>
-      <hr class="rst-receipt-divider">
-      <div class="rst-receipt-line"><span>Method</span><span>${escHtml(method.charAt(0).toUpperCase() + method.slice(1))}</span></div>
-      ${method === 'cash' ? `
-        <div class="rst-receipt-line"><span>Received</span><span>${formatMoney(amountTendered, {currency: _rstPos.currency})}</span></div>
-        <div class="rst-receipt-line"><span>Change</span><span>${formatMoney(change, {currency: _rstPos.currency})}</span></div>
-      ` : ''}
-      <hr class="rst-receipt-divider">
-      <div style="text-align:center;font-size:11px;color:var(--text-muted);margin-top:8px">Thank you!</div>`;
-  }
-  overlay.style.display = '';
 }
 
-$('#rst-receipt-close')?.addEventListener('click', () => {
-  const o = $('#rst-receipt-modal'); if (o) o.style.display = 'none';
-});
-$('#rst-receipt-done')?.addEventListener('click', () => {
-  const o = $('#rst-receipt-modal'); if (o) o.style.display = 'none';
-});
+// ── Preview Bill: the unpaid bill in the receipt preview, ready to print ─────────
+let _rstPosBillBusy = false;
+async function _rstPosPreviewBill() {
+  if (_rstPosBillBusy) return;
+  const cartObj  = _rstPosGetCart();
+  const items    = Object.values(cartObj.cart).filter(i => i.status === 'ordered');
+  const orderIds = [...new Set(items.map(i => i.orderId).filter(Boolean))];
+  if (!orderIds.length) {
+    toast(Object.keys(cartObj.cart).length ? 'Send the order to the kitchen first, then preview the bill.' : 'There is no bill on this tab yet.', 'info');
+    return;
+  }
+  _rstPosBillBusy = true;
+  const btn  = $('#rst-pos-bill-btn');
+  const icon = btn?.querySelector('i');
+  if (btn) btn.disabled = true;
+  if (icon) icon.className = 'fa fa-spinner fa-spin';
+  try {
+    // A delivery's fee or address may have just been edited: save it so the bill matches.
+    if (_rstPos.activeTab === 'delivery' && cartObj.feeOrderId && !(await _rstPosSaveDelivery())) return;
+    // The server's figures are the bill: service charge, tax, fee and any parts already paid.
+    const orders = [];
+    for (const id of orderIds) {
+      const res = await API.rstOrder(id);
+      if (res.status !== 200) { toast(res.body?.message || 'Could not load the bill', 'error'); return; }
+      orders.push(res.body?.data || {});
+    }
+    window.rstReceiptPreviewBill(orders, cartObj);
+  } finally {
+    _rstPosBillBusy = false;
+    if (btn) btn.disabled = false;
+    if (icon) icon.className = 'fa fa-file-invoice';
+  }
+}
+$('#rst-pos-bill-btn')?.addEventListener('click', _rstPosPreviewBill);
 
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -53607,6 +54015,7 @@ $('#rt-add-save-btn')?.addEventListener('click', async () => {
 
   $('#rt-add-modal').style.display = 'none';
   toast(`Table "${name}" added`, 'success');
+  _rst.bootstrapLoaded = false; // the POS shows the new table next time it opens
   await rstTablesLoad();
 });
 
@@ -53646,6 +54055,7 @@ $('#rt-edit-save-btn')?.addEventListener('click', async () => {
 
   $('#rt-edit-modal').style.display = 'none';
   toast('Table updated', 'success');
+  _rst.bootstrapLoaded = false; // the POS picks up the new name / status
   await rstTablesLoad();
 });
 
@@ -53674,6 +54084,7 @@ $('#rt-edit-del-btn')?.addEventListener('click', async () => {
 
   $('#rt-edit-modal').style.display = 'none';
   toast(`Table "${name}" deleted`, 'success');
+  _rst.bootstrapLoaded = false;
   await rstTablesLoad();
 });
 

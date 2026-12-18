@@ -615,6 +615,8 @@ const API = (() => {
     rstCompleteOrder:  (orderId, paymentMethod, amountTendered) =>
       request('POST', `/restaurant/orders/${orderId}/complete`, { payment_method: paymentMethod, amount_tendered: amountTendered }),
     rstClearOrder:     (orderId)          => request('DELETE', `/restaurant/orders/${orderId}`),
+    // Split bill: pay one part (mode 'amount' with amount, or 'items' with [{order_item_id, quantity}])
+    rstPayPart:        (body)             => request('POST',   '/restaurant/orders/pay-part', body),
 
     // Restaurant Menu Items
     rstMenuItems:       (q, status, catId, page) => {

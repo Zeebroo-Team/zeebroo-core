@@ -12,6 +12,7 @@ use Modules\Restaurant\Http\Controllers\Concerns\ResolvesRestaurantBusiness;
 use Modules\Restaurant\Models\Order;
 use Modules\Restaurant\Models\OrderItem;
 use Modules\Restaurant\Models\RestaurantTable;
+use Modules\Restaurant\Services\BillSplitService;
 use Modules\Restaurant\Services\MenuService;
 use Modules\Restaurant\Services\OrderService;
 use Modules\Restaurant\Services\RestaurantSettingsService;
@@ -24,6 +25,7 @@ class OrderApiController extends Controller
         private readonly OrderService $orders,
         private readonly MenuService  $menu,
         private readonly RestaurantSettingsService $settings,
+        private readonly BillSplitService $split,
     ) {}
 
     private function resolveBusiness(Request $request): Business|JsonResponse
@@ -78,6 +80,14 @@ class OrderApiController extends Controller
                 ],
                 // Kitchen stations, for splitting kitchen tickets by printer.
                 'stations'   => $this->settings->stations($business),
+                // Customer copy (order number slip) at Send to Kitchen and after payment: ask / always / never.
+                // bill_print: pos (follow Settings - Printer) / preview / print straight away.
+                'receipt'    => [
+                    'customer_copy' => $this->settings->customerCopy($business),
+                    'bill_print'    => $this->settings->billPrint($business),
+                    // Kitchen tickets: print straight away / preview first.
+                    'kitchen_print' => $this->settings->kitchenPrint($business),
+                ],
             ],
         ]);
     }
@@ -91,7 +101,7 @@ class OrderApiController extends Controller
         $search = (string) $request->query('q', '');
         $page   = max(1, (int) $request->query('page', 1));
 
-        $query = Order::where('business_id', $business->id)->with(['table', 'items']);
+        $query = Order::where('business_id', $business->id)->with(['table', 'items', 'payments']);
 
         if ($status === 'open') {
             // Still with the kitchen.
@@ -337,7 +347,7 @@ class OrderApiController extends Controller
             'amount_tendered'   => ['nullable', 'numeric', 'min:0'],
         ]);
 
-        $this->orders->complete(
+        $sale = $this->orders->complete(
             $order,
             $business,
             $request->user(),
@@ -345,7 +355,75 @@ class OrderApiController extends Controller
             isset($data['amount_tendered']) ? (float) $data['amount_tendered'] : null,
         );
 
-        return response()->json(['success' => true]);
+        // The desktop prints the bill from this (receipt number, cashier, change).
+        return response()->json([
+            'success' => true,
+            'data'    => [
+                'sale' => [
+                    'id'              => (int) $sale->id,
+                    'sale_number'     => $sale->sale_number,
+                    'total'           => round((float) $sale->total, 2),
+                    'amount_tendered' => round((float) $sale->amount_tendered, 2),
+                    'change_amount'   => round((float) $sale->change_amount, 2),
+                    'sold_at'         => $sale->sold_at?->toIso8601String(),
+                    'cashier'         => ['name' => (string) ($request->user()?->name ?? '')],
+                ],
+                'order_number' => $order->order_number,
+            ],
+        ]);
+    }
+
+    /**
+     * Pay one part of a split bill (the unpaid orders of one tab): an even
+     * share by amount, or chosen items. Each part is its own POS sale.
+     */
+    public function payPart(Request $request): JsonResponse
+    {
+        $business = $this->resolveBusiness($request);
+        if ($business instanceof JsonResponse) return $business;
+
+        $data = $request->validate([
+            'order_ids'               => ['required', 'array', 'min:1', 'max:30'],
+            'order_ids.*'             => ['integer'],
+            'mode'                    => ['required', 'string', 'in:amount,items'],
+            'amount'                  => ['required_if:mode,amount', 'nullable', 'numeric', 'min:0.01'],
+            'label'                   => ['nullable', 'string', 'max:60'],
+            'items'                   => ['required_if:mode,items', 'nullable', 'array', 'max:200'],
+            'items.*.order_item_id'   => ['required', 'integer'],
+            'items.*.quantity'        => ['required', 'integer', 'min:1'],
+            'payment_method'          => ['required', 'string', 'in:cash,card,transfer'],
+            'amount_tendered'         => ['nullable', 'numeric', 'min:0'],
+        ]);
+
+        $result = $this->split->payPart(
+            $business,
+            $request->user(),
+            $data['order_ids'],
+            ['mode' => $data['mode'], 'amount' => $data['amount'] ?? null, 'items' => $data['items'] ?? [], 'label' => $data['label'] ?? null],
+            $data['payment_method'],
+            isset($data['amount_tendered']) ? (float) $data['amount_tendered'] : null,
+        );
+
+        $orders = Order::where('business_id', $business->id)
+            ->whereIn('id', $data['order_ids'])
+            ->with(['table', 'items', 'payments'])
+            ->orderBy('id')
+            ->get();
+
+        return response()->json([
+            'data' => [
+                'sale'             => [
+                    'id'          => (int) $result['sale']->id,
+                    'sale_number' => $result['sale']->sale_number,
+                    'total'       => $result['amount'],
+                    'cashier'     => ['name' => (string) ($request->user()?->name ?? '')],
+                ],
+                'amount'           => $result['amount'],
+                'balance'          => $result['balance'],
+                'closed_order_ids' => $result['closed_order_ids'],
+                'orders'           => $orders->map(fn (Order $o) => $this->formatOrder($o))->values()->all(),
+            ],
+        ]);
     }
 
     public function clearOrder(Request $request, Order $order): JsonResponse
@@ -364,6 +442,9 @@ class OrderApiController extends Controller
 
     private function formatOrder(Order $order): array
     {
+        $order->loadMissing('payments');
+        $paidQty = $order->paidQuantities();
+
         return [
             'id'             => (int) $order->id,
             'order_number'   => $order->order_number,
@@ -392,12 +473,17 @@ class OrderApiController extends Controller
                 $this->orders->chargeLines($order),
             ),
             'total'          => round((float) $order->total, 2),
-            'items'          => $order->items->map(fn ($i) => $this->formatItem($i))->values()->all(),
+            // Split bill: what parts have paid so far and what is left.
+            'paid_amount'    => $order->paidAmount(),
+            'balance'        => $order->balance(),
+            'split_mode'     => $order->payments->first()?->mode,
+            'parts_paid'     => $order->payments->pluck('sale_id')->unique()->count(),
+            'items'          => $order->items->map(fn ($i) => $this->formatItem($i, $paidQty[$i->id] ?? 0))->values()->all(),
             'created_at'     => $order->created_at?->toIso8601String(),
         ];
     }
 
-    private function formatItem(OrderItem $i): array
+    private function formatItem(OrderItem $i, int $paidQuantity = 0): array
     {
         return [
             'id'            => (int) $i->id,
@@ -411,6 +497,7 @@ class OrderApiController extends Controller
             'options'       => $i->options ?? [],
             'options_label' => $i->optionsLabel(),
             'status'        => $i->status,
+            'paid_quantity' => $paidQuantity,
         ];
     }
 }

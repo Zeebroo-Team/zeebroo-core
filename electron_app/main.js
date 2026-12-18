@@ -651,6 +651,17 @@ function _escposBuffer(receipt, paperWidth, margins = {}, logo = null) {
     alignL(); line();
   }
 
+  // Large number at double width and height, e.g. a restaurant order number on the customer copy
+  if (receipt.bigNumber) {
+    const big = _escposAscii(String(receipt.bigNumber)).replace(/[^\x20-\x7E]/g, '').slice(0, Math.floor(COL / 2));
+    const pad = Math.max(0, Math.floor((COL - big.length * 2) / 2));
+    text(' '.repeat(LPAD + pad));
+    push(0x1D, 0x21, 0x11); boldOn();
+    text(big);
+    boldOff(); push(0x1D, 0x21, 0x00, 0x0A);
+    line();
+  }
+
   // Metadata
   rowLR(receipt.numberLabel || 'Receipt No.:', String(receipt.saleNumber || ''));
   // Printed while offline: the number on the customer's first receipt
@@ -804,9 +815,12 @@ function _escposBuffer(receipt, paperWidth, margins = {}, logo = null) {
   if (parseFloat(receipt.jobAdvanceAmount) > 0.005) {
     rowLR('Advance paid:', '-' + money(receipt.jobAdvanceAmount));
   }
-  rowLR('Paid (' + (receipt.paymentMethod || 'Cash') + '):', money(receipt.paid));
-  if (parseFloat(receipt.change) > 0.005) {
-    rowLR('Change:', money(receipt.change));
+  // An unpaid bill (restaurant "Preview Bill") has no payment lines
+  if (!receipt.unpaid) {
+    rowLR('Paid (' + (receipt.paymentMethod || 'Cash') + '):', money(receipt.paid));
+    if (parseFloat(receipt.change) > 0.005) {
+      rowLR('Change:', money(receipt.change));
+    }
   }
 
   // Notes
@@ -1088,6 +1102,8 @@ function _thermalHtml(html, paperWidth, margins = {}, { leftAlign = false } = {}
   .rcpt-divider-solid{ border:none; border-top:1px solid #555; margin:6px 0; }
   .rcpt-meta         { display:flex; justify-content:space-between; gap:6px; font-size:8.5pt; color:#333; margin:1px 0; }
   .rcpt-meta > *:last-child, .rcpt-customer > *:last-child, .rcpt-total-row > *:last-child { text-align:right; min-width:0; }
+  .rcpt-doc-title    { text-align:center; font-weight:700; font-size:9pt; letter-spacing:.06em; margin:2px 0; }
+  .rcpt-big-number   { text-align:center; font-weight:800; font-size:15pt; line-height:1.2; margin:2px 0 4px; letter-spacing:0; word-break:normal; overflow-wrap:anywhere; }
   .rcpt-items-header { display:flex; font-size:8pt; font-weight:700; text-transform:uppercase; color:#333; padding:3px 0; border-top:1px dashed #aaa; border-bottom:1px dashed #aaa; margin:4px 0; }
   .rcpt-items-header .ih-name  { flex:1; min-width:0; }
   .rcpt-items-header .ih-qty   { width:28px; text-align:right; flex-shrink:0; }
@@ -1178,7 +1194,7 @@ ipcMain.handle('print-receipt-thermal', async (_e, opts = {}) => {
       // Guard only silent jobs against a hung driver — with the system dialog open the
       // cashier may take as long as they like, and destroying the window would kill it.
       const guard = silent
-        ? setTimeout(() => resolve({ success: false, error: 'Print timeout — printer not responding' }), 20000)
+        ? setTimeout(() => resolve({ success: false, error: 'Print timeout - printer not responding' }), 20000)
         : null;
       thermalWin.webContents.print(printOpts, (success, failureReason) => {
         if (guard) clearTimeout(guard);
@@ -1228,7 +1244,7 @@ ipcMain.handle('preview-receipt-pdf', async (_e, opts = {}) => {
     fs.writeFileSync(pdfPath, pdf);
 
     const previewWin = new BrowserWindow({
-      width: 520, height: 820, title: `Receipt preview — ${paperMm} mm`,
+      width: 520, height: 820, title: `Receipt preview - ${paperMm} mm`,
       parent: BrowserWindow.fromWebContents(_e.sender) || undefined,
       autoHideMenuBar: true,
       webPreferences: { plugins: true, nodeIntegration: false, contextIsolation: true, sandbox: true },

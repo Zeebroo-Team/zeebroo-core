@@ -30,6 +30,7 @@
     _rst.tables   = d.tables || _rst.tables || [];
     _rst.charges  = d.charges || _rst.charges || null;
     _rst.stations = d.stations || null;
+    _rst.receipt  = d.receipt  || _rst.receipt || null;
     if (d.currency) _rst.currency = d.currency;
     _rst.bootstrapLoaded = true;
   }
@@ -62,63 +63,198 @@
    * order: { order_number, order_type, table: {name}, customer_name, notes }
    * items: [{ menu_item_id, name, quantity, options_label, notes, status }]
    */
-  async function printTickets(order, items, { reprint = false, added = false } = {}) {
-    if (!hasPrinting()) {
-      if (reprint) toast('Kitchen tickets print from the desktop app only.', 'warning');
-      return;
-    }
-    const printers = (await window.electronAPI.getKitchenPrinters()) || {};
-    if (!Object.keys(printers).length) {
-      // Kitchen printing is off on this computer: nothing to say on a normal send.
-      if (reprint) toast('No kitchen printer is set up on this computer. Choose one in Kitchen Printers.', 'warning');
-      return;
-    }
+  /** Bill Settings: kitchen tickets print straight away (default) or show a preview first. */
+  const wantsPreview = () => (typeof _rst !== 'undefined' && _rst.receipt?.kitchen_print) === 'preview';
 
-    await ensureMenu();
+  /** One ticket per station that has items: [{ station, printer, ticket }], in station order. */
+  function ticketJobs(order, items, printers, { reprint, added }) {
     const { stations, first, byItem } = stationIndex();
     const groups = new Map();
     for (const it of items || []) {
       if (!it || it.status === 'cancelled') continue;
       const st = (it.menu_item_id && byItem[it.menu_item_id]) || first;
-      if (!groups.has(st.id)) groups.set(st.id, { station: st, items: [] });
-      groups.get(st.id).items.push({
+      if (!groups.has(st.id)) groups.set(st.id, []);
+      groups.get(st.id).push({
         qty:     it.quantity ?? it.qty ?? 1,
         name:    it.name,
         options: it.options_label || it.optionsLabel || '',
         notes:   it.notes || '',
       });
     }
-    if (!groups.size) return;
+    const time = nowTime();
+    return stations.filter(st => groups.has(st.id)).map(st => ({
+      station: st,
+      printer: printers[st.id]?.name ? printers[st.id] : null,
+      ticket: {
+        station:     st.name,
+        title:       orderTitle(order),
+        orderNumber: order.order_number || '',
+        time,
+        customer:    order.customer_name || '',
+        note:        order.notes || '',
+        reprint, added,
+        items:       groups.get(st.id),
+      },
+    }));
+  }
 
+  /** The ticket as a receipt-sized page (inline styles, so it prints the same as it previews). */
+  function ticketHtml(t, paper = 80) {
+    const fmtQty = q => { const n = parseFloat(q) || 0; return n % 1 === 0 ? String(Math.round(n)) : n.toFixed(2); };
+    const rule = '<hr style="border:none;border-top:1px dashed #000;margin:5px 0">';
+    const flag = t.reprint ? '** REPRINT **' : (t.added ? '** ADDED ITEMS **' : '');
+    return `<div class="rcpt-paper" data-lang="en" data-paper="${paper === 58 ? '58' : '80'}" style="font-family:'Courier New',monospace;color:#000">
+      <div style="text-align:center;font-weight:800;font-size:15pt;letter-spacing:.04em">${esc(String(t.station || 'Kitchen').toUpperCase())}</div>
+      ${flag ? `<div style="text-align:center;font-size:8.5pt;font-weight:700">${flag}</div>` : ''}
+      <hr style="border:none;border-top:2px solid #000;margin:5px 0">
+      <div style="font-weight:800;font-size:12pt">${esc(t.title)}</div>
+      <div style="display:flex;justify-content:space-between;gap:6px;font-size:9pt"><span>Order: ${esc(t.orderNumber)}</span><span>${esc(t.time)}</span></div>
+      ${t.customer ? `<div style="font-size:9pt">Customer: ${esc(t.customer)}</div>` : ''}
+      ${rule}
+      ${t.items.map(i => `
+        <div style="font-weight:800;font-size:11pt;margin-top:3px">${fmtQty(i.qty)} x ${esc(i.name)}</div>
+        ${i.options ? `<div style="font-size:9pt;padding-left:14px">+ ${esc(i.options)}</div>` : ''}
+        ${i.notes ? `<div style="font-size:9pt;font-weight:700;padding-left:14px">* ${esc(i.notes)}</div>` : ''}`).join('')}
+      ${t.note ? `${rule}<div style="font-size:9pt">Note: ${esc(t.note)}</div>` : ''}
+      ${rule}
+    </div>`;
+  }
+
+  /**
+   * Print the tickets, one after another (the print helper names its temp files by time).
+   * askNoPrinter: a station with no kitchen printer opens the print dialog (from the
+   * preview); otherwise it is skipped with a warning.
+   * Returns true when nothing failed.
+   */
+  async function sendJobs(jobs, { reprint = false, askNoPrinter = false } = {}) {
     const missing = [], failed = [];
     let printed = 0;
-    // One after another: the print helper names its temp files by time.
-    for (const st of stations) {
-      const g = groups.get(st.id);
-      if (!g) continue;
-      const p = printers[st.id];
-      if (!p?.name) { missing.push(st.name); continue; }
-      const res = await window.electronAPI.printKitchenTicket({
-        name: p.name,
-        paperWidth: p.paperWidth,
-        ticket: {
-          station:     st.name,
-          title:       orderTitle(order),
-          orderNumber: order.order_number || '',
-          time:        nowTime(),
-          customer:    order.customer_name || '',
-          note:        order.notes || '',
-          reprint, added,
-          items:       g.items,
-        },
-      });
+    for (const j of jobs) {
+      let res;
+      if (j.pick !== undefined && j.pick !== j.printer?.name) {
+        // Picked in the preview: another printer than the station's kitchen printer,
+        // or '' for the print dialog. A PDF / XPS "printer" keeps its save dialog.
+        const virtual = /pdf|xps|onenote|fax/i.test(j.pick);
+        res = await window.electronAPI.printReceiptThermal({
+          html: ticketHtml(j.ticket, j.printer?.paperWidth), name: j.pick, silent: !!j.pick && !virtual,
+          paperWidth: j.printer?.paperWidth === 58 ? 58 : 80,
+          margins: typeof _rcptMargins === 'function' ? _rcptMargins() : {},
+        });
+        if (res?.cancelled) continue;
+      } else if (j.printer) {
+        res = await window.electronAPI.printKitchenTicket({ name: j.printer.name, paperWidth: j.printer.paperWidth, ticket: j.ticket });
+      } else if (askNoPrinter) {
+        res = await window.electronAPI.printReceiptThermal({
+          html: ticketHtml(j.ticket), name: '', silent: false, paperWidth: 80,
+          margins: typeof _rcptMargins === 'function' ? _rcptMargins() : {},
+        });
+        if (res?.cancelled) continue;
+      } else {
+        missing.push(j.station.name);
+        continue;
+      }
       if (res?.success) printed++;
-      else failed.push(`${st.name}: ${res?.error || 'printer did not respond'}`);
+      else failed.push(`${j.station.name}: ${res?.error || 'printer did not respond'}`);
     }
 
     if (failed.length) toast(`Kitchen ticket not printed - ${failed.join('; ')}`, 'error');
     if (missing.length) toast(`No ticket for ${missing.join(', ')} - no printer chosen on this computer.`, 'warning');
-    if (reprint && printed && !failed.length) toast(printed > 1 ? `${printed} tickets reprinted` : 'Ticket reprinted', 'success');
+    if ((reprint || askNoPrinter) && printed && !failed.length) {
+      toast(printed > 1 ? `${printed} tickets printed` : 'Ticket printed', 'success');
+    }
+    return !failed.length;
+  }
+
+  // ── Preview ────────────────────────────────────────────────────────────────
+  const PREVIEW_ID = 'rst-kitchen-preview';
+
+  /** The tickets in the receipt preview window. Resolves once it is closed. */
+  function showPreview(jobs, { reprint = false } = {}) {
+    let el = document.getElementById(PREVIEW_ID);
+    if (!el) {
+      el = document.createElement('div');
+      el.id = PREVIEW_ID;
+      el.className = 'modal-overlay';
+      document.body.appendChild(el);
+    }
+    const t0 = jobs[0].ticket;
+    el.innerHTML = `<div class="rcpt-shell">
+      <div class="rcpt-toolbar">
+        <span class="rcpt-toolbar-title"><i class="fa fa-utensils"></i> Kitchen ${jobs.length > 1 ? 'tickets' : 'ticket'} · ${esc(t0.orderNumber)}</span>
+        <div class="rcpt-toolbar-actions">
+          <button class="rcpt-btn-print" data-print><i class="fa fa-print"></i> Print</button>
+          <button class="rcpt-btn-close" data-close><i class="fa fa-xmark"></i> Close</button>
+        </div>
+      </div>
+      <div class="rcpt-preview-wrap rkp-preview-wrap">
+        ${jobs.map((j, idx) => `
+          <label class="rkp-preview-label">
+            <span><i class="fa fa-print"></i> ${esc(j.station.name)}</span>
+            <select data-job-printer="${idx}"><option value="">Loading printers...</option></select>
+          </label>
+          ${ticketHtml(j.ticket, j.printer?.paperWidth)}`).join('')}
+      </div>
+    </div>`;
+
+    return new Promise(resolve => {
+      const close = () => {
+        el.style.display = 'none';
+        el.onmousedown = null;
+        resolve();
+      };
+      el.onmousedown = e => { if (e.target === el) close(); };
+      el.querySelector('[data-close]').addEventListener('click', close);
+      // Each station starts on its kitchen printer (Kitchen Printers), else the Windows default.
+      const sels  = [...el.querySelectorAll('[data-job-printer]')];
+      const ready = Promise.all(sels.map(s => {
+        const j = jobs[+s.dataset.jobPrinter];
+        return window.rstFillPrinterSelect
+          ? window.rstFillPrinterSelect(s, j.printer?.name || '')
+          : Promise.resolve();
+      }));
+      const btn = el.querySelector('[data-print]');
+      btn.addEventListener('click', async () => {
+        if (btn.disabled) return;
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Printing';
+        await ready;
+        const picked = jobs.map((j, idx) => {
+          const s = sels[idx];
+          return s && window.rstFillPrinterSelect ? { ...j, pick: s.value } : j;
+        });
+        const ok = await sendJobs(picked, { reprint, askNoPrinter: true });
+        btn.disabled = false;
+        btn.innerHTML = '<i class="fa fa-print"></i> Print';
+        if (ok) close();
+      });
+      el.style.display = 'flex';
+    });
+  }
+
+  // ── Print ──────────────────────────────────────────────────────────────────
+  /**
+   * order: { order_number, order_type, table: {name}, customer_name, notes }
+   * items: [{ menu_item_id, name, quantity, options_label, notes, status }]
+   * With the preview on, resolves once the preview is closed.
+   */
+  async function printTickets(order, items, { reprint = false, added = false } = {}) {
+    if (!hasPrinting()) {
+      if (reprint) toast('Kitchen tickets print from the desktop app only.', 'warning');
+      return;
+    }
+    await ensureMenu();
+    const preview  = wantsPreview();
+    const printers = (await window.electronAPI.getKitchenPrinters()) || {};
+    if (!preview && !Object.keys(printers).length) {
+      // Kitchen printing is off on this computer: nothing to say on a normal send.
+      if (reprint) toast('No kitchen printer is set up on this computer. Choose one in Kitchen Printers.', 'warning');
+      return;
+    }
+
+    const jobs = ticketJobs(order, items, printers, { reprint, added });
+    if (!jobs.length) return;
+    if (preview) return showPreview(jobs, { reprint });
+    await sendJobs(jobs, { reprint });
   }
 
   // ── Settings sheet ─────────────────────────────────────────────────────────
