@@ -348,6 +348,7 @@ class BusinessMember extends Model
                     ['key' => 'rst_menu',        'label' => 'Menu Management',      'desc' => 'Add and edit menu items, prices and categories'],
                     ['key' => 'rst_ingredients', 'label' => 'Ingredients & Stock',  'desc' => 'Track ingredient inventory and receive stock'],
                     ['key' => 'rst_kitchen',     'label' => 'Kitchen Display',      'desc' => 'View and manage the kitchen order display (KDS)'],
+                    ['key' => 'rst_reports',     'label' => 'Reports',              'desc' => 'See restaurant sales, payments, food cost, profit and stock reports'],
                 ],
             ],
             [

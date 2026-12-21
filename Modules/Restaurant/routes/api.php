@@ -10,8 +10,10 @@ use Modules\Restaurant\Http\Controllers\Api\MenuDesignApiController;
 use Modules\Restaurant\Http\Controllers\Api\MenuItemApiController;
 use Modules\Restaurant\Http\Controllers\Api\OrderApiController;
 use Modules\Restaurant\Http\Controllers\Api\ReservationApiController;
+use Modules\Restaurant\Http\Controllers\Api\RestaurantReportApiController;
 use Modules\Restaurant\Http\Controllers\Api\RestaurantSettingsApiController;
 use Modules\Restaurant\Http\Controllers\Api\TableApiController;
+use Modules\Restaurant\Services\RestaurantReportService;
 use Modules\Pos\Http\Middleware\PosIdempotency;
 
 // PosIdempotency: writes the desktop app queued offline (Idempotency-Key header) run once.
@@ -33,6 +35,10 @@ Route::middleware(['api', 'auth:sanctum', PosIdempotency::class])->prefix('resta
     Route::put('/settings', [RestaurantSettingsApiController::class, 'update'])->name('api.restaurant.settings.update');
 
     // Kitchen Display (KDS) settings: look, tickets, order types, timer colours, refresh
+    Route::put('/reports/food-cost-target', [RestaurantReportApiController::class, 'saveTarget'])->name('api.restaurant.reports.target');
+    Route::get('/reports/{report}',     [RestaurantReportApiController::class, 'show'])->whereIn('report', RestaurantReportService::REPORTS)->name('api.restaurant.reports.show');
+    Route::get('/reports/{report}/pdf', [RestaurantReportApiController::class, 'pdf'])->whereIn('report', RestaurantReportService::REPORTS)->name('api.restaurant.reports.pdf');
+    Route::get('/reports/{report}/csv', [RestaurantReportApiController::class, 'csv'])->whereIn('report', RestaurantReportService::REPORTS)->name('api.restaurant.reports.csv');
     Route::get('/kitchen-display', [KitchenDisplayApiController::class, 'show'])  ->name('api.restaurant.kitchen-display.show');
     Route::put('/kitchen-display', [KitchenDisplayApiController::class, 'update'])->name('api.restaurant.kitchen-display.update');
 

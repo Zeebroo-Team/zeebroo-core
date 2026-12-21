@@ -16849,28 +16849,26 @@ tr:hover .qt-tbl-cust-btn, .qt-tbl-cust-btn:focus-visible { opacity: 1; }
 #rst-pos-view { display: flex; flex-direction: column; }
 
 /* Table tabs bar */
-/* macOS-style segmented control: one grey track, the active tab is a raised pill */
+/* Same look and motion as the Restaurant and CRM tabs; colours and the sliding
+   .rst-subnav-pill are in restaurant-subnav.css */
 .rst-tbl-tabs-bar {
   flex-shrink: 0; background: var(--surface); border-bottom: 1px solid var(--border);
-  overflow: hidden; padding: 8px 12px;
+  overflow: hidden; padding: 10px 16px;
 }
 .rst-tbl-tabs-scroll {
-  display: inline-flex; align-items: center; gap: 2px; max-width: 100%;
-  overflow-x: auto; padding: 3px; border-radius: 9px;
-  background: color-mix(in srgb, var(--text) 6%, transparent);
-  box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--text) 8%, transparent);
-  scrollbar-width: none;
+  position: relative; display: inline-flex; align-items: center; gap: 2px; max-width: 100%;
+  overflow-x: auto; scrollbar-width: none;
 }
 .rst-tbl-tabs-scroll::-webkit-scrollbar { display: none; }
 .rst-tbl-tab {
-  display: flex; align-items: center; gap: 6px;
-  height: 26px; padding: 0 12px; border-radius: 6px; flex-shrink: 0;
-  font-size: 12.5px; font-weight: 500; cursor: pointer; user-select: none;
-  border: none; background: transparent; color: var(--text);
-  transition: background .15s, box-shadow .15s, color .15s; white-space: nowrap; position: relative;
+  display: flex; align-items: center; gap: 6px; flex-shrink: 0;
+  height: 28px; padding: 0 14px; border-radius: 7px;
+  font-size: 13px; font-weight: 500; cursor: pointer; user-select: none;
+  border: none; background: transparent; color: var(--rst-muted); white-space: nowrap; position: relative; z-index: 1;
+  transition: background .2s, color .2s, transform .25s cubic-bezier(.34, 1.4, .5, 1);
 }
-.rst-tbl-tab:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
-.rst-tbl-tab:active { background: color-mix(in srgb, var(--text) 9%, transparent); }
+.rst-tbl-tab:hover { background: var(--rst-fill); color: var(--rst-text); }
+.rst-tbl-tab:active { transform: scale(.95); transition-duration: .08s; }
 .rst-tbl-sep {
   width: 1px; height: 14px; margin: 0 5px; flex-shrink: 0;
   background: color-mix(in srgb, var(--text) 18%, transparent);
@@ -16883,10 +16881,8 @@ tr:hover .qt-tbl-cust-btn, .qt-tbl-cust-btn:focus-visible { opacity: 1; }
   border: none; background: transparent; color: var(--accent);
 }
 .rst-tbl-add-hint:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
-.rst-tbl-tab.active {
-  background: var(--surface); color: var(--text); font-weight: 600;
-  box-shadow: 0 1px 2px rgba(0,0,0,.12), 0 0 0 .5px rgba(0,0,0,.06);
-}
+.rst-tbl-tab.active { background: var(--rst-fill); color: var(--rst-text); font-weight: 600; }
+.has-pill > .rst-tbl-tab.active { background: transparent; }
 .rst-tbl-dot {
   width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0;
 }
@@ -16942,7 +16938,7 @@ tr:hover .qt-tbl-cust-btn, .qt-tbl-cust-btn:focus-visible { opacity: 1; }
 #rst-pos-grid {
   flex: 1; overflow-y: auto; padding: 14px;
   display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 10px;
-  align-content: start;
+  align-content: start; grid-auto-rows: max-content; /* scroll instead of squeezing the cards */
 }
 .rst-pos-grid-empty {
   grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center;
@@ -16971,8 +16967,8 @@ tr:hover .qt-tbl-cust-btn, .qt-tbl-cust-btn:focus-visible { opacity: 1; }
 .rst-pos-card:active { transform: translateY(0); }
 .rst-pos-card-icon {
   /* Edge-to-edge: cancel the card's padding so the photo meets the card border */
-  width: calc(100% + 24px); margin: -14px -12px 2px; aspect-ratio: 1/1;
-  border-radius: 9.5px 9.5px 0 0; max-height: 80px;
+  width: calc(100% + 24px); margin: -14px -12px 2px;
+  border-radius: 9.5px 9.5px 0 0; height: 80px; flex-shrink: 0; /* same height with or without a photo */
   background: rgba(212,160,74,.08); color: #d4a04a;
   display: flex; align-items: center; justify-content: center; font-size: 28px;
 }

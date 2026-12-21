@@ -140,6 +140,11 @@ class SalesReportExportService
             ? ($f['from'] ?? 'start') . '-to-' . ($f['to'] ?? now()->toDateString())
             : 'all-dates';
 
+        // Reports from other modules bring their own file name
+        if (! empty($report['file_base'])) {
+            return $report['file_base'] . '-' . $span . '.' . $ext;
+        }
+
         $by = match ($report['view']) {
             $report['views'][0]['key'] ?? '' => '',
             'detail' => '-in-detail',

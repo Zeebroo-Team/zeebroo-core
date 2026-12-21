@@ -5,7 +5,9 @@ namespace Modules\Restaurant\Services;
 use Illuminate\Support\Facades\DB;
 use Modules\Restaurant\Models\Ingredient;
 use Modules\Restaurant\Models\IngredientGrn;
+use Modules\Restaurant\Models\MenuItem;
 use Modules\Restaurant\Models\Order;
+use Modules\Restaurant\Models\OrderItem;
 use Modules\Restaurant\Models\StockTransaction;
 
 class IngredientStockService
@@ -95,6 +97,7 @@ class IngredientStockService
             }
 
             $menuItem->load('ingredients');
+            $this->saveFoodCost($item, $menuItem);
 
             foreach ($menuItem->ingredients as $ingredient) {
                 $needed = (float) $ingredient->pivot->quantity_required * $item->quantity;
@@ -115,6 +118,19 @@ class IngredientStockService
                     ]);
                 });
             }
+        }
+    }
+
+    /** Freeze what this line cost to make at today's ingredient prices, for the reports. */
+    private function saveFoodCost(OrderItem $item, MenuItem $menuItem): void
+    {
+        $plateCost = $menuItem->ingredients->sum(
+            fn (Ingredient $i) => (float) $i->pivot->quantity_required * (float) $i->cost_per_unit
+        );
+
+        // No recipe, or no ingredient prices yet: leave it unknown rather than free
+        if ($plateCost > 0) {
+            $item->update(['food_cost' => round($plateCost * $item->quantity, 4)]);
         }
     }
 

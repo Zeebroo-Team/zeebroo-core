@@ -260,6 +260,55 @@
           },
         },
         {
+          label: 'Reports',
+          icon: 'fa-chart-line',
+          group: 'Reports',
+          title: 'Reports',
+          lead: 'See how the restaurant is doing. The open page updates by itself every few seconds.',
+          items: [
+            {
+              id: 'rb-rst-reports', icon: 'fa-chart-line', name: 'Reports',
+              what: 'Opens the overview: sales, average bill, food cost, profit, open orders and low stock.',
+              how: ['Click Reports.', 'Pick the dates and, if you want, one order type.', 'Click See all on a list to open its full page.'],
+              next: 'Use Download to save the open page as a PDF or a spreadsheet.',
+            },
+            {
+              icon: 'fa-coins', name: 'Sales and Payments', group: 'Reports',
+              what: 'Sales by day, hour, order type, category or table, and the money taken by payment method.',
+              how: ['Click Reports, then the Sales or Payments tab.', 'Pick how to group the figures.', 'Click a column heading to sort.'],
+              next: 'An order counts on the day it is paid. Cancelled orders have their own list.',
+            },
+            {
+              icon: 'fa-ranking-star', name: 'Best Sellers', group: 'Reports',
+              what: 'Ranks your dishes by number sold, sales or profit, and lists the slow sellers.',
+              how: ['Click Reports, then the Best Sellers tab.', 'Choose Most sold, Highest sales, Most profit or Slow sellers.'],
+              next: 'Use it to decide what to promote and what to take off the menu.',
+            },
+            {
+              icon: 'fa-scale-balanced', name: 'Food Cost', group: 'Reports',
+              what: 'Compares what each plate costs to make with its price, and flags the dishes that cost too much.',
+              how: ['Add a recipe to each menu item and a cost to each ingredient.', 'Click Reports, then the Food Cost tab.', 'Set the limit in Flag dishes above.'],
+              next: 'Dishes with no recipe are listed under No cost yet and stay out of the profit figures.',
+            },
+            {
+              icon: 'fa-warehouse', name: 'Stock', group: 'Reports',
+              what: 'Shows what each ingredient is worth now, and how much was used, bought and wasted.',
+              how: ['Click Reports, then the Stock tab.', 'Choose Low or out to see only what needs ordering.'],
+              next: 'Order more from Purchase Orders in the Ingredients group.',
+            },
+          ],
+          aside: {
+            icon: 'fa-scale-balanced', title: 'How profit is worked out',
+            lead: 'Gross profit is dish sales minus the cost of the ingredients used.',
+            points: [
+              { icon: 'fa-receipt',        b: 'Left out',      s: 'Tax, service charge and delivery fees are not part of profit.' },
+              { icon: 'fa-floppy-disk',    b: 'Saved cost',    s: 'The cost is saved when a dish is served, so later price changes do not change past profit.' },
+              { icon: 'fa-circle-info',    b: 'Estimated',     s: 'Older orders use the ingredient prices of today.' },
+            ],
+            tip: 'Staff need the Reports permission to open this page.',
+          },
+        },
+        {
           label: 'Settings',
           icon: 'fa-percent',
           group: 'Settings and Data',

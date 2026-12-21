@@ -433,6 +433,12 @@
           ]
         },
         {
+          "label": "Reports",
+          "items": [
+            { "type": "lg", "id": "rb-rst-reports",       "icon": "fa-chart-line",         "label": "Reports", "title": "Reports - sales, best sellers, food cost and stock, updated live" }
+          ]
+        },
+        {
           "label": "Settings",
           "items": [
             { "type": "lg", "id": "rb-rst-billing",       "icon": "fa-percent",            "label": "Billing" },

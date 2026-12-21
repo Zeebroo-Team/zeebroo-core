@@ -365,7 +365,7 @@ const _sbToolViews = [
   ['.fin-subnav-btn[data-hr', { 'rb-employees':'employees', 'rb-departments':'departments', 'rb-hr-payroll':'payroll', 'rb-positions':'positions', 'rb-attendance':'attendance' }],
   ['.fin-subnav-btn[data-svc', { 'rb-svc-requests':'requests', 'rb-svc-catalog':'catalog', 'rb-svc-categories':'categories', 'rb-svc-jobs':'jobs', 'rb-svc-job-templates':'job-templates', 'rb-svc-job-statuses':'job-statuses' }],
   ['.fin-subnav-btn[data-ds', { 'rb-design-all':'all', 'rb-design-social-media':'social-media', 'rb-design-business-card':'business-card' }],
-  ['.fin-subnav-btn[data-rst', { 'rb-rst-orders':'orders', 'rb-rst-tables':'tables', 'rb-rst-reservations':'reservations', 'rb-rst-menus':'menus', 'rb-rst-menu-items':'menu-items', 'rb-rst-menu-categories':'menu-categories', 'rb-rst-ingredients':'ingredients' }],
+  ['.fin-subnav-btn[data-rst', { 'rb-rst-orders':'orders', 'rb-rst-tables':'tables', 'rb-rst-reservations':'reservations', 'rb-rst-menus':'menus', 'rb-rst-menu-items':'menu-items', 'rb-rst-menu-categories':'menu-categories', 'rb-rst-ingredients':'ingredients', 'rb-rst-reports':'reports' }],
   ['.fin-subnav-btn[data-mail', { 'rb-mail-compose':'compose', 'rb-mail-sent':'sent', 'rb-mail-templates':'templates', 'rb-mail-filters':'filters', 'rb-mail-scheduled':'scheduled' }],
   ['.fin-subnav-btn[data-crmsub', { 'rb-crm-dashboard':'dashboard', 'rb-crm-pipeline':'relation', 'rb-crm-contacts':'contacts', 'rb-crm-tasks':'tasks' }],
   ['.fin-subnav-btn[data-pmsub', { 'rb-pm-all-projects':'projects' }],
@@ -8348,7 +8348,8 @@ function applyFeatureVisibility() {
   const rst_menu        = bf('restaurant') && mp('rst_menu');
   const rst_ingredients = bf('restaurant') && mp('rst_ingredients');
   const rst_kitchen     = bf('restaurant') && mp('rst_kitchen');
-  const rst_any         = rst_pos || rst_orders || rst_floor || rst_menu || rst_ingredients || rst_kitchen;
+  const rst_reports     = bf('restaurant') && mp('rst_reports');
+  const rst_any         = rst_pos || rst_orders || rst_floor || rst_menu || rst_ingredients || rst_kitchen || rst_reports;
 
   // ── Mail ──
   const mail_inbox     = bf('mail') && mp('mail_inbox');
@@ -8526,6 +8527,7 @@ function applyFeatureVisibility() {
   grp('#rb-rst-menu-items',   rst_menu);
   grp('#rb-rst-ingredients',  rst_ingredients);
   grp('#rb-rst-kitchen',      rst_kitchen);
+  grp('#rb-rst-reports',      rst_reports);
 
   // ── Individual button gating (fine-grained, within visible groups) ──
   const btn = (sel, show) => { const el = $(sel); if (el) el.style.display = show ? '' : 'none'; };
@@ -8869,6 +8871,7 @@ function applyFeatureVisibility() {
   btn('#rb-rst-suppliers',        rst_ingredients);
   btn('#rb-rst-kitchen',          rst_kitchen);
   btn('#rb-rst-kitchen-settings', rst_kitchen);
+  btn('#panel-restaurant > .fin-subnav [data-rst="reports"]', rst_reports);
 
   // ── Restaurant POS tab: group + per-button gating ──
   grp('#rb-rst-pos-takeaway', rst_pos);    // Order group
@@ -51669,6 +51672,37 @@ $$('#panel-hr .fin-subnav-btn[data-hr]').forEach(btn => {
 });
 
 // ── Restaurant sub-view ────────────────────────────────────────────────────
+// Slide a grey tab highlight under the active tab (same as CRM)
+function _slideTabPill(pill, btn, instant = false) {
+  if (!btn || !btn.offsetWidth) { pill.style.opacity = '0'; return; } // e.g. Purchase Orders has no tab
+  // Coming back from no highlight: appear in place instead of sliding across
+  pill.classList.toggle('no-anim', instant || pill.style.opacity !== '1');
+  pill.style.width     = `${btn.offsetWidth}px`;
+  pill.style.transform = `translateX(${btn.offsetLeft}px)`;
+  pill.style.opacity   = '1';
+  pill.parentElement.classList.add('has-pill');
+  requestAnimationFrame(() => pill.classList.remove('no-anim'));
+}
+const _rstMoveSubnavPill = instant => _slideTabPill($('#rst-subnav-pill'), $('#rst-subnav-track .fin-subnav-btn.active'), instant);
+// The panel starts hidden: place the highlight without sliding when it is shown or resized
+new ResizeObserver(() => _rstMoveSubnavPill(true)).observe($('#rst-subnav-track').parentElement);
+
+/** Fade and zoom a view in slightly, from the start each time. */
+function _replayViewIn(el) {
+  el.classList.remove('rst-view-enter');
+  void el.offsetWidth; // restart the animation
+  el.classList.add('rst-view-enter');
+  el.onanimationend = e => { if (e.target === el) el.classList.remove('rst-view-enter'); };
+}
+
+const _RST_VIEW_IDS = { 'menu-categories': 'menu-cats', 'purchase-orders': 'po' }; // the rest match their view name
+let _rstLastAnimView = null;
+function _rstAnimateView(view) {
+  if (view === _rstLastAnimView) return;
+  _rstLastAnimView = view;
+  _replayViewIn($(`#rst-${_RST_VIEW_IDS[view] || view}-view`));
+}
+
 function switchRstView(view) {
   $$('#panel-restaurant > .fin-subnav .fin-subnav-btn[data-rst]').forEach(b => b.classList.toggle('active', b.dataset.rst === view));
   $('#rst-orders-view').style.display         = view === 'orders'           ? 'flex' : 'none';
@@ -51680,10 +51714,14 @@ function switchRstView(view) {
   $('#rst-ingredients-view').style.display    = view === 'ingredients'      ? 'flex' : 'none';
   $('#rst-po-view').style.display             = view === 'purchase-orders'  ? 'flex' : 'none';
   $('#rst-kitchen-view').style.display        = view === 'kitchen'          ? 'flex' : 'none';
+  $('#rst-reports-view').style.display        = view === 'reports'          ? 'flex' : 'none';
+  _rstMoveSubnavPill();
+  _rstAnimateView(view);
   if (view === 'orders')           rstLoadOrders('', 'all', 1);
   if (view === 'tables')           rstTablesLoad();
   if (view === 'reservations')     window.RstReservations?.load();
   if (view === 'menus')            window.RstMenus?.load();
+  if (view === 'reports')          window.RstReports?.open();
   if (view === 'ingredients')      rstIngrLoad('');
   if (view === 'purchase-orders')  rstPoLoad();
   if (view === 'menu-categories')  rstMcLoad('');
@@ -52434,7 +52472,8 @@ async function _rstPosPollItems() {
 function _rstPosRenderTabBar() {
   const scroll = $('#rst-tbl-tabs-scroll');
   if (!scroll) return;
-  scroll.innerHTML = '';
+  // Keep the highlight: it may still be sliding while the tabs are redrawn
+  [...scroll.children].forEach(el => { if (el.id !== 'rst-tbl-pill') el.remove(); });
 
   ['takeaway', 'delivery'].forEach(key => {
     const cartObj = (_rstPos.carts[key]?.cart) || {};
@@ -52461,7 +52500,11 @@ function _rstPosRenderTabBar() {
     hint.addEventListener('click', _rstPosGoAddTables);
     scroll.appendChild(hint);
   }
+  _rstPosMovePill();
 }
+
+const _rstPosMovePill = instant => _slideTabPill($('#rst-tbl-pill'), $('#rst-tbl-tabs-scroll .rst-tbl-tab.active'), instant);
+new ResizeObserver(() => _rstPosMovePill(true)).observe($('.rst-tbl-tabs-bar'));
 
 /** Dine-in needs tables: open Restaurant → Tables, or explain who can add them. */
 function _rstPosGoAddTables() {
@@ -52508,6 +52551,8 @@ function _rstPosSwitchTab(tabId) {
   $$('#rst-tbl-tabs-scroll .rst-tbl-tab').forEach(el => {
     el.classList.toggle('active', _rstPosTabKey(el.dataset.tab) === _rstPosTabKey(tabId));
   });
+  _rstPosMovePill();
+  if (_rstPosTabKey(prevTab) !== _rstPosTabKey(tabId)) _replayViewIn($('#rst-pos-cart'));
 
   const table   = _rst.tables.find(t => t.id === tabId);
   const nameEl  = $('#rst-pos-hdr-name');
@@ -64397,6 +64442,7 @@ async function submitDsCreate() {
       { key: 'rst_menu',        label: 'Menu Management',     desc: 'Add and edit menu items, prices and categories' },
       { key: 'rst_ingredients', label: 'Ingredients & Stock', desc: 'Track ingredient inventory and receive stock' },
       { key: 'rst_kitchen',     label: 'Kitchen Display',     desc: 'View and manage the kitchen order display (KDS)' },
+      { key: 'rst_reports',     label: 'Reports',             desc: 'See restaurant sales, payments, food cost, profit and stock reports' },
     ]},
     { key: 'mail', label: 'Mail', icon: 'fa-envelope', color: '#0ea5e9', items: [
       { key: 'mail_inbox',     label: 'Inbox & Conversations', desc: 'Read, reply to and manage incoming email conversations' },

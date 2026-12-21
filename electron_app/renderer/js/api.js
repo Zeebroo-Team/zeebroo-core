@@ -684,6 +684,11 @@ const API = (() => {
     rstDeleteTable:         (id)        => request('DELETE', `/restaurant/tables/${id}`),
     rstSaveTablePositions:  (positions) => request('POST',   '/restaurant/tables/positions', { positions }),
 
+    // Restaurant Reports (js/restaurant-reports.js)
+    rstReport:              (report, f = {}) => request('GET', `/restaurant/reports/${report}?from=${f.from}&to=${f.to}${_qsExtra({ type: f.type, view: f.view, tz: f.tz })}`),
+    rstReportExportPath:    (report, format, f = {}) => `/restaurant/reports/${report}/${format}?from=${f.from}&to=${f.to}${_qsExtra({ type: f.type, view: f.view, tz: f.tz })}`,
+    rstReportTarget:        (target)    => request('PUT',    '/restaurant/reports/food-cost-target', { target }),
+
     // Restaurant Reservations (js/restaurant-reservations.js)
     rstReservations:        (f = {})    => request('GET',    `/restaurant/reservations?page=${f.page || 1}${_qsExtra({ q: f.q, status: f.status, range: f.range, today: f.today })}`),
     rstCreateReservation:   (body)      => request('POST',   '/restaurant/reservations', body),

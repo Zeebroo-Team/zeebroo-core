@@ -18,6 +18,7 @@ class OrderItem extends Model
         'name',
         'quantity',
         'unit_price',
+        'food_cost',
         'notes',
         'options',
         'status',
@@ -26,6 +27,7 @@ class OrderItem extends Model
     protected $casts = [
         'quantity'   => 'integer',
         'unit_price' => 'decimal:2',
+        'food_cost'  => 'decimal:4',
         'stock_allocations' => 'array',
         'options'           => 'array',
     ];

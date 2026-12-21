@@ -27,6 +27,8 @@
   <link rel="stylesheet" href="css/restaurant-print-menu.css">
   <link rel="stylesheet" href="css/restaurant-reservations.css">
   <link rel="stylesheet" href="css/restaurant-menus.css">
+  <link rel="stylesheet" href="css/restaurant-reports.css">
+  <link rel="stylesheet" href="css/restaurant-subnav.css">
   <link rel="stylesheet" href="css/menu-designer.css">
   <link rel="stylesheet" href="css/mail.css">
 <style>
@@ -4699,6 +4701,15 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             </button>
           </div>
           <div class="ribbon-group-label">KDS</div>
+        </div>
+
+        <div class="ribbon-group">
+          <div class="ribbon-group-content">
+            <button class="ribbon-btn-lg" id="rb-rst-reports" title="Reports - sales, best sellers, food cost and stock, updated live">
+              <i class="fa fa-chart-line"></i>Reports
+            </button>
+          </div>
+          <div class="ribbon-group-label">Reports</div>
         </div>
 
         <div class="ribbon-group">
@@ -12565,14 +12576,18 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 
       <!-- subnav -->
       <div class="fin-subnav">
-        <button class="fin-subnav-btn active" data-rst="orders"><i class="fa fa-list-check"></i> Orders</button>
-        <button class="fin-subnav-btn"        data-rst="tables"><i class="fa fa-table-cells-large"></i> Tables</button>
-        <button class="fin-subnav-btn"        data-rst="reservations"><i class="fa fa-calendar-check"></i> Reservations</button>
-        <button class="fin-subnav-btn"        data-rst="menus"><i class="fa fa-book-open"></i> Menus</button>
-        <button class="fin-subnav-btn"        data-rst="menu-items"><i class="fa fa-utensils"></i> Menu Items</button>
-        <button class="fin-subnav-btn"        data-rst="menu-categories"><i class="fa fa-tags"></i> Categories</button>
-        <button class="fin-subnav-btn"        data-rst="ingredients"><i class="fa fa-boxes-stacked"></i> Ingredients</button>
-        <button class="fin-subnav-btn"        data-rst="kitchen"><i class="fa fa-fire-burner"></i> Kitchen Display</button>
+        <div class="rst-subnav-track" id="rst-subnav-track">
+          <span class="rst-subnav-pill" id="rst-subnav-pill"></span>
+          <button class="fin-subnav-btn active" data-rst="orders"><i class="fa fa-list-check"></i> Orders</button>
+          <button class="fin-subnav-btn"        data-rst="tables"><i class="fa fa-table-cells-large"></i> Tables</button>
+          <button class="fin-subnav-btn"        data-rst="reservations"><i class="fa fa-calendar-check"></i> Reservations</button>
+          <button class="fin-subnav-btn"        data-rst="menus"><i class="fa fa-book-open"></i> Menus</button>
+          <button class="fin-subnav-btn"        data-rst="menu-items"><i class="fa fa-utensils"></i> Menu Items</button>
+          <button class="fin-subnav-btn"        data-rst="menu-categories"><i class="fa fa-tags"></i> Categories</button>
+          <button class="fin-subnav-btn"        data-rst="ingredients"><i class="fa fa-boxes-stacked"></i> Ingredients</button>
+          <button class="fin-subnav-btn"        data-rst="kitchen"><i class="fa fa-fire-burner"></i> Kitchen Display</button>
+          <button class="fin-subnav-btn"        data-rst="reports"><i class="fa fa-chart-line"></i> Reports</button>
+        </div>
         <button class="rgd-launch" type="button" data-rgd-tab="restaurant" title="Guide - how to use the Restaurant tab" aria-label="Open the Restaurant guide"><i class="fa fa-circle-question"></i></button>
       </div>
 
@@ -12682,6 +12697,46 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <button type="button" data-rsv-page="1" title="Next page"><i class="fa fa-chevron-right"></i></button>
           </span>
         </div>
+      </div>
+
+      <!-- ── Reports view (js/restaurant-reports.js) ── -->
+      <div id="rst-reports-view" style="display:none;flex-direction:column;flex:1;overflow:hidden">
+        <div class="finance-toolbar rrp-toolbar">
+          <div class="rrp-pages" id="rrp-pages" role="tablist">
+            <button type="button" role="tab" data-rrp-page="overview" class="active">Overview</button>
+            <button type="button" role="tab" data-rrp-page="sales">Sales</button>
+            <button type="button" role="tab" data-rrp-page="payments">Payments</button>
+            <button type="button" role="tab" data-rrp-page="dishes">Best Sellers</button>
+            <button type="button" role="tab" data-rrp-page="food-cost">Food Cost</button>
+            <button type="button" role="tab" data-rrp-page="stock">Stock</button>
+          </div>
+          <select id="rrp-period" class="rst-order-type-sel" title="Dates">
+            <option value="today">Today</option>
+            <option value="yesterday">Yesterday</option>
+            <option value="7">Last 7 days</option>
+            <option value="month">This month</option>
+            <option value="custom">Custom dates</option>
+          </select>
+          <span class="rrp-custom" id="rrp-custom" style="display:none">
+            <input type="date" id="rrp-from" aria-label="From"> to <input type="date" id="rrp-to" aria-label="To">
+          </span>
+          <select id="rrp-type" class="rst-order-type-sel" title="Order type">
+            <option value="">All order types</option>
+            <option value="dine_in">Dine in</option>
+            <option value="takeaway">Takeaway</option>
+            <option value="delivery">Delivery</option>
+          </select>
+          <span class="rrp-live" id="rrp-live" aria-live="off"></span>
+          <div class="rrp-dl">
+            <button type="button" class="rsv-btn" id="rrp-download" aria-haspopup="menu" aria-expanded="false" disabled><i class="fa fa-download"></i> Download</button>
+            <div class="rrp-dl-menu" id="rrp-dl-menu" role="menu" hidden>
+              <button type="button" role="menuitem" data-rrp-format="pdf"><i class="fa fa-file-pdf"></i> PDF document</button>
+              <button type="button" role="menuitem" data-rrp-format="csv"><i class="fa fa-file-csv"></i> Spreadsheet (CSV)</button>
+            </div>
+          </div>
+        </div>
+        <div class="rrp-body" id="rrp-body"></div>
+        <div class="rrp-tip" id="rrp-tip" hidden></div>
       </div>
 
       <!-- ── Menus view (js/restaurant-menus.js) ── -->
@@ -12929,7 +12984,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 
         <!-- ── Table tabs bar ── -->
         <div class="rst-tbl-tabs-bar">
-          <div id="rst-tbl-tabs-scroll" class="rst-tbl-tabs-scroll"></div>
+          <div id="rst-tbl-tabs-scroll" class="rst-tbl-tabs-scroll"><span class="rst-subnav-pill" id="rst-tbl-pill"></span></div>
           <button class="rgd-launch" type="button" data-rgd-tab="rst-pos" title="Guide - how to use Restaurant POS" aria-label="Open the Restaurant POS guide"><i class="fa fa-circle-question"></i></button>
         </div>
 
@@ -28143,6 +28198,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 <script src="js/restaurant-settings.js"></script>
 <script src="js/restaurant-reservations.js"></script>
 <script src="js/restaurant-menus.js"></script>
+<script src="js/restaurant-reports.js"></script>
 <script src="js/kitchen-print.js"></script>
 <script src="js/restaurant-receipt.js"></script>
 <script src="js/serials.js"></script>
