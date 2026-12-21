@@ -51684,6 +51684,7 @@ function switchRstView(view) {
   $('#rst-kitchen-view').style.display        = view === 'kitchen'          ? 'flex' : 'none';
   if (view === 'orders')           rstLoadOrders('', 'all', 1);
   if (view === 'tables')           rstTablesLoad();
+  if (view === 'reservations')     window.RstReservations?.load();
   if (view === 'ingredients')      rstIngrLoad('');
   if (view === 'purchase-orders')  rstPoLoad();
   if (view === 'menu-categories')  rstMcLoad('');

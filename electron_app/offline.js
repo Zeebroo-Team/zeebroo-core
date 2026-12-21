@@ -232,6 +232,8 @@ const ONLINE_ONLY_WRITES = new RegExp([
   '^/(auth|backup|guide|businesses|developers|online/barcodes)(/|$)',
   // Product variants: created with real ids, SKU checks and batch barcodes on the server
   '^/(product-attributes|online/products/\\d+/variants)(/|$)',
+  // Table bookings: the server checks for clashes with other bookings
+  '^/restaurant/reservations(/|$)',
   '^/mail/(send|sync|test|verify-credentials)$',
   '/(generate-ai|ai-chat|ai-content|ai-fill|scan|preview|stock-check|generate-skus|check-skus|enable-share|notify|import|install|force-delete)$',
   // "Write with AI" drafts (Website Design / Store Setup): never queued

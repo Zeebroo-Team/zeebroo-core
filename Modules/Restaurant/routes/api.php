@@ -7,6 +7,7 @@ use Modules\Restaurant\Http\Controllers\Api\KitchenDisplayApiController;
 use Modules\Restaurant\Http\Controllers\Api\MenuCategoryApiController;
 use Modules\Restaurant\Http\Controllers\Api\MenuItemApiController;
 use Modules\Restaurant\Http\Controllers\Api\OrderApiController;
+use Modules\Restaurant\Http\Controllers\Api\ReservationApiController;
 use Modules\Restaurant\Http\Controllers\Api\RestaurantSettingsApiController;
 use Modules\Restaurant\Http\Controllers\Api\TableApiController;
 use Modules\Pos\Http\Middleware\PosIdempotency;
@@ -64,6 +65,13 @@ Route::middleware(['api', 'auth:sanctum', PosIdempotency::class])->prefix('resta
     Route::post('/tables',                  [TableApiController::class, 'store'])        ->name('api.restaurant.tables.store');
     Route::put('/tables/{restaurantTable}', [TableApiController::class, 'update'])       ->name('api.restaurant.tables.update');
     Route::delete('/tables/{restaurantTable}', [TableApiController::class, 'destroy'])   ->name('api.restaurant.tables.destroy');
+
+    // Reservations (table bookings)
+    Route::get('/reservations',                        [ReservationApiController::class, 'index'])       ->name('api.restaurant.reservations.index');
+    Route::post('/reservations',                       [ReservationApiController::class, 'store'])       ->name('api.restaurant.reservations.store');
+    Route::put('/reservations/{reservation}',          [ReservationApiController::class, 'update'])      ->name('api.restaurant.reservations.update');
+    Route::patch('/reservations/{reservation}/status', [ReservationApiController::class, 'updateStatus'])->name('api.restaurant.reservations.status');
+    Route::delete('/reservations/{reservation}',       [ReservationApiController::class, 'destroy'])     ->name('api.restaurant.reservations.destroy');
 
     // Ingredient Purchase Orders — literals before {po} wildcard
     Route::get('/purchase-orders',                                [IngredientPurchaseApiController::class, 'index'])      ->name('api.restaurant.purchase-orders.index');

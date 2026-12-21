@@ -121,7 +121,7 @@
               id: 'rb-rst-reservations', icon: 'fa-calendar-check', name: 'Reservations',
               what: 'Keeps a list of table bookings with the guest name, phone, date, time and number of people.',
               how: ['Click Reservations.', 'Click Add Reservation and fill in the guest details and time.', 'Pick the table you want to keep for them, then save.'],
-              next: 'The booking is saved in the list, and the table can be shown as Reserved so it is not given away.',
+              next: 'The booking is saved in the list. When guests arrive, click Seat, then Complete when they leave. You are warned if the table is already booked at that time.',
             },
           ],
           legend: { title: 'What the table colours mean', type: 'table' },

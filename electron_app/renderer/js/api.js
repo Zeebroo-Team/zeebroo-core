@@ -669,6 +669,13 @@ const API = (() => {
     rstDeleteTable:         (id)        => request('DELETE', `/restaurant/tables/${id}`),
     rstSaveTablePositions:  (positions) => request('POST',   '/restaurant/tables/positions', { positions }),
 
+    // Restaurant Reservations (js/restaurant-reservations.js)
+    rstReservations:        (f = {})    => request('GET',    `/restaurant/reservations?page=${f.page || 1}${_qsExtra({ q: f.q, status: f.status, range: f.range, today: f.today })}`),
+    rstCreateReservation:   (body)      => request('POST',   '/restaurant/reservations', body),
+    rstUpdateReservation:   (id, body)  => request('PUT',    `/restaurant/reservations/${id}`, body),
+    rstReservationStatus:   (id, status) => request('PATCH', `/restaurant/reservations/${id}/status`, { status }),
+    rstDeleteReservation:   (id)        => request('DELETE', `/restaurant/reservations/${id}`),
+
     // User Management
     memberMe:    ()                  => request('GET',    '/me'),
     usersList:   ()                  => request('GET',    '/users'),
