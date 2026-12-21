@@ -3,6 +3,7 @@
 namespace Modules\Restaurant\Services;
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Modules\Restaurant\Models\Ingredient;
 use Modules\Restaurant\Models\IngredientGrn;
 use Modules\Restaurant\Models\MenuItem;
@@ -65,11 +66,25 @@ class IngredientStockService
         });
     }
 
-    public function recordWaste(Ingredient $ingredient, float $qty, string $notes = ''): void
+    /**
+     * Food thrown away outside an order. Not more than there is: then the stock
+     * number itself is wrong, which is what a stock count is for.
+     *
+     * $clientRef: made by the till, so the same save sent twice counts once.
+     */
+    public function recordWaste(Ingredient $ingredient, float $qty, string $notes = '', ?string $reason = null, ?string $clientRef = null): void
     {
-        DB::transaction(function () use ($ingredient, $qty, $notes) {
+        DB::transaction(function () use ($ingredient, $qty, $notes, $reason, $clientRef) {
             $ingredient = Ingredient::whereKey($ingredient->id)->lockForUpdate()->firstOrFail();
-            $newQty     = max(0, (float) $ingredient->quantity - $qty);
+            if ($clientRef && StockTransaction::where('business_id', $ingredient->business_id)->where('client_ref', $clientRef)->exists()) {
+                return;
+            }
+
+            $have   = (float) $ingredient->quantity;
+            $newQty = round($have - $qty, 3);
+            if ($newQty < 0) {
+                throw ValidationException::withMessages(['quantity' => 'You only have ' . max(0, $have) . " {$ingredient->unit} of {$ingredient->name} in stock. If that is wrong, do a stock count first."]);
+            }
             $ingredient->update(['quantity' => $newQty]);
 
             StockTransaction::create([
@@ -78,7 +93,10 @@ class IngredientStockService
                 'type'            => 'waste',
                 'quantity_change' => -$qty,
                 'quantity_after'  => $newQty,
-                'notes'           => $notes ?: 'Waste recorded',
+                'notes'           => $notes ?: ($reason ?? 'Waste recorded'),
+                'reason'          => $reason,
+                'unit_cost'       => (float) $ingredient->cost_per_unit,
+                'client_ref'      => $clientRef,
             ]);
         });
     }
@@ -216,7 +234,7 @@ class IngredientStockService
             'notes'           => $notes,
             'reference_type'  => Order::class,
             'reference_id'    => $order->id,
-        ]);
+        ] + ($type === 'waste' ? ['unit_cost' => (float) $ingredient->cost_per_unit] : []));
     }
 
     /** Freeze what this line cost to make at today's ingredient prices, for the reports. */

@@ -59,6 +59,7 @@ beforeEach(function () {
         '2026_12_24_120000_add_payment_method_to_restaurant_orders',
         '2026_12_24_130000_add_bill_order_id_to_restaurant_orders',
         '2026_12_24_140000_create_restaurant_item_removals_table',
+        '2026_12_24_160000_add_waste_reasons_and_stock_counts',
     ] as $m) {
         (require base_path("Modules/Restaurant/database/migrations/{$m}.php"))->up();
     }
@@ -324,4 +325,91 @@ it('lists removed dishes with the reason and who did it', function () {
     expect($data['rows'])->toHaveCount(1)
         ->and($data['rows'][0])->toMatchArray(['name' => 'Kottu', 'quantity' => 2, 'value' => 2000, 'reason' => 'Took too long', 'made' => 'Yes', 'by' => 'Nimal'])
         ->and(rrpTile($data, 'Already made'))->toBe(2);
+});
+
+// ── Waste entered by hand, and stock counts ─────────────────────────────────
+function rrpUrl(string $path): string
+{
+    return "/api/v1/pos/restaurant{$path}";
+}
+
+function rrpWaste(float $qty, string $reason = 'Expired', ?string $ref = null): \Illuminate\Testing\TestResponse
+{
+    return test()->postJson(rrpUrl('/ingredients/1/waste'), ['quantity' => $qty, 'reason' => $reason, 'client_ref' => $ref ?? (string) \Illuminate\Support\Str::uuid()]);
+}
+
+function rrpCount(float $counted, int $secondsAgo = 0, ?string $ref = null): \Illuminate\Testing\TestResponse
+{
+    return test()->postJson(rrpUrl('/stock-counts'), ['client_ref' => $ref ?? (string) \Illuminate\Support\Str::uuid(), 'notes' => 'Freezer', 'items' => [
+        ['ingredient_id' => 1, 'counted' => $counted, 'seconds_ago' => $secondsAgo],
+    ]]);
+}
+
+function rrpToday(string $view): array
+{
+    return rrpGet('stock', ['view' => $view, 'from' => now()->subDay()->toDateString(), 'to' => now()->addDay()->toDateString()]);
+}
+
+it('records waste once, with its reason and the price of the day', function () {
+    $ref = (string) \Illuminate\Support\Str::uuid();
+    rrpWaste(2.5, 'Expired', $ref)->assertOk()->assertJsonPath('data.quantity', 47.5);
+    rrpWaste(2.5, 'Expired', $ref)->assertOk()->assertJsonPath('data.quantity', 47.5); // the same save sent again
+    rrpWaste(1, 'Dropped or spilled')->assertOk();
+    DB::table('restaurant_ingredients')->where('id', 1)->update(['cost_per_unit' => 999]);
+
+    $report = rrpToday('waste');
+    expect($report['rows'])->toHaveCount(2)
+        ->and($report['rows'][1])->toMatchArray(['name' => 'Rice', 'quantity' => 2.5, 'unit' => 'kg', 'value' => 250, 'reason' => 'Expired'])
+        ->and($report['totals']['value'])->toEqual(350)
+        ->and($report['chart']['points'][0])->toEqual(['label' => 'Expired', 'value' => 250])
+        ->and(rrpToday('all')['rows'][0]['wasted_value'])->toEqual(350);
+});
+
+it('refuses more waste than there is, no reason, and another business', function () {
+    rrpWaste(50.5)->assertStatus(422)->assertJsonValidationErrors('quantity');
+    rrpWaste(1, '')->assertStatus(422)->assertJsonValidationErrors('reason');
+    DB::table('restaurant_ingredients')->where('id', 1)->update(['business_id' => 4]);
+    rrpWaste(1)->assertNotFound();
+    rrpCount(1)->assertStatus(422)->assertJsonValidationErrors('items.0.ingredient_id');
+    expect(DB::table('restaurant_stock_transactions')->count())->toBe(0);
+});
+
+it('names cancelled food in the waste report', function () {
+    app(IngredientStockService::class)->wasteForOrder(Order::findOrFail(rrpOrder('2026-12-21 08:00:00', [[1, 'Kottu', 1, 1000]])));
+    expect(rrpToday('waste')['rows'][0]['reason'])->toBe('Cancelled or removed dish');
+});
+
+it('corrects stock to what was counted and reports the difference', function () {
+    rrpCount(47)->assertCreated()->assertJsonPath('data', fn ($d) => $d['counted'] === 1 && $d['different'] === 1 && $d['missing_value'] == 300 && $d['extra_value'] == 0);
+    expect((float) Ingredient::find(1)->quantity)->toBe(47.0);
+    rrpCount(47)->assertCreated()->assertJsonPath('data.different', 0);
+
+    $report = rrpToday('counts');
+    expect($report['rows'])->toHaveCount(1)
+        ->and($report['rows'][0])->toMatchArray(['name' => 'Rice', 'expected' => 50, 'counted' => 47, 'difference' => -3, 'value' => -300, 'notes' => 'Freezer'])
+        ->and(rrpTile($report, 'Counts'))->toBe(2)
+        ->and(rrpToday('all')['rows'][0]['used'])->toEqual(0); // missing is not used
+    $this->getJson(rrpUrl('/ingredients/1/transactions'))->assertOk()->assertJsonPath('data.0.type_label', 'Stock count');
+});
+
+it('keeps what was sold and bought after a number was typed', function () {
+    // Typed 10 minutes ago: 50 in the system, 48 really there. Since then 5 used and 20 bought.
+    foreach ([['deduction', -5, 45, 300], ['purchase', 20, 65, 200], ['deduction', -7, 57, 900]] as [$type, $change, $after, $ago]) {
+        DB::table('restaurant_stock_transactions')->insert(['ingredient_id' => 1, 'business_id' => 3, 'type' => $type, 'quantity_change' => $change, 'quantity_after' => $after, 'created_at' => now()->subSeconds($ago)]);
+    }
+    DB::table('restaurant_ingredients')->where('id', 1)->update(['quantity' => 65]);
+    rrpCount(48, 600)->assertCreated();
+
+    expect((float) Ingredient::find(1)->quantity)->toBe(63.0)
+        ->and(rrpToday('counts')['rows'][0])->toMatchArray(['expected' => 50, 'counted' => 48, 'difference' => -2]);
+});
+
+it('does not take a missing amount off twice', function () {
+    $ref = (string) \Illuminate\Support\Str::uuid();
+    rrpCount(47, 60, $ref)->assertCreated();
+    rrpCount(47, 90, $ref)->assertCreated();   // sent again: the answer got lost
+    rrpCount(47, 120)->assertCreated();        // counted at the same time on another till
+    expect((float) Ingredient::find(1)->quantity)->toBe(47.0)
+        ->and(DB::table('restaurant_stock_counts')->count())->toBe(2)
+        ->and(DB::table('restaurant_stock_transactions')->count())->toBe(1);
 });

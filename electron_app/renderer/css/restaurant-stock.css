@@ -1,0 +1,65 @@
+/* Restaurant: ingredient waste and stock count (js/restaurant-stock.js).
+   Shares .rcx-* / .rri-* / .rso-search / .rso-empty with the other restaurant windows. */
+.rsk-count-btn {
+  display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 14px; border: 1px solid var(--border); border-radius: 8px;
+  background: var(--surface); color: var(--text); font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer;
+}
+.rsk-count-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+.rsk-field {
+  display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; height: 34px;
+  border: 1px solid var(--mac-line); border-radius: 8px; background: var(--mac-panel);
+}
+.rsk-field:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
+.mac-window .rsk-field input { width: 74px; height: 100%; padding: 0; border: 0; outline: 0; box-shadow: none; background: transparent; color: var(--mac-text); font: inherit; font-size: 14px; text-align: right; }
+.rsk-field em { min-width: 26px; font-style: normal; font-size: 12px; color: var(--mac-muted); text-align: left; }
+
+/* ── Waste ── */
+.rsk-waste .rcx-q { margin: 18px 0 10px; font-size: 14px; text-align: left; }
+.rsk-qty { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px; font-weight: 600; color: var(--mac-text); }
+.rsk-qty .rsk-field { height: 40px; font-weight: 400; }
+.rsk-sum { border: 1px solid var(--mac-line); border-radius: 12px; background: var(--mac-panel); }
+.rsk-sum > div { display: flex; justify-content: space-between; padding: 10px 14px; font-size: 13.5px; color: var(--mac-muted); }
+.rsk-sum > div + div { border-top: 1px solid var(--mac-line); }
+.rsk-sum b { font-weight: 600; color: var(--mac-text); }
+
+/* ── Stock count ── */
+.mac-window.rsk-count { width: 860px; max-width: 96vw; height: 84vh; max-height: 820px; display: flex; flex-direction: column; }
+.rsk-tools { display: flex; align-items: center; gap: 16px; padding: 14px 22px 12px; }
+.rsk-tools .rso-search { flex: 1; }
+.rsk-tools .rso-search input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; box-shadow: none; background: transparent; color: var(--mac-text); font: inherit; font-size: 14px; }
+.rsk-hide { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--mac-text); white-space: nowrap; cursor: pointer; }
+.rsk-link { border: 0; background: none; color: var(--accent); font: inherit; font-size: 13px; white-space: nowrap; cursor: pointer; }
+.rsk-link:hover { text-decoration: underline; }
+.mac-window.rsk-count .rsk-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 0 22px 18px; }
+.rsk-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; color: var(--mac-text); }
+.rsk-table th { position: sticky; top: 0; z-index: 1; padding: 8px 10px; background: #f1f1f2; border-bottom: 1px solid var(--mac-line); font-size: 12px; font-weight: 600; color: var(--mac-muted); text-align: left; }
+body.dark .rsk-table th { background: #222225; }
+.rsk-table td { padding: 7px 10px; border-bottom: 1px solid var(--mac-line); }
+.rsk-table .r { text-align: right; }
+.rsk-table td.r { white-space: nowrap; }
+.rsk-table .rsk-diff { width: 170px; }
+.rsk-table.is-blind .rsk-sys { display: none; }
+.rsk-table.is-blind th.rsk-diff { color: transparent; }
+.rsk-table small { display: block; font-size: 12px; font-weight: 400; color: var(--mac-muted); }
+.rsk-bad { font-weight: 600; color: #dc2626; }
+.rsk-extra { font-weight: 600; color: #b45309; }
+.rsk-ok { font-size: 13px; color: #15803d; }
+body.dark .rsk-bad { color: #f87171; }
+body.dark .rsk-extra { color: #fbbf24; }
+body.dark .rsk-ok { color: #4ade80; }
+.rsk-progress { margin-right: auto; font-size: 13px; color: var(--mac-muted); }
+.rsk-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 16px 0; }
+.rsk-tiles > div { padding: 12px 14px; border: 1px solid var(--mac-line); border-radius: 12px; background: var(--mac-panel); }
+.rsk-tiles span { display: block; font-size: 12px; color: var(--mac-muted); }
+.rsk-tiles b { font-size: 19px; font-weight: 600; color: var(--mac-text); }
+.rsk-tiles .bad b { color: #dc2626; }
+body.dark .rsk-tiles .bad b { color: #f87171; }
+.rsk-note { display: block; margin-top: 18px; font-size: 13px; color: var(--mac-muted); }
+.rsk-note input { display: block; width: 100%; box-sizing: border-box; margin-top: 6px; padding: 9px 11px; }
+.rsk-hint { margin: 12px 0 0; font-size: 12.5px; color: var(--mac-muted); }
+@keyframes rskRight { from { transform: translateX(28px); opacity: 0; } }
+@keyframes rskLeft { from { transform: translateX(-28px); opacity: 0; } }
+.rsk-in-right { animation: rskRight .22s ease-out; }
+.rsk-in-left { animation: rskLeft .22s ease-out; }
+@media (prefers-reduced-motion: reduce) { .rsk-in-right, .rsk-in-left { animation: none; } }

@@ -30,6 +30,7 @@ beforeEach(function () {
     Schema::disableForeignKeyConstraints();
     foreach ([
         '2026_06_18_400200_create_restaurant_menu_items_table',
+        '2026_06_27_100000_create_restaurant_ingredients_table',
         '2026_06_18_400300_create_restaurant_tables_table',
         '2026_06_18_400400_create_restaurant_orders_table',
         '2026_06_18_400500_create_restaurant_order_items_table',
@@ -46,6 +47,7 @@ beforeEach(function () {
     DB::table('businesses')->insert(['id' => 3, 'user_id' => 1, 'name' => 'Cafe']);
     DB::table('restaurant_orders')->insert(['id' => 7, 'business_id' => 3, 'order_number' => 'O7', 'order_type' => 'takeaway', 'status' => 'pending']);
     DB::table('restaurant_menu_items')->insert(['id' => 50, 'business_id' => 3, 'name' => 'Kottu', 'price' => 900]);
+    DB::table('restaurant_ingredients')->insert(['id' => 60, 'business_id' => 3, 'name' => 'Rice', 'unit' => 'kg', 'quantity' => 5]);
     DB::table('restaurant_order_items')->insert(['id' => 70, 'order_id' => 7, 'name' => 'Kottu', 'quantity' => 2, 'unit_price' => 900]);
     $this->withHeader('X-Business-Id', '3');
 });
@@ -102,6 +104,8 @@ it('refuses each action without its permission and lets it through with it', fun
     'mark sold out'        => ['PUT', '/sold-out/50', ['rst_pos', 'rst_kitchen', 'rst_menu']],
     'add a menu'           => ['POST', '/menus', ['rst_menu']],
     'add an ingredient'    => ['POST', '/ingredients', ['rst_ingredients']],
+    'enter waste'          => ['POST', '/ingredients/60/waste', ['rst_ingredients']],
+    'count stock'          => ['POST', '/stock-counts', ['rst_ingredients']],
     'buy ingredients'      => ['POST', '/purchase-orders', ['rst_ingredients']],
     'kitchen screen setup' => ['PUT', '/kitchen-display', ['rst_kitchen']],
 ]);

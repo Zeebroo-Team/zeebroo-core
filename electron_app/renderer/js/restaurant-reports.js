@@ -137,6 +137,8 @@ window.RstReports = (() => {
 
   function emptyText() {
     const view = st.data?.view;
+    if (st.page === 'stock' && view === 'waste') return ['No waste recorded', 'Click Waste next to an ingredient when food is thrown away.'];
+    if (st.page === 'stock' && view === 'counts') return ['Nothing missing or extra', 'Click Stock Count in the Ingredients tab to compare your real stock with the system.'];
     if (st.page === 'stock') return view === 'low' ? ['Nothing is running low', 'Every ingredient is above its low stock level.'] : ['No ingredients yet', 'Add ingredients in the Ingredients tab to follow stock here.'];
     if (st.page === 'food-cost') {
       if (view === 'high') return ['No high cost dishes', 'Every dish with a known cost is within your limit.'];

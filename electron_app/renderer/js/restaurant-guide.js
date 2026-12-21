@@ -205,6 +205,18 @@
               next: 'The ingredient quantity increases by the amount you entered.',
             },
             {
+              icon: 'fa-trash-can', name: 'Waste', group: 'Ingredients list',
+              what: 'Records food that was thrown away, with the reason. Needs internet.',
+              how: ['Click Ingredients.', 'Click Waste next to the ingredient.', 'Enter how much and choose the reason.'],
+              next: 'The stock goes down and the value shows in Reports, Stock, Waste.',
+            },
+            {
+              icon: 'fa-clipboard-check', name: 'Stock Count', group: 'Ingredients list',
+              what: 'Corrects the system to what you really have, and shows what is missing. Needs internet.',
+              how: ['Click Ingredients, then Stock Count.', 'Type what you have. Leave the rest empty.', 'Click Review, check the differences, then Save count.'],
+              next: 'You can keep selling while you count, and close the window and continue later. Differences are kept in Reports, Stock, Stock counts.',
+            },
+            {
               id: 'rb-rst-purchase-orders', icon: 'fa-file-invoice', name: 'Purchase Orders',
               what: 'Lets you order ingredients from your suppliers and follow each order until it arrives.',
               how: ['Click Purchase Orders.', 'Click New PO, pick the supplier, the ingredients and the quantities.', 'When the goods arrive, receive the order.'],
@@ -293,7 +305,7 @@
             {
               icon: 'fa-warehouse', name: 'Stock', group: 'Reports',
               what: 'Shows what each ingredient is worth now, and how much was used, bought and wasted.',
-              how: ['Click Reports, then the Stock tab.', 'Choose Low or out to see only what needs ordering.'],
+              how: ['Click Reports, then the Stock tab.', 'Choose Low or out to see only what needs ordering, Waste for what was thrown away, or Stock counts for what was missing.'],
               next: 'Order more from Purchase Orders in the Ingredients group.',
             },
           ],

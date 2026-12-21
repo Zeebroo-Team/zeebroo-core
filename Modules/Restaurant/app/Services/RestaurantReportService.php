@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Modules\Business\Models\Business;
 use Modules\Pos\Models\Sale;
 use Modules\Restaurant\Models\Order;
+use Modules\Restaurant\Models\StockCount;
 
 /**
  * Restaurant > Reports. Every report has the shape SalesReportExportService
@@ -36,7 +37,7 @@ class RestaurantReportService
         'payments'  => ['method' => 'By method', 'day' => 'By day'],
         'dishes'    => ['quantity' => 'Most sold', 'sales' => 'Highest sales', 'profit' => 'Most profit', 'slow' => 'Slow sellers'],
         'food-cost' => ['all' => 'All dishes', 'high' => 'High cost', 'missing' => 'No cost yet'],
-        'stock'     => ['all' => 'All ingredients', 'low' => 'Low or out'],
+        'stock'     => ['all' => 'All ingredients', 'low' => 'Low or out', 'waste' => 'Waste', 'counts' => 'Stock counts'],
     ];
 
     private const TITLES = [
@@ -493,8 +494,101 @@ class RestaurantReportService
         ];
     }
 
+    /** Everything thrown away: by hand, and food already made for a dish or order that was cancelled. */
+    private function waste(Business $business, array $f): array
+    {
+        $rows = DB::table('restaurant_stock_transactions as t')->join('restaurant_ingredients as i', 'i.id', '=', 't.ingredient_id')
+            ->where('t.business_id', $business->id)->where('t.type', 'waste')
+            ->where('t.created_at', '>=', $f['start'])->where('t.created_at', '<', $f['end'])
+            ->orderByDesc('t.id')
+            ->get(['i.name', 'i.unit', 'i.cost_per_unit', 't.unit_cost', 't.quantity_change', 't.reason', 't.notes', 't.reference_type', 't.user_name', 't.created_at'])
+            ->map(fn ($t) => [
+                'name'     => $t->name,
+                'quantity' => -(float) $t->quantity_change,
+                'unit'     => $t->unit,
+                'value'    => round(-(float) $t->quantity_change * (float) ($t->unit_cost ?? $t->cost_per_unit), 2),
+                // Entered on the web: only a note
+                'reason'   => $t->reason ?? ($t->reference_type === Order::class ? 'Cancelled or removed dish' : ($t->notes ?: '-')),
+                'at'       => $this->local($t->created_at, $f['tz'])->toDateTimeString(),
+                'by'       => $t->user_name ?? '-',
+            ])->all();
+
+        $reasons = [];
+        foreach ($rows as $r) {
+            $reasons[$r['reason']] = ['name' => $r['reason'], 'value' => ($reasons[$r['reason']]['value'] ?? 0) + $r['value']];
+        }
+        usort($reasons, fn ($a, $b) => $b['value'] <=> $a['value']);
+        $total = $this->sumRows($rows, ['value']);
+
+        return [
+            'description' => 'Ingredients thrown away, also food already made for a dish or order that was cancelled.',
+            'columns' => [
+                $this->col('name', 'Ingredient'), $this->col('quantity', 'Wasted', 'qty'), $this->col('unit', 'Unit'), $this->col('value', 'Value', 'money'),
+                $this->col('reason', 'Reason'), $this->col('at', 'When', 'datetime'), $this->col('by', 'Entered by'),
+            ],
+            'rows'   => $rows,
+            'totals' => $total,
+            'tiles'  => [
+                $this->tile('Wasted value', $total['value'], 'money'),
+                $this->tile('Entries', count($rows), 'int'),
+                ...($reasons ? [$this->tile('Biggest reason', $reasons[0]['name'], 'text', 'By value')] : []),
+            ],
+            'chart' => $this->chart('group', 'Wasted value by reason', $reasons, 'value', 'money'),
+        ];
+    }
+
+    /** What was missing or extra each time somebody counted the real stock. */
+    private function stockCounts(Business $business, array $f): array
+    {
+        $counts = StockCount::with('items')->where('business_id', $business->id)
+            ->where('created_at', '>=', $f['start'])->where('created_at', '<', $f['end'])->latest('id')->get();
+
+        $rows = [];
+        foreach ($counts as $count) {
+            foreach ($count->items->filter(fn ($i) => $i->difference() != 0)->sortBy(fn ($i) => $i->value()) as $i) {
+                $rows[] = [
+                    'name'       => $i->name,
+                    'expected'   => $i->expected,
+                    'counted'    => $i->counted,
+                    'difference' => $i->difference(),
+                    'unit'       => $i->unit,
+                    'value'      => $i->value(),
+                    'at'         => $this->local((string) $count->created_at, $f['tz'])->toDateTimeString(),
+                    'by'         => $count->user_name ?? '-',
+                    'notes'      => $count->notes ?? '',
+                ];
+            }
+        }
+        $values  = array_column($rows, 'value');
+        $missing = round(-array_sum(array_filter($values, fn ($v) => $v < 0)), 2);
+
+        return [
+            'description' => 'Below zero is missing, above zero is more than the system knew about. Ingredients that matched are not listed.',
+            'columns' => [
+                $this->col('name', 'Ingredient'), $this->col('expected', 'System had', 'qty'), $this->col('counted', 'Counted', 'qty'),
+                $this->col('difference', 'Difference', 'qty'), $this->col('unit', 'Unit'), $this->col('value', 'Value', 'money'),
+                $this->col('at', 'Counted on', 'datetime'), $this->col('by', 'Counted by'), $this->col('notes', 'Note'),
+            ],
+            'rows'   => $rows,
+            'totals' => $this->sumRows($rows, ['value']),
+            'tiles'  => [
+                $this->tile('Counts', $counts->count(), 'int'),
+                $this->tile('Ingredients counted', $counts->sum(fn ($c) => $c->items->count()), 'int'),
+                $this->tile('Missing', $missing, 'money', '', $missing > 0 ? 'bad' : ''),
+                $this->tile('Extra', round(array_sum(array_filter($values, fn ($v) => $v > 0)), 2), 'money'),
+            ],
+        ];
+    }
+
     private function stock(Business $business, array $f, string $view): array
     {
+        if ($view === 'waste') {
+            return $this->waste($business, $f);
+        }
+        if ($view === 'counts') {
+            return $this->stockCounts($business, $f);
+        }
+
         // Stock put back by a cancelled order is saved as an adjustment: take it off "used"
         $moves = DB::table('restaurant_stock_transactions')->where('business_id', $business->id)
             ->where('created_at', '>=', $f['start'])->where('created_at', '<', $f['end'])
@@ -502,6 +596,9 @@ class RestaurantReportService
             ->select('ingredient_id')
             ->selectRaw("SUM(CASE WHEN type = 'purchase' THEN quantity_change ELSE 0 END) as bought")
             ->selectRaw("SUM(CASE WHEN type = 'waste' THEN -quantity_change ELSE 0 END) as wasted")
+            // Waste keeps the price of its day; older rows have none and use today's
+            ->selectRaw("SUM(CASE WHEN type = 'waste' THEN -quantity_change * unit_cost ELSE 0 END) as wasted_known")
+            ->selectRaw("SUM(CASE WHEN type = 'waste' AND unit_cost IS NULL THEN -quantity_change ELSE 0 END) as wasted_unpriced")
             ->selectRaw("SUM(CASE WHEN type = 'deduction' OR (type = 'adjustment' AND reference_type = ?) THEN -quantity_change ELSE 0 END) as used", [Order::class])
             ->get()->keyBy('ingredient_id');
 
@@ -526,7 +623,7 @@ class RestaurantReportService
                     'used_value'   => round($used * $cost, 2),
                     'bought'       => $bought,
                     'wasted'       => $wasted,
-                    'wasted_value' => round($wasted * $cost, 2),
+                    'wasted_value' => round((float) ($m->wasted_known ?? 0) + (float) ($m->wasted_unpriced ?? 0) * $cost, 2),
                 ];
             });
 
@@ -537,7 +634,7 @@ class RestaurantReportService
             ->sortBy(fn ($r) => $rank[$r['status']])->values()->all();
 
         return [
-            'description' => 'In stock is the level right now. Used, bought and wasted are for the chosen dates, valued at today\'s prices.',
+            'description' => 'In stock is the level right now. Used, bought and wasted are for the chosen dates. Used is valued at today\'s prices.',
             'columns' => [
                 $this->col('name', 'Ingredient'), $this->col('quantity', 'In stock', 'qty'), $this->col('unit', 'Unit'),
                 $this->col('status', 'Status'), $this->col('value', 'Stock value', 'money'),

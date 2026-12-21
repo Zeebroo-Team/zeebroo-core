@@ -669,6 +669,8 @@ const API = (() => {
     rstUpdateIngredient:        (id, body)  => request('PUT',    `/restaurant/ingredients/${id}`, body),
     rstDeleteIngredient:        (id)        => request('DELETE', `/restaurant/ingredients/${id}`),
     rstStockIn:                 (id, body)  => request('POST',   `/restaurant/ingredients/${id}/stock-in`, body),
+    rstWaste:                   (id, body)  => request('POST',   `/restaurant/ingredients/${id}/waste`, body),
+    rstSaveStockCount:          (body)      => request('POST',   '/restaurant/stock-counts', body),
     rstIngredientTransactions:  (id)        => request('GET',    `/restaurant/ingredients/${id}/transactions`),
 
     // Ingredient Purchase Orders

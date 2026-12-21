@@ -55094,6 +55094,7 @@ function _rstIngrRender() {
       <td style="text-align:center">
         <div style="display:flex;gap:5px;justify-content:center">
           <button class="rst-ingr-action-btn green" data-action="stockin" data-id="${i.id}" title="Stock In"><i class="fa fa-plus"></i> Stock In</button>
+          <button class="rst-ingr-action-btn" data-action="waste" data-id="${i.id}" title="Record food that was thrown away"><i class="fa fa-trash-can"></i> Waste</button>
           <button class="rst-ingr-action-btn" data-action="history" data-id="${i.id}" title="History"><i class="fa fa-clock-rotate-left"></i></button>
           <button class="rst-ingr-action-btn" data-action="edit" data-id="${i.id}" title="Edit"><i class="fa fa-pencil"></i></button>
         </div>
@@ -55112,6 +55113,7 @@ function _rstIngrRender() {
       if (action === 'edit')    _rstIngrOpenEdit(ing);
       if (action === 'stockin') _rstIngrOpenStockIn(ing);
       if (action === 'history') _rstIngrOpenTxn(ing);
+      if (action === 'waste')   window.RstStock.waste(ing, _rstIngrReload);
     });
   });
 
@@ -55124,6 +55126,9 @@ $('#rst-ingr-search')?.addEventListener('input', function () {
   clearTimeout(_rstIngr.searchTimer);
   _rstIngr.searchTimer = setTimeout(() => rstIngrLoad(this.value.trim()), 320);
 });
+
+const _rstIngrReload = () => rstIngrLoad($('#rst-ingr-search').value.trim());
+$('#rst-ingr-count-btn')?.addEventListener('click', () => window.RstStock.count(_rstIngrReload));
 
 // ── Add Ingredient ───────────────────────────────────────────────────────────
 $('#rst-ingr-add-btn')?.addEventListener('click', () => {
@@ -55254,17 +55259,17 @@ $('#rst-ingr-stockin-save')?.addEventListener('click', async () => {
 // ── Transaction History ───────────────────────────────────────────────────────
 async function _rstIngrOpenTxn(ing) {
   $('#rst-ingr-txn-subhdr').textContent = `${ing.name} · ${ing.quantity} ${ing.unit} in stock`;
-  $('#rst-ingr-txn-tbody').innerHTML = `<tr><td colspan="4" style="text-align:center;padding:24px;color:var(--text-muted)">Loading…</td></tr>`;
+  $('#rst-ingr-txn-tbody').innerHTML = `<tr><td colspan="5" style="text-align:center;padding:24px;color:var(--text-muted)">Loading…</td></tr>`;
   $('#rst-ingr-txn-modal').style.display = 'flex';
 
   const res = await API.rstIngredientTransactions(ing.id);
   if (res.status !== 200) {
-    $('#rst-ingr-txn-tbody').innerHTML = `<tr><td colspan="4" style="text-align:center;padding:24px;color:#dc2626">Failed to load.</td></tr>`;
+    $('#rst-ingr-txn-tbody').innerHTML = `<tr><td colspan="5" style="text-align:center;padding:24px;color:#dc2626">Failed to load.</td></tr>`;
     return;
   }
   const rows = res.body?.data || [];
   if (!rows.length) {
-    $('#rst-ingr-txn-tbody').innerHTML = `<tr><td colspan="4" style="text-align:center;padding:24px;color:var(--text-muted)">No transactions yet.</td></tr>`;
+    $('#rst-ingr-txn-tbody').innerHTML = `<tr><td colspan="5" style="text-align:center;padding:24px;color:var(--text-muted)">No transactions yet.</td></tr>`;
     return;
   }
   $('#rst-ingr-txn-tbody').innerHTML = rows.map(t => {
@@ -55273,12 +55278,13 @@ async function _rstIngrOpenTxn(ing) {
     const color = isIn ? '#16a34a' : '#dc2626';
     const sign = isIn ? '+' : '';
     const date = t.created_at ? new Date(t.created_at).toLocaleString() : '-';
-    const type = { purchase: 'Purchase', deduction: 'Used in Order', adjustment: 'Adjustment', waste: 'Waste' }[t.type] || t.type || '-';
+    const type = t.type_label === 'Stock count' ? t.type_label : { purchase: 'Purchase', deduction: 'Used in Order', adjustment: 'Adjustment', waste: 'Waste' }[t.type] || t.type || '-';
     return `<tr>
       <td style="color:var(--text-muted);font-size:11px">${date}</td>
       <td>${escHtml(type)}</td>
       <td style="text-align:right;font-weight:700;color:${color}">${sign}${qty} ${escHtml(ing.unit)}</td>
       <td style="color:var(--text-muted)">${escHtml(t.notes || '-')}</td>
+      <td style="color:var(--text-muted)">${escHtml(t.user_name || '-')}</td>
     </tr>`;
   }).join('');
 }

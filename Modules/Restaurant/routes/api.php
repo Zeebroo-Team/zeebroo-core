@@ -13,6 +13,7 @@ use Modules\Restaurant\Http\Controllers\Api\ReservationApiController;
 use Modules\Restaurant\Http\Controllers\Api\RestaurantReportApiController;
 use Modules\Restaurant\Http\Controllers\Api\RestaurantSettingsApiController;
 use Modules\Restaurant\Http\Controllers\Api\SoldOutApiController;
+use Modules\Restaurant\Http\Controllers\Api\StockCountApiController;
 use Modules\Restaurant\Http\Controllers\Api\TableApiController;
 use Modules\Restaurant\Http\Middleware\RequireRestaurantPermission;
 use Modules\Restaurant\Services\RestaurantReportService;
@@ -134,6 +135,8 @@ Route::middleware(['api', 'auth:sanctum', PosIdempotency::class])->prefix('resta
     Route::put('/ingredients/{ingredient}',             [IngredientApiController::class, 'update'])       ->middleware($stock)->name('api.restaurant.ingredients.update');
     Route::delete('/ingredients/{ingredient}',          [IngredientApiController::class, 'destroy'])      ->middleware($stock)->name('api.restaurant.ingredients.destroy');
     Route::post('/ingredients/{ingredient}/stock-in',   [IngredientApiController::class, 'stockIn'])      ->middleware($stock)->name('api.restaurant.ingredients.stock-in');
+    Route::post('/ingredients/{ingredient}/waste',      [IngredientApiController::class, 'waste'])        ->middleware($stock)->name('api.restaurant.ingredients.waste');
+    Route::post('/stock-counts',                        [StockCountApiController::class, 'store'])        ->middleware($stock)->name('api.restaurant.stock-counts.store');
     Route::get('/ingredients/{ingredient}/transactions', [IngredientApiController::class, 'transactions'])->middleware($stock)->name('api.restaurant.ingredients.transactions');
 
 });

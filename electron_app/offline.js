@@ -238,6 +238,8 @@ const ONLINE_ONLY_WRITES = new RegExp([
   '^/restaurant/(menus|menu-designer)(/|$)',
   // Taking a dish off a sent order: the server checks what the kitchen and other tills did
   '^/restaurant/orders/-?\\d+/items/-?\\d+/remove$',
+  // Waste and stock counts: checked against the stock every till shares
+  '^/restaurant/(ingredients/-?\\d+/waste|stock-counts)$',
   // Sold out dishes: the other tills and the kitchen have to be told
   '^/restaurant/sold-out(/|$)',
   // The food cost limit: the reports that use it are worked out on the server
