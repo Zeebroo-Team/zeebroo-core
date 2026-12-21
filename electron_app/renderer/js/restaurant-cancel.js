@@ -5,15 +5,16 @@
    has started we ask if the food was already made: yes records its
    ingredients as waste, no leaves them in stock.
 
-   window.rstAskCancelOrder(order) resolves null (keep the order) or
-   { food_made: true | false }.
+   window.rstCancelOrder(order) asks, cancels and prints an ORDER CANCELLED
+   kitchen ticket. Resolves { kept: true }, { error } or { done: true }
+   (cancelled now, or already closed on another screen: load the list again).
    ══════════════════════════════════════════════════════════════════════════ */
 (function () {
   'use strict';
 
   let asking = null; // only one question at a time
 
-  function rstAskCancelOrder(order) {
+  function ask(order) {
     if (asking) return asking;
     asking = (order.status === 'pending' ? askPending(order) : askFoodMade(order)).finally(() => { asking = null; });
     return asking;
@@ -103,5 +104,31 @@
     });
   }
 
-  window.rstAskCancelOrder = rstAskCancelOrder;
+  async function rstCancelOrder(shown) {
+    // The kitchen or another till may have changed it since this window opened.
+    // Offline (or if it can't be read) we go by what is on the screen.
+    let order = shown;
+    const now = await API.rstOrder(shown.id);
+    if (now.status === 200 && !now.offline && now.body?.data) {
+      order = now.body.data;
+      if (!['pending', 'preparing', 'ready'].includes(order.status)) {
+        toast(`Order ${order.order_number} is already ${order.status}.`, 'info');
+        return { done: true };
+      }
+    }
+
+    const answer = await ask(order);
+    if (!answer) return { kept: true };
+
+    const res = await API.rstOrderStatus(order.id, 'cancelled', answer);
+    if (res.status !== 200) return { error: res.body?.error || res.body?.message || 'Could not cancel the order.' };
+
+    toast(`Order ${order.order_number} cancelled`, 'success');
+    // Not waited for: the order is cancelled whatever the printer does
+    window.rstKitchenPrint?.(order, (order.items || []).filter(i => i.status !== 'served'), { cancelled: 'order' })
+      ?.catch(err => toast(`Kitchen ticket not printed: ${err?.message || err}`, 'error'));
+    return { done: true };
+  }
+
+  window.rstCancelOrder = rstCancelOrder;
 })();

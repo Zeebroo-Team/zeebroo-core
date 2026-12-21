@@ -51931,17 +51931,21 @@ function rstOpenDetail(order) {
   ).join('');
   actEl.querySelectorAll('.rst-od-action-btn').forEach(btn => {
     btn.addEventListener('click', async () => {
-      // Cancelling asks first, and whether the food was made (js/restaurant-cancel.js)
-      let extra;
-      if (btn.dataset.status === 'cancelled') {
-        extra = await window.rstAskCancelOrder(order);
-        if (!extra) return;
-      }
       btn.disabled = true;
-      const res = await API.rstOrderStatus(order.id, btn.dataset.status, extra);
-      btn.disabled = false;
-      if (res.status !== 200) {
-        $('#rst-od-alert').textContent = res.body?.error || res.body?.message || 'Failed to update status';
+      let error = null;
+      if (btn.dataset.status === 'cancelled') {
+        // Asks first, then prints a ticket for the kitchen (js/restaurant-cancel.js)
+        const out = await window.rstCancelOrder(order);
+        btn.disabled = false;
+        if (out.kept) return;
+        error = out.error;
+      } else {
+        const res = await API.rstOrderStatus(order.id, btn.dataset.status);
+        btn.disabled = false;
+        if (res.status !== 200) error = res.body?.error || res.body?.message || 'Failed to update status';
+      }
+      if (error) {
+        $('#rst-od-alert').textContent = error;
         $('#rst-od-alert').style.display = '';
         return;
       }

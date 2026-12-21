@@ -88,7 +88,7 @@
             {
               id: 'rb-rst-orders', icon: 'fa-list-check', name: 'All Orders',
               what: 'Shows the list of every order, newest first, with the order number, type, table, total and status.',
-              how: ['Click All Orders.', 'Type in the search box to find an order by its number.', 'Use the type list and the status chips (Pending, Paid, ...) to filter.', 'Click an order to see its items. Use Start Preparing, Mark Ready and Mark Served to move it along.'],
+              how: ['Click All Orders.', 'Type in the search box to find an order by its number.', 'Use the type list and the status chips (Pending, Paid, ...) to filter.', 'Click an order to see its items. Use Start Preparing, Mark Ready and Mark Served to move it along.', 'To stop an order, click Cancel. An ORDER CANCELLED ticket prints in the kitchen.'],
               next: 'The Orders list opens. The number on each chip shows how many orders have that status.',
             },
           ],

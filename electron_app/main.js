@@ -1014,7 +1014,14 @@ function _kitchenTicketBuffer(ticket, paperWidth) {
   boldOn(); size(0x11);
   text(ctr(String(ticket.station || 'KITCHEN').toUpperCase(), COL / 2)); nl();
   size(0x00); boldOff();
-  if (ticket.cancelled) { boldOn(); size(0x11); text(ctr('CANCELLED', COL / 2)); nl(); size(0x00); text(ctr('Do not make these', COL)); nl(); boldOff(); }
+  if (ticket.cancelled) { // 'order' = the whole order, true = only these dishes
+    const whole = ticket.cancelled === 'order';
+    boldOn(); size(0x11);
+    text(ctr(whole ? 'ORDER CANCELLED' : 'CANCELLED', COL / 2)); nl();
+    size(0x00);
+    text(ctr(whole ? 'Do not make or serve' : 'Do not make these', COL)); nl();
+    boldOff();
+  }
   if (ticket.reprint || ticket.added) { text(ctr(ticket.reprint ? '** REPRINT **' : '** ADDED ITEMS **', COL)); nl(); }
   rule('=');
 

@@ -103,10 +103,11 @@
   function ticketHtml(t, paper = 80) {
     const fmtQty = q => { const n = parseFloat(q) || 0; return n % 1 === 0 ? String(Math.round(n)) : n.toFixed(2); };
     const rule = '<hr style="border:none;border-top:1px dashed #000;margin:5px 0">';
+    const whole = t.cancelled === 'order';
     const flag = t.reprint ? '** REPRINT **' : (t.added ? '** ADDED ITEMS **' : '');
     return `<div class="rcpt-paper" data-lang="en" data-paper="${paper === 58 ? '58' : '80'}" style="font-family:'Courier New',monospace;color:#000">
       <div style="text-align:center;font-weight:800;font-size:15pt;letter-spacing:.04em">${esc(String(t.station || 'Kitchen').toUpperCase())}</div>
-      ${t.cancelled ? '<div style="text-align:center;font-weight:800;font-size:15pt;border:2px solid #000;margin:3px 0">CANCELLED</div><div style="text-align:center;font-size:8.5pt;font-weight:700">Do not make these</div>' : ''}
+      ${t.cancelled ? `<div style="text-align:center;font-weight:800;font-size:${whole ? 13 : 15}pt;border:2px solid #000;margin:3px 0">${whole ? 'ORDER CANCELLED' : 'CANCELLED'}</div><div style="text-align:center;font-size:8.5pt;font-weight:700">${whole ? 'Do not make or serve' : 'Do not make these'}</div>` : ''}
       ${flag ? `<div style="text-align:center;font-size:8.5pt;font-weight:700">${flag}</div>` : ''}
       <hr style="border:none;border-top:2px solid #000;margin:5px 0">
       <div style="font-weight:800;font-size:12pt">${esc(t.title)}</div>
@@ -237,6 +238,7 @@
   /**
    * order: { order_number, order_type, table: {name}, customer_name, notes }
    * items: [{ menu_item_id, name, quantity, options_label, notes, status }]
+   * cancelled: true = these dishes were taken off, 'order' = the whole order was cancelled.
    * With the preview on, resolves once the preview is closed.
    */
   async function printTickets(order, items, { reprint = false, added = false, cancelled = false } = {}) {
