@@ -338,6 +338,7 @@ const _sbSubNavs = {
   design:    { tabs:'#panel-design .fin-subnav-btn[data-ds]' },
   restaurant:{ tabs:'#panel-restaurant > .fin-subnav .fin-subnav-btn[data-rst]', extras:[
     { btn:'#rb-rst-purchase-orders', icon:'fa-truck', label:'Purchase Orders', isActive:_sbViewShown('#rst-po-view') },
+    { btn:'#rb-rst-suppliers', icon:'fa-building-user', label:'Suppliers' },
   ] },
   mail:      { tabs:'#panel-mail .fin-subnav-btn[data-mail]' },
   crm:       { tabs:'#panel-crm .fin-subnav-btn[data-crmsub]:not([style*="display:none"])', extras:[
@@ -8863,6 +8864,7 @@ function applyFeatureVisibility() {
   btn('#rb-rst-ingredients',      rst_ingredients);
   btn('#rb-rst-stock-in',         rst_ingredients);
   btn('#rb-rst-purchase-orders',  rst_ingredients);
+  btn('#rb-rst-suppliers',        rst_ingredients);
   btn('#rb-rst-kitchen',          rst_kitchen);
   btn('#rb-rst-kitchen-settings', rst_kitchen);
 
@@ -44266,6 +44268,8 @@ $('#rb-rst-add-menu-item')?.addEventListener('click',    () => { activateTab('re
 $('#rb-rst-ingredients')?.addEventListener('click',      () => { activateTab('restaurant'); switchRstView('ingredients'); });
 $('#rb-rst-stock-in')?.addEventListener('click',         () => { activateTab('restaurant'); switchRstView('ingredients'); });
 $('#rb-rst-purchase-orders')?.addEventListener('click',  () => { activateTab('restaurant'); switchRstView('purchase-orders'); });
+// Drop the purchase order form's supplier list so suppliers added here show up in it
+$('#rb-rst-suppliers')?.addEventListener('click',        () => { _rstPo.suppliers = []; openSuppliersModal(); });
 $('#rb-rst-kitchen')?.addEventListener('click',          () => { window.electronAPI.openKds(); });
 $('#rb-rst-billing')?.addEventListener('click',          () => { window.openRestaurantSettings?.(); });
 $('#rb-rst-kitchen-printers')?.addEventListener('click', () => { window.openKitchenPrinters?.(); });
@@ -55202,6 +55206,78 @@ async function _rstPoAction(action, po) {
   }
 }
 
+// ── Window motion (shared by the PO and Receive Goods windows) ────────────────
+// Run `change` (add a row, toggle full screen...) and glide the window from its
+// current size to the new one. Inline !important sizes are used because
+// .mac-zoomed sets its own size with !important, which would win otherwise.
+function macGlideSize(win, change) {
+  const from = { w: win.offsetWidth, h: win.offsetHeight }; // mid-glide this is the size on screen
+  win._glideEnd?.();
+  if (!from.w || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { change(); return; }
+
+  win.style.transition = 'none';
+  change();
+  const to = { w: win.offsetWidth, h: win.offsetHeight };
+  if (Math.abs(from.w - to.w) < 2 && Math.abs(from.h - to.h) < 2) {
+    void win.offsetWidth;
+    win.style.transition = '';
+    return;
+  }
+
+  // Hide the scrollbar while moving, unless the content still scrolls at the new size
+  const body = win.querySelector('.mac-scroll');
+  if (body && body.scrollHeight <= body.clientHeight + 1) win.classList.add('is-gliding');
+
+  const size = s => {
+    win.style.setProperty('width',  `${s.w}px`, 'important');
+    win.style.setProperty('height', `${s.h}px`, 'important');
+  };
+  win.style.setProperty('max-width',  'none', 'important');
+  win.style.setProperty('max-height', 'none', 'important');
+  size(from);
+  void win.offsetWidth;
+  win.style.transition = 'width .36s cubic-bezier(.2,.8,.2,1), height .36s cubic-bezier(.2,.8,.2,1)';
+  size(to);
+
+  const end = () => {
+    clearTimeout(timer);
+    win._glideEnd = null;
+    win.style.transition = 'none';
+    ['width', 'height', 'max-width', 'max-height'].forEach(p => win.style.removeProperty(p));
+    win.classList.remove('is-gliding');
+    void win.offsetWidth;
+    win.style.transition = '';
+  };
+  const timer = setTimeout(end, 390);
+  win._glideEnd = end;
+}
+
+function _rstPoWinShow(overlay) {
+  overlay.classList.remove('mac-out');
+  overlay.style.display = 'flex';
+  overlay.classList.add('mac-in');
+}
+
+function _rstPoWinHide(overlay) {
+  if (overlay.style.display === 'none') return;
+  window.SearchSelect?.closeAll();
+  overlay.classList.remove('mac-in');
+  overlay.classList.add('mac-out');
+  setTimeout(() => {
+    if (!overlay.classList.contains('mac-out')) return; // reopened meanwhile
+    overlay.classList.remove('mac-out');
+    overlay.style.display = 'none';
+  }, 175); // just under the .18s fade, so the last frame never flashes back
+}
+
+// Spinner inside the clicked footer button; returns a function that restores it.
+function _rstPoBtnBusy(btn, text) {
+  const html = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = `<i class="fa fa-spinner fa-spin"></i> ${text}`;
+  return () => { btn.disabled = false; btn.innerHTML = html; };
+}
+
 // ── Create / Edit modal ───────────────────────────────────────────────────────
 async function _rstPoEnsureDropdowns() {
   if (!_rstPo.ingredients.length) {
@@ -55209,16 +55285,23 @@ async function _rstPoEnsureDropdowns() {
     _rstPo.ingredients = r.body?.data || [];
   }
   if (!_rstPo.suppliers.length) {
-    const r = await API.suppliers('', 1);
-    _rstPo.suppliers = r.body?.data || [];
+    // The API returns 50 suppliers a page: load every page so the search covers them all
+    const first = await API.suppliers('', 1);
+    const last  = first.body?.meta?.last_page || 1;
+    const rest  = await Promise.all(Array.from({ length: last - 1 }, (_, i) => API.suppliers('', i + 2)));
+    _rstPo.suppliers = [first, ...rest].flatMap(r => r.body?.data || []);
   }
   // Populate supplier dropdown
   const sel = $('#rst-po-supplier');
   if (sel) {
     const existing = sel.value;
-    sel.innerHTML = '<option value="">— No supplier —</option>' +
+    sel.innerHTML = '<option value="">No supplier</option>' +
       _rstPo.suppliers.map(s => `<option value="${s.id}">${escHtml(s.name)}</option>`).join('');
     if (existing) sel.value = existing;
+    window.SearchSelect?.enhance(sel, {
+      placeholder: 'No supplier', search: true,
+      searchText: 'Search suppliers…', emptyText: 'No suppliers found',
+    });
   }
 }
 
@@ -55244,40 +55327,41 @@ async function _rstPoOpenModal(po) {
   if (!_rstPo.poLines.length) _rstPo.poLines = [{ ingredientId: '', qty: '', unitCost: '' }];
 
   _rstPoRenderLines();
-  $('#rst-po-modal').style.display = 'flex';
+  _rstPoWinShow($('#rst-po-modal'));
 }
 
 function _rstPoRenderLines() {
   const tbody = $('#rst-po-lines-tbody');
   if (!tbody) return;
 
-  const ingredientOpts = '<option value="">— Select ingredient —</option>' +
+  window.SearchSelect?.closeAll();
+  const ingredientOpts = '<option value="">Select ingredient</option>' +
     _rstPo.ingredients.map(i => `<option value="${i.id}">${escHtml(i.name)} (${i.unit})</option>`).join('');
 
   tbody.innerHTML = _rstPo.poLines.map((line, idx) => `
     <tr data-line-idx="${idx}">
       <td>
-        <select class="rt-form-input" style="font-size:11px;padding:3px 6px" data-line-field="ingredientId">
+        <select class="po-field-input" data-line-field="ingredientId">
           ${ingredientOpts}
         </select>
       </td>
-      <td style="width:90px;text-align:right">
-        <input type="number" class="rt-form-input" style="font-size:11px;padding:3px 6px;text-align:right;width:80px"
+      <td>
+        <input type="number" class="po-field-input"
                data-line-field="qty" placeholder="0" min="0.001" step="any" value="${line.qty !== '' ? line.qty : ''}">
       </td>
-      <td style="width:100px;text-align:right">
-        <input type="number" class="rt-form-input" style="font-size:11px;padding:3px 6px;text-align:right;width:90px"
+      <td>
+        <input type="number" class="po-field-input"
                data-line-field="unitCost" placeholder="0.00" min="0" step="any" value="${line.unitCost !== '' ? line.unitCost : ''}">
       </td>
-      <td style="text-align:right;font-size:11px;color:var(--text-muted)">
+      <td class="num mac-muted-row">
         <span class="rst-po-line-total">
           ${(parseFloat(line.qty) > 0 && parseFloat(line.unitCost) >= 0)
             ? formatMoney(parseFloat(line.qty) * parseFloat(line.unitCost), {currency: _rstPo.currency})
-            : '—'}
+            : '-'}
         </span>
       </td>
       <td>
-        <button class="rst-poi-del" data-line-del="${idx}" title="Remove line" style="background:none;border:none;color:#dc2626;cursor:pointer;padding:2px 6px">
+        <button type="button" class="rst-poi-del" data-line-del="${idx}" title="Remove line">
           <i class="fa fa-xmark"></i>
         </button>
       </td>
@@ -55290,6 +55374,10 @@ function _rstPoRenderLines() {
     const line = _rstPo.poLines[idx];
     const sel  = row.querySelector('[data-line-field="ingredientId"]');
     if (sel && line.ingredientId) sel.value = line.ingredientId;
+    window.SearchSelect?.enhance(sel, {
+      placeholder: 'Select ingredient', search: true,
+      searchText: 'Search ingredients…', emptyText: 'No ingredients found',
+    });
   });
 
   // Wire events
@@ -55302,7 +55390,7 @@ function _rstPoRenderLines() {
     btn.addEventListener('click', () => {
       _rstPo.poLines.splice(+btn.dataset.lineDel, 1);
       if (!_rstPo.poLines.length) _rstPo.poLines = [{ ingredientId: '', qty: '', unitCost: '' }];
-      _rstPoRenderLines();
+      macGlideSize($('#rst-po-modal .mac-window'), _rstPoRenderLines);
     });
   });
 }
@@ -55319,16 +55407,20 @@ function _rstPoSyncLine(el) {
   const qty      = parseFloat(line.qty) || 0;
   const cost     = parseFloat(line.unitCost) || 0;
   const totalEl  = row.querySelector('.rst-po-line-total');
-  if (totalEl) totalEl.textContent = qty > 0 ? formatMoney(qty * cost, {currency: _rstPo.currency}) : '—';
+  if (totalEl) totalEl.textContent = qty > 0 ? formatMoney(qty * cost, {currency: _rstPo.currency}) : '-';
 }
 
 $('#rst-po-add-line')?.addEventListener('click', () => {
   _rstPo.poLines.push({ ingredientId: '', qty: '', unitCost: '' });
-  _rstPoRenderLines();
+  macGlideSize($('#rst-po-modal .mac-window'), _rstPoRenderLines);
+  // Keep the new line in view and ready to type in
+  const body = $('#rst-po-modal .mac-scroll');
+  body.scrollTop = body.scrollHeight;
+  $('#rst-po-lines-tbody tr:last-child .ss-trigger')?.focus({ preventScroll: true });
 });
 
-$('#rst-po-modal-close')?.addEventListener('click',  () => { $('#rst-po-modal').style.display = 'none'; });
-$('#rst-po-modal-cancel')?.addEventListener('click', () => { $('#rst-po-modal').style.display = 'none'; });
+$('#rst-po-modal-close')?.addEventListener('click',  () => _rstPoWinHide($('#rst-po-modal')));
+$('#rst-po-modal-cancel')?.addEventListener('click', () => _rstPoWinHide($('#rst-po-modal')));
 
 $('#rst-po-modal-save')?.addEventListener('click', async () => {
   const id         = +$('#rst-po-modal-id').value || null;
@@ -55350,17 +55442,16 @@ $('#rst-po-modal-save')?.addEventListener('click', async () => {
 
   const body = { supplier_id: supplierId ? +supplierId : null, purchase_date: date, expected_delivery_date: delivery, status, notes, items };
 
-  const saveBtn = $('#rst-po-modal-save');
-  saveBtn.disabled = true;
-  const res = id ? await API.rstPoUpdate(id, body) : await API.rstPoCreate(body);
-  saveBtn.disabled = false;
+  const done = _rstPoBtnBusy($('#rst-po-modal-save'), 'Saving…');
+  let res;
+  try { res = id ? await API.rstPoUpdate(id, body) : await API.rstPoCreate(body); } finally { done(); }
 
   if (res.status !== 200 && res.status !== 201) {
     const msg = res.body?.errors ? Object.values(res.body.errors).flat()[0] : (res.body?.message || 'Failed to save.');
     errEl.textContent = msg; errEl.style.display = ''; return;
   }
 
-  $('#rst-po-modal').style.display = 'none';
+  _rstPoWinHide($('#rst-po-modal'));
   toast(id ? 'Purchase order updated' : 'Purchase order created', 'success');
 
   const po = res.body?.data;
@@ -55389,11 +55480,11 @@ function _rstPoOpenGrnModal(po) {
       tbody.innerHTML = receiveLines.map(i => `
         <tr data-po-item-id="${i.id}">
           <td>${escHtml(i.ingredient_name)} <span style="color:var(--text-muted);font-size:11px">(${i.ingredient_unit})</span></td>
-          <td style="text-align:right;color:var(--text-muted)">${i.quantity} ${i.ingredient_unit}</td>
-          <td style="text-align:right;color:#16a34a">${i.qty_received} ${i.ingredient_unit}</td>
-          <td style="text-align:right;color:#d97706">${i.qty_remaining} ${i.ingredient_unit}</td>
-          <td style="width:100px;text-align:right">
-            <input type="number" class="rt-form-input rst-grn-qty-input" style="font-size:11px;padding:3px 6px;text-align:right;width:90px"
+          <td class="num mac-muted-row">${i.quantity} ${i.ingredient_unit}</td>
+          <td class="num" style="color:#16a34a">${i.qty_received} ${i.ingredient_unit}</td>
+          <td class="num" style="color:#d97706">${i.qty_remaining} ${i.ingredient_unit}</td>
+          <td>
+            <input type="number" class="po-field-input rst-grn-qty-input"
                    placeholder="0" min="0" max="${i.qty_remaining}" step="any" value="${i.qty_remaining}">
           </td>
         </tr>
@@ -55402,11 +55493,11 @@ function _rstPoOpenGrnModal(po) {
   }
 
   $('#rst-grn-modal').dataset.poId = po.id;
-  $('#rst-grn-modal').style.display = 'flex';
+  _rstPoWinShow($('#rst-grn-modal'));
 }
 
-$('#rst-grn-modal-close')?.addEventListener('click',  () => { $('#rst-grn-modal').style.display = 'none'; });
-$('#rst-grn-modal-cancel')?.addEventListener('click', () => { $('#rst-grn-modal').style.display = 'none'; });
+$('#rst-grn-modal-close')?.addEventListener('click',  () => _rstPoWinHide($('#rst-grn-modal')));
+$('#rst-grn-modal-cancel')?.addEventListener('click', () => _rstPoWinHide($('#rst-grn-modal')));
 
 $('#rst-grn-modal-save')?.addEventListener('click', async () => {
   const poId    = +$('#rst-grn-modal').dataset.poId;
@@ -55429,17 +55520,16 @@ $('#rst-grn-modal-save')?.addEventListener('click', async () => {
 
   if (!lines.length) { errEl.textContent = 'Enter at least one quantity to receive.'; errEl.style.display = ''; return; }
 
-  const saveBtn = $('#rst-grn-modal-save');
-  saveBtn.disabled = true;
-  const res = await API.rstPoCreateGrn(poId, { received_date: date, payment_method: payment, reference: ref, notes, lines });
-  saveBtn.disabled = false;
+  const done = _rstPoBtnBusy($('#rst-grn-modal-save'), 'Receiving…');
+  let res;
+  try { res = await API.rstPoCreateGrn(poId, { received_date: date, payment_method: payment, reference: ref, notes, lines }); } finally { done(); }
 
   if (res.status !== 200 && res.status !== 201) {
     const msg = res.body?.errors ? Object.values(res.body.errors).flat()[0] : (res.body?.message || 'Failed to receive goods.');
     errEl.textContent = msg; errEl.style.display = ''; return;
   }
 
-  $('#rst-grn-modal').style.display = 'none';
+  _rstPoWinHide($('#rst-grn-modal'));
   toast('Goods received successfully', 'success');
 
   const po = res.body?.data;
@@ -78519,7 +78609,10 @@ else:
   }
 
   function _macToggleZoom(win) {
-    const zoomed = win.classList.toggle('mac-zoomed');
+    // Auto-height windows opt in to the glide with data-mac-glide (CSS cannot transition from height:auto)
+    if (win.hasAttribute('data-mac-glide')) macGlideSize(win, () => win.classList.toggle('mac-zoomed'));
+    else win.classList.toggle('mac-zoomed');
+    const zoomed = win.classList.contains('mac-zoomed');
     const btn = win.querySelector('[data-mac-zoom]');
     if (!btn) return;
     btn.title = zoomed ? 'Exit full screen' : 'Full screen';

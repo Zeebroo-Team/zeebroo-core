@@ -198,6 +198,12 @@
               how: ['Click Purchase Orders.', 'Click New PO, pick the supplier, the ingredients and the quantities.', 'When the goods arrive, receive the order.'],
               next: 'Received items are added to your ingredient stock.',
             },
+            {
+              id: 'rb-rst-suppliers', icon: 'fa-building-user', name: 'Suppliers',
+              what: 'Opens your supplier list, with contact details and history for each one.',
+              how: ['Click Suppliers.', 'Click New Supplier and enter the name and contact details.', 'Click a supplier in the list to see or edit the details.'],
+              next: 'The supplier can be picked when you make a purchase order.',
+            },
           ],
           aside: {
             icon: 'fa-warehouse', title: 'Why track ingredients?',

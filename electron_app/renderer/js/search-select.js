@@ -3,7 +3,7 @@
 // existing code can keep reading/writing .value, replacing .innerHTML and
 // listening for 'change'. The custom trigger + popover mirror it.
 //
-//   SearchSelect.enhance(selectEl, { placeholder, search: 'auto' | true | false })
+//   SearchSelect.enhance(selectEl, { placeholder, search: 'auto' | true | false, searchText, emptyText })
 //   SearchSelect.closeAll()
 (function () {
   const VALUE = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
@@ -92,11 +92,11 @@
         (withSearch
           ? `<div class="ss-search">
                <i class="fa fa-magnifying-glass" aria-hidden="true"></i>
-               <input type="text" class="ss-input" placeholder="Search…" autocomplete="off" spellcheck="false" aria-label="Search options">
+               <input type="text" class="ss-input" placeholder="${esc(opts.searchText || 'Search…')}" autocomplete="off" spellcheck="false" aria-label="Search options">
                <button type="button" class="ss-x" title="Close" aria-label="Close"><i class="fa fa-xmark"></i></button>
              </div>`
           : '') +
-        '<div class="ss-list" role="listbox"></div><div class="ss-empty" style="display:none">No matches found</div>';
+        '<div class="ss-list" role="listbox"></div><div class="ss-empty" style="display:none">' + esc(opts.emptyText || 'No matches found') + '</div>';
       document.body.appendChild(pop);
       inst.pop = pop;
       current = inst;

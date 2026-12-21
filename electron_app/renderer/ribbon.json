@@ -420,7 +420,8 @@
             { "type": "lg", "id": "rb-rst-ingredients",   "icon": "fa-carrot",             "label": "Ingredients" },
             { "type": "stack", "items": [
               { "type": "sm", "id": "rb-rst-stock-in",      "icon": "fa-box-open",         "label": "Stock In" },
-              { "type": "sm", "id": "rb-rst-purchase-orders","icon": "fa-truck",           "label": "Purchase Orders" }
+              { "type": "sm", "id": "rb-rst-purchase-orders","icon": "fa-truck",           "label": "Purchase Orders" },
+              { "type": "sm", "id": "rb-rst-suppliers",     "icon": "fa-building-user",   "label": "Suppliers" }
             ]}
           ]
         },
