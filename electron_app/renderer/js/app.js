@@ -8864,6 +8864,7 @@ function applyFeatureVisibility() {
   btn('#rb-rst-stock-in',         rst_ingredients);
   btn('#rb-rst-purchase-orders',  rst_ingredients);
   btn('#rb-rst-kitchen',          rst_kitchen);
+  btn('#rb-rst-kitchen-settings', rst_kitchen);
 
   // ── Restaurant POS tab: group + per-button gating ──
   grp('#rb-rst-pos-takeaway', rst_pos);    // Order group
@@ -8872,6 +8873,7 @@ function applyFeatureVisibility() {
   btn('#rb-rst-pos-tables',   rst_pos);
   btn('#rb-rst-pos-go-rst',   rst_pos);
   btn('#rb-rst-pos-kds',      rst_kitchen);
+  btn('#rb-rst-pos-kds-settings', rst_kitchen);
 
   // ── Mail ribbon groups + per-button fine-grained gating ──
   grp('#rb-mail-compose',   mail_compose);                    // Messages group
@@ -9245,6 +9247,8 @@ async function showApp() {
   // a slow/offline server must never reveal every tab. loadFeatures() clears
   // the skeleton itself once applied, and keeps retrying while offline.
   const featuresReady = loadFeatures().catch(() => {});
+  // Kitchen display: open it if this PC opens it on start (needs the restaurant feature)
+  featuresReady.then(() => window.KitchenDisplay?.onAppReady());
   // Apply the business's saved Display Theme setting (light/dark/inherit)
   API.settingsGet().then(res => {
     if (res.status === 200) applyDisplayTheme(res.body?.data?.display_theme ?? 'inherit');
@@ -51681,6 +51685,7 @@ function switchRstView(view) {
   if (view === 'menu-categories')  rstMcLoad('');
   if (view === 'menu-items')       { _rstMiPopulateCatFilter(); rstMiLoad('', 'all', '', 1); }
   _rstKdsStop();
+  if (view === 'kitchen')          rstKdsInit();
 }
 
 $$('#panel-restaurant .fin-subnav-btn[data-rst]').forEach(btn => {
@@ -53612,8 +53617,11 @@ function _rstKdsStop() {
 
 async function rstKdsInit() {
   _rstKdsStop();
+  await window.KitchenDisplay?.load();
   await _rstKdsFetch();
-  _rstKds.refreshTimer = setInterval(_rstKdsFetch, 30000);
+  _rstKdsStop(); // opened twice while loading
+  if ($('#rst-kitchen-view').style.display === 'none') return; // left while loading
+  _rstKds.refreshTimer = setInterval(_rstKdsFetch, (window.KitchenDisplay?.settings().refresh || 30) * 1000);
   _rstKds.tickerTimer  = setInterval(_rstKdsTickTimers, 15000);
 }
 
@@ -53626,7 +53634,7 @@ async function _rstKdsFetch() {
   if (btn) { btn.innerHTML = '<i class="fa fa-rotate-right"></i>'; btn.disabled = false; }
   if (res.status !== 200) return;
 
-  _rstKds.orders = res.body?.data || [];
+  _rstKds.orders = window.KitchenDisplay ? window.KitchenDisplay.arrange(res.body?.data || []) : (res.body?.data || []);
   _rstKdsUpdateCounts();
   _rstKdsRender();
 
@@ -53670,7 +53678,8 @@ function _rstKdsRender() {
 function _rstKdsTicket(order) {
   const el    = document.createElement('div');
   const mins  = _rstKdsAge(order.created_at);
-  const urgency = mins >= 15 ? 'urgency-urgent' : mins >= 8 ? 'urgency-warn' : '';
+  const urg = _rstKdsUrgency(mins);
+  const urgency = urg ? `urgency-${urg}` : '';
   el.className  = `kds-ticket status-${order.status} ${urgency}`.trim();
   el.dataset.orderId   = order.id;
   el.dataset.createdAt = order.created_at || '';
@@ -53689,7 +53698,7 @@ function _rstKdsTicket(order) {
     </div>${i.options_label ? `<div class="kds-item-note" style="font-weight:700;font-style:normal">${escHtml(i.options_label)}</div>` : ''}${i.notes ? `<div class="kds-item-note">${escHtml(i.notes)}</div>` : ''}`
   ).join('');
 
-  const timerCls = mins >= 15 ? 'urgent' : mins >= 8 ? 'warn' : 'ok';
+  const timerCls = urg || 'ok';
 
   let footerHtml = '';
   if (order.status === 'pending') {
@@ -53718,16 +53727,23 @@ function _rstKdsAge(createdAt) {
   return Math.max(0, Math.floor((Date.now() - new Date(createdAt).getTime()) / 60000));
 }
 
+// '' | 'warn' | 'urgent', by the minutes set in Kitchen Display Settings
+function _rstKdsUrgency(mins) {
+  const t = window.KitchenDisplay?.settings().timer || { enabled: true, warn: 8, urgent: 15 };
+  if (!t.enabled) return '';
+  return mins >= t.urgent ? 'urgent' : mins >= t.warn ? 'warn' : '';
+}
+
 function _rstKdsTickTimers() {
   $$('#kds-grid .kds-timer').forEach(el => {
     const mins = _rstKdsAge(el.dataset.created);
     el.textContent = `${mins}m`;
-    el.className = `kds-timer ${mins >= 15 ? 'urgent' : mins >= 8 ? 'warn' : 'ok'}`;
+    const urg = _rstKdsUrgency(mins);
+    el.className = `kds-timer ${urg || 'ok'}`;
     const ticket = el.closest('.kds-ticket');
     if (ticket) {
       ticket.classList.remove('urgency-warn', 'urgency-urgent');
-      if (mins >= 15)     ticket.classList.add('urgency-urgent');
-      else if (mins >= 8) ticket.classList.add('urgency-warn');
+      if (urg) ticket.classList.add(`urgency-${urg}`);
     }
   });
 }
@@ -54767,10 +54783,10 @@ function _rstIngrRender() {
       ? (i.is_low_stock
         ? `<span class="rst-ingr-badge rst-ingr-badge-low"><i class="fa fa-triangle-exclamation"></i> Low Stock</span>`
         : `<span class="rst-ingr-badge rst-ingr-badge-ok"><i class="fa fa-check"></i> OK</span>`)
-      : `<span class="rst-ingr-badge rst-ingr-badge-na">—</span>`;
-    const threshold = i.low_stock_threshold != null ? `${i.low_stock_threshold} ${i.unit}` : '—';
-    const cost = i.cost_per_unit > 0 ? i.cost_per_unit.toFixed(2) : '—';
-    return `<tr data-id="${i.id}">
+      : `<span class="rst-ingr-badge rst-ingr-badge-na">-</span>`;
+    const threshold = i.low_stock_threshold != null ? `${i.low_stock_threshold} ${i.unit}` : '-';
+    const cost = i.cost_per_unit > 0 ? i.cost_per_unit.toFixed(2) : '-';
+    return `<tr class="po-row" data-id="${i.id}">
       <td style="font-weight:600">${escHtml(i.name)}</td>
       <td style="color:var(--text-muted)">${i.unit}</td>
       <td style="text-align:right"><span class="${qtyClass}">${i.quantity} ${i.unit}</span></td>
@@ -55179,7 +55195,7 @@ async function _rstPoAction(action, po) {
     toast('Deleted', 'success');
     _rstPo.activePo = null;
     $('#rst-po-detail-body').style.display = 'none';
-    $('#rst-po-detail-empty').style.display = '';
+    $('#rst-po-detail-empty').style.display = 'flex';
     rstPoLoad(_rstPo.status);
   } else if (action === 'grn') {
     _rstPoOpenGrnModal(po);

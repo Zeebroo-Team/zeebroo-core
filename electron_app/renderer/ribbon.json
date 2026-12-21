@@ -427,7 +427,8 @@
         {
           "label": "KDS",
           "items": [
-            { "type": "lg", "id": "rb-rst-kitchen",       "icon": "fa-kitchen-set",        "label": "Kitchen\nDisplay" }
+            { "type": "lg", "id": "rb-rst-kitchen",       "icon": "fa-kitchen-set",        "label": "Kitchen\nDisplay" },
+            { "type": "lg", "id": "rb-rst-kitchen-settings", "icon": "fa-sliders",            "label": "Display\nSettings" }
           ]
         },
         {
@@ -474,7 +475,8 @@
           "label": "Navigate",
           "items": [
             { "type": "lg", "id": "rb-rst-pos-go-rst",    "icon": "fa-utensils",           "label": "Restaurant" },
-            { "type": "lg", "id": "rb-rst-pos-kds",       "icon": "fa-kitchen-set",        "label": "Kitchen\nDisplay" }
+            { "type": "lg", "id": "rb-rst-pos-kds",       "icon": "fa-kitchen-set",        "label": "Kitchen\nDisplay" },
+            { "type": "lg", "id": "rb-rst-pos-kds-settings", "icon": "fa-sliders",            "label": "Display\nSettings" }
           ]
         },
         {

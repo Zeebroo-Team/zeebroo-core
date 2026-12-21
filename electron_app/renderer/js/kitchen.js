@@ -1,5 +1,17 @@
 'use strict';
 
+/*
+ * Kitchen Display window (kitchen.html).
+ *
+ * Business settings (look, tickets, order types, timer, refresh) come from
+ * GET /restaurant/kitchen-display. Station, sound and monitor are this PC's own
+ * (desktop config `kitchen_display`). Both are edited in Kitchen Display
+ * Settings (js/kitchen-display-manager.js), which sends changes here at once.
+ *
+ * ?preview=1: the live preview inside that window. No server calls; settings and
+ * sample orders arrive by postMessage.
+ */
+
 // ── Helpers ───────────────────────────────────────────────────────────────────
 const $ = id => document.getElementById(id);
 function esc(str) {
@@ -8,56 +20,178 @@ function esc(str) {
   );
 }
 
+const PREVIEW = new URLSearchParams(location.search).has('preview');
+const CONFIG_REFRESH_MS = 5 * 60 * 1000; // settings changed on another computer
+const REPEAT_SOUND_MS   = 10000;
+
+// Until the server answers. Mirrors KitchenDisplayService::defaults().
+const DEFAULT_SETTINGS = {
+  theme:   { style: 'dark', accent: '#f59e0b', font_scale: 100 },
+  tickets: { size: 'medium', sort: 'newest', show_type: true, show_table: true, show_customer: true, show_notes: true, show_totals: false },
+  orders:  { types: ['dine_in', 'takeaway', 'delivery'], show_ready: true },
+  timer:   { enabled: true, warn: 8, urgent: 15 },
+  refresh: 30,
+};
+const DEFAULT_LOCAL = { station_id: '', sound: true, sound_name: 'bell', volume: 70, repeat: false };
+
 // ── State ─────────────────────────────────────────────────────────────────────
 const kds = {
-  orders:        [],
+  all:           [],        // open orders as the server sent them
+  orders:        [],        // what this screen shows (types, station, ready, sorted)
+  settings:      DEFAULT_SETTINGS,
+  local:         DEFAULT_LOCAL,
+  stations:      [],
   filterStatus:  'open',
   refreshTimer:  null,
-  tickerTimer:   null,
-  currency:      '',
+  known:         null,      // item ids seen so far; null until the first load
+  busy:          new Set(), // orders whose status is being saved
+  changes:       0,         // counts status changes, to drop answers from before them
+  fetching:      false,
 };
 
 // ── API helper ────────────────────────────────────────────────────────────────
-async function apiGet(path) {
+async function api(method, path, body = null) {
   try {
-    return await window.electronAPI.apiRequest('GET', path, null);
+    return await window.electronAPI.apiRequest(method, path, body);
   } catch (e) {
     return { status: 0, body: null };
   }
 }
-async function apiPatch(path, body) {
-  try {
-    return await window.electronAPI.apiRequest('PATCH', path, body);
-  } catch (e) {
-    return { status: 0, body: null };
+
+// ── Settings ──────────────────────────────────────────────────────────────────
+function kdsApplySettings({ settings, stations, local } = {}) {
+  if (settings) {
+    kds.settings = Object.fromEntries(Object.entries(DEFAULT_SETTINGS).map(([k, d]) =>
+      [k, typeof d === 'object' ? { ...d, ...(settings[k] || {}) } : (settings[k] ?? d)]));
   }
+  if (stations) kds.stations = stations;
+  if (local) kds.local = { ...DEFAULT_LOCAL, ...local };
+
+  const { theme, tickets } = kds.settings;
+  const root = document.documentElement;
+  root.dataset.style = theme.style;
+  root.dataset.size  = tickets.size;
+  root.style.setProperty('--accent', theme.accent);
+  root.style.setProperty('--on-accent', kdsTextOn(theme.accent));
+  root.style.setProperty('--fs', String(theme.font_scale / 100));
+
+  const station = kdsStation();
+  $('kds-title').textContent = station ? `Kitchen Display - ${station.name}` : 'Kitchen Display';
+  if (!PREVIEW) kdsSchedule();
+}
+
+// Dark or white text, whichever reads better on the accent colour
+function kdsTextOn(hex) {
+  const n = parseInt(String(hex).slice(1), 16) || 0;
+  return ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000 > 145 ? '#111827' : '#ffffff';
+}
+
+// The station this screen is limited to. A station that was deleted counts as "all".
+function kdsStation() {
+  return kds.stations.find(s => s.id === kds.local.station_id) || null;
+}
+
+async function kdsLoadConfig() {
+  const [cfg, res] = await Promise.all([
+    window.electronAPI.getConfig().catch(() => null),
+    api('GET', '/restaurant/kitchen-display'),
+  ]);
+  kdsApplySettings({
+    local: cfg?.kitchen_display || {},
+    ...(res.status === 200 ? { settings: res.body?.data?.settings, stations: res.body?.data?.stations } : {}),
+  });
 }
 
 // ── Init ──────────────────────────────────────────────────────────────────────
 async function kdsInit() {
+  await kdsLoadConfig();
   await kdsFetch();
-  kds.refreshTimer = setInterval(kdsFetch, 30000);
-  kds.tickerTimer  = setInterval(kdsTickTimers, 15000);
+  setInterval(kdsTickTimers, 15000);
+  setInterval(async () => { await kdsLoadConfig(); kdsRefreshView(); }, CONFIG_REFRESH_MS);
+  setInterval(() => {
+    if (kds.local.repeat && kds.orders.some(o => o.status === 'pending')) kdsPlaySound();
+  }, REPEAT_SOUND_MS);
+}
+
+function kdsSchedule() {
+  clearInterval(kds.refreshTimer);
+  kds.refreshTimer = setInterval(() => kdsFetch(), Math.max(5, Number(kds.settings.refresh) || 30) * 1000);
 }
 
 // ── Fetch open orders ─────────────────────────────────────────────────────────
-async function kdsFetch() {
+async function kdsFetch({ manual = false } = {}) {
+  if (kds.fetching) return;
+  kds.fetching = true;
   const btn = $('btn-refresh');
-  if (btn) { btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i>'; btn.disabled = true; }
+  if (manual) { btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i>'; btn.disabled = true; }
 
-  const res = await apiGet('/restaurant/orders?status=open&per_page=100');
+  const changes = kds.changes;
+  const res = await api('GET', '/restaurant/orders?status=open&per_page=100&stations=1');
 
-  if (btn) { btn.innerHTML = '<i class="fa fa-rotate-right"></i>'; btn.disabled = false; }
-  if (res.status !== 200) return;
+  kds.fetching = false;
+  if (manual) { btn.innerHTML = '<i class="fa fa-rotate-right"></i>'; btn.disabled = false; }
 
-  kds.orders   = res.body?.data || [];
-  kds.currency = res.body?.currency || '';
+  const ok = res.status === 200;
+  kdsSetLive(ok && !res.offline);
+  if (!ok) {
+    // First load failed: say so instead of spinning forever
+    if (kds.known === null) {
+      $('kds-loading').innerHTML = '<i class="fa fa-triangle-exclamation"></i><p>Could not load the orders. Trying again...</p>';
+    }
+    return;
+  }
+  // A status was changed here while this was loading: the answer may be older than the change.
+  if (changes !== kds.changes || kds.busy.size) { setTimeout(() => kdsFetch(), 1000); return; }
+
+  kds.all = res.body?.data || [];
+  kdsRefreshView();
+  kdsAnnounceNew();
+
+  if (!res.offline) {
+    $('kds-last-update').textContent = 'Updated ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  }
+}
+
+function kdsSetLive(live) {
+  const el = $('kds-live');
+  el.classList.toggle('off', !live);
+  el.querySelector('span').textContent = live ? 'Live' : 'No connection';
+}
+
+// ── What this screen shows ────────────────────────────────────────────────────
+function kdsRefreshView() {
+  const { orders: rules, tickets } = kds.settings;
+  const station = kdsStation();
+  const dir = tickets.sort === 'oldest' ? 1 : -1;
+
+  kds.orders = kds.all
+    .filter(o => rules.types.includes(o.order_type) && (rules.show_ready || o.status !== 'ready'))
+    .map(o => (station ? { ...o, items: (o.items || []).filter(i => i.station_id === station.id) } : o))
+    .filter(o => !station || o.items.length)
+    .sort((a, b) => dir * (new Date(a.created_at) - new Date(b.created_at) || a.id - b.id));
+
+  document.querySelector('.kds-filter-tab[data-status="ready"]').style.display = rules.show_ready ? '' : 'none';
+  if (!rules.show_ready && kds.filterStatus === 'ready') kdsSetFilter('open');
 
   kdsUpdateCounts();
+  kdsRenderTotals();
   kdsRender();
+}
 
-  const el = $('kds-last-update');
-  if (el) el.textContent = 'Updated ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+// ── New order sound ───────────────────────────────────────────────────────────
+function kdsAnnounceNew() {
+  // By item, so food added to an order already on the screen rings too
+  const ids = kds.orders.filter(o => o.status === 'pending').flatMap(o => (o.items || []).map(i => i.id));
+  const isNew = kds.known !== null && ids.some(id => !kds.known.has(id));
+  kds.known = new Set([...(kds.known || []), ...ids]);
+  if (isNew) kdsPlaySound();
+}
+
+function kdsPlaySound() {
+  if (!kds.local.sound) return;
+  const a = new Audio(kds.local.sound_name === 'beep' ? 'sounds/beep.wav' : 'sounds/bell_kitchen.mp3');
+  a.volume = Math.min(1, Math.max(0, (Number(kds.local.volume) || 0) / 100));
+  a.play().catch(() => { /* no sound device */ });
 }
 
 // ── Count badges ──────────────────────────────────────────────────────────────
@@ -66,19 +200,31 @@ function kdsUpdateCounts() {
   kds.orders.forEach(o => { if (c[o.status] !== undefined) c[o.status]++; });
   ['pending','preparing','ready'].forEach(s => {
     const el = $(`cnt-${s}`);
-    if (!el) return;
     el.textContent   = c[s] || '';
     el.style.display = c[s] ? '' : 'none';
   });
+}
+
+// "7 Chicken Kottu": everything still to cook, added up over all orders
+function kdsRenderTotals() {
+  const box = $('kds-totals');
+  const sums = new Map();
+  if (kds.settings.tickets.show_totals) {
+    kds.orders.filter(o => o.status !== 'ready').forEach(o => (o.items || []).forEach(i => {
+      const key = i.options_label ? `${i.name} (${i.options_label})` : i.name;
+      sums.set(key, (sums.get(key) || 0) + (Number(i.quantity) || 0));
+    }));
+  }
+  box.style.display = sums.size ? '' : 'none';
+  box.innerHTML = '<b>To cook</b>' + [...sums].sort((a, b) => b[1] - a[1])
+    .map(([name, qty]) => `<span><em>${qty}</em> ${esc(name)}</span>`).join('');
 }
 
 // ── Render tickets ────────────────────────────────────────────────────────────
 function kdsRender() {
   const grid    = $('kds-grid');
   const loading = $('kds-loading');
-  if (!grid) return;
 
-  // Remove existing tickets
   grid.querySelectorAll('.kds-ticket').forEach(el => el.remove());
 
   const status = kds.filterStatus;
@@ -87,58 +233,66 @@ function kdsRender() {
     : kds.orders.filter(o => o.status === status);
 
   if (!orders.length) {
-    if (loading) {
-      loading.style.display = '';
-      loading.innerHTML = `
-        <i class="fa fa-check-circle" style="color:#22c55e"></i>
-        <p>All clear — no active orders</p>`;
-    }
+    loading.style.display = '';
+    loading.innerHTML = `
+      <i class="fa fa-check-circle" style="color:#22c55e"></i>
+      <p>All clear - no active orders</p>`;
     return;
   }
 
-  if (loading) loading.style.display = 'none';
+  loading.style.display = 'none';
   orders.forEach(o => grid.appendChild(kdsTicket(o)));
 }
 
+// '' | 'warn' | 'urgent'
+function kdsUrgency(mins) {
+  const { enabled, warn, urgent } = kds.settings.timer;
+  if (!enabled) return '';
+  return mins >= urgent ? 'urgent' : mins >= warn ? 'warn' : '';
+}
+
+// status now: [next status, button style, icon, label]
+const KDS_ACTIONS = {
+  pending:   ['preparing', 'start',  'fa-fire',         'Start Preparing'],
+  preparing: ['ready',     'ready',  'fa-bell',         'Mark Ready'],
+  ready:     ['served',    'served', 'fa-circle-check', 'Served'],
+};
+
 // ── Build one ticket element ──────────────────────────────────────────────────
 function kdsTicket(order) {
+  const show = kds.settings.tickets;
   const el   = document.createElement('div');
   const mins = kdsAge(order.created_at);
-  const urgCls = mins >= 15 ? 'urg-urgent' : mins >= 8 ? 'urg-warn' : '';
-  el.className  = `kds-ticket status-${order.status} ${urgCls}`.trim();
-  el.dataset.orderId   = order.id;
-  el.dataset.createdAt = order.created_at || '';
+  const urg  = kdsUrgency(mins);
+  el.className = `kds-ticket status-${order.status} ${urg ? `urg-${urg}` : ''}`.trim();
 
   const typeLabel = order.order_type === 'dine_in' ? 'Dine In'
     : order.order_type === 'takeaway' ? 'Takeaway' : 'Delivery';
 
   const metaHtml =
-    (order.table        ? `<div class="kds-meta"><i class="fa fa-table-cells-large"></i> ${esc(order.table.name)}</div>` : '') +
-    (order.customer_name ? `<div class="kds-meta"><i class="fa fa-user"></i> ${esc(order.customer_name)}</div>` : '');
+    (show.show_table && order.table ? `<div class="kds-meta"><i class="fa fa-table-cells-large"></i> ${esc(order.table.name)}</div>` : '') +
+    (show.show_customer && order.customer_name ? `<div class="kds-meta"><i class="fa fa-user"></i> ${esc(order.customer_name)}</div>` : '') +
+    (show.show_notes && order.notes ? `<div class="kds-meta kds-meta-note"><i class="fa fa-note-sticky"></i> ${esc(order.notes)}</div>` : '');
 
   const itemsHtml = (order.items || []).map(i =>
     `<div class="kds-item">
-       <span class="kds-qty">×${i.quantity}</span>
+       <span class="kds-qty">×${esc(i.quantity)}</span>
        <span class="kds-name">${esc(i.name)}</span>
-     </div>${i.options_label ? `<div class="kds-note" style="font-weight:700;font-style:normal">${esc(i.options_label)}</div>` : ''}${i.notes ? `<div class="kds-note">${esc(i.notes)}</div>` : ''}`
+     </div>${i.options_label ? `<div class="kds-note kds-opt">${esc(i.options_label)}</div>` : ''}${show.show_notes && i.notes ? `<div class="kds-note">${esc(i.notes)}</div>` : ''}`
   ).join('');
 
-  const timerCls = mins >= 15 ? 'urgent' : mins >= 8 ? 'warn' : 'ok';
-
-  let actionHtml = '';
-  if (order.status === 'pending') {
-    actionHtml = `<button class="kds-action start" data-id="${order.id}" data-next="preparing"><i class="fa fa-fire"></i> Start Preparing</button>`;
-  } else if (order.status === 'preparing') {
-    actionHtml = `<button class="kds-action ready" data-id="${order.id}" data-next="ready"><i class="fa fa-bell"></i> Mark Ready</button>`;
-  } else if (order.status === 'ready') {
-    actionHtml = `<button class="kds-action served" data-id="${order.id}" data-next="served"><i class="fa fa-circle-check"></i> Served</button>`;
-  }
+  const action = KDS_ACTIONS[order.status];
+  const busy   = kds.busy.has(order.id);
+  const actionHtml = action
+    ? `<button class="kds-action ${action[1]}" data-id="${order.id}" data-next="${action[0]}"${busy ? ' disabled' : ''}>${
+        busy ? '<i class="fa fa-spinner fa-spin"></i>' : `<i class="fa ${action[2]}"></i> ${action[3]}`}</button>`
+    : '';
 
   el.innerHTML = `
     <div class="kds-ticket-hdr">
       <span class="kds-order-num">${esc(order.order_number)}</span>
-      <span class="kds-type-badge ${order.order_type}">${esc(typeLabel)}</span>
-      <span class="kds-timer ${timerCls}" data-created="${esc(order.created_at||'')}">${mins}m</span>
+      ${show.show_type ? `<span class="kds-type-badge ${esc(order.order_type)}">${typeLabel}</span>` : ''}
+      <span class="kds-timer ${urg || 'ok'}" data-created="${esc(order.created_at||'')}">${mins}m</span>
     </div>
     ${metaHtml}
     <div class="kds-items">${itemsHtml}</div>
@@ -156,74 +310,79 @@ function kdsAge(createdAt) {
 function kdsTickTimers() {
   document.querySelectorAll('#kds-grid .kds-timer').forEach(el => {
     const mins = kdsAge(el.dataset.created);
+    const urg  = kdsUrgency(mins);
     el.textContent = `${mins}m`;
-    el.className   = `kds-timer ${mins >= 15 ? 'urgent' : mins >= 8 ? 'warn' : 'ok'}`;
+    el.className   = `kds-timer ${urg || 'ok'}`;
     const ticket = el.closest('.kds-ticket');
-    if (ticket) {
-      ticket.classList.remove('urg-warn', 'urg-urgent');
-      if (mins >= 15)     ticket.classList.add('urg-urgent');
-      else if (mins >= 8) ticket.classList.add('urg-warn');
-    }
+    ticket.classList.toggle('urg-warn', urg === 'warn');
+    ticket.classList.toggle('urg-urgent', urg === 'urgent');
   });
 }
 
 // ── Status transition (delegated) ────────────────────────────────────────────
-document.getElementById('kds-grid').addEventListener('click', async e => {
+$('kds-grid').addEventListener('click', async e => {
   const btn = e.target.closest('[data-next]');
-  if (!btn) return;
+  if (!btn || PREVIEW) return;
 
   const orderId   = Number(btn.dataset.id);
   const newStatus = btn.dataset.next;
-  const origHtml  = btn.innerHTML;
+  if (kds.busy.has(orderId)) return;
 
-  btn.disabled = true;
-  btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i>';
-
-  const res = await apiPatch(`/restaurant/orders/${orderId}/status`, { status: newStatus });
-
-  if (res.status !== 200) {
-    btn.disabled = false;
-    btn.innerHTML = origHtml;
-    return;
-  }
-
-  const order = kds.orders.find(o => o.id === orderId);
-  if (order) {
-    if (newStatus === 'served') kds.orders = kds.orders.filter(o => o.id !== orderId);
-    else order.status = newStatus;
-  }
-  kdsUpdateCounts();
+  kds.busy.add(orderId);
   kdsRender();
+  const res = await api('PATCH', `/restaurant/orders/${orderId}/status`, { status: newStatus });
+  kds.busy.delete(orderId);
+  kds.changes++;
+
+  if (res.status === 200) {
+    if (newStatus === 'served') kds.all = kds.all.filter(o => o.id !== orderId);
+    else kds.all.filter(o => o.id === orderId).forEach(o => { o.status = newStatus; });
+  } else {
+    $('kds-last-update').textContent = 'Could not update the order';
+    kdsFetch(); // changed or cancelled somewhere else: show how it is now
+  }
+  kdsRefreshView();
 });
 
 // ── Filter tabs ───────────────────────────────────────────────────────────────
+function kdsSetFilter(status) {
+  kds.filterStatus = status;
+  document.querySelectorAll('.kds-filter-tab').forEach(b => b.classList.toggle('active', b.dataset.status === status));
+}
 document.querySelectorAll('.kds-filter-tab').forEach(btn => {
-  btn.addEventListener('click', () => {
-    document.querySelectorAll('.kds-filter-tab').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
-    kds.filterStatus = btn.dataset.status;
-    kdsRender();
-  });
-});
-
-// ── Window controls ───────────────────────────────────────────────────────────
-document.getElementById('btn-refresh').addEventListener('click', kdsFetch);
-
-document.getElementById('btn-minimize').addEventListener('click', () => {
-  window.electronAPI.kdsMinimize();
-});
-
-document.getElementById('btn-close').addEventListener('click', () => {
-  window.electronAPI.kdsClose();
-});
-
-let _isFullScreen = false;
-document.getElementById('btn-fullscreen').addEventListener('click', async () => {
-  _isFullScreen = !_isFullScreen;
-  window.electronAPI.kdsFullscreen(_isFullScreen);
-  const icon = document.getElementById('fs-icon');
-  if (icon) icon.className = _isFullScreen ? 'fa fa-compress' : 'fa fa-expand';
+  btn.addEventListener('click', () => { kdsSetFilter(btn.dataset.status); kdsRender(); });
 });
 
 // ── Start ─────────────────────────────────────────────────────────────────────
-kdsInit();
+if (PREVIEW) {
+  window.addEventListener('message', e => {
+    if (e.source !== window.parent || !e.data?.__kds) return;
+    const { settings, stations, local, orders, filter } = e.data;
+    kdsApplySettings({ settings, stations, local });
+    kds.all = orders || [];
+    kdsSetFilter(filter || 'open');
+    kdsRefreshView();
+  });
+} else {
+  $('btn-refresh').addEventListener('click', () => kdsFetch({ manual: true }));
+  $('btn-minimize').addEventListener('click', () => window.electronAPI.kdsMinimize());
+  $('btn-close').addEventListener('click', () => window.electronAPI.kdsClose());
+
+  // It can open in full screen, so ask instead of assuming
+  $('btn-fullscreen').addEventListener('click', async () => {
+    window.electronAPI.kdsFullscreen(!(await window.electronAPI.kdsIsFullScreen()));
+  });
+  window.addEventListener('resize', async () => {
+    $('fs-icon').className = (await window.electronAPI.kdsIsFullScreen()) ? 'fa fa-compress' : 'fa fa-expand';
+  });
+
+  window.electronAPI.onKdsMessage(msg => {
+    if (msg?.type !== 'config' && msg?.type !== 'local') return;
+    kdsApplySettings(msg);
+    if (kds.known === null) return; // still loading: the first load draws it
+    kdsRefreshView();
+    // Orders another station or order type brings in are not new: no sound for them
+    kds.all.forEach(o => (o.items || []).forEach(i => kds.known.add(i.id)));
+  });
+  kdsInit();
+}

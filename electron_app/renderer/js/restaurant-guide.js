@@ -220,8 +220,14 @@
             {
               id: 'rb-rst-kitchen', icon: 'fa-fire-burner', name: 'Kitchen Display',
               what: 'Opens the Kitchen Display (KDS) in its own window. Put it on a screen in the kitchen.',
-              how: ['Click Kitchen Display.', 'Move the new window to the kitchen screen.', 'When cooking starts, mark the order Preparing. When it is done, mark it Ready.'],
+              how: ['Click Kitchen Display.', 'It opens on the monitor picked in Display Settings.', 'When cooking starts, mark the order Preparing. When it is done, mark it Ready.'],
               next: 'New orders sent from Restaurant POS appear on the display on their own, and status changes show in the Orders list.',
+            },
+            {
+              id: 'rb-rst-kitchen-settings', icon: 'fa-sliders', name: 'Display Settings',
+              what: 'Sets up the kitchen screen: its monitor, colours, text size, station, timer colours and the new order sound.',
+              how: ['Click Display Settings.', 'Pick the kitchen monitor, then go through the sections on the left.', 'Check the live preview, then save.'],
+              next: 'An open Kitchen Display changes right away. Monitor, station and sound are saved for this computer only.',
             },
           ],
           aside: {
@@ -431,8 +437,14 @@
             {
               id: 'rb-rst-pos-kds', icon: 'fa-fire-burner', name: 'Kitchen Display',
               what: 'Opens the Kitchen Display in its own window for the kitchen screen.',
-              how: ['Click Kitchen Display.', 'Move the window to the screen in the kitchen.'],
+              how: ['Click Kitchen Display.', 'It opens on the monitor picked in Display Settings.'],
               next: 'Orders you send from here appear there on their own.',
+            },
+            {
+              id: 'rb-rst-pos-kds-settings', icon: 'fa-sliders', name: 'Display Settings',
+              what: 'Sets up the kitchen screen: its monitor, colours, text size, station, timer colours and the new order sound.',
+              how: ['Click Display Settings.', 'Pick the kitchen monitor, then go through the sections on the left.', 'Check the live preview, then save.'],
+              next: 'An open Kitchen Display changes right away. Monitor, station and sound are saved for this computer only.',
             },
             {
               id: 'rb-rst-pos-refresh', icon: 'fa-arrows-rotate', name: 'Refresh',

@@ -13,6 +13,7 @@ use Modules\Restaurant\Models\Order;
 use Modules\Restaurant\Models\OrderItem;
 use Modules\Restaurant\Models\RestaurantTable;
 use Modules\Restaurant\Services\BillSplitService;
+use Modules\Restaurant\Services\KitchenDisplayService;
 use Modules\Restaurant\Services\MenuService;
 use Modules\Restaurant\Services\OrderService;
 use Modules\Restaurant\Services\RestaurantSettingsService;
@@ -26,6 +27,7 @@ class OrderApiController extends Controller
         private readonly MenuService  $menu,
         private readonly RestaurantSettingsService $settings,
         private readonly BillSplitService $split,
+        private readonly KitchenDisplayService $kitchen,
     ) {}
 
     private function resolveBusiness(Request $request): Business|JsonResponse
@@ -140,8 +142,13 @@ class OrderApiController extends Controller
             ->pluck('cnt', 'status')
             ->toArray();
 
+        $orders = $paginated->map(fn ($o) => $this->formatOrder($o))->values()->all();
+        if ($request->boolean('stations')) {
+            $orders = $this->withStations($business, $orders);
+        }
+
         return response()->json([
-            'data'          => $paginated->map(fn ($o) => $this->formatOrder($o))->values(),
+            'data'          => $orders,
             'meta'          => [
                 'current_page' => $paginated->currentPage(),
                 'last_page'    => $paginated->lastPage(),
@@ -438,6 +445,30 @@ class OrderApiController extends Controller
         $this->orders->cancel($order);
 
         return response()->json(['success' => true]);
+    }
+
+    /** Tags every item with the kitchen station that makes it (Kitchen Display). */
+    private function withStations(Business $business, array $orders): array
+    {
+        $ids = [];
+        foreach ($orders as $order) {
+            foreach ($order['items'] as $item) {
+                if ($item['menu_item_id']) {
+                    $ids[$item['menu_item_id']] = $item['menu_item_id'];
+                }
+            }
+        }
+        $map   = $this->kitchen->itemStations($business, array_values($ids));
+        $first = $this->kitchen->firstStationId($business);
+
+        foreach ($orders as &$order) {
+            foreach ($order['items'] as &$item) {
+                $item['station_id'] = $map[$item['menu_item_id'] ?? 0] ?? $first;
+            }
+            unset($item);
+        }
+
+        return $orders;
     }
 
     private function formatOrder(Order $order): array

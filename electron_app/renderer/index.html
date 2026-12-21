@@ -18,6 +18,7 @@
   <link rel="stylesheet" href="css/jobs.css">
   <link rel="stylesheet" href="css/business-profile.css">
   <link rel="stylesheet" href="css/customer-display-manager.css">
+  <link rel="stylesheet" href="css/kitchen-display-manager.css">
   <link rel="stylesheet" href="css/custom-forms.css">
   <link rel="stylesheet" href="css/crm-website-api.css">
   <link rel="stylesheet" href="css/installment-sale.css">
@@ -4681,6 +4682,9 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <button class="ribbon-btn-lg" id="rb-rst-kitchen">
               <i class="fa fa-fire-burner"></i>Kitchen<br>Display
             </button>
+            <button class="ribbon-btn-lg" id="rb-rst-kitchen-settings" title="Kitchen Display Settings - monitor, look, station, timer colours and sound">
+              <i class="fa fa-sliders"></i>Display<br>Settings
+            </button>
           </div>
           <div class="ribbon-group-label">KDS</div>
         </div>
@@ -4754,6 +4758,9 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             </button>
             <button class="ribbon-btn-lg" id="rb-rst-pos-kds">
               <i class="fa fa-fire-burner"></i>Kitchen<br>Display
+            </button>
+            <button class="ribbon-btn-lg" id="rb-rst-pos-kds-settings" title="Kitchen Display Settings - monitor, look, station, timer colours and sound">
+              <i class="fa fa-sliders"></i>Display<br>Settings
             </button>
           </div>
           <div class="ribbon-group-label">Navigate</div>
@@ -12742,14 +12749,14 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             </button>
           </div>
           <div class="po-filter-tabs" id="rst-po-status-tabs" style="padding:6px 12px;display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--border)">
-            <button class="po-filter-tab active" data-po-status="all">All</button>
-            <button class="po-filter-tab" data-po-status="draft">Draft</button>
-            <button class="po-filter-tab" data-po-status="ordered">Ordered</button>
-            <button class="po-filter-tab" data-po-status="partially_received">Partial</button>
-            <button class="po-filter-tab" data-po-status="received">Received</button>
-            <button class="po-filter-tab" data-po-status="cancelled">Cancelled</button>
+            <button class="po-sf-btn po-filter-tab active" data-po-status="all">All</button>
+            <button class="po-sf-btn po-filter-tab" data-po-status="draft">Draft</button>
+            <button class="po-sf-btn po-filter-tab" data-po-status="ordered">Ordered</button>
+            <button class="po-sf-btn po-filter-tab" data-po-status="partially_received">Partial</button>
+            <button class="po-sf-btn po-filter-tab" data-po-status="received">Received</button>
+            <button class="po-sf-btn po-filter-tab" data-po-status="cancelled">Cancelled</button>
           </div>
-          <div style="flex:1;overflow-y:auto">
+          <div class="rst-po-list-scroll">
             <table class="po-table" style="font-size:12px">
               <thead>
                 <tr>
@@ -12857,7 +12864,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <div id="kds-grid" class="kds-grid">
           <div class="kds-empty" id="kds-empty" style="display:none">
             <i class="fa fa-check-circle"></i>
-            <p>All clear — no active orders</p>
+            <p>All clear - no active orders</p>
           </div>
         </div>
 
@@ -27965,6 +27972,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 <script src="js/qrcode.js"></script>
 <script src="js/business-profile.js"></script>
 <script src="js/customer-display-manager.js"></script>
+<script src="js/kitchen-display-manager.js"></script>
 <script src="js/custom-forms.js"></script>
 <script src="js/touch-pos.js"></script>
 <script src="js/trial-plan.js"></script>

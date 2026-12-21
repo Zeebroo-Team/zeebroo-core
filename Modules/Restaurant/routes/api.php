@@ -3,6 +3,7 @@
 use Illuminate\Support\Facades\Route;
 use Modules\Restaurant\Http\Controllers\Api\IngredientApiController;
 use Modules\Restaurant\Http\Controllers\Api\IngredientPurchaseApiController;
+use Modules\Restaurant\Http\Controllers\Api\KitchenDisplayApiController;
 use Modules\Restaurant\Http\Controllers\Api\MenuCategoryApiController;
 use Modules\Restaurant\Http\Controllers\Api\MenuItemApiController;
 use Modules\Restaurant\Http\Controllers\Api\OrderApiController;
@@ -27,6 +28,11 @@ Route::middleware(['api', 'auth:sanctum', PosIdempotency::class])->prefix('resta
     // Billing settings: service charge per order type, which tax rules apply
     Route::get('/settings', [RestaurantSettingsApiController::class, 'show'])  ->name('api.restaurant.settings.show');
     Route::put('/settings', [RestaurantSettingsApiController::class, 'update'])->name('api.restaurant.settings.update');
+
+    // Kitchen Display (KDS) settings: look, tickets, order types, timer colours, refresh
+    Route::get('/kitchen-display', [KitchenDisplayApiController::class, 'show'])  ->name('api.restaurant.kitchen-display.show');
+    Route::put('/kitchen-display', [KitchenDisplayApiController::class, 'update'])->name('api.restaurant.kitchen-display.update');
+
     Route::post('/orders/{order}/items',                         [OrderApiController::class, 'addItems'])       ->name('api.restaurant.orders.add-items');
     Route::patch('/orders/{order}/items/{item}/status',          [OrderApiController::class, 'updateItemStatus'])->name('api.restaurant.orders.item-status');
     Route::delete('/orders/{order}/items/{item}',                [OrderApiController::class, 'deleteItem'])     ->name('api.restaurant.orders.delete-item');

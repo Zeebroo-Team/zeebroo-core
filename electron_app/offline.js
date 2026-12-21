@@ -2990,9 +2990,9 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
     if (t.id === null) {
       // A single settings-like record (PUT /hr/settings, PATCH /mail/settings, …).
       const hit = s.cache[t.collection];
-      // Customer display: the design is nested (theme, screens, slideshow…) and
+      // Customer / kitchen display: the design is nested (theme, screens, tickets…) and
       // is saved whole, so it replaces the stored one instead of a field copy.
-      if (t.collection === '/customer-display' && m === 'PUT') {
+      if (['/customer-display', '/restaurant/kitchen-display'].includes(t.collection) && m === 'PUT') {
         const data = hit?.body?.data && typeof hit.body.data === 'object' ? hit.body.data : {};
         data.settings = { ...(data.settings || {}), ...JSON.parse(JSON.stringify(body || {})) };
         s.cache[t.collection] = { at: Date.now(), body: { ...(hit?.body || {}), data } };

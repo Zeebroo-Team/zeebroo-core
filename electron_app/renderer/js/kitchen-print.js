@@ -447,6 +447,7 @@
     Object.entries(sheet.printers).forEach(([id, p]) => { if (keep.has(id)) map[id] = p; });
     if (hasPrinting()) await window.electronAPI.setKitchenPrinters(map);
     if (typeof _rst !== 'undefined') _rst.stations = saved;
+    window.KitchenDisplay?.stationsChanged(saved);
 
     btn.disabled = false;
     btn.innerHTML = '<i class="fa fa-check"></i> Save';
@@ -488,6 +489,7 @@
       el.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } });
       document.body.appendChild(el);
     }
+    document.body.appendChild(el); // in front of Kitchen Display Settings, which can open it
     el.innerHTML = `<div class="mac-window rss-window rkp-window" tabindex="-1">${render()}</div>`;
     renderBody(el);
     bind(el);

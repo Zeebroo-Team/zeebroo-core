@@ -110,7 +110,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
   onGrnPrintRefresh: (cb)   => ipcRenderer.on('grn-print-refresh', (_e, data) => cb(data)),
 
   // Kitchen Display window
-  openKds:          ()       => ipcRenderer.invoke('open-kds'),
+  openKds:          (opts)   => ipcRenderer.invoke('open-kds', opts),
+  kdsStatus:        ()       => ipcRenderer.invoke('kds-status'),
+  kdsCloseWindow:   ()       => ipcRenderer.invoke('kds-close-window'),
+  kdsSend:          (msg)    => ipcRenderer.send('kds-send', msg),       // settings window -> kitchen screen
+  onKdsMessage:     (cb)     => ipcRenderer.on('kds-message', (_e, m) => cb(m)),
+  onKdsStatus:      (cb)     => ipcRenderer.on('kds-status-changed', (_e, s) => cb(s)),
   kdsMinimize:      ()       => ipcRenderer.send('kds-minimize'),
   kdsClose:         ()       => ipcRenderer.send('kds-close'),
   kdsFullscreen:    (flag)   => ipcRenderer.send('kds-fullscreen', flag),
