@@ -316,6 +316,7 @@
             points: [
               { icon: 'fa-hashtag', b: 'The blue number',   s: 'On a tab in the top bar, it shows how many items are on that order.' },
               { icon: 'fa-trash',   b: 'The bin button',    s: 'Removes the new items you have not sent yet. Sent items stay.' },
+              { icon: 'fa-print',   b: 'The printer button', s: 'Opens the Print menu. It is grey until the order is sent to the kitchen.' },
               { icon: 'fa-circle',  b: 'The live dot',      s: 'Shows the order is updating by itself every few seconds.' },
             ],
             tip: 'You can add more items to a table later. Only the new items go to the kitchen.',
@@ -346,12 +347,6 @@
               how: ['Click Tables.', 'To pick a different table, click it in the bar at the top.'],
               next: 'The table opens on the right. If you have no tables yet, you are taken to add them.',
             },
-            {
-              id: 'rb-rst-pos-reprint', icon: 'fa-receipt', name: 'Reprint Ticket',
-              what: 'Prints the kitchen ticket again for the open order, for example if the printer jammed.',
-              how: ['Open the order (table, takeaway or delivery).', 'Click Reprint Ticket.'],
-              next: 'The kitchen ticket prints again on the kitchen printer.',
-            },
           ],
           aside: {
             icon: 'fa-layer-group', title: 'Many orders at once',
@@ -365,35 +360,47 @@
           },
         },
         {
-          label: 'Bill',
-          icon: 'fa-file-invoice',
-          group: 'Bill',
-          title: 'Bills and receipts',
-          lead: 'Print bills, slips and set up how they look.',
+          label: 'Print',
+          icon: 'fa-print',
+          group: 'Print',
+          title: 'Bills and printing',
+          lead: 'Everything you print is in the Print menu. How it looks and where it prints is in Setup.',
           items: [
             {
-              id: 'rb-rst-pos-bill', icon: 'fa-file-invoice', name: 'Preview Bill',
+              icon: 'fa-file-invoice', name: 'Bill for customer', group: 'Print',
               what: 'Shows the bill for the open order before payment, so the guest can check it.',
-              how: ['Open the order.', 'Click Preview Bill.', 'Print it or close it.'],
+              how: ['Open the order.', 'Click Print, then Bill for customer. The Print Bill button under the order does the same.', 'Print it or close it.'],
               next: 'Nothing is paid yet. The order stays open until you press Complete Order.',
             },
             {
-              id: 'rb-rst-pos-slip', icon: 'fa-ticket', name: 'Reprint Slip',
+              icon: 'fa-hashtag', name: 'Order number slip', group: 'Print',
               what: 'Prints the customer order slip again (order number and items).',
-              how: ['Open the order.', 'Click Reprint Slip.'],
+              how: ['Open the order.', 'Click Print, then Order number slip.'],
               next: 'The slip prints on the receipt printer.',
             },
             {
-              id: 'rb-rst-pos-rcpt-layout', icon: 'fa-pen-ruler', name: 'Receipt Layout',
+              icon: 'fa-fire-burner', name: 'Kitchen ticket again', group: 'Print',
+              what: 'Prints the kitchen ticket again for the open order, for example if the printer jammed.',
+              how: ['Open the order (table, takeaway or delivery).', 'Click Print, then Kitchen ticket again.'],
+              next: 'The kitchen ticket prints again on the kitchen printer.',
+            },
+            {
+              icon: 'fa-percent', name: 'Service charge and tax', group: 'Setup',
+              what: 'Sets the service charge, taxes and the customer copy.',
+              how: ['Click Setup, then Service charge and tax.', 'Set the service charge (%) for each order type and choose the taxes.', 'Save.'],
+              next: 'The POS total and the bill use the new charges straight away.',
+            },
+            {
+              icon: 'fa-pen-ruler', name: 'Receipt design', group: 'Setup',
               what: 'Changes how the bill looks: logo, header, footer and paper size.',
-              how: ['Click Receipt Layout.', 'Change the parts you want and check the preview.', 'Save.'],
+              how: ['Click Setup, then Receipt design.', 'Change the parts you want and check the preview.', 'Save.'],
               next: 'All new bills and receipts use the new layout. It is shared with the normal POS.',
             },
             {
-              id: 'rb-rst-pos-bill-settings', icon: 'fa-sliders', name: 'Bill Settings',
-              what: 'Sets the service charge, taxes and the customer copy.',
-              how: ['Click Bill Settings.', 'Set the service charge (%) for each order type and choose the taxes.', 'Save.'],
-              next: 'The POS total and the bill use the new charges straight away.',
+              icon: 'fa-print', name: 'Kitchen printers', group: 'Setup',
+              what: 'Chooses which printer prints the kitchen tickets for each station.',
+              how: ['Click Setup, then Kitchen printers.', 'Pick a printer for each station and save.'],
+              next: 'Kitchen tickets print on the printer you chose when you press Send to Kitchen.',
             },
           ],
           payment: true,
@@ -401,7 +408,7 @@
             icon: 'fa-receipt', title: 'Bill, then pay',
             lead: 'A usual way to close a table.',
             points: [
-              { icon: 'fa-file-invoice',  b: '1. Preview Bill',   s: 'Print it and give it to the guest.' },
+              { icon: 'fa-print',         b: '1. Print Bill',     s: 'Print it and give it to the guest.' },
               { icon: 'fa-cash-register', b: '2. Complete Order', s: 'Choose how they pay and take the money.' },
               { icon: 'fa-circle-check',  b: '3. Done',           s: 'The table turns green and is free again.' },
             ],
@@ -426,12 +433,6 @@
               what: 'Opens the Kitchen Display in its own window for the kitchen screen.',
               how: ['Click Kitchen Display.', 'Move the window to the screen in the kitchen.'],
               next: 'Orders you send from here appear there on their own.',
-            },
-            {
-              id: 'rb-rst-pos-printers', icon: 'fa-print', name: 'Kitchen Printers',
-              what: 'Chooses which printer prints the kitchen tickets for each station.',
-              how: ['Click Kitchen Printers.', 'Pick a printer for each station and save.'],
-              next: 'Kitchen tickets print on the printer you chose when you press Send to Kitchen.',
             },
             {
               id: 'rb-rst-pos-refresh', icon: 'fa-arrows-rotate', name: 'Refresh',
@@ -659,13 +660,13 @@
   function _rgdRenderMain(dir) {
     const step = GUIDES[_rgd.tab].steps[_rgd.step];
     let html = `<div class="rgd-panel ${dir === 'back' ? 'rgd-from-left' : 'rgd-from-right'}">`;
-    html += `<div class="rgd-head"><div class="rgd-head-icon"><i class="fa ${step.items ? _rgdIcon(step.items[0].id, step.icon) : step.icon}"></i></div>`
+    html += `<div class="rgd-head"><div class="rgd-head-icon"><i class="fa ${step.items?.[0].id ? _rgdIcon(step.items[0].id, step.icon) : step.icon}"></i></div>`
           + `<div><h2 id="rgd-title">${_rgdEsc(step.title)}</h2><p>${_rgdEsc(step.lead)}</p></div></div>`;
     if (step.flow)   html += _rgdFlow(step.flow, 'A normal day in 5 steps');
     if (step.tabs)   html += _rgdRstTabs();
     if (step.screen) html += _rgdPosScreen();
     if (step.howto)  html += _rgdFlow(step.howto, 'Do this');
-    if (step.items)  html += `<div class="rgd-items">${step.items.map(it => _rgdItemCard(it, step.group)).join('')}</div>`;
+    if (step.items)  html += `<div class="rgd-items">${step.items.map(it => _rgdItemCard(it, it.group || step.group)).join('')}</div>`;
     if (step.payment) html += _rgdPayment();
     if (step.legend) html += _rgdLegend(step.legend);
     html += '</div>';

@@ -23,6 +23,7 @@
   <link rel="stylesheet" href="css/installment-sale.css">
   <link rel="stylesheet" href="css/setup-wizard.css">
   <link rel="stylesheet" href="css/restaurant-guide.css">
+  <link rel="stylesheet" href="css/restaurant-print-menu.css">
   <link rel="stylesheet" href="css/mail.css">
 <style>
 /* ── Mail: thread list ─────────────────────────────────────────────── */
@@ -4730,29 +4731,20 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <button class="ribbon-btn-lg" id="rb-rst-pos-tables">
               <i class="fa fa-table-cells-large"></i>Tables
             </button>
-            <button class="ribbon-btn-lg" id="rb-rst-pos-reprint">
-              <i class="fa fa-receipt"></i>Reprint<br>Ticket
-            </button>
           </div>
           <div class="ribbon-group-label">Order</div>
         </div>
 
         <div class="ribbon-group">
           <div class="ribbon-group-content">
-            <button class="ribbon-btn-lg" id="rb-rst-pos-bill" title="See and print the bill before payment">
-              <i class="fa fa-file-invoice"></i>Preview<br>Bill
+            <button class="ribbon-btn-lg" id="rb-rst-pos-print" aria-haspopup="menu" aria-expanded="false" title="Send the order to the kitchen first, then you can print" disabled>
+              <i class="fa fa-print"></i>Print<span class="rstpm-caret"></span>
             </button>
-            <button class="ribbon-btn-lg" id="rb-rst-pos-slip" title="Print the customer's order slip again (order number and items)">
-              <i class="fa fa-ticket"></i>Reprint<br>Slip
-            </button>
-            <button class="ribbon-btn-lg" id="rb-rst-pos-rcpt-layout" title="Bill layout, paper size, and preview or print straight away">
-              <i class="fa fa-pen-ruler"></i>Receipt<br>Layout
-            </button>
-            <button class="ribbon-btn-lg" id="rb-rst-pos-bill-settings" title="Service charge, tax and the customer copy">
-              <i class="fa fa-sliders"></i>Bill<br>Settings
+            <button class="ribbon-btn-lg" id="rb-rst-pos-print-setup" aria-haspopup="menu" aria-expanded="false" title="Service charge and tax, receipt design and kitchen printers">
+              <i class="fa fa-sliders"></i>Setup<span class="rstpm-caret"></span>
             </button>
           </div>
-          <div class="ribbon-group-label">Bill</div>
+          <div class="ribbon-group-label">Print</div>
         </div>
 
         <div class="ribbon-group">
@@ -4762,9 +4754,6 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             </button>
             <button class="ribbon-btn-lg" id="rb-rst-pos-kds">
               <i class="fa fa-fire-burner"></i>Kitchen<br>Display
-            </button>
-            <button class="ribbon-btn-lg" id="rb-rst-pos-printers">
-              <i class="fa fa-print"></i>Kitchen<br>Printers
             </button>
           </div>
           <div class="ribbon-group-label">Navigate</div>
@@ -12912,6 +12901,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
                 <span id="rst-pos-hdr-badge" class="rst-pos-hdr-badge" style="display:none"></span>
               </div>
               <span class="rst-pos-live-dot" title="Live - updating every 5 s" style="display:none" id="rst-pos-live-dot"></span>
+              <button id="rst-pos-print-btn" class="cart-hdr-btn" aria-label="Print" aria-haspopup="menu" aria-expanded="false" title="Send the order to the kitchen first, then you can print" disabled><i class="fa fa-print"></i></button>
               <button id="rst-pos-clear-btn" class="cart-hdr-btn" title="Clear new items"><i class="fa fa-trash"></i></button>
             </div>
 
@@ -12963,7 +12953,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
               <div id="rst-pos-alert" class="co-alert" style="display:none;margin-bottom:8px"></div>
               <button id="rst-pos-submit"><i class="fa fa-paper-plane"></i> Send to Kitchen</button>
               <div class="rst-pos-pay-row">
-                <button id="rst-pos-bill-btn" style="display:none" title="See and print the bill before payment"><i class="fa fa-file-invoice"></i> Preview Bill</button>
+                <button id="rst-pos-bill-btn" style="display:none" title="See and print the bill before payment"><i class="fa fa-print"></i> Print Bill</button>
                 <button id="rst-pos-complete-btn" style="display:none"><i class="fa fa-cash-register"></i> Complete Order</button>
               </div>
             </div>
@@ -27984,6 +27974,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 <script src="js/home-subnav-customize.js"></script>
 <script src="js/guide-config.js"></script>
 <script src="js/guide.js"></script>
+<script src="js/restaurant-print-menu.js"></script>
 <script src="js/restaurant-guide.js"></script>
 
 

@@ -44265,13 +44265,7 @@ $('#rb-rst-purchase-orders')?.addEventListener('click',  () => { activateTab('re
 $('#rb-rst-kitchen')?.addEventListener('click',          () => { window.electronAPI.openKds(); });
 $('#rb-rst-billing')?.addEventListener('click',          () => { window.openRestaurantSettings?.(); });
 $('#rb-rst-kitchen-printers')?.addEventListener('click', () => { window.openKitchenPrinters?.(); });
-$('#rb-rst-pos-printers')?.addEventListener('click',     () => { window.openKitchenPrinters?.(); });
-$('#rb-rst-pos-reprint')?.addEventListener('click',      () => { activateTab('rst-pos'); _rstPosReprintTickets(); });
-$('#rb-rst-pos-bill')?.addEventListener('click',         () => { activateTab('rst-pos'); _rstPosPreviewBill(); });
-$('#rb-rst-pos-slip')?.addEventListener('click',         () => { activateTab('rst-pos'); _rstPosReprintSlip(); });
-// The restaurant bill shares the POS receipt layout and printer settings
-$('#rb-rst-pos-rcpt-layout')?.addEventListener('click',  () => showReceiptEditor());
-$('#rb-rst-pos-bill-settings')?.addEventListener('click', () => window.openRestaurantSettings?.());
+// Print and Print Setup menus: js/restaurant-print-menu.js
 
 // Restaurant POS ribbon page
 $('#rb-rst-pos-takeaway')?.addEventListener('click', () => { activateTab('rst-pos'); _rstPosSwitchTab('takeaway'); });
@@ -52669,6 +52663,7 @@ function _rstPosRenderCart() {
   const footerEl = $('#rst-pos-footer');
   const emptyEl  = $('#rst-pos-empty');
   if (!itemsEl) return;
+  window.rstPrintMenuSync?.();
 
   const { cart } = _rstPosGetCart();
   const allEntries     = Object.entries(cart);
@@ -52828,7 +52823,7 @@ function _rstPosRenderCart() {
       && newEntries.length === 0;
     completeBtn.style.display = canComplete ? '' : 'none';
   }
-  // Preview Bill as soon as anything has been sent to the kitchen
+  // Print Bill as soon as anything has been sent to the kitchen
   const billBtn = $('#rst-pos-bill-btn');
   if (billBtn) billBtn.style.display = orderedEntries.length ? '' : 'none';
 }
@@ -53561,7 +53556,7 @@ function _rstPosFinishBill() {
   _rstPosRenderTabBar();
 }
 
-// ── Preview Bill: the unpaid bill in the receipt preview, ready to print ─────────
+// ── Print Bill: the unpaid bill in the receipt preview, ready to print ─────────
 let _rstPosBillBusy = false;
 async function _rstPosPreviewBill() {
   if (_rstPosBillBusy) return;
@@ -53569,7 +53564,7 @@ async function _rstPosPreviewBill() {
   const items    = Object.values(cartObj.cart).filter(i => i.status === 'ordered');
   const orderIds = [...new Set(items.map(i => i.orderId).filter(Boolean))];
   if (!orderIds.length) {
-    toast(Object.keys(cartObj.cart).length ? 'Send the order to the kitchen first, then preview the bill.' : 'There is no bill on this tab yet.', 'info');
+    toast(Object.keys(cartObj.cart).length ? 'Send the order to the kitchen first, then print the bill.' : 'There is no bill on this tab yet.', 'info');
     return;
   }
   _rstPosBillBusy = true;
@@ -53591,7 +53586,7 @@ async function _rstPosPreviewBill() {
   } finally {
     _rstPosBillBusy = false;
     if (btn) btn.disabled = false;
-    if (icon) icon.className = 'fa fa-file-invoice';
+    if (icon) icon.className = 'fa fa-print';
   }
 }
 $('#rst-pos-bill-btn')?.addEventListener('click', _rstPosPreviewBill);
