@@ -134,7 +134,7 @@
       if (!lines.length) { _rstPos.activeOrders[key] = null; return; }
       if (lines.some(i => i.orderId < 0)) return; // not uploaded yet
       _rstPosFinishBill(key);
-      if (here) toast('The order on this table was paid or cancelled.', 'info');
+      if (here) sayWhereItWent(key, lines[0].orderId);
       return;
     }
 
@@ -145,6 +145,14 @@
     }
     if (changed && here) { _rstPosFillFields(true); _rstPosRenderCart(); }
     _rstPosRenderTabBar();
+  }
+
+  /** The open table's order is gone: moved to another table, or paid or cancelled. */
+  async function sayWhereItWent(key, orderId) {
+    const res = await API.rstOrder(orderId);
+    const o   = res.status === 200 ? res.body?.data : null;
+    const to  = o && OPEN.includes(o.status) && o.table && String(o.table.id) !== key ? o.table.name : '';
+    toast(to ? `The order on this table was moved to ${to}.` : 'The order on this table was paid or cancelled.', 'info');
   }
 
   function apply({ orders, offline, complete }) {

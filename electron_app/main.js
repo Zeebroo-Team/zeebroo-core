@@ -1022,6 +1022,7 @@ function _kitchenTicketBuffer(ticket, paperWidth) {
     text(ctr(whole ? 'Do not make or serve' : 'Do not make these', COL)); nl();
     boldOff();
   }
+  if (ticket.moved) { boldOn(); size(0x11); text(ctr('TABLE CHANGED', COL / 2)); nl(); size(0x00); boldOff(); }
   if (ticket.reprint || ticket.added) { text(ctr(ticket.reprint ? '** REPRINT **' : '** ADDED ITEMS **', COL)); nl(); }
   rule('=');
 
@@ -1029,10 +1030,15 @@ function _kitchenTicketBuffer(ticket, paperWidth) {
   boldOn(); size(0x01);
   for (const l of wrap(ticket.title, COL)) { text(l); nl(); }
   size(0x00); boldOff();
-  rowLR('Order: ' + String(ticket.orderNumber || ''), String(ticket.time || ''));
+  if (ticket.moved) { // can be several orders
+    for (const l of wrap('Order: ' + String(ticket.orderNumber || ''), COL, '  ')) { text(l); nl(); }
+    text(String(ticket.time || '')); nl();
+  } else {
+    rowLR('Order: ' + String(ticket.orderNumber || ''), String(ticket.time || ''));
+  }
   if (ticket.customer) { for (const l of wrap('Customer: ' + ticket.customer, COL, '  ')) { text(l); nl(); } }
   if (ticket.server)   { text(('By: ' + ticket.server).slice(0, COL)); nl(); }
-  rule();
+  if (!ticket.moved || ticket.note) rule();
 
   for (const it of (ticket.items || [])) {
     const qty = parseFloat(it.qty) || 0;

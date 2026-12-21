@@ -53070,6 +53070,9 @@ function _rstPosRenderCart() {
   // Print Bill as soon as anything has been sent to the kitchen
   const billBtn = $('#rst-pos-bill-btn');
   if (billBtn) billBtn.style.display = orderedEntries.length ? '' : 'none';
+  // Guests can change tables once something was sent
+  const moveBtn = $('#rst-pos-move-btn');
+  if (moveBtn) moveBtn.style.display = orderedEntries.length && _rstPosIsTableTab(_rstPos.activeTab) ? '' : 'none';
 }
 
 /**
@@ -53366,6 +53369,12 @@ $('#rst-pos-submit')?.addEventListener('click', async () => {
 
   // Kitchen tickets for just the items sent now, one per station.
   const ticketOrder = canAddToExisting ? existing : res.body?.data;
+  // The order was moved on another till: its new dishes went along, so the ticket needs the new table
+  const nowAt = canAddToExisting && tableId ? res.body?.data?.table : null;
+  if (nowAt && nowAt.id !== tableId) {
+    existing.table = nowAt;
+    window.RstOpenOrders.loadTable(tableId);
+  }
   if (ticketOrder) {
     const ticketItems = returnedItems.length
       ? returnedItems

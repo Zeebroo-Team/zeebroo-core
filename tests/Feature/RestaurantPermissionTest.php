@@ -51,6 +51,7 @@ beforeEach(function () {
     DB::table('restaurant_menu_items')->insert(['id' => 50, 'business_id' => 3, 'name' => 'Kottu', 'price' => 900]);
     DB::table('restaurant_ingredients')->insert(['id' => 60, 'business_id' => 3, 'name' => 'Rice', 'unit' => 'kg', 'quantity' => 5]);
     DB::table('restaurant_order_items')->insert(['id' => 70, 'order_id' => 7, 'name' => 'Kottu', 'quantity' => 2, 'unit_price' => 900]);
+    DB::table('restaurant_tables')->insert(['id' => 90, 'business_id' => 3, 'name' => 'T9', 'status' => 'available']);
     DB::table('restaurant_reservations')->insert(['id' => 80, 'business_id' => 3, 'customer_name' => 'Nimal', 'party_size' => 2, 'reserved_at' => now()]);
     $this->withHeader('X-Business-Id', '3');
 });
@@ -102,6 +103,7 @@ it('refuses each action without its permission and lets it through with it', fun
     'take part of a bill'  => ['POST', '/orders/pay-part', ['rst_pos']],
     'see orders'           => ['GET', '/orders', ['rst_pos', 'rst_orders', 'rst_kitchen']],
     'add a table'          => ['POST', '/tables', ['rst_floor']],
+    'move a table'         => ['POST', '/tables/90/move', ['rst_pos', 'rst_orders']],
     'book a table'         => ['POST', '/reservations', ['rst_floor']],
     'seat booked guests'   => ['PATCH', '/reservations/80/status', ['rst_floor', 'rst_pos']],
     'add a dish'           => ['POST', '/menu-items', ['rst_menu']],
@@ -137,6 +139,23 @@ it('lets POS staff seat guests or mark a no-show, but not cancel a booking', fun
 
     rpmStaff(['rst_floor']);
     $this->patchJson(RPM_BASE . '/reservations/80/status', ['status' => 'cancelled'])->assertOk();
+});
+
+it('moves a table through the API, never to or from another business', function () {
+    DB::table('restaurant_tables')->insert([
+        ['id' => 91, 'business_id' => 3, 'name' => 'T10', 'status' => 'available'],
+        ['id' => 92, 'business_id' => 4, 'name' => 'Theirs', 'status' => 'available'],
+    ]);
+    DB::table('restaurant_orders')->insert(['id' => 8, 'business_id' => 3, 'table_id' => 90, 'order_number' => 'O8', 'order_type' => 'dine_in', 'status' => 'pending']);
+    rpmStaff(['rst_pos']);
+
+    $this->postJson(RPM_BASE . '/tables/90/move', ['to_table_id' => 92, 'merge' => false])->assertUnprocessable();
+    $this->postJson(RPM_BASE . '/tables/92/move', ['to_table_id' => 91, 'merge' => false])->assertNotFound();
+    $this->postJson(RPM_BASE . '/tables/90/move', ['to_table_id' => 91, 'merge' => true])->assertUnprocessable();
+    $this->postJson(RPM_BASE . '/tables/90/move', ['to_table_id' => 91, 'merge' => false])->assertOk()
+        ->assertJsonPath('data.from.status', 'available')
+        ->assertJsonPath('data.to.status', 'occupied')
+        ->assertJsonPath('data.orders.0.table.name', 'T10');
 });
 
 it('never stops the owner, an admin or a cashier login', function () {

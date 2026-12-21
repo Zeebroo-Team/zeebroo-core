@@ -42,6 +42,12 @@ class TableStatusService
         RestaurantTable::whereKey($tableId)->update(['status' => RestaurantTable::STATUS_AVAILABLE]);
     }
 
+    /** Seated guests changed tables: their booking goes with them. */
+    public function moveSeated(int $fromId, int $toId): void
+    {
+        $this->seated($fromId)->update(['table_id' => $toId]);
+    }
+
     /** Guests at the table now. One nobody closed days ago does not count. */
     private function seated(int $tableId): Builder
     {

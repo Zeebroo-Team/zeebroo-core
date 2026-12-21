@@ -68,7 +68,7 @@
   const wantsPreview = () => (typeof _rst !== 'undefined' && _rst.receipt?.kitchen_print) === 'preview';
 
   /** One ticket per station that has items: [{ station, printer, ticket }], in station order. */
-  function ticketJobs(order, items, printers, { reprint, added, cancelled }) {
+  function ticketJobs(order, items, printers, { reprint, added, cancelled, moved }) {
     const { stations, first, byItem } = stationIndex();
     const groups = new Map();
     for (const it of items || []) {
@@ -88,13 +88,15 @@
       printer: printers[st.id]?.name ? printers[st.id] : null,
       ticket: {
         station:     st.name,
-        title:       orderTitle(order),
+        title:       moved ? `${moved.from} is now ${moved.to}` : orderTitle(order),
         orderNumber: order.order_number || '',
         time,
         customer:    order.customer_name || '',
         note:        order.notes || '',
         reprint, added, cancelled,
-        items:       groups.get(st.id),
+        moved:       !!moved,
+        // The kitchen has these dishes on an earlier ticket: listing them again could get them made twice
+        items:       moved ? [] : groups.get(st.id),
       },
     }));
   }
@@ -108,12 +110,13 @@
     return `<div class="rcpt-paper" data-lang="en" data-paper="${paper === 58 ? '58' : '80'}" style="font-family:'Courier New',monospace;color:#000">
       <div style="text-align:center;font-weight:800;font-size:15pt;letter-spacing:.04em">${esc(String(t.station || 'Kitchen').toUpperCase())}</div>
       ${t.cancelled ? `<div style="text-align:center;font-weight:800;font-size:${whole ? 13 : 15}pt;border:2px solid #000;margin:3px 0">${whole ? 'ORDER CANCELLED' : 'CANCELLED'}</div><div style="text-align:center;font-size:8.5pt;font-weight:700">${whole ? 'Do not make or serve' : 'Do not make these'}</div>` : ''}
+      ${t.moved ? '<div style="text-align:center;font-weight:800;font-size:13pt;border:2px solid #000;margin:3px 0">TABLE CHANGED</div>' : ''}
       ${flag ? `<div style="text-align:center;font-size:8.5pt;font-weight:700">${flag}</div>` : ''}
       <hr style="border:none;border-top:2px solid #000;margin:5px 0">
       <div style="font-weight:800;font-size:12pt">${esc(t.title)}</div>
       <div style="display:flex;justify-content:space-between;gap:6px;font-size:9pt"><span>Order: ${esc(t.orderNumber)}</span><span>${esc(t.time)}</span></div>
       ${t.customer ? `<div style="font-size:9pt">Customer: ${esc(t.customer)}</div>` : ''}
-      ${rule}
+      ${t.moved ? '' : rule}
       ${t.items.map(i => `
         <div style="font-weight:800;font-size:11pt;margin-top:3px">${fmtQty(i.qty)} x ${esc(i.name)}</div>
         ${i.options ? `<div style="font-size:9pt;padding-left:14px">+ ${esc(i.options)}</div>` : ''}
@@ -239,9 +242,10 @@
    * order: { order_number, order_type, table: {name}, customer_name, notes }
    * items: [{ menu_item_id, name, quantity, options_label, notes, status }]
    * cancelled: true = these dishes were taken off, 'order' = the whole order was cancelled.
+   * moved: { from, to } = these dishes go to another table now (the ticket does not list them).
    * With the preview on, resolves once the preview is closed.
    */
-  async function printTickets(order, items, { reprint = false, added = false, cancelled = false } = {}) {
+  async function printTickets(order, items, { reprint = false, added = false, cancelled = false, moved = null } = {}) {
     if (!hasPrinting()) {
       if (reprint) toast('Kitchen tickets print from the desktop app only.', 'warning');
       return;
@@ -255,7 +259,7 @@
       return;
     }
 
-    const jobs = ticketJobs(order, items, printers, { reprint, added, cancelled });
+    const jobs = ticketJobs(order, items, printers, { reprint, added, cancelled, moved });
     if (!jobs.length) return;
     if (preview) return showPreview(jobs, { reprint });
     await sendJobs(jobs, { reprint });

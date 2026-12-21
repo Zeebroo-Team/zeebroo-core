@@ -110,6 +110,7 @@ Route::middleware(['api', 'auth:sanctum', PosIdempotency::class])->prefix('resta
     Route::post('/tables/positions',        [TableApiController::class, 'savePositions'])->middleware($floor)->name('api.restaurant.tables.positions');
     Route::get('/tables',                   [TableApiController::class, 'index'])        ->middleware($any)->name('api.restaurant.tables.index');
     Route::post('/tables',                  [TableApiController::class, 'store'])        ->middleware($floor)->name('api.restaurant.tables.store');
+    Route::post('/tables/{restaurantTable}/move', [OrderApiController::class, 'moveTable'])->middleware($take)->name('api.restaurant.tables.move');
     Route::put('/tables/{restaurantTable}', [TableApiController::class, 'update'])       ->middleware($floor)->name('api.restaurant.tables.update');
     Route::delete('/tables/{restaurantTable}', [TableApiController::class, 'destroy'])   ->middleware($floor)->name('api.restaurant.tables.destroy');
 

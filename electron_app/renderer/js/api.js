@@ -688,6 +688,8 @@ const API = (() => {
     rstCreateTable:         (body)      => request('POST',   '/restaurant/tables', body),
     rstUpdateTable:         (id, body)  => request('PUT',    `/restaurant/tables/${id}`, body),
     rstDeleteTable:         (id)        => request('DELETE', `/restaurant/tables/${id}`),
+    rstMoveTable:           (id, to, merge) => request('POST', `/restaurant/tables/${id}/move`, { to_table_id: to, merge }),
+    rstDineInBills:         ()          => request('GET',    '/restaurant/orders?status=unpaid&type=dine_in&per_page=100'),
     rstSaveTablePositions:  (positions) => request('POST',   '/restaurant/tables/positions', { positions }),
 
     // Restaurant Reports (js/restaurant-reports.js)

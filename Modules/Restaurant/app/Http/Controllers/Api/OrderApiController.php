@@ -19,6 +19,7 @@ use Modules\Restaurant\Services\MenuService;
 use Modules\Restaurant\Services\MenuSetService;
 use Modules\Restaurant\Services\OrderService;
 use Modules\Restaurant\Services\RestaurantSettingsService;
+use Modules\Restaurant\Services\TableMoveService;
 
 class OrderApiController extends Controller
 {
@@ -294,6 +295,29 @@ class OrderApiController extends Controller
         return response()->json(['data' => $this->formatOrder($order)]);
     }
 
+    /** Move the open orders of a table to a free one, or merge them with another table's bill. */
+    public function moveTable(Request $request, RestaurantTable $restaurantTable, TableMoveService $mover): JsonResponse
+    {
+        $business = $this->resolveBusiness($request);
+        if ($business instanceof JsonResponse) return $business;
+        if ((int) $restaurantTable->business_id !== (int) $business->id) {
+            return response()->json(['error' => 'Not found'], 404);
+        }
+
+        $data = $request->validate([
+            'to_table_id' => ['required', 'integer', Rule::exists('restaurant_tables', 'id')->where('business_id', $business->id)],
+            'merge'       => ['required', 'boolean'],
+        ]);
+        $to     = RestaurantTable::findOrFail($data['to_table_id']);
+        $orders = $mover->move($restaurantTable, $to, (bool) $data['merge'])->load(['table', 'items']);
+
+        return response()->json(['data' => [
+            'from'   => ['id' => (int) $restaurantTable->id, 'name' => $restaurantTable->name, 'status' => $restaurantTable->fresh()->status],
+            'to'     => ['id' => (int) $to->id, 'name' => $to->name, 'status' => $to->fresh()->status],
+            'orders' => $orders->map(fn (Order $o) => $this->formatOrder($o))->values()->all(),
+        ]]);
+    }
+
     public function itemStatuses(Request $request): JsonResponse
     {
         $business = $this->resolveBusiness($request);
@@ -337,6 +361,8 @@ class OrderApiController extends Controller
         return response()->json([
             'data' => [
                 'items' => array_map(fn (OrderItem $i) => $this->formatItem($i), $newItems),
+                // Another till may have moved the order to a new table
+                'table' => $order->table ? ['id' => (int) $order->table->id, 'name' => $order->table->name] : null,
             ],
         ]);
     }

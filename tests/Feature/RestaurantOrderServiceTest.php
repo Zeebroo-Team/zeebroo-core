@@ -17,6 +17,8 @@ use Modules\Restaurant\Services\IngredientStockService;
 use Modules\Restaurant\Services\MenuOptionService;
 use Modules\Restaurant\Services\OrderService;
 use Modules\Restaurant\Services\RestaurantSettingsService;
+use Modules\Restaurant\Services\TableMoveService;
+use Modules\Restaurant\Services\TableStatusService;
 
 // Restaurant orders: per-business order numbers, when a table is freed,
 // stock going back on remove/cancel, and paying an order only once.
@@ -738,4 +740,69 @@ it('finishes the booking when the guests pay, but keeps their table when only an
     expect(rstTableStatus())->toBe('occupied')->and($guests->fresh()->status)->toBe('seated');
     $svc->markPaid($b, 1);
     expect(rstTableStatus())->toBe('available')->and($guests->fresh()->status)->toBe('completed');
+});
+
+function rstMove(OrderService $svc, int $from, int $to, bool $merge = false)
+{
+    return (new TableMoveService($svc, new TableStatusService()))
+        ->move(RestaurantTable::findOrFail($from), RestaurantTable::findOrFail($to), $merge);
+}
+
+it('moves every unpaid order and the seated booking to a free table', function () {
+    $svc = rstOrderService();
+    DB::table('restaurant_tables')->insert(['id' => 6, 'business_id' => 1, 'name' => 'T6', 'status' => 'available']);
+    $guests = \Modules\Restaurant\Models\Reservation::create([
+        'business_id' => 1, 'table_id' => 5, 'customer_name' => 'Nimal', 'party_size' => 2, 'reserved_at' => now(), 'status' => 'seated',
+    ]);
+    $old = rstPlace($svc, 1, 5);
+    $old->update(['status' => 'paid']); // the guests before them
+    [$a, $b] = [rstPlace($svc, 1, 5), rstPlace($svc, 1, 5)];
+
+    expect(rstMove($svc, 5, 6)->modelKeys())->toBe([$a->id, $b->id])
+        ->and([$a->fresh()->table_id, $b->fresh()->table_id, $old->fresh()->table_id])->toEqual([6, 6, 5])
+        ->and(rstTableStatus())->toBe('available')
+        ->and(RestaurantTable::find(6)->status)->toBe('occupied')
+        ->and($guests->fresh()->table_id)->toEqual(6);
+
+    $svc->markPaid($a->fresh(), 1);
+    $svc->markPaid($b->fresh(), 1);
+    expect(RestaurantTable::find(6)->status)->toBe('available')->and($guests->fresh()->status)->toBe('completed');
+});
+
+it('merges two tables, and the bill they join decides about the service charge', function () {
+    $svc = rstOrderService(charges: [10, []]);
+    DB::table('restaurant_tables')->insert(['id' => 6, 'business_id' => 1, 'name' => 'T6', 'status' => 'available']);
+    [$a, $b] = [rstPlace($svc, 1, 5), rstPlace($svc, 1, 6)];
+    $svc->setServiceChargeWaived($b, true);
+
+    rstMove($svc, 5, 6, true);
+    expect($a->fresh()->table_id)->toEqual(6)
+        ->and($a->fresh()->total)->toEqual('900.00')
+        ->and(Order::where('table_id', 6)->count())->toBe(2)
+        ->and(rstTableStatus())->toBe('available');
+});
+
+it('refuses a move that no longer fits what is on the tables', function () {
+    $svc = rstOrderService();
+    DB::table('restaurant_tables')->insert([
+        ['id' => 6, 'business_id' => 1, 'name' => 'T6', 'status' => 'available'],
+        ['id' => 7, 'business_id' => 1, 'name' => 'T7', 'status' => 'inactive'],
+    ]);
+    $no = fn (int $from, int $to, bool $merge, string $why) => expect(fn () => rstMove($svc, $from, $to, $merge))->toThrow(ValidationException::class, $why);
+
+    $no(5, 6, false, 'has no open order');
+    $a = rstPlace($svc, 1, 5);
+    $no(5, 5, false, 'Choose another table');
+    $no(5, 7, false, 'is not in use');
+    $no(5, 6, true, 'is free now');
+    $b = rstPlace($svc, 1, 6);
+    $no(5, 6, false, 'was taken a moment ago');
+
+    // Part of either bill paid
+    foreach ([[$a, 'T5'], [$b, 'T6']] as [$order, $name]) {
+        DB::table('restaurant_order_payments')->delete();
+        DB::table('restaurant_order_payments')->insert(['business_id' => 1, 'order_id' => $order->id, 'sale_id' => 1, 'mode' => 'amount', 'amount' => 100]);
+        $no(5, 6, true, "Part of the bill of {$name}");
+    }
+    expect($a->fresh()->table_id)->toEqual(5);
 });
