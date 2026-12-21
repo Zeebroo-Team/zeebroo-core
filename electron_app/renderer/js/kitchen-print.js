@@ -6,7 +6,7 @@
 // with the menu categories it makes. Which printer a station prints to is a
 // per-computer choice kept by the main process (electronAPI.getKitchenPrinters).
 //
-//   window.rstKitchenPrint(order, items, { reprint, added })
+//   window.rstKitchenPrint(order, items, { reprint, added, cancelled })
 //       Splits the items by station and prints one ticket per station, one
 //       after another. A computer with no kitchen printer chosen prints nothing.
 //   window.openKitchenPrinters()
@@ -68,7 +68,7 @@
   const wantsPreview = () => (typeof _rst !== 'undefined' && _rst.receipt?.kitchen_print) === 'preview';
 
   /** One ticket per station that has items: [{ station, printer, ticket }], in station order. */
-  function ticketJobs(order, items, printers, { reprint, added }) {
+  function ticketJobs(order, items, printers, { reprint, added, cancelled }) {
     const { stations, first, byItem } = stationIndex();
     const groups = new Map();
     for (const it of items || []) {
@@ -93,7 +93,7 @@
         time,
         customer:    order.customer_name || '',
         note:        order.notes || '',
-        reprint, added,
+        reprint, added, cancelled,
         items:       groups.get(st.id),
       },
     }));
@@ -106,6 +106,7 @@
     const flag = t.reprint ? '** REPRINT **' : (t.added ? '** ADDED ITEMS **' : '');
     return `<div class="rcpt-paper" data-lang="en" data-paper="${paper === 58 ? '58' : '80'}" style="font-family:'Courier New',monospace;color:#000">
       <div style="text-align:center;font-weight:800;font-size:15pt;letter-spacing:.04em">${esc(String(t.station || 'Kitchen').toUpperCase())}</div>
+      ${t.cancelled ? '<div style="text-align:center;font-weight:800;font-size:15pt;border:2px solid #000;margin:3px 0">CANCELLED</div><div style="text-align:center;font-size:8.5pt;font-weight:700">Do not make these</div>' : ''}
       ${flag ? `<div style="text-align:center;font-size:8.5pt;font-weight:700">${flag}</div>` : ''}
       <hr style="border:none;border-top:2px solid #000;margin:5px 0">
       <div style="font-weight:800;font-size:12pt">${esc(t.title)}</div>
@@ -238,7 +239,7 @@
    * items: [{ menu_item_id, name, quantity, options_label, notes, status }]
    * With the preview on, resolves once the preview is closed.
    */
-  async function printTickets(order, items, { reprint = false, added = false } = {}) {
+  async function printTickets(order, items, { reprint = false, added = false, cancelled = false } = {}) {
     if (!hasPrinting()) {
       if (reprint) toast('Kitchen tickets print from the desktop app only.', 'warning');
       return;
@@ -252,7 +253,7 @@
       return;
     }
 
-    const jobs = ticketJobs(order, items, printers, { reprint, added });
+    const jobs = ticketJobs(order, items, printers, { reprint, added, cancelled });
     if (!jobs.length) return;
     if (preview) return showPreview(jobs, { reprint });
     await sendJobs(jobs, { reprint });

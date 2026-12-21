@@ -617,7 +617,8 @@ const API = (() => {
     rstKdsOrders:      ()                 => request('GET',   '/restaurant/orders?status=open&per_page=100'),
     rstAddItems:       (orderId, items)   => request('POST',  `/restaurant/orders/${orderId}/items`, { items }),
     rstUpdateItemStatus:(orderId, itemId, status) => request('PATCH', `/restaurant/orders/${orderId}/items/${itemId}/status`, { status }),
-    rstDeleteItem:     (orderId, itemId)  => request('DELETE', `/restaurant/orders/${orderId}/items/${itemId}`),
+    // body: { quantity, reason, food_made }; the last two once the kitchen has started
+    rstRemoveItem:     (orderId, itemId, body) => request('POST', `/restaurant/orders/${orderId}/items/${itemId}/remove`, body),
     rstCompleteOrder:  (orderId, paymentMethod, amountTendered) =>
       request('POST', `/restaurant/orders/${orderId}/complete`, { payment_method: paymentMethod, amount_tendered: amountTendered }),
     rstClearOrder:     (orderId)          => request('DELETE', `/restaurant/orders/${orderId}`),

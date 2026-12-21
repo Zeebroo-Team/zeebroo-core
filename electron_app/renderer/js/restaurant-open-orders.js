@@ -8,7 +8,8 @@
    being typed.
 
    The server's list is read when the POS opens and every 15 seconds, so orders
-   come back after a restart and show on every till.
+   come back after a restart and show on every till. The orders of a table are read
+   the same way (loadTable) while its tab is open.
    ══════════════════════════════════════════════════════════════════════════ */
 (function () {
   'use strict';
@@ -76,7 +77,7 @@
 
   /** Orders taken offline that have uploaded since: switch to the ids the server gave them. */
   async function findUploaded() {
-    for (const key of [...billKeys('takeaway'), ...billKeys('delivery')]) {
+    for (const key of Object.keys(_rstPos.carts)) {
       const cartObj = _rstPos.carts[key];
       const temp = [...new Set([billId(key), ...linesOf(cartObj, 'ordered').map(i => i.orderId)])].filter(id => id < 0);
       const real = {};
@@ -90,6 +91,7 @@
       Object.values(cartObj.cart).forEach(i => { i.orderId = to(i.orderId); });
       cartObj.orders.forEach(o => { o.id = to(o.id); });
       cartObj.feeOrderId = to(cartObj.feeOrderId);
+      if (!billId(key)) continue; // a table keeps its tab
       const newKey = `${_rstPosBaseTab(key)}:${to(billId(key))}`;
       if (newKey === key) continue;
       _rstPos.carts[newKey]        = cartObj;
@@ -98,6 +100,52 @@
       delete _rstPos.activeOrders[key];
       if (_rstPos.activeTab === key) _rstPos.activeTab = newKey;
     }
+  }
+
+  const tablesLoading = new Set();
+
+  /** Read a table's unpaid orders into its tab. */
+  async function loadTable(id) {
+    const key = String(id);
+    if (tablesLoading.has(key)) return;
+    tablesLoading.add(key);
+    try {
+      for (let attempt = 0; attempt < 3; attempt++) {
+        if (holds || paying()) return;
+        const at = version;
+        await findUploaded();
+        const res = await API.rstTableOrders(id);
+        if (res.status !== 200 || holds || paying()) return;
+        if (at === version) { applyTable(key, res); return; }
+      }
+    } finally {
+      tablesLoading.delete(key);
+    }
+  }
+
+  function applyTable(key, res) {
+    const c      = _rstPosGetCart(key);
+    const lines  = linesOf(c, 'ordered');
+    const table  = _rst.tables.find(t => String(t.id) === key);
+    const live   = newest((res.body?.data || []).filter(o => OPEN.includes(o.status)));
+    const here   = _rstPosTabKey(_rstPos.activeTab) === key;
+    if (res.offline && lines.length) return; // this PC's copy: we already know more
+    if (!live.length) {
+      if (!lines.length) { _rstPos.activeOrders[key] = null; return; }
+      if (lines.some(i => i.orderId < 0)) return; // not uploaded yet
+      _rstPosFinishBill(key);
+      if (here) toast('The order on this table was paid or cancelled.', 'info');
+      return;
+    }
+
+    const changed = syncBill(key, live);
+    if (table && table.status !== 'occupied') {
+      table.status = 'occupied';
+      const badge = $('#rst-pos-hdr-badge');
+      if (here && badge) { badge.className = 'rst-pos-hdr-badge occupied'; badge.textContent = 'Occupied'; }
+    }
+    if (changed && here) { _rstPosFillFields(true); _rstPosRenderCart(); }
+    _rstPosRenderTabBar();
   }
 
   function apply({ orders, offline, complete }) {
@@ -221,7 +269,7 @@
     const type = _rstPosBaseTab(key);
     const old  = _rstPos.carts[key];
     const here = _rstPos.activeTab === key;
-    if (!elsewhere) [...(old?.orders || []), ..._rstPay.orders].forEach(o => paidHere.add(o.id));
+    if (!elsewhere) [...(old?.orders || []), ...(_rstPay.tabKey === key ? _rstPay.orders : [])].forEach(o => paidHere.add(o.id));
     delete _rstPos.carts[key];
     delete _rstPos.activeOrders[key];
 
@@ -243,6 +291,23 @@
       toast(`This order was paid or cancelled.${unsent.length ? ' Dishes you had not sent are in the new order.' : ''}`, 'info');
     }
     if (!elsewhere) load();
+  }
+
+  /** A dish was taken off an order here. order: as the server has it now, null = just read it again. */
+  function itemRemoved(tabKey, order) {
+    const c = _rstPos.carts[tabKey];
+    if (c && order) {
+      version++;
+      const gone = order.status === 'cancelled';
+      Object.keys(c.cart).forEach(k => { if (c.cart[k].status === 'ordered' && c.cart[k].orderId === order.id) delete c.cart[k]; });
+      if (!gone) (order.items || []).forEach(i => { c.cart[`db_${i.id}`] = _rstPosSentLine(i, order.id, order.status); });
+      c.orders = c.orders.flatMap(o => (o.id !== order.id ? [o] : gone ? [] : [order]));
+      if (_rstPos.activeOrders[tabKey]?.id === order.id) _rstPos.activeOrders[tabKey] = gone ? (c.orders.find(o => o.status !== 'paid') || null) : order;
+      if (!linesOf(c, 'ordered').length) { _rstPosFinishBill(tabKey); return; }
+      if (_rstPosTabKey(_rstPos.activeTab) === tabKey) _rstPosRenderCart();
+      _rstPosRenderTabBar();
+    }
+    if (isCounter(tabKey)) load(); else loadTable(tabKey);
   }
 
   // ── What is showing ──────────────────────────────────────────────────────
@@ -335,7 +400,10 @@
   }
 
   function tick() {
-    if (++ticks % 3 === 0) load();
+    if (++ticks % 3 === 0) {
+      load();
+      if (!isCounter(_rstPos.activeTab)) loadTable(_rstPos.activeTab);
+    }
     else if (listOpen) render();
   }
 
@@ -400,6 +468,6 @@
   $('#roo-new')?.addEventListener('click', () => _rstPosSwitchTab(_rstPosBaseTab(_rstPos.activeTab), { compose: true }));
 
   window.RstOpenOrders = {
-    load, tick, render, hold, opened, beforeAdd, summary, billId, sent, closeBill, markSaved, takePayment,
+    load, loadTable, tick, render, itemRemoved, hold, opened, beforeAdd, summary, billId, sent, closeBill, markSaved, takePayment,
   };
 })();

@@ -284,3 +284,44 @@ it('needs a valid period and the reports permission', function () {
     DB::table('business_members')->update(['permissions' => json_encode(['rst_reports'])]);
     $this->getJson($url)->assertOk();
 });
+
+it('puts back or wastes the ingredients of a dish removed from a served order, once', function () {
+    $stock = app(IngredientStockService::class);
+    $order = Order::findOrFail(rrpOrder('2026-12-21 08:00:00', [[1, 'Kottu', 3, 1000], [1, 'Kottu', 1, 1000]], ['status' => 'served', 'sale_id' => null]));
+    $svc   = app(\Modules\Restaurant\Services\OrderService::class);
+    $stock->deductForOrder($order); // 4 x 2
+    $item = $order->items()->firstOrFail();
+    expect(rrpRice())->toBe([42.0, 8.0, 0.0]);
+
+    $svc->removeItem($order, $item, ['quantity' => 1, 'food_made' => false]);
+    expect(rrpRice())->toBe([44.0, 6.0, 0.0])->and((float) $item->fresh()->food_cost)->toBe(400.0);
+
+    $svc->removeItem($order, $item, ['quantity' => 1, 'food_made' => true]);
+    expect(rrpRice())->toBe([44.0, 4.0, 2.0]);
+
+    // Cancelling the rest gives back only what is left on the order.
+    $svc->cancel($order, false);
+    expect(rrpRice())->toBe([48.0, 0.0, 2.0]);
+});
+
+it('gives a removed dish its share when stock ran short', function () {
+    $stock = app(IngredientStockService::class);
+    $order = Order::findOrFail(rrpOrder('2026-12-21 08:00:00', [[1, 'Kottu', 50, 1000]], ['status' => 'served', 'sale_id' => null])); // needs 100, has 50
+    $stock->deductForOrder($order);
+
+    app(\Modules\Restaurant\Services\OrderService::class)->removeItem($order, $order->items()->firstOrFail(), ['quantity' => 10, 'food_made' => false]);
+
+    expect(rrpRice())->toBe([10.0, 40.0, 0.0]);
+});
+
+it('lists removed dishes with the reason and who did it', function () {
+    $id = rrpOrder('2026-12-21 08:00:00', [], ['status' => 'preparing', 'sale_id' => null]);
+    DB::table('restaurant_item_removals')->insert(['business_id' => 3, 'order_id' => $id, 'name' => 'Kottu', 'quantity' => 2, 'unit_price' => 1000,
+        'order_status' => 'preparing', 'food_made' => true, 'reason' => 'Took too long', 'removed_by_name' => 'Nimal', 'created_at' => '2026-12-21 08:30:00']);
+
+    $data = rrpGet('sales', ['view' => 'removed']);
+
+    expect($data['rows'])->toHaveCount(1)
+        ->and($data['rows'][0])->toMatchArray(['name' => 'Kottu', 'quantity' => 2, 'value' => 2000, 'reason' => 'Took too long', 'made' => 'Yes', 'by' => 'Nimal'])
+        ->and(rrpTile($data, 'Already made'))->toBe(2);
+});

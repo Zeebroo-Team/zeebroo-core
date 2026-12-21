@@ -51877,12 +51877,14 @@ function rstOpenDetail(order) {
       ].filter(Boolean).map(([icon, text]) =>
         `<div class="rst-od-delivery-row"><i class="fa ${icon}"></i><span>${escHtml(text)}</span></div>`).join('')
     : '';
+  const canRemove = ['pending', 'preparing', 'ready', 'served'].includes(order.status);
   itemsEl.innerHTML = (deliveryRows ? `<div class="rst-od-delivery">${deliveryRows}</div>` : '') +
     order.items.map(i => `
     <div class="rst-od-item-row">
       <div class="rst-od-item-name">${escHtml(i.name)}</div>
       <div class="rst-od-item-qty">× ${i.quantity}</div>
       <div class="rst-od-item-price">${formatMoney(i.line_total, {currency: cur})}</div>
+      ${canRemove && window.RstRemoveItem.allowed(order.id, i.id, order.paid_amount) ? `<button class="rst-poi-del" data-item="${i.id}" title="Remove from the order" aria-label="Remove from the order"><i class="fa fa-xmark"></i></button>` : ''}
     </div>`).join('') +
     (order.charge_lines || []).map(l => `
       <div class="rst-od-item-row rst-od-charge-row">
@@ -51902,6 +51904,14 @@ function rstOpenDetail(order) {
         <div class="rst-od-item-qty"></div>
         <div class="rst-od-item-price">${formatMoney(order.balance, {currency: cur})}</div>
       </div>` : '');
+
+  itemsEl.querySelectorAll('.rst-poi-del').forEach(btn => {
+    btn.addEventListener('click', () => window.RstRemoveItem.start(order.id, Number(btn.dataset.item), btn, changed => {
+      if (changed && changed.status !== 'cancelled') rstOpenDetail(changed);
+      else $('#rst-od-modal').style.display = 'none';
+      rstLoadOrders();
+    }));
+  });
 
   // Status transition buttons
   const flow = {
@@ -52326,7 +52336,6 @@ const _rstPos = {
   activeTab:    'takeaway',
   carts:        {},         // tabKey → { cart:{key→item}, custName, custPhone }
   activeOrders: {},         // tabKey → order object | null (undefined = not yet loaded)
-  loadingOrders: new Set(),
 };
 
 function _rstPosTabKey(tab) { return String(tab); }
@@ -52453,7 +52462,7 @@ async function rstPosInit() {
   if (currEl) currEl.textContent = _rstPos.currency;
 
   // Load active orders for occupied tables in the background
-  _rst.tables.filter(t => t.status === 'occupied').forEach(t => _rstPosLoadTableOrder(t.id));
+  _rst.tables.filter(t => t.status === 'occupied').forEach(t => window.RstOpenOrders.loadTable(t.id));
   // Open takeaway and delivery orders, also those from before a restart or from other tills
   window.RstOpenOrders.load();
 
@@ -52521,7 +52530,7 @@ async function _rstPosPollItems() {
     Object.entries(orderGroups).forEach(([orderId, items]) => {
       const rawStatus = orderStatusMap[Number(orderId)];
       // Taken offline and just uploaded: it has another id now, RstOpenOrders finds it
-      if (!rawStatus && Number(orderId) < 0 && !_rstPosIsTableTab(tabKey)) return;
+      if (!rawStatus && Number(orderId) < 0) return;
       const kitStatus = STATUS_MAP[rawStatus] || (rawStatus ? 'pending' : 'served');
 
       // Keep activeOrders status in sync for _rstPosAddItem to read
@@ -52645,10 +52654,7 @@ function _rstPosSwitchTab(tabId, opts = {}) {
   if (table) {
     if (nameEl)  nameEl.textContent  = table.name;
     if (badgeEl) { badgeEl.className = `rst-pos-hdr-badge ${table.status}`; badgeEl.textContent = table.status.charAt(0).toUpperCase() + table.status.slice(1); badgeEl.style.display = ''; }
-    const tabKey = _rstPosTabKey(tabId);
-    if (_rstPos.activeOrders[tabKey] === undefined && !_rstPos.loadingOrders.has(tabId)) {
-      _rstPosLoadTableOrder(tabId);
-    }
+    window.RstOpenOrders.loadTable(tabId);
   }
 
   const delWrap = $('#rst-pos-delivery-fields');
@@ -52685,42 +52691,6 @@ function _rstPosSentLine(item, orderId, kitchenStatus) {
     dbId:          item.id,
     orderId,
   };
-}
-
-// ── Load active orders for a table → populate cart ────────────────────────────
-async function _rstPosLoadTableOrder(tableId) {
-  if (_rstPos.loadingOrders.has(tableId)) return;
-  _rstPos.loadingOrders.add(tableId);
-  const res = await API.rstTableOrders(tableId);
-  _rstPos.loadingOrders.delete(tableId);
-
-  const tabKey = String(tableId);
-  if (res.status !== 200) { _rstPos.activeOrders[tabKey] = null; return; }
-
-  // API returns orders latest-first; track the most recent one as the primary
-  // so the next "Send to Kitchen" can add to it if it's still pending.
-  const orders = res.body?.data || [];
-  _rstPos.activeOrders[tabKey] = orders[0] || null;
-
-  if (orders.length) {
-    const cartObj = _rstPosGetCart(tabKey);
-    if (orders.some(o => o.service_charge_waived)) cartObj.scWaived = true;
-    cartObj.paidAmount = Math.round(orders.reduce((s, o) => s + (Number(o.paid_amount) || 0), 0) * 100) / 100;
-    const { cart } = cartObj;
-    orders.forEach(order => {
-      (order.items || []).forEach(item => {
-        const already = Object.values(cart).some(c => c.dbId === item.id);
-        if (!already) {
-          cart[`db_${item.id}`] = _rstPosSentLine(item, order.id, item.status || 'pending');
-        }
-      });
-    });
-  }
-
-  if (_rstPosTabKey(_rstPos.activeTab) === tabKey) {
-    _rstPosRenderCart();
-    _rstPosRenderTabBar();
-  }
 }
 
 // ── Add menu item to cart ─────────────────────────────────────────────────────
@@ -52928,7 +52898,7 @@ function _rstPosRenderCart() {
       total += lineTotal;
       const [icon, label, cls] = BADGE[item.kitchenStatus] || BADGE.pending;
       const row = document.createElement('div');
-      row.className = 'rst-poi-row';
+      row.className = 'rst-poi-row ordered-row';
       row.dataset.key = key;
       row.innerHTML = `
         <div class="rst-poi-accent ordered"></div>
@@ -52943,7 +52913,12 @@ function _rstPosRenderCart() {
             ${item.optionsLabel ? `<span class="rst-poi-notes-txt rst-poi-opts">${escHtml(item.optionsLabel)}</span>` : ''}
             ${item.notes ? `<span class="rst-poi-notes-txt">${escHtml(item.notes)}</span>` : ''}
           </div>
-        </div>`;
+        </div>
+        ${window.RstRemoveItem.allowed(item.orderId, item.dbId, _rstPosGetCart().paidAmount) ? '<button class="rst-poi-del" title="Remove from the order" aria-label="Remove from the order"><i class="fa fa-xmark"></i></button>' : ''}`;
+      row.querySelector('.rst-poi-del')?.addEventListener('click', e => {
+        const tabKey = _rstPosTabKey(_rstPos.activeTab);
+        window.RstRemoveItem.start(item.orderId, item.dbId, e.currentTarget, order => window.RstOpenOrders.itemRemoved(tabKey, order));
+      });
       itemsEl.appendChild(row);
     });
   }
@@ -53299,6 +53274,8 @@ $('#rst-pos-submit')?.addEventListener('click', async () => {
   if (tableId) {
     const t = _rst.tables.find(t => t.id === tableId);
     if (t) t.status = 'occupied';
+    const badgeEl = $('#rst-pos-hdr-badge');
+    if (badgeEl && _rstPosTabKey(_rstPos.activeTab) === tabKey) { badgeEl.className = 'rst-pos-hdr-badge occupied'; badgeEl.textContent = 'Occupied'; }
   }
 
   toast('Sent to kitchen!', 'success');

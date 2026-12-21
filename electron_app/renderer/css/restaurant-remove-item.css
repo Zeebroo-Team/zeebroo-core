@@ -1,0 +1,24 @@
+/* Restaurant: take a dish off a sent order (js/restaurant-remove-item.js).
+   Shares .rcx-* with restaurant-cancel.css */
+.rri-window .rcx-q { margin: 0 0 10px; font-size: 14px; text-align: left; }
+.rri-qty {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px;
+  border: 1px solid var(--mac-line); border-radius: 12px; background: var(--mac-panel); color: var(--mac-text);
+  font-size: 13.5px; font-weight: 500;
+}
+.rri-qty small { display: block; font-size: 12px; font-weight: 400; color: var(--mac-muted); }
+.rri-qty + [data-why]:not(:empty) { margin-top: 18px; }
+.rri-reasons { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+.rri-reason {
+  padding: 7px 12px; border: 1px solid var(--mac-line); border-radius: 999px; background: var(--mac-panel);
+  color: var(--mac-text); font: inherit; font-size: 13px; cursor: pointer; transition: border-color .15s, background .15s;
+}
+.rri-reason:hover, .rri-reason:focus-visible { outline: none; border-color: var(--accent); }
+.rri-reason.is-picked { border-color: var(--accent); background: var(--accent); color: #fff; }
+.rri-other { display: block; width: 100%; box-sizing: border-box; margin: -8px 0 18px; padding: 8px 10px; }
+.rri-error { margin-top: 14px; }
+/* The button on a sent dish */
+.rst-poi-row.ordered-row .rst-poi-del { opacity: .6; }
+.rst-poi-row.ordered-row:hover .rst-poi-del, .rst-poi-row.ordered-row .rst-poi-del:focus-visible { opacity: 1; }
+.rst-od-item-row .rst-poi-del { margin-right: 0; }
+@media (prefers-reduced-motion: reduce) { .rri-reason { transition: none; } }

@@ -44,6 +44,7 @@ beforeEach(function () {
 
     DB::table('businesses')->insert(['id' => 3, 'user_id' => 1, 'name' => 'Cafe']);
     DB::table('restaurant_orders')->insert(['id' => 7, 'business_id' => 3, 'order_number' => 'O7', 'order_type' => 'takeaway', 'status' => 'pending']);
+    DB::table('restaurant_order_items')->insert(['id' => 70, 'order_id' => 7, 'name' => 'Kottu', 'quantity' => 2, 'unit_price' => 900]);
     $this->withHeader('X-Business-Id', '3');
 });
 
@@ -90,6 +91,7 @@ it('refuses each action without its permission and lets it through with it', fun
     'take an order'        => ['POST', '/orders', ['rst_pos', 'rst_orders']],
     'add items'            => ['POST', '/orders/7/items', ['rst_pos', 'rst_orders']],
     'take payment'         => ['POST', '/orders/7/complete', ['rst_pos']],
+    'remove a dish'        => ['POST', '/orders/7/items/70/remove', ['rst_orders']],
     'take part of a bill'  => ['POST', '/orders/pay-part', ['rst_pos']],
     'see orders'           => ['GET', '/orders', ['rst_pos', 'rst_orders', 'rst_kitchen']],
     'add a table'          => ['POST', '/tables', ['rst_floor']],

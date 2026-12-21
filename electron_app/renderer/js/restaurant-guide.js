@@ -458,6 +458,12 @@
               next: 'The kitchen ticket prints again on the kitchen printer.',
             },
             {
+              icon: 'fa-xmark', name: 'Remove a sent dish', group: 'Order',
+              what: 'Takes a dish off an order the kitchen already has. Needs the Orders permission and internet.',
+              how: ['Open the order and click the x on the dish.', 'If there is more than one, choose how many.', 'If cooking has started, choose a reason and say if the food was already made.'],
+              next: 'The bill goes down and a CANCELLED ticket prints in the kitchen. It is not possible once part of the bill is paid.',
+            },
+            {
               icon: 'fa-percent', name: 'Service charge and tax', group: 'Setup',
               what: 'Sets the service charge, taxes and the customer copy.',
               how: ['Click Setup, then Service charge and tax.', 'Set the service charge (%) for each order type and choose the taxes.', 'Save.'],

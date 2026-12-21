@@ -236,6 +236,8 @@ const ONLINE_ONLY_WRITES = new RegExp([
   '^/restaurant/reservations(/|$)',
   // Restaurant menus: the server checks the dishes, and every till reads them
   '^/restaurant/(menus|menu-designer)(/|$)',
+  // Taking a dish off a sent order: the server checks what the kitchen and other tills did
+  '^/restaurant/orders/-?\\d+/items/-?\\d+/remove$',
   // The food cost limit: the reports that use it are worked out on the server
   '^/restaurant/reports(/|$)',
   '^/mail/(send|sync|test|verify-credentials)$',
