@@ -54970,17 +54970,17 @@ async function _rstIngrOpenTxn(ing) {
     return;
   }
   $('#rst-ingr-txn-tbody').innerHTML = rows.map(t => {
-    const isIn = (t.quantity || t.qty || 0) > 0;
-    const qty = t.quantity || t.qty || 0;
+    const qty = parseFloat(t.quantity_change) || 0; // decimal string, negative = stock out
+    const isIn = qty > 0;
     const color = isIn ? '#16a34a' : '#dc2626';
     const sign = isIn ? '+' : '';
-    const date = t.created_at ? new Date(t.created_at).toLocaleString() : '—';
-    const type = t.type || (isIn ? 'Stock In' : 'Usage');
+    const date = t.created_at ? new Date(t.created_at).toLocaleString() : '-';
+    const type = { purchase: 'Purchase', deduction: 'Used in Order', adjustment: 'Adjustment', waste: 'Waste' }[t.type] || t.type || '-';
     return `<tr>
       <td style="color:var(--text-muted);font-size:11px">${date}</td>
       <td>${escHtml(type)}</td>
-      <td style="text-align:right;font-weight:700;color:${color}">${sign}${qty} ${ing.unit}</td>
-      <td style="color:var(--text-muted)">${escHtml(t.notes || '—')}</td>
+      <td style="text-align:right;font-weight:700;color:${color}">${sign}${qty} ${escHtml(ing.unit)}</td>
+      <td style="color:var(--text-muted)">${escHtml(t.notes || '-')}</td>
     </tr>`;
   }).join('');
 }
