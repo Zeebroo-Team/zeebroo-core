@@ -62,6 +62,9 @@ beforeEach(function () {
         '2026_12_18_120000_add_service_charge_and_tax_to_restaurant_orders',
         '2026_12_18_130000_add_options_to_restaurant_menu_and_order_items',
         '2026_12_18_140000_create_restaurant_order_payments_table',
+        '2026_12_24_120000_add_payment_method_to_restaurant_orders',
+        '2026_12_24_130000_add_bill_order_id_to_restaurant_orders',
+        '2026_12_24_140000_create_restaurant_item_removals_table',
     ] as $m) {
         (require base_path("Modules/Restaurant/database/migrations/{$m}.php"))->up();
     }
@@ -80,6 +83,7 @@ function rstOrderService(?SaleStockConsumptionService $stock = null, ?Ingredient
     $ingredients ??= tap(Mockery::mock(IngredientStockService::class), function ($m) {
         $m->shouldReceive('deductForOrder')->byDefault();
         $m->shouldReceive('restoreForOrder')->byDefault();
+        $m->shouldReceive('wasteForOrder')->byDefault();
     });
     $settings = Mockery::mock(RestaurantSettingsService::class);
     $settings->shouldReceive('snapshotFor')->andReturn([
@@ -184,18 +188,41 @@ it('cancels an order left with no lines instead of deleting it', function () {
         ->and(rstTableStatus())->toBe('available');
 });
 
-it('gives ingredients back when a served order is cancelled', function () {
+it('asks what happens to the ingredients of a cancelled order', function (array $steps, ?bool $foodMade, ?bool $restoreAsWaste, bool $waste) {
     $ingredients = Mockery::mock(IngredientStockService::class);
-    $ingredients->shouldReceive('deductForOrder')->once();
-    $ingredients->shouldReceive('restoreForOrder')->once();
+    $ingredients->shouldReceive('deductForOrder');
+    $ingredients->shouldReceive('restoreForOrder')->times($restoreAsWaste === null ? 0 : 1)
+        ->withArgs(fn ($o, $asWaste) => $asWaste === $restoreAsWaste);
+    $ingredients->shouldReceive('wasteForOrder')->times($waste ? 1 : 0);
     $svc = rstOrderService(null, $ingredients);
 
     $order = rstPlace($svc);
-    foreach (['preparing', 'ready', 'served', 'cancelled'] as $s) {
+    foreach ($steps as $s) {
         $svc->transitionStatus($order->fresh(), $s);
     }
 
-    expect($order->fresh()->status)->toBe('cancelled');
+    expect($svc->transitionStatus($order->fresh(), 'cancelled', $foodMade))->toBeTrue()
+        ->and($order->fresh()->status)->toBe('cancelled');
+})->with([
+    'not started'                  => [[], false, null, false],
+    'started, made'                => [['preparing'], true, null, true],
+    'started, not made'            => [['preparing'], false, null, false],
+    'started, nobody asked'        => [['preparing'], null, null, false],
+    'ready, nobody asked'          => [['preparing', 'ready'], null, null, true],
+    'served, made'                 => [['preparing', 'ready', 'served'], true, true, false],
+    'served, not made'             => [['preparing', 'ready', 'served'], false, false, false],
+]);
+
+it('counts a button pressed on two screens only once', function () {
+    $ingredients = Mockery::mock(IngredientStockService::class);
+    $ingredients->shouldReceive('deductForOrder')->once();
+    $svc   = rstOrderService(null, $ingredients);
+    $order = rstPlace($svc);
+    $order->update(['status' => 'ready']);
+    [$tillA, $tillB] = [$order->fresh(), $order->fresh()];
+
+    expect($svc->transitionStatus($tillA, 'served'))->toBeTrue()
+        ->and($svc->transitionStatus($tillB, 'served'))->toBeFalse();
 });
 
 it('will not take payment for a paid or cancelled order', function () {
@@ -401,6 +428,7 @@ function rstSplitServices(array &$sales, array $charges = []): array
     $ingredients = tap(Mockery::mock(IngredientStockService::class), function ($m) {
         $m->shouldReceive('deductForOrder')->byDefault();
         $m->shouldReceive('restoreForOrder')->byDefault();
+        $m->shouldReceive('wasteForOrder')->byDefault();
     });
     $settings = Mockery::mock(RestaurantSettingsService::class);
     $settings->shouldReceive('snapshotFor')->andReturn([
@@ -560,4 +588,59 @@ it('charges the menu price plus options when a line is sold from a menu', functi
 
     expect((float) $order->items()->first()->unit_price)->toBe(700.0)
         ->and((float) $order->fresh()->total)->toBe(1400.0);
+});
+
+/** A takeaway (or other type) order added to the bill of another one. */
+function rstFollowUp(OrderService $svc, int $billOrderId, string $type = 'takeaway', int $businessId = 1): Order
+{
+    return $svc->create(Business::findOrFail($businessId), [
+        'order_type'    => $type,
+        'bill_order_id' => $billOrderId,
+        'items'         => [['name' => 'Tea', 'quantity' => 1, 'unit_price' => 100]],
+    ]);
+}
+
+it('puts follow-up orders on the first order\'s bill, whichever order they were added to', function () {
+    $svc    = rstOrderService();
+    $first  = rstPlace($svc);
+    $second = rstFollowUp($svc, $first->id);
+    $third  = rstFollowUp($svc, $second->id);
+    $other  = rstPlace($svc);
+
+    expect($first->fresh()->bill_order_id)->toBeNull()
+        ->and((int) $second->fresh()->bill_order_id)->toBe($first->id)
+        ->and((int) $third->fresh()->bill_order_id)->toBe($first->id)
+        ->and($other->fresh()->bill_order_id)->toBeNull()
+        ->and(Order::onBill($first->id)->orderBy('id')->pluck('id')->all())->toBe([$first->id, $second->id, $third->id]);
+
+    // The first order is cancelled, the bill goes on with the others.
+    $svc->cancel($first);
+    expect((int) rstFollowUp($svc, $third->id)->bill_order_id)->toBe($first->id);
+});
+
+it('gives a follow-up order its own bill when the first one is closed, of another type or not ours', function () {
+    $svc       = rstOrderService();
+    $cancelled = rstPlace($svc);
+    $svc->cancel($cancelled);
+    $open   = rstPlace($svc);
+    $theirs = rstPlace($svc, 2);
+
+    expect(rstFollowUp($svc, $cancelled->id)->bill_order_id)->toBeNull()
+        ->and(rstFollowUp($svc, $open->id, 'delivery')->bill_order_id)->toBeNull()
+        ->and(rstFollowUp($svc, $theirs->id)->bill_order_id)->toBeNull();
+});
+
+it('pays a takeaway bill of two orders together', function () {
+    $sales = [];
+    [$orders, $split] = rstSplitServices($sales);
+    $first  = rstPlace($orders);
+    $second = rstFollowUp($orders, $first->id);
+
+    $half = rstPay($split, [$first->id, $second->id], ['mode' => 'amount', 'amount' => 500]);
+    $rest = rstPay($split, [$first->id, $second->id], ['mode' => 'amount', 'amount' => 500]);
+
+    expect($half['balance'])->toEqual(500.0)
+        ->and($rest['balance'])->toEqual(0.0)
+        ->and($first->fresh()->status)->toBe('paid')
+        ->and($second->fresh()->status)->toBe('paid');
 });

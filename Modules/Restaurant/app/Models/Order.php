@@ -2,6 +2,7 @@
 
 namespace Modules\Restaurant\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -15,7 +16,9 @@ class Order extends Model
     protected $fillable = [
         'business_id',
         'table_id',
+        'bill_order_id',
         'sale_id',
+        'payment_method',
         'order_number',
         'order_type',
         'status',
@@ -72,6 +75,12 @@ class Order extends Model
     public function items(): HasMany
     {
         return $this->hasMany(OrderItem::class, 'order_id');
+    }
+
+    /** The first order of a bill and the follow-up orders added to it. */
+    public function scopeOnBill(Builder $query, int $billId): void
+    {
+        $query->where(fn (Builder $q) => $q->whereKey($billId)->orWhere('bill_order_id', $billId));
     }
 
     /** Parts of a split bill paid so far. */

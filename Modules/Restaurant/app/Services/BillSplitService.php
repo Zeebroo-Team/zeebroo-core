@@ -69,6 +69,7 @@ class BillSplitService
                     $order->payments()->create([
                         'business_id' => $business->id,
                         'sale_id'     => $sale->id,
+                        'payment_method' => $paymentMethod,
                         'amount'      => $share['amount'],
                         'mode'        => $part['mode'] === OrderPayment::MODE_ITEMS ? OrderPayment::MODE_ITEMS : OrderPayment::MODE_AMOUNT,
                         'items'       => $share['items'] ?: null,

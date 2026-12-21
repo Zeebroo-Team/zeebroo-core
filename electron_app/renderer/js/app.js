@@ -782,7 +782,7 @@ function activateTab(tabName) {
   if (tabName === 'hr')         { switchHrView('employees'); }
   if (tabName === 'services')   { switchSvcView(_svcDefaultView()); }
   if (tabName === 'design')     { _dsAllData = []; switchDesignView('studio'); }
-  if (tabName === 'restaurant') { switchRstView('orders'); }
+  if (tabName === 'restaurant') { switchRstView(_rstFirstView()); }
   if (tabName === 'rst-pos')    { rstPosInit(); }
   // First visit: open the read-only how-to guide (js/restaurant-guide.js)
   if (tabName === 'restaurant' || tabName === 'rst-pos') window.rstGuideMaybeOpen?.(tabName);
@@ -8871,7 +8871,9 @@ function applyFeatureVisibility() {
   btn('#rb-rst-suppliers',        rst_ingredients);
   btn('#rb-rst-kitchen',          rst_kitchen);
   btn('#rb-rst-kitchen-settings', rst_kitchen);
-  btn('#panel-restaurant > .fin-subnav [data-rst="reports"]', rst_reports);
+  btn('#rb-rst-billing',          rst_pos || rst_orders);
+  btn('#rb-rst-kitchen-printers', rst_pos || rst_orders);
+  $$('#panel-restaurant > .fin-subnav [data-rst]').forEach(b => { b.style.display = rst_any && _rstCanView(b.dataset.rst) ? '' : 'none'; });
 
   // ── Restaurant POS tab: group + per-button gating ──
   grp('#rb-rst-pos-takeaway', rst_pos);    // Order group
@@ -51703,7 +51705,26 @@ function _rstAnimateView(view) {
   _replayViewIn($(`#rst-${_RST_VIEW_IDS[view] || view}-view`));
 }
 
+// Which staff permissions open each Restaurant view (any one is enough)
+const _RST_VIEW_PERMS = {
+  orders: ['rst_orders', 'rst_pos'], tables: ['rst_floor'], reservations: ['rst_floor'],
+  menus: ['rst_menu'], 'menu-items': ['rst_menu'], 'menu-categories': ['rst_menu'],
+  ingredients: ['rst_ingredients'], 'purchase-orders': ['rst_ingredients'],
+  kitchen: ['rst_kitchen'], reports: ['rst_reports'],
+};
+function _rstCanView(view) {
+  return (_RST_VIEW_PERMS[view] || []).some(hasMemberPerm);
+}
+/** The view the Restaurant tab opens on: Orders, or the first one this person may see. */
+function _rstFirstView() {
+  return Object.keys(_RST_VIEW_PERMS).find(_rstCanView) || 'orders';
+}
+
 function switchRstView(view) {
+  if (!_rstCanView(view)) {
+    toast('You do not have permission to open this. Ask the owner to change your role.', 'info');
+    return;
+  }
   $$('#panel-restaurant > .fin-subnav .fin-subnav-btn[data-rst]').forEach(b => b.classList.toggle('active', b.dataset.rst === view));
   $('#rst-orders-view').style.display         = view === 'orders'           ? 'flex' : 'none';
   $('#rst-tables-view').style.display         = view === 'tables'           ? 'flex' : 'none';
@@ -51886,24 +51907,31 @@ function rstOpenDetail(order) {
   const flow = {
     pending:   [{ label:'Start Preparing', status:'preparing', color:'#3b82f6' }, { label:'Cancel', status:'cancelled', color:'#ef4444' }],
     preparing: [{ label:'Mark Ready',      status:'ready',     color:'#8b5cf6' }, { label:'Cancel', status:'cancelled', color:'#ef4444' }],
-    ready:     [{ label:'Mark Served',     status:'served',    color:'#22c55e' }],
+    ready:     [{ label:'Mark Served',     status:'served',    color:'#22c55e' }, { label:'Cancel', status:'cancelled', color:'#ef4444' }],
     served:    [],
     paid:      [],
     cancelled: [],
   };
   // A part-paid order can't be cancelled (the server refuses too).
-  const actions = (flow[order.status] || []).filter(a => !(a.status === 'cancelled' && order.paid_amount > 0));
+  // Cancelling needs the Orders permission.
+  const actions = (flow[order.status] || []).filter(a => a.status !== 'cancelled' || (!(order.paid_amount > 0) && hasMemberPerm('rst_orders')));
   const actEl = $('#rst-od-actions');
   actEl.innerHTML = actions.map(a =>
     `<button class="rst-od-action-btn" data-status="${escHtml(a.status)}" style="background:${a.color};color:#fff">${escHtml(a.label)}</button>`
   ).join('');
   actEl.querySelectorAll('.rst-od-action-btn').forEach(btn => {
     btn.addEventListener('click', async () => {
+      // Cancelling asks first, and whether the food was made (js/restaurant-cancel.js)
+      let extra;
+      if (btn.dataset.status === 'cancelled') {
+        extra = await window.rstAskCancelOrder(order);
+        if (!extra) return;
+      }
       btn.disabled = true;
-      const res = await API.rstOrderStatus(order.id, btn.dataset.status);
+      const res = await API.rstOrderStatus(order.id, btn.dataset.status, extra);
       btn.disabled = false;
       if (res.status !== 200) {
-        $('#rst-od-alert').textContent = res.body?.error || 'Failed to update status';
+        $('#rst-od-alert').textContent = res.body?.error || res.body?.message || 'Failed to update status';
         $('#rst-od-alert').style.display = '';
         return;
       }
@@ -51911,6 +51939,15 @@ function rstOpenDetail(order) {
       rstLoadOrders();
     });
   });
+
+  // Take payment once the food is ready: a paid order leaves the kitchen screen.
+  if (['ready', 'served'].includes(order.status) && hasMemberPerm('rst_pos')) {
+    const pay = document.createElement('button');
+    pay.className = 'rst-od-action-btn rst-od-pay';
+    pay.innerHTML = '<i class="fa fa-cash-register"></i> Take payment';
+    pay.addEventListener('click', () => window.RstOpenOrders.takePayment(order, pay));
+    actEl.appendChild(pay);
+  }
 
   // Reprint the kitchen tickets while the order is still being made or served.
   if (['pending', 'preparing', 'ready', 'served'].includes(order.status)) {
@@ -52284,7 +52321,9 @@ const _rstPos = {
   searchTimer:  null,
   pollTimer:    null,       // interval for per-item kitchen-status polling
   currency:     '',
-  activeTab:    'takeaway', // 'takeaway' | tableId (number)
+  // tableId (number), 'takeaway' / 'delivery' (the new order being typed), or
+  // 'takeaway:12' / 'delivery:12' (an order already sent: 12 is its bill, see js/restaurant-open-orders.js)
+  activeTab:    'takeaway',
   carts:        {},         // tabKey → { cart:{key→item}, custName, custPhone }
   activeOrders: {},         // tabKey → order object | null (undefined = not yet loaded)
   loadingOrders: new Set(),
@@ -52292,18 +52331,26 @@ const _rstPos = {
 
 function _rstPosTabKey(tab) { return String(tab); }
 
-// Takeaway and Delivery are tabs of their own; every other tab is a table id.
-function _rstPosIsTableTab(tab) { return tab !== 'takeaway' && tab !== 'delivery'; }
+// Takeaway and Delivery hold many orders each; every other tab is a table id.
+function _rstPosIsTableTab(tab) { return !/^(takeaway|delivery)(:|$)/.test(String(tab)); }
+
+// The tab in the bar an open order belongs to: 'takeaway:12' → 'takeaway'.
+function _rstPosBaseTab(tab) { return _rstPosIsTableTab(tab) ? tab : String(tab).split(':')[0]; }
 
 function _rstPosNewCart() {
   // feeOrderId: the order the delivery fee was saved on (only one per delivery).
   // scWaived: service charge switched off for this bill.
   // paidAmount: parts of a split bill already paid.
-  return { cart: {}, custName: '', custPhone: '', delAddress: '', delFee: '', delRider: '', feeOrderId: null, scWaived: false, paidAmount: 0 };
+  // orders: the bill's orders as last loaded. closed: its orders already paid by a split part.
+  // saved: customer and delivery details as the server has them.
+  return {
+    cart: {}, custName: '', custPhone: '', delAddress: '', delFee: '', delRider: '', feeOrderId: null, scWaived: false, paidAmount: 0,
+    orders: [], closed: {}, saved: {},
+  };
 }
 
 function _rstPosOrderType(tab) {
-  return tab === 'takeaway' ? 'takeaway' : tab === 'delivery' ? 'delivery' : 'dine_in';
+  return _rstPosIsTableTab(tab) ? 'dine_in' : _rstPosBaseTab(tab);
 }
 
 /**
@@ -52333,15 +52380,18 @@ async function _rstPosToggleServiceCharge() {
   const orderIds = [...new Set(Object.values(cartObj.cart).filter(i => i.status === 'ordered' && i.orderId).map(i => i.orderId))];
 
   _rstPosScBusy = true;
+  const release = window.RstOpenOrders.hold();
   for (const id of orderIds) {
     const res = await API.rstOrderCharges(id, waived);
     if (res.status !== 200) {
       _rstPosScBusy = false;
+      release();
       toast(res.body?.message || 'Could not change the service charge', 'error');
       return;
     }
   }
   _rstPosScBusy = false;
+  release();
   cartObj.scWaived = waived;
   _rstPosRenderCart();
 }
@@ -52357,9 +52407,9 @@ function _rstPosDeliveryFee(cartObj) {
 }
 
 /** Save changed delivery details onto the order already sent; returns false if that failed. */
-async function _rstPosSaveDelivery() {
-  const c = _rstPos.carts.delivery;
-  if (!c?.feeOrderId) return true;
+async function _rstPosSaveDelivery(c = _rstPosGetCart()) {
+  if (!c.feeOrderId || c.closed[c.feeOrderId]) return true;
+  const release = window.RstOpenOrders.hold();
   const res = await API.rstUpdateDelivery(c.feeOrderId, {
     delivery_address: c.delAddress.trim() || null,
     delivery_fee:     _rstPosDeliveryFee(c),
@@ -52367,29 +52417,36 @@ async function _rstPosSaveDelivery() {
     customer_name:    c.custName.trim() || null,
     customer_phone:   c.custPhone.trim() || null,
   });
+  release();
   if (res.status !== 200) {
     toast(res.body?.message || 'Could not save the delivery details', 'error');
     return false;
   }
+  window.RstOpenOrders.markSaved(c);
   return true;
 }
 
 // ── Bootstrap & init ──────────────────────────────────────────────────────────
+/** Tables, menu, charges and receipt settings, once per session. */
+async function _rstPosLoadSetup() {
+  if (_rst.bootstrapLoaded) return;
+  const res = await API.rstBootstrap();
+  if (res.status !== 200) return;
+  const d = res.body?.data || {};
+  _rst.tables          = d.tables     || [];
+  _rst.menuCats        = d.categories || [];
+  _rstTakeMenus(d);
+  _rst.currency        = d.currency   || '';
+  _rst.charges         = d.charges    || null;
+  _rst.stations        = d.stations   || null;
+  _rst.receipt         = d.receipt    || null;
+  _rst.bootstrapLoaded = true;
+}
+
 async function rstPosInit() {
   if (!_rst.bootstrapLoaded) {
     $('#rst-pos-grid').innerHTML = '<div class="finance-loading"><i class="fa fa-spinner fa-spin"></i> Loading menu…</div>';
-    const res = await API.rstBootstrap();
-    if (res.status === 200) {
-      const d = res.body?.data || {};
-      _rst.tables          = d.tables     || [];
-      _rst.menuCats        = d.categories || [];
-      _rstTakeMenus(d);
-      _rst.currency        = d.currency   || '';
-      _rst.charges         = d.charges    || null;
-      _rst.stations        = d.stations   || null;
-      _rst.receipt         = d.receipt    || null;
-      _rst.bootstrapLoaded = true;
-    }
+    await _rstPosLoadSetup();
   }
   _rstPos.currency = _rst.currency;
   const currEl = $('#rst-pos-currency');
@@ -52397,15 +52454,17 @@ async function rstPosInit() {
 
   // Load active orders for occupied tables in the background
   _rst.tables.filter(t => t.status === 'occupied').forEach(t => _rstPosLoadTableOrder(t.id));
+  // Open takeaway and delivery orders, also those from before a restart or from other tills
+  window.RstOpenOrders.load();
 
   _rstPos.activeCatId = 0;
   _rstPosShowMenu();
   _rstPosRenderTabBar();
-  _rstPosSwitchTab(_rstPos.activeTab);
+  _rstPosSwitchTab(_rstPos.activeTab, { stay: true });
 
   // Per-item kitchen-status poll every 5 s
   clearInterval(_rstPos.pollTimer);
-  _rstPos.pollTimer = setInterval(() => { _rstPosPollItems(); window.RstMenus?.tick(); }, 5000);
+  _rstPos.pollTimer = setInterval(() => { _rstPosPollItems(); window.RstOpenOrders.tick(); window.RstMenus?.tick(); }, 5000);
   const liveDot = $('#rst-pos-live-dot');
   if (liveDot) liveDot.style.display = '';
 }
@@ -52452,7 +52511,7 @@ async function _rstPosPollItems() {
     paid:      'served',
   };
 
-  let dirty = false;
+  let dirty = false, changed = false;
   const activeKey = _rstPosTabKey(_rstPos.activeTab);
   let toastedReady = false;
 
@@ -52461,6 +52520,8 @@ async function _rstPosPollItems() {
 
     Object.entries(orderGroups).forEach(([orderId, items]) => {
       const rawStatus = orderStatusMap[Number(orderId)];
+      // Taken offline and just uploaded: it has another id now, RstOpenOrders finds it
+      if (!rawStatus && Number(orderId) < 0 && !_rstPosIsTableTab(tabKey)) return;
       const kitStatus = STATUS_MAP[rawStatus] || (rawStatus ? 'pending' : 'served');
 
       // Keep activeOrders status in sync for _rstPosAddItem to read
@@ -52481,10 +52542,12 @@ async function _rstPosPollItems() {
       });
     });
 
+    if (tabChanged) changed = true;
     if (tabChanged && tabKey === activeKey) dirty = true;
   });
 
   if (dirty) _rstPosRenderCart();
+  else if (changed) window.RstOpenOrders.render();
 }
 
 // ── Tab bar ───────────────────────────────────────────────────────────────────
@@ -52495,9 +52558,8 @@ function _rstPosRenderTabBar() {
   [...scroll.children].forEach(el => { if (el.id !== 'rst-tbl-pill') el.remove(); });
 
   ['takeaway', 'delivery'].forEach(key => {
-    const cartObj = (_rstPos.carts[key]?.cart) || {};
-    const cnt = Object.values(cartObj).reduce((s, l) => s + l.qty, 0);
-    scroll.appendChild(_rstPosTabEl(key, key, key === 'takeaway' ? 'Takeaway' : 'Delivery', cnt > 0 ? String(cnt) : '', _rstPos.carts[key]?.paidAmount > 0));
+    const { count, partPaid } = window.RstOpenOrders.summary(key); // orders, not dishes
+    scroll.appendChild(_rstPosTabEl(key, key, key === 'takeaway' ? 'Takeaway' : 'Delivery', count > 0 ? String(count) : '', partPaid));
   });
 
   const sep = document.createElement('span');
@@ -52538,7 +52600,7 @@ function _rstPosGoAddTables() {
 
 function _rstPosTabEl(tabId, dotClass, label, badge, partPaid = false) {
   const el = document.createElement('div');
-  el.className = 'rst-tbl-tab' + (_rstPosTabKey(tabId) === _rstPosTabKey(_rstPos.activeTab) ? ' active' : '');
+  el.className = 'rst-tbl-tab' + (_rstPosTabKey(tabId) === _rstPosTabKey(_rstPosBaseTab(_rstPos.activeTab)) ? ' active' : '');
   el.dataset.tab = tabId;
   el.innerHTML =
     `<span class="rst-tbl-dot ${dotClass}"></span>` +
@@ -52550,25 +52612,28 @@ function _rstPosTabEl(tabId, dotClass, label, badge, partPaid = false) {
 }
 
 // ── Switch table tab ──────────────────────────────────────────────────────────
-function _rstPosSwitchTab(tabId) {
+// Takeaway / Delivery show their open orders first; opts: compose = go to the new order,
+// stay = redraw what is open now.
+function _rstPosSwitchTab(tabId, opts = {}) {
   const prevTab  = _rstPos.activeTab;
   const prevCart = _rstPosGetCart(prevTab);
   const custEl   = $('#rst-pos-cust');
   const phoneEl  = $('#rst-pos-phone');
   if (custEl)  prevCart.custName  = custEl.value;
   if (phoneEl) prevCart.custPhone = phoneEl.value;
-  if (prevTab === 'delivery') {
+  if (_rstPosOrderType(prevTab) === 'delivery') {
     prevCart.delAddress = $('#rst-pos-del-address')?.value || '';
     prevCart.delFee     = $('#rst-pos-del-fee')?.value || '';
     prevCart.delRider   = $('#rst-pos-del-rider')?.value || '';
   }
 
   _rstPos.activeTab = tabId;
+  if (!opts.stay) window.RstOpenOrders.opened(tabId, !!opts.compose);
   // Delivery, takeaway and dine-in can each have their own menus
   if (_rstPosOrderType(prevTab) !== _rstPosOrderType(tabId)) _rstPosShowMenu();
 
   $$('#rst-tbl-tabs-scroll .rst-tbl-tab').forEach(el => {
-    el.classList.toggle('active', _rstPosTabKey(el.dataset.tab) === _rstPosTabKey(tabId));
+    el.classList.toggle('active', _rstPosTabKey(el.dataset.tab) === _rstPosTabKey(_rstPosBaseTab(tabId)));
   });
   _rstPosMovePill();
   if (_rstPosTabKey(prevTab) !== _rstPosTabKey(tabId)) _replayViewIn($('#rst-pos-cart'));
@@ -52576,11 +52641,8 @@ function _rstPosSwitchTab(tabId) {
   const table   = _rst.tables.find(t => t.id === tabId);
   const nameEl  = $('#rst-pos-hdr-name');
   const badgeEl = $('#rst-pos-hdr-badge');
-  if (tabId === 'takeaway' || tabId === 'delivery') {
-    const label = tabId === 'takeaway' ? 'Takeaway' : 'Delivery';
-    if (nameEl)  nameEl.textContent  = label;
-    if (badgeEl) { badgeEl.className = `rst-pos-hdr-badge ${tabId}`; badgeEl.textContent = label; badgeEl.style.display = ''; }
-  } else if (table) {
+  // Takeaway and Delivery: RstOpenOrders.render() writes the header
+  if (table) {
     if (nameEl)  nameEl.textContent  = table.name;
     if (badgeEl) { badgeEl.className = `rst-pos-hdr-badge ${table.status}`; badgeEl.textContent = table.status.charAt(0).toUpperCase() + table.status.slice(1); badgeEl.style.display = ''; }
     const tabKey = _rstPosTabKey(tabId);
@@ -52589,19 +52651,40 @@ function _rstPosSwitchTab(tabId) {
     }
   }
 
-  const newCart = _rstPosGetCart(tabId);
-  if (custEl)  custEl.value  = newCart.custName;
-  if (phoneEl) phoneEl.value = newCart.custPhone;
-
   const delWrap = $('#rst-pos-delivery-fields');
-  if (delWrap) delWrap.style.display = tabId === 'delivery' ? '' : 'none';
-  if (tabId === 'delivery') {
-    $('#rst-pos-del-address').value = newCart.delAddress;
-    $('#rst-pos-del-fee').value     = newCart.delFee;
-    $('#rst-pos-del-rider').value   = newCart.delRider;
-  }
+  if (delWrap) delWrap.style.display = _rstPosOrderType(tabId) === 'delivery' ? '' : 'none';
+  _rstPosFillFields();
 
   _rstPosRenderCart();
+}
+
+/** Put the open tab's customer and delivery details in the inputs. The one being typed in is left alone if asked. */
+function _rstPosFillFields(skipFocused = false) {
+  const c = _rstPosGetCart();
+  const fields = [['#rst-pos-cust', c.custName], ['#rst-pos-phone', c.custPhone]];
+  if (_rstPosOrderType(_rstPos.activeTab) === 'delivery') {
+    fields.push(['#rst-pos-del-address', c.delAddress], ['#rst-pos-del-fee', c.delFee], ['#rst-pos-del-rider', c.delRider]);
+  }
+  fields.forEach(([sel, value]) => {
+    const el = $(sel);
+    if (el && !(skipFocused && el === document.activeElement)) el.value = value;
+  });
+}
+
+/** An item the server has, as a line of the cart. */
+function _rstPosSentLine(item, orderId, kitchenStatus) {
+  return {
+    id:            item.menu_item_id || 0,
+    name:          item.name,
+    qty:           item.quantity,
+    price:         item.unit_price,
+    optionsLabel:  item.options_label || '',
+    notes:         item.notes || '',
+    status:        'ordered',
+    kitchenStatus,
+    dbId:          item.id,
+    orderId,
+  };
 }
 
 // ── Load active orders for a table → populate cart ────────────────────────────
@@ -52628,18 +52711,7 @@ async function _rstPosLoadTableOrder(tableId) {
       (order.items || []).forEach(item => {
         const already = Object.values(cart).some(c => c.dbId === item.id);
         if (!already) {
-          cart[`db_${item.id}`] = {
-            id:            item.menu_item_id || 0,
-            name:          item.name,
-            qty:           item.quantity,
-            price:         item.unit_price,
-            optionsLabel:  item.options_label || '',
-            notes:         item.notes || '',
-            status:        'ordered',
-            kitchenStatus: item.status || 'pending',
-            dbId:          item.id,
-            orderId:       order.id,
-          };
+          cart[`db_${item.id}`] = _rstPosSentLine(item, order.id, item.status || 'pending');
         }
       });
     });
@@ -52660,6 +52732,7 @@ async function _rstPosAddItem(item) {
     if (!pick) return;
   }
 
+  window.RstOpenOrders.beforeAdd(); // the list of open orders is showing: start a new order
   const { cart } = _rstPosGetCart();
   const tabKey      = _rstPosTabKey(_rstPos.activeTab);
   const orderStatus = _rstPos.activeOrders[tabKey]?.status || null;
@@ -52817,6 +52890,7 @@ function _rstPosRenderCart() {
   const emptyEl  = $('#rst-pos-empty');
   if (!itemsEl) return;
   window.rstPrintMenuSync?.();
+  window.RstOpenOrders.render();
 
   const { cart } = _rstPosGetCart();
   const allEntries     = Object.entries(cart);
@@ -52939,7 +53013,7 @@ function _rstPosRenderCart() {
 
   // Preview of the bill; the server works out the real one when the order is paid.
   const cartNow = _rstPosGetCart();
-  const fee     = _rstPos.activeTab === 'delivery' ? _rstPosDeliveryFee(cartNow) : 0;
+  const fee     = _rstPosOrderType(_rstPos.activeTab) === 'delivery' ? _rstPosDeliveryFee(cartNow) : 0;
   const est     = _rstEstimateCharges(total, _rstPosOrderType(_rstPos.activeTab), cartNow.scWaived);
   const money   = v => formatMoney(v, {currency: _rstPos.currency});
   const chargesEl = $('#rst-pos-charges');
@@ -53100,12 +53174,12 @@ $('#rst-pos-phone')?.addEventListener('input', function () {
   _rstPosGetCart().custPhone = this.value;
 });
 
-// Delivery details: kept on the Delivery cart; once sent, a change is saved to the order.
+// Delivery details: kept on the open delivery's cart; once sent, a change is saved to the order.
 [['#rst-pos-del-address', 'delAddress'], ['#rst-pos-del-fee', 'delFee'], ['#rst-pos-del-rider', 'delRider']].forEach(([sel, field]) => {
   const el = $(sel);
   if (!el) return;
   el.addEventListener('input', () => {
-    _rstPosGetCart('delivery')[field] = el.value;
+    _rstPosGetCart()[field] = el.value;
     if (field === 'delFee') _rstPosRenderCart();
   });
   el.addEventListener('change', () => { _rstPosSaveDelivery(); });
@@ -53134,7 +53208,8 @@ $('#rst-pos-submit')?.addEventListener('click', async () => {
 
   const tab        = _rstPos.activeTab;
   const tabKey     = _rstPosTabKey(tab);
-  const isDelivery = tab === 'delivery';
+  const orderType  = _rstPosOrderType(tab);
+  const isDelivery = orderType === 'delivery';
   const tableId    = _rstPosIsTableTab(tab) ? tab : null;
   const existing   = _rstPos.activeOrders[tabKey];
 
@@ -53165,13 +53240,17 @@ $('#rst-pos-submit')?.addEventListener('click', async () => {
   const existingStatus = existing?.status || null;
   const canAddToExisting = existing && existingStatus === 'pending';
 
+  // The list of open orders must not be redrawn from the server halfway through this
+  const release = window.RstOpenOrders.hold();
   let res;
   if (canAddToExisting) {
     res = await API.rstAddItems(existing.id, itemsPayload);
   } else {
     const body = {
-      order_type:     tableId ? 'dine_in' : (isDelivery ? 'delivery' : 'takeaway'),
+      order_type:     orderType,
       table_id:       tableId,
+      // Extra dishes for an open takeaway or delivery: its own kitchen ticket, the same bill
+      bill_order_id:  window.RstOpenOrders.billId(tab),
       customer_name:  custName || null,
       customer_phone: custPhone || null,
       service_charge_waived: !!cartObj.scWaived,
@@ -53186,6 +53265,7 @@ $('#rst-pos-submit')?.addEventListener('click', async () => {
     res = await API.rstCreateOrder(body);
   }
 
+  release();
   btn.disabled = false;
   btn.querySelector('i').className = 'fa fa-paper-plane';
 
@@ -53222,6 +53302,8 @@ $('#rst-pos-submit')?.addEventListener('click', async () => {
   }
 
   toast('Sent to kitchen!', 'success');
+  // A new takeaway or delivery moves out of "New order" and onto its own bill
+  if (!tableId) window.RstOpenOrders.sent(tabKey, canAddToExisting ? null : res.body?.data);
   _rstPosRenderCart();
   _rstPosRenderTabBar();
 
@@ -53287,6 +53369,7 @@ async function _rstPosReprintTickets() {
 $('#rst-pos-complete-btn')?.addEventListener('click', async () => {
   const btn     = $('#rst-pos-complete-btn');
   if (btn.disabled) return;
+  const tabKey  = _rstPosTabKey(_rstPos.activeTab);
   const cartObj = _rstPosGetCart();
   const items   = Object.values(cartObj.cart).filter(i => i.status === 'ordered');
   if (!items.length) return;
@@ -53302,7 +53385,7 @@ $('#rst-pos-complete-btn')?.addEventListener('click', async () => {
   const done = () => { btn.disabled = false; if (iconEl) iconEl.className = 'fa fa-cash-register'; };
 
   // A delivery's fee or address may have just been edited: save it so the bill matches.
-  if (_rstPos.activeTab === 'delivery' && cartObj.feeOrderId && !(await _rstPosSaveDelivery())) { done(); return; }
+  if (_rstPosOrderType(tabKey) === 'delivery' && !(await _rstPosSaveDelivery(cartObj))) { done(); return; }
 
   // The server's figures are the bill: service charge, tax, fee and any parts already paid.
   const orders = [];
@@ -53313,7 +53396,7 @@ $('#rst-pos-complete-btn')?.addEventListener('click', async () => {
   }
   done();
 
-  _rstPosOpenPayment(orderIds, items, orders);
+  _rstPosOpenPayment(orderIds, items, orders, { tabKey, cust: cartObj });
 });
 
 // ── Payment Modal ─────────────────────────────────────────────────────────────
@@ -53322,6 +53405,9 @@ $('#rst-pos-complete-btn')?.addEventListener('click', async () => {
 const _rstPay = {
   orderIds: [], items: [], orders: [], chargeLines: [], orderTotals: {},
   total: 0, method: 'cash', input: '', mode: 'all', people: 2, picks: {},
+  tabKey: null, // the POS tab this bill is on; not always the open one (payment from the Orders screen)
+  cust: {},     // that tab's cart, or the customer's details
+  onPaid: null,
 };
 
 const _rstRound2 = v => Math.round((Number(v) || 0) * 100) / 100;
@@ -53376,12 +53462,11 @@ function _rstPayDue(bill) {
   return _rstRound2(due);
 }
 
-function _rstPosOpenPayment(orderIds, items, orders) {
-  const cartObj = _rstPosGetCart();
-  Object.assign(_rstPay, { orderIds, items, orders, method: 'cash', input: '', picks: {}, sales: [] });
+function _rstPosOpenPayment(orderIds, items, orders, { tabKey, cust, onPaid = null }) {
+  Object.assign(_rstPay, { tabKey, cust, onPaid, orderIds, items, orders, method: 'cash', input: '', picks: {}, sales: [] });
   const bill = _rstPayBill();
   _rstPay.mode   = bill.paid > 0 ? (bill.splitMode === 'items' ? 'items' : 'even') : 'all';
-  _rstPay.people = Math.max(2, cartObj.splitPeople || 0, bill.partsPaid + 1);
+  _rstPay.people = Math.max(2, cust.splitPeople || 0, bill.partsPaid + 1);
 
   const overlay = $('#rst-pay-modal');
   if (!overlay) return;
@@ -53494,7 +53579,7 @@ $('#rst-pay-split')?.addEventListener('click', e => {
   const people = e.target.closest('[data-people]');
   if (people && !people.disabled) {
     _rstPay.people = Math.min(30, Math.max(2, _rstPay.people + Number(people.dataset.people)));
-    _rstPosGetCart().splitPeople = _rstPay.people;
+    _rstPay.cust.splitPeople = _rstPay.people;
     _rstPayRender();
     return;
   }
@@ -53616,7 +53701,7 @@ $('#rst-pay-confirm')?.addEventListener('click', async () => {
   // the customer name and delivery details from the cart.
   const sales = _rstPay.sales;
   _rstPay.sales = [];
-  const cust  = _rstPosGetCart();
+  const cust  = _rstPay.cust;
   const sale  = {
     sale_number: sales.map(s => s.sale_number).filter(Boolean).join(', '),
     sold_at:     sales[0]?.sold_at,
@@ -53624,7 +53709,8 @@ $('#rst-pay-confirm')?.addEventListener('click', async () => {
   };
   const receipt = window.rstReceiptBillSale(bill.orders, { cust, sale, method, tendered: amountTendered });
   window.rstReceiptAfterPayment(receipt, { orders: bill.orders, cust, total: receipt.total, method });
-  _rstPosFinishBill();
+  _rstPosFinishBill(_rstPay.tabKey);
+  _rstPay.onPaid?.();
 });
 
 /** One part of a split bill: its own sale; the bill stays open until the last part. */
@@ -53675,7 +53761,7 @@ async function _rstPayPart(bill) {
   }
 
   // This part's own receipt; the customer copy once the last part is paid.
-  const cust     = _rstPosGetCart();
+  const cust     = _rstPay.cust;
   const allPaid  = (Number(d.balance) || 0) < 0.005;
   const partRcpt = window.rstReceiptPartSale(bill.orders, {
     cust, items: receiptItems, charges: receiptCharges, total: paid, sale: d.sale, method, tendered,
@@ -53684,15 +53770,20 @@ async function _rstPayPart(bill) {
 
   if (allPaid) {
     const o = $('#rst-pay-modal'); if (o) o.style.display = 'none';
-    _rstPosFinishBill();
+    _rstPosFinishBill(_rstPay.tabKey);
+    _rstPay.onPaid?.();
     return;
   }
 
   // More to pay: carry on with the server's figures.
   _rstPay.orders = d.orders || _rstPay.orders;
   _rstPay.picks  = {};
-  const cartObj  = _rstPosGetCart();
-  cartObj.paidAmount = _rstPayBill().paid;
+  const cartObj  = _rstPos.carts[_rstPay.tabKey]; // not loaded when paying from the Orders screen
+  if (cartObj) {
+    cartObj.paidAmount = _rstPayBill().paid;
+    // The server no longer lists these as unpaid, but the split still counts them
+    _rstPay.orders.filter(o => o.status === 'paid').forEach(o => { cartObj.closed[o.id] = o; });
+  }
   // Orders paid in full drop out of the bill.
   (d.closed_order_ids || []).forEach(id => { _rstPay.orderIds = _rstPay.orderIds.filter(x => x !== id); });
   _rstPayRender();
@@ -53701,28 +53792,26 @@ async function _rstPayPart(bill) {
   toast(`Part paid. ${formatMoney(d.balance, {currency: _rstPos.currency})} left.`, 'success');
 }
 
-/** The whole bill is paid: clear the tab and free the table. */
-function _rstPosFinishBill() {
-  const tabKey = _rstPosTabKey(_rstPos.activeTab);
-  if (_rstPos.carts[tabKey]) {
-    _rstPos.carts[tabKey] = _rstPosNewCart();
+/** The whole bill is paid: clear its tab and free the table. The tab need not be the open one. */
+function _rstPosFinishBill(tabKey) {
+  if (!tabKey) return;
+  if (!_rstPosIsTableTab(tabKey)) { window.RstOpenOrders.closeBill(tabKey); return; }
+
+  const old = _rstPos.carts[tabKey];
+  if (old) {
+    const fresh = _rstPos.carts[tabKey] = _rstPosNewCart();
+    // Paid from the Orders screen while dishes were waiting to be sent: keep those
+    Object.entries(old.cart).forEach(([k, i]) => { if (i.status === 'new') fresh.cart[k] = i; });
   }
   _rstPos.activeOrders[tabKey] = null;
 
-  const tab = _rstPos.activeTab;
-  if (tab === 'delivery') {
-    ['#rst-pos-del-address', '#rst-pos-del-fee', '#rst-pos-del-rider'].forEach(s => { const el = $(s); if (el) el.value = ''; });
-  }
-  if (_rstPosIsTableTab(tab)) {
-    const t = _rst.tables.find(t => t.id === tab);
-    if (t) t.status = 'available';
+  const t = _rst.tables.find(t => String(t.id) === tabKey);
+  if (t) t.status = 'available';
+  if (tabKey === _rstPosTabKey(_rstPos.activeTab)) {
     const badgeEl = $('#rst-pos-hdr-badge');
     if (badgeEl) { badgeEl.className = 'rst-pos-hdr-badge available'; badgeEl.textContent = 'Available'; }
+    _rstPosFillFields();
   }
-
-  const custEl = $('#rst-pos-cust'), phoneEl = $('#rst-pos-phone');
-  if (custEl)  custEl.value  = '';
-  if (phoneEl) phoneEl.value = '';
 
   _rstPosRenderCart();
   _rstPosRenderTabBar();
@@ -53746,7 +53835,7 @@ async function _rstPosPreviewBill() {
   if (icon) icon.className = 'fa fa-spinner fa-spin';
   try {
     // A delivery's fee or address may have just been edited: save it so the bill matches.
-    if (_rstPos.activeTab === 'delivery' && cartObj.feeOrderId && !(await _rstPosSaveDelivery())) return;
+    if (_rstPosOrderType(_rstPos.activeTab) === 'delivery' && !(await _rstPosSaveDelivery(cartObj))) return;
     // The server's figures are the bill: service charge, tax, fee and any parts already paid.
     const orders = [];
     for (const id of orderIds) {

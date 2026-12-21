@@ -1,0 +1,28 @@
+/* Restaurant: cancel an order (js/restaurant-cancel.js) */
+.mac-window.rcx-window { width: 460px; max-width: 94vw; }
+.rcx-window .mac-title-icon { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); box-shadow: none; }
+.rcx-window .mac-scroll { padding: 20px 22px; }
+.rcx-q { margin: 0 0 14px; font-size: 15px; font-weight: 600; text-align: center; color: var(--mac-text); }
+.rcx-opts { display: flex; flex-direction: column; gap: 10px; }
+.rcx-opt {
+  display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px;
+  border: 1px solid var(--mac-line); border-radius: 12px; background: var(--mac-panel);
+  color: var(--mac-text); font: inherit; text-align: left; cursor: pointer;
+  transition: border-color .15s, box-shadow .15s;
+}
+.rcx-opt:hover, .rcx-opt:focus-visible { outline: none; border-color: var(--accent); }
+.rcx-opt.is-picked { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
+.rcx-opt-icon {
+  flex-shrink: 0; width: 36px; height: 36px; border-radius: 10px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: color-mix(in srgb, var(--accent) 13%, transparent); color: var(--accent);
+}
+.rcx-opt-text { flex: 1; min-width: 0; }
+.rcx-opt-text b { display: block; font-size: 14px; font-weight: 600; }
+.rcx-opt-text small { font-size: 12px; color: var(--mac-muted); }
+.rcx-check {
+  flex-shrink: 0; width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--mac-line);
+  display: inline-flex; align-items: center; justify-content: center; font-size: 10px; color: transparent;
+}
+.rcx-opt.is-picked .rcx-check { background: var(--accent); border-color: var(--accent); color: #fff; }
+@media (prefers-reduced-motion: reduce) { .rcx-opt { transition: none; } }

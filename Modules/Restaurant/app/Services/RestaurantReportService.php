@@ -32,7 +32,7 @@ class RestaurantReportService
     /** The first view of each report is its default. */
     private const VIEWS = [
         'overview'  => ['list' => 'Overview'],
-        'sales'     => ['day' => 'By day', 'hour' => 'By hour', 'type' => 'By order type', 'category' => 'By category', 'table' => 'By table', 'cancelled' => 'Cancelled'],
+        'sales'     => ['day' => 'By day', 'hour' => 'By hour', 'type' => 'By order type', 'category' => 'By category', 'table' => 'By table', 'cancelled' => 'Cancelled', 'removed' => 'Removed items'],
         'payments'  => ['method' => 'By method', 'day' => 'By day'],
         'dishes'    => ['quantity' => 'Most sold', 'sales' => 'Highest sales', 'profit' => 'Most profit', 'slow' => 'Slow sellers'],
         'food-cost' => ['all' => 'All dishes', 'high' => 'High cost', 'missing' => 'No cost yet'],
@@ -152,6 +152,9 @@ class RestaurantReportService
         if ($view === 'cancelled') {
             return $this->cancelled($business, $f);
         }
+        if ($view === 'removed') {
+            return $this->removedItems($business, $f);
+        }
         if ($view === 'category') {
             return $this->byCategory($business, $f);
         }
@@ -255,6 +258,44 @@ class RestaurantReportService
         ];
     }
 
+    /** Dishes taken off an order after it went to the kitchen: who, when and why. */
+    private function removedItems(Business $business, array $f): array
+    {
+        $rows = DB::table('restaurant_item_removals as r')->join('restaurant_orders as o', 'o.id', '=', 'r.order_id')
+            ->where('r.business_id', $business->id)
+            ->where('r.created_at', '>=', $f['start'])->where('r.created_at', '<', $f['end'])
+            ->when($f['type'], fn ($q, $t) => $q->where('o.order_type', $t))
+            ->orderByDesc('r.id')
+            ->get(['r.name', 'r.quantity', 'r.unit_price', 'r.reason', 'r.food_made', 'r.removed_by_name', 'r.created_at', 'o.order_number'])
+            ->map(fn ($r) => [
+                'name'     => $r->name,
+                'quantity' => (int) $r->quantity,
+                'value'    => round((float) $r->unit_price * $r->quantity, 2),
+                'order'    => $r->order_number,
+                'at'       => $this->local($r->created_at, $f['tz'])->toDateTimeString(),
+                'reason'   => $r->reason ?? '-',
+                'made'     => $r->food_made ? 'Yes' : 'No',
+                'by'       => $r->removed_by_name ?? '-',
+            ])->all();
+        $totals = $this->sumRows($rows, ['quantity', 'value']);
+
+        return [
+            'description' => 'Dishes taken off an order after it was sent to the kitchen. A reason is asked once cooking has started.',
+            'columns' => [
+                $this->col('name', 'Dish'), $this->col('quantity', 'Quantity', 'int'), $this->col('value', 'Value', 'money'),
+                $this->col('order', 'Order'), $this->col('at', 'Removed', 'datetime'), $this->col('reason', 'Reason'),
+                $this->col('made', 'Food made'), $this->col('by', 'Removed by'),
+            ],
+            'rows'   => $rows,
+            'totals' => $totals,
+            'tiles'  => [
+                $this->tile('Dishes removed', $totals['quantity'], 'int'),
+                $this->tile('Value', $totals['value'], 'money'),
+                $this->tile('Already made', array_sum(array_map(fn ($r) => $r['made'] === 'Yes' ? $r['quantity'] : 0, $rows)), 'int', 'Counted as waste'),
+            ],
+        ];
+    }
+
     private function byCategory(Business $business, array $f): array
     {
         $keys = ['quantity', 'sales', 'known_sales', 'raw_cost'];
@@ -292,9 +333,9 @@ class RestaurantReportService
         $entries = [];
         $whole   = $this->paidOrders($business, $f)
             ->whereNotExists(fn ($q) => $q->select(DB::raw(1))->from('restaurant_order_payments as p')->whereColumn('p.order_id', 'o.id'))
-            ->select(['o.total as amount', 's.payment_method'])->selectRaw('COALESCE(s.sold_at, o.updated_at) as paid_at');
+            ->select(['o.total as amount', 's.payment_method', 'o.payment_method as paid_by'])->selectRaw('COALESCE(s.sold_at, o.updated_at) as paid_at');
         foreach ($whole->cursor() as $r) {
-            $entries[] = [$r->payment_method, (float) $r->amount, $r->paid_at];
+            $entries[] = [$this->paidBy($r), (float) $r->amount, $r->paid_at];
         }
 
         $split = 0.0;
@@ -306,9 +347,9 @@ class RestaurantReportService
             ->when($f['type'], fn ($q, $t) => $q->where('o.order_type', $t))
             ->whereRaw('COALESCE(s.sold_at, p.created_at) >= ?', [$f['start']])
             ->whereRaw('COALESCE(s.sold_at, p.created_at) < ?', [$f['end']])
-            ->select(['p.amount', 's.payment_method'])->selectRaw('COALESCE(s.sold_at, p.created_at) as paid_at');
+            ->select(['p.amount', 's.payment_method', 'p.payment_method as paid_by'])->selectRaw('COALESCE(s.sold_at, p.created_at) as paid_at');
         foreach ($parts->cursor() as $r) {
-            $entries[] = [$r->payment_method, (float) $r->amount, $r->paid_at];
+            $entries[] = [$this->paidBy($r), (float) $r->amount, $r->paid_at];
             $split    += (float) $r->amount;
         }
 
@@ -730,11 +771,16 @@ class RestaurantReportService
         return ($h % 12 ?: 12) . ($h < 12 ? ' AM' : ' PM');
     }
 
+    /** The method saved on the order; older payments only have the sale's, where a transfer is also "card". */
+    private function paidBy(object $row): ?string
+    {
+        return $row->paid_by ?? ($row->payment_method === Sale::PAYMENT_CARD ? 'card_or_transfer' : $row->payment_method);
+    }
+
     private function methodLabel(?string $method): string
     {
         return match ($method) {
             null, ''           => 'Not recorded',
-            Sale::PAYMENT_CARD => 'Card or transfer', // transfers are saved as card
             default            => ucfirst(str_replace('_', ' ', $method)),
         };
     }

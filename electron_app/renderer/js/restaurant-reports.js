@@ -143,6 +143,7 @@ window.RstReports = (() => {
       if (view === 'missing') return ['Every dish has a cost', 'All recipes and ingredient prices are filled in.'];
       return ['No menu items yet', 'Add dishes in the Menu Items tab first.'];
     }
+    if (view === 'removed') return ['No removed items', 'No dish was taken off an order in this period.'];
     if (view === 'cancelled') return ['No cancelled orders', 'Nothing was cancelled in this period.'];
     return ['No sales in this period', 'Orders show here once they are paid. Try a longer period.'];
   }

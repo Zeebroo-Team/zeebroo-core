@@ -129,13 +129,19 @@ class OrderApiController extends Controller
             $query->where('status', $status);
         }
 
-        $type = (string) $request->query('type', 'all');
-        if (in_array($type, ['dine_in', 'takeaway', 'delivery'], true)) {
-            $query->where('order_type', $type);
+        // One type, or several: type=takeaway,delivery
+        $types = array_intersect(explode(',', (string) $request->query('type', 'all')), ['dine_in', 'takeaway', 'delivery']);
+        if ($types !== []) {
+            $query->whereIn('order_type', $types);
         }
 
         if ($tableId = $request->query('table_id')) {
             $query->where('table_id', (int) $tableId);
+        }
+
+        // One takeaway or delivery bill: its first order and any follow-up orders.
+        if ($billId = (int) $request->query('bill')) {
+            $query->onBill($billId);
         }
 
         if ($search !== '') {
@@ -148,7 +154,7 @@ class OrderApiController extends Controller
         }
 
         $perPage   = min(100, max(1, (int) $request->query('per_page', 25)));
-        $paginated = $query->latest()->paginate($perPage, ['*'], 'page', $page);
+        $paginated = $query->latest()->latest('id')->paginate($perPage, ['*'], 'page', $page);
 
         $statusCounts = Order::where('business_id', $business->id)
             ->selectRaw('status, count(*) as cnt')
@@ -181,6 +187,8 @@ class OrderApiController extends Controller
         $data = $request->validate([
             'order_type'           => ['required', 'in:dine_in,takeaway,delivery'],
             'table_id'             => ['nullable', 'integer', Rule::exists('restaurant_tables', 'id')->where('business_id', $business->id)],
+            // A follow-up order on an open takeaway or delivery bill
+            'bill_order_id'        => ['nullable', 'integer', Rule::exists('restaurant_orders', 'id')->where('business_id', $business->id)],
             'customer_name'        => ['nullable', 'string', 'max:255'],
             'customer_phone'       => ['nullable', 'string', 'max:30'],
             'delivery_address'     => ['nullable', 'string', 'max:1000'],
@@ -227,9 +235,21 @@ class OrderApiController extends Controller
             return response()->json(['error' => 'Not found'], 404);
         }
 
-        $newStatus = $request->validate(['status' => ['required', 'string']])['status'];
+        $data = $request->validate([
+            'status'    => ['required', 'string'],
+            // Cancelling only: was the food already made (waste) or not (stays in stock)?
+            'food_made' => ['nullable', 'boolean'],
+        ]);
+        $newStatus = $data['status'];
 
-        if (! $this->orders->transitionStatus($order, $newStatus)) {
+        // The kitchen may move an order along, but not cancel it or call it paid.
+        if ($newStatus === Order::STATUS_CANCELLED) {
+            $this->abortUnlessPerm($request, $business, 'rst_orders');
+        } elseif ($newStatus === Order::STATUS_PAID) {
+            $this->abortUnlessPerm($request, $business, 'rst_pos');
+        }
+
+        if (! $this->orders->transitionStatus($order, $newStatus, isset($data['food_made']) ? (bool) $data['food_made'] : null)) {
             return response()->json(['error' => "Cannot transition from {$order->status} to {$newStatus}"], 422);
         }
 
@@ -341,7 +361,8 @@ class OrderApiController extends Controller
         return response()->json(['success' => true, 'status' => $status]);
     }
 
-    public function deleteItem(Request $request, Order $order, OrderItem $item): JsonResponse
+    /** Take a dish, or some of its quantity, off an order the kitchen already has. */
+    public function removeItem(Request $request, Order $order, OrderItem $item): JsonResponse
     {
         $business = $this->resolveBusiness($request);
         if ($business instanceof JsonResponse) return $business;
@@ -352,9 +373,25 @@ class OrderApiController extends Controller
             return response()->json(['error' => 'Item not in this order'], 404);
         }
 
-        $this->orders->removeItem($order, $item);
+        $data = $request->validate([
+            'quantity'  => ['required', 'integer', 'min:1'],
+            // Both needed once the kitchen has started (OrderService checks)
+            'reason'    => ['nullable', 'string', 'max:255'],
+            'food_made' => ['nullable', 'boolean'],
+        ]);
 
-        return response()->json(['success' => true]);
+        $this->orders->removeItem($order, $item, [
+            'quantity'       => (int) $data['quantity'],
+            'reason'         => $data['reason'] ?? null,
+            'food_made'      => isset($data['food_made']) ? (bool) $data['food_made'] : null,
+            'by'             => $request->user(),
+            'require_reason' => true,
+        ]);
+
+        // Cancelled when that was the last dish
+        $order->refresh()->load(['table', 'items']);
+
+        return response()->json(['data' => $this->formatOrder($order)]);
     }
 
     public function completeOrder(Request $request, Order $order): JsonResponse
@@ -495,6 +532,8 @@ class OrderApiController extends Controller
         return [
             'id'             => (int) $order->id,
             'order_number'   => $order->order_number,
+            // First order of the bill this one was added to; null = its own bill
+            'bill_order_id'  => $order->bill_order_id ? (int) $order->bill_order_id : null,
             'order_type'     => $order->order_type,
             'type_label'     => $order->typeLabel(),
             'status'         => $order->status,

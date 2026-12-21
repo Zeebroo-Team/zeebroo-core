@@ -3066,8 +3066,83 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
         return ok(job.view || { id: t.id, ...fields });
       }
     }
+    // Dishes added to a restaurant order that is still waiting for the kitchen
+    if (t.collection === RST_ORDERS && t.id !== null && t.rest[0] === 'items' && t.rest.length === 1 && m === 'POST') {
+      const items = rstOfflineItems(body?.items, s);
+      const add = o => {
+        o.items = [...(o.items || []), ...items.map(i => ({ ...i }))];
+        const paid = Number(o.paid_amount) || 0;
+        const sums = rstOfflineTotals(o, s);
+        Object.assign(o, sums, { paid_amount: paid, balance: Math.round((sums.total - paid) * 100) / 100, parts_paid: o.parts_paid || 0, split_mode: o.split_mode || null });
+      };
+      touched = eachCachedList(s, t.collection, rows => {
+        const r = rows.find(x => String(x.id) === String(t.id));
+        if (!r) return false;
+        add(r);
+      });
+      if (detail && typeof detail === 'object') { add(detail); touched.push(detailKey); }
+      if (touched.length) saveCacheKeys(touched);
+      return ok({ items });
+    }
     if (touched.length) saveCacheKeys(touched);
     return ok(row || (detail && typeof detail === 'object' ? detail : { id: t.id, ...fields }));
+  }
+
+  // Restaurant orders taken offline: dishes and totals, so the order can be
+  // opened, printed and paid before it uploads. The server works out the real
+  // figures (OrderService::recalculate).
+  const RST_ORDERS = '/restaurant/orders';
+  const rstSetup = s => s.cache[`${RST_ORDERS}/bootstrap`]?.body?.data || {};
+
+  function rstOfflineItems(lines, s) {
+    const setup  = rstSetup(s);
+    const dishes = [...(setup.categories || []).flatMap(c => c.items || []), ...(setup.loose_items || [])];
+    return (lines || []).map(l => {
+      const groups  = dishes.find(d => d.id === l.menu_item_id)?.option_groups || [];
+      const options = groups.flatMap(g => (g.options || []).filter(o => (l.option_ids || []).includes(o.id))
+        .map(o => ({ group: g.name, name: o.name, price: Number(o.price) || 0 })));
+      const price = Math.round((Number(l.unit_price) + options.reduce((a, o) => a + o.price, 0)) * 100) / 100;
+      return {
+        id: newTempId(), menu_item_id: l.menu_item_id ?? null, name: l.name, quantity: l.quantity, unit_price: price,
+        line_total: Math.round(price * l.quantity * 100) / 100, notes: l.notes ?? null, options,
+        options_label: options.map(o => o.name).join(', '), status: 'pending', paid_quantity: 0,
+      };
+    });
+  }
+
+  function rstTaxLine(t, base) {
+    const value = Number(t.value) || 0;
+    return t.type === 'flat'
+      ? { label: t.name, amount: base > 0 ? value : 0 }
+      : { label: `${t.name} (${value}%)`, amount: Math.round(base * value) / 100 };
+  }
+
+  function rstOfflineTotals(order, s) {
+    const r2  = v => Math.round(v * 100) / 100;
+    const set = rstSetup(s).charges || {};
+    const subtotal = r2(order.items.reduce((a, i) => a + i.line_total, 0));
+    const pct      = Number(set.service_charge?.[order.order_type]) || 0;
+    const service  = order.service_charge_waived ? 0 : r2(subtotal * pct / 100);
+    const fee      = Number(order.delivery_fee) || 0;
+    const taxes    = (set.tax_lines || []).map(t => rstTaxLine(t, r2(subtotal + service)));
+    const tax      = r2(taxes.reduce((a, l) => a + l.amount, 0));
+    const total    = r2(subtotal + service + tax + fee);
+    return {
+      subtotal, discount_amount: 0, service_charge_percent: pct, service_charge: service, tax_amount: tax, delivery_fee: fee, total,
+      charge_lines: [...(service ? [{ label: `Service charge (${pct}%)`, amount: service }] : []), ...taxes.filter(l => l.amount), ...(fee ? [{ label: 'Delivery fee', amount: fee }] : [])],
+      paid_amount: 0, balance: total, parts_paid: 0, split_mode: null,
+    };
+  }
+
+  function rstOrderExtras(body, s) {
+    const items = rstOfflineItems(body.items, s);
+    const table = (rstSetup(s).tables || []).find(t => t.id === body.table_id);
+    const row = {
+      status: 'pending', status_color: '#f59e0b', order_number: '', bill_order_id: body.bill_order_id ?? null,
+      type_label: { dine_in: 'Dine In', takeaway: 'Takeaway', delivery: 'Delivery' }[body.order_type] || '',
+      table: table ? { id: table.id, name: table.name } : null, items,
+    };
+    return { row: { ...row, ...rstOfflineTotals({ ...body, items }, s) }, detail: {} };
   }
 
   // Records added offline that a screen shows in full straight away — an
@@ -3077,6 +3152,7 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
   function offlineRecordExtras(collection, body, s) {
     if (collection === JOBS) return jobCreateExtras(body, s);
     if (collection === SVC_REQ) return serviceRequestExtras(body, s);
+    if (collection === RST_ORDERS) return rstOrderExtras(body, s);
     if (collection !== '/invoices') return { row: {}, detail: {} };
     const r2 = v => Math.round(v * 100) / 100;
     const items = (body.items || []).map((i, idx) => {

@@ -4,6 +4,7 @@ namespace Modules\Restaurant\Services;
 
 use App\Models\User;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\Business\Models\Business;
@@ -13,9 +14,11 @@ use Modules\Pos\Services\SalePaymentSettlementService;
 use Modules\Pos\Services\SaleService;
 use Modules\Pos\Services\SaleStockConsumptionService;
 use Modules\Product\Models\Product;
+use Modules\Restaurant\Models\ItemRemoval;
 use Modules\Restaurant\Models\MenuItem;
 use Modules\Restaurant\Models\Order;
 use Modules\Restaurant\Models\OrderItem;
+use Modules\Restaurant\Models\OrderPayment;
 use Modules\Restaurant\Models\RestaurantTable;
 
 class OrderService
@@ -53,6 +56,7 @@ class OrderService
             $order = Order::create([
                 'business_id'     => $business->id,
                 'table_id'        => $data['table_id'] ?? null,
+                'bill_order_id'   => $this->billFor($business, $data),
                 'order_number'    => $this->generateOrderNumber($business),
                 'order_type'      => $data['order_type'],
                 'customer_name'   => $data['customer_name'] ?? null,
@@ -82,6 +86,35 @@ class OrderService
 
             return $order;
         });
+    }
+
+    /**
+     * The bill a follow-up order goes on: always the first order's id, so every
+     * order of a bill points at the same one. Null when that bill was closed in
+     * the meantime (paid on another till, or this till was offline): the food is
+     * still made, on a bill of its own.
+     */
+    private function billFor(Business $business, array $data): ?int
+    {
+        if (empty($data['bill_order_id']) || ! empty($data['table_id'])) {
+            return null;
+        }
+
+        $linked = Order::where('business_id', $business->id)
+            ->where('order_type', $data['order_type'])
+            ->find((int) $data['bill_order_id']);
+        if (! $linked) {
+            return null;
+        }
+
+        $billId = (int) ($linked->bill_order_id ?? $linked->id);
+        $open   = Order::where('business_id', $business->id)
+            ->onBill($billId)
+            ->whereNotIn('status', self::CLOSED_STATUSES)
+            ->lockForUpdate()
+            ->exists();
+
+        return $open ? $billId : null;
     }
 
     public function addItem(Order $order, array $itemData): OrderItem
@@ -124,40 +157,115 @@ class OrderService
         });
     }
 
-    /** Take one line off an open order and put back any packaged stock it used. */
-    public function removeItem(Order $order, OrderItem $item): void
+    /** Has the kitchen started this dish (or its order)? Then removing it needs a reason. */
+    public function kitchenStarted(Order $order, OrderItem $item): bool
     {
-        $this->assertOpen($order);
-        $this->assertNothingPaid($order, 'remove items');
+        return $order->status !== Order::STATUS_PENDING || ! in_array($item->status, [null, 'pending'], true);
+    }
 
-        DB::transaction(function () use ($order, $item) {
-            $this->restoreItemStock($item);
-            $item->delete();
+    /**
+     * Take a dish, or some of its quantity, off an unpaid order. Packaged stock
+     * goes back; ingredients follow the same rule as cancel(). Who, when and why
+     * are kept in ItemRemoval.
+     *
+     * @param  array{quantity?: ?int, reason?: ?string, food_made?: ?bool, by?: ?Model, require_reason?: bool}  $opts
+     *         quantity: null = all of it. food_made: null = nobody was asked.
+     */
+    public function removeItem(Order $order, OrderItem $item, array $opts = []): ItemRemoval
+    {
+        return DB::transaction(function () use ($order, $item, $opts) {
+            $this->lockFresh($order);
+            $this->assertOpen($order);
+            $this->assertNothingPaid($order, 'remove items', wholeBill: true);
+
+            // Another screen may have removed it, or some of it, a moment ago.
+            $item = $order->items()->whereKey($item->getKey())->lockForUpdate()->first();
+            if (! $item) {
+                throw ValidationException::withMessages(['item' => 'This item was already removed.']);
+            }
+            $qty = (int) ($opts['quantity'] ?? $item->quantity);
+            if ($qty < 1 || $qty > $item->quantity) {
+                throw ValidationException::withMessages(['quantity' => "Only {$item->quantity} x {$item->name} is on this order."]);
+            }
+
+            $started = $this->kitchenStarted($order, $item);
+            $reason  = trim((string) ($opts['reason'] ?? '')) ?: null;
+            $made    = $opts['food_made'] ?? null;
+            if ($started && ($opts['require_reason'] ?? false)) {
+                if ($reason === null) {
+                    throw ValidationException::withMessages(['reason' => 'The kitchen has started this order. Choose a reason.']);
+                }
+                if ($made === null) {
+                    throw ValidationException::withMessages(['food_made' => 'Was the food already made?']);
+                }
+            }
+            $made = $started && ($made ?? in_array($order->status, [Order::STATUS_READY, Order::STATUS_SERVED], true));
+
+            $by      = $opts['by'] ?? null;
+            $removal = ItemRemoval::create([
+                'business_id'     => $order->business_id,
+                'order_id'        => $order->id,
+                'menu_item_id'    => $item->menu_item_id,
+                'name'            => mb_substr($item->displayName(), 0, 255),
+                'quantity'        => $qty,
+                'unit_price'      => $item->unit_price,
+                'order_status'    => $order->status,
+                'food_made'       => $made,
+                'reason'          => $reason === null ? null : mb_substr($reason, 0, 255),
+                'removed_by_type' => $by?->getMorphClass(),
+                'removed_by_id'   => $by?->getKey(),
+                'removed_by_name' => $by?->name,
+            ]);
+
+            if ($order->status === Order::STATUS_SERVED) {
+                $this->ingredients->restoreForItem($order, $item, $qty, $made);
+            } elseif ($made) {
+                $this->ingredients->wasteForItem($order, $item, $qty);
+            }
+            $allocations = $this->restoreItemStock($item, $qty);
+
+            if ($qty < $item->quantity) {
+                $left = $item->quantity - $qty;
+                $item->update([
+                    'quantity'          => $left,
+                    'stock_allocations' => $allocations,
+                    'food_cost'         => $item->food_cost === null ? null : round((float) $item->food_cost * $left / $item->quantity, 4),
+                ]);
+            } else {
+                $item->delete();
+            }
 
             if ($order->items()->count() === 0) {
                 // Nothing left: cancel rather than delete, so the order stays on record.
-                $this->markCancelled($order);
-
-                return;
+                $this->markCancelled($order, $made);
+            } else {
+                $this->recalculate($order);
             }
 
-            $this->recalculate($order);
+            return $removal;
         });
     }
 
-    public function transitionStatus(Order $order, string $newStatus): bool
+    /** @param ?bool $foodMade only for a cancel, see cancel() */
+    public function transitionStatus(Order $order, string $newStatus, ?bool $foodMade = null): bool
     {
         if (! $order->canTransitionTo($newStatus)) {
             return false;
         }
 
         if ($newStatus === Order::STATUS_CANCELLED) {
-            $this->cancel($order);
+            $this->cancel($order, $foodMade);
 
             return true;
         }
 
-        DB::transaction(function () use ($order, $newStatus) {
+        return DB::transaction(function () use ($order, $newStatus) {
+            // Two screens can press the same button: only the first one counts.
+            $this->lockFresh($order);
+            if (! $order->canTransitionTo($newStatus)) {
+                return false;
+            }
+
             $order->update(['status' => $newStatus]);
 
             if ($newStatus === Order::STATUS_SERVED) {
@@ -167,13 +275,27 @@ class OrderService
             if (in_array($newStatus, self::CLOSED_STATUSES, true)) {
                 $this->releaseTable($order->table_id);
             }
-        });
 
-        return true;
+            return true;
+        });
     }
 
-    /** Cancel an unpaid order: packaged stock and used ingredients go back, the table is freed. */
-    public function cancel(Order $order): void
+    /**
+     * Cancel an unpaid order: packaged stock goes back and the table is freed.
+     *
+     * $foodMade: the kitchen already cooked it, so its ingredients are recorded
+     * as waste instead of staying in (or going back to) stock. Null = nobody was
+     * asked (web kitchen screen, older apps): ready and served food was made.
+     */
+    public function cancel(Order $order, ?bool $foodMade = null): void
+    {
+        DB::transaction(function () use ($order, $foodMade) {
+            $this->lockFresh($order);
+            $this->cancelLocked($order, $foodMade);
+        });
+    }
+
+    private function cancelLocked(Order $order, ?bool $foodMade): void
     {
         if ($order->status === Order::STATUS_PAID) {
             throw ValidationException::withMessages(['order' => 'A paid order cannot be cancelled.']);
@@ -183,7 +305,7 @@ class OrderService
         }
         $this->assertNothingPaid($order, 'cancel it');
 
-        DB::transaction(fn () => $this->markCancelled($order));
+        $this->markCancelled($order, $foodMade);
     }
 
     /**
@@ -207,6 +329,11 @@ class OrderService
         }
 
         DB::transaction(function () use ($order) {
+            $this->lockFresh($order);
+            if (in_array($order->status, [Order::STATUS_SERVED, ...self::CLOSED_STATUSES], true)) {
+                return;
+            }
+
             $order->update(['status' => Order::STATUS_SERVED]);
             $this->ingredients->deductForOrder($order);
         });
@@ -249,7 +376,7 @@ class OrderService
                 $business, $user, $paymentMethod, $amountTendered, $creditAccountId,
                 round((float) $order->total, 2), 'Restaurant Order #' . $order->order_number, $lines,
             );
-            $this->markPaid($order, $sale->id);
+            $this->markPaid($order, $sale->id, $paymentMethod);
 
             return $sale;
         });
@@ -308,8 +435,11 @@ class OrderService
         return $sale;
     }
 
-    /** The bill is settled: use up the ingredients if not yet served, close the order, free the table. */
-    public function markPaid(Order $order, int $saleId): void
+    /**
+     * The bill is settled: use up the ingredients if not yet served, close the order, free the table.
+     * $paymentMethod stays null for a split bill, where each part keeps its own.
+     */
+    public function markPaid(Order $order, int $saleId, ?string $paymentMethod = null): void
     {
         // Ingredients come off when the order is served; an order paid
         // straight from an earlier status still has to use them up.
@@ -317,14 +447,19 @@ class OrderService
             $this->ingredients->deductForOrder($order);
         }
 
-        $order->update(['sale_id' => $saleId, 'status' => Order::STATUS_PAID]);
+        $order->update(['sale_id' => $saleId, 'payment_method' => $paymentMethod, 'status' => Order::STATUS_PAID]);
         $this->releaseTable($order->table_id);
     }
 
     /** Once a part of the bill is paid, nothing may lower what the order owes. */
-    private function assertNothingPaid(Order $order, string $what): void
+    private function assertNothingPaid(Order $order, string $what, bool $wholeBill = false): void
     {
-        if ($order->payments()->exists()) {
+        // A split part can close one order of a takeaway bill and leave the next one untouched.
+        $orderIds = $wholeBill
+            ? Order::where('business_id', $order->business_id)->onBill((int) ($order->bill_order_id ?? $order->id))->pluck('id')
+            : [$order->id];
+
+        if (OrderPayment::whereIn('order_id', $orderIds)->exists()) {
             throw ValidationException::withMessages([
                 'order' => "Part of order {$order->order_number} is already paid, so you can't {$what}.",
             ]);
@@ -353,20 +488,50 @@ class OrderService
         }
     }
 
-    private function markCancelled(Order $order): void
+    /** Lock the order's row and reload it, so a change made on another screen is seen. */
+    private function lockFresh(Order $order): void
     {
-        $wasServed = $order->status === Order::STATUS_SERVED;
+        Order::whereKey($order->getKey())->lockForUpdate()->firstOrFail();
+        $order->refresh();
+    }
+
+    private function markCancelled(Order $order, ?bool $foodMade = null): void
+    {
+        $wasServed  = $order->status === Order::STATUS_SERVED; // its ingredients are already out of stock
+        $foodMade ??= in_array($order->status, [Order::STATUS_READY, Order::STATUS_SERVED], true);
 
         foreach ($order->items()->get() as $item) {
             $this->restoreItemStock($item);
         }
 
         if ($wasServed) {
-            $this->ingredients->restoreForOrder($order);
+            $this->ingredients->restoreForOrder($order, $foodMade);
+        } elseif ($foodMade) {
+            $this->ingredients->wasteForOrder($order);
         }
 
         $order->update(['status' => Order::STATUS_CANCELLED]);
+        $this->moveDeliveryFee($order);
         $this->releaseTable($order->table_id);
+    }
+
+    /** The fee is on the first order of a delivery: when that one is cancelled, the next open one carries it. */
+    private function moveDeliveryFee(Order $order): void
+    {
+        if ($order->order_type !== 'delivery' || (float) $order->delivery_fee <= 0) {
+            return;
+        }
+
+        $next = Order::where('business_id', $order->business_id)
+            ->onBill((int) ($order->bill_order_id ?? $order->id))
+            ->whereNotIn('status', self::CLOSED_STATUSES)
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->first();
+        if ($next && (float) $next->delivery_fee <= 0) {
+            $next->update(['delivery_fee' => $order->delivery_fee]);
+            $this->recalculate($next);
+        }
     }
 
     private function createItem(Order $order, array $line): OrderItem
@@ -422,33 +587,47 @@ class OrderService
     }
 
     /** Put back the packaged-product stock a line took, batch by batch where known. */
-    private function restoreItemStock(OrderItem $item): void
+    /**
+     * Put a line's packaged stock back, or only $quantity of it.
+     *
+     * @return array|null the batches the rest of the line still uses
+     */
+    private function restoreItemStock(OrderItem $item, ?int $quantity = null): ?array
     {
-        if (! $item->product_id) {
-            return;
-        }
-
-        $product = Product::find($item->product_id);
-        if (! $product) {
-            return;
-        }
-
         $allocations = $item->stock_allocations;
+        $quantity  ??= (int) $item->quantity;
+        $product     = $item->product_id ? Product::find($item->product_id) : null;
+        if (! $product) {
+            return $allocations;
+        }
 
         // Lines saved before batches were recorded: put the quantity back on the product only.
         if (empty($allocations)) {
-            $this->stockConsumption->restoreSaleItem(null, (float) $item->quantity, $product);
+            $this->stockConsumption->restoreSaleItem(null, (float) $quantity, $product);
 
-            return;
+            return $allocations;
         }
 
+        $back = (float) $quantity;
+        $kept = [];
         foreach ($allocations as $a) {
-            $this->stockConsumption->restoreSaleItem(
-                isset($a['product_stock_layer_id']) ? (int) $a['product_stock_layer_id'] : null,
-                (float) ($a['quantity'] ?? 0),
-                $product,
-            );
+            $used = (float) ($a['quantity'] ?? 0);
+            // Taking all of it back: whatever was recorded, down to the last fraction
+            $take = $quantity >= $item->quantity ? $used : min($back, $used);
+            $back = round($back - $take, 3);
+            if ($take > 0) {
+                $this->stockConsumption->restoreSaleItem(
+                    isset($a['product_stock_layer_id']) ? (int) $a['product_stock_layer_id'] : null,
+                    $take,
+                    $product,
+                );
+            }
+            if ($used - $take > 0.0005) {
+                $kept[] = ['quantity' => round($used - $take, 3)] + $a;
+            }
         }
+
+        return $kept;
     }
 
     private function assertOpen(Order $order): void

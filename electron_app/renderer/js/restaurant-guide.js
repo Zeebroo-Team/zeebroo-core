@@ -405,13 +405,13 @@
             {
               id: 'rb-rst-pos-takeaway', icon: 'fa-bag-shopping', name: 'Takeaway',
               what: 'Starts an order the customer takes away. No table is needed.',
-              how: ['Click Takeaway.', 'Add the items and, if you want, the customer name.', 'Press Send to Kitchen.'],
+              how: ['Click Takeaway to see the open orders.', 'Click New order, or just tap a dish.', 'Add the customer name if you want, then press Send to Kitchen.', 'Click an order in the list to add dishes, print or take payment.'],
               next: 'A slip with the order number can be given to the customer to collect the food.',
             },
             {
               id: 'rb-rst-pos-delivery', icon: 'fa-motorcycle', name: 'Delivery',
               what: 'Starts an order that is delivered to the customer.',
-              how: ['Click Delivery.', 'Add the items, the customer phone and the delivery address.', 'Enter the delivery fee and rider if you have them, then Send to Kitchen.'],
+              how: ['Click Delivery to see the open orders.', 'Click New order, then add the items, the customer phone and the delivery address.', 'Enter the delivery fee and rider if you have them, then Send to Kitchen.'],
               next: 'The delivery fee is added to the total and shown on the bill.',
             },
             {
@@ -423,7 +423,7 @@
           ],
           aside: {
             icon: 'fa-layer-group', title: 'Many orders at once',
-            lead: 'Each table, plus Takeaway and Delivery, keeps its own order. Switch between them freely.',
+            lead: 'Each table keeps its own order. Takeaway and Delivery each keep a list of open orders. Switch between them freely.',
             points: [
               { icon: 'fa-table-cells-large', b: 'Dine in',  s: 'One open order per table until it is paid.' },
               { icon: 'fa-bag-shopping',      b: 'Takeaway', s: 'For customers who collect their food.' },
@@ -717,7 +717,7 @@
         </div>
       </div>
       <div class="rgd-parts">
-        ${part(1, 'fa-bars', 'Order bar', 'Takeaway, Delivery and one tab for each table. The dot shows the table colour, the blue number shows items on its order.')}
+        ${part(1, 'fa-bars', 'Order bar', 'Takeaway, Delivery and one tab for each table. The dot shows the table colour. The blue number shows items on a table, or open orders for Takeaway and Delivery.')}
         ${part(2, 'fa-magnifying-glass', 'Search', 'Type part of a name to find a menu item fast.')}
         ${part(3, 'fa-tags', 'Category chips', 'Show only one category, for example Drink.')}
         ${part(4, 'fa-utensils', 'Menu cards', 'Tap a card to add the item to the order.')}

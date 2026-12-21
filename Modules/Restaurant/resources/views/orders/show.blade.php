@@ -442,6 +442,13 @@
                     onsubmit="return confirm('Cancel this order?')">
                 @csrf
                 <input type="hidden" name="status" value="cancelled">
+                @if($order->status !== 'pending')
+                  <input type="hidden" name="food_made" value="0">
+                  <label style="display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:12px;color:var(--muted);cursor:pointer;">
+                    <input type="checkbox" name="food_made" value="1" @checked(in_array($order->status, ['ready', 'served'], true))>
+                    The food was already made (record it as waste)
+                  </label>
+                @endif
                 <button type="submit" class="os-ghost" style="border-color:#ef4444;color:#ef4444;">
                   <i class="fa fa-ban"></i> Cancel Order
                 </button>

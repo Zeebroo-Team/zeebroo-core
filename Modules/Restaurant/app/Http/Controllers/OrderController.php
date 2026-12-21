@@ -131,7 +131,8 @@ class OrderController extends Controller
         abort_unless((int) $order->business_id === (int) $business->id, 404);
 
         $newStatus = (string) $request->input('status', '');
-        $this->orders->transitionStatus($order, $newStatus);
+        $foodMade  = $request->has('food_made') ? $request->boolean('food_made') : null;
+        $this->orders->transitionStatus($order, $newStatus, $foodMade);
 
         return redirect()->route('restaurant.orders.show', $order)->with('status', 'Order status updated.');
     }
@@ -144,7 +145,7 @@ class OrderController extends Controller
         abort_unless((int) $item->order_id === (int) $order->id, 404);
 
         // Puts the stock back; an order left empty is cancelled, not deleted.
-        $this->orders->removeItem($order, $item);
+        $this->orders->removeItem($order, $item, ['by' => $request->user()]);
 
         return response()->json(['success' => true]);
     }

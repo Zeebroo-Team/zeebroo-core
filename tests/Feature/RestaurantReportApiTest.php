@@ -56,6 +56,9 @@ beforeEach(function () {
         '2026_12_18_130000_add_options_to_restaurant_menu_and_order_items',
         '2026_12_18_140000_create_restaurant_order_payments_table',
         '2026_12_24_110000_add_food_cost_to_restaurant_order_items',
+        '2026_12_24_120000_add_payment_method_to_restaurant_orders',
+        '2026_12_24_130000_add_bill_order_id_to_restaurant_orders',
+        '2026_12_24_140000_create_restaurant_item_removals_table',
     ] as $m) {
         (require base_path("Modules/Restaurant/database/migrations/{$m}.php"))->up();
     }
@@ -180,6 +183,46 @@ it('counts split bills part by part, also while the bill is still open', functio
     $data = rrpGet('payments');
     expect(array_column($data['rows'], 'amount', 'name'))->toEqual(['Cash' => 1000, 'Card or transfer' => 400])
         ->and(rrpGet('sales')['totals']['total'])->toEqual(1000);
+});
+
+it('shows card and transfer apart once the order says how it was paid', function () {
+    rrpOrder('2026-12-21 08:00:00', [[1, 'Kottu', 1, 1000]], ['payment_method' => 'card'], ['payment_method' => 'card']);
+    rrpOrder('2026-12-21 08:00:00', [[2, 'Soup', 1, 500]], ['payment_method' => 'transfer'], ['payment_method' => 'card']);
+    rrpOrder('2026-12-21 08:00:00', [[3, 'Cake', 1, 300]], [], ['payment_method' => 'card']); // before it was recorded
+
+    expect(array_column(rrpGet('payments')['rows'], 'amount', 'name'))
+        ->toEqual(['Card' => 1000, 'Transfer' => 500, 'Card or transfer' => 300]);
+});
+
+/** [stock left, used, wasted] of the rice */
+function rrpRice(): array
+{
+    $row = rrpGet('stock', ['from' => now()->subDay()->toDateString(), 'to' => now()->addDay()->toDateString()])['rows'][0];
+
+    return [(float) $row['quantity'], (float) $row['used'], (float) $row['wasted']];
+}
+
+it('puts back only what was really taken when stock ran short', function () {
+    $stock = app(IngredientStockService::class);
+    $order = Order::findOrFail(rrpOrder('2026-12-21 08:00:00', [[1, 'Kottu', 30, 1000]])); // needs 60, has 50
+
+    $stock->deductForOrder($order);
+    expect(rrpRice())->toBe([0.0, 50.0, 0.0]);
+
+    $stock->restoreForOrder($order);
+    expect(rrpRice())->toBe([50.0, 0.0, 0.0]);
+});
+
+it('records made food as waste, served or not', function () {
+    $stock  = app(IngredientStockService::class);
+    $served = Order::findOrFail(rrpOrder('2026-12-21 08:00:00', [[1, 'Kottu', 3, 1000]]));
+    $stock->deductForOrder($served);
+    $stock->restoreForOrder($served, true);
+    expect(rrpRice())->toBe([44.0, 0.0, 6.0]);
+
+    $stock->wasteForOrder(Order::findOrFail(rrpOrder('2026-12-21 08:00:00', [[1, 'Kottu', 1, 1000], [1, 'Kottu', 1, 1000]])));
+    expect(rrpRice())->toBe([40.0, 0.0, 10.0])
+        ->and(DB::table('restaurant_stock_transactions')->where('type', 'waste')->count())->toBe(2);
 });
 
 it('flags dishes over the food cost limit, which can be changed', function () {

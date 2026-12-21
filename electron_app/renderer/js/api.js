@@ -609,8 +609,11 @@ const API = (() => {
     rstKitchenDisplayUpdate: (body)       => request('PUT',   '/restaurant/kitchen-display', body),
     rstOrder:          (id)               => request('GET',   `/restaurant/orders/${id}`),
     rstTableOrders:    (tableId)          => request('GET',   `/restaurant/orders?table_id=${tableId}&status=unpaid`),
+    // Every unpaid takeaway and delivery order, and the orders of one of those bills
+    rstOpenOrders:     (page)             => request('GET',   `/restaurant/orders?status=unpaid&type=takeaway,delivery&per_page=100&page=${page||1}`),
+    rstBillOrders:     (billId)           => request('GET',   `/restaurant/orders?bill=${billId}&status=unpaid&per_page=100`),
     rstCreateOrder:    (body)             => request('POST',  '/restaurant/orders', body),
-    rstOrderStatus:    (id, status)       => request('PATCH', `/restaurant/orders/${id}/status`, { status }),
+    rstOrderStatus:    (id, status, extra) => request('PATCH', `/restaurant/orders/${id}/status`, { status, ...extra }),
     rstKdsOrders:      ()                 => request('GET',   '/restaurant/orders?status=open&per_page=100'),
     rstAddItems:       (orderId, items)   => request('POST',  `/restaurant/orders/${orderId}/items`, { items }),
     rstUpdateItemStatus:(orderId, itemId, status) => request('PATCH', `/restaurant/orders/${orderId}/items/${itemId}/status`, { status }),
