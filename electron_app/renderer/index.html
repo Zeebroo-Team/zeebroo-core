@@ -27,6 +27,7 @@
   <link rel="stylesheet" href="css/restaurant-print-menu.css">
   <link rel="stylesheet" href="css/restaurant-reservations.css">
   <link rel="stylesheet" href="css/restaurant-menus.css">
+  <link rel="stylesheet" href="css/restaurant-order.css">
   <link rel="stylesheet" href="css/restaurant-reports.css">
   <link rel="stylesheet" href="css/restaurant-subnav.css">
   <link rel="stylesheet" href="css/menu-designer.css">
@@ -26586,77 +26587,78 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 .about-btn.about-btn-outline:hover { border-color: var(--accent); color: var(--accent); }
 </style>
 
-<!-- ── Restaurant: Create Order Modal ───────────────────────────────────── -->
-<div id="rst-order-modal" class="modal-overlay" style="display:none">
-  <div class="rst-om-inner">
-    <div class="rst-om-hdr">
-      <div class="rst-om-hdr-icon"><i class="fa fa-utensils"></i></div>
-      <div class="rst-om-hdr-text">
-        <h2>New Order</h2>
-        <p>Build the order and select items</p>
+<!-- ── Restaurant: New Order window (css/restaurant-order.css) ──────────── -->
+<div id="rst-order-modal" class="modal-overlay mac-overlay" style="display:none">
+  <div class="mac-window rst-pow-window rom-window" role="dialog" aria-modal="true" aria-labelledby="rst-om-title" data-mac-glide>
+    <div class="mac-titlebar">
+      <div class="mac-title">
+        <span class="mac-title-icon"><i class="fa fa-utensils"></i></span>
+        <div style="min-width:0">
+          <div class="mac-title-main" id="rst-om-title">New Order</div>
+          <div class="mac-title-sub">Build the order and select items</div>
+        </div>
       </div>
-      <button class="co-close" id="rst-om-close"><i class="fa fa-xmark"></i></button>
+      <div class="mac-win-btns" style="margin-left:auto">
+        <button type="button" class="mac-close-btn mac-zoom-btn" data-mac-zoom title="Full screen"><i class="fa fa-expand"></i></button>
+        <button type="button" class="mac-close-btn" id="rst-om-close" data-mac-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
+      </div>
     </div>
-    <div class="rst-om-body">
 
-      <!-- Left panel: order details + item list -->
-      <div class="rst-om-left">
-        <div class="co-section-label">Order Type</div>
-        <div class="rst-om-type-row">
-          <button class="rst-om-type active" data-type="dine_in"><i class="fa fa-table-cells-large"></i> Dine In</button>
-          <button class="rst-om-type" data-type="takeaway"><i class="fa fa-bag-shopping"></i> Takeaway</button>
-          <button class="rst-om-type" data-type="delivery"><i class="fa fa-motorcycle"></i> Delivery</button>
+    <div class="rom-body">
+      <!-- Left: order details + item list -->
+      <div class="rom-side">
+        <div class="rom-seg" role="group" aria-label="Order type">
+          <button type="button" class="rst-om-type active" data-type="dine_in"><i class="fa fa-table-cells-large"></i> Dine In</button>
+          <button type="button" class="rst-om-type" data-type="takeaway"><i class="fa fa-bag-shopping"></i> Takeaway</button>
+          <button type="button" class="rst-om-type" data-type="delivery"><i class="fa fa-motorcycle"></i> Delivery</button>
         </div>
 
-        <div id="rst-om-table-wrap">
-          <div class="co-section-label" style="margin-top:12px;margin-bottom:4px">Table</div>
-          <select id="rst-om-table" class="rst-om-select"><option value="">No table</option></select>
+        <div class="mac-group" id="rst-om-table-wrap">
+          <div class="rom-row"><label for="rst-om-table">Table</label><select id="rst-om-table"><option value="">No table</option></select></div>
         </div>
 
-        <div class="co-section-label" style="margin-top:12px;margin-bottom:4px">Customer (optional)</div>
-        <div style="display:flex;gap:7px">
-          <input type="text" id="rst-om-cust-name"  class="rst-om-input" placeholder="Name">
-          <input type="text" id="rst-om-cust-phone" class="rst-om-input" placeholder="Phone">
+        <div class="rom-title">Customer</div>
+        <div class="mac-group">
+          <label class="rom-row"><span>Name</span><input type="text" id="rst-om-cust-name" placeholder="Optional"></label>
+          <label class="rom-row"><span>Phone</span><input type="text" id="rst-om-cust-phone" placeholder="Optional"></label>
         </div>
 
         <div id="rst-om-delivery-wrap" style="display:none">
-          <div class="co-section-label" style="margin-top:12px;margin-bottom:4px">Delivery</div>
-          <textarea id="rst-om-del-address" class="rst-om-textarea" placeholder="Delivery address"></textarea>
-          <div style="display:flex;gap:7px;margin-top:7px">
-            <input type="number" id="rst-om-del-fee"   class="rst-om-input" min="0" step="0.01" placeholder="Delivery fee">
-            <input type="text"   id="rst-om-del-rider" class="rst-om-input" placeholder="Rider (optional)">
+          <div class="rom-title" style="margin-bottom:6px">Delivery</div>
+          <div class="mac-group">
+            <div class="rom-row"><textarea id="rst-om-del-address" placeholder="Delivery address" aria-label="Delivery address"></textarea></div>
+            <label class="rom-row"><span>Fee</span><input type="number" id="rst-om-del-fee" min="0" step="0.01" placeholder="0.00" data-wheel-blur></label>
+            <label class="rom-row"><span>Rider</span><input type="text" id="rst-om-del-rider" placeholder="Optional"></label>
           </div>
         </div>
 
-        <div class="co-section-label" style="margin-top:12px;margin-bottom:4px">Notes</div>
-        <textarea id="rst-om-notes" class="rst-om-textarea" placeholder="Special instructions…"></textarea>
-
-        <div class="rst-om-items-label">
-          <span class="co-section-label" style="margin:0">Order Items</span>
-          <span class="rst-om-item-count" id="rst-om-item-count"></span>
+        <div class="rom-title">Notes</div>
+        <div class="mac-group">
+          <div class="rom-row"><textarea id="rst-om-notes" placeholder="Special instructions…" aria-label="Notes"></textarea></div>
         </div>
-        <div id="rst-om-lines"></div>
 
-        <div class="rst-om-totals-row">
-          <span>Total</span>
-          <strong><span id="rst-om-currency"></span> <span id="rst-om-total">0.00</span></strong>
-        </div>
-        <div id="rst-om-alert" class="co-alert" style="display:none;margin-top:8px"></div>
-        <button id="rst-om-submit" class="co-complete-btn" style="margin-top:10px">
-          <i class="fa fa-check"></i> Place Order
-        </button>
+        <div class="rom-title">Order Items <span id="rst-om-item-count"></span></div>
+        <div class="mac-group" id="rst-om-lines"></div>
       </div>
 
-      <!-- Right panel: menu browser -->
-      <div class="rst-om-right">
-        <div class="co-section-label">Menu</div>
-        <select id="rst-om-menu" class="rmn-picker" title="Menu" aria-label="Menu" style="display:none"></select>
-        <div class="rst-om-cat-tabs" id="rst-om-cat-tabs"></div>
+      <!-- Right: menu browser -->
+      <div class="rom-main">
+        <div class="rom-bar">
+          <div class="rst-om-cat-tabs" id="rst-om-cat-tabs"></div>
+          <select id="rst-om-menu" class="rmn-picker" title="Menu" aria-label="Menu" style="display:none"></select>
+        </div>
         <div class="rst-om-menu-grid" id="rst-om-menu-grid">
           <div class="finance-loading"><i class="fa fa-spinner fa-spin"></i> Loading menu…</div>
         </div>
       </div>
+    </div>
 
+    <div class="po-aim-footer mac-footer">
+      <div class="rom-total">Total <strong><span id="rst-om-currency"></span> <span id="rst-om-total">0.00</span></strong></div>
+      <div class="rom-gap"></div>
+      <div id="rst-om-alert" class="rom-err" role="alert" style="display:none"></div>
+      <button type="button" class="po-btn-ghost" id="rst-om-cancel">Cancel</button>
+      <button type="button" class="po-btn-primary" id="rst-om-submit"><i class="fa fa-check"></i> Place Order</button>
     </div>
   </div>
 </div>

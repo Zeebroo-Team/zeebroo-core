@@ -52,7 +52,6 @@ body.dark .rmn-err { color: #f87171; }
 
 /* Menu picker: Restaurant POS (next to the search box) and the New Order window */
 #rst-pos-menu { margin-left: 8px; }
-#rst-om-menu { align-self: flex-start; }
 .rmn-picker {
   height: 30px; max-width: 220px; flex-shrink: 0; padding: 0 8px; border: 1px solid var(--border); border-radius: 8px;
   background: var(--surface); color: var(--text); font: inherit; font-size: 12.5px; text-overflow: ellipsis;

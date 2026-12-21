@@ -122,6 +122,7 @@
           if (o.selected) cls.push('is-selected');
           if (o.disabled) cls.push('is-disabled');
           if (o.value === '') cls.push('is-placeholder');
+          if (o.dataset.warn) cls.push('is-warn'); // <option data-warn="1">: shown in red, e.g. a table in use
           return `<div class="${cls.join(' ')}" role="option" data-idx="${idx}" aria-selected="${o.selected}">
                     <span class="ss-item-text">${highlight(text, q)}</span>
                     ${o.selected ? '<i class="fa fa-check ss-check" aria-hidden="true"></i>' : ''}

@@ -51954,7 +51954,7 @@ async function rstOpenCreateModal() {
   $('#rst-om-currency').textContent = _rst.currency;
   $('#rst-om-total').textContent = '0.00';
 
-  $('#rst-order-modal').style.display = 'flex';
+  _rstPoWinShow($('#rst-order-modal'));
 
   if (!_rst.bootstrapLoaded) {
     $('#rst-om-menu-grid').innerHTML = '<div class="finance-loading"><i class="fa fa-spinner fa-spin"></i> Loading menu…</div>';
@@ -51978,10 +51978,11 @@ async function rstOpenCreateModal() {
   _rst.tables.forEach(t => {
     const opt = document.createElement('option');
     opt.value = t.id;
-    opt.textContent = `${t.name}${t.capacity ? ' (cap ' + t.capacity + ')' : ''}${t.status === 'occupied' ? ' [Occupied]' : ''}`;
-    if (t.status === 'occupied') opt.style.color = '#ef4444';
+    opt.textContent = `${t.name}${t.capacity ? ` - ${t.capacity} ${Number(t.capacity) === 1 ? 'seat' : 'seats'}` : ''}${t.status === 'occupied' ? ' (occupied)' : ''}`;
+    if (t.status === 'occupied') opt.dataset.warn = '1';
     sel.appendChild(opt);
   });
+  window.SearchSelect?.enhance(sel, { placeholder: 'No table', search: true, searchText: 'Search tables…', emptyText: 'No tables found' });
 
   _rstOmShowMenu();
 }
@@ -51993,6 +51994,7 @@ function _rstOmShowMenu() {
   const type = _rstOmType();
   const view = window.RstMenus?.view(type, _rst.omMenuId) || null;
   window.RstMenus?.fillPicker($('#rst-om-menu'), type, _rst.omMenuId);
+  window.SearchSelect?.enhance($('#rst-om-menu'), { search: true, searchText: 'Search menus…', emptyText: 'No menus found' });
 
   let cats = _rst.menuCats;
   if (view) {
@@ -52068,12 +52070,13 @@ function _rstRenderMenuGrid(items) {
   const grid = $('#rst-om-menu-grid');
   if (!grid) return;
   if (!items || !items.length) {
-    grid.innerHTML = '<div style="color:var(--text-muted);font-size:13px;padding:20px 0">No items in this category</div>';
+    grid.innerHTML = '<div class="rom-empty">No items in this category</div>';
     return;
   }
   grid.innerHTML = '';
   items.forEach(item => {
-    const card = document.createElement('div');
+    const card = document.createElement('button');
+    card.type = 'button';
     card.className = 'rst-om-menu-item';
     card.innerHTML = `<div class="rst-om-menu-item-name">${escHtml(item.name)}</div><div class="rst-om-menu-item-price">${formatMoney(item.price, {currency: _rst.currency})}</div>`;
     card.addEventListener('click', async () => {
@@ -52108,7 +52111,7 @@ function _rstRenderLines() {
   const el = $('#rst-om-lines');
   if (!el) return;
   if (!_rst.lines.length) {
-    el.innerHTML = '<div style="color:var(--text-muted);font-size:12px;padding:12px 0;text-align:center">No items added yet — click items from the menu</div>';
+    el.innerHTML = '<div class="rom-empty">No items added yet - click items from the menu</div>';
     $('#rst-om-item-count').textContent = '';
     $('#rst-om-total').textContent = '0.00';
     return;
@@ -52121,17 +52124,17 @@ function _rstRenderLines() {
     const row = document.createElement('div');
     row.className = 'rst-om-line';
     row.innerHTML = `
-      <div style="flex:1;min-width:0">
+      <div class="rst-om-line-info">
         <div class="rst-om-line-name">${escHtml(line.name)}</div>
         ${line.optionsLabel ? `<div class="rst-om-line-sub">${escHtml(line.optionsLabel)}</div>` : ''}
         <div class="rst-om-line-sub">${formatMoney(line.price, {currency: _rst.currency})} each · ${formatMoney(lineTotal, {currency: _rst.currency})}</div>
       </div>
       <div class="rst-om-qty-wrap">
-        <button class="rst-om-qty-btn" data-action="minus" data-idx="${idx}">−</button>
+        <button class="rst-om-qty-btn" data-action="minus" data-idx="${idx}" aria-label="One less">−</button>
         <span class="rst-om-qty-val">${line.qty}</span>
-        <button class="rst-om-qty-btn" data-action="plus"  data-idx="${idx}">+</button>
+        <button class="rst-om-qty-btn" data-action="plus"  data-idx="${idx}" aria-label="One more">+</button>
       </div>
-      <button class="rst-om-line-del" data-idx="${idx}"><i class="fa fa-xmark"></i></button>`;
+      <button class="rst-om-line-del" data-idx="${idx}" title="Remove"><i class="fa fa-xmark"></i></button>`;
     el.appendChild(row);
   });
   el.querySelectorAll('.rst-om-qty-btn').forEach(btn => {
@@ -52152,8 +52155,24 @@ function _rstRenderLines() {
   $('#rst-om-total').textContent = (total + est.service + est.tax + fee).toFixed(2);
 }
 
-$('#rst-om-close')?.addEventListener('click',  () => { $('#rst-order-modal').style.display = 'none'; });
-$('#rst-order-modal')?.addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.style.display = 'none'; });
+// Close, Cancel, Esc and a click outside all come here; ask first when items were added.
+let _rstOmAsking = false;
+async function _rstOmClose() {
+  if (_rstOmAsking || $('#rst-om-submit').disabled) return;
+  if (_rst.lines.length) {
+    _rstOmAsking = true;
+    const ok = await appConfirm({
+      minimal: true, danger: true, title: 'Discard this order?',
+      message: 'The items you added will be lost.', confirmText: 'Discard', cancelText: 'Cancel',
+    });
+    _rstOmAsking = false;
+    if (!ok) return;
+  }
+  _rstPoWinHide($('#rst-order-modal'));
+}
+$('#rst-om-close')?.addEventListener('click', _rstOmClose);
+$('#rst-om-cancel')?.addEventListener('click', _rstOmClose);
+$('#rst-order-modal')?.addEventListener('click', e => { if (e.target === e.currentTarget) _rstOmClose(); });
 
 $$('.rst-om-type').forEach(btn => {
   btn.addEventListener('click', () => {
@@ -52228,7 +52247,7 @@ $('#rst-om-submit')?.addEventListener('click', async () => {
     return;
   }
 
-  $('#rst-order-modal').style.display = 'none';
+  _rstPoWinHide($('#rst-order-modal'));
   toast(`Order ${res.body?.data?.order_number || ''} placed`, 'success');
   rstLoadOrders();
   if (res.body?.data) window.rstKitchenPrint?.(res.body.data, res.body.data.items || []);
