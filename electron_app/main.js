@@ -1339,6 +1339,9 @@ async function _renderDocPdf(html, widthPx, heightPx) {
     // A file instead of a data: URL — letterhead images make the HTML large
     fs.writeFileSync(tmpHtml, doc, 'utf8');
     await renderWin.loadFile(tmpHtml);
+    // Web fonts can arrive after the page has loaded
+    await renderWin.webContents.executeJavaScript(
+      'Promise.race([document.fonts.ready.then(() => 0), new Promise(r => setTimeout(r, 3000, 0))])');
     let h = Number(heightPx) || 0;
     if (!h) {
       const contentPx = await renderWin.webContents.executeJavaScript(`
@@ -1394,6 +1397,51 @@ ipcMain.handle('save-doc-pdf', async (e, opts = {}) => {
     });
     if (canceled || !filePath) return { success: false, canceled: true };
     fs.writeFileSync(filePath, pdf);
+    return { success: true, path: filePath };
+  } catch (err) {
+    return { success: false, error: err.message || String(err) };
+  }
+});
+
+// Renders HTML of a fixed size to a JPG. scale 4 = 384 dpi, sharp enough to print.
+// Uses the DevTools screenshot because capturePage stops at the screen's own size.
+// offscreen is required: a hidden window never paints, so the screenshot would hang.
+async function _renderDocJpg(html, width, height, scale = 4) {
+  const os      = require('os');
+  const tmpHtml = path.join(os.tmpdir(), `zeebroo-doc-${Date.now()}.html`);
+  const renderWin = new BrowserWindow({
+    width: Math.max(400, width), height, show: false, skipTaskbar: true,
+    webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, offscreen: true },
+  });
+  try {
+    fs.writeFileSync(tmpHtml, html, 'utf8');
+    await renderWin.loadFile(tmpHtml);
+    await renderWin.webContents.executeJavaScript(
+      'Promise.race([document.fonts.ready.then(() => 0), new Promise(r => setTimeout(r, 3000, 0))])');
+    const dbg = renderWin.webContents.debugger;
+    dbg.attach('1.3');
+    await dbg.sendCommand('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale, mobile: false });
+    const { data } = await dbg.sendCommand('Page.captureScreenshot', { format: 'jpeg', quality: 95 });
+    return Buffer.from(data, 'base64');
+  } finally {
+    if (!renderWin.isDestroyed()) renderWin.destroy();
+    try { fs.unlinkSync(tmpHtml); } catch (_) {}
+  }
+}
+
+ipcMain.handle('save-doc-jpg', async (e, opts = {}) => {
+  const { html = '', filename = 'image.jpg', width, height } = opts;
+  try {
+    const jpg    = await _renderDocJpg(html, width, height);
+    const parent = BrowserWindow.fromWebContents(e.sender) || mainWindow;
+    const name   = _docPdfFilename(String(filename).replace(/\.jpe?g$/i, '')).replace(/\.pdf$/, '.jpg');
+    const { canceled, filePath } = await dialog.showSaveDialog(parent, {
+      title:       'Save as JPG',
+      defaultPath: path.join(app.getPath('pictures'), name),
+      filters:     [{ name: 'JPG image', extensions: ['jpg', 'jpeg'] }],
+    });
+    if (canceled || !filePath) return { success: false, canceled: true };
+    fs.writeFileSync(filePath, jpg);
     return { success: true, path: filePath };
   } catch (err) {
     return { success: false, error: err.message || String(err) };

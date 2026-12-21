@@ -43,6 +43,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   previewReceiptPdf:   (opts)  => ipcRenderer.invoke('preview-receipt-pdf', opts),
   saveHtmlPdf:         (opts)  => ipcRenderer.invoke('save-html-pdf', opts),
   saveDocPdf:          (opts)  => ipcRenderer.invoke('save-doc-pdf', opts),
+  saveDocJpg:          (opts)  => ipcRenderer.invoke('save-doc-jpg', opts),
   shareDocPdf:         (opts)  => ipcRenderer.invoke('share-doc-pdf', opts),
   // Stage updates while save-html-pdf runs: 'loading' | 'rendering' | 'saving-dialog' | 'writing'
   onPdfProgress: (cb) => {

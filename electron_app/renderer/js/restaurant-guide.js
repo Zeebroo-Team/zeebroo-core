@@ -150,6 +150,12 @@
               next: 'Restaurant POS shows the menu running now. With no menus, every item is sold all day.',
             },
             {
+              id: 'rb-rst-menu-designer', icon: 'fa-palette', name: 'Menu Designer',
+              what: 'Designs the menu your customers open on their phone with a QR code, and the menu you print.',
+              how: ['Click Menu Designer and pick a template.', 'Change the background, colours, header and what each item shows.', 'In Publish, turn on the public page. Then download the QR code or a table card.'],
+              next: 'Changes to items and prices show on the page by themselves. You do not need a new QR code.',
+            },
+            {
               id: 'rb-rst-menu-items', icon: 'fa-utensils', name: 'Menu Items',
               what: 'Shows every dish and drink on your menu with its price, category and photo.',
               how: ['Click Menu Items.', 'Search or filter by category to find an item.', 'Click an item to change its price, photo or category, or to hide it.'],

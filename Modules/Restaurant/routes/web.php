@@ -7,8 +7,12 @@ use Modules\Restaurant\Http\Controllers\IngredientPurchaseController;
 use Modules\Restaurant\Http\Controllers\MenuCategoryController;
 use Modules\Restaurant\Http\Controllers\MenuItemController;
 use Modules\Restaurant\Http\Controllers\OrderController;
+use Modules\Restaurant\Http\Controllers\PublicMenuController;
 use Modules\Restaurant\Http\Controllers\ReservationController;
 use Modules\Restaurant\Http\Controllers\TableController;
+
+// Public menu page, opened from the QR code (Menu Designer)
+Route::get('/menu/{slug}', PublicMenuController::class)->where('slug', '[a-z0-9-]+')->name('restaurant.public-menu');
 
 Route::middleware(['web', 'auth'])->group(function (): void {
     // Menu categories

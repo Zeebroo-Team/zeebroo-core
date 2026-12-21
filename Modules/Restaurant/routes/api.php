@@ -6,6 +6,7 @@ use Modules\Restaurant\Http\Controllers\Api\IngredientPurchaseApiController;
 use Modules\Restaurant\Http\Controllers\Api\KitchenDisplayApiController;
 use Modules\Restaurant\Http\Controllers\Api\MenuApiController;
 use Modules\Restaurant\Http\Controllers\Api\MenuCategoryApiController;
+use Modules\Restaurant\Http\Controllers\Api\MenuDesignApiController;
 use Modules\Restaurant\Http\Controllers\Api\MenuItemApiController;
 use Modules\Restaurant\Http\Controllers\Api\OrderApiController;
 use Modules\Restaurant\Http\Controllers\Api\ReservationApiController;
@@ -50,6 +51,11 @@ Route::middleware(['api', 'auth:sanctum', PosIdempotency::class])->prefix('resta
     Route::patch('/menus/{menu}/active',   [MenuApiController::class, 'setActive'])->name('api.restaurant.menus.active');
     Route::post('/menus/{menu}/duplicate', [MenuApiController::class, 'duplicate'])->name('api.restaurant.menus.duplicate');
     Route::delete('/menus/{menu}',         [MenuApiController::class, 'destroy'])  ->name('api.restaurant.menus.destroy');
+
+    // Menu Designer: look, web address and QR code of the public menu pages
+    Route::get('/menu-designer',          [MenuDesignApiController::class, 'show'])   ->name('api.restaurant.menu-designer.show');
+    Route::put('/menu-designer',          [MenuDesignApiController::class, 'update']) ->name('api.restaurant.menu-designer.update');
+    Route::post('/menu-designer/preview', [MenuDesignApiController::class, 'preview'])->name('api.restaurant.menu-designer.preview');
 
     // Menu Items (toggle before {menuItem} wildcard)
     Route::get('/menu-items',                              [MenuItemApiController::class, 'index'])             ->name('api.restaurant.menu-items.index');

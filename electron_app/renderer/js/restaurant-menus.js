@@ -104,6 +104,7 @@ window.RstMenus = (() => {
       <span class="rmn-badge ${cls}">${label}</span>
       <div class="rsv-acts">${move}
         <button type="button" class="rsv-btn" data-rmn-act="toggle">${m.is_active ? 'Turn off' : 'Turn on'}</button>
+        <button type="button" class="rsv-btn" data-rmn-act="design" title="Online page, QR code and printed menu">Design</button>
         <button type="button" class="rsv-btn icon" data-rmn-act="edit" title="Edit"><i class="fa fa-pen"></i></button>
         <button type="button" class="rsv-btn icon" data-rmn-act="copy" title="Duplicate"><i class="fa fa-copy"></i></button>
         <button type="button" class="rsv-btn icon danger" data-rmn-act="delete" title="Delete"><i class="fa fa-trash"></i></button>
@@ -113,6 +114,7 @@ window.RstMenus = (() => {
 
   async function act(action, m, btn) {
     if (action === 'edit') return openWindow(m);
+    if (action === 'design') return MenuDesigner.open(m.id);
     if (st.busy) return;
     st.busy = true;
     try {

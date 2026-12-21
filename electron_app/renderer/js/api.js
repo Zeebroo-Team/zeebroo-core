@@ -647,6 +647,11 @@ const API = (() => {
     rstReorderMenus:  (ids)        => request('POST',   '/restaurant/menus/reorder', { ids }),
     rstDeleteMenu:    (id)         => request('DELETE', `/restaurant/menus/${id}`),
 
+    // Restaurant Menu Designer: public menu pages, QR code, printed menu (js/menu-designer.js)
+    rstMenuDesigner:        ()     => request('GET',  '/restaurant/menu-designer'),
+    rstMenuDesignerSave:    (body) => request('PUT',  '/restaurant/menu-designer', body),
+    rstMenuDesignerPreview: (body) => request('POST', '/restaurant/menu-designer/preview', body),
+
     // Restaurant Menu Categories
     rstMenuCats:          (q)         => request('GET',    `/restaurant/menu-categories?q=${encodeURIComponent(q||'')}`),
     rstCreateMenuCat:     (body)      => request('POST',   '/restaurant/menu-categories', body),

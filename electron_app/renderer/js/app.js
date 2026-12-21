@@ -8859,6 +8859,7 @@ function applyFeatureVisibility() {
   btn('#rb-rst-tables',           rst_floor);
   btn('#rb-rst-reservations',     rst_floor);
   btn('#rb-rst-menus',            rst_menu);
+  btn('#rb-rst-menu-designer',    rst_menu);
   btn('#rb-rst-menu-items',       rst_menu);
   btn('#rb-rst-menu-categories',  rst_menu);
   btn('#rb-rst-add-menu-item',    rst_menu);
