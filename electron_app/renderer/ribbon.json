@@ -438,15 +438,15 @@
           ]
         },
         {
-          "label": "Data",
-          "items": [
-            { "type": "lg", "id": "rb-rst-refresh",       "icon": "fa-arrows-rotate",      "label": "Refresh", "title": "Reload the open restaurant list" }
-          ]
-        },
-        {
           "label": "Help",
           "items": [
             { "type": "lg", "id": "rb-rst-guide", "icon": "fa-circle-question", "label": "Guide", "title": "How to use the Restaurant tab, button by button" }
+          ]
+        },
+        {
+          "label": "Data",
+          "items": [
+            { "type": "lg", "id": "rb-rst-refresh",       "icon": "fa-arrows-rotate",      "label": "Refresh", "title": "Reload the open restaurant list" }
           ]
         }
       ]
@@ -478,15 +478,15 @@
           ]
         },
         {
-          "label": "Data",
-          "items": [
-            { "type": "lg", "id": "rb-rst-pos-refresh",   "icon": "fa-arrows-rotate",      "label": "Refresh", "title": "Reload menu items, tables and open orders" }
-          ]
-        },
-        {
           "label": "Help",
           "items": [
             { "type": "lg", "id": "rb-rst-pos-guide", "icon": "fa-circle-question", "label": "Guide", "title": "How to use Restaurant POS, button by button" }
+          ]
+        },
+        {
+          "label": "Data",
+          "items": [
+            { "type": "lg", "id": "rb-rst-pos-refresh",   "icon": "fa-arrows-rotate",      "label": "Refresh", "title": "Reload menu items, tables and open orders" }
           ]
         }
       ]
