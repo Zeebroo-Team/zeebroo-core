@@ -388,6 +388,16 @@ class OrderService
         // against the menu and adds their price. A client that sends no option_ids
         // (the older web screen) skips the check.
         [$options, $delta] = [null, 0.0];
+        $basePrice         = (float) $line['unit_price'];
+
+        // Sold from a menu (Lunch, Delivery): that menu sets the price, not the till.
+        if (! empty($line['menu_id']) && ! empty($line['menu_item_id'])) {
+            $basePrice = app(MenuSetService::class)->priceFor(
+                (int) $order->business_id, (int) $line['menu_id'], (int) $line['menu_item_id'],
+                (string) $order->order_type, (string) $line['name'],
+            );
+        }
+
         if (array_key_exists('option_ids', $line) && ! empty($line['menu_item_id'])) {
             $menuItem = MenuItem::where('business_id', $order->business_id)->find((int) $line['menu_item_id']);
             if ($menuItem) {
@@ -404,7 +414,7 @@ class OrderService
             'stock_allocations' => $allocations,
             'name'              => $line['name'],
             'quantity'          => $qty,
-            'unit_price'        => max(0, round((float) $line['unit_price'] + $delta, 2)),
+            'unit_price'        => max(0, round($basePrice + $delta, 2)),
             'notes'             => $line['notes'] ?? null,
             'options'           => $options,
             'status'            => $productId ? 'served' : 'pending',

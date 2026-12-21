@@ -4,6 +4,7 @@ use Illuminate\Support\Facades\Route;
 use Modules\Restaurant\Http\Controllers\Api\IngredientApiController;
 use Modules\Restaurant\Http\Controllers\Api\IngredientPurchaseApiController;
 use Modules\Restaurant\Http\Controllers\Api\KitchenDisplayApiController;
+use Modules\Restaurant\Http\Controllers\Api\MenuApiController;
 use Modules\Restaurant\Http\Controllers\Api\MenuCategoryApiController;
 use Modules\Restaurant\Http\Controllers\Api\MenuItemApiController;
 use Modules\Restaurant\Http\Controllers\Api\OrderApiController;
@@ -39,6 +40,16 @@ Route::middleware(['api', 'auth:sanctum', PosIdempotency::class])->prefix('resta
     Route::delete('/orders/{order}/items/{item}',                [OrderApiController::class, 'deleteItem'])     ->name('api.restaurant.orders.delete-item');
     Route::post('/orders/{order}/complete',                      [OrderApiController::class, 'completeOrder'])  ->name('api.restaurant.orders.complete');
     Route::delete('/orders/{order}',                             [OrderApiController::class, 'clearOrder'])     ->name('api.restaurant.orders.clear');
+
+    // Menus: Breakfast, Lunch, Delivery (literals before {menu} wildcard)
+    Route::get('/menus',                   [MenuApiController::class, 'index'])    ->name('api.restaurant.menus.index');
+    Route::get('/menus/choices',           [MenuApiController::class, 'choices'])  ->name('api.restaurant.menus.choices');
+    Route::post('/menus',                  [MenuApiController::class, 'store'])    ->name('api.restaurant.menus.store');
+    Route::post('/menus/reorder',          [MenuApiController::class, 'reorder'])  ->name('api.restaurant.menus.reorder');
+    Route::put('/menus/{menu}',            [MenuApiController::class, 'update'])   ->name('api.restaurant.menus.update');
+    Route::patch('/menus/{menu}/active',   [MenuApiController::class, 'setActive'])->name('api.restaurant.menus.active');
+    Route::post('/menus/{menu}/duplicate', [MenuApiController::class, 'duplicate'])->name('api.restaurant.menus.duplicate');
+    Route::delete('/menus/{menu}',         [MenuApiController::class, 'destroy'])  ->name('api.restaurant.menus.destroy');
 
     // Menu Items (toggle before {menuItem} wildcard)
     Route::get('/menu-items',                              [MenuItemApiController::class, 'index'])             ->name('api.restaurant.menu-items.index');

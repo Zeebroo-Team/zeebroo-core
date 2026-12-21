@@ -9,12 +9,14 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Modules\Business\Models\Business;
 use Modules\Restaurant\Http\Controllers\Concerns\ResolvesRestaurantBusiness;
+use Modules\Restaurant\Models\MenuItem;
 use Modules\Restaurant\Models\Order;
 use Modules\Restaurant\Models\OrderItem;
 use Modules\Restaurant\Models\RestaurantTable;
 use Modules\Restaurant\Services\BillSplitService;
 use Modules\Restaurant\Services\KitchenDisplayService;
 use Modules\Restaurant\Services\MenuService;
+use Modules\Restaurant\Services\MenuSetService;
 use Modules\Restaurant\Services\OrderService;
 use Modules\Restaurant\Services\RestaurantSettingsService;
 
@@ -28,6 +30,7 @@ class OrderApiController extends Controller
         private readonly RestaurantSettingsService $settings,
         private readonly BillSplitService $split,
         private readonly KitchenDisplayService $kitchen,
+        private readonly MenuSetService $menus,
     ) {}
 
     private function resolveBusiness(Request $request): Business|JsonResponse
@@ -52,28 +55,39 @@ class OrderApiController extends Controller
                 'status'   => $t->status,
             ]);
 
+        $formatItem = fn (MenuItem $m) => [
+            'id'        => (int) $m->id,
+            'name'      => $m->name,
+            'price'     => (float) $m->price,
+            'image_url' => $m->imageFile?->publicUrl(),
+            // Option groups for the POS picker ("Size: pick 1", "Extras").
+            'option_groups' => $m->option_groups ?? [],
+        ];
+
         $categories = $this->menu->categoriesForBusiness($business)
             ->load('menuItems.imageFile')
             ->map(fn ($c) => [
                 'id'    => (int) $c->id,
                 'name'  => $c->name,
-                'items' => $c->menuItems
-                    ->filter(fn ($m) => $m->is_available)
-                    ->values()
-                    ->map(fn ($m) => [
-                        'id'        => (int) $m->id,
-                        'name'      => $m->name,
-                        'price'     => (float) $m->price,
-                        'image_url' => $m->imageFile?->publicUrl(),
-                        // Option groups for the POS picker ("Size: pick 1", "Extras").
-                        'option_groups' => $m->option_groups ?? [],
-                    ]),
+                'items' => $c->menuItems->filter(fn ($m) => $m->is_available)->values()->map($formatItem),
             ]);
+
+        $menus = $this->menus->forBusiness($business);
+        // Dishes without a category can be on a menu too.
+        $loose = $menus->isEmpty() ? collect() : MenuItem::where('business_id', $business->id)
+            ->whereNull('menu_category_id')
+            ->where('is_available', true)
+            ->with('imageFile')
+            ->get()
+            ->map($formatItem);
 
         return response()->json([
             'data' => [
                 'tables'     => $tables->values(),
                 'categories' => $categories->values(),
+                // Breakfast, Lunch, Delivery: the POS works out which one runs now, on its own clock.
+                'menus'       => $menus->map(fn ($m) => MenuApiController::format($m))->values(),
+                'loose_items' => $loose->values(),
                 'currency'   => (string) (get_settings('business.currency', '', $business) ?: ''),
                 // For the POS to preview the bill; the server works out the real one.
                 'charges'    => [
@@ -176,6 +190,7 @@ class OrderApiController extends Controller
             'notes'                => ['nullable', 'string', 'max:1000'],
             'items'                => ['required', 'array', 'min:1'],
             'items.*.menu_item_id' => ['nullable', 'integer'],
+            'items.*.menu_id'      => ['nullable', 'integer'],
             'items.*.product_id'   => ['nullable', 'integer'],
             'items.*.name'         => ['required', 'string', 'max:255'],
             'items.*.quantity'     => ['required', 'integer', 'min:1'],
@@ -285,6 +300,7 @@ class OrderApiController extends Controller
         $data = $request->validate([
             'items'                => ['required', 'array', 'min:1'],
             'items.*.menu_item_id' => ['nullable', 'integer'],
+            'items.*.menu_id'      => ['nullable', 'integer'],
             'items.*.name'         => ['required', 'string', 'max:255'],
             'items.*.quantity'     => ['required', 'integer', 'min:1'],
             'items.*.unit_price'   => ['required', 'numeric', 'min:0'],

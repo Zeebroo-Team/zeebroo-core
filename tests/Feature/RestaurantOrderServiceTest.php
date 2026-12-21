@@ -545,3 +545,19 @@ it('kitchen clear moves finished orders to served and cancels unfinished ones', 
         ->and(rstTableStatus())->toBe('occupied')
         ->and($unfinished->fresh()->status)->toBe('cancelled');
 });
+
+it('charges the menu price plus options when a line is sold from a menu', function () {
+    (require base_path('Modules/Restaurant/database/migrations/2026_12_21_100000_create_restaurant_menus_tables.php'))->up();
+    $item = MenuItem::create(['business_id' => 1, 'name' => 'Rice', 'price' => 500, 'option_groups' => [
+        ['id' => 'g', 'name' => 'Size', 'min' => 0, 'max' => 1, 'options' => [['id' => 'l', 'name' => 'Large', 'price' => 50]]],
+    ]]);
+    $menu = \Modules\Restaurant\Models\Menu::create(['business_id' => 1, 'name' => 'Delivery', 'order_types' => ['delivery']]);
+    $menu->items()->sync([$item->id => ['price' => 650, 'sort_order' => 0]]);
+
+    $order = rstOrderService()->create(Business::find(1), ['order_type' => 'delivery', 'items' => [[
+        'menu_item_id' => $item->id, 'menu_id' => $menu->id, 'name' => 'Rice', 'quantity' => 2, 'unit_price' => 1, 'option_ids' => ['l'],
+    ]]]);
+
+    expect((float) $order->items()->first()->unit_price)->toBe(700.0)
+        ->and((float) $order->fresh()->total)->toBe(1400.0);
+});

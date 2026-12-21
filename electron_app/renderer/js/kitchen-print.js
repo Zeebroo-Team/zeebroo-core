@@ -27,6 +27,7 @@
     if (res.status !== 200) return;
     const d = res.body?.data || {};
     _rst.menuCats = d.categories || _rst.menuCats || [];
+    _rstTakeMenus(d);
     _rst.tables   = d.tables || _rst.tables || [];
     _rst.charges  = d.charges || _rst.charges || null;
     _rst.stations = d.stations || null;

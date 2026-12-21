@@ -144,6 +144,12 @@
           lead: 'Everything your customers can order lives here. Items you add show up in Restaurant POS straight away.',
           items: [
             {
+              id: 'rb-rst-menus', icon: 'fa-book-open', name: 'Menus',
+              what: 'Groups dishes into menus such as Breakfast, Lunch or Delivery, each with its own days, hours, order types and prices.',
+              how: ['Click Menus, then Add Menu.', 'Set the days, hours and order types.', 'Tick the items and, if you need to, change their order and price.'],
+              next: 'Restaurant POS shows the menu running now. With no menus, every item is sold all day.',
+            },
+            {
               id: 'rb-rst-menu-items', icon: 'fa-utensils', name: 'Menu Items',
               what: 'Shows every dish and drink on your menu with its price, category and photo.',
               how: ['Click Menu Items.', 'Search or filter by category to find an item.', 'Click an item to change its price, photo or category, or to hide it.'],
@@ -626,6 +632,7 @@
       ['fa-list-check', 'Orders', 'Every order with search and status filters.'],
       ['fa-table-cells-large', 'Tables', 'Add tables and see who is seated.'],
       ['fa-calendar-check', 'Reservations', 'Table bookings.'],
+      ['fa-book-open', 'Menus', 'What is sold when, and at what price.'],
       ['fa-utensils', 'Menu Items', 'Dishes and drinks with prices.'],
       ['fa-tags', 'Categories', 'Groups for your menu.'],
       ['fa-boxes-stacked', 'Ingredients', 'Kitchen stock and low stock alerts.'],

@@ -637,6 +637,16 @@ const API = (() => {
     rstMenuItemOptions:         (id)        => request('GET',   `/restaurant/menu-items/${id}/options`),
     rstSaveMenuItemOptions:     (id, groups) => request('PUT',  `/restaurant/menu-items/${id}/options`, { option_groups: groups }),
 
+    // Restaurant Menus: Breakfast, Lunch, Delivery (js/restaurant-menus.js)
+    rstMenus:         ()           => request('GET',    '/restaurant/menus'),
+    rstMenuChoices:   ()           => request('GET',    '/restaurant/menus/choices'),
+    rstCreateMenu:    (body)       => request('POST',   '/restaurant/menus', body),
+    rstUpdateMenu:    (id, body)   => request('PUT',    `/restaurant/menus/${id}`, body),
+    rstMenuActive:    (id, active) => request('PATCH',  `/restaurant/menus/${id}/active`, { is_active: !!active }),
+    rstDuplicateMenu: (id)         => request('POST',   `/restaurant/menus/${id}/duplicate`, {}),
+    rstReorderMenus:  (ids)        => request('POST',   '/restaurant/menus/reorder', { ids }),
+    rstDeleteMenu:    (id)         => request('DELETE', `/restaurant/menus/${id}`),
+
     // Restaurant Menu Categories
     rstMenuCats:          (q)         => request('GET',    `/restaurant/menu-categories?q=${encodeURIComponent(q||'')}`),
     rstCreateMenuCat:     (body)      => request('POST',   '/restaurant/menu-categories', body),

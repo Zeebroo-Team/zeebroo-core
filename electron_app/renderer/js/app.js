@@ -365,7 +365,7 @@ const _sbToolViews = [
   ['.fin-subnav-btn[data-hr', { 'rb-employees':'employees', 'rb-departments':'departments', 'rb-hr-payroll':'payroll', 'rb-positions':'positions', 'rb-attendance':'attendance' }],
   ['.fin-subnav-btn[data-svc', { 'rb-svc-requests':'requests', 'rb-svc-catalog':'catalog', 'rb-svc-categories':'categories', 'rb-svc-jobs':'jobs', 'rb-svc-job-templates':'job-templates', 'rb-svc-job-statuses':'job-statuses' }],
   ['.fin-subnav-btn[data-ds', { 'rb-design-all':'all', 'rb-design-social-media':'social-media', 'rb-design-business-card':'business-card' }],
-  ['.fin-subnav-btn[data-rst', { 'rb-rst-orders':'orders', 'rb-rst-tables':'tables', 'rb-rst-reservations':'reservations', 'rb-rst-menu-items':'menu-items', 'rb-rst-menu-categories':'menu-categories', 'rb-rst-ingredients':'ingredients' }],
+  ['.fin-subnav-btn[data-rst', { 'rb-rst-orders':'orders', 'rb-rst-tables':'tables', 'rb-rst-reservations':'reservations', 'rb-rst-menus':'menus', 'rb-rst-menu-items':'menu-items', 'rb-rst-menu-categories':'menu-categories', 'rb-rst-ingredients':'ingredients' }],
   ['.fin-subnav-btn[data-mail', { 'rb-mail-compose':'compose', 'rb-mail-sent':'sent', 'rb-mail-templates':'templates', 'rb-mail-filters':'filters', 'rb-mail-scheduled':'scheduled' }],
   ['.fin-subnav-btn[data-crmsub', { 'rb-crm-dashboard':'dashboard', 'rb-crm-pipeline':'relation', 'rb-crm-contacts':'contacts', 'rb-crm-tasks':'tasks' }],
   ['.fin-subnav-btn[data-pmsub', { 'rb-pm-all-projects':'projects' }],
@@ -8858,6 +8858,7 @@ function applyFeatureVisibility() {
   btn('#rb-rst-orders',           rst_orders);
   btn('#rb-rst-tables',           rst_floor);
   btn('#rb-rst-reservations',     rst_floor);
+  btn('#rb-rst-menus',            rst_menu);
   btn('#rb-rst-menu-items',       rst_menu);
   btn('#rb-rst-menu-categories',  rst_menu);
   btn('#rb-rst-add-menu-item',    rst_menu);
@@ -9133,7 +9134,7 @@ async function _syncTick() {
   const productsChanged  = ts.products   !== old.products  || ts.categories !== old.categories;
   const stockChanged     = ts.stock      !== old.stock;
   const tablesChanged    = ts.tables     !== old.tables;
-  const menuChanged      = ts.menu_items !== old.menu_items;
+  const menuChanged      = ts.menu_items !== old.menu_items || ts.rst_menus !== old.rst_menus;
   const rstOrdersChanged = ts.rst_orders !== old.rst_orders;
 
   const tab = _activeTab();
@@ -9175,20 +9176,14 @@ async function _syncTick() {
     if (r3.status === 200) {
       const d = r3.body?.data || {};
       _rst.menuCats        = d.categories || [];
+      _rstTakeMenus(d);
       _rst.tables          = d.tables     || [];
       _rst.currency        = d.currency   || _rst.currency;
       _rst.charges         = d.charges    || _rst.charges;
       _rst.stations        = d.stations   || _rst.stations;
       _rst.receipt         = d.receipt    || _rst.receipt;
       _rst.bootstrapLoaded = true;
-      if (tab === 'rst-pos') {
-        _rstPos.allItems = [];
-        _rst.menuCats.forEach(c => {
-          (c.items || []).forEach(item => _rstPos.allItems.push({ ...item, catName: c.name, catId: c.id }));
-        });
-        _rstPosBuildCats();
-        _rstPosRenderGrid(_rstPos.allItems);
-      }
+      if (tab === 'rst-pos') _rstPosShowMenu();
     }
   }
 
@@ -44262,6 +44257,7 @@ $('#rb-rst-new-order')?.addEventListener('click',        () => { activateTab('re
 $('#rb-rst-orders')?.addEventListener('click',           () => { activateTab('restaurant'); switchRstView('orders'); });
 $('#rb-rst-tables')?.addEventListener('click',           () => { activateTab('restaurant'); switchRstView('tables'); });
 $('#rb-rst-reservations')?.addEventListener('click',     () => { activateTab('restaurant'); switchRstView('reservations'); });
+$('#rb-rst-menus')?.addEventListener('click',            () => { activateTab('restaurant'); switchRstView('menus'); });
 $('#rb-rst-menu-items')?.addEventListener('click',       () => { activateTab('restaurant'); switchRstView('menu-items'); });
 $('#rb-rst-menu-categories')?.addEventListener('click',  () => { activateTab('restaurant'); switchRstView('menu-categories'); });
 $('#rb-rst-add-menu-item')?.addEventListener('click',    () => { activateTab('restaurant'); switchRstView('menu-items'); _rstMiOpenModal(null); });
@@ -51677,6 +51673,7 @@ function switchRstView(view) {
   $('#rst-orders-view').style.display         = view === 'orders'           ? 'flex' : 'none';
   $('#rst-tables-view').style.display         = view === 'tables'           ? 'flex' : 'none';
   $('#rst-reservations-view').style.display   = view === 'reservations'     ? 'flex' : 'none';
+  $('#rst-menus-view').style.display          = view === 'menus'            ? 'flex' : 'none';
   $('#rst-menu-items-view').style.display     = view === 'menu-items'       ? 'flex' : 'none';
   $('#rst-menu-cats-view').style.display      = view === 'menu-categories'  ? 'flex' : 'none';
   $('#rst-ingredients-view').style.display    = view === 'ingredients'      ? 'flex' : 'none';
@@ -51685,6 +51682,7 @@ function switchRstView(view) {
   if (view === 'orders')           rstLoadOrders('', 'all', 1);
   if (view === 'tables')           rstTablesLoad();
   if (view === 'reservations')     window.RstReservations?.load();
+  if (view === 'menus')            window.RstMenus?.load();
   if (view === 'ingredients')      rstIngrLoad('');
   if (view === 'purchase-orders')  rstPoLoad();
   if (view === 'menu-categories')  rstMcLoad('');
@@ -51710,11 +51708,20 @@ const _rst = {
   // bootstrap cache
   tables: [],
   menuCats: [],
+  menus: [],            // Breakfast, Lunch, Delivery (js/restaurant-menus.js)
+  looseItems: [],       // dishes without a category; only sold from a menu
   bootstrapLoaded: false,
   // create order state
   lines: [],            // [{menuItemId, name, qty, price}]
   activeCatId: null,
+  omMenuId: null,       // New Order window: a menu picked by hand, null = what runs now
 };
+
+/** Keep the menus from a bootstrap response. */
+function _rstTakeMenus(d) {
+  _rst.menus      = d.menus       || [];
+  _rst.looseItems = d.loose_items || [];
+}
 
 function _rstTimeAgo(iso) {
   if (!iso) return '';
@@ -51892,6 +51899,8 @@ $('#rst-od-modal')?.addEventListener('click', e => { if (e.target === e.currentT
 
 async function rstOpenCreateModal() {
   _rst.lines = [];
+  _rst.omMenuId = null;
+  _rst.activeCatId = null;
   _rstRenderLines();
 
   // Reset form
@@ -51915,6 +51924,7 @@ async function rstOpenCreateModal() {
       const d = res.body?.data || {};
       _rst.tables   = d.tables   || [];
       _rst.menuCats = d.categories || [];
+      _rstTakeMenus(d);
       _rst.charges  = d.charges    || null;
       _rst.stations = d.stations   || null;
       _rst.receipt  = d.receipt    || null;
@@ -51934,12 +51944,30 @@ async function rstOpenCreateModal() {
     sel.appendChild(opt);
   });
 
-  // Build category tabs
+  _rstOmShowMenu();
+}
+
+const _rstOmType = () => $$('.rst-om-type.active')[0]?.dataset.type || 'dine_in';
+
+/** Tabs and dishes for the chosen order type: from its menus, or every dish when it has none. */
+function _rstOmShowMenu() {
+  const type = _rstOmType();
+  const view = window.RstMenus?.view(type, _rst.omMenuId) || null;
+  window.RstMenus?.fillPicker($('#rst-om-menu'), type, _rst.omMenuId);
+
+  let cats = _rst.menuCats;
+  if (view) {
+    cats = view.cats.map(c => ({ id: c.id, name: c.name, items: view.items.filter(i => i.catId === c.id) }));
+    const loose = view.items.filter(i => !i.catId);
+    if (loose.length) cats.push({ id: 0, name: 'Other', items: loose });
+  }
+
   const catTabs = $('#rst-om-cat-tabs');
   catTabs.innerHTML = '';
-  _rst.menuCats.forEach((c, i) => {
+  const open = cats.find(c => c.id === _rst.activeCatId) || cats[0];
+  cats.forEach(c => {
     const btn = document.createElement('button');
-    btn.className = 'rst-om-cat-tab' + (i === 0 ? ' active' : '');
+    btn.className = 'rst-om-cat-tab' + (c === open ? ' active' : '');
     btn.textContent = c.name;
     btn.addEventListener('click', () => {
       $$('.rst-om-cat-tab').forEach(b => b.classList.remove('active'));
@@ -51949,9 +51977,53 @@ async function rstOpenCreateModal() {
     });
     catTabs.appendChild(btn);
   });
-  _rst.activeCatId = _rst.menuCats[0]?.id ?? null;
-  _rstRenderMenuGrid(_rst.menuCats[0]?.items ?? []);
+  _rst.activeCatId = open?.id ?? null;
+
+  const empty = view && !view.items.length && window.RstMenus.emptyState(type, _rst.omMenuId);
+  if (empty) {
+    $('#rst-om-menu-grid').innerHTML = `<div class="rst-pos-grid-empty"><i class="fa ${empty.icon}"></i>
+      <div class="rst-pos-grid-empty-title">${empty.title}</div><div class="rst-pos-grid-empty-sub">${empty.sub}</div>${empty.btn}</div>`;
+  } else {
+    _rstRenderMenuGrid(open?.items ?? []);
+  }
 }
+
+/**
+ * The order type changed: give the lines already added the prices of its menus,
+ * and take off what it does not sell. Returns the names taken off.
+ */
+function _rstOmRepriceLines() {
+  const type   = _rstOmType();
+  const view   = window.RstMenus?.view(type, null) || null;
+  const dishes = new Map((view ? view.items : [..._rst.menuCats.flatMap(c => c.items || []), ..._rst.looseItems]).map(i => [i.id, i]));
+  const gone   = [];
+  const lines  = [];
+  _rst.lines.forEach(l => {
+    const menu = l.menuId && _rst.menus.find(m => m.id === l.menuId);
+    if (!menu || !menu.is_active || !menu.order_types.includes(type)) {
+      const dish = dishes.get(l.menuItemId);
+      if (!dish) { gone.push(l.name); return; }
+      const extras = l.price - l.basePrice;
+      l.menuId    = dish.menuId || null;
+      l.basePrice = dish.price;
+      l.price     = Math.round((dish.price + extras) * 100) / 100;
+    }
+    const same = lines.find(x => x.menuItemId === l.menuItemId && x.menuId === l.menuId && x.optionsSig === l.optionsSig);
+    if (same) same.qty += l.qty; else lines.push(l);
+  });
+  _rst.lines = lines;
+  return gone;
+}
+
+function _rstOmPickMenu(id) {
+  _rst.omMenuId = Number(id) || null;
+  _rstOmShowMenu();
+}
+$('#rst-om-menu')?.addEventListener('change', e => _rstOmPickMenu(e.target.value));
+$('#rst-om-menu-grid')?.addEventListener('click', e => {
+  const btn = e.target.closest('[data-rmn-pick]');
+  if (btn) _rstOmPickMenu(btn.dataset.rmnPick);
+});
 
 function _rstRenderMenuGrid(items) {
   const grid = $('#rst-om-menu-grid');
@@ -51972,21 +52044,21 @@ function _rstRenderMenuGrid(items) {
         pick = await _rstPosPickOptions(item);
         if (!pick) return;
       }
-      _rstAddLine(item.id, item.name, item.price, pick);
+      _rstAddLine(item.id, item.name, item.price, pick, item.menuId || null);
     });
     grid.appendChild(card);
   });
 }
 
-function _rstAddLine(menuItemId, name, basePrice, pick = null) {
+function _rstAddLine(menuItemId, name, basePrice, pick = null, menuId = null) {
   const sig   = pick ? pick.optionIds.slice().sort().join('.') : '';
   const price = Math.round((basePrice + (pick?.delta || 0)) * 100) / 100;
-  const existing = _rst.lines.find(l => l.menuItemId === menuItemId && (l.optionsSig || '') === sig);
+  const existing = _rst.lines.find(l => l.menuItemId === menuItemId && l.menuId === menuId && (l.optionsSig || '') === sig);
   if (existing) {
     existing.qty++;
   } else {
     _rst.lines.push({
-      menuItemId, name, price, basePrice, qty: 1,
+      menuItemId, menuId, name, price, basePrice, qty: 1,
       optionIds: pick?.optionIds || [], optionsSig: sig, optionsLabel: pick?.label || '',
     });
   }
@@ -52050,6 +52122,12 @@ $$('.rst-om-type').forEach(btn => {
     btn.classList.add('active');
     $('#rst-om-table-wrap').style.display = btn.dataset.type === 'dine_in' ? '' : 'none';
     $('#rst-om-delivery-wrap').style.display = btn.dataset.type === 'delivery' ? '' : 'none';
+    _rst.omMenuId = null;
+    const gone = _rstOmRepriceLines();
+    const alertEl = $('#rst-om-alert');
+    alertEl.textContent = gone.length ? `Taken off, not sold for ${btn.textContent.trim().toLowerCase()} now: ${[...new Set(gone)].join(', ')}.` : '';
+    alertEl.style.display = gone.length ? '' : 'none';
+    _rstOmShowMenu();
     _rstRenderLines();
   });
 });
@@ -52093,6 +52171,7 @@ $('#rst-om-submit')?.addEventListener('click', async () => {
       name:         l.name,
       quantity:     l.qty,
       unit_price:   l.basePrice ?? l.price,
+      ...(l.menuId ? { menu_id: l.menuId } : {}),
       ...(l.menuItemId ? { option_ids: l.optionIds || [] } : {}),
     })),
   };
@@ -52142,6 +52221,7 @@ $$('.rst-status-tab').forEach(btn => {
 // ── State ─────────────────────────────────────────────────────────────────────
 const _rstPos = {
   allItems:     [],
+  cats:         [],         // category chips for the menu on screen
   activeCatId:  0,
   searchTimer:  null,
   pollTimer:    null,       // interval for per-item kitchen-status polling
@@ -52245,6 +52325,7 @@ async function rstPosInit() {
       const d = res.body?.data || {};
       _rst.tables          = d.tables     || [];
       _rst.menuCats        = d.categories || [];
+      _rstTakeMenus(d);
       _rst.currency        = d.currency   || '';
       _rst.charges         = d.charges    || null;
       _rst.stations        = d.stations   || null;
@@ -52256,23 +52337,17 @@ async function rstPosInit() {
   const currEl = $('#rst-pos-currency');
   if (currEl) currEl.textContent = _rstPos.currency;
 
-  _rstPos.allItems = [];
-  _rst.menuCats.forEach(c => {
-    (c.items || []).forEach(item => _rstPos.allItems.push({ ...item, catName: c.name, catId: c.id }));
-  });
-
   // Load active orders for occupied tables in the background
   _rst.tables.filter(t => t.status === 'occupied').forEach(t => _rstPosLoadTableOrder(t.id));
 
   _rstPos.activeCatId = 0;
-  _rstPosBuildCats();
-  _rstPosRenderGrid(_rstPos.allItems);
+  _rstPosShowMenu();
   _rstPosRenderTabBar();
   _rstPosSwitchTab(_rstPos.activeTab);
 
   // Per-item kitchen-status poll every 5 s
   clearInterval(_rstPos.pollTimer);
-  _rstPos.pollTimer = setInterval(_rstPosPollItems, 5000);
+  _rstPos.pollTimer = setInterval(() => { _rstPosPollItems(); window.RstMenus?.tick(); }, 5000);
   const liveDot = $('#rst-pos-live-dot');
   if (liveDot) liveDot.style.display = '';
 }
@@ -52426,6 +52501,8 @@ function _rstPosSwitchTab(tabId) {
   }
 
   _rstPos.activeTab = tabId;
+  // Delivery, takeaway and dine-in can each have their own menus
+  if (_rstPosOrderType(prevTab) !== _rstPosOrderType(tabId)) _rstPosShowMenu();
 
   $$('#rst-tbl-tabs-scroll .rst-tbl-tab').forEach(el => {
     el.classList.toggle('active', _rstPosTabKey(el.dataset.tab) === _rstPosTabKey(tabId));
@@ -52529,6 +52606,7 @@ async function _rstPosAddItem(item) {
     id: item.id, name: item.name, qty: 1,
     price:        Math.round((item.price + (pick?.delta || 0)) * 100) / 100,
     basePrice:    item.price,
+    menuId:       item.menuId || null,
     optionIds:    pick?.optionIds || [],
     optionsSig:   sig,
     optionsLabel: pick?.label || '',
@@ -52541,11 +52619,11 @@ async function _rstPosAddItem(item) {
     cart[`mi_${item.id}_${Date.now()}`] = line();
   } else {
     // No active order, or order is still pending → merge with any existing new item
-    const existingKey = Object.keys(cart).find(k => cart[k].status === 'new' && cart[k].id === item.id && (cart[k].optionsSig || '') === sig);
+    const existingKey = Object.keys(cart).find(k => cart[k].status === 'new' && cart[k].id === item.id && (cart[k].menuId || null) === (item.menuId || null) && (cart[k].optionsSig || '') === sig);
     if (existingKey) {
       cart[existingKey].qty++;
     } else {
-      cart[`mi_${item.id}_${sig || 'plain'}`] = line();
+      cart[`mi_${item.id}_${item.menuId || 0}_${sig || 'plain'}`] = line();
     }
   }
 
@@ -52838,13 +52916,28 @@ function _rstPosRenderCart() {
   if (billBtn) billBtn.style.display = orderedEntries.length ? '' : 'none';
 }
 
+/**
+ * Fill the chips and the grid for the open tab: the menus running for its order
+ * type, or every dish when no menu is set up for it.
+ */
+function _rstPosShowMenu() {
+  const view = window.RstMenus?.posView(_rstPosOrderType(_rstPos.activeTab)) || null;
+  _rstPos.cats     = view ? view.cats : _rst.menuCats;
+  _rstPos.allItems = view
+    ? view.items
+    : _rst.menuCats.flatMap(c => (c.items || []).map(item => ({ ...item, catName: c.name, catId: c.id })));
+  if (!_rstPos.cats.some(c => c.id === _rstPos.activeCatId)) _rstPos.activeCatId = 0;
+  _rstPosBuildCats();
+  _rstPosApplyFilter();
+}
+
 // ── Category chips ────────────────────────────────────────────────────────────
 function _rstPosBuildCats() {
   const el = $('#rst-pos-cats');
   if (!el) return;
   el.innerHTML = '';
   const allBtn = document.createElement('div');
-  allBtn.className = 'cat-chip active';
+  allBtn.className = 'cat-chip' + (_rstPos.activeCatId ? '' : ' active');
   allBtn.textContent = 'All';
   allBtn.addEventListener('click', () => {
     _rstPos.activeCatId = 0;
@@ -52853,9 +52946,9 @@ function _rstPosBuildCats() {
     _rstPosApplyFilter();
   });
   el.appendChild(allBtn);
-  _rst.menuCats.forEach(c => {
+  _rstPos.cats.forEach(c => {
     const btn = document.createElement('div');
-    btn.className = 'cat-chip';
+    btn.className = 'cat-chip' + (c.id === _rstPos.activeCatId ? ' active' : '');
     btn.textContent = c.name;
     btn.dataset.catId = c.id;
     btn.addEventListener('click', () => {
@@ -52889,6 +52982,8 @@ function _rstPosRenderGrid(items) {
       title = 'Could not load the menu';
       sub   = 'Check your connection and try again.';
       btn   = '<button class="rst-pos-grid-empty-btn" id="rst-pos-empty-retry"><i class="fa fa-rotate-right"></i> Try again</button>';
+    } else if (!_rstPos.allItems.length && window.RstMenus?.emptyState()) {
+      ({ icon, title, sub, btn } = window.RstMenus.emptyState());
     } else if (!_rstPos.allItems.length) {
       title = 'Your menu is empty';
       sub   = 'Menu items are separate from your shop products. Add the dishes and drinks you sell here.';
@@ -52994,6 +53089,8 @@ $('#rst-pos-submit')?.addEventListener('click', async () => {
     quantity:     i.qty,
     unit_price:   i.basePrice ?? i.price,
     notes:        i.notes || null,
+    // Sold from a menu: the server uses that menu's price
+    ...(i.menuId ? { menu_id: i.menuId } : {}),
     ...(i.id ? { option_ids: i.optionIds || [] } : {}),
   }));
 

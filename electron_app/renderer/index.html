@@ -26,6 +26,7 @@
   <link rel="stylesheet" href="css/restaurant-guide.css">
   <link rel="stylesheet" href="css/restaurant-print-menu.css">
   <link rel="stylesheet" href="css/restaurant-reservations.css">
+  <link rel="stylesheet" href="css/restaurant-menus.css">
   <link rel="stylesheet" href="css/mail.css">
 <style>
 /* ── Mail: thread list ─────────────────────────────────────────────── */
@@ -4646,6 +4647,9 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 
         <div class="ribbon-group">
           <div class="ribbon-group-content">
+            <button class="ribbon-btn-lg" id="rb-rst-menus" title="Menus - Breakfast, Lunch, Delivery: what is sold when, and at what price">
+              <i class="fa fa-book-open"></i>Menus
+            </button>
             <button class="ribbon-btn-lg" id="rb-rst-menu-items">
               <i class="fa fa-utensils"></i>Menu<br>Items
             </button>
@@ -12560,6 +12564,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <button class="fin-subnav-btn active" data-rst="orders"><i class="fa fa-list-check"></i> Orders</button>
         <button class="fin-subnav-btn"        data-rst="tables"><i class="fa fa-table-cells-large"></i> Tables</button>
         <button class="fin-subnav-btn"        data-rst="reservations"><i class="fa fa-calendar-check"></i> Reservations</button>
+        <button class="fin-subnav-btn"        data-rst="menus"><i class="fa fa-book-open"></i> Menus</button>
         <button class="fin-subnav-btn"        data-rst="menu-items"><i class="fa fa-utensils"></i> Menu Items</button>
         <button class="fin-subnav-btn"        data-rst="menu-categories"><i class="fa fa-tags"></i> Categories</button>
         <button class="fin-subnav-btn"        data-rst="ingredients"><i class="fa fa-boxes-stacked"></i> Ingredients</button>
@@ -12673,6 +12678,23 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <button type="button" data-rsv-page="1" title="Next page"><i class="fa fa-chevron-right"></i></button>
           </span>
         </div>
+      </div>
+
+      <!-- ── Menus view (js/restaurant-menus.js) ── -->
+      <div id="rst-menus-view" style="display:none;flex-direction:column;flex:1;overflow:hidden">
+        <div class="finance-toolbar">
+          <div class="finance-search-wrap">
+            <i class="fa fa-magnifying-glass"></i>
+            <input type="text" id="rmn-search" placeholder="Search menus…">
+          </div>
+          <button class="finance-create-btn" id="rmn-add">
+            <i class="fa fa-plus"></i> Add Menu
+          </button>
+        </div>
+        <div class="finance-cards-wrap">
+          <div class="finance-cards-area" id="rmn-area"></div>
+        </div>
+        <div class="finance-footer"><span id="rmn-footer"></span></div>
       </div>
 
       <!-- ── Menu Items view ── -->
@@ -12915,6 +12937,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <div id="rst-pos-search-bar">
               <i class="fa fa-magnifying-glass"></i>
               <input type="text" id="rst-pos-search" placeholder="Search menu items…" autocomplete="off">
+              <select id="rst-pos-menu" class="rmn-picker" title="Menu" aria-label="Menu" style="display:none"></select>
             </div>
             <div id="rst-pos-cats"></div>
             <div id="rst-pos-grid"></div>
@@ -26568,6 +26591,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
       <!-- Right panel: menu browser -->
       <div class="rst-om-right">
         <div class="co-section-label">Menu</div>
+        <select id="rst-om-menu" class="rmn-picker" title="Menu" aria-label="Menu" style="display:none"></select>
         <div class="rst-om-cat-tabs" id="rst-om-cat-tabs"></div>
         <div class="rst-om-menu-grid" id="rst-om-menu-grid">
           <div class="finance-loading"><i class="fa fa-spinner fa-spin"></i> Loading menu…</div>
@@ -26990,6 +27014,68 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
     <div class="po-aim-footer mac-footer">
       <button type="button" class="po-btn-ghost" id="rsv-cancel">Cancel</button>
       <button type="button" class="po-btn-primary" id="rsv-save"><i class="fa fa-floppy-disk"></i> Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- Add / Edit Menu window (js/restaurant-menus.js) -->
+<div id="rst-menu-modal" class="modal-overlay mac-overlay" style="display:none">
+  <div class="mac-window rst-pow-window rmn-window" data-mac-glide>
+    <div class="mac-titlebar">
+      <div class="mac-title">
+        <span class="mac-title-icon"><i class="fa fa-book-open"></i></span>
+        <div style="min-width:0">
+          <div class="mac-title-main" id="rmn-title">New Menu</div>
+        </div>
+      </div>
+      <div class="mac-win-btns" style="margin-left:auto">
+        <button type="button" class="mac-close-btn mac-zoom-btn" data-mac-zoom title="Full screen"><i class="fa fa-expand"></i></button>
+        <button type="button" class="mac-close-btn" id="rmn-close" data-mac-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
+      </div>
+    </div>
+    <div class="mac-scroll rmn-body">
+      <div class="rmn-side">
+        <label class="mac-field"><span>Name <span class="mac-required">*</span></span>
+          <input type="text" class="po-field-input" id="rmn-name" maxlength="255" placeholder="Breakfast, Lunch, Delivery…">
+        </label>
+        <label class="mac-field">Description
+          <textarea class="po-field-input" id="rmn-desc" rows="2" maxlength="1000"></textarea>
+        </label>
+        <div class="rss-group">
+          <label class="rss-row rss-check"><span>Menu is on</span><input type="checkbox" class="mac-switch" id="rmn-active"></label>
+        </div>
+        <div class="rss-group-title">When it runs</div>
+        <div class="rmn-days" id="rmn-days" role="group" aria-label="Days"></div>
+        <div class="rss-group">
+          <label class="rss-row rss-check"><span>All day</span><input type="checkbox" class="mac-switch" id="rmn-allday"></label>
+          <div class="rss-row" id="rmn-times">
+            <label>From <input type="time" class="po-field-input" id="rmn-start"></label>
+            <label>To <input type="time" class="po-field-input" id="rmn-end"></label>
+          </div>
+        </div>
+        <p class="rss-note" id="rmn-overnight" style="display:none">Runs past midnight, into the next day.</p>
+        <div class="rss-group-title">Order types</div>
+        <div class="rss-group" id="rmn-types">
+          <label class="rss-row rss-check"><span>Dine in</span><input type="checkbox" value="dine_in"></label>
+          <label class="rss-row rss-check"><span>Takeaway</span><input type="checkbox" value="takeaway"></label>
+          <label class="rss-row rss-check"><span>Delivery</span><input type="checkbox" value="delivery"></label>
+        </div>
+      </div>
+      <div class="rmn-main">
+        <div class="rmn-bar">
+          <div class="rmn-seg" role="tablist">
+            <button type="button" role="tab" data-rmn-pane="choose">Choose items</button>
+            <button type="button" role="tab" data-rmn-pane="order">Order and prices <span id="rmn-count"></span></button>
+          </div>
+          <input type="text" class="po-field-input" id="rmn-item-search" placeholder="Search items…">
+        </div>
+        <div class="rmn-list" id="rmn-list"></div>
+      </div>
+    </div>
+    <div class="po-aim-footer mac-footer">
+      <div id="rmn-err" class="rmn-err" role="alert"></div>
+      <button type="button" class="po-btn-ghost" id="rmn-cancel">Cancel</button>
+      <button type="button" class="po-btn-primary" id="rmn-save"><i class="fa fa-floppy-disk"></i> Save</button>
     </div>
   </div>
 </div>
@@ -28052,6 +28138,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 <script src="js/installment-sale.js"></script>
 <script src="js/restaurant-settings.js"></script>
 <script src="js/restaurant-reservations.js"></script>
+<script src="js/restaurant-menus.js"></script>
 <script src="js/kitchen-print.js"></script>
 <script src="js/restaurant-receipt.js"></script>
 <script src="js/serials.js"></script>
