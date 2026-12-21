@@ -56,6 +56,7 @@ beforeEach(function () {
         '2026_06_18_400300_create_restaurant_tables_table',
         '2026_06_18_400400_create_restaurant_orders_table',
         '2026_06_18_400500_create_restaurant_order_items_table',
+        '2026_06_18_400600_create_restaurant_reservations_table',
         '2026_06_27_210000_add_product_id_to_restaurant_order_items',
         '2026_12_18_100000_scope_restaurant_order_numbers_and_store_stock_allocations',
         '2026_12_18_110000_add_delivery_details_to_restaurant_orders',
@@ -66,6 +67,7 @@ beforeEach(function () {
         '2026_12_24_120000_add_payment_method_to_restaurant_orders',
         '2026_12_24_130000_add_bill_order_id_to_restaurant_orders',
         '2026_12_24_140000_create_restaurant_item_removals_table',
+        '2026_12_24_170000_add_waiter_name_and_no_show_bookings',
     ] as $m) {
         (require base_path("Modules/Restaurant/database/migrations/{$m}.php"))->up();
     }
@@ -720,4 +722,36 @@ it('moves the delivery fee to the next order when the first one is cancelled', f
 
     expect($first->fresh()->status)->toBe('cancelled')
         ->and($next->fresh()->total)->toEqual('350.00');
+});
+
+it('saves who took the order: the waiter picked, else the person signed in', function () {
+    $svc  = rstOrderService();
+    $line = [['name' => 'Kottu', 'quantity' => 1, 'unit_price' => 900]];
+    $make = fn (array $over) => $svc->create(Business::findOrFail(1), $over + ['order_type' => 'takeaway', 'items' => $line]);
+
+    expect($make([])->waiter_name)->toBeNull();
+    $this->actingAs(User::findOrFail(1));
+    expect($make([])->waiter_name)->toBe('Owner')
+        ->and($make(['waiter_name' => ' Kamal '])->waiter_name)->toBe('Kamal');
+
+    $order = $make([]);
+    expect($svc->setWaiter($order, 'Nimal')->fresh()->waiter_name)->toBe('Nimal');
+    $order->update(['status' => 'paid']);
+    expect(fn () => $svc->setWaiter($order, 'Kamal'))->toThrow(ValidationException::class);
+});
+
+it('finishes the booking when the guests pay, but keeps their table when only an order is cancelled', function () {
+    $svc    = rstOrderService();
+    $guests = \Modules\Restaurant\Models\Reservation::create([
+        'business_id' => 1, 'table_id' => 5, 'customer_name' => 'Nimal', 'party_size' => 2, 'reserved_at' => now(), 'status' => 'seated',
+    ]);
+
+    $svc->cancel(rstPlace($svc, 1, 5));
+    expect(rstTableStatus())->toBe('occupied')->and($guests->fresh()->status)->toBe('seated');
+
+    [$a, $b] = [rstPlace($svc, 1, 5), rstPlace($svc, 1, 5)];
+    $svc->markPaid($a, 1);
+    expect(rstTableStatus())->toBe('occupied')->and($guests->fresh()->status)->toBe('seated');
+    $svc->markPaid($b, 1);
+    expect(rstTableStatus())->toBe('available')->and($guests->fresh()->status)->toBe('completed');
 });

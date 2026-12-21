@@ -11,6 +11,9 @@ window.RstReservations = (() => {
     seated:    { to: 'completed', label: 'Complete' },
   };
 
+  /** Guests of an unconfirmed booking can arrive too. */
+  const nextOf = r => (r.status === 'pending' && window.RstBookings.isSoon(r) ? NEXT.confirmed : NEXT[r.status]);
+
   const st = { q: '', status: 'all', range: 'upcoming', page: 1, last: 1, rows: [], seq: 0, timer: null };
   let editing = null;   // the reservation in the window, null for a new one
   let saving  = false;
@@ -91,7 +94,8 @@ window.RstReservations = (() => {
 
   function rowHtml(r) {
     const at   = new Date(r.reserved_at);
-    const next = NEXT[r.status];
+    const next = nextOf(r);
+    const late = ['pending', 'confirmed'].includes(r.status) && window.RstBookings.isLate(r);
     const meta = [
       `<span><i class="fa fa-users"></i>${r.party_size} guest${r.party_size === 1 ? '' : 's'}</span>`,
       `<span><i class="fa fa-chair"></i>${r.table ? escHtml(r.table.name) : 'No table'}</span>`,
@@ -109,6 +113,7 @@ window.RstReservations = (() => {
       <span class="rst-status-badge" style="background:${r.status_color}">${escHtml(r.status_label)}</span>
       <div class="rsv-acts">
         ${next ? `<button type="button" class="rsv-btn primary" data-rsv-act="next">${next.label}</button>
+        ${late ? '<button type="button" class="rsv-btn" data-rsv-act="no_show">No-show</button>' : ''}
         <button type="button" class="rsv-btn danger" data-rsv-act="cancel">Cancel</button>` : ''}
         <button type="button" class="rsv-btn icon" data-rsv-act="edit" title="Edit"><i class="fa fa-pen"></i></button>
         <button type="button" class="rsv-btn icon danger" data-rsv-act="delete" title="Delete"><i class="fa fa-trash"></i></button>
@@ -118,15 +123,26 @@ window.RstReservations = (() => {
 
   async function act(action, r, btn) {
     if (action === 'edit') return openWindow(r);
+    const seating = action === 'next' && nextOf(r).to === 'seated';
+    if (seating && !r.table) return openWindow(r, true);
     if (action === 'cancel' && !await _rstAsk(`Cancel the booking for ${r.customer_name}?`, 'It stays in the list as Cancelled and the table is free for other bookings.', 'Cancel booking')) return;
     if (action === 'delete' && !await _rstAsk(`Delete the booking for ${r.customer_name}?`, 'This cannot be undone.', 'Delete')) return;
 
     const html = btn.innerHTML;
     btn.disabled = true;
     btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i>';
+    if (seating || action === 'no_show') {
+      const ok = await (seating ? window.RstBookings.seat(r) : window.RstBookings.noShow(r));
+      btn.disabled = false;
+      btn.innerHTML = html;
+      if (!ok) return;
+      load(st.page);
+      if (seating) window.RstBookings.openOrder(r);
+      return;
+    }
     const res = action === 'delete'
       ? await API.rstDeleteReservation(r.id)
-      : await API.rstReservationStatus(r.id, action === 'cancel' ? 'cancelled' : NEXT[r.status].to);
+      : await API.rstReservationStatus(r.id, action === 'cancel' ? 'cancelled' : nextOf(r).to);
     if (res.status !== 200) {
       btn.disabled = false;
       btn.innerHTML = html;
@@ -151,7 +167,8 @@ window.RstReservations = (() => {
     return `${isoDate(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
   }
 
-  async function openWindow(r = null) {
+  /** seating: the guests are here but have no table yet. */
+  async function openWindow(r = null, seating = false) {
     if (opening || saving) return;
     opening = true;
     let res;
@@ -174,10 +191,10 @@ window.RstReservations = (() => {
     $('#rsv-duration').value = r?.duration_minutes ?? 90;
     $('#rsv-party').value    = r?.party_size ?? 2;
     $('#rsv-notes').value    = r?.notes ?? '';
-    $('#rsv-status').value   = r?.status ?? 'pending';
+    $('#rsv-status').value   = seating ? 'seated' : r?.status ?? 'pending';
     $('#rsv-status-wrap').style.display = r ? '' : 'none';
     sel.value = r?.table?.id ?? '';
-    showError('');
+    showError(seating ? 'Choose the table for these guests, then save.' : '');
     _rstPoWinShow($('#rst-reservation-modal'));
     setTimeout(() => $('#rsv-name').focus(), 60);
   }
@@ -233,6 +250,7 @@ window.RstReservations = (() => {
     if (res.status !== 200 && res.status !== 201) return showError(errorOf(res, 'Could not save the reservation.'));
     closeWindow();
     load(editing ? st.page : 1);
+    if (editing && editing.status !== 'seated' && body.status === 'seated' && body.table_id) window.RstBookings.openOrder(res.body.data);
   }
 
   // ── Events ──────────────────────────────────────────────────────────────

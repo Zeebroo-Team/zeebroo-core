@@ -121,7 +121,7 @@
               id: 'rb-rst-reservations', icon: 'fa-calendar-check', name: 'Reservations',
               what: 'Keeps a list of table bookings with the guest name, phone, date, time and number of people.',
               how: ['Click Reservations.', 'Click Add Reservation and fill in the guest details and time.', 'Pick the table you want to keep for them, then save.'],
-              next: 'The booking is saved in the list. When guests arrive, click Seat, then Complete when they leave. You are warned if the table is already booked at that time.',
+              next: 'The table shows Reserved from 1 hour before. When guests arrive, click Seat: their table opens in the Restaurant POS. The booking completes when they pay. If they do not come, click No-show.',
             },
           ],
           legend: { title: 'What the table colours mean', type: 'table' },
@@ -286,7 +286,7 @@
             },
             {
               icon: 'fa-coins', name: 'Sales and Payments', group: 'Reports',
-              what: 'Sales by day, hour, order type, category or table, and the money taken by payment method.',
+              what: 'Sales by day, hour, order type, category, table or waiter, and the money taken by payment method.',
               how: ['Click Reports, then the Sales or Payments tab.', 'Pick how to group the figures.', 'Click a column heading to sort.'],
               next: 'An order counts on the day it is paid. Cancelled orders have their own list.',
             },
@@ -429,7 +429,7 @@
             {
               id: 'rb-rst-pos-tables', icon: 'fa-table-cells-large', name: 'Tables',
               what: 'Jumps to the first free table so you can start a dine in order.',
-              how: ['Click Tables.', 'To pick a different table, click it in the bar at the top.'],
+              how: ['Click Tables.', 'To pick a different table, click it in the bar at the top.', 'The Waiter is the person signed in. Pick another name if someone else serves the table.'],
               next: 'The table opens on the right. If you have no tables yet, you are taken to add them.',
             },
             {

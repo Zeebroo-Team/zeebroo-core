@@ -39348,6 +39348,7 @@ function _rcptRstRows(sale) {
   const rows = [];
   if (r.orderNumbers?.length) rows.push([r.orderNumbers.length > 1 ? 'Orders' : 'Order No.', r.orderNumbers.join(', ')]);
   if (r.place) rows.push([r.placeLabel || 'Type', r.place]);
+  if (r.waiter) rows.push(['Waiter', r.waiter]);
   if (r.phone) rows.push(['Phone', r.phone]);
   if (r.address) rows.push(['Deliver to', r.address]);
   if (r.rider) rows.push(['Rider', r.rider]);
@@ -51771,6 +51772,7 @@ const _rst = {
   tables: [],
   menuCats: [],
   menus: [],            // Breakfast, Lunch, Delivery (js/restaurant-menus.js)
+  waiters: [],          // names for the waiter picker (js/restaurant-waiter.js)
   looseItems: [],       // dishes without a category; only sold from a menu
   bootstrapLoaded: false,
   // create order state
@@ -51779,10 +51781,11 @@ const _rst = {
   omMenuId: null,       // New Order window: a menu picked by hand, null = what runs now
 };
 
-/** Keep the menus from a bootstrap response. */
+/** Keep the menus and staff names from a bootstrap response. */
 function _rstTakeMenus(d) {
   _rst.menus      = d.menus       || [];
   _rst.looseItems = d.loose_items || [];
+  _rst.waiters    = d.waiters     || [];
 }
 
 function _rstTimeAgo(iso) {
@@ -51866,6 +51869,7 @@ function rstOpenDetail(order) {
   const meta = [order.type_label];
   if (order.table) meta.push(order.table.name);
   if (order.customer_name) meta.push(order.customer_name);
+  if (order.waiter_name) meta.push(`Waiter: ${order.waiter_name}`);
   const badgeColor = order.status_color || '#9ca3af';
   meta.push(`<span class="rst-status-badge" style="background:${badgeColor}">${escHtml(order.status)}</span>`);
   $('#rst-od-meta').innerHTML = meta.map((m, i) => i === meta.length - 1 ? m : escHtml(m)).join(' · ');
@@ -52026,19 +52030,25 @@ async function rstOpenCreateModal() {
     }
   }
 
-  // Populate table selector
+  window.RstWaiter.fill($('#rst-om-waiter'), '');
+  _rstOmFillTables();
+  // Bookings and other tills may have changed the tables since
+  window.RstBookings.load().then(() => { if (!$('#rst-om-table').value) _rstOmFillTables(); });
+  _rstOmShowMenu();
+}
+
+function _rstOmFillTables() {
   const sel = $('#rst-om-table');
   sel.innerHTML = '<option value="">No table</option>';
   _rst.tables.forEach(t => {
     const opt = document.createElement('option');
+    const reserved = window.RstBookings.label(t);
     opt.value = t.id;
-    opt.textContent = `${t.name}${t.capacity ? ` - ${t.capacity} ${Number(t.capacity) === 1 ? 'seat' : 'seats'}` : ''}${t.status === 'occupied' ? ' (occupied)' : ''}`;
+    opt.textContent = `${t.name}${t.capacity ? ` - ${t.capacity} ${Number(t.capacity) === 1 ? 'seat' : 'seats'}` : ''}${t.status === 'occupied' ? ' (occupied)' : reserved ? ` (reserved ${reserved})` : ''}`;
     if (t.status === 'occupied') opt.dataset.warn = '1';
     sel.appendChild(opt);
   });
   window.SearchSelect?.enhance(sel, { placeholder: 'No table', search: true, searchText: 'Search tables…', emptyText: 'No tables found' });
-
-  _rstOmShowMenu();
 }
 
 const _rstOmType = () => $$('.rst-om-type.active')[0]?.dataset.type || 'dine_in';
@@ -52287,6 +52297,7 @@ $('#rst-om-submit')?.addEventListener('click', async () => {
     table_id:       tableId,
     customer_name:  $('#rst-om-cust-name').value.trim() || null,
     customer_phone: $('#rst-om-cust-phone').value.trim() || null,
+    waiter_name:    $('#rst-om-waiter').value || null,
     notes:          $('#rst-om-notes').value.trim() || null,
     ...(orderType === 'delivery' ? {
       delivery_address: $('#rst-om-del-address').value.trim(),
@@ -52374,8 +52385,9 @@ function _rstPosNewCart() {
   // paidAmount: parts of a split bill already paid.
   // orders: the bill's orders as last loaded. closed: its orders already paid by a split part.
   // saved: customer and delivery details as the server has them.
+  // waiter: '' = the person signed in.
   return {
-    cart: {}, custName: '', custPhone: '', delAddress: '', delFee: '', delRider: '', feeOrderId: null, scWaived: false, paidAmount: 0,
+    cart: {}, custName: '', custPhone: '', delAddress: '', delFee: '', delRider: '', waiter: '', feeOrderId: null, scWaived: false, paidAmount: 0,
     orders: [], closed: {}, saved: {},
   };
 }
@@ -52488,6 +52500,7 @@ async function rstPosInit() {
   // Open takeaway and delivery orders, also those from before a restart or from other tills
   window.RstOpenOrders.load();
   window.RstSoldOut.load();
+  window.RstBookings.load();
 
   _rstPos.activeCatId = 0;
   _rstPosShowMenu();
@@ -52602,7 +52615,7 @@ function _rstPosRenderTabBar() {
   _rst.tables.forEach(t => {
     const cartObj = (_rstPos.carts[String(t.id)]?.cart) || {};
     const cnt = Object.values(cartObj).reduce((s, l) => s + l.qty, 0);
-    scroll.appendChild(_rstPosTabEl(t.id, t.status, t.name, cnt > 0 ? String(cnt) : '', _rstPos.carts[String(t.id)]?.paidAmount > 0));
+    scroll.appendChild(_rstPosTabEl(t.id, window.RstBookings.status(t), t.name, cnt > 0 ? String(cnt) : '', _rstPos.carts[String(t.id)]?.paidAmount > 0, window.RstBookings.label(t)));
   });
 
   // Dine-in works through table tabs: with no tables yet, say how to add them.
@@ -52631,10 +52644,11 @@ function _rstPosGoAddTables() {
   }
 }
 
-function _rstPosTabEl(tabId, dotClass, label, badge, partPaid = false) {
+function _rstPosTabEl(tabId, dotClass, label, badge, partPaid = false, reserved = '') {
   const el = document.createElement('div');
   el.className = 'rst-tbl-tab' + (_rstPosTabKey(tabId) === _rstPosTabKey(_rstPosBaseTab(_rstPos.activeTab)) ? ' active' : '');
   el.dataset.tab = tabId;
+  if (reserved) el.title = `Reserved ${reserved}`;
   el.innerHTML =
     `<span class="rst-tbl-dot ${dotClass}"></span>` +
     escHtml(label) +
@@ -52642,6 +52656,17 @@ function _rstPosTabEl(tabId, dotClass, label, badge, partPaid = false) {
     (partPaid ? ' <span class="rst-tbl-part">Part paid</span>' : '');
   el.addEventListener('click', () => _rstPosSwitchTab(tabId));
   return el;
+}
+
+/** The open table's status next to its name: available, reserved or occupied. */
+function _rstPosTableBadge() {
+  const table = _rst.tables.find(t => String(t.id) === _rstPosTabKey(_rstPos.activeTab));
+  const badge = $('#rst-pos-hdr-badge');
+  if (!table || !badge) return;
+  const status = window.RstBookings.status(table);
+  badge.className = `rst-pos-hdr-badge ${status}`;
+  badge.textContent = status.charAt(0).toUpperCase() + status.slice(1);
+  badge.style.display = '';
 }
 
 // ── Switch table tab ──────────────────────────────────────────────────────────
@@ -52673,13 +52698,13 @@ function _rstPosSwitchTab(tabId, opts = {}) {
 
   const table   = _rst.tables.find(t => t.id === tabId);
   const nameEl  = $('#rst-pos-hdr-name');
-  const badgeEl = $('#rst-pos-hdr-badge');
   // Takeaway and Delivery: RstOpenOrders.render() writes the header
   if (table) {
     if (nameEl)  nameEl.textContent  = table.name;
-    if (badgeEl) { badgeEl.className = `rst-pos-hdr-badge ${table.status}`; badgeEl.textContent = table.status.charAt(0).toUpperCase() + table.status.slice(1); badgeEl.style.display = ''; }
+    _rstPosTableBadge();
     window.RstOpenOrders.loadTable(tabId);
   }
+  window.RstBookings.banner();
 
   const delWrap = $('#rst-pos-delivery-fields');
   if (delWrap) delWrap.style.display = _rstPosOrderType(tabId) === 'delivery' ? '' : 'none';
@@ -52699,6 +52724,7 @@ function _rstPosFillFields(skipFocused = false) {
     const el = $(sel);
     if (el && !(skipFocused && el === document.activeElement)) el.value = value;
   });
+  window.RstWaiter.fillPos();
 }
 
 /** An item the server has, as a line of the cart. */
@@ -53272,6 +53298,8 @@ $('#rst-pos-submit')?.addEventListener('click', async () => {
     ...(i.id ? { option_ids: i.optionIds || [] } : {}),
   }));
 
+  cartObj.waiter = cartObj.waiter || window.RstWaiter.me();
+
   // Only add to existing order while it's still pending.
   // If the kitchen has already started preparing (or beyond), create a NEW order
   // so the KDS shows a separate ticket for the additional items.
@@ -53291,6 +53319,7 @@ $('#rst-pos-submit')?.addEventListener('click', async () => {
       bill_order_id:  window.RstOpenOrders.billId(tab),
       customer_name:  custName || null,
       customer_phone: custPhone || null,
+      waiter_name:    cartObj.waiter || null,
       service_charge_waived: !!cartObj.scWaived,
       items:          itemsPayload,
     };
@@ -53337,8 +53366,7 @@ $('#rst-pos-submit')?.addEventListener('click', async () => {
   if (tableId) {
     const t = _rst.tables.find(t => t.id === tableId);
     if (t) t.status = 'occupied';
-    const badgeEl = $('#rst-pos-hdr-badge');
-    if (badgeEl && _rstPosTabKey(_rstPos.activeTab) === tabKey) { badgeEl.className = 'rst-pos-hdr-badge occupied'; badgeEl.textContent = 'Occupied'; }
+    _rstPosTableBadge();
   }
 
   toast('Sent to kitchen!', 'success');
@@ -53848,8 +53876,8 @@ function _rstPosFinishBill(tabKey) {
   const t = _rst.tables.find(t => String(t.id) === tabKey);
   if (t) t.status = 'available';
   if (tabKey === _rstPosTabKey(_rstPos.activeTab)) {
-    const badgeEl = $('#rst-pos-hdr-badge');
-    if (badgeEl) { badgeEl.className = 'rst-pos-hdr-badge available'; badgeEl.textContent = 'Available'; }
+    _rstPosTableBadge();
+    window.RstBookings.banner();
     _rstPosFillFields();
   }
 
@@ -54172,8 +54200,10 @@ function _rstTblRender() {
     card.className = 'rt-card';
     card.dataset.id = t.id;
 
-    const sc = _rstTblStatusColor(t.status);
-    const svg = _rstTblGenSvg(t.capacity, t.status);
+    const status = window.RstBookings.status(t);
+    const booked = window.RstBookings.label(t);
+    const sc = _rstTblStatusColor(status);
+    const svg = _rstTblGenSvg(t.capacity, status);
     card.style.background   = sc + '18';
     card.style.border       = `2px solid ${sc}55`;
     card.style.borderTop    = `3px solid ${sc}`;
@@ -54181,7 +54211,8 @@ function _rstTblRender() {
       ${svg}
       <div class="rt-card-name">${escHtml(t.name)}</div>
       <div class="rt-card-cap" style="color:#d4a04a;font-weight:700">${t.capacity} seat${t.capacity !== 1 ? 's' : ''}</div>
-      <div class="rt-card-status" style="background:${sc}">${t.status}</div>
+      <div class="rt-card-status" style="background:${sc}">${status}</div>
+      ${booked ? `<div class="rbk-card" title="${escHtml(booked)}">${escHtml(booked)}</div>` : ''}
     `;
 
     // Position
@@ -54248,7 +54279,7 @@ function _rstTblRender() {
 
 function _rstTblUpdateStrip() {
   const counts = { available: 0, occupied: 0, reserved: 0, inactive: 0 };
-  _rstTbl.tables.forEach(t => { counts[t.status] = (counts[t.status] || 0) + 1; });
+  _rstTbl.tables.forEach(t => { const s = window.RstBookings.status(t); counts[s] = (counts[s] || 0) + 1; });
   const labels = { available: 'Available', occupied: 'Occupied', reserved: 'Reserved', inactive: 'Inactive' };
   const colors  = { available: '#22c55e', occupied: '#ef4444', reserved: '#f59e0b', inactive: '#9ca3af' };
   $('#rt-strip').innerHTML = Object.entries(counts)
@@ -54262,6 +54293,7 @@ async function rstTablesLoad() {
   if (res.status !== 200) { toast('Failed to load tables', 'error'); return; }
   _rstTbl.tables = res.body?.data || [];
   _rstTblRender();
+  window.RstBookings.load();
 }
 
 // Toggle edit mode

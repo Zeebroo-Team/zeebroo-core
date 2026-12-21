@@ -5,12 +5,15 @@ namespace Modules\Restaurant\Services;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Modules\Business\Models\Business;
 use Modules\Restaurant\Models\Reservation;
 
 class ReservationService
 {
+    public function __construct(private readonly TableStatusService $tables) {}
+
     public function listForBusiness(Business $business, string $status = 'all', string $date = ''): LengthAwarePaginator
     {
         $query = Reservation::where('business_id', $business->id)->with('table');
@@ -75,6 +78,28 @@ class ReservationService
         return ['page' => $page, 'status_counts' => $counts];
     }
 
+    /**
+     * Bookings that can still turn a table "reserved": not seated yet, from
+     * yesterday (past midnight) to tomorrow. The desktop app decides on its own
+     * clock which of them hold a table now, so it keeps working offline.
+     *
+     * @return Collection<int, Reservation>
+     */
+    public function waiting(Business $business, string $today): Collection
+    {
+        $day = Carbon::parse($today)->startOfDay();
+
+        return Reservation::where('business_id', $business->id)
+            ->whereNotNull('table_id')
+            ->whereIn('status', ['pending', 'confirmed'])
+            ->where('reserved_at', '>=', $day->copy()->subMinutes(Reservation::MAX_DURATION))
+            ->where('reserved_at', '<', $day->copy()->addDays(2))
+            ->with('table')
+            ->orderBy('reserved_at')
+            ->get()
+            ->toBase();
+    }
+
     /** Validation shared by the web form and the API. The table must belong to this business. */
     public function rules(Business $business, bool $withStatus = false): array
     {
@@ -128,16 +153,44 @@ class ReservationService
 
     public function update(Reservation $reservation, array $data): void
     {
-        $reservation->update($data);
+        $this->save($reservation, $data);
     }
 
     public function changeStatus(Reservation $reservation, string $status): void
     {
-        $reservation->update(['status' => $status]);
+        $this->save($reservation, ['status' => $status]);
+    }
+
+    /** Seated guests occupy their table; moving them, or finishing the booking, gives it back. */
+    private function save(Reservation $reservation, array $data): void
+    {
+        DB::transaction(function () use ($reservation, $data) {
+            $before = $this->heldTable($reservation);
+            $reservation->update($data);
+            $after = $this->heldTable($reservation);
+            if ($before === $after) {
+                return;
+            }
+            if ($before) {
+                $this->tables->release($before);
+            }
+            if ($after) {
+                $this->tables->occupy($after);
+            }
+        });
+    }
+
+    private function heldTable(Reservation $reservation): ?int
+    {
+        return $reservation->status === 'seated' && $reservation->table_id ? (int) $reservation->table_id : null;
     }
 
     public function delete(Reservation $reservation): void
     {
+        $held = $this->heldTable($reservation);
         $reservation->delete();
+        if ($held) {
+            $this->tables->release($held);
+        }
     }
 }

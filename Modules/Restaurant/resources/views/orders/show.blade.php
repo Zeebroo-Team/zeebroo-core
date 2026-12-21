@@ -384,6 +384,13 @@
             </div>
           @endif
 
+          @if($order->waiter_name)
+            <div class="os-meta-row">
+              <span class="os-meta-label"><i class="fa fa-user-tie"></i> Waiter</span>
+              <span class="os-meta-val">{{ $order->waiter_name }}</span>
+            </div>
+          @endif
+
           @if($order->customer_name)
             <div class="os-meta-row">
               <span class="os-meta-label"><i class="fa fa-user"></i> Customer</span>

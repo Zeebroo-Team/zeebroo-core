@@ -46,6 +46,7 @@ beforeEach(function () {
         '2026_06_18_400300_create_restaurant_tables_table',
         '2026_06_18_400400_create_restaurant_orders_table',
         '2026_06_18_400500_create_restaurant_order_items_table',
+        '2026_06_18_400600_create_restaurant_reservations_table',
         '2026_06_27_100000_create_restaurant_ingredients_table',
         '2026_06_27_100100_create_restaurant_recipe_ingredients_table',
         '2026_06_27_100200_create_restaurant_stock_transactions_table',
@@ -60,6 +61,7 @@ beforeEach(function () {
         '2026_12_24_130000_add_bill_order_id_to_restaurant_orders',
         '2026_12_24_140000_create_restaurant_item_removals_table',
         '2026_12_24_160000_add_waste_reasons_and_stock_counts',
+        '2026_12_24_170000_add_waiter_name_and_no_show_bookings',
     ] as $m) {
         (require base_path("Modules/Restaurant/database/migrations/{$m}.php"))->up();
     }
@@ -184,6 +186,15 @@ it('counts split bills part by part, also while the bill is still open', functio
     $data = rrpGet('payments');
     expect(array_column($data['rows'], 'amount', 'name'))->toEqual(['Cash' => 1000, 'Card or transfer' => 400])
         ->and(rrpGet('sales')['totals']['total'])->toEqual(1000);
+});
+
+it('adds up sales by waiter', function () {
+    foreach (['Kamal' => 1000, 'kamal' => 500, 'Nimal' => 2000, '' => 300] as $waiter => $price) {
+        rrpOrder('2026-12-21 08:00:00', [[1, 'Kottu', 1, $price]], ['waiter_name' => $waiter ?: null]);
+    }
+
+    expect(array_map(fn ($r) => [$r['name'], $r['orders'], (float) $r['total']], rrpGet('sales', ['view' => 'waiter'])['rows']))
+        ->toBe([['Nimal', 1, 2000.0], ['Kamal', 2, 1500.0], ['Not recorded', 1, 300.0]]);
 });
 
 it('shows card and transfer apart once the order says how it was paid', function () {

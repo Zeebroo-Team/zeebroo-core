@@ -34,12 +34,14 @@ beforeEach(function () {
         '2026_06_18_400300_create_restaurant_tables_table',
         '2026_06_18_400400_create_restaurant_orders_table',
         '2026_06_18_400500_create_restaurant_order_items_table',
+        '2026_06_18_400600_create_restaurant_reservations_table',
         '2026_12_18_110000_add_delivery_details_to_restaurant_orders',
         '2026_12_18_120000_add_service_charge_and_tax_to_restaurant_orders',
         '2026_12_18_140000_create_restaurant_order_payments_table',
         '2026_12_24_120000_add_payment_method_to_restaurant_orders',
         '2026_12_24_130000_add_bill_order_id_to_restaurant_orders',
         '2026_12_24_140000_create_restaurant_item_removals_table',
+        '2026_12_24_170000_add_waiter_name_and_no_show_bookings',
     ] as $m) {
         (require base_path("Modules/Restaurant/database/migrations/{$m}.php"))->up();
     }
@@ -49,6 +51,7 @@ beforeEach(function () {
     DB::table('restaurant_menu_items')->insert(['id' => 50, 'business_id' => 3, 'name' => 'Kottu', 'price' => 900]);
     DB::table('restaurant_ingredients')->insert(['id' => 60, 'business_id' => 3, 'name' => 'Rice', 'unit' => 'kg', 'quantity' => 5]);
     DB::table('restaurant_order_items')->insert(['id' => 70, 'order_id' => 7, 'name' => 'Kottu', 'quantity' => 2, 'unit_price' => 900]);
+    DB::table('restaurant_reservations')->insert(['id' => 80, 'business_id' => 3, 'customer_name' => 'Nimal', 'party_size' => 2, 'reserved_at' => now()]);
     $this->withHeader('X-Business-Id', '3');
 });
 
@@ -100,6 +103,8 @@ it('refuses each action without its permission and lets it through with it', fun
     'see orders'           => ['GET', '/orders', ['rst_pos', 'rst_orders', 'rst_kitchen']],
     'add a table'          => ['POST', '/tables', ['rst_floor']],
     'book a table'         => ['POST', '/reservations', ['rst_floor']],
+    'change the waiter'    => ['PATCH', '/orders/7/waiter', ['rst_pos', 'rst_orders']],
+    'seat booked guests'   => ['PATCH', '/reservations/80/status', ['rst_floor', 'rst_pos']],
     'add a dish'           => ['POST', '/menu-items', ['rst_menu']],
     'mark sold out'        => ['PUT', '/sold-out/50', ['rst_pos', 'rst_kitchen', 'rst_menu']],
     'add a menu'           => ['POST', '/menus', ['rst_menu']],
@@ -123,6 +128,16 @@ it('lets the kitchen move an order along but not cancel it', function () {
     rpmStaff(['rst_orders']);
     $this->patchJson(RPM_BASE . '/orders/7/status', ['status' => 'cancelled', 'food_made' => false])->assertOk();
     expect(DB::table('restaurant_orders')->value('status'))->toBe('cancelled');
+});
+
+it('lets POS staff seat guests or mark a no-show, but not cancel a booking', function () {
+    rpmStaff(['rst_pos']);
+    $this->patchJson(RPM_BASE . '/reservations/80/status', ['status' => 'cancelled'])->assertForbidden();
+    $this->patchJson(RPM_BASE . '/reservations/80/status', ['status' => 'no_show'])->assertOk()->assertJsonPath('data.status_label', 'No-show');
+    $this->patchJson(RPM_BASE . '/reservations/80/status', ['status' => 'seated'])->assertOk();
+
+    rpmStaff(['rst_floor']);
+    $this->patchJson(RPM_BASE . '/reservations/80/status', ['status' => 'cancelled'])->assertOk();
 });
 
 it('never stops the owner, an admin or a cashier login', function () {

@@ -103,10 +103,10 @@ class ReservationController extends Controller
         if ($business instanceof RedirectResponse) return $business;
         abort_unless((int) $reservation->business_id === (int) $business->id, 404);
 
-        $newStatus = $request->validate(['status' => ['required', 'in:pending,confirmed,seated,completed,cancelled']])['status'];
+        $newStatus = $request->validate(['status' => ['required', 'in:' . implode(',', Reservation::STATUSES)]])['status'];
         $this->reservations->changeStatus($reservation, $newStatus);
 
-        return back()->with('status', 'Reservation marked as ' . ucfirst($newStatus) . '.');
+        return back()->with('status', 'Reservation marked as ' . Reservation::label($newStatus) . '.');
     }
 
     public function destroy(Request $request, Reservation $reservation): RedirectResponse

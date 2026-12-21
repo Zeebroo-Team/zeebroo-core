@@ -78,10 +78,10 @@
     <div>
         <label style="{{ $lbl }}">Status</label>
         <select name="status" style="{{ $inp }}">
-            @foreach(['pending', 'confirmed', 'seated', 'completed', 'cancelled'] as $st)
+            @foreach(\Modules\Restaurant\Models\Reservation::STATUSES as $st)
                 <option value="{{ $st }}"
                         {{ old('status', $resv?->status) === $st ? 'selected' : '' }}>
-                    {{ ucfirst($st) }}
+                    {{ \Modules\Restaurant\Models\Reservation::label($st) }}
                 </option>
             @endforeach
         </select>

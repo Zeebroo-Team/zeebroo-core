@@ -28,6 +28,7 @@ $take    = $need('rst_pos', 'rst_orders');                 // take and change or
 $pos     = $need('rst_pos');                               // take payment
 $orders  = $need('rst_orders');                            // cancel orders, remove sent items
 $floor   = $need('rst_floor');
+$seat    = $need('rst_floor', 'rst_pos');                  // seat booked guests
 $menu    = $need('rst_menu');
 $recipe  = $need('rst_menu', 'rst_ingredients');
 $soldOut = $need('rst_pos', 'rst_kitchen', 'rst_menu');    // mark a dish sold out
@@ -35,7 +36,7 @@ $stock   = $need('rst_ingredients');
 $kitchen = $need('rst_kitchen');
 
 // PosIdempotency: writes the desktop app queued offline (Idempotency-Key header) run once.
-Route::middleware(['api', 'auth:sanctum', PosIdempotency::class])->prefix('restaurant')->group(function () use ($any, $see, $take, $pos, $orders, $floor, $menu, $recipe, $soldOut, $stock, $kitchen): void {
+Route::middleware(['api', 'auth:sanctum', PosIdempotency::class])->prefix('restaurant')->group(function () use ($any, $see, $take, $pos, $orders, $floor, $seat, $menu, $recipe, $soldOut, $stock, $kitchen): void {
 
     // Orders — literal routes BEFORE wildcard
     Route::get('/orders/bootstrap',                              [OrderApiController::class, 'bootstrap'])      ->middleware($any)->name('api.restaurant.orders.bootstrap');
@@ -47,6 +48,8 @@ Route::middleware(['api', 'auth:sanctum', PosIdempotency::class])->prefix('resta
     Route::patch('/orders/{order}/status',                       [OrderApiController::class, 'transition'])     ->middleware($see)->name('api.restaurant.orders.transition');
     Route::patch('/orders/{order}/delivery',                     [OrderApiController::class, 'updateDelivery']) ->middleware($take)->name('api.restaurant.orders.delivery');
     Route::patch('/orders/{order}/charges',                      [OrderApiController::class, 'updateCharges'])  ->middleware($take)->name('api.restaurant.orders.charges');
+
+    Route::patch('/orders/{order}/waiter',                       [OrderApiController::class, 'updateWaiter'])   ->middleware($take)->name('api.restaurant.orders.waiter');
 
     // Billing settings: service charge per order type, which tax rules apply
     Route::get('/settings', [RestaurantSettingsApiController::class, 'show'])  ->middleware($any)->name('api.restaurant.settings.show');
@@ -112,11 +115,12 @@ Route::middleware(['api', 'auth:sanctum', PosIdempotency::class])->prefix('resta
     Route::put('/tables/{restaurantTable}', [TableApiController::class, 'update'])       ->middleware($floor)->name('api.restaurant.tables.update');
     Route::delete('/tables/{restaurantTable}', [TableApiController::class, 'destroy'])   ->middleware($floor)->name('api.restaurant.tables.destroy');
 
-    // Reservations (table bookings)
+    // Reservations (table bookings). POS staff may seat guests or mark a no-show: checked in the controller.
+    Route::get('/reservations/board',                  [ReservationApiController::class, 'board'])       ->middleware($any)->name('api.restaurant.reservations.board');
     Route::get('/reservations',                        [ReservationApiController::class, 'index'])       ->middleware($floor)->name('api.restaurant.reservations.index');
     Route::post('/reservations',                       [ReservationApiController::class, 'store'])       ->middleware($floor)->name('api.restaurant.reservations.store');
     Route::put('/reservations/{reservation}',          [ReservationApiController::class, 'update'])      ->middleware($floor)->name('api.restaurant.reservations.update');
-    Route::patch('/reservations/{reservation}/status', [ReservationApiController::class, 'updateStatus'])->middleware($floor)->name('api.restaurant.reservations.status');
+    Route::patch('/reservations/{reservation}/status', [ReservationApiController::class, 'updateStatus'])->middleware($seat)->name('api.restaurant.reservations.status');
     Route::delete('/reservations/{reservation}',       [ReservationApiController::class, 'destroy'])     ->middleware($floor)->name('api.restaurant.reservations.destroy');
 
     // Ingredient Purchase Orders — literals before {po} wildcard

@@ -24,8 +24,11 @@ beforeEach(function () {
             $t->timestamps();
         });
     }
+    Schema::create('pos_sales', fn (Blueprint $t) => $t->id());
     (require base_path('Modules/Restaurant/database/migrations/2026_06_18_400300_create_restaurant_tables_table.php'))->up();
     (require base_path('Modules/Restaurant/database/migrations/2026_06_18_400600_create_restaurant_reservations_table.php'))->up();
+    (require base_path('Modules/Restaurant/database/migrations/2026_06_18_400400_create_restaurant_orders_table.php'))->up();
+    (require base_path('Modules/Restaurant/database/migrations/2026_12_24_170000_add_waiter_name_and_no_show_bookings.php'))->up();
 
     DB::table('businesses')->insert([
         ['id' => 3, 'user_id' => 1, 'name' => 'Cafe'],
@@ -53,7 +56,7 @@ function rsvUrl(string $path = ''): string
 }
 
 it('has every route the desktop app calls', function () {
-    foreach (['index', 'store', 'update', 'status', 'destroy'] as $name) {
+    foreach (['index', 'board', 'store', 'update', 'status', 'destroy'] as $name) {
         expect(Route::has("api.api.restaurant.reservations.$name"))->toBeTrue();
     }
 });
@@ -124,4 +127,72 @@ it('edits, moves on and deletes only its own bookings', function () {
 
     $this->deleteJson(rsvUrl("/{$own->id}"))->assertOk();
     expect(Reservation::pluck('id')->all())->toBe([$foreign->id]);
+});
+
+function rsvTable(int $id = 1): string
+{
+    return DB::table('restaurant_tables')->where('id', $id)->value('status');
+}
+
+function rsvAt(string $status, string $at, ?int $table = 1): Reservation
+{
+    return Reservation::create(['business_id' => 3, 'table_id' => $table, 'customer_name' => $status, 'party_size' => 2, 'reserved_at' => $at, 'status' => $status]);
+}
+
+it('gives the table screens the bookings still waiting, on the date of the PC', function () {
+    rsvAt('pending', '2026-12-21 19:00');
+    rsvAt('confirmed', '2026-12-20 23:30'); // past midnight it still holds the table
+    rsvAt('confirmed', '2026-12-20 10:00');
+    rsvAt('seated', '2026-12-21 18:00');
+    rsvAt('no_show', '2026-12-21 12:00');
+    rsvAt('pending', '2026-12-21 20:00', null);
+    rsvAt('pending', '2026-12-24 20:00');
+    Reservation::create(['business_id' => 4, 'table_id' => 9, 'customer_name' => 'Foreign', 'party_size' => 2, 'reserved_at' => '2026-12-21 19:00']);
+
+    $data = $this->getJson(rsvUrl('/board?today=2026-12-21'))->assertOk()->json('data');
+    expect(array_column($data['bookings'], 'reserved_at'))->toBe(['2026-12-20T23:30', '2026-12-21T19:00'])
+        ->and($data['tables'])->toBe([['id' => 1, 'status' => 'available']]);
+    $this->getJson(rsvUrl('/board'))->assertStatus(422);
+});
+
+it('occupies the table while guests are seated and frees it after', function () {
+    DB::table('restaurant_tables')->insert(['id' => 2, 'business_id' => 3, 'name' => 'T2', 'capacity' => 4, 'status' => 'available']);
+    $r    = rsvAt('confirmed', now()->toDateTimeString());
+    $body = rsvBody(['status' => 'seated', 'reserved_at' => now()->toDateTimeString()]);
+
+    $this->patchJson(rsvUrl("/{$r->id}/status"), ['status' => 'seated'])->assertOk();
+    expect(rsvTable())->toBe('occupied');
+
+    $this->putJson(rsvUrl("/{$r->id}"), ['table_id' => 2] + $body)->assertOk(); // moved to another table
+    expect([rsvTable(), rsvTable(2)])->toBe(['available', 'occupied']);
+
+    $this->patchJson(rsvUrl("/{$r->id}/status"), ['status' => 'completed'])->assertOk();
+    expect(rsvTable(2))->toBe('available');
+
+    $this->patchJson(rsvUrl("/{$r->id}/status"), ['status' => 'seated'])->assertOk();
+    $this->deleteJson(rsvUrl("/{$r->id}"))->assertOk();
+    expect(rsvTable(2))->toBe('available');
+});
+
+it('keeps a table with an unpaid order occupied, and asks before seating guests on it', function () {
+    DB::table('restaurant_orders')->insert(['business_id' => 3, 'table_id' => 1, 'order_number' => 'O1', 'order_type' => 'dine_in', 'status' => 'served']);
+    DB::table('restaurant_tables')->where('id', 1)->update(['status' => 'occupied']);
+    $r = rsvAt('confirmed', now()->toDateTimeString());
+
+    $this->patchJson(rsvUrl("/{$r->id}/status"), ['status' => 'seated', 'check_table' => true])->assertStatus(409)->assertJsonPath('code', 'table_busy');
+    expect($r->fresh()->status)->toBe('confirmed');
+
+    $this->patchJson(rsvUrl("/{$r->id}/status"), ['status' => 'seated'])->assertOk();
+    $this->patchJson(rsvUrl("/{$r->id}/status"), ['status' => 'completed'])->assertOk();
+    expect(rsvTable())->toBe('occupied');
+});
+
+it('marks a no-show and turns it back into a cancelled booking on rollback', function () {
+    $r = rsvAt('confirmed', '2026-12-21 19:00');
+    $this->patchJson(rsvUrl("/{$r->id}/status"), ['status' => 'no_show'])->assertOk()->assertJsonPath('data.status_label', 'No-show');
+    expect(rsvTable())->toBe('available');
+    $this->postJson(rsvUrl(), rsvBody())->assertCreated(); // no longer in the way
+
+    (require base_path('Modules/Restaurant/database/migrations/2026_12_24_170000_add_waiter_name_and_no_show_bookings.php'))->down();
+    expect($r->fresh()->status)->toBe('cancelled')->and(Schema::hasColumn('restaurant_orders', 'waiter_name'))->toBeFalse();
 });

@@ -19,7 +19,6 @@ use Modules\Restaurant\Models\MenuItem;
 use Modules\Restaurant\Models\Order;
 use Modules\Restaurant\Models\OrderItem;
 use Modules\Restaurant\Models\OrderPayment;
-use Modules\Restaurant\Models\RestaurantTable;
 
 class OrderService
 {
@@ -64,6 +63,7 @@ class OrderService
                 ...$this->deliveryFields($data['order_type'], $data),
                 ...$this->settings->snapshotFor($business, $data['order_type']),
                 'service_charge_waived' => (bool) ($data['service_charge_waived'] ?? false),
+                'waiter_name'     => $this->waiterName($data['waiter_name'] ?? null),
                 'notes'           => $data['notes'] ?? null,
                 'status'          => Order::STATUS_PENDING,
                 'subtotal'        => 0,
@@ -81,7 +81,7 @@ class OrderService
             $this->recalculate($order);
 
             if ($order->table_id) {
-                RestaurantTable::where('id', $order->table_id)->update(['status' => 'occupied']);
+                app(TableStatusService::class)->occupy((int) $order->table_id);
             }
 
             return $order;
@@ -273,7 +273,7 @@ class OrderService
             }
 
             if (in_array($newStatus, self::CLOSED_STATUSES, true)) {
-                $this->releaseTable($order->table_id);
+                $this->releaseTable($order->table_id, $newStatus === Order::STATUS_PAID);
             }
 
             return true;
@@ -448,7 +448,7 @@ class OrderService
         }
 
         $order->update(['sale_id' => $saleId, 'payment_method' => $paymentMethod, 'status' => Order::STATUS_PAID]);
-        $this->releaseTable($order->table_id);
+        $this->releaseTable($order->table_id, true);
     }
 
     /** Once a part of the bill is paid, nothing may lower what the order owes. */
@@ -469,23 +469,32 @@ class OrderService
     public function linkSale(Order $order, int $saleId): void
     {
         $order->update(['sale_id' => $saleId, 'status' => Order::STATUS_PAID]);
-        $this->releaseTable($order->table_id);
+        $this->releaseTable($order->table_id, true);
     }
 
-    /** Mark the table free, unless another unpaid order is still sitting on it. */
-    public function releaseTable(?int $tableId): void
+    /** Mark the table free, unless another unpaid order or (when not paid) seated guests still hold it. */
+    public function releaseTable(?int $tableId, bool $paid = false): void
     {
-        if (! $tableId) {
-            return;
+        if ($tableId) {
+            app(TableStatusService::class)->release($tableId, $paid);
         }
+    }
 
-        $stillOpen = Order::where('table_id', $tableId)
-            ->whereNotIn('status', self::CLOSED_STATUSES)
-            ->exists();
+    /** Who took the order: the name picked, else the person signed in. */
+    private function waiterName(?string $name): ?string
+    {
+        $name = trim((string) $name) ?: trim((string) auth()->user()?->name);
 
-        if (! $stillOpen) {
-            RestaurantTable::where('id', $tableId)->update(['status' => 'available']);
-        }
+        return $name !== '' ? mb_substr($name, 0, 100) : null;
+    }
+
+    /** Hand an unpaid order over to another waiter. */
+    public function setWaiter(Order $order, string $name): Order
+    {
+        $this->assertOpen($order);
+        $order->update(['waiter_name' => $this->waiterName($name)]);
+
+        return $order;
     }
 
     /** Lock the order's row and reload it, so a change made on another screen is seen. */

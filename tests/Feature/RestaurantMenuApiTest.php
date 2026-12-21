@@ -172,10 +172,36 @@ it('gives the POS its menus, dishes without a category, and the item picker', fu
         $t->string('value_type')->default('string');
         $t->timestamps();
     });
+    // Who can be picked as the waiter
+    Schema::create('users', function (Blueprint $t) {
+        $t->id();
+        $t->string('name');
+    });
+    Schema::create('pos_cashiers', function (Blueprint $t) {
+        $t->id();
+        $t->unsignedBigInteger('business_id');
+        $t->string('name');
+        $t->boolean('is_active');
+    });
+    Schema::table('business_members', function (Blueprint $t) {
+        $t->string('role')->nullable();
+        $t->json('permissions')->nullable();
+        $t->timestamp('deactivated_at')->nullable();
+    });
+    Schema::table('hr_employees', fn (Blueprint $t) => $t->string('full_name')->nullable());
+    DB::table('users')->insert([['id' => 1, 'name' => 'Owner'], ['id' => 5, 'name' => 'Kamal'], ['id' => 6, 'name' => 'Cook'], ['id' => 7, 'name' => 'Left']]);
+    DB::table('business_members')->insert([
+        ['business_id' => 3, 'user_id' => 5, 'status' => 'active', 'role' => 'staff', 'permissions' => '["rst_pos"]', 'deactivated_at' => null],
+        ['business_id' => 3, 'user_id' => 6, 'status' => 'active', 'role' => 'staff', 'permissions' => '["rst_kitchen"]', 'deactivated_at' => null],
+        ['business_id' => 3, 'user_id' => 7, 'status' => 'active', 'role' => 'staff', 'permissions' => '["rst_pos"]', 'deactivated_at' => now()],
+    ]);
+    DB::table('pos_cashiers')->insert([['business_id' => 3, 'name' => 'Till 1', 'is_active' => 1], ['business_id' => 3, 'name' => 'Old till', 'is_active' => 0]]);
+    DB::table('hr_employees')->insert([['business_id' => 3, 'full_name' => 'Amal'], ['business_id' => 3, 'full_name' => 'kamal'], ['business_id' => 4, 'full_name' => 'Foreign']]);
     $bootstrap = '/api/v1/pos/restaurant/orders/bootstrap';
 
     $this->getJson($bootstrap)->assertOk()
         ->assertJsonPath('data.categories.0.items.*.name', ['Rice'])
+        ->assertJsonPath('data.waiters', ['Amal', 'Kamal', 'Owner', 'Till 1'])
         ->assertJsonPath('data.menus', [])->assertJsonPath('data.loose_items', []);
 
     $this->postJson(rmnUrl(), rmnBody())->assertCreated();

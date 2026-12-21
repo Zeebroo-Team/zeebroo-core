@@ -26,6 +26,7 @@ class Order extends Model
         'customer_phone',
         'delivery_address',
         'rider_name',
+        'waiter_name',
         'notes',
         'subtotal',
         'discount_amount',

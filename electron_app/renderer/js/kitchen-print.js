@@ -92,6 +92,7 @@
         orderNumber: order.order_number || '',
         time,
         customer:    order.customer_name || '',
+        server:      order.waiter_name || '',
         note:        order.notes || '',
         reprint, added, cancelled,
         items:       groups.get(st.id),
@@ -113,6 +114,7 @@
       <div style="font-weight:800;font-size:12pt">${esc(t.title)}</div>
       <div style="display:flex;justify-content:space-between;gap:6px;font-size:9pt"><span>Order: ${esc(t.orderNumber)}</span><span>${esc(t.time)}</span></div>
       ${t.customer ? `<div style="font-size:9pt">Customer: ${esc(t.customer)}</div>` : ''}
+      ${t.server ? `<div style="font-size:9pt">Waiter: ${esc(t.server)}</div>` : ''}
       ${rule}
       ${t.items.map(i => `
         <div style="font-weight:800;font-size:11pt;margin-top:3px">${fmtQty(i.qty)} x ${esc(i.name)}</div>

@@ -601,6 +601,7 @@ const API = (() => {
     rstItemStatuses:   (qs)              => request('GET',   `/restaurant/orders/item-statuses?${qs}`),
     rstOrders:         (q, status, page, type) => request('GET', `/restaurant/orders?q=${encodeURIComponent(q||'')}&status=${status||'all'}&page=${page||1}&type=${type||'all'}`),
     rstUpdateDelivery: (id, body)         => request('PATCH', `/restaurant/orders/${id}/delivery`, body),
+    rstOrderWaiter:    (id, name)         => request('PATCH', `/restaurant/orders/${id}/waiter`, { waiter_name: name }),
     rstOrderCharges:   (id, waived)       => request('PATCH', `/restaurant/orders/${id}/charges`, { service_charge_waived: !!waived }),
     rstSettings:       ()                 => request('GET',   '/restaurant/settings'),
     rstSaveSettings:   (body)             => request('PUT',   '/restaurant/settings', body),
@@ -699,7 +700,8 @@ const API = (() => {
     rstReservations:        (f = {})    => request('GET',    `/restaurant/reservations?page=${f.page || 1}${_qsExtra({ q: f.q, status: f.status, range: f.range, today: f.today })}`),
     rstCreateReservation:   (body)      => request('POST',   '/restaurant/reservations', body),
     rstUpdateReservation:   (id, body)  => request('PUT',    `/restaurant/reservations/${id}`, body),
-    rstReservationStatus:   (id, status) => request('PATCH', `/restaurant/reservations/${id}/status`, { status }),
+    rstTableBoard:          (today)     => request('GET',    `/restaurant/reservations/board?today=${today}`),
+    rstReservationStatus:   (id, status, opts = {}) => request('PATCH', `/restaurant/reservations/${id}/status`, { status, ...opts }),
     rstDeleteReservation:   (id)        => request('DELETE', `/restaurant/reservations/${id}`),
 
     // User Management
