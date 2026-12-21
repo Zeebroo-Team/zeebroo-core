@@ -22,6 +22,7 @@
   <link rel="stylesheet" href="css/crm-website-api.css">
   <link rel="stylesheet" href="css/installment-sale.css">
   <link rel="stylesheet" href="css/setup-wizard.css">
+  <link rel="stylesheet" href="css/restaurant-guide.css">
   <link rel="stylesheet" href="css/mail.css">
 <style>
 /* ── Mail: thread list ─────────────────────────────────────────────── */
@@ -4683,6 +4684,36 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <div class="ribbon-group-label">KDS</div>
         </div>
 
+        <div class="ribbon-group">
+          <div class="ribbon-group-content">
+            <button class="ribbon-btn-lg" id="rb-rst-billing">
+              <i class="fa fa-percent"></i>Billing
+            </button>
+            <button class="ribbon-btn-lg" id="rb-rst-kitchen-printers">
+              <i class="fa fa-print"></i>Kitchen<br>Printers
+            </button>
+          </div>
+          <div class="ribbon-group-label">Settings</div>
+        </div>
+
+        <div class="ribbon-group">
+          <div class="ribbon-group-content">
+            <button class="ribbon-btn-lg" id="rb-rst-refresh" title="Reload the open restaurant list">
+              <i class="fa fa-arrows-rotate"></i>Refresh
+            </button>
+          </div>
+          <div class="ribbon-group-label">Data</div>
+        </div>
+
+        <div class="ribbon-group">
+          <div class="ribbon-group-content">
+            <button class="ribbon-btn-lg" id="rb-rst-guide" title="How to use the Restaurant tab, button by button">
+              <i class="fa fa-circle-question"></i>Guide
+            </button>
+          </div>
+          <div class="ribbon-group-label">Help</div>
+        </div>
+
       </div><!-- /restaurant page -->
 
       <!-- ── Restaurant POS page ── -->
@@ -4693,11 +4724,35 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <button class="ribbon-btn-lg" id="rb-rst-pos-takeaway">
               <i class="fa fa-bag-shopping"></i>Takeaway
             </button>
+            <button class="ribbon-btn-lg" id="rb-rst-pos-delivery">
+              <i class="fa fa-motorcycle"></i>Delivery
+            </button>
             <button class="ribbon-btn-lg" id="rb-rst-pos-tables">
               <i class="fa fa-table-cells-large"></i>Tables
             </button>
+            <button class="ribbon-btn-lg" id="rb-rst-pos-reprint">
+              <i class="fa fa-receipt"></i>Reprint<br>Ticket
+            </button>
           </div>
           <div class="ribbon-group-label">Order</div>
+        </div>
+
+        <div class="ribbon-group">
+          <div class="ribbon-group-content">
+            <button class="ribbon-btn-lg" id="rb-rst-pos-bill" title="See and print the bill before payment">
+              <i class="fa fa-file-invoice"></i>Preview<br>Bill
+            </button>
+            <button class="ribbon-btn-lg" id="rb-rst-pos-slip" title="Print the customer's order slip again (order number and items)">
+              <i class="fa fa-ticket"></i>Reprint<br>Slip
+            </button>
+            <button class="ribbon-btn-lg" id="rb-rst-pos-rcpt-layout" title="Bill layout, paper size, and preview or print straight away">
+              <i class="fa fa-pen-ruler"></i>Receipt<br>Layout
+            </button>
+            <button class="ribbon-btn-lg" id="rb-rst-pos-bill-settings" title="Service charge, tax and the customer copy">
+              <i class="fa fa-sliders"></i>Bill<br>Settings
+            </button>
+          </div>
+          <div class="ribbon-group-label">Bill</div>
         </div>
 
         <div class="ribbon-group">
@@ -4708,8 +4763,29 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <button class="ribbon-btn-lg" id="rb-rst-pos-kds">
               <i class="fa fa-fire-burner"></i>Kitchen<br>Display
             </button>
+            <button class="ribbon-btn-lg" id="rb-rst-pos-printers">
+              <i class="fa fa-print"></i>Kitchen<br>Printers
+            </button>
           </div>
           <div class="ribbon-group-label">Navigate</div>
+        </div>
+
+        <div class="ribbon-group">
+          <div class="ribbon-group-content">
+            <button class="ribbon-btn-lg" id="rb-rst-pos-refresh" title="Reload menu items, tables and open orders">
+              <i class="fa fa-arrows-rotate"></i>Refresh
+            </button>
+          </div>
+          <div class="ribbon-group-label">Data</div>
+        </div>
+
+        <div class="ribbon-group">
+          <div class="ribbon-group-content">
+            <button class="ribbon-btn-lg" id="rb-rst-pos-guide" title="How to use Restaurant POS, button by button">
+              <i class="fa fa-circle-question"></i>Guide
+            </button>
+          </div>
+          <div class="ribbon-group-label">Help</div>
         </div>
 
       </div><!-- /rst-pos page -->
@@ -12488,6 +12564,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <button class="fin-subnav-btn"        data-rst="menu-categories"><i class="fa fa-tags"></i> Categories</button>
         <button class="fin-subnav-btn"        data-rst="ingredients"><i class="fa fa-boxes-stacked"></i> Ingredients</button>
         <button class="fin-subnav-btn"        data-rst="kitchen"><i class="fa fa-fire-burner"></i> Kitchen Display</button>
+        <button class="rgd-launch" type="button" data-rgd-tab="restaurant" title="Guide - how to use the Restaurant tab" aria-label="Open the Restaurant guide"><i class="fa fa-circle-question"></i></button>
       </div>
 
       <!-- ── Orders view ── -->
@@ -12497,6 +12574,12 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <i class="fa fa-magnifying-glass"></i>
             <input type="text" id="rst-order-search" placeholder="Search orders…">
           </div>
+          <select id="rst-order-type" class="rst-order-type-sel" title="Order type">
+            <option value="all">All types</option>
+            <option value="dine_in">Dine in</option>
+            <option value="takeaway">Takeaway</option>
+            <option value="delivery">Delivery</option>
+          </select>
           <button class="finance-create-btn" id="rst-new-order-btn">
             <i class="fa fa-plus"></i> New Order
           </button>
@@ -12802,6 +12885,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <!-- ── Table tabs bar ── -->
         <div class="rst-tbl-tabs-bar">
           <div id="rst-tbl-tabs-scroll" class="rst-tbl-tabs-scroll"></div>
+          <button class="rgd-launch" type="button" data-rgd-tab="rst-pos" title="Guide - how to use Restaurant POS" aria-label="Open the Restaurant POS guide"><i class="fa fa-circle-question"></i></button>
         </div>
 
         <!-- ── Split body: left menu + right order panel ── -->
@@ -12827,7 +12911,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
                 <span id="rst-pos-hdr-name">Select a table</span>
                 <span id="rst-pos-hdr-badge" class="rst-pos-hdr-badge" style="display:none"></span>
               </div>
-              <span class="rst-pos-live-dot" title="Live — updating every 5 s" style="display:none" id="rst-pos-live-dot"></span>
+              <span class="rst-pos-live-dot" title="Live - updating every 5 s" style="display:none" id="rst-pos-live-dot"></span>
               <button id="rst-pos-clear-btn" class="cart-hdr-btn" title="Clear new items"><i class="fa fa-trash"></i></button>
             </div>
 
@@ -12839,6 +12923,21 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <div class="rst-pos-field-row">
               <label class="rst-pos-field-lbl"><i class="fa fa-phone"></i> Phone</label>
               <input type="text" id="rst-pos-phone" class="rst-pos-input" placeholder="(optional)">
+            </div>
+            <!-- Delivery details: only on the Delivery tab -->
+            <div id="rst-pos-delivery-fields" style="display:none">
+              <div class="rst-pos-field-row rst-pos-field-row-top">
+                <label class="rst-pos-field-lbl"><i class="fa fa-location-dot"></i> Address</label>
+                <textarea id="rst-pos-del-address" class="rst-pos-input rst-pos-textarea" rows="2" placeholder="Delivery address"></textarea>
+              </div>
+              <div class="rst-pos-field-row">
+                <label class="rst-pos-field-lbl"><i class="fa fa-coins"></i> Fee</label>
+                <input type="number" id="rst-pos-del-fee" class="rst-pos-input" min="0" step="0.01" placeholder="0.00">
+              </div>
+              <div class="rst-pos-field-row">
+                <label class="rst-pos-field-lbl"><i class="fa fa-motorcycle"></i> Rider</label>
+                <input type="text" id="rst-pos-del-rider" class="rst-pos-input" placeholder="(optional)">
+              </div>
             </div>
 
             <!-- Scrollable cart area -->
@@ -12854,6 +12953,8 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <!-- Footer -->
             <div id="rst-pos-footer" style="display:none">
               <div class="rst-pos-totals">
+                <!-- Subtotal, service charge, taxes, delivery fee: filled by the POS -->
+                <div id="rst-pos-charges"></div>
                 <div class="rst-pos-total-row">
                   <span>Total</span>
                   <strong><span id="rst-pos-currency"></span>&nbsp;<span id="rst-pos-total">0.00</span></strong>
@@ -12861,7 +12962,10 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
               </div>
               <div id="rst-pos-alert" class="co-alert" style="display:none;margin-bottom:8px"></div>
               <button id="rst-pos-submit"><i class="fa fa-paper-plane"></i> Send to Kitchen</button>
-              <button id="rst-pos-complete-btn" style="display:none"><i class="fa fa-cash-register"></i> Complete Order</button>
+              <div class="rst-pos-pay-row">
+                <button id="rst-pos-bill-btn" style="display:none" title="See and print the bill before payment"><i class="fa fa-file-invoice"></i> Preview Bill</button>
+                <button id="rst-pos-complete-btn" style="display:none"><i class="fa fa-cash-register"></i> Complete Order</button>
+              </div>
             </div>
 
           </div><!-- /#rst-pos-cart -->
@@ -21411,14 +21515,26 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
       <div class="csv-upload-info" data-csv-pane="variant" style="display:none">
         <div class="csv-variant-off" id="csv-variant-off" style="display:none"><i class="fa fa-circle-info"></i> Product variants are turned off. Turn them on in Settings - General - Product variants to import this file.</div>
         <div class="csv-info-item"><i class="fa fa-circle-check"></i> One row per variant (for example each colour and size of a shirt)</div>
-        <div class="csv-info-item"><i class="fa fa-circle-check"></i> Required columns: <strong>product_name</strong>, <strong>price</strong> and at least one option column like <strong>Color</strong> or <strong>Size</strong></div>
-        <div class="csv-info-item"><i class="fa fa-circle-check"></i> Rows with the same main_sku (or product_name) become one product. Up to 3 option columns.</div>
+        <div class="csv-info-item"><i class="fa fa-circle-check"></i> Required columns: <strong>product_name</strong>, <strong>price</strong> and option columns like <strong>Color</strong>, <strong>Size</strong>, <strong>Dosage</strong> or <strong>RAM</strong></div>
+        <div class="csv-info-item"><i class="fa fa-circle-check"></i> Rows with the same main_sku (or product_name) become one product. The file can have any number of option columns - each product uses up to 5 of them.</div>
+        <div class="csv-info-item"><i class="fa fa-circle-check"></i> Many kinds of products? Use <strong>Option1 Name</strong>, <strong>Option1 Value</strong>, <strong>Option2 Name</strong>... instead of one column per option.</div>
+        <div class="csv-info-item"><i class="fa fa-circle-check"></i> A row with no options is added as a normal product.</div>
         <div class="csv-info-item"><i class="fa fa-circle-check"></i> Optional: main_sku, variant_sku, cost, wholesale_price, stock, category, brand, description</div>
         <div class="csv-info-item"><i class="fa fa-circle-check"></i> main_sku is the main product (TEE-1001), variant_sku is each size or colour (TEE-1001-RED-S). A blank variant_sku is built automatically.</div>
       </div>
       <div class="csv-import-footer">
         <button class="csv-sample-btn" id="csv-download-sample" data-csv-pane="simple"><i class="fa fa-download"></i> Download Sample CSV</button>
-        <button class="csv-sample-btn" id="csv-download-variant-sample" data-csv-pane="variant" style="display:none"><i class="fa fa-download"></i> Download Variant Sample CSV</button>
+        <div class="csv-sample-group" data-csv-pane="variant" style="display:none">
+          <select class="csv-sample-select" id="csv-variant-sample-type" aria-label="Sample for">
+            <option value="clothing">Clothing &amp; footwear</option>
+            <option value="pharmacy">Pharmacy</option>
+            <option value="hardware">Hardware &amp; paint</option>
+            <option value="computers">Computers &amp; phones</option>
+            <option value="grocery">Grocery &amp; food</option>
+            <option value="pairs">Any shop - Option name / value columns</option>
+          </select>
+          <button class="csv-sample-btn" id="csv-download-variant-sample"><i class="fa fa-download"></i> Download Sample CSV</button>
+        </div>
       </div>
     </div>
 
@@ -24002,6 +24118,29 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <hr class="rcpt-ed-divider">
 
         <div class="rcpt-ed-section">
+          <div class="rcpt-ed-label"><i class="fa fa-print"></i> Paper and printing</div>
+          <div class="rcpt-ed-sublabel">Paper size</div>
+          <div class="rcpt-lang-group">
+            <div class="rcpt-lang-opt">
+              <input type="radio" name="rcpt-ed-paper-w" id="rcpt-ed-paper-80" value="80" checked>
+              <label for="rcpt-ed-paper-80">80 mm</label>
+            </div>
+            <div class="rcpt-lang-opt">
+              <input type="radio" name="rcpt-ed-paper-w" id="rcpt-ed-paper-58" value="58">
+              <label for="rcpt-ed-paper-58">58 mm</label>
+            </div>
+          </div>
+          <div class="rcpt-ed-sublabel">After a sale or restaurant payment</div>
+          <div class="rcpt-ed-checks">
+            <label class="rcpt-ed-check"><input type="radio" name="rcpt-ed-after" id="rcpt-ed-after-preview" value="preview" checked> Show the bill first (preview)</label>
+            <label class="rcpt-ed-check"><input type="radio" name="rcpt-ed-after" id="rcpt-ed-after-print" value="print"> Print straight away</label>
+          </div>
+          <div class="rcpt-ed-hint">Choose the printer in Settings - Printer.</div>
+        </div>
+
+        <hr class="rcpt-ed-divider">
+
+        <div class="rcpt-ed-section">
           <div class="rcpt-ed-label"><i class="fa fa-language"></i> Print language</div>
           <div class="rcpt-lang-group">
             <div class="rcpt-lang-opt">
@@ -24363,6 +24502,27 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
       <!-- RIGHT: options panel -->
       <div class="bc-options-panel">
 
+        <!-- Label Style -->
+        <div class="bc-opt-section">
+          <div class="bc-opt-section-title"><i class="fa fa-tags"></i> Label Style</div>
+          <div class="bc-paper-opts">
+            <label class="bc-paper-opt">
+              <input type="radio" name="bc-style" value="standard" checked>
+              <div class="bc-paper-opt-card">
+                <div class="bc-paper-icon bc-style-icon"><i class="fa fa-barcode"></i></div>
+                <span>Standard</span>
+              </div>
+            </label>
+            <label class="bc-paper-opt">
+              <input type="radio" name="bc-style" value="retail">
+              <div class="bc-paper-opt-card">
+                <div class="bc-paper-icon bc-style-icon"><i class="fa fa-tag"></i></div>
+                <span>Retail tag</span>
+              </div>
+            </label>
+          </div>
+        </div>
+
         <!-- Paper Size -->
         <div class="bc-opt-section">
           <div class="bc-opt-section-title"><i class="fa fa-ruler-combined"></i> Paper Size</div>
@@ -24427,6 +24587,35 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <input type="text" id="bc-custom-text" class="bc-custom-text-inp"
               placeholder="e.g. Phone, website…" maxlength="60">
           </div>
+        </div>
+
+        <!-- Side Text (Retail tag only) -->
+        <div class="bc-opt-section" id="bc-side-section" style="display:none">
+          <div class="bc-opt-section-title"><i class="fa fa-text-height"></i> Side Text</div>
+          <div class="bc-side-row">
+            <span class="bc-text-pos-lbl"><i class="fa fa-arrow-left"></i> Left</span>
+            <select id="bc-side-left" class="bc-custom-text-inp bc-side-sel">
+              <option value="none">None</option>
+              <option value="pid">Product ID</option>
+              <option value="branch">Branch name</option>
+              <option value="store">Store name</option>
+              <option value="custom">Custom text</option>
+            </select>
+          </div>
+          <input type="text" id="bc-side-left-text" class="bc-custom-text-inp bc-side-custom"
+            placeholder="Left side text" maxlength="20" style="display:none">
+          <div class="bc-side-row">
+            <span class="bc-text-pos-lbl"><i class="fa fa-arrow-right"></i> Right</span>
+            <select id="bc-side-right" class="bc-custom-text-inp bc-side-sel">
+              <option value="none">None</option>
+              <option value="pid">Product ID</option>
+              <option value="branch">Branch name</option>
+              <option value="store">Store name</option>
+              <option value="custom">Custom text</option>
+            </select>
+          </div>
+          <input type="text" id="bc-side-right-text" class="bc-custom-text-inp bc-side-custom"
+            placeholder="Right side text" maxlength="20" style="display:none">
         </div>
 
       </div><!-- /bc-options-panel -->
@@ -26319,13 +26508,22 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 
         <div id="rst-om-table-wrap">
           <div class="co-section-label" style="margin-top:12px;margin-bottom:4px">Table</div>
-          <select id="rst-om-table" class="rst-om-select"><option value="">— No table —</option></select>
+          <select id="rst-om-table" class="rst-om-select"><option value="">No table</option></select>
         </div>
 
         <div class="co-section-label" style="margin-top:12px;margin-bottom:4px">Customer (optional)</div>
         <div style="display:flex;gap:7px">
           <input type="text" id="rst-om-cust-name"  class="rst-om-input" placeholder="Name">
           <input type="text" id="rst-om-cust-phone" class="rst-om-input" placeholder="Phone">
+        </div>
+
+        <div id="rst-om-delivery-wrap" style="display:none">
+          <div class="co-section-label" style="margin-top:12px;margin-bottom:4px">Delivery</div>
+          <textarea id="rst-om-del-address" class="rst-om-textarea" placeholder="Delivery address"></textarea>
+          <div style="display:flex;gap:7px;margin-top:7px">
+            <input type="number" id="rst-om-del-fee"   class="rst-om-input" min="0" step="0.01" placeholder="Delivery fee">
+            <input type="text"   id="rst-om-del-rider" class="rst-om-input" placeholder="Rider (optional)">
+          </div>
         </div>
 
         <div class="co-section-label" style="margin-top:12px;margin-bottom:4px">Notes</div>
@@ -26408,7 +26606,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
               <button type="button" class="rst-ingr-action-btn" id="rst-mi-img-pick-btn"><i class="fa fa-upload"></i> Choose Image</button>
               <button type="button" class="rst-ingr-action-btn" id="rst-mi-img-remove-btn" style="display:none"><i class="fa fa-xmark"></i> Remove</button>
             </div>
-            <span class="rst-mi-img-hint">JPG, PNG, WebP &mdash; max 20 MB</span>
+            <span class="rst-mi-img-hint">JPG, PNG, WebP - max 20 MB</span>
           </div>
         </div>
         <input type="hidden" id="rst-mi-file-id">
@@ -26447,6 +26645,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <button class="rst-mi-right-tab active" data-tab="cats"><i class="fa fa-tags"></i> Categories</button>
           <button class="rst-mi-right-tab" data-tab="dietary"><i class="fa fa-leaf"></i> Dietary</button>
           <button class="rst-mi-right-tab" data-tab="ingr"><i class="fa fa-boxes-stacked"></i> Ingredients</button>
+          <button class="rst-mi-right-tab" data-tab="opts"><i class="fa fa-sliders"></i> Options</button>
         </div>
 
         <!-- Categories tab -->
@@ -26484,6 +26683,15 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <div id="rst-mi-ingr-list" class="rst-mi-ingr-list">
             <div style="color:var(--text-muted);font-size:12px;padding:12px;text-align:center">No ingredients added yet</div>
           </div>
+        </div>
+
+        <!-- Options tab (sizes, add-ons, spice level...) -->
+        <div class="rst-mi-right-panel" id="rst-mi-tab-opts" style="display:none">
+          <div class="rst-mi-opt-head">
+            <div class="rst-mi-panel-label"><i class="fa fa-sliders"></i> Option Groups</div>
+            <button type="button" class="rt-btn rt-btn-outline rst-mi-opt-add-group" id="rst-mi-opt-add-group"><i class="fa fa-plus"></i> Add group</button>
+          </div>
+          <div id="rst-mi-opt-list" class="rst-mi-opt-list"></div>
         </div>
       </div>
     </div>
@@ -26914,7 +27122,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
       <div class="img-upload-drop" id="img-upload-drop">
         <i class="fa fa-cloud-arrow-up" style="font-size:32px;color:var(--text-muted)"></i>
         <p style="margin:8px 0 0;color:var(--text-muted);font-size:13px">Click to select an image file</p>
-        <p style="margin:4px 0 0;font-size:11px;color:var(--text-muted)">JPG, PNG, WebP, GIF — max 20 MB</p>
+        <p style="margin:4px 0 0;font-size:11px;color:var(--text-muted)">JPG, PNG, WebP, GIF - max 20 MB</p>
       </div>
       <div id="img-upload-preview" style="display:none;text-align:center">
         <img id="img-upload-preview-img" src="" alt="" style="max-width:100%;max-height:240px;border-radius:var(--radius-sm);border:1px solid var(--border)">
@@ -26943,7 +27151,13 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
       <button id="rst-pay-close" class="modal-close-btn"><i class="fa fa-xmark"></i></button>
     </div>
     <div class="rst-pay-body">
+      <div class="rst-pay-modes" id="rst-pay-modes">
+        <button type="button" class="rst-pay-mode-btn active" data-mode="all">Pay all</button>
+        <button type="button" class="rst-pay-mode-btn" data-mode="even">Split evenly</button>
+        <button type="button" class="rst-pay-mode-btn" data-mode="items">By item</button>
+      </div>
       <div id="rst-pay-summary" class="rst-pay-summary"></div>
+      <div id="rst-pay-split" class="rst-pay-split" style="display:none"></div>
       <div class="rst-pay-methods">
         <button class="rst-pay-method-btn active" data-method="cash"><i class="fa fa-money-bill"></i> Cash</button>
         <button class="rst-pay-method-btn" data-method="card"><i class="fa fa-credit-card"></i> Card</button>
@@ -26975,20 +27189,6 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
       <button id="rst-pay-confirm" class="rst-pay-confirm-btn">
         <i class="fa fa-check"></i> Confirm Payment
       </button>
-    </div>
-  </div>
-</div>
-
-<!-- ── Restaurant POS — Receipt Modal ── -->
-<div id="rst-receipt-modal" class="rst-receipt-overlay" style="display:none">
-  <div class="rst-receipt-box">
-    <div class="rst-receipt-hdr">
-      <span style="font-size:14px;font-weight:700;color:var(--text)"><i class="fa fa-receipt"></i> Receipt</span>
-      <button id="rst-receipt-close" class="modal-close-btn"><i class="fa fa-xmark"></i></button>
-    </div>
-    <div id="rst-receipt-body" class="rst-receipt-body"></div>
-    <div class="rst-receipt-footer-btns">
-      <button id="rst-receipt-done" class="rst-receipt-done-btn"><i class="fa fa-check"></i> Done</button>
     </div>
   </div>
 </div>
@@ -27767,6 +27967,9 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 <script src="js/installments.js"></script>
 <script src="js/jobs.js"></script>
 <script src="js/installment-sale.js"></script>
+<script src="js/restaurant-settings.js"></script>
+<script src="js/kitchen-print.js"></script>
+<script src="js/restaurant-receipt.js"></script>
 <script src="js/serials.js"></script>
 <script src="js/installment-collect.js"></script>
 <script src="js/qrcode.js"></script>
@@ -27781,6 +27984,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 <script src="js/home-subnav-customize.js"></script>
 <script src="js/guide-config.js"></script>
 <script src="js/guide.js"></script>
+<script src="js/restaurant-guide.js"></script>
 
 
 </body>

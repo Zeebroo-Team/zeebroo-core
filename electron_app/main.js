@@ -651,6 +651,17 @@ function _escposBuffer(receipt, paperWidth, margins = {}, logo = null) {
     alignL(); line();
   }
 
+  // Large number at double width and height, e.g. a restaurant order number on the customer copy
+  if (receipt.bigNumber) {
+    const big = _escposAscii(String(receipt.bigNumber)).replace(/[^\x20-\x7E]/g, '').slice(0, Math.floor(COL / 2));
+    const pad = Math.max(0, Math.floor((COL - big.length * 2) / 2));
+    text(' '.repeat(LPAD + pad));
+    push(0x1D, 0x21, 0x11); boldOn();
+    text(big);
+    boldOff(); push(0x1D, 0x21, 0x00, 0x0A);
+    line();
+  }
+
   // Metadata
   rowLR(receipt.numberLabel || 'Receipt No.:', String(receipt.saleNumber || ''));
   // Printed while offline: the number on the customer's first receipt
@@ -804,9 +815,12 @@ function _escposBuffer(receipt, paperWidth, margins = {}, logo = null) {
   if (parseFloat(receipt.jobAdvanceAmount) > 0.005) {
     rowLR('Advance paid:', '-' + money(receipt.jobAdvanceAmount));
   }
-  rowLR('Paid (' + (receipt.paymentMethod || 'Cash') + '):', money(receipt.paid));
-  if (parseFloat(receipt.change) > 0.005) {
-    rowLR('Change:', money(receipt.change));
+  // An unpaid bill (restaurant "Preview Bill") has no payment lines
+  if (!receipt.unpaid) {
+    rowLR('Paid (' + (receipt.paymentMethod || 'Cash') + '):', money(receipt.paid));
+    if (parseFloat(receipt.change) > 0.005) {
+      rowLR('Change:', money(receipt.change));
+    }
   }
 
   // Notes
@@ -926,6 +940,119 @@ ipcMain.handle('print-receipt-escpos', async (_e, opts = {}) => {
   }
 });
 
+// ── Kitchen tickets (restaurant) ─────────────────────────────────────────────
+// Each kitchen station (Kitchen, Bar...) can print to its own printer. Which
+// printer is a per-computer choice, so it lives here, not on the server:
+// config.kitchenPrinters = { [stationId]: { name, paperWidth } }.
+ipcMain.handle('get-kitchen-printers', () => {
+  config = loadConfig();
+  const kp = config.kitchenPrinters;
+  return kp && typeof kp === 'object' ? kp : {};
+});
+
+ipcMain.handle('set-kitchen-printers', (_e, map) => {
+  config = loadConfig();
+  const out = {};
+  for (const [id, p] of Object.entries(map && typeof map === 'object' ? map : {})) {
+    const key  = String(id).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 36);
+    const name = String(p?.name || '').slice(0, 200);
+    if (key && name) out[key] = { name, paperWidth: p?.paperWidth === 58 ? 58 : 80 };
+  }
+  config.kitchenPrinters = out;
+  saveConfig(config);
+  return out;
+});
+
+// A kitchen ticket: no prices, big item lines the cook can read at arm's length.
+// ticket: { station, title, orderNumber, time, customer, server, note, reprint, added,
+//           items: [{ qty, name, options, notes }] }
+function _kitchenTicketBuffer(ticket, paperWidth) {
+  const COL  = paperWidth === 58 ? 32 : 48;
+  const buf  = [];
+  const push = (...b) => buf.push(...b);
+  const text = (s) => {
+    for (const ch of _escposAscii(String(s ?? ''))) {
+      const c = ch.charCodeAt(0);
+      buf.push(c < 128 ? c : 0x3F);
+    }
+  };
+  const size    = (n) => push(0x1D, 0x21, n);  // 0x00 normal, 0x01 tall, 0x11 tall + wide
+  const boldOn  = () => push(0x1B, 0x45, 0x01);
+  const boldOff = () => push(0x1B, 0x45, 0x00);
+  const nl      = () => push(0x0A);
+  // Wrap to `width` columns, continuation lines indented by `indent`.
+  const wrap = (s, width, indent = '') => {
+    const words = String(s ?? '').split(/\s+/).filter(Boolean);
+    const lines = [];
+    let cur = '';
+    for (const w of words) {
+      const pre = lines.length ? indent : '';
+      if (!cur) cur = pre + w;
+      else if ((cur + ' ' + w).length <= width) cur += ' ' + w;
+      else { lines.push(cur); cur = indent + w; }
+      while (cur.length > width) { lines.push(cur.slice(0, width)); cur = indent + cur.slice(width); }
+    }
+    if (cur) lines.push(cur);
+    return lines;
+  };
+  const ctr = (s, width) => { s = String(s || '').slice(0, width); return ' '.repeat(Math.max(0, Math.floor((width - s.length) / 2))) + s; };
+  const rowLR = (l, r) => {
+    l = String(l || ''); r = String(r || '');
+    const gap = COL - l.length - r.length;
+    text(gap > 0 ? l + ' '.repeat(gap) + r : (l.slice(0, Math.max(0, COL - r.length - 1)) + ' ' + r)); nl();
+  };
+  const rule = (ch = '-') => { text(ch.repeat(COL)); nl(); };
+
+  push(0x1B, 0x40);       // initialise
+  push(0x1B, 0x61, 0x00); // left (centring is done with spaces)
+
+  // Station, double size (half the columns)
+  boldOn(); size(0x11);
+  text(ctr(String(ticket.station || 'KITCHEN').toUpperCase(), COL / 2)); nl();
+  size(0x00); boldOff();
+  if (ticket.reprint || ticket.added) { text(ctr(ticket.reprint ? '** REPRINT **' : '** ADDED ITEMS **', COL)); nl(); }
+  rule('=');
+
+  // Table / type, tall
+  boldOn(); size(0x01);
+  for (const l of wrap(ticket.title, COL)) { text(l); nl(); }
+  size(0x00); boldOff();
+  rowLR('Order: ' + String(ticket.orderNumber || ''), String(ticket.time || ''));
+  if (ticket.customer) { for (const l of wrap('Customer: ' + ticket.customer, COL, '  ')) { text(l); nl(); } }
+  if (ticket.server)   { text(('By: ' + ticket.server).slice(0, COL)); nl(); }
+  rule();
+
+  for (const it of (ticket.items || [])) {
+    const qty = parseFloat(it.qty) || 0;
+    const q   = (qty % 1 === 0 ? String(Math.round(qty)) : qty.toFixed(2)) + ' x ';
+    boldOn(); size(0x01);
+    for (const l of wrap(q + String(it.name || ''), COL, ' '.repeat(q.length))) { text(l); nl(); }
+    size(0x00); boldOff();
+    if (it.options) for (const l of wrap('+ ' + it.options, COL - 3, '  ')) { text('   ' + l); nl(); }
+    if (it.notes)   { boldOn(); for (const l of wrap('* ' + it.notes, COL - 3, '  ')) { text('   ' + l); nl(); } boldOff(); }
+  }
+
+  if (ticket.note) {
+    rule();
+    for (const l of wrap('Note: ' + ticket.note, COL, '  ')) { text(l); nl(); }
+  }
+  rule();
+  push(0x1B, 0x64, 4);            // feed 4 lines
+  push(0x1D, 0x56, 0x42, 0x03);   // partial cut
+  return Buffer.from(buf);
+}
+
+ipcMain.handle('print-kitchen-ticket', async (_e, opts = {}) => {
+  const { name, paperWidth = 80, ticket } = opts;
+  if (!name)   return { success: false, error: 'No printer chosen for this station' };
+  if (!ticket) return { success: false, error: 'Nothing to print' };
+  try {
+    return await _sendRawToPrinter(String(name), _kitchenTicketBuffer(ticket, paperWidth === 58 ? 58 : 80));
+  } catch (err) {
+    return { success: false, error: err.message || String(err) };
+  }
+});
+
 // Build a fully self-contained, clean HTML page for the thermal printer.
 // Running in a dedicated hidden window avoids all main-app CSS interference.
 const THERMAL_MARGIN_MM = 3;
@@ -975,6 +1102,8 @@ function _thermalHtml(html, paperWidth, margins = {}, { leftAlign = false } = {}
   .rcpt-divider-solid{ border:none; border-top:1px solid #555; margin:6px 0; }
   .rcpt-meta         { display:flex; justify-content:space-between; gap:6px; font-size:8.5pt; color:#333; margin:1px 0; }
   .rcpt-meta > *:last-child, .rcpt-customer > *:last-child, .rcpt-total-row > *:last-child { text-align:right; min-width:0; }
+  .rcpt-doc-title    { text-align:center; font-weight:700; font-size:9pt; letter-spacing:.06em; margin:2px 0; }
+  .rcpt-big-number   { text-align:center; font-weight:800; font-size:15pt; line-height:1.2; margin:2px 0 4px; letter-spacing:0; word-break:normal; overflow-wrap:anywhere; }
   .rcpt-items-header { display:flex; font-size:8pt; font-weight:700; text-transform:uppercase; color:#333; padding:3px 0; border-top:1px dashed #aaa; border-bottom:1px dashed #aaa; margin:4px 0; }
   .rcpt-items-header .ih-name  { flex:1; min-width:0; }
   .rcpt-items-header .ih-qty   { width:28px; text-align:right; flex-shrink:0; }
@@ -1065,7 +1194,7 @@ ipcMain.handle('print-receipt-thermal', async (_e, opts = {}) => {
       // Guard only silent jobs against a hung driver — with the system dialog open the
       // cashier may take as long as they like, and destroying the window would kill it.
       const guard = silent
-        ? setTimeout(() => resolve({ success: false, error: 'Print timeout — printer not responding' }), 20000)
+        ? setTimeout(() => resolve({ success: false, error: 'Print timeout - printer not responding' }), 20000)
         : null;
       thermalWin.webContents.print(printOpts, (success, failureReason) => {
         if (guard) clearTimeout(guard);
@@ -1115,7 +1244,7 @@ ipcMain.handle('preview-receipt-pdf', async (_e, opts = {}) => {
     fs.writeFileSync(pdfPath, pdf);
 
     const previewWin = new BrowserWindow({
-      width: 520, height: 820, title: `Receipt preview — ${paperMm} mm`,
+      width: 520, height: 820, title: `Receipt preview - ${paperMm} mm`,
       parent: BrowserWindow.fromWebContents(_e.sender) || undefined,
       autoHideMenuBar: true,
       webPreferences: { plugins: true, nodeIntegration: false, contextIsolation: true, sandbox: true },

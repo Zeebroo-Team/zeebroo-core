@@ -9,13 +9,17 @@ use Modules\Business\Models\Business;
 use Modules\Restaurant\Http\Controllers\Concerns\ResolvesRestaurantBusiness;
 use Modules\Restaurant\Models\Ingredient;
 use Modules\Restaurant\Models\MenuItem;
+use Modules\Restaurant\Services\MenuOptionService;
 use Modules\Restaurant\Services\MenuService;
 
 class MenuItemApiController extends Controller
 {
     use ResolvesRestaurantBusiness;
 
-    public function __construct(private readonly MenuService $menu) {}
+    public function __construct(
+        private readonly MenuService $menu,
+        private readonly MenuOptionService $options,
+    ) {}
 
     private function resolveBusiness(Request $request): Business|JsonResponse
     {
@@ -156,6 +160,49 @@ class MenuItemApiController extends Controller
         return response()->json(['success' => true]);
     }
 
+    public function getOptions(Request $request, MenuItem $menuItem): JsonResponse
+    {
+        $business = $this->resolveBusiness($request);
+        if ($business instanceof JsonResponse) return $business;
+        if ((int) $menuItem->business_id !== (int) $business->id) {
+            return response()->json(['error' => 'Not found'], 404);
+        }
+
+        return response()->json(['data' => $menuItem->option_groups ?? []]);
+    }
+
+    /** Replace the item's option groups ("Size: pick 1", "Extras: up to 3"). */
+    public function syncOptions(Request $request, MenuItem $menuItem): JsonResponse
+    {
+        $business = $this->resolveBusiness($request);
+        if ($business instanceof JsonResponse) return $business;
+        if ((int) $menuItem->business_id !== (int) $business->id) {
+            return response()->json(['error' => 'Not found'], 404);
+        }
+
+        $data = $request->validate([
+            'option_groups'                   => ['present', 'array', 'max:' . MenuOptionService::MAX_GROUPS],
+            'option_groups.*.id'              => ['nullable', 'string', 'max:36'],
+            'option_groups.*.name'            => ['required', 'string', 'max:60'],
+            'option_groups.*.min'             => ['nullable', 'integer', 'min:0'],
+            'option_groups.*.max'             => ['nullable', 'integer', 'min:0'],
+            'option_groups.*.options'         => ['required', 'array', 'min:1', 'max:' . MenuOptionService::MAX_OPTIONS],
+            'option_groups.*.options.*.id'    => ['nullable', 'string', 'max:36'],
+            'option_groups.*.options.*.name'  => ['required', 'string', 'max:60'],
+            'option_groups.*.options.*.price' => ['nullable', 'numeric', 'min:-9999999', 'max:9999999'],
+        ], [
+            'option_groups.*.name.required'           => 'Every option group needs a name.',
+            'option_groups.*.options.required'        => 'Every option group needs at least one choice.',
+            'option_groups.*.options.min'             => 'Every option group needs at least one choice.',
+            'option_groups.*.options.*.name.required' => 'Every choice needs a name.',
+        ]);
+
+        $groups = $this->options->sanitize($data['option_groups']);
+        $menuItem->update(['option_groups' => $groups ?: null]);
+
+        return response()->json(['data' => $groups]);
+    }
+
     private function validated(Request $request): array
     {
         return $request->validate([
@@ -176,7 +223,7 @@ class MenuItemApiController extends Controller
     {
         $imageUrl = null;
         if ($i->relationLoaded('imageFile') && $i->imageFile) {
-            $imageUrl = $i->imageFile->url ?? null;
+            $imageUrl = $i->imageFile->publicUrl();
         }
 
         return [
@@ -188,6 +235,7 @@ class MenuItemApiController extends Controller
             'prep_time_minutes'   => $i->prep_time_minutes,
             'prep_label'          => $i->prepLabel(),
             'dietary_tags'        => $i->dietary_tags ?? [],
+            'option_groups'       => $i->option_groups ?? [],
             'sort_order'          => (int) $i->sort_order,
             'file_manager_file_id' => $i->file_manager_file_id,
             'image_url'           => $imageUrl,

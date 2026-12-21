@@ -599,9 +599,13 @@ const API = (() => {
     // Restaurant Orders
     rstBootstrap:      ()                 => request('GET',   '/restaurant/orders/bootstrap'),
     rstItemStatuses:   (qs)              => request('GET',   `/restaurant/orders/item-statuses?${qs}`),
-    rstOrders:         (q, status, page)  => request('GET',   `/restaurant/orders?q=${encodeURIComponent(q||'')}&status=${status||'all'}&page=${page||1}`),
+    rstOrders:         (q, status, page, type) => request('GET', `/restaurant/orders?q=${encodeURIComponent(q||'')}&status=${status||'all'}&page=${page||1}&type=${type||'all'}`),
+    rstUpdateDelivery: (id, body)         => request('PATCH', `/restaurant/orders/${id}/delivery`, body),
+    rstOrderCharges:   (id, waived)       => request('PATCH', `/restaurant/orders/${id}/charges`, { service_charge_waived: !!waived }),
+    rstSettings:       ()                 => request('GET',   '/restaurant/settings'),
+    rstSaveSettings:   (body)             => request('PUT',   '/restaurant/settings', body),
     rstOrder:          (id)               => request('GET',   `/restaurant/orders/${id}`),
-    rstTableOrders:    (tableId)          => request('GET',   `/restaurant/orders?table_id=${tableId}&status=open`),
+    rstTableOrders:    (tableId)          => request('GET',   `/restaurant/orders?table_id=${tableId}&status=unpaid`),
     rstCreateOrder:    (body)             => request('POST',  '/restaurant/orders', body),
     rstOrderStatus:    (id, status)       => request('PATCH', `/restaurant/orders/${id}/status`, { status }),
     rstKdsOrders:      ()                 => request('GET',   '/restaurant/orders?status=open&per_page=100'),
@@ -611,6 +615,8 @@ const API = (() => {
     rstCompleteOrder:  (orderId, paymentMethod, amountTendered) =>
       request('POST', `/restaurant/orders/${orderId}/complete`, { payment_method: paymentMethod, amount_tendered: amountTendered }),
     rstClearOrder:     (orderId)          => request('DELETE', `/restaurant/orders/${orderId}`),
+    // Split bill: pay one part (mode 'amount' with amount, or 'items' with [{order_item_id, quantity}])
+    rstPayPart:        (body)             => request('POST',   '/restaurant/orders/pay-part', body),
 
     // Restaurant Menu Items
     rstMenuItems:       (q, status, catId, page) => {
@@ -625,6 +631,8 @@ const API = (() => {
     rstToggleMenuItem:          (id)        => request('PATCH', `/restaurant/menu-items/${id}/toggle`, {}),
     rstMenuItemIngredients:     (id)        => request('GET',   `/restaurant/menu-items/${id}/ingredients`),
     rstSyncMenuItemIngredients: (id, body)  => request('PUT',   `/restaurant/menu-items/${id}/ingredients`, body),
+    rstMenuItemOptions:         (id)        => request('GET',   `/restaurant/menu-items/${id}/options`),
+    rstSaveMenuItemOptions:     (id, groups) => request('PUT',  `/restaurant/menu-items/${id}/options`, { option_groups: groups }),
 
     // Restaurant Menu Categories
     rstMenuCats:          (q)         => request('GET',    `/restaurant/menu-categories?q=${encodeURIComponent(q||'')}`),

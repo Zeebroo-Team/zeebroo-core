@@ -2206,6 +2206,60 @@ const _CSV_VARIANT_SAMPLE = [
   'Running Shoe,RUN-100,Footwear,Stride,Light running shoe,White,41,RUN-100-WHT-41,,8900.00,,3',
 ].join('\n');
 
+// One sample per kind of shop for the "Download sample" menu. A row with no
+// options is imported as a normal product, so a shop can keep everything in one file.
+const _CSV_VARIANT_SAMPLES = {
+  clothing: { label: 'Clothing & footwear', file: 'variants-sample-clothing.csv', csv: _CSV_VARIANT_SAMPLE },
+  pharmacy: { label: 'Pharmacy', file: 'variants-sample-pharmacy.csv', csv: [
+    'product_name,main_sku,category,brand,description,Dosage,Pack Size,Flavor,variant_sku,cost,price,wholesale_price,stock',
+    'Paracetamol Tablets,PH-4001,Pharmacy,HealWell,Pain and fever relief,500mg,10 tabs,,PH-4001-500-10,40.00,60.00,52.00,120',
+    'Paracetamol Tablets,PH-4001,Pharmacy,HealWell,Pain and fever relief,500mg,100 tabs,,PH-4001-500-100,350.00,520.00,460.00,20',
+    'Paracetamol Tablets,PH-4001,Pharmacy,HealWell,Pain and fever relief,650mg,10 tabs,,PH-4001-650-10,48.00,73.00,63.00,80',
+    'Cough Syrup,PH-4002,Pharmacy,HealWell,Herbal cough syrup,,100ml,Honey,PH-4002-100-HON,340.00,510.00,442.00,12',
+    'Cough Syrup,PH-4002,Pharmacy,HealWell,Herbal cough syrup,,100ml,Menthol,PH-4002-100-MEN,340.00,510.00,442.00,12',
+    'Cough Syrup,PH-4002,Pharmacy,HealWell,Herbal cough syrup,,200ml,Honey,PH-4002-200-HON,430.00,645.00,559.00,8',
+    'Digital Thermometer,PH-4003,Medical Devices,HealWell,Fast read digital thermometer,,,,,900.00,1350.00,1170.00,10',
+  ].join('\n') },
+  hardware: { label: 'Hardware & paint', file: 'variants-sample-hardware.csv', csv: [
+    'product_name,main_sku,category,brand,description,Material,Length,Thread Type,Color,Capacity,Finish,variant_sku,cost,price,wholesale_price,stock',
+    'Hex Bolt,HW-1001,Hardware,BoltPro,Zinc plated hex bolt,Steel,20mm,M6,,,,HW-1001-STL-20-M6,8.00,12.00,10.40,200',
+    'Hex Bolt,HW-1001,Hardware,BoltPro,Zinc plated hex bolt,Steel,40mm,M8,,,,HW-1001-STL-40-M8,8.40,12.60,10.90,150',
+    'Hex Bolt,HW-1001,Hardware,BoltPro,Zinc plated hex bolt,Stainless,40mm,M8,,,,HW-1001-SS-40-M8,9.20,13.80,12.00,100',
+    'Emulsion Paint,PNT-3001,Paint,ColourKing,Interior wall paint,,,,White,4L,Matt,PNT-3001-WHT-4L-MAT,1150.00,1730.00,1500.00,20',
+    'Emulsion Paint,PNT-3001,Paint,ColourKing,Interior wall paint,,,,White,4L,Silk,PNT-3001-WHT-4L-SLK,1180.00,1770.00,1530.00,15',
+    'Emulsion Paint,PNT-3001,Paint,ColourKing,Interior wall paint,,,,Cream,10L,Matt,PNT-3001-CRM-10L-MAT,1360.00,2050.00,1770.00,6',
+    'Tool Box,HW-9001,Hardware,ToughTools,Heavy duty tool box,,,,,,,,6500.00,9750.00,8450.00,4',
+  ].join('\n') },
+  computers: { label: 'Computers & phones', file: 'variants-sample-computers.csv', csv: [
+    'product_name,main_sku,category,brand,description,Processor,RAM,Storage,Screen,Color,variant_sku,cost,price,wholesale_price,stock',
+    'ProBook 15 Laptop,LAP-2001,Laptops,Nova,15 inch business laptop,Core i5,8GB,512GB SSD,FHD,Silver,LAP-2001-I5-8-512-FHD-SLV,165000.00,195000.00,185000.00,3',
+    'ProBook 15 Laptop,LAP-2001,Laptops,Nova,15 inch business laptop,Core i5,16GB,512GB SSD,FHD,Silver,LAP-2001-I5-16-512-FHD-SLV,180000.00,212000.00,201000.00,2',
+    'ProBook 15 Laptop,LAP-2001,Laptops,Nova,15 inch business laptop,Core i7,16GB,1TB SSD,QHD,Space Grey,LAP-2001-I7-16-1TB-QHD-GRY,235000.00,275000.00,262000.00,1',
+    'Galaxy Smartphone,PHN-3001,Phones,Orbit,6.5 inch smartphone,,8GB,128GB,,Black,PHN-3001-8-128-BLK,82000.00,98000.00,93000.00,5',
+    'Galaxy Smartphone,PHN-3001,Phones,Orbit,6.5 inch smartphone,,8GB,256GB,,Blue,PHN-3001-8-256-BLU,90000.00,108000.00,102000.00,4',
+    'USB-C Charger,ACC-4001,Accessories,VoltSafe,25W fast charger,,,,,,,2200.00,3500.00,3000.00,30',
+  ].join('\n') },
+  grocery: { label: 'Grocery & food', file: 'variants-sample-grocery.csv', csv: [
+    'product_name,main_sku,category,brand,description,Weight,Flavor,Pack Size,variant_sku,cost,price,wholesale_price,stock',
+    'Basmati Rice,GR-5001,Grocery,GoldGrain,Premium aged basmati rice,1kg,,,GR-5001-1KG,420.00,546.00,495.00,60',
+    'Basmati Rice,GR-5001,Grocery,GoldGrain,Premium aged basmati rice,5kg,,,GR-5001-5KG,2000.00,2600.00,2400.00,20',
+    'Instant Coffee,GR-5002,Grocery,BeanBox,Freeze dried instant coffee,100g,Original,,GR-5002-100-ORG,680.00,1020.00,884.00,25',
+    'Instant Coffee,GR-5002,Grocery,BeanBox,Freeze dried instant coffee,100g,Vanilla,,GR-5002-100-VAN,740.00,1110.00,962.00,12',
+    'Mineral Water 1L,GR-5003,Beverages,PureSpring,Bottled mineral water,,,Single,GR-5003-1,47.00,60.00,55.00,120',
+    'Mineral Water 1L,GR-5003,Beverages,PureSpring,Bottled mineral water,,,6 pack,GR-5003-6,270.00,340.00,315.00,40',
+    'White Sugar 1kg,GR-5004,Grocery,SweetCo,Refined white sugar,,,,,240.00,290.00,275.00,100',
+  ].join('\n') },
+  pairs: { label: 'Any shop - Option name / value columns', file: 'variants-sample-option-pairs.csv', csv: [
+    'product_name,main_sku,category,brand,Option1 Name,Option1 Value,Option2 Name,Option2 Value,Option3 Name,Option3 Value,variant_sku,cost,price,wholesale_price,stock',
+    'Polo T-Shirt,TEE-1001,Clothing,Acme,Color,Red,Size,M,,,TEE-1001-RED-M,2100.00,3100.00,2600.00,10',
+    'Polo T-Shirt,TEE-1001,Clothing,Acme,Color,Blue,Size,L,,,TEE-1001-BLU-L,2200.00,3200.00,2700.00,8',
+    'LED Bulb,EL-2001,Electrical,Lumio,Color,Warm White,Voltage,220V,Capacity,9W,EL-2001-WW-9W,245.00,367.00,318.00,40',
+    'LED Bulb,EL-2001,Electrical,Lumio,Color,Daylight,Voltage,220V,Capacity,12W,EL-2001-DL-12W,353.00,529.00,459.00,25',
+    'Paracetamol Tablets,PH-4001,Pharmacy,HealWell,Dosage,500mg,Pack Size,10 tabs,,,PH-4001-500-10,40.00,60.00,52.00,120',
+    'Tool Box,HW-9001,Hardware,ToughTools,,,,,,,,6500.00,9750.00,8450.00,4',
+  ].join('\n') },
+};
+
 // Variant tab columns; any other column is an option (Color, Size, Material...).
 const _CSV_VAR_COL_MAP = {
   'product_name': 'product_name', 'product name': 'product_name', 'product': 'product_name', 'name': 'product_name',
@@ -2222,7 +2276,11 @@ const _CSV_VAR_COL_MAP = {
   'opening stock': 'stock_quantity', 'opening_stock': 'stock_quantity',
   'category': 'category', 'brand': 'brand', 'description': 'description',
 };
-const _CSV_VAR_MAX_OPTIONS = 3;
+const _CSV_VAR_MAX_OPTIONS = 5;
+// "Option1 Name" / "Option1 Value" (also option_1_name, Option 1 Value...):
+// the option's name is in the cell, so a file of many kinds of products needs
+// only a few columns.
+const _CSV_VAR_PAIR_RE = /^option[\s_-]*(\d+)[\s_-]*(name|value)$/i;
 
 // Column name aliases → canonical key
 const _CSV_COL_MAP = {
@@ -2331,20 +2389,32 @@ function _csvParseVariantFile(text) {
 
   const rawHeaders = _csvParseLine(lines[0]).map((h) => h.trim());
   const colMap = {};
-  const optionCols = [];
+  const optionCols = [];   // [{ name, index }] - one column per option (Color, Size...)
+  const pairMap = {};      // n => { name, value }: indexes of "Option n Name" / "Option n Value"
   rawHeaders.forEach((h, i) => {
     if (!h) return;
+    const pair = h.match(_CSV_VAR_PAIR_RE);
+    if (pair) {
+      const n = parseInt(pair[1], 10);
+      pairMap[n] ??= {};
+      pairMap[n][pair[2].toLowerCase()] ??= i;
+      return;
+    }
     const key = _CSV_VAR_COL_MAP[h.toLowerCase()];
     if (key) { if (colMap[key] === undefined) colMap[key] = i; }
     else optionCols.push({ name: h.replace(/\s+/g, ' '), index: i });
   });
+  const pairCols = Object.keys(pairMap).map(Number).sort((a, b) => a - b).map((n) => ({ n, ...pairMap[n] }));
 
   if (colMap.product_name === undefined) return { error: t('Missing required column: "product_name".') };
   if (colMap.unit_price === undefined)   return { error: t('Missing required column: "price".') };
-  if (!optionCols.length) return { error: t('Add at least one option column, for example "Color" or "Size".') };
-  if (optionCols.length > _CSV_VAR_MAX_OPTIONS) {
-    return { error: t('A product can have at most {n} option columns. Found: {list}.', { n: _CSV_VAR_MAX_OPTIONS, list: optionCols.map((o) => o.name).join(', ') }) };
+  const halfPair = pairCols.find((pc) => pc.name === undefined || pc.value === undefined);
+  if (halfPair) return { error: t('Add both "Option{n} Name" and "Option{n} Value" columns.', { n: halfPair.n }) };
+  if (!optionCols.length && !pairCols.length) {
+    return { error: t('Add at least one option column, for example "Color" or "Size" (or "Option1 Name" and "Option1 Value").') };
   }
+  // The file may hold many option columns (Color, Voltage, Dosage...); the
+  // limit is checked per product below, on the options its rows fill in.
   const badHeader = optionCols.find((o) => /[=;]/.test(o.name));
   if (badHeader) return { error: t('Option column "{name}" cannot contain "=" or ";".', { name: badHeader.name }) };
 
@@ -2370,14 +2440,26 @@ function _csvParseVariantFile(text) {
     const s = parseFloat(get('stock_quantity'));
     row.stock_quantity = isNaN(s) ? 0 : Math.max(0, s);
 
+    // Options this row fills in: option columns in column order, then the
+    // "Option n Name / Option n Value" pairs. A row with none is a normal product.
     row.options = [];
-    optionCols.forEach((o) => {
-      const v = String(cells[o.index] ?? '').trim().replace(/\s+/g, ' ');
-      if (!v) return;
-      if (/[=;]/.test(v)) row._errors.push(t('{name} cannot contain "=" or ";"', { name: o.name }));
-      row.options.push({ name: o.name, value: v });
+    const cell = (idx) => String(cells[idx] ?? '').trim().replace(/\s+/g, ' ');
+    const addOption = (name, value) => {
+      if (/[=;]/.test(name)) row._errors.push(t('Option name "{name}" cannot contain "=" or ";"', { name }));
+      if (/[=;]/.test(value)) row._errors.push(t('{name} cannot contain "=" or ";"', { name }));
+      if (row.options.some((o) => o.name.toLowerCase() === name.toLowerCase())) {
+        row._errors.push(t('{name} is given twice', { name }));
+        return;
+      }
+      row.options.push({ name, value });
+    };
+    optionCols.forEach((o) => { const v = cell(o.index); if (v) addOption(o.name, v); });
+    pairCols.forEach((pc) => {
+      const name = cell(pc.name), value = cell(pc.value);
+      if (!value) return;
+      if (!name) { row._errors.push(t('Option{n} Value "{value}" has no Option{n} Name', { n: pc.n, value })); return; }
+      addOption(name, value);
     });
-    if (!row.options.length) row._errors.push(t('Fill in at least one option ({list})', { list: optionCols.map((o) => o.name).join(', ') }));
 
     // Find this row's product: by main_sku, else by product_name
     const skuKey = row.product_sku.toLowerCase();
@@ -2399,16 +2481,40 @@ function _csvParseVariantFile(text) {
 
   // Per product checks: same options on every row, no repeated combination
   groups.forEach((g) => {
-    if (!g.sku) g.sku = _csvMainSkuFor(g.name);
     const names = g.rows.find((r) => r.options.length)?.options.map((o) => o.name) || [];
     g.optionNames = names;
+
+    // No options on any row: a normal product (a tool box), not a variant product
+    if (!names.length) {
+      if (g.rows.length === 1) {
+        g.simple = true;
+        g.sku = g.skuGiven ? g.sku : g.rows[0].sku;
+      } else {
+        g.rows.forEach((r) => r._errors.push(t('{n} rows of {name} have no options. Fill in the options (like Color or Size) or give each row its own product_name.', { n: g.rows.length, name: g.name || t('this product') })));
+      }
+      g.bad = g.rows.some((r) => r._errors.length);
+      return;
+    }
+
+    if (!g.sku) g.sku = _csvMainSkuFor(g.name);
+    if (names.length > _CSV_VAR_MAX_OPTIONS) {
+      g.rows.forEach((r) => r._errors.push(t('{name} uses {count} options ({list}). A product can have at most {n}.', { name: g.name || t('This product'), count: names.length, list: names.join(', '), n: _CSV_VAR_MAX_OPTIONS })));
+      g.bad = true;
+      return;
+    }
+    const lcNames = names.map((n) => n.toLowerCase()).join('|');
     const seen = new Set();
     g.rows.forEach((r) => {
-      if (!r.options.length) return;
-      if (r.options.map((o) => o.name).join('|') !== names.join('|')) {
+      if (!r.options.length) {
+        r._errors.push(t('Fill in the options of this variant ({list})', { list: names.join(', ') }));
+        return;
+      }
+      if (r.options.map((o) => o.name.toLowerCase()).join('|') !== lcNames) {
         r._errors.push(t('Every row of {name} needs the same options ({list})', { name: g.name || t('this product'), list: names.join(', ') }));
         return;
       }
+      // Same spelling of the option names on every row (color / Color)
+      r.options = r.options.map((o, i) => ({ name: names[i], value: o.value }));
       const combo = r.options.map((o) => o.value.toLowerCase()).join('|');
       if (seen.has(combo)) r._errors.push(t('This option combination is listed twice'));
       seen.add(combo);
@@ -2444,6 +2550,12 @@ function _csvApplyExisting(groups, found) {
   const lc = (s) => String(s || '').toLowerCase();
   groups.forEach((g) => {
     const ex = found[lc(g.sku)];
+    // A normal product (no options): its SKU must be free
+    if (g.simple) {
+      if (ex) g.rows[0]._errors.push(t('SKU {sku} is already used by {name}', { sku: g.sku, name: ex.name }));
+      g.bad = g.rows.some((r) => r._errors.length);
+      return;
+    }
     if (ex && g.skuGiven) {
       g.existing = ex;
       if (ex.kind === 'variant') {
@@ -2479,6 +2591,16 @@ function _csvBuildVariantPayload(groups) {
   const payloadRows = [];
   groups.filter((g) => !g.bad).forEach((g) => {
     const f = g.first;
+    if (g.simple) {
+      payloadRows.push({
+        _rowNum: f._rowNum,
+        name: g.name, sku: g.sku || '',
+        unit_price: f.unit_price, cost_price: f.cost_price,
+        wholesale_price: f.wholesale_price, stock_quantity: f.stock_quantity,
+        category: f.category, brand: f.brand, description: f.description,
+      });
+      return;
+    }
     payloadRows.push({
       _rowNum: f._rowNum, _isMain: true,
       name: g.name, sku: g.sku,
@@ -2506,7 +2628,8 @@ function _csvSetImportLabel(text, disabled) {
 
 function _csvShowVariantPreview(groups, payloadRows, rowCount) {
   _csvValidRows = payloadRows;
-  const okGroups  = groups.filter((g) => !g.bad);
+  const okGroups  = groups.filter((g) => !g.bad && !g.simple);
+  const okSimple  = groups.filter((g) => !g.bad && g.simple).length;
   const okVariant = okGroups.reduce((n, g) => n + g.rows.length, 0);
   const badRows   = groups.reduce((n, g) => n + g.rows.filter((r) => r._errors.length).length, 0);
   const exGroups  = okGroups.filter((g) => g.existing).length;
@@ -2515,6 +2638,7 @@ function _csvShowVariantPreview(groups, payloadRows, rowCount) {
   $('#csv-preview-summary').innerHTML = `
     <b>${t('{n} rows found', { n: rowCount })}</b>
     <span class="csv-preview-badge ok"><i class="fa-solid fa-layer-group"></i> ${t('{p} products, {v} variants', { p: okGroups.length, v: okVariant })}</span>
+    ${okSimple ? `<span class="csv-preview-badge ok"><i class="fa-solid fa-box"></i> ${t('{n} normal products', { n: okSimple })}</span>` : ''}
     ${exGroups ? `<span class="csv-preview-badge warn"><i class="fa-solid fa-circle-exclamation"></i> ${t('{n} already exist - will be updated', { n: exGroups })}</span>` : ''}
     ${badRows ? `<span class="csv-preview-badge error"><i class="fa-solid fa-triangle-exclamation"></i> ${t('{n} with errors', { n: badRows })}</span>` : ''}
     ${_csvExistingUnchecked ? `<span class="csv-preview-badge warn"><i class="fa-solid fa-wifi"></i> ${t('Could not check for existing products')}</span>` : ''}`;
@@ -2525,6 +2649,7 @@ function _csvShowVariantPreview(groups, payloadRows, rowCount) {
 
   const html = [];
   groups.forEach((g) => {
+    if (g.simple) { html.push(_csvSimpleGroupRows(g, money)); return; }
     const meta = [t('Main SKU {sku}', { sku: g.sku }), g.first.category, g.first.brand].filter(Boolean).map(esc).join(' · ');
     html.push(`<tr class="csv-var-product"><td></td><td colspan="7">
       <i class="fa-solid fa-layer-group" style="color:var(--accent)"></i> ${esc(g.name || '-')}
@@ -2573,8 +2698,37 @@ function _csvShowVariantPreview(groups, payloadRows, rowCount) {
   });
   $('#csv-preview-tbody').innerHTML = html.join('');
 
-  _csvSetImportLabel(t('Import {v} variants of {p} products', { v: okVariant, p: okGroups.length }), okGroups.length === 0);
+  const label = !okSimple
+    ? t('Import {v} variants of {p} products', { v: okVariant, p: okGroups.length })
+    : !okGroups.length
+      ? t('Import {n} normal products', { n: okSimple })
+      : t('Import {v} variants of {p} products + {n} normal products', { v: okVariant, p: okGroups.length, n: okSimple });
+  _csvSetImportLabel(label, !okGroups.length && !okSimple);
   _csvSetStep(2);
+}
+
+/** Preview rows of a normal product (a row with no options) in the variant file. */
+function _csvSimpleGroupRows(g, money) {
+  const r = g.rows[0];
+  const isErr = r._errors.length > 0;
+  const meta = [g.first.category, g.first.brand].filter(Boolean).map(esc).join(' · ');
+  const status = isErr
+    ? `<span class="csv-row-error-msg"><i class="fa-solid fa-triangle-exclamation"></i> ${esc(r._errors.join('; '))}</span>`
+    : `<span style="color:#10b981;font-size:11px"><i class="fa-solid fa-circle-check"></i> ${t('OK')}</span>`;
+  return `<tr class="csv-var-product"><td></td><td colspan="7">
+      <i class="fa-solid fa-box" style="color:var(--text-muted)"></i> ${esc(g.name || '-')}
+      <span style="color:var(--text-muted);font-weight:400;font-size:11px;margin-left:6px">${meta}${meta ? ' · ' : ''}${t('Normal product - no options')}</span>
+    </td></tr>
+    <tr class="${isErr ? 'csv-row-error' : ''}">
+      <td style="color:var(--text-muted)">${r._rowNum}</td>
+      <td style="color:var(--text-muted)">-</td>
+      <td>${g.sku ? esc(g.sku) : `<span class="csv-var-auto">${t('auto')}</span>`}</td>
+      <td>${money(r.cost_price)}</td>
+      <td>${money(r.unit_price)}</td>
+      <td style="color:#d97706">${money(r.wholesale_price)}</td>
+      <td>${r.stock_quantity || 0}</td>
+      <td>${status}</td>
+    </tr>`;
 }
 
 async function _csvSetMode(mode) {
@@ -2598,7 +2752,7 @@ async function _csvSetMode(mode) {
 function _csvSyncSampleBtn() {
   const onUpload = $('#csv-step-1').style.display !== 'none';
   $('#csv-download-sample').style.display         = onUpload && _csvMode === 'simple'  ? '' : 'none';
-  $('#csv-download-variant-sample').style.display = onUpload && _csvMode === 'variant' ? '' : 'none';
+  $('#csv-variant-sample-group').style.display   = onUpload && _csvMode === 'variant' ? '' : 'none';
 }
 
 function _csvSetStep(n) {
@@ -2719,7 +2873,10 @@ function _csvDownloadSample(content, filename) {
   URL.revokeObjectURL(url);
 }
 $('#csv-download-sample')?.addEventListener('click', () => _csvDownloadSample(_CSV_SAMPLE, 'products-sample.csv'));
-$('#csv-download-variant-sample')?.addEventListener('click', () => _csvDownloadSample(_CSV_VARIANT_SAMPLE, 'products-variants-sample.csv'));
+$('#csv-download-variant-sample')?.addEventListener('click', () => {
+  const s = _CSV_VARIANT_SAMPLES[$('#csv-variant-sample-type')?.value] || _CSV_VARIANT_SAMPLES.clothing;
+  _csvDownloadSample(s.csv, s.file);
+});
 document.querySelectorAll('#csv-import-modal .csv-type-tab').forEach((b) =>
   b.addEventListener('click', () => _csvSetMode(b.dataset.csvType)));
 $('#csv-back-btn')?.addEventListener('click', _csvReset);

@@ -205,6 +205,9 @@
               <tr>
                 <td>
                   <div style="font-weight:700;color:var(--text);">{{ $item->name }}</div>
+                  @if($item->optionsLabel() !== '')
+                    <div style="font-size:11.5px;color:var(--muted);margin-top:2px;">{{ $item->optionsLabel() }}</div>
+                  @endif
                   @if($item->notes)
                     <div style="font-size:11px;color:var(--muted);margin-top:2px;display:flex;align-items:center;gap:4px;">
                       <i class="fa fa-note-sticky" style="opacity:.5;font-size:10px;"></i>

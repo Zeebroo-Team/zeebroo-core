@@ -6,25 +6,26 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Modules\Business\Models\Business;
-use Modules\Pos\Models\Sale;
-use Modules\Pos\Models\SaleItem;
-use Modules\Pos\Services\SalePaymentSettlementService;
 use Modules\Restaurant\Http\Controllers\Concerns\ResolvesRestaurantBusiness;
 use Modules\Restaurant\Models\Order;
 use Modules\Restaurant\Models\OrderItem;
 use Modules\Restaurant\Models\RestaurantTable;
+use Modules\Restaurant\Services\BillSplitService;
 use Modules\Restaurant\Services\MenuService;
 use Modules\Restaurant\Services\OrderService;
+use Modules\Restaurant\Services\RestaurantSettingsService;
 
 class OrderApiController extends Controller
 {
     use ResolvesRestaurantBusiness;
 
     public function __construct(
-        private readonly OrderService                 $orders,
-        private readonly MenuService                  $menu,
-        private readonly SalePaymentSettlementService $payments,
+        private readonly OrderService $orders,
+        private readonly MenuService  $menu,
+        private readonly RestaurantSettingsService $settings,
+        private readonly BillSplitService $split,
     ) {}
 
     private function resolveBusiness(Request $request): Business|JsonResponse
@@ -50,7 +51,7 @@ class OrderApiController extends Controller
             ]);
 
         $categories = $this->menu->categoriesForBusiness($business)
-            ->load('menuItems')
+            ->load('menuItems.imageFile')
             ->map(fn ($c) => [
                 'id'    => (int) $c->id,
                 'name'  => $c->name,
@@ -61,7 +62,9 @@ class OrderApiController extends Controller
                         'id'        => (int) $m->id,
                         'name'      => $m->name,
                         'price'     => (float) $m->price,
-                        'image_url' => $m->image_url ?: null,
+                        'image_url' => $m->imageFile?->publicUrl(),
+                        // Option groups for the POS picker ("Size: pick 1", "Extras").
+                        'option_groups' => $m->option_groups ?? [],
                     ]),
             ]);
 
@@ -70,6 +73,21 @@ class OrderApiController extends Controller
                 'tables'     => $tables->values(),
                 'categories' => $categories->values(),
                 'currency'   => (string) (get_settings('business.currency', '', $business) ?: ''),
+                // For the POS to preview the bill; the server works out the real one.
+                'charges'    => [
+                    'service_charge' => $this->settings->get($business)['service_charge'],
+                    'tax_lines'      => $this->settings->snapshotFor($business, 'dine_in')['tax_lines'],
+                ],
+                // Kitchen stations, for splitting kitchen tickets by printer.
+                'stations'   => $this->settings->stations($business),
+                // Customer copy (order number slip) at Send to Kitchen and after payment: ask / always / never.
+                // bill_print: pos (follow Settings - Printer) / preview / print straight away.
+                'receipt'    => [
+                    'customer_copy' => $this->settings->customerCopy($business),
+                    'bill_print'    => $this->settings->billPrint($business),
+                    // Kitchen tickets: print straight away / preview first.
+                    'kitchen_print' => $this->settings->kitchenPrint($business),
+                ],
             ],
         ]);
     }
@@ -83,12 +101,21 @@ class OrderApiController extends Controller
         $search = (string) $request->query('q', '');
         $page   = max(1, (int) $request->query('page', 1));
 
-        $query = Order::where('business_id', $business->id)->with(['table', 'items']);
+        $query = Order::where('business_id', $business->id)->with(['table', 'items', 'payments']);
 
         if ($status === 'open') {
+            // Still with the kitchen.
             $query->whereNotIn('status', ['served', 'paid', 'cancelled']);
+        } elseif ($status === 'unpaid') {
+            // Still on the table's bill, served included.
+            $query->whereNotIn('status', OrderService::CLOSED_STATUSES);
         } elseif ($status !== 'all') {
             $query->where('status', $status);
+        }
+
+        $type = (string) $request->query('type', 'all');
+        if (in_array($type, ['dine_in', 'takeaway', 'delivery'], true)) {
+            $query->where('order_type', $type);
         }
 
         if ($tableId = $request->query('table_id')) {
@@ -98,7 +125,9 @@ class OrderApiController extends Controller
         if ($search !== '') {
             $query->where(function ($q) use ($search) {
                 $q->where('order_number', 'like', "%{$search}%")
-                  ->orWhere('customer_name', 'like', "%{$search}%");
+                  ->orWhere('customer_name', 'like', "%{$search}%")
+                  ->orWhere('customer_phone', 'like', "%{$search}%")
+                  ->orWhere('delivery_address', 'like', "%{$search}%");
             });
         }
 
@@ -130,9 +159,13 @@ class OrderApiController extends Controller
 
         $data = $request->validate([
             'order_type'           => ['required', 'in:dine_in,takeaway,delivery'],
-            'table_id'             => ['nullable', 'integer', 'exists:restaurant_tables,id'],
+            'table_id'             => ['nullable', 'integer', Rule::exists('restaurant_tables', 'id')->where('business_id', $business->id)],
             'customer_name'        => ['nullable', 'string', 'max:255'],
             'customer_phone'       => ['nullable', 'string', 'max:30'],
+            'delivery_address'     => ['nullable', 'string', 'max:1000'],
+            'delivery_fee'         => ['nullable', 'numeric', 'min:0', 'max:9999999'],
+            'rider_name'           => ['nullable', 'string', 'max:255'],
+            'service_charge_waived'=> ['nullable', 'boolean'],
             'notes'                => ['nullable', 'string', 'max:1000'],
             'items'                => ['required', 'array', 'min:1'],
             'items.*.menu_item_id' => ['nullable', 'integer'],
@@ -141,6 +174,8 @@ class OrderApiController extends Controller
             'items.*.quantity'     => ['required', 'integer', 'min:1'],
             'items.*.unit_price'   => ['required', 'numeric', 'min:0'],
             'items.*.notes'        => ['nullable', 'string', 'max:500'],
+            'items.*.option_ids'   => ['sometimes', 'array', 'max:60'],
+            'items.*.option_ids.*' => ['string', 'max:36'],
         ]);
 
         $order = $this->orders->create($business, $data);
@@ -181,6 +216,42 @@ class OrderApiController extends Controller
         return response()->json(['data' => $this->formatOrder($order)]);
     }
 
+    public function updateDelivery(Request $request, Order $order): JsonResponse
+    {
+        $business = $this->resolveBusiness($request);
+        if ($business instanceof JsonResponse) return $business;
+        if ((int) $order->business_id !== (int) $business->id) {
+            return response()->json(['error' => 'Not found'], 404);
+        }
+
+        $data = $request->validate([
+            'delivery_address' => ['sometimes', 'nullable', 'string', 'max:1000'],
+            'delivery_fee'     => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:9999999'],
+            'rider_name'       => ['sometimes', 'nullable', 'string', 'max:255'],
+            'customer_name'    => ['sometimes', 'nullable', 'string', 'max:255'],
+            'customer_phone'   => ['sometimes', 'nullable', 'string', 'max:30'],
+        ]);
+
+        $order = $this->orders->updateDelivery($order, $data)->load(['table', 'items']);
+
+        return response()->json(['data' => $this->formatOrder($order)]);
+    }
+
+    public function updateCharges(Request $request, Order $order): JsonResponse
+    {
+        $business = $this->resolveBusiness($request);
+        if ($business instanceof JsonResponse) return $business;
+        if ((int) $order->business_id !== (int) $business->id) {
+            return response()->json(['error' => 'Not found'], 404);
+        }
+
+        $data = $request->validate(['service_charge_waived' => ['required', 'boolean']]);
+
+        $order = $this->orders->setServiceChargeWaived($order, (bool) $data['service_charge_waived'])->load(['table', 'items']);
+
+        return response()->json(['data' => $this->formatOrder($order)]);
+    }
+
     public function itemStatuses(Request $request): JsonResponse
     {
         $business = $this->resolveBusiness($request);
@@ -211,24 +282,18 @@ class OrderApiController extends Controller
             'items.*.quantity'     => ['required', 'integer', 'min:1'],
             'items.*.unit_price'   => ['required', 'numeric', 'min:0'],
             'items.*.notes'        => ['nullable', 'string', 'max:500'],
+            'items.*.option_ids'   => ['sometimes', 'array', 'max:60'],
+            'items.*.option_ids.*' => ['string', 'max:36'],
         ]);
 
-        $newItems = [];
-        foreach ($data['items'] as $line) {
-            $this->orders->addItem($order, $line);
-            $newItems[] = $order->items()->latest('id')->first();
-        }
+        $newItems = DB::transaction(fn () => array_map(
+            fn (array $line) => $this->orders->addItem($order, $line),
+            $data['items'],
+        ));
 
         return response()->json([
             'data' => [
-                'items' => collect($newItems)->map(fn ($i) => [
-                    'id'         => (int) $i->id,
-                    'name'       => $i->name,
-                    'quantity'   => (int) $i->quantity,
-                    'unit_price' => round((float) $i->unit_price, 2),
-                    'notes'      => $i->notes,
-                    'status'     => $i->status,
-                ])->values()->all(),
+                'items' => array_map(fn (OrderItem $i) => $this->formatItem($i), $newItems),
             ],
         ]);
     }
@@ -264,11 +329,7 @@ class OrderApiController extends Controller
             return response()->json(['error' => 'Item not in this order'], 404);
         }
 
-        $item->delete();
-
-        if ($order->items()->count() === 0) {
-            $order->delete();
-        }
+        $this->orders->removeItem($order, $item);
 
         return response()->json(['success' => true]);
     }
@@ -286,61 +347,83 @@ class OrderApiController extends Controller
             'amount_tendered'   => ['nullable', 'numeric', 'min:0'],
         ]);
 
-        $user = $request->user();
-        $order->load('items');
+        $sale = $this->orders->complete(
+            $order,
+            $business,
+            $request->user(),
+            $data['payment_method'],
+            isset($data['amount_tendered']) ? (float) $data['amount_tendered'] : null,
+        );
 
-        DB::transaction(function () use ($order, $business, $user, $data) {
-            $orderTotal    = round((float) $order->total, 2);
-            $paymentMethod = $data['payment_method'] === 'transfer' ? Sale::PAYMENT_CARD : $data['payment_method'];
+        // The desktop prints the bill from this (receipt number, cashier, change).
+        return response()->json([
+            'success' => true,
+            'data'    => [
+                'sale' => [
+                    'id'              => (int) $sale->id,
+                    'sale_number'     => $sale->sale_number,
+                    'total'           => round((float) $sale->total, 2),
+                    'amount_tendered' => round((float) $sale->amount_tendered, 2),
+                    'change_amount'   => round((float) $sale->change_amount, 2),
+                    'sold_at'         => $sale->sold_at?->toIso8601String(),
+                    'cashier'         => ['name' => (string) ($request->user()?->name ?? '')],
+                ],
+                'order_number' => $order->order_number,
+            ],
+        ]);
+    }
 
-            $maxSeq = 0;
-            foreach ($business->sales()->whereNotNull('sale_number')->pluck('sale_number') as $num) {
-                if (preg_match('/^POS-(\d+)$/', (string) $num, $m)) {
-                    $maxSeq = max($maxSeq, (int) $m[1]);
-                }
-            }
-            $saleNumber = 'POS-' . str_pad((string) ($maxSeq + 1), 4, '0', STR_PAD_LEFT);
+    /**
+     * Pay one part of a split bill (the unpaid orders of one tab): an even
+     * share by amount, or chosen items. Each part is its own POS sale.
+     */
+    public function payPart(Request $request): JsonResponse
+    {
+        $business = $this->resolveBusiness($request);
+        if ($business instanceof JsonResponse) return $business;
 
-            $sale = $business->sales()->create([
-                'user_id'           => $user->id,
-                'sale_number'       => $saleNumber,
-                'status'            => Sale::STATUS_COMPLETED,
-                'payment_method'    => $paymentMethod,
-                'channel'           => Sale::CHANNEL_RETAIL,
-                'credit_account_id' => null,
-                'subtotal'          => $orderTotal,
-                'total'             => $orderTotal,
-                'amount_paid'       => $orderTotal,
-                'amount_tendered'   => $data['amount_tendered'] ?? $orderTotal,
-                'change_amount'     => max(0, round(((float) ($data['amount_tendered'] ?? $orderTotal)) - $orderTotal, 2)),
-                'notes'             => 'Restaurant Order #' . $order->order_number,
-                'sold_at'           => now(),
-                'is_settled'        => true,
-                'settled_at'        => now(),
-            ]);
+        $data = $request->validate([
+            'order_ids'               => ['required', 'array', 'min:1', 'max:30'],
+            'order_ids.*'             => ['integer'],
+            'mode'                    => ['required', 'string', 'in:amount,items'],
+            'amount'                  => ['required_if:mode,amount', 'nullable', 'numeric', 'min:0.01'],
+            'label'                   => ['nullable', 'string', 'max:60'],
+            'items'                   => ['required_if:mode,items', 'nullable', 'array', 'max:200'],
+            'items.*.order_item_id'   => ['required', 'integer'],
+            'items.*.quantity'        => ['required', 'integer', 'min:1'],
+            'payment_method'          => ['required', 'string', 'in:cash,card,transfer'],
+            'amount_tendered'         => ['nullable', 'numeric', 'min:0'],
+        ]);
 
-            $sortOrder = 0;
-            foreach ($order->items as $item) {
-                SaleItem::create([
-                    'pos_sale_id'     => $sale->id,
-                    'product_name'    => $item->name,
-                    'quantity'        => $item->quantity,
-                    'unit_sell_price' => $item->unit_price,
-                    'line_total'      => round((float) $item->unit_price * (float) $item->quantity, 2),
-                    'sort_order'      => $sortOrder++,
-                ]);
-            }
+        $result = $this->split->payPart(
+            $business,
+            $request->user(),
+            $data['order_ids'],
+            ['mode' => $data['mode'], 'amount' => $data['amount'] ?? null, 'items' => $data['items'] ?? [], 'label' => $data['label'] ?? null],
+            $data['payment_method'],
+            isset($data['amount_tendered']) ? (float) $data['amount_tendered'] : null,
+        );
 
-            $order->update(['sale_id' => $sale->id, 'status' => 'paid']);
+        $orders = Order::where('business_id', $business->id)
+            ->whereIn('id', $data['order_ids'])
+            ->with(['table', 'items', 'payments'])
+            ->orderBy('id')
+            ->get();
 
-            if ($order->table_id) {
-                RestaurantTable::where('id', $order->table_id)->update(['status' => 'available']);
-            }
-
-            $this->payments->settle($sale, $business, $user, null, $orderTotal, $paymentMethod);
-        });
-
-        return response()->json(['success' => true]);
+        return response()->json([
+            'data' => [
+                'sale'             => [
+                    'id'          => (int) $result['sale']->id,
+                    'sale_number' => $result['sale']->sale_number,
+                    'total'       => $result['amount'],
+                    'cashier'     => ['name' => (string) ($request->user()?->name ?? '')],
+                ],
+                'amount'           => $result['amount'],
+                'balance'          => $result['balance'],
+                'closed_order_ids' => $result['closed_order_ids'],
+                'orders'           => $orders->map(fn (Order $o) => $this->formatOrder($o))->values()->all(),
+            ],
+        ]);
     }
 
     public function clearOrder(Request $request, Order $order): JsonResponse
@@ -351,18 +434,17 @@ class OrderApiController extends Controller
             return response()->json(['error' => 'Not found'], 404);
         }
 
-        $order->items()->delete();
-        $order->delete();
-
-        if ($order->table_id) {
-            RestaurantTable::where('id', $order->table_id)->update(['status' => 'available']);
-        }
+        // Cancels rather than deletes, so the order stays on record and stock goes back.
+        $this->orders->cancel($order);
 
         return response()->json(['success' => true]);
     }
 
     private function formatOrder(Order $order): array
     {
+        $order->loadMissing('payments');
+        $paidQty = $order->paidQuantities();
+
         return [
             'id'             => (int) $order->id,
             'order_number'   => $order->order_number,
@@ -375,20 +457,47 @@ class OrderApiController extends Controller
                 : null,
             'customer_name'  => $order->customer_name,
             'customer_phone' => $order->customer_phone,
+            'delivery_address' => $order->delivery_address,
+            'rider_name'     => $order->rider_name,
             'notes'          => $order->notes,
             'subtotal'       => round((float) $order->subtotal, 2),
             'discount_amount'=> round((float) $order->discount_amount, 2),
+            'delivery_fee'   => round((float) $order->delivery_fee, 2),
+            'service_charge_percent' => round((float) $order->service_charge_percent, 2),
+            'service_charge_waived'  => (bool) $order->service_charge_waived,
+            'service_charge' => round((float) $order->service_charge, 2),
+            'tax_amount'     => round((float) $order->tax_amount, 2),
+            // Ready-made bill lines (service charge, each tax, delivery fee).
+            'charge_lines'   => array_map(
+                fn (array $l) => ['label' => $l[0], 'amount' => $l[1]],
+                $this->orders->chargeLines($order),
+            ),
             'total'          => round((float) $order->total, 2),
-            'items'          => $order->items->map(fn ($i) => [
-                'id'         => (int) $i->id,
-                'name'       => $i->name,
-                'quantity'   => (int) $i->quantity,
-                'unit_price' => round((float) $i->unit_price, 2),
-                'line_total' => $i->lineTotal(),
-                'notes'      => $i->notes,
-                'status'     => $i->status,
-            ])->values()->all(),
+            // Split bill: what parts have paid so far and what is left.
+            'paid_amount'    => $order->paidAmount(),
+            'balance'        => $order->balance(),
+            'split_mode'     => $order->payments->first()?->mode,
+            'parts_paid'     => $order->payments->pluck('sale_id')->unique()->count(),
+            'items'          => $order->items->map(fn ($i) => $this->formatItem($i, $paidQty[$i->id] ?? 0))->values()->all(),
             'created_at'     => $order->created_at?->toIso8601String(),
+        ];
+    }
+
+    private function formatItem(OrderItem $i, int $paidQuantity = 0): array
+    {
+        return [
+            'id'            => (int) $i->id,
+            'menu_item_id'  => $i->menu_item_id ? (int) $i->menu_item_id : null,
+            'name'          => $i->name,
+            'quantity'      => (int) $i->quantity,
+            'unit_price'    => round((float) $i->unit_price, 2),
+            'line_total'    => $i->lineTotal(),
+            'notes'         => $i->notes,
+            // Picked options, e.g. [{group: "Size", name: "Large", price: 300}]
+            'options'       => $i->options ?? [],
+            'options_label' => $i->optionsLabel(),
+            'status'        => $i->status,
+            'paid_quantity' => $paidQuantity,
         ];
     }
 }

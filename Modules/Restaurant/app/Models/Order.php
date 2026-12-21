@@ -21,15 +21,29 @@ class Order extends Model
         'status',
         'customer_name',
         'customer_phone',
+        'delivery_address',
+        'rider_name',
         'notes',
         'subtotal',
         'discount_amount',
+        'service_charge_percent',
+        'service_charge_waived',
+        'service_charge',
+        'tax_lines',
+        'tax_amount',
+        'delivery_fee',
         'total',
     ];
 
     protected $casts = [
         'subtotal'        => 'decimal:2',
         'discount_amount' => 'decimal:2',
+        'delivery_fee'    => 'decimal:2',
+        'service_charge_percent' => 'decimal:2',
+        'service_charge_waived'  => 'boolean',
+        'service_charge'  => 'decimal:2',
+        'tax_lines'       => 'array',
+        'tax_amount'      => 'decimal:2',
         'total'           => 'decimal:2',
     ];
 
@@ -58,6 +72,37 @@ class Order extends Model
     public function items(): HasMany
     {
         return $this->hasMany(OrderItem::class, 'order_id');
+    }
+
+    /** Parts of a split bill paid so far. */
+    public function payments(): HasMany
+    {
+        return $this->hasMany(OrderPayment::class, 'order_id');
+    }
+
+    public function paidAmount(): float
+    {
+        return round((float) $this->payments->sum('amount'), 2);
+    }
+
+    /** What is still owed (the whole total until a part is paid). */
+    public function balance(): float
+    {
+        return $this->status === self::STATUS_PAID ? 0.0 : max(0.0, round((float) $this->total - $this->paidAmount(), 2));
+    }
+
+    /** @return array<int, int> order_item_id => quantity already paid by item */
+    public function paidQuantities(): array
+    {
+        $out = [];
+        foreach ($this->payments as $p) {
+            foreach ($p->items ?? [] as $row) {
+                $id = (int) ($row['order_item_id'] ?? 0);
+                $out[$id] = ($out[$id] ?? 0) + (int) ($row['quantity'] ?? 0);
+            }
+        }
+
+        return $out;
     }
 
     public function statusColor(): string

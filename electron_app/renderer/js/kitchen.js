@@ -120,7 +120,7 @@ function kdsTicket(order) {
     `<div class="kds-item">
        <span class="kds-qty">×${i.quantity}</span>
        <span class="kds-name">${esc(i.name)}</span>
-     </div>${i.notes ? `<div class="kds-note">${esc(i.notes)}</div>` : ''}`
+     </div>${i.options_label ? `<div class="kds-note" style="font-weight:700;font-style:normal">${esc(i.options_label)}</div>` : ''}${i.notes ? `<div class="kds-note">${esc(i.notes)}</div>` : ''}`
   ).join('');
 
   const timerCls = mins >= 15 ? 'urgent' : mins >= 8 ? 'warn' : 'ok';

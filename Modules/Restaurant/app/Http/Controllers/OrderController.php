@@ -5,11 +5,8 @@ namespace Modules\Restaurant\Http\Controllers;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Modules\Account\Models\Account;
-use Modules\Pos\Models\Sale;
-use Modules\Pos\Models\SaleItem;
-use Modules\Pos\Services\SalePaymentSettlementService;
 use Modules\Restaurant\Http\Controllers\Concerns\ResolvesRestaurantBusiness;
 use Illuminate\Http\JsonResponse;
 use Illuminate\View\View;
@@ -24,9 +21,8 @@ class OrderController extends Controller
     use ResolvesRestaurantBusiness;
 
     public function __construct(
-        private readonly OrderService                 $orders,
-        private readonly MenuService                  $menu,
-        private readonly SalePaymentSettlementService $payments,
+        private readonly OrderService $orders,
+        private readonly MenuService  $menu,
     ) {}
 
     public function index(Request $request): \Illuminate\View\View|RedirectResponse
@@ -81,9 +77,12 @@ class OrderController extends Controller
 
         $data = $request->validate([
             'order_type'     => ['required', 'in:dine_in,takeaway,delivery'],
-            'table_id'       => ['nullable', 'integer', 'exists:restaurant_tables,id'],
+            'table_id'       => ['nullable', 'integer', Rule::exists('restaurant_tables', 'id')->where('business_id', $business->id)],
             'customer_name'  => ['nullable', 'string', 'max:255'],
             'customer_phone' => ['nullable', 'string', 'max:30'],
+            'delivery_address' => ['nullable', 'string', 'max:1000'],
+            'delivery_fee'     => ['nullable', 'numeric', 'min:0', 'max:9999999'],
+            'rider_name'       => ['nullable', 'string', 'max:255'],
             'notes'          => ['nullable', 'string', 'max:1000'],
             'items'          => ['required', 'array', 'min:1'],
             'items.*.menu_item_id' => ['nullable', 'integer'],
@@ -144,12 +143,8 @@ class OrderController extends Controller
         abort_unless((int) $order->business_id === (int) $business->id, 403);
         abort_unless((int) $item->order_id === (int) $order->id, 404);
 
-        $item->delete();
-
-        // If no items remain, delete the order too
-        if ($order->items()->count() === 0) {
-            $order->delete();
-        }
+        // Puts the stock back; an order left empty is cancelled, not deleted.
+        $this->orders->removeItem($order, $item);
 
         return response()->json(['success' => true]);
     }
@@ -216,70 +211,14 @@ class OrderController extends Controller
             'amount_tendered'  => ['nullable', 'numeric', 'min:0'],
         ]);
 
-        $user = $request->user();
-
-        $order->load('items');
-
-        DB::transaction(function () use ($order, $business, $user, $data) {
-            $orderTotal = round((float) $order->total, 2);
-
-            // Map frontend method names to POS constants
-            $paymentMethod = $data['payment_method'] === 'transfer' ? Sale::PAYMENT_CARD : $data['payment_method'];
-
-            // Generate next sale number (simple lock-safe approach)
-            $maxSeq = 0;
-            $existing = $business->sales()->whereNotNull('sale_number')->pluck('sale_number');
-            foreach ($existing as $num) {
-                if (preg_match('/^POS-(\d+)$/', (string) $num, $m)) {
-                    $maxSeq = max($maxSeq, (int) $m[1]);
-                }
-            }
-            $saleNumber = 'POS-' . str_pad((string) ($maxSeq + 1), 4, '0', STR_PAD_LEFT);
-
-            // Create the POS sale record
-            $sale = $business->sales()->create([
-                'user_id'          => $user->id,
-                'sale_number'      => $saleNumber,
-                'status'           => Sale::STATUS_COMPLETED,
-                'payment_method'   => $paymentMethod,
-                'channel'          => Sale::CHANNEL_RETAIL,
-                'credit_account_id'=> $data['credit_account_id'],
-                'subtotal'         => $orderTotal,
-                'total'            => $orderTotal,
-                'amount_paid'      => $orderTotal,
-                'amount_tendered'  => $data['amount_tendered'] ?? $orderTotal,
-                'change_amount'    => max(0, round(((float) ($data['amount_tendered'] ?? $orderTotal)) - $orderTotal, 2)),
-                'notes'            => 'Restaurant Order #' . $order->order_number,
-                'sold_at'          => now(),
-                'is_settled'       => true,
-                'settled_at'       => now(),
-            ]);
-
-            // Create sale line items from order items
-            $sortOrder = 0;
-            foreach ($order->items as $item) {
-                $lineTotal = round((float) $item->unit_price * (float) $item->quantity, 2);
-                SaleItem::create([
-                    'pos_sale_id'    => $sale->id,
-                    'product_name'   => $item->name,
-                    'quantity'       => $item->quantity,
-                    'unit_sell_price'=> $item->unit_price,
-                    'line_total'     => $lineTotal,
-                    'sort_order'     => $sortOrder++,
-                ]);
-            }
-
-            // Link sale to order and mark paid
-            $order->update(['sale_id' => $sale->id, 'status' => 'paid']);
-
-            // Free the table
-            if ($order->table_id) {
-                RestaurantTable::where('id', $order->table_id)->update(['status' => 'available']);
-            }
-
-            // Settle payment: updates account balance + creates LedgerTransaction
-            $this->payments->settle($sale, $business, $user, $data['credit_account_id'] ? (int) $data['credit_account_id'] : null, $orderTotal, $paymentMethod);
-        });
+        $this->orders->complete(
+            $order,
+            $business,
+            $request->user(),
+            $data['payment_method'],
+            isset($data['amount_tendered']) ? (float) $data['amount_tendered'] : null,
+            ! empty($data['credit_account_id']) ? (int) $data['credit_account_id'] : null,
+        );
 
         return response()->json(['success' => true]);
     }
@@ -290,8 +229,9 @@ class OrderController extends Controller
         if ($business instanceof RedirectResponse) abort(403);
         abort_unless((int) $order->business_id === (int) $business->id, 403);
 
-        $order->items()->delete();
-        $order->delete();
+        // Kitchen screen clear: finished orders move to served (still to be
+        // paid), unfinished ones are cancelled. Nothing is deleted.
+        $this->orders->clearFromKitchen($order);
 
         return response()->json(['success' => true]);
     }
@@ -303,6 +243,9 @@ class OrderController extends Controller
         abort_unless((int) $order->business_id === (int) $business->id, 404);
         abort_unless(in_array($order->status, ['pending', 'cancelled'], true), 403);
 
+        // Put stock back and free the table before the record goes.
+        $this->orders->cancel($order);
+        $order->items()->delete();
         $order->delete();
 
         return redirect()->route('restaurant.orders.index')->with('status', 'Order deleted.');
