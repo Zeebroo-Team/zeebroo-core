@@ -232,6 +232,7 @@ class MenuItemApiController extends Controller
             'description'         => $i->description,
             'price'               => (float) $i->price,
             'is_available'        => (bool) $i->is_available,
+            'sold_out'            => $i->isSoldOut(),
             'prep_time_minutes'   => $i->prep_time_minutes,
             'prep_label'          => $i->prepLabel(),
             'dietary_tags'        => $i->dietary_tags ?? [],

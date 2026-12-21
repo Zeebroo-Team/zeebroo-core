@@ -43,6 +43,7 @@ beforeEach(function () {
         '2026_06_27_200000_create_restaurant_menu_item_categories_table',
         '2026_12_21_100000_create_restaurant_menus_tables',
         '2026_12_24_100000_create_restaurant_menu_designs_table',
+        '2026_12_24_150000_add_sold_out_to_restaurant_menu_items',
     ] as $m) {
         (require base_path("Modules/Restaurant/database/migrations/{$m}.php"))->up();
     }
@@ -274,4 +275,17 @@ it('sends the uploaded logo itself for the QR code', function () {
 
     DB::table('businesses')->where('id', 3)->update(['logo_path' => '../../.env']);
     $this->getJson($this->url)->assertJsonPath('data.restaurant.logo_data', null);
+});
+
+it('marks or hides a dish that ran out online, but never on paper', function () {
+    DB::table('restaurant_menu_items')->where('id', 1)->update(['sold_out_at' => now()]);
+    $html = fn (string $view, bool $show) => $this->postJson("{$this->url}/preview", ['menu_id' => 11, 'view' => $view, 'paper' => 'a4', 'design' => ['items' => ['sold_out' => $show]]])->assertOk()->json('data.html');
+
+    expect(substr_count($html('page', true), 'class="it sold"'))->toBe(2)   // Rice, and Prawns which is switched off
+        ->and($html('page', false))->not->toContain('Rice')
+        ->and($html('print', true))->toContain('Rice')->not->toContain('class="it sold"')
+        ->and($html('print', false))->toContain('Rice');
+
+    DB::table('restaurant_menu_items')->where('id', 1)->update(['sold_out_until' => now()->subMinute()]);
+    expect($html('page', false))->toContain('Rice');
 });

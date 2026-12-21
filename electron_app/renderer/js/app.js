@@ -8880,6 +8880,7 @@ function applyFeatureVisibility() {
   grp('#rb-rst-pos-go-rst',   rst_pos);   // Navigate group
   btn('#rb-rst-pos-takeaway', rst_pos);
   btn('#rb-rst-pos-tables',   rst_pos);
+  btn('#rb-rst-pos-soldout',  rst_pos);
   btn('#rb-rst-pos-go-rst',   rst_pos);
   btn('#rb-rst-pos-kds',      rst_kitchen);
   btn('#rb-rst-pos-kds-settings', rst_kitchen);
@@ -44288,6 +44289,7 @@ $('#rb-rst-pos-tables')?.addEventListener('click',   () => {
   if (first) _rstPosSwitchTab(first.id);
   else _rstPosGoAddTables();
 });
+$('#rb-rst-pos-soldout')?.addEventListener('click',  () => { window.RstSoldOut.open(); });
 $('#rb-rst-pos-go-rst')?.addEventListener('click',   () => { activateTab('restaurant'); });
 $('#rb-rst-pos-kds')?.addEventListener('click',      () => { window.electronAPI.openKds(); });
 
@@ -52006,6 +52008,7 @@ async function rstOpenCreateModal() {
   $('#rst-om-total').textContent = '0.00';
 
   _rstPoWinShow($('#rst-order-modal'));
+  window.RstSoldOut.load();
 
   if (!_rst.bootstrapLoaded) {
     $('#rst-om-menu-grid').innerHTML = '<div class="finance-loading"><i class="fa fa-spinner fa-spin"></i> Loading menu…</div>';
@@ -52117,6 +52120,13 @@ $('#rst-om-menu-grid')?.addEventListener('click', e => {
   if (btn) _rstOmPickMenu(btn.dataset.rmnPick);
 });
 
+function _rstOmMarkSold(card) {
+  const out = window.RstSoldOut.isSold(Number(card.dataset.id));
+  card.classList.toggle('is-soldout', out);
+  card.querySelector('.rso-tag')?.remove();
+  if (out) card.insertAdjacentHTML('beforeend', '<span class="rso-tag">SOLD OUT</span>');
+}
+
 function _rstRenderMenuGrid(items) {
   const grid = $('#rst-om-menu-grid');
   if (!grid) return;
@@ -52129,8 +52139,11 @@ function _rstRenderMenuGrid(items) {
     const card = document.createElement('button');
     card.type = 'button';
     card.className = 'rst-om-menu-item';
+    card.dataset.id = item.id;
     card.innerHTML = `<div class="rst-om-menu-item-name">${escHtml(item.name)}</div><div class="rst-om-menu-item-price">${formatMoney(item.price, {currency: _rst.currency})}</div>`;
+    _rstOmMarkSold(card);
     card.addEventListener('click', async () => {
+      if (window.RstSoldOut.isSold(item.id)) { toast(`${item.name} is sold out.`, 'info'); return; }
       let pick = null;
       if ((item.option_groups || []).length) {
         _rstPos.currency = _rstPos.currency || _rst.currency;
@@ -52263,6 +52276,11 @@ $('#rst-om-submit')?.addEventListener('click', async () => {
     $('#rst-om-del-address').focus();
     return;
   }
+
+  btn.disabled = true; // one question at a time
+  const sendIt = await _rstSoldOutOk(_rst.lines.map(l => ({ id: l.menuItemId, name: l.name })));
+  btn.disabled = false;
+  if (!sendIt) return;
 
   const body = {
     order_type:     orderType,
@@ -52469,6 +52487,7 @@ async function rstPosInit() {
   _rst.tables.filter(t => t.status === 'occupied').forEach(t => window.RstOpenOrders.loadTable(t.id));
   // Open takeaway and delivery orders, also those from before a restart or from other tills
   window.RstOpenOrders.load();
+  window.RstSoldOut.load();
 
   _rstPos.activeCatId = 0;
   _rstPosShowMenu();
@@ -52477,7 +52496,8 @@ async function rstPosInit() {
 
   // Per-item kitchen-status poll every 5 s
   clearInterval(_rstPos.pollTimer);
-  _rstPos.pollTimer = setInterval(() => { _rstPosPollItems(); window.RstOpenOrders.tick(); window.RstMenus?.tick(); }, 5000);
+  let polls = 0;
+  _rstPos.pollTimer = setInterval(() => { _rstPosPollItems(); window.RstOpenOrders.tick(); window.RstMenus?.tick(); if (++polls % 3 === 0) window.RstSoldOut.tick(); }, 5000);
   const liveDot = $('#rst-pos-live-dot');
   if (liveDot) liveDot.style.display = '';
 }
@@ -53126,18 +53146,53 @@ function _rstPosRenderGrid(items) {
   grid.innerHTML = '';
   items.forEach(item => {
     const card = document.createElement('div');
-    card.className = 'rst-pos-card';
+    const soldOut = window.RstSoldOut.isSold(item.id);
+    card.className = 'rst-pos-card' + (soldOut ? ' is-soldout' : '');
     const thumbHtml = item.image_url
       ? `<div class="rst-pos-card-icon" style="padding:0;overflow:hidden"><img src="${escHtml(item.image_url)}" alt="" style="width:100%;height:100%;object-fit:cover;display:block"></div>`
       : `<div class="rst-pos-card-icon"><i class="fa fa-utensils"></i></div>`;
     card.innerHTML = `${thumbHtml}
       <div class="rst-pos-card-name">${escHtml(item.name)}</div>
       <div class="rst-pos-card-cat">${escHtml(item.catName || '')}</div>
-      <div class="rst-pos-card-price">${formatMoney(item.price, {currency: _rstPos.currency})}</div>`;
-    card.addEventListener('click', () => _rstPosAddItem(item));
+      <div class="rst-pos-card-price">${formatMoney(item.price, {currency: _rstPos.currency})}</div>${soldOut ? '<span class="rso-tag">SOLD OUT</span>' : ''}`;
+    card.addEventListener('click', () => (window.RstSoldOut.isSold(item.id) ? _rstPutBackOnSale(item) : _rstPosAddItem(item)));
+    card.addEventListener('contextmenu', e => { e.preventDefault(); window.RstSoldOut.open(item.name); });
     grid.appendChild(card);
   });
 }
+
+// ── Sold out dishes (js/restaurant-sold-out.js) ───────────────────────────────
+let _rstPuttingBack = false;
+async function _rstPutBackOnSale(item) {
+  if (_rstPuttingBack) return;
+  _rstPuttingBack = true;
+  const ok = await appConfirm({
+    minimal: true, title: `${item.name} is sold out`, message: 'Put it back on sale on every till?',
+    confirmText: 'Put back on sale', cancelText: 'Cancel',
+  });
+  const error = ok ? await window.RstSoldOut.put(item.id, false) : null;
+  _rstPuttingBack = false;
+  if (error) await appAlert({ title: 'Still sold out', message: error });
+  else if (ok) toast(`${item.name} is back on sale`, 'success');
+}
+
+/** Dishes about to be sent that ran out meanwhile: send anyway? */
+async function _rstSoldOutOk(dishes) {
+  const names = [...new Set(dishes.filter(d => window.RstSoldOut.isSold(d.id)).map(d => d.name))];
+  if (!names.length) return true;
+  return appConfirm({
+    minimal: true, danger: true,
+    title: names.length === 1 ? `${names[0]} is sold out` : 'Some dishes are sold out',
+    message: names.length === 1 ? 'Send it to the kitchen anyway?' : `${names.join(', ')}. Send them to the kitchen anyway?`,
+    confirmText: 'Send anyway', cancelText: 'Go back',
+  });
+}
+
+window.addEventListener('rst-sold-out', () => {
+  if (!_rst.bootstrapLoaded) return;
+  if ($('#rst-pos-grid')?.children.length) _rstPosApplyFilter();
+  $$('#rst-om-menu-grid .rst-om-menu-item').forEach(_rstOmMarkSold);
+});
 
 // ── Event listeners ───────────────────────────────────────────────────────────
 $('#rst-pos-search')?.addEventListener('input', function () {
@@ -53184,6 +53239,10 @@ $('#rst-pos-submit')?.addEventListener('click', async () => {
     if (alertEl) { alertEl.textContent = 'Add at least one item first.'; alertEl.style.display = ''; }
     return;
   }
+  btn.disabled = true; // one question at a time
+  const sendIt = await _rstSoldOutOk(newEntries.map(([, i]) => i));
+  btn.disabled = false;
+  if (!sendIt) return;
 
   const tab        = _rstPos.activeTab;
   const tabKey     = _rstPosTabKey(tab);
@@ -54393,7 +54452,9 @@ function _rstMiRender() {
   grid.innerHTML = items.map(item => {
     const cats = (item.categories || []).map(c => `<span class="rst-mi-card-cat">${escHtml(c.name)}</span>`).join('');
     const tags = (item.dietary_tags || []).map(t => `<span class="rst-mi-card-tag">${escHtml(DIETARY_LABELS[t] || t)}</span>`).join('');
-    const avail = item.is_available
+    const avail = item.is_available && item.sold_out
+      ? `<span class="rst-mi-avail-badge rst-mi-avail-off">Sold out</span>`
+      : item.is_available
       ? `<span class="rst-mi-avail-badge rst-mi-avail-on">Available</span>`
       : `<span class="rst-mi-avail-badge rst-mi-avail-off">Unavailable</span>`;
     const prep = item.prep_label && item.prep_label !== '—' ? `<span class="rst-mi-card-prep"><i class="fa fa-clock"></i>${escHtml(item.prep_label)}</span>` : '';

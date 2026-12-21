@@ -189,7 +189,9 @@ class MenuDesignService
         $show   = $design['items'];
         $groups = [];
         foreach ($items as $item) {
-            if (! $item->is_available && ! $show['sold_out']) {
+            // Paper outlives today's stock: on a printed menu a dish that ran out stays as it is.
+            $sold = ! $item->is_available || ($mode !== 'print' && $item->isSoldOut());
+            if ($sold && ! $show['sold_out']) {
                 continue;
             }
             $category = $item->categories->first();
@@ -201,8 +203,7 @@ class MenuDesignService
                 'price' => $show['prices'] ? $this->priceText($item, $money) : null,
                 'image' => $show['photos'] ? $item->imageFile?->publicUrl() : null,
                 'tags'  => $show['tags'] ? array_values(array_intersect_key(Catalog::TAGS, array_flip($item->dietary_tags ?? []))) : [],
-                // Paper outlives today's stock, so a printed menu never says sold out.
-                'sold'  => ! $item->is_available && $mode !== 'print',
+                'sold'  => $sold && $mode !== 'print', // a printed menu never says sold out
             ];
         }
         // Dishes without a category go last, under "More" when there are others above

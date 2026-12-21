@@ -364,7 +364,16 @@ if (PREVIEW) {
     kdsRefreshView();
   });
 } else {
-  $('btn-refresh').addEventListener('click', () => kdsFetch({ manual: true }));
+  $('btn-refresh').addEventListener('click', () => { kdsFetch({ manual: true }); RstSoldOut.tick(); });
+  // Dishes that ran out (js/restaurant-sold-out.js)
+  $('btn-soldout').addEventListener('click', () => RstSoldOut.open());
+  window.addEventListener('rst-sold-out', () => {
+    const n = RstSoldOut.count();
+    $('cnt-soldout').textContent   = n;
+    $('cnt-soldout').style.display = n ? '' : 'none';
+  });
+  RstSoldOut.load();
+  setInterval(() => RstSoldOut.tick(), 15000);
   $('btn-minimize').addEventListener('click', () => window.electronAPI.kdsMinimize());
   $('btn-close').addEventListener('click', () => window.electronAPI.kdsClose());
 

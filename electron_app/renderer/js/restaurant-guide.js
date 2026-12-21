@@ -420,6 +420,12 @@
               how: ['Click Tables.', 'To pick a different table, click it in the bar at the top.'],
               next: 'The table opens on the right. If you have no tables yet, you are taken to add them.',
             },
+            {
+              id: 'rb-rst-pos-soldout', icon: 'fa-ban', name: 'Sold Out',
+              what: 'Marks a dish that ran out, so nobody orders it. The Kitchen Display has the same button. Needs internet.',
+              how: ['Click Sold Out, or right-click the dish.', 'Choose Today only or Until I put it back.', 'Click Sold out next to the dish.'],
+              next: 'The dish turns grey on every till within about 15 seconds. Today only dishes come back at 5:00 AM. Click a grey dish to put it back sooner.',
+            },
           ],
           aside: {
             icon: 'fa-layer-group', title: 'Many orders at once',

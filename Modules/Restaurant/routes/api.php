@@ -12,6 +12,7 @@ use Modules\Restaurant\Http\Controllers\Api\OrderApiController;
 use Modules\Restaurant\Http\Controllers\Api\ReservationApiController;
 use Modules\Restaurant\Http\Controllers\Api\RestaurantReportApiController;
 use Modules\Restaurant\Http\Controllers\Api\RestaurantSettingsApiController;
+use Modules\Restaurant\Http\Controllers\Api\SoldOutApiController;
 use Modules\Restaurant\Http\Controllers\Api\TableApiController;
 use Modules\Restaurant\Http\Middleware\RequireRestaurantPermission;
 use Modules\Restaurant\Services\RestaurantReportService;
@@ -28,11 +29,12 @@ $orders  = $need('rst_orders');                            // cancel orders, rem
 $floor   = $need('rst_floor');
 $menu    = $need('rst_menu');
 $recipe  = $need('rst_menu', 'rst_ingredients');
+$soldOut = $need('rst_pos', 'rst_kitchen', 'rst_menu');    // mark a dish sold out
 $stock   = $need('rst_ingredients');
 $kitchen = $need('rst_kitchen');
 
 // PosIdempotency: writes the desktop app queued offline (Idempotency-Key header) run once.
-Route::middleware(['api', 'auth:sanctum', PosIdempotency::class])->prefix('restaurant')->group(function () use ($any, $see, $take, $pos, $orders, $floor, $menu, $recipe, $stock, $kitchen): void {
+Route::middleware(['api', 'auth:sanctum', PosIdempotency::class])->prefix('restaurant')->group(function () use ($any, $see, $take, $pos, $orders, $floor, $menu, $recipe, $soldOut, $stock, $kitchen): void {
 
     // Orders — literal routes BEFORE wildcard
     Route::get('/orders/bootstrap',                              [OrderApiController::class, 'bootstrap'])      ->middleware($any)->name('api.restaurant.orders.bootstrap');
@@ -77,6 +79,11 @@ Route::middleware(['api', 'auth:sanctum', PosIdempotency::class])->prefix('resta
     Route::get('/menu-designer',          [MenuDesignApiController::class, 'show'])   ->middleware($menu)->name('api.restaurant.menu-designer.show');
     Route::put('/menu-designer',          [MenuDesignApiController::class, 'update']) ->middleware($menu)->name('api.restaurant.menu-designer.update');
     Route::post('/menu-designer/preview', [MenuDesignApiController::class, 'preview'])->middleware($menu)->name('api.restaurant.menu-designer.preview');
+
+    // Sold out: dishes that ran out for now (POS and kitchen screens)
+    Route::get('/sold-out',            [SoldOutApiController::class, 'index']) ->middleware($any)->name('api.restaurant.sold-out.index');
+    Route::get('/sold-out/dishes',     [SoldOutApiController::class, 'dishes'])->middleware($soldOut)->name('api.restaurant.sold-out.dishes');
+    Route::put('/sold-out/{menuItem}', [SoldOutApiController::class, 'update'])->middleware($soldOut)->name('api.restaurant.sold-out.update');
 
     // Menu Items (toggle before {menuItem} wildcard)
     Route::get('/menu-items',                              [MenuItemApiController::class, 'index'])             ->middleware($any)->name('api.restaurant.menu-items.index');

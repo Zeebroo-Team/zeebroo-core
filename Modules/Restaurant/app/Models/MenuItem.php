@@ -2,6 +2,7 @@
 
 namespace Modules\Restaurant\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -22,6 +23,8 @@ class MenuItem extends Model
         'image_path',
         'file_manager_file_id',
         'is_available',
+        'sold_out_at',
+        'sold_out_until',
         'prep_time_minutes',
         'dietary_tags',
         'option_groups',
@@ -31,6 +34,8 @@ class MenuItem extends Model
     protected $casts = [
         'price'             => 'decimal:2',
         'is_available'      => 'boolean',
+        'sold_out_at'       => 'datetime',
+        'sold_out_until'    => 'datetime',
         'prep_time_minutes' => 'integer',
         'dietary_tags'      => 'array',
         'option_groups'     => 'array',
@@ -72,6 +77,18 @@ class MenuItem extends Model
         return $this->belongsToMany(Ingredient::class, 'restaurant_recipe_ingredients', 'menu_item_id', 'ingredient_id')
             ->withPivot('quantity_required')
             ->withTimestamps();
+    }
+
+    /** Ran out for now. Not the same as is_available: a dish switched off is hidden. */
+    public function isSoldOut(): bool
+    {
+        return $this->sold_out_at !== null && ($this->sold_out_until === null || $this->sold_out_until->isFuture());
+    }
+
+    public function scopeSoldOut(Builder $query): Builder
+    {
+        return $query->whereNotNull('sold_out_at')
+            ->where(fn (Builder $q) => $q->whereNull('sold_out_until')->orWhere('sold_out_until', '>', now()));
     }
 
     public function prepLabel(): string
