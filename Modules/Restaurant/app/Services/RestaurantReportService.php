@@ -33,7 +33,7 @@ class RestaurantReportService
     /** The first view of each report is its default. */
     private const VIEWS = [
         'overview'  => ['list' => 'Overview'],
-        'sales'     => ['day' => 'By day', 'hour' => 'By hour', 'type' => 'By order type', 'category' => 'By category', 'table' => 'By table', 'waiter' => 'By waiter', 'cancelled' => 'Cancelled', 'removed' => 'Removed items'],
+        'sales'     => ['day' => 'By day', 'hour' => 'By hour', 'type' => 'By order type', 'category' => 'By category', 'table' => 'By table', 'cancelled' => 'Cancelled', 'removed' => 'Removed items'],
         'payments'  => ['method' => 'By method', 'day' => 'By day'],
         'dishes'    => ['quantity' => 'Most sold', 'sales' => 'Highest sales', 'profit' => 'Most profit', 'slow' => 'Slow sellers'],
         'food-cost' => ['all' => 'All dishes', 'high' => 'High cost', 'missing' => 'No cost yet'],
@@ -167,7 +167,7 @@ class RestaurantReportService
             : [];
 
         $orders = $this->paidOrders($business, $f)->select([
-            'o.order_type', 'o.table_id', 'o.waiter_name', 'o.subtotal', 'o.discount_amount', 'o.service_charge', 'o.tax_amount', 'o.delivery_fee', 'o.total',
+            'o.order_type', 'o.table_id', 'o.subtotal', 'o.discount_amount', 'o.service_charge', 'o.tax_amount', 'o.delivery_fee', 'o.total',
         ])->selectRaw('COALESCE(s.sold_at, o.updated_at) as paid_at');
 
         foreach ($orders->cursor() as $o) {
@@ -176,7 +176,6 @@ class RestaurantReportService
                 'hour'  => [$paidAt->hour, $this->hourLabel($paidAt->hour)],
                 'type'  => [$o->order_type, self::TYPES[$o->order_type] ?? ucfirst((string) $o->order_type)],
                 'table' => $o->table_id ? ["t{$o->table_id}", $tables[$o->table_id] ?? 'Deleted table'] : ['none', 'No table'],
-                'waiter' => $o->waiter_name ? [mb_strtolower('w' . $o->waiter_name), $o->waiter_name] : ['none', 'Not recorded'],
                 default => [$paidAt->toDateString(), $paidAt->toDateString()],
             };
             $rows[$key] ??= ['name' => $name] + $blank;
@@ -195,7 +194,7 @@ class RestaurantReportService
                 $rows[$h] ??= ['name' => $this->hourLabel($h)] + $blank;
             }
             ksort($rows);
-        } elseif (in_array($view, ['type', 'table', 'waiter'], true)) {
+        } elseif (in_array($view, ['type', 'table'], true)) {
             uasort($rows, fn ($a, $b) => $b['total'] <=> $a['total']);
         }
 
@@ -205,7 +204,7 @@ class RestaurantReportService
 
         return [
             'columns' => array_values(array_filter([
-                $this->col('name', ['day' => 'Day', 'hour' => 'Hour', 'type' => 'Order type', 'table' => 'Table', 'waiter' => 'Waiter'][$view], $view === 'day' ? 'date' : 'text'),
+                $this->col('name', ['day' => 'Day', 'hour' => 'Hour', 'type' => 'Order type', 'table' => 'Table'][$view], $view === 'day' ? 'date' : 'text'),
                 $this->col('orders', 'Orders', 'int'),
                 $this->col('dishes', 'Dish sales', 'money'),
                 $totals['discount'] > 0 ? $this->col('discount', 'Discount', 'money') : null,

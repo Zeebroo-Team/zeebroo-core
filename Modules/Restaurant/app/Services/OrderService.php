@@ -63,7 +63,6 @@ class OrderService
                 ...$this->deliveryFields($data['order_type'], $data),
                 ...$this->settings->snapshotFor($business, $data['order_type']),
                 'service_charge_waived' => (bool) ($data['service_charge_waived'] ?? false),
-                'waiter_name'     => $this->waiterName($data['waiter_name'] ?? null),
                 'notes'           => $data['notes'] ?? null,
                 'status'          => Order::STATUS_PENDING,
                 'subtotal'        => 0,
@@ -478,23 +477,6 @@ class OrderService
         if ($tableId) {
             app(TableStatusService::class)->release($tableId, $paid);
         }
-    }
-
-    /** Who took the order: the name picked, else the person signed in. */
-    private function waiterName(?string $name): ?string
-    {
-        $name = trim((string) $name) ?: trim((string) auth()->user()?->name);
-
-        return $name !== '' ? mb_substr($name, 0, 100) : null;
-    }
-
-    /** Hand an unpaid order over to another waiter. */
-    public function setWaiter(Order $order, string $name): Order
-    {
-        $this->assertOpen($order);
-        $order->update(['waiter_name' => $this->waiterName($name)]);
-
-        return $order;
     }
 
     /** Lock the order's row and reload it, so a change made on another screen is seen. */

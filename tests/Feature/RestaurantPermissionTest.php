@@ -103,7 +103,6 @@ it('refuses each action without its permission and lets it through with it', fun
     'see orders'           => ['GET', '/orders', ['rst_pos', 'rst_orders', 'rst_kitchen']],
     'add a table'          => ['POST', '/tables', ['rst_floor']],
     'book a table'         => ['POST', '/reservations', ['rst_floor']],
-    'change the waiter'    => ['PATCH', '/orders/7/waiter', ['rst_pos', 'rst_orders']],
     'seat booked guests'   => ['PATCH', '/reservations/80/status', ['rst_floor', 'rst_pos']],
     'add a dish'           => ['POST', '/menu-items', ['rst_menu']],
     'mark sold out'        => ['PUT', '/sold-out/50', ['rst_pos', 'rst_kitchen', 'rst_menu']],

@@ -17,7 +17,7 @@
   const OPEN    = ['pending', 'preparing', 'ready', 'served'];
   const STATUS  = { pending: 'Pending', preparing: 'Preparing', ready: 'Ready', served: 'Served' };
   const LABEL   = { takeaway: 'Takeaway', delivery: 'Delivery' };
-  const FIELDS  = { custName: 'customer_name', custPhone: 'customer_phone', delAddress: 'delivery_address', delRider: 'rider_name', waiter: 'waiter_name' };
+  const FIELDS  = { custName: 'customer_name', custPhone: 'customer_phone', delAddress: 'delivery_address', delRider: 'rider_name' };
   const MAX_PAGES = 5; // of 100 orders
 
   let listOpen  = false; // the list is showing instead of the new order
@@ -216,7 +216,7 @@
   }
 
   const signature = c => JSON.stringify([
-    linesOf(c, 'ordered'), c.scWaived, c.paidAmount, c.custName, c.custPhone, c.delAddress, c.delFee, c.delRider, c.waiter,
+    linesOf(c, 'ordered'), c.scWaived, c.paidAmount, c.custName, c.custPhone, c.delAddress, c.delFee, c.delRider,
   ]);
 
   /** The details in this cart are now on the server. */
@@ -243,7 +243,7 @@
       if (billId(tabKey)) {
         // The bill was paid on another till a moment ago: these dishes are on a bill of their own
         target = Object.assign(_rstPosNewCart(), {
-          custName: c.custName, custPhone: c.custPhone, delAddress: c.delAddress, delRider: c.delRider, waiter: c.waiter,
+          custName: c.custName, custPhone: c.custPhone, delAddress: c.delAddress, delRider: c.delRider,
           delFee: Number(order.delivery_fee) > 0 ? String(order.delivery_fee) : '', feeOrderId: order.id, scWaived: c.scWaived, orders: [order],
         });
         Object.entries(c.cart).forEach(([k, i]) => { if (i.status === 'new' || i.orderId === order.id) target.cart[k] = i; });

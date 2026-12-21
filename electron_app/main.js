@@ -1031,7 +1031,7 @@ function _kitchenTicketBuffer(ticket, paperWidth) {
   size(0x00); boldOff();
   rowLR('Order: ' + String(ticket.orderNumber || ''), String(ticket.time || ''));
   if (ticket.customer) { for (const l of wrap('Customer: ' + ticket.customer, COL, '  ')) { text(l); nl(); } }
-  if (ticket.server)   { text(('Waiter: ' + ticket.server).slice(0, COL)); nl(); }
+  if (ticket.server)   { text(('By: ' + ticket.server).slice(0, COL)); nl(); }
   rule();
 
   for (const it of (ticket.items || [])) {

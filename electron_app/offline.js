@@ -3024,7 +3024,7 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
     const status = t.rest[0] === 'status' && typeof body?.status === 'string' ? body.status
       : (m === 'POST' && t.rest.length === 1 ? ACTION_STATUS[t.rest[0]] : null);
     const change = r => {
-      if (!t.rest.length || (t.collection === RST_ORDERS && t.rest[0] === 'waiter')) Object.assign(r, fields);
+      if (!t.rest.length) Object.assign(r, fields);
       else if (status && t.collection === SVC_REQ) Object.assign(r, svcStatusView(status));
       else if (status) {
         r.status = status;

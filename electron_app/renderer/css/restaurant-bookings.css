@@ -1,4 +1,4 @@
-/* Restaurant: bookings on tables (js/restaurant-bookings.js) and the waiter field (js/restaurant-waiter.js) */
+/* Restaurant: bookings on tables (js/restaurant-bookings.js) */
 #rst-pos-booking {
   display: flex; align-items: center; gap: 10px; flex-shrink: 0; padding: 9px 12px;
   border-bottom: 1px solid var(--border-light); background: rgba(245,158,11,.12); color: #b45309;
@@ -9,6 +9,3 @@ body.dark #rst-pos-booking { color: #fbbf24; }
 .rbk-text small { font-size: 12px; color: var(--text); }
 /* width 0 + min-width: a long name never makes the card wider */
 .rbk-card { width: 0; min-width: 100%; text-align: center; margin-top: 3px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 10px; font-weight: 600; color: var(--text); }
-
-.rst-pos-field-row .ss { flex: 1; min-width: 0; }
-.rst-pos-field-row .ss-trigger { height: 29px; min-height: 29px; padding: 0 8px; border-radius: 7px; background: var(--surface2); font-size: 13px; }

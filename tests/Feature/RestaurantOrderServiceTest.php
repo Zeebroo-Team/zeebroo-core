@@ -724,22 +724,6 @@ it('moves the delivery fee to the next order when the first one is cancelled', f
         ->and($next->fresh()->total)->toEqual('350.00');
 });
 
-it('saves who took the order: the waiter picked, else the person signed in', function () {
-    $svc  = rstOrderService();
-    $line = [['name' => 'Kottu', 'quantity' => 1, 'unit_price' => 900]];
-    $make = fn (array $over) => $svc->create(Business::findOrFail(1), $over + ['order_type' => 'takeaway', 'items' => $line]);
-
-    expect($make([])->waiter_name)->toBeNull();
-    $this->actingAs(User::findOrFail(1));
-    expect($make([])->waiter_name)->toBe('Owner')
-        ->and($make(['waiter_name' => ' Kamal '])->waiter_name)->toBe('Kamal');
-
-    $order = $make([]);
-    expect($svc->setWaiter($order, 'Nimal')->fresh()->waiter_name)->toBe('Nimal');
-    $order->update(['status' => 'paid']);
-    expect(fn () => $svc->setWaiter($order, 'Kamal'))->toThrow(ValidationException::class);
-});
-
 it('finishes the booking when the guests pay, but keeps their table when only an order is cancelled', function () {
     $svc    = rstOrderService();
     $guests = \Modules\Restaurant\Models\Reservation::create([

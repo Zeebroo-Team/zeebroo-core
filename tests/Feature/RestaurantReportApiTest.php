@@ -188,15 +188,6 @@ it('counts split bills part by part, also while the bill is still open', functio
         ->and(rrpGet('sales')['totals']['total'])->toEqual(1000);
 });
 
-it('adds up sales by waiter', function () {
-    foreach (['Kamal' => 1000, 'kamal' => 500, 'Nimal' => 2000, '' => 300] as $waiter => $price) {
-        rrpOrder('2026-12-21 08:00:00', [[1, 'Kottu', 1, $price]], ['waiter_name' => $waiter ?: null]);
-    }
-
-    expect(array_map(fn ($r) => [$r['name'], $r['orders'], (float) $r['total']], rrpGet('sales', ['view' => 'waiter'])['rows']))
-        ->toBe([['Nimal', 1, 2000.0], ['Kamal', 2, 1500.0], ['Not recorded', 1, 300.0]]);
-});
-
 it('shows card and transfer apart once the order says how it was paid', function () {
     rrpOrder('2026-12-21 08:00:00', [[1, 'Kottu', 1, 1000]], ['payment_method' => 'card'], ['payment_method' => 'card']);
     rrpOrder('2026-12-21 08:00:00', [[2, 'Soup', 1, 500]], ['payment_method' => 'transfer'], ['payment_method' => 'card']);

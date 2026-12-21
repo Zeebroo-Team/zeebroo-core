@@ -29,7 +29,6 @@
       phone:   delivery ? (cust.custPhone  || first.customer_phone   || '') : '',
       address: delivery ? (cust.delAddress || first.delivery_address || '') : '',
       rider:   delivery ? (first.rider_name || '') : '',
-      waiter:  [...new Set(orders.map(o => o.waiter_name).filter(Boolean))].join(', '),
     };
   }
 

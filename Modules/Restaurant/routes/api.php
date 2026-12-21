@@ -49,8 +49,6 @@ Route::middleware(['api', 'auth:sanctum', PosIdempotency::class])->prefix('resta
     Route::patch('/orders/{order}/delivery',                     [OrderApiController::class, 'updateDelivery']) ->middleware($take)->name('api.restaurant.orders.delivery');
     Route::patch('/orders/{order}/charges',                      [OrderApiController::class, 'updateCharges'])  ->middleware($take)->name('api.restaurant.orders.charges');
 
-    Route::patch('/orders/{order}/waiter',                       [OrderApiController::class, 'updateWaiter'])   ->middleware($take)->name('api.restaurant.orders.waiter');
-
     // Billing settings: service charge per order type, which tax rules apply
     Route::get('/settings', [RestaurantSettingsApiController::class, 'show'])  ->middleware($any)->name('api.restaurant.settings.show');
     Route::put('/settings', [RestaurantSettingsApiController::class, 'update'])->middleware($take)->name('api.restaurant.settings.update');

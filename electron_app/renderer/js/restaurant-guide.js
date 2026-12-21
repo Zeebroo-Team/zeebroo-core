@@ -286,7 +286,7 @@
             },
             {
               icon: 'fa-coins', name: 'Sales and Payments', group: 'Reports',
-              what: 'Sales by day, hour, order type, category, table or waiter, and the money taken by payment method.',
+              what: 'Sales by day, hour, order type, category or table, and the money taken by payment method.',
               how: ['Click Reports, then the Sales or Payments tab.', 'Pick how to group the figures.', 'Click a column heading to sort.'],
               next: 'An order counts on the day it is paid. Cancelled orders have their own list.',
             },
@@ -429,7 +429,7 @@
             {
               id: 'rb-rst-pos-tables', icon: 'fa-table-cells-large', name: 'Tables',
               what: 'Jumps to the first free table so you can start a dine in order.',
-              how: ['Click Tables.', 'To pick a different table, click it in the bar at the top.', 'The Waiter is the person signed in. Pick another name if someone else serves the table.'],
+              how: ['Click Tables.', 'To pick a different table, click it in the bar at the top.'],
               next: 'The table opens on the right. If you have no tables yet, you are taken to add them.',
             },
             {

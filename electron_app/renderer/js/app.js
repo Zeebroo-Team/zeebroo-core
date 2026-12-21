@@ -39348,7 +39348,6 @@ function _rcptRstRows(sale) {
   const rows = [];
   if (r.orderNumbers?.length) rows.push([r.orderNumbers.length > 1 ? 'Orders' : 'Order No.', r.orderNumbers.join(', ')]);
   if (r.place) rows.push([r.placeLabel || 'Type', r.place]);
-  if (r.waiter) rows.push(['Waiter', r.waiter]);
   if (r.phone) rows.push(['Phone', r.phone]);
   if (r.address) rows.push(['Deliver to', r.address]);
   if (r.rider) rows.push(['Rider', r.rider]);
@@ -51772,7 +51771,6 @@ const _rst = {
   tables: [],
   menuCats: [],
   menus: [],            // Breakfast, Lunch, Delivery (js/restaurant-menus.js)
-  waiters: [],          // names for the waiter picker (js/restaurant-waiter.js)
   looseItems: [],       // dishes without a category; only sold from a menu
   bootstrapLoaded: false,
   // create order state
@@ -51781,11 +51779,10 @@ const _rst = {
   omMenuId: null,       // New Order window: a menu picked by hand, null = what runs now
 };
 
-/** Keep the menus and staff names from a bootstrap response. */
+/** Keep the menus from a bootstrap response. */
 function _rstTakeMenus(d) {
   _rst.menus      = d.menus       || [];
   _rst.looseItems = d.loose_items || [];
-  _rst.waiters    = d.waiters     || [];
 }
 
 function _rstTimeAgo(iso) {
@@ -51869,7 +51866,6 @@ function rstOpenDetail(order) {
   const meta = [order.type_label];
   if (order.table) meta.push(order.table.name);
   if (order.customer_name) meta.push(order.customer_name);
-  if (order.waiter_name) meta.push(`Waiter: ${order.waiter_name}`);
   const badgeColor = order.status_color || '#9ca3af';
   meta.push(`<span class="rst-status-badge" style="background:${badgeColor}">${escHtml(order.status)}</span>`);
   $('#rst-od-meta').innerHTML = meta.map((m, i) => i === meta.length - 1 ? m : escHtml(m)).join(' · ');
@@ -52030,7 +52026,6 @@ async function rstOpenCreateModal() {
     }
   }
 
-  window.RstWaiter.fill($('#rst-om-waiter'), '');
   _rstOmFillTables();
   // Bookings and other tills may have changed the tables since
   window.RstBookings.load().then(() => { if (!$('#rst-om-table').value) _rstOmFillTables(); });
@@ -52297,7 +52292,6 @@ $('#rst-om-submit')?.addEventListener('click', async () => {
     table_id:       tableId,
     customer_name:  $('#rst-om-cust-name').value.trim() || null,
     customer_phone: $('#rst-om-cust-phone').value.trim() || null,
-    waiter_name:    $('#rst-om-waiter').value || null,
     notes:          $('#rst-om-notes').value.trim() || null,
     ...(orderType === 'delivery' ? {
       delivery_address: $('#rst-om-del-address').value.trim(),
@@ -52385,9 +52379,8 @@ function _rstPosNewCart() {
   // paidAmount: parts of a split bill already paid.
   // orders: the bill's orders as last loaded. closed: its orders already paid by a split part.
   // saved: customer and delivery details as the server has them.
-  // waiter: '' = the person signed in.
   return {
-    cart: {}, custName: '', custPhone: '', delAddress: '', delFee: '', delRider: '', waiter: '', feeOrderId: null, scWaived: false, paidAmount: 0,
+    cart: {}, custName: '', custPhone: '', delAddress: '', delFee: '', delRider: '', feeOrderId: null, scWaived: false, paidAmount: 0,
     orders: [], closed: {}, saved: {},
   };
 }
@@ -52724,7 +52717,6 @@ function _rstPosFillFields(skipFocused = false) {
     const el = $(sel);
     if (el && !(skipFocused && el === document.activeElement)) el.value = value;
   });
-  window.RstWaiter.fillPos();
 }
 
 /** An item the server has, as a line of the cart. */
@@ -53298,8 +53290,6 @@ $('#rst-pos-submit')?.addEventListener('click', async () => {
     ...(i.id ? { option_ids: i.optionIds || [] } : {}),
   }));
 
-  cartObj.waiter = cartObj.waiter || window.RstWaiter.me();
-
   // Only add to existing order while it's still pending.
   // If the kitchen has already started preparing (or beyond), create a NEW order
   // so the KDS shows a separate ticket for the additional items.
@@ -53319,7 +53309,6 @@ $('#rst-pos-submit')?.addEventListener('click', async () => {
       bill_order_id:  window.RstOpenOrders.billId(tab),
       customer_name:  custName || null,
       customer_phone: custPhone || null,
-      waiter_name:    cartObj.waiter || null,
       service_charge_waived: !!cartObj.scWaived,
       items:          itemsPayload,
     };

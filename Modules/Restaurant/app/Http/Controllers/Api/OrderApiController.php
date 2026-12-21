@@ -19,7 +19,6 @@ use Modules\Restaurant\Services\MenuService;
 use Modules\Restaurant\Services\MenuSetService;
 use Modules\Restaurant\Services\OrderService;
 use Modules\Restaurant\Services\RestaurantSettingsService;
-use Modules\Restaurant\Services\WaiterService;
 
 class OrderApiController extends Controller
 {
@@ -32,7 +31,6 @@ class OrderApiController extends Controller
         private readonly BillSplitService $split,
         private readonly KitchenDisplayService $kitchen,
         private readonly MenuSetService $menus,
-        private readonly WaiterService $waiters,
     ) {}
 
     private function resolveBusiness(Request $request): Business|JsonResponse
@@ -96,7 +94,6 @@ class OrderApiController extends Controller
                     'service_charge' => $this->settings->get($business)['service_charge'],
                     'tax_lines'      => $this->settings->snapshotFor($business, 'dine_in')['tax_lines'],
                 ],
-                'waiters'    => $this->waiters->names($business),
                 // Kitchen stations, for splitting kitchen tickets by printer.
                 'stations'   => $this->settings->stations($business),
                 // Customer copy (order number slip) at Send to Kitchen and after payment: ask / always / never.
@@ -197,7 +194,6 @@ class OrderApiController extends Controller
             'delivery_address'     => ['nullable', 'string', 'max:1000'],
             'delivery_fee'         => ['nullable', 'numeric', 'min:0', 'max:9999999'],
             'rider_name'           => ['nullable', 'string', 'max:255'],
-            'waiter_name'          => ['nullable', 'string', 'max:100'],
             'service_charge_waived'=> ['nullable', 'boolean'],
             'notes'                => ['nullable', 'string', 'max:1000'],
             'items'                => ['required', 'array', 'min:1'],
@@ -294,20 +290,6 @@ class OrderApiController extends Controller
         $data = $request->validate(['service_charge_waived' => ['required', 'boolean']]);
 
         $order = $this->orders->setServiceChargeWaived($order, (bool) $data['service_charge_waived'])->load(['table', 'items']);
-
-        return response()->json(['data' => $this->formatOrder($order)]);
-    }
-
-    public function updateWaiter(Request $request, Order $order): JsonResponse
-    {
-        $business = $this->resolveBusiness($request);
-        if ($business instanceof JsonResponse) return $business;
-        if ((int) $order->business_id !== (int) $business->id) {
-            return response()->json(['error' => 'Not found'], 404);
-        }
-
-        $data  = $request->validate(['waiter_name' => ['required', 'string', 'max:100']]);
-        $order = $this->orders->setWaiter($order, $data['waiter_name'])->load(['table', 'items']);
 
         return response()->json(['data' => $this->formatOrder($order)]);
     }
@@ -563,7 +545,6 @@ class OrderApiController extends Controller
             'customer_phone' => $order->customer_phone,
             'delivery_address' => $order->delivery_address,
             'rider_name'     => $order->rider_name,
-            'waiter_name'    => $order->waiter_name,
             'notes'          => $order->notes,
             'subtotal'       => round((float) $order->subtotal, 2),
             'discount_amount'=> round((float) $order->discount_amount, 2),

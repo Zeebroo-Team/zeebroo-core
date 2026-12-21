@@ -601,7 +601,6 @@ const API = (() => {
     rstItemStatuses:   (qs)              => request('GET',   `/restaurant/orders/item-statuses?${qs}`),
     rstOrders:         (q, status, page, type) => request('GET', `/restaurant/orders?q=${encodeURIComponent(q||'')}&status=${status||'all'}&page=${page||1}&type=${type||'all'}`),
     rstUpdateDelivery: (id, body)         => request('PATCH', `/restaurant/orders/${id}/delivery`, body),
-    rstOrderWaiter:    (id, name)         => request('PATCH', `/restaurant/orders/${id}/waiter`, { waiter_name: name }),
     rstOrderCharges:   (id, waived)       => request('PATCH', `/restaurant/orders/${id}/charges`, { service_charge_waived: !!waived }),
     rstSettings:       ()                 => request('GET',   '/restaurant/settings'),
     rstSaveSettings:   (body)             => request('PUT',   '/restaurant/settings', body),
