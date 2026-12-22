@@ -1216,11 +1216,13 @@ ipcMain.handle('print-receipt-thermal', async (_e, opts = {}) => {
         : null;
       thermalWin.webContents.print(printOpts, (success, failureReason) => {
         if (guard) clearTimeout(guard);
+        // Electron reports a closed dialog as 'cancelled' or 'Print job canceled'
+        const cancelled = !success && /cancel/i.test(String(failureReason || ''));
         resolve({
           success,
           error: success ? null
-            : (failureReason === 'cancelled' ? 'Print cancelled' : (failureReason || 'Print failed')),
-          cancelled: failureReason === 'cancelled',
+            : (cancelled ? 'Print cancelled' : (failureReason || 'Print failed')),
+          cancelled,
         });
       });
     });

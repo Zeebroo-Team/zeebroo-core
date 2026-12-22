@@ -8873,6 +8873,7 @@ function applyFeatureVisibility() {
   btn('#rb-rst-kitchen-settings', rst_kitchen);
   btn('#rb-rst-billing',          rst_pos || rst_orders);
   btn('#rb-rst-kitchen-printers', rst_pos || rst_orders);
+  btn('#rb-rst-receipt-printer',  rst_pos || rst_orders);
   $$('#panel-restaurant > .fin-subnav [data-rst]').forEach(b => { b.style.display = rst_any && _rstCanView(b.dataset.rst) ? '' : 'none'; });
 
   // ── Restaurant POS tab: group + per-button gating ──
@@ -25406,13 +25407,16 @@ $('#psm-printer-save')?.addEventListener('click', async () => {
     : 'Saved — no printer selected, system dialog will open when printing';
 });
 
-$('#psm-printer-test')?.addEventListener('click', async () => {
-  const cfg = {
-    name:       $('#psm-printer-name')?.value       || '',
-    mode:       $('#psm-printer-mode')?.value        || 'escpos',
-    silent:   !!$('#psm-printer-silent')?.checked,
-    paperWidth: parseInt($('#psm-printer-paper')?.value) || 80,
-  };
+$('#psm-printer-test')?.addEventListener('click', () => _printerTestPrint({
+  name:       $('#psm-printer-name')?.value       || '',
+  mode:       $('#psm-printer-mode')?.value        || 'escpos',
+  silent:   !!$('#psm-printer-silent')?.checked,
+  paperWidth: parseInt($('#psm-printer-paper')?.value) || 80,
+}));
+
+// Print a sample receipt with these printer settings (not saved). Also used by
+// the Receipt Printer window in Restaurant POS - Setup.
+async function _printerTestPrint(cfg) {
 
   // Dummy sale so the test page shows a realistic receipt layout at the chosen width
   const testSale = {
@@ -25467,7 +25471,7 @@ $('#psm-printer-test')?.addEventListener('click', async () => {
       if (res && !res.success) toast(res.error || 'Could not open print preview', 'error');
     }
   }
-});
+}
 
 
 // ── Print settings strip ──────────────────────────────────────────────────
@@ -39729,12 +39733,20 @@ async function showReceiptModal(sale, { afterSale = false } = {}) {
 // kitchen ticket previews, so Print prints instead of opening a second preview window.
 const RST_BILL_PRINTER_KEY = 'rst.billPrinter';
 let _rcptPrinterReady = null;   // set while the picker is shown: resolves once it is filled
+let _rcptPrintOpts    = null;   // the gear's print options (copies, paper width) on the bill preview
 function _rcptPrinterPick(sale) {
   const bar = $('#rcpt-printer-bar');
   const sel = $('#rcpt-printer-sel');
   const on  = !!(sale?._restaurant && bar && sel && window.rstFillPrinterSelect);
   if (bar) bar.style.display = on ? '' : 'none';
-  if (!on) { _rcptPrinterReady = null; return; }
+  if (!on) { _rcptPrinterReady = null; _rcptPrintOpts = null; return; }
+  if (!_rcptPrintOpts && window.rstPrintOptions) {
+    _rcptPrintOpts = window.rstPrintOptions(bar, {
+      copiesKey:  'rst.billCopies',
+      paperEls:   () => [$('#rcpt-paper'), $('#receipt-printable .rcpt-paper')],
+      onSettings: () => { $('#receipt-modal').style.display = 'none'; },
+    });
+  }
   let saved = null;
   try { saved = localStorage.getItem(RST_BILL_PRINTER_KEY); } catch (_) {}
   _rcptPrinterReady = window.electronAPI.getPrinterConfig().catch(() => null)
@@ -39916,11 +39928,32 @@ $('#rcpt-print').addEventListener('click', async () => {
     if (!_rcptPrinterReady) { await _rcptPrint(cfg); return; }
 
     await _rcptPrinterReady;
+    _rcptPrintOpts?.close();
     const pick = $('#rcpt-printer-sel')?.value ?? '';
     try { localStorage.setItem(RST_BILL_PRINTER_KEY, pick); } catch (_) {}
+    // Copies from the gear. The Windows print dialog has its own copies box, so it prints once.
+    const copies = pick === '' ? 1 : (_rcptPrintOpts?.copies() || 1);
+    let res;
+    for (let i = 0; i < copies; i++) {
+      res = await _rcptPrintTo(cfg, pick);
+      if (!res?.success) break;
+    }
+    if (res?.success) $('#receipt-modal').style.display = 'none';
+  } finally {
+    _rcptPrinting = false;
+    btn.disabled = false;
+    btn.innerHTML = '<i class="fa fa-print"></i> Print';
+  }
+});
+
+// Print the bill on the printer picked in the preview ('' = the Windows print dialog).
+async function _rcptPrintTo(cfg, pick) {
     let res;
     if (cfg?.name && pick === cfg.name) {
-      res = await _rcptPrint(cfg);   // the saved receipt printer: ESC/POS or HTML as set up
+      // The saved receipt printer: ESC/POS or HTML as set up. The printer was already
+      // chosen in this preview, so never pop the Windows print dialog on top of it
+      // (a PDF / XPS "printer" still needs its save dialog).
+      res = await _rcptPrint({ ...cfg, silent: !_isVirtualPrinter(cfg.name) });
     } else {
       // Another printer, or '' for the Windows print dialog. A PDF / XPS "printer" keeps its save dialog.
       res = await window.electronAPI.printReceiptThermal({
@@ -39934,13 +39967,8 @@ $('#rcpt-print').addEventListener('click', async () => {
         toast(`Could not print on ${pick || 'the printer'} - ${res.error || 'print failed'}. Check it is on, or pick another printer.`, 'error');
       }
     }
-    if (res?.success) $('#receipt-modal').style.display = 'none';
-  } finally {
-    _rcptPrinting = false;
-    btn.disabled = false;
-    btn.innerHTML = '<i class="fa fa-print"></i> Print';
-  }
-});
+    return res;
+}
 
 // ── Receipt layout editor (template designer) ──────────────────────────────
 // ── Receipt layout templates ────────────────────────────────────────────────
@@ -44331,6 +44359,7 @@ $('#rb-rst-suppliers')?.addEventListener('click',        () => { _rstPo.supplier
 $('#rb-rst-kitchen')?.addEventListener('click',          () => { window.electronAPI.openKds(); });
 $('#rb-rst-billing')?.addEventListener('click',          () => { window.openRestaurantSettings?.(); });
 $('#rb-rst-kitchen-printers')?.addEventListener('click', () => { window.openKitchenPrinters?.(); });
+$('#rb-rst-receipt-printer')?.addEventListener('click', () => { window.openReceiptPrinterWindow?.(); });
 // Print and Print Setup menus: js/restaurant-print-menu.js
 
 // Restaurant POS ribbon page

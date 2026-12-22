@@ -14002,7 +14002,65 @@ body.dark .pc-modal-head {
   padding: 8px 18px; background: var(--surface); border-bottom: 1px solid var(--border);
   font-size: 12.5px; color: var(--text-muted);
 }
-.rcpt-printer-bar span { white-space: nowrap; }
+.rcpt-printer-bar { position: relative; z-index: 5; }
+.rcpt-printer-bar > label { white-space: nowrap; cursor: default; }
+
+/* Print options: gear next to the printer picker, and its small panel */
+.rpo-gear {
+  position: relative; flex-shrink: 0;
+  width: 30px; height: 30px; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--surface); color: var(--text-muted);
+  border: 1px solid var(--border); border-radius: 7px; cursor: pointer;
+}
+.rpo-gear:hover, .rpo-gear[aria-expanded="true"] { color: var(--accent, #3b82f6); border-color: var(--accent, #3b82f6); }
+.rpo-gear-badge {
+  position: absolute; top: -6px; right: -7px;
+  min-width: 18px; height: 16px; padding: 0 4px; border-radius: 8px;
+  background: var(--accent, #3b82f6); color: #fff;
+  font-size: 9.5px; font-weight: 700; line-height: 16px; text-align: center;
+}
+.rpo-pop {
+  position: absolute; top: calc(100% + 6px); right: 12px; width: 270px;
+  padding: 6px 0; background: var(--surface); color: var(--text);
+  border: 1px solid var(--border); border-radius: 12px;
+  box-shadow: 0 10px 30px rgba(0,0,0,.18);
+  font-size: 12.5px;
+  animation: rpo-in .14s ease-out;
+}
+.rpo-pop[hidden] { display: none; }
+@keyframes rpo-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .rpo-pop { animation: none; } }
+.rpo-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  min-height: 38px; padding: 4px 14px;
+}
+.rpo-row + .rpo-row { border-top: 1px solid var(--border); }
+.rpo-label { color: var(--text); }
+.rpo-check { cursor: pointer; }
+.rpo-check input { width: 16px; height: 16px; margin: 0; cursor: pointer; }
+.rpo-check:has(input:disabled) { cursor: default; opacity: .65; }
+.rpo-hint { padding: 0 14px 8px; margin-top: -4px; font-size: 11px; color: var(--text-muted); }
+.rpo-stepper { display: inline-flex; align-items: center; border: 1px solid var(--border); border-radius: 7px; overflow: hidden; }
+.rpo-stepper button {
+  width: 28px; height: 26px; padding: 0; border: 0; background: var(--surface2);
+  color: var(--text); cursor: pointer; font-size: 10px;
+}
+.rpo-stepper button:hover { background: var(--border); }
+.rpo-stepper span { min-width: 28px; text-align: center; font-weight: 600; }
+.rpo-seg { display: inline-flex; padding: 2px; gap: 2px; background: var(--surface2); border-radius: 7px; }
+.rpo-seg button {
+  height: 24px; padding: 0 10px; border: 0; border-radius: 5px;
+  background: transparent; color: var(--text-muted); font-size: 12px; cursor: pointer;
+}
+.rpo-seg button.is-on { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.15); }
+.rpo-link {
+  display: flex; align-items: center; gap: 8px; width: 100%;
+  padding: 9px 14px; margin-top: 2px; border: 0; border-top: 1px solid var(--border);
+  background: transparent; color: var(--accent, #3b82f6); font-size: 12.5px; text-align: left; cursor: pointer;
+}
+.rpo-link .fa-chevron-right { margin-left: auto; font-size: 10px; }
+.rpo-link:hover { background: var(--surface2); }
 .rcpt-printer-bar select { flex: 1; min-width: 0; }
 .rcpt-printer-bar select, .rkp-preview-label select {
   height: 30px; padding: 0 8px; font-size: 12.5px; color: var(--text);
@@ -16625,6 +16683,23 @@ tr:hover .qt-tbl-cust-btn, .qt-tbl-cust-btn:focus-visible { opacity: 1; }
 .rss-empty { color: var(--mac-muted, var(--text-muted)); }
 .rss-note { font-size: 11.5px; color: var(--mac-muted, var(--text-muted)); margin: -4px 4px 4px; }
 .rss-alert { margin-bottom: 12px; padding: 8px 12px; border-radius: 8px; font-size: 12.5px; background: rgba(239,68,68,.1); color: #dc2626; }
+
+/* Receipt printer window (Restaurant POS - Setup) */
+.mac-window.rpw-window { width: 540px; }
+.rpw-ctrl { display: inline-flex; align-items: center; gap: 6px; min-width: 0; flex: 0 1 290px; }
+.rpw-ctrl select {
+  flex: 1; min-width: 0; height: 30px; padding: 0 8px; font-size: 12.5px; font-family: inherit; color: var(--text);
+  background: var(--surface2); border: 1px solid var(--border); border-radius: 7px; outline: none;
+}
+.rpw-ctrl select:focus { border-color: var(--accent); }
+.rpw-icon-btn {
+  flex-shrink: 0; width: 30px; height: 30px; padding: 0; border-radius: 7px; cursor: pointer;
+  background: var(--surface2); color: var(--text-muted); border: 1px solid var(--border);
+}
+.rpw-icon-btn:hover { color: var(--accent); border-color: var(--accent); }
+.rpw-b { display: block; font-weight: 500; }
+.rpw-sub { display: block; font-size: 11.5px; color: var(--mac-muted, var(--text-muted)); }
+#rpw-silent-row.is-off { opacity: .55; }
 
 /* Kitchen printers sheet (stations) */
 .mac-window.rkp-window { width: 560px; }

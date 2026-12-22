@@ -225,7 +225,7 @@
       if (cfg?.name && cfg.mode !== 'html' && !_isVirtualPrinter(cfg.name)) {
         res = await api.printReceiptEscpos({ receipt: slipEscpos(c), name: cfg.name, paperWidth, margins });
       } else if (cfg?.name) {
-        res = await api.printReceiptThermal({ html, name: cfg.name, silent: pick !== null || silent || cfg.silent !== false, paperWidth, margins });
+        res = await api.printReceiptThermal({ html, name: cfg.name, silent: !_isVirtualPrinter(cfg.name) && (pick !== null || silent || cfg.silent !== false), paperWidth, margins });
       } else if (silent) {
         // No receipt printer chosen: the Windows default printer, unless it only saves files
         const printers = await api.getPrinters().catch(() => []);
@@ -301,6 +301,143 @@
     sel.value = pick;
   }
 
+  // ── Print options (gear next to the printer picker) ────────────────────────
+  /**
+   * Add a gear to a preview's printer bar with copies, paper width, "print
+   * straight away next time" and a link to Settings - Printer.
+   *   copiesKey: localStorage key for the number of copies (kept per preview)
+   *   paperEls:  () => the .rcpt-paper elements to resize when the width changes
+   *   onPaper:   (width) => called after a new paper width is saved
+   *   onSettings: () => called before Settings - Printer opens (close the preview)
+   * Returns { copies() } - the number of copies to print (1 to 9).
+   */
+  function printOptions(bar, { copiesKey, paperEls = () => [], onPaper = () => {}, onSettings = () => {} }) {
+    bar.querySelector('.rpo-gear')?.remove();
+    bar.querySelector('.rpo-pop')?.remove();
+    const readCopies = () => {
+      let n = 1;
+      try { n = parseInt(localStorage.getItem(copiesKey), 10) || 1; } catch (_) {}
+      return Math.min(9, Math.max(1, n));
+    };
+    const gear = document.createElement('button');
+    gear.type = 'button';
+    gear.className = 'rpo-gear';
+    gear.title = 'Print options';
+    gear.setAttribute('aria-label', 'Print options');
+    gear.setAttribute('aria-expanded', 'false');
+    gear.innerHTML = '<i class="fa fa-gear"></i><span class="rpo-gear-badge" hidden></span>';
+    const pop = document.createElement('div');
+    pop.className = 'rpo-pop';
+    pop.hidden = true;
+    pop.innerHTML = `
+      <div class="rpo-row">
+        <span class="rpo-label">Copies</span>
+        <div class="rpo-stepper">
+          <button type="button" data-step="-1" aria-label="One copy less"><i class="fa fa-minus"></i></button>
+          <span data-copies>1</span>
+          <button type="button" data-step="1" aria-label="One copy more"><i class="fa fa-plus"></i></button>
+        </div>
+      </div>
+      <div class="rpo-row">
+        <span class="rpo-label">Paper width</span>
+        <div class="rpo-seg" role="group" aria-label="Paper width">
+          <button type="button" data-paper="58">58 mm</button>
+          <button type="button" data-paper="80">80 mm</button>
+        </div>
+      </div>
+      <label class="rpo-row rpo-check">
+        <span class="rpo-label">Print straight away next time</span>
+        <input type="checkbox" data-direct>
+      </label>
+      <div class="rpo-hint" data-direct-hint>Skips this preview. Turn it back on here or in Setup - Receipt printer.</div>
+      <button type="button" class="rpo-link" data-settings><i class="fa fa-sliders"></i> All printer settings <i class="fa fa-chevron-right"></i></button>`;
+    bar.append(gear, pop);
+
+    const copiesEl = pop.querySelector('[data-copies]');
+    const badge    = gear.querySelector('.rpo-gear-badge');
+    const direct   = pop.querySelector('[data-direct]');
+    const hint     = pop.querySelector('[data-direct-hint]');
+    const showCopies = n => {
+      copiesEl.textContent = n;
+      badge.hidden = n < 2;
+      badge.textContent = `x${n}`;
+    };
+    showCopies(readCopies());
+
+    const load = async () => {
+      const cfg = await window.electronAPI?.getPrinterConfig?.().catch(() => null) || {};
+      const w = cfg.paperWidth === 58 ? '58' : '80';
+      pop.querySelectorAll('[data-paper]').forEach(b => b.classList.toggle('is-on', b.dataset.paper === w));
+      // Restaurant Bill Settings can force the preview on or off; then this switch has no say.
+      const billPick = (typeof _rst !== 'undefined' && _rst.receipt?.bill_print) || 'pos';
+      direct.disabled = billPick !== 'pos';
+      direct.checked  = billPick === 'pos' ? cfg.showPreview === false : billPick !== 'preview';
+      hint.textContent = billPick === 'pos'
+        ? 'Skips this preview. Turn it back on here or in Setup - Receipt printer.'
+        : 'Set in Restaurant - Bill Settings.';
+    };
+
+    const close = () => {
+      pop.hidden = true;
+      gear.setAttribute('aria-expanded', 'false');
+      document.removeEventListener('mousedown', outside, true);
+      document.removeEventListener('keydown', onKey, true);
+    };
+    const outside = e => { if (!pop.contains(e.target) && !gear.contains(e.target)) close(); };
+    const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); close(); } };
+    gear.addEventListener('click', async () => {
+      if (!pop.hidden) { close(); return; }
+      await load();
+      pop.hidden = false;
+      gear.setAttribute('aria-expanded', 'true');
+      document.addEventListener('mousedown', outside, true);
+      document.addEventListener('keydown', onKey, true);
+    });
+
+    pop.querySelectorAll('[data-step]').forEach(b => b.addEventListener('click', () => {
+      const n = Math.min(9, Math.max(1, readCopies() + Number(b.dataset.step)));
+      try { localStorage.setItem(copiesKey, String(n)); } catch (_) {}
+      showCopies(n);
+    }));
+
+    let saving = false;
+    const saveCfg = async patch => {
+      const cfg = await window.electronAPI.getPrinterConfig().catch(() => null);
+      if (!cfg) throw new Error('printer settings not readable');
+      await window.electronAPI.setPrinterConfig({ ...cfg, ...patch });
+    };
+    pop.querySelectorAll('[data-paper]').forEach(b => b.addEventListener('click', async () => {
+      if (saving || b.classList.contains('is-on')) return;
+      saving = true;
+      const w = Number(b.dataset.paper);
+      try {
+        await saveCfg({ paperWidth: w });
+        pop.querySelectorAll('[data-paper]').forEach(x => x.classList.toggle('is-on', x === b));
+        paperEls().forEach(el => { if (el) el.dataset.paper = String(w); });
+        onPaper(w);
+      } catch (err) {
+        toast(`Paper width not saved - ${err?.message || err}`, 'error');
+      } finally { saving = false; }
+    }));
+    direct.addEventListener('change', async () => {
+      try {
+        await saveCfg({ showPreview: !direct.checked });
+        toast(direct.checked ? 'Bills will print straight away next time.' : 'The preview will show before printing.', 'success');
+      } catch (err) {
+        direct.checked = !direct.checked;
+        toast(`Not saved - ${err?.message || err}`, 'error');
+      }
+    });
+    pop.querySelector('[data-settings]').addEventListener('click', () => {
+      close();
+      onSettings();
+      // Not Settings - Printer: that tab is hidden when the POS feature is off.
+      window.openReceiptPrinterWindow?.();
+    });
+
+    return { copies: readCopies, close };
+  }
+
   const SLIP_PRINTER_KEY = 'rst.slipPrinter';
 
   function slipPreview(c, cfg) {
@@ -321,10 +458,10 @@
           <button class="rcpt-btn-close" data-close><i class="fa fa-xmark"></i> Close</button>
         </div>
       </div>
-      <label class="rcpt-printer-bar">
-        <span><i class="fa fa-print"></i> Printer</span>
-        <select data-printer><option value="">Loading printers...</option></select>
-      </label>
+      <div class="rcpt-printer-bar">
+        <label for="rst-slip-printer-sel"><i class="fa fa-print"></i> Printer</label>
+        <select id="rst-slip-printer-sel" data-printer><option value="">Loading printers...</option></select>
+      </div>
       <div class="rcpt-preview-wrap"><div class="rcpt-paper" data-lang="en" data-paper="${paper}">${slipInner(c)}</div></div>
     </div>`;
     _rcptApplyMarginVars(el.querySelector('.rcpt-paper'));
@@ -335,14 +472,27 @@
     let saved = null;
     try { saved = localStorage.getItem(SLIP_PRINTER_KEY); } catch (_) {}
     const ready = fillPrinterSelect(sel, saved || cfg?.name || '').then(() => { if (saved === '') sel.value = ''; });
+    const opts = printOptions(el.querySelector('.rcpt-printer-bar'), {
+      copiesKey:  'rst.slipCopies',
+      paperEls:   () => [el.querySelector('.rcpt-paper')],
+      onPaper:    w => { cfg = { ...(cfg || {}), paperWidth: w }; },
+      onSettings: () => { el.style.display = 'none'; },
+    });
     btn.addEventListener('click', async () => {
       if (btn.disabled) return;
       btn.disabled = true;
       btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Printing';
+      opts.close();
       await ready;
       const pick = sel.value;
       try { localStorage.setItem(SLIP_PRINTER_KEY, pick); } catch (_) {}
-      const res = await sendSlip(c, cfg, false, pick);
+      // The Windows print dialog has its own copies box, so it prints once from here.
+      const copies = pick === '' ? 1 : opts.copies();
+      let res = null;
+      for (let i = 0; i < copies; i++) {
+        res = await sendSlip(c, cfg, false, pick);
+        if (!res?.success) break;
+      }
       btn.disabled = false;
       btn.innerHTML = '<i class="fa fa-print"></i> Print';
       if (res?.success) el.style.display = 'none';
@@ -462,4 +612,5 @@
   window.rstReceiptOrderSlip    = orderSlip;
   window.rstReceiptReprintSlip  = reprintSlip;
   window.rstFillPrinterSelect   = fillPrinterSelect;
+  window.rstPrintOptions        = printOptions;
 })();

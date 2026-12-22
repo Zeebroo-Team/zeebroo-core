@@ -30,6 +30,7 @@
       items: [
         { icon: 'fa-percent',   name: 'Service charge and tax', sub: 'Also the slip and preview options', run: () => window.openRestaurantSettings?.() },
         { icon: 'fa-pen-ruler', name: 'Receipt design',         sub: 'Logo, text and paper size',         run: () => showReceiptEditor() },
+        { icon: 'fa-receipt',   name: 'Receipt printer',        sub: 'Printer, paper width and preview',  run: () => window.openReceiptPrinterWindow?.() },
         { sep: true },
         { icon: 'fa-print',     name: 'Kitchen printers',       sub: 'Choose a printer for each station', run: () => window.openKitchenPrinters?.() },
       ],

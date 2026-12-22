@@ -4730,6 +4730,9 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <button class="ribbon-btn-lg" id="rb-rst-kitchen-printers">
               <i class="fa fa-print"></i>Kitchen<br>Printers
             </button>
+            <button class="ribbon-btn-lg" id="rb-rst-receipt-printer" title="Bill printer, paper width and preview on this computer">
+              <i class="fa fa-receipt"></i>Receipt<br>Printer
+            </button>
           </div>
           <div class="ribbon-group-label">Settings</div>
         </div>
@@ -4780,7 +4783,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <button class="ribbon-btn-lg" id="rb-rst-pos-print" aria-haspopup="menu" aria-expanded="false" title="Send the order to the kitchen first, then you can print" disabled>
               <i class="fa fa-print"></i>Print<span class="rstpm-caret"></span>
             </button>
-            <button class="ribbon-btn-lg" id="rb-rst-pos-print-setup" aria-haspopup="menu" aria-expanded="false" title="Service charge and tax, receipt design and kitchen printers">
+            <button class="ribbon-btn-lg" id="rb-rst-pos-print-setup" aria-haspopup="menu" aria-expanded="false" title="Service charge and tax, receipt design, receipt printer and kitchen printers">
               <i class="fa fa-sliders"></i>Setup<span class="rstpm-caret"></span>
             </button>
           </div>
@@ -24096,10 +24099,10 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <button class="rcpt-btn-close" id="rcpt-close"><i class="fa fa-xmark"></i> Close</button>
       </div>
     </div>
-    <label class="rcpt-printer-bar" id="rcpt-printer-bar" style="display:none">
-      <span><i class="fa fa-print"></i> Printer</span>
+    <div class="rcpt-printer-bar" id="rcpt-printer-bar" style="display:none">
+      <label for="rcpt-printer-sel"><i class="fa fa-print"></i> Printer</label>
       <select id="rcpt-printer-sel"><option value="">Loading printers...</option></select>
-    </label>
+    </div>
     <div class="rcpt-preview-wrap">
       <div class="rcpt-paper" id="rcpt-paper"></div>
     </div>
@@ -28266,6 +28269,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 <script src="js/restaurant-reports.js"></script>
 <script src="js/kitchen-print.js"></script>
 <script src="js/restaurant-receipt.js"></script>
+<script src="js/receipt-printer-window.js"></script>
 <script src="js/serials.js"></script>
 <script src="js/installment-collect.js"></script>
 <script src="js/qrcode.js"></script>

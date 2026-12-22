@@ -340,6 +340,12 @@
               next: 'When an order is sent to the kitchen, a ticket prints on the printer you chose.',
             },
             {
+              id: 'rb-rst-receipt-printer', icon: 'fa-receipt', name: 'Receipt Printer',
+              what: 'Chooses the printer for bills and customer slips on this computer, the paper width, and whether the preview shows first.',
+              how: ['Click Receipt Printer.', 'Pick your receipt printer and paper width.', 'Click Test print to check it, then save.'],
+              next: 'Bills and slips print on this printer. The same setting is in Restaurant POS - Setup.',
+            },
+            {
               id: 'rb-rst-refresh', icon: 'fa-arrows-rotate', name: 'Refresh',
               what: 'Loads the latest data for the list you have open.',
               how: ['Click Refresh.'],
