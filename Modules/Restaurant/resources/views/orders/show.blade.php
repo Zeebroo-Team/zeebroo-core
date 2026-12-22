@@ -252,7 +252,7 @@
             </tr>
             @if((float)$order->discount_amount > 0)
               <tr>
-                <td colspan="3" style="text-align:right;color:#ef4444;">Discount</td>
+                <td colspan="3" style="text-align:right;color:#ef4444;">{{ app(\Modules\Restaurant\Services\OrderService::class)->discountLabel($order) }}@if($order->discount_by_name) <small style="color:var(--muted)">by {{ $order->discount_by_name }}</small>@endif</td>
                 <td style="text-align:right;font-weight:700;color:#ef4444;">
                   – {{ $currency }}{{ number_format((float)$order->discount_amount, 2) }}
                 </td>
@@ -442,6 +442,13 @@
                     onsubmit="return confirm('Cancel this order?')">
                 @csrf
                 <input type="hidden" name="status" value="cancelled">
+                @if($order->status !== 'pending')
+                  <input type="hidden" name="food_made" value="0">
+                  <label style="display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:12px;color:var(--muted);cursor:pointer;">
+                    <input type="checkbox" name="food_made" value="1" @checked(in_array($order->status, ['ready', 'served'], true))>
+                    The food was already made (record it as waste)
+                  </label>
+                @endif
                 <button type="submit" class="os-ghost" style="border-color:#ef4444;color:#ef4444;">
                   <i class="fa fa-ban"></i> Cancel Order
                 </button>

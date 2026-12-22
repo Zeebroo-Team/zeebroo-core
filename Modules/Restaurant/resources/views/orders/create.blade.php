@@ -519,12 +519,13 @@
               <p class="rpos-sec-head">{{ $cat->name }}</p>
               <div class="pos-products" style="overflow:visible;">
                 @foreach($cat->menuItems as $mi)
+                  @php $cannotSell = !$mi->is_available || $mi->isSoldOut(); @endphp
                   <button type="button"
-                          class="pos-product cat-item{{ !$mi->is_available ? ' is-disabled' : '' }}"
+                          class="pos-product cat-item{{ $cannotSell ? ' is-disabled' : '' }}"
                           data-cat="mc_{{ $cat->id }}"
                           data-source="menu"
                           data-name="{{ strtolower($mi->name) }}"
-                          {{ !$mi->is_available ? 'disabled' : '' }}
+                          {{ $cannotSell ? 'disabled' : '' }}
                           onclick="addItem({{ $mi->id }},'{{ addslashes($mi->name) }}',{{ $mi->price }},'mi')">
 
                     <div class="pos-product__thumb">
@@ -539,8 +540,8 @@
                           <i class="fa fa-clock"></i> {{ $mi->prepLabel() }}
                         </div>
                       @endif
-                      @if(!$mi->is_available)
-                        <div class="pos-product__unavail">Unavailable</div>
+                      @if($cannotSell)
+                        <div class="pos-product__unavail">{{ $mi->is_available ? 'Sold out' : 'Unavailable' }}</div>
                       @endif
                     </div>
 

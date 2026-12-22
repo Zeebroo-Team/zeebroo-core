@@ -13,7 +13,7 @@ class OrderPayment extends Model
     public const MODE_AMOUNT = 'amount';
     public const MODE_ITEMS  = 'items';
 
-    protected $fillable = ['business_id', 'order_id', 'sale_id', 'amount', 'mode', 'items'];
+    protected $fillable = ['business_id', 'order_id', 'sale_id', 'payment_method', 'amount', 'mode', 'items'];
 
     protected $casts = [
         'amount' => 'decimal:2',

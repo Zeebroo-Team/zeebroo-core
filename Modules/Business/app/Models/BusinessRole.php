@@ -62,7 +62,7 @@ class BusinessRole extends Model
                     'fin_bills','fin_reports',
                     'hr_employees',
                     'svc_requests','svc_catalog','svc_categories',
-                    'rst_pos','rst_orders','rst_floor','rst_menu','rst_ingredients','rst_kitchen',
+                    'rst_pos','rst_orders','rst_floor','rst_menu','rst_ingredients','rst_kitchen','rst_discount','rst_reports',
                 ],
                 'is_system'   => true,
                 'sort_order'  => 2,

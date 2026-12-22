@@ -105,7 +105,7 @@
     {{-- Status pills --}}
     <span style="font-size:10px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;flex-shrink:0;">Status</span>
     <div style="display:flex;gap:4px;flex-wrap:wrap;">
-      @foreach(['all'=>'All','pending'=>'Pending','confirmed'=>'Confirmed','seated'=>'Seated','completed'=>'Completed','cancelled'=>'Cancelled'] as $key => $lbl)
+      @foreach(['all'=>'All','pending'=>'Pending','confirmed'=>'Confirmed','seated'=>'Seated','completed'=>'Completed','cancelled'=>'Cancelled','no_show'=>'No-show'] as $key => $lbl)
         <a href="{{ route('restaurant.reservations.index', array_merge(request()->query(), ['status' => $key])) }}"
            class="rv-pill {{ $status === $key ? 'on' : '' }}">{{ $lbl }}</a>
       @endforeach
@@ -180,7 +180,7 @@
           <div class="rv-name">{{ $resv->customer_name }}</div>
           <span class="rv-badge"
                 style="background:color-mix(in srgb,{{ $sc }} 14%,transparent);color:{{ $sc }};">
-            {{ ucfirst($resv->status) }}
+            {{ \Modules\Restaurant\Models\Reservation::label($resv->status) }}
           </span>
         </div>
 

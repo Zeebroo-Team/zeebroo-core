@@ -88,7 +88,7 @@
             {
               id: 'rb-rst-orders', icon: 'fa-list-check', name: 'All Orders',
               what: 'Shows the list of every order, newest first, with the order number, type, table, total and status.',
-              how: ['Click All Orders.', 'Type in the search box to find an order by its number.', 'Use the type list and the status chips (Pending, Paid, ...) to filter.', 'Click an order to see its items. Use Start Preparing, Mark Ready and Mark Served to move it along.'],
+              how: ['Click All Orders.', 'Type in the search box to find an order by its number.', 'Use the type list and the status chips (Pending, Paid, ...) to filter.', 'Click an order to see its items. Use Start Preparing, Mark Ready and Mark Served to move it along.', 'To stop an order, click Cancel. An ORDER CANCELLED ticket prints in the kitchen.'],
               next: 'The Orders list opens. The number on each chip shows how many orders have that status.',
             },
           ],
@@ -121,7 +121,7 @@
               id: 'rb-rst-reservations', icon: 'fa-calendar-check', name: 'Reservations',
               what: 'Keeps a list of table bookings with the guest name, phone, date, time and number of people.',
               how: ['Click Reservations.', 'Click Add Reservation and fill in the guest details and time.', 'Pick the table you want to keep for them, then save.'],
-              next: 'The booking is saved in the list, and the table can be shown as Reserved so it is not given away.',
+              next: 'The table shows Reserved from 1 hour before. When guests arrive, click Seat: their table opens in the Restaurant POS. The booking completes when they pay. If they do not come, click No-show.',
             },
           ],
           legend: { title: 'What the table colours mean', type: 'table' },
@@ -143,6 +143,18 @@
           title: 'Your menu',
           lead: 'Everything your customers can order lives here. Items you add show up in Restaurant POS straight away.',
           items: [
+            {
+              id: 'rb-rst-menus', icon: 'fa-book-open', name: 'Menus',
+              what: 'Groups dishes into menus such as Breakfast, Lunch or Delivery, each with its own days, hours, order types and prices.',
+              how: ['Click Menus, then Add Menu.', 'Set the days, hours and order types.', 'Tick the items and, if you need to, change their order and price.'],
+              next: 'Restaurant POS shows the menu running now. With no menus, every item is sold all day.',
+            },
+            {
+              id: 'rb-rst-menu-designer', icon: 'fa-palette', name: 'Menu Designer',
+              what: 'Designs the menu your customers open on their phone with a QR code, and the menu you print.',
+              how: ['Click Menu Designer and pick a template.', 'Change the background, colours, header and what each item shows.', 'In Publish, turn on the public page. Then download the QR code or a table card.'],
+              next: 'Changes to items and prices show on the page by themselves. You do not need a new QR code.',
+            },
             {
               id: 'rb-rst-menu-items', icon: 'fa-utensils', name: 'Menu Items',
               what: 'Shows every dish and drink on your menu with its price, category and photo.',
@@ -193,10 +205,28 @@
               next: 'The ingredient quantity increases by the amount you entered.',
             },
             {
+              icon: 'fa-trash-can', name: 'Waste', group: 'Ingredients list',
+              what: 'Records food that was thrown away, with the reason. Needs internet.',
+              how: ['Click Ingredients.', 'Click Waste next to the ingredient.', 'Enter how much and choose the reason.'],
+              next: 'The stock goes down and the value shows in Reports, Stock, Waste.',
+            },
+            {
+              icon: 'fa-clipboard-check', name: 'Stock Count', group: 'Ingredients list',
+              what: 'Corrects the system to what you really have, and shows what is missing. Needs internet.',
+              how: ['Click Ingredients, then Stock Count.', 'Type what you have. Leave the rest empty.', 'Click Review, check the differences, then Save count.'],
+              next: 'You can keep selling while you count, and close the window and continue later. Differences are kept in Reports, Stock, Stock counts.',
+            },
+            {
               id: 'rb-rst-purchase-orders', icon: 'fa-file-invoice', name: 'Purchase Orders',
               what: 'Lets you order ingredients from your suppliers and follow each order until it arrives.',
               how: ['Click Purchase Orders.', 'Click New PO, pick the supplier, the ingredients and the quantities.', 'When the goods arrive, receive the order.'],
               next: 'Received items are added to your ingredient stock.',
+            },
+            {
+              id: 'rb-rst-suppliers', icon: 'fa-building-user', name: 'Suppliers',
+              what: 'Opens your supplier list, with contact details and history for each one.',
+              how: ['Click Suppliers.', 'Click New Supplier and enter the name and contact details.', 'Click a supplier in the list to see or edit the details.'],
+              next: 'The supplier can be picked when you make a purchase order.',
             },
           ],
           aside: {
@@ -220,8 +250,14 @@
             {
               id: 'rb-rst-kitchen', icon: 'fa-fire-burner', name: 'Kitchen Display',
               what: 'Opens the Kitchen Display (KDS) in its own window. Put it on a screen in the kitchen.',
-              how: ['Click Kitchen Display.', 'Move the new window to the kitchen screen.', 'When cooking starts, mark the order Preparing. When it is done, mark it Ready.'],
+              how: ['Click Kitchen Display.', 'It opens on the monitor picked in Display Settings.', 'When cooking starts, mark the order Preparing. When it is done, mark it Ready.'],
               next: 'New orders sent from Restaurant POS appear on the display on their own, and status changes show in the Orders list.',
+            },
+            {
+              id: 'rb-rst-kitchen-settings', icon: 'fa-sliders', name: 'Display Settings',
+              what: 'Sets up the kitchen screen: its monitor, colours, text size, station, timer colours and the new order sound.',
+              how: ['Click Display Settings.', 'Pick the kitchen monitor, then go through the sections on the left.', 'Check the live preview, then save.'],
+              next: 'An open Kitchen Display changes right away. Monitor, station and sound are saved for this computer only.',
             },
           ],
           aside: {
@@ -233,6 +269,55 @@
               { icon: 'fa-bell',         b: 'Know when ready',  s: 'Staff see when food is ready to serve.' },
             ],
             tip: 'Prefer paper? Set up Kitchen Printers instead, or use both.',
+          },
+        },
+        {
+          label: 'Reports',
+          icon: 'fa-chart-line',
+          group: 'Reports',
+          title: 'Reports',
+          lead: 'See how the restaurant is doing. The open page updates by itself every few seconds.',
+          items: [
+            {
+              id: 'rb-rst-reports', icon: 'fa-chart-line', name: 'Reports',
+              what: 'Opens the overview: sales, average bill, food cost, profit, open orders and low stock.',
+              how: ['Click Reports.', 'Pick the dates and, if you want, one order type.', 'Click See all on a list to open its full page.'],
+              next: 'Use Download to save the open page as a PDF or a spreadsheet.',
+            },
+            {
+              icon: 'fa-coins', name: 'Sales and Payments', group: 'Reports',
+              what: 'Sales by day, hour, order type, category or table, and the money taken by payment method.',
+              how: ['Click Reports, then the Sales or Payments tab.', 'Pick how to group the figures.', 'Click a column heading to sort.'],
+              next: 'An order counts on the day it is paid. Cancelled orders have their own list.',
+            },
+            {
+              icon: 'fa-ranking-star', name: 'Best Sellers', group: 'Reports',
+              what: 'Ranks your dishes by number sold, sales or profit, and lists the slow sellers.',
+              how: ['Click Reports, then the Best Sellers tab.', 'Choose Most sold, Highest sales, Most profit or Slow sellers.'],
+              next: 'Use it to decide what to promote and what to take off the menu.',
+            },
+            {
+              icon: 'fa-scale-balanced', name: 'Food Cost', group: 'Reports',
+              what: 'Compares what each plate costs to make with its price, and flags the dishes that cost too much.',
+              how: ['Add a recipe to each menu item and a cost to each ingredient.', 'Click Reports, then the Food Cost tab.', 'Set the limit in Flag dishes above.'],
+              next: 'Dishes with no recipe are listed under No cost yet and stay out of the profit figures.',
+            },
+            {
+              icon: 'fa-warehouse', name: 'Stock', group: 'Reports',
+              what: 'Shows what each ingredient is worth now, and how much was used, bought and wasted.',
+              how: ['Click Reports, then the Stock tab.', 'Choose Low or out to see only what needs ordering, Waste for what was thrown away, or Stock counts for what was missing.'],
+              next: 'Order more from Purchase Orders in the Ingredients group.',
+            },
+          ],
+          aside: {
+            icon: 'fa-scale-balanced', title: 'How profit is worked out',
+            lead: 'Gross profit is dish sales minus the cost of the ingredients used.',
+            points: [
+              { icon: 'fa-receipt',        b: 'Left out',      s: 'Tax, service charge and delivery fees are not part of profit.' },
+              { icon: 'fa-floppy-disk',    b: 'Saved cost',    s: 'The cost is saved when a dish is served, so later price changes do not change past profit.' },
+              { icon: 'fa-circle-info',    b: 'Estimated',     s: 'Older orders use the ingredient prices of today.' },
+            ],
+            tip: 'Staff need the Reports permission to open this page.',
           },
         },
         {
@@ -253,6 +338,12 @@
               what: 'Chooses which printer prints the kitchen tickets, for example one for the kitchen and one for the bar.',
               how: ['Click Kitchen Printers.', 'Pick a printer for each station.', 'Print a test ticket to check it, then save.'],
               next: 'When an order is sent to the kitchen, a ticket prints on the printer you chose.',
+            },
+            {
+              id: 'rb-rst-receipt-printer', icon: 'fa-receipt', name: 'Receipt Printer',
+              what: 'Chooses the printer for bills and customer slips on this computer, the paper width, and whether the preview shows first.',
+              how: ['Click Receipt Printer.', 'Pick your receipt printer and paper width.', 'Click Test print to check it, then save.'],
+              next: 'Bills and slips print on this printer. The same setting is in Restaurant POS - Setup.',
             },
             {
               id: 'rb-rst-refresh', icon: 'fa-arrows-rotate', name: 'Refresh',
@@ -316,6 +407,7 @@
             points: [
               { icon: 'fa-hashtag', b: 'The blue number',   s: 'On a tab in the top bar, it shows how many items are on that order.' },
               { icon: 'fa-trash',   b: 'The bin button',    s: 'Removes the new items you have not sent yet. Sent items stay.' },
+              { icon: 'fa-print',   b: 'The printer button', s: 'Opens the Print menu. It is grey until the order is sent to the kitchen.' },
               { icon: 'fa-circle',  b: 'The live dot',      s: 'Shows the order is updating by itself every few seconds.' },
             ],
             tip: 'You can add more items to a table later. Only the new items go to the kitchen.',
@@ -331,31 +423,31 @@
             {
               id: 'rb-rst-pos-takeaway', icon: 'fa-bag-shopping', name: 'Takeaway',
               what: 'Starts an order the customer takes away. No table is needed.',
-              how: ['Click Takeaway.', 'Add the items and, if you want, the customer name.', 'Press Send to Kitchen.'],
+              how: ['Click Takeaway to see the open orders.', 'Click New order, or just tap a dish.', 'Add the customer name if you want, then press Send to Kitchen.', 'Click an order in the list to add dishes, print or take payment.'],
               next: 'A slip with the order number can be given to the customer to collect the food.',
             },
             {
               id: 'rb-rst-pos-delivery', icon: 'fa-motorcycle', name: 'Delivery',
               what: 'Starts an order that is delivered to the customer.',
-              how: ['Click Delivery.', 'Add the items, the customer phone and the delivery address.', 'Enter the delivery fee and rider if you have them, then Send to Kitchen.'],
+              how: ['Click Delivery to see the open orders.', 'Click New order, then add the items, the customer phone and the delivery address.', 'Enter the delivery fee and rider if you have them, then Send to Kitchen.'],
               next: 'The delivery fee is added to the total and shown on the bill.',
             },
             {
               id: 'rb-rst-pos-tables', icon: 'fa-table-cells-large', name: 'Tables',
               what: 'Jumps to the first free table so you can start a dine in order.',
-              how: ['Click Tables.', 'To pick a different table, click it in the bar at the top.'],
+              how: ['Click Tables.', 'To pick a different table, click it in the bar at the top.', 'To take something off the bill, click Add next to Discount, pick % or an amount and the reason. You need the Give discounts permission and internet.', 'Guests change tables, or two tables want one bill: click the two arrows at the top of the order and choose the other table. Needs internet.'],
               next: 'The table opens on the right. If you have no tables yet, you are taken to add them.',
             },
             {
-              id: 'rb-rst-pos-reprint', icon: 'fa-receipt', name: 'Reprint Ticket',
-              what: 'Prints the kitchen ticket again for the open order, for example if the printer jammed.',
-              how: ['Open the order (table, takeaway or delivery).', 'Click Reprint Ticket.'],
-              next: 'The kitchen ticket prints again on the kitchen printer.',
+              id: 'rb-rst-pos-soldout', icon: 'fa-ban', name: 'Sold Out',
+              what: 'Marks a dish that ran out, so nobody orders it. The Kitchen Display has the same button. Needs internet.',
+              how: ['Click Sold Out, or right-click the dish.', 'Choose Today only or Until I put it back.', 'Click Sold out next to the dish.'],
+              next: 'The dish turns grey on every till within about 15 seconds. Today only dishes come back at 5:00 AM. Click a grey dish to put it back sooner.',
             },
           ],
           aside: {
             icon: 'fa-layer-group', title: 'Many orders at once',
-            lead: 'Each table, plus Takeaway and Delivery, keeps its own order. Switch between them freely.',
+            lead: 'Each table keeps its own order. Takeaway and Delivery each keep a list of open orders. Switch between them freely.',
             points: [
               { icon: 'fa-table-cells-large', b: 'Dine in',  s: 'One open order per table until it is paid.' },
               { icon: 'fa-bag-shopping',      b: 'Takeaway', s: 'For customers who collect their food.' },
@@ -365,35 +457,53 @@
           },
         },
         {
-          label: 'Bill',
-          icon: 'fa-file-invoice',
-          group: 'Bill',
-          title: 'Bills and receipts',
-          lead: 'Print bills, slips and set up how they look.',
+          label: 'Print',
+          icon: 'fa-print',
+          group: 'Print',
+          title: 'Bills and printing',
+          lead: 'Everything you print is in the Print menu. How it looks and where it prints is in Setup.',
           items: [
             {
-              id: 'rb-rst-pos-bill', icon: 'fa-file-invoice', name: 'Preview Bill',
+              icon: 'fa-file-invoice', name: 'Bill for customer', group: 'Print',
               what: 'Shows the bill for the open order before payment, so the guest can check it.',
-              how: ['Open the order.', 'Click Preview Bill.', 'Print it or close it.'],
+              how: ['Open the order.', 'Click Print, then Bill for customer. The Print Bill button under the order does the same.', 'Print it or close it.'],
               next: 'Nothing is paid yet. The order stays open until you press Complete Order.',
             },
             {
-              id: 'rb-rst-pos-slip', icon: 'fa-ticket', name: 'Reprint Slip',
+              icon: 'fa-hashtag', name: 'Order number slip', group: 'Print',
               what: 'Prints the customer order slip again (order number and items).',
-              how: ['Open the order.', 'Click Reprint Slip.'],
+              how: ['Open the order.', 'Click Print, then Order number slip.'],
               next: 'The slip prints on the receipt printer.',
             },
             {
-              id: 'rb-rst-pos-rcpt-layout', icon: 'fa-pen-ruler', name: 'Receipt Layout',
+              icon: 'fa-fire-burner', name: 'Kitchen ticket again', group: 'Print',
+              what: 'Prints the kitchen ticket again for the open order, for example if the printer jammed.',
+              how: ['Open the order (table, takeaway or delivery).', 'Click Print, then Kitchen ticket again.'],
+              next: 'The kitchen ticket prints again on the kitchen printer.',
+            },
+            {
+              icon: 'fa-xmark', name: 'Remove a sent dish', group: 'Order',
+              what: 'Takes a dish off an order the kitchen already has. Needs the Orders permission and internet.',
+              how: ['Open the order and click the x on the dish.', 'If there is more than one, choose how many.', 'If cooking has started, choose a reason and say if the food was already made.'],
+              next: 'The bill goes down and a CANCELLED ticket prints in the kitchen. It is not possible once part of the bill is paid.',
+            },
+            {
+              icon: 'fa-percent', name: 'Service charge and tax', group: 'Setup',
+              what: 'Sets the service charge, taxes and the customer copy.',
+              how: ['Click Setup, then Service charge and tax.', 'Set the service charge (%) for each order type and choose the taxes.', 'Save.'],
+              next: 'The POS total and the bill use the new charges straight away.',
+            },
+            {
+              icon: 'fa-pen-ruler', name: 'Receipt design', group: 'Setup',
               what: 'Changes how the bill looks: logo, header, footer and paper size.',
-              how: ['Click Receipt Layout.', 'Change the parts you want and check the preview.', 'Save.'],
+              how: ['Click Setup, then Receipt design.', 'Change the parts you want and check the preview.', 'Save.'],
               next: 'All new bills and receipts use the new layout. It is shared with the normal POS.',
             },
             {
-              id: 'rb-rst-pos-bill-settings', icon: 'fa-sliders', name: 'Bill Settings',
-              what: 'Sets the service charge, taxes and the customer copy.',
-              how: ['Click Bill Settings.', 'Set the service charge (%) for each order type and choose the taxes.', 'Save.'],
-              next: 'The POS total and the bill use the new charges straight away.',
+              icon: 'fa-print', name: 'Kitchen printers', group: 'Setup',
+              what: 'Chooses which printer prints the kitchen tickets for each station.',
+              how: ['Click Setup, then Kitchen printers.', 'Pick a printer for each station and save.'],
+              next: 'Kitchen tickets print on the printer you chose when you press Send to Kitchen.',
             },
           ],
           payment: true,
@@ -401,7 +511,7 @@
             icon: 'fa-receipt', title: 'Bill, then pay',
             lead: 'A usual way to close a table.',
             points: [
-              { icon: 'fa-file-invoice',  b: '1. Preview Bill',   s: 'Print it and give it to the guest.' },
+              { icon: 'fa-print',         b: '1. Print Bill',     s: 'Print it and give it to the guest.' },
               { icon: 'fa-cash-register', b: '2. Complete Order', s: 'Choose how they pay and take the money.' },
               { icon: 'fa-circle-check',  b: '3. Done',           s: 'The table turns green and is free again.' },
             ],
@@ -424,14 +534,14 @@
             {
               id: 'rb-rst-pos-kds', icon: 'fa-fire-burner', name: 'Kitchen Display',
               what: 'Opens the Kitchen Display in its own window for the kitchen screen.',
-              how: ['Click Kitchen Display.', 'Move the window to the screen in the kitchen.'],
+              how: ['Click Kitchen Display.', 'It opens on the monitor picked in Display Settings.'],
               next: 'Orders you send from here appear there on their own.',
             },
             {
-              id: 'rb-rst-pos-printers', icon: 'fa-print', name: 'Kitchen Printers',
-              what: 'Chooses which printer prints the kitchen tickets for each station.',
-              how: ['Click Kitchen Printers.', 'Pick a printer for each station and save.'],
-              next: 'Kitchen tickets print on the printer you chose when you press Send to Kitchen.',
+              id: 'rb-rst-pos-kds-settings', icon: 'fa-sliders', name: 'Display Settings',
+              what: 'Sets up the kitchen screen: its monitor, colours, text size, station, timer colours and the new order sound.',
+              how: ['Click Display Settings.', 'Pick the kitchen monitor, then go through the sections on the left.', 'Check the live preview, then save.'],
+              next: 'An open Kitchen Display changes right away. Monitor, station and sound are saved for this computer only.',
             },
             {
               id: 'rb-rst-pos-refresh', icon: 'fa-arrows-rotate', name: 'Refresh',
@@ -607,6 +717,7 @@
       ['fa-list-check', 'Orders', 'Every order with search and status filters.'],
       ['fa-table-cells-large', 'Tables', 'Add tables and see who is seated.'],
       ['fa-calendar-check', 'Reservations', 'Table bookings.'],
+      ['fa-book-open', 'Menus', 'What is sold when, and at what price.'],
       ['fa-utensils', 'Menu Items', 'Dishes and drinks with prices.'],
       ['fa-tags', 'Categories', 'Groups for your menu.'],
       ['fa-boxes-stacked', 'Ingredients', 'Kitchen stock and low stock alerts.'],
@@ -636,7 +747,7 @@
         </div>
       </div>
       <div class="rgd-parts">
-        ${part(1, 'fa-bars', 'Order bar', 'Takeaway, Delivery and one tab for each table. The dot shows the table colour, the blue number shows items on its order.')}
+        ${part(1, 'fa-bars', 'Order bar', 'Takeaway, Delivery and one tab for each table. The dot shows the table colour. The blue number shows items on a table, or open orders for Takeaway and Delivery.')}
         ${part(2, 'fa-magnifying-glass', 'Search', 'Type part of a name to find a menu item fast.')}
         ${part(3, 'fa-tags', 'Category chips', 'Show only one category, for example Drink.')}
         ${part(4, 'fa-utensils', 'Menu cards', 'Tap a card to add the item to the order.')}
@@ -659,13 +770,13 @@
   function _rgdRenderMain(dir) {
     const step = GUIDES[_rgd.tab].steps[_rgd.step];
     let html = `<div class="rgd-panel ${dir === 'back' ? 'rgd-from-left' : 'rgd-from-right'}">`;
-    html += `<div class="rgd-head"><div class="rgd-head-icon"><i class="fa ${step.items ? _rgdIcon(step.items[0].id, step.icon) : step.icon}"></i></div>`
+    html += `<div class="rgd-head"><div class="rgd-head-icon"><i class="fa ${step.items?.[0].id ? _rgdIcon(step.items[0].id, step.icon) : step.icon}"></i></div>`
           + `<div><h2 id="rgd-title">${_rgdEsc(step.title)}</h2><p>${_rgdEsc(step.lead)}</p></div></div>`;
     if (step.flow)   html += _rgdFlow(step.flow, 'A normal day in 5 steps');
     if (step.tabs)   html += _rgdRstTabs();
     if (step.screen) html += _rgdPosScreen();
     if (step.howto)  html += _rgdFlow(step.howto, 'Do this');
-    if (step.items)  html += `<div class="rgd-items">${step.items.map(it => _rgdItemCard(it, step.group)).join('')}</div>`;
+    if (step.items)  html += `<div class="rgd-items">${step.items.map(it => _rgdItemCard(it, it.group || step.group)).join('')}</div>`;
     if (step.payment) html += _rgdPayment();
     if (step.legend) html += _rgdLegend(step.legend);
     html += '</div>';

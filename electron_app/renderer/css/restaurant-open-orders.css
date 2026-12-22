@@ -1,0 +1,35 @@
+/* Restaurant POS: open takeaway and delivery orders (js/restaurant-open-orders.js) */
+#roo-list { display: none; flex: 1; min-height: 0; overflow-y: auto; padding: 12px; }
+#rst-pos-cart.roo-open > :not(#rst-pos-cart-hdr):not(#roo-list) { display: none !important; }
+#rst-pos-cart.roo-open > #roo-list { display: flex; flex-direction: column; gap: 8px; }
+#rst-pos-cart.roo-open #rst-pos-print-btn, #rst-pos-cart.roo-open #rst-pos-clear-btn { display: none; }
+/* An order number needs the room */
+#rst-pos-cart.roo-bill #rst-pos-hdr-badge, #rst-pos-cart.roo-bill .rst-pos-hdr-left > .fa-utensils { display: none; }
+#rst-pos-cart-hdr #roo-back, #rst-pos-cart-hdr #roo-new {
+  flex-shrink: 0; width: 28px; height: 28px; margin: 0; border: 0; border-radius: 7px; background: transparent; color: var(--text-muted); font-size: 12px;
+}
+#rst-pos-cart-hdr #roo-back:hover, #rst-pos-cart-hdr #roo-new:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
+
+.roo-new-btn {
+  display: flex; align-items: center; justify-content: center; gap: 8px; flex-shrink: 0;
+  padding: 10px 12px; border: 0; border-radius: 10px; background: var(--accent); color: #fff;
+  font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; transition: opacity .13s;
+}
+.roo-new-btn:hover { opacity: .9; }
+.roo-row {
+  display: flex; flex-direction: column; gap: 5px; flex-shrink: 0; width: 100%; padding: 10px 12px;
+  border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text);
+  font: inherit; text-align: left; cursor: pointer; transition: border-color .15s, background .15s;
+}
+.roo-row:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 5%, var(--surface)); }
+.roo-row:focus-visible, .roo-new-btn:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent); }
+.roo-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.roo-num { font-size: 13.5px; font-weight: 600; white-space: nowrap; }
+.roo-total { margin-left: auto; font-size: 13.5px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.roo-more { padding: 1px 6px; border-radius: 6px; background: var(--surface2); color: var(--text-muted); font-size: 11px; font-weight: 600; }
+.roo-sub { justify-content: space-between; gap: 10px; font-size: 12px; color: var(--text-muted); }
+.roo-sub > span { white-space: nowrap; }
+.roo-sub > .roo-cust { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.roo-unsent { font-size: 11px; font-weight: 600; color: #d97706; }
+.rst-od-action-btn.rst-od-pay { background: var(--accent); color: #fff; }
+@media (prefers-reduced-motion: reduce) { .roo-row, .roo-new-btn { transition: none; } }

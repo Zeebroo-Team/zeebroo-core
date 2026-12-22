@@ -17,6 +17,9 @@ use Modules\Restaurant\Services\IngredientStockService;
 use Modules\Restaurant\Services\MenuOptionService;
 use Modules\Restaurant\Services\OrderService;
 use Modules\Restaurant\Services\RestaurantSettingsService;
+use Modules\Restaurant\Services\TableMoveService;
+use Modules\Restaurant\Services\BillDiscountService;
+use Modules\Restaurant\Services\TableStatusService;
 
 // Restaurant orders: per-business order numbers, when a table is freed,
 // stock going back on remove/cancel, and paying an order only once.
@@ -56,12 +59,20 @@ beforeEach(function () {
         '2026_06_18_400300_create_restaurant_tables_table',
         '2026_06_18_400400_create_restaurant_orders_table',
         '2026_06_18_400500_create_restaurant_order_items_table',
+        '2026_06_18_400600_create_restaurant_reservations_table',
         '2026_06_27_210000_add_product_id_to_restaurant_order_items',
         '2026_12_18_100000_scope_restaurant_order_numbers_and_store_stock_allocations',
         '2026_12_18_110000_add_delivery_details_to_restaurant_orders',
         '2026_12_18_120000_add_service_charge_and_tax_to_restaurant_orders',
         '2026_12_18_130000_add_options_to_restaurant_menu_and_order_items',
         '2026_12_18_140000_create_restaurant_order_payments_table',
+        '2026_12_24_110000_add_food_cost_to_restaurant_order_items',
+        '2026_12_24_120000_add_payment_method_to_restaurant_orders',
+        '2026_12_24_130000_add_bill_order_id_to_restaurant_orders',
+        '2026_12_24_140000_create_restaurant_item_removals_table',
+        '2026_12_24_170000_add_waiter_name_and_no_show_bookings',
+        '2026_12_24_180000_add_discount_details_to_restaurant_orders',
+        '2026_12_24_190000_add_combos_to_restaurant_menu_and_order_items',
     ] as $m) {
         (require base_path("Modules/Restaurant/database/migrations/{$m}.php"))->up();
     }
@@ -80,6 +91,7 @@ function rstOrderService(?SaleStockConsumptionService $stock = null, ?Ingredient
     $ingredients ??= tap(Mockery::mock(IngredientStockService::class), function ($m) {
         $m->shouldReceive('deductForOrder')->byDefault();
         $m->shouldReceive('restoreForOrder')->byDefault();
+        $m->shouldReceive('wasteForOrder')->byDefault();
     });
     $settings = Mockery::mock(RestaurantSettingsService::class);
     $settings->shouldReceive('snapshotFor')->andReturn([
@@ -184,18 +196,41 @@ it('cancels an order left with no lines instead of deleting it', function () {
         ->and(rstTableStatus())->toBe('available');
 });
 
-it('gives ingredients back when a served order is cancelled', function () {
+it('asks what happens to the ingredients of a cancelled order', function (array $steps, ?bool $foodMade, ?bool $restoreAsWaste, bool $waste) {
     $ingredients = Mockery::mock(IngredientStockService::class);
-    $ingredients->shouldReceive('deductForOrder')->once();
-    $ingredients->shouldReceive('restoreForOrder')->once();
+    $ingredients->shouldReceive('deductForOrder');
+    $ingredients->shouldReceive('restoreForOrder')->times($restoreAsWaste === null ? 0 : 1)
+        ->withArgs(fn ($o, $asWaste) => $asWaste === $restoreAsWaste);
+    $ingredients->shouldReceive('wasteForOrder')->times($waste ? 1 : 0);
     $svc = rstOrderService(null, $ingredients);
 
     $order = rstPlace($svc);
-    foreach (['preparing', 'ready', 'served', 'cancelled'] as $s) {
+    foreach ($steps as $s) {
         $svc->transitionStatus($order->fresh(), $s);
     }
 
-    expect($order->fresh()->status)->toBe('cancelled');
+    expect($svc->transitionStatus($order->fresh(), 'cancelled', $foodMade))->toBeTrue()
+        ->and($order->fresh()->status)->toBe('cancelled');
+})->with([
+    'not started'                  => [[], false, null, false],
+    'started, made'                => [['preparing'], true, null, true],
+    'started, not made'            => [['preparing'], false, null, false],
+    'started, nobody asked'        => [['preparing'], null, null, false],
+    'ready, nobody asked'          => [['preparing', 'ready'], null, null, true],
+    'served, made'                 => [['preparing', 'ready', 'served'], true, true, false],
+    'served, not made'             => [['preparing', 'ready', 'served'], false, false, false],
+]);
+
+it('counts a button pressed on two screens only once', function () {
+    $ingredients = Mockery::mock(IngredientStockService::class);
+    $ingredients->shouldReceive('deductForOrder')->once();
+    $svc   = rstOrderService(null, $ingredients);
+    $order = rstPlace($svc);
+    $order->update(['status' => 'ready']);
+    [$tillA, $tillB] = [$order->fresh(), $order->fresh()];
+
+    expect($svc->transitionStatus($tillA, 'served'))->toBeTrue()
+        ->and($svc->transitionStatus($tillB, 'served'))->toBeFalse();
 });
 
 it('will not take payment for a paid or cancelled order', function () {
@@ -401,6 +436,7 @@ function rstSplitServices(array &$sales, array $charges = []): array
     $ingredients = tap(Mockery::mock(IngredientStockService::class), function ($m) {
         $m->shouldReceive('deductForOrder')->byDefault();
         $m->shouldReceive('restoreForOrder')->byDefault();
+        $m->shouldReceive('wasteForOrder')->byDefault();
     });
     $settings = Mockery::mock(RestaurantSettingsService::class);
     $settings->shouldReceive('snapshotFor')->andReturn([
@@ -544,4 +580,294 @@ it('kitchen clear moves finished orders to served and cancels unfinished ones', 
     expect($done->fresh()->status)->toBe('served')
         ->and(rstTableStatus())->toBe('occupied')
         ->and($unfinished->fresh()->status)->toBe('cancelled');
+});
+
+it('charges the menu price plus options when a line is sold from a menu', function () {
+    (require base_path('Modules/Restaurant/database/migrations/2026_12_21_100000_create_restaurant_menus_tables.php'))->up();
+    $item = MenuItem::create(['business_id' => 1, 'name' => 'Rice', 'price' => 500, 'option_groups' => [
+        ['id' => 'g', 'name' => 'Size', 'min' => 0, 'max' => 1, 'options' => [['id' => 'l', 'name' => 'Large', 'price' => 50]]],
+    ]]);
+    $menu = \Modules\Restaurant\Models\Menu::create(['business_id' => 1, 'name' => 'Delivery', 'order_types' => ['delivery']]);
+    $menu->items()->sync([$item->id => ['price' => 650, 'sort_order' => 0]]);
+
+    $order = rstOrderService()->create(Business::find(1), ['order_type' => 'delivery', 'items' => [[
+        'menu_item_id' => $item->id, 'menu_id' => $menu->id, 'name' => 'Rice', 'quantity' => 2, 'unit_price' => 1, 'option_ids' => ['l'],
+    ]]]);
+
+    expect((float) $order->items()->first()->unit_price)->toBe(700.0)
+        ->and((float) $order->fresh()->total)->toBe(1400.0);
+});
+
+/** A takeaway (or other type) order added to the bill of another one. */
+function rstFollowUp(OrderService $svc, int $billOrderId, string $type = 'takeaway', int $businessId = 1): Order
+{
+    return $svc->create(Business::findOrFail($businessId), [
+        'order_type'    => $type,
+        'bill_order_id' => $billOrderId,
+        'items'         => [['name' => 'Tea', 'quantity' => 1, 'unit_price' => 100]],
+    ]);
+}
+
+it('puts follow-up orders on the first order\'s bill, whichever order they were added to', function () {
+    $svc    = rstOrderService();
+    $first  = rstPlace($svc);
+    $second = rstFollowUp($svc, $first->id);
+    $third  = rstFollowUp($svc, $second->id);
+    $other  = rstPlace($svc);
+
+    expect($first->fresh()->bill_order_id)->toBeNull()
+        ->and((int) $second->fresh()->bill_order_id)->toBe($first->id)
+        ->and((int) $third->fresh()->bill_order_id)->toBe($first->id)
+        ->and($other->fresh()->bill_order_id)->toBeNull()
+        ->and(Order::onBill($first->id)->orderBy('id')->pluck('id')->all())->toBe([$first->id, $second->id, $third->id]);
+
+    // The first order is cancelled, the bill goes on with the others.
+    $svc->cancel($first);
+    expect((int) rstFollowUp($svc, $third->id)->bill_order_id)->toBe($first->id);
+});
+
+it('gives a follow-up order its own bill when the first one is closed, of another type or not ours', function () {
+    $svc       = rstOrderService();
+    $cancelled = rstPlace($svc);
+    $svc->cancel($cancelled);
+    $open   = rstPlace($svc);
+    $theirs = rstPlace($svc, 2);
+
+    expect(rstFollowUp($svc, $cancelled->id)->bill_order_id)->toBeNull()
+        ->and(rstFollowUp($svc, $open->id, 'delivery')->bill_order_id)->toBeNull()
+        ->and(rstFollowUp($svc, $theirs->id)->bill_order_id)->toBeNull();
+});
+
+it('pays a takeaway bill of two orders together', function () {
+    $sales = [];
+    [$orders, $split] = rstSplitServices($sales);
+    $first  = rstPlace($orders);
+    $second = rstFollowUp($orders, $first->id);
+
+    $half = rstPay($split, [$first->id, $second->id], ['mode' => 'amount', 'amount' => 500]);
+    $rest = rstPay($split, [$first->id, $second->id], ['mode' => 'amount', 'amount' => 500]);
+
+    expect($half['balance'])->toEqual(500.0)
+        ->and($rest['balance'])->toEqual(0.0)
+        ->and($first->fresh()->status)->toBe('paid')
+        ->and($second->fresh()->status)->toBe('paid');
+});
+
+it('removes some of a dish and keeps who, when and why', function () {
+    $ingredients = Mockery::mock(IngredientStockService::class);
+    $ingredients->shouldReceive('wasteForItem')->once()->withArgs(fn ($o, $i, $qty) => $qty === 2);
+    $svc   = rstOrderService(null, $ingredients, [10]);
+    $order = rstPlace($svc, 1, null, [['name' => 'Kottu', 'quantity' => 3, 'unit_price' => 900]]);
+    $svc->transitionStatus($order, 'preparing');
+    $item = $order->items()->firstOrFail();
+
+    $svc->removeItem($order, $item, ['quantity' => 2, 'reason' => 'Took too long', 'food_made' => true, 'by' => User::findOrFail(1), 'require_reason' => true]);
+
+    expect($item->fresh()->quantity)->toBe(1)
+        ->and($order->fresh()->total)->toEqual('990.00')
+        ->and($order->fresh()->status)->toBe('preparing')
+        ->and((array) DB::table('restaurant_item_removals')->first(['name', 'quantity', 'order_status', 'food_made', 'reason', 'removed_by_id', 'removed_by_name']))
+        ->toEqual(['name' => 'Kottu', 'quantity' => 2, 'order_status' => 'preparing', 'food_made' => 1, 'reason' => 'Took too long', 'removed_by_id' => 1, 'removed_by_name' => 'Owner']);
+});
+
+it('asks for a reason only once the kitchen has started', function () {
+    $svc   = rstOrderService();
+    $order = rstPlace($svc, 1, null, [['name' => 'Kottu', 'quantity' => 3, 'unit_price' => 900]]);
+    $item  = $order->items()->firstOrFail();
+    $svc->removeItem($order, $item, ['quantity' => 1, 'require_reason' => true]);
+    expect($item->fresh()->quantity)->toBe(2);
+
+    $svc->transitionStatus($order, 'preparing');
+    foreach ([['reason' => null, 'food_made' => true], ['reason' => 'x', 'food_made' => null]] as $answers) {
+        expect(fn () => $svc->removeItem($order, $item, $answers + ['quantity' => 1, 'require_reason' => true]))->toThrow(ValidationException::class);
+    }
+    expect(fn () => $svc->removeItem($order, $item, ['quantity' => 3]))->toThrow(ValidationException::class, 'Only 2 x Kottu')
+        ->and($item->fresh()->quantity)->toBe(2)
+        ->and(DB::table('restaurant_item_removals')->count())->toBe(1);
+});
+
+it('will not remove a dish twice, or once any part of the bill is paid', function () {
+    $sales = [];
+    [$orders, $split] = rstSplitServices($sales);
+    $first  = rstPlace($orders, 1, null, [['name' => 'Tea', 'quantity' => 1, 'unit_price' => 100], ['name' => 'Cake', 'quantity' => 1, 'unit_price' => 50]]);
+    $second = rstFollowUp($orders, $first->id);
+    $tea    = $first->items()->where('name', 'Tea')->firstOrFail();
+    $orders->removeItem($first, $tea);
+    expect(fn () => $orders->removeItem($first, $tea))->toThrow(ValidationException::class, 'already removed');
+
+    rstPay($split, [$first->id, $second->id], ['mode' => 'amount', 'amount' => 50]); // closes the first order
+    expect($first->fresh()->status)->toBe('paid')
+        ->and(fn () => $orders->removeItem($second, $second->items()->firstOrFail()))->toThrow(ValidationException::class, 'already paid');
+});
+
+it('puts back only the removed part of packaged stock, batch by batch', function () {
+    DB::table('products')->insert(['id' => 7, 'business_id' => 1, 'name' => 'Coke', 'stock_quantity' => 10]);
+    $stock = Mockery::mock(SaleStockConsumptionService::class);
+    $stock->shouldReceive('consumeFifo')->once()->andReturn([['product_stock_layer_id' => 3, 'quantity' => 1.0], ['product_stock_layer_id' => 4, 'quantity' => 2.0]]);
+    $back = [];
+    $stock->shouldReceive('restoreSaleItem')->andReturnUsing(function ($layer, $qty) use (&$back) { $back[] = [$layer, $qty]; });
+    $svc   = rstOrderService($stock);
+    $order = rstPlace($svc, 1, null, [['name' => 'Coke', 'product_id' => 7, 'quantity' => 3, 'unit_price' => 200]]);
+    $coke  = $order->items()->firstOrFail();
+
+    $svc->removeItem($order, $coke, ['quantity' => 2]);
+    expect($back)->toBe([[3, 1.0], [4, 1.0]]);
+
+    $svc->removeItem($order, $coke);
+    expect($back)->toBe([[3, 1.0], [4, 1.0], [4, 1.0]])
+        ->and($order->fresh()->status)->toBe('cancelled');
+});
+
+it('moves the delivery fee to the next order when the first one is cancelled', function () {
+    $svc   = rstOrderService();
+    $first = $svc->create(Business::findOrFail(1), ['order_type' => 'delivery', 'delivery_fee' => 250, 'items' => [['name' => 'Kottu', 'quantity' => 1, 'unit_price' => 900]]]);
+    $next  = rstFollowUp($svc, $first->id, 'delivery');
+
+    $svc->removeItem($first, $first->items()->firstOrFail());
+
+    expect($first->fresh()->status)->toBe('cancelled')
+        ->and($next->fresh()->total)->toEqual('350.00');
+});
+
+it('finishes the booking when the guests pay, but keeps their table when only an order is cancelled', function () {
+    $svc    = rstOrderService();
+    $guests = \Modules\Restaurant\Models\Reservation::create([
+        'business_id' => 1, 'table_id' => 5, 'customer_name' => 'Nimal', 'party_size' => 2, 'reserved_at' => now(), 'status' => 'seated',
+    ]);
+
+    $svc->cancel(rstPlace($svc, 1, 5));
+    expect(rstTableStatus())->toBe('occupied')->and($guests->fresh()->status)->toBe('seated');
+
+    [$a, $b] = [rstPlace($svc, 1, 5), rstPlace($svc, 1, 5)];
+    $svc->markPaid($a, 1);
+    expect(rstTableStatus())->toBe('occupied')->and($guests->fresh()->status)->toBe('seated');
+    $svc->markPaid($b, 1);
+    expect(rstTableStatus())->toBe('available')->and($guests->fresh()->status)->toBe('completed');
+});
+
+function rstMove(OrderService $svc, int $from, int $to, bool $merge = false)
+{
+    return (new TableMoveService($svc, new TableStatusService()))
+        ->move(RestaurantTable::findOrFail($from), RestaurantTable::findOrFail($to), $merge);
+}
+
+it('moves every unpaid order and the seated booking to a free table', function () {
+    $svc = rstOrderService();
+    DB::table('restaurant_tables')->insert(['id' => 6, 'business_id' => 1, 'name' => 'T6', 'status' => 'available']);
+    $guests = \Modules\Restaurant\Models\Reservation::create([
+        'business_id' => 1, 'table_id' => 5, 'customer_name' => 'Nimal', 'party_size' => 2, 'reserved_at' => now(), 'status' => 'seated',
+    ]);
+    $old = rstPlace($svc, 1, 5);
+    $old->update(['status' => 'paid']); // the guests before them
+    [$a, $b] = [rstPlace($svc, 1, 5), rstPlace($svc, 1, 5)];
+
+    expect(rstMove($svc, 5, 6)->modelKeys())->toBe([$a->id, $b->id])
+        ->and([$a->fresh()->table_id, $b->fresh()->table_id, $old->fresh()->table_id])->toEqual([6, 6, 5])
+        ->and(rstTableStatus())->toBe('available')
+        ->and(RestaurantTable::find(6)->status)->toBe('occupied')
+        ->and($guests->fresh()->table_id)->toEqual(6);
+
+    $svc->markPaid($a->fresh(), 1);
+    $svc->markPaid($b->fresh(), 1);
+    expect(RestaurantTable::find(6)->status)->toBe('available')->and($guests->fresh()->status)->toBe('completed');
+});
+
+it('merges two tables, and the bill they join decides about the service charge', function () {
+    $svc = rstOrderService(charges: [10, []]);
+    DB::table('restaurant_tables')->insert(['id' => 6, 'business_id' => 1, 'name' => 'T6', 'status' => 'available']);
+    [$a, $b] = [rstPlace($svc, 1, 5), rstPlace($svc, 1, 6)];
+    $svc->setServiceChargeWaived($b, true);
+
+    rstMove($svc, 5, 6, true);
+    expect($a->fresh()->table_id)->toEqual(6)
+        ->and($a->fresh()->total)->toEqual('900.00')
+        ->and(Order::where('table_id', 6)->count())->toBe(2)
+        ->and(rstTableStatus())->toBe('available');
+});
+
+it('refuses a move that no longer fits what is on the tables', function () {
+    $svc = rstOrderService();
+    DB::table('restaurant_tables')->insert([
+        ['id' => 6, 'business_id' => 1, 'name' => 'T6', 'status' => 'available'],
+        ['id' => 7, 'business_id' => 1, 'name' => 'T7', 'status' => 'inactive'],
+    ]);
+    $no = fn (int $from, int $to, bool $merge, string $why) => expect(fn () => rstMove($svc, $from, $to, $merge))->toThrow(ValidationException::class, $why);
+
+    $no(5, 6, false, 'has no open order');
+    $a = rstPlace($svc, 1, 5);
+    $no(5, 5, false, 'Choose another table');
+    $no(5, 7, false, 'is not in use');
+    $no(5, 6, true, 'is free now');
+    $b = rstPlace($svc, 1, 6);
+    $no(5, 6, false, 'was taken a moment ago');
+
+    // Part of either bill paid
+    foreach ([[$a, 'T5'], [$b, 'T6']] as [$order, $name]) {
+        DB::table('restaurant_order_payments')->delete();
+        DB::table('restaurant_order_payments')->insert(['business_id' => 1, 'order_id' => $order->id, 'sale_id' => 1, 'mode' => 'amount', 'amount' => 100]);
+        $no(5, 6, true, "Part of the bill of {$name}");
+    }
+    expect($a->fresh()->table_id)->toEqual(5);
+});
+
+function rstDiscount(OrderService $svc, array $orders, ?array $discount): \Illuminate\Support\Collection
+{
+    return (new BillDiscountService($svc))->apply(Business::findOrFail(1), array_map(fn ($o) => $o->id, $orders), $discount, User::findOrFail(1));
+}
+
+it('takes a % off the whole bill before the service charge and tax, and keeps it for dishes sent later', function () {
+    $svc = rstOrderService(charges: [10, [['name' => 'VAT', 'type' => 'percent', 'value' => 18]]]);
+    $a   = rstPlace($svc, 1, 5, [['name' => 'Kottu', 'quantity' => 1, 'unit_price' => 1000]]);
+    $b   = rstPlace($svc, 1, 5, [['name' => 'Tea', 'quantity' => 2, 'unit_price' => 250]]);
+
+    rstDiscount($svc, [$a, $b], ['type' => 'percent', 'value' => 10, 'reason' => 'Birthday']);
+    $a->refresh();
+    // 1000 - 100 = 900; service 90; VAT 18% of 990 = 178.20
+    expect([$a->discount_amount, $a->service_charge, $a->tax_amount, $a->total])->toEqual(['100.00', '90.00', '178.20', '1168.20'])
+        ->and($b->fresh()->discount_amount)->toEqual('50.00')
+        ->and([$a->discount_reason, $a->discount_by_name])->toBe(['Birthday', 'Owner'])
+        ->and($svc->discountLabel($a))->toBe('Discount (10%) - Birthday');
+
+    $c = rstPlace($svc, 1, 5, [['name' => 'Cake', 'quantity' => 1, 'unit_price' => 400]]);
+    expect([$c->fresh()->discount_amount, $c->fresh()->discount_reason])->toEqual(['40.00', 'Birthday']);
+    expect(rstPlace($svc, 1, null)->fresh()->discount_amount)->toEqual('0.00'); // another bill
+
+    $svc->addItem($a, ['name' => 'Soup', 'quantity' => 1, 'unit_price' => 500]);
+    expect($a->fresh()->discount_amount)->toEqual('150.00');
+
+    rstDiscount($svc, [$a, $b, $c], null);
+    expect([$a->fresh()->discount_amount, $a->fresh()->discount_type, $a->fresh()->total])->toEqual(['0.00', null, '1947.00']);
+});
+
+it('shares an amount across the orders of the bill, never more than the dishes', function () {
+    $svc = rstOrderService();
+    $a   = rstPlace($svc, 1, 5, [['name' => 'Kottu', 'quantity' => 1, 'unit_price' => 1000]]);
+    $b   = rstPlace($svc, 1, 5, [['name' => 'Rice', 'quantity' => 1, 'unit_price' => 500]]);
+
+    rstDiscount($svc, [$a, $b], ['type' => 'amount', 'value' => 100, 'reason' => 'Complaint']);
+    expect([$a->fresh()->discount_amount, $b->fresh()->discount_amount])->toEqual(['66.67', '33.33'])
+        ->and($a->fresh()->total + $b->fresh()->total)->toEqual(1400.0);
+    // An amount is not given again to dishes sent later
+    expect(rstPlace($svc, 1, 5)->fresh()->discount_amount)->toEqual('0.00');
+
+    $no = fn (?array $d, array $orders, string $why) => expect(fn () => rstDiscount($svc, $orders, $d))->toThrow(ValidationException::class, $why);
+    $no(['type' => 'amount', 'value' => 1600, 'reason' => 'x'], [$a, $b], 'more than the dishes');
+    $no(['type' => 'percent', 'value' => 120, 'reason' => 'x'], [$a], 'at most 100%');
+    $b->update(['status' => 'paid']);
+    $no(['type' => 'percent', 'value' => 5, 'reason' => 'x'], [$a, $b], 'changed on another screen');
+    DB::table('restaurant_order_payments')->insert(['business_id' => 1, 'order_id' => $a->id, 'sale_id' => 1, 'mode' => 'amount', 'amount' => 100]);
+    $no(['type' => 'percent', 'value' => 5, 'reason' => 'x'], [$a], 'already paid');
+});
+
+it('puts the discount on the sale as its own line, so the sale adds up', function () {
+    $sales = [];
+    [$orders] = rstSplitServices($sales, [10, []]);
+    $order = rstPlace($orders, 1, 5, [['name' => 'Kottu', 'quantity' => 2, 'unit_price' => 500]]);
+    rstDiscount($orders, [$order], ['type' => 'amount', 'value' => 200, 'reason' => 'Staff meal']);
+
+    $orders->complete($order->fresh(), Business::findOrFail(1), User::findOrFail(1), 'cash');
+    $lines = $sales[0]['lines'];
+    expect($sales[0]['total'])->toEqual(880.0)
+        ->and($lines[1])->toEqual(['Discount - Staff meal', 1, -200.0, -200.0])
+        ->and(round(array_sum(array_column($lines, 3)), 2))->toEqual(880.0);
 });

@@ -36,7 +36,7 @@
     <span style="padding:5px 13px;border-radius:999px;font-size:12px;font-weight:800;flex-shrink:0;
                  background:color-mix(in srgb,{{ $reservation->statusColor() }} 14%,transparent);
                  color:{{ $reservation->statusColor() }};">
-      {{ ucfirst($reservation->status) }}
+      {{ \Modules\Restaurant\Models\Reservation::label($reservation->status) }}
     </span>
   </div>
 

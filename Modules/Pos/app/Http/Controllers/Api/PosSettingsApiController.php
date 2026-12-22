@@ -13,6 +13,7 @@ use Modules\Pos\Services\PosSettingsService;
 use Modules\Product\Models\Product;
 use Modules\Product\Models\ProductCategory;
 use Modules\Product\Models\ProductStockLayer;
+use Modules\Restaurant\Models\Menu;
 use Modules\Restaurant\Models\MenuItem;
 use Modules\Restaurant\Models\Order;
 use Modules\Restaurant\Models\RestaurantTable;
@@ -273,6 +274,8 @@ class PosSettingsApiController extends Controller
                 'stock'      => ProductStockLayer::where('business_id', $bizId)->max('updated_at'),
                 'tables'     => RestaurantTable::where('business_id', $bizId)->max('updated_at'),
                 'menu_items' => MenuItem::where('business_id', $bizId)->max('updated_at'),
+                // With the count, so deleting a menu is noticed too
+                'rst_menus'  => Menu::where('business_id', $bizId)->max('updated_at') . '#' . Menu::where('business_id', $bizId)->count(),
                 'rst_orders' => Order::where('business_id', $bizId)->max('updated_at'),
             ],
         ]);

@@ -117,6 +117,28 @@ class IngredientApiController extends Controller
         return response()->json(['data' => ['quantity' => (float) $ingredient->quantity]]);
     }
 
+    public function waste(Request $request, Ingredient $ingredient): JsonResponse
+    {
+        $business = $this->requireBusiness($request);
+        if (! ($business instanceof \Modules\Business\Models\Business)) {
+            return response()->json(['error' => 'Business not found'], 404);
+        }
+        if ((int) $ingredient->business_id !== (int) $business->id) {
+            return response()->json(['error' => 'Not found'], 404);
+        }
+
+        $data = $request->validate([
+            'quantity'   => ['required', 'numeric', 'min:0.001', 'max:99999999'],
+            'reason'     => ['required', 'string', 'max:200'],
+            'client_ref' => ['required', 'uuid'],
+        ]);
+
+        $this->stockService->recordWaste($ingredient, round((float) $data['quantity'], 3), '', $data['reason'], $data['client_ref']);
+        $ingredient->refresh();
+
+        return response()->json(['data' => ['quantity' => (float) $ingredient->quantity]]);
+    }
+
     public function transactions(Request $request, Ingredient $ingredient): JsonResponse
     {
         $business = $this->requireBusiness($request);
@@ -128,8 +150,9 @@ class IngredientApiController extends Controller
         }
 
         $transactions = StockTransaction::where('ingredient_id', $ingredient->id)
-            ->latest()
-            ->paginate(30);
+            ->latest()->latest('id')
+            ->paginate(30)
+            ->through(fn (StockTransaction $t) => $t->toArray() + ['type_label' => $t->typeLabel()]);
 
         return response()->json($transactions);
     }

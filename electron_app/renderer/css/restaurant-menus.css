@@ -1,0 +1,63 @@
+/* Restaurant > Menus (js/restaurant-menus.js). List rows reuse .rsv-row from restaurant-reservations.css */
+.rmn-badge { flex-shrink: 0; padding: 3px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 600; color: var(--text-muted); background: color-mix(in srgb, var(--text) 8%, transparent); }
+.rmn-badge.now { color: #15803d; background: rgba(34,197,94,.15); }
+.rmn-badge.later { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+body.dark .rmn-badge.now { color: #4ade80; }
+
+/* Window: settings on the left, items on the right */
+.mac-window.rmn-window { width: 900px; }
+.rmn-window .rmn-body { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 20px; }
+.rmn-side { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.rmn-side .rss-group, .rmn-side .rss-note { margin: 0; flex-shrink: 0; }
+.rmn-side .rss-check .mac-switch { width: 32px; height: 19px; }
+.rmn-side .rss-group-title { margin: 4px 4px -4px; }
+#rmn-times label { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; }
+.rmn-window #rmn-times input { width: 98px; padding: 0 6px; }
+body.dark #rmn-times input { color-scheme: dark; }
+.rmn-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.rmn-days button {
+  height: 28px; padding: 0; border: 0; border-radius: 7px; font: inherit; font-size: 11.5px; font-weight: 600; cursor: pointer;
+  color: var(--mac-muted); background: color-mix(in srgb, var(--mac-text) 7%, transparent);
+}
+.rmn-days button.on { color: #fff; background: var(--accent); }
+.rmn-window button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.rmn-main { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.rmn-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.rmn-window .rmn-bar > input { width: 180px; }
+.rmn-seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: 8px; background: color-mix(in srgb, var(--mac-text) 8%, transparent); }
+.rmn-seg button { height: 26px; padding: 0 12px; border: 0; border-radius: 6px; background: none; color: var(--mac-text); font: inherit; font-size: 12.5px; white-space: nowrap; cursor: pointer; }
+.rmn-seg button.active { background: var(--mac-field); font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.14); }
+.rmn-list { height: 440px; overflow-y: auto; border-radius: 10px; background: var(--mac-panel); box-shadow: 0 0 0 .5px var(--mac-line); }
+.rmn-window.mac-zoomed .rmn-list { height: calc(100vh - 210px); }
+.rmn-cat {
+  position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 10px; padding: 7px 12px;
+  font-size: 12.5px; font-weight: 600; color: var(--mac-text); background: color-mix(in srgb, var(--mac-text) 5%, var(--surface)); cursor: pointer;
+}
+.rmn-cat span { margin-left: auto; font-weight: 400; color: var(--mac-muted); }
+.rmn-list input[type="checkbox"] { width: 15px; height: 15px; margin: 0; flex-shrink: 0; accent-color: var(--accent); }
+.rmn-item { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 3px 12px; font-size: 13px; color: var(--mac-text); border-bottom: .5px solid var(--mac-line); }
+label.rmn-item { padding-left: 26px; cursor: pointer; }
+.rmn-item-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.rmn-item-name small { margin-left: 6px; color: var(--mac-muted); }
+.rmn-item-price { color: var(--mac-muted); }
+.rmn-window .rmn-item input[type="number"] { width: 110px; text-align: right; }
+.rmn-item.is-dragging { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.rmn-grip { width: 22px; height: 26px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--mac-muted); cursor: grab; touch-action: none; }
+.rmn-list .rmn-hint { margin: 10px 14px; }
+.rmn-none { padding: 60px 20px; text-align: center; font-size: 13px; color: var(--mac-muted); }
+.rmn-err { flex: 1; min-width: 0; font-size: 12.5px; color: #dc2626; }
+body.dark .rmn-err { color: #f87171; }
+@media (max-width: 820px) { .rmn-window .rmn-body { grid-template-columns: 1fr; } }
+
+/* Menu picker: Restaurant POS (next to the search box) and the New Order window */
+#rst-pos-menu { margin-left: 8px; }
+.rmn-picker {
+  height: 30px; max-width: 220px; flex-shrink: 0; padding: 0 8px; border: 1px solid var(--border); border-radius: 8px;
+  background: var(--surface); color: var(--text); font: inherit; font-size: 12.5px; text-overflow: ellipsis;
+}
+.rmn-choices { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+/* The app's own checkbox style has no "some of them" state */
+.rmn-window .rmn-list input[type="checkbox"]:indeterminate {
+  box-shadow: none; background: var(--mac-accent) linear-gradient(#fff, #fff) center / 8px 2px no-repeat;
+}

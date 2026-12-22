@@ -321,9 +321,9 @@ body.dark .rgd-win-btn { background: rgba(118,118,128,.24); }
 .rgd-launch:hover { background: var(--accent); color: #fff; transform: scale(1.06); }
 .rgd-launch:active { transform: scale(.94); }
 .rgd-launch:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(78,142,247,.35); }
-/* Restaurant sub-tabs: sit on the right, above the tab underline */
+/* Restaurant sub-tabs: sit on the right */
 #panel-restaurant > .fin-subnav { align-items: center; }
-#panel-restaurant > .fin-subnav .rgd-launch { margin: 0 2px 6px auto; }
+#panel-restaurant > .fin-subnav .rgd-launch { margin: 0 2px 0 auto; }
 /* Restaurant POS order bar: tabs on the left, ? on the right */
 .rst-tbl-tabs-bar:has(.rgd-launch) { display: flex; align-items: center; gap: 10px; }
 .rst-tbl-tabs-bar:has(.rgd-launch) .rst-tbl-tabs-scroll { min-width: 0; flex: 0 1 auto; }

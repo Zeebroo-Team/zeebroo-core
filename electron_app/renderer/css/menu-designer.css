@@ -1,0 +1,52 @@
+/* Menu Designer (js/menu-designer.js).
+   Everything shared with Customer Display is in customer-display-manager.css. */
+
+.mds-target { display: flex; flex-direction: column; gap: 5px; padding: 4px 6px 10px; }
+.mds-target label { font-size: 11.5px; font-weight: 600; color: var(--mac-muted); }
+.mds-target small { font-size: 11.5px; line-height: 1.35; color: var(--mac-muted); }
+
+.mds-window .cdm-group { gap: 6px; }
+.mds-window .mds-tps { grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); }
+
+/* Template pictures: name, then a card with lines (list) or tiles (grid) */
+.mds-art {
+  box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 12px 12px 0;
+  aspect-ratio: 4 / 4.4; border-radius: 8px; overflow: hidden; box-shadow: inset 0 0 0 1px rgba(127, 127, 127, .22);
+}
+.mds-art em { width: 50%; height: 7px; border-radius: 3px; background: var(--t); flex: none; }
+.mds-art u { flex: 1; width: 100%; box-sizing: border-box; padding: 18px 9px 0; border-radius: 6px 6px 0 0; display: flex; flex-direction: column; gap: 8px; background: linear-gradient(var(--a), var(--a)) 9px 8px / 42% 4px no-repeat, var(--p); }
+.mds-art i { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--t) 62%, transparent 62% 80%, var(--a) 80%); opacity: .75; }
+.mds-art.grid u { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 26px; gap: 6px; }
+.mds-art.grid i { height: auto; border-radius: 4px; background: linear-gradient(color-mix(in srgb, var(--a) 45%, var(--p)) 60%, color-mix(in srgb, var(--t) 16%, var(--p)) 60%); opacity: 1; }
+
+/* Ready backgrounds */
+.mds-bgs { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; }
+.mds-bg { display: flex; flex-direction: column; gap: 5px; padding: 0; border: 0; background: none; color: var(--mac-text); font: inherit; font-size: 12px; cursor: pointer; }
+.mds-bg span { height: 74px; border-radius: 10px; box-shadow: inset 0 0 0 1px rgba(127, 127, 127, .3); }
+.mds-bg b { font-weight: 500; }
+.mds-bg.on span { box-shadow: 0 0 0 2px var(--mac-panel), 0 0 0 4px var(--accent-dark, #2563eb); }
+.mds-bg.on b { font-weight: 700; }
+
+/* Download rows */
+.mds-dl { display: flex; align-items: center; gap: 8px; padding: 13px 14px; border-radius: 12px; background: var(--mac-fill); }
+.mds-dl + .mds-dl { margin-top: 10px; }
+.mds-dl > div:first-child { flex: 1; min-width: 0; }
+.mds-dl b { display: block; font-size: 13px; }
+.mds-dl small { display: block; margin-top: 2px; font-size: 11.5px; line-height: 1.4; color: var(--mac-muted); }
+.mds-dl button { flex-shrink: 0; }
+
+/* Preview */
+.mds-stage { display: flex; justify-content: center; }
+.mds-frame { position: relative; box-sizing: border-box; overflow: hidden; background: #fff; box-shadow: 0 0 0 1px rgba(127, 127, 127, .25), 0 12px 30px rgba(15, 23, 42, .18); }
+.mds-frame iframe { display: block; border: 0; transform-origin: 0 0; }
+.mds-frame.is-page { border: 10px solid #15181e; border-radius: 34px; }
+.mds-frame.is-qr, .mds-frame.is-card { border-radius: 8px; }
+.mds-big-panel { width: min(1080px, 86vw); height: 88vh; }
+
+/* Copy button after a copy */
+.mac-window .po-btn-ghost[data-link] { transition: background-color .2s ease, border-color .2s ease, color .2s ease; }
+.mac-window .po-btn-ghost.mds-copied, .mac-window .po-btn-ghost.mds-copied:hover { background: #34c759; border-color: #34c759; color: #fff; animation: mds-copied-pop .3s ease; }
+.mds-copied i { animation: mds-copied-tick .35s cubic-bezier(.34, 1.56, .64, 1); }
+@keyframes mds-copied-pop { 40% { transform: scale(1.06); } }
+@keyframes mds-copied-tick { from { transform: scale(0) rotate(-45deg); } }
+@media (prefers-reduced-motion: reduce) { .mac-window .po-btn-ghost.mds-copied, .mds-copied i { animation: none; } }

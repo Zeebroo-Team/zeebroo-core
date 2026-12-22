@@ -1,0 +1,36 @@
+/* Restaurant > Reservations (js/restaurant-reservations.js) */
+.rsv-row {
+  display: flex; align-items: center; gap: 14px; padding: 10px 14px;
+  border: 1px solid var(--border-light); border-radius: 10px; background: var(--surface);
+  cursor: pointer; transition: border-color .13s, box-shadow .13s;
+}
+.rsv-row:hover { border-color: var(--accent); box-shadow: 0 2px 8px rgba(0,0,0,.06); }
+.rsv-when { width: 96px; flex-shrink: 0; }
+.rsv-time { font-size: 15px; font-weight: 700; color: var(--text); }
+.rsv-date { font-size: 11.5px; color: var(--text-muted); }
+.rsv-info { flex: 1; min-width: 0; }
+.rsv-name { font-size: 13.5px; font-weight: 600; color: var(--text); }
+.rsv-meta { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 2px; font-size: 12px; color: var(--text-muted); }
+.rsv-meta i { margin-right: 4px; font-size: 10px; }
+.rsv-name, .rsv-notes { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.rsv-notes { margin-top: 3px; font-size: 12px; color: var(--text-muted); }
+.rsv-acts { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.rsv-btn {
+  height: 28px; padding: 0 12px; border: 1px solid var(--border); border-radius: 7px;
+  background: var(--surface); color: var(--text); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer;
+}
+.rsv-btn:hover { border-color: var(--accent); color: var(--accent); }
+.rsv-btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.rsv-btn.primary:hover { background: var(--accent-dark); }
+.rsv-btn.danger:hover { border-color: #dc2626; color: #dc2626; }
+.rsv-btn.icon { width: 28px; padding: 0; }
+.rsv-btn:disabled { opacity: .6; cursor: default; }
+.rsv-footer { display: flex; align-items: center; justify-content: space-between; min-height: 32px; }
+.rsv-pager { display: inline-flex; gap: 4px; }
+.rsv-pager button {
+  width: 26px; height: 22px; border: 1px solid var(--border); border-radius: 6px;
+  background: var(--surface); color: var(--text); font-size: 10px; cursor: pointer;
+}
+.rsv-pager button:disabled { opacity: .4; cursor: default; }
+.mac-window.rsv-window { width: 600px; }
+body.dark .rsv-window input[type="datetime-local"] { color-scheme: dark; }

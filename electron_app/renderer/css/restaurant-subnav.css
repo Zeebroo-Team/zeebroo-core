@@ -1,0 +1,38 @@
+/* Restaurant sub-tabs and the Restaurant POS order bar: same look and motion as the
+   CRM tabs (_slideTabPill in js/app.js) */
+#panel-restaurant > .fin-subnav, .rst-tbl-tabs-bar {
+  --rst-fill: rgba(118, 118, 128, .12); --rst-muted: #6e6e73; --rst-text: #1d1d1f; --rst-accent: #007aff;
+  border-bottom-color: rgba(0, 0, 0, .08);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+}
+#panel-restaurant > .fin-subnav { padding: 10px 16px; }
+body.dark #panel-restaurant > .fin-subnav, body.dark .rst-tbl-tabs-bar {
+  --rst-fill: rgba(118, 118, 128, .24); --rst-muted: #98989d; --rst-text: #f5f5f7; --rst-accent: #0a84ff;
+  border-bottom-color: rgba(255, 255, 255, .09);
+}
+.rst-subnav-track { position: relative; display: flex; align-items: center; gap: 2px; min-width: 0; }
+#panel-restaurant > .fin-subnav .fin-subnav-btn {
+  position: relative; z-index: 1; margin: 0; padding: 5px 14px; border: 0; border-radius: 7px;
+  font-family: inherit; font-size: 13px; font-weight: 500; color: var(--rst-muted); white-space: nowrap;
+  transition: background .2s, color .2s, transform .25s cubic-bezier(.34, 1.4, .5, 1);
+}
+#panel-restaurant > .fin-subnav .fin-subnav-btn:hover { background: var(--rst-fill); color: var(--rst-text); }
+#panel-restaurant > .fin-subnav .fin-subnav-btn:active { transform: scale(.95); transition-duration: .08s; }
+#panel-restaurant > .fin-subnav .fin-subnav-btn.active { background: var(--rst-fill); color: var(--rst-text); font-weight: 600; }
+#panel-restaurant > .fin-subnav .fin-subnav-btn.active i { color: var(--rst-accent); }
+#panel-restaurant > .fin-subnav .has-pill .fin-subnav-btn.active { background: transparent; }
+.rst-subnav-pill {
+  position: absolute; top: 0; bottom: 0; left: 0; width: 0; border-radius: 7px; background: var(--rst-fill);
+  opacity: 0; pointer-events: none;
+  transition: transform .5s cubic-bezier(.34, 1.25, .5, 1), width .5s cubic-bezier(.34, 1.25, .5, 1), opacity .25s ease;
+}
+.rst-subnav-pill.no-anim { transition: none; }
+/* Nine tabs: tighten before they run into the guide button */
+@media (max-width: 1250px) { #panel-restaurant > .fin-subnav .fin-subnav-btn { padding: 5px 8px; font-size: 12.5px; } }
+
+.rst-view-enter { animation: rstViewIn .42s cubic-bezier(.32, .72, 0, 1); transform-origin: 50% 0; }
+@keyframes rstViewIn { from { opacity: 0; transform: scale(.985); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .rst-subnav-pill, #panel-restaurant > .fin-subnav .fin-subnav-btn, .rst-tbl-tab { transition: none; }
+  .rst-view-enter { animation: none; }
+}

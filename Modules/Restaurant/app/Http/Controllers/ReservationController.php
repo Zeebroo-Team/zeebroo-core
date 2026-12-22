@@ -5,6 +5,7 @@ namespace Modules\Restaurant\Http\Controllers;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Modules\Business\Models\Business;
 use Modules\Restaurant\Http\Controllers\Concerns\ResolvesRestaurantBusiness;
 use Modules\Restaurant\Models\Reservation;
 use Modules\Restaurant\Models\RestaurantTable;
@@ -46,23 +47,25 @@ class ReservationController extends Controller
         $business = $this->requireBusiness($request);
         if ($business instanceof RedirectResponse) return $business;
 
-        $data = $request->validate([
-            'customer_name'    => ['required', 'string', 'max:255'],
-            'customer_phone'   => ['nullable', 'string', 'max:30'],
-            'customer_email'   => ['nullable', 'email', 'max:255'],
-            'party_size'       => ['required', 'integer', 'min:1', 'max:500'],
-            'table_id'         => ['nullable', 'integer', 'exists:restaurant_tables,id'],
-            'reserved_at'      => ['required', 'date'],
-            'duration_minutes' => ['nullable', 'integer', 'min:15', 'max:480'],
-            'notes'            => ['nullable', 'string', 'max:1000'],
-        ]);
+        $data = $request->validate($this->reservations->rules($business));
 
         $data['status']           = 'pending';
-        $data['duration_minutes'] = $data['duration_minutes'] ?? 90;
+        $data['duration_minutes'] = $data['duration_minutes'] ?? Reservation::DEFAULT_DURATION;
 
+        $clash = $this->clashNote($business, $data);
         $this->reservations->create($business, $data);
 
-        return redirect()->route('restaurant.reservations.index')->with('status', 'Reservation created.');
+        return redirect()->route('restaurant.reservations.index')->with('status', 'Reservation created.' . $clash);
+    }
+
+    /** Added to the saved message when the table is already booked at that time. */
+    private function clashNote(Business $business, array $data, ?Reservation $ignore = null): string
+    {
+        $first = $this->reservations->overlapping($business, $data, $ignore)->first();
+
+        return $first
+            ? " Warning: {$first->table?->name} is also booked for {$first->customer_name} at {$first->reserved_at->format('d M Y, g:i A')}."
+            : '';
     }
 
     public function edit(Request $request, Reservation $reservation): \Illuminate\View\View|RedirectResponse
@@ -84,21 +87,14 @@ class ReservationController extends Controller
         if ($business instanceof RedirectResponse) return $business;
         abort_unless((int) $reservation->business_id === (int) $business->id, 404);
 
-        $data = $request->validate([
-            'customer_name'    => ['required', 'string', 'max:255'],
-            'customer_phone'   => ['nullable', 'string', 'max:30'],
-            'customer_email'   => ['nullable', 'email', 'max:255'],
-            'party_size'       => ['required', 'integer', 'min:1', 'max:500'],
-            'table_id'         => ['nullable', 'integer', 'exists:restaurant_tables,id'],
-            'reserved_at'      => ['required', 'date'],
-            'duration_minutes' => ['nullable', 'integer', 'min:15', 'max:480'],
-            'status'           => ['required', 'in:pending,confirmed,seated,completed,cancelled'],
-            'notes'            => ['nullable', 'string', 'max:1000'],
-        ]);
+        $data = $request->validate($this->reservations->rules($business, true));
 
+        $data['duration_minutes'] = $data['duration_minutes'] ?? Reservation::DEFAULT_DURATION;
+
+        $clash = $this->clashNote($business, $data, $reservation);
         $this->reservations->update($reservation, $data);
 
-        return redirect()->route('restaurant.reservations.index')->with('status', 'Reservation updated.');
+        return redirect()->route('restaurant.reservations.index')->with('status', 'Reservation updated.' . $clash);
     }
 
     public function quickStatus(Request $request, Reservation $reservation): RedirectResponse
@@ -107,10 +103,10 @@ class ReservationController extends Controller
         if ($business instanceof RedirectResponse) return $business;
         abort_unless((int) $reservation->business_id === (int) $business->id, 404);
 
-        $newStatus = $request->validate(['status' => ['required', 'in:pending,confirmed,seated,completed,cancelled']])['status'];
+        $newStatus = $request->validate(['status' => ['required', 'in:' . implode(',', Reservation::STATUSES)]])['status'];
         $this->reservations->changeStatus($reservation, $newStatus);
 
-        return back()->with('status', 'Reservation marked as ' . ucfirst($newStatus) . '.');
+        return back()->with('status', 'Reservation marked as ' . Reservation::label($newStatus) . '.');
     }
 
     public function destroy(Request $request, Reservation $reservation): RedirectResponse

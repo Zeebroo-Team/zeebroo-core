@@ -5,10 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Kitchen Display</title>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+  <link rel="stylesheet" href="css/restaurant-sold-out.css">
   <link rel="stylesheet" href="css/kitchen.css">
-  <style>
-    body { display: flex; flex-direction: column; height: 100vh; }
-  </style>
 </head>
 <body>
 
@@ -16,7 +14,7 @@
   <div class="kds-titlebar">
     <div class="kds-titlebar-brand">
       <i class="fa fa-fire-burner"></i>
-      Kitchen Display
+      <span id="kds-title">Kitchen Display</span>
     </div>
 
     <div class="kds-filter-tabs">
@@ -38,8 +36,11 @@
     </div>
 
     <div class="kds-titlebar-right">
-      <span class="kds-live-pill"><i class="fa fa-circle"></i> Live</span>
+      <span class="kds-live-pill" id="kds-live"><i class="fa fa-circle"></i> <span>Live</span></span>
       <span class="kds-last-update" id="kds-last-update"></span>
+      <button class="kds-soldout-btn" id="btn-soldout" title="Mark dishes that ran out, or put them back on sale">
+        <i class="fa fa-ban"></i> Sold out <b id="cnt-soldout" style="display:none"></b>
+      </button>
       <button class="kds-wbtn" id="btn-refresh" title="Refresh now">
         <i class="fa fa-rotate-right"></i>
       </button>
@@ -55,14 +56,18 @@
     </div>
   </div>
 
+  <!-- ── Items still to cook, added up over all orders (optional) ── -->
+  <div id="kds-totals" style="display:none"></div>
+
   <!-- ── Order ticket grid ── -->
   <div id="kds-grid">
     <div class="kds-empty" id="kds-loading">
       <i class="fa fa-spinner fa-spin"></i>
-      <p>Loading orders…</p>
+      <p>Loading orders...</p>
     </div>
   </div>
 
+  <script src="js/restaurant-sold-out.js"></script>
   <script src="js/kitchen.js"></script>
 </body>
 </html>

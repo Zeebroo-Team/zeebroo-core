@@ -601,17 +601,25 @@ const API = (() => {
     rstItemStatuses:   (qs)              => request('GET',   `/restaurant/orders/item-statuses?${qs}`),
     rstOrders:         (q, status, page, type) => request('GET', `/restaurant/orders?q=${encodeURIComponent(q||'')}&status=${status||'all'}&page=${page||1}&type=${type||'all'}`),
     rstUpdateDelivery: (id, body)         => request('PATCH', `/restaurant/orders/${id}/delivery`, body),
+    rstBillDiscount:   (orderIds, body)   => request('POST',  '/restaurant/orders/discount', { order_ids: orderIds, ...body }),
     rstOrderCharges:   (id, waived)       => request('PATCH', `/restaurant/orders/${id}/charges`, { service_charge_waived: !!waived }),
     rstSettings:       ()                 => request('GET',   '/restaurant/settings'),
     rstSaveSettings:   (body)             => request('PUT',   '/restaurant/settings', body),
+    // Kitchen Display settings (js/kitchen-display-manager.js)
+    rstKitchenDisplay:       ()           => request('GET',   '/restaurant/kitchen-display'),
+    rstKitchenDisplayUpdate: (body)       => request('PUT',   '/restaurant/kitchen-display', body),
     rstOrder:          (id)               => request('GET',   `/restaurant/orders/${id}`),
     rstTableOrders:    (tableId)          => request('GET',   `/restaurant/orders?table_id=${tableId}&status=unpaid`),
+    // Every unpaid takeaway and delivery order, and the orders of one of those bills
+    rstOpenOrders:     (page)             => request('GET',   `/restaurant/orders?status=unpaid&type=takeaway,delivery&per_page=100&page=${page||1}`),
+    rstBillOrders:     (billId)           => request('GET',   `/restaurant/orders?bill=${billId}&status=unpaid&per_page=100`),
     rstCreateOrder:    (body)             => request('POST',  '/restaurant/orders', body),
-    rstOrderStatus:    (id, status)       => request('PATCH', `/restaurant/orders/${id}/status`, { status }),
-    rstKdsOrders:      ()                 => request('GET',   '/restaurant/orders?status=open&per_page=100'),
+    rstOrderStatus:    (id, status, extra) => request('PATCH', `/restaurant/orders/${id}/status`, { status, ...extra }),
+    rstKdsOrders:      ()                 => request('GET',   '/restaurant/orders?status=open&per_page=100&stations=1'),
     rstAddItems:       (orderId, items)   => request('POST',  `/restaurant/orders/${orderId}/items`, { items }),
     rstUpdateItemStatus:(orderId, itemId, status) => request('PATCH', `/restaurant/orders/${orderId}/items/${itemId}/status`, { status }),
-    rstDeleteItem:     (orderId, itemId)  => request('DELETE', `/restaurant/orders/${orderId}/items/${itemId}`),
+    // body: { quantity, reason, food_made }; the last two once the kitchen has started
+    rstRemoveItem:     (orderId, itemId, body) => request('POST', `/restaurant/orders/${orderId}/items/${itemId}/remove`, body),
     rstCompleteOrder:  (orderId, paymentMethod, amountTendered) =>
       request('POST', `/restaurant/orders/${orderId}/complete`, { payment_method: paymentMethod, amount_tendered: amountTendered }),
     rstClearOrder:     (orderId)          => request('DELETE', `/restaurant/orders/${orderId}`),
@@ -633,6 +641,24 @@ const API = (() => {
     rstSyncMenuItemIngredients: (id, body)  => request('PUT',   `/restaurant/menu-items/${id}/ingredients`, body),
     rstMenuItemOptions:         (id)        => request('GET',   `/restaurant/menu-items/${id}/options`),
     rstSaveMenuItemOptions:     (id, groups) => request('PUT',  `/restaurant/menu-items/${id}/options`, { option_groups: groups }),
+    // Combos / set meals (js/restaurant-combo.js)
+    rstComboDishes:             ()          => request('GET',   '/restaurant/menu-items/combo-dishes'),
+    rstSaveMenuItemCombo:       (id, groups) => request('PUT',  `/restaurant/menu-items/${id}/combo`, { combo_groups: groups }),
+
+    // Restaurant Menus: Breakfast, Lunch, Delivery (js/restaurant-menus.js)
+    rstMenus:         ()           => request('GET',    '/restaurant/menus'),
+    rstMenuChoices:   ()           => request('GET',    '/restaurant/menus/choices'),
+    rstCreateMenu:    (body)       => request('POST',   '/restaurant/menus', body),
+    rstUpdateMenu:    (id, body)   => request('PUT',    `/restaurant/menus/${id}`, body),
+    rstMenuActive:    (id, active) => request('PATCH',  `/restaurant/menus/${id}/active`, { is_active: !!active }),
+    rstDuplicateMenu: (id)         => request('POST',   `/restaurant/menus/${id}/duplicate`, {}),
+    rstReorderMenus:  (ids)        => request('POST',   '/restaurant/menus/reorder', { ids }),
+    rstDeleteMenu:    (id)         => request('DELETE', `/restaurant/menus/${id}`),
+
+    // Restaurant Menu Designer: public menu pages, QR code, printed menu (js/menu-designer.js)
+    rstMenuDesigner:        ()     => request('GET',  '/restaurant/menu-designer'),
+    rstMenuDesignerSave:    (body) => request('PUT',  '/restaurant/menu-designer', body),
+    rstMenuDesignerPreview: (body) => request('POST', '/restaurant/menu-designer/preview', body),
 
     // Restaurant Menu Categories
     rstMenuCats:          (q)         => request('GET',    `/restaurant/menu-categories?q=${encodeURIComponent(q||'')}`),
@@ -647,6 +673,8 @@ const API = (() => {
     rstUpdateIngredient:        (id, body)  => request('PUT',    `/restaurant/ingredients/${id}`, body),
     rstDeleteIngredient:        (id)        => request('DELETE', `/restaurant/ingredients/${id}`),
     rstStockIn:                 (id, body)  => request('POST',   `/restaurant/ingredients/${id}/stock-in`, body),
+    rstWaste:                   (id, body)  => request('POST',   `/restaurant/ingredients/${id}/waste`, body),
+    rstSaveStockCount:          (body)      => request('POST',   '/restaurant/stock-counts', body),
     rstIngredientTransactions:  (id)        => request('GET',    `/restaurant/ingredients/${id}/transactions`),
 
     // Ingredient Purchase Orders
@@ -664,7 +692,22 @@ const API = (() => {
     rstCreateTable:         (body)      => request('POST',   '/restaurant/tables', body),
     rstUpdateTable:         (id, body)  => request('PUT',    `/restaurant/tables/${id}`, body),
     rstDeleteTable:         (id)        => request('DELETE', `/restaurant/tables/${id}`),
+    rstMoveTable:           (id, to, merge) => request('POST', `/restaurant/tables/${id}/move`, { to_table_id: to, merge }),
+    rstDineInBills:         ()          => request('GET',    '/restaurant/orders?status=unpaid&type=dine_in&per_page=100'),
     rstSaveTablePositions:  (positions) => request('POST',   '/restaurant/tables/positions', { positions }),
+
+    // Restaurant Reports (js/restaurant-reports.js)
+    rstReport:              (report, f = {}) => request('GET', `/restaurant/reports/${report}?from=${f.from}&to=${f.to}${_qsExtra({ type: f.type, view: f.view, tz: f.tz })}`),
+    rstReportExportPath:    (report, format, f = {}) => `/restaurant/reports/${report}/${format}?from=${f.from}&to=${f.to}${_qsExtra({ type: f.type, view: f.view, tz: f.tz })}`,
+    rstReportTarget:        (target)    => request('PUT',    '/restaurant/reports/food-cost-target', { target }),
+
+    // Restaurant Reservations (js/restaurant-reservations.js)
+    rstReservations:        (f = {})    => request('GET',    `/restaurant/reservations?page=${f.page || 1}${_qsExtra({ q: f.q, status: f.status, range: f.range, today: f.today })}`),
+    rstCreateReservation:   (body)      => request('POST',   '/restaurant/reservations', body),
+    rstUpdateReservation:   (id, body)  => request('PUT',    `/restaurant/reservations/${id}`, body),
+    rstTableBoard:          (today)     => request('GET',    `/restaurant/reservations/board?today=${today}`),
+    rstReservationStatus:   (id, status, opts = {}) => request('PATCH', `/restaurant/reservations/${id}/status`, { status, ...opts }),
+    rstDeleteReservation:   (id)        => request('DELETE', `/restaurant/reservations/${id}`),
 
     // User Management
     memberMe:    ()                  => request('GET',    '/me'),

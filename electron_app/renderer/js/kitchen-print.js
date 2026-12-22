@@ -6,7 +6,7 @@
 // with the menu categories it makes. Which printer a station prints to is a
 // per-computer choice kept by the main process (electronAPI.getKitchenPrinters).
 //
-//   window.rstKitchenPrint(order, items, { reprint, added })
+//   window.rstKitchenPrint(order, items, { reprint, added, cancelled })
 //       Splits the items by station and prints one ticket per station, one
 //       after another. A computer with no kitchen printer chosen prints nothing.
 //   window.openKitchenPrinters()
@@ -27,6 +27,7 @@
     if (res.status !== 200) return;
     const d = res.body?.data || {};
     _rst.menuCats = d.categories || _rst.menuCats || [];
+    _rstTakeMenus(d);
     _rst.tables   = d.tables || _rst.tables || [];
     _rst.charges  = d.charges || _rst.charges || null;
     _rst.stations = d.stations || null;
@@ -67,10 +68,16 @@
   const wantsPreview = () => (typeof _rst !== 'undefined' && _rst.receipt?.kitchen_print) === 'preview';
 
   /** One ticket per station that has items: [{ station, printer, ticket }], in station order. */
-  function ticketJobs(order, items, printers, { reprint, added }) {
+  function ticketJobs(order, items, printers, { reprint, added, cancelled, moved }) {
     const { stations, first, byItem } = stationIndex();
     const groups = new Map();
-    for (const it of items || []) {
+    // A combo is printed as its dishes, each on its own station's ticket
+    const flat = (items || []).flatMap(it => {
+      const parts = it?.combo_items || it?.comboItems;
+      if (!parts?.length) return [it];
+      return parts.map(p => ({ ...p, quantity: p.quantity ?? it.quantity ?? it.qty ?? 1, status: it.status, notes: [it.name, p.notes || it.notes].filter(Boolean).join(' - ') }));
+    });
+    for (const it of flat) {
       if (!it || it.status === 'cancelled') continue;
       const st = (it.menu_item_id && byItem[it.menu_item_id]) || first;
       if (!groups.has(st.id)) groups.set(st.id, []);
@@ -87,13 +94,15 @@
       printer: printers[st.id]?.name ? printers[st.id] : null,
       ticket: {
         station:     st.name,
-        title:       orderTitle(order),
+        title:       moved ? `${moved.from} is now ${moved.to}` : orderTitle(order),
         orderNumber: order.order_number || '',
         time,
         customer:    order.customer_name || '',
         note:        order.notes || '',
-        reprint, added,
-        items:       groups.get(st.id),
+        reprint, added, cancelled,
+        moved:       !!moved,
+        // The kitchen has these dishes on an earlier ticket: listing them again could get them made twice
+        items:       moved ? [] : groups.get(st.id),
       },
     }));
   }
@@ -102,15 +111,18 @@
   function ticketHtml(t, paper = 80) {
     const fmtQty = q => { const n = parseFloat(q) || 0; return n % 1 === 0 ? String(Math.round(n)) : n.toFixed(2); };
     const rule = '<hr style="border:none;border-top:1px dashed #000;margin:5px 0">';
+    const whole = t.cancelled === 'order';
     const flag = t.reprint ? '** REPRINT **' : (t.added ? '** ADDED ITEMS **' : '');
     return `<div class="rcpt-paper" data-lang="en" data-paper="${paper === 58 ? '58' : '80'}" style="font-family:'Courier New',monospace;color:#000">
       <div style="text-align:center;font-weight:800;font-size:15pt;letter-spacing:.04em">${esc(String(t.station || 'Kitchen').toUpperCase())}</div>
+      ${t.cancelled ? `<div style="text-align:center;font-weight:800;font-size:${whole ? 13 : 15}pt;border:2px solid #000;margin:3px 0">${whole ? 'ORDER CANCELLED' : 'CANCELLED'}</div><div style="text-align:center;font-size:8.5pt;font-weight:700">${whole ? 'Do not make or serve' : 'Do not make these'}</div>` : ''}
+      ${t.moved ? '<div style="text-align:center;font-weight:800;font-size:13pt;border:2px solid #000;margin:3px 0">TABLE CHANGED</div>' : ''}
       ${flag ? `<div style="text-align:center;font-size:8.5pt;font-weight:700">${flag}</div>` : ''}
       <hr style="border:none;border-top:2px solid #000;margin:5px 0">
       <div style="font-weight:800;font-size:12pt">${esc(t.title)}</div>
       <div style="display:flex;justify-content:space-between;gap:6px;font-size:9pt"><span>Order: ${esc(t.orderNumber)}</span><span>${esc(t.time)}</span></div>
       ${t.customer ? `<div style="font-size:9pt">Customer: ${esc(t.customer)}</div>` : ''}
-      ${rule}
+      ${t.moved ? '' : rule}
       ${t.items.map(i => `
         <div style="font-weight:800;font-size:11pt;margin-top:3px">${fmtQty(i.qty)} x ${esc(i.name)}</div>
         ${i.options ? `<div style="font-size:9pt;padding-left:14px">+ ${esc(i.options)}</div>` : ''}
@@ -128,7 +140,7 @@
    */
   async function sendJobs(jobs, { reprint = false, askNoPrinter = false } = {}) {
     const missing = [], failed = [];
-    let printed = 0;
+    let printed = 0, cancelled = 0;
     for (const j of jobs) {
       let res;
       if (j.pick !== undefined && j.pick !== j.printer?.name) {
@@ -140,7 +152,7 @@
           paperWidth: j.printer?.paperWidth === 58 ? 58 : 80,
           margins: typeof _rcptMargins === 'function' ? _rcptMargins() : {},
         });
-        if (res?.cancelled) continue;
+        if (res?.cancelled) { cancelled++; continue; }
       } else if (j.printer) {
         res = await window.electronAPI.printKitchenTicket({ name: j.printer.name, paperWidth: j.printer.paperWidth, ticket: j.ticket });
       } else if (askNoPrinter) {
@@ -148,7 +160,7 @@
           html: ticketHtml(j.ticket), name: '', silent: false, paperWidth: 80,
           margins: typeof _rcptMargins === 'function' ? _rcptMargins() : {},
         });
-        if (res?.cancelled) continue;
+        if (res?.cancelled) { cancelled++; continue; }
       } else {
         missing.push(j.station.name);
         continue;
@@ -162,6 +174,8 @@
     if ((reprint || askNoPrinter) && printed && !failed.length) {
       toast(printed > 1 ? `${printed} tickets printed` : 'Ticket printed', 'success');
     }
+    // Every print dialog cancelled: nothing printed, so the preview stays open
+    if (cancelled && !printed && !failed.length) return false;
     return !failed.length;
   }
 
@@ -235,9 +249,11 @@
   /**
    * order: { order_number, order_type, table: {name}, customer_name, notes }
    * items: [{ menu_item_id, name, quantity, options_label, notes, status }]
+   * cancelled: true = these dishes were taken off, 'order' = the whole order was cancelled.
+   * moved: { from, to } = these dishes go to another table now (the ticket does not list them).
    * With the preview on, resolves once the preview is closed.
    */
-  async function printTickets(order, items, { reprint = false, added = false } = {}) {
+  async function printTickets(order, items, { reprint = false, added = false, cancelled = false, moved = null } = {}) {
     if (!hasPrinting()) {
       if (reprint) toast('Kitchen tickets print from the desktop app only.', 'warning');
       return;
@@ -251,7 +267,7 @@
       return;
     }
 
-    const jobs = ticketJobs(order, items, printers, { reprint, added });
+    const jobs = ticketJobs(order, items, printers, { reprint, added, cancelled, moved });
     if (!jobs.length) return;
     if (preview) return showPreview(jobs, { reprint });
     await sendJobs(jobs, { reprint });
@@ -447,6 +463,7 @@
     Object.entries(sheet.printers).forEach(([id, p]) => { if (keep.has(id)) map[id] = p; });
     if (hasPrinting()) await window.electronAPI.setKitchenPrinters(map);
     if (typeof _rst !== 'undefined') _rst.stations = saved;
+    window.KitchenDisplay?.stationsChanged(saved);
 
     btn.disabled = false;
     btn.innerHTML = '<i class="fa fa-check"></i> Save';
@@ -488,6 +505,7 @@
       el.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } });
       document.body.appendChild(el);
     }
+    document.body.appendChild(el); // in front of Kitchen Display Settings, which can open it
     el.innerHTML = `<div class="mac-window rss-window rkp-window" tabindex="-1">${render()}</div>`;
     renderBody(el);
     bind(el);

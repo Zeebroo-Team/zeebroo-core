@@ -1,0 +1,91 @@
+/* ══════════════════════════════════════════════════════════════════════════
+   Restaurant POS print menus (js/restaurant-print-menu.js) - macOS-style
+   pop-up menu: frosted panel, theme blue highlight and icon tiles.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+.rstpm-menu {
+  position: fixed; z-index: 1100;
+  width: 292px; padding: 6px;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", Inter, system-ui, sans-serif;
+  color: var(--text);
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  backdrop-filter: blur(28px) saturate(180%);
+  border-radius: 13px;
+  box-shadow: 0 0 0 .5px rgba(0,0,0,.16), 0 14px 38px rgba(0,0,0,.2), 0 3px 10px rgba(0,0,0,.08);
+  opacity: 0; transform: scale(.94) translateY(-4px);
+  transition: opacity .12s ease-in, transform .12s ease-in;
+  pointer-events: none;
+  user-select: none;
+}
+.rstpm-menu.is-in {
+  opacity: 1; transform: none; pointer-events: auto;
+  transition: opacity .14s ease-out, transform .24s cubic-bezier(.2,.9,.3,1.12);
+}
+body.dark .rstpm-menu {
+  box-shadow: 0 0 0 .5px rgba(255,255,255,.18), 0 16px 44px rgba(0,0,0,.55);
+}
+
+.rstpm-head {
+  padding: 5px 9px 6px;
+  font-size: 11px; font-weight: 600; color: var(--text-muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.rstpm-sep { height: 1px; margin: 5px 9px; background: color-mix(in srgb, var(--text) 12%, transparent); }
+
+.rstpm-item {
+  display: flex; align-items: center; gap: 10px;
+  width: 100%; padding: 7px 9px;
+  background: none; border: 0; border-radius: 8px; outline: none;
+  color: inherit; font: inherit; text-align: left; cursor: default;
+}
+.rstpm-item:focus { background: var(--accent); color: #fff; }
+.rstpm-item:active { filter: brightness(.94); }
+
+.rstpm-icon {
+  display: grid; place-items: center; flex-shrink: 0;
+  width: 28px; height: 28px; border-radius: 7px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent); font-size: 13px;
+}
+.rstpm-item:focus .rstpm-icon { background: rgba(255,255,255,.24); color: #fff; }
+
+.rstpm-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.rstpm-text b { font-size: 13px; font-weight: 500; line-height: 1.3; }
+.rstpm-text small { font-size: 11px; line-height: 1.3; color: var(--text-muted); }
+.rstpm-item:focus small { color: rgba(255,255,255,.85); }
+
+/* ── Buttons that open the menus ─────────────────────────────────────────── */
+/* Centred under the one-line label, so the arrows of both buttons line up */
+.rstpm-caret {
+  width: 6px; height: 6px; margin-top: 1px;
+  border: solid var(--text-muted); border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+  transition: transform .2s ease, border-color .2s ease;
+}
+.rstpm-on .rstpm-caret { border-color: var(--accent); transform: translateY(3px) rotate(225deg); }
+#app-shell.sidebar-mode .rstpm-caret { width: 5px; height: 5px; margin: -3px 0 0 1px; }
+@media (prefers-reduced-motion: reduce) { .rstpm-caret { transition: none; } }
+.ribbon-btn-lg.rstpm-on { background: var(--accent-light); border-color: rgba(78,142,247,.35); }
+body.dark .ribbon-btn-lg.rstpm-on { background: rgba(78,142,247,.15); }
+#rb-rst-pos-print:disabled { opacity: .4; cursor: default; background: none; border-color: transparent; transform: none; }
+
+#rst-pos-cart-hdr #rst-pos-print-btn {
+  margin-left: 0; width: 28px; height: 28px; border: none; border-radius: 7px;
+  background: transparent; color: var(--text-muted); font-size: 13px;
+}
+#rst-pos-cart-hdr #rst-pos-print-btn:is(:hover, .rstpm-on):not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent);
+}
+#rst-pos-cart-hdr #rst-pos-print-btn:disabled { opacity: .35; cursor: default; transform: none; }
+#rst-pos-cart-hdr #rst-pos-print-btn + #rst-pos-clear-btn { margin-left: 0; }
+
+/* Finger-sized rows on touch screens */
+body.touch-layout .rstpm-menu { width: 330px; }
+body.touch-layout .rstpm-item { min-height: 54px; }
+body.touch-layout .rstpm-text b { font-size: 15px; }
+body.touch-layout .rstpm-text small { font-size: 12.5px; }
+body.touch-layout #rst-pos-cart-hdr #rst-pos-print-btn { width: 40px; height: 40px; font-size: 16px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rstpm-menu, .rstpm-menu.is-in { transform: none; transition: opacity .1s linear; }
+}

@@ -18,14 +18,17 @@ class OrderItem extends Model
         'name',
         'quantity',
         'unit_price',
+        'food_cost',
         'notes',
         'options',
         'status',
+        'combo_parent_id',
     ];
 
     protected $casts = [
         'quantity'   => 'integer',
         'unit_price' => 'decimal:2',
+        'food_cost'  => 'decimal:4',
         'stock_allocations' => 'array',
         'options'           => 'array',
     ];
@@ -33,6 +36,12 @@ class OrderItem extends Model
     public function order(): BelongsTo
     {
         return $this->belongsTo(Order::class, 'order_id');
+    }
+
+    /** The dishes of a combo line (their own lines, at no price). */
+    public function comboItems(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(self::class, 'combo_parent_id');
     }
 
     public function menuItem(): BelongsTo

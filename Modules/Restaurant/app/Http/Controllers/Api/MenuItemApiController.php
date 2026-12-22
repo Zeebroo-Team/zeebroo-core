@@ -9,6 +9,7 @@ use Modules\Business\Models\Business;
 use Modules\Restaurant\Http\Controllers\Concerns\ResolvesRestaurantBusiness;
 use Modules\Restaurant\Models\Ingredient;
 use Modules\Restaurant\Models\MenuItem;
+use Modules\Restaurant\Services\MenuComboService;
 use Modules\Restaurant\Services\MenuOptionService;
 use Modules\Restaurant\Services\MenuService;
 
@@ -19,6 +20,7 @@ class MenuItemApiController extends Controller
     public function __construct(
         private readonly MenuService $menu,
         private readonly MenuOptionService $options,
+        private readonly MenuComboService $combos,
     ) {}
 
     private function resolveBusiness(Request $request): Business|JsonResponse
@@ -203,6 +205,70 @@ class MenuItemApiController extends Controller
         return response()->json(['data' => $groups]);
     }
 
+    /** Dishes a combo can be made of: every dish that is not a combo itself. */
+    public function comboDishes(Request $request): JsonResponse
+    {
+        $business = $this->resolveBusiness($request);
+        if ($business instanceof JsonResponse) return $business;
+
+        $dishes = MenuItem::where('business_id', $business->id)->with('category')->orderBy('name')->get()
+            ->reject(fn (MenuItem $m) => $m->isCombo())
+            ->map(fn (MenuItem $m) => [
+                'id'       => (int) $m->id,
+                'name'     => $m->name,
+                'price'    => (float) $m->price,
+                'category' => $m->category?->name,
+            ])->values();
+
+        return response()->json(['data' => $dishes]);
+    }
+
+    /** The combo's groups for the menu editor: [{id, name, choices: [{menu_item_id, price}]}]. */
+    public function getCombo(Request $request, MenuItem $menuItem): JsonResponse
+    {
+        $business = $this->resolveBusiness($request);
+        if ($business instanceof JsonResponse) return $business;
+        if ((int) $menuItem->business_id !== (int) $business->id) {
+            return response()->json(['error' => 'Not found'], 404);
+        }
+
+        return response()->json(['data' => $menuItem->combo_groups ?? []]);
+    }
+
+    /** Make the dish a combo (groups of dishes to pick from), or a plain dish again (no groups). */
+    public function syncCombo(Request $request, MenuItem $menuItem): JsonResponse
+    {
+        $business = $this->resolveBusiness($request);
+        if ($business instanceof JsonResponse) return $business;
+        if ((int) $menuItem->business_id !== (int) $business->id) {
+            return response()->json(['error' => 'Not found'], 404);
+        }
+
+        $data = $request->validate([
+            'combo_groups'                          => ['present', 'array', 'max:' . MenuComboService::MAX_GROUPS],
+            'combo_groups.*.id'                     => ['nullable', 'string', 'max:36'],
+            'combo_groups.*.name'                   => ['nullable', 'string', 'max:60'],
+            'combo_groups.*.choices'                => ['required', 'array', 'min:1', 'max:' . MenuComboService::MAX_CHOICES],
+            'combo_groups.*.choices.*.menu_item_id' => ['required', 'integer'],
+            'combo_groups.*.choices.*.price'        => ['nullable', 'numeric', 'min:0', 'max:9999999'],
+        ], [
+            'combo_groups.*.choices.required' => 'Every part of the combo needs at least one dish.',
+            'combo_groups.*.choices.min'      => 'Every part of the combo needs at least one dish.',
+        ]);
+
+        // Other combos use this dish: it can't become a combo itself
+        if ($data['combo_groups'] !== [] && MenuItem::where('business_id', $business->id)
+            ->whereNotNull('combo_groups')->whereKeyNot($menuItem->getKey())->get()
+            ->contains(fn (MenuItem $c) => in_array((int) $menuItem->id, $this->combos->dishIds([$c]), true))) {
+            return response()->json(['message' => 'This dish is part of another combo, so it cannot be a combo itself.', 'errors' => ['combo_groups' => ['This dish is part of another combo, so it cannot be a combo itself.']]], 422);
+        }
+
+        $groups = $this->combos->sanitize($business, $menuItem, $data['combo_groups']);
+        $menuItem->update(['combo_groups' => $groups ?: null]);
+
+        return response()->json(['data' => $groups]);
+    }
+
     private function validated(Request $request): array
     {
         return $request->validate([
@@ -232,10 +298,13 @@ class MenuItemApiController extends Controller
             'description'         => $i->description,
             'price'               => (float) $i->price,
             'is_available'        => (bool) $i->is_available,
+            'sold_out'            => $i->isSoldOut(),
             'prep_time_minutes'   => $i->prep_time_minutes,
             'prep_label'          => $i->prepLabel(),
             'dietary_tags'        => $i->dietary_tags ?? [],
             'option_groups'       => $i->option_groups ?? [],
+            'combo_groups'        => $i->combo_groups ?? [],
+            'is_combo'            => $i->isCombo(),
             'sort_order'          => (int) $i->sort_order,
             'file_manager_file_id' => $i->file_manager_file_id,
             'image_url'           => $imageUrl,

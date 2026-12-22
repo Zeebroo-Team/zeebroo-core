@@ -426,6 +426,10 @@ ipcMain.handle('restart-app', () => { app.relaunch(); app.exit(0); });
 ipcMain.handle('config-set', (_e, patch) => {
   config = { ...config, ...patch };
   saveConfig(config);
+  if (patch?.kitchen_display) {
+    kdsSyncAwake();
+    if (kdsOpen()) kdsWindow.webContents.send('kds-message', { type: 'local', local: config.kitchen_display });
+  }
   return config;
 });
 
@@ -1010,6 +1014,15 @@ function _kitchenTicketBuffer(ticket, paperWidth) {
   boldOn(); size(0x11);
   text(ctr(String(ticket.station || 'KITCHEN').toUpperCase(), COL / 2)); nl();
   size(0x00); boldOff();
+  if (ticket.cancelled) { // 'order' = the whole order, true = only these dishes
+    const whole = ticket.cancelled === 'order';
+    boldOn(); size(0x11);
+    text(ctr(whole ? 'ORDER CANCELLED' : 'CANCELLED', COL / 2)); nl();
+    size(0x00);
+    text(ctr(whole ? 'Do not make or serve' : 'Do not make these', COL)); nl();
+    boldOff();
+  }
+  if (ticket.moved) { boldOn(); size(0x11); text(ctr('TABLE CHANGED', COL / 2)); nl(); size(0x00); boldOff(); }
   if (ticket.reprint || ticket.added) { text(ctr(ticket.reprint ? '** REPRINT **' : '** ADDED ITEMS **', COL)); nl(); }
   rule('=');
 
@@ -1017,10 +1030,15 @@ function _kitchenTicketBuffer(ticket, paperWidth) {
   boldOn(); size(0x01);
   for (const l of wrap(ticket.title, COL)) { text(l); nl(); }
   size(0x00); boldOff();
-  rowLR('Order: ' + String(ticket.orderNumber || ''), String(ticket.time || ''));
+  if (ticket.moved) { // can be several orders
+    for (const l of wrap('Order: ' + String(ticket.orderNumber || ''), COL, '  ')) { text(l); nl(); }
+    text(String(ticket.time || '')); nl();
+  } else {
+    rowLR('Order: ' + String(ticket.orderNumber || ''), String(ticket.time || ''));
+  }
   if (ticket.customer) { for (const l of wrap('Customer: ' + ticket.customer, COL, '  ')) { text(l); nl(); } }
   if (ticket.server)   { text(('By: ' + ticket.server).slice(0, COL)); nl(); }
-  rule();
+  if (!ticket.moved || ticket.note) rule();
 
   for (const it of (ticket.items || [])) {
     const qty = parseFloat(it.qty) || 0;
@@ -1198,11 +1216,13 @@ ipcMain.handle('print-receipt-thermal', async (_e, opts = {}) => {
         : null;
       thermalWin.webContents.print(printOpts, (success, failureReason) => {
         if (guard) clearTimeout(guard);
+        // Electron reports a closed dialog as 'cancelled' or 'Print job canceled'
+        const cancelled = !success && /cancel/i.test(String(failureReason || ''));
         resolve({
           success,
           error: success ? null
-            : (failureReason === 'cancelled' ? 'Print cancelled' : (failureReason || 'Print failed')),
-          cancelled: failureReason === 'cancelled',
+            : (cancelled ? 'Print cancelled' : (failureReason || 'Print failed')),
+          cancelled,
         });
       });
     });
@@ -1335,6 +1355,9 @@ async function _renderDocPdf(html, widthPx, heightPx) {
     // A file instead of a data: URL — letterhead images make the HTML large
     fs.writeFileSync(tmpHtml, doc, 'utf8');
     await renderWin.loadFile(tmpHtml);
+    // Web fonts can arrive after the page has loaded
+    await renderWin.webContents.executeJavaScript(
+      'Promise.race([document.fonts.ready.then(() => 0), new Promise(r => setTimeout(r, 3000, 0))])');
     let h = Number(heightPx) || 0;
     if (!h) {
       const contentPx = await renderWin.webContents.executeJavaScript(`
@@ -1390,6 +1413,51 @@ ipcMain.handle('save-doc-pdf', async (e, opts = {}) => {
     });
     if (canceled || !filePath) return { success: false, canceled: true };
     fs.writeFileSync(filePath, pdf);
+    return { success: true, path: filePath };
+  } catch (err) {
+    return { success: false, error: err.message || String(err) };
+  }
+});
+
+// Renders HTML of a fixed size to a JPG. scale 4 = 384 dpi, sharp enough to print.
+// Uses the DevTools screenshot because capturePage stops at the screen's own size.
+// offscreen is required: a hidden window never paints, so the screenshot would hang.
+async function _renderDocJpg(html, width, height, scale = 4) {
+  const os      = require('os');
+  const tmpHtml = path.join(os.tmpdir(), `zeebroo-doc-${Date.now()}.html`);
+  const renderWin = new BrowserWindow({
+    width: Math.max(400, width), height, show: false, skipTaskbar: true,
+    webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, offscreen: true },
+  });
+  try {
+    fs.writeFileSync(tmpHtml, html, 'utf8');
+    await renderWin.loadFile(tmpHtml);
+    await renderWin.webContents.executeJavaScript(
+      'Promise.race([document.fonts.ready.then(() => 0), new Promise(r => setTimeout(r, 3000, 0))])');
+    const dbg = renderWin.webContents.debugger;
+    dbg.attach('1.3');
+    await dbg.sendCommand('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale, mobile: false });
+    const { data } = await dbg.sendCommand('Page.captureScreenshot', { format: 'jpeg', quality: 95 });
+    return Buffer.from(data, 'base64');
+  } finally {
+    if (!renderWin.isDestroyed()) renderWin.destroy();
+    try { fs.unlinkSync(tmpHtml); } catch (_) {}
+  }
+}
+
+ipcMain.handle('save-doc-jpg', async (e, opts = {}) => {
+  const { html = '', filename = 'image.jpg', width, height } = opts;
+  try {
+    const jpg    = await _renderDocJpg(html, width, height);
+    const parent = BrowserWindow.fromWebContents(e.sender) || mainWindow;
+    const name   = _docPdfFilename(String(filename).replace(/\.jpe?g$/i, '')).replace(/\.pdf$/, '.jpg');
+    const { canceled, filePath } = await dialog.showSaveDialog(parent, {
+      title:       'Save as JPG',
+      defaultPath: path.join(app.getPath('pictures'), name),
+      filters:     [{ name: 'JPG image', extensions: ['jpg', 'jpeg'] }],
+    });
+    if (canceled || !filePath) return { success: false, canceled: true };
+    fs.writeFileSync(filePath, jpg);
     return { success: true, path: filePath };
   } catch (err) {
     return { success: false, error: err.message || String(err) };
@@ -2334,13 +2402,77 @@ ipcMain.handle('open-grn-print', (_e, data) => {
 ipcMain.handle('get-grn-print-data', () => printGrnData);
 
 // ── Kitchen Display window ────────────────────────────────────────────────
-ipcMain.handle('open-kds', () => {
-  if (kdsWindow && !kdsWindow.isDestroyed()) { kdsWindow.focus(); return; }
+// Which monitor, full screen, station and sound are this PC's own
+// (config.kitchen_display); the look and rules are business settings that
+// kitchen.html loads from the server. js/kitchen-display-manager.js edits both.
+let kdsAwakeId = null;
+let kdsShownOn = null; // monitor id, kept because an unplugged monitor's windows are moved at once
+
+const kdsOpen = () => !!(kdsWindow && !kdsWindow.isDestroyed());
+
+// The saved monitor, else a second monitor the customer display does not use,
+// else the main screen (as a window).
+function kdsTargetDisplay() {
+  const { screen } = require('electron');
+  const all     = screen.getAllDisplays();
+  const primary = screen.getPrimaryDisplay();
+  const saved   = all.find(d => String(d.id) === String(config.kitchen_display?.display_id));
+  if (saved) return saved;
+  const second  = all.filter(d => d.id !== primary.id);
+  const cdOpen  = cdWindow && !cdWindow.isDestroyed();
+  const cdId    = cdOpen ? screen.getDisplayMatching(cdWindow.getBounds()).id : config.customer_display?.display_id;
+  return second.find(d => String(d.id) !== String(cdId)) || (cdOpen ? primary : second[0]) || primary;
+}
+
+function kdsStatus() {
+  const { screen } = require('electron');
+  return {
+    open: kdsOpen(),
+    displayId: kdsOpen() ? screen.getDisplayMatching(kdsWindow.getBounds()).id : null,
+    targetId: kdsTargetDisplay().id,
+    displays: cdDisplays(),
+  };
+}
+
+function kdsNotify() {
+  const st = kdsStatus();
+  kdsShownOn = st.displayId;
+  cdNotifyPos('kds-status-changed', st);
+}
+
+// Put the open window on its monitor (after the monitor or full screen setting changed)
+function kdsPlace() {
+  if (!kdsOpen()) return;
+  const { screen } = require('electron');
+  const target = kdsTargetDisplay();
+  const onMain = target.id === screen.getPrimaryDisplay().id;
+  kdsWindow.setFullScreen(false);
+  kdsWindow.setBounds(target.workArea);
+  if (!onMain && config.kitchen_display?.fullscreen !== false) kdsWindow.setFullScreen(true);
+}
+
+// Nobody touches the kitchen screen for long stretches: keep it from going to sleep
+function kdsSyncAwake() {
+  const { powerSaveBlocker } = require('electron');
+  const want = kdsOpen() && config.kitchen_display?.keep_awake !== false;
+  if (want && kdsAwakeId === null) kdsAwakeId = powerSaveBlocker.start('prevent-display-sleep');
+  else if (!want && kdsAwakeId !== null) { powerSaveBlocker.stop(kdsAwakeId); kdsAwakeId = null; }
+}
+
+ipcMain.handle('kds-status', () => kdsStatus());
+
+// opts.move: put an open window on the picked monitor; opts.quiet: leave the focus on the POS
+ipcMain.handle('open-kds', (_e, opts = {}) => {
+  if (kdsOpen()) {
+    if (opts?.move) kdsPlace();
+    if (!opts?.quiet) kdsWindow.focus();
+    kdsNotify();
+    return kdsStatus();
+  }
 
   const { screen } = require('electron');
-  const displays   = screen.getAllDisplays();
-  const secondary  = displays.find(d => d.id !== screen.getPrimaryDisplay().id);
-  const target     = secondary || screen.getPrimaryDisplay();
+  const target = kdsTargetDisplay();
+  const onMain = target.id === screen.getPrimaryDisplay().id;
   const { x, y, width, height } = target.workArea;
 
   kdsWindow = new BrowserWindow({
@@ -2354,21 +2486,36 @@ ipcMain.handle('open-kds', () => {
       contextIsolation: true,
       nodeIntegration:  false,
       sandbox:          false,
+      // The new order sound plays without anyone touching the screen first,
+      // and orders keep refreshing while another window is in front
+      autoplayPolicy:   'no-user-gesture-required',
+      backgroundThrottling: false,
     },
     show: false,
   });
 
   kdsWindow.loadFile(path.join(__dirname, 'renderer', 'kitchen.html'));
   kdsWindow.once('ready-to-show', () => {
-    kdsWindow.show();
-    if (secondary) kdsWindow.setFullScreen(true);
+    if (!kdsOpen()) return;
+    if (opts?.quiet) kdsWindow.showInactive();
+    else kdsWindow.show();
+    if (!onMain && config.kitchen_display?.fullscreen !== false) kdsWindow.setFullScreen(true);
+    if (opts?.quiet && mainWindow && !mainWindow.isDestroyed()) mainWindow.focus();
+    kdsNotify();
   });
   kdsWindow.webContents.on('console-message', (_e, level, msg) => {
     const prefix = ['VERBOSE','INFO','WARN','ERROR'][level] || level;
     console.log(`[kds:${prefix}] ${msg}`);
   });
-  kdsWindow.on('closed', () => { kdsWindow = null; });
+  kdsWindow.on('closed', () => { kdsWindow = null; kdsSyncAwake(); kdsNotify(); });
+  kdsSyncAwake();
+  return kdsStatus();
 });
+
+ipcMain.handle('kds-close-window', () => { if (kdsOpen()) kdsWindow.close(); });
+
+// Settings window -> kitchen screen (new settings)
+ipcMain.on('kds-send', (_e, msg) => { if (kdsOpen()) kdsWindow.webContents.send('kds-message', msg); });
 
 ipcMain.on('kds-minimize',   e => { BrowserWindow.fromWebContents(e.sender)?.minimize(); });
 ipcMain.on('kds-close',      e => { BrowserWindow.fromWebContents(e.sender)?.close(); });
@@ -2407,6 +2554,7 @@ function cdTargetDisplay(displayId) {
   const all = screen.getAllDisplays();
   const primary = screen.getPrimaryDisplay();
   return all.find(d => String(d.id) === String(displayId))
+    || all.find(d => d.id !== primary.id && String(d.id) !== String(config.kitchen_display?.display_id))
     || all.find(d => d.id !== primary.id)
     || primary;
 }
@@ -2529,8 +2677,16 @@ ipcMain.on('cd-to-pos', (_e, msg) => cdNotifyPos('cd-from-display', msg));
 // Monitor plugged in / out: let the manager redraw; a display on a removed monitor closes
 function cdWatchScreens() {
   const { screen } = require('electron');
-  screen.on('display-added',   () => cdNotifyPos('cd-displays-changed', cdStatus()));
+  screen.on('display-added',   (_e, added) => {
+    cdNotifyPos('cd-displays-changed', cdStatus());
+    // The kitchen monitor is back (cable, power): the kitchen screen returns to it
+    if (String(added.id) === String(config.kitchen_display?.display_id)) kdsPlace();
+    kdsNotify();
+  });
   screen.on('display-removed', (_e, old) => {
+    // The kitchen screen stays open: it moves to a monitor that is still there
+    if (kdsOpen() && String(old.id) === String(kdsShownOn)) kdsPlace();
+    kdsNotify();
     if (cdWindow && !cdWindow.isDestroyed()) {
       const b = cdWindow.getBounds();
       const ob = old.bounds;

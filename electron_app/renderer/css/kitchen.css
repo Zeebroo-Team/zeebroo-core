@@ -7,9 +7,182 @@
   --border:   #334155;
   --text:     #f1f5f9;
   --muted:    #94a3b8;
+  --bar:      #0a1122;
+  --meta:     #131e30;
   --accent:   #f59e0b;
+  --on-accent:#111827;
+  --t-dine:   #a5b4fc;
+  --t-take:   #fbbf24;
+  --t-del:    #4ade80;
+  --t-red:    #f87171;
+  --fs:       1;      /* text size, from Kitchen Display Settings */
+  --ticket-w: 230px;
+  --radius:   12px;
+  --shadow:   none;
+  --head:     inherit;   /* font of the order number and the title */
+  --scene:    none;      /* picture behind the tickets */
+  --empty:    var(--muted);
+}
+:root[data-size="small"] { --ticket-w: 180px; }
+:root[data-size="large"] { --ticket-w: 310px; }
+:root[data-style="light"] {
+  --bg:       #eef1f5;
+  --surface:  #ffffff;
+  --surface2: #f8fafc;
+  --border:   #d5dbe3;
+  --text:     #0f172a;
+  --muted:    #5b6779;
+  --bar:      #ffffff;
+  --meta:     #f1f5f9;
 }
 
+/* ── Theme templates (Kitchen Display Settings, Theme & text) ─────────────────
+   Dark is the base above. Each one below sets its colours, ticket shape and a
+   scene behind the tickets. Keep the list in step with KitchenDisplayService::STYLES
+   and THEMES in js/kitchen-display-manager.js. */
+:root[data-style="light"], :root[data-style="calm"], :root[data-style="beach"],
+:root[data-style="minimal"], :root[data-style="rustic"], :root[data-style="fine"],
+:root[data-style="corporate"], :root[data-style="steel"], :root[data-style="coffee"],
+:root[data-style="zen"] {
+  --t-dine:   #4338ca;
+  --t-take:   #a14307;
+  --t-del:    #166534;
+  --t-red:    #c81e1e;
+}
+/* Calm nature: sage and soft hills */
+:root[data-style="calm"] {
+  --bg: #edf3e8; --surface: #fcfdfa; --surface2: #f3f8ef; --border: #cbd8c2;
+  --text: #22301d; --muted: #53644c; --bar: #f8fbf5; --meta: #eef4e9;
+  --radius: 16px; --shadow: 0 3px 10px rgba(60, 90, 45, .10);
+  --scene: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 200' preserveAspectRatio='none'%3E%3Cpath fill='%23d9e6d0' d='M0 90C200 20 380 30 600 90S1000 130 1200 50V200H0z'/%3E%3Cpath fill='%23c5d8ba' d='M0 140C260 70 460 170 700 130S1060 90 1200 130V200H0z'/%3E%3C/svg%3E") bottom / 100% 190px no-repeat;
+}
+/* Forest: deep green and pine trees */
+:root[data-style="forest"] {
+  --bg: #0e1f16; --surface: #1b3225; --surface2: #15281d; --border: #345441;
+  --text: #eef6ee; --muted: #a3bcaa; --bar: #0a1710; --meta: #182c20;
+  --radius: 10px; --shadow: 0 4px 12px rgba(0, 0, 0, .30);
+  --scene: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='190' viewBox='0 0 360 190'%3E%3Cpath fill='%2314291d' d='M50 70l22 46h-11l17 40h-12l18 44h-68l18 -44h-12l17 -40h-11z'/%3E%3Cpath fill='%2314291d' d='M235 60l22 46h-11l17 40h-12l18 44h-68l18 -44h-12l17 -40h-11z'/%3E%3Cpath fill='%23173322' d='M140 40l26.4 55.199999999999996h-13.2l20.4 48h-14.399999999999999l21.599999999999998 52.8h-81.6l21.599999999999998 -52.8h-14.399999999999999l20.4 -48h-13.2z'/%3E%3Cpath fill='%23173322' d='M320 85l18.7 39.1h-9.35l14.45 34h-10.2l15.299999999999999 37.4h-57.8l15.299999999999999 -37.4h-10.2l14.45 -34h-9.35z'/%3E%3C/svg%3E") bottom left / 360px 190px repeat-x;
+}
+/* Beach: sky, sea and sand */
+:root[data-style="beach"] {
+  --bg: #e4f5f9; --surface: #fffefb; --surface2: #fdf6e6; --border: #d8dcc9;
+  --text: #17323a; --muted: #4c666e; --bar: #fffdf6; --meta: #f1f9fa;
+  --radius: 18px; --shadow: 0 4px 12px rgba(20, 90, 110, .13);
+  --scene: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 200' preserveAspectRatio='none'%3E%3Cpath fill='%238fd3df' d='M0 60C150 20 300 100 450 60S750 20 900 60 1100 90 1200 50V200H0z'/%3E%3Cpath fill='%235bbccd' d='M0 95C160 60 320 130 480 95S800 60 960 95 1120 120 1200 90V200H0z'/%3E%3Cpath fill='%23f3dfb4' d='M0 145C300 115 700 170 1200 130V200H0z'/%3E%3C/svg%3E") bottom / 100% 190px no-repeat,
+    radial-gradient(circle at 90% 62%, #ffe08a 0 46px, rgba(255, 224, 138, .35) 47px 74px, transparent 75px);
+}
+/* Club: black, neon edges and stage lights */
+:root[data-style="club"] {
+  --bg: #0a0612; --surface: #180f29; --surface2: #120a20; --border: #43296b;
+  --text: #f6f0ff; --muted: #b3a3cf; --bar: #0d0718; --meta: #1d1332;
+  --radius: 8px; --shadow: 0 0 14px color-mix(in srgb, var(--accent) 22%, transparent);
+  --scene: radial-gradient(60% 70% at 12% 100%, color-mix(in srgb, var(--accent) 26%, transparent), transparent 70%),
+    radial-gradient(55% 65% at 88% 100%, rgba(34, 211, 238, .20), transparent 70%);
+}
+:root[data-style="club"] .kds-titlebar { box-shadow: 0 1px 14px color-mix(in srgb, var(--accent) 45%, transparent); }
+:root[data-style="club"] .kds-titlebar-brand { text-shadow: 0 0 12px var(--accent); }
+/* Minimal: white, thin lines, square corners, nothing extra */
+:root[data-style="minimal"] {
+  --bg: #ffffff; --surface: #ffffff; --surface2: #ffffff; --border: #dcdcdc;
+  --text: #111111; --muted: #636363; --bar: #ffffff; --meta: #ffffff;
+  --radius: 0px;
+}
+:root[data-style="minimal"] .kds-type-badge { background: transparent; border: 1px solid currentColor; border-radius: 0; }
+:root[data-style="minimal"] .kds-action, :root[data-style="minimal"] .kds-filter-tab,
+:root[data-style="minimal"] #kds-totals span { border-radius: 0; }
+:root[data-style="minimal"] .kds-action { border-width: 1px; }
+/* Rustic: paper tickets on a wooden board */
+:root[data-style="rustic"] {
+  --bg: #2c1c12; --surface: #fbf3e2; --surface2: #f4e7cd; --border: #d9c4a0;
+  --text: #2f1f13; --muted: #6b543f; --bar: #f4e7cd; --meta: #f7ecd6; --empty: #dcc7ab;
+  --radius: 4px; --shadow: 0 5px 12px rgba(0, 0, 0, .45);
+  --head: Georgia, 'Times New Roman', serif;
+  --scene: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='96' viewBox='0 0 400 96'%3E%3Cpath d='M0 95.5H400' stroke='%231d120b' stroke-width='2'/%3E%3Cpath d='M0 47.5H400M130 48V96M310 0V48' stroke='%231d120b' stroke-width='1.5'/%3E%3Cpath d='M20 20C120 12 200 30 290 18M150 72C240 64 320 82 390 70M10 74C50 68 90 80 120 74' stroke='%233d291c' fill='none'/%3E%3C/svg%3E") top left / 400px 96px repeat;
+}
+
+/* ── Professional templates: quiet colours, solid buttons ── */
+/* Executive: midnight navy with champagne lines */
+:root[data-style="executive"] {
+  --bg: #0c1424; --surface: #162136; --surface2: #111a2c; --border: #34425c;
+  --text: #f4f1ea; --muted: #a9b2c3; --bar: #090f1c; --meta: #131d30;
+  --radius: 6px; --shadow: 0 6px 16px rgba(0, 0, 0, .35);
+  --head: Georgia, 'Times New Roman', serif;
+  --scene: linear-gradient(160deg, #16223a, #0c1424 55%, #0a101d);
+}
+/* Fine dining: ivory linen under a black bar */
+:root[data-style="fine"] {
+  --bg: #f2ede3; --surface: #fffefb; --surface2: #fffefb; --border: #ddd3c0;
+  --text: #1f1b16; --muted: #665d50; --bar: #17140f; --meta: #f9f5ec;
+  --radius: 3px; --shadow: 0 4px 14px rgba(70, 55, 30, .12);
+  --head: Georgia, 'Times New Roman', serif;
+}
+/* Corporate: white tickets, navy bar */
+:root[data-style="corporate"] {
+  --bg: #e9edf3; --surface: #ffffff; --surface2: #f4f7fb; --border: #cfd8e5;
+  --text: #12213a; --muted: #526079; --bar: #12264a; --meta: #f8fafc;
+  --radius: 8px; --shadow: 0 2px 6px rgba(18, 38, 74, .12);
+}
+/* Steel: brushed metal, dark ticket heads */
+:root[data-style="steel"] {
+  --bg: #cdd2d8; --surface: #ffffff; --surface2: #eef0f3; --border: #b3bac4;
+  --text: #1b222b; --muted: #505a67; --bar: #eef0f3; --meta: #f1f3f5; --empty: #434c58;
+  --radius: 6px; --shadow: 0 3px 8px rgba(30, 40, 55, .20);
+  --scene: repeating-linear-gradient(90deg, rgba(255, 255, 255, .16) 0 1px, transparent 1px 3px),
+    linear-gradient(115deg, #d9dde2, #c3c9d0 45%, #d6dadf 70%, #c0c6ce);
+}
+/* Graphite: neutral charcoal */
+:root[data-style="graphite"] {
+  --bg: #17191c; --surface: #25282d; --surface2: #2e3238; --border: #40454d;
+  --text: #f3f4f6; --muted: #aab0ba; --bar: #101214; --meta: #212429;
+  --radius: 10px; --shadow: 0 4px 12px rgba(0, 0, 0, .28);
+}
+/* Coffee house: cream and espresso */
+:root[data-style="coffee"] {
+  --bg: #ece2d4; --surface: #fffaf3; --surface2: #f7ecdd; --border: #d9c6ae;
+  --text: #2e1f15; --muted: #6d5746; --bar: #2f1f16; --meta: #fcf4e9;
+  --radius: 12px; --shadow: 0 3px 10px rgba(75, 45, 20, .14);
+}
+/* Wine cellar: burgundy and rose gold */
+:root[data-style="wine"] {
+  --bg: #1c0a10; --surface: #32151e; --surface2: #280f17; --border: #5c303c;
+  --text: #fbf1ee; --muted: #cbaaae; --bar: #14070b; --meta: #2c121a;
+  --radius: 6px; --shadow: 0 5px 14px rgba(0, 0, 0, .38);
+  --head: Georgia, 'Times New Roman', serif;
+  --scene: radial-gradient(90% 90% at 50% 0%, #3a1420, transparent 75%);
+}
+/* Zen: rice paper, ink and one brush circle */
+:root[data-style="zen"] {
+  --bg: #f6f1e7; --surface: #fffdf8; --surface2: #fffdf8; --border: #d8cdba;
+  --text: #211e1a; --muted: #655e53; --bar: #fbf8f1; --meta: #faf6ed;
+  --radius: 2px; --shadow: 0 2px 8px rgba(60, 50, 35, .08);
+  --scene: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='420' height='420' viewBox='0 0 420 420'%3E%3Ccircle cx='210' cy='210' r='165' fill='none' stroke='%23e6dccb' stroke-width='26' stroke-linecap='round' stroke-dasharray='930 107' transform='rotate(-60 210 210)'/%3E%3C/svg%3E") right 40px bottom 24px / 300px no-repeat;
+}
+/* Thin highlight line under the top bar */
+:root:is([data-style="executive"], [data-style="fine"], [data-style="wine"]) .kds-titlebar { border-bottom-color: var(--accent); }
+/* Dark bar over light tickets: the bar gets its own light text and a lighter highlight */
+:root { --accent-soft: color-mix(in srgb, var(--accent) 45%, #fff); }
+:root:is([data-style="fine"], [data-style="corporate"], [data-style="coffee"]) .kds-titlebar {
+  --text: #ffffff; --muted: #cdd0d6; --border: rgba(255, 255, 255, .24);
+  --accent: var(--accent-soft); --on-accent: #111827; color: var(--text);
+}
+/* Dark ticket heads */
+:root[data-style="steel"] .kds-ticket-hdr {
+  --text: #ffffff; --muted: #c9d0da; --t-dine: #c7d2fe; --t-take: #fcd34d; --t-del: #86efac; --t-red: #fca5a5;
+  background: #323c49;
+}
+/* Solid buttons */
+:root:is([data-style="executive"], [data-style="fine"], [data-style="corporate"], [data-style="steel"], [data-style="graphite"], [data-style="coffee"], [data-style="wine"], [data-style="zen"]) .kds-action.kds-action {
+  --btn: var(--accent); --btn-on: var(--on-accent); background: var(--btn); border-color: var(--btn); color: var(--btn-on); border-radius: min(var(--radius), 8px);
+}
+:root:is([data-style="executive"], [data-style="fine"], [data-style="corporate"], [data-style="steel"], [data-style="graphite"], [data-style="coffee"], [data-style="wine"], [data-style="zen"]) .kds-action.kds-action:not(:disabled):hover {
+  background: color-mix(in srgb, var(--btn) 85%, #000);
+}
+:root:root .kds-action.kds-action.ready  { --btn: #15803d; --btn-on: #fff; }
+:root:root .kds-action.kds-action.served { --btn: #526074; --btn-on: #fff; }
+/* Ink, because a red button would read as late */
+:root:root[data-style="zen"] .kds-action.kds-action.start { --btn: var(--text); --btn-on: #fff; }
+
+body { display: flex; flex-direction: column; }
 html, body {
   height: 100%; overflow: hidden;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
@@ -22,13 +195,13 @@ html, body {
   height: 48px; flex-shrink: 0;
   display: flex; align-items: center; gap: 10px;
   padding: 0 12px;
-  background: #0a1122;
+  background: var(--bar);
   border-bottom: 1px solid var(--border);
   -webkit-app-region: drag;
 }
 .kds-titlebar-brand {
   display: flex; align-items: center; gap: 8px;
-  font-size: 13px; font-weight: 700; color: var(--accent);
+  font-family: var(--head); font-size: 13px; font-weight: 700; color: var(--accent);
   white-space: nowrap;
 }
 .kds-titlebar-brand i { font-size: 15px; }
@@ -41,14 +214,14 @@ html, body {
 .kds-filter-tab {
   display: flex; align-items: center; gap: 6px;
   padding: 5px 13px; border-radius: 7px; font-size: 12px; font-weight: 600;
-  border: 1.5px solid #334155; background: transparent;
+  border: 1.5px solid var(--border); background: transparent;
   color: var(--muted); cursor: pointer; transition: all .15s;
 }
 .kds-filter-tab:hover  { border-color: var(--accent); color: var(--text); }
-.kds-filter-tab.active { border-color: var(--accent); background: rgba(245,158,11,.12); color: var(--accent); }
+.kds-filter-tab.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); color: color-mix(in srgb, var(--accent) 80%, var(--text)); }
 .kds-tab-cnt {
   min-width: 16px; height: 16px; padding: 0 4px;
-  background: var(--accent); color: #000; border-radius: 8px;
+  background: var(--accent); color: var(--on-accent); border-radius: 8px;
   font-size: 10px; font-weight: 800; display: flex; align-items: center; justify-content: center;
 }
 
@@ -62,40 +235,53 @@ html, body {
 }
 .kds-live-pill i { font-size: 7px; animation: kds-pulse 2s ease-in-out infinite; }
 @keyframes kds-pulse { 0%,100%{opacity:1} 50%{opacity:.2} }
+.kds-live-pill.off { color: #ef4444; }
+.kds-live-pill.off i { animation: none; }
 .kds-last-update { font-size: 10px; color: var(--muted); }
 
 .kds-wbtn {
   width: 28px; height: 28px; border-radius: 6px; border: none;
-  background: #1e293b; color: var(--muted); cursor: pointer;
+  background: color-mix(in srgb, var(--muted) 14%, transparent); color: var(--muted); cursor: pointer;
   font-size: 12px; display: flex; align-items: center; justify-content: center;
   transition: all .15s;
 }
-.kds-wbtn:hover         { background: #334155; color: var(--text); }
+.kds-wbtn:hover         { background: color-mix(in srgb, var(--muted) 28%, transparent); color: var(--text); }
 .kds-wbtn.close:hover   { background: #ef4444; color: #fff; }
+
+/* ── Items still to cook ── */
+#kds-totals {
+  flex-shrink: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px;
+  max-height: 22vh; overflow-y: auto; padding: 8px 14px;
+  background: var(--surface2); border-bottom: 1px solid var(--border); font-size: calc(12px * var(--fs));
+}
+#kds-totals b    { color: var(--muted); margin-right: 4px; }
+#kds-totals span { padding: 3px 10px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); }
+#kds-totals em   { font-style: normal; font-weight: 900; color: var(--accent); margin-right: 3px; }
 
 /* ── Grid ── */
 #kds-grid {
+  background: var(--scene);
   flex: 1; overflow-y: auto; padding: 14px;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--ticket-w) * var(--fs))), 1fr));
   gap: 12px; align-content: start;
 }
 #kds-grid::-webkit-scrollbar { width: 5px; }
 #kds-grid::-webkit-scrollbar-track { background: transparent; }
-#kds-grid::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+#kds-grid::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
 
 .kds-empty {
   grid-column: 1 / -1; text-align: center;
-  padding: 80px 20px; color: var(--muted);
+  padding: 80px 20px; color: var(--empty);
 }
 .kds-empty i    { font-size: 52px; opacity: .2; display: block; margin-bottom: 14px; }
 .kds-empty p    { font-size: 14px; }
 
 /* ── Ticket card ── */
 .kds-ticket {
-  background: var(--surface); border-radius: 12px;
-  border: 1.5px solid #334155;
-  border-left: 4px solid #334155;
+  background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow);
+  border: 1.5px solid var(--border);
+  border-left: 4px solid var(--border);
   display: flex; flex-direction: column; overflow: hidden;
   transition: box-shadow .25s;
 }
@@ -109,49 +295,91 @@ html, body {
 .kds-ticket-hdr {
   display: flex; align-items: center; gap: 7px;
   padding: 10px 12px 8px;
-  border-bottom: 1px solid #334155;
-  background: #0f172a;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface2);
 }
-.kds-order-num  { font-size: 14px; font-weight: 800; color: var(--text); flex: 1; letter-spacing: .4px; }
+.kds-order-num  { font-family: var(--head); font-size: calc(14px * var(--fs)); font-weight: 800; color: var(--text); flex: 1; letter-spacing: .4px; }
 .kds-type-badge {
-  font-size: 9px; font-weight: 800; padding: 2px 7px;
+  font-size: calc(9px * var(--fs)); font-weight: 800; white-space: nowrap; padding: 2px 7px;
   border-radius: 20px; text-transform: uppercase; letter-spacing: .5px;
 }
-.kds-type-badge.dine_in   { background: rgba(99,102,241,.18);  color: #a5b4fc; }
-.kds-type-badge.takeaway  { background: rgba(245,158,11,.18);  color: #fbbf24; }
-.kds-type-badge.delivery  { background: rgba(34,197,94,.18);   color: #4ade80; }
-.kds-timer { font-size: 12px; font-weight: 800; white-space: nowrap; }
+.kds-type-badge.dine_in   { background: rgba(99,102,241,.18);  color: var(--t-dine); }
+.kds-type-badge.takeaway  { background: rgba(245,158,11,.18);  color: var(--t-take); }
+.kds-type-badge.delivery  { background: rgba(34,197,94,.18);   color: var(--t-del); }
+.kds-timer { font-size: calc(12px * var(--fs)); font-weight: 800; white-space: nowrap; }
 .kds-timer.ok     { color: var(--muted); }
-.kds-timer.warn   { color: #fbbf24; }
-.kds-timer.urgent { color: #f87171; }
+.kds-timer.warn   { color: var(--t-take); }
+.kds-timer.urgent { color: var(--t-red); }
 
 /* ── Meta (table / customer) ── */
 .kds-meta {
   display: flex; align-items: center; gap: 5px;
-  padding: 4px 12px; font-size: 11px; color: var(--muted);
-  background: #131e30; border-bottom: 1px solid #1e293b;
+  padding: 4px 12px; font-size: calc(11px * var(--fs)); color: var(--muted);
+  background: var(--meta); border-bottom: 1px solid var(--surface);
 }
-.kds-meta i { font-size: 9px; }
+.kds-meta i { font-size: .82em; }
+.kds-meta-note { color: var(--text); font-weight: 600; }
 
 /* ── Items ── */
 .kds-items { padding: 10px 12px; flex: 1; display: flex; flex-direction: column; gap: 6px; }
 .kds-item  { display: flex; align-items: baseline; gap: 7px; }
-.kds-qty   { font-size: 15px; font-weight: 900; color: var(--accent); min-width: 26px; text-align: right; line-height: 1; }
-.kds-name  { font-size: 13px; color: var(--text); flex: 1; line-height: 1.3; }
-.kds-note  { font-size: 11px; color: var(--muted); font-style: italic; padding-left: 33px; margin-top: -3px; }
+.kds-qty   { font-size: calc(15px * var(--fs)); font-weight: 900; color: var(--accent); min-width: 26px; text-align: right; line-height: 1; }
+.kds-name  { overflow-wrap: anywhere; font-size: calc(13px * var(--fs)); color: var(--text); flex: 1; line-height: 1.3; }
+.kds-note  { font-size: calc(11px * var(--fs)); color: var(--muted); font-style: italic; padding-left: 33px; margin-top: -3px; }
+
+.kds-opt   { font-weight: 700; font-style: normal; }
+.kds-item.done .kds-name { color: var(--muted); text-decoration: line-through; }
+.kds-item.done .kds-qty  { color: var(--muted); }
+
+/* ── Other stations on this order ── */
+.kds-chips { display: flex; flex-wrap: wrap; gap: 5px; padding: 6px 12px 0; }
+.kds-chip {
+  font-size: calc(10px * var(--fs)); font-weight: 700; padding: 2px 8px; border-radius: 20px;
+  background: rgba(245,158,11,.16); color: var(--t-take); white-space: nowrap;
+}
+.kds-chip.preparing { background: rgba(99,102,241,.18); color: var(--t-dine); }
+.kds-chip.ready, .kds-chip.served { background: rgba(34,197,94,.18); color: var(--t-del); }
+.kds-chip i { font-size: .85em; }
 
 /* ── Footer / action buttons ── */
-.kds-footer { padding: 8px 12px; border-top: 1px solid #334155; display: flex; gap: 6px; }
+.kds-footer { padding: 8px 12px; border-top: 1px solid var(--border); display: flex; gap: 6px; }
 .kds-action {
-  flex: 1; padding: 8px 10px; border-radius: 8px; font-size: 12px; font-weight: 700;
+  flex: 1; padding: 8px 10px; border-radius: 8px; font-size: calc(12px * var(--fs)); font-weight: 700;
   border: 1.5px solid; cursor: pointer; transition: all .15s;
   display: flex; align-items: center; justify-content: center; gap: 5px;
   background: transparent;
 }
 .kds-action:disabled { opacity: .45; cursor: not-allowed; }
-.kds-action.start   { border-color: #6366f1; color: #a5b4fc; }
+.kds-action.start   { border-color: #6366f1; color: var(--t-dine); }
 .kds-action.start:not(:disabled):hover   { background: rgba(99,102,241,.2); }
-.kds-action.ready   { border-color: #22c55e; color: #4ade80; }
+.kds-action.ready   { border-color: #22c55e; color: var(--t-del); }
 .kds-action.ready:not(:disabled):hover   { background: rgba(34,197,94,.2); }
-.kds-action.served  { border-color: #64748b; color: #94a3b8; }
+.kds-action.served  { border-color: #64748b; color: var(--muted); }
 .kds-action.served:not(:disabled):hover  { background: rgba(100,116,139,.2); }
+
+/* ── Sold out window (js/restaurant-sold-out.js) ──────────────────────────────
+   The macOS window shell in this screen's own theme colours. */
+.rso-overlay {
+  --mac-line: var(--border); --mac-panel: var(--surface); --mac-text: var(--text); --mac-muted: var(--muted);
+  position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center;
+  background: rgba(0, 0, 0, .55); transition: opacity .17s;
+}
+.rso-overlay.mac-out { opacity: 0; }
+.rso-window { overflow: hidden; border: 1px solid var(--border); border-radius: 14px; background: var(--bg); color: var(--text); box-shadow: 0 24px 70px rgba(0, 0, 0, .5); }
+.rso-window .mac-titlebar { display: flex; align-items: center; padding: 14px 18px; border-bottom: 1px solid var(--border); }
+.rso-window .mac-title { display: flex; align-items: center; gap: 11px; min-width: 0; }
+.rso-window .mac-title-icon { display: flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 9px; font-size: 16px; }
+.rso-window .mac-title-main { font-size: 16px; font-weight: 600; }
+.rso-window .mac-title-sub { font-size: 12.5px; color: var(--muted); }
+.rso-window .mac-close-btn { width: 36px; height: 36px; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--muted) 20%, transparent); color: var(--text); font-size: 15px; cursor: pointer; }
+.rso-window .mac-footer { display: flex; justify-content: flex-end; padding: 12px 18px; border-top: 1px solid var(--border); }
+.rso-window .po-btn-primary { min-width: 92px; padding: 10px 18px; border: 0; border-radius: 9px; background: var(--accent); color: var(--on-accent); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.rso-window .rso-btn { min-height: 42px; font-size: 14px; } /* touch screens */
+.rso-window .rso-seg button { padding: 9px 14px; }
+.kds-soldout-btn {
+  display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 12px; border: 1px solid var(--border); border-radius: 8px;
+  background: transparent; color: var(--text); font: inherit; font-size: 12.5px; font-weight: 600; white-space: nowrap; cursor: pointer;
+}
+.kds-soldout-btn:hover { background: color-mix(in srgb, var(--muted) 20%, transparent); }
+.kds-soldout-btn b { min-width: 18px; padding: 1px 5px; border-radius: 9px; background: #dc2626; color: #fff; font-size: 11px; text-align: center; }
+@media (prefers-reduced-motion: reduce) { .rso-overlay { transition: none; } }

@@ -20,12 +20,26 @@ class StockTransaction extends Model
         'notes',
         'reference_type',
         'reference_id',
+        'reason',
+        'user_name',
+        'unit_cost',
+        'client_ref',
     ];
 
     protected $casts = [
         'quantity_change' => 'decimal:3',
         'quantity_after'  => 'decimal:3',
     ];
+
+    /** Who did it: whoever is signed in, unless the caller says otherwise. */
+    protected static function booted(): void
+    {
+        static::creating(function (self $move): void {
+            if (! $move->user_name && ($name = auth()->user()?->name)) {
+                $move->user_name = $name;
+            }
+        });
+    }
 
     public function ingredient(): BelongsTo
     {
@@ -44,6 +58,10 @@ class StockTransaction extends Model
 
     public function typeLabel(): string
     {
+        if ($this->reference_type === StockCount::class) {
+            return 'Stock count';
+        }
+
         return match($this->type) {
             'purchase'   => 'Purchase',
             'deduction'  => 'Used in Order',

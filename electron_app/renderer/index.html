@@ -18,11 +18,28 @@
   <link rel="stylesheet" href="css/jobs.css">
   <link rel="stylesheet" href="css/business-profile.css">
   <link rel="stylesheet" href="css/customer-display-manager.css">
+  <link rel="stylesheet" href="css/kitchen-display-manager.css">
   <link rel="stylesheet" href="css/custom-forms.css">
   <link rel="stylesheet" href="css/crm-website-api.css">
   <link rel="stylesheet" href="css/installment-sale.css">
   <link rel="stylesheet" href="css/setup-wizard.css">
   <link rel="stylesheet" href="css/restaurant-guide.css">
+  <link rel="stylesheet" href="css/restaurant-print-menu.css">
+  <link rel="stylesheet" href="css/restaurant-reservations.css">
+  <link rel="stylesheet" href="css/restaurant-menus.css">
+  <link rel="stylesheet" href="css/restaurant-order.css">
+  <link rel="stylesheet" href="css/restaurant-cancel.css">
+  <link rel="stylesheet" href="css/restaurant-open-orders.css">
+  <link rel="stylesheet" href="css/restaurant-remove-item.css">
+  <link rel="stylesheet" href="css/restaurant-sold-out.css">
+  <link rel="stylesheet" href="css/restaurant-stock.css">
+  <link rel="stylesheet" href="css/restaurant-bookings.css">
+  <link rel="stylesheet" href="css/restaurant-move-table.css">
+  <link rel="stylesheet" href="css/restaurant-discount.css">
+  <link rel="stylesheet" href="css/restaurant-combo.css">
+  <link rel="stylesheet" href="css/restaurant-reports.css">
+  <link rel="stylesheet" href="css/restaurant-subnav.css">
+  <link rel="stylesheet" href="css/menu-designer.css">
   <link rel="stylesheet" href="css/mail.css">
 <style>
 /* ── Mail: thread list ─────────────────────────────────────────────── */
@@ -4643,6 +4660,12 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 
         <div class="ribbon-group">
           <div class="ribbon-group-content">
+            <button class="ribbon-btn-lg" id="rb-rst-menus" title="Menus - Breakfast, Lunch, Delivery: what is sold when, and at what price">
+              <i class="fa fa-book-open"></i>Menus
+            </button>
+            <button class="ribbon-btn-lg" id="rb-rst-menu-designer" title="Menu Designer - online menu page, QR code and printed menu">
+              <i class="fa fa-palette"></i>Menu<br>Designer
+            </button>
             <button class="ribbon-btn-lg" id="rb-rst-menu-items">
               <i class="fa fa-utensils"></i>Menu<br>Items
             </button>
@@ -4670,6 +4693,9 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
               <button class="ribbon-btn-sm" id="rb-rst-purchase-orders">
                 <i class="fa fa-file-invoice"></i> Purchase Orders
               </button>
+              <button class="ribbon-btn-sm" id="rb-rst-suppliers">
+                <i class="fa fa-building-user"></i> Suppliers
+              </button>
             </div>
           </div>
           <div class="ribbon-group-label">Ingredients</div>
@@ -4680,8 +4706,20 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <button class="ribbon-btn-lg" id="rb-rst-kitchen">
               <i class="fa fa-fire-burner"></i>Kitchen<br>Display
             </button>
+            <button class="ribbon-btn-lg" id="rb-rst-kitchen-settings" title="Kitchen Display Settings - monitor, look, station, timer colours and sound">
+              <i class="fa fa-sliders"></i>Display<br>Settings
+            </button>
           </div>
           <div class="ribbon-group-label">KDS</div>
+        </div>
+
+        <div class="ribbon-group">
+          <div class="ribbon-group-content">
+            <button class="ribbon-btn-lg" id="rb-rst-reports" title="Reports - sales, best sellers, food cost and stock, updated live">
+              <i class="fa fa-chart-line"></i>Reports
+            </button>
+          </div>
+          <div class="ribbon-group-label">Reports</div>
         </div>
 
         <div class="ribbon-group">
@@ -4692,17 +4730,11 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <button class="ribbon-btn-lg" id="rb-rst-kitchen-printers">
               <i class="fa fa-print"></i>Kitchen<br>Printers
             </button>
-          </div>
-          <div class="ribbon-group-label">Settings</div>
-        </div>
-
-        <div class="ribbon-group">
-          <div class="ribbon-group-content">
-            <button class="ribbon-btn-lg" id="rb-rst-refresh" title="Reload the open restaurant list">
-              <i class="fa fa-arrows-rotate"></i>Refresh
+            <button class="ribbon-btn-lg" id="rb-rst-receipt-printer" title="Bill printer, paper width and preview on this computer">
+              <i class="fa fa-receipt"></i>Receipt<br>Printer
             </button>
           </div>
-          <div class="ribbon-group-label">Data</div>
+          <div class="ribbon-group-label">Settings</div>
         </div>
 
         <div class="ribbon-group">
@@ -4712,6 +4744,15 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             </button>
           </div>
           <div class="ribbon-group-label">Help</div>
+        </div>
+
+        <div class="ribbon-group">
+          <div class="ribbon-group-content">
+            <button class="ribbon-btn-lg" id="rb-rst-refresh" title="Reload the open restaurant list">
+              <i class="fa fa-arrows-rotate"></i>Refresh
+            </button>
+          </div>
+          <div class="ribbon-group-label">Data</div>
         </div>
 
       </div><!-- /restaurant page -->
@@ -4730,8 +4771,8 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <button class="ribbon-btn-lg" id="rb-rst-pos-tables">
               <i class="fa fa-table-cells-large"></i>Tables
             </button>
-            <button class="ribbon-btn-lg" id="rb-rst-pos-reprint">
-              <i class="fa fa-receipt"></i>Reprint<br>Ticket
+            <button class="ribbon-btn-lg" id="rb-rst-pos-soldout" title="Mark dishes that ran out, or put them back on sale">
+              <i class="fa fa-ban"></i>Sold Out
             </button>
           </div>
           <div class="ribbon-group-label">Order</div>
@@ -4739,20 +4780,14 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 
         <div class="ribbon-group">
           <div class="ribbon-group-content">
-            <button class="ribbon-btn-lg" id="rb-rst-pos-bill" title="See and print the bill before payment">
-              <i class="fa fa-file-invoice"></i>Preview<br>Bill
+            <button class="ribbon-btn-lg" id="rb-rst-pos-print" aria-haspopup="menu" aria-expanded="false" title="Send the order to the kitchen first, then you can print" disabled>
+              <i class="fa fa-print"></i>Print<span class="rstpm-caret"></span>
             </button>
-            <button class="ribbon-btn-lg" id="rb-rst-pos-slip" title="Print the customer's order slip again (order number and items)">
-              <i class="fa fa-ticket"></i>Reprint<br>Slip
-            </button>
-            <button class="ribbon-btn-lg" id="rb-rst-pos-rcpt-layout" title="Bill layout, paper size, and preview or print straight away">
-              <i class="fa fa-pen-ruler"></i>Receipt<br>Layout
-            </button>
-            <button class="ribbon-btn-lg" id="rb-rst-pos-bill-settings" title="Service charge, tax and the customer copy">
-              <i class="fa fa-sliders"></i>Bill<br>Settings
+            <button class="ribbon-btn-lg" id="rb-rst-pos-print-setup" aria-haspopup="menu" aria-expanded="false" title="Service charge and tax, receipt design, receipt printer and kitchen printers">
+              <i class="fa fa-sliders"></i>Setup<span class="rstpm-caret"></span>
             </button>
           </div>
-          <div class="ribbon-group-label">Bill</div>
+          <div class="ribbon-group-label">Print</div>
         </div>
 
         <div class="ribbon-group">
@@ -4763,20 +4798,11 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <button class="ribbon-btn-lg" id="rb-rst-pos-kds">
               <i class="fa fa-fire-burner"></i>Kitchen<br>Display
             </button>
-            <button class="ribbon-btn-lg" id="rb-rst-pos-printers">
-              <i class="fa fa-print"></i>Kitchen<br>Printers
+            <button class="ribbon-btn-lg" id="rb-rst-pos-kds-settings" title="Kitchen Display Settings - monitor, look, station, timer colours and sound">
+              <i class="fa fa-sliders"></i>Display<br>Settings
             </button>
           </div>
           <div class="ribbon-group-label">Navigate</div>
-        </div>
-
-        <div class="ribbon-group">
-          <div class="ribbon-group-content">
-            <button class="ribbon-btn-lg" id="rb-rst-pos-refresh" title="Reload menu items, tables and open orders">
-              <i class="fa fa-arrows-rotate"></i>Refresh
-            </button>
-          </div>
-          <div class="ribbon-group-label">Data</div>
         </div>
 
         <div class="ribbon-group">
@@ -4786,6 +4812,15 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             </button>
           </div>
           <div class="ribbon-group-label">Help</div>
+        </div>
+
+        <div class="ribbon-group">
+          <div class="ribbon-group-content">
+            <button class="ribbon-btn-lg" id="rb-rst-pos-refresh" title="Reload menu items, tables and open orders">
+              <i class="fa fa-arrows-rotate"></i>Refresh
+            </button>
+          </div>
+          <div class="ribbon-group-label">Data</div>
         </div>
 
       </div><!-- /rst-pos page -->
@@ -12557,13 +12592,18 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 
       <!-- subnav -->
       <div class="fin-subnav">
-        <button class="fin-subnav-btn active" data-rst="orders"><i class="fa fa-list-check"></i> Orders</button>
-        <button class="fin-subnav-btn"        data-rst="tables"><i class="fa fa-table-cells-large"></i> Tables</button>
-        <button class="fin-subnav-btn"        data-rst="reservations"><i class="fa fa-calendar-check"></i> Reservations</button>
-        <button class="fin-subnav-btn"        data-rst="menu-items"><i class="fa fa-utensils"></i> Menu Items</button>
-        <button class="fin-subnav-btn"        data-rst="menu-categories"><i class="fa fa-tags"></i> Categories</button>
-        <button class="fin-subnav-btn"        data-rst="ingredients"><i class="fa fa-boxes-stacked"></i> Ingredients</button>
-        <button class="fin-subnav-btn"        data-rst="kitchen"><i class="fa fa-fire-burner"></i> Kitchen Display</button>
+        <div class="rst-subnav-track" id="rst-subnav-track">
+          <span class="rst-subnav-pill" id="rst-subnav-pill"></span>
+          <button class="fin-subnav-btn active" data-rst="orders"><i class="fa fa-list-check"></i> Orders</button>
+          <button class="fin-subnav-btn"        data-rst="tables"><i class="fa fa-table-cells-large"></i> Tables</button>
+          <button class="fin-subnav-btn"        data-rst="reservations"><i class="fa fa-calendar-check"></i> Reservations</button>
+          <button class="fin-subnav-btn"        data-rst="menus"><i class="fa fa-book-open"></i> Menus</button>
+          <button class="fin-subnav-btn"        data-rst="menu-items"><i class="fa fa-utensils"></i> Menu Items</button>
+          <button class="fin-subnav-btn"        data-rst="menu-categories"><i class="fa fa-tags"></i> Categories</button>
+          <button class="fin-subnav-btn"        data-rst="ingredients"><i class="fa fa-boxes-stacked"></i> Ingredients</button>
+          <button class="fin-subnav-btn"        data-rst="kitchen"><i class="fa fa-fire-burner"></i> Kitchen Display</button>
+          <button class="fin-subnav-btn"        data-rst="reports"><i class="fa fa-chart-line"></i> Reports</button>
+        </div>
         <button class="rgd-launch" type="button" data-rgd-tab="restaurant" title="Guide - how to use the Restaurant tab" aria-label="Open the Restaurant guide"><i class="fa fa-circle-question"></i></button>
       </div>
 
@@ -12641,9 +12681,23 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <i class="fa fa-magnifying-glass"></i>
             <input type="text" id="rst-reservation-search" placeholder="Search reservations…">
           </div>
+          <select id="rst-reservation-range" class="rst-order-type-sel" title="Dates">
+            <option value="upcoming">Today and upcoming</option>
+            <option value="today">Today</option>
+            <option value="all">All dates</option>
+          </select>
           <button class="finance-create-btn" id="rst-add-reservation-btn">
             <i class="fa fa-plus"></i> Add Reservation
           </button>
+        </div>
+        <div class="rst-status-tabs" id="rst-reservation-tabs">
+          <button class="rst-status-tab active" data-status="all">All <span class="rst-tab-cnt"></span></button>
+          <button class="rst-status-tab" data-status="pending">Pending <span class="rst-tab-cnt"></span></button>
+          <button class="rst-status-tab" data-status="confirmed">Confirmed <span class="rst-tab-cnt"></span></button>
+          <button class="rst-status-tab" data-status="seated">Seated <span class="rst-tab-cnt"></span></button>
+          <button class="rst-status-tab" data-status="completed">Completed <span class="rst-tab-cnt"></span></button>
+          <button class="rst-status-tab" data-status="cancelled">Cancelled <span class="rst-tab-cnt"></span></button>
+          <button class="rst-status-tab" data-status="no_show">No-show <span class="rst-tab-cnt"></span></button>
         </div>
         <div class="finance-cards-wrap">
           <div class="finance-cards-area" id="rst-reservations-area">
@@ -12653,7 +12707,70 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             </div>
           </div>
         </div>
-        <div class="finance-footer"><span id="rst-reservations-footer"></span></div>
+        <div class="finance-footer rsv-footer">
+          <span id="rst-reservations-footer"></span>
+          <span class="rsv-pager" id="rst-reservations-pager" style="display:none">
+            <button type="button" data-rsv-page="-1" title="Previous page"><i class="fa fa-chevron-left"></i></button>
+            <button type="button" data-rsv-page="1" title="Next page"><i class="fa fa-chevron-right"></i></button>
+          </span>
+        </div>
+      </div>
+
+      <!-- ── Reports view (js/restaurant-reports.js) ── -->
+      <div id="rst-reports-view" style="display:none;flex-direction:column;flex:1;overflow:hidden">
+        <div class="finance-toolbar rrp-toolbar">
+          <div class="rrp-pages" id="rrp-pages" role="tablist">
+            <button type="button" role="tab" data-rrp-page="overview" class="active">Overview</button>
+            <button type="button" role="tab" data-rrp-page="sales">Sales</button>
+            <button type="button" role="tab" data-rrp-page="payments">Payments</button>
+            <button type="button" role="tab" data-rrp-page="dishes">Best Sellers</button>
+            <button type="button" role="tab" data-rrp-page="food-cost">Food Cost</button>
+            <button type="button" role="tab" data-rrp-page="stock">Stock</button>
+          </div>
+          <select id="rrp-period" class="rst-order-type-sel" title="Dates">
+            <option value="today">Today</option>
+            <option value="yesterday">Yesterday</option>
+            <option value="7">Last 7 days</option>
+            <option value="month">This month</option>
+            <option value="custom">Custom dates</option>
+          </select>
+          <span class="rrp-custom" id="rrp-custom" style="display:none">
+            <input type="date" id="rrp-from" aria-label="From"> to <input type="date" id="rrp-to" aria-label="To">
+          </span>
+          <select id="rrp-type" class="rst-order-type-sel" title="Order type">
+            <option value="">All order types</option>
+            <option value="dine_in">Dine in</option>
+            <option value="takeaway">Takeaway</option>
+            <option value="delivery">Delivery</option>
+          </select>
+          <span class="rrp-live" id="rrp-live" aria-live="off"></span>
+          <div class="rrp-dl">
+            <button type="button" class="rsv-btn" id="rrp-download" aria-haspopup="menu" aria-expanded="false" disabled><i class="fa fa-download"></i> Download</button>
+            <div class="rrp-dl-menu" id="rrp-dl-menu" role="menu" hidden>
+              <button type="button" role="menuitem" data-rrp-format="pdf"><i class="fa fa-file-pdf"></i> PDF document</button>
+              <button type="button" role="menuitem" data-rrp-format="csv"><i class="fa fa-file-csv"></i> Spreadsheet (CSV)</button>
+            </div>
+          </div>
+        </div>
+        <div class="rrp-body" id="rrp-body"></div>
+        <div class="rrp-tip" id="rrp-tip" hidden></div>
+      </div>
+
+      <!-- ── Menus view (js/restaurant-menus.js) ── -->
+      <div id="rst-menus-view" style="display:none;flex-direction:column;flex:1;overflow:hidden">
+        <div class="finance-toolbar">
+          <div class="finance-search-wrap">
+            <i class="fa fa-magnifying-glass"></i>
+            <input type="text" id="rmn-search" placeholder="Search menus…">
+          </div>
+          <button class="finance-create-btn" id="rmn-add">
+            <i class="fa fa-plus"></i> Add Menu
+          </button>
+        </div>
+        <div class="finance-cards-wrap">
+          <div class="finance-cards-area" id="rmn-area"></div>
+        </div>
+        <div class="finance-footer"><span id="rmn-footer"></span></div>
       </div>
 
       <!-- ── Menu Items view ── -->
@@ -12711,6 +12828,9 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <i class="fa fa-magnifying-glass"></i>
             <input type="text" id="rst-ingr-search" placeholder="Search ingredients…">
           </div>
+          <button class="rsk-count-btn" id="rst-ingr-count-btn" title="Count your real stock and correct the numbers">
+            <i class="fa fa-clipboard-check"></i> Stock Count
+          </button>
           <button class="finance-create-btn" id="rst-ingr-add-btn">
             <i class="fa fa-plus"></i> Add Ingredient
           </button>
@@ -12753,14 +12873,14 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             </button>
           </div>
           <div class="po-filter-tabs" id="rst-po-status-tabs" style="padding:6px 12px;display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--border)">
-            <button class="po-filter-tab active" data-po-status="all">All</button>
-            <button class="po-filter-tab" data-po-status="draft">Draft</button>
-            <button class="po-filter-tab" data-po-status="ordered">Ordered</button>
-            <button class="po-filter-tab" data-po-status="partially_received">Partial</button>
-            <button class="po-filter-tab" data-po-status="received">Received</button>
-            <button class="po-filter-tab" data-po-status="cancelled">Cancelled</button>
+            <button class="po-sf-btn po-filter-tab active" data-po-status="all">All</button>
+            <button class="po-sf-btn po-filter-tab" data-po-status="draft">Draft</button>
+            <button class="po-sf-btn po-filter-tab" data-po-status="ordered">Ordered</button>
+            <button class="po-sf-btn po-filter-tab" data-po-status="partially_received">Partial</button>
+            <button class="po-sf-btn po-filter-tab" data-po-status="received">Received</button>
+            <button class="po-sf-btn po-filter-tab" data-po-status="cancelled">Cancelled</button>
           </div>
-          <div style="flex:1;overflow-y:auto">
+          <div class="rst-po-list-scroll">
             <table class="po-table" style="font-size:12px">
               <thead>
                 <tr>
@@ -12868,7 +12988,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <div id="kds-grid" class="kds-grid">
           <div class="kds-empty" id="kds-empty" style="display:none">
             <i class="fa fa-check-circle"></i>
-            <p>All clear — no active orders</p>
+            <p>All clear - no active orders</p>
           </div>
         </div>
 
@@ -12884,7 +13004,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 
         <!-- ── Table tabs bar ── -->
         <div class="rst-tbl-tabs-bar">
-          <div id="rst-tbl-tabs-scroll" class="rst-tbl-tabs-scroll"></div>
+          <div id="rst-tbl-tabs-scroll" class="rst-tbl-tabs-scroll"><span class="rst-subnav-pill" id="rst-tbl-pill"></span></div>
           <button class="rgd-launch" type="button" data-rgd-tab="rst-pos" title="Guide - how to use Restaurant POS" aria-label="Open the Restaurant POS guide"><i class="fa fa-circle-question"></i></button>
         </div>
 
@@ -12896,6 +13016,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <div id="rst-pos-search-bar">
               <i class="fa fa-magnifying-glass"></i>
               <input type="text" id="rst-pos-search" placeholder="Search menu items…" autocomplete="off">
+              <select id="rst-pos-menu" class="rmn-picker" title="Menu" aria-label="Menu" style="display:none"></select>
             </div>
             <div id="rst-pos-cats"></div>
             <div id="rst-pos-grid"></div>
@@ -12907,13 +13028,23 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <!-- Header -->
             <div id="rst-pos-cart-hdr">
               <div class="rst-pos-hdr-left">
+                <button id="roo-back" class="cart-hdr-btn" title="All open orders" aria-label="Back to open orders" style="display:none"><i class="fa fa-chevron-left"></i></button>
                 <i class="fa fa-utensils" style="color:var(--accent);font-size:15px;flex-shrink:0"></i>
                 <span id="rst-pos-hdr-name">Select a table</span>
                 <span id="rst-pos-hdr-badge" class="rst-pos-hdr-badge" style="display:none"></span>
               </div>
               <span class="rst-pos-live-dot" title="Live - updating every 5 s" style="display:none" id="rst-pos-live-dot"></span>
+              <button id="roo-new" class="cart-hdr-btn" title="New order" aria-label="New order" style="display:none"><i class="fa fa-plus"></i></button>
+              <button id="rst-pos-move-btn" class="cart-hdr-btn" title="Move or merge table" aria-label="Move or merge table" style="display:none"><i class="fa fa-right-left"></i></button>
+              <button id="rst-pos-print-btn" class="cart-hdr-btn" aria-label="Print" aria-haspopup="menu" aria-expanded="false" title="Send the order to the kitchen first, then you can print" disabled><i class="fa fa-print"></i></button>
               <button id="rst-pos-clear-btn" class="cart-hdr-btn" title="Clear new items"><i class="fa fa-trash"></i></button>
             </div>
+
+            <!-- The booking that holds this table (js/restaurant-bookings.js) -->
+            <div id="rst-pos-booking" style="display:none"></div>
+
+            <!-- Open takeaway / delivery orders (js/restaurant-open-orders.js); hides the rest of the panel while shown -->
+            <div id="roo-list"></div>
 
             <!-- Customer / phone -->
             <div class="rst-pos-field-row">
@@ -12963,7 +13094,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
               <div id="rst-pos-alert" class="co-alert" style="display:none;margin-bottom:8px"></div>
               <button id="rst-pos-submit"><i class="fa fa-paper-plane"></i> Send to Kitchen</button>
               <div class="rst-pos-pay-row">
-                <button id="rst-pos-bill-btn" style="display:none" title="See and print the bill before payment"><i class="fa fa-file-invoice"></i> Preview Bill</button>
+                <button id="rst-pos-bill-btn" style="display:none" title="See and print the bill before payment"><i class="fa fa-print"></i> Print Bill</button>
                 <button id="rst-pos-complete-btn" style="display:none"><i class="fa fa-cash-register"></i> Complete Order</button>
               </div>
             </div>
@@ -23968,6 +24099,10 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <button class="rcpt-btn-close" id="rcpt-close"><i class="fa fa-xmark"></i> Close</button>
       </div>
     </div>
+    <div class="rcpt-printer-bar" id="rcpt-printer-bar" style="display:none">
+      <label for="rcpt-printer-sel"><i class="fa fa-print"></i> Printer</label>
+      <select id="rcpt-printer-sel"><option value="">Loading printers...</option></select>
+    </div>
     <div class="rcpt-preview-wrap">
       <div class="rcpt-paper" id="rcpt-paper"></div>
     </div>
@@ -26484,76 +26619,78 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 .about-btn.about-btn-outline:hover { border-color: var(--accent); color: var(--accent); }
 </style>
 
-<!-- ── Restaurant: Create Order Modal ───────────────────────────────────── -->
-<div id="rst-order-modal" class="modal-overlay" style="display:none">
-  <div class="rst-om-inner">
-    <div class="rst-om-hdr">
-      <div class="rst-om-hdr-icon"><i class="fa fa-utensils"></i></div>
-      <div class="rst-om-hdr-text">
-        <h2>New Order</h2>
-        <p>Build the order and select items</p>
+<!-- ── Restaurant: New Order window (css/restaurant-order.css) ──────────── -->
+<div id="rst-order-modal" class="modal-overlay mac-overlay" style="display:none">
+  <div class="mac-window rst-pow-window rom-window" role="dialog" aria-modal="true" aria-labelledby="rst-om-title" data-mac-glide>
+    <div class="mac-titlebar">
+      <div class="mac-title">
+        <span class="mac-title-icon"><i class="fa fa-utensils"></i></span>
+        <div style="min-width:0">
+          <div class="mac-title-main" id="rst-om-title">New Order</div>
+          <div class="mac-title-sub">Build the order and select items</div>
+        </div>
       </div>
-      <button class="co-close" id="rst-om-close"><i class="fa fa-xmark"></i></button>
+      <div class="mac-win-btns" style="margin-left:auto">
+        <button type="button" class="mac-close-btn mac-zoom-btn" data-mac-zoom title="Full screen"><i class="fa fa-expand"></i></button>
+        <button type="button" class="mac-close-btn" id="rst-om-close" data-mac-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
+      </div>
     </div>
-    <div class="rst-om-body">
 
-      <!-- Left panel: order details + item list -->
-      <div class="rst-om-left">
-        <div class="co-section-label">Order Type</div>
-        <div class="rst-om-type-row">
-          <button class="rst-om-type active" data-type="dine_in"><i class="fa fa-table-cells-large"></i> Dine In</button>
-          <button class="rst-om-type" data-type="takeaway"><i class="fa fa-bag-shopping"></i> Takeaway</button>
-          <button class="rst-om-type" data-type="delivery"><i class="fa fa-motorcycle"></i> Delivery</button>
+    <div class="rom-body">
+      <!-- Left: order details + item list -->
+      <div class="rom-side">
+        <div class="rom-seg" role="group" aria-label="Order type">
+          <button type="button" class="rst-om-type active" data-type="dine_in"><i class="fa fa-table-cells-large"></i> Dine In</button>
+          <button type="button" class="rst-om-type" data-type="takeaway"><i class="fa fa-bag-shopping"></i> Takeaway</button>
+          <button type="button" class="rst-om-type" data-type="delivery"><i class="fa fa-motorcycle"></i> Delivery</button>
         </div>
 
-        <div id="rst-om-table-wrap">
-          <div class="co-section-label" style="margin-top:12px;margin-bottom:4px">Table</div>
-          <select id="rst-om-table" class="rst-om-select"><option value="">No table</option></select>
+        <div class="mac-group" id="rst-om-table-wrap">
+          <div class="rom-row"><label for="rst-om-table">Table</label><select id="rst-om-table"><option value="">No table</option></select></div>
         </div>
 
-        <div class="co-section-label" style="margin-top:12px;margin-bottom:4px">Customer (optional)</div>
-        <div style="display:flex;gap:7px">
-          <input type="text" id="rst-om-cust-name"  class="rst-om-input" placeholder="Name">
-          <input type="text" id="rst-om-cust-phone" class="rst-om-input" placeholder="Phone">
+        <div class="rom-title">Customer</div>
+        <div class="mac-group">
+          <label class="rom-row"><span>Name</span><input type="text" id="rst-om-cust-name" placeholder="Optional"></label>
+          <label class="rom-row"><span>Phone</span><input type="text" id="rst-om-cust-phone" placeholder="Optional"></label>
         </div>
 
         <div id="rst-om-delivery-wrap" style="display:none">
-          <div class="co-section-label" style="margin-top:12px;margin-bottom:4px">Delivery</div>
-          <textarea id="rst-om-del-address" class="rst-om-textarea" placeholder="Delivery address"></textarea>
-          <div style="display:flex;gap:7px;margin-top:7px">
-            <input type="number" id="rst-om-del-fee"   class="rst-om-input" min="0" step="0.01" placeholder="Delivery fee">
-            <input type="text"   id="rst-om-del-rider" class="rst-om-input" placeholder="Rider (optional)">
+          <div class="rom-title" style="margin-bottom:6px">Delivery</div>
+          <div class="mac-group">
+            <div class="rom-row"><textarea id="rst-om-del-address" placeholder="Delivery address" aria-label="Delivery address"></textarea></div>
+            <label class="rom-row"><span>Fee</span><input type="number" id="rst-om-del-fee" min="0" step="0.01" placeholder="0.00" data-wheel-blur></label>
+            <label class="rom-row"><span>Rider</span><input type="text" id="rst-om-del-rider" placeholder="Optional"></label>
           </div>
         </div>
 
-        <div class="co-section-label" style="margin-top:12px;margin-bottom:4px">Notes</div>
-        <textarea id="rst-om-notes" class="rst-om-textarea" placeholder="Special instructions…"></textarea>
-
-        <div class="rst-om-items-label">
-          <span class="co-section-label" style="margin:0">Order Items</span>
-          <span class="rst-om-item-count" id="rst-om-item-count"></span>
+        <div class="rom-title">Notes</div>
+        <div class="mac-group">
+          <div class="rom-row"><textarea id="rst-om-notes" placeholder="Special instructions…" aria-label="Notes"></textarea></div>
         </div>
-        <div id="rst-om-lines"></div>
 
-        <div class="rst-om-totals-row">
-          <span>Total</span>
-          <strong><span id="rst-om-currency"></span> <span id="rst-om-total">0.00</span></strong>
-        </div>
-        <div id="rst-om-alert" class="co-alert" style="display:none;margin-top:8px"></div>
-        <button id="rst-om-submit" class="co-complete-btn" style="margin-top:10px">
-          <i class="fa fa-check"></i> Place Order
-        </button>
+        <div class="rom-title">Order Items <span id="rst-om-item-count"></span></div>
+        <div class="mac-group" id="rst-om-lines"></div>
       </div>
 
-      <!-- Right panel: menu browser -->
-      <div class="rst-om-right">
-        <div class="co-section-label">Menu</div>
-        <div class="rst-om-cat-tabs" id="rst-om-cat-tabs"></div>
+      <!-- Right: menu browser -->
+      <div class="rom-main">
+        <div class="rom-bar">
+          <div class="rst-om-cat-tabs" id="rst-om-cat-tabs"></div>
+          <select id="rst-om-menu" class="rmn-picker" title="Menu" aria-label="Menu" style="display:none"></select>
+        </div>
         <div class="rst-om-menu-grid" id="rst-om-menu-grid">
           <div class="finance-loading"><i class="fa fa-spinner fa-spin"></i> Loading menu…</div>
         </div>
       </div>
+    </div>
 
+    <div class="po-aim-footer mac-footer">
+      <div class="rom-total">Total <strong><span id="rst-om-currency"></span> <span id="rst-om-total">0.00</span></strong></div>
+      <div class="rom-gap"></div>
+      <div id="rst-om-alert" class="rom-err" role="alert" style="display:none"></div>
+      <button type="button" class="po-btn-ghost" id="rst-om-cancel">Cancel</button>
+      <button type="button" class="po-btn-primary" id="rst-om-submit"><i class="fa fa-check"></i> Place Order</button>
     </div>
   </div>
 </div>
@@ -26646,6 +26783,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <button class="rst-mi-right-tab" data-tab="dietary"><i class="fa fa-leaf"></i> Dietary</button>
           <button class="rst-mi-right-tab" data-tab="ingr"><i class="fa fa-boxes-stacked"></i> Ingredients</button>
           <button class="rst-mi-right-tab" data-tab="opts"><i class="fa fa-sliders"></i> Options</button>
+          <button class="rst-mi-right-tab" data-tab="combo"><i class="fa fa-layer-group"></i> Combo</button>
         </div>
 
         <!-- Categories tab -->
@@ -26692,6 +26830,22 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <button type="button" class="rt-btn rt-btn-outline rst-mi-opt-add-group" id="rst-mi-opt-add-group"><i class="fa fa-plus"></i> Add group</button>
           </div>
           <div id="rst-mi-opt-list" class="rst-mi-opt-list"></div>
+        </div>
+
+        <!-- Combo tab (set meals: a main and a drink...) - js/restaurant-combo.js -->
+        <div class="rst-mi-right-panel" id="rst-mi-tab-combo" style="display:none">
+          <div class="rst-mi-opt-head">
+            <div class="rst-mi-panel-label"><i class="fa fa-layer-group"></i> Combo / Set Meal</div>
+            <button type="button" class="rt-btn rt-btn-outline rst-mi-opt-add-group" id="rst-mi-combo-add" style="display:none"><i class="fa fa-plus"></i> Add part</button>
+          </div>
+          <label class="rcb-switch">
+            <span class="rcb-switch-text">
+              <strong>This dish is a combo</strong>
+              <small>A set meal made of other dishes, such as a main and a drink</small>
+            </span>
+            <input type="checkbox" id="rst-mi-combo-on" class="rcb-toggle" role="switch">
+          </label>
+          <div id="rst-mi-combo-body" class="rst-mi-opt-list"></div>
         </div>
       </div>
     </div>
@@ -26906,6 +27060,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <th>Type</th>
             <th style="text-align:right">Qty</th>
             <th>Notes</th>
+            <th>Who</th>
           </tr>
         </thead>
         <tbody id="rst-ingr-txn-tbody"></tbody>
@@ -26914,122 +27069,248 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
   </div>
 </div>
 
-<!-- ══ Ingredient Purchase Order Modals ══════════════════════════════════════ -->
-
-<!-- Create / Edit PO Modal -->
-<div id="rst-po-modal" class="modal-overlay" style="display:none">
-  <div class="rst-po-modal-inner">
-    <div class="rt-modal-hdr">
-      <span id="rst-po-modal-title">New Purchase Order</span>
-      <button class="co-close" id="rst-po-modal-close"><i class="fa fa-xmark"></i></button>
-    </div>
-    <div style="overflow-y:auto;padding:16px 20px;flex:1">
-      <input type="hidden" id="rst-po-modal-id">
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px">
-        <div>
-          <label class="rt-form-lbl">Supplier</label>
-          <select class="rt-form-input" id="rst-po-supplier">
-            <option value="">— No supplier —</option>
-          </select>
-        </div>
-        <div>
-          <label class="rt-form-lbl">Status</label>
-          <select class="rt-form-input" id="rst-po-status-sel">
-            <option value="draft">Draft</option>
-            <option value="ordered">Ordered</option>
-          </select>
-        </div>
-        <div>
-          <label class="rt-form-lbl">Purchase Date <span style="color:#dc2626">*</span></label>
-          <input type="date" class="rt-form-input" id="rst-po-date">
-        </div>
-        <div>
-          <label class="rt-form-lbl">Expected Delivery</label>
-          <input type="date" class="rt-form-input" id="rst-po-delivery-date">
-        </div>
-        <div style="grid-column:1/-1">
-          <label class="rt-form-lbl">Notes</label>
-          <textarea class="rt-form-input" id="rst-po-notes" rows="2" placeholder="Optional notes…"></textarea>
+<!-- Add / Edit Reservation window (js/restaurant-reservations.js) -->
+<div id="rst-reservation-modal" class="modal-overlay mac-overlay" style="display:none">
+  <div class="mac-window rst-pow-window rsv-window" data-mac-glide>
+    <div class="mac-titlebar">
+      <div class="mac-title">
+        <span class="mac-title-icon"><i class="fa fa-calendar-check"></i></span>
+        <div style="min-width:0">
+          <div class="mac-title-main" id="rsv-title">New Reservation</div>
         </div>
       </div>
-
-      <!-- Line items -->
-      <div style="font-size:11px;font-weight:600;text-transform:uppercase;color:var(--text-muted);margin-bottom:6px;letter-spacing:.04em">Items</div>
-      <table class="po-table" style="font-size:12px;margin-bottom:8px">
-        <thead>
-          <tr>
-            <th>Ingredient</th>
-            <th style="text-align:right">Qty</th>
-            <th style="text-align:right">Unit Cost</th>
-            <th style="text-align:right">Line Total</th>
-            <th style="width:32px"></th>
-          </tr>
-        </thead>
-        <tbody id="rst-po-lines-tbody"></tbody>
-      </table>
-      <button class="rt-btn rt-btn-outline" id="rst-po-add-line" style="font-size:12px;padding:4px 10px">
-        <i class="fa fa-plus"></i> Add Line
-      </button>
-      <div id="rst-po-modal-err" class="co-alert" style="display:none;margin-top:10px"></div>
+      <div class="mac-win-btns" style="margin-left:auto">
+        <button type="button" class="mac-close-btn mac-zoom-btn" data-mac-zoom title="Full screen"><i class="fa fa-expand"></i></button>
+        <button type="button" class="mac-close-btn" id="rsv-close" data-mac-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
+      </div>
     </div>
-    <div style="padding:12px 20px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:8px">
-      <button class="rt-btn rt-btn-outline" id="rst-po-modal-cancel">Cancel</button>
-      <button class="rt-btn rt-btn-primary" id="rst-po-modal-save"><i class="fa fa-floppy-disk"></i> Save</button>
+    <div class="mac-scroll">
+      <div class="rst-pow-grid">
+        <label class="mac-field rst-pow-full"><span>Guest name <span class="mac-required">*</span></span>
+          <input type="text" class="po-field-input" id="rsv-name" maxlength="255" placeholder="Full name">
+        </label>
+        <label class="mac-field">Phone
+          <input type="text" class="po-field-input" id="rsv-phone" maxlength="30">
+        </label>
+        <label class="mac-field">Email
+          <input type="email" class="po-field-input" id="rsv-email" maxlength="255">
+        </label>
+        <label class="mac-field"><span>Date and time <span class="mac-required">*</span></span>
+          <input type="datetime-local" class="po-field-input" id="rsv-at">
+        </label>
+        <label class="mac-field">Duration (minutes)
+          <input type="number" class="po-field-input" id="rsv-duration" min="15" max="480" step="15" data-wheel-blur>
+        </label>
+        <label class="mac-field"><span>Number of guests <span class="mac-required">*</span></span>
+          <input type="number" class="po-field-input" id="rsv-party" min="1" max="500" data-wheel-blur>
+        </label>
+        <div class="mac-field"><label for="rsv-table">Table</label>
+          <select class="po-field-input" id="rsv-table"></select>
+        </div>
+        <label class="mac-field rst-pow-full" id="rsv-status-wrap">Status
+          <select class="po-field-input" id="rsv-status">
+            <option value="pending">Pending</option>
+            <option value="confirmed">Confirmed</option>
+            <option value="seated">Seated</option>
+            <option value="completed">Completed</option>
+            <option value="cancelled">Cancelled</option>
+            <option value="no_show">No-show</option>
+          </select>
+        </label>
+        <label class="mac-field rst-pow-full">Notes
+          <textarea class="po-field-input" id="rsv-notes" rows="2" maxlength="1000" placeholder="Birthday, high chair, window seat…"></textarea>
+        </label>
+      </div>
+      <div id="rsv-err" class="co-alert" style="display:none"></div>
+    </div>
+    <div class="po-aim-footer mac-footer">
+      <button type="button" class="po-btn-ghost" id="rsv-cancel">Cancel</button>
+      <button type="button" class="po-btn-primary" id="rsv-save"><i class="fa fa-floppy-disk"></i> Save</button>
     </div>
   </div>
 </div>
 
-<!-- Receive Goods (GRN) Modal -->
-<div id="rst-grn-modal" class="modal-overlay" style="display:none">
-  <div class="rst-po-modal-inner">
-    <div class="rt-modal-hdr">
-      <div>
-        <div style="font-size:15px;font-weight:700">Receive Goods</div>
-        <div style="font-size:12px;color:var(--text-muted);margin-top:2px" id="rst-grn-modal-po"></div>
-      </div>
-      <button class="co-close" id="rst-grn-modal-close"><i class="fa fa-xmark"></i></button>
-    </div>
-    <div style="overflow-y:auto;padding:16px 20px;flex:1">
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px">
-        <div>
-          <label class="rt-form-lbl">Received Date <span style="color:#dc2626">*</span></label>
-          <input type="date" class="rt-form-input" id="rst-grn-date">
+<!-- Add / Edit Menu window (js/restaurant-menus.js) -->
+<div id="rst-menu-modal" class="modal-overlay mac-overlay" style="display:none">
+  <div class="mac-window rst-pow-window rmn-window" data-mac-glide>
+    <div class="mac-titlebar">
+      <div class="mac-title">
+        <span class="mac-title-icon"><i class="fa fa-book-open"></i></span>
+        <div style="min-width:0">
+          <div class="mac-title-main" id="rmn-title">New Menu</div>
         </div>
-        <div>
-          <label class="rt-form-lbl">Payment Method</label>
-          <select class="rt-form-input" id="rst-grn-payment">
+      </div>
+      <div class="mac-win-btns" style="margin-left:auto">
+        <button type="button" class="mac-close-btn mac-zoom-btn" data-mac-zoom title="Full screen"><i class="fa fa-expand"></i></button>
+        <button type="button" class="mac-close-btn" id="rmn-close" data-mac-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
+      </div>
+    </div>
+    <div class="mac-scroll rmn-body">
+      <div class="rmn-side">
+        <label class="mac-field"><span>Name <span class="mac-required">*</span></span>
+          <input type="text" class="po-field-input" id="rmn-name" maxlength="255" placeholder="Breakfast, Lunch, Delivery…">
+        </label>
+        <label class="mac-field">Description
+          <textarea class="po-field-input" id="rmn-desc" rows="2" maxlength="1000"></textarea>
+        </label>
+        <div class="rss-group">
+          <label class="rss-row rss-check"><span>Menu is on</span><input type="checkbox" class="mac-switch" id="rmn-active"></label>
+        </div>
+        <div class="rss-group-title">When it runs</div>
+        <div class="rmn-days" id="rmn-days" role="group" aria-label="Days"></div>
+        <div class="rss-group">
+          <label class="rss-row rss-check"><span>All day</span><input type="checkbox" class="mac-switch" id="rmn-allday"></label>
+          <div class="rss-row" id="rmn-times">
+            <label>From <input type="time" class="po-field-input" id="rmn-start"></label>
+            <label>To <input type="time" class="po-field-input" id="rmn-end"></label>
+          </div>
+        </div>
+        <p class="rss-note" id="rmn-overnight" style="display:none">Runs past midnight, into the next day.</p>
+        <div class="rss-group-title">Order types</div>
+        <div class="rss-group" id="rmn-types">
+          <label class="rss-row rss-check"><span>Dine in</span><input type="checkbox" value="dine_in"></label>
+          <label class="rss-row rss-check"><span>Takeaway</span><input type="checkbox" value="takeaway"></label>
+          <label class="rss-row rss-check"><span>Delivery</span><input type="checkbox" value="delivery"></label>
+        </div>
+      </div>
+      <div class="rmn-main">
+        <div class="rmn-bar">
+          <div class="rmn-seg" role="tablist">
+            <button type="button" role="tab" data-rmn-pane="choose">Choose items</button>
+            <button type="button" role="tab" data-rmn-pane="order">Order and prices <span id="rmn-count"></span></button>
+          </div>
+          <input type="text" class="po-field-input" id="rmn-item-search" placeholder="Search items…">
+        </div>
+        <div class="rmn-list" id="rmn-list"></div>
+      </div>
+    </div>
+    <div class="po-aim-footer mac-footer">
+      <div id="rmn-err" class="rmn-err" role="alert"></div>
+      <button type="button" class="po-btn-ghost" id="rmn-cancel">Cancel</button>
+      <button type="button" class="po-btn-primary" id="rmn-save"><i class="fa fa-floppy-disk"></i> Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ Ingredient Purchase Order Modals ══════════════════════════════════════ -->
+
+<!-- Create / Edit PO window -->
+<div id="rst-po-modal" class="modal-overlay mac-overlay" style="display:none">
+  <div class="mac-window rst-pow-window" data-mac-glide>
+    <div class="mac-titlebar">
+      <div class="mac-title">
+        <span class="mac-title-icon"><i class="fa fa-file-invoice"></i></span>
+        <div style="min-width:0">
+          <div class="mac-title-main" id="rst-po-modal-title">New Purchase Order</div>
+        </div>
+      </div>
+      <div class="mac-win-btns" style="margin-left:auto">
+        <button type="button" class="mac-close-btn mac-zoom-btn" data-mac-zoom title="Full screen"><i class="fa fa-expand"></i></button>
+        <button type="button" class="mac-close-btn" id="rst-po-modal-close" data-mac-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
+      </div>
+    </div>
+    <div class="mac-scroll">
+      <input type="hidden" id="rst-po-modal-id">
+      <div class="rst-pow-grid">
+        <div class="mac-field"><label for="rst-po-supplier">Supplier</label>
+          <select class="po-field-input" id="rst-po-supplier">
+            <option value="">No supplier</option>
+          </select>
+        </div>
+        <label class="mac-field">Status
+          <select class="po-field-input" id="rst-po-status-sel">
+            <option value="draft">Draft</option>
+            <option value="ordered">Ordered</option>
+          </select>
+        </label>
+        <label class="mac-field"><span>Purchase Date <span class="mac-required">*</span></span>
+          <input type="date" class="po-field-input" id="rst-po-date">
+        </label>
+        <label class="mac-field">Expected Delivery
+          <input type="date" class="po-field-input" id="rst-po-delivery-date">
+        </label>
+        <label class="mac-field rst-pow-full">Notes
+          <textarea class="po-field-input" id="rst-po-notes" rows="2" placeholder="Optional notes…"></textarea>
+        </label>
+      </div>
+
+      <!-- Line items -->
+      <div class="mac-section-title">Items</div>
+      <table class="rst-pow-table">
+        <thead>
+          <tr>
+            <th>Ingredient</th>
+            <th class="num" style="width:110px">Qty</th>
+            <th class="num" style="width:130px">Unit Cost</th>
+            <th class="num" style="width:130px">Line Total</th>
+            <th style="width:36px"></th>
+          </tr>
+        </thead>
+        <tbody id="rst-po-lines-tbody"></tbody>
+      </table>
+      <button type="button" class="po-btn-ghost" id="rst-po-add-line"><i class="fa fa-plus"></i> Add Line</button>
+      <div id="rst-po-modal-err" class="co-alert" style="display:none;margin-top:12px"></div>
+    </div>
+    <div class="po-aim-footer mac-footer">
+      <button type="button" class="po-btn-ghost" id="rst-po-modal-cancel">Cancel</button>
+      <button type="button" class="po-btn-primary" id="rst-po-modal-save"><i class="fa fa-floppy-disk"></i> Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- Receive Goods (GRN) window -->
+<div id="rst-grn-modal" class="modal-overlay mac-overlay" style="display:none">
+  <div class="mac-window rst-pow-window" data-mac-glide>
+    <div class="mac-titlebar">
+      <div class="mac-title">
+        <span class="mac-title-icon"><i class="fa fa-truck-ramp-box"></i></span>
+        <div style="min-width:0">
+          <div class="mac-title-main">Receive Goods</div>
+          <div class="mac-title-sub" id="rst-grn-modal-po"></div>
+        </div>
+      </div>
+      <div class="mac-win-btns" style="margin-left:auto">
+        <button type="button" class="mac-close-btn mac-zoom-btn" data-mac-zoom title="Full screen"><i class="fa fa-expand"></i></button>
+        <button type="button" class="mac-close-btn" id="rst-grn-modal-close" data-mac-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
+      </div>
+    </div>
+    <div class="mac-scroll">
+      <div class="rst-pow-grid">
+        <label class="mac-field"><span>Received Date <span class="mac-required">*</span></span>
+          <input type="date" class="po-field-input" id="rst-grn-date">
+        </label>
+        <label class="mac-field">Payment Method
+          <select class="po-field-input" id="rst-grn-payment">
             <option value="credit">Credit / On Account</option>
             <option value="cash">Cash</option>
             <option value="cheque">Cheque</option>
           </select>
-        </div>
-        <div>
-          <label class="rt-form-lbl">Reference</label>
-          <input type="text" class="rt-form-input" id="rst-grn-ref" placeholder="Invoice / delivery note #">
-        </div>
-        <div>
-          <label class="rt-form-lbl">Notes</label>
-          <input type="text" class="rt-form-input" id="rst-grn-notes" placeholder="Optional notes">
-        </div>
+        </label>
+        <label class="mac-field">Reference
+          <input type="text" class="po-field-input" id="rst-grn-ref" placeholder="Invoice / delivery note #">
+        </label>
+        <label class="mac-field">Notes
+          <input type="text" class="po-field-input" id="rst-grn-notes" placeholder="Optional notes">
+        </label>
       </div>
-      <div style="font-size:11px;font-weight:600;text-transform:uppercase;color:var(--text-muted);margin-bottom:6px;letter-spacing:.04em">Quantities to Receive</div>
-      <table class="po-table" style="font-size:12px">
+      <div class="mac-section-title">Quantities to Receive</div>
+      <table class="rst-pow-table">
         <thead>
           <tr>
             <th>Ingredient</th>
-            <th style="text-align:right">Ordered</th>
-            <th style="text-align:right">Already Received</th>
-            <th style="text-align:right">Remaining</th>
-            <th style="text-align:right">Receive Now</th>
+            <th class="num">Ordered</th>
+            <th class="num">Already Received</th>
+            <th class="num">Remaining</th>
+            <th class="num" style="width:120px">Receive Now</th>
           </tr>
         </thead>
         <tbody id="rst-grn-lines-tbody"></tbody>
       </table>
-      <div id="rst-grn-modal-err" class="co-alert" style="display:none;margin-top:10px"></div>
+      <div id="rst-grn-modal-err" class="co-alert" style="display:none;margin-top:12px"></div>
     </div>
-    <div style="padding:12px 20px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:8px">
-      <button class="rt-btn rt-btn-outline" id="rst-grn-modal-cancel">Cancel</button>
-      <button class="rt-btn rt-btn-primary" id="rst-grn-modal-save"><i class="fa fa-truck-ramp-box"></i> Receive</button>
+    <div class="po-aim-footer mac-footer">
+      <button type="button" class="po-btn-ghost" id="rst-grn-modal-cancel">Cancel</button>
+      <button type="button" class="po-btn-primary" id="rst-grn-modal-save"><i class="fa fa-truck-ramp-box"></i> Receive</button>
     </div>
   </div>
 </div>
@@ -27148,9 +27429,10 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
   <div class="rst-pay-box">
     <div class="rst-pay-hdr">
       <span class="rst-pay-hdr-title"><i class="fa fa-cash-register"></i> Complete Payment</span>
-      <button id="rst-pay-close" class="modal-close-btn"><i class="fa fa-xmark"></i></button>
+      <button id="rst-pay-close" class="rst-pay-close" type="button" title="Close"><i class="fa fa-xmark"></i></button>
     </div>
     <div class="rst-pay-body">
+     <div class="rst-pay-col rst-pay-col-bill">
       <div class="rst-pay-modes" id="rst-pay-modes">
         <button type="button" class="rst-pay-mode-btn active" data-mode="all">Pay all</button>
         <button type="button" class="rst-pay-mode-btn" data-mode="even">Split evenly</button>
@@ -27158,6 +27440,8 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
       </div>
       <div id="rst-pay-summary" class="rst-pay-summary"></div>
       <div id="rst-pay-split" class="rst-pay-split" style="display:none"></div>
+     </div>
+     <div class="rst-pay-col rst-pay-col-pay">
       <div class="rst-pay-methods">
         <button class="rst-pay-method-btn active" data-method="cash"><i class="fa fa-money-bill"></i> Cash</button>
         <button class="rst-pay-method-btn" data-method="card"><i class="fa fa-credit-card"></i> Card</button>
@@ -27186,6 +27470,9 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <strong id="rst-pay-change">0.00</strong>
         </div>
       </div>
+     </div>
+    </div>
+    <div class="rst-pay-foot">
       <button id="rst-pay-confirm" class="rst-pay-confirm-btn">
         <i class="fa fa-check"></i> Confirm Payment
       </button>
@@ -27968,13 +28255,28 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 <script src="js/jobs.js"></script>
 <script src="js/installment-sale.js"></script>
 <script src="js/restaurant-settings.js"></script>
+<script src="js/restaurant-reservations.js"></script>
+<script src="js/restaurant-menus.js"></script>
+<script src="js/restaurant-cancel.js"></script>
+<script src="js/restaurant-open-orders.js"></script>
+<script src="js/restaurant-remove-item.js"></script>
+<script src="js/restaurant-sold-out.js"></script>
+<script src="js/restaurant-stock.js"></script>
+<script src="js/restaurant-bookings.js"></script>
+<script src="js/restaurant-move-table.js"></script>
+<script src="js/restaurant-discount.js"></script>
+<script src="js/restaurant-combo.js"></script>
+<script src="js/restaurant-reports.js"></script>
 <script src="js/kitchen-print.js"></script>
 <script src="js/restaurant-receipt.js"></script>
+<script src="js/receipt-printer-window.js"></script>
 <script src="js/serials.js"></script>
 <script src="js/installment-collect.js"></script>
 <script src="js/qrcode.js"></script>
 <script src="js/business-profile.js"></script>
 <script src="js/customer-display-manager.js"></script>
+<script src="js/kitchen-display-manager.js"></script>
+<script src="js/menu-designer.js"></script>
 <script src="js/custom-forms.js"></script>
 <script src="js/touch-pos.js"></script>
 <script src="js/trial-plan.js"></script>
@@ -27984,6 +28286,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 <script src="js/home-subnav-customize.js"></script>
 <script src="js/guide-config.js"></script>
 <script src="js/guide.js"></script>
+<script src="js/restaurant-print-menu.js"></script>
 <script src="js/restaurant-guide.js"></script>
 
 
