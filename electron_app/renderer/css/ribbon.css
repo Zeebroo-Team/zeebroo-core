@@ -17738,6 +17738,14 @@ textarea.rt-form-input { resize: vertical; }
   padding: 15px 18px 13px; border-bottom: 1px solid var(--border);
 }
 .rst-pay-hdr-title { font-size: 15px; font-weight: 700; color: var(--text); }
+.rst-pay-close {
+  width: 30px; height: 30px; min-width: 0; padding: 0; flex-shrink: 0;
+  border: none; border-radius: 50%; background: var(--surface2);
+  color: var(--text-muted); font-size: 14px; cursor: pointer;
+  display: grid; place-items: center; transition: background .12s, color .12s;
+}
+.rst-pay-close:hover { background: rgba(239,68,68,.12); color: #ef4444; }
+.rst-pay-close:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: 2px; }
 .rst-pay-body { padding: 16px 18px; }
 .rst-pay-summary {
   background: var(--surface2); border-radius: 9px; padding: 12px;
@@ -17846,6 +17854,69 @@ textarea.rt-form-input { resize: vertical; }
 }
 .rst-pay-confirm-btn:hover:not(:disabled) { filter: brightness(1.1); }
 .rst-pay-confirm-btn:disabled { opacity: .45; cursor: not-allowed; }
+
+/* Payment modal: fit the screen height, touch friendly.
+   Wide screens: bill on the left, keypad on the right, Confirm pinned below.
+   Sizes scale with the window height so nothing needs scrolling. */
+.rst-pay-overlay { padding: 12px; }
+.rst-pay-box {
+  display: flex; flex-direction: column;
+  width: 860px; max-width: 100%; max-height: 100%; overflow: hidden;
+}
+.rst-pay-hdr { flex-shrink: 0; padding: clamp(10px, 1.6vh, 15px) 18px; }
+.rst-pay-close { width: 38px; height: 38px; font-size: 16px; }
+.rst-pay-body {
+  flex: 1 1 auto; min-height: 0;
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px;
+  padding: clamp(10px, 1.8vh, 16px) 18px;
+}
+.rst-pay-col { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.rst-pay-col-bill .rst-pay-summary { max-height: none; }
+.rst-pay-col-bill .rst-pay-split-list { max-height: 38vh; }
+.rst-pay-foot {
+  flex-shrink: 0; padding: clamp(8px, 1.4vh, 12px) 18px clamp(10px, 1.8vh, 16px);
+  border-top: 1px solid var(--border);
+}
+.rst-pay-box button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+
+/* Touch sizes */
+.rst-pay-mode-btn   { min-height: 42px; font-size: 13px; }
+.rst-pay-method-btn { min-height: clamp(42px, 6vh, 54px); font-size: 13px; }
+.rst-pay-stepper { gap: 10px; }
+.rst-pay-stepper button { width: 38px; height: 38px; border-radius: 9px; font-size: 13px; }
+.rst-pay-stepper strong { min-width: 24px; font-size: 16px; }
+.rst-pay-pick { padding: 6px 8px; }
+.rst-pay-amount-disp {
+  font-size: clamp(24px, 3.6vh, 34px); min-height: 0;
+  padding: clamp(6px, 1.2vh, 12px) 16px;
+}
+.rst-pay-quick-btn { min-height: clamp(36px, 5vh, 46px); font-size: 12px; }
+.rst-pay-numpad { gap: clamp(5px, .8vh, 8px); margin-bottom: 10px; }
+.rst-pay-num-btn {
+  padding: 0; height: clamp(44px, 7.2vh, 72px);
+  font-size: clamp(17px, 2.4vh, 22px); border-radius: 10px;
+}
+.rst-pay-num-btn:active, .rst-pay-quick-btn:active, .rst-pay-stepper button:active:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface2));
+}
+.rst-pay-confirm-btn { min-height: clamp(48px, 7vh, 60px); font-size: 16px; }
+.rst-pay-change-row { margin-bottom: 0; }
+
+/* Short screens (1366x768 touch tills): tighten the gaps */
+@media (max-height: 760px) {
+  .rst-pay-modes, .rst-pay-methods, .rst-pay-summary, .rst-pay-split { margin-bottom: 8px; }
+  .rst-pay-recv-lbl { margin-bottom: 4px; }
+  .rst-pay-amount-disp, .rst-pay-quick { margin-bottom: 6px; }
+}
+
+/* Narrow screens: one column, the whole body scrolls, Confirm stays pinned */
+@media (max-width: 760px) {
+  .rst-pay-box { width: 440px; }
+  .rst-pay-body { display: block; overflow-y: auto; }
+  .rst-pay-col { overflow: visible; }
+  .rst-pay-col-bill .rst-pay-summary { max-height: 160px; }
+  .rst-pay-col-bill .rst-pay-split-list { max-height: 210px; }
+}
 
 /* ── Ingredient Purchase Orders ─────────────────────────────────────────────── */
 #rst-po-view, #rst-po-view .po-table thead th { background: var(--surface); }

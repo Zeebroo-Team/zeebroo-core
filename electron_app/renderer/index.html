@@ -27416,9 +27416,10 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
   <div class="rst-pay-box">
     <div class="rst-pay-hdr">
       <span class="rst-pay-hdr-title"><i class="fa fa-cash-register"></i> Complete Payment</span>
-      <button id="rst-pay-close" class="modal-close-btn"><i class="fa fa-xmark"></i></button>
+      <button id="rst-pay-close" class="rst-pay-close" type="button" title="Close"><i class="fa fa-xmark"></i></button>
     </div>
     <div class="rst-pay-body">
+     <div class="rst-pay-col rst-pay-col-bill">
       <div class="rst-pay-modes" id="rst-pay-modes">
         <button type="button" class="rst-pay-mode-btn active" data-mode="all">Pay all</button>
         <button type="button" class="rst-pay-mode-btn" data-mode="even">Split evenly</button>
@@ -27426,6 +27427,8 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
       </div>
       <div id="rst-pay-summary" class="rst-pay-summary"></div>
       <div id="rst-pay-split" class="rst-pay-split" style="display:none"></div>
+     </div>
+     <div class="rst-pay-col rst-pay-col-pay">
       <div class="rst-pay-methods">
         <button class="rst-pay-method-btn active" data-method="cash"><i class="fa fa-money-bill"></i> Cash</button>
         <button class="rst-pay-method-btn" data-method="card"><i class="fa fa-credit-card"></i> Card</button>
@@ -27454,6 +27457,9 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <strong id="rst-pay-change">0.00</strong>
         </div>
       </div>
+     </div>
+    </div>
+    <div class="rst-pay-foot">
       <button id="rst-pay-confirm" class="rst-pay-confirm-btn">
         <i class="fa fa-check"></i> Confirm Payment
       </button>
