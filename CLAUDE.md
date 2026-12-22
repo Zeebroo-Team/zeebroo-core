@@ -1,5 +1,13 @@
 # Project Rules
 
+## Web platform is paused (for now)
+
+We have stopped building the separate web platform for the time being. The web version is the main Electron app (`electron_app/`) loaded in a browser.
+
+- Build new features in `electron_app/` (and the Laravel API it calls), not in separate web platform pages.
+- Before doing any work on the web platform, ask the user first and wait for their OK. This includes web-only features, pages and fixes.
+- Code in `electron_app/` must also work when it runs in a normal browser, not only inside Electron.
+
 ## pos-desktop ↔ Laravel API parity
 
 When implementing any feature in `pos-desktop/` that needs data from the server (products, sales, customers, reports, settings, etc.) **always create the corresponding Laravel API endpoint at the same time**.
