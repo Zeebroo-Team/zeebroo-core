@@ -9764,6 +9764,52 @@ body.dark .han-icon-amber  { color: #fbbf24; }
 }
 .po-add-btn:hover { opacity: .88; }
 
+/* Inventory / Ingredients switch (shown only when the restaurant feature is on) */
+.po-kind-switch {
+  display: inline-flex; flex-shrink: 0; padding: 2px; gap: 0;
+  border-radius: 8px; background: var(--surface2); box-shadow: inset 0 0 0 1px var(--border);
+}
+.po-kind-btn {
+  display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px;
+  border: 0; border-radius: 6px; background: transparent; color: var(--text-muted);
+  font: inherit; font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer;
+  transition: background .15s, color .15s, box-shadow .15s;
+}
+.po-kind-btn:hover { color: var(--text); }
+.po-kind-btn.active { background: var(--surface); color: var(--accent); box-shadow: 0 0 0 .5px rgba(0,0,0,.08), 0 1px 2px rgba(0,0,0,.14); }
+.po-kind-btn:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(0,122,255,.35); }
+
+/* New PO chooser window */
+.po-kind-window { width: 520px; max-width: calc(100vw - 32px); }
+.po-kind-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.po-kind-card {
+  display: flex; flex-direction: column; gap: 8px; padding: 16px 18px; margin: 0; width: 100%;
+  border: 0; border-radius: 12px; text-align: left; font: inherit; color: var(--mac-text); cursor: pointer; outline: none;
+  background: var(--mac-panel); box-shadow: 0 0 0 .5px var(--mac-line), 0 1px 3px rgba(0,0,0,.05);
+  transition: box-shadow .2s ease, transform .2s ease;
+}
+.po-kind-card:hover { box-shadow: 0 0 0 .5px var(--mac-line), 0 6px 18px rgba(0,0,0,.08); transform: translateY(-1px); }
+.po-kind-card:focus-visible { box-shadow: 0 0 0 .5px var(--mac-line), 0 0 0 3.5px rgba(0,122,255,.38); }
+.po-kind-card.is-selected,
+.po-kind-card.is-selected:hover { box-shadow: 0 0 0 2px var(--mac-accent, #007aff), 0 8px 22px rgba(0,122,255,.14); transform: none; }
+.po-kind-card-head { display: flex; align-items: center; justify-content: space-between; }
+.po-kind-card-icon {
+  width: 34px; height: 34px; border-radius: 9px; display: flex; align-items: center; justify-content: center;
+  font-size: 15px; color: #fff; background: linear-gradient(#0a84ff, #0060df); box-shadow: 0 1px 2px rgba(0,0,0,.2);
+}
+.po-kind-card-icon--ingr { background: linear-gradient(#0a84ff, #0060df); }
+.po-kind-window .mac-title-icon { background: linear-gradient(#0a84ff, #0060df); color: #fff; }
+.po-kind-check {
+  width: 20px; height: 20px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  box-shadow: inset 0 0 0 1.5px var(--mac-line); color: transparent; font-size: 10px;
+  transition: background-color .18s ease, box-shadow .18s ease, color .18s ease, transform .18s ease;
+}
+.po-kind-card.is-selected .po-kind-check { background: var(--mac-accent, #007aff); box-shadow: none; color: #fff; transform: scale(1.06); }
+.po-kind-card h3 { margin: 2px 0 0; font-size: 14.5px; font-weight: 600; }
+.po-kind-card-desc { font-size: 12.5px; color: var(--mac-muted); line-height: 1.5; }
+#po-kind-modal .mac-footer { justify-content: flex-end; }
+@media (prefers-reduced-motion: reduce) { .po-kind-card, .po-kind-check, .po-kind-btn { transition: none; } }
+
 .po-body { display: flex; flex: 1; min-height: 0; }
 
 /* List pane — grey background so white card rows pop */

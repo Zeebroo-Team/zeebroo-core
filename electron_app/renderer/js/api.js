@@ -678,7 +678,7 @@ const API = (() => {
     rstIngredientTransactions:  (id)        => request('GET',    `/restaurant/ingredients/${id}/transactions`),
 
     // Ingredient Purchase Orders
-    rstPoList:       (status, page) => request('GET',    `/restaurant/purchase-orders?status=${status||'all'}&page=${page||1}`),
+    rstPoList:       (status, page, q) => request('GET', `/restaurant/purchase-orders?status=${status||'all'}&page=${page||1}&q=${encodeURIComponent(q||'')}`),
     rstPoShow:       (id)           => request('GET',    `/restaurant/purchase-orders/${id}`),
     rstPoCreate:     (body)         => request('POST',   '/restaurant/purchase-orders', body),
     rstPoUpdate:     (id, body)     => request('PUT',    `/restaurant/purchase-orders/${id}`, body),

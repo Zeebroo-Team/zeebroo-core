@@ -4683,26 +4683,6 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 
         <div class="ribbon-group">
           <div class="ribbon-group-content">
-            <button class="ribbon-btn-lg" id="rb-rst-ingredients">
-              <i class="fa fa-boxes-stacked"></i>Ingredients
-            </button>
-            <div class="ribbon-small-stack">
-              <button class="ribbon-btn-sm" id="rb-rst-stock-in">
-                <i class="fa fa-truck-ramp-box"></i> Stock In
-              </button>
-              <button class="ribbon-btn-sm" id="rb-rst-purchase-orders">
-                <i class="fa fa-file-invoice"></i> Purchase Orders
-              </button>
-              <button class="ribbon-btn-sm" id="rb-rst-suppliers">
-                <i class="fa fa-building-user"></i> Suppliers
-              </button>
-            </div>
-          </div>
-          <div class="ribbon-group-label">Ingredients</div>
-        </div>
-
-        <div class="ribbon-group">
-          <div class="ribbon-group-content">
             <button class="ribbon-btn-lg" id="rb-rst-kitchen">
               <i class="fa fa-fire-burner"></i>Kitchen<br>Display
             </button>
@@ -6954,6 +6934,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
       <!-- ── Inventory sub-navigation ── -->
       <div class="inv-subnav" id="inv-subnav">
         <button class="inv-subnav-btn active" data-inv-view="products"><i class="fa fa-boxes-stacked"></i> Products</button>
+        <button class="inv-subnav-btn" data-inv-view="ingredients" style="display:none"><i class="fa fa-carrot"></i> Ingredients</button>
         <button class="inv-subnav-btn" data-inv-view="po"><i class="fa fa-file-invoice"></i> Purchase Orders</button>
         <button class="inv-subnav-btn" data-inv-view="grn"><i class="fa fa-truck-ramp-box"></i> Goods Receive</button>
         <button class="inv-subnav-btn" data-inv-view="cheques"><i class="fa fa-money-check"></i> Cheques</button>
@@ -7713,11 +7694,20 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
       <!-- ── Purchase Orders view ── -->
       <div id="inv-po-view" style="display:none">
         <div class="po-toolbar">
-          <div class="po-search-wrap">
+          <!-- Inventory / Ingredients switch: only when the restaurant feature is on -->
+          <div class="po-kind-switch" id="po-kind-switch" role="tablist" style="display:none">
+            <button type="button" class="po-kind-btn active" data-po-kind="inventory" role="tab"><i class="fa fa-boxes-stacked"></i> Inventory</button>
+            <button type="button" class="po-kind-btn" data-po-kind="ingredients" role="tab"><i class="fa fa-carrot"></i> Ingredients</button>
+          </div>
+          <div class="po-search-wrap" data-po-kind-only="inventory">
             <i class="fa fa-magnifying-glass"></i>
             <input type="text" id="po-search" placeholder="Search PO number, supplier…">
           </div>
-          <div class="po-status-filter" id="po-status-filter">
+          <div class="po-search-wrap" data-po-kind-only="ingredients" style="display:none">
+            <i class="fa fa-magnifying-glass"></i>
+            <input type="text" id="rst-po-search" placeholder="Search ingredient purchase orders…">
+          </div>
+          <div class="po-status-filter" id="po-status-filter" data-po-kind-only="inventory">
             <button class="po-sf-btn active" data-status="">All</button>
             <button class="po-sf-btn" data-status="draft">Draft</button>
             <button class="po-sf-btn" data-status="ordered">Ordered</button>
@@ -7725,9 +7715,17 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <button class="po-sf-btn" data-status="received">Received</button>
             <button class="po-sf-btn" data-status="cancelled">Cancelled</button>
           </div>
+          <div class="po-status-filter" id="rst-po-status-tabs" data-po-kind-only="ingredients" style="display:none">
+            <button class="po-sf-btn po-filter-tab active" data-po-status="all">All</button>
+            <button class="po-sf-btn po-filter-tab" data-po-status="draft">Draft</button>
+            <button class="po-sf-btn po-filter-tab" data-po-status="ordered">Ordered</button>
+            <button class="po-sf-btn po-filter-tab" data-po-status="partially_received">Partial</button>
+            <button class="po-sf-btn po-filter-tab" data-po-status="received">Received</button>
+            <button class="po-sf-btn po-filter-tab" data-po-status="cancelled">Cancelled</button>
+          </div>
           <button class="po-add-btn" id="po-add-btn"><i class="fa fa-plus"></i> New PO</button>
         </div>
-        <div class="po-body">
+        <div class="po-body" data-po-kind-only="inventory">
           <!-- List pane -->
           <div class="po-list-pane">
             <table class="po-table">
@@ -7765,7 +7763,122 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             </div>
           </div>
         </div>
+        <!-- ── Ingredient Purchase Orders view ── -->
+        <div id="rst-po-view" data-po-kind-only="ingredients" style="display:none;flex-direction:row;flex:1;min-height:0;overflow:hidden">
+
+          <!-- Left: list -->
+          <div class="rst-po-list-pane">
+            <div class="rst-po-list-scroll">
+              <table class="po-table" style="font-size:12px">
+                <thead>
+                  <tr>
+                    <th>PO #</th>
+                    <th>Date</th>
+                    <th>Supplier</th>
+                    <th style="text-align:right">Total</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody id="rst-po-tbody">
+                  <tr><td colspan="5" style="text-align:center;padding:32px;color:var(--text-muted)">Loading…</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="finance-footer"><span id="rst-po-footer"></span></div>
+          </div>
+
+          <!-- Right: detail -->
+          <div class="rst-po-detail-pane">
+            <div id="rst-po-detail-empty" style="display:flex;flex-direction:column;align-items:center;justify-content:center;flex:1;color:var(--text-muted);gap:12px">
+              <i class="fa fa-file-invoice" style="font-size:40px;opacity:.25"></i>
+              <span>Select a purchase order to view details</span>
+            </div>
+            <div id="rst-po-detail-body" style="display:none;flex-direction:column;flex:1;overflow:hidden">
+              <!-- Header -->
+              <div style="padding:16px 20px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
+                <div>
+                  <div style="font-size:17px;font-weight:700" id="rst-po-dv-number"></div>
+                  <div style="font-size:12px;color:var(--text-muted);margin-top:2px" id="rst-po-dv-meta"></div>
+                </div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap" id="rst-po-dv-actions"></div>
+              </div>
+              <!-- Scroll body -->
+              <div style="flex:1;overflow-y:auto;padding:16px 20px">
+                <!-- Info -->
+                <div id="rst-po-dv-info" style="display:grid;grid-template-columns:1fr 1fr;gap:8px 16px;margin-bottom:16px;font-size:12px"></div>
+                <!-- Items -->
+                <div style="font-size:11px;font-weight:600;text-transform:uppercase;color:var(--text-muted);margin-bottom:6px;letter-spacing:.04em">Items</div>
+                <table class="po-table" style="font-size:12px;margin-bottom:20px">
+                  <thead>
+                    <tr>
+                      <th>Ingredient</th>
+                      <th style="text-align:right">Ordered</th>
+                      <th style="text-align:right">Received</th>
+                      <th style="text-align:right">Remaining</th>
+                      <th style="text-align:right">Unit Cost</th>
+                      <th style="text-align:right">Line Total</th>
+                    </tr>
+                  </thead>
+                  <tbody id="rst-po-dv-items"></tbody>
+                  <tfoot id="rst-po-dv-total"></tfoot>
+                </table>
+                <!-- GRNs -->
+                <div id="rst-po-dv-grns-wrap" style="display:none">
+                  <div style="font-size:11px;font-weight:600;text-transform:uppercase;color:var(--text-muted);margin-bottom:6px;letter-spacing:.04em">Goods Received Notes</div>
+                  <table class="po-table" style="font-size:12px">
+                    <thead>
+                      <tr><th>GRN #</th><th>Received Date</th><th>Payment</th><th style="text-align:right">Amount</th></tr>
+                    </thead>
+                    <tbody id="rst-po-dv-grns"></tbody>
+                  </table>
+                </div>
+                <!-- Notes -->
+                <div id="rst-po-dv-notes-wrap" style="display:none;margin-top:16px;font-size:12px;color:var(--text-muted)">
+                  <strong>Notes:</strong> <span id="rst-po-dv-notes"></span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
       </div><!-- /inv-po-view -->
+
+      <!-- ── Ingredients view ── -->
+      <div id="rst-ingredients-view" style="display:none;flex-direction:column;flex:1;min-height:0;overflow:hidden">
+        <div class="finance-toolbar">
+          <div class="finance-search-wrap">
+            <i class="fa fa-magnifying-glass"></i>
+            <input type="text" id="rst-ingr-search" placeholder="Search ingredients…">
+          </div>
+          <button class="rsk-count-btn" id="rst-ingr-count-btn" title="Count your real stock and correct the numbers">
+            <i class="fa fa-clipboard-check"></i> Stock Count
+          </button>
+          <button class="finance-create-btn" id="rst-ingr-add-btn">
+            <i class="fa fa-plus"></i> Add Ingredient
+          </button>
+        </div>
+        <div style="flex:1;overflow-y:auto;padding:16px">
+          <table class="po-table" id="rst-ingr-table">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Unit</th>
+                <th style="text-align:right">Qty in Stock</th>
+                <th style="text-align:right">Low Stock Alert</th>
+                <th style="text-align:right">Cost / Unit</th>
+                <th style="text-align:center">Status</th>
+                <th style="text-align:center">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="rst-ingr-tbody">
+              <tr><td colspan="7" style="text-align:center;padding:32px;color:var(--text-muted)">
+                <i class="fa fa-boxes-stacked" style="font-size:24px;display:block;margin-bottom:8px;opacity:.4"></i>No ingredients yet
+              </td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="finance-footer"><span id="rst-ingr-footer"></span></div>
+      </div>
+
 
       <!-- ── Goods Receive Notes view ── -->
       <div id="inv-grn-view" style="display:none">
@@ -12600,7 +12713,6 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <button class="fin-subnav-btn"        data-rst="menus"><i class="fa fa-book-open"></i> Menus</button>
           <button class="fin-subnav-btn"        data-rst="menu-items"><i class="fa fa-utensils"></i> Menu Items</button>
           <button class="fin-subnav-btn"        data-rst="menu-categories"><i class="fa fa-tags"></i> Categories</button>
-          <button class="fin-subnav-btn"        data-rst="ingredients"><i class="fa fa-boxes-stacked"></i> Ingredients</button>
           <button class="fin-subnav-btn"        data-rst="kitchen"><i class="fa fa-fire-burner"></i> Kitchen Display</button>
           <button class="fin-subnav-btn"        data-rst="reports"><i class="fa fa-chart-line"></i> Reports</button>
         </div>
@@ -12819,138 +12931,6 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <div id="rst-mc-grid" class="rst-mc-grid"></div>
         </div>
         <div class="finance-footer"><span id="rst-mc-footer"></span></div>
-      </div>
-
-      <!-- ── Ingredients view ── -->
-      <div id="rst-ingredients-view" style="display:none;flex-direction:column;flex:1;overflow:hidden">
-        <div class="finance-toolbar">
-          <div class="finance-search-wrap">
-            <i class="fa fa-magnifying-glass"></i>
-            <input type="text" id="rst-ingr-search" placeholder="Search ingredients…">
-          </div>
-          <button class="rsk-count-btn" id="rst-ingr-count-btn" title="Count your real stock and correct the numbers">
-            <i class="fa fa-clipboard-check"></i> Stock Count
-          </button>
-          <button class="finance-create-btn" id="rst-ingr-add-btn">
-            <i class="fa fa-plus"></i> Add Ingredient
-          </button>
-        </div>
-        <div style="flex:1;overflow-y:auto;padding:16px">
-          <table class="po-table" id="rst-ingr-table">
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Unit</th>
-                <th style="text-align:right">Qty in Stock</th>
-                <th style="text-align:right">Low Stock Alert</th>
-                <th style="text-align:right">Cost / Unit</th>
-                <th style="text-align:center">Status</th>
-                <th style="text-align:center">Actions</th>
-              </tr>
-            </thead>
-            <tbody id="rst-ingr-tbody">
-              <tr><td colspan="7" style="text-align:center;padding:32px;color:var(--text-muted)">
-                <i class="fa fa-boxes-stacked" style="font-size:24px;display:block;margin-bottom:8px;opacity:.4"></i>No ingredients yet
-              </td></tr>
-            </tbody>
-          </table>
-        </div>
-        <div class="finance-footer"><span id="rst-ingr-footer"></span></div>
-      </div>
-
-      <!-- ── Ingredient Purchase Orders view ── -->
-      <div id="rst-po-view" style="display:none;flex-direction:row;flex:1;overflow:hidden">
-
-        <!-- Left: list -->
-        <div class="rst-po-list-pane">
-          <div class="finance-toolbar" style="border-bottom:1px solid var(--border);padding:8px 12px;gap:8px">
-            <div class="finance-search-wrap" style="flex:1">
-              <i class="fa fa-magnifying-glass"></i>
-              <input type="text" id="rst-po-search" placeholder="Search purchase orders…">
-            </div>
-            <button class="finance-create-btn" id="rst-po-new-btn">
-              <i class="fa fa-plus"></i> New PO
-            </button>
-          </div>
-          <div class="po-filter-tabs" id="rst-po-status-tabs" style="padding:6px 12px;display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--border)">
-            <button class="po-sf-btn po-filter-tab active" data-po-status="all">All</button>
-            <button class="po-sf-btn po-filter-tab" data-po-status="draft">Draft</button>
-            <button class="po-sf-btn po-filter-tab" data-po-status="ordered">Ordered</button>
-            <button class="po-sf-btn po-filter-tab" data-po-status="partially_received">Partial</button>
-            <button class="po-sf-btn po-filter-tab" data-po-status="received">Received</button>
-            <button class="po-sf-btn po-filter-tab" data-po-status="cancelled">Cancelled</button>
-          </div>
-          <div class="rst-po-list-scroll">
-            <table class="po-table" style="font-size:12px">
-              <thead>
-                <tr>
-                  <th>PO #</th>
-                  <th>Date</th>
-                  <th>Supplier</th>
-                  <th style="text-align:right">Total</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody id="rst-po-tbody">
-                <tr><td colspan="5" style="text-align:center;padding:32px;color:var(--text-muted)">Loading…</td></tr>
-              </tbody>
-            </table>
-          </div>
-          <div class="finance-footer"><span id="rst-po-footer"></span></div>
-        </div>
-
-        <!-- Right: detail -->
-        <div class="rst-po-detail-pane">
-          <div id="rst-po-detail-empty" style="display:flex;flex-direction:column;align-items:center;justify-content:center;flex:1;color:var(--text-muted);gap:12px">
-            <i class="fa fa-file-invoice" style="font-size:40px;opacity:.25"></i>
-            <span>Select a purchase order to view details</span>
-          </div>
-          <div id="rst-po-detail-body" style="display:none;flex-direction:column;flex:1;overflow:hidden">
-            <!-- Header -->
-            <div style="padding:16px 20px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
-              <div>
-                <div style="font-size:17px;font-weight:700" id="rst-po-dv-number"></div>
-                <div style="font-size:12px;color:var(--text-muted);margin-top:2px" id="rst-po-dv-meta"></div>
-              </div>
-              <div style="display:flex;gap:6px;flex-wrap:wrap" id="rst-po-dv-actions"></div>
-            </div>
-            <!-- Scroll body -->
-            <div style="flex:1;overflow-y:auto;padding:16px 20px">
-              <!-- Info -->
-              <div id="rst-po-dv-info" style="display:grid;grid-template-columns:1fr 1fr;gap:8px 16px;margin-bottom:16px;font-size:12px"></div>
-              <!-- Items -->
-              <div style="font-size:11px;font-weight:600;text-transform:uppercase;color:var(--text-muted);margin-bottom:6px;letter-spacing:.04em">Items</div>
-              <table class="po-table" style="font-size:12px;margin-bottom:20px">
-                <thead>
-                  <tr>
-                    <th>Ingredient</th>
-                    <th style="text-align:right">Ordered</th>
-                    <th style="text-align:right">Received</th>
-                    <th style="text-align:right">Remaining</th>
-                    <th style="text-align:right">Unit Cost</th>
-                    <th style="text-align:right">Line Total</th>
-                  </tr>
-                </thead>
-                <tbody id="rst-po-dv-items"></tbody>
-                <tfoot id="rst-po-dv-total"></tfoot>
-              </table>
-              <!-- GRNs -->
-              <div id="rst-po-dv-grns-wrap" style="display:none">
-                <div style="font-size:11px;font-weight:600;text-transform:uppercase;color:var(--text-muted);margin-bottom:6px;letter-spacing:.04em">Goods Received Notes</div>
-                <table class="po-table" style="font-size:12px">
-                  <thead>
-                    <tr><th>GRN #</th><th>Received Date</th><th>Payment</th><th style="text-align:right">Amount</th></tr>
-                  </thead>
-                  <tbody id="rst-po-dv-grns"></tbody>
-                </table>
-              </div>
-              <!-- Notes -->
-              <div id="rst-po-dv-notes-wrap" style="display:none;margin-top:16px;font-size:12px;color:var(--text-muted)">
-                <strong>Notes:</strong> <span id="rst-po-dv-notes"></span>
-              </div>
-            </div>
-          </div>
-        </div>
       </div>
 
       <!-- ── Kitchen Display view ── -->
@@ -27198,6 +27178,48 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 <!-- ══ Ingredient Purchase Order Modals ══════════════════════════════════════ -->
 
 <!-- Create / Edit PO window -->
+<!-- New PO: pick Inventory or Ingredients (only when the restaurant feature is on) -->
+<div id="po-kind-modal" class="modal-overlay mac-overlay" style="display:none">
+  <div class="mac-window po-kind-window">
+    <div class="mac-titlebar">
+      <div class="mac-title">
+        <span class="mac-title-icon"><i class="fa fa-file-invoice"></i></span>
+        <div style="min-width:0">
+          <div class="mac-title-main">New Purchase Order</div>
+          <div class="mac-title-sub">What are you ordering?</div>
+        </div>
+      </div>
+      <div class="mac-win-btns" style="margin-left:auto">
+        <button type="button" class="mac-close-btn" id="po-kind-close" data-mac-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
+      </div>
+    </div>
+    <div class="mac-scroll">
+      <div class="po-kind-grid" role="radiogroup">
+        <button type="button" class="po-kind-card" data-po-kind="inventory" role="radio">
+          <div class="po-kind-card-head">
+            <span class="po-kind-card-icon"><i class="fa fa-boxes-stacked"></i></span>
+            <span class="po-kind-check"><i class="fa fa-check"></i></span>
+          </div>
+          <h3>Inventory</h3>
+          <div class="po-kind-card-desc">Products you sell. Stock goes into Inventory when you receive it.</div>
+        </button>
+        <button type="button" class="po-kind-card" data-po-kind="ingredients" role="radio">
+          <div class="po-kind-card-head">
+            <span class="po-kind-card-icon po-kind-card-icon--ingr"><i class="fa fa-carrot"></i></span>
+            <span class="po-kind-check"><i class="fa fa-check"></i></span>
+          </div>
+          <h3>Ingredients</h3>
+          <div class="po-kind-card-desc">Restaurant ingredients. Stock goes into Ingredients when you receive it.</div>
+        </button>
+      </div>
+    </div>
+    <div class="po-aim-footer mac-footer">
+      <button type="button" class="po-btn-ghost" id="po-kind-cancel">Cancel</button>
+      <button type="button" class="po-btn-primary" id="po-kind-continue">Continue <i class="fa fa-arrow-right"></i></button>
+    </div>
+  </div>
+</div>
+
 <div id="rst-po-modal" class="modal-overlay mac-overlay" style="display:none">
   <div class="mac-window rst-pow-window" data-mac-glide>
     <div class="mac-titlebar">

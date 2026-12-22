@@ -336,10 +336,7 @@ const _sbSubNavs = {
   ] },
   services:  { tabs:'#panel-services .fin-subnav-btn[data-svc]' },
   design:    { tabs:'#panel-design .fin-subnav-btn[data-ds]' },
-  restaurant:{ tabs:'#panel-restaurant > .fin-subnav .fin-subnav-btn[data-rst]', extras:[
-    { btn:'#rb-rst-purchase-orders', icon:'fa-truck', label:'Purchase Orders', isActive:_sbViewShown('#rst-po-view') },
-    { btn:'#rb-rst-suppliers', icon:'fa-building-user', label:'Suppliers' },
-  ] },
+  restaurant:{ tabs:'#panel-restaurant > .fin-subnav .fin-subnav-btn[data-rst]' },
   mail:      { tabs:'#panel-mail .fin-subnav-btn[data-mail]' },
   crm:       { tabs:'#panel-crm .fin-subnav-btn[data-crmsub]:not([style*="display:none"])', extras:[
     { btn:'#rb-crm-contacts', icon:'fa-address-book',   label:'Contacts', isActive:_sbTabActive('[data-crmsub="contacts"]') },
@@ -365,7 +362,7 @@ const _sbToolViews = [
   ['.fin-subnav-btn[data-hr', { 'rb-employees':'employees', 'rb-departments':'departments', 'rb-hr-payroll':'payroll', 'rb-positions':'positions', 'rb-attendance':'attendance' }],
   ['.fin-subnav-btn[data-svc', { 'rb-svc-requests':'requests', 'rb-svc-catalog':'catalog', 'rb-svc-categories':'categories', 'rb-svc-jobs':'jobs', 'rb-svc-job-templates':'job-templates', 'rb-svc-job-statuses':'job-statuses' }],
   ['.fin-subnav-btn[data-ds', { 'rb-design-all':'all', 'rb-design-social-media':'social-media', 'rb-design-business-card':'business-card' }],
-  ['.fin-subnav-btn[data-rst', { 'rb-rst-orders':'orders', 'rb-rst-tables':'tables', 'rb-rst-reservations':'reservations', 'rb-rst-menus':'menus', 'rb-rst-menu-items':'menu-items', 'rb-rst-menu-categories':'menu-categories', 'rb-rst-ingredients':'ingredients', 'rb-rst-reports':'reports' }],
+  ['.fin-subnav-btn[data-rst', { 'rb-rst-orders':'orders', 'rb-rst-tables':'tables', 'rb-rst-reservations':'reservations', 'rb-rst-menus':'menus', 'rb-rst-menu-items':'menu-items', 'rb-rst-menu-categories':'menu-categories', 'rb-rst-reports':'reports' }],
   ['.fin-subnav-btn[data-mail', { 'rb-mail-compose':'compose', 'rb-mail-sent':'sent', 'rb-mail-templates':'templates', 'rb-mail-filters':'filters', 'rb-mail-scheduled':'scheduled' }],
   ['.fin-subnav-btn[data-crmsub', { 'rb-crm-dashboard':'dashboard', 'rb-crm-pipeline':'relation', 'rb-crm-contacts':'contacts', 'rb-crm-tasks':'tasks' }],
   ['.fin-subnav-btn[data-pmsub', { 'rb-pm-all-projects':'projects' }],
@@ -374,7 +371,6 @@ const _sbToolViews = [
   ['.fin-subnav-btn[data-ecomview', { 'rb-ecom-dashboard':'dashboard', 'rb-ecom-orders':'orders', 'rb-ecom-products':'products' }],
 ].flatMap(([tab, views]) => Object.entries(views).map(([id, view]) => ({ id, isActive:_sbTabActive(`${tab}="${view}"]`) }))).concat(
   { id:'rb-leave-rules',         isActive:_sbViewShown('#leave-rules-view') },
-  { id:'rb-rst-purchase-orders', isActive:_sbViewShown('#rst-po-view') },
 );
 
 const _sbEntries = [];  // { el, source(), isActive() } — one per rendered sub-item
@@ -777,7 +773,7 @@ function activateTab(tabName) {
   if (tabName === 'home')       loadHomeDashboard();
   if (tabName === 'pos')        { _checkCashDrawerOpening(); _loadPosRibbonStats(); _maybePosSetupWizard(); _focusPosSearch(); }
   if (tabName === 'sales')      { _sal.all = []; _salSwitchView(_sal.view || 'transactions'); }
-  if (tabName === 'inventory')  { if (typeof switchInvView === 'function') switchInvView('products'); else loadInventory(); }
+  if (tabName === 'inventory')  { if (typeof switchInvView === 'function') switchInvView(_invFirstView()); else loadInventory(); }
   if (tabName === 'finance')    { switchFinView('overview'); }
   if (tabName === 'hr')         { switchHrView('employees'); }
   if (tabName === 'services')   { switchSvcView(_svcDefaultView()); }
@@ -8317,7 +8313,10 @@ function applyFeatureVisibility() {
   const inv_suppliers  = (bf('product_management') || bf('stock_management'))&& mp('inv_suppliers');
   const inv_barcodes   = (bf('product_management') || bf('stock_management'))&& mp('inv_barcodes');
   const inv_campaigns  = (bf('product_management'))                          && mp('inv_campaigns');
-  const inv_any        = inv_products || inv_audit || inv_transfer || inv_discounts || inv_purchasing || inv_suppliers || inv_barcodes || inv_campaigns;
+  // Ingredient purchase orders live in Inventory > Purchase Orders, so a restaurant
+  // user who may order ingredients needs the Inventory tab even without stock features.
+  const inv_ingr_po    = bf('restaurant') && mp('rst_ingredients');
+  const inv_any        = inv_products || inv_audit || inv_transfer || inv_discounts || inv_purchasing || inv_suppliers || inv_barcodes || inv_campaigns || inv_ingr_po;
 
   // ── Finance ──
   const fin_bills      = bf('bill_management') && mp('fin_bills');
@@ -8349,7 +8348,8 @@ function applyFeatureVisibility() {
   const rst_ingredients = bf('restaurant') && mp('rst_ingredients');
   const rst_kitchen     = bf('restaurant') && mp('rst_kitchen');
   const rst_reports     = bf('restaurant') && mp('rst_reports');
-  const rst_any         = rst_pos || rst_orders || rst_floor || rst_menu || rst_ingredients || rst_kitchen || rst_reports;
+  // rst_ingredients is left out: Ingredients live in the Inventory tab now
+  const rst_any         = rst_pos || rst_orders || rst_floor || rst_menu || rst_kitchen || rst_reports;
 
   // ── Mail ──
   const mail_inbox     = bf('mail') && mp('mail_inbox');
@@ -8495,8 +8495,8 @@ function applyFeatureVisibility() {
   // ── Inventory ribbon groups ──
   grp('#rb-inv-products', inv_products);
   grp('#rb-inv-audit',    inv_audit || inv_discounts);
-  grp('#rb-orders',       inv_purchasing);
-  grp('#rb-inv-suppliers',inv_suppliers);
+  grp('#rb-orders',       inv_purchasing || inv_ingr_po);
+  grp('#rb-inv-suppliers',inv_suppliers || inv_ingr_po);
   grp('#rb-inv-barcodes', inv_barcodes || inv_campaigns);
 
   // ── Finance sub-nav visibility ──
@@ -8525,7 +8525,6 @@ function applyFeatureVisibility() {
   grp('#rb-rst-tables',       rst_floor);
   grp('#rb-rst-reservations', rst_floor);
   grp('#rb-rst-menu-items',   rst_menu);
-  grp('#rb-rst-ingredients',  rst_ingredients);
   grp('#rb-rst-kitchen',      rst_kitchen);
   grp('#rb-rst-reports',      rst_reports);
 
@@ -8754,10 +8753,12 @@ function applyFeatureVisibility() {
   btn('#rb-inv-brands',    bf('product_management') && mp('inv_btn_brands'));
   btn('#rb-inv-countries', bf('product_management') && (mp('inv_btn_countries') || mp('inv_btn_brands')));
   btn('#rb-inv-discounts', bf('product_management') && mp('inv_btn_discounts'));
-  btn('#rb-orders',        mp('inv_btn_orders'));
-  btn('#rb-inv-grn',       mp('inv_btn_grn'));
-  btn('#rb-inv-cheques',   mp('inv_btn_cheques'));
-  btn('#rb-inv-suppliers', mp('inv_btn_suppliers'));
+  // #rb-orders is set by _invPoApplyAccess() below (inventory and/or ingredient POs).
+  // GRN and Cheques need stock management: the Purchasing group can now show for
+  // ingredient POs alone.
+  btn('#rb-inv-grn',       bf('stock_management') && mp('inv_btn_grn'));
+  btn('#rb-inv-cheques',   bf('stock_management') && mp('inv_btn_cheques'));
+  btn('#rb-inv-suppliers', mp('inv_btn_suppliers') || inv_ingr_po); // restaurant suppliers too
   btn('#rb-inv-barcodes',  mp('inv_btn_barcodes'));
   // Sale Campaigns are product discount promotions — require product_management
   // specifically, not just the Inventory tab's broader product_management-OR-
@@ -8769,13 +8770,13 @@ function applyFeatureVisibility() {
   // Each group also requires its underlying feature — this pass runs after
   // the earlier bf()-aware grp() calls and would otherwise silently drop
   // that feature check back to permission-only.
-  { const invGrps = $$('[data-page="inventory"] .ribbon-group');
-    const invEither = bf('product_management') || bf('stock_management');
-    if (invGrps[0]) invGrps[0].style.display = (bf('product_management') && (mp('inv_btn_products')||mp('inv_btn_refresh')||mp('inv_btn_clear')||mp('inv_btn_categories')||mp('inv_btn_units'))) ? '' : 'none';
-    if (invGrps[1]) invGrps[1].style.display = (invEither && (mp('inv_btn_audit')||mp('inv_btn_brands')||mp('inv_btn_discounts'))) ? '' : 'none';
-    if (invGrps[2]) invGrps[2].style.display = (bf('stock_management') && (mp('inv_btn_orders')||mp('inv_btn_grn')||mp('inv_btn_cheques'))) ? '' : 'none';
-    if (invGrps[3]) invGrps[3].style.display = (invEither && mp('inv_btn_suppliers')) ? '' : 'none';
-    if (invGrps[4]) invGrps[4].style.display = ((invEither && (mp('inv_btn_barcodes')||mp('inv_btn_sale_campaign'))) || (bf('point_of_sale') && (mp('inv_btn_gift_cards')||mp('inv_btn_coupons')))) ? '' : 'none'; }
+  // Groups are found by a button inside them, so adding or removing a group can't shift them.
+  { const invEither = bf('product_management') || bf('stock_management');
+    grp('#rb-inv-products',    bf('product_management') && (mp('inv_btn_products')||mp('inv_btn_refresh')||mp('inv_btn_clear')||mp('inv_btn_categories')||mp('inv_btn_units')));
+    grp('#rb-inv-audit',       invEither && (mp('inv_btn_audit')||mp('inv_btn_brands')||mp('inv_btn_discounts')));
+    grp('#rb-orders',          (bf('stock_management') && (mp('inv_btn_orders')||mp('inv_btn_grn')||mp('inv_btn_cheques'))) || inv_ingr_po);
+    grp('#rb-inv-suppliers',   (invEither && mp('inv_btn_suppliers')) || inv_ingr_po);
+    grp('#rb-inv-barcodes',    (invEither && (mp('inv_btn_barcodes')||mp('inv_btn_sale_campaign'))) || (bf('point_of_sale') && (mp('inv_btn_gift_cards')||mp('inv_btn_coupons')))); }
   // ── Inventory panel: sub-nav tab gating with fallback ──
   // Each view also requires its own feature (product_management and/or
   // stock_management) — permission alone isn't enough, since the Inventory
@@ -8783,7 +8784,8 @@ function applyFeatureVisibility() {
   { const _invStockOrProd = bf('product_management') || bf('stock_management');
     const _invTabPerms = {
       products:   bf('product_management') && mp('inv_tab_products'),
-      po:         bf('stock_management')   && mp('inv_tab_po'),
+      ingredients: inv_ingr_po,
+      po:         (bf('stock_management')  && mp('inv_tab_po')) || inv_ingr_po,
       grn:        bf('stock_management')   && mp('inv_tab_grn'),
       cheques:    bf('stock_management')   && mp('inv_tab_cheques'),
       audit:      _invStockOrProd          && mp('inv_tab_audit'),
@@ -8796,6 +8798,8 @@ function applyFeatureVisibility() {
       barcodes:   _invStockOrProd          && mp('inv_tab_barcodes'),
     };
     $$('.inv-subnav-btn').forEach(b => { b.style.display = _invTabPerms[b.dataset.invView] ? '' : 'none'; });
+    state._invTabPerms = _invTabPerms; // activateTab('inventory') opens the first allowed view
+    _invPoApplyAccess(); // PO tab, ribbon button and the Inventory / Ingredients switch
     const _invActive = $('.inv-subnav-btn.active');
     if (_invActive && !_invTabPerms[_invActive.dataset.invView]) {
       const _invFallback = Object.keys(_invTabPerms).find(k => _invTabPerms[k]);
@@ -8865,10 +8869,6 @@ function applyFeatureVisibility() {
   btn('#rb-rst-menu-items',       rst_menu);
   btn('#rb-rst-menu-categories',  rst_menu);
   btn('#rb-rst-add-menu-item',    rst_menu);
-  btn('#rb-rst-ingredients',      rst_ingredients);
-  btn('#rb-rst-stock-in',         rst_ingredients);
-  btn('#rb-rst-purchase-orders',  rst_ingredients);
-  btn('#rb-rst-suppliers',        rst_ingredients);
   btn('#rb-rst-kitchen',          rst_kitchen);
   btn('#rb-rst-kitchen-settings', rst_kitchen);
   btn('#rb-rst-billing',          rst_pos || rst_orders);
@@ -18341,16 +18341,24 @@ $('#inv-back-btn').addEventListener('click', () => {
 });
 
 // ── Inventory sub-nav switching ───────────────────────────────────────────
+/** Products, or the first Inventory view this person may open (e.g. Ingredients for a restaurant-only user). */
+function _invFirstView() {
+  const p = state._invTabPerms;
+  if (!p || p.products) return 'products';
+  return Object.keys(p).find(k => k !== 'units' && p[k]) || 'products';
+}
+
 function switchInvView(view) {
   if (view === 'units') { openUnitsModal(); return; }
-  const views = { products: '#inv-products-view', po: '#inv-po-view', grn: '#inv-grn-view', cheques: '#inv-cheques-view', audit: '#inv-audit-view', transfer: '#inv-transfer-view', categories: '#inv-categories-view', discounts: '#inv-discounts-view', brands: '#inv-brands-view', countries: '#inv-countries-view', barcodes: '#inv-barcodes-view' };
+  const views = { products: '#inv-products-view', ingredients: '#rst-ingredients-view', po: '#inv-po-view', grn: '#inv-grn-view', cheques: '#inv-cheques-view', audit: '#inv-audit-view', transfer: '#inv-transfer-view', categories: '#inv-categories-view', discounts: '#inv-discounts-view', brands: '#inv-brands-view', countries: '#inv-countries-view', barcodes: '#inv-barcodes-view' };
   Object.entries(views).forEach(([k, sel]) => {
     const el = $(sel);
     if (el) el.style.display = k === view ? 'flex' : 'none';
   });
   $$('.inv-subnav-btn').forEach(btn => btn.classList.toggle('active', btn.dataset.invView === view));
   if (view === 'products')  loadInventory();
-  if (view === 'po')        _poLoad();
+  if (view === 'ingredients') rstIngrLoad($('#rst-ingr-search')?.value.trim() || '');
+  if (view === 'po')        _poKindLoad();
   if (view === 'grn')       _grnLoad();
   if (view === 'cheques')   _chqLoad();
   if (view === 'audit')      _auditLoad();
@@ -19345,7 +19353,7 @@ $('#po-modal-close')?.addEventListener('click', () => { $('#po-modal').style.dis
 $('#po-form-cancel')?.addEventListener('click', () => { $('#po-modal').style.display = 'none'; });
 $('#po-form-save-draft')?.addEventListener('click', () => _poSave('draft'));
 $('#po-form-place')?.addEventListener('click',      () => _poSave('ordered'));
-$('#po-add-btn')?.addEventListener('click',         _poOpenModal);
+$('#po-add-btn')?.addEventListener('click',         _poNewClick);
 // Quick-add supplier inside PO modal
 function _poQSupOpen() {
   $('#po-qsup-form').style.display = 'flex';
@@ -19420,6 +19428,134 @@ $$('#po-status-filter .po-sf-btn').forEach(btn => {
     _poLoad();
   });
 });
+
+// ── Purchase Orders: Inventory / Ingredients ──────────────────────────────
+// Inventory > Purchase Orders holds two kinds of PO: inventory (products, Stock
+// Management) and ingredients (Restaurant). The switch and the New PO chooser
+// only show when the person may use both. The kind lives on `state` because
+// applyFeatureVisibility can run before this part of the file has loaded.
+
+/** Which kinds of purchase order this person may open right now. */
+function _invPoAccess() {
+  const mode = state._purchasingMode || 'po_only';
+  return {
+    inventory:   hasFeature('stock_management') && hasMemberPerm('inv_tab_po') && mode !== 'direct_only',
+    ingredients: hasFeature('restaurant') && hasMemberPerm('rst_ingredients'),
+  };
+}
+
+/** A kind this person may open: the wanted one, else the other, else null. */
+function _poAllowedKind(want) {
+  const a = _invPoAccess();
+  if (a[want]) return want;
+  return a.inventory ? 'inventory' : a.ingredients ? 'ingredients' : null;
+}
+
+/** Show or hide the PO tab, its ribbon button and the kind switch. */
+function _invPoApplyAccess() {
+  const a = _invPoAccess();
+  const mode = state._purchasingMode || 'po_only';
+  $$('[data-inv-view="po"]').forEach(el => { el.style.display = (a.inventory || a.ingredients) ? '' : 'none'; });
+  const rb = $('#rb-orders');
+  if (rb) rb.style.display = ((hasFeature('stock_management') && hasMemberPerm('inv_btn_orders') && mode !== 'direct_only') || a.ingredients) ? '' : 'none';
+  const sw = $('#po-kind-switch');
+  if (sw) sw.style.display = (a.inventory && a.ingredients) ? '' : 'none';
+  const cur  = state._poKind || 'inventory';
+  const kind = _poAllowedKind(cur);
+  if (kind && (kind !== cur || !state._poKindShown)) {
+    const open = $('#inv-po-view')?.style.display === 'flex';
+    _poSetKind(kind, { load: open });
+  }
+}
+
+/** Switch the PO tab to one kind; reloads that list unless load is false. */
+function _poSetKind(kind, { load = true } = {}) {
+  state._poKind = kind;
+  state._poKindShown = true;
+  $$('#po-kind-switch .po-kind-btn').forEach(b => {
+    const on = b.dataset.poKind === kind;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  $$('#inv-po-view [data-po-kind-only]').forEach(el => {
+    const on = el.dataset.poKindOnly === kind;
+    el.style.display = on ? (el.id === 'rst-po-view' ? 'flex' : '') : 'none';
+  });
+  if (!load) return;
+  if (kind === 'ingredients') rstPoLoad(); else _poLoad();
+}
+
+/** Called when the Purchase Orders tab opens. */
+function _poKindLoad() {
+  const kind = _poAllowedKind(state._poKind || 'inventory');
+  if (kind) _poSetKind(kind);
+}
+
+$$('#po-kind-switch .po-kind-btn').forEach(b => {
+  b.addEventListener('click', () => { if (b.dataset.poKind !== state._poKind) _poSetKind(b.dataset.poKind); });
+});
+
+/** New PO: ask Inventory or Ingredients when both are allowed. */
+function _poNewClick() {
+  const a = _invPoAccess();
+  if (a.inventory && a.ingredients) { _poAskKind(); return; }
+  if (a.ingredients) { _rstPoOpenModal(null); return; }
+  _poOpenModal();
+}
+
+function _poKindPick(kind) {
+  state._poKindPicked = kind;
+  $$('#po-kind-modal .po-kind-card').forEach(c => {
+    const on = c.dataset.poKind === kind;
+    c.classList.toggle('is-selected', on);
+    c.setAttribute('aria-checked', on ? 'true' : 'false');
+  });
+}
+
+function _poAskKind() {
+  const ov = $('#po-kind-modal');
+  if (!ov || (ov.style.display === 'flex' && !ov.classList.contains('mac-out'))) return; // already open
+  _poKindPick(state._poKind || 'inventory');
+  const go = $('#po-kind-continue');
+  go.disabled = false;
+  _rstPoWinShow(ov);
+  setTimeout(() => $(`#po-kind-modal .po-kind-card[data-po-kind="${state._poKindPicked}"]`)?.focus(), 60);
+}
+
+async function _poKindContinue() {
+  const go = $('#po-kind-continue');
+  if (go.disabled) return; // already opening
+  const kind = state._poKindPicked === 'ingredients' ? 'ingredients' : 'inventory';
+  const restore = _rstPoBtnBusy(go, 'Opening...');
+  try {
+    // Show the matching list behind the form, then open the form
+    if ($('#inv-po-view')?.style.display === 'flex') _poSetKind(kind);
+    if (kind === 'ingredients') await _rstPoOpenModal(null);
+    else await _poOpenModal();
+  } finally {
+    restore();
+    _rstPoWinHide($('#po-kind-modal'));
+  }
+}
+
+$$('#po-kind-modal .po-kind-card').forEach(c => {
+  c.addEventListener('click',    () => _poKindPick(c.dataset.poKind));
+  c.addEventListener('dblclick', () => { _poKindPick(c.dataset.poKind); _poKindContinue(); });
+  c.addEventListener('keydown', e => {
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault();
+      const next = c.dataset.poKind === 'inventory' ? 'ingredients' : 'inventory';
+      _poKindPick(next);
+      $(`#po-kind-modal .po-kind-card[data-po-kind="${next}"]`)?.focus();
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      _poKindContinue();
+    }
+  });
+});
+$('#po-kind-continue')?.addEventListener('click', _poKindContinue);
+['#po-kind-close', '#po-kind-cancel'].forEach(sel => $(sel)?.addEventListener('click', () => _rstPoWinHide($('#po-kind-modal'))));
+$('#po-kind-modal')?.addEventListener('mousedown', e => { if (e.target === e.currentTarget) _rstPoWinHide($('#po-kind-modal')); });
 
 // ── Goods Receive Notes ───────────────────────────────────────────────────
 const _grn = {
@@ -38325,13 +38461,11 @@ function _resolvePurchasingMode(s) {
 }
 
 function _applyPurchaseOrderMode(mode) {
-  const showPo     = mode !== 'direct_only';
   const showDirect = mode !== 'po_only';
-  // Ribbon: Purchase Orders button
-  const rbOrders = $('#rb-orders');
-  if (rbOrders) rbOrders.style.display = showPo ? '' : 'none';
-  // Purchasing sub-nav tab
-  $$('[data-inv-view="po"]').forEach(el => { el.style.display = showPo ? '' : 'none'; });
+  // Ribbon button + Purchasing sub-nav tab. "Direct only" hides inventory POs,
+  // but ingredient POs (restaurant) stay reachable in the same tab.
+  state._purchasingMode = mode;
+  _invPoApplyAccess();
   // Direct GRN add button (shown when direct receiving is allowed)
   const grnDirectBtn = $('#grn-add-direct-btn');
   if (grnDirectBtn) grnDirectBtn.style.display = showDirect ? '' : 'none';
@@ -44331,7 +44465,8 @@ $('#rb-inv-discounts')?.addEventListener('click', () => { activateTab('inventory
 $('#rb-orders')?.addEventListener('click',        () => { activateTab('inventory'); switchInvView('po'); });
 $('#rb-inv-grn')?.addEventListener('click',       () => { activateTab('inventory'); switchInvView('grn'); });
 $('#rb-inv-cheques')?.addEventListener('click',   () => { activateTab('inventory'); switchInvView('cheques'); });
-$('#rb-inv-suppliers')?.addEventListener('click', () => openSuppliersModal());
+// Drop the ingredient PO form's supplier list so suppliers added here show up in it
+$('#rb-inv-suppliers')?.addEventListener('click', () => { _rstPo.suppliers = []; openSuppliersModal(); });
 $('#rb-inv-barcodes')?.addEventListener('click',  () => { activateTab('inventory'); switchInvView('barcodes'); });
 $('#rb-inv-sale-campaign')?.addEventListener('click', () => openSaleCampaignModal());
 $('#rb-inv-gift-cards')?.addEventListener('click', () => openGiftCardModal());
@@ -44351,11 +44486,6 @@ $('#rb-rst-menus')?.addEventListener('click',            () => { activateTab('re
 $('#rb-rst-menu-items')?.addEventListener('click',       () => { activateTab('restaurant'); switchRstView('menu-items'); });
 $('#rb-rst-menu-categories')?.addEventListener('click',  () => { activateTab('restaurant'); switchRstView('menu-categories'); });
 $('#rb-rst-add-menu-item')?.addEventListener('click',    () => { activateTab('restaurant'); switchRstView('menu-items'); _rstMiOpenModal(null); });
-$('#rb-rst-ingredients')?.addEventListener('click',      () => { activateTab('restaurant'); switchRstView('ingredients'); });
-$('#rb-rst-stock-in')?.addEventListener('click',         () => { activateTab('restaurant'); switchRstView('ingredients'); });
-$('#rb-rst-purchase-orders')?.addEventListener('click',  () => { activateTab('restaurant'); switchRstView('purchase-orders'); });
-// Drop the purchase order form's supplier list so suppliers added here show up in it
-$('#rb-rst-suppliers')?.addEventListener('click',        () => { _rstPo.suppliers = []; openSuppliersModal(); });
 $('#rb-rst-kitchen')?.addEventListener('click',          () => { window.electronAPI.openKds(); });
 $('#rb-rst-billing')?.addEventListener('click',          () => { window.openRestaurantSettings?.(); });
 $('#rb-rst-kitchen-printers')?.addEventListener('click', () => { window.openKitchenPrinters?.(); });
@@ -51783,7 +51913,7 @@ function _replayViewIn(el) {
   el.onanimationend = e => { if (e.target === el) el.classList.remove('rst-view-enter'); };
 }
 
-const _RST_VIEW_IDS = { 'menu-categories': 'menu-cats', 'purchase-orders': 'po' }; // the rest match their view name
+const _RST_VIEW_IDS = { 'menu-categories': 'menu-cats' }; // the rest match their view name
 let _rstLastAnimView = null;
 function _rstAnimateView(view) {
   if (view === _rstLastAnimView) return;
@@ -51795,7 +51925,7 @@ function _rstAnimateView(view) {
 const _RST_VIEW_PERMS = {
   orders: ['rst_orders', 'rst_pos'], tables: ['rst_floor'], reservations: ['rst_floor'],
   menus: ['rst_menu'], 'menu-items': ['rst_menu'], 'menu-categories': ['rst_menu'],
-  ingredients: ['rst_ingredients'], 'purchase-orders': ['rst_ingredients'],
+  // Ingredients and their purchase orders live in the Inventory tab now
   kitchen: ['rst_kitchen'], reports: ['rst_reports'],
 };
 function _rstCanView(view) {
@@ -51818,8 +51948,6 @@ function switchRstView(view) {
   $('#rst-menus-view').style.display          = view === 'menus'            ? 'flex' : 'none';
   $('#rst-menu-items-view').style.display     = view === 'menu-items'       ? 'flex' : 'none';
   $('#rst-menu-cats-view').style.display      = view === 'menu-categories'  ? 'flex' : 'none';
-  $('#rst-ingredients-view').style.display    = view === 'ingredients'      ? 'flex' : 'none';
-  $('#rst-po-view').style.display             = view === 'purchase-orders'  ? 'flex' : 'none';
   $('#rst-kitchen-view').style.display        = view === 'kitchen'          ? 'flex' : 'none';
   $('#rst-reports-view').style.display        = view === 'reports'          ? 'flex' : 'none';
   _rstMoveSubnavPill();
@@ -51829,8 +51957,6 @@ function switchRstView(view) {
   if (view === 'reservations')     window.RstReservations?.load();
   if (view === 'menus')            window.RstMenus?.load();
   if (view === 'reports')          window.RstReports?.open();
-  if (view === 'ingredients')      rstIngrLoad('');
-  if (view === 'purchase-orders')  rstPoLoad();
   if (view === 'menu-categories')  rstMcLoad('');
   if (view === 'menu-items')       { _rstMiPopulateCatFilter(); rstMiLoad('', 'all', '', 1); }
   _rstKdsStop();
@@ -55543,12 +55669,13 @@ const _rstPo = {
 // ── Load list ─────────────────────────────────────────────────────────────────
 async function rstPoLoad(status, page) {
   _rstPo.status   = status ?? _rstPo.status;
-  _rstPo.currency = _rst.currency || _rstPos.currency || '';
+  // Opened from Inventory now, so the Restaurant tab may not have set its currency yet
+  _rstPo.currency = _rst.currency || _rstPos.currency || state.currency || '';
 
   const tbody = $('#rst-po-tbody');
   if (tbody) tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;padding:24px;color:var(--text-muted)"><i class="fa fa-spinner fa-spin"></i> Loading…</td></tr>`;
 
-  const res = await API.rstPoList(_rstPo.status, page || 1);
+  const res = await API.rstPoList(_rstPo.status, page || 1, ($('#rst-po-search')?.value || '').trim());
   if (res.status !== 200) {
     if (tbody) tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;padding:24px;color:#dc2626">Failed to load</td></tr>`;
     return;
@@ -55579,8 +55706,8 @@ function _rstPoRenderList() {
       const active = _rstPo.activePo?.id === po.id ? ' po-row-active' : '';
       return `<tr class="po-row${active}" data-po-id="${po.id}">
         <td><strong>${escHtml(po.po_number)}</strong></td>
-        <td style="color:var(--text-muted);font-size:11px">${po.purchase_date || '—'}</td>
-        <td>${po.supplier_name ? escHtml(po.supplier_name) : '<span style="color:var(--text-muted)">—</span>'}</td>
+        <td style="color:var(--text-muted);font-size:11px">${po.purchase_date || '-'}</td>
+        <td>${po.supplier_name ? escHtml(po.supplier_name) : '<span style="color:var(--text-muted)">-</span>'}</td>
         <td style="text-align:right">${formatMoney(po.total, {currency: cur})}</td>
         <td><span class="rst-po-status-badge" style="background:${po.status_color}20;color:${po.status_color};border-color:${po.status_color}40">${escHtml(po.status_label)}</span></td>
       </tr>`;
@@ -55617,7 +55744,7 @@ function _rstPoRenderDetail(po) {
   const cur = _rstPo.currency;
   $('#rst-po-dv-number').textContent = po.po_number;
 
-  const meta = [po.purchase_date || '—'];
+  const meta = [po.purchase_date || '-'];
   if (po.supplier) meta.push(po.supplier.name);
   if (po.expected_delivery_date) meta.push('ETA: ' + po.expected_delivery_date);
   $('#rst-po-dv-meta').textContent = meta.join(' · ');
@@ -56084,8 +56211,6 @@ $('#rst-po-search')?.addEventListener('input', function () {
   _rstPo.searchTimer = setTimeout(() => rstPoLoad(_rstPo.status, 1), 320);
 });
 
-// ── New PO button ─────────────────────────────────────────────────────────────
-$('#rst-po-new-btn')?.addEventListener('click', () => _rstPoOpenModal(null));
 
 $('#rb-employees').addEventListener('click',   () => { activateTab('hr'); switchHrView('employees'); });
 $('#rb-departments').addEventListener('click', () => { activateTab('hr'); switchHrView('departments'); });

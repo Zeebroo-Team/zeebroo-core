@@ -946,7 +946,7 @@ window.GUIDE_CONFIG = {
         { "type": "wait_visible", "selector": "#inv-po-view" },
         { "type": "walk_to",      "selector": "#po-add-btn" },
         { "type": "highlight",    "selector": "#po-add-btn" },
-        { "type": "bubble",       "text": "Purchase Orders let you formally order stock from a supplier. Click New PO to create an order — once received, you log it as a Goods Receipt.", "wait": 4500 },
+        { "type": "bubble",       "text": "Purchase Orders let you formally order stock from a supplier. Click New PO to create an order - once received, you log it as a Goods Receipt.", "wait": 4500 },
         { "type": "unhighlight",  "selector": "#po-add-btn" }
       ]
     },
@@ -1782,12 +1782,12 @@ window.GUIDE_CONFIG = {
                           "how to view ingredients", "ingredient list", "kitchen stock"],
       "reply": "Opening Ingredients!",
       "steps": [
-        { "type": "walk_click",   "selector": "[data-tab='restaurant']",  "wait": 500 },
-        { "type": "walk_click",   "selector": "#rb-rst-ingredients",      "wait": 600 },
+        { "type": "walk_click",   "selector": "[data-tab='inventory']",   "wait": 500 },
+        { "type": "walk_click",   "selector": ".inv-subnav-btn[data-inv-view='ingredients']", "wait": 600 },
         { "type": "wait_visible", "selector": "#rst-ingredients-view" },
         { "type": "walk_to",      "selector": "#rst-ingr-add-btn" },
         { "type": "highlight",    "selector": "#rst-ingr-add-btn" },
-        { "type": "bubble",       "text": "Ingredients tracks your kitchen stock — current quantity, unit, low-stock threshold, and cost per unit. Items turn red when stock falls below the threshold. Click Add Ingredient to add a new one.", "wait": 5500 },
+        { "type": "bubble",       "text": "Ingredients (in the Inventory tab) tracks your kitchen stock - current quantity, unit, low-stock threshold, and cost per unit. Items turn red when stock falls below the threshold. Click Add Ingredient to add a new one.", "wait": 5500 },
         { "type": "unhighlight",  "selector": "#rst-ingr-add-btn" }
       ]
     },
@@ -1800,15 +1800,17 @@ window.GUIDE_CONFIG = {
                           "go to purchase orders", "manage purchase orders",
                           "add purchase order", "new purchase order",
                           "how to create purchase order", "order ingredients"],
-      "reply": "Opening Restaurant Purchase Orders!",
+      "reply": "Opening Ingredient Purchase Orders!",
       "steps": [
-        { "type": "walk_click",   "selector": "[data-tab='restaurant']",  "wait": 500 },
-        { "type": "walk_click",   "selector": "#rb-rst-purchase-orders",  "wait": 600 },
+        { "type": "walk_click",   "selector": "[data-tab='inventory']",   "wait": 500 },
+        { "type": "walk_click",   "selector": "#rb-orders",               "wait": 600 },
+        { "type": "wait_visible", "selector": "#inv-po-view" },
+        { "type": "walk_click",   "selector": "#po-kind-switch [data-po-kind='ingredients']", "wait": 500 },
         { "type": "wait_visible", "selector": "#rst-po-view" },
-        { "type": "walk_to",      "selector": "#rst-po-new-btn" },
-        { "type": "highlight",    "selector": "#rst-po-new-btn" },
-        { "type": "bubble",       "text": "Restaurant Purchase Orders lets you order ingredients from suppliers. Each order tracks quantities, costs, and delivery status. Click New Purchase Order to raise a new one.", "wait": 5000 },
-        { "type": "unhighlight",  "selector": "#rst-po-new-btn" }
+        { "type": "walk_to",      "selector": "#po-add-btn" },
+        { "type": "highlight",    "selector": "#po-add-btn" },
+        { "type": "bubble",       "text": "Ingredient purchase orders are in Inventory, Purchase Orders, Ingredients. Each order tracks quantities, costs and delivery. Click New PO and choose Ingredients to raise a new one.", "wait": 5000 },
+        { "type": "unhighlight",  "selector": "#po-add-btn" }
       ]
     },
 

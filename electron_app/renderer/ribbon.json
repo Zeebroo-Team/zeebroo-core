@@ -209,7 +209,7 @@
         {
           "label": "Purchasing",
           "items": [
-            { "type": "lg", "id": "rb-orders",            "icon": "fa-truck",              "label": "Purchase Orders" },
+            { "type": "lg", "id": "rb-orders",           "icon": "fa-truck",              "label": "Purchase Orders" },
             { "type": "stack", "items": [
               { "type": "sm", "id": "rb-inv-grn",           "icon": "fa-box-open",         "label": "Goods Receive" },
               { "type": "sm", "id": "rb-inv-cheques",       "icon": "fa-money-check",      "label": "Cheques" }
@@ -411,17 +411,6 @@
             { "type": "stack", "items": [
               { "type": "sm", "id": "rb-rst-menu-categories","icon": "fa-layer-group",     "label": "Categories" },
               { "type": "sm", "id": "rb-rst-add-menu-item",  "icon": "fa-plus",           "label": "Add Item" }
-            ]}
-          ]
-        },
-        {
-          "label": "Ingredients",
-          "items": [
-            { "type": "lg", "id": "rb-rst-ingredients",   "icon": "fa-carrot",             "label": "Ingredients" },
-            { "type": "stack", "items": [
-              { "type": "sm", "id": "rb-rst-stock-in",      "icon": "fa-box-open",         "label": "Stock In" },
-              { "type": "sm", "id": "rb-rst-purchase-orders","icon": "fa-truck",           "label": "Purchase Orders" },
-              { "type": "sm", "id": "rb-rst-suppliers",     "icon": "fa-building-user",   "label": "Suppliers" }
             ]}
           ]
         },
