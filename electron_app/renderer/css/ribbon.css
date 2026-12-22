@@ -21564,6 +21564,29 @@ body.touch-layout .pq-close { width: 40px; height: 40px; font-size: 18px; }
 .dev-fail { color: #d92d20; font-weight: 600; }
 .dev-wh-name small { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dev-ev { display: inline-block; margin: 1px 0; font-size: 11px; }
+/* Why the last send failed, under the URL; opens the failed deliveries */
+#dev-webhooks-table .dev-wh-name .dev-wh-reason {
+  display: flex; align-items: flex-start; gap: 5px; max-width: clamp(180px, 22vw, 420px);
+  margin-top: 4px; padding: 0; border: 0; background: none; font: inherit; font-size: 11.5px;
+  line-height: 1.35; color: #d92d20; text-align: left; cursor: pointer;
+}
+#dev-webhooks-table .dev-wh-name .dev-wh-reason i { margin-top: 2px; font-size: 10px; }
+#dev-webhooks-table .dev-wh-name .dev-wh-reason span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#dev-webhooks-table .dev-wh-name .dev-wh-reason:hover span { text-decoration: underline; }
+/* Banner per webhook that turned itself off */
+.dev-wh-off-list { display: flex; flex-direction: column; gap: 8px; }
+.dev-wh-off {
+  display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 12px;
+  background: rgba(217, 45, 32, .07); box-shadow: 0 0 0 1px rgba(217, 45, 32, .22);
+}
+.dev-wh-off-icon {
+  flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px;
+  background: rgba(217, 45, 32, .14); color: #d92d20; font-size: 13px;
+}
+.dev-wh-off-text { flex: 1; min-width: 0; font-size: 12.5px; line-height: 1.4; }
+.dev-wh-off-text b { display: block; font-size: 13px; }
+.dev-wh-off-text span { display: block; color: var(--mac-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dev-wh-off-acts { flex: none; display: flex; gap: 6px; }
 #dev-webhooks-list { overflow-x: auto; }
 #dev-webhooks-table th { white-space: nowrap; }
 #dev-webhooks-table .dev-wh-name { width: 26%; }

@@ -10,6 +10,7 @@ use Modules\Developers\Jobs\SendWebhookJob;
 use Modules\Developers\Models\Webhook;
 use Modules\Developers\Models\WebhookDelivery;
 use Modules\Developers\Support\WebhookEvents;
+use Modules\Pos\Services\PosNotificationService;
 
 /**
  * Sends business events to the business's own webhook URLs and keeps a
@@ -103,7 +104,7 @@ class WebhookDispatcher
         ])->save();
 
         if ($result['ok'] || ($final && $countFailure)) {
-            $this->record($hook, $result['ok']);
+            $this->record($hook, $result['ok'], $result['error']);
         }
 
         return $result;
@@ -149,33 +150,77 @@ class WebhookDispatcher
                 return ['ok' => true] + $out;
             }
 
+            if ($response->redirect()) {
+                return ['error' => 'Your server sent a redirect (HTTP '.$response->status().'). Redirects are not followed - use the final URL.'] + $out;
+            }
+
             return ['error' => 'Your server answered with HTTP '.$response->status().'.'] + $out;
         } catch (\Throwable $e) {
             Log::info('Webhook delivery failed', ['webhook_id' => $hook->id, 'error' => $e->getMessage()]);
             $out['duration_ms'] = (int) round((microtime(true) - $started) * 1000);
 
-            $timedOut = str_contains(strtolower($e->getMessage()), 'timed out');
-
-            return ['error' => $timedOut
-                ? 'Your server did not answer within '.self::TIMEOUT_SECONDS.' seconds.'
-                : 'Could not reach your server.'] + $out;
+            return ['error' => $this->reasonFor($e->getMessage())] + $out;
         }
     }
 
-    /** Record a final delivery result on the webhook. */
-    public function record(Webhook $hook, bool $ok): void
+    /** Plain words for a connection error (cURL messages). */
+    public function reasonFor(string $message): string
+    {
+        $m = strtolower($message);
+
+        return match (true) {
+            str_contains($m, 'timed out') || str_contains($m, 'curl error 28')
+                => 'Your server did not answer within '.self::TIMEOUT_SECONDS.' seconds.',
+            str_contains($m, 'could not resolve') || str_contains($m, 'curl error 6:')
+                => 'Could not find this address. Check the URL.',
+            str_contains($m, 'connection refused') || str_contains($m, 'curl error 7:')
+                => 'Your server refused the connection. Is it running?',
+            str_contains($m, 'ssl') || str_contains($m, 'certificate') || str_contains($m, 'curl error 60')
+                => 'Your server\'s SSL certificate is not valid.',
+            default => 'Could not reach your server.',
+        };
+    }
+
+    /**
+     * Record a final delivery result on the webhook. A good send clears the
+     * failure fields. A failure keeps its reason; the failure that reaches
+     * MAX_FAILURES turns the webhook off and tells the owner once.
+     */
+    public function record(Webhook $hook, bool $ok, ?string $error = null): void
     {
         if ($ok) {
-            $hook->forceFill(['failure_count' => 0, 'last_triggered_at' => now()])->save();
+            $hook->forceFill(Webhook::CLEAR_FAILURE + ['last_triggered_at' => now()])->save();
 
             return;
         }
 
         $failures = (int) $hook->failure_count + 1;
+        $turnsOff = $hook->is_active && $failures >= Webhook::MAX_FAILURES;
+
         $hook->forceFill([
-            'failure_count' => $failures,
-            'is_active'     => $failures >= Webhook::MAX_FAILURES ? false : $hook->is_active,
+            'failure_count'  => $failures,
+            'last_error'     => $error !== null ? mb_substr($error, 0, 500) : $hook->last_error,
+            'last_failed_at' => now(),
+            'is_active'      => $turnsOff ? false : $hook->is_active,
+            'disabled_at'    => $turnsOff ? now() : $hook->disabled_at,
         ])->save();
+
+        if ($turnsOff) {
+            $this->notifyTurnedOff($hook);
+        }
+    }
+
+    /** In-app notification for the owner. Never lets a notification problem break sending. */
+    private function notifyTurnedOff(Webhook $hook): void
+    {
+        try {
+            $business = $hook->business;
+            if ($business !== null) {
+                app(PosNotificationService::class)->notifyWebhookDisabled($business, $hook);
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Webhook turned off, but the notification failed', ['webhook_id' => $hook->id, 'error' => $e->getMessage()]);
+        }
     }
 
     /** Sample event for the Send test button. */

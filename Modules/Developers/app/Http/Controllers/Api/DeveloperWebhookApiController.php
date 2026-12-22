@@ -85,7 +85,7 @@ class DeveloperWebhookApiController extends Controller
         }
 
         if (($validated['is_active'] ?? false) === true) {
-            $validated['failure_count'] = 0;
+            $validated = Webhook::CLEAR_FAILURE + $validated;
         }
 
         $hook->update($validated);
@@ -260,6 +260,10 @@ class DeveloperWebhookApiController extends Controller
             'is_active'         => $w->is_active,
             'failure_count'     => $w->failure_count,
             'max_failures'      => Webhook::MAX_FAILURES,
+            'warn_failures'     => Webhook::WARN_FAILURES,
+            'last_error'        => $w->last_error,
+            'last_failed_at'    => $w->last_failed_at?->toIso8601String(), // with offset, for "5 min ago"
+            'disabled_at'       => $w->disabled_at?->toIso8601String(),
             'last_triggered_at' => $w->last_triggered_at?->toDateTimeString(),
             'created_at'        => $w->created_at?->toDateTimeString(),
         ];

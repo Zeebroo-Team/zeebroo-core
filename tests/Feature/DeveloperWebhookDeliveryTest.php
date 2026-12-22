@@ -26,6 +26,15 @@ beforeEach(function () {
         $t->timestamp('last_triggered_at')->nullable();
         $t->timestamps();
     });
+    (require base_path('Modules/Developers/database/migrations/2026_12_22_150000_add_failure_fields_to_developer_webhooks_table.php'))->up();
+    foreach ([
+        '2026_09_03_100000_create_pos_notifications_table.php',
+        '2026_09_03_110000_add_dismissed_at_to_pos_notifications_table.php',
+        '2026_10_07_100000_add_user_id_to_pos_notifications_table.php',
+        '2026_11_07_100000_add_action_url_to_pos_notifications_table.php',
+    ] as $file) {
+        (require base_path('Modules/Pos/database/migrations/'.$file))->up();
+    }
     Schema::create('developer_webhook_deliveries', function (Blueprint $t) {
         $t->id();
         $t->unsignedBigInteger('webhook_id');
@@ -149,6 +158,78 @@ it('turns a webhook off after too many failed deliveries in a row', function () 
 
     $dispatcher->record($hook, true);
     expect($hook->fresh()->failure_count)->toBe(0);
+});
+
+it('keeps the reason of the last failure and clears it on a good send', function () {
+    $hook = whHook(['sale.created']);
+    $dispatcher = app(WebhookDispatcher::class);
+
+    $dispatcher->record($hook, false, 'Your server answered with HTTP 500.');
+    $fresh = $hook->fresh();
+    expect($fresh->failure_count)->toBe(1)
+        ->and($fresh->last_error)->toBe('Your server answered with HTTP 500.')
+        ->and($fresh->last_failed_at)->not->toBeNull()
+        ->and($fresh->disabled_at)->toBeNull()
+        ->and($fresh->is_active)->toBeTrue();
+
+    $dispatcher->record($hook, true);
+    $fresh = $hook->fresh();
+    expect($fresh->failure_count)->toBe(0)
+        ->and($fresh->last_error)->toBeNull()
+        ->and($fresh->last_failed_at)->toBeNull();
+});
+
+it('tells the owner once when a webhook turns itself off', function () {
+    $hook = whHook(['sale.created'], ['failure_count' => Webhook::MAX_FAILURES - 1]);
+    $hook->setRelation('business', whBusiness());
+    $dispatcher = app(WebhookDispatcher::class);
+
+    $dispatcher->record($hook, false, 'Could not reach your server.');
+    // A retry still in flight fails after it was turned off: no second notification
+    $dispatcher->record($hook, false, 'Could not reach your server.');
+
+    $fresh = $hook->fresh();
+    expect($fresh->is_active)->toBeFalse()->and($fresh->disabled_at)->not->toBeNull();
+
+    $bell = Modules\Pos\Models\PosNotification::where('type', 'webhook_disabled')->sole();
+    expect($bell->title)->toBe('Webhook "Order sync" was turned off')
+        ->and($bell->message)->toContain('Last reason: Could not reach your server.')
+        ->and($bell->payload['webhook_id'])->toBe($hook->id);
+});
+
+it('makes the notification unread again when the webhook turns off a second time', function () {
+    $hook = whHook(['sale.created'], ['failure_count' => Webhook::MAX_FAILURES - 1]);
+    $hook->setRelation('business', whBusiness());
+    $dispatcher = app(WebhookDispatcher::class);
+
+    $dispatcher->record($hook, false, 'Could not reach your server.');
+    Modules\Pos\Models\PosNotification::query()->update(['read_at' => now()]);
+
+    $hook->forceFill(['is_active' => true, 'failure_count' => Webhook::MAX_FAILURES - 1] + Webhook::CLEAR_FAILURE)->save();
+    $dispatcher->record($hook, false, 'Your server answered with HTTP 500.');
+
+    $bell = Modules\Pos\Models\PosNotification::where('type', 'webhook_disabled')->sole();
+    expect($bell->read_at)->toBeNull()->and($bell->message)->toContain('HTTP 500');
+});
+
+it('turns the failure reason into plain words', function (string $curl, string $words) {
+    expect(app(WebhookDispatcher::class)->reasonFor($curl))->toContain($words);
+})->with([
+    ['cURL error 6: Could not resolve host: nope.example', 'Could not find this address'],
+    ['cURL error 7: Failed to connect to 10.0.0.1 port 80: Connection refused', 'refused the connection'],
+    ['cURL error 60: SSL certificate problem: self-signed certificate', 'SSL certificate'],
+    ['cURL error 28: Operation timed out after 10001 milliseconds', 'did not answer within 10 seconds'],
+    ['something else', 'Could not reach your server.'],
+]);
+
+it('says a redirect is not followed', function () {
+    Http::fake(['*' => Http::response('', 301, ['Location' => 'https://hooks.example.com/new'])]);
+    $hook = whHook(['sale.created']);
+    $dispatcher = app(WebhookDispatcher::class);
+
+    $result = $dispatcher->send($hook, $dispatcher->testEnvelope(whBusiness()));
+
+    expect($result['ok'])->toBeFalse()->and($result['error'])->toContain('redirect');
 });
 
 it('reports what the server answered to a test event', function () {

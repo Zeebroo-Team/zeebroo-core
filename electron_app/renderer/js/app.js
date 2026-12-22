@@ -11937,6 +11937,7 @@ const _notifIconMap = {
   inbox_message:                  { icon: 'fa-envelope',              cls: 'info'    },
   task_delete_requested:          { icon: 'fa-trash-can-arrow-up',    cls: 'warning' },
   task_delete_decided:            { icon: 'fa-trash-can',             cls: 'info'    },
+  webhook_disabled:               { icon: 'fa-plug-circle-xmark',     cls: 'danger'  },
   // CRM (CrmNotifier) — each opens the lead
   crm_lead_new:                   { icon: 'fa-inbox',                 cls: 'info'    },
   crm_lead_forwarded:             { icon: 'fa-share',                 cls: 'info'    },
@@ -12112,6 +12113,10 @@ function _notifNavigate(n) {
     case 'task_delete_requested':
       // A teammate asked to delete a task I own — approve / reject it.
       window.MpDeleteRequests?.open(payload.request_id);
+      break;
+    case 'webhook_disabled':
+      // A webhook turned itself off: show the Hooks list with its banner, fresh from the server
+      window.openDevDialog?.('webhooks', { reload: true, whTab: 'hooks' });
       break;
     case 'task_delete_decided':
       // The owner approved (task gone) or rejected my request — reload My Tasks.
@@ -83803,14 +83808,16 @@ else:
   let _devLoaded = false;
 
   // ── Dialog open / close ──
-  function openDevDialog(view) {
+  // opts.reload: load again even if loaded before (opened from a notification)
+  function openDevDialog(view, opts) {
     view = view || 'keys';
     const ov = $('#dev-dialog');
     ov.classList.remove('mac-out');
     ov.style.display = 'flex';
     ov.classList.add('mac-in');
     _switchDevView(view);
-    if (!_devLoaded) { _devLoaded = true; _loadDevData(); }
+    if (view === 'webhooks' && opts?.whTab) _devWhTab(opts.whTab);
+    if (!_devLoaded || opts?.reload) { _devLoaded = true; _loadDevData(); }
   }
   function closeDevDialog() {
     const ov = $('#dev-dialog');
@@ -84044,7 +84051,40 @@ else:
   }
 
   // ── Render Webhooks ──
+  // Turned off by itself (not paused by hand): too many failed sends in a row
+  function _devWhAutoOff(w) {
+    return !w.is_active && (!!w.disabled_at || w.failure_count >= (w.max_failures || 10));
+  }
+
+  // One banner per webhook that turned itself off, above the table
+  function _renderWebhookOffBanners() {
+    const box = $('#dev-wh-off-list');
+    if (!box) return;
+    const off = _devWebhooks.filter(_devWhAutoOff);
+    box.style.display = off.length ? '' : 'none';
+    box.innerHTML = off.map(w => {
+      const when = w.disabled_at ? new Date(w.disabled_at) : null;
+      const on = when && !isNaN(when.getTime())
+        ? ' on ' + when.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
+        : '';
+      const reason = w.last_error ? `Last reason: ${w.last_error}` : 'Your server did not accept the events.';
+      return `
+        <div class="dev-wh-off" role="alert">
+          <div class="dev-wh-off-icon"><i class="fa fa-plug-circle-xmark"></i></div>
+          <div class="dev-wh-off-text">
+            <b>"${escHtml(w.name)}" was turned off${on} after ${w.failure_count} failed sends in a row</b>
+            <span title="${escHtml(reason)}">${escHtml(reason)}</span>
+          </div>
+          <div class="dev-wh-off-acts">
+            <button type="button" class="cwa-btn cwa-btn--sm dev-wh-off-logs" data-id="${w.id}">View deliveries</button>
+            <button type="button" class="cwa-btn cwa-btn--sm cwa-btn--primary dev-wh-off-on" data-id="${w.id}">Turn on again</button>
+          </div>
+        </div>`;
+    }).join('');
+  }
+
   function _renderWebhooks() {
+    _renderWebhookOffBanners();
     const tbody = $('#dev-webhooks-tbody');
     const table = $('#dev-webhooks-table');
     const empty = $('#dev-webhooks-empty');
@@ -84066,15 +84106,25 @@ else:
         evChips += `<span class="mac-pill dev-ev dev-ev-more" title="${escHtml(rest)}">+${evAll.length - evShown} more</span>`;
       }
       if (evChips) evChips = `<div class="dev-ev-list">${evChips}</div>`;
-      const autoOff = !w.is_active && w.failure_count >= (w.max_failures || 10);
+      const autoOff = _devWhAutoOff(w);
+      const failing = w.is_active && w.failure_count >= (w.warn_failures || 3);
       const pill = w.is_active
-        ? '<span class="cwa-badge cwa-badge--ok">Active</span>'
+        ? failing
+          ? `<span class="cwa-badge cwa-badge--warn" title="${w.failure_count} sends in a row failed. It turns off after ${w.max_failures || 10}.">Failing</span>`
+          : '<span class="cwa-badge cwa-badge--ok">Active</span>'
         : autoOff
           ? `<span class="cwa-badge cwa-badge--off" title="Turned off after ${w.failure_count} failed deliveries in a row. Fix your server, then turn it on.">Turned off</span>`
           : '<span class="cwa-badge cwa-badge--off">Paused</span>';
       const fail = w.failure_count > 0 ? `<span class="dev-fail">${w.failure_count}</span>` : '<span class="dev-muted">0</span>';
+      // Why the last send failed, in plain words. Opens the failed deliveries.
+      let reason = '';
+      if (w.failure_count > 0 && w.last_error) {
+        const ago = _notifTimeAgo(w.last_failed_at);
+        const text = `Last send failed${ago ? ' ' + ago : ''} - ${w.last_error}`;
+        reason = `<button type="button" class="dev-wh-reason" data-id="${w.id}" title="${escHtml(text)}"><i class="fa fa-triangle-exclamation"></i><span>${escHtml(text)}</span></button>`;
+      }
       tr.innerHTML = `
-        <td class="dev-wh-name"><b>${escHtml(w.name)}</b><small title="${escHtml(w.url)}">${escHtml(w.url)}</small></td>
+        <td class="dev-wh-name"><b>${escHtml(w.name)}</b><small title="${escHtml(w.url)}">${escHtml(w.url)}</small>${reason}</td>
         <td class="dev-wh-events">${evChips || '<span class="dev-muted">-</span>'}</td>
         <td>${pill}</td>
         <td>${fail}</td>
@@ -84130,6 +84180,8 @@ else:
     const test = e.target.closest('.dev-wh-test');
     const logs = e.target.closest('.dev-wh-logs');
     if (logs) { const w = _devWebhooks.find(x => x.id === +logs.dataset.id); if (w) _openDeliveries(w); return; }
+    const why = e.target.closest('.dev-wh-reason');
+    if (why) { const w = _devWebhooks.find(x => x.id === +why.dataset.id); if (w) _openDeliveries(w, 'failed'); return; }
     if (test) {
       if (test.disabled) return;
       const id = +test.dataset.id;
@@ -84191,6 +84243,28 @@ else:
       if (!ok) return;
       const res = await API.devWebhookDelete(+del.dataset.id);
       if (res.status === 200) { _devWebhooks = _devWebhooks.filter(w => w.id !== +del.dataset.id); _renderWebhooks(); }
+    }
+  });
+
+  // ── Turned-off banners: View deliveries / Turn on again ──
+  $('#dev-wh-off-list')?.addEventListener('click', async e => {
+    const logs = e.target.closest('.dev-wh-off-logs');
+    if (logs) { const w = _devWebhooks.find(x => x.id === +logs.dataset.id); if (w) _openDeliveries(w, 'failed'); return; }
+    const on = e.target.closest('.dev-wh-off-on');
+    if (!on || on.disabled) return;
+    const id = +on.dataset.id;
+    on.disabled = true;
+    on.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Turning on';
+    const res = await API.devWebhookUpdate(id, { is_active: true });
+    if (res.status === 200 && res.body?.data) {
+      const i = _devWebhooks.findIndex(x => x.id === id);
+      if (i !== -1) _devWebhooks[i] = res.body.data;
+      toast('Webhook turned on again', 'success');
+      _renderWebhooks();
+    } else {
+      toast(res.body?.message || 'Could not turn the webhook on', 'error');
+      on.disabled = false;
+      on.textContent = 'Turn on again';
     }
   });
 
@@ -84637,8 +84711,8 @@ else:
     if (chev) chev.className = 'fa fa-chevron-right dev-deliv-chev';
     toast(res.body?.message || 'Could not open this delivery', 'error');
   }
-  function _openDeliveries(hook) {
-    _dl.hook = hook; _dl.status = 'all'; _dl.detail = null; _dl.dirty = false;
+  function _openDeliveries(hook, status) {
+    _dl.hook = hook; _dl.status = status === 'failed' ? 'failed' : 'all'; _dl.detail = null; _dl.dirty = false;
     $('#dev-deliv-title').textContent = `Deliveries - ${hook.name}`;
     $('#dev-deliv-title').title = `Deliveries - ${hook.name}`;
     $('#dev-deliv-sub').textContent = hook.url;

@@ -536,15 +536,16 @@ class OrderService
             $order->load('items');
             $lines = [];
             foreach ($order->items->whereNull('combo_parent_id') as $item) {
-                $lines[] = [$item->displayName(), $item->quantity, (float) $item->unit_price, $item->lineTotal()];
+                $lines[] = [$item->displayName(), $item->quantity, (float) $item->unit_price, $item->lineTotal(), $item];
             }
             // Charges are part of the total, so each gets its own line and the sale adds up.
+            // They cost nothing to make: cost 0, not unknown.
             $discount = round((float) $order->discount_amount, 2);
             if ($discount > 0) {
-                $lines[] = [$this->discountLabel($order), 1, -$discount, -$discount];
+                $lines[] = [$this->discountLabel($order), 1, -$discount, -$discount, 0.0];
             }
             foreach ($this->chargeLines($order) as [$label, $amount]) {
-                $lines[] = [$label, 1, $amount, $amount];
+                $lines[] = [$label, 1, $amount, $amount, 0.0];
             }
 
             $sale = $this->recordSale(
@@ -552,6 +553,8 @@ class OrderService
                 round((float) $order->total, 2), 'Restaurant Order #' . $order->order_number, $lines,
             );
             $this->markPaid($order, $sale->id, $paymentMethod);
+            // An unserved order's food cost is frozen in markPaid, so fill the costs in after it
+            $this->fillFoodCosts($sale, $lines);
 
             return $sale;
         });
@@ -560,7 +563,10 @@ class OrderService
     /**
      * Create and settle the POS sale for a payment. Call inside a transaction.
      *
-     * @param  list<array{0: string, 1: int|float, 2: float, 3: float}>  $lines  [name, qty, unit price, line total]
+     * The optional 5th value of a line is its cost: a number per unit, null when
+     * unknown, or the OrderItem it came from (its cost is set by fillFoodCosts).
+     *
+     * @param  list<array{0: string, 1: int|float, 2: float, 3: float, 4?: OrderItem|float|null}>  $lines  [name, qty, unit price, line total, cost]
      */
     public function recordSale(
         Business $business,
@@ -594,11 +600,14 @@ class OrderService
             'settled_at'        => now(),
         ]);
 
-        foreach (array_values($lines) as $sort => [$name, $qty, $unit, $lineTotal]) {
+        foreach (array_values($lines) as $sort => $line) {
+            [$name, $qty, $unit, $lineTotal] = $line;
+            $cost = $line[4] ?? null;
             SaleItem::create([
                 'pos_sale_id'     => $sale->id,
                 'product_name'    => mb_substr((string) $name, 0, 255),
                 'quantity'        => $qty,
+                'unit_cost'       => is_float($cost) || is_int($cost) ? round((float) $cost, 2) : null,
                 'unit_sell_price' => round($unit, 2),
                 'line_total'      => round($lineTotal, 2),
                 'sort_order'      => $sort,
@@ -608,6 +617,63 @@ class OrderService
         app(SalePaymentSettlementService::class)->settle($sale, $business, $user, $creditAccountId, $total, $method);
 
         return $sale;
+    }
+
+    /**
+     * Copy each dish's cost onto its sale line, so the sale shows the real profit.
+     * Call after markPaid: that is when an unserved order's food cost is frozen.
+     *
+     * @param  list<array{0: string, 1: int|float, 2: float, 3: float, 4?: OrderItem|float|null}>  $lines  the lines given to recordSale
+     */
+    public function fillFoodCosts(Sale $sale, array $lines): void
+    {
+        foreach (array_values($lines) as $sort => $line) {
+            $item = $line[4] ?? null;
+            if (! $item instanceof OrderItem) {
+                continue;
+            }
+            $fresh = $item->fresh(['menuItem.ingredients', 'comboItems']);
+            $cost  = $fresh ? $this->unitCost($fresh) : null;
+            if ($cost !== null) {
+                SaleItem::where('pos_sale_id', $sale->id)->where('sort_order', $sort)->update(['unit_cost' => round($cost, 2)]);
+            }
+        }
+    }
+
+    /** What one unit of this line cost to make or buy, or null when it is not known. */
+    private function unitCost(OrderItem $item): ?float
+    {
+        $qty = max(1, (int) $item->quantity);
+
+        // Frozen when the order was served or paid (a combo's includes its dishes)
+        if ($item->food_cost !== null) {
+            return (float) $item->food_cost / $qty;
+        }
+
+        // An Inventory product: what the stock batches it took cost
+        if ($item->product_id) {
+            $cost = $covered = 0.0;
+            foreach ($item->stock_allocations ?? [] as $a) {
+                if (! isset($a['unit_cost'])) {
+                    return null;
+                }
+                $covered += (float) ($a['quantity'] ?? 0);
+                $cost    += (float) ($a['quantity'] ?? 0) * (float) $a['unit_cost'];
+            }
+
+            return $cost > 0 && $covered >= $qty ? $cost / $covered : null;
+        }
+
+        // Not frozen yet (a split part paid before the order was served): today's recipe cost
+        if ($item->menuItem && $item->comboItems->isEmpty()) {
+            $plate = $item->menuItem->ingredients->sum(
+                fn ($i) => (float) $i->pivot->quantity_required * (float) $i->cost_per_unit
+            );
+
+            return $plate > 0 ? (float) $plate : null;
+        }
+
+        return null;
     }
 
     /**
