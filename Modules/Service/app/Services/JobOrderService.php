@@ -387,6 +387,14 @@ class JobOrderService
      */
     public function create(Business $business, User $user, array $data, ?CarbonInterface $occurredAt = null, ?int $branchId = null): JobOrder
     {
+        $job = $this->createRecord($business, $user, $data, $occurredAt, $branchId);
+        $this->fireJob('job_order.created', $job);
+
+        return $job;
+    }
+
+    private function createRecord(Business $business, User $user, array $data, ?CarbonInterface $occurredAt, ?int $branchId): JobOrder
+    {
         // An offline intake uploaded twice is the same job.
         $offlineRef = filled($data['offline_ref'] ?? null) ? (string) $data['offline_ref'] : null;
         if ($offlineRef !== null) {
@@ -741,6 +749,17 @@ class JobOrderService
      */
     public function changeStatus(Business $business, JobOrder $job, User $user, int $statusId, ?string $note = null, bool $refundAdvance = false, string $refundMethod = 'cash', ?CarbonInterface $occurredAt = null): JobOrder
     {
+        $before = (int) $job->job_status_id;
+        $result = $this->changeStatusRecord($business, $job, $user, $statusId, $note, $refundAdvance, $refundMethod, $occurredAt);
+        if ((int) $result->job_status_id !== $before) {
+            $this->fireJob('job_order.status', $result);
+        }
+
+        return $result;
+    }
+
+    private function changeStatusRecord(Business $business, JobOrder $job, User $user, int $statusId, ?string $note, bool $refundAdvance, string $refundMethod, ?CarbonInterface $occurredAt): JobOrder
+    {
         if ((int) $job->business_id !== (int) $business->id) {
             abort(404);
         }
@@ -961,6 +980,7 @@ class JobOrderService
         ])->save();
 
         $this->log($job, $from, $to ?? $from, $user, 'Handed over on sale '.$sale->sale_number, $at);
+        $this->fireJob('job_order.completed', $job);
     }
 
     /**
@@ -1147,5 +1167,17 @@ class JobOrderService
         }
 
         return $out;
+    }
+
+    /** job_order.* webhook / automation events. */
+    private function fireJob(string $event, JobOrder $job): void
+    {
+        try {
+            $payload = ['job_order' => $this->formatJob($job->fresh() ?? $job)];
+        } catch (\Throwable) {
+            return;
+        }
+
+        \Modules\Developers\Support\BusinessEvent::fireFor($event, (int) $job->business_id, $payload);
     }
 }

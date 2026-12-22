@@ -47,7 +47,7 @@ class ContactMessageService
         $subject = $pick(fn ($f) => $f['key'] === 'subject');
         $message = $pick(fn ($f) => $f['key'] === 'message') ?? $pick(fn ($f) => $f['type'] === 'textarea');
 
-        return ContactMessage::create([
+        $contact = ContactMessage::create([
             'business_id' => $store->business_id,
             'store_id'    => $store->id,
             'name'        => $name !== null ? mb_substr($name, 0, 150) : null,
@@ -59,6 +59,22 @@ class ContactMessageService
             'branch'      => $branch,
             'ip'          => $ip,
         ]);
+
+        \Modules\Developers\Support\BusinessEvent::fireFor('ecom.message.received', (int) $store->business_id, [
+            'message' => [
+                'id'       => $contact->id,
+                'store_id' => $store->id,
+                'name'     => $contact->name,
+                'email'    => $contact->email,
+                'phone'    => $contact->phone,
+                'subject'  => $contact->subject,
+                'message'  => $contact->message,
+                'fields'   => $contact->fields,
+                'branch'   => $contact->branch,
+            ],
+        ]);
+
+        return $contact;
     }
 
     /**

@@ -9,6 +9,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\Business\Models\Business;
+use Modules\Developers\Support\BusinessEvent;
 use Modules\Pos\Models\Sale;
 use Modules\Pos\Models\SaleItem;
 use Modules\Pos\Services\SalePaymentSettlementService;
@@ -52,7 +53,7 @@ class OrderService
 
     public function create(Business $business, array $data): Order
     {
-        return DB::transaction(function () use ($business, $data) {
+        $order = DB::transaction(function () use ($business, $data) {
             // Lock the business row so two tills can't take the same order number.
             Business::whereKey($business->id)->lockForUpdate()->first();
 
@@ -100,6 +101,10 @@ class OrderService
 
             return $order;
         });
+
+        $this->fireOrder('restaurant.order.created', $order);
+
+        return $order;
     }
 
     /**
@@ -340,7 +345,7 @@ class OrderService
             return true;
         }
 
-        return DB::transaction(function () use ($order, $newStatus) {
+        $changed = DB::transaction(function () use ($order, $newStatus) {
             // Two screens can press the same button: only the first one counts.
             $this->lockFresh($order);
             if (! $order->canTransitionTo($newStatus)) {
@@ -360,6 +365,12 @@ class OrderService
 
             return true;
         });
+
+        if ($changed) {
+            $this->fireOrder($newStatus === Order::STATUS_PAID ? 'restaurant.order.paid' : 'restaurant.order.status', $order);
+        }
+
+        return $changed;
     }
 
     /** Where a dish or order is in the kitchen: pending 0, preparing 1, ready 2, served 3. -1 = removed or unknown. */
@@ -451,6 +462,8 @@ class OrderService
             $this->lockFresh($order);
             $this->cancelLocked($order, $foodMade);
         });
+
+        $this->fireOrder('restaurant.order.cancelled', $order);
     }
 
     private function cancelLocked(Order $order, ?bool $foodMade): void
@@ -611,6 +624,7 @@ class OrderService
 
         $order->update(['sale_id' => $saleId, 'payment_method' => $paymentMethod, 'status' => Order::STATUS_PAID]);
         $this->releaseTable($order->table_id, true);
+        $this->fireOrder('restaurant.order.paid', $order);
     }
 
     /** Once a part of the bill is paid, nothing may lower what the order owes. */
@@ -939,5 +953,42 @@ class OrderService
         $seq = $last ? ((int) substr($last, strlen($prefix))) + 1 : 1;
 
         return $prefix . str_pad((string) $seq, 3, '0', STR_PAD_LEFT);
+    }
+
+    /** restaurant.order.* webhook / automation events. */
+    private function fireOrder(string $event, Order $order): void
+    {
+        try {
+            $order->loadMissing(['items', 'table']);
+            $payload = [
+                'order' => [
+                    'id'             => $order->id,
+                    'number'         => $order->order_number,
+                    'type'           => $order->order_type,
+                    'status'         => $order->status,
+                    'table'          => $order->table?->name,
+                    'customer_name'  => $order->customer_name,
+                    'customer_phone' => $order->customer_phone,
+                    'sale_id'        => $order->sale_id,
+                    'payment_method' => $order->payment_method,
+                    'subtotal'       => (float) $order->subtotal,
+                    'discount'       => (float) $order->discount_amount,
+                    'service_charge' => (float) $order->service_charge,
+                    'total'          => (float) $order->total,
+                    'items'          => $order->items->map(fn ($i) => [
+                        'menu_item_id' => $i->menu_item_id,
+                        'product_id'   => $i->product_id,
+                        'name'         => $i->name,
+                        'qty'          => (int) $i->quantity,
+                        'unit_price'   => (float) $i->unit_price,
+                        'status'       => $i->status,
+                    ])->values()->all(),
+                ],
+            ];
+        } catch (\Throwable) {
+            return;
+        }
+
+        BusinessEvent::fireFor($event, (int) $order->business_id, $payload);
     }
 }

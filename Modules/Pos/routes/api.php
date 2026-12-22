@@ -939,6 +939,10 @@ Route::middleware(['auth:sanctum', EnsureSubscriptionSettled::class, \Modules\Po
     Route::post  ('developers/webhooks',                       [\Modules\Developers\Http\Controllers\Api\DeveloperWebhookApiController::class, 'store'])->name('developers.webhooks.store');
     Route::patch ('developers/webhooks/{id}',                  [\Modules\Developers\Http\Controllers\Api\DeveloperWebhookApiController::class, 'update'])->where('id', '[0-9]+')->name('developers.webhooks.update');
     Route::post  ('developers/webhooks/{id}/regenerate-secret',[\Modules\Developers\Http\Controllers\Api\DeveloperWebhookApiController::class, 'regenerateSecret'])->where('id', '[0-9]+')->name('developers.webhooks.regenerate-secret');
+    Route::post  ('developers/webhooks/{id}/test',             [\Modules\Developers\Http\Controllers\Api\DeveloperWebhookApiController::class, 'test'])->where('id', '[0-9]+')->name('developers.webhooks.test');
+    Route::get   ('developers/webhooks/{id}/deliveries',                     [\Modules\Developers\Http\Controllers\Api\DeveloperWebhookApiController::class, 'deliveries'])->where('id', '[0-9]+')->name('developers.webhooks.deliveries');
+    Route::get   ('developers/webhooks/{id}/deliveries/{delivery}',          [\Modules\Developers\Http\Controllers\Api\DeveloperWebhookApiController::class, 'delivery'])->where(['id' => '[0-9]+', 'delivery' => '[0-9]+'])->name('developers.webhooks.deliveries.show');
+    Route::post  ('developers/webhooks/{id}/deliveries/{delivery}/redeliver',[\Modules\Developers\Http\Controllers\Api\DeveloperWebhookApiController::class, 'redeliver'])->where(['id' => '[0-9]+', 'delivery' => '[0-9]+'])->name('developers.webhooks.deliveries.redeliver');
     Route::delete('developers/webhooks/{id}',                  [\Modules\Developers\Http\Controllers\Api\DeveloperWebhookApiController::class, 'destroy'])->where('id', '[0-9]+')->name('developers.webhooks.destroy');
 
     // Advertising Agency — Brand Management + Event Management

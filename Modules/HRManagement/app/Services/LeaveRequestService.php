@@ -164,6 +164,8 @@ final class LeaveRequestService
             $this->syncAttendance($business, $leave);
         }
 
+        $this->fireLeave('hr.leave.requested', $leave);
+
         return $leave;
     }
 
@@ -183,6 +185,8 @@ final class LeaveRequestService
         if ($status === LeaveRequest::STATUS_APPROVED) {
             $this->syncAttendance($leave->business, $leave);
         }
+
+        $this->fireLeave($status === LeaveRequest::STATUS_APPROVED ? 'hr.leave.approved' : 'hr.leave.rejected', $leave);
 
         return $leave;
     }
@@ -328,5 +332,26 @@ final class LeaveRequestService
     private function num(float $n): string
     {
         return rtrim(rtrim(number_format($n, 1, '.', ''), '0'), '.');
+    }
+
+    /** hr.leave.* webhook / automation events. */
+    private function fireLeave(string $event, LeaveRequest $leave): void
+    {
+        $leave->loadMissing('employee');
+
+        \Modules\Developers\Support\BusinessEvent::fireFor($event, (int) $leave->business_id, [
+            'leave' => [
+                'id'          => $leave->id,
+                'employee_id' => $leave->employee_id,
+                'employee'    => $leave->employee?->full_name,
+                'leave_type'  => $leave->leave_type,
+                'starts_on'   => $leave->starts_on ? (string) $leave->starts_on : null,
+                'ends_on'     => $leave->ends_on ? (string) $leave->ends_on : null,
+                'days'        => (float) $leave->days,
+                'is_half_day' => (bool) $leave->is_half_day,
+                'note'        => $leave->note,
+                'status'      => $leave->status,
+            ],
+        ]);
     }
 }

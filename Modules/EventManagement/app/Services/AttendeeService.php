@@ -39,12 +39,16 @@ class AttendeeService
 
     public function create(Event $event, array $data): Attendee
     {
-        return Attendee::create(array_merge($data, ['event_id' => $event->id]));
+        $attendee = Attendee::create(array_merge($data, ['event_id' => $event->id]));
+        $this->fireAttendee('event.attendee.registered', $attendee, $event);
+
+        return $attendee;
     }
 
     public function checkIn(Attendee $attendee): Attendee
     {
         $attendee->update(['checked_in_at' => now()]);
+        $this->fireAttendee('event.attendee.checked_in', $attendee, $attendee->event()->first());
 
         return $attendee->fresh();
     }
@@ -52,5 +56,26 @@ class AttendeeService
     public function delete(Attendee $attendee): void
     {
         $attendee->delete();
+    }
+
+    /** event.attendee.* webhook / automation events. */
+    private function fireAttendee(string $name, Attendee $attendee, ?Event $event): void
+    {
+        if ($event === null) {
+            return;
+        }
+
+        \Modules\Developers\Support\BusinessEvent::fireFor($name, (int) $event->business_id, [
+            'attendee' => [
+                'id'             => $attendee->id,
+                'event_id'       => $event->id,
+                'event'          => $event->name,
+                'ticket_type_id' => $attendee->ticket_type_id,
+                'name'           => $attendee->name,
+                'email'          => $attendee->email,
+                'phone'          => $attendee->phone,
+                'checked_in_at'  => $attendee->checked_in_at?->toIso8601String(),
+            ],
+        ]);
     }
 }

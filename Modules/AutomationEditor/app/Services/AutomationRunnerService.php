@@ -29,6 +29,13 @@ class AutomationRunnerService
      */
     public function dispatch(string $triggerKey, Business $business, array $payload): void
     {
+        // Every trigger is also a webhook event (Developers > Webhooks).
+        try {
+            app(\Modules\Developers\Services\WebhookDispatcher::class)->dispatch($triggerKey, $business, $payload);
+        } catch (\Throwable $e) {
+            Log::warning('Webhook dispatch failed', ['event' => $triggerKey, 'error' => $e->getMessage()]);
+        }
+
         $flows = AutomationFlow::query()
             ->where('business_id', $business->id)
             ->where('trigger_type', $triggerKey)

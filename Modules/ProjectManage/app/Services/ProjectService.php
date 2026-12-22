@@ -452,6 +452,19 @@ class ProjectService
             $project->members()->attach($userId, ['added_by' => $userId]);
         }
 
+        \Modules\Developers\Support\BusinessEvent::fire('project.created', $business, [
+            'project' => [
+                'id'          => $project->id,
+                'name'        => $project->name,
+                'status'      => $project->status,
+                'priority'    => $project->priority,
+                'start_date'  => $project->start_date ? (string) $project->start_date : null,
+                'due_date'    => $project->due_date ? (string) $project->due_date : null,
+                'budget'      => $project->budget !== null ? (float) $project->budget : null,
+                'client_name' => $project->client_name,
+            ],
+        ]);
+
         return $project;
     }
 

@@ -7,6 +7,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\Business\Models\Business;
+use Modules\Developers\Support\BusinessEvent;
 use Modules\Pos\Models\GiftCard;
 use Modules\Pos\Models\GiftCardGroup;
 use Modules\Pos\Models\GiftCardTransaction;
@@ -101,7 +102,7 @@ class GiftCardService
      */
     public function create(Business $business, ?User $user, array $data): GiftCardGroup
     {
-        return DB::transaction(function () use ($business, $user, $data) {
+        $group = DB::transaction(function () use ($business, $user, $data) {
             $quantity = max(1, min(self::MAX_BATCH, (int) ($data['quantity'] ?? 1)));
 
             $customCode = null;
@@ -129,6 +130,10 @@ class GiftCardService
 
             return $group;
         });
+
+        $this->fireIssued($business, $group, max(1, min(self::MAX_BATCH, (int) ($data['quantity'] ?? 1))));
+
+        return $group;
     }
 
     /** Generate more cards in an existing group, using the group's value and dates. */
@@ -142,7 +147,23 @@ class GiftCardService
             }
         });
 
+        $this->fireIssued($business, $group, $quantity);
+
         return $group;
+    }
+
+    /** gift_card.issued webhook / automation event. */
+    private function fireIssued(Business $business, GiftCardGroup $group, int $quantity): void
+    {
+        BusinessEvent::fire('gift_card.issued', $business, [
+            'gift_card_group' => [
+                'id'            => $group->id,
+                'name'          => $group->name,
+                'initial_value' => (float) $group->initial_value,
+                'expires_at'    => $group->expires_at ? (string) $group->expires_at : null,
+            ],
+            'quantity' => $quantity,
+        ]);
     }
 
     private function issueCard(Business $business, GiftCardGroup $group, ?User $user, ?string $code = null, ?int $customerId = null): GiftCard
@@ -360,6 +381,16 @@ class GiftCardService
             'balance_after' => $newBalance,
             'notes'         => 'Redeemed on sale '.$sale->sale_number,
             'user_id'       => $user?->id,
+        ]);
+
+        BusinessEvent::fire('gift_card.redeemed', $business, [
+            'gift_card' => [
+                'id'      => $card->id,
+                'code'    => $card->code,
+                'amount'  => $amount,
+                'balance' => $newBalance,
+            ],
+            'sale' => ['id' => $sale->id, 'reference' => $sale->sale_number],
         ]);
 
         return $card;

@@ -1,0 +1,223 @@
+<?php
+
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
+use Modules\Business\Models\Business;
+use Modules\Developers\Models\Webhook;
+use Modules\Developers\Models\WebhookDelivery;
+use Modules\Developers\Services\WebhookDispatcher;
+use Modules\Developers\Support\BusinessEvent;
+use Modules\Developers\Support\WebhookEvents;
+
+// Developers > Webhooks: events are grouped per feature, only fire for features
+// that are on, and are POSTed signed to every webhook that listens for them.
+beforeEach(function () {
+    Schema::create('developer_webhooks', function (Blueprint $t) {
+        $t->id();
+        $t->unsignedBigInteger('business_id');
+        $t->string('name');
+        $t->string('url');
+        $t->string('secret', 64)->nullable();
+        $t->json('events');
+        $t->boolean('is_active')->default(true);
+        $t->unsignedInteger('failure_count')->default(0);
+        $t->timestamp('last_triggered_at')->nullable();
+        $t->timestamps();
+    });
+    Schema::create('developer_webhook_deliveries', function (Blueprint $t) {
+        $t->id();
+        $t->unsignedBigInteger('webhook_id');
+        $t->unsignedBigInteger('business_id');
+        $t->uuid('delivery_uuid');
+        $t->string('event', 80);
+        $t->string('status', 12)->default('pending');
+        $t->boolean('is_test')->default(false);
+        $t->unsignedBigInteger('redelivery_of')->nullable();
+        $t->unsignedSmallInteger('http_status')->nullable();
+        $t->unsignedTinyInteger('attempts')->default(0);
+        $t->unsignedInteger('duration_ms')->nullable();
+        $t->json('payload');
+        $t->json('request_headers')->nullable();
+        $t->text('response_body')->nullable();
+        $t->string('error', 500)->nullable();
+        $t->timestamp('delivered_at')->nullable();
+        $t->timestamps();
+    });
+    Schema::create('automation_flows', function (Blueprint $t) {
+        $t->id();
+        $t->unsignedBigInteger('business_id');
+        $t->string('name')->nullable();
+        $t->boolean('is_active')->default(false);
+        $t->string('trigger_type')->nullable();
+        $t->json('trigger_config')->nullable();
+        $t->json('flow_data')->nullable();
+        $t->timestamps();
+    });
+});
+
+/** A business with every feature on except the ones listed. */
+function whBusiness(array $off = []): Business
+{
+    $b = new class extends Business {
+        public array $off = [];
+
+        public function hasFeature(string $key): bool
+        {
+            return ! in_array($key, $this->off, true);
+        }
+    };
+    $b->off = $off;
+    $b->forceFill(['id' => 7, 'name' => 'ABC Solution']);
+
+    return $b;
+}
+
+function whHook(array $events, array $extra = []): Webhook
+{
+    return Webhook::create($extra + [
+        'business_id' => 7,
+        'name'        => 'Order sync',
+        'url'         => 'https://hooks.example.com/zeebroo',
+        'secret'      => 'test-secret',
+        'events'      => $events,
+        'is_active'   => true,
+    ]);
+}
+
+it('keeps the keys webhooks already store', function () {
+    $keys = array_keys(WebhookEvents::all());
+    foreach (['sale.created', 'sale.voided', 'sale.refunded', 'invoice.created', 'invoice.paid', 'product.created',
+              'product.updated', 'stock.updated', 'grn.created', 'customer.created', 'order.created'] as $old) {
+        expect($keys)->toContain($old);
+    }
+    expect($keys)->toHaveCount(count(array_unique($keys)));
+});
+
+it('only lists groups for features that are on', function () {
+    $groups = collect(WebhookEvents::groupsFor(whBusiness(['restaurant', 'crm'])))->pluck('feature');
+
+    expect($groups)->toContain('point_of_sale')
+        ->and($groups)->not->toContain('restaurant')
+        ->and($groups)->not->toContain('crm')
+        ->and(WebhookEvents::enabledFor(whBusiness(['restaurant'])))->not->toHaveKey('restaurant.order.created');
+});
+
+it('posts a signed event to webhooks that listen for it', function () {
+    Http::fake(['*' => Http::response('ok', 200)]);
+    $hook = whHook(['sale.created']);
+    whHook(['invoice.paid'], ['url' => 'https://other.example.com/hook']);
+
+    BusinessEvent::fire('sale.created', whBusiness(), ['sale' => ['id' => 55, 'total' => 1200.0]]);
+
+    Http::assertSentCount(1);
+    Http::assertSent(function (Request $r) {
+        $body = json_decode($r->body(), true);
+        $expected = 'sha256='.hash_hmac('sha256', $r->header('X-Zeebroo-Timestamp')[0].'.'.$r->body(), 'test-secret');
+
+        return $r->url() === 'https://hooks.example.com/zeebroo'
+            && $r->header('X-Zeebroo-Event')[0] === 'sale.created'
+            && $r->header('X-Zeebroo-Signature')[0] === $expected
+            && $body['event'] === 'sale.created'
+            && $body['business']['id'] === 7
+            && $body['data']['sale']['id'] === 55
+            && ! isset($body['data']['event']);
+    });
+
+    $hook->refresh();
+    expect($hook->last_triggered_at)->not->toBeNull()->and($hook->failure_count)->toBe(0);
+});
+
+it('sends nothing while the feature is off or the webhook is paused', function () {
+    Http::fake();
+    whHook(['restaurant.order.created']);
+    whHook(['sale.created'], ['is_active' => false]);
+
+    BusinessEvent::fire('restaurant.order.created', whBusiness(['restaurant']), ['order' => ['id' => 1]]);
+    BusinessEvent::fire('sale.created', whBusiness(), ['sale' => ['id' => 1]]);
+
+    Http::assertNothingSent();
+});
+
+it('turns a webhook off after too many failed deliveries in a row', function () {
+    $hook = whHook(['sale.created'], ['failure_count' => Webhook::MAX_FAILURES - 1]);
+    $dispatcher = app(WebhookDispatcher::class);
+
+    $dispatcher->record($hook, false);
+    expect($hook->fresh()->is_active)->toBeFalse()->and($hook->fresh()->failure_count)->toBe(Webhook::MAX_FAILURES);
+
+    $dispatcher->record($hook, true);
+    expect($hook->fresh()->failure_count)->toBe(0);
+});
+
+it('reports what the server answered to a test event', function () {
+    Http::fake(['*' => Http::response('nope', 500)]);
+    $hook = whHook(['sale.created']);
+    $dispatcher = app(WebhookDispatcher::class);
+
+    $result = $dispatcher->send($hook, $dispatcher->testEnvelope(whBusiness()));
+
+    expect($result['ok'])->toBeFalse()->and($result['status'])->toBe(500);
+    Http::assertSent(fn (Request $r) => $r->header('X-Zeebroo-Event')[0] === 'webhook.test');
+});
+
+it('logs every delivery with what was sent and the reply', function () {
+    Http::fake(['*' => Http::response('{"received":true}', 200)]);
+    $hook = whHook(['sale.created']);
+
+    BusinessEvent::fire('sale.created', whBusiness(), ['sale' => ['id' => 9]]);
+
+    $d = WebhookDelivery::sole();
+    expect($d->webhook_id)->toBe($hook->id)
+        ->and($d->status)->toBe('success')
+        ->and($d->http_status)->toBe(200)
+        ->and($d->attempts)->toBe(1)
+        ->and($d->payload['data']['sale']['id'])->toBe(9)
+        ->and($d->response_body)->toBe('{"received":true}')
+        ->and($d->request_headers['X-Zeebroo-Delivery'])->toBe($d->delivery_uuid);
+});
+
+it('logs a failed delivery and cuts a long reply', function () {
+    Http::fake(['*' => Http::response(str_repeat('x', 5000), 500)]);
+    whHook(['sale.created']);
+
+    BusinessEvent::fire('sale.created', whBusiness(), ['sale' => ['id' => 9]]);
+
+    $d = WebhookDelivery::sole();
+    expect($d->status)->toBe('failed')
+        ->and($d->http_status)->toBe(500)
+        ->and($d->error)->toContain('HTTP 500')
+        ->and(strlen($d->response_body))->toBeLessThan(WebhookDelivery::RESPONSE_LIMIT + 10);
+});
+
+it('sends a delivery again with the same body and a new delivery id', function () {
+    Http::fake(['*' => Http::sequence()->push('down', 503)->push('ok', 200)]);
+    $hook = whHook(['sale.created']);
+    BusinessEvent::fire('sale.created', whBusiness(), ['sale' => ['id' => 9]]);
+    $first = WebhookDelivery::sole();
+    $failuresBefore = $hook->fresh()->failure_count;
+
+    $dispatcher = app(WebhookDispatcher::class);
+    $again = $dispatcher->newDelivery($hook->fresh(), $first->payload, false, $first->id);
+    $result = $dispatcher->attempt($hook->fresh(), $again, final: true, countFailure: false);
+
+    expect($result['ok'])->toBeTrue()
+        ->and($again->fresh()->redelivery_of)->toBe($first->id)
+        ->and($again->fresh()->payload['id'])->toBe($first->payload['id'])
+        ->and($again->delivery_uuid)->not->toBe($first->delivery_uuid)
+        ->and($hook->fresh()->failure_count)->toBe(0)
+        ->and($failuresBefore)->toBe(1);
+});
+
+it('prunes deliveries older than 30 days', function () {
+    $hook = whHook(['sale.created']);
+    $dispatcher = app(WebhookDispatcher::class);
+    $old = $dispatcher->newDelivery($hook, ['event' => 'sale.created']);
+    $old->forceFill(['created_at' => now()->subDays(31)])->save();
+    $dispatcher->newDelivery($hook, ['event' => 'sale.created']);
+
+    $this->artisan('developers:prune-webhook-deliveries')->assertSuccessful();
+
+    expect(WebhookDelivery::count())->toBe(1);
+});

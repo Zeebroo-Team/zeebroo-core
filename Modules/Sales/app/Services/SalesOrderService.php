@@ -6,6 +6,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\Business\Models\Business;
+use Modules\Developers\Support\BusinessEvent;
 use Modules\Pos\Services\SaleStockConsumptionService;
 use Modules\Sales\Models\SalesOrder;
 use Modules\Sales\Models\SalesOrderItem;
@@ -52,7 +53,7 @@ class SalesOrderService
 
     public function create(Business $business, array $data, array $items): SalesOrder
     {
-        return DB::transaction(function () use ($business, $data, $items) {
+        $order = DB::transaction(function () use ($business, $data, $items) {
             $order = SalesOrder::create([
                 'business_id'            => $business->id,
                 'branch_id'              => isset($data['branch_id']) && $data['branch_id'] ? (int) $data['branch_id'] : null,
@@ -74,6 +75,10 @@ class SalesOrderService
 
             return $order;
         });
+
+        $this->fire('sales_order.created', $order);
+
+        return $order;
     }
 
     public function update(SalesOrder $order, array $data, array $items): SalesOrder
@@ -105,7 +110,7 @@ class SalesOrderService
             throw ValidationException::withMessages(['status' => 'Only pending orders can be confirmed.']);
         }
 
-        return DB::transaction(function () use ($order) {
+        $order = DB::transaction(function () use ($order) {
             $order->load('items');
 
             $items = $order->items->map(fn (SalesOrderItem $item) => [
@@ -151,6 +156,10 @@ class SalesOrderService
 
             return $order->fresh();
         });
+
+        $this->fire('sales_order.confirmed', $order);
+
+        return $order;
     }
 
     public function process(SalesOrder $order): SalesOrder
@@ -162,12 +171,14 @@ class SalesOrderService
     public function complete(SalesOrder $order): SalesOrder
     {
         $order->update(['status' => SalesOrder::STATUS_COMPLETED]);
+        $this->fire('sales_order.completed', $order);
         return $order;
     }
 
     public function cancel(SalesOrder $order): SalesOrder
     {
         $order->update(['status' => SalesOrder::STATUS_CANCELLED]);
+        $this->fire('sales_order.cancelled', $order);
         return $order;
     }
 
@@ -265,5 +276,27 @@ class SalesOrderService
         }
 
         return 'SO-' . str_pad($next, 4, '0', STR_PAD_LEFT);
+    }
+
+    /** sales_order.* webhook / automation events. */
+    private function fire(string $event, SalesOrder $order): void
+    {
+        BusinessEvent::fireFor($event, (int) $order->business_id, [
+            'sales_order' => [
+                'id'                     => $order->id,
+                'number'                 => $order->order_number,
+                'status'                 => $order->status,
+                'customer_id'            => $order->customer_id,
+                'quotation_id'           => $order->quotation_id,
+                'invoice_id'             => $order->invoice_id,
+                'reference'              => $order->reference,
+                'order_date'             => $order->order_date ? (string) $order->order_date : null,
+                'expected_delivery_date' => $order->expected_delivery_date ? (string) $order->expected_delivery_date : null,
+                'subtotal'               => (float) $order->subtotal,
+                'discount'               => (float) $order->discount_amount,
+                'tax'                    => (float) $order->tax_amount,
+                'total'                  => (float) $order->total,
+            ],
+        ]);
     }
 }

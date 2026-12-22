@@ -38,6 +38,7 @@ class OrderService
     public function update(Order $order, array $data): Order
     {
         $order->fill($data);
+        $statusChanged = $order->isDirty('status') || $order->isDirty('payment_status');
         if ($order->isDirty('payment_status')) {
             // Refunded keeps the original paid date; back to unpaid clears it.
             $order->paid_at = match ($order->payment_status) {
@@ -48,7 +49,12 @@ class OrderService
         }
         $order->save();
 
-        return $order->fresh(['items', 'events']);
+        $fresh = $order->fresh(['items', 'events']);
+        if ($statusChanged) {
+            $this->fireOrder('ecom.order.updated', $fresh);
+        }
+
+        return $fresh;
     }
 
     /**
@@ -139,7 +145,7 @@ class OrderService
         $shipping = round($store->shippingFor($subtotal, $customer['city'] ?? null), 2);
         $answers  = $this->checkoutAnswers($store, is_array($customer['custom'] ?? null) ? $customer['custom'] : []);
 
-        return DB::transaction(function () use ($store, $customer, $items, $subtotal, $shipping, $paymentMethod, $answers) {
+        $order = DB::transaction(function () use ($store, $customer, $items, $subtotal, $shipping, $paymentMethod, $answers) {
             $order = Order::create([
                 'business_id'      => $store->business_id,
                 'order_no'         => $this->nextOrderNo($store->business_id),
@@ -163,6 +169,10 @@ class OrderService
 
             return $order->load('items');
         });
+
+        $this->fireOrder('ecom.order.placed', $order);
+
+        return $order;
     }
 
     /**
@@ -323,5 +333,17 @@ class OrderService
         }
 
         return $out;
+    }
+
+    /** ecom.order.* webhook / automation events. */
+    private function fireOrder(string $event, Order $order): void
+    {
+        try {
+            $payload = ['order' => $this->format($order->loadMissing('items'), true)];
+        } catch (\Throwable) {
+            return;
+        }
+
+        \Modules\Developers\Support\BusinessEvent::fireFor($event, (int) $order->business_id, $payload);
     }
 }

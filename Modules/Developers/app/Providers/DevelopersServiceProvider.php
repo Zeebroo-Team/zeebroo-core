@@ -2,6 +2,8 @@
 
 namespace Modules\Developers\Providers;
 
+use Illuminate\Console\Scheduling\Schedule;
+use Modules\Developers\Console\PruneWebhookDeliveriesCommand;
 use Nwidart\Modules\Support\ModuleServiceProvider;
 
 class DevelopersServiceProvider extends ModuleServiceProvider
@@ -12,4 +14,19 @@ class DevelopersServiceProvider extends ModuleServiceProvider
     protected array $providers = [
         RouteServiceProvider::class,
     ];
+
+    protected array $commands = [
+        PruneWebhookDeliveriesCommand::class,
+    ];
+
+    public function boot(): void
+    {
+        parent::boot();
+
+        $this->app->booted(function () {
+            $this->app->make(Schedule::class)
+                ->command('developers:prune-webhook-deliveries')
+                ->dailyAt('03:30');
+        });
+    }
 }

@@ -83795,7 +83795,8 @@ else:
 
 // ── Developers ─────────────────────────────────────────────────────────────
 (function () {
-  let _devAvailableEvents = {};
+  let _devAvailableEvents = {};   // every event key => label (also turned-off features)
+  let _devEventGroups = [];       // [{ feature, label, icon, events: [{ key, label, description }] }], enabled features only
   let _devKeys = [];
   let _devWebhooks = [];
   let _devEditWebhookId = null;
@@ -83804,14 +83805,33 @@ else:
   // ── Dialog open / close ──
   function openDevDialog(view) {
     view = view || 'keys';
-    $('#dev-dialog').style.display = 'flex';
+    const ov = $('#dev-dialog');
+    ov.classList.remove('mac-out');
+    ov.style.display = 'flex';
+    ov.classList.add('mac-in');
     _switchDevView(view);
     if (!_devLoaded) { _devLoaded = true; _loadDevData(); }
   }
-  function closeDevDialog() { $('#dev-dialog').style.display = 'none'; }
+  function closeDevDialog() {
+    const ov = $('#dev-dialog');
+    if (ov.style.display === 'none') return;
+    ov.classList.remove('mac-in');
+    ov.classList.add('mac-out');
+    setTimeout(() => {
+      if (!ov.classList.contains('mac-out')) return; // reopened meanwhile
+      ov.classList.remove('mac-out');
+      ov.style.display = 'none';
+    }, 190);
+  }
 
   $('#dev-dialog-close').addEventListener('click', closeDevDialog);
   $('#dev-dialog').addEventListener('click', e => { if (e.target === $('#dev-dialog')) closeDevDialog(); });
+  $('#dev-dialog-refresh')?.addEventListener('click', async e => {
+    const btn = e.currentTarget, icon = btn.querySelector('i');
+    icon?.classList.add('fa-spin');
+    try { await _loadDevData(); } finally { icon?.classList.remove('fa-spin'); }
+    if ($('#dev-view-separate-space')?.style.display !== 'none') _devSsLoad();
+  });
 
   // ── Sidebar nav ──
   function _switchDevView(view) {
@@ -83819,12 +83839,121 @@ else:
       const el = $('#dev-view-' + v);
       if (el) el.style.display = v === view ? 'flex' : 'none';
     });
-    $$('.dev-snav-btn').forEach(btn => {
-      btn.classList.toggle('dev-snav-btn--active', btn.dataset.dev === view);
+    $$('#dev-nav .mac-side-item').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.dev === view);
     });
+    const detail = $('#dev-dialog .dev-detail');
+    if (detail) detail.scrollTop = 0;
     if (view === 'separate-space') _devSsLoad();
   }
-  $$('.dev-snav-btn').forEach(btn => btn.addEventListener('click', () => _switchDevView(btn.dataset.dev)));
+  $$('#dev-nav .mac-side-item').forEach(btn => btn.addEventListener('click', () => _switchDevView(btn.dataset.dev)));
+
+  // ── Webhooks: Hooks / How it works tabs ──
+  function _devWhTab(tab) {
+    $$('#dev-wh-tabs [data-wh-tab]').forEach(b => {
+      const on = b.dataset.whTab === tab;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    $$('#dev-view-webhooks [data-wh-pane]').forEach(p => { p.style.display = p.dataset.whPane === tab ? 'flex' : 'none'; });
+  }
+  $('#dev-wh-tabs')?.addEventListener('click', e => {
+    const b = e.target.closest('[data-wh-tab]');
+    if (b) _devWhTab(b.dataset.whTab);
+  });
+  // A new webhook shows up in the list, so go back to the Hooks tab.
+  $('#dev-new-webhook-btn')?.addEventListener('click', () => _devWhTab('hooks'));
+
+  // How it works: code language tabs + copy buttons
+  $('#dev-view-webhooks [data-wh-pane="how"]')?.addEventListener('click', e => {
+    const lang = e.target.closest('[data-code-lang]');
+    if (lang) {
+      const box = lang.closest('.dev-code-tabs');
+      box.querySelectorAll('[data-code-lang]').forEach(b => b.classList.toggle('active', b === lang));
+      box.querySelectorAll('[data-code-pane]').forEach(p => { p.style.display = p.dataset.codePane === lang.dataset.codeLang ? 'flex' : 'none'; });
+      return;
+    }
+    const copy = e.target.closest('.dev-code-copy');
+    if (copy) {
+      const pre = copy.closest('.dev-code-wrap')?.querySelector('pre');
+      if (pre) copyToClipboard(pre.textContent).then(() => flashCopiedBadge(copy)).catch(() => toast('Could not copy', 'error'));
+    }
+  });
+
+  // How it works: one topic page at a time, picked in the tab bar, with Back / Next at the bottom
+  function _devHowGo(page, scroll = true) {
+    const pane = $('#dev-view-webhooks [data-wh-pane="how"]');
+    if (!pane) return;
+    const pages = [...pane.querySelectorAll('.dev-how-page')];
+    if (!pages.some(p => p.dataset.howPage === page)) page = pages[0]?.dataset.howPage;
+    pages.forEach(p => p.classList.toggle('is-on', p.dataset.howPage === page));
+    pane.querySelectorAll('[data-how-go]').forEach(b => {
+      const on = b.dataset.howGo === page;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    if (scroll) {
+      const sc = pane.closest('.mac-scroll') || pane.parentElement;
+      const nav = $('#dev-how-nav');
+      if (sc && nav) sc.scrollTop = Math.max(0, nav.offsetTop - 70);
+    }
+  }
+  (function _devAddHowPager() {
+    const pane = $('#dev-view-webhooks [data-wh-pane="how"]');
+    if (!pane) return;
+    const pages = [...pane.querySelectorAll('.dev-how-page')];
+    const name = id => pane.querySelector(`[data-how-go="${id}"]`)?.textContent.trim() || id;
+    pages.forEach((p, i) => {
+      const prev = pages[i - 1]?.dataset.howPage, next = pages[i + 1]?.dataset.howPage;
+      p.insertAdjacentHTML('beforeend', `<div class="dev-how-pager">
+        ${prev ? `<button type="button" class="cwa-btn" data-how-go="${prev}"><i class="fa fa-chevron-left"></i> ${escHtml(name(prev))}</button>` : '<span></span>'}
+        ${next ? `<button type="button" class="cwa-btn cwa-btn--primary" data-how-go="${next}">${escHtml(name(next))} <i class="fa fa-chevron-right"></i></button>` : ''}
+      </div>`);
+    });
+    pane.addEventListener('click', e => {
+      const go = e.target.closest('[data-how-go]');
+      if (go) _devHowGo(go.dataset.howGo);
+    });
+  }());
+
+  // How it works: small copy buttons next to header names, inline code and event names
+  const _devMiniCopy = text => `<button type="button" class="dev-copy-mini" data-copy-text="${escHtml(text)}" title="Copy ${escHtml(text)}"><i class="fa fa-copy"></i></button>`;
+  (function _devAddHowCopyButtons() {
+    const pane = $('#dev-view-webhooks [data-wh-pane="how"]');
+    if (!pane) return;
+    // Header rows ("The request we send"): copy the header name
+    pane.querySelectorAll('.dev-how-copyrows .mac-row-label').forEach(label => {
+      const name = [...label.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim();
+      if (name && name !== 'Method' && !label.querySelector('.dev-copy-mini')) label.firstChild.after(document.createRange().createContextualFragment(_devMiniCopy(name)));
+    });
+    // Inline code: timestamp + "." + rawBody, sha256=, 401 ...
+    pane.querySelectorAll('code.dev-ic').forEach(code => {
+      if (code.nextElementSibling?.classList.contains('dev-copy-mini')) return;
+      code.insertAdjacentHTML('afterend', _devMiniCopy(code.textContent.trim()));
+    });
+  }());
+  $('#dev-view-webhooks')?.addEventListener('click', e => {
+    const btn = e.target.closest('.dev-copy-mini');
+    if (!btn) return;
+    e.preventDefault();
+    copyToClipboard(btn.dataset.copyText || '').then(() => flashCopiedBadge(btn)).catch(() => toast('Could not copy', 'error'));
+  });
+
+  // How it works: the events this business can use, from the server's catalog
+  function _renderDevHowEvents() {
+    const box = $('#dev-how-events');
+    if (!box) return;
+    const groups = (_devEventGroups || []).filter(g => (g.events || []).length);
+    if (!groups.length) {
+      box.innerHTML = '<div class="dev-how-evgroup"><div class="dev-how-ev"><span>No events yet. Turn on a feature such as Point of Sale to get events.</span></div></div>';
+      return;
+    }
+    box.innerHTML = groups.map(g => `
+      <div class="dev-how-evgroup">
+        <div class="dev-how-evgroup-hd" title="${escHtml(g.label)}"><i class="fa ${escHtml(g.icon || 'fa-bolt')}"></i><span>${escHtml(g.label)}</span></div>
+        ${g.events.map(ev => `<div class="dev-how-ev"><code>${escHtml(ev.key)}</code>${_devMiniCopy(ev.key)}<span>${escHtml(ev.description || ev.label || '')}</span></div>`).join('')}
+      </div>`).join('');
+  }
 
   // ── Separate Space ────────────────────────────────────────────────────────
   function _devSsApplyEnabled(on) {
@@ -83862,9 +83991,12 @@ else:
     await window.electronAPI.setConfig({ separateSpace: { enabled, spaceUrl, onload } });
 
     const statusEl = $('#dev-ss-status');
-    if (statusEl) statusEl.textContent = enabled
-      ? `Saved — Separate Space enabled${onload ? ', connects on startup' : ''}`
-      : 'Saved — Separate Space disabled';
+    if (statusEl) {
+      statusEl.textContent = enabled
+        ? `Saved - Separate Space is on${onload ? ', connects on start' : ''}`
+        : 'Saved - Separate Space is off';
+      statusEl.title = statusEl.textContent;
+    }
     toast('Separate Space settings saved', 'success');
   });
 
@@ -83873,9 +84005,14 @@ else:
     const [keysRes, webhooksRes] = await Promise.all([API.devKeys(), API.devWebhooks()]);
     if (keysRes.status === 200) { _devKeys = keysRes.body?.data || []; _renderKeys(); }
     if (webhooksRes.status === 200) {
-      _devAvailableEvents = webhooksRes.body?.available_events || {};
+      _devAvailableEvents = webhooksRes.body?.all_events || webhooksRes.body?.available_events || {};
+      _devEventGroups = Array.isArray(webhooksRes.body?.event_groups)
+        ? webhooksRes.body.event_groups
+        // An older server sends one flat list: show it as a single group
+        : [{ feature: 'all', label: 'Events', icon: 'fa-bolt', events: Object.entries(webhooksRes.body?.available_events || {}).map(([key, label]) => ({ key, label, description: '' })) }];
       _devWebhooks = webhooksRes.body?.data || [];
       _renderWebhooks();
+      _renderDevHowEvents();
     }
   }
 
@@ -83890,18 +84027,17 @@ else:
     _devKeys.forEach(k => {
       const tr = document.createElement('tr');
       const pill = k.is_active
-        ? `<span style="display:inline-block;font-size:11px;padding:2px 8px;border-radius:10px;font-weight:600;background:#d1fae5;color:#065f46">Active</span>`
-        : `<span style="display:inline-block;font-size:11px;padding:2px 8px;border-radius:10px;font-weight:600;background:#fee2e2;color:#991b1b">Inactive</span>`;
+        ? '<span class="cwa-badge cwa-badge--ok">Active</span>'
+        : '<span class="cwa-badge cwa-badge--off">Off</span>';
       tr.innerHTML = `
-        <td style="font-weight:500">${escHtml(k.name)}</td>
-        <td><code style="font-size:12px;color:var(--accent)">${escHtml(k.token_prefix)}</code></td>
+        <td class="dev-key-name"><b title="${escHtml(k.name)}">${escHtml(k.name)}</b><small>Created ${escHtml(k.created_at?.slice(0,10) || '-')}</small></td>
+        <td class="dev-nowrap"><code class="cwa-inline">${escHtml(k.token_prefix)}</code></td>
         <td>${pill}</td>
-        <td>${k.expires_at || '<span style="color:var(--text-muted)">Never</span>'}</td>
-        <td>${k.last_used_at ? k.last_used_at.slice(0,10) : '<span style="color:var(--text-muted)">—</span>'}</td>
-        <td style="color:var(--text-muted);font-size:12px">${k.created_at?.slice(0,10) || ''}</td>
-        <td style="text-align:right;white-space:nowrap">
-          <button class="ribbon-btn-sm dev-key-toggle" data-id="${k.id}" title="${k.is_active ? 'Deactivate' : 'Activate'}"><i class="fa ${k.is_active ? 'fa-toggle-on' : 'fa-toggle-off'}"></i></button>
-          <button class="ribbon-btn-sm dev-key-delete" data-id="${k.id}" data-name="${escHtml(k.name)}" title="Delete" style="color:#ef4444"><i class="fa fa-trash"></i></button>
+        <td class="dev-nowrap">${k.expires_at ? escHtml(k.expires_at.slice(0,10)) : '<span class="dev-muted">Never</span>'}</td>
+        <td class="dev-nowrap">${k.last_used_at ? escHtml(k.last_used_at.slice(0,10)) : '<span class="dev-muted">Never</span>'}</td>
+        <td class="dev-acts">
+          <button type="button" class="cwa-btn cwa-btn--sm dev-key-toggle" data-id="${k.id}" title="${k.is_active ? 'Turn off' : 'Turn on'}"><i class="fa ${k.is_active ? 'fa-pause' : 'fa-play'}"></i></button>
+          <button type="button" class="cwa-btn cwa-btn--sm cwa-btn--danger dev-key-delete" data-id="${k.id}" data-name="${escHtml(k.name)}" title="Delete"><i class="fa fa-trash"></i></button>
         </td>`;
       tbody.appendChild(tr);
     });
@@ -83917,26 +84053,51 @@ else:
     table.style.display = ''; empty.style.display = 'none';
     _devWebhooks.forEach(w => {
       const tr = document.createElement('tr');
-      const evChips = (w.events || []).map(e => `<span style="display:inline-block;font-size:11px;padding:1px 6px;border-radius:10px;background:var(--accent-faint,#ede9fe);color:var(--accent,#7c3aed);margin:1px">${escHtml(_devAvailableEvents[e] || e)}</span>`).join('');
+      const paused = new Set(w.paused_events || []);
+      // Show a few events, then "+N more" (full list in its tooltip), so the row stays short
+      const evAll   = w.events || [];
+      const evShown = 4;
+      const evLabel = e => _devAvailableEvents[e] || e;
+      let evChips = evAll.slice(0, evShown).map(e => paused.has(e)
+        ? `<span class="mac-pill dev-ev dev-ev-off" title="This feature is turned off, so this event is not sent">${escHtml(evLabel(e))} - Feature off</span>`
+        : `<span class="mac-pill dev-ev">${escHtml(evLabel(e))}</span>`).join('');
+      if (evAll.length > evShown) {
+        const rest = evAll.slice(evShown).map(e => evLabel(e) + (paused.has(e) ? ' (feature off)' : '')).join('\n');
+        evChips += `<span class="mac-pill dev-ev dev-ev-more" title="${escHtml(rest)}">+${evAll.length - evShown} more</span>`;
+      }
+      if (evChips) evChips = `<div class="dev-ev-list">${evChips}</div>`;
+      const autoOff = !w.is_active && w.failure_count >= (w.max_failures || 10);
       const pill = w.is_active
-        ? `<span style="display:inline-block;font-size:11px;padding:2px 8px;border-radius:10px;font-weight:600;background:#d1fae5;color:#065f46">Active</span>`
-        : `<span style="display:inline-block;font-size:11px;padding:2px 8px;border-radius:10px;font-weight:600;background:#fee2e2;color:#991b1b">Paused</span>`;
-      const fail = w.failure_count > 0 ? `<span style="color:#ef4444;font-weight:600">${w.failure_count}</span>` : '<span style="color:var(--text-muted)">0</span>';
+        ? '<span class="cwa-badge cwa-badge--ok">Active</span>'
+        : autoOff
+          ? `<span class="cwa-badge cwa-badge--off" title="Turned off after ${w.failure_count} failed deliveries in a row. Fix your server, then turn it on.">Turned off</span>`
+          : '<span class="cwa-badge cwa-badge--off">Paused</span>';
+      const fail = w.failure_count > 0 ? `<span class="dev-fail">${w.failure_count}</span>` : '<span class="dev-muted">0</span>';
       tr.innerHTML = `
-        <td style="font-weight:500">${escHtml(w.name)}</td>
-        <td style="font-size:12px;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${escHtml(w.url)}">${escHtml(w.url)}</td>
-        <td>${evChips}</td>
+        <td class="dev-wh-name"><b>${escHtml(w.name)}</b><small title="${escHtml(w.url)}">${escHtml(w.url)}</small></td>
+        <td class="dev-wh-events">${evChips || '<span class="dev-muted">-</span>'}</td>
         <td>${pill}</td>
-        <td style="text-align:center">${fail}</td>
-        <td style="color:var(--text-muted);font-size:12px">${w.last_triggered_at ? w.last_triggered_at.slice(0,10) : '—'}</td>
-        <td style="text-align:right;white-space:nowrap">
-          <button class="ribbon-btn-sm dev-wh-edit"   data-id="${w.id}" title="Edit"><i class="fa fa-pencil"></i></button>
-          <button class="ribbon-btn-sm dev-wh-toggle" data-id="${w.id}" title="${w.is_active ? 'Pause' : 'Activate'}"><i class="fa ${w.is_active ? 'fa-toggle-on' : 'fa-toggle-off'}"></i></button>
-          <button class="ribbon-btn-sm dev-wh-regen"  data-id="${w.id}" title="Regenerate Secret"><i class="fa fa-key"></i></button>
-          <button class="ribbon-btn-sm dev-wh-delete" data-id="${w.id}" data-name="${escHtml(w.name)}" title="Delete" style="color:#ef4444"><i class="fa fa-trash"></i></button>
+        <td>${fail}</td>
+        <td class="dev-nowrap">${w.last_triggered_at ? escHtml(w.last_triggered_at.slice(0,10)) : '<span class="dev-muted">Never</span>'}</td>
+        <td class="dev-acts">
+          <button type="button" class="cwa-btn cwa-btn--sm dev-wh-logs"   data-id="${w.id}" title="Deliveries"><i class="fa fa-list-check"></i></button>
+          <button type="button" class="cwa-btn cwa-btn--sm dev-wh-test"   data-id="${w.id}" title="Send a test event"><i class="fa fa-paper-plane"></i></button>
+          <button type="button" class="cwa-btn cwa-btn--sm dev-wh-edit"   data-id="${w.id}" title="Edit"><i class="fa fa-pencil"></i></button>
+          <button type="button" class="cwa-btn cwa-btn--sm dev-wh-toggle" data-id="${w.id}" title="${w.is_active ? 'Pause' : 'Turn on'}"><i class="fa ${w.is_active ? 'fa-pause' : 'fa-play'}"></i></button>
+          <button type="button" class="cwa-btn cwa-btn--sm dev-wh-regen"  data-id="${w.id}" title="New signing secret"><i class="fa fa-key"></i></button>
+          <button type="button" class="cwa-btn cwa-btn--sm cwa-btn--danger dev-wh-delete" data-id="${w.id}" data-name="${escHtml(w.name)}" title="Delete"><i class="fa fa-trash"></i></button>
         </td>`;
       tbody.appendChild(tr);
     });
+  }
+
+  // One in-app confirm at a time, so a second click does not stack another dialog
+  let _devAsking = false;
+  async function _devAsk(opts) {
+    if (_devAsking) return false;
+    _devAsking = true;
+    try { return await appConfirm({ minimal: true, cancelText: 'Cancel', ...opts }); }
+    finally { _devAsking = false; }
   }
 
   // ── Event delegation: keys table ──
@@ -83948,7 +84109,13 @@ else:
       if (res.status === 200) { const i = _devKeys.findIndex(k => k.id === +tog.dataset.id); if (i !== -1) _devKeys[i] = res.body.data; _renderKeys(); }
     }
     if (del) {
-      if (!confirm(`Delete API key "${del.dataset.name}"? This cannot be undone.`)) return;
+      const ok = await _devAsk({
+        danger: true,
+        title: 'Delete API key?',
+        message: `"${del.dataset.name}" stops working at once. Any system using it can no longer sign in. This cannot be undone.`,
+        confirmText: 'Delete',
+      });
+      if (!ok) return;
       const res = await API.devKeyDelete(+del.dataset.id);
       if (res.status === 200) { _devKeys = _devKeys.filter(k => k.id !== +del.dataset.id); _renderKeys(); }
     }
@@ -83960,6 +84127,24 @@ else:
     const tog  = e.target.closest('.dev-wh-toggle');
     const reg  = e.target.closest('.dev-wh-regen');
     const del  = e.target.closest('.dev-wh-delete');
+    const test = e.target.closest('.dev-wh-test');
+    const logs = e.target.closest('.dev-wh-logs');
+    if (logs) { const w = _devWebhooks.find(x => x.id === +logs.dataset.id); if (w) _openDeliveries(w); return; }
+    if (test) {
+      if (test.disabled) return;
+      const id = +test.dataset.id;
+      test.disabled = true;
+      test.innerHTML = '<i class="fa fa-spinner fa-spin"></i>';
+      try {
+        const res = await API.devWebhookTest(id);
+        if (res.body?.data) { const i = _devWebhooks.findIndex(x => x.id === id); if (i !== -1) _devWebhooks[i] = res.body.data; }
+        if (res.status === 200 && res.body?.ok) toast(res.body.message || 'Test event sent', 'success');
+        else toast(res.body?.message || 'The test event could not be sent', 'error');
+      } finally {
+        _renderWebhooks();
+      }
+      return;
+    }
     if (edit) { const w = _devWebhooks.find(x => x.id === +edit.dataset.id); if (w) _openWebhookModal(w); }
     if (tog) {
       const id = +tog.dataset.id;
@@ -83969,30 +84154,71 @@ else:
       if (res.status === 200) { const i = _devWebhooks.findIndex(x => x.id === id); if (i !== -1) _devWebhooks[i] = res.body.data; _renderWebhooks(); }
     }
     if (reg) {
-      if (!confirm('Regenerate the signing secret? Existing integrations using the old secret will stop verifying.')) return;
+      const ok = await _devAsk({
+        danger: true,
+        title: 'Make a new signing secret?',
+        message: 'The old secret stops working. Your server must use the new one to check requests.',
+        confirmText: 'Make new secret',
+      });
+      if (!ok) return;
       const res = await API.devWebhookRegenerateSecret(+reg.dataset.id);
       if (res.status === 200) {
         const i = _devWebhooks.findIndex(x => x.id === +reg.dataset.id);
         if (i !== -1) _devWebhooks[i] = res.body.data;
         _renderWebhooks();
-        alert(`New secret: ${res.body.data.secret}\n\nCopy it now — it won't be shown again.`);
+        const secret = res.body.data.secret || '';
+        _devAsking = true;
+        try {
+          await appAlert({
+            title: 'New signing secret',
+            message: `Copy it now - it is not shown again. ${secret}`,
+            okText: '<i class="fa fa-copy"></i> Copy and close',
+            icon: 'fa-key',
+          });
+        } finally { _devAsking = false; }
+        copyToClipboard(secret).then(() => toast('Secret copied', 'success')).catch(() => {});
+      } else {
+        toast(res.body?.message || 'Could not make a new secret', 'error');
       }
     }
     if (del) {
-      if (!confirm(`Delete webhook "${del.dataset.name}"?`)) return;
+      const ok = await _devAsk({
+        danger: true,
+        title: 'Delete webhook?',
+        message: `"${del.dataset.name}" stops getting events. This cannot be undone.`,
+        confirmText: 'Delete',
+      });
+      if (!ok) return;
       const res = await API.devWebhookDelete(+del.dataset.id);
       if (res.status === 200) { _devWebhooks = _devWebhooks.filter(w => w.id !== +del.dataset.id); _renderWebhooks(); }
     }
   });
 
+  // ── Sheets (mac windows over the dialog) ──
+  function _devSheetShow(ov) {
+    ov.classList.remove('mac-out');
+    ov.style.display = 'flex';
+    ov.classList.add('mac-in');
+  }
+  function _devSheetHide(ov) {
+    if (ov.style.display === 'none') return;
+    ov.classList.remove('mac-in');
+    ov.classList.add('mac-out');
+    setTimeout(() => {
+      if (!ov.classList.contains('mac-out')) return;
+      ov.classList.remove('mac-out');
+      ov.style.display = 'none';
+    }, 190);
+  }
+
   // ── API Key modal ──
   function _openKeyModal() {
     $('#dev-key-name').value = ''; $('#dev-key-expires').value = '';
     $('#dev-key-modal-alert').style.display = 'none';
-    $('#dev-key-modal').style.display = 'flex';
+    _devSheetShow($('#dev-key-modal'));
     setTimeout(() => $('#dev-key-name').focus(), 50);
   }
-  function _closeKeyModal() { $('#dev-key-modal').style.display = 'none'; }
+  function _closeKeyModal() { _devSheetHide($('#dev-key-modal')); }
   $('#dev-key-modal-close').addEventListener('click',  _closeKeyModal);
   $('#dev-key-modal-cancel').addEventListener('click', _closeKeyModal);
   $('#dev-key-modal').addEventListener('click', e => { if (e.target === $('#dev-key-modal')) _closeKeyModal(); });
@@ -84022,30 +84248,214 @@ else:
     copyToClipboard($('#dev-token-value').textContent).then(() => {
       const btn = $('#dev-token-copy');
       btn.innerHTML = '<i class="fa fa-check"></i> Copied';
-      setTimeout(() => { btn.innerHTML = '<i class="fa fa-copy"></i> Copy'; }, 2000);
+      setTimeout(() => { btn.innerHTML = '<i class="fa fa-copy"></i> Copy key'; }, 2000);
     });
   });
 
   // ── Webhook modal ──
+  // Events come in one group per feature, and only for features that are on.
   function _buildEventCheckboxes(selected = []) {
     const c = $('#dev-wh-events'); c.innerHTML = '';
-    Object.entries(_devAvailableEvents).forEach(([key, label]) => {
-      const lbl = document.createElement('label');
-      lbl.style.cssText = 'display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;padding:2px 0;min-width:45%';
-      lbl.innerHTML = `<input type="checkbox" value="${key}" ${selected.includes(key) ? 'checked' : ''}> ${escHtml(label)}`;
-      c.appendChild(lbl);
+    const search = $('#dev-wh-search');
+    if (search) search.value = '';
+    const groups = _devEventGroups.filter(g => (g.events || []).length);
+    if (search) search.closest('.dev-wh-search').style.display = groups.length ? '' : 'none';
+    if (!groups.length) {
+      c.innerHTML = '<div class="mac-group cwa-empty">No events to pick from. Turn on a feature in Feature Manager, then press Refresh.</div>';
+      _devSyncEventsAll();
+      return;
+    }
+    const sel = new Set(selected);
+    // New webhook: open every group when there are only a few. Edit: open the groups already in use.
+    const openAll = !selected.length && groups.length <= 3;
+    groups.forEach(g => {
+      const used = g.events.some(e => sel.has(e.key));
+      const box = document.createElement('div');
+      box.className = 'mac-group dev-evg' + (openAll || used ? '' : ' is-folded');
+      box.dataset.feature = g.feature;
+      box.innerHTML = `
+        <div class="dev-evg-head">
+          <button type="button" class="dev-evg-fold" aria-expanded="${openAll || used}">
+            <span class="dev-evg-icon"><i class="fa ${escHtml(g.icon || 'fa-bolt')}"></i></span>
+            <span class="dev-evg-name" title="${escHtml(g.label)}">${escHtml(g.label)}</span>
+            <span class="dev-evg-count"></span>
+            <i class="fa fa-chevron-down dev-evg-chev"></i>
+          </button>
+          <button type="button" class="cwa-btn cwa-btn--ghost cwa-btn--sm dev-evg-all">Select all</button>
+        </div>
+        <div class="dev-evg-items">
+          ${g.events.map(e => `
+            <label class="dev-event" data-search="${escHtml(`${g.label} ${e.label} ${e.description || ''} ${e.key}`.toLowerCase())}">
+              <input type="checkbox" value="${escHtml(e.key)}" ${sel.has(e.key) ? 'checked' : ''}>
+              <span class="dev-event-text" title="${escHtml(e.description ? `${e.label} - ${e.description}` : e.label)}"><span class="dev-event-label">${escHtml(e.label)}</span>${e.description ? `<small>${escHtml(e.description)}</small>` : ''}</span>
+            </label>`).join('')}
+        </div>`;
+      c.appendChild(box);
     });
+    const none = document.createElement('div');
+    none.className = 'mac-group cwa-empty dev-evg-none';
+    none.style.display = 'none';
+    none.textContent = 'No events match your search.';
+    c.appendChild(none);
+    _devSyncEventsAll();
   }
+  // Boxes the search has not hidden; group buttons only touch those.
+  function _devVisibleBoxes(root) {
+    return [...root.querySelectorAll('.dev-event')].filter(l => l.style.display !== 'none').map(l => l.querySelector('input'));
+  }
+  function _devSyncEventsAll() {
+    const all = [...$$('#dev-wh-events input[type=checkbox]')];
+    $$('#dev-wh-events .dev-evg').forEach(g => {
+      const boxes = [...g.querySelectorAll('input[type=checkbox]')];
+      const on = boxes.filter(b => b.checked).length;
+      const cnt = g.querySelector('.dev-evg-count');
+      cnt.textContent = `${on} of ${boxes.length}`;
+      cnt.classList.toggle('is-on', on > 0);
+      const vis = _devVisibleBoxes(g);
+      g.querySelector('.dev-evg-all').textContent = vis.length && vis.every(b => b.checked) ? 'Clear' : 'Select all';
+    });
+    const total = $('#dev-wh-events-count');
+    const picked = all.filter(b => b.checked).length;
+    if (total) total.textContent = picked ? `- ${picked} selected` : '';
+    const btn = $('#dev-wh-events-all');
+    if (!btn) return;
+    const vis = _devVisibleBoxes($('#dev-wh-events'));
+    btn.style.display = vis.length ? '' : 'none';
+    btn.textContent = vis.length && vis.every(b => b.checked) ? 'Clear all' : 'Select all';
+  }
+  function _devFilterEvents(q) {
+    q = (q || '').trim().toLowerCase();
+    let any = false;
+    $$('#dev-wh-events .dev-evg').forEach(g => {
+      let shown = 0;
+      g.querySelectorAll('.dev-event').forEach(l => {
+        const hit = !q || l.dataset.search.includes(q);
+        l.style.display = hit ? '' : 'none';
+        if (hit) shown++;
+      });
+      g.style.display = shown ? '' : 'none';
+      // Searching opens the groups that have a match
+      if (q && shown) { g.classList.remove('is-folded'); g.querySelector('.dev-evg-fold').setAttribute('aria-expanded', 'true'); }
+      if (shown) any = true;
+    });
+    const none = $('#dev-wh-events .dev-evg-none');
+    if (none) none.style.display = any ? 'none' : '';
+    _devSyncEventsAll();
+  }
+  $('#dev-wh-search')?.addEventListener('input', e => _devFilterEvents(e.target.value));
+  $('#dev-wh-search')?.addEventListener('keydown', e => {
+    // Esc clears the search first instead of closing the window
+    if (e.key === 'Escape' && e.target.value) { e.preventDefault(); e.stopPropagation(); e.target.value = ''; _devFilterEvents(''); }
+  });
+  $('#dev-wh-events')?.addEventListener('change', _devSyncEventsAll);
+  $('#dev-wh-events')?.addEventListener('click', e => {
+    const fold = e.target.closest('.dev-evg-fold');
+    const grpAll = e.target.closest('.dev-evg-all');
+    if (fold) {
+      const g = fold.closest('.dev-evg');
+      const folded = g.classList.toggle('is-folded');
+      fold.setAttribute('aria-expanded', String(!folded));
+    }
+    if (grpAll) {
+      const g = grpAll.closest('.dev-evg');
+      const boxes = _devVisibleBoxes(g);
+      const on = !boxes.every(b => b.checked);
+      boxes.forEach(b => { b.checked = on; });
+      if (on) { g.classList.remove('is-folded'); g.querySelector('.dev-evg-fold').setAttribute('aria-expanded', 'true'); }
+      _devSyncEventsAll();
+    }
+  });
+  $('#dev-wh-events-all')?.addEventListener('click', () => {
+    const boxes = _devVisibleBoxes($('#dev-wh-events'));
+    const on = !boxes.every(b => b.checked);
+    boxes.forEach(b => { b.checked = on; });
+    _devSyncEventsAll();
+  });
+  // Events of a turned-off feature stay on the webhook but are not sent
+  function _devShowPausedEvents(wh) {
+    const el = $('#dev-wh-paused');
+    if (!el) return;
+    const paused = wh?.paused_events || [];
+    if (!paused.length) { el.style.display = 'none'; el.innerHTML = ''; return; }
+    // Name a few, then "and N more" (full list in the tooltip), like the events column in the table
+    const names = paused.map(k => _devAvailableEvents[k] || k);
+    const shown = 4;
+    const list  = names.slice(0, shown).map(escHtml).join(', ')
+      + (names.length > shown ? ` and <span class="dev-wh-paused-more" title="${escHtml(names.slice(shown).join('\n'))}">${names.length - shown} more</span>` : '');
+    el.innerHTML = `<i class="fa fa-circle-info"></i><span>Kept but not sent while their feature is off: ${list}.</span>`;
+    el.style.display = '';
+  }
+  // The webhook sheet has two steps in one window: the form, then (new
+  // webhooks only) the signing secret. The window glides between the wide and
+  // narrow size and the new step slides in from the right.
+  let _devWhStepAnim = null;
+  function _devWhStep(step) {
+    const ov  = $('#dev-webhook-modal');
+    const w   = ov.querySelector('.mac-window');
+    const secret = step === 'secret';
+    const animate = ov.style.display === 'flex' && typeof w.animate === 'function'
+      && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const from = animate ? w.getBoundingClientRect() : null;
+    if (_devWhStepAnim) { _devWhStepAnim.cancel(); _devWhStepAnim = null; }
+
+    // .mac-window has its own CSS size transition: turn it off while measuring
+    w.style.transition = 'none';
+    $('#dev-wh-form-step').style.display   = secret ? 'none' : '';
+    $('#dev-wh-form-foot').style.display   = secret ? 'none' : '';
+    $('#dev-wh-secret-step').style.display = secret ? '' : 'none';
+    $('#dev-wh-secret-foot').style.display = secret ? '' : 'none';
+    w.classList.toggle('is-wide', !secret);
+    const to = w.getBoundingClientRect();
+    void w.offsetWidth;
+    w.style.transition = '';
+    if (!animate) return;
+
+    const EASE = 'cubic-bezier(.2, .8, .2, 1)';
+    if (Math.abs(from.width - to.width) > 1 || Math.abs(from.height - to.height) > 1) {
+      _devWhStepAnim = w.animate(
+        [{ width: `${from.width}px`, height: `${from.height}px` }, { width: `${to.width}px`, height: `${to.height}px` }],
+        { duration: 340, easing: EASE });
+      _devWhStepAnim.onfinish = () => { _devWhStepAnim = null; };
+    }
+    if (secret) {
+      $('#dev-wh-secret-step').animate(
+        [{ opacity: 0, transform: 'translateX(28px)' }, { opacity: 1, transform: 'none' }],
+        { duration: 300, easing: EASE });
+    }
+  }
+  function _devWhShowSecret(wh) {
+    $('#dev-wh-secret-name').textContent   = wh.name || 'Webhook';
+    $('#dev-wh-secret-name').title         = wh.name || '';
+    $('#dev-wh-secret-value').textContent  = wh.secret || '';
+    $('#dev-wh-secret-url').textContent    = wh.url || '-';
+    $('#dev-wh-secret-url').title          = wh.url || '';
+    const n = (wh.events || []).length;
+    $('#dev-wh-secret-events').textContent = `${n} event${n === 1 ? '' : 's'}`;
+    const copyBtn = $('#dev-wh-secret-copy');
+    copyBtn.innerHTML = '<i class="fa fa-copy"></i> Copy';
+    _devWhStep('secret');
+    setTimeout(() => copyBtn.focus(), 60);
+  }
+  $('#dev-wh-secret-copy')?.addEventListener('click', e => {
+    const btn = e.currentTarget;
+    copyToClipboard($('#dev-wh-secret-value').textContent)
+      .then(() => { flashCopiedBadge(btn); btn.innerHTML = '<i class="fa fa-check"></i> Copied'; })
+      .catch(() => toast('Could not copy. Select the secret and copy it by hand.', 'error'));
+  });
+  $('#dev-wh-secret-done')?.addEventListener('click', () => _closeWebhookModal());
+
   function _openWebhookModal(wh = null) {
+    _devWhStep('form');
     _devEditWebhookId = wh ? wh.id : null;
-    $('#dev-webhook-modal-title').textContent = wh ? 'Edit Webhook' : 'New Webhook';
+    $('#dev-webhook-modal-title').textContent = wh ? 'Edit webhook' : 'New webhook';
     $('#dev-wh-name').value = wh?.name || ''; $('#dev-wh-url').value = wh?.url || '';
     $('#dev-webhook-modal-alert').style.display = 'none';
     _buildEventCheckboxes(wh?.events || []);
-    $('#dev-webhook-modal').style.display = 'flex';
+    _devShowPausedEvents(wh);
+    _devSheetShow($('#dev-webhook-modal'));
     setTimeout(() => $('#dev-wh-name').focus(), 50);
   }
-  function _closeWebhookModal() { $('#dev-webhook-modal').style.display = 'none'; _devEditWebhookId = null; }
+  function _closeWebhookModal() { _devSheetHide($('#dev-webhook-modal')); _devEditWebhookId = null; }
   $('#dev-webhook-modal-close').addEventListener('click',  _closeWebhookModal);
   $('#dev-webhook-modal-cancel').addEventListener('click', _closeWebhookModal);
   $('#dev-webhook-modal').addEventListener('click', e => { if (e.target === $('#dev-webhook-modal')) _closeWebhookModal(); });
@@ -84059,14 +84469,32 @@ else:
     const events = Array.from($('#dev-wh-events').querySelectorAll('input:checked')).map(c => c.value);
     if (!name)         { alertEl.textContent = 'Name is required.';          alertEl.style.display = ''; return; }
     if (!url)          { alertEl.textContent = 'URL is required.';           alertEl.style.display = ''; return; }
-    if (!events.length){ alertEl.textContent = 'Select at least one event.'; alertEl.style.display = ''; return; }
-    const res = _devEditWebhookId
-      ? await API.devWebhookUpdate(_devEditWebhookId, { name, url, events })
-      : await API.devWebhookCreate({ name, url, events });
+    if (!events.length){ alertEl.textContent = 'Pick at least one event.'; alertEl.style.display = ''; return; }
+    const saveBtn = $('#dev-webhook-modal-save');
+    if (saveBtn.disabled) return;
+    const saveHtml = saveBtn.innerHTML;
+    saveBtn.disabled = true;
+    saveBtn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Saving';
+    let res;
+    try {
+      res = _devEditWebhookId
+        ? await API.devWebhookUpdate(_devEditWebhookId, { name, url, events })
+        : await API.devWebhookCreate({ name, url, events });
+    } finally {
+      saveBtn.disabled = false;
+      saveBtn.innerHTML = saveHtml;
+    }
     if (res.status === 200 || res.status === 201) {
-      if (_devEditWebhookId) { const i = _devWebhooks.findIndex(w => w.id === _devEditWebhookId); if (i !== -1) _devWebhooks[i] = res.body.data; }
-      else { _devWebhooks.unshift(res.body.data); }
-      _renderWebhooks(); _closeWebhookModal();
+      if (_devEditWebhookId) {
+        const i = _devWebhooks.findIndex(w => w.id === _devEditWebhookId); if (i !== -1) _devWebhooks[i] = res.body.data;
+        _renderWebhooks(); _closeWebhookModal();
+      } else {
+        // New webhook: stay in the same window and show its signing secret
+        _devWebhooks.unshift(res.body.data);
+        _renderWebhooks();
+        if (res.body.data?.secret) _devWhShowSecret(res.body.data);
+        else _closeWebhookModal();
+      }
     } else {
       alertEl.textContent = res.body?.errors ? Object.values(res.body.errors).flat().join(' ') : (res.body?.message || 'Failed.');
       alertEl.style.display = '';
@@ -84077,6 +84505,198 @@ else:
   $('#tpm-developers')?.addEventListener('click', () => {
     $('#tb-profile-menu').classList.remove('open');
     openDevDialog('keys');
+  });
+
+  // ── Webhook deliveries: list, then one delivery, in the same window ──
+  const _dl = { hook: null, status: 'all', page: 0, lastPage: 1, rows: [], failed: 0, keepDays: 30, loading: false, sending: false, dirty: false };
+  const _dlReduce = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+  // Swap the window content; dir 1 slides in from the right (forward), -1 from the left (Back)
+  function _dlSwap(html, footHtml, dir = 0) {
+    const body = $('#dev-deliv-body');
+    body.innerHTML = html;
+    $('#dev-deliv-foot').innerHTML = footHtml;
+    body.scrollTop = 0;
+    if (dir && !_dlReduce() && typeof body.animate === 'function') {
+      body.animate([{ opacity: 0, transform: `translateX(${dir * 28}px)` }, { opacity: 1, transform: 'none' }],
+        { duration: 300, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+    }
+  }
+  function _dlWhen(s) {
+    if (!s) return '-';
+    const d = new Date(String(s).replace(' ', 'T'));
+    return isNaN(d) ? s : d.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  }
+  function _dlStatusText(d) {
+    if (d.status === 'success') return 'Delivered';
+    if (d.status === 'failed') return 'Failed';
+    return d.attempts > 0 ? 'Waiting to retry' : 'Queued';
+  }
+  function _dlRowHtml(d) {
+    const bad = d.http_status && (d.http_status < 200 || d.http_status >= 300);
+    const tags = `${d.is_test ? '<span class="dev-deliv-tag">Test</span>' : ''}${d.redelivery_of ? '<span class="dev-deliv-tag">Sent again</span>' : ''}`;
+    return `
+      <button type="button" class="dev-deliv-row" data-id="${d.id}" title="${escHtml(d.error || _dlStatusText(d))}">
+        <span class="dev-deliv-dot is-${escHtml(d.status)}"></span>
+        <span class="dev-deliv-ev"><b title="${escHtml(d.event_label || d.event)}">${escHtml(d.event_label || d.event)}</b>${tags}</span>
+        <span class="dev-deliv-code${bad || d.status === 'failed' ? ' is-bad' : ''}">${d.http_status ? escHtml(String(d.http_status)) : (d.status === 'failed' ? 'Error' : '-')}</span>
+        <span class="dev-deliv-num">${d.duration_ms != null ? `${escHtml(String(d.duration_ms))} ms` : '-'}</span>
+        <span class="dev-deliv-when">${escHtml(_dlWhen(d.created_at))}</span>
+        <i class="fa fa-chevron-right dev-deliv-chev"></i>
+      </button>`;
+  }
+  function _dlRenderList(dir = 0) {
+    const tab = (key, label) => `<button type="button" class="dev-deliv-tab${_dl.status === key ? ' is-on' : ''}" data-status="${key}">${label}${key === 'failed' && _dl.failed ? `<span class="dev-deliv-badge">${_dl.failed}</span>` : ''}</button>`;
+    let list;
+    if (_dl.loading && !_dl.rows.length) {
+      list = '<div class="mac-group cwa-empty"><i class="fa fa-spinner fa-spin"></i> Loading deliveries</div>';
+    } else if (!_dl.rows.length) {
+      list = `<div class="mac-group cwa-empty"><i class="fa fa-inbox"></i> ${_dl.status === 'failed' ? 'No failed deliveries.' : 'Nothing sent yet. Use the paper plane button to send a test event.'}</div>`;
+    } else {
+      const head = `<div class="dev-deliv-row dev-deliv-head" aria-hidden="true"><span></span><span>Event</span><span>HTTP</span><span>Time</span><span class="dev-deliv-when">Sent</span><span></span></div>`;
+      list = `<div class="mac-group dev-deliv-list">${head}${_dl.rows.map(_dlRowHtml).join('')}</div>
+        ${_dl.page < _dl.lastPage ? `<div class="dev-deliv-more" id="dev-deliv-more">${_dl.loading ? '<i class="fa fa-spinner fa-spin"></i> Loading more' : 'Scroll for more'}</div>` : ''}`;
+    }
+    _dlSwap(`
+      <div class="dev-deliv-bar">
+        <div class="dev-deliv-tabs">${tab('all', 'All')}${tab('failed', 'Failed')}</div>
+        <span class="dev-deliv-keep">Kept for ${_dl.keepDays} days</span>
+      </div>
+      ${list}`,
+      `<button type="button" class="cwa-btn" id="dev-deliv-refresh"><i class="fa fa-rotate"></i> Refresh</button>
+       <button type="button" class="cwa-btn cwa-btn--primary" id="dev-deliv-done">Done</button>`, dir);
+  }
+  async function _dlLoad(reset) {
+    if (!_dl.hook || _dl.loading) return;
+    if (reset) { _dl.page = 0; _dl.lastPage = 1; _dl.rows = []; }
+    if (_dl.page >= _dl.lastPage && !reset) return;
+    _dl.loading = true;
+    const keepScroll = $('#dev-deliv-body').scrollTop;
+    if (reset) _dlRenderList();
+    else { const more = $('#dev-deliv-more'); if (more) more.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Loading more'; }
+    const hookId = _dl.hook.id;
+    const res = await API.devWebhookDeliveries(hookId, { status: _dl.status, page: _dl.page + 1, per_page: 30 });
+    _dl.loading = false;
+    if (!_dl.hook || _dl.hook.id !== hookId) return; // window moved on meanwhile
+    if (res.status !== 200) { toast(res.body?.message || 'Could not load deliveries', 'error'); _dlRenderList(); return; }
+    const meta = res.body?.meta || {};
+    _dl.rows = _dl.rows.concat(res.body?.data || []);
+    _dl.page = meta.current_page || _dl.page + 1;
+    _dl.lastPage = meta.last_page || _dl.page;
+    _dl.failed = meta.failed || 0;
+    _dl.keepDays = meta.keep_days || _dl.keepDays;
+    _dlRenderList();
+    if (!reset) $('#dev-deliv-body').scrollTop = keepScroll;
+  }
+  function _dlDetailHtml(d) {
+    const icon = d.status === 'success' ? 'fa-check' : d.status === 'failed' ? 'fa-triangle-exclamation' : 'fa-clock';
+    const headers = Object.entries(d.request_headers || {}).map(([k, v]) => `${k}: ${v}`).join('\n');
+    const row = (label, value, cls = '') => `<div class="mac-row"><span class="mac-row-label">${label}</span><span class="${cls}">${value}</span></div>`;
+    const code = (id, title, text) => `
+      <div class="mac-section">
+        <div class="dev-deliv-code-head">
+          <span class="mac-section-title">${title}</span>
+          <button type="button" class="cwa-btn cwa-btn--ghost cwa-btn--sm dev-deliv-copy" data-copy="${id}"><i class="fa fa-copy"></i> Copy</button>
+        </div>
+        <pre class="dev-deliv-pre" id="${id}">${escHtml(text || '-')}</pre>
+      </div>`;
+    return `
+      <div class="dev-deliv-summary">
+        <span class="dev-deliv-icon is-${escHtml(d.status)}"><i class="fa ${icon}"></i></span>
+        <h3>${escHtml(d.event_label || d.event)}</h3>
+        <p>${escHtml(_dlStatusText(d))}${d.http_status ? ` - HTTP ${escHtml(String(d.http_status))}` : ''}</p>
+      </div>
+      <div class="mac-group dev-deliv-kv">
+        ${d.error ? row('Problem', escHtml(d.error), 'is-err') : ''}
+        ${row('Event', `<code class="cwa-inline">${escHtml(d.event)}</code>`)}
+        ${row('Tries', escHtml(String(d.attempts || 0)))}
+        ${row('Time taken', d.duration_ms != null ? `${escHtml(String(d.duration_ms))} ms` : '-')}
+        ${row('Created', escHtml(_dlWhen(d.created_at)))}
+        ${row('Last sent', escHtml(_dlWhen(d.delivered_at)))}
+        ${row('Delivery id', `<code class="cwa-inline">${escHtml(d.delivery_uuid)}</code>`)}
+        ${d.redelivery_of ? row('Sent again from', `#${escHtml(String(d.redelivery_of))}`) : ''}
+      </div>
+      ${code('dev-deliv-headers', 'Headers sent', headers)}
+      ${code('dev-deliv-payload', 'JSON sent', JSON.stringify(d.payload ?? {}, null, 2))}
+      ${code('dev-deliv-reply', 'Reply from your server', d.response_body)}`;
+  }
+  function _dlShowDetail(d, dir) {
+    _dl.detail = d;
+    _dlSwap(_dlDetailHtml(d),
+      `<button type="button" class="cwa-btn" id="dev-deliv-back"><i class="fa fa-chevron-left"></i> Back</button>
+       <button type="button" class="cwa-btn cwa-btn--primary" id="dev-deliv-again"><i class="fa fa-paper-plane"></i> Send again</button>`, dir);
+  }
+  async function _dlOpenDetail(btn) {
+    if (btn.disabled) return;
+    btn.disabled = true;
+    const chev = btn.querySelector('.dev-deliv-chev');
+    if (chev) chev.className = 'fa fa-spinner fa-spin dev-deliv-chev';
+    const res = await API.devWebhookDelivery(_dl.hook.id, +btn.dataset.id);
+    if (res.status === 200 && res.body?.data) { _dlShowDetail(res.body.data, 1); return; }
+    btn.disabled = false;
+    if (chev) chev.className = 'fa fa-chevron-right dev-deliv-chev';
+    toast(res.body?.message || 'Could not open this delivery', 'error');
+  }
+  function _openDeliveries(hook) {
+    _dl.hook = hook; _dl.status = 'all'; _dl.detail = null; _dl.dirty = false;
+    $('#dev-deliv-title').textContent = `Deliveries - ${hook.name}`;
+    $('#dev-deliv-title').title = `Deliveries - ${hook.name}`;
+    $('#dev-deliv-sub').textContent = hook.url;
+    $('#dev-deliv-sub').title = hook.url || '';
+    _devSheetShow($('#dev-deliv-modal'));
+    _dlLoad(true);
+  }
+  function _closeDeliveries() { _devSheetHide($('#dev-deliv-modal')); _dl.hook = null; }
+
+  $('#dev-deliv-close')?.addEventListener('click', _closeDeliveries);
+  $('#dev-deliv-modal')?.addEventListener('click', async e => {
+    if (e.target === $('#dev-deliv-modal')) { _closeDeliveries(); return; }
+    const tab = e.target.closest('.dev-deliv-tab');
+    if (tab && tab.dataset.status !== _dl.status) { _dl.status = tab.dataset.status; _dlLoad(true); return; }
+    const row = e.target.closest('.dev-deliv-row:not(.dev-deliv-head)');
+    if (row) { _dlOpenDetail(row); return; }
+    if (e.target.closest('#dev-deliv-done')) { _closeDeliveries(); return; }
+    if (e.target.closest('#dev-deliv-refresh')) { _dlLoad(true); return; }
+    if (e.target.closest('#dev-deliv-back')) {
+      _dl.detail = null;
+      if (_dl.dirty) { _dl.dirty = false; _dlRenderList(-1); _dlLoad(true); } else _dlRenderList(-1);
+      return;
+    }
+    const copy = e.target.closest('.dev-deliv-copy');
+    if (copy) {
+      copyToClipboard($(`#${copy.dataset.copy}`)?.textContent || '').then(() => toast('Copied', 'success')).catch(() => {});
+      return;
+    }
+    const again = e.target.closest('#dev-deliv-again');
+    if (again && _dl.detail && !_dl.sending) {
+      _dl.sending = true;
+      again.disabled = true;
+      again.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Sending';
+      const hookId = _dl.hook.id;
+      try {
+        const res = await API.devWebhookRedeliver(hookId, _dl.detail.id);
+        if (res.body?.webhook) {
+          const i = _devWebhooks.findIndex(x => x.id === hookId);
+          if (i !== -1) { _devWebhooks[i] = res.body.webhook; _renderWebhooks(); }
+        }
+        if (res.body?.data) {
+          _dl.dirty = true;
+          if (_dl.hook?.id === hookId) _dlShowDetail(res.body.data, 1);
+        }
+        if (res.status === 200 && res.body?.ok) toast(res.body.message || 'Sent again', 'success');
+        else toast(res.body?.message || 'Could not send it again', 'error');
+      } finally {
+        _dl.sending = false;
+        const btn = $('#dev-deliv-again');
+        if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa fa-paper-plane"></i> Send again'; }
+      }
+    }
+  });
+  // Load the next page when the list is scrolled near its end
+  $('#dev-deliv-body')?.addEventListener('scroll', e => {
+    const el = e.currentTarget;
+    if (_dl.detail || _dl.loading || _dl.page >= _dl.lastPage) return;
+    if (el.scrollTop + el.clientHeight >= el.scrollHeight - 120) _dlLoad(false);
   });
 
   window.openDevDialog = openDevDialog;

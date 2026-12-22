@@ -142,6 +142,17 @@ class MilestoneService
             'completed_at' => now(),
         ]);
 
+        $project = $milestone->project()->first();
+        \Modules\Developers\Support\BusinessEvent::fireFor('project.milestone.completed', $project?->business_id ? (int) $project->business_id : null, [
+            'milestone' => [
+                'id'           => $milestone->id,
+                'project_id'   => $milestone->project_id,
+                'project'      => $project?->name,
+                'name'         => $milestone->name,
+                'completed_at' => now()->toIso8601String(),
+            ],
+        ]);
+
         return $milestone;
     }
 

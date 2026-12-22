@@ -54,7 +54,7 @@ class TaskService
 
     public function create(Business $business, array $data, ?Model $subject, ?int $userId): Task
     {
-        return Task::create([
+        $task = Task::create([
             'business_id'  => $business->id,
             'subject_type' => $subject?->getMorphClass(),
             'subject_id'   => $subject?->getKey(),
@@ -65,6 +65,9 @@ class TaskService
             'assigned_to'  => $this->nullableInt($data['assigned_to'] ?? null),
             'created_by'   => $userId,
         ]);
+        $this->fireTask('crm.task.created', $task);
+
+        return $task;
     }
 
     public function update(Task $task, array $data): Task
@@ -85,6 +88,7 @@ class TaskService
             'status'       => Task::STATUS_COMPLETED,
             'completed_at' => now(),
         ]);
+        $this->fireTask('crm.task.completed', $task);
 
         return $task;
     }
@@ -116,5 +120,23 @@ class TaskService
         }
 
         return (int) $value;
+    }
+
+    /** crm.task.* webhook / automation events. */
+    private function fireTask(string $event, Task $task): void
+    {
+        \Modules\Developers\Support\BusinessEvent::fireFor($event, (int) $task->business_id, [
+            'task' => [
+                'id'           => $task->id,
+                'title'        => $task->title,
+                'description'  => $task->description,
+                'status'       => $task->status,
+                'due_at'       => $task->due_at?->toIso8601String(),
+                'completed_at' => $task->completed_at?->toIso8601String(),
+                'assigned_to'  => $task->assigned_to,
+                'subject_type' => $task->subject_type ? class_basename($task->subject_type) : null,
+                'subject_id'   => $task->subject_id,
+            ],
+        ]);
     }
 }

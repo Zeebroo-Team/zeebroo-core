@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Str;
 use Modules\Business\Models\Business;
+use Modules\Developers\Support\WebhookEvents;
 
 class Webhook extends Model
 {
@@ -37,21 +38,19 @@ class Webhook extends Model
         return $this->belongsTo(Business::class);
     }
 
+    /** Webhooks turn themselves off after this many failed deliveries in a row. */
+    public const MAX_FAILURES = 10;
+
+    /** Every known event key => label. The grouped catalog is in WebhookEvents. */
     public static function availableEvents(): array
     {
-        return [
-            'sale.created'     => 'Sale Created',
-            'sale.voided'      => 'Sale Voided',
-            'sale.refunded'    => 'Sale Refunded',
-            'invoice.created'  => 'Invoice Created',
-            'invoice.paid'     => 'Invoice Paid',
-            'product.created'  => 'Product Created',
-            'product.updated'  => 'Product Updated',
-            'stock.updated'    => 'Stock Updated',
-            'grn.created'      => 'GRN Created',
-            'customer.created' => 'Customer Created',
-            'order.created'    => 'Purchase Order Created',
-        ];
+        return WebhookEvents::all();
+    }
+
+    /** True when this webhook listens for the event. */
+    public function listensTo(string $event): bool
+    {
+        return in_array($event, (array) $this->events, true);
     }
 
     public static function generateSecret(): string
