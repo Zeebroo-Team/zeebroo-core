@@ -17,6 +17,7 @@ class Webhook extends Model
         'name',
         'url',
         'secret',
+        'custom_headers',
         'events',
         'is_active',
         'failure_count',
@@ -26,10 +27,14 @@ class Webhook extends Model
         'last_triggered_at',
     ];
 
+    /** Values are only ever shown masked (WebhookHeaders::hints). */
+    protected $hidden = ['custom_headers'];
+
     protected function casts(): array
     {
         return [
             'events'            => 'array',
+            'custom_headers'    => 'encrypted:array',
             'is_active'         => 'boolean',
             'failure_count'     => 'integer',
             'last_failed_at'    => 'datetime',

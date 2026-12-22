@@ -27,6 +27,7 @@ beforeEach(function () {
         $t->timestamps();
     });
     (require base_path('Modules/Developers/database/migrations/2026_12_22_150000_add_failure_fields_to_developer_webhooks_table.php'))->up();
+    (require base_path('Modules/Developers/database/migrations/2026_12_22_170000_add_custom_headers_to_developer_webhooks_table.php'))->up();
     foreach ([
         '2026_09_03_100000_create_pos_notifications_table.php',
         '2026_09_03_110000_add_dismissed_at_to_pos_notifications_table.php',
@@ -537,4 +538,82 @@ it('builds a cURL command with the exact body that was signed', function () {
     expect($headers['X-Zeebroo-Signature'])->toBe($expected)
         ->and($body)->toContain("O'Brien")
         ->and($body)->toBe($dispatcher->encode((array) $delivery->payload));
+});
+
+// ── Custom headers ──
+it('refuses headers that break the rules', function (array $headers, string $message) {
+    expect(fn () => Modules\Developers\Support\WebhookHeaders::resolve($headers))
+        ->toThrow(Illuminate\Validation\ValidationException::class, $message);
+})->with([
+    [[['name' => 'X-Zeebroo-Event', 'value' => 'x']], "can't be changed"],
+    [[['name' => 'content-type', 'value' => 'text/plain']], "can't be changed"],
+    [[['name' => 'Host', 'value' => 'evil.test']], "can't be changed"],
+    [[['name' => 'X-Key', 'value' => "a\r\nX-Other: b"]], "can't have line breaks"],
+    [[['name' => 'Bad Name', 'value' => 'x']], 'not a valid header name'],
+    [[['name' => 'X-Key', 'value' => 'a'], ['name' => 'x-key', 'value' => 'b']], 'added twice'],
+    [array_fill(0, 6, ['name' => 'X-A', 'value' => 'a']), 'at most 5'],
+    [[['name' => 'X-Key', 'value' => '  ']], 'Enter a value'],
+    [[['name' => 'X-Key', 'keep' => 'X-Gone']], 'Enter a value'],
+]);
+
+it('keeps a saved value when the row has none, also after a rename', function () {
+    $saved = [['name' => 'Authorization', 'value' => 'Bearer secret-token-1234']];
+
+    $out = Modules\Developers\Support\WebhookHeaders::resolve([
+        ['name' => 'Authorization', 'keep' => 'Authorization'],
+        ['name' => 'X-Api-Key', 'value' => 'k-999'],
+    ], $saved);
+    expect($out)->toBe([
+        ['name' => 'Authorization', 'value' => 'Bearer secret-token-1234'],
+        ['name' => 'X-Api-Key', 'value' => 'k-999'],
+    ]);
+
+    $renamed = Modules\Developers\Support\WebhookHeaders::resolve([['name' => 'X-Auth', 'keep' => 'Authorization']], $saved);
+    expect($renamed)->toBe([['name' => 'X-Auth', 'value' => 'Bearer secret-token-1234']]);
+});
+
+it('stores header values encrypted and shows them masked', function () {
+    $hook = whHook(['sale.created'], ['custom_headers' => [['name' => 'Authorization', 'value' => 'Bearer secret-token-1234']]]);
+
+    $raw = Illuminate\Support\Facades\DB::table('developer_webhooks')->where('id', $hook->id)->value('custom_headers');
+    expect($raw)->not->toContain('secret-token')
+        ->and($hook->fresh()->custom_headers[0]['value'])->toBe('Bearer secret-token-1234')
+        ->and($hook->fresh()->toArray())->not->toHaveKey('custom_headers')
+        ->and(Modules\Developers\Support\WebhookHeaders::hints($hook->fresh()->custom_headers))
+            ->toBe([['name' => 'Authorization', 'hint' => '••••1234']])
+        ->and(Modules\Developers\Support\WebhookHeaders::mask('short'))->toBe('••••');
+});
+
+it('sends custom headers, keeps ours on top and masks them in the log', function () {
+    Http::fake(['*' => Http::response('ok', 200)]);
+    // Saved straight to the model, past the rules, to prove ours still win
+    $hook = whHook(['sale.created'], ['custom_headers' => [
+        ['name' => 'Authorization', 'value' => 'Bearer secret-token-1234'],
+        ['name' => 'X-Zeebroo-Event', 'value' => 'fake.event'],
+    ]]);
+
+    app(WebhookDispatcher::class)->dispatch('sale.created', whBusiness(), ['sale' => ['id' => 1]]);
+
+    Http::assertSent(fn (Request $r) => $r->header('Authorization')[0] === 'Bearer secret-token-1234'
+        && $r->header('X-Zeebroo-Event') === ['sale.created']);
+
+    $logged = WebhookDelivery::sole()->request_headers;
+    expect($logged['Authorization'])->toBe('••••1234')
+        ->and($logged['X-Zeebroo-Event'])->toBe('sale.created')
+        ->and(json_encode($logged))->not->toContain('secret-token');
+});
+
+it('puts the real header values back in the cURL command', function () {
+    Http::fake(['*' => Http::response('ok', 200)]);
+    $hook = whHook(['sale.created'], ['custom_headers' => [['name' => 'Authorization', 'value' => 'Bearer secret-token-1234']]]);
+    $dispatcher = app(WebhookDispatcher::class);
+    $dispatcher->dispatch('sale.created', whBusiness(), ['sale' => ['id' => 1]]);
+    $delivery = WebhookDelivery::sole();
+
+    // Changed after the delivery: the command uses today's value
+    $hook->update(['custom_headers' => [['name' => 'Authorization', 'value' => 'Bearer new-token-5678']]]);
+    $curl = $dispatcher->curlFor($hook->fresh(), $delivery);
+
+    expect($curl)->toContain("-H 'Authorization: Bearer new-token-5678'")
+        ->and($curl)->not->toContain('••••');
 });

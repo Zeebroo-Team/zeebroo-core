@@ -11,6 +11,7 @@ use Modules\Developers\Models\Webhook;
 use Modules\Developers\Models\WebhookDelivery;
 use Modules\Developers\Services\WebhookDispatcher;
 use Modules\Developers\Support\WebhookEvents;
+use Modules\Developers\Support\WebhookHeaders;
 use Modules\Developers\Support\WebhookUrl;
 use Modules\Pos\Http\Controllers\Api\Concerns\ResolvesPosBusinessForApi;
 
@@ -55,6 +56,7 @@ class DeveloperWebhookApiController extends Controller
             'name'          => $validated['name'],
             'url'           => $validated['url'],
             'events'        => array_values(array_unique($validated['events'])),
+            'custom_headers'=> WebhookHeaders::resolve($request->input('headers')) ?: null,
             'secret'        => Webhook::generateSecret(),
             'is_active'     => true,
             'failure_count' => 0,
@@ -88,6 +90,11 @@ class DeveloperWebhookApiController extends Controller
 
         if (($validated['is_active'] ?? false) === true) {
             $validated = Webhook::CLEAR_FAILURE + $validated;
+        }
+
+        // Rows without a value keep their saved value, so the secret need not be typed again
+        if ($request->has('headers')) {
+            $validated['custom_headers'] = WebhookHeaders::resolve($request->input('headers'), (array) $hook->custom_headers) ?: null;
         }
 
         $hook->update($validated);
@@ -272,10 +279,14 @@ class DeveloperWebhookApiController extends Controller
             'name'              => $w->name,
             'url'               => $w->url,
             'secret'            => $w->secret,
+            'headers'           => WebhookHeaders::hints($w->custom_headers), // names + masked values only
             'events'            => $w->events,
             'paused_events'     => $this->pausedEvents($w, $business),
             'is_active'         => $w->is_active,
-            'failure_count'     => $w->failure_count,
+            'failure_count'     => $w->failure_count, // in a row; a good send resets it
+            // Failed rows in the delivery log (kept KEEP_DAYS), same number as the log's Failed tab
+            'failed_deliveries' => WebhookDelivery::where('webhook_id', $w->id)->where('status', WebhookDelivery::STATUS_FAILED)->count(),
+            'keep_days'         => WebhookDelivery::KEEP_DAYS,
             'max_failures'      => Webhook::MAX_FAILURES,
             'warn_failures'     => Webhook::WARN_FAILURES,
             'last_error'        => $w->last_error,

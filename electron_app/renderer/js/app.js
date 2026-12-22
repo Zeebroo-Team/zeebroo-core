@@ -84206,7 +84206,11 @@ else:
         : autoOff
           ? `<span class="cwa-badge cwa-badge--off" title="Turned off after ${w.failure_count} failed deliveries in a row. Fix your server, then turn it on.">Turned off</span>`
           : '<span class="cwa-badge cwa-badge--off">Paused</span>';
-      const fail = w.failure_count > 0 ? `<span class="dev-fail">${w.failure_count}</span>` : '<span class="dev-muted">0</span>';
+      // Failed sends in the delivery log (same as its Failed tab), not only the ones in a row
+      const failedLog = Number(w.failed_deliveries ?? w.failure_count) || 0;
+      const fail = failedLog > 0
+        ? `<span class="dev-fail" title="${failedLog} failed ${failedLog === 1 ? 'send' : 'sends'} in the last ${w.keep_days || 30} days${w.failure_count > 0 ? ` - ${w.failure_count} in a row` : ''}">${failedLog}</span>`
+        : '<span class="dev-muted">0</span>';
       // Why the last send failed, in plain words. Opens the failed deliveries.
       let reason = '';
       if (w.failure_count > 0 && w.last_error) {
@@ -84787,6 +84791,7 @@ else:
     $('#dev-webhook-modal-title').textContent = wh ? 'Edit webhook' : 'New webhook';
     $('#dev-wh-name').value = wh?.name || ''; $('#dev-wh-url').value = wh?.url || '';
     _devWhUrlHint();
+    _devHdrFill(wh?.headers || []);
     $('#dev-webhook-modal-alert').style.display = 'none';
     _devSampleCache.clear(); // new deliveries may have come in since
     _buildEventCheckboxes(wh?.events || []);
@@ -84799,6 +84804,58 @@ else:
   $('#dev-webhook-modal-cancel').addEventListener('click', _closeWebhookModal);
   $('#dev-webhook-modal').addEventListener('click', e => { if (e.target === $('#dev-webhook-modal')) _closeWebhookModal(); });
   $('#dev-new-webhook-btn').addEventListener('click', () => _openWebhookModal());
+
+  // ── Custom headers in the New/Edit window ──
+  // A saved header shows its masked value; it is sent back as { name, keep } so
+  // the value stays unless "Change" is pressed. New values go as { name, value }.
+  const _DEV_HDR_MAX = 5;
+  function _devHdrRowHtml(h) {
+    const saved = h && h.hint != null;
+    return `
+      <div class="dev-hdr-row"${saved ? ` data-keep="${escHtml(h.name)}"` : ''}>
+        <input type="text" class="po-field-input dev-hdr-name" placeholder="Header name" maxlength="64" spellcheck="false" autocomplete="off" value="${escHtml(h?.name || '')}" aria-label="Header name">
+        ${saved
+          ? `<span class="dev-hdr-saved"><code>${escHtml(h.hint)}</code><button type="button" class="dev-hdr-change">Change</button></span>`
+          : '<input type="text" class="po-field-input dev-hdr-value" placeholder="Value" maxlength="1000" spellcheck="false" autocomplete="off" aria-label="Header value">'}
+        <button type="button" class="dev-hdr-del" title="Remove header" aria-label="Remove header"><i class="fa fa-xmark"></i></button>
+      </div>`;
+  }
+  function _devHdrSync() {
+    const list = $('#dev-wh-hdr-list');
+    const n = list.querySelectorAll('.dev-hdr-row').length;
+    list.style.display = n ? '' : 'none';
+    $('#dev-wh-hdr-add').style.display = n >= _DEV_HDR_MAX ? 'none' : '';
+  }
+  function _devHdrFill(headers) {
+    $('#dev-wh-hdr-list').innerHTML = (headers || []).map(_devHdrRowHtml).join('');
+    _devHdrSync();
+  }
+  function _devHdrCollect() {
+    return [...$('#dev-wh-hdr-list').querySelectorAll('.dev-hdr-row')].map(row => {
+      const name = row.querySelector('.dev-hdr-name').value.trim();
+      const val = row.querySelector('.dev-hdr-value');
+      return val ? { name, value: val.value } : { name, keep: row.dataset.keep };
+    }).filter(h => h.name || h.value);
+  }
+  $('#dev-wh-hdr-add')?.addEventListener('click', () => {
+    const list = $('#dev-wh-hdr-list');
+    if (list.querySelectorAll('.dev-hdr-row').length >= _DEV_HDR_MAX) return;
+    list.insertAdjacentHTML('beforeend', _devHdrRowHtml(null));
+    _devHdrSync();
+    list.lastElementChild.querySelector('.dev-hdr-name').focus();
+  });
+  $('#dev-wh-hdr-list')?.addEventListener('click', e => {
+    const del = e.target.closest('.dev-hdr-del');
+    if (del) { del.closest('.dev-hdr-row').remove(); _devHdrSync(); return; }
+    const change = e.target.closest('.dev-hdr-change');
+    if (change) {
+      const input = document.createElement('input');
+      Object.assign(input, { type: 'text', className: 'po-field-input dev-hdr-value', placeholder: 'New value', maxLength: 1000, spellcheck: false, autocomplete: 'off' });
+      input.setAttribute('aria-label', 'Header value');
+      change.closest('.dev-hdr-saved').replaceWith(input);
+      input.focus();
+    }
+  });
 
   // http:// works but is not encrypted: a soft hint, saving is still allowed
   function _devWhUrlHint() {
@@ -84816,6 +84873,7 @@ else:
     if (!name)         { alertEl.textContent = 'Name is required.';          alertEl.style.display = ''; return; }
     if (!url)          { alertEl.textContent = 'URL is required.';           alertEl.style.display = ''; return; }
     if (!events.length){ alertEl.textContent = 'Pick at least one event.'; alertEl.style.display = ''; return; }
+    const headers = _devHdrCollect();
     const saveBtn = $('#dev-webhook-modal-save');
     if (saveBtn.disabled) return;
     const saveHtml = saveBtn.innerHTML;
@@ -84824,8 +84882,8 @@ else:
     let res;
     try {
       res = _devEditWebhookId
-        ? await API.devWebhookUpdate(_devEditWebhookId, { name, url, events })
-        : await API.devWebhookCreate({ name, url, events });
+        ? await API.devWebhookUpdate(_devEditWebhookId, { name, url, events, headers })
+        : await API.devWebhookCreate({ name, url, events, headers });
     } finally {
       saveBtn.disabled = false;
       saveBtn.innerHTML = saveHtml;
@@ -84965,7 +85023,7 @@ else:
       ${code('dev-deliv-headers', 'Headers sent', headers)}
       ${code('dev-deliv-payload', 'JSON sent', JSON.stringify(d.payload ?? {}, null, 2))}
       ${code('dev-deliv-reply', 'Reply from your server', d.response_body)}
-      ${d.curl ? `<div class="cwa-note"><i class="fa fa-terminal"></i><span><b>Copy as cURL</b> sends this delivery from your own computer. It runs in Terminal, Git Bash or WSL, not in Windows cmd. The signature has the original time, so a server that refuses old requests will refuse it too - use Send again for a fresh one.</span></div>` : ''}`;
+      ${d.curl ? `<div class="cwa-note"><i class="fa fa-terminal"></i><span><b>Copy as cURL</b> sends this delivery from your own computer. It runs in Terminal, Git Bash or WSL, not in Windows cmd. The signature has the original time, so a server that refuses old requests will refuse it too - use Send again for a fresh one.${_dl.hook?.headers?.length ? ' It includes your custom header values - keep it private.' : ''}</span></div>` : ''}`;
   }
   function _dlShowDetail(d, dir) {
     _dl.detail = d;

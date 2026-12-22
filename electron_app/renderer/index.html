@@ -28214,6 +28214,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
                 <div class="mac-row"><span class="mac-row-label">Answer with a 2xx code<small>200, 201, 202 or 204 all mean "received". Any other code (400, 401, 404, 500 ...) counts as a failed delivery.</small></span></div>
                 <div class="mac-row"><span class="mac-row-label">Answer within 10 seconds<small>If your work takes longer, save the event, answer 200 first, then do the slow work in the background (a queue or job).</small></span></div>
                 <div class="mac-row"><span class="mac-row-label">No login needed<small>Do not put the URL behind a login or a CSRF check. The signature (see the Signature page) is how you know the request is really from us.</small></span></div>
+                <div class="mac-row"><span class="mac-row-label">Needs a key? Add a header<small>If your server or a tool like Zapier or Make asks for a key, add it under Headers when you edit the webhook, for example Authorization: Bearer your-token. It is sent with every request and stored encrypted.</small></span></div>
               </div>
               <div class="cwa-note"><i class="fa fa-lightbulb"></i><span>Testing on your own computer? Use a tunnel such as ngrok or Cloudflare Tunnel to get a public URL, or paste a free inspector URL (for example webhook.site) to just see what we send.</span></div>
             </div>
@@ -28230,6 +28231,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
                 <div class="mac-row"><span class="mac-row-label">X-Zeebroo-Delivery<small>A unique id for this one delivery, shown in the Deliveries window. The 3 automatic tries of one delivery share it, but Send again gets a new one. To skip duplicates use "id" in the body, which never changes.</small></span></div>
                 <div class="mac-row"><span class="mac-row-label">X-Zeebroo-Timestamp<small>When this attempt was sent, in Unix seconds. Example: 1766398500</small></span></div>
                 <div class="mac-row"><span class="mac-row-label">X-Zeebroo-Signature<small>sha256= followed by an HMAC-SHA256 hex string. See the Signature page.</small></span></div>
+                <div class="mac-row"><span class="mac-row-label">Your own headers<small>Any headers you added to the webhook, up to 5. They can't replace the ones above.</small></span></div>
               </div>
             </div>
 
@@ -28598,6 +28600,14 @@ def zeebroo_webhook():
         </label>
       </div>
       <div id="dev-wh-url-hint" class="dev-wh-url-hint" style="display:none"><i class="fa fa-lock-open"></i><span>Not encrypted - use https:// for a live server.</span></div>
+      <div class="mac-section">
+        <div class="dev-sheet-sec-head">
+          <span class="mac-section-title">Headers <span class="dev-evg-total">optional</span></span>
+          <button type="button" class="cwa-btn cwa-btn--ghost cwa-btn--sm" id="dev-wh-hdr-add"><i class="fa fa-plus"></i> Add header</button>
+        </div>
+        <div class="mac-group dev-hdr-list" id="dev-wh-hdr-list" style="display:none"></div>
+        <div class="dev-hdr-hint"><i class="fa fa-lock"></i><span>Sent with every request, for example <code class="dev-ic">Authorization: Bearer your-token</code>. Values are stored encrypted.</span></div>
+      </div>
       <div class="mac-section">
         <div class="dev-sheet-sec-head">
           <span class="mac-section-title">Events <span class="dev-evg-total" id="dev-wh-events-count"></span></span>

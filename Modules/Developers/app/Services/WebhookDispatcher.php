@@ -11,6 +11,7 @@ use Modules\Developers\Models\Webhook;
 use Modules\Developers\Models\WebhookDelivery;
 use Modules\Developers\Support\WebhookEvents;
 use Modules\Developers\Support\WebhookEventSamples;
+use Modules\Developers\Support\WebhookHeaders;
 use Modules\Developers\Support\WebhookUrl;
 use Modules\Pos\Services\PosNotificationService;
 
@@ -127,7 +128,8 @@ class WebhookDispatcher
 
         $body      = $this->encode($envelope);
         $timestamp = (string) time();
-        $headers   = [
+        $custom    = WebhookHeaders::toSend($hook->custom_headers);
+        $ours      = [
             'Content-Type'        => 'application/json',
             'User-Agent'          => 'Zeebroo-Webhooks/1.0',
             'X-Zeebroo-Event'     => (string) ($envelope['event'] ?? ''),
@@ -135,7 +137,9 @@ class WebhookDispatcher
             'X-Zeebroo-Timestamp' => $timestamp,
             'X-Zeebroo-Signature' => 'sha256='.hash_hmac('sha256', $timestamp.'.'.$body, (string) $hook->secret),
         ];
-        $out['headers'] = $headers;
+        // Custom headers first, ours last so they always win. The log keeps custom values masked.
+        $headers = array_merge($this->withoutNames($custom, array_keys($ours)), $ours);
+        $out['headers'] = array_merge($this->withoutNames(WebhookHeaders::toLog($hook->custom_headers), array_keys($ours)), $ours);
 
         $started = microtime(true);
         try {
@@ -265,6 +269,14 @@ class WebhookDispatcher
         ];
     }
 
+    /** $headers without the given names, compared case-insensitively. */
+    private function withoutNames(array $headers, array $names): array
+    {
+        $drop = array_map('strtolower', $names);
+
+        return array_filter($headers, fn ($k) => ! in_array(strtolower((string) $k), $drop, true), ARRAY_FILTER_USE_KEY);
+    }
+
     /** The exact body bytes that are signed and sent. */
     public function encode(array $envelope): string
     {
@@ -280,9 +292,31 @@ class WebhookDispatcher
     {
         $q = fn (string $s) => "'".str_replace("'", "'\\''", $s)."'";
 
-        $lines = ['curl -X POST '.$q((string) $hook->url)];
+        // The log keeps custom header values masked: put the webhook's current
+        // real values back, and drop masked headers it no longer has.
+        $real = [];
+        foreach (WebhookHeaders::toSend($hook->custom_headers) as $name => $value) {
+            $real[strtolower($name)] = [$name, $value];
+        }
+        $headers = [];
         foreach ((array) ($delivery->request_headers ?? ['Content-Type' => 'application/json']) as $name => $value) {
-            $lines[] = '  -H '.$q($name.': '.(is_array($value) ? implode(', ', $value) : (string) $value));
+            $value = is_array($value) ? implode(', ', $value) : (string) $value;
+            $key = strtolower((string) $name);
+            if (isset($real[$key])) {
+                [$name, $value] = $real[$key];
+                unset($real[$key]);
+            } elseif (str_starts_with($value, WebhookHeaders::MASK)) {
+                continue;
+            }
+            $headers[$name] = $value;
+        }
+        foreach ($real as [$name, $value]) { // added after this delivery was sent
+            $headers = [$name => $value] + $headers;
+        }
+
+        $lines = ['curl -X POST '.$q((string) $hook->url)];
+        foreach ($headers as $name => $value) {
+            $lines[] = '  -H '.$q($name.': '.$value);
         }
         $lines[] = '  --data-raw '.$q($this->encode((array) $delivery->payload));
 

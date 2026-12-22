@@ -27494,3 +27494,16 @@ button.trial-plan-pkg.is-selected .tp-radio { background: var(--mac-accent, #007
 }
 .dev-how-sample .dev-sample-body pre { max-height: 280px; }
 .dev-sample-copy { position: absolute; top: 8px; right: 8px; }
+
+/* Custom headers in the New/Edit webhook window */
+.dev-hdr-list { padding: 6px; display: flex; flex-direction: column; gap: 6px; }
+.dev-hdr-row { display: grid; grid-template-columns: minmax(120px, 2fr) minmax(160px, 3fr) 28px; gap: 6px; align-items: center; }
+.dev-hdr-row .po-field-input { width: 100%; min-width: 0; font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; }
+.dev-hdr-saved { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 10px; height: 100%; min-height: 32px; border-radius: 8px; background: var(--mac-fill); }
+.dev-hdr-saved code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font: 12.5px ui-monospace, Consolas, monospace; color: var(--mac-muted); }
+.dev-hdr-change { flex: none; padding: 0; border: 0; background: none; font: inherit; font-size: 12px; color: var(--accent, #4e8ef7); cursor: pointer; }
+.dev-hdr-change:hover { text-decoration: underline; }
+.dev-hdr-del { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--mac-muted); cursor: pointer; }
+.dev-hdr-del:hover, .dev-hdr-del:focus-visible { background: rgba(217, 45, 32, .1); color: #d92d20; outline: none; }
+.dev-hdr-hint { display: flex; align-items: flex-start; gap: 6px; padding: 0 4px; font-size: 12px; color: var(--mac-muted); line-height: 1.45; }
+.dev-hdr-hint i { margin-top: 3px; font-size: 10px; }
