@@ -157,7 +157,8 @@ class BillSplitService
         /** @var array<int, OrderItem> $byId */
         $byId = [];
         foreach ($orders as $order) {
-            foreach ($order->items as $item) {
+            // A combo is paid as one line: its dishes have no price
+            foreach ($order->items->whereNull('combo_parent_id') as $item) {
                 $byId[$item->id] = $item;
             }
         }
@@ -207,7 +208,7 @@ class BillSplitService
             $itemsSub = round($itemsSub, 2);
 
             // Last dishes of this order: pay exactly what is left on it.
-            $allPaid = $order->items->every(
+            $allPaid = $order->items->whereNull('combo_parent_id')->every(
                 fn (OrderItem $i) => ($paidQty[$i->id] ?? 0) + ($mine[$i->id] ?? 0) >= (int) $i->quantity
             );
             $subtotal = (float) $order->subtotal;

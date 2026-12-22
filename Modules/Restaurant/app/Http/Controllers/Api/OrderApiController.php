@@ -22,6 +22,8 @@ use Modules\Restaurant\Services\RestaurantSettingsService;
 use Modules\Restaurant\Services\TableMoveService;
 use Modules\Restaurant\Services\BillDiscountService;
 use Modules\Restaurant\Services\StationStatusService;
+use Modules\Restaurant\Services\MenuComboService;
+use Illuminate\Support\Collection;
 
 class OrderApiController extends Controller
 {
@@ -35,6 +37,7 @@ class OrderApiController extends Controller
         private readonly KitchenDisplayService $kitchen,
         private readonly MenuSetService $menus,
         private readonly StationStatusService $stations,
+        private readonly MenuComboService $combos,
     ) {}
 
     private function resolveBusiness(Request $request): Business|JsonResponse
@@ -59,13 +62,17 @@ class OrderApiController extends Controller
                 'status'   => $t->status,
             ]);
 
+        // Combos name their dishes for the till
+        $dishes     = MenuItem::where('business_id', $business->id)->get(['id', 'name', 'business_id'])->keyBy('id');
         $formatItem = fn (MenuItem $m) => [
             'id'        => (int) $m->id,
             'name'      => $m->name,
             'price'     => (float) $m->price,
             'image_url' => $m->imageFile?->publicUrl(),
-            // Option groups for the POS picker ("Size: pick 1", "Extras").
-            'option_groups' => $m->option_groups ?? [],
+            // Option groups for the POS picker ("Size: pick 1", "Extras"). A combo has none.
+            'option_groups' => $m->isCombo() ? [] : ($m->option_groups ?? []),
+            // Combo: one dish from each group, e.g. Main: Kottu or Fried Rice
+            'combo_groups'  => $m->isCombo() ? $this->combos->forTill($m, $dishes) : [],
         ];
 
         $categories = $this->menu->categoriesForBusiness($business)
@@ -210,6 +217,9 @@ class OrderApiController extends Controller
             'items.*.notes'        => ['nullable', 'string', 'max:500'],
             'items.*.option_ids'   => ['sometimes', 'array', 'max:60'],
             'items.*.option_ids.*' => ['string', 'max:36'],
+            'items.*.combo_picks'                => ['sometimes', 'array', 'max:' . MenuComboService::MAX_GROUPS],
+            'items.*.combo_picks.*.group_id'     => ['required', 'string', 'max:36'],
+            'items.*.combo_picks.*.menu_item_id' => ['required', 'integer'],
             // A discount picked before the first send (the order may have been queued offline)
             'discount'             => ['nullable', 'array'],
             'discount.type'        => ['nullable', Rule::in([BillDiscountService::PERCENT, BillDiscountService::AMOUNT])],
@@ -414,6 +424,9 @@ class OrderApiController extends Controller
             'items.*.notes'        => ['nullable', 'string', 'max:500'],
             'items.*.option_ids'   => ['sometimes', 'array', 'max:60'],
             'items.*.option_ids.*' => ['string', 'max:36'],
+            'items.*.combo_picks'                => ['sometimes', 'array', 'max:' . MenuComboService::MAX_GROUPS],
+            'items.*.combo_picks.*.group_id'     => ['required', 'string', 'max:36'],
+            'items.*.combo_picks.*.menu_item_id' => ['required', 'integer'],
         ]);
 
         $newItems = DB::transaction(fn () => array_map(
@@ -423,7 +436,7 @@ class OrderApiController extends Controller
 
         return response()->json([
             'data' => [
-                'items' => array_map(fn (OrderItem $i) => $this->formatItem($i), $newItems),
+                'items' => $this->formatItems($order->items()->get(), [], array_map(fn (OrderItem $i) => (int) $i->id, $newItems)),
                 // Another till may have moved the order to a new table
                 'table' => $order->table ? ['id' => (int) $order->table->id, 'name' => $order->table->name] : null,
             ],
@@ -595,8 +608,10 @@ class OrderApiController extends Controller
         $ids = [];
         foreach ($orders as $order) {
             foreach ($order['items'] as $item) {
-                if ($item['menu_item_id']) {
-                    $ids[$item['menu_item_id']] = $item['menu_item_id'];
+                foreach ([$item, ...($item['combo_items'] ?? [])] as $one) {
+                    if ($one['menu_item_id']) {
+                        $ids[$one['menu_item_id']] = $one['menu_item_id'];
+                    }
                 }
             }
         }
@@ -606,6 +621,9 @@ class OrderApiController extends Controller
         foreach ($orders as &$order) {
             foreach ($order['items'] as &$item) {
                 $item['station_id'] = $map[$item['menu_item_id'] ?? 0] ?? $first;
+                foreach ($item['combo_items'] ?? [] as $k => $part) {
+                    $item['combo_items'][$k]['station_id'] = $map[$part['menu_item_id'] ?? 0] ?? $first;
+                }
             }
             unset($item);
         }
@@ -659,9 +677,35 @@ class OrderApiController extends Controller
             'balance'        => $order->balance(),
             'split_mode'     => $order->payments->first()?->mode,
             'parts_paid'     => $order->payments->pluck('sale_id')->unique()->count(),
-            'items'          => $order->items->map(fn ($i) => $this->formatItem($i, $paidQty[$i->id] ?? 0))->values()->all(),
+            'items'          => $this->formatItems($order->items, $paidQty),
             'created_at'     => $order->created_at?->toIso8601String(),
         ];
+    }
+
+    /**
+     * The lines of an order; a combo carries its dishes in combo_items and shows
+     * the step the slowest of them is at.
+     *
+     * @param  ?list<int>  $only  just these lines (the ones just added)
+     */
+    private function formatItems(Collection $all, array $paidQty, ?array $only = null): array
+    {
+        $parts = $all->whereNotNull('combo_parent_id')->groupBy('combo_parent_id');
+
+        return $all->whereNull('combo_parent_id')
+            ->filter(fn (OrderItem $i) => $only === null || in_array((int) $i->id, $only, true))
+            ->sortBy('id')
+            ->map(function (OrderItem $i) use ($parts, $paidQty) {
+                $row  = $this->formatItem($i, $paidQty[$i->id] ?? 0);
+                $mine = $parts->get($i->id);
+                if ($mine) {
+                    $row['combo_items'] = $mine->sortBy('id')->map(fn (OrderItem $p) => $this->formatItem($p))->values()->all();
+                    $row['status']      = OrderService::comboStep($mine);
+                }
+
+                return $row;
+            })
+            ->values()->all();
     }
 
     private function formatItem(OrderItem $i, int $paidQuantity = 0): array

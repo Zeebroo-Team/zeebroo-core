@@ -62,7 +62,7 @@ class StationStatusService
     /** @return Collection<int, OrderItem> the station's dishes on the order (removed ones left out) */
     private function stationItems(Business $business, Order $order, string $stationId): Collection
     {
-        $items = $order->items()->get()->filter(fn (OrderItem $i) => $i->status !== 'cancelled');
+        $items = OrderService::kitchenLines($order->items()->get());
         $ids   = $items->pluck('menu_item_id')->filter()->map(fn ($id) => (int) $id)->unique()->values()->all();
         $map   = $this->kitchen->itemStations($business, $ids);
         $first = $this->kitchen->firstStationId($business);

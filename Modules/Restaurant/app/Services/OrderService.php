@@ -5,6 +5,7 @@ namespace Modules\Restaurant\Services;
 use App\Models\User;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\Business\Models\Business;
@@ -245,6 +246,10 @@ class OrderService
             if (! $item) {
                 throw ValidationException::withMessages(['item' => 'This item was already removed.']);
             }
+            if ($item->combo_parent_id) {
+                throw ValidationException::withMessages(['item' => 'This dish is part of a combo. Take off the whole combo instead.']);
+            }
+            $parts = $order->items()->where('combo_parent_id', $item->id)->lockForUpdate()->get();
             $qty = (int) ($opts['quantity'] ?? $item->quantity);
             if ($qty < 1 || $qty > $item->quantity) {
                 throw ValidationException::withMessages(['quantity' => "Only {$item->quantity} x {$item->name} is on this order."]);
@@ -279,22 +284,25 @@ class OrderService
                 'removed_by_name' => $by?->name,
             ]);
 
-            if ($order->status === Order::STATUS_SERVED) {
-                $this->ingredients->restoreForItem($order, $item, $qty, $made);
-            } elseif ($made) {
-                $this->ingredients->wasteForItem($order, $item, $qty);
+            foreach ([$item, ...$parts] as $line) {
+                if ($order->status === Order::STATUS_SERVED) {
+                    $this->ingredients->restoreForItem($order, $line, min($qty, $line->quantity), $made);
+                } elseif ($made) {
+                    $this->ingredients->wasteForItem($order, $line, min($qty, $line->quantity));
+                }
             }
             $allocations = $this->restoreItemStock($item, $qty);
 
-            if ($qty < $item->quantity) {
-                $left = $item->quantity - $qty;
-                $item->update([
-                    'quantity'          => $left,
-                    'stock_allocations' => $allocations,
-                    'food_cost'         => $item->food_cost === null ? null : round((float) $item->food_cost * $left / $item->quantity, 4),
-                ]);
-            } else {
-                $item->delete();
+            foreach ([...$parts, $item] as $line) {
+                if ($qty < $line->quantity) {
+                    $left = $line->quantity - $qty;
+                    $line->update([
+                        'quantity'  => $left,
+                        'food_cost' => $line->food_cost === null ? null : round((float) $line->food_cost * $left / $line->quantity, 4),
+                    ] + ($line->is($item) ? ['stock_allocations' => $allocations] : []));
+                } else {
+                    $line->delete();
+                }
             }
 
             if ($order->items()->count() === 0) {
@@ -363,6 +371,28 @@ class OrderService
             ->update(['status' => $status]);
     }
 
+    /** A combo's step from its dishes: preparing once one is started, ready once all are. */
+    public static function comboStep(Collection $parts): string
+    {
+        $ranks = $parts->map(fn (OrderItem $i) => max(0, self::itemRank($i->status)));
+
+        return self::KITCHEN_FLOW[max((int) $ranks->min(), $ranks->max() > 0 ? 1 : 0)];
+    }
+
+    /**
+     * The dishes the kitchen makes: removed ones and combo lines left out (the
+     * combo's own dishes are lines of their own).
+     *
+     * @param  Collection<int, OrderItem>  $items
+     * @return Collection<int, OrderItem>
+     */
+    public static function kitchenLines(Collection $items): Collection
+    {
+        $parents = $items->pluck('combo_parent_id')->filter()->map(fn ($id) => (int) $id)->flip();
+
+        return $items->reject(fn (OrderItem $i) => $parents->has((int) $i->id) || self::itemRank($i->status) < 0)->values();
+    }
+
     /**
      * A station moved its dishes on: the order follows. Preparing once any
      * dish is started, ready once all are ready, served once all went out.
@@ -370,9 +400,18 @@ class OrderService
      */
     public function followItems(Order $order): void
     {
-        $items = $order->items()->get()->filter(fn (OrderItem $i) => self::itemRank($i->status) >= 0);
+        $all   = $order->items()->get();
+        $items = self::kitchenLines($all);
         if ($items->isEmpty()) {
             return;
+        }
+        // A combo line shows how far its dishes got
+        foreach ($all->whereNotNull('combo_parent_id')->groupBy('combo_parent_id') as $parentId => $parts) {
+            $step   = self::comboStep($parts);
+            $parent = $all->firstWhere('id', (int) $parentId);
+            if ($parent && $parent->status !== $step) {
+                $parent->update(['status' => $step]);
+            }
         }
         $lowest  = $items->min(fn (OrderItem $i) => self::itemRank($i->status));
         // Packaged products start out served: they say nothing about the kitchen
@@ -426,7 +465,7 @@ class OrderService
             return;
         }
 
-        $items     = $order->items()->get(); // fresh: the kitchen changes item statuses
+        $items     = self::kitchenLines($order->items()->get()); // fresh: the kitchen changes item statuses
         $allServed = $items->isNotEmpty()
             && $items->every(fn (OrderItem $i) => $i->status === 'served');
 
@@ -472,7 +511,7 @@ class OrderService
 
             $order->load('items');
             $lines = [];
-            foreach ($order->items as $item) {
+            foreach ($order->items->whereNull('combo_parent_id') as $item) {
                 $lines[] = [$item->displayName(), $item->quantity, (float) $item->unit_price, $item->lineTotal()];
             }
             // Charges are part of the total, so each gets its own line and the sale adds up.
@@ -667,7 +706,18 @@ class OrderService
             );
         }
 
-        if (array_key_exists('option_ids', $line) && ! empty($line['menu_item_id'])) {
+        // A combo: the picked dishes become lines of their own, at no price
+        $menuItem = ! empty($line['menu_item_id'])
+            ? MenuItem::where('business_id', $order->business_id)->find((int) $line['menu_item_id'])
+            : null;
+        $combo = $menuItem?->isCombo()
+            ? app(MenuComboService::class)->resolve($menuItem, (array) ($line['combo_picks'] ?? []))
+            : null;
+
+        if ($combo) {
+            $options = array_map(fn ($d) => ['group' => $d['group'], 'name' => $d['menu_item']->name, 'price' => $d['price']], $combo['dishes']);
+            $delta   = $combo['delta'];
+        } elseif (array_key_exists('option_ids', $line) && ! empty($line['menu_item_id'])) {
             $menuItem = MenuItem::where('business_id', $order->business_id)->find((int) $line['menu_item_id']);
             if ($menuItem) {
                 $resolved = app(MenuOptionService::class)->resolve($menuItem, (array) ($line['option_ids'] ?? []));
@@ -676,7 +726,7 @@ class OrderService
             }
         }
 
-        return OrderItem::create([
+        $item = OrderItem::create([
             'order_id'          => $order->id,
             'menu_item_id'      => $line['menu_item_id'] ?? null,
             'product_id'        => $productId,
@@ -688,6 +738,20 @@ class OrderService
             'options'           => $options,
             'status'            => $productId ? 'served' : 'pending',
         ]);
+
+        foreach ($combo['dishes'] ?? [] as $d) {
+            OrderItem::create([
+                'order_id'        => $order->id,
+                'menu_item_id'    => $d['menu_item']->id,
+                'combo_parent_id' => $item->id,
+                'name'            => $d['menu_item']->name,
+                'quantity'        => $qty,
+                'unit_price'      => 0,
+                'status'          => 'pending',
+            ]);
+        }
+
+        return $item;
     }
 
     /** Put back the packaged-product stock a line took, batch by batch where known. */

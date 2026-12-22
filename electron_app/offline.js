@@ -3110,7 +3110,27 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
     const setup  = rstSetup(s);
     const dishes = [...(setup.categories || []).flatMap(c => c.items || []), ...(setup.loose_items || [])];
     return (lines || []).map(l => {
-      const groups  = dishes.find(d => d.id === l.menu_item_id)?.option_groups || [];
+      const dish   = dishes.find(d => d.id === l.menu_item_id);
+      // A combo: the picked dishes, each its own line at no price (as on the server)
+      const combo  = (dish?.combo_groups || []).map(g => {
+        const id = (l.combo_picks || []).find(p => p.group_id === g.id)?.menu_item_id ?? (g.choices.length === 1 ? g.choices[0].menu_item_id : null);
+        const c  = g.choices.find(x => x.menu_item_id === id);
+        return c ? { group: g.name, name: c.name, price: Number(c.price) || 0, menu_item_id: c.menu_item_id } : null;
+      }).filter(Boolean);
+      if (combo.length) {
+        const price = Math.round((Number(l.unit_price) + combo.reduce((a, o) => a + o.price, 0)) * 100) / 100;
+        return {
+          id: newTempId(), menu_item_id: l.menu_item_id, name: l.name, quantity: l.quantity, unit_price: price,
+          line_total: Math.round(price * l.quantity * 100) / 100, notes: l.notes ?? null,
+          options: combo.map(({ group, name, price }) => ({ group, name, price })),
+          options_label: combo.map(o => o.name).join(', '), status: 'pending', paid_quantity: 0,
+          combo_items: combo.map(o => ({
+            id: newTempId(), menu_item_id: o.menu_item_id, name: o.name, quantity: l.quantity, unit_price: 0, line_total: 0,
+            notes: null, options: [], options_label: '', status: 'pending', paid_quantity: 0,
+          })),
+        };
+      }
+      const groups  = dish?.option_groups || [];
       const options = groups.flatMap(g => (g.options || []).filter(o => (l.option_ids || []).includes(o.id))
         .map(o => ({ group: g.name, name: o.name, price: Number(o.price) || 0 })));
       const price = Math.round((Number(l.unit_price) + options.reduce((a, o) => a + o.price, 0)) * 100) / 100;

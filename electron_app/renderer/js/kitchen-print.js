@@ -71,7 +71,13 @@
   function ticketJobs(order, items, printers, { reprint, added, cancelled, moved }) {
     const { stations, first, byItem } = stationIndex();
     const groups = new Map();
-    for (const it of items || []) {
+    // A combo is printed as its dishes, each on its own station's ticket
+    const flat = (items || []).flatMap(it => {
+      const parts = it?.combo_items || it?.comboItems;
+      if (!parts?.length) return [it];
+      return parts.map(p => ({ ...p, quantity: p.quantity ?? it.quantity ?? it.qty ?? 1, status: it.status, notes: [it.name, p.notes || it.notes].filter(Boolean).join(' - ') }));
+    });
+    for (const it of flat) {
       if (!it || it.status === 'cancelled') continue;
       const st = (it.menu_item_id && byItem[it.menu_item_id]) || first;
       if (!groups.has(st.id)) groups.set(st.id, []);

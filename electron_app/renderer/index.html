@@ -36,6 +36,7 @@
   <link rel="stylesheet" href="css/restaurant-bookings.css">
   <link rel="stylesheet" href="css/restaurant-move-table.css">
   <link rel="stylesheet" href="css/restaurant-discount.css">
+  <link rel="stylesheet" href="css/restaurant-combo.css">
   <link rel="stylesheet" href="css/restaurant-reports.css">
   <link rel="stylesheet" href="css/restaurant-subnav.css">
   <link rel="stylesheet" href="css/menu-designer.css">
@@ -26775,6 +26776,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <button class="rst-mi-right-tab" data-tab="dietary"><i class="fa fa-leaf"></i> Dietary</button>
           <button class="rst-mi-right-tab" data-tab="ingr"><i class="fa fa-boxes-stacked"></i> Ingredients</button>
           <button class="rst-mi-right-tab" data-tab="opts"><i class="fa fa-sliders"></i> Options</button>
+          <button class="rst-mi-right-tab" data-tab="combo"><i class="fa fa-layer-group"></i> Combo</button>
         </div>
 
         <!-- Categories tab -->
@@ -26821,6 +26823,16 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <button type="button" class="rt-btn rt-btn-outline rst-mi-opt-add-group" id="rst-mi-opt-add-group"><i class="fa fa-plus"></i> Add group</button>
           </div>
           <div id="rst-mi-opt-list" class="rst-mi-opt-list"></div>
+        </div>
+
+        <!-- Combo tab (set meals: a main and a drink...) - js/restaurant-combo.js -->
+        <div class="rst-mi-right-panel" id="rst-mi-tab-combo" style="display:none">
+          <div class="rst-mi-opt-head">
+            <div class="rst-mi-panel-label"><i class="fa fa-layer-group"></i> Combo / Set Meal</div>
+            <button type="button" class="rt-btn rt-btn-outline rst-mi-opt-add-group" id="rst-mi-combo-add" style="display:none"><i class="fa fa-plus"></i> Add part</button>
+          </div>
+          <label class="rcb-switch"><input type="checkbox" id="rst-mi-combo-on"> This dish is a combo</label>
+          <div id="rst-mi-combo-body" class="rst-mi-opt-list"></div>
         </div>
       </div>
     </div>
@@ -28234,6 +28246,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 <script src="js/restaurant-bookings.js"></script>
 <script src="js/restaurant-move-table.js"></script>
 <script src="js/restaurant-discount.js"></script>
+<script src="js/restaurant-combo.js"></script>
 <script src="js/restaurant-reports.js"></script>
 <script src="js/kitchen-print.js"></script>
 <script src="js/restaurant-receipt.js"></script>

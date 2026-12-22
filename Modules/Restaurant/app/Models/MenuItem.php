@@ -28,6 +28,7 @@ class MenuItem extends Model
         'prep_time_minutes',
         'dietary_tags',
         'option_groups',
+        'combo_groups',
         'sort_order',
     ];
 
@@ -39,8 +40,15 @@ class MenuItem extends Model
         'prep_time_minutes' => 'integer',
         'dietary_tags'      => 'array',
         'option_groups'     => 'array',
+        'combo_groups'      => 'array',
         'sort_order'        => 'integer',
     ];
+
+    /** A combo / set meal: made of other dishes, one picked from each group. */
+    public function isCombo(): bool
+    {
+        return ! empty($this->combo_groups);
+    }
 
     public function business(): BelongsTo
     {

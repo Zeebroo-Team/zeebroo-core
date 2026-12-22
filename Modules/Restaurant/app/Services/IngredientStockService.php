@@ -124,6 +124,14 @@ class IngredientStockService
             $items = $order->items()->with('menuItem.ingredients')->get();
             if ($saveCost) {
                 $items->filter(fn (OrderItem $i) => $i->menuItem)->each(fn (OrderItem $i) => $this->saveFoodCost($i, $i->menuItem));
+                // A combo costs what its dishes cost (and its own recipe, if it has one)
+                foreach ($items->whereNotNull('combo_parent_id')->groupBy('combo_parent_id') as $parentId => $parts) {
+                    $known  = $parts->pluck('food_cost')->filter(fn ($c) => $c !== null);
+                    $parent = $items->firstWhere('id', (int) $parentId);
+                    if ($parent && $known->isNotEmpty()) {
+                        $parent->update(['food_cost' => round((float) ($parent->food_cost ?? 0) + $known->sum(fn ($c) => (float) $c), 4)]);
+                    }
+                }
             }
             $this->take($order, $this->needed($items->map(fn (OrderItem $i) => [$i, (int) $i->quantity])), $type, $notes);
         });

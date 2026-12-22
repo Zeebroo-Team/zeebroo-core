@@ -730,6 +730,7 @@ class RestaurantReportService
         $recipes = $this->recipeCosts($business);
         $lines   = $this->paidOrders($business, $f)
             ->join('restaurant_order_items as i', 'i.order_id', '=', 'o.id')
+            ->whereNull('i.combo_parent_id') // a combo's dishes: counted in the combo
             ->leftJoin('restaurant_menu_items as m', 'm.id', '=', 'i.menu_item_id')
             ->leftJoin('restaurant_menu_categories as c', 'c.id', '=', 'm.menu_category_id')
             ->select([

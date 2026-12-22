@@ -168,8 +168,8 @@ function kdsRefreshView() {
   kds.orders = kds.all
     .filter(o => rules.types.includes(o.order_type))
     .map(o => {
-      if (!station) return o;
-      const items = (o.items || []).filter(i => i.station_id === station.id && i.status !== 'cancelled');
+      if (!station) return { ...o, items: kdsFlat(o.items) };
+      const items = kdsFlat(o.items).filter(i => i.station_id === station.id && i.status !== 'cancelled');
       return { ...o, items, order_status: o.status, status: items.length ? kdsLowest(items) : 'served' };
     })
     .filter(o => o.status !== 'served' && (rules.show_ready || o.status !== 'ready'))
@@ -259,6 +259,13 @@ function kdsUrgency(mins) {
 
 const KDS_FLOW = ['pending', 'preparing', 'ready', 'served'];
 
+// A combo (set meal) is made as its dishes, each at its own station
+function kdsFlat(items) {
+  return (items || []).flatMap(i => (i.combo_items?.length
+    ? i.combo_items.map(p => ({ ...p, combo_name: i.name, notes: p.notes || i.notes || null }))
+    : [i]));
+}
+
 // The step the slowest of these dishes is at
 function kdsLowest(items) {
   return KDS_FLOW[Math.min(...items.map(i => Math.max(0, KDS_FLOW.indexOf(i.status || 'pending'))))];
@@ -270,7 +277,7 @@ function kdsStationChips(order) {
   const mine = kdsStation()?.id;
   const all  = kds.all.find(o => o.id === order.id) || order;
   const by   = new Map();
-  (all.items || []).forEach(i => {
+  kdsFlat(all.items).forEach(i => {
     if (i.status === 'cancelled' || !i.station_id) return;
     if (!by.has(i.station_id)) by.set(i.station_id, []);
     by.get(i.station_id).push(i);
@@ -314,7 +321,7 @@ function kdsTicket(order) {
     `<div class="kds-item${!kdsStation() && order.status !== 'ready' && (i.status === 'ready' || i.status === 'served') ? ' done' : ''}">
        <span class="kds-qty">×${esc(i.quantity)}</span>
        <span class="kds-name">${esc(i.name)}</span>
-     </div>${i.options_label ? `<div class="kds-note kds-opt">${esc(i.options_label)}</div>` : ''}${show.show_notes && i.notes ? `<div class="kds-note">${esc(i.notes)}</div>` : ''}`
+     </div>${i.combo_name ? `<div class="kds-note">${esc(i.combo_name)}</div>` : ''}${i.options_label ? `<div class="kds-note kds-opt">${esc(i.options_label)}</div>` : ''}${show.show_notes && i.notes ? `<div class="kds-note">${esc(i.notes)}</div>` : ''}`
   ).join('');
 
   const action = KDS_ACTIONS[order.status];
@@ -385,7 +392,7 @@ $('kds-grid').addEventListener('click', async e => {
     else kds.all.filter(o => o.id === orderId).forEach(o => {
       o.status = newStatus;
       // Every dish comes along, as on the server
-      (o.items || []).forEach(i => {
+      (o.items || []).flatMap(i => [i, ...(i.combo_items || [])]).forEach(i => {
         if (i.status !== 'cancelled' && KDS_FLOW.indexOf(i.status || 'pending') < KDS_FLOW.indexOf(newStatus)) i.status = newStatus;
       });
     });

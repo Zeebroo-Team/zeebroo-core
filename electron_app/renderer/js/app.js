@@ -52156,8 +52156,14 @@ function _rstRenderMenuGrid(items) {
     _rstOmMarkSold(card);
     card.addEventListener('click', async () => {
       if (window.RstSoldOut.isSold(item.id)) { toast(`${item.name} is sold out.`, 'info'); return; }
+      const part = window.RstCombo.outPart(item);
+      if (part) { toast(`${part} is sold out, so ${item.name} cannot be made.`, 'info'); return; }
       let pick = null;
-      if ((item.option_groups || []).length) {
+      if ((item.combo_groups || []).length) {
+        _rstPos.currency = _rstPos.currency || _rst.currency;
+        pick = await window.RstCombo.pick(item);
+        if (!pick) return;
+      } else if ((item.option_groups || []).length) {
         _rstPos.currency = _rstPos.currency || _rst.currency;
         pick = await _rstPosPickOptions(item);
         if (!pick) return;
@@ -52169,7 +52175,7 @@ function _rstRenderMenuGrid(items) {
 }
 
 function _rstAddLine(menuItemId, name, basePrice, pick = null, menuId = null) {
-  const sig   = pick ? pick.optionIds.slice().sort().join('.') : '';
+  const sig   = pick ? (pick.sig || pick.optionIds.slice().sort().join('.')) : '';
   const price = Math.round((basePrice + (pick?.delta || 0)) * 100) / 100;
   const existing = _rst.lines.find(l => l.menuItemId === menuItemId && l.menuId === menuId && (l.optionsSig || '') === sig);
   if (existing) {
@@ -52178,6 +52184,7 @@ function _rstAddLine(menuItemId, name, basePrice, pick = null, menuId = null) {
     _rst.lines.push({
       menuItemId, menuId, name, price, basePrice, qty: 1,
       optionIds: pick?.optionIds || [], optionsSig: sig, optionsLabel: pick?.label || '',
+      comboPicks: pick?.comboPicks || null,
     });
   }
   _rstRenderLines();
@@ -52312,6 +52319,7 @@ $('#rst-om-submit')?.addEventListener('click', async () => {
       unit_price:   l.basePrice ?? l.price,
       ...(l.menuId ? { menu_id: l.menuId } : {}),
       ...(l.menuItemId ? { option_ids: l.optionIds || [] } : {}),
+      ...(l.comboPicks ? { combo_picks: l.comboPicks } : {}),
     })),
   };
 
@@ -52753,6 +52761,7 @@ function _rstPosSentLine(item, orderId, kitchenStatus) {
     notes:         item.notes || '',
     status:        'ordered',
     kitchenStatus: _rstPosKitchenOf(kitchenStatus, item.status),
+    comboItems:    item.combo_items?.length ? item.combo_items.map(p => ({ menu_item_id: p.menu_item_id, name: p.name })) : null,
     dbId:          item.id,
     orderId,
   };
@@ -52762,7 +52771,10 @@ function _rstPosSentLine(item, orderId, kitchenStatus) {
 async function _rstPosAddItem(item) {
   // Items with options ("Size", "Extras") ask which ones first.
   let pick = null;
-  if ((item.option_groups || []).length) {
+  if ((item.combo_groups || []).length) {
+    pick = await window.RstCombo.pick(item);
+    if (!pick) return;
+  } else if ((item.option_groups || []).length) {
     pick = await _rstPosPickOptions(item);
     if (!pick) return;
   }
@@ -52774,7 +52786,7 @@ async function _rstPosAddItem(item) {
   // Kitchen is busy when order exists and has moved past pending
   const kitchenBusy = orderStatus && orderStatus !== 'pending';
   // Same dish with different options is a different line.
-  const sig  = pick ? pick.optionIds.slice().sort().join('.') : '';
+  const sig  = pick ? (pick.sig || pick.optionIds.slice().sort().join('.')) : '';
   const line = () => ({
     id: item.id, name: item.name, qty: 1,
     price:        Math.round((item.price + (pick?.delta || 0)) * 100) / 100,
@@ -52783,6 +52795,9 @@ async function _rstPosAddItem(item) {
     optionIds:    pick?.optionIds || [],
     optionsSig:   sig,
     optionsLabel: pick?.label || '',
+    // Combo: the dishes picked, for the server and the kitchen ticket
+    comboPicks:   pick?.comboPicks || null,
+    comboItems:   pick?.comboItems || null,
     notes: '', status: 'new', kitchenStatus: null, dbId: null, orderId: null,
   });
 
@@ -53202,7 +53217,7 @@ function _rstPosRenderGrid(items) {
   grid.innerHTML = '';
   items.forEach(item => {
     const card = document.createElement('div');
-    const soldOut = window.RstSoldOut.isSold(item.id);
+    const soldOut = window.RstCombo.isOut(item);
     card.className = 'rst-pos-card' + (soldOut ? ' is-soldout' : '');
     const thumbHtml = item.image_url
       ? `<div class="rst-pos-card-icon" style="padding:0;overflow:hidden"><img src="${escHtml(item.image_url)}" alt="" style="width:100%;height:100%;object-fit:cover;display:block"></div>`
@@ -53211,7 +53226,12 @@ function _rstPosRenderGrid(items) {
       <div class="rst-pos-card-name">${escHtml(item.name)}</div>
       <div class="rst-pos-card-cat">${escHtml(item.catName || '')}</div>
       <div class="rst-pos-card-price">${formatMoney(item.price, {currency: _rstPos.currency})}</div>${soldOut ? '<span class="rso-tag">SOLD OUT</span>' : ''}`;
-    card.addEventListener('click', () => (window.RstSoldOut.isSold(item.id) ? _rstPutBackOnSale(item) : _rstPosAddItem(item)));
+    card.addEventListener('click', () => {
+      if (window.RstSoldOut.isSold(item.id)) return _rstPutBackOnSale(item);
+      const part = window.RstCombo.outPart(item);
+      if (part) return toast(`${part} is sold out, so ${item.name} cannot be made.`, 'info');
+      _rstPosAddItem(item);
+    });
     card.addEventListener('contextmenu', e => { e.preventDefault(); window.RstSoldOut.open(item.name); });
     grid.appendChild(card);
   });
@@ -53328,6 +53348,7 @@ $('#rst-pos-submit')?.addEventListener('click', async () => {
     // Sold from a menu: the server uses that menu's price
     ...(i.menuId ? { menu_id: i.menuId } : {}),
     ...(i.id ? { option_ids: i.optionIds || [] } : {}),
+    ...(i.comboPicks ? { combo_picks: i.comboPicks } : {}),
   }));
 
   // Only add to existing order while it's still pending.
@@ -53396,6 +53417,7 @@ $('#rst-pos-submit')?.addEventListener('click', async () => {
       // The server priced the options: show its figure.
       if (back.unit_price != null) item.price = Number(back.unit_price);
       if (back.options_label != null) item.optionsLabel = back.options_label;
+      if (back.combo_items) item.comboItems = back.combo_items.map(p => ({ menu_item_id: p.menu_item_id, name: p.name }));
     }
   });
 
@@ -53422,7 +53444,7 @@ $('#rst-pos-submit')?.addEventListener('click', async () => {
   if (ticketOrder) {
     const ticketItems = returnedItems.length
       ? returnedItems
-      : newEntries.map(([, i]) => ({ menu_item_id: i.id || null, name: i.name, quantity: i.qty, options_label: i.optionsLabel, notes: i.notes }));
+      : newEntries.map(([, i]) => ({ menu_item_id: i.id || null, name: i.name, quantity: i.qty, options_label: i.optionsLabel, notes: i.notes, combo_items: i.comboItems?.map(p => ({ ...p, quantity: i.qty })) }));
     // With the kitchen preview on this waits until it is closed: one window at a time.
     try { await window.rstKitchenPrint?.(ticketOrder, ticketItems, { added: !!canAddToExisting }); }
     catch (err) { toast(`Kitchen ticket not printed: ${err?.message || err}`, 'error'); }
@@ -54067,11 +54089,11 @@ function _rstKdsTicket(order) {
     (order.table ? `<div class="kds-ticket-meta"><i class="fa fa-table-cells-large"></i> ${escHtml(order.table.name)}</div>` : '') +
     (order.customer_name ? `<div class="kds-ticket-meta"><i class="fa fa-user"></i> ${escHtml(order.customer_name)}</div>` : '');
 
-  const itemsHtml = (order.items || []).filter(i => i.status !== 'cancelled').map(i =>
+  const itemsHtml = window.RstCombo.flat(order.items).filter(i => i.status !== 'cancelled').map(i =>
     `<div class="kds-item${order.status !== 'ready' && ['ready', 'served'].includes(i.status) ? ' done' : ''}">
       <span class="kds-item-qty">×${i.quantity}</span>
       <span class="kds-item-name">${escHtml(i.name)}</span>
-    </div>${i.options_label ? `<div class="kds-item-note" style="font-weight:700;font-style:normal">${escHtml(i.options_label)}</div>` : ''}${i.notes ? `<div class="kds-item-note">${escHtml(i.notes)}</div>` : ''}`
+    </div>${i.combo_name ? `<div class="kds-item-note">${escHtml(i.combo_name)}</div>` : ''}${i.options_label ? `<div class="kds-item-note" style="font-weight:700;font-style:normal">${escHtml(i.options_label)}</div>` : ''}${i.notes ? `<div class="kds-item-note">${escHtml(i.notes)}</div>` : ''}`
   ).join('');
 
   const timerCls = urg || 'ok';
@@ -54105,7 +54127,7 @@ function _rstKdsChips(order) {
   if (stations.length < 2) return '';
   const flow = ['pending', 'preparing', 'ready', 'served'];
   const low  = {};
-  (order.items || []).forEach(i => {
+  window.RstCombo.flat(order.items).forEach(i => {
     if (i.status === 'cancelled' || !i.station_id) return;
     const r = Math.max(0, flow.indexOf(i.status || 'pending'));
     low[i.station_id] = Math.min(low[i.station_id] ?? 3, r);
@@ -54673,6 +54695,7 @@ $$('.rst-mi-right-tab').forEach(btn => {
     $('#rst-mi-tab-dietary').style.display = tab === 'dietary' ? '' : 'none';
     $('#rst-mi-tab-ingr').style.display    = tab === 'ingr'    ? '' : 'none';
     $('#rst-mi-tab-opts').style.display    = tab === 'opts'    ? '' : 'none';
+    $('#rst-mi-tab-combo').style.display   = tab === 'combo'   ? '' : 'none';
   });
 });
 
@@ -54877,7 +54900,9 @@ async function _rstMiOpenModal(item = null) {
   $('#rst-mi-tab-dietary').style.display = 'none';
   $('#rst-mi-tab-ingr').style.display    = 'none';
   $('#rst-mi-tab-opts').style.display    = 'none';
+  $('#rst-mi-tab-combo').style.display   = 'none';
   $('#rst-mi-ingr-search').value = '';
+  window.RstCombo.editor.load(item);
 
   // Option groups (deep copy so Cancel leaves the list row untouched)
   _rstMiOpt.groups = (item?.option_groups || []).map(g => ({
@@ -54943,6 +54968,12 @@ $('#rst-mi-save-btn')?.addEventListener('click', async () => {
     $('.rst-mi-right-tab[data-tab="opts"]')?.click();
     return;
   }
+  const combo = window.RstCombo.editor.collect();
+  if (combo.error) {
+    err.textContent = combo.error; err.style.display = '';
+    $('.rst-mi-right-tab[data-tab="combo"]')?.click();
+    return;
+  }
 
   const dietary_tags      = [...$$('#rst-mi-tags-wrap .rst-mi-tag-btn.active')].map(b => b.dataset.tag);
   const menu_category_ids = [...$$('#rst-mi-cats-wrap input[type=checkbox]:checked')].map(i => +i.value);
@@ -54989,6 +55020,18 @@ $('#rst-mi-save-btn')?.addEventListener('click', async () => {
       const msg = optRes.body?.errors ? Object.values(optRes.body.errors).flat()[0] : (optRes.body?.message || 'Could not save the options.');
       $('#rst-mi-id').value = savedId; // the item itself is saved; a retry updates it
       err.textContent = msg; err.style.display = '';
+      rstMiLoad(_rstMi.q, _rstMi.status, _rstMi.catId, _rstMi.page);
+      return;
+    }
+  }
+
+  // Combo parts (none = a plain dish)
+  if (savedId) {
+    const comboErr = await window.RstCombo.editor.save(savedId, combo.groups);
+    if (comboErr) {
+      $('#rst-mi-id').value = savedId;
+      err.textContent = comboErr; err.style.display = '';
+      $('.rst-mi-right-tab[data-tab="combo"]')?.click();
       rstMiLoad(_rstMi.q, _rstMi.status, _rstMi.catId, _rstMi.page);
       return;
     }

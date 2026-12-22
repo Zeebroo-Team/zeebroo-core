@@ -1,0 +1,61 @@
+/* Combos / set meals (js/restaurant-combo.js) */
+
+/* Menu item window: Combo tab */
+.rcb-switch { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 13px; cursor: pointer; }
+.rcb-switch input { width: 16px; height: 16px; accent-color: var(--accent); }
+.rcb-hint { margin: 0 0 8px; font-size: 12px; color: var(--text-muted); line-height: 1.45; }
+#rst-mi-combo-body .rst-mi-opt-choices { margin-top: 8px; gap: 4px; }
+
+/* One dish in a part: name, extra price, remove */
+.rcb-choice {
+  display: flex; align-items: center; gap: 8px;
+  padding: 4px 4px 4px 10px; border-radius: 8px;
+  background: var(--surface2); border: 1px solid var(--border-light, var(--border));
+}
+.rcb-dish { flex: 1; min-width: 0; font-size: 12.5px; font-weight: 500; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rcb-extra {
+  display: inline-flex; align-items: center; flex-shrink: 0; width: 96px;
+  border: 1px solid var(--border); border-radius: 7px; background: var(--surface); cursor: text;
+}
+.rcb-extra:focus-within { border-color: var(--accent); }
+.rcb-extra span { padding: 0 0 0 8px; font-size: 12px; color: var(--text-muted); }
+.rst-mi-opt-group .rcb-extra input.rcb-price {
+  flex: 1; width: 100%; border: none; background: transparent; text-align: right; padding: 5px 8px 5px 4px;
+}
+.rcb-choice .rst-mi-ingr-rm { flex-shrink: 0; }
+
+/* Search to add a dish */
+.rcb-find { position: relative; margin-top: 2px; }
+.rcb-find .fa {
+  position: absolute; left: 10px; top: 50%; transform: translateY(-50%);
+  font-size: 11px; color: var(--text-muted); pointer-events: none;
+}
+.rst-mi-opt-group .rcb-find input.rcb-search { width: 100%; box-sizing: border-box; padding: 6px 10px 6px 28px; }
+.rst-mi-opt-group .rcb-find input.rcb-search:disabled { opacity: .6; cursor: default; }
+.rcb-dd {
+  max-height: 196px; overflow-y: auto;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--surface);
+  box-shadow: 0 6px 16px rgba(0,0,0,.08);
+}
+.rcb-dd[hidden] { display: none; }
+.rcb-dd-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 7px 10px; font-size: 12.5px; cursor: pointer;
+  border-bottom: 1px solid var(--border-light, var(--border));
+}
+.rcb-dd-row:last-child { border-bottom: none; }
+.rcb-dd-row:hover, .rcb-dd-row.is-cur { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.rcb-dd-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.rcb-dd-cat {
+  flex-shrink: 0; padding: 1px 7px; border-radius: 20px; font-size: 10px; font-weight: 600;
+  background: var(--surface2); color: var(--text-muted); text-transform: uppercase; letter-spacing: .3px;
+}
+.rcb-dd-none { padding: 10px; font-size: 12px; color: var(--text-muted); text-align: center; }
+
+/* Till: pick the dishes */
+.rcb-window .rst-opt-row.rcb-fixed { opacity: 1; cursor: default; }
+.rcb-window .rst-opt-row.rcb-fixed input { opacity: .55; }
+.rcb-out {
+  margin-left: 4px; padding: 1px 6px; border-radius: 20px; font-size: 10px; font-weight: 700;
+  background: rgba(239,68,68,.12); color: #dc2626;
+}

@@ -641,6 +641,9 @@ const API = (() => {
     rstSyncMenuItemIngredients: (id, body)  => request('PUT',   `/restaurant/menu-items/${id}/ingredients`, body),
     rstMenuItemOptions:         (id)        => request('GET',   `/restaurant/menu-items/${id}/options`),
     rstSaveMenuItemOptions:     (id, groups) => request('PUT',  `/restaurant/menu-items/${id}/options`, { option_groups: groups }),
+    // Combos / set meals (js/restaurant-combo.js)
+    rstComboDishes:             ()          => request('GET',   '/restaurant/menu-items/combo-dishes'),
+    rstSaveMenuItemCombo:       (id, groups) => request('PUT',  `/restaurant/menu-items/${id}/combo`, { combo_groups: groups }),
 
     // Restaurant Menus: Breakfast, Lunch, Delivery (js/restaurant-menus.js)
     rstMenus:         ()           => request('GET',    '/restaurant/menus'),

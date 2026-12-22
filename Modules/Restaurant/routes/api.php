@@ -93,6 +93,7 @@ Route::middleware(['api', 'auth:sanctum', PosIdempotency::class])->prefix('resta
     // Menu Items (toggle before {menuItem} wildcard)
     Route::get('/menu-items',                              [MenuItemApiController::class, 'index'])             ->middleware($any)->name('api.restaurant.menu-items.index');
     Route::post('/menu-items',                             [MenuItemApiController::class, 'store'])             ->middleware($menu)->name('api.restaurant.menu-items.store');
+    Route::get('/menu-items/combo-dishes',                 [MenuItemApiController::class, 'comboDishes'])       ->middleware($menu)->name('api.restaurant.menu-items.combo-dishes');
     Route::get('/menu-items/{menuItem}',                   [MenuItemApiController::class, 'show'])              ->middleware($any)->name('api.restaurant.menu-items.show');
     Route::put('/menu-items/{menuItem}',                   [MenuItemApiController::class, 'update'])            ->middleware($menu)->name('api.restaurant.menu-items.update');
     Route::delete('/menu-items/{menuItem}',                [MenuItemApiController::class, 'destroy'])           ->middleware($menu)->name('api.restaurant.menu-items.destroy');
@@ -100,6 +101,8 @@ Route::middleware(['api', 'auth:sanctum', PosIdempotency::class])->prefix('resta
     Route::get('/menu-items/{menuItem}/ingredients',       [MenuItemApiController::class, 'getIngredients'])    ->middleware($recipe)->name('api.restaurant.menu-items.ingredients.index');
     Route::put('/menu-items/{menuItem}/ingredients',       [MenuItemApiController::class, 'syncIngredients'])   ->middleware($menu)->name('api.restaurant.menu-items.ingredients.sync');
     Route::get('/menu-items/{menuItem}/options',           [MenuItemApiController::class, 'getOptions'])        ->middleware($recipe)->name('api.restaurant.menu-items.options.index');
+    Route::get('/menu-items/{menuItem}/combo',             [MenuItemApiController::class, 'getCombo'])          ->middleware($any)->name('api.restaurant.menu-items.combo.index');
+    Route::put('/menu-items/{menuItem}/combo',             [MenuItemApiController::class, 'syncCombo'])         ->middleware($menu)->name('api.restaurant.menu-items.combo.sync');
     Route::put('/menu-items/{menuItem}/options',           [MenuItemApiController::class, 'syncOptions'])       ->middleware($menu)->name('api.restaurant.menu-items.options.sync');
 
     // Menu Categories (reorder before {menuCategory} wildcard)
