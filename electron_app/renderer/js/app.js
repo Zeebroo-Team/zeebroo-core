@@ -52548,7 +52548,11 @@ async function _rstPosPollItems() {
 
   const openOrders = res.body?.data || [];
   const orderStatusMap = {};
-  openOrders.forEach(o => { orderStatusMap[o.id] = o.status; });
+  const itemStatusMap  = {};
+  openOrders.forEach(o => {
+    orderStatusMap[o.id] = o.status;
+    (o.items || []).forEach(i => { itemStatusMap[i.id] = i.status; });
+  });
 
   const STATUS_MAP = {
     pending:   'pending',
@@ -52560,7 +52564,7 @@ async function _rstPosPollItems() {
 
   let dirty = false, changed = false;
   const activeKey = _rstPosTabKey(_rstPos.activeTab);
-  let toastedReady = false;
+  const readyNow = [];
 
   Object.entries(tabOrderMap).forEach(([tabKey, orderGroups]) => {
     let tabChanged = false;
@@ -52578,14 +52582,13 @@ async function _rstPosPollItems() {
       }
 
       items.forEach(item => {
-        if (item.kitchenStatus === kitStatus) return;
-        const goingReady = kitStatus === 'ready' && item.kitchenStatus !== 'ready';
-        item.kitchenStatus = kitStatus;
+        // A station (Bar, Grill) can be ahead of the rest of the order
+        const status = rawStatus ? _rstPosKitchenOf(kitStatus, itemStatusMap[item.dbId]) : kitStatus;
+        if (item.kitchenStatus === status) return;
+        const goingReady = status === 'ready' && item.kitchenStatus !== 'ready';
+        item.kitchenStatus = status;
         tabChanged = true;
-        if (goingReady && tabKey === activeKey && !toastedReady) {
-          toast('Order is ready!', 'success');
-          toastedReady = true;
-        }
+        if (goingReady && tabKey === activeKey) readyNow.push(item.name);
       });
     });
 
@@ -52593,8 +52596,20 @@ async function _rstPosPollItems() {
     if (tabChanged && tabKey === activeKey) dirty = true;
   });
 
+  if (readyNow.length) {
+    const { cart } = _rstPosGetCart();
+    const all = Object.values(cart).filter(i => i.status === 'ordered').every(i => ['ready', 'served'].includes(i.kitchenStatus));
+    toast(all ? 'Order is ready!' : `Ready: ${[...new Set(readyNow)].join(', ')}`, 'success');
+  }
+
   if (dirty) _rstPosRenderCart();
   else if (changed) window.RstOpenOrders.render();
+}
+
+// The further of the order's step and the dish's own (its station may be ahead)
+function _rstPosKitchenOf(orderStatus, itemStatus) {
+  const flow = ['pending', 'preparing', 'ready', 'served'];
+  return flow[Math.max(flow.indexOf(orderStatus), flow.indexOf(itemStatus))] || orderStatus;
 }
 
 // ── Tab bar ───────────────────────────────────────────────────────────────────
@@ -52737,7 +52752,7 @@ function _rstPosSentLine(item, orderId, kitchenStatus) {
     optionsLabel:  item.options_label || '',
     notes:         item.notes || '',
     status:        'ordered',
-    kitchenStatus,
+    kitchenStatus: _rstPosKitchenOf(kitchenStatus, item.status),
     dbId:          item.id,
     orderId,
   };
@@ -54052,8 +54067,8 @@ function _rstKdsTicket(order) {
     (order.table ? `<div class="kds-ticket-meta"><i class="fa fa-table-cells-large"></i> ${escHtml(order.table.name)}</div>` : '') +
     (order.customer_name ? `<div class="kds-ticket-meta"><i class="fa fa-user"></i> ${escHtml(order.customer_name)}</div>` : '');
 
-  const itemsHtml = (order.items || []).map(i =>
-    `<div class="kds-item">
+  const itemsHtml = (order.items || []).filter(i => i.status !== 'cancelled').map(i =>
+    `<div class="kds-item${order.status !== 'ready' && ['ready', 'served'].includes(i.status) ? ' done' : ''}">
       <span class="kds-item-qty">×${i.quantity}</span>
       <span class="kds-item-name">${escHtml(i.name)}</span>
     </div>${i.options_label ? `<div class="kds-item-note" style="font-weight:700;font-style:normal">${escHtml(i.options_label)}</div>` : ''}${i.notes ? `<div class="kds-item-note">${escHtml(i.notes)}</div>` : ''}`
@@ -54077,10 +54092,28 @@ function _rstKdsTicket(order) {
       <span class="kds-timer ${timerCls}" data-created="${escHtml(order.created_at || '')}">${mins}m</span>
     </div>
     ${metaHtml}
+    ${_rstKdsChips(order)}
     <div class="kds-items">${itemsHtml}</div>
     <div class="kds-ticket-footer">${footerHtml}</div>`;
 
   return el;
+}
+
+// "Grill Ready · Bar Preparing" when the order is made at more than one station
+function _rstKdsChips(order) {
+  const stations = window.KitchenDisplay?.stations?.() || [];
+  if (stations.length < 2) return '';
+  const flow = ['pending', 'preparing', 'ready', 'served'];
+  const low  = {};
+  (order.items || []).forEach(i => {
+    if (i.status === 'cancelled' || !i.station_id) return;
+    const r = Math.max(0, flow.indexOf(i.status || 'pending'));
+    low[i.station_id] = Math.min(low[i.station_id] ?? 3, r);
+  });
+  if (Object.keys(low).length < 2 || new Set(Object.values(low)).size < 2) return '';
+  const label = ['Waiting', 'Preparing', 'Ready', 'Served'];
+  return `<div class="kds-chips">${stations.filter(s => s.id in low).map(s =>
+    `<span class="kds-chip ${flow[low[s.id]]}">${low[s.id] >= 2 ? '<i class="fa fa-check"></i> ' : ''}${escHtml(s.name)} ${label[low[s.id]]}</span>`).join('')}</div>`;
 }
 
 function _rstKdsAge(createdAt) {

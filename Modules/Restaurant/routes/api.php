@@ -48,6 +48,7 @@ Route::middleware(['api', 'auth:sanctum', PosIdempotency::class])->prefix('resta
     Route::post('/orders/discount',                              [OrderApiController::class, 'discount'])       ->middleware($discount)->name('api.restaurant.orders.discount');
     Route::get('/orders/{order}',                                [OrderApiController::class, 'show'])           ->middleware($see)->name('api.restaurant.orders.show');
     Route::patch('/orders/{order}/status',                       [OrderApiController::class, 'transition'])     ->middleware($see)->name('api.restaurant.orders.transition');
+    Route::patch('/orders/{order}/station-status',               [OrderApiController::class, 'stationStatus'])  ->middleware($see)->name('api.restaurant.orders.station-status');
     Route::patch('/orders/{order}/delivery',                     [OrderApiController::class, 'updateDelivery']) ->middleware($take)->name('api.restaurant.orders.delivery');
     Route::patch('/orders/{order}/charges',                      [OrderApiController::class, 'updateCharges'])  ->middleware($take)->name('api.restaurant.orders.charges');
 

@@ -328,6 +328,18 @@ html, body {
 .kds-note  { font-size: calc(11px * var(--fs)); color: var(--muted); font-style: italic; padding-left: 33px; margin-top: -3px; }
 
 .kds-opt   { font-weight: 700; font-style: normal; }
+.kds-item.done .kds-name { color: var(--muted); text-decoration: line-through; }
+.kds-item.done .kds-qty  { color: var(--muted); }
+
+/* ── Other stations on this order ── */
+.kds-chips { display: flex; flex-wrap: wrap; gap: 5px; padding: 6px 12px 0; }
+.kds-chip {
+  font-size: calc(10px * var(--fs)); font-weight: 700; padding: 2px 8px; border-radius: 20px;
+  background: rgba(245,158,11,.16); color: var(--t-take); white-space: nowrap;
+}
+.kds-chip.preparing { background: rgba(99,102,241,.18); color: var(--t-dine); }
+.kds-chip.ready, .kds-chip.served { background: rgba(34,197,94,.18); color: var(--t-del); }
+.kds-chip i { font-size: .85em; }
 
 /* ── Footer / action buttons ── */
 .kds-footer { padding: 8px 12px; border-top: 1px solid var(--border); display: flex; gap: 6px; }

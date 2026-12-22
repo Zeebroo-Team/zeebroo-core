@@ -238,6 +238,8 @@ const ONLINE_ONLY_WRITES = new RegExp([
   '^/restaurant/(menus|menu-designer)(/|$)',
   // Taking a dish off a sent order: the server checks what the kitchen and other tills did
   '^/restaurant/orders/-?\\d+/items/-?\\d+/remove$',
+  // Kitchen stations: the server works out the order's status from every station
+  '^/restaurant/orders/-?\\d+/station-status$',
   // Bill discounts: checked against the bill every till shares
   '^/restaurant/orders/discount$',
   // Moving or merging tables: the server checks what the other tills did

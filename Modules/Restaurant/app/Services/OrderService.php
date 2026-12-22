@@ -25,6 +25,9 @@ class OrderService
     /** Statuses where the bill is settled and the order no longer holds a table. */
     public const CLOSED_STATUSES = [Order::STATUS_PAID, Order::STATUS_CANCELLED];
 
+    /** The kitchen steps of a dish and of an order, in order. */
+    public const KITCHEN_FLOW = ['pending', 'preparing', 'ready', 'served'];
+
     public function __construct(
         private readonly SaleStockConsumptionService $stockConsumption,
         private readonly IngredientStockService $ingredients,
@@ -326,6 +329,7 @@ class OrderService
             }
 
             $order->update(['status' => $newStatus]);
+            $this->raiseItems($order, $newStatus);
 
             if ($newStatus === Order::STATUS_SERVED) {
                 $this->ingredients->deductForOrder($order);
@@ -337,6 +341,51 @@ class OrderService
 
             return true;
         });
+    }
+
+    /** Where a dish or order is in the kitchen: pending 0, preparing 1, ready 2, served 3. -1 = removed or unknown. */
+    public static function itemRank(?string $status): int
+    {
+        $rank = array_search($status ?? 'pending', self::KITCHEN_FLOW, true);
+
+        return $rank === false ? -1 : $rank;
+    }
+
+    /** The whole order moved on: every dish behind it comes along (removed ones stay removed). */
+    private function raiseItems(Order $order, string $status): void
+    {
+        $rank = self::itemRank($status);
+        if ($rank < 1) {
+            return;
+        }
+        $order->items()
+            ->where(fn ($q) => $q->whereNull('status')->orWhereIn('status', array_slice(self::KITCHEN_FLOW, 0, $rank)))
+            ->update(['status' => $status]);
+    }
+
+    /**
+     * A station moved its dishes on: the order follows. Preparing once any
+     * dish is started, ready once all are ready, served once all went out.
+     * Only forward. Call it inside a transaction holding the order's lock.
+     */
+    public function followItems(Order $order): void
+    {
+        $items = $order->items()->get()->filter(fn (OrderItem $i) => self::itemRank($i->status) >= 0);
+        if ($items->isEmpty()) {
+            return;
+        }
+        $lowest  = $items->min(fn (OrderItem $i) => self::itemRank($i->status));
+        // Packaged products start out served: they say nothing about the kitchen
+        $started = $items->contains(fn (OrderItem $i) => ! $i->product_id && self::itemRank($i->status) > 0);
+        $target  = max($lowest, $started ? 1 : 0);
+
+        if ($target <= self::itemRank($order->status)) {
+            return;
+        }
+        $order->update(['status' => self::KITCHEN_FLOW[$target]]);
+        if ($target === 3) {
+            $this->ingredients->deductForOrder($order);
+        }
     }
 
     /**

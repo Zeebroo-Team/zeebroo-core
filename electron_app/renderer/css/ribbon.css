@@ -17572,6 +17572,18 @@ textarea.rt-form-input { resize: vertical; }
 }
 .kds-ticket-meta i { font-size: 10px; }
 
+/* Other stations on this order, and dishes a station already finished */
+.kds-chips { display: flex; flex-wrap: wrap; gap: 5px; padding: 6px 12px 0; }
+.kds-chip {
+  font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 20px; white-space: nowrap;
+  background: rgba(245,158,11,.12); color: #d97706;
+}
+.kds-chip.preparing { background: rgba(99,102,241,.12); color: #6366f1; }
+.kds-chip.ready, .kds-chip.served { background: rgba(34,197,94,.12); color: #16a34a; }
+.kds-chip i { font-size: 9px; }
+.kds-item.done .kds-item-name { color: var(--text-muted); text-decoration: line-through; }
+.kds-item.done .kds-item-qty  { color: var(--text-muted); }
+
 /* ── Items ── */
 .kds-items { padding: 10px 12px; flex: 1; display: flex; flex-direction: column; gap: 6px; }
 .kds-item   { display: flex; align-items: baseline; gap: 7px; }

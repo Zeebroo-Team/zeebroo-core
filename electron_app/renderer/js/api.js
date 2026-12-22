@@ -615,7 +615,7 @@ const API = (() => {
     rstBillOrders:     (billId)           => request('GET',   `/restaurant/orders?bill=${billId}&status=unpaid&per_page=100`),
     rstCreateOrder:    (body)             => request('POST',  '/restaurant/orders', body),
     rstOrderStatus:    (id, status, extra) => request('PATCH', `/restaurant/orders/${id}/status`, { status, ...extra }),
-    rstKdsOrders:      ()                 => request('GET',   '/restaurant/orders?status=open&per_page=100'),
+    rstKdsOrders:      ()                 => request('GET',   '/restaurant/orders?status=open&per_page=100&stations=1'),
     rstAddItems:       (orderId, items)   => request('POST',  `/restaurant/orders/${orderId}/items`, { items }),
     rstUpdateItemStatus:(orderId, itemId, status) => request('PATCH', `/restaurant/orders/${orderId}/items/${itemId}/status`, { status }),
     // body: { quantity, reason, food_made }; the last two once the kitchen has started

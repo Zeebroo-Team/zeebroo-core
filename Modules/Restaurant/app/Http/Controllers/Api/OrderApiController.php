@@ -21,6 +21,7 @@ use Modules\Restaurant\Services\OrderService;
 use Modules\Restaurant\Services\RestaurantSettingsService;
 use Modules\Restaurant\Services\TableMoveService;
 use Modules\Restaurant\Services\BillDiscountService;
+use Modules\Restaurant\Services\StationStatusService;
 
 class OrderApiController extends Controller
 {
@@ -33,6 +34,7 @@ class OrderApiController extends Controller
         private readonly BillSplitService $split,
         private readonly KitchenDisplayService $kitchen,
         private readonly MenuSetService $menus,
+        private readonly StationStatusService $stations,
     ) {}
 
     private function resolveBusiness(Request $request): Business|JsonResponse
@@ -274,6 +276,29 @@ class OrderApiController extends Controller
         $order->refresh()->load(['table', 'items']);
 
         return response()->json(['data' => $this->formatOrder($order)]);
+    }
+
+    /** A kitchen station (Grill, Bar) moves its own dishes on; the order follows. */
+    public function stationStatus(Request $request, Order $order): JsonResponse
+    {
+        $business = $this->resolveBusiness($request);
+        if ($business instanceof JsonResponse) return $business;
+        if ((int) $order->business_id !== (int) $business->id) {
+            return response()->json(['error' => 'Not found'], 404);
+        }
+
+        $data = $request->validate([
+            'station_id' => ['required', 'string', 'max:64'],
+            'status'     => ['required', 'in:preparing,ready,served'],
+        ]);
+
+        if (! $this->stations->set($business, $order, $data['station_id'], $data['status'])) {
+            return response()->json(['error' => 'This order was changed on another screen.'], 422);
+        }
+
+        $order->refresh()->load(['table', 'items']);
+
+        return response()->json(['data' => $this->withStations($business, [$this->formatOrder($order)])[0]]);
     }
 
     public function updateDelivery(Request $request, Order $order): JsonResponse

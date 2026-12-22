@@ -908,5 +908,5 @@
       .sort((a, b) => dir * (new Date(a.created_at) - new Date(b.created_at) || a.id - b.id));
   }
 
-  window.KitchenDisplay = { open, load, onAppReady, stationsChanged, arrange, settings: () => C.live };
+  window.KitchenDisplay = { open, load, onAppReady, stationsChanged, arrange, settings: () => C.live, stations: () => C.stations };
 })();

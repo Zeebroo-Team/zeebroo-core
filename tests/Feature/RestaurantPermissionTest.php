@@ -103,6 +103,7 @@ it('refuses each action without its permission and lets it through with it', fun
     'remove a dish'        => ['POST', '/orders/7/items/70/remove', ['rst_orders']],
     'take part of a bill'  => ['POST', '/orders/pay-part', ['rst_pos']],
     'see orders'           => ['GET', '/orders', ['rst_pos', 'rst_orders', 'rst_kitchen']],
+    'station ready'        => ['PATCH', '/orders/7/station-status', ['rst_pos', 'rst_orders', 'rst_kitchen']],
     'add a table'          => ['POST', '/tables', ['rst_floor']],
     'give a discount'      => ['POST', '/orders/discount', ['rst_discount']],
     'move a table'         => ['POST', '/tables/90/move', ['rst_pos', 'rst_orders']],
@@ -131,6 +132,21 @@ it('lets the kitchen move an order along but not cancel it', function () {
     rpmStaff(['rst_orders']);
     $this->patchJson(RPM_BASE . '/orders/7/status', ['status' => 'cancelled', 'food_made' => false])->assertOk();
     expect(DB::table('restaurant_orders')->value('status'))->toBe('cancelled');
+});
+
+it('lets a kitchen station move its dishes along, once', function () {
+    (require base_path('Modules/Settings/database/migrations/2026_04_30_181900_create_settings_table.php'))->up();
+    rpmStaff(['rst_kitchen']);
+
+    $this->patchJson(RPM_BASE . '/orders/7/station-status', ['station_id' => 'kitchen', 'status' => 'preparing'])
+        ->assertOk()
+        ->assertJsonPath('data.status', 'preparing')
+        ->assertJsonPath('data.items.0.status', 'preparing')
+        ->assertJsonPath('data.items.0.station_id', 'kitchen');
+    $this->patchJson(RPM_BASE . '/orders/7/station-status', ['station_id' => 'kitchen', 'status' => 'preparing'])
+        ->assertUnprocessable();
+    $this->patchJson(RPM_BASE . '/orders/7/station-status', ['station_id' => 'kitchen', 'status' => 'paid'])
+        ->assertUnprocessable();
 });
 
 it('lets POS staff seat guests or mark a no-show, but not cancel a booking', function () {

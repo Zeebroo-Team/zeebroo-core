@@ -164,10 +164,15 @@ function kdsRefreshView() {
   const station = kdsStation();
   const dir = tickets.sort === 'oldest' ? 1 : -1;
 
+  // A station sees its own dishes, and how far it got with them (not the order's status)
   kds.orders = kds.all
-    .filter(o => rules.types.includes(o.order_type) && (rules.show_ready || o.status !== 'ready'))
-    .map(o => (station ? { ...o, items: (o.items || []).filter(i => i.station_id === station.id) } : o))
-    .filter(o => !station || o.items.length)
+    .filter(o => rules.types.includes(o.order_type))
+    .map(o => {
+      if (!station) return o;
+      const items = (o.items || []).filter(i => i.station_id === station.id && i.status !== 'cancelled');
+      return { ...o, items, order_status: o.status, status: items.length ? kdsLowest(items) : 'served' };
+    })
+    .filter(o => o.status !== 'served' && (rules.show_ready || o.status !== 'ready'))
     .sort((a, b) => dir * (new Date(a.created_at) - new Date(b.created_at) || a.id - b.id));
 
   document.querySelector('.kds-filter-tab[data-status="ready"]').style.display = rules.show_ready ? '' : 'none';
@@ -211,6 +216,7 @@ function kdsRenderTotals() {
   const sums = new Map();
   if (kds.settings.tickets.show_totals) {
     kds.orders.filter(o => o.status !== 'ready').forEach(o => (o.items || []).forEach(i => {
+      if (['ready', 'served', 'cancelled'].includes(i.status)) return; // done, or packaged
       const key = i.options_label ? `${i.name} (${i.options_label})` : i.name;
       sums.set(key, (sums.get(key) || 0) + (Number(i.quantity) || 0));
     }));
@@ -251,6 +257,35 @@ function kdsUrgency(mins) {
   return mins >= urgent ? 'urgent' : mins >= warn ? 'warn' : '';
 }
 
+const KDS_FLOW = ['pending', 'preparing', 'ready', 'served'];
+
+// The step the slowest of these dishes is at
+function kdsLowest(items) {
+  return KDS_FLOW[Math.min(...items.map(i => Math.max(0, KDS_FLOW.indexOf(i.status || 'pending'))))];
+}
+
+// "Grill Ready · Bar Preparing": how the other stations are doing with this order
+function kdsStationChips(order) {
+  if (kds.stations.length < 2) return '';
+  const mine = kdsStation()?.id;
+  const all  = kds.all.find(o => o.id === order.id) || order;
+  const by   = new Map();
+  (all.items || []).forEach(i => {
+    if (i.status === 'cancelled' || !i.station_id) return;
+    if (!by.has(i.station_id)) by.set(i.station_id, []);
+    by.get(i.station_id).push(i);
+  });
+  if (by.size < 2) return '';
+  // All stations at the same step: the ticket's own status already says it
+  if (!mine && new Set([...by.values()].map(kdsLowest)).size < 2) return '';
+  const label = { pending: 'Waiting', preparing: 'Preparing', ready: 'Ready', served: 'Served' };
+  const chips = kds.stations.filter(s => s.id !== mine && by.has(s.id)).map(s => {
+    const st = kdsLowest(by.get(s.id));
+    return `<span class="kds-chip ${st}">${st === 'ready' || st === 'served' ? '<i class="fa fa-check"></i> ' : ''}${esc(s.name)} ${label[st]}</span>`;
+  }).join('');
+  return chips ? `<div class="kds-chips">${chips}</div>` : '';
+}
+
 // status now: [next status, button style, icon, label]
 const KDS_ACTIONS = {
   pending:   ['preparing', 'start',  'fa-fire',         'Start Preparing'],
@@ -274,8 +309,9 @@ function kdsTicket(order) {
     (show.show_customer && order.customer_name ? `<div class="kds-meta"><i class="fa fa-user"></i> ${esc(order.customer_name)}</div>` : '') +
     (show.show_notes && order.notes ? `<div class="kds-meta kds-meta-note"><i class="fa fa-note-sticky"></i> ${esc(order.notes)}</div>` : '');
 
-  const itemsHtml = (order.items || []).map(i =>
-    `<div class="kds-item">
+  // All stations: dishes a station already finished are ticked
+  const itemsHtml = (order.items || []).filter(i => i.status !== 'cancelled').map(i =>
+    `<div class="kds-item${!kdsStation() && order.status !== 'ready' && (i.status === 'ready' || i.status === 'served') ? ' done' : ''}">
        <span class="kds-qty">×${esc(i.quantity)}</span>
        <span class="kds-name">${esc(i.name)}</span>
      </div>${i.options_label ? `<div class="kds-note kds-opt">${esc(i.options_label)}</div>` : ''}${show.show_notes && i.notes ? `<div class="kds-note">${esc(i.notes)}</div>` : ''}`
@@ -295,6 +331,7 @@ function kdsTicket(order) {
       <span class="kds-timer ${urg || 'ok'}" data-created="${esc(order.created_at||'')}">${mins}m</span>
     </div>
     ${metaHtml}
+    ${kdsStationChips(order)}
     <div class="kds-items">${itemsHtml}</div>
     <div class="kds-footer">${actionHtml}</div>`;
 
@@ -328,15 +365,30 @@ $('kds-grid').addEventListener('click', async e => {
   const newStatus = btn.dataset.next;
   if (kds.busy.has(orderId)) return;
 
+  // A station screen moves only its own dishes; the server works out the order's status
+  const station = kdsStation();
   kds.busy.add(orderId);
   kdsRender();
-  const res = await api('PATCH', `/restaurant/orders/${orderId}/status`, { status: newStatus });
+  const res = station
+    ? await api('PATCH', `/restaurant/orders/${orderId}/station-status`, { station_id: station.id, status: newStatus })
+    : await api('PATCH', `/restaurant/orders/${orderId}/status`, { status: newStatus });
   kds.busy.delete(orderId);
   kds.changes++;
 
-  if (res.status === 200) {
+  if (res.status === 200 && station && res.body?.data) {
+    const fresh = res.body.data;
+    kds.all = fresh.status === 'served'
+      ? kds.all.filter(o => o.id !== orderId)
+      : kds.all.map(o => (o.id === orderId ? fresh : o));
+  } else if (res.status === 200) {
     if (newStatus === 'served') kds.all = kds.all.filter(o => o.id !== orderId);
-    else kds.all.filter(o => o.id === orderId).forEach(o => { o.status = newStatus; });
+    else kds.all.filter(o => o.id === orderId).forEach(o => {
+      o.status = newStatus;
+      // Every dish comes along, as on the server
+      (o.items || []).forEach(i => {
+        if (i.status !== 'cancelled' && KDS_FLOW.indexOf(i.status || 'pending') < KDS_FLOW.indexOf(newStatus)) i.status = newStatus;
+      });
+    });
   } else {
     $('kds-last-update').textContent = 'Could not update the order';
     kdsFetch(); // changed or cancelled somewhere else: show how it is now
