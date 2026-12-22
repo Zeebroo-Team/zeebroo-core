@@ -14,6 +14,7 @@ Route::middleware(['auth:sanctum'])->prefix('v1/developers')->name('developers.'
     // Webhooks
     Route::get   ('webhooks',                        [DeveloperWebhookApiController::class, 'index'])->name('webhooks.index');
     Route::post  ('webhooks',                        [DeveloperWebhookApiController::class, 'store'])->name('webhooks.store');
+    Route::get   ('webhooks/events/{event}/sample',  [DeveloperWebhookApiController::class, 'eventSample'])->where('event', '[a-z0-9_.]+')->name('webhooks.events.sample');
     Route::patch ('webhooks/{id}',                   [DeveloperWebhookApiController::class, 'update'])->where('id', '[0-9]+')->name('webhooks.update');
     Route::post  ('webhooks/{id}/regenerate-secret', [DeveloperWebhookApiController::class, 'regenerateSecret'])->where('id', '[0-9]+')->name('webhooks.regenerate-secret');
     Route::post  ('webhooks/{id}/test',              [DeveloperWebhookApiController::class, 'test'])->where('id', '[0-9]+')->name('webhooks.test');

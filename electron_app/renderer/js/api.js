@@ -1273,6 +1273,7 @@ const API = (() => {
     devWebhookTest:            (id)      => request('POST',   `/developers/webhooks/${id}/test`),
     devWebhookDeliveries:      (id, q)   => request('GET',    `/developers/webhooks/${id}/deliveries?${new URLSearchParams(q || {})}`),
     devWebhookDelivery:        (id, did) => request('GET',    `/developers/webhooks/${id}/deliveries/${did}`),
+    devWebhookEventSample:     (event)   => request('GET',    `/developers/webhooks/events/${encodeURIComponent(event)}/sample`),
     devWebhookRedeliver:       (id, did) => request('POST',   `/developers/webhooks/${id}/deliveries/${did}/redeliver`),
 
     // Database Backup & Import (PosBackupApiController). Export/validate can run for minutes,

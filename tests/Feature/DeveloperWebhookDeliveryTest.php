@@ -420,3 +420,121 @@ it('does not queue stock events when Stock Management is off', function () {
 
     expect(WebhookDelivery::count())->toBe(0);
 });
+
+// ── Example bodies for the event picker ──
+it('shows the latest real body of an event first', function () {
+    Http::fake(['*' => Http::response('ok', 200)]);
+    whHook(['sale.created']);
+    $dispatcher = app(WebhookDispatcher::class);
+    $dispatcher->dispatch('sale.created', whBusiness(), ['sale' => ['id' => 9001, 'reference' => 'S-9001']]);
+
+    $sample = $dispatcher->sampleFor(whBusiness(), 'sale.created');
+
+    expect($sample['source'])->toBe('delivery')
+        ->and($sample['sent_at'])->not->toBeNull()
+        ->and($sample['body']['data']['sale']['id'])->toBe(9001);
+});
+
+it('falls back to a written sample, then to an empty body', function () {
+    $dispatcher = app(WebhookDispatcher::class);
+
+    $written = $dispatcher->sampleFor(whBusiness(), 'invoice.paid');
+    expect($written['source'])->toBe('sample')
+        ->and($written['body']['event'])->toBe('invoice.paid')
+        ->and($written['body']['business'])->toBe(['id' => 7, 'name' => 'ABC Solution'])
+        ->and($written['body']['data']['invoice']['status'])->toBe('paid');
+
+    $empty = $dispatcher->sampleFor(whBusiness(), 'gift_card.issued');
+    expect($empty['source'])->toBe('empty')->and($empty['body']['data'])->toBe([]);
+
+    expect($dispatcher->sampleFor(whBusiness(), 'nope.event'))->toBeNull();
+});
+
+it('only has written samples for events in the catalog', function () {
+    $known = array_keys(WebhookEvents::all());
+    foreach (array_keys(Modules\Developers\Support\WebhookEventSamples::all()) as $event) {
+        expect($known)->toContain($event);
+    }
+    expect(Modules\Developers\Support\WebhookEventSamples::all())->toHaveCount(20);
+});
+
+/** Keys of an array, nested, e.g. ["sale", "sale.id", "sale.items.0.name"]. */
+function whKeyPaths(array $a, string $prefix = ''): array
+{
+    $out = [];
+    foreach ($a as $k => $v) {
+        $path = $prefix === '' ? (string) $k : $prefix.'.'.$k;
+        $out[] = $path;
+        if (is_array($v)) {
+            $out = array_merge($out, whKeyPaths($v, $path));
+        }
+    }
+    sort($out);
+
+    return $out;
+}
+
+it('has the same fields in the sale and invoice samples as the real bodies', function () {
+    $customer = (new Modules\Pos\Models\Customer())->forceFill(['id' => 1, 'name' => 'A', 'email' => 'a@x.test', 'phone' => '1']);
+
+    $item = (new Modules\Pos\Models\SaleItem())->forceFill(['product_id' => 1, 'product_name' => 'P', 'quantity' => 1, 'unit_sell_price' => 1, 'line_total' => 1]);
+    $sale = (new Modules\Pos\Models\Sale())->forceFill(['id' => 1, 'sale_number' => 'S-1', 'total' => 1, 'subtotal' => 1, 'payment_method' => 'cash', 'status' => 'completed']);
+    $sale->created_at = now();
+    $sale->setRelation('customer', $customer)->setRelation('items', collect([$item]));
+    $saleReal = (fn ($s) => $this->salePayload($s))->call(app(Modules\Pos\Services\SaleService::class), $sale);
+    unset($saleReal['event']); // the envelope moves it to the top level
+
+    $invoice = (new Modules\Sales\Models\Invoice())->forceFill(['id' => 1, 'invoice_number' => 'I-1', 'total' => 1, 'subtotal' => 1, 'tax_amount' => 0, 'discount_amount' => 0, 'status' => 'sent', 'issue_date' => '2026-12-22']);
+    $invoice->created_at = now();
+    $invoice->setRelation('customer', $customer);
+    $invoiceReal = (fn ($i) => $this->invoicePayload($i))->call(app(Modules\Sales\Services\InvoiceService::class), $invoice);
+    unset($invoiceReal['event']);
+
+    $samples = Modules\Developers\Support\WebhookEventSamples::all();
+    // The written sample has two items; the real one built here has one
+    $sampleSale = $samples['sale.created'];
+    $sampleSale['sale']['items'] = [$sampleSale['sale']['items'][0]];
+
+    expect(whKeyPaths($sampleSale))->toBe(whKeyPaths($saleReal))
+        ->and(whKeyPaths($samples['invoice.created']))->toBe(whKeyPaths($invoiceReal));
+});
+
+it('has the same fields in the stock samples as StockLevelEvents sends', function () {
+    $sent = [];
+    $this->mock(Modules\AutomationEditor\Services\AutomationRunnerService::class, function ($m) use (&$sent) {
+        $m->shouldReceive('dispatch')->andReturnUsing(function ($event, $business, $payload) use (&$sent) { $sent[$event] = $payload; });
+    });
+    Modules\Developers\Support\StockLevelEvents::changed(whStockProduct(), 7, 4);
+    Modules\Developers\Support\StockLevelEvents::changed(whStockProduct(), 7, 0);
+
+    $samples = Modules\Developers\Support\WebhookEventSamples::all();
+    foreach (['stock.low', 'stock.out'] as $event) {
+        $real = $sent[$event];
+        unset($real['event']);
+        expect(whKeyPaths($samples[$event]))->toBe(whKeyPaths($real));
+    }
+});
+
+// ── Copy as cURL ──
+it('builds a cURL command with the exact body that was signed', function () {
+    Http::fake(['*' => Http::response('ok', 200)]);
+    $hook = whHook(['sale.created']);
+    $dispatcher = app(WebhookDispatcher::class);
+    $dispatcher->dispatch('sale.created', whBusiness(), ['customer' => ['name' => "O'Brien"], 'total' => 4.0, 'url' => 'https://x.test/a']);
+    $delivery = WebhookDelivery::sole();
+
+    $curl = $dispatcher->curlFor($hook, $delivery);
+
+    $headers = $delivery->request_headers;
+    expect($curl)->toStartWith("curl -X POST 'https://hooks.example.com/zeebroo'")
+        ->and($curl)->toContain("-H 'X-Zeebroo-Signature: ".$headers['X-Zeebroo-Signature']."'")
+        ->and($curl)->not->toContain('test-secret');
+
+    // Undo the shell quoting of --data-raw and check the signature still matches
+    preg_match("/--data-raw '(.*)'$/s", $curl, $m);
+    $body = str_replace("'\\''", "'", $m[1]);
+    $expected = 'sha256='.hash_hmac('sha256', $headers['X-Zeebroo-Timestamp'].'.'.$body, 'test-secret');
+    expect($headers['X-Zeebroo-Signature'])->toBe($expected)
+        ->and($body)->toContain("O'Brien")
+        ->and($body)->toBe($dispatcher->encode((array) $delivery->payload));
+});

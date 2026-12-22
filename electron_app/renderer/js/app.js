@@ -84019,9 +84019,38 @@ else:
     box.innerHTML = groups.map(g => `
       <div class="dev-how-evgroup">
         <div class="dev-how-evgroup-hd" title="${escHtml(g.label)}"><i class="fa ${escHtml(g.icon || 'fa-bolt')}"></i><span>${escHtml(g.label)}</span></div>
-        ${g.events.map(ev => `<div class="dev-how-ev"><code>${escHtml(ev.key)}</code>${_devMiniCopy(ev.key)}<span>${escHtml(ev.description || ev.label || '')}</span></div>`).join('')}
+        ${g.events.map(ev => `<div class="dev-how-ev"><code>${escHtml(ev.key)}</code>${_devMiniCopy(ev.key)}<span>${escHtml(ev.description || ev.label || '')}</span><button type="button" class="dev-sample-btn" data-how-sample="${escHtml(ev.key)}" title="See an example body" aria-expanded="false" aria-label="Example body of ${escHtml(ev.label || ev.key)}"><i class="fa fa-code"></i></button></div>`).join('')}
       </div>`).join('');
   }
+
+  // How it works > Events: { } opens the example body under the event
+  $('#dev-how-events')?.addEventListener('click', async e => {
+    const btn = e.target.closest('[data-how-sample]');
+    if (!btn || btn.disabled) return;
+    const row = btn.closest('.dev-how-ev');
+    const open = row.nextElementSibling?.classList.contains('dev-how-sample') ? row.nextElementSibling : null;
+    if (open) { open.remove(); btn.setAttribute('aria-expanded', 'false'); return; }
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i>';
+    try {
+      const d = await _devLoadSample(btn.dataset.howSample);
+      const box = document.createElement('div');
+      box.className = 'dev-how-sample';
+      box.innerHTML = `<div class="dev-how-sample-src">${escHtml(_devSampleSourceText(d))}</div>
+        <div class="dev-sample-body"><button type="button" class="cwa-btn cwa-btn--sm dev-sample-copy"><i class="fa fa-copy"></i> Copy</button><pre></pre></div>`;
+      box.querySelector('pre').textContent = JSON.stringify(d.body, null, 2);
+      box.querySelector('.dev-sample-copy').addEventListener('click', () => {
+        copyToClipboard(box.querySelector('pre').textContent).then(() => toast('Copied', 'success')).catch(() => {});
+      });
+      row.after(box);
+      btn.setAttribute('aria-expanded', 'true');
+    } catch (err) {
+      toast(err.message || 'Could not load the example', 'error');
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = '<i class="fa fa-code"></i>';
+    }
+  });
 
   // ── Separate Space ────────────────────────────────────────────────────────
   function _devSsApplyEnabled(on) {
@@ -84145,6 +84174,7 @@ else:
   }
 
   function _renderWebhooks() {
+    _devPopClose(); // its anchor row is about to be rebuilt
     _renderWebhookOffBanners();
     const tbody = $('#dev-webhooks-tbody');
     const table = $('#dev-webhooks-table');
@@ -84163,8 +84193,8 @@ else:
         ? `<span class="mac-pill dev-ev dev-ev-off" title="This feature is turned off, so this event is not sent">${escHtml(evLabel(e))} - Feature off</span>`
         : `<span class="mac-pill dev-ev">${escHtml(evLabel(e))}</span>`).join('');
       if (evAll.length > evShown) {
-        const rest = evAll.slice(evShown).map(e => evLabel(e) + (paused.has(e) ? ' (feature off)' : '')).join('\n');
-        evChips += `<span class="mac-pill dev-ev dev-ev-more" title="${escHtml(rest)}">+${evAll.length - evShown} more</span>`;
+        // Opens a list of every event of this webhook, grouped by feature
+        evChips += `<button type="button" class="mac-pill dev-ev dev-ev-more" data-id="${w.id}" aria-haspopup="dialog" aria-expanded="false">+${evAll.length - evShown} more</button>`;
       }
       if (evChips) evChips = `<div class="dev-ev-list">${evChips}</div>`;
       const autoOff = _devWhAutoOff(w);
@@ -84189,14 +84219,13 @@ else:
         <td class="dev-wh-events">${evChips || '<span class="dev-muted">-</span>'}</td>
         <td>${pill}</td>
         <td>${fail}</td>
-        <td class="dev-nowrap">${w.last_triggered_at ? escHtml(w.last_triggered_at.slice(0,10)) : '<span class="dev-muted">Never</span>'}</td>
+        <td class="dev-nowrap">${_devWhLastSent(w.last_triggered_at)}</td>
         <td class="dev-acts">
           <button type="button" class="cwa-btn cwa-btn--sm dev-wh-logs"   data-id="${w.id}" title="Deliveries"><i class="fa fa-list-check"></i></button>
           <button type="button" class="cwa-btn cwa-btn--sm dev-wh-test"   data-id="${w.id}" title="Send a test event"><i class="fa fa-paper-plane"></i></button>
           <button type="button" class="cwa-btn cwa-btn--sm dev-wh-edit"   data-id="${w.id}" title="Edit"><i class="fa fa-pencil"></i></button>
           <button type="button" class="cwa-btn cwa-btn--sm dev-wh-toggle" data-id="${w.id}" title="${w.is_active ? 'Pause' : 'Turn on'}"><i class="fa ${w.is_active ? 'fa-pause' : 'fa-play'}"></i></button>
-          <button type="button" class="cwa-btn cwa-btn--sm dev-wh-regen"  data-id="${w.id}" title="New signing secret"><i class="fa fa-key"></i></button>
-          <button type="button" class="cwa-btn cwa-btn--sm cwa-btn--danger dev-wh-delete" data-id="${w.id}" data-name="${escHtml(w.name)}" title="Delete"><i class="fa fa-trash"></i></button>
+          <button type="button" class="cwa-btn cwa-btn--sm dev-wh-more"   data-id="${w.id}" title="More" aria-haspopup="menu" aria-expanded="false"><i class="fa fa-ellipsis"></i></button>
         </td>`;
       tbody.appendChild(tr);
     });
@@ -84236,8 +84265,6 @@ else:
   $('#dev-webhooks-list').addEventListener('click', async e => {
     const edit = e.target.closest('.dev-wh-edit');
     const tog  = e.target.closest('.dev-wh-toggle');
-    const reg  = e.target.closest('.dev-wh-regen');
-    const del  = e.target.closest('.dev-wh-delete');
     const test = e.target.closest('.dev-wh-test');
     const logs = e.target.closest('.dev-wh-logs');
     if (logs) { const w = _devWebhooks.find(x => x.id === +logs.dataset.id); if (w) _openDeliveries(w); return; }
@@ -84266,46 +84293,153 @@ else:
       const res = await API.devWebhookUpdate(id, { is_active: !w.is_active });
       if (res.status === 200) { const i = _devWebhooks.findIndex(x => x.id === id); if (i !== -1) _devWebhooks[i] = res.body.data; _renderWebhooks(); }
     }
-    if (reg) {
-      const ok = await _devAsk({
-        danger: true,
-        title: 'Make a new signing secret?',
-        message: 'The old secret stops working. Your server must use the new one to check requests.',
-        confirmText: 'Make new secret',
-      });
-      if (!ok) return;
-      const res = await API.devWebhookRegenerateSecret(+reg.dataset.id);
-      if (res.status === 200) {
-        const i = _devWebhooks.findIndex(x => x.id === +reg.dataset.id);
-        if (i !== -1) _devWebhooks[i] = res.body.data;
-        _renderWebhooks();
-        const secret = res.body.data.secret || '';
-        _devAsking = true;
-        try {
-          await appAlert({
-            title: 'New signing secret',
-            message: `Copy it now - it is not shown again. ${secret}`,
-            okText: '<i class="fa fa-copy"></i> Copy and close',
-            icon: 'fa-key',
-          });
-        } finally { _devAsking = false; }
-        copyToClipboard(secret).then(() => toast('Secret copied', 'success')).catch(() => {});
-      } else {
-        toast(res.body?.message || 'Could not make a new secret', 'error');
-      }
-    }
-    if (del) {
-      const ok = await _devAsk({
-        danger: true,
-        title: 'Delete webhook?',
-        message: `"${del.dataset.name}" stops getting events. This cannot be undone.`,
-        confirmText: 'Delete',
-      });
-      if (!ok) return;
-      const res = await API.devWebhookDelete(+del.dataset.id);
-      if (res.status === 200) { _devWebhooks = _devWebhooks.filter(w => w.id !== +del.dataset.id); _renderWebhooks(); }
-    }
+    const more = e.target.closest('.dev-wh-more');
+    if (more) { _devWhToggleMenu(more); return; }
+    const evMore = e.target.closest('.dev-ev-more');
+    if (evMore) { _devWhToggleEvents(evMore); return; }
   });
+
+  async function _devWhRegen(id) {
+    const ok = await _devAsk({
+      danger: true,
+      title: 'Make a new signing secret?',
+      message: 'The old secret stops working. Your server must use the new one to check requests.',
+      confirmText: 'Make new secret',
+    });
+    if (!ok) return;
+    const res = await API.devWebhookRegenerateSecret(id);
+    if (res.status === 200) {
+      const i = _devWebhooks.findIndex(x => x.id === id);
+      if (i !== -1) _devWebhooks[i] = res.body.data;
+      _renderWebhooks();
+      const secret = res.body.data.secret || '';
+      _devAsking = true;
+      try {
+        await appAlert({
+          title: 'New signing secret',
+          message: `Copy it now - it is not shown again. ${secret}`,
+          okText: '<i class="fa fa-copy"></i> Copy and close',
+          icon: 'fa-key',
+        });
+      } finally { _devAsking = false; }
+      copyToClipboard(secret).then(() => toast('Secret copied', 'success')).catch(() => {});
+    } else {
+      toast(res.body?.message || 'Could not make a new secret', 'error');
+    }
+  }
+
+  async function _devWhDelete(id) {
+    const w = _devWebhooks.find(x => x.id === id);
+    if (!w) return;
+    const ok = await _devAsk({
+      danger: true,
+      title: 'Delete webhook?',
+      message: `"${w.name}" stops getting events. This cannot be undone.`,
+      confirmText: 'Delete',
+    });
+    if (!ok) return;
+    const res = await API.devWebhookDelete(id);
+    if (res.status === 200) { _devWebhooks = _devWebhooks.filter(x => x.id !== id); _renderWebhooks(); }
+  }
+
+  // "Last sent": "5m ago", full date and time in the tooltip
+  function _devWhLastSent(iso) {
+    if (!iso) return '<span class="dev-muted">Never</span>';
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return escHtml(String(iso).slice(0, 10));
+    const full = d.toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+    return `<span title="${escHtml(full)}">${escHtml(_notifTimeAgo(iso) || full)}</span>`;
+  }
+
+  // ── One small popover at a time: the "..." menu or the full event list ──
+  let _devPop = null; // { el, anchor }
+  function _devPopClose(focusAnchor) {
+    if (!_devPop) return;
+    const { el, anchor } = _devPop;
+    _devPop = null;
+    el.remove();
+    anchor.setAttribute('aria-expanded', 'false');
+    if (focusAnchor && document.contains(anchor)) anchor.focus();
+  }
+  function _devPopOpen(anchor, cls, html) {
+    _devPopClose();
+    const el = document.createElement('div');
+    el.className = 'dev-pop ' + cls;
+    el.innerHTML = html;
+    $('#dev-dialog').appendChild(el);
+    // Below the anchor, right edges lined up; above it when there is no room below
+    const r = anchor.getBoundingClientRect();
+    const w = el.offsetWidth, h = el.offsetHeight;
+    const left = Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8));
+    const top = r.bottom + 6 + h > window.innerHeight - 8 ? Math.max(8, r.top - 6 - h) : r.bottom + 6;
+    el.style.left = left + 'px';
+    el.style.top = top + 'px';
+    anchor.setAttribute('aria-expanded', 'true');
+    _devPop = { el, anchor };
+    return el;
+  }
+  document.addEventListener('mousedown', e => {
+    if (_devPop && !_devPop.el.contains(e.target) && !_devPop.anchor.contains(e.target)) _devPopClose();
+  }, true);
+  // Capture phase, so Esc closes the popover and not the whole window
+  document.addEventListener('keydown', e => {
+    if (!_devPop) return;
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); _devPopClose(true); return; }
+    if (!_devPop.el.classList.contains('dev-pop-menu') || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+    const items = [..._devPop.el.querySelectorAll('[role="menuitem"]')];
+    const i = items.indexOf(document.activeElement);
+    const next = e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1
+      : e.key === 'ArrowDown' ? (i + 1) % items.length : (i - 1 + items.length) % items.length;
+    e.preventDefault();
+    items[next]?.focus();
+  }, true);
+  window.addEventListener('resize', () => _devPopClose());
+  $('#dev-dialog .dev-detail')?.addEventListener('scroll', () => _devPopClose(), { passive: true });
+  $('#dev-webhooks-list')?.addEventListener('scroll', () => _devPopClose(), { passive: true });
+
+  function _devWhToggleMenu(btn) {
+    if (_devPop?.anchor === btn) { _devPopClose(); return; }
+    const id = +btn.dataset.id;
+    const el = _devPopOpen(btn, 'dev-pop-menu', `
+      <div role="menu" aria-label="More actions">
+        <button type="button" role="menuitem" class="dev-pop-item" data-act="regen"><i class="fa fa-key"></i> New signing secret</button>
+        <button type="button" role="menuitem" class="dev-pop-item is-danger" data-act="delete"><i class="fa fa-trash"></i> Delete</button>
+      </div>`);
+    el.addEventListener('click', ev => {
+      const item = ev.target.closest('[data-act]');
+      if (!item) return;
+      _devPopClose();
+      if (item.dataset.act === 'regen') _devWhRegen(id);
+      else _devWhDelete(id);
+    });
+    el.querySelector('[role="menuitem"]')?.focus();
+  }
+
+  function _devWhToggleEvents(btn) {
+    if (_devPop?.anchor === btn) { _devPopClose(); return; }
+    const w = _devWebhooks.find(x => x.id === +btn.dataset.id);
+    if (!w) return;
+    const paused = new Set(w.paused_events || []);
+    const keys = new Set(w.events || []);
+    const sections = _devEventGroups
+      .map(g => ({ label: g.label, icon: g.icon, events: (g.events || []).filter(e => keys.has(e.key)).map(e => e.key) }))
+      .filter(s => s.events.length);
+    const placed = new Set(sections.flatMap(s => s.events));
+    const rest = [...keys].filter(k => !placed.has(k)); // events of turned-off features
+    if (rest.length) sections.push({ label: 'Feature off', icon: 'fa-circle-pause', events: rest });
+    const label = k => _devAvailableEvents[k] || k;
+    _devPopOpen(btn, 'dev-pop-events', `
+      <div role="dialog" aria-label="Events of ${escHtml(w.name)}">
+        <div class="dev-pop-head">${keys.size} events</div>
+        <div class="dev-pop-scroll">
+          ${sections.map(s => `
+            <div class="dev-pop-sec">
+              <div class="dev-pop-sec-title"><i class="fa ${escHtml(s.icon || 'fa-bolt')}"></i> ${escHtml(s.label)}</div>
+              ${s.events.map(k => `<div class="dev-pop-ev${paused.has(k) ? ' is-off' : ''}" title="${paused.has(k) ? 'This feature is turned off, so this event is not sent' : ''}">${escHtml(label(k))}</div>`).join('')}
+            </div>`).join('')}
+        </div>
+      </div>`);
+  }
 
   // ── Turned-off banners: View deliveries / Turn on again ──
   $('#dev-wh-off-list')?.addEventListener('click', async e => {
@@ -84423,6 +84557,7 @@ else:
             <label class="dev-event" data-search="${escHtml(`${g.label} ${e.label} ${e.description || ''} ${e.key}`.toLowerCase())}">
               <input type="checkbox" value="${escHtml(e.key)}" ${sel.has(e.key) ? 'checked' : ''}>
               <span class="dev-event-text" title="${escHtml(e.description ? `${e.label} - ${e.description}` : e.label)}"><span class="dev-event-label">${escHtml(e.label)}</span>${e.description ? `<small>${escHtml(e.description)}</small>` : ''}</span>
+              <button type="button" class="dev-sample-btn" data-sample="${escHtml(e.key)}" title="See an example body" aria-label="Example body of ${escHtml(e.label)}"><i class="fa fa-code"></i></button>
             </label>`).join('')}
         </div>`;
       c.appendChild(box);
@@ -84524,7 +84659,10 @@ else:
   // webhooks only) the signing secret. The window glides between the wide and
   // narrow size and the new step slides in from the right.
   let _devWhStepAnim = null;
-  function _devWhStep(step) {
+  // Steps of the New/Edit window: form, secret (after create), sample (an event's body).
+  // dir 1 slides the new step in from the right, -1 from the left (Back).
+  let _devWhCurStep = 'form';
+  function _devWhStep(step, dir = 1) {
     const ov  = $('#dev-webhook-modal');
     const w   = ov.querySelector('.mac-window');
     const secret = step === 'secret';
@@ -84532,14 +84670,18 @@ else:
       && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     const from = animate ? w.getBoundingClientRect() : null;
     if (_devWhStepAnim) { _devWhStepAnim.cancel(); _devWhStepAnim = null; }
+    const formScroll = $('#dev-wh-form-step').scrollTop;
 
     // .mac-window has its own CSS size transition: turn it off while measuring
     w.style.transition = 'none';
-    $('#dev-wh-form-step').style.display   = secret ? 'none' : '';
-    $('#dev-wh-form-foot').style.display   = secret ? 'none' : '';
-    $('#dev-wh-secret-step').style.display = secret ? '' : 'none';
-    $('#dev-wh-secret-foot').style.display = secret ? '' : 'none';
+    ['form', 'secret', 'sample'].forEach(s => {
+      $(`#dev-wh-${s}-step`).style.display = s === step ? '' : 'none';
+      $(`#dev-wh-${s}-foot`).style.display = s === step ? '' : 'none';
+    });
     w.classList.toggle('is-wide', !secret);
+    if (_devWhCurStep === 'form' && step !== 'form') _devWhFormScroll = formScroll;
+    if (step === 'form' && _devWhCurStep !== 'form') $('#dev-wh-form-step').scrollTop = _devWhFormScroll;
+    _devWhCurStep = step;
     const to = w.getBoundingClientRect();
     void w.offsetWidth;
     w.style.transition = '';
@@ -84552,12 +84694,72 @@ else:
         { duration: 340, easing: EASE });
       _devWhStepAnim.onfinish = () => { _devWhStepAnim = null; };
     }
-    if (secret) {
-      $('#dev-wh-secret-step').animate(
-        [{ opacity: 0, transform: 'translateX(28px)' }, { opacity: 1, transform: 'none' }],
+    if (step !== 'form' || dir < 0) {
+      $(`#dev-wh-${step}-step`).animate(
+        [{ opacity: 0, transform: `translateX(${dir < 0 ? -28 : 28}px)` }, { opacity: 1, transform: 'none' }],
         { duration: 300, easing: EASE });
     }
   }
+  let _devWhFormScroll = 0;
+
+  // ── Sample body of one event (picker step and How it works) ──
+  const _devSampleCache = new Map(); // event key => response data, for this window session
+  async function _devLoadSample(key) {
+    if (_devSampleCache.has(key)) return _devSampleCache.get(key);
+    const res = await API.devWebhookEventSample(key);
+    if (res.status !== 200 || !res.body?.data) throw new Error(res.body?.message || 'Could not load the example');
+    _devSampleCache.set(key, res.body.data);
+    return res.body.data;
+  }
+  function _devSampleSourceText(d) {
+    if (d.source === 'delivery') {
+      const when = d.sent_at ? new Date(d.sent_at) : null;
+      const on = when && !isNaN(when.getTime()) ? ' on ' + when.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : '';
+      return `From your last delivery${on}. This is exactly what your server gets.`;
+    }
+    if (d.source === 'sample') return 'An example with made-up values. Real events have the same fields.';
+    return 'No example yet - send a test or wait for a real event.';
+  }
+  let _devSampleBusy = false;
+  async function _devWhOpenSample(btn) {
+    if (_devSampleBusy) return;
+    _devSampleBusy = true;
+    const key = btn.dataset.sample;
+    const icon = btn.innerHTML;
+    btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i>';
+    try {
+      const d = await _devLoadSample(key);
+      $('#dev-wh-sample-label').textContent = d.label || key;
+      $('#dev-wh-sample-key').textContent = key;
+      $('#dev-wh-sample-source').innerHTML = `<i class="fa ${d.source === 'delivery' ? 'fa-circle-check' : 'fa-circle-info'}"></i><span>${escHtml(_devSampleSourceText(d))}</span>`;
+      $('#dev-wh-sample-json').textContent = JSON.stringify(d.body, null, 2);
+      $('#dev-wh-sample-step').scrollTop = 0;
+      _devWhStep('sample', 1);
+    } catch (err) {
+      toast(err.message || 'Could not load the example', 'error');
+    } finally {
+      btn.innerHTML = icon;
+      _devSampleBusy = false;
+    }
+  }
+  // The { } button sits inside the event's <label>: stop it from ticking the box
+  $('#dev-wh-events')?.addEventListener('click', e => {
+    const btn = e.target.closest('.dev-sample-btn');
+    if (!btn) return;
+    e.preventDefault();
+    e.stopPropagation();
+    _devWhOpenSample(btn);
+  });
+  $('#dev-wh-sample-back')?.addEventListener('click', () => _devWhStep('form', -1));
+  $('#dev-wh-sample-copy')?.addEventListener('click', () => {
+    copyToClipboard($('#dev-wh-sample-json').textContent || '').then(() => toast('Copied', 'success')).catch(() => {});
+  });
+  // Esc on the sample step goes Back instead of closing the window
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || _devWhCurStep !== 'sample' || $('#dev-webhook-modal').style.display !== 'flex') return;
+    e.preventDefault(); e.stopPropagation();
+    _devWhStep('form', -1);
+  }, true);
   function _devWhShowSecret(wh) {
     $('#dev-wh-secret-name').textContent   = wh.name || 'Webhook';
     $('#dev-wh-secret-name').title         = wh.name || '';
@@ -84586,6 +84788,7 @@ else:
     $('#dev-wh-name').value = wh?.name || ''; $('#dev-wh-url').value = wh?.url || '';
     _devWhUrlHint();
     $('#dev-webhook-modal-alert').style.display = 'none';
+    _devSampleCache.clear(); // new deliveries may have come in since
     _buildEventCheckboxes(wh?.events || []);
     _devShowPausedEvents(wh);
     _devSheetShow($('#dev-webhook-modal'));
@@ -84761,12 +84964,14 @@ else:
       </div>
       ${code('dev-deliv-headers', 'Headers sent', headers)}
       ${code('dev-deliv-payload', 'JSON sent', JSON.stringify(d.payload ?? {}, null, 2))}
-      ${code('dev-deliv-reply', 'Reply from your server', d.response_body)}`;
+      ${code('dev-deliv-reply', 'Reply from your server', d.response_body)}
+      ${d.curl ? `<div class="cwa-note"><i class="fa fa-terminal"></i><span><b>Copy as cURL</b> sends this delivery from your own computer. It runs in Terminal, Git Bash or WSL, not in Windows cmd. The signature has the original time, so a server that refuses old requests will refuse it too - use Send again for a fresh one.</span></div>` : ''}`;
   }
   function _dlShowDetail(d, dir) {
     _dl.detail = d;
     _dlSwap(_dlDetailHtml(d),
       `<button type="button" class="cwa-btn" id="dev-deliv-back"><i class="fa fa-chevron-left"></i> Back</button>
+       ${d.curl ? '<button type="button" class="cwa-btn" id="dev-deliv-curl"><i class="fa fa-terminal"></i> Copy as cURL</button>' : ''}
        <button type="button" class="cwa-btn cwa-btn--primary" id="dev-deliv-again"><i class="fa fa-paper-plane"></i> Send again</button>`, dir);
   }
   async function _dlOpenDetail(btn) {
@@ -84808,6 +85013,10 @@ else:
     const copy = e.target.closest('.dev-deliv-copy');
     if (copy) {
       copyToClipboard($(`#${copy.dataset.copy}`)?.textContent || '').then(() => toast('Copied', 'success')).catch(() => {});
+      return;
+    }
+    if (e.target.closest('#dev-deliv-curl') && _dl.detail?.curl) {
+      copyToClipboard(_dl.detail.curl).then(() => toast('cURL command copied', 'success')).catch(() => {});
       return;
     }
     const again = e.target.closest('#dev-deliv-again');

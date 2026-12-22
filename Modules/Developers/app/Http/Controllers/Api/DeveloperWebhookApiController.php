@@ -184,6 +184,19 @@ class DeveloperWebhookApiController extends Controller
         ], $result['ok'] ? 200 : 422);
     }
 
+    /**
+     * An example body for one event: the latest real one this business sent,
+     * else a written sample, else the outer body with empty data.
+     */
+    public function eventSample(Request $request, string $event): JsonResponse
+    {
+        $business = $this->businessOrAbort($request);
+        $sample = $this->dispatcher->sampleFor($business, $event);
+        abort_if($sample === null, 404, 'Unknown event.');
+
+        return response()->json(['data' => $sample]);
+    }
+
     private function findDelivery(Business $business, int $webhookId, int $deliveryId): WebhookDelivery
     {
         return WebhookDelivery::where('business_id', $business->id)
@@ -215,6 +228,8 @@ class DeveloperWebhookApiController extends Controller
             $row['request_headers'] = $headers;
             $row['payload']         = $d->payload;
             $row['response_body']   = $d->response_body;
+            // Built here, from the same bytes that were signed, so the signature still matches
+            $row['curl']            = $d->webhook ? $this->dispatcher->curlFor($d->webhook, $d) : null;
         }
 
         return $row;
@@ -266,7 +281,7 @@ class DeveloperWebhookApiController extends Controller
             'last_error'        => $w->last_error,
             'last_failed_at'    => $w->last_failed_at?->toIso8601String(), // with offset, for "5 min ago"
             'disabled_at'       => $w->disabled_at?->toIso8601String(),
-            'last_triggered_at' => $w->last_triggered_at?->toDateTimeString(),
+            'last_triggered_at' => $w->last_triggered_at?->toIso8601String(),
             'created_at'        => $w->created_at?->toDateTimeString(),
         ];
     }

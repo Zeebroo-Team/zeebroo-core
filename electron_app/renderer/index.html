@@ -28642,6 +28642,25 @@ def zeebroo_webhook():
     <div class="mac-footer dev-sheet-foot" id="dev-wh-secret-foot" style="display:none">
       <button type="button" class="cwa-btn cwa-btn--primary" id="dev-wh-secret-done">Done</button>
     </div>
+
+    <!-- From the event picker: an example body of one event. Back keeps the ticks. -->
+    <div class="mac-scroll dev-sheet-body" id="dev-wh-sample-step" style="display:none">
+      <div class="dev-sample-head">
+        <span class="dev-sample-icon"><i class="fa fa-code"></i></span>
+        <div class="dev-sample-title">
+          <b id="dev-wh-sample-label"></b>
+          <code id="dev-wh-sample-key"></code>
+        </div>
+      </div>
+      <div class="cwa-note" id="dev-wh-sample-source"></div>
+      <div class="dev-sample-body">
+        <button type="button" class="cwa-btn cwa-btn--sm dev-sample-copy" id="dev-wh-sample-copy"><i class="fa fa-copy"></i> Copy</button>
+        <pre id="dev-wh-sample-json"></pre>
+      </div>
+    </div>
+    <div class="mac-footer dev-sheet-foot" id="dev-wh-sample-foot" style="display:none">
+      <button type="button" class="cwa-btn" id="dev-wh-sample-back"><i class="fa fa-chevron-left"></i> Back</button>
+    </div>
   </div>
 </div>
 

@@ -10,6 +10,7 @@ use Modules\Developers\Jobs\SendWebhookJob;
 use Modules\Developers\Models\Webhook;
 use Modules\Developers\Models\WebhookDelivery;
 use Modules\Developers\Support\WebhookEvents;
+use Modules\Developers\Support\WebhookEventSamples;
 use Modules\Developers\Support\WebhookUrl;
 use Modules\Pos\Services\PosNotificationService;
 
@@ -124,7 +125,7 @@ class WebhookDispatcher
             return ['error' => $problem] + $out;
         }
 
-        $body      = json_encode($envelope, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        $body      = $this->encode($envelope);
         $timestamp = (string) time();
         $headers   = [
             'Content-Type'        => 'application/json',
@@ -223,6 +224,69 @@ class WebhookDispatcher
         } catch (\Throwable $e) {
             Log::warning('Webhook turned off, but the notification failed', ['webhook_id' => $hook->id, 'error' => $e->getMessage()]);
         }
+    }
+
+    /**
+     * An example body of one event: the latest real one this business sent
+     * (source "delivery"), else a written sample ("sample"), else the outer
+     * body with empty data ("empty"). Null for an unknown event.
+     */
+    public function sampleFor(Business $business, string $event): ?array
+    {
+        $label = WebhookEvents::all()[$event] ?? null;
+        if ($label === null) {
+            return null;
+        }
+
+        $last = WebhookDelivery::where('business_id', $business->id)
+            ->where('event', $event)
+            ->where('is_test', false)
+            ->orderByDesc('id')
+            ->first();
+
+        if ($last !== null) {
+            return [
+                'event'   => $event,
+                'label'   => $label,
+                'source'  => 'delivery',
+                'sent_at' => $last->created_at?->toIso8601String(),
+                'body'    => $last->payload,
+            ];
+        }
+
+        $data = WebhookEventSamples::dataFor($event);
+
+        return [
+            'event'   => $event,
+            'label'   => $label,
+            'source'  => $data !== null ? 'sample' : 'empty',
+            'sent_at' => null,
+            'body'    => $this->envelope($event, $business, $data ?? []),
+        ];
+    }
+
+    /** The exact body bytes that are signed and sent. */
+    public function encode(array $envelope): string
+    {
+        return (string) json_encode($envelope, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * A shell command that sends a logged delivery again with the same body
+     * and headers (signature included, never the secret). POSIX quoting:
+     * Terminal, Git Bash, WSL - not Windows cmd.
+     */
+    public function curlFor(Webhook $hook, WebhookDelivery $delivery): string
+    {
+        $q = fn (string $s) => "'".str_replace("'", "'\\''", $s)."'";
+
+        $lines = ['curl -X POST '.$q((string) $hook->url)];
+        foreach ((array) ($delivery->request_headers ?? ['Content-Type' => 'application/json']) as $name => $value) {
+            $lines[] = '  -H '.$q($name.': '.(is_array($value) ? implode(', ', $value) : (string) $value));
+        }
+        $lines[] = '  --data-raw '.$q($this->encode((array) $delivery->payload));
+
+        return implode(" \\\n", $lines);
     }
 
     /** Sample event for the Send test button. */
