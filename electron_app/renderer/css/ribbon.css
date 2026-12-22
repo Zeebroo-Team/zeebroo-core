@@ -9001,12 +9001,16 @@ body.dark .han-icon-amber  { color: #fbbf24; }
   display: flex; flex-direction: column; gap: 0;
   padding: 9px 13px; border-bottom: 1px solid var(--border);
 }
-.co-disc-top { display: flex; align-items: center; justify-content: space-between; }
+/* Label on top, % / $ switch and amount on their own full-width line below it,
+   so the amount box stays wide even with a long currency suffix (LKR). */
+.co-disc-top { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; min-width: 0; }
 .co-disc-tag {
   font-size: 10px; font-weight: 800; letter-spacing: .07em; text-transform: uppercase;
   color: var(--text-muted); display: flex; align-items: center; gap: 5px;
+  white-space: nowrap; flex-shrink: 0;
 }
-.co-disc-right { display: flex; align-items: center; gap: 7px; }
+.co-disc-right { display: flex; align-items: center; gap: 7px; min-width: 0; flex: 1 1 100%; }
+.co-disc-type-wrap { flex-shrink: 0; }
 .co-disc-type-wrap {
   display: flex; border: 1.5px solid var(--border); border-radius: 7px; overflow: hidden;
 }
@@ -9018,15 +9022,17 @@ body.dark .han-icon-amber  { color: #fbbf24; }
 .co-disc-type-btn + .co-disc-type-btn { border-left: 1px solid var(--border); }
 .co-disc-type-btn.active { background: #d4a04a; color: #fff; }
 .co-disc-type-btn:not(.active):hover { background: var(--surface); color: var(--text); }
-.co-disc-input-wrap { display: flex; align-items: center; gap: 5px; }
+.co-disc-input-wrap { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1; }
+.co-disc-input::-webkit-outer-spin-button,
+.co-disc-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .co-disc-input {
-  width: 68px; padding: 4px 8px; font-size: 15px; font-weight: 700; text-align: right;
+  width: auto; min-width: 0; flex: 1; padding: 4px 8px; font-size: 15px; font-weight: 700; text-align: right;
   border: 1.5px solid var(--border); border-radius: 7px;
   background: var(--surface2); color: var(--text); outline: none; font-family: inherit;
   transition: border-color .12s;
 }
 .co-disc-input:focus { border-color: #d4a04a; background: var(--surface); }
-.co-disc-pct { font-size: 14px; font-weight: 700; color: var(--text-muted); min-width: 14px; }
+.co-disc-pct { font-size: 14px; font-weight: 700; color: var(--text-muted); min-width: 14px; flex-shrink: 0; }
 
 /* Grand total */
 .co-grand-total {
@@ -9237,6 +9243,7 @@ body.dark .han-icon-amber  { color: #fbbf24; }
   display: flex; flex-direction: column; gap: 0;
   border: 1.5px solid var(--border); border-radius: 9px; overflow: hidden;
 }
+#co-cash-section .co-calc-rows { margin-top: 6px; }
 .co-calc-row {
   display: flex; justify-content: space-between; align-items: center;
   font-size: 12.5px; padding: 8px 12px; border-bottom: 1px solid var(--border);
@@ -9342,6 +9349,34 @@ body.dark .han-icon-amber  { color: #fbbf24; }
 }
 .co-complete-btn:active:not(:disabled) { transform: translateY(0); box-shadow: 0 2px 12px rgba(22,163,74,.3); }
 .co-complete-btn:disabled { opacity: .5; cursor: not-allowed; box-shadow: none; transform: none; }
+/* If the column still has to scroll, Complete Sale stays pinned to the bottom */
+.co-right > .co-complete-btn { position: sticky; bottom: 0; z-index: 2; }
+
+/* Short screens: tighten the payment column so Complete Sale fits without scrolling */
+@media (max-height: 820px) {
+  .co-right { gap: 7px; padding-top: 10px; padding-bottom: 10px; }
+  .co-pay-method { padding: 7px 4px; }
+  .co-pay-method i { font-size: 16px; }
+  .co-right .co-promo-row .co-gc-toggle { padding: 4px 8px; }
+  .co-right .co-field-label { margin-bottom: 2px; }
+  .co-amount-input { padding: 3px 12px; font-size: 24px; }
+  .co-calc-row { padding: 5px 12px; }
+  .co-calc-row strong { font-size: 14px; }
+  .co-numpad { gap: 5px; grid-auto-rows: minmax(26px, 1fr); }
+  .co-key { font-size: 16px; }
+  .co-notes textarea { height: 32px; padding: 6px 12px; }
+  .co-complete-btn { padding: 10px; font-size: 15px; }
+}
+@media (max-height: 700px) {
+  .co-right { gap: 5px; padding-top: 8px; padding-bottom: 8px; }
+  .co-pay-method { padding: 5px 4px; font-size: 12px; }
+  .co-amount-input { font-size: 20px; }
+  .co-calc-row { padding: 4px 12px; font-size: 12px; }
+  .co-numpad { gap: 4px; grid-auto-rows: minmax(23px, 1fr); }
+  .co-key { font-size: 14px; }
+  .co-notes textarea { height: 28px; padding: 4px 12px; }
+  .co-complete-btn { padding: 8px; font-size: 14px; }
+}
 
 /* Credit notice */
 .co-credit-notice {
@@ -9728,6 +9763,52 @@ body.dark .han-icon-amber  { color: #fbbf24; }
   transition: opacity .12s;
 }
 .po-add-btn:hover { opacity: .88; }
+
+/* Inventory / Ingredients switch (shown only when the restaurant feature is on) */
+.po-kind-switch {
+  display: inline-flex; flex-shrink: 0; padding: 2px; gap: 0;
+  border-radius: 8px; background: var(--surface2); box-shadow: inset 0 0 0 1px var(--border);
+}
+.po-kind-btn {
+  display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px;
+  border: 0; border-radius: 6px; background: transparent; color: var(--text-muted);
+  font: inherit; font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer;
+  transition: background .15s, color .15s, box-shadow .15s;
+}
+.po-kind-btn:hover { color: var(--text); }
+.po-kind-btn.active { background: var(--surface); color: var(--accent); box-shadow: 0 0 0 .5px rgba(0,0,0,.08), 0 1px 2px rgba(0,0,0,.14); }
+.po-kind-btn:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(0,122,255,.35); }
+
+/* New PO chooser window */
+.po-kind-window { width: 520px; max-width: calc(100vw - 32px); }
+.po-kind-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.po-kind-card {
+  display: flex; flex-direction: column; gap: 8px; padding: 16px 18px; margin: 0; width: 100%;
+  border: 0; border-radius: 12px; text-align: left; font: inherit; color: var(--mac-text); cursor: pointer; outline: none;
+  background: var(--mac-panel); box-shadow: 0 0 0 .5px var(--mac-line), 0 1px 3px rgba(0,0,0,.05);
+  transition: box-shadow .2s ease, transform .2s ease;
+}
+.po-kind-card:hover { box-shadow: 0 0 0 .5px var(--mac-line), 0 6px 18px rgba(0,0,0,.08); transform: translateY(-1px); }
+.po-kind-card:focus-visible { box-shadow: 0 0 0 .5px var(--mac-line), 0 0 0 3.5px rgba(0,122,255,.38); }
+.po-kind-card.is-selected,
+.po-kind-card.is-selected:hover { box-shadow: 0 0 0 2px var(--mac-accent, #007aff), 0 8px 22px rgba(0,122,255,.14); transform: none; }
+.po-kind-card-head { display: flex; align-items: center; justify-content: space-between; }
+.po-kind-card-icon {
+  width: 34px; height: 34px; border-radius: 9px; display: flex; align-items: center; justify-content: center;
+  font-size: 15px; color: #fff; background: linear-gradient(#0a84ff, #0060df); box-shadow: 0 1px 2px rgba(0,0,0,.2);
+}
+.po-kind-card-icon--ingr { background: linear-gradient(#0a84ff, #0060df); }
+.po-kind-window .mac-title-icon { background: linear-gradient(#0a84ff, #0060df); color: #fff; }
+.po-kind-check {
+  width: 20px; height: 20px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  box-shadow: inset 0 0 0 1.5px var(--mac-line); color: transparent; font-size: 10px;
+  transition: background-color .18s ease, box-shadow .18s ease, color .18s ease, transform .18s ease;
+}
+.po-kind-card.is-selected .po-kind-check { background: var(--mac-accent, #007aff); box-shadow: none; color: #fff; transform: scale(1.06); }
+.po-kind-card h3 { margin: 2px 0 0; font-size: 14.5px; font-weight: 600; }
+.po-kind-card-desc { font-size: 12.5px; color: var(--mac-muted); line-height: 1.5; }
+#po-kind-modal .mac-footer { justify-content: flex-end; }
+@media (prefers-reduced-motion: reduce) { .po-kind-card, .po-kind-check, .po-kind-btn { transition: none; } }
 
 .po-body { display: flex; flex: 1; min-height: 0; }
 
@@ -14716,6 +14797,11 @@ body.dark .pc-modal-head {
 .co-gc-sub { font-size: 11px; color: var(--text-muted); }
 .co-gc-amt { color: #db2777; font-size: 14px; white-space: nowrap; }
 .co-gc-applied .co-gc-x { height: 28px; }
+/* Coupon + gift card side by side; the one being entered or applied wraps to a full-width line */
+.co-promo-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.co-promo-row > .co-gc { flex: 1 1 0; min-width: 0; }
+.co-promo-row > .co-gc:has(> .co-gc-toggle[style*="none"]) { flex-basis: 100%; }
+.co-promo-row .co-gc-toggle { padding: 7px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Gift card groups (list pane) */
 #gc-form-view .gc-f-block { display: flex; flex-direction: column; gap: 8px; }
 .gc-group-head { position: relative; padding-left: 4px; }

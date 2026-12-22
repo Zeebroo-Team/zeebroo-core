@@ -2,6 +2,7 @@
    Restaurant - ingredients thrown away, and counting the real stock.
 
    window.RstStock.waste(ingredient, onSaved)   one ingredient, with a reason
+                                                (null: pick the ingredient first)
    window.RstStock.count(onSaved)               every ingredient: type what you
                                                 have, review, save
 
@@ -67,16 +68,103 @@
     };
   }
 
+  /**
+   * Swap a window's content: the window glides to its new height and the
+   * content slides in (forward from the right, back from the left).
+   */
+  function glide(win, scroll, draw, forward) {
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const from = win.offsetHeight;
+    win.style.transition = 'none'; // .mac-window has its own height transition: it would fight this one
+    win.style.height = '';
+    draw();
+    const to = win.offsetHeight;
+    scroll.scrollTop = 0;
+    scroll.classList.remove('rsk-in-right', 'rsk-in-left');
+    if (reduce || from === to) { win.style.transition = ''; return; }
+    win.style.height = `${from}px`;
+    void win.offsetHeight;
+    win.style.transition = 'height .22s ease';
+    win.style.height = `${to}px`;
+    scroll.classList.add(forward ? 'rsk-in-right' : 'rsk-in-left');
+    setTimeout(() => { win.style.transition = ''; win.style.height = ''; }, 240);
+  }
+
   // ── Waste ────────────────────────────────────────────────────────────────
+  /**
+   * ing: the ingredient. Null = pick it first, in the same window
+   * (Restaurant > Wastage > Record waste).
+   */
   function waste(ing, onSaved) {
     if (openNow) return;
     openNow = true;
     const ref = crypto.randomUUID(); // the same save sent twice counts once
-    let reason = null, saving = false;
+    const picking = !ing;
+    let reason = null, saving = false, step = picking ? 'pick' : 'form';
+    let items = null, picked = null, loading = false;
 
     const close = () => { if (saving) return; openNow = false; win.remove(); };
-    const win = shell('rsk-waste', 'fa-trash-can', `Waste - ${ing.name}`, `${qty(ing.quantity)} ${ing.unit} in stock`, `
-      <div class="mac-scroll">
+    const win = shell('rsk-waste', 'fa-trash-can', picking ? 'Record waste' : `Waste - ${ing.name}`,
+      picking ? 'Pick what was thrown away' : `${qty(ing.quantity)} ${ing.unit} in stock`,
+      '<div class="mac-scroll" data-body></div>',
+      `<button type="button" class="po-btn-ghost" data-back>Cancel</button><button type="button" class="po-btn-primary" data-go>${picking ? 'Continue' : 'Record waste'}</button>`, close);
+
+    const { el } = win;
+    const box  = el.querySelector('.mac-window'), body = el.querySelector('[data-body]');
+    const go   = el.querySelector('[data-go]'), back = el.querySelector('[data-back]');
+    const head = el.querySelector('.mac-title-main'), sub = el.querySelector('.mac-title-sub');
+    const $in  = sel => body.querySelector(sel);
+    const why  = () => (reason === OTHER ? $in('.rri-other').value.trim() : reason);
+    const say  = msg => { const e = $in('.rri-error'); if (!e) return; e.textContent = msg || ''; e.style.display = msg ? '' : 'none'; };
+
+    // ── Step 1: which ingredient ──
+    function drawPick() {
+      head.textContent = 'Record waste';
+      sub.textContent  = 'Pick what was thrown away';
+      back.textContent = 'Cancel';
+      go.textContent   = 'Continue';
+      body.innerHTML = `
+        <label class="rso-search rsk-pick-search"><i class="fa fa-magnifying-glass"></i><input type="text" data-search placeholder="Search ingredients..." aria-label="Search ingredients"></label>
+        <div class="rsk-pick" role="listbox" aria-label="Ingredients" data-list></div>`;
+      drawList();
+    }
+
+    function drawList() {
+      const list = $in('[data-list]');
+      if (!list) return;
+      if (!items) { list.innerHTML = `<div class="rso-empty">${loading ? '<i class="fa fa-spinner fa-spin"></i> Loading ingredients...' : 'Could not load your ingredients. Close this window and try again.'}</div>`; go.disabled = true; return; }
+      const q    = ($in('[data-search]')?.value || '').trim().toLowerCase();
+      const rows = items.filter(i => !q || i.name.toLowerCase().includes(q));
+      list.innerHTML = rows.length ? rows.map(i => `
+        <button type="button" class="rsk-pick-row${picked?.id === i.id ? ' is-picked' : ''}" role="option" aria-selected="${picked?.id === i.id}" data-pick="${i.id}">
+          <span class="rsk-pick-name">${escHtml(i.name)}</span>
+          <span class="rsk-pick-stock${i.quantity <= 0 ? ' is-out' : ''}">${i.quantity <= 0 ? 'Out of stock' : `${qty(i.quantity)} ${escHtml(i.unit)}`}</span>
+          <span class="rsk-pick-check"><i class="fa fa-check"></i></span>
+        </button>`).join('')
+        : `<div class="rso-empty">${q ? 'No ingredient with that name.' : 'No ingredients yet. Add them in Inventory > Ingredients first.'}</div>`;
+      go.disabled = !picked;
+    }
+
+    async function loadItems() {
+      loading = true;
+      drawList();
+      const res = await API.rstIngredients('');
+      loading = false;
+      if (!el.isConnected) return;
+      items = res.status === 200 && Array.isArray(res.body?.data) ? res.body.data : null;
+      if (!items && isOffline(res)) { $in('[data-list]').innerHTML = `<div class="rso-empty">${escHtml(ONLINE)}</div>`; return; }
+      drawList();
+      $in('[data-search]')?.focus();
+    }
+
+    // ── Step 2: how much and why ──
+    function drawForm() {
+      head.textContent = `Waste - ${ing.name}`;
+      sub.textContent  = `${qty(ing.quantity)} ${ing.unit} in stock`;
+      back.textContent = picking ? 'Back' : 'Cancel';
+      go.textContent   = 'Record waste';
+      reason = null;
+      body.innerHTML = `
         <label class="rsk-qty"><span>How much was thrown away?</span>
           <span class="rsk-field"><input type="text" inputmode="decimal" data-qty placeholder="0" aria-label="Quantity"><em>${escHtml(ing.unit)}</em></span>
         </label>
@@ -89,33 +177,35 @@
           <div><span>Value</span><b data-value>-</b></div>
           <div><span>Left in stock</span><b data-left>-</b></div>
         </div>
-        <div class="co-alert rri-error" role="alert" style="display:none"></div>
-      </div>`,
-      '<button type="button" class="po-btn-ghost" data-close>Cancel</button><button type="button" class="po-btn-primary" data-go>Record waste</button>', close);
-
-    const { el } = win;
-    const input = el.querySelector('[data-qty]'), other = el.querySelector('.rri-other');
-    const go = el.querySelector('[data-go]'), error = el.querySelector('.rri-error');
-    const why = () => (reason === OTHER ? other.value.trim() : reason);
-    const say = msg => { error.textContent = msg || ''; error.style.display = msg ? '' : 'none'; };
+        <div class="co-alert rri-error" role="alert" style="display:none"></div>`;
+      redraw();
+    }
 
     function redraw() {
-      const n = num(input.value);
+      const n = num($in('[data-qty]').value);
       const tooMuch = n !== null && round3(ing.quantity - n) < 0;
-      el.querySelector('[data-value]').textContent = n > 0 ? (ing.cost_per_unit > 0 ? money(n * ing.cost_per_unit) : 'No cost set') : '-';
-      el.querySelector('[data-left]').textContent  = n > 0 && !tooMuch ? `${qty(ing.quantity - n)} ${ing.unit}` : '-';
+      $in('[data-value]').textContent = n > 0 ? (ing.cost_per_unit > 0 ? money(n * ing.cost_per_unit) : 'No cost set') : '-';
+      $in('[data-left]').textContent  = n > 0 && !tooMuch ? `${qty(ing.quantity - n)} ${ing.unit}` : '-';
       say(tooMuch ? `You only have ${qty(Math.max(0, ing.quantity))} ${ing.unit} in stock. If that is wrong, do a stock count first.` : '');
       go.disabled = saving || !(n >= 0.001) || tooMuch || !why();
     }
 
+    function toStep(to) {
+      if (to === 'form') ing = picked;
+      step = to;
+      glide(box, body, to === 'form' ? drawForm : drawPick, to === 'form');
+      setTimeout(() => (to === 'form' ? $in('[data-qty]') : $in('[data-search]'))?.focus(), 40);
+    }
+
     async function save() {
       if (go.disabled) return;
-      const n = round3(num(input.value));
+      const n = round3(num($in('[data-qty]').value));
       saving = true;
-      go.disabled = true;
+      go.disabled = back.disabled = true;
       go.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Saving';
       const res = await API.rstWaste(ing.id, { quantity: n, reason: why(), client_ref: ref });
       saving = false;
+      back.disabled = false;
       go.textContent = 'Record waste';
       if (res.status !== 200 || res.offline) { redraw(); say(errorOf(res, 'Could not record it.')); return; }
       close();
@@ -123,23 +213,52 @@
       onSaved?.();
     }
 
-    el.addEventListener('input', redraw);
-    el.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('input')) save(); });
+    el.addEventListener('input', e => {
+      if (step === 'pick') { if (e.target.matches('[data-search]')) drawList(); return; }
+      redraw();
+    });
+    el.addEventListener('keydown', e => {
+      if (e.key !== 'Enter' || !e.target.matches('input')) return;
+      if (step === 'form') { save(); return; }
+      // Enter in the search: the only match, or the one already picked
+      const rows = body.querySelectorAll('[data-pick]');
+      if (rows.length === 1) picked = items.find(i => i.id === Number(rows[0].dataset.pick));
+      if (picked) toStep('form');
+    });
+    el.addEventListener('dblclick', e => {
+      const row = step === 'pick' && e.target.closest('[data-pick]');
+      if (row) { picked = items.find(i => i.id === Number(row.dataset.pick)); toStep('form'); }
+    });
     el.addEventListener('click', e => {
+      if (saving) return;
+      if (e.target.closest('[data-go]')) { if (step === 'form') save(); else if (picked) toStep('form'); return; }
+      if (e.target.closest('[data-back]')) { if (step === 'form' && picking) toStep('pick'); else close(); return; }
+      const row = e.target.closest('[data-pick]');
+      if (row) {
+        picked = items.find(i => i.id === Number(row.dataset.pick));
+        body.querySelectorAll('[data-pick]').forEach(b => {
+          const on = b === row;
+          b.classList.toggle('is-picked', on);
+          b.setAttribute('aria-selected', String(on));
+        });
+        go.disabled = false;
+        return;
+      }
       const r = e.target.closest('[data-reason]');
-      if (e.target.closest('[data-go]')) { save(); return; }
-      if (!r || saving) return;
+      if (!r) return;
       reason = r.dataset.reason;
-      el.querySelectorAll('[data-reason]').forEach(b => {
+      body.querySelectorAll('[data-reason]').forEach(b => {
         b.classList.toggle('is-picked', b === r);
         b.setAttribute('aria-checked', String(b === r));
       });
+      const other = $in('.rri-other');
       other.style.display = reason === OTHER ? '' : 'none';
       if (reason === OTHER) other.focus();
       redraw();
     });
-    redraw();
-    setTimeout(() => input.focus(), 60);
+
+    if (picking) { drawPick(); loadItems(); }
+    else { drawForm(); setTimeout(() => $in('[data-qty]')?.focus(), 60); }
   }
 
   // ── Stock count: what was typed, kept on this PC ─────────────────────────

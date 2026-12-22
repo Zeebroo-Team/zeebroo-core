@@ -23,6 +23,25 @@
 .rsk-sum > div + div { border-top: 1px solid var(--mac-line); }
 .rsk-sum b { font-weight: 600; color: var(--mac-text); }
 
+/* Pick the ingredient first (Restaurant > Wastage > Record waste) */
+.rsk-pick-search { margin-bottom: 12px; }
+.rsk-pick-search input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; box-shadow: none; background: transparent; color: var(--mac-text); font: inherit; font-size: 14px; }
+.rsk-pick { display: flex; flex-direction: column; gap: 6px; max-height: 46vh; overflow-y: auto; padding: 2px; }
+.rsk-pick-row {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border: 1px solid var(--mac-line); border-radius: 10px;
+  background: var(--mac-panel); color: var(--mac-text); font: inherit; font-size: 14px; text-align: left; cursor: pointer;
+}
+.rsk-pick-row:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--mac-line)); }
+.rsk-pick-row.is-picked { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent); }
+.rsk-pick-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.rsk-pick-stock { font-size: 12.5px; color: var(--mac-muted); white-space: nowrap; }
+.rsk-pick-stock.is-out { color: #dc2626; }
+.rsk-pick-check {
+  display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%;
+  border: 1.5px solid var(--mac-line); color: transparent; font-size: 10px; flex-shrink: 0;
+}
+.rsk-pick-row.is-picked .rsk-pick-check { border-color: var(--accent); background: var(--accent); color: #fff; }
+
 /* ── Stock count ── */
 .mac-window.rsk-count { width: 860px; max-width: 96vw; height: 84vh; max-height: 820px; display: flex; flex-direction: column; }
 .rsk-tools { display: flex; align-items: center; gap: 16px; padding: 14px 22px 12px; }

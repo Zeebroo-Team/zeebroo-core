@@ -91,6 +91,9 @@ class OrderService
                 $this->recalculate($order);
             }
 
+            // Only Inventory products (no food): nothing for the kitchen, it is served now
+            $this->followItems($order);
+
             if ($order->table_id) {
                 app(TableStatusService::class)->occupy((int) $order->table_id);
             }
@@ -223,6 +226,11 @@ class OrderService
     /** Has the kitchen started this dish (or its order)? Then removing it needs a reason. */
     public function kitchenStarted(Order $order, OrderItem $item): bool
     {
+        // An Inventory product (a soda bottle) is never cooked: it just goes back into stock
+        if ($item->product_id) {
+            return false;
+        }
+
         return $order->status !== Order::STATUS_PENDING || ! in_array($item->status, [null, 'pending'], true);
     }
 
@@ -285,6 +293,9 @@ class OrderService
             ]);
 
             foreach ([$item, ...$parts] as $line) {
+                if ($line->product_id) {
+                    continue; // no recipe: its stock comes back below
+                }
                 if ($order->status === Order::STATUS_SERVED) {
                     $this->ingredients->restoreForItem($order, $line, min($qty, $line->quantity), $made);
                 } elseif ($made) {

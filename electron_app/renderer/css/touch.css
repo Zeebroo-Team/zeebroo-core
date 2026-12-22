@@ -755,6 +755,32 @@ body.touch-layout .co-complete-btn {
   border-radius: 14px;
 }
 
+/* Short screens: smaller touch targets so Complete Sale fits without scrolling */
+@media (max-height: 860px) {
+  body.touch-layout .co-right { gap: 7px; padding-top: 10px; padding-bottom: 10px; }
+  body.touch-layout .co-pay-methods { gap: 8px; }
+  body.touch-layout .co-pay-method { min-height: 48px; padding: 8px 6px; font-size: 14px; }
+  body.touch-layout .co-pay-method i { font-size: 19px; }
+  body.touch-layout .co-right .co-promo-row .co-gc-toggle { padding: 5px 8px; }
+  body.touch-layout .co-amount-input { min-height: 50px; padding: 3px 14px; font-size: 28px; }
+  body.touch-layout .co-calc-row { padding: 7px 14px; }
+  body.touch-layout .co-calc-row strong { font-size: 16px; }
+  body.touch-layout .co-numpad { gap: 6px; grid-auto-rows: minmax(40px, 1fr); }
+  body.touch-layout .co-key { min-height: 40px; font-size: 21px; }
+  body.touch-layout .co-notes textarea { min-height: 38px; height: 38px; padding: 7px 12px; }
+  body.touch-layout .co-complete-btn { min-height: 52px; padding: 10px; font-size: 17px; }
+}
+@media (max-height: 740px) {
+  body.touch-layout .co-right { gap: 5px; padding-top: 8px; padding-bottom: 8px; }
+  body.touch-layout .co-pay-method { min-height: 42px; padding: 6px; font-size: 13px; }
+  body.touch-layout .co-amount-input { min-height: 44px; font-size: 24px; }
+  body.touch-layout .co-calc-row { padding: 5px 14px; font-size: 13px; }
+  body.touch-layout .co-numpad { gap: 5px; grid-auto-rows: minmax(34px, 1fr); }
+  body.touch-layout .co-key { min-height: 34px; font-size: 19px; }
+  body.touch-layout .co-notes textarea { min-height: 32px; height: 32px; padding: 5px 12px; }
+  body.touch-layout .co-complete-btn { min-height: 46px; font-size: 16px; }
+}
+
 /* Bill discount: the % / $ switch and amount move onto their own line. */
 body.touch-layout .co-disc-top { flex-wrap: wrap; gap: 8px; }
 body.touch-layout .co-disc-right { flex: 1 1 100%; }

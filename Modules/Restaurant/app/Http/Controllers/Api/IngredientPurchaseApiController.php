@@ -43,6 +43,16 @@ class IngredientPurchaseApiController extends Controller
             $query->where('status', $status);
         }
 
+        // Search box in the desktop Inventory > Purchase Orders > Ingredients list
+        $q = trim((string) $request->query('q', ''));
+        if ($q !== '') {
+            $like = '%' . addcslashes($q, '%_\\') . '%';
+            $query->where(function ($w) use ($like) {
+                $w->where('po_number', 'like', $like)
+                  ->orWhereHas('supplier', fn ($s) => $s->where('name', 'like', $like));
+            });
+        }
+
         $query->orderByDesc('purchase_date')->orderByDesc('id');
         $paginated = $query->paginate($perPage, ['*'], 'page', $page);
 

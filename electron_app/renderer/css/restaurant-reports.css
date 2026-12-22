@@ -54,6 +54,9 @@ body.dark .rrp-custom input { color-scheme: dark; }
 .rrp-card h4 button { border: 0; background: none; color: var(--accent); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
 .rrp-card h4 button:hover { text-decoration: underline; }
 .rrp-panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+.rrp-waste-sum { display: flex; flex-direction: column; gap: 2px; margin-bottom: 12px; }
+.rrp-waste-sum b { font-size: 20px; font-weight: 700; color: var(--text); }
+.rrp-waste-sum span { font-size: 12px; color: var(--text-muted); }
 .rrp-none { margin: 0; font-size: 12.5px; color: var(--text-muted); }
 .rrp-list { margin: 0; padding: 0; list-style: none; }
 .rrp-list li { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; font-size: 12.5px; color: var(--text); }

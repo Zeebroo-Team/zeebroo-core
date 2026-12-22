@@ -112,7 +112,7 @@
             </select>
           </label>
         </div>
-        <p class="rss-note">The order slip shows the order number in large print and the items. It prints when the order is sent to the kitchen, and as a customer copy after payment.</p>
+        <p class="rss-note">The order slip shows the order number in large print and the items. It prints when the order is sent to the kitchen. After payment only the paid bill prints.</p>
       </div>
       <div class="po-aim-footer mac-footer">
         <button type="button" class="po-btn-ghost" data-rss-close>Cancel</button>

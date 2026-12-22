@@ -1,6 +1,6 @@
 'use strict';
 
-// Restaurant > Reports: overview, sales, payments, best sellers, food cost and stock.
+// Restaurant > Reports: overview, sales, payments, best sellers, food cost, stock and wastage.
 // Server side: Modules/Restaurant RestaurantReportApiController. The open page
 // refreshes by itself; offline it shows the copy of these figures kept on this PC.
 window.RstReports = (() => {
@@ -105,7 +105,17 @@ window.RstReports = (() => {
       ${card('Best sellers', 'dishes', p.dishes.length ? `<div class="rrp-bars">${p.dishes.map(d => barHtml(d.name, d.quantity / most, `${d.quantity} sold`)).join('')}</div>` : '', 'Nothing sold yet.')}
       ${card('Payments', 'payments', list(p.payments.map(x => `<li><span>${escHtml(x.name)}</span><b>${escHtml(fmt('money', x.amount))}</b></li>`)), 'No payments yet.')}
       ${card('Low stock', 'stock', list(p.low_stock.map(x => `<li><span>${escHtml(x.name)}</span><b>${escHtml(fmt('qty', x.quantity))} ${escHtml(x.unit)}</b></li>`)), 'All ingredients are above their low stock level.')}
+      ${p.waste ? card('Wastage', 'wastage', wastePanelHtml(p.waste), 'Nothing was thrown away.') : ''}
     </div>`;
+  }
+
+  /** Overview > Wastage: the value, its share of dish sales and the biggest reasons. */
+  function wastePanelHtml(w) {
+    if (!w.entries) return '';
+    const most = Math.max(0.01, ...w.reasons.map(r => r.value));
+    return `<div class="rrp-waste-sum"><b>${escHtml(fmt('money', w.value))}</b>
+        <span>${w.pct != null ? `${escHtml(fmt('pct', w.pct))} of dish sales · ` : ''}${escHtml(fmt('int', w.entries))} ${w.entries === 1 ? 'entry' : 'entries'}</span></div>
+      ${w.reasons.length ? `<div class="rrp-bars">${w.reasons.map(r => barHtml(r.name, r.value / most, fmt('money', r.value))).join('')}</div>` : ''}`;
   }
 
   function sortedRows(d) {
@@ -140,6 +150,7 @@ window.RstReports = (() => {
     if (st.page === 'stock' && view === 'waste') return ['No waste recorded', 'Click Waste next to an ingredient when food is thrown away.'];
     if (st.page === 'stock' && view === 'counts') return ['Nothing missing or extra', 'Click Stock Count in the Ingredients tab to compare your real stock with the system.'];
     if (st.page === 'stock') return view === 'low' ? ['Nothing is running low', 'Every ingredient is above its low stock level.'] : ['No ingredients yet', 'Add ingredients in the Ingredients tab to follow stock here.'];
+    if (st.page === 'wastage') return ['No waste in this period', 'Record waste in the Wastage tab. Cancelled orders and removed dishes whose food was made show here too.'];
     if (st.page === 'food-cost') {
       if (view === 'high') return ['No high cost dishes', 'Every dish with a known cost is within your limit.'];
       if (view === 'missing') return ['Every dish has a cost', 'All recipes and ingredient prices are filled in.'];

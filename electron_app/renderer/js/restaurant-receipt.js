@@ -5,8 +5,8 @@
 // print straight away, or follow Settings - Printer.
 //  - the paid bill after payment
 //  - "Preview Bill" before payment, marked BILL - NOT PAID
-//  - the order slip at Send to Kitchen and the customer copy after payment:
-//    the order number in large print with the dishes (ask / always / never)
+//  - the order slip at Send to Kitchen: the order number in large print with
+//    the dishes (ask / always / never). Not printed again after payment.
 (() => {
   const r2  = v => Math.round((Number(v) || 0) * 100) / 100;
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -257,17 +257,6 @@
     const pick = (typeof _rst !== 'undefined' && _rst.receipt?.bill_print) || 'pos';
     const preview = pick === 'pos' ? cfg?.showPreview !== false : pick === 'preview';
     return { cfg, preview };
-  }
-
-  /** Resolves once the overlay is hidden (the cashier closed the preview). */
-  function whenClosed(el) {
-    if (!el || el.style.display === 'none') return Promise.resolve();
-    return new Promise(resolve => {
-      const obs = new MutationObserver(() => {
-        if (el.style.display === 'none') { obs.disconnect(); resolve(); }
-      });
-      obs.observe(el, { attributes: true, attributeFilter: ['style'] });
-    });
   }
 
   /** The bill: the receipt preview (with Print), or straight to the printer. Returns true when the preview is open. */
@@ -534,25 +523,17 @@
 
   // ── Public ───────────────────────────────────────────────────────────────
   /**
-   * After a payment: the paid bill, then the customer copy once the whole bill
-   * is paid. Everything is read before the first await, so the caller may clear
-   * the tab straight after calling this.
+   * After a payment: the paid bill only. It is the customer's receipt, so no
+   * second "customer copy" slip follows (the order slip prints at Send to
+   * Kitchen; Reprint Slip still gives one by hand).
    *   sale: receipt sale from rstReceiptBillSale / rstReceiptPartSale
-   *   copy: { orders, cust, total, method } when the bill is now fully paid
    */
-  async function afterPayment(sale, copy = null) {
-    const c = copy ? slipData(copy.orders, copy.cust || {}, { kind: 'paid', total: copy.total, method: copy.method }) : null;
-    const slipToo = c ? await wantsSlip(c) : false;
-    let previewOpen = false;
+  async function afterPayment(sale) {
     try {
-      previewOpen = await showBill(sale);
+      await showBill(sale);
     } catch (err) {
       toast(`Bill not printed: ${err?.message || err}`, 'error');
     }
-    if (!slipToo) return;
-    // One window at a time: the copy's preview follows once the bill preview is closed.
-    if (previewOpen) await whenClosed(document.getElementById('receipt-modal'));
-    await showSlip(c);
   }
 
   /**

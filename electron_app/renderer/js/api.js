@@ -676,9 +676,11 @@ const API = (() => {
     rstWaste:                   (id, body)  => request('POST',   `/restaurant/ingredients/${id}/waste`, body),
     rstSaveStockCount:          (body)      => request('POST',   '/restaurant/stock-counts', body),
     rstIngredientTransactions:  (id)        => request('GET',    `/restaurant/ingredients/${id}/transactions`),
+    rstWasteList:               (f = {})    => request('GET',    `/restaurant/waste?from=${f.from}&to=${f.to}${_qsExtra({ tz: f.tz, source: f.source, reason: f.reason, q: f.q, page: f.page })}`),
+    rstWasteEntry:              (id, tz)    => request('GET',    `/restaurant/waste/${id}${tz ? `?tz=${encodeURIComponent(tz)}` : ''}`),
 
     // Ingredient Purchase Orders
-    rstPoList:       (status, page) => request('GET',    `/restaurant/purchase-orders?status=${status||'all'}&page=${page||1}`),
+    rstPoList:       (status, page, q) => request('GET', `/restaurant/purchase-orders?status=${status||'all'}&page=${page||1}&q=${encodeURIComponent(q||'')}`),
     rstPoShow:       (id)           => request('GET',    `/restaurant/purchase-orders/${id}`),
     rstPoCreate:     (body)         => request('POST',   '/restaurant/purchase-orders', body),
     rstPoUpdate:     (id, body)     => request('PUT',    `/restaurant/purchase-orders/${id}`, body),

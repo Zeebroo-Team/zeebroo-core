@@ -107,7 +107,7 @@ class OrderApiController extends Controller
                 ],
                 // Kitchen stations, for splitting kitchen tickets by printer.
                 'stations'   => $this->settings->stations($business),
-                // Customer copy (order number slip) at Send to Kitchen and after payment: ask / always / never.
+                // Customer copy (order number slip) at Send to Kitchen: ask / always / never.
                 // bill_print: pos (follow Settings - Printer) / preview / print straight away.
                 'receipt'    => [
                     'customer_copy' => $this->settings->customerCopy($business),
@@ -418,6 +418,8 @@ class OrderApiController extends Controller
             'items'                => ['required', 'array', 'min:1'],
             'items.*.menu_item_id' => ['nullable', 'integer'],
             'items.*.menu_id'      => ['nullable', 'integer'],
+            // An Inventory product sold with the food (a bottle of soda)
+            'items.*.product_id'   => ['nullable', 'integer'],
             'items.*.name'         => ['required', 'string', 'max:255'],
             'items.*.quantity'     => ['required', 'integer', 'min:1'],
             'items.*.unit_price'   => ['required', 'numeric', 'min:0'],
@@ -713,6 +715,8 @@ class OrderApiController extends Controller
         return [
             'id'            => (int) $i->id,
             'menu_item_id'  => $i->menu_item_id ? (int) $i->menu_item_id : null,
+            // Set on an Inventory product line: no kitchen, stock already taken
+            'product_id'    => $i->product_id ? (int) $i->product_id : null,
             'name'          => $i->name,
             'quantity'      => (int) $i->quantity,
             'unit_price'    => round((float) $i->unit_price, 2),

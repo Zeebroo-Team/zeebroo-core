@@ -209,7 +209,7 @@
         {
           "label": "Purchasing",
           "items": [
-            { "type": "lg", "id": "rb-orders",            "icon": "fa-truck",              "label": "Purchase Orders" },
+            { "type": "lg", "id": "rb-orders",           "icon": "fa-truck",              "label": "Purchase Orders" },
             { "type": "stack", "items": [
               { "type": "sm", "id": "rb-inv-grn",           "icon": "fa-box-open",         "label": "Goods Receive" },
               { "type": "sm", "id": "rb-inv-cheques",       "icon": "fa-money-check",      "label": "Cheques" }
@@ -385,19 +385,6 @@
       "tab": "restaurant",
       "groups": [
         {
-          "label": "POS",
-          "items": [
-            { "type": "lg", "id": "rb-rst-pos",           "icon": "fa-cash-register",      "label": "Restaurant\nPOS", "primary": true }
-          ]
-        },
-        {
-          "label": "Orders",
-          "items": [
-            { "type": "lg", "id": "rb-rst-new-order",     "icon": "fa-plus",               "label": "New Order" },
-            { "type": "lg", "id": "rb-rst-orders",        "icon": "fa-receipt",            "label": "All Orders" }
-          ]
-        },
-        {
           "label": "Floor",
           "items": [
             { "type": "lg", "id": "rb-rst-tables",        "icon": "fa-table-cells",        "label": "Tables" },
@@ -411,17 +398,6 @@
             { "type": "stack", "items": [
               { "type": "sm", "id": "rb-rst-menu-categories","icon": "fa-layer-group",     "label": "Categories" },
               { "type": "sm", "id": "rb-rst-add-menu-item",  "icon": "fa-plus",           "label": "Add Item" }
-            ]}
-          ]
-        },
-        {
-          "label": "Ingredients",
-          "items": [
-            { "type": "lg", "id": "rb-rst-ingredients",   "icon": "fa-carrot",             "label": "Ingredients" },
-            { "type": "stack", "items": [
-              { "type": "sm", "id": "rb-rst-stock-in",      "icon": "fa-box-open",         "label": "Stock In" },
-              { "type": "sm", "id": "rb-rst-purchase-orders","icon": "fa-truck",           "label": "Purchase Orders" },
-              { "type": "sm", "id": "rb-rst-suppliers",     "icon": "fa-building-user",   "label": "Suppliers" }
             ]}
           ]
         },

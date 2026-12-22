@@ -186,6 +186,35 @@ it('puts packaged stock back batch by batch when a line is removed', function ()
         ->and($order->fresh()->status)->toBe('pending');
 });
 
+it('serves an order of only Inventory products straight away, nothing waits for the kitchen', function () {
+    DB::table('products')->insert(['id' => 7, 'business_id' => 1, 'name' => 'Coke', 'stock_quantity' => 10]);
+    $stock = Mockery::mock(SaleStockConsumptionService::class);
+    $stock->shouldReceive('consumeFifo')->once()->andReturn([['product_stock_layer_id' => 3, 'quantity' => 2.0]]);
+    $svc = rstOrderService($stock);
+
+    $order = rstPlace($svc, 1, null, [['name' => 'Coke', 'product_id' => 7, 'quantity' => 2, 'unit_price' => 200]]);
+
+    expect($order->fresh()->status)->toBe('served')
+        ->and($order->items()->first()->status)->toBe('served')
+        ->and($order->fresh()->total)->toEqual('400.00');
+});
+
+it('keeps an order with food and a product waiting for the kitchen', function () {
+    DB::table('products')->insert(['id' => 7, 'business_id' => 1, 'name' => 'Coke', 'stock_quantity' => 10]);
+    $stock = Mockery::mock(SaleStockConsumptionService::class);
+    $stock->shouldReceive('consumeFifo')->once()->andReturn([['product_stock_layer_id' => 3, 'quantity' => 1.0]]);
+    $svc = rstOrderService($stock);
+
+    $order = rstPlace($svc, 1, null, [
+        ['name' => 'Chicken Kottu', 'quantity' => 1, 'unit_price' => 900],
+        ['name' => 'Coke', 'product_id' => 7, 'quantity' => 1, 'unit_price' => 200],
+    ]);
+
+    expect($order->fresh()->status)->toBe('pending')
+        ->and($order->items()->where('product_id', 7)->first()->status)->toBe('served')
+        ->and($order->fresh()->total)->toEqual('1100.00');
+});
+
 it('cancels an order left with no lines instead of deleting it', function () {
     $svc = rstOrderService();
     $order = rstPlace($svc, 1, 5);

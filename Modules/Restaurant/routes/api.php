@@ -15,6 +15,7 @@ use Modules\Restaurant\Http\Controllers\Api\RestaurantSettingsApiController;
 use Modules\Restaurant\Http\Controllers\Api\SoldOutApiController;
 use Modules\Restaurant\Http\Controllers\Api\StockCountApiController;
 use Modules\Restaurant\Http\Controllers\Api\TableApiController;
+use Modules\Restaurant\Http\Controllers\Api\WasteApiController;
 use Modules\Restaurant\Http\Middleware\RequireRestaurantPermission;
 use Modules\Restaurant\Services\RestaurantReportService;
 use Modules\Pos\Http\Middleware\PosIdempotency;
@@ -147,5 +148,9 @@ Route::middleware(['api', 'auth:sanctum', PosIdempotency::class])->prefix('resta
     Route::post('/ingredients/{ingredient}/waste',      [IngredientApiController::class, 'waste'])        ->middleware($stock)->name('api.restaurant.ingredients.waste');
     Route::post('/stock-counts',                        [StockCountApiController::class, 'store'])        ->middleware($stock)->name('api.restaurant.stock-counts.store');
     Route::get('/ingredients/{ingredient}/transactions', [IngredientApiController::class, 'transactions'])->middleware($stock)->name('api.restaurant.ingredients.transactions');
+
+    // Wastage: everything thrown away, one entry per event ({id} = its first stock movement)
+    Route::get('/waste',      [WasteApiController::class, 'index'])->middleware($stock)->name('api.restaurant.waste.index');
+    Route::get('/waste/{id}', [WasteApiController::class, 'show']) ->middleware($stock)->whereNumber('id')->name('api.restaurant.waste.show');
 
 });
