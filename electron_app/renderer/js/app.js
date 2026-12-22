@@ -3010,10 +3010,10 @@ async function _salSelectSale(id) {
 
   const dateStr = sale.sold_at
     ? new Date(sale.sold_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
-    : '—';
+    : '-';
 
   // Cost / profit — items with no recorded unit_cost count as zero cost and get flagged
-  const warnIcon = '<i class="fa fa-triangle-exclamation sal-profit-warn" title="No cost price recorded — counted as zero"></i>';
+  const warnIcon = '<i class="fa fa-triangle-exclamation sal-profit-warn" title="No cost price recorded - counted as zero"></i>';
   let costTotal = 0, missingCost = false, itemDiscTotal = 0;
 
   const itemsRows = (sale.items || []).map(i => {
@@ -3049,7 +3049,7 @@ async function _salSelectSale(id) {
     <td>${escHtml(i.product_name || '-')}${codes}${wtyBadge}</td>
     <td class="td-r">${qty % 1 === 0 ? parseInt(qty) : qty.toFixed(2)}</td>
     <td class="td-r">${priceCell}</td>
-    <td class="td-r td-muted">${hasCost ? formatMoney(parseFloat(i.unit_cost), {currency: cur}) : '—'}${hasCost ? '' : ' ' + warnIcon}</td>
+    <td class="td-r td-muted">${hasCost ? formatMoney(parseFloat(i.unit_cost), {currency: cur}) : '-'}${hasCost ? '' : ' ' + warnIcon}</td>
     <td class="td-r"><strong>${formatMoney(parseFloat(i.line_total || 0), {currency: cur})}</strong></td>
     <td class="td-r ${lineProf < 0 ? 'sal-profit-neg' : 'sal-profit-pos'}"><strong>${formatMoney(lineProf, {currency: cur})}</strong></td>
   </tr>`;
@@ -3103,8 +3103,8 @@ async function _salSelectSale(id) {
   }
   const chq = sale.cheque;
   if (chq) {
-    const chqDate = chq.cheque_date ? new Date(chq.cheque_date + 'T00:00:00').toLocaleDateString([], { dateStyle: 'medium' }) : '—';
-    const chqWhen = d => d ? new Date(d).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '—';
+    const chqDate = chq.cheque_date ? new Date(chq.cheque_date + 'T00:00:00').toLocaleDateString([], { dateStyle: 'medium' }) : '-';
+    const chqWhen = d => d ? new Date(d).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '-';
     const chqRow  = (label, val) => `<div class="sal-chq-row"><span>${label}</span><span>${val}</span></div>`;
     const chqRows = [
       chqRow('Amount', `<strong>${formatMoney(parseFloat(chq.amount || 0), {currency: cur})}</strong>`),
@@ -3115,13 +3115,13 @@ async function _salSelectSale(id) {
     if (chq.status === 'cleared') {
       chqRows.push(
         chqRow('Claimed', `${escHtml(chqWhen(chq.claimed_at))}${chq.claimed_by ? `<br><span class="sal-chq-who">by ${escHtml(chq.claimed_by)}</span>` : ''}`),
-        chqRow('Deposited into', escHtml(chq.deposit_account?.label || '—')),
+        chqRow('Deposited into', escHtml(chq.deposit_account?.label || '-')),
       );
     }
     if (chq.bounced_at) {
       chqRows.push(chqRow('Bounced', `${escHtml(chqWhen(chq.bounced_at))}${chq.bounce_reason ? `<br><span class="sal-chq-who">${escHtml(chq.bounce_reason)}</span>` : ''}`));
     }
-    if (chq.status === 'cancelled') chqRows.push(chqRow('Cancelled', 'Bill reverted — cheque handed back'));
+    if (chq.status === 'cancelled') chqRows.push(chqRow('Cancelled', 'Bill reverted - cheque handed back'));
     if (chq.notes) chqRows.push(chqRow('Note', `<em>${escHtml(chq.notes)}</em>`));
     totalsHTML += `
     <div class="sal-chq-box">
@@ -3151,7 +3151,7 @@ async function _salSelectSale(id) {
       </div>
       <div class="sal-detail-meta-item">
         <span class="sal-detail-meta-label">Customer</span>
-        <span class="sal-detail-meta-val">${escHtml(sale.customer_name || '—')}</span>
+        <span class="sal-detail-meta-val">${escHtml(sale.customer_name || '-')}</span>
       </div>
       ${sale.cashier?.name ? `<div class="sal-detail-meta-item">
         <span class="sal-detail-meta-label">Cashier</span>
@@ -3162,6 +3162,8 @@ async function _salSelectSale(id) {
         <span class="sal-detail-meta-val"><span class="bs-sales-badge ${isVoided ? 'voided' : 'completed'}">${isVoided ? 'Reverted' : 'Completed'}</span></span>
       </div>
     </div>
+
+    ${_salRstOrdersHtml(sale, cur)}
 
     <div class="sal-section-title">Items</div>
     <table class="sal-items-tbl">
@@ -3194,12 +3196,71 @@ async function _salSelectSale(id) {
   ));
 }
 
+/** Restaurant POS sale: the order(s) it paid, kept for later reference. */
+function _salRstOrdersHtml(sale, cur) {
+  const orders = sale.restaurant_orders || [];
+  if (!orders.length) return '';
+  const when = d => d ? new Date(d).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '-';
+  const row  = (label, val) => val ? `<div class="sal-chq-row"><span>${label}</span><span>${val}</span></div>` : '';
+  const methodLabel = m => ({ cash: 'Cash', card: 'Card', transfer: 'Bank transfer', credit: 'Credit' }[m] || escHtml(m || '-'));
+
+  const blocks = orders.map(o => {
+    const details = [
+      row('Order type', escHtml(o.type_label || '')),
+      row('Table', o.table ? escHtml(o.table) : ''),
+      row('Customer', o.customer_name ? escHtml(o.customer_name) : ''),
+      row('Phone', o.customer_phone ? escHtml(o.customer_phone) : ''),
+      row('Delivery address', o.delivery_address ? escHtml(o.delivery_address) : ''),
+      row('Rider', o.rider_name ? escHtml(o.rider_name) : ''),
+      row('Ordered', escHtml(when(o.ordered_at))),
+      row('Discount', o.discount_label
+        ? `${escHtml(o.discount_label)}${o.discount_reason ? `<br><span class="sal-chq-who">${escHtml(o.discount_reason)}</span>` : ''}${o.discount_by ? `<br><span class="sal-chq-who">by ${escHtml(o.discount_by)}</span>` : ''}`
+        : ''),
+      row('Service charge', o.service_charge_waived ? 'Waived' : ''),
+      row('Order note', o.notes ? `<em>${escHtml(o.notes)}</em>` : ''),
+    ].join('');
+
+    const items = (o.items || []).map(i => {
+      const sub = [
+        i.options_label ? escHtml(i.options_label) : '',
+        (i.combo_items || []).length ? 'With: ' + i.combo_items.map(escHtml).join(', ') : '',
+        i.notes ? `<em>Note: ${escHtml(i.notes)}</em>` : '',
+      ].filter(Boolean).map(t => `<div class="sal-rst-item-sub">${t}</div>`).join('');
+      return `<div class="sal-rst-item">
+        <span class="sal-rst-qty">${i.quantity}x</span>
+        <div class="sal-rst-item-main"><div>${escHtml(i.name || '-')}${i.is_product ? ' <span class="sal-rst-tag">Product</span>' : ''}</div>${sub}</div>
+      </div>`;
+    }).join('');
+
+    const pays = (o.payments || []).length ? `
+      <div class="sal-rst-sub-title">Split bill - parts paid</div>
+      ${(o.payments || []).map(p => `<div class="sal-chq-row${p.is_this_sale ? ' sal-rst-this' : ''}">
+        <span>${p.sale_number ? 'Sale #' + escHtml(p.sale_number) : 'Part'}${p.is_this_sale ? ' (this sale)' : ''} · ${methodLabel(p.payment_method)}</span>
+        <span>${formatMoney(p.amount, {currency: cur})}</span>
+      </div>`).join('')}` : '';
+
+    return `<div class="sal-rst-box">
+      <div class="sal-chq-head">
+        <span class="sal-chq-no"><i class="fa fa-utensils"></i> Order #${escHtml(o.order_number || String(o.id))}</span>
+        <span class="sal-rst-total">${formatMoney(o.total, {currency: cur})}</span>
+      </div>
+      <div class="sal-rst-grid">
+        <div class="sal-chq-details">${details}</div>
+        <div class="sal-chq-details"><div class="sal-rst-sub-title">What was ordered</div>${items || '<div class="td-muted">No items</div>'}</div>
+      </div>
+      ${pays}
+    </div>`;
+  }).join('');
+
+  return `<div class="sal-section-title">Restaurant Order${orders.length > 1 ? 's' : ''}</div>${blocks}`;
+}
+
 function _salCreditPaymentsHtml(sale, cur) {
   const due  = Number(sale.due_amount) || 0;
   const list = sale.credit_payments || [];
   const rows = list.map(p => `
     <div class="sal-cp-row">
-      <span>${p.paid_at ? new Date(p.paid_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '—'}</span>
+      <span>${p.paid_at ? new Date(p.paid_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '-'}</span>
       <span class="td-muted">${escHtml((p.payment_method || '').toUpperCase())}${p.received_by ? ' · ' + escHtml(p.received_by) : ''}</span>
       <strong>${formatMoney(p.amount, {currency: cur})}</strong>
     </div>`).join('');
@@ -84523,6 +84584,7 @@ else:
     _devEditWebhookId = wh ? wh.id : null;
     $('#dev-webhook-modal-title').textContent = wh ? 'Edit webhook' : 'New webhook';
     $('#dev-wh-name').value = wh?.name || ''; $('#dev-wh-url').value = wh?.url || '';
+    _devWhUrlHint();
     $('#dev-webhook-modal-alert').style.display = 'none';
     _buildEventCheckboxes(wh?.events || []);
     _devShowPausedEvents(wh);
@@ -84534,6 +84596,13 @@ else:
   $('#dev-webhook-modal-cancel').addEventListener('click', _closeWebhookModal);
   $('#dev-webhook-modal').addEventListener('click', e => { if (e.target === $('#dev-webhook-modal')) _closeWebhookModal(); });
   $('#dev-new-webhook-btn').addEventListener('click', () => _openWebhookModal());
+
+  // http:// works but is not encrypted: a soft hint, saving is still allowed
+  function _devWhUrlHint() {
+    const hint = $('#dev-wh-url-hint');
+    if (hint) hint.style.display = /^http:\/\/\S/i.test($('#dev-wh-url').value.trim()) ? '' : 'none';
+  }
+  $('#dev-wh-url')?.addEventListener('input', _devWhUrlHint);
 
   $('#dev-webhook-modal-save').addEventListener('click', async () => {
     const alertEl = $('#dev-webhook-modal-alert');

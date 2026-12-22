@@ -296,6 +296,8 @@ class AutomationRunnerService
         $after  = max(0.0, round($before - $qty, 3));
 
         Product::where('id', $product->id)->update(['stock_quantity' => $after]);
+        // A query update skips model events, so fire stock.low / stock.out here
+        \Modules\Developers\Support\StockLevelEvents::changed($product, $before, $after);
 
         return [
             'success'     => true,

@@ -23,6 +23,9 @@ class DevelopersServiceProvider extends ModuleServiceProvider
     {
         parent::boot();
 
+        // stock.low / stock.out webhooks when a product's stock drops past the limit
+        \Modules\Product\Models\Product::observe(\Modules\Developers\Observers\ProductStockObserver::class);
+
         $this->app->booted(function () {
             $this->app->make(Schedule::class)
                 ->command('developers:prune-webhook-deliveries')

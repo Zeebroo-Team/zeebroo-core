@@ -109,7 +109,7 @@ class DeveloperSettingsController extends Controller
 
         $validated = $request->validate([
             'name'      => ['required', 'string', 'max:100'],
-            'url'       => ['required', 'url', 'max:500'],
+            'url'       => ['required', 'string', 'max:500', \Modules\Developers\Support\WebhookUrl::rule()],
             'events'    => ['required', 'array', 'min:1'],
             'events.*'  => ['string', \Illuminate\Validation\Rule::in(array_keys(\Modules\Developers\Support\WebhookEvents::enabledFor($business)))],
         ]);

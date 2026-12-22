@@ -10,6 +10,7 @@ use Modules\Developers\Jobs\SendWebhookJob;
 use Modules\Developers\Models\Webhook;
 use Modules\Developers\Models\WebhookDelivery;
 use Modules\Developers\Support\WebhookEvents;
+use Modules\Developers\Support\WebhookUrl;
 use Modules\Pos\Services\PosNotificationService;
 
 /**
@@ -118,8 +119,9 @@ class WebhookDispatcher
     {
         $out = ['ok' => false, 'status' => null, 'error' => null, 'duration_ms' => null, 'response_body' => null, 'headers' => null];
 
-        if (! $this->urlAllowed($hook->url)) {
-            return ['error' => 'This URL points to a private or local address.'] + $out;
+        // Checked again at send time: DNS can change after the webhook was saved.
+        if (($problem = WebhookUrl::problem((string) $hook->url)) !== null) {
+            return ['error' => $problem] + $out;
         }
 
         $body      = json_encode($envelope, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
@@ -239,40 +241,5 @@ class WebhookDispatcher
         }
 
         return mb_strcut($text, 0, WebhookDelivery::RESPONSE_LIMIT, 'UTF-8').'…';
-    }
-
-    /**
-     * Block http(s) URLs that resolve to private, loopback or reserved
-     * addresses, so a webhook cannot be used to reach the server's own
-     * network. Allowed on local development.
-     */
-    private function urlAllowed(string $url): bool
-    {
-        $parts = parse_url($url);
-        $scheme = strtolower($parts['scheme'] ?? '');
-        $host = $parts['host'] ?? '';
-
-        if (! in_array($scheme, ['http', 'https'], true) || $host === '') {
-            return false;
-        }
-
-        if (app()->environment('local', 'testing')) {
-            return true;
-        }
-
-        $host = trim($host, '[]');
-        $ips = filter_var($host, FILTER_VALIDATE_IP) ? [$host] : (gethostbynamel($host) ?: []);
-
-        if ($ips === []) {
-            return false;
-        }
-
-        foreach ($ips as $ip) {
-            if (! filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
-                return false;
-            }
-        }
-
-        return true;
     }
 }

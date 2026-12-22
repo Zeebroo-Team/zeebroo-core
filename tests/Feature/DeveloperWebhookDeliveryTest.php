@@ -302,3 +302,121 @@ it('prunes deliveries older than 30 days', function () {
 
     expect(WebhookDelivery::count())->toBe(1);
 });
+
+// ── URL check: the same rule when saving and before every send ──
+function whLiveDns(array $hosts): void
+{
+    Modules\Developers\Support\WebhookUrl::$strict = true;
+    Modules\Developers\Support\WebhookUrl::$resolver = fn (string $host) => $hosts[$host] ?? [];
+}
+
+afterEach(function () {
+    Modules\Developers\Support\WebhookUrl::$strict = false;
+    Modules\Developers\Support\WebhookUrl::$resolver = null;
+});
+
+it('refuses private, local and unknown addresses on a live server', function (string $url, ?string $problem) {
+    whLiveDns(['hooks.example.com' => ['93.184.216.34'], 'intranet.example.com' => ['10.0.0.5']]);
+
+    expect(Modules\Developers\Support\WebhookUrl::problem($url))->toBe($problem);
+})->with([
+    ['https://hooks.example.com/zeebroo', null],
+    ['http://hooks.example.com/zeebroo', null], // http is only a hint on the desktop
+    ['http://127.0.0.1:4000/hook', Modules\Developers\Support\WebhookUrl::PRIVATE],
+    ['http://localhost/hook', Modules\Developers\Support\WebhookUrl::NOT_FOUND],
+    ['https://intranet.example.com/hook', Modules\Developers\Support\WebhookUrl::PRIVATE],
+    ['http://169.254.169.254/latest', Modules\Developers\Support\WebhookUrl::PRIVATE],
+    ['http://[::1]/hook', Modules\Developers\Support\WebhookUrl::PRIVATE],
+    ['https://nope.invalid/hook', Modules\Developers\Support\WebhookUrl::NOT_FOUND],
+    ['ftp://hooks.example.com/x', Modules\Developers\Support\WebhookUrl::NOT_A_URL],
+]);
+
+it('allows local addresses on local development', function () {
+    expect(Modules\Developers\Support\WebhookUrl::problem('http://127.0.0.1:4000/hook'))->toBeNull();
+});
+
+it('does not send to a URL that became private after it was saved', function () {
+    Http::fake();
+    whLiveDns(['hooks.example.com' => ['192.168.1.20']]);
+    $hook = whHook(['sale.created']);
+    $dispatcher = app(WebhookDispatcher::class);
+
+    $result = $dispatcher->send($hook, $dispatcher->testEnvelope(whBusiness()));
+
+    expect($result['ok'])->toBeFalse()->and($result['error'])->toBe(Modules\Developers\Support\WebhookUrl::PRIVATE);
+    Http::assertNothingSent();
+});
+
+it('gives the reason as a validation error', function () {
+    whLiveDns([]);
+    $v = Illuminate\Support\Facades\Validator::make(
+        ['url' => 'http://10.1.2.3/hook'],
+        ['url' => ['required', Modules\Developers\Support\WebhookUrl::rule()]],
+    );
+
+    expect($v->fails())->toBeTrue()->and($v->errors()->first('url'))->toBe(Modules\Developers\Support\WebhookUrl::PRIVATE);
+});
+
+// ── stock.low / stock.out ──
+it('fires only when stock crosses the limit going down', function (float $before, float $after, ?string $event) {
+    expect(Modules\Developers\Support\StockLevelEvents::eventFor($before, $after))->toBe($event);
+})->with([
+    [8, 5, 'stock.low'],
+    [6, 1, 'stock.low'],
+    [8, 0, 'stock.out'],
+    [3, 0, 'stock.out'],
+    [3, 2, null],        // already low
+    [8, 6, null],        // still above the limit
+    [0, 0, null],
+    [2, 9, null],        // refill
+    [5, 4, null],        // 5 is already low
+]);
+
+function whStockProduct(): Modules\Product\Models\Product
+{
+    $p = new Modules\Product\Models\Product();
+    $p->forceFill(['id' => 31, 'business_id' => 7, 'name' => 'Widget', 'sku' => 'WID-1', 'branch_id' => 2, 'parent_product_id' => null]);
+    $p->setRelation('business', whBusiness());
+
+    return $p;
+}
+
+it('sends stock.low with the product and both quantities', function () {
+    $sent = [];
+    $this->mock(Modules\AutomationEditor\Services\AutomationRunnerService::class, function ($m) use (&$sent) {
+        $m->shouldReceive('dispatch')->andReturnUsing(function ($event, $business, $payload) use (&$sent) {
+            $sent[] = [$event, $payload];
+        });
+    });
+
+    Modules\Developers\Support\StockLevelEvents::changed(whStockProduct(), 7, 4);
+
+    expect($sent)->toHaveCount(1)
+        ->and($sent[0][0])->toBe('stock.low')
+        ->and($sent[0][1]['product'])->toMatchArray(['id' => 31, 'name' => 'Widget', 'sku' => 'WID-1', 'branch_id' => 2])
+        ->and($sent[0][1]['stock'])->toBe(['qty_before' => 7.0, 'qty_after' => 4.0, 'threshold' => 5]);
+});
+
+it('sends nothing when the save that lowered stock is rolled back', function () {
+    $sent = 0;
+    $this->mock(Modules\AutomationEditor\Services\AutomationRunnerService::class, function ($m) use (&$sent) {
+        $m->shouldReceive('dispatch')->andReturnUsing(function () use (&$sent) { $sent++; });
+    });
+
+    Illuminate\Support\Facades\DB::beginTransaction();
+    Modules\Developers\Support\StockLevelEvents::changed(whStockProduct(), 7, 0);
+    Illuminate\Support\Facades\DB::rollBack();
+    expect($sent)->toBe(0);
+
+    Illuminate\Support\Facades\DB::transaction(fn () => Modules\Developers\Support\StockLevelEvents::changed(whStockProduct(), 7, 0));
+    expect($sent)->toBe(1);
+});
+
+it('does not queue stock events when Stock Management is off', function () {
+    Http::fake();
+    whHook(['stock.low']);
+
+    app(WebhookDispatcher::class)->dispatch('stock.low', whBusiness(['stock_management']), ['product' => ['id' => 1]]);
+
+    expect(WebhookDelivery::count())->toBe(0);
+});

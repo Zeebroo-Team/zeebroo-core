@@ -11,6 +11,7 @@ use Modules\Developers\Models\Webhook;
 use Modules\Developers\Models\WebhookDelivery;
 use Modules\Developers\Services\WebhookDispatcher;
 use Modules\Developers\Support\WebhookEvents;
+use Modules\Developers\Support\WebhookUrl;
 use Modules\Pos\Http\Controllers\Api\Concerns\ResolvesPosBusinessForApi;
 
 class DeveloperWebhookApiController extends Controller
@@ -44,7 +45,7 @@ class DeveloperWebhookApiController extends Controller
 
         $validated = $request->validate([
             'name'     => 'required|string|max:100',
-            'url'      => 'required|url:http,https|max:500',
+            'url'      => ['required', 'string', 'max:500', WebhookUrl::rule()],
             'events'   => 'required|array|min:1',
             'events.*' => ['string', Rule::in(array_keys(WebhookEvents::enabledFor($business)))],
         ], $this->messages());
@@ -69,7 +70,8 @@ class DeveloperWebhookApiController extends Controller
 
         $validated = $request->validate([
             'name'      => 'sometimes|string|max:100',
-            'url'       => 'sometimes|url:http,https|max:500',
+            // Only a changed URL is checked again, so renaming never fails on a DNS hiccup
+            'url'       => array_merge(['sometimes', 'string', 'max:500'], $request->input('url') === $hook->url ? [] : [WebhookUrl::rule()]),
             'events'    => 'sometimes|array|min:1',
             'events.*'  => ['string', Rule::in(array_keys(WebhookEvents::enabledFor($business)))],
             'is_active' => 'sometimes|boolean',

@@ -10,6 +10,7 @@ use Modules\Pos\Http\Controllers\Api\Concerns\ResolvesPosBusinessForApi;
 use Modules\Pos\Models\Sale;
 use Modules\Pos\Services\PosOnlineApiService;
 use Modules\Pos\Services\SaleService;
+use Modules\Restaurant\Services\SaleOrderDetailsService;
 
 class PosSaleApiController extends Controller
 {
@@ -116,8 +117,14 @@ class PosSaleApiController extends Controller
 
         $sale->load(['items.product', 'creditAccount', 'user']);
 
+        $data = $this->api->formatSale($sale);
+        // Restaurant POS sales: the order(s) behind them (table, type, options, notes)
+        $data['restaurant_orders'] = class_exists(SaleOrderDetailsService::class)
+            ? app(SaleOrderDetailsService::class)->forSale($sale)
+            : [];
+
         return response()->json([
-            'data' => $this->api->formatSale($sale),
+            'data' => $data,
         ]);
     }
 

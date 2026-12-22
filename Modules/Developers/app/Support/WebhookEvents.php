@@ -68,6 +68,8 @@ class WebhookEvents
                 'icon'    => 'fa-warehouse',
                 'events'  => [
                     'stock.updated'          => ['Stock updated', 'Stock goes up from a GRN'],
+                    'stock.low'              => ['Stock low', 'A product drops to 5 or fewer in stock'],
+                    'stock.out'              => ['Out of stock', 'A product reaches 0 in stock'],
                     'grn.created'            => ['GRN created', 'Goods are received from a supplier'],
                     'order.created'          => ['Purchase order created', 'A new purchase order is made'],
                     'supplier.created'       => ['Supplier created', 'A new supplier is added'],
