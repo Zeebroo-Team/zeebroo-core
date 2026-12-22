@@ -35,7 +35,25 @@
     render();
   }
 
-  const dishName = id => E.dishes.find(d => d.id === id)?.name || 'Dish no longer on the menu';
+  const dish     = id => E.dishes.find(d => d.id === id) || null;
+  const dishName = id => dish(id)?.name || 'Dish no longer on the menu';
+  const nameKey  = g => (g.name || '').trim().toLowerCase();
+  // A part with one dish is always in it, so an extra price only means something with a choice.
+  // Keep the column on a fixed part that already has one, so it is never charged unseen.
+  const showExtra = g => g.choices.length > 1 || g.choices.some(c => c.price > 0);
+
+  const STARTERS = [
+    ['Main', 'Drink'],
+    ['Main', 'Side', 'Drink'],
+    ['Main', 'Drink', 'Dessert'],
+  ];
+
+  function badge(g) {
+    const n = g.choices.length;
+    if (!n)     return `<span class="rcb-badge is-empty">No dishes yet</span>`;
+    if (n === 1) return `<span class="rcb-badge is-fixed" title="Always in the combo">Included</span>`;
+    return `<span class="rcb-badge is-pick" title="The cashier picks one of these">Pick 1 of ${n}</span>`;
+  }
 
   function render() {
     const box = $('#rst-mi-combo-body');
@@ -50,42 +68,134 @@
         <p>Turn this on to sell a set meal, such as a <strong>Lunch Set</strong> with a main and a drink. The kitchen gets the dishes in it.</p></div>`;
       return;
     }
-    if (!E.groups.length) E.groups.push({ id: null, name: '', choices: [] });
+    if (!E.groups.length) E.groups.push({ id: null, name: '', choices: [], open: true });
 
+    const blank = E.groups.every(g => !g.choices.length && !(g.name || '').trim());
     const searchPh = E.loaded ? (E.dishes.length ? 'Search dishes to add...' : 'Add some dishes to the menu first') : 'Loading dishes...';
-    box.innerHTML = `<p class="rcb-hint">A part with one dish is always in the combo. With more dishes, the cashier picks one.</p>` +
-      E.groups.map((g, gi) => `
-      <div class="rst-mi-opt-group" data-gi="${gi}">
+
+    box.innerHTML =
+      (blank ? `
+      <div class="rcb-chips">
+        <span class="rcb-chips-lbl">Quick start</span>
+        ${STARTERS.map((s, i) => `<button type="button" class="rcb-chip" data-st="${i}">${s.map(escHtml).join(' + ')}</button>`).join('')}
+      </div>` : '') +
+      `<div class="rcb-warn" hidden></div>` +
+      E.groups.map((g, gi) => {
+        const extra = showExtra(g);
+        return `
+      <div class="rst-mi-opt-group rcb-part" data-gi="${gi}">
         <div class="rst-mi-opt-group-head">
-          <input type="text" class="rst-mi-opt-gname rcb-gname" data-gi="${gi}" value="${escHtml(g.name)}" placeholder="Part name, e.g. Main or Drink" maxlength="60">
+          <input type="text" class="rcb-gname" data-gi="${gi}" value="${escHtml(g.name)}" placeholder="Part name, e.g. Main" maxlength="60">
+          ${badge(g)}
           <button type="button" class="rst-mi-ingr-rm rcb-grm" data-gi="${gi}" title="Remove part"><i class="fa fa-trash"></i></button>
         </div>
         <div class="rst-mi-opt-choices">
-          ${g.choices.map((c, ci) => `
-            <div class="rcb-choice">
+          ${g.choices.length && extra ? `<div class="rcb-cols"><span>Dish</span><span>Extra</span><span></span></div>` : ''}
+          ${g.choices.map((c, ci) => {
+            const d = dish(c.menu_item_id);
+            return `
+            <div class="rcb-choice${d ? '' : ' is-gone'}">
               <span class="rcb-dish" title="${escHtml(dishName(c.menu_item_id))}">${escHtml(dishName(c.menu_item_id))}</span>
-              <label class="rcb-extra" title="Extra price for this choice">
+              ${d?.category ? `<span class="rcb-dd-cat">${escHtml(d.category)}</span>` : ''}
+              ${extra ? `<label class="rcb-extra" title="Added to the combo price when this dish is picked">
                 <span>+</span>
-                <input type="number" class="rcb-price" data-gi="${gi}" data-ci="${ci}" value="${c.price || ''}" placeholder="0.00" min="0" step="any">
-              </label>
+                <input type="number" class="rcb-price" data-gi="${gi}" data-ci="${ci}" value="${c.price || ''}" placeholder="-" min="0" step="any">
+              </label>` : ''}
               <button type="button" class="rst-mi-ingr-rm rcb-crm" data-gi="${gi}" data-ci="${ci}" title="Remove dish"><i class="fa fa-xmark"></i></button>
-            </div>`).join('')}
+            </div>`;
+          }).join('')}
+          ${g.open ? `
           <div class="rcb-find">
             <i class="fa fa-magnifying-glass"></i>
             <input type="text" class="rcb-search" data-gi="${gi}" placeholder="${searchPh}" autocomplete="off" ${E.loaded && E.dishes.length ? '' : 'disabled'}>
           </div>
-          <div class="rcb-dd" data-gi="${gi}" hidden></div>
+          <div class="rcb-dd" data-gi="${gi}" hidden></div>` : `
+          <button type="button" class="rcb-add-dish" data-gi="${gi}"><i class="fa fa-plus"></i> ${g.choices.length ? 'Add another dish' : 'Add dish'}</button>`}
         </div>
-      </div>`).join('');
+      </div>`;
+      }).join('') +
+      `<div class="rcb-sum" hidden></div>`;
 
     const g = el => E.groups[+el.dataset.gi];
-    box.querySelectorAll('.rcb-gname').forEach(i => i.addEventListener('input', () => { g(i).name = i.value; }));
+    box.querySelectorAll('.rcb-gname').forEach(i => i.addEventListener('input', () => { g(i).name = i.value; renderMeta(); }));
     box.querySelectorAll('.rcb-price').forEach(i => i.addEventListener('input', () => {
       g(i).choices[+i.dataset.ci].price = Math.max(0, parseFloat(i.value) || 0);
+      renderMeta();
     }));
     box.querySelectorAll('.rcb-crm').forEach(b => b.addEventListener('click', () => { g(b).choices.splice(+b.dataset.ci, 1); render(); }));
     box.querySelectorAll('.rcb-grm').forEach(b => b.addEventListener('click', () => { E.groups.splice(+b.dataset.gi, 1); render(); }));
+    box.querySelectorAll('.rcb-add-dish').forEach(b => b.addEventListener('click', () => openFind(+b.dataset.gi)));
+    box.querySelectorAll('.rcb-chip').forEach(b => b.addEventListener('click', () => {
+      E.groups = STARTERS[+b.dataset.st].map((name, i) => ({ id: null, name, choices: [], open: i === 0 }));
+      render();
+      $('#rst-mi-combo-body .rcb-search')?.focus();
+    }));
     box.querySelectorAll('.rcb-search').forEach(wireSearch);
+    renderMeta();
+  }
+
+  function openFind(gi) {
+    E.groups.forEach((g, i) => { g.open = i === gi; });
+    render();
+    $(`#rst-mi-combo-body .rcb-search[data-gi="${gi}"]`)?.focus();
+  }
+
+  // Parts that share a name: the customer would get one dish from each
+  function dupNames() {
+    const seen = new Map();
+    E.groups.forEach(g => { const k = nameKey(g); if (k) seen.set(k, (seen.get(k) || 0) + 1); });
+    return [...seen].filter(([, n]) => n > 1).map(([k]) => k);
+  }
+
+  function merge(key) {
+    const parts = E.groups.filter(g => nameKey(g) === key);
+    const [keep, ...rest] = parts;
+    rest.forEach(p => p.choices.forEach(c => {
+      if (!keep.choices.some(k => k.menu_item_id === c.menu_item_id)) keep.choices.push(c);
+    }));
+    E.groups = E.groups.filter(g => !rest.includes(g));
+    render();
+  }
+
+  // Duplicate warning and the summary line: change with names and prices, no full redraw
+  function renderMeta() {
+    const box = $('#rst-mi-combo-body');
+    const warn = box?.querySelector('.rcb-warn');
+    const sum  = box?.querySelector('.rcb-sum');
+    if (!warn || !sum) return;
+
+    const dups = dupNames();
+    box.querySelectorAll('.rcb-part').forEach(p => {
+      p.classList.toggle('is-dup', dups.includes(nameKey(E.groups[+p.dataset.gi])));
+    });
+    warn.hidden = !dups.length;
+    warn.innerHTML = dups.map(k => {
+      const name = E.groups.find(g => nameKey(g) === k).name.trim();
+      return `<div class="rcb-warn-row">
+        <i class="fa fa-triangle-exclamation"></i>
+        <span>Two parts are called <strong>${escHtml(name)}</strong> - the customer gets a dish from both. Merge them so the cashier picks one.</span>
+        <button type="button" class="rcb-merge" data-k="${escHtml(k)}">Merge</button>
+      </div>`;
+    }).join('');
+    warn.querySelectorAll('.rcb-merge').forEach(b => b.addEventListener('click', () => merge(b.dataset.k)));
+
+    const filled = E.groups.filter(g => g.choices.length);
+    sum.hidden = !filled.length;
+    if (!filled.length) return;
+    const base = Math.max(0, parseFloat($('#rst-mi-price')?.value) || 0);
+    let lo = base, hi = base;
+    filled.forEach(g => {
+      const ps = g.choices.map(c => c.price || 0);
+      lo += Math.min(...ps);
+      hi += Math.max(...ps);
+    });
+    const fixed = filled.filter(g => g.choices.length === 1).map(g => dishName(g.choices[0].menu_item_id));
+    const picks = filled.filter(g => g.choices.length > 1).map(g => `${(g.name || '').trim() || 'Unnamed part'} (1 of ${g.choices.length})`);
+    sum.innerHTML = `
+      <div class="rcb-sum-title"><i class="fa fa-receipt"></i> What the cashier sees</div>
+      ${picks.length ? `<div class="rcb-sum-row"><span>Picks</span><strong>${escHtml(picks.join(', '))}</strong></div>` : ''}
+      ${fixed.length ? `<div class="rcb-sum-row"><span>Always in it</span><strong>${escHtml(fixed.join(', '))}</strong></div>` : ''}
+      <div class="rcb-sum-row"><span>Price</span><strong>${money(lo)}${hi > lo ? ` to ${money(hi)}` : ''}</strong></div>`;
   }
 
   // ── Dish search: type to filter, click / Enter to add ─────────────────────
@@ -113,8 +223,8 @@
       const rows = dd.querySelectorAll('.rcb-dd-row');
       if (!rows.length) return;
       cur = (i + rows.length) % rows.length;
-      rows.forEach((r, k) => r.classList.toggle('is-cur', k === cur));
       rows[cur].scrollIntoView({ block: 'nearest' });
+      rows.forEach((r, k) => r.classList.toggle('is-cur', k === cur));
     };
     const add = i => {
       const d = hits[i];
@@ -124,10 +234,27 @@
       // Keep typing to add the next dish to the same part
       $(`#rst-mi-combo-body .rcb-search[data-gi="${gi}"]`)?.focus();
     };
+    // Close the search back to "+ Add dish" without a redraw, so a click
+    // elsewhere in the tab (remove, merge) still lands on its button
+    const close = () => {
+      E.groups[gi] && (E.groups[gi].open = false);
+      const find = inp.closest('.rcb-find');
+      if (!find || !find.isConnected) return;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'rcb-add-dish';
+      btn.innerHTML = `<i class="fa fa-plus"></i> ${E.groups[gi]?.choices.length ? 'Add another dish' : 'Add dish'}`;
+      btn.addEventListener('click', () => openFind(gi));
+      dd.remove();
+      find.replaceWith(btn);
+    };
 
     inp.addEventListener('focus', show);
     inp.addEventListener('input', show);
-    inp.addEventListener('blur', () => setTimeout(hide, 120));
+    inp.addEventListener('blur', () => setTimeout(() => {
+      hide();
+      if (!inp.value.trim() && document.activeElement !== inp) close();
+    }, 120));
     inp.addEventListener('keydown', e => {
       if (e.key === 'ArrowDown')      { e.preventDefault(); dd.hidden ? show() : mark(cur + 1); }
       else if (e.key === 'ArrowUp')   { e.preventDefault(); mark(cur - 1); }
@@ -145,6 +272,11 @@
   /** Groups ready to save, or { error }. Off = no groups (a plain dish). */
   function collect() {
     if (!E.on) return { groups: [] };
+    const dups = dupNames();
+    if (dups.length) {
+      const name = E.groups.find(g => nameKey(g) === dups[0]).name.trim();
+      return { error: `Two combo parts are called "${name}". Merge them so the cashier picks one, or rename one.` };
+    }
     const out = [];
     for (const g of E.groups) {
       const name = (g.name || '').trim();
@@ -170,11 +302,14 @@
   function wireEditor() {
     $('#rst-mi-combo-on')?.addEventListener('change', e => { E.on = e.target.checked; render(); });
     $('#rst-mi-combo-add')?.addEventListener('click', () => {
-      E.groups.push({ id: null, name: '', choices: [] });
+      E.groups.forEach(g => { g.open = false; });
+      E.groups.push({ id: null, name: '', choices: [], open: true });
       render();
       const names = $$('#rst-mi-combo-body .rcb-gname');
       names[names.length - 1]?.focus();
     });
+    // The summary shows the price range
+    $('#rst-mi-price')?.addEventListener('input', () => { if (E.on) renderMeta(); });
   }
 
   // ── Till: pick the dishes ─────────────────────────────────────────────────

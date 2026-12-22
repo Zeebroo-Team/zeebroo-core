@@ -140,7 +140,7 @@
    */
   async function sendJobs(jobs, { reprint = false, askNoPrinter = false } = {}) {
     const missing = [], failed = [];
-    let printed = 0;
+    let printed = 0, cancelled = 0;
     for (const j of jobs) {
       let res;
       if (j.pick !== undefined && j.pick !== j.printer?.name) {
@@ -152,7 +152,7 @@
           paperWidth: j.printer?.paperWidth === 58 ? 58 : 80,
           margins: typeof _rcptMargins === 'function' ? _rcptMargins() : {},
         });
-        if (res?.cancelled) continue;
+        if (res?.cancelled) { cancelled++; continue; }
       } else if (j.printer) {
         res = await window.electronAPI.printKitchenTicket({ name: j.printer.name, paperWidth: j.printer.paperWidth, ticket: j.ticket });
       } else if (askNoPrinter) {
@@ -160,7 +160,7 @@
           html: ticketHtml(j.ticket), name: '', silent: false, paperWidth: 80,
           margins: typeof _rcptMargins === 'function' ? _rcptMargins() : {},
         });
-        if (res?.cancelled) continue;
+        if (res?.cancelled) { cancelled++; continue; }
       } else {
         missing.push(j.station.name);
         continue;
@@ -174,6 +174,8 @@
     if ((reprint || askNoPrinter) && printed && !failed.length) {
       toast(printed > 1 ? `${printed} tickets printed` : 'Ticket printed', 'success');
     }
+    // Every print dialog cancelled: nothing printed, so the preview stays open
+    if (cancelled && !printed && !failed.length) return false;
     return !failed.length;
   }
 

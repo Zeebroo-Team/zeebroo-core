@@ -24096,6 +24096,10 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <button class="rcpt-btn-close" id="rcpt-close"><i class="fa fa-xmark"></i> Close</button>
       </div>
     </div>
+    <label class="rcpt-printer-bar" id="rcpt-printer-bar" style="display:none">
+      <span><i class="fa fa-print"></i> Printer</span>
+      <select id="rcpt-printer-sel"><option value="">Loading printers...</option></select>
+    </label>
     <div class="rcpt-preview-wrap">
       <div class="rcpt-paper" id="rcpt-paper"></div>
     </div>
@@ -26831,7 +26835,13 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <div class="rst-mi-panel-label"><i class="fa fa-layer-group"></i> Combo / Set Meal</div>
             <button type="button" class="rt-btn rt-btn-outline rst-mi-opt-add-group" id="rst-mi-combo-add" style="display:none"><i class="fa fa-plus"></i> Add part</button>
           </div>
-          <label class="rcb-switch"><input type="checkbox" id="rst-mi-combo-on"> This dish is a combo</label>
+          <label class="rcb-switch">
+            <span class="rcb-switch-text">
+              <strong>This dish is a combo</strong>
+              <small>A set meal made of other dishes, such as a main and a drink</small>
+            </span>
+            <input type="checkbox" id="rst-mi-combo-on" class="rcb-toggle" role="switch">
+          </label>
           <div id="rst-mi-combo-body" class="rst-mi-opt-list"></div>
         </div>
       </div>

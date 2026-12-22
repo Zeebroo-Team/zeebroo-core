@@ -326,6 +326,8 @@ window.RstMenus = (() => {
   const menusFor   = type => (_rst.menus || []).filter(m => m.is_active && m.order_types.includes(type));
   const runningKey = () => (_rst.menus || []).filter(m => isRunning(m)).map(m => m.id).join(',');
 
+  const ALL = 'all'; // picker value: every dish, whatever menus run
+
   // menuId: a menu picked by hand, or null for whatever runs now
   function showing(type, menuId) {
     const all    = menusFor(type);
@@ -333,9 +335,9 @@ window.RstMenus = (() => {
     return picked ? [picked] : all.filter(m => isRunning(m));
   }
 
-  /** {items, cats} to sell from, or null when no menu is set up for this order type. */
+  /** {items, cats} to sell from, or null for every dish: no menu is set up for this order type, or 'All items' is picked. */
   function view(type, menuId) {
-    if (!menusFor(type).length) return null;
+    if (menuId === ALL || !menusFor(type).length) return null;
 
     const dishes = new Map();
     _rst.menuCats.forEach(c => (c.items || []).forEach(i => dishes.set(i.id, { ...i, catId: c.id, catName: c.name })));
@@ -361,19 +363,23 @@ window.RstMenus = (() => {
     const now = all.filter(m => isRunning(m)).map(m => m.name).join(', ');
     sel.style.display = all.length ? '' : 'none';
     sel.innerHTML = `<option value="">Now: ${escHtml(now || 'no menu running')}</option>` +
+      `<option value="${ALL}">All items</option>` +
       all.map(m => `<option value="${m.id}">${escHtml(m.name)}</option>`).join('');
-    sel.value = all.some(m => m.id === menuId) ? String(menuId) : '';
+    sel.value = menuId === ALL ? ALL : all.some(m => m.id === menuId) ? String(menuId) : '';
   }
 
+  /** Picker value to what view() takes: a menu id, ALL, or null for what runs now. */
+  const pickValue = id => (id === ALL ? ALL : Number(id) || null);
+
   function choose(id) {
-    manual[posType()] = Number(id) || null;
+    manual[posType()] = pickValue(id);
     _rstPosShowMenu();
   }
 
   /** Grid message when the menus for this order type have nothing to show; null when it has no menus. */
   function emptyState(type = posType(), menuId = manual[type]) {
     const all = menusFor(type);
-    if (!all.length) return null;
+    if (!all.length || menuId === ALL) return null;
     if (showing(type, menuId).length) {
       return { icon: 'fa-book-open', title: 'Nothing to sell on this menu', sub: 'Its items are switched off in Menu Items.', btn: '' };
     }
@@ -476,5 +482,5 @@ window.RstMenus = (() => {
     if (btn) choose(btn.dataset.rmnPick);
   });
 
-  return { load, view, posView, fillPicker, emptyState, tick, isRunning, daysText };
+  return { load, view, posView, fillPicker, pickValue, emptyState, tick, isRunning, daysText };
 })();

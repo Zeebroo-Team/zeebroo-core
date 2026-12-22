@@ -39721,7 +39721,26 @@ async function showReceiptModal(sale, { afterSale = false } = {}) {
     }
   }
   _rcptApplyPaperWidth($('#rcpt-paper'), $('#receipt-printable .rcpt-paper'));
+  _rcptPrinterPick(sale);
   $('#receipt-modal').style.display = 'flex';
+}
+
+// Restaurant bills get a printer picker in the preview, like the order slip and
+// kitchen ticket previews, so Print prints instead of opening a second preview window.
+const RST_BILL_PRINTER_KEY = 'rst.billPrinter';
+let _rcptPrinterReady = null;   // set while the picker is shown: resolves once it is filled
+function _rcptPrinterPick(sale) {
+  const bar = $('#rcpt-printer-bar');
+  const sel = $('#rcpt-printer-sel');
+  const on  = !!(sale?._restaurant && bar && sel && window.rstFillPrinterSelect);
+  if (bar) bar.style.display = on ? '' : 'none';
+  if (!on) { _rcptPrinterReady = null; return; }
+  let saved = null;
+  try { saved = localStorage.getItem(RST_BILL_PRINTER_KEY); } catch (_) {}
+  _rcptPrinterReady = window.electronAPI.getPrinterConfig().catch(() => null)
+    .then(cfg => window.rstFillPrinterSelect(sel, saved || cfg?.name || ''))
+    .then(() => { if (saved === '') sel.value = ''; })
+    .catch(() => {});
 }
 
 $('#rcpt-close').addEventListener('click', () => { $('#receipt-modal').style.display = 'none'; });
@@ -39884,8 +39903,43 @@ async function _rcptPrint(cfg, {
   return res;
 }
 
+let _rcptPrinting = false;
 $('#rcpt-print').addEventListener('click', async () => {
-  _rcptPrint(await window.electronAPI.getPrinterConfig().catch(() => null));
+  // One print per click: a second click while printing would print the bill twice
+  if (_rcptPrinting) return;
+  _rcptPrinting = true;
+  const btn = $('#rcpt-print');
+  btn.disabled = true;
+  btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Printing';
+  try {
+    const cfg = await window.electronAPI.getPrinterConfig().catch(() => null);
+    if (!_rcptPrinterReady) { await _rcptPrint(cfg); return; }
+
+    await _rcptPrinterReady;
+    const pick = $('#rcpt-printer-sel')?.value ?? '';
+    try { localStorage.setItem(RST_BILL_PRINTER_KEY, pick); } catch (_) {}
+    let res;
+    if (cfg?.name && pick === cfg.name) {
+      res = await _rcptPrint(cfg);   // the saved receipt printer: ESC/POS or HTML as set up
+    } else {
+      // Another printer, or '' for the Windows print dialog. A PDF / XPS "printer" keeps its save dialog.
+      res = await window.electronAPI.printReceiptThermal({
+        html:       $('#receipt-printable')?.innerHTML || '',
+        name:       pick,
+        silent:     !!pick && !_isVirtualPrinter(pick),
+        paperWidth: cfg?.paperWidth || 80,
+        margins:    _rcptMargins(),
+      });
+      if (res && !res.success && !res.cancelled) {
+        toast(`Could not print on ${pick || 'the printer'} - ${res.error || 'print failed'}. Check it is on, or pick another printer.`, 'error');
+      }
+    }
+    if (res?.success) $('#receipt-modal').style.display = 'none';
+  } finally {
+    _rcptPrinting = false;
+    btn.disabled = false;
+    btn.innerHTML = '<i class="fa fa-print"></i> Print';
+  }
 });
 
 // ── Receipt layout editor (template designer) ──────────────────────────────
@@ -52123,7 +52177,7 @@ function _rstOmRepriceLines() {
 }
 
 function _rstOmPickMenu(id) {
-  _rst.omMenuId = Number(id) || null;
+  _rst.omMenuId = window.RstMenus ? window.RstMenus.pickValue(id) : (Number(id) || null);
   _rstOmShowMenu();
 }
 $('#rst-om-menu')?.addEventListener('change', e => _rstOmPickMenu(e.target.value));
@@ -53125,6 +53179,9 @@ function _rstPosRenderCart() {
   if (moveBtn) moveBtn.style.display = orderedEntries.length && _rstPosIsTableTab(_rstPos.activeTab) ? '' : 'none';
 }
 
+var _RST_POS_COMBO = 'combo'; // activeCatId of the Combo chip (category ids are numbers)
+function _rstPosIsCombo(item) { return (item.combo_groups || []).length > 0; }
+
 /**
  * Fill the chips and the grid for the open tab: the menus running for its order
  * type, or every dish when no menu is set up for it.
@@ -53135,7 +53192,8 @@ function _rstPosShowMenu() {
   _rstPos.allItems = view
     ? view.items
     : _rst.menuCats.flatMap(c => (c.items || []).map(item => ({ ...item, catName: c.name, catId: c.id })));
-  if (!_rstPos.cats.some(c => c.id === _rstPos.activeCatId)) _rstPos.activeCatId = 0;
+  const comboOk = _rstPos.activeCatId === _RST_POS_COMBO && _rstPos.allItems.some(_rstPosIsCombo);
+  if (!comboOk && !_rstPos.cats.some(c => c.id === _rstPos.activeCatId)) _rstPos.activeCatId = 0;
   _rstPosBuildCats();
   _rstPosApplyFilter();
 }
@@ -53155,7 +53213,9 @@ function _rstPosBuildCats() {
     _rstPosApplyFilter();
   });
   el.appendChild(allBtn);
-  _rstPos.cats.forEach(c => {
+  // Combo chip: every combo / set meal on show, whatever its category
+  const chips = _rstPos.allItems.some(_rstPosIsCombo) ? [{ id: _RST_POS_COMBO, name: 'Combo' }, ..._rstPos.cats] : _rstPos.cats;
+  chips.forEach(c => {
     const btn = document.createElement('div');
     btn.className = 'cat-chip' + (c.id === _rstPos.activeCatId ? ' active' : '');
     btn.textContent = c.name;
@@ -53173,7 +53233,8 @@ function _rstPosBuildCats() {
 function _rstPosApplyFilter() {
   const q = ($('#rst-pos-search')?.value || '').trim().toLowerCase();
   let items = _rstPos.allItems;
-  if (_rstPos.activeCatId) items = items.filter(i => i.catId === _rstPos.activeCatId);
+  if (_rstPos.activeCatId === _RST_POS_COMBO) items = items.filter(_rstPosIsCombo);
+  else if (_rstPos.activeCatId) items = items.filter(i => i.catId === _rstPos.activeCatId);
   if (q) items = items.filter(i => i.name.toLowerCase().includes(q));
   _rstPosRenderGrid(items);
 }

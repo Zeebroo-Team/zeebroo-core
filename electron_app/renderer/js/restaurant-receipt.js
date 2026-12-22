@@ -212,9 +212,10 @@
     const html       = slipHtml(c);
     try {
       let res;
-      if (pick !== null && pick !== cfg?.name) {
+      if (pick !== null && (!pick || pick !== cfg?.name)) {
         // Another printer than the saved receipt printer: print the page to it.
-        // A PDF / XPS "printer" keeps its own save dialog.
+        // '' = the Windows print dialog, never the PDF preview (that would open a
+        // second preview window on top of this one). A PDF / XPS "printer" keeps its own save dialog.
         res = await api.printReceiptThermal({ html, name: pick, silent: !!pick && !_isVirtualPrinter(pick), paperWidth, margins });
         if (res && !res.success && !res.cancelled) {
           toast(`Could not print on ${pick || 'the printer'} - ${res.error || 'print failed'}. Check it is on, or pick another printer.`, 'error');
