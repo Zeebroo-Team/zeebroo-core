@@ -33,6 +33,7 @@
   <link rel="stylesheet" href="css/restaurant-remove-item.css">
   <link rel="stylesheet" href="css/restaurant-sold-out.css">
   <link rel="stylesheet" href="css/restaurant-stock.css">
+  <link rel="stylesheet" href="css/restaurant-waste.css">
   <link rel="stylesheet" href="css/restaurant-bookings.css">
   <link rel="stylesheet" href="css/restaurant-move-table.css">
   <link rel="stylesheet" href="css/restaurant-discount.css">
@@ -4676,6 +4677,9 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <div class="ribbon-group-content">
             <button class="ribbon-btn-lg" id="rb-rst-reports" title="Reports - sales, best sellers, food cost and stock, updated live">
               <i class="fa fa-chart-line"></i>Reports
+            </button>
+            <button class="ribbon-btn-lg" id="rb-rst-waste" title="Wastage - everything thrown away, with the reason and its value">
+              <i class="fa fa-recycle"></i>Wastage
             </button>
           </div>
           <div class="ribbon-group-label">Reports</div>
@@ -12693,6 +12697,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <button class="fin-subnav-btn"        data-rst="menu-items"><i class="fa fa-utensils"></i> Menu Items</button>
           <button class="fin-subnav-btn"        data-rst="menu-categories"><i class="fa fa-tags"></i> Categories</button>
           <button class="fin-subnav-btn"        data-rst="kitchen"><i class="fa fa-fire-burner"></i> Kitchen Display</button>
+          <button class="fin-subnav-btn"        data-rst="waste"><i class="fa fa-recycle"></i> Wastage</button>
           <button class="fin-subnav-btn"        data-rst="reports"><i class="fa fa-chart-line"></i> Reports</button>
         </div>
         <button class="rgd-launch" type="button" data-rgd-tab="restaurant" title="Guide - how to use the Restaurant tab" aria-label="Open the Restaurant guide"><i class="fa fa-circle-question"></i></button>
@@ -12805,6 +12810,45 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <button type="button" data-rsv-page="1" title="Next page"><i class="fa fa-chevron-right"></i></button>
           </span>
         </div>
+      </div>
+
+      <!-- ── Wastage view (js/restaurant-waste.js) ── -->
+      <div id="rst-waste-view" style="display:none;flex-direction:column;flex:1;overflow:hidden">
+        <div class="finance-toolbar">
+          <div class="finance-search-wrap">
+            <i class="fa fa-magnifying-glass"></i>
+            <input type="text" id="rwg-search" placeholder="Search ingredient, order, reason...">
+          </div>
+          <select id="rwg-source" class="rst-order-type-sel" title="What happened">
+            <option value="">Everything</option>
+            <option value="manual">By hand</option>
+            <option value="cancelled">Cancelled orders</option>
+            <option value="removed">Removed dishes</option>
+          </select>
+          <select id="rwg-reason" class="rst-order-type-sel rwg-reason-sel" title="Reason">
+            <option value="">All reasons</option>
+          </select>
+          <button class="finance-create-btn" id="rwg-record">
+            <i class="fa fa-plus"></i> Record Waste
+          </button>
+        </div>
+        <div class="rst-status-tabs rwg-periods" id="rwg-periods" role="radiogroup" aria-label="Dates">
+          <button class="rst-status-tab active" data-period="today" role="radio" aria-checked="true">Today</button>
+          <button class="rst-status-tab" data-period="yesterday" role="radio" aria-checked="false">Yesterday</button>
+          <button class="rst-status-tab" data-period="7" role="radio" aria-checked="false">Last 7 days</button>
+          <button class="rst-status-tab" data-period="30" role="radio" aria-checked="false">Last 30 days</button>
+          <button class="rst-status-tab" data-period="month" role="radio" aria-checked="false">This month</button>
+          <button class="rst-status-tab" data-period="last-month" role="radio" aria-checked="false">Last month</button>
+          <button class="rst-status-tab" data-period="custom" role="radio" aria-checked="false"><i class="fa fa-calendar-days"></i> Custom</button>
+          <span class="rwg-custom" id="rwg-custom" style="display:none">
+            <input type="date" id="rwg-from" aria-label="From"> to <input type="date" id="rwg-to" aria-label="To">
+          </span>
+        </div>
+        <div class="finance-cards-wrap">
+          <div class="rwg-tiles" id="rwg-tiles"></div>
+          <div class="finance-cards-area" id="rwg-list"></div>
+        </div>
+        <div class="finance-footer rwg-footer" id="rwg-footer"></div>
       </div>
 
       <!-- ── Reports view (js/restaurant-reports.js) ── -->
@@ -28271,6 +28315,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 <script src="js/restaurant-discount.js"></script>
 <script src="js/restaurant-combo.js"></script>
 <script src="js/restaurant-reports.js"></script>
+<script src="js/restaurant-waste.js"></script>
 <script src="js/kitchen-print.js"></script>
 <script src="js/restaurant-receipt.js"></script>
 <script src="js/receipt-printer-window.js"></script>

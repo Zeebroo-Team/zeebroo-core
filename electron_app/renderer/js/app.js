@@ -362,7 +362,7 @@ const _sbToolViews = [
   ['.fin-subnav-btn[data-hr', { 'rb-employees':'employees', 'rb-departments':'departments', 'rb-hr-payroll':'payroll', 'rb-positions':'positions', 'rb-attendance':'attendance' }],
   ['.fin-subnav-btn[data-svc', { 'rb-svc-requests':'requests', 'rb-svc-catalog':'catalog', 'rb-svc-categories':'categories', 'rb-svc-jobs':'jobs', 'rb-svc-job-templates':'job-templates', 'rb-svc-job-statuses':'job-statuses' }],
   ['.fin-subnav-btn[data-ds', { 'rb-design-all':'all', 'rb-design-social-media':'social-media', 'rb-design-business-card':'business-card' }],
-  ['.fin-subnav-btn[data-rst', { 'rb-rst-tables':'tables', 'rb-rst-reservations':'reservations', 'rb-rst-menus':'menus', 'rb-rst-menu-items':'menu-items', 'rb-rst-menu-categories':'menu-categories', 'rb-rst-reports':'reports' }],
+  ['.fin-subnav-btn[data-rst', { 'rb-rst-tables':'tables', 'rb-rst-reservations':'reservations', 'rb-rst-menus':'menus', 'rb-rst-menu-items':'menu-items', 'rb-rst-menu-categories':'menu-categories', 'rb-rst-reports':'reports', 'rb-rst-waste':'waste' }],
   ['.fin-subnav-btn[data-mail', { 'rb-mail-compose':'compose', 'rb-mail-sent':'sent', 'rb-mail-templates':'templates', 'rb-mail-filters':'filters', 'rb-mail-scheduled':'scheduled' }],
   ['.fin-subnav-btn[data-crmsub', { 'rb-crm-dashboard':'dashboard', 'rb-crm-pipeline':'relation', 'rb-crm-contacts':'contacts', 'rb-crm-tasks':'tasks' }],
   ['.fin-subnav-btn[data-pmsub', { 'rb-pm-all-projects':'projects' }],
@@ -8523,7 +8523,7 @@ function applyFeatureVisibility() {
   grp('#rb-rst-reservations', rst_floor);
   grp('#rb-rst-menu-items',   rst_menu);
   grp('#rb-rst-kitchen',      rst_kitchen);
-  grp('#rb-rst-reports',      rst_reports);
+  grp('#rb-rst-reports',      rst_reports || rst_ingredients); // Reports and Wastage share the group
 
   // ── Individual button gating (fine-grained, within visible groups) ──
   const btn = (sel, show) => { const el = $(sel); if (el) el.style.display = show ? '' : 'none'; };
@@ -8865,6 +8865,8 @@ function applyFeatureVisibility() {
   btn('#rb-rst-add-menu-item',    rst_menu);
   btn('#rb-rst-kitchen',          rst_kitchen);
   btn('#rb-rst-kitchen-settings', rst_kitchen);
+  btn('#rb-rst-reports',          rst_reports);
+  btn('#rb-rst-waste',            rst_ingredients);
   btn('#rb-rst-billing',          rst_pos || rst_orders);
   btn('#rb-rst-kitchen-printers', rst_pos || rst_orders);
   btn('#rb-rst-receipt-printer',  rst_pos || rst_orders);
@@ -51917,7 +51919,7 @@ const _RST_VIEW_PERMS = {
   orders: ['rst_orders', 'rst_pos'], tables: ['rst_floor'], reservations: ['rst_floor'],
   menus: ['rst_menu'], 'menu-items': ['rst_menu'], 'menu-categories': ['rst_menu'],
   // Ingredients and their purchase orders live in the Inventory tab now
-  kitchen: ['rst_kitchen'], reports: ['rst_reports'],
+  kitchen: ['rst_kitchen'], waste: ['rst_ingredients'], reports: ['rst_reports'],
 };
 function _rstCanView(view) {
   return (_RST_VIEW_PERMS[view] || []).some(hasMemberPerm);
@@ -51941,6 +51943,7 @@ function switchRstView(view) {
   $('#rst-menu-cats-view').style.display      = view === 'menu-categories'  ? 'flex' : 'none';
   $('#rst-kitchen-view').style.display        = view === 'kitchen'          ? 'flex' : 'none';
   $('#rst-reports-view').style.display        = view === 'reports'          ? 'flex' : 'none';
+  $('#rst-waste-view').style.display          = view === 'waste'            ? 'flex' : 'none';
   _rstMoveSubnavPill();
   _rstAnimateView(view);
   if (view === 'orders')           rstLoadOrders('', 'all', 1);
@@ -51948,6 +51951,7 @@ function switchRstView(view) {
   if (view === 'reservations')     window.RstReservations?.load();
   if (view === 'menus')            window.RstMenus?.load();
   if (view === 'reports')          window.RstReports?.open();
+  if (view === 'waste')            window.RstWaste?.open();
   if (view === 'menu-categories')  rstMcLoad('');
   if (view === 'menu-items')       { _rstMiPopulateCatFilter(); rstMiLoad('', 'all', '', 1); }
   _rstKdsStop();

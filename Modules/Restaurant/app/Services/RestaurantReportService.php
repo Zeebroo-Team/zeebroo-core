@@ -969,7 +969,7 @@ class RestaurantReportService
     }
 
     /** The business's own timezone, else the till's, else the app's. */
-    private function timezone(Business $business, ?string $till): string
+    public function timezone(Business $business, ?string $till): string
     {
         $known = \DateTimeZone::listIdentifiers(\DateTimeZone::ALL_WITH_BC);
         foreach ([$business->getSetting('business.timezone', ''), $till] as $tz) {
