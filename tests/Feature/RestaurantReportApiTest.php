@@ -62,6 +62,7 @@ beforeEach(function () {
         '2026_12_24_140000_create_restaurant_item_removals_table',
         '2026_12_24_160000_add_waste_reasons_and_stock_counts',
         '2026_12_24_170000_add_waiter_name_and_no_show_bookings',
+        '2026_12_24_180000_add_discount_details_to_restaurant_orders',
     ] as $m) {
         (require base_path("Modules/Restaurant/database/migrations/{$m}.php"))->up();
     }
@@ -414,4 +415,17 @@ it('does not take a missing amount off twice', function () {
     expect((float) Ingredient::find(1)->quantity)->toBe(47.0)
         ->and(DB::table('restaurant_stock_counts')->count())->toBe(2)
         ->and(DB::table('restaurant_stock_transactions')->count())->toBe(1);
+});
+
+it('lists the discounts with the reason and who gave them', function () {
+    rrpOrder('2026-12-21 08:00:00', [[1, 'Kottu', 2, 500]], ['discount_amount' => 100, 'discount_type' => 'percent', 'discount_value' => 10, 'discount_reason' => 'Birthday', 'discount_by_name' => 'Kamal', 'total' => 900]);
+    rrpOrder('2026-12-21 09:00:00', [[1, 'Kottu', 1, 500]], ['discount_amount' => 50, 'discount_type' => 'amount', 'discount_value' => 50, 'discount_reason' => 'Complaint', 'total' => 450]);
+    rrpOrder('2026-12-21 10:00:00', [[1, 'Kottu', 1, 500]]);
+
+    $data = rrpGet('sales', ['view' => 'discounts']);
+    expect(array_map(fn ($r) => [$r['kind'], $r['reason'], $r['by'], $r['discount']], $data['rows']))
+        ->toEqual([['Amount', 'Complaint', '-', 50.0], ['10%', 'Birthday', 'Kamal', 100.0]])
+        ->and($data['totals']['discount'])->toEqual(150.0)
+        ->and(rrpTile($data, 'Of dish sales'))->toEqual(10.0)
+        ->and(rrpTile(rrpGet('sales'), 'Discounts'))->toEqual(150.0);
 });

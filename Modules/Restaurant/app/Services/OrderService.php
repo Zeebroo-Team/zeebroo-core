@@ -68,6 +68,7 @@ class OrderService
                 'subtotal'        => 0,
                 'discount_amount' => 0,
                 'total'           => 0,
+                ...$this->billPercent($business, $data),
             ]);
 
             foreach ($data['items'] ?? [] as $line) {
@@ -77,7 +78,14 @@ class OrderService
                 $this->createItem($order, $line);
             }
 
-            $this->recalculate($order);
+            if (! empty($data['discount'])) {
+                // Given before the first send: this order is the whole bill
+                $d = $data['discount'];
+                $value = $d['type'] === BillDiscountService::PERCENT ? min(100.0, (float) $d['value']) : (float) $d['value'];
+                $this->setDiscount($order, ['type' => $d['type'], 'value' => round($value, 2), 'reason' => $d['reason']], $data['discount_by'] ?? null);
+            } else {
+                $this->recalculate($order);
+            }
 
             if ($order->table_id) {
                 app(TableStatusService::class)->occupy((int) $order->table_id);
@@ -114,6 +122,58 @@ class OrderService
             ->exists();
 
         return $open ? $billId : null;
+    }
+
+    /**
+     * Dishes sent later to a bill with a % discount get the same %. An amount
+     * stays where it was given.
+     */
+    private function billPercent(Business $business, array $data): array
+    {
+        $query = Order::where('business_id', $business->id)->whereNotIn('status', self::CLOSED_STATUSES)
+            ->where('discount_type', BillDiscountService::PERCENT);
+        if (! empty($data['table_id'])) {
+            $query->where('table_id', (int) $data['table_id']);
+        } elseif ($billId = $this->billFor($business, $data)) {
+            $query->onBill($billId);
+        } else {
+            return [];
+        }
+        $with = $query->latest('id')->first();
+
+        return $with ? $with->only(['discount_type', 'discount_value', 'discount_reason', 'discount_by_type', 'discount_by_id', 'discount_by_name', 'discounted_at']) : [];
+    }
+
+    /**
+     * Give this order its part of a bill discount, or take it off (null).
+     * Call inside a transaction, the order locked (BillDiscountService).
+     *
+     * @param  ?array{type: string, value: float, reason: string}  $discount
+     */
+    public function setDiscount(Order $order, ?array $discount, ?Model $by): void
+    {
+        $this->assertOpen($order);
+        $order->update($discount ? [
+            'discount_type'    => $discount['type'],
+            'discount_value'   => $discount['value'],
+            'discount_reason'  => $discount['reason'],
+            'discount_by_type' => $by?->getMorphClass(),
+            'discount_by_id'   => $by?->getKey(),
+            'discount_by_name' => $by?->name,
+            'discounted_at'    => now(),
+        ] : [
+            'discount_type' => null, 'discount_value' => null, 'discount_reason' => null, 'discount_amount' => 0,
+            'discount_by_type' => null, 'discount_by_id' => null, 'discount_by_name' => null, 'discounted_at' => null,
+        ]);
+        $this->recalculate($order);
+    }
+
+    /** "10%" or "" for an amount, for bill lines. */
+    public function discountLabel(Order $order): string
+    {
+        $pct = $order->discount_type === BillDiscountService::PERCENT ? ' (' . $this->pct($order->discount_value) . ')' : '';
+
+        return 'Discount' . $pct . ($order->discount_reason ? ' - ' . $order->discount_reason : '');
     }
 
     public function addItem(Order $order, array $itemData): OrderItem
@@ -367,6 +427,10 @@ class OrderService
                 $lines[] = [$item->displayName(), $item->quantity, (float) $item->unit_price, $item->lineTotal()];
             }
             // Charges are part of the total, so each gets its own line and the sale adds up.
+            $discount = round((float) $order->discount_amount, 2);
+            if ($discount > 0) {
+                $lines[] = [$this->discountLabel($order), 1, -$discount, -$discount];
+            }
             foreach ($this->chargeLines($order) as [$label, $amount]) {
                 $lines[] = [$label, 1, $amount, $amount];
             }
@@ -653,7 +717,13 @@ class OrderService
     {
         $order->refresh();
         $subtotal = round((float) $order->items->sum(fn ($i) => $i->unit_price * $i->quantity), 2);
-        $base     = max(0, $subtotal - (float) $order->discount_amount);
+        // Worked out again as dishes are added or removed; an amount never goes above the dishes
+        $discount = match ($order->discount_type) {
+            BillDiscountService::PERCENT => round($subtotal * (float) $order->discount_value / 100, 2),
+            BillDiscountService::AMOUNT  => min($subtotal, round((float) $order->discount_value, 2)),
+            default                      => min($subtotal, (float) $order->discount_amount),
+        };
+        $base     = max(0, $subtotal - $discount);
 
         $service = $order->service_charge_waived
             ? 0.0
@@ -672,6 +742,7 @@ class OrderService
 
         $order->update([
             'subtotal'       => $subtotal,
+            'discount_amount' => $discount,
             'service_charge' => $service,
             'tax_lines'      => $lines,
             'tax_amount'     => round($tax, 2),

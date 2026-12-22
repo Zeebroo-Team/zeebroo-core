@@ -238,6 +238,8 @@ const ONLINE_ONLY_WRITES = new RegExp([
   '^/restaurant/(menus|menu-designer)(/|$)',
   // Taking a dish off a sent order: the server checks what the kitchen and other tills did
   '^/restaurant/orders/-?\\d+/items/-?\\d+/remove$',
+  // Bill discounts: checked against the bill every till shares
+  '^/restaurant/orders/discount$',
   // Moving or merging tables: the server checks what the other tills did
   '^/restaurant/tables/-?\\d+/move$',
   // Waste and stock counts: checked against the stock every till shares
@@ -3130,13 +3132,17 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
     const set = rstSetup(s).charges || {};
     const subtotal = r2(order.items.reduce((a, i) => a + i.line_total, 0));
     const pct      = Number(set.service_charge?.[order.order_type]) || 0;
-    const service  = order.service_charge_waived ? 0 : r2(subtotal * pct / 100);
+    const d        = order.discount?.type && Number(order.discount.value) > 0 ? order.discount : null;
+    const discount = !d ? 0 : d.type === 'percent' ? r2(subtotal * Math.min(100, Number(d.value)) / 100) : Math.min(subtotal, r2(d.value));
+    const base     = r2(subtotal - discount);
+    const service  = order.service_charge_waived ? 0 : r2(base * pct / 100);
     const fee      = Number(order.delivery_fee) || 0;
-    const taxes    = (set.tax_lines || []).map(t => rstTaxLine(t, r2(subtotal + service)));
+    const taxes    = (set.tax_lines || []).map(t => rstTaxLine(t, r2(base + service)));
     const tax      = r2(taxes.reduce((a, l) => a + l.amount, 0));
-    const total    = r2(subtotal + service + tax + fee);
+    const total    = r2(base + service + tax + fee);
     return {
-      subtotal, discount_amount: 0, service_charge_percent: pct, service_charge: service, tax_amount: tax, delivery_fee: fee, total,
+      subtotal, discount_amount: discount,
+      ...(d ? { discount_type: d.type, discount_value: Number(d.value), discount_reason: d.reason, discount_label: `Discount${d.type === 'percent' ? ` (${Number(d.value)}%)` : ''} - ${d.reason}` } : {}), service_charge_percent: pct, service_charge: service, tax_amount: tax, delivery_fee: fee, total,
       charge_lines: [...(service ? [{ label: `Service charge (${pct}%)`, amount: service }] : []), ...taxes.filter(l => l.amount), ...(fee ? [{ label: 'Delivery fee', amount: fee }] : [])],
       paid_amount: 0, balance: total, parts_paid: 0, split_mode: null,
     };

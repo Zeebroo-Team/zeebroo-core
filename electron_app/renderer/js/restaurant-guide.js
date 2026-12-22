@@ -429,7 +429,7 @@
             {
               id: 'rb-rst-pos-tables', icon: 'fa-table-cells-large', name: 'Tables',
               what: 'Jumps to the first free table so you can start a dine in order.',
-              how: ['Click Tables.', 'To pick a different table, click it in the bar at the top.', 'Guests change tables, or two tables want one bill: click the two arrows at the top of the order and choose the other table. Needs internet.'],
+              how: ['Click Tables.', 'To pick a different table, click it in the bar at the top.', 'To take something off the bill, click Add next to Discount, pick % or an amount and the reason. You need the Give discounts permission and internet.', 'Guests change tables, or two tables want one bill: click the two arrows at the top of the order and choose the other table. Needs internet.'],
               next: 'The table opens on the right. If you have no tables yet, you are taken to add them.',
             },
             {

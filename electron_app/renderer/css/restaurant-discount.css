@@ -1,0 +1,30 @@
+/* Restaurant POS: bill discount (js/restaurant-discount.js). Shares .rcx-* and .rri-* */
+.rdc-window .rcx-q { margin: 18px 0 10px; font-size: 14px; text-align: left; }
+.rdc-seg {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 2px; margin-bottom: 12px;
+  border-radius: 9px; background: color-mix(in srgb, var(--mac-muted) 16%, transparent);
+}
+.rdc-seg button {
+  padding: 6px; border: 0; border-radius: 7px; background: none; color: var(--mac-muted);
+  font: inherit; font-size: 13px; font-weight: 500; cursor: pointer;
+}
+.rdc-seg button.is-on { background: var(--mac-panel); color: var(--mac-text); font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+body.dark .rdc-seg button.is-on { background: rgba(255,255,255,.14); }
+.rdc-seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.rdc-value { display: flex; align-items: center; gap: 8px; }
+.rdc-value input { flex: 1; min-width: 0; padding: 8px 10px; font-size: 16px; font-weight: 600; }
+.rdc-value span { min-width: 28px; font-weight: 600; color: var(--mac-muted); }
+.rdc-quick { display: flex; gap: 8px; margin-top: 10px; }
+.rdc-quick .rri-reason { flex: 1; }
+.rdc-window .rri-reasons { margin-bottom: 0; }
+.rdc-window .rri-other { margin: 10px 0 0; }
+.rdc-sum { margin-top: 18px; padding: 8px 14px; border: 1px solid var(--mac-line); border-radius: 12px; background: var(--mac-panel); color: var(--mac-text); font-size: 13.5px; }
+.rdc-sum > div { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; }
+.rdc-sum > div:nth-child(2) span:last-child { color: #16a34a; }
+.rdc-total { border-top: 1px solid var(--mac-line); margin-top: 4px; padding-top: 8px !important; font-weight: 700; }
+.rdc-window .mac-footer .rdc-remove { margin-right: auto; color: #dc2626; }
+body.dark .rdc-window .mac-footer .rdc-remove { color: #f87171; }
+/* POS cart */
+.rst-pos-disc-row > span:last-child { color: #16a34a; }
+.rst-pos-disc-why { display: block; margin-top: -1px; font-size: 11.5px; color: var(--text-muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.rst-pay-disc span:last-child { color: #16a34a; }

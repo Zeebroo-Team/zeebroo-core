@@ -224,7 +224,7 @@
   }
 
   const signature = c => JSON.stringify([
-    linesOf(c, 'ordered'), c.scWaived, c.paidAmount, c.custName, c.custPhone, c.delAddress, c.delFee, c.delRider,
+    linesOf(c, 'ordered'), c.scWaived, c.paidAmount, c.orders.map(o => [o.discount_amount, o.discount_label, o.discount_type]), c.custName, c.custPhone, c.delAddress, c.delFee, c.delRider,
   ]);
 
   /** The details in this cart are now on the server. */
@@ -300,6 +300,25 @@
     if (!elsewhere) load();
   }
 
+  /** Orders of this tab changed here (a discount): take the server's copies, then read the bill again. */
+  function ordersChanged(tabKey, list) {
+    const c = _rstPos.carts[tabKey];
+    if (c && list.length) {
+      version++;
+      const by = new Map(list.map(o => [o.id, o]));
+      c.orders = c.orders.some(o => by.has(o.id)) ? c.orders.map(o => by.get(o.id) || o) : newest([...list, ...c.orders]);
+      const active = _rstPos.activeOrders[tabKey];
+      if (active && by.has(active.id)) _rstPos.activeOrders[tabKey] = by.get(active.id);
+      if (_rstPosTabKey(_rstPos.activeTab) === tabKey) _rstPosRenderCart(); else render();
+    }
+    refresh(tabKey);
+  }
+
+  /** Read this tab's bill from the server again. */
+  function refresh(tabKey) {
+    if (isCounter(tabKey)) load(); else loadTable(tabKey);
+  }
+
   /** A dish was taken off an order here. order: as the server has it now, null = just read it again. */
   function itemRemoved(tabKey, order) {
     const c = _rstPos.carts[tabKey];
@@ -338,8 +357,9 @@
       return cents(c.orders.reduce((s, o) => s + Number(o.total), 0));
     }
     const sub = linesOf(c, 'ordered').reduce((s, i) => s + i.price * i.qty, 0);
-    const est = _rstEstimateCharges(sub, type, c.scWaived);
-    return cents(sub + est.service + est.tax + (type === 'delivery' ? _rstPosDeliveryFee(c) : 0));
+    const off = window.RstDiscount.of(c, sub)?.amount || 0;
+    const est = _rstEstimateCharges(sub, type, c.scWaived, off);
+    return cents(sub - off + est.service + est.tax + (type === 'delivery' ? _rstPosDeliveryFee(c) : 0));
   }
 
   const numberOf = c => c.orders[c.orders.length - 1]?.order_number || 'Not uploaded yet';
@@ -475,6 +495,6 @@
   $('#roo-new')?.addEventListener('click', () => _rstPosSwitchTab(_rstPosBaseTab(_rstPos.activeTab), { compose: true }));
 
   window.RstOpenOrders = {
-    load, loadTable, tick, render, itemRemoved, hold, opened, beforeAdd, summary, billId, sent, closeBill, markSaved, takePayment,
+    load, loadTable, tick, render, itemRemoved, ordersChanged, refresh, hold, opened, beforeAdd, summary, billId, sent, closeBill, markSaved, takePayment,
   };
 })();

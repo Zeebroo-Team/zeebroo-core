@@ -20,6 +20,7 @@ use Modules\Restaurant\Services\MenuSetService;
 use Modules\Restaurant\Services\OrderService;
 use Modules\Restaurant\Services\RestaurantSettingsService;
 use Modules\Restaurant\Services\TableMoveService;
+use Modules\Restaurant\Services\BillDiscountService;
 
 class OrderApiController extends Controller
 {
@@ -207,7 +208,23 @@ class OrderApiController extends Controller
             'items.*.notes'        => ['nullable', 'string', 'max:500'],
             'items.*.option_ids'   => ['sometimes', 'array', 'max:60'],
             'items.*.option_ids.*' => ['string', 'max:36'],
+            // A discount picked before the first send (the order may have been queued offline)
+            'discount'             => ['nullable', 'array'],
+            'discount.type'        => ['nullable', Rule::in([BillDiscountService::PERCENT, BillDiscountService::AMOUNT])],
+            'discount.value'       => ['nullable', 'numeric', 'min:0', 'max:99999999'],
+            'discount.reason'      => ['nullable', 'string', 'max:255'],
         ]);
+
+        // Never refuse the order for its discount: the kitchen may already be cooking it.
+        // Without the permission, or without a reason, it is sent without one.
+        $d = $data['discount'] ?? [];
+        $member = $this->resolveMember($request, $business);
+        unset($data['discount']);
+        if (! empty($d['type']) && (float) ($d['value'] ?? 0) > 0 && trim((string) ($d['reason'] ?? '')) !== ''
+            && ($member === null || $member->hasPermission('rst_discount'))) {
+            $data['discount']    = ['type' => $d['type'], 'value' => (float) $d['value'], 'reason' => mb_substr(trim($d['reason']), 0, 255)];
+            $data['discount_by'] = $request->user();
+        }
 
         $order = $this->orders->create($business, $data);
         $order->load(['table', 'items']);
@@ -293,6 +310,27 @@ class OrderApiController extends Controller
         $order = $this->orders->setServiceChargeWaived($order, (bool) $data['service_charge_waived'])->load(['table', 'items']);
 
         return response()->json(['data' => $this->formatOrder($order)]);
+    }
+
+    /** Give the whole unpaid bill a discount, change it, or take it off (type null). */
+    public function discount(Request $request, BillDiscountService $discounts): JsonResponse
+    {
+        $business = $this->resolveBusiness($request);
+        if ($business instanceof JsonResponse) return $business;
+
+        $data = $request->validate([
+            'order_ids'   => ['required', 'array', 'min:1', 'max:100'],
+            'order_ids.*' => ['integer'],
+            'type'        => ['nullable', Rule::in([BillDiscountService::PERCENT, BillDiscountService::AMOUNT])],
+            'value'       => ['required_with:type', 'nullable', 'numeric', 'min:0.01', 'max:99999999'],
+            'reason'      => ['required_with:type', 'nullable', 'string', 'max:255'],
+        ], ['reason.required_with' => 'Choose a reason for the discount.', 'value.required_with' => 'Enter the discount.']);
+
+        $orders = $discounts->apply($business, $data['order_ids'], empty($data['type']) ? null : [
+            'type' => $data['type'], 'value' => (float) $data['value'], 'reason' => (string) $data['reason'],
+        ], $request->user())->load(['table', 'items']);
+
+        return response()->json(['data' => $orders->map(fn (Order $o) => $this->formatOrder($o))->values()->all()]);
     }
 
     /** Move the open orders of a table to a free one, or merge them with another table's bill. */
@@ -574,6 +612,12 @@ class OrderApiController extends Controller
             'notes'          => $order->notes,
             'subtotal'       => round((float) $order->subtotal, 2),
             'discount_amount'=> round((float) $order->discount_amount, 2),
+            // How it was given: percent (value = the %) or amount (value = this order's share)
+            'discount_type'  => $order->discount_type,
+            'discount_value' => $order->discount_value === null ? null : round((float) $order->discount_value, 2),
+            'discount_reason'=> $order->discount_reason,
+            'discount_by'    => $order->discount_by_name,
+            'discount_label' => (float) $order->discount_amount > 0 ? $this->orders->discountLabel($order) : null,
             'delivery_fee'   => round((float) $order->delivery_fee, 2),
             'service_charge_percent' => round((float) $order->service_charge_percent, 2),
             'service_charge_waived'  => (bool) $order->service_charge_waived,

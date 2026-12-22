@@ -18,6 +18,7 @@ use Modules\Restaurant\Services\MenuOptionService;
 use Modules\Restaurant\Services\OrderService;
 use Modules\Restaurant\Services\RestaurantSettingsService;
 use Modules\Restaurant\Services\TableMoveService;
+use Modules\Restaurant\Services\BillDiscountService;
 use Modules\Restaurant\Services\TableStatusService;
 
 // Restaurant orders: per-business order numbers, when a table is freed,
@@ -70,6 +71,7 @@ beforeEach(function () {
         '2026_12_24_130000_add_bill_order_id_to_restaurant_orders',
         '2026_12_24_140000_create_restaurant_item_removals_table',
         '2026_12_24_170000_add_waiter_name_and_no_show_bookings',
+        '2026_12_24_180000_add_discount_details_to_restaurant_orders',
     ] as $m) {
         (require base_path("Modules/Restaurant/database/migrations/{$m}.php"))->up();
     }
@@ -805,4 +807,66 @@ it('refuses a move that no longer fits what is on the tables', function () {
         $no(5, 6, true, "Part of the bill of {$name}");
     }
     expect($a->fresh()->table_id)->toEqual(5);
+});
+
+function rstDiscount(OrderService $svc, array $orders, ?array $discount): \Illuminate\Support\Collection
+{
+    return (new BillDiscountService($svc))->apply(Business::findOrFail(1), array_map(fn ($o) => $o->id, $orders), $discount, User::findOrFail(1));
+}
+
+it('takes a % off the whole bill before the service charge and tax, and keeps it for dishes sent later', function () {
+    $svc = rstOrderService(charges: [10, [['name' => 'VAT', 'type' => 'percent', 'value' => 18]]]);
+    $a   = rstPlace($svc, 1, 5, [['name' => 'Kottu', 'quantity' => 1, 'unit_price' => 1000]]);
+    $b   = rstPlace($svc, 1, 5, [['name' => 'Tea', 'quantity' => 2, 'unit_price' => 250]]);
+
+    rstDiscount($svc, [$a, $b], ['type' => 'percent', 'value' => 10, 'reason' => 'Birthday']);
+    $a->refresh();
+    // 1000 - 100 = 900; service 90; VAT 18% of 990 = 178.20
+    expect([$a->discount_amount, $a->service_charge, $a->tax_amount, $a->total])->toEqual(['100.00', '90.00', '178.20', '1168.20'])
+        ->and($b->fresh()->discount_amount)->toEqual('50.00')
+        ->and([$a->discount_reason, $a->discount_by_name])->toBe(['Birthday', 'Owner'])
+        ->and($svc->discountLabel($a))->toBe('Discount (10%) - Birthday');
+
+    $c = rstPlace($svc, 1, 5, [['name' => 'Cake', 'quantity' => 1, 'unit_price' => 400]]);
+    expect([$c->fresh()->discount_amount, $c->fresh()->discount_reason])->toEqual(['40.00', 'Birthday']);
+    expect(rstPlace($svc, 1, null)->fresh()->discount_amount)->toEqual('0.00'); // another bill
+
+    $svc->addItem($a, ['name' => 'Soup', 'quantity' => 1, 'unit_price' => 500]);
+    expect($a->fresh()->discount_amount)->toEqual('150.00');
+
+    rstDiscount($svc, [$a, $b, $c], null);
+    expect([$a->fresh()->discount_amount, $a->fresh()->discount_type, $a->fresh()->total])->toEqual(['0.00', null, '1947.00']);
+});
+
+it('shares an amount across the orders of the bill, never more than the dishes', function () {
+    $svc = rstOrderService();
+    $a   = rstPlace($svc, 1, 5, [['name' => 'Kottu', 'quantity' => 1, 'unit_price' => 1000]]);
+    $b   = rstPlace($svc, 1, 5, [['name' => 'Rice', 'quantity' => 1, 'unit_price' => 500]]);
+
+    rstDiscount($svc, [$a, $b], ['type' => 'amount', 'value' => 100, 'reason' => 'Complaint']);
+    expect([$a->fresh()->discount_amount, $b->fresh()->discount_amount])->toEqual(['66.67', '33.33'])
+        ->and($a->fresh()->total + $b->fresh()->total)->toEqual(1400.0);
+    // An amount is not given again to dishes sent later
+    expect(rstPlace($svc, 1, 5)->fresh()->discount_amount)->toEqual('0.00');
+
+    $no = fn (?array $d, array $orders, string $why) => expect(fn () => rstDiscount($svc, $orders, $d))->toThrow(ValidationException::class, $why);
+    $no(['type' => 'amount', 'value' => 1600, 'reason' => 'x'], [$a, $b], 'more than the dishes');
+    $no(['type' => 'percent', 'value' => 120, 'reason' => 'x'], [$a], 'at most 100%');
+    $b->update(['status' => 'paid']);
+    $no(['type' => 'percent', 'value' => 5, 'reason' => 'x'], [$a, $b], 'changed on another screen');
+    DB::table('restaurant_order_payments')->insert(['business_id' => 1, 'order_id' => $a->id, 'sale_id' => 1, 'mode' => 'amount', 'amount' => 100]);
+    $no(['type' => 'percent', 'value' => 5, 'reason' => 'x'], [$a], 'already paid');
+});
+
+it('puts the discount on the sale as its own line, so the sale adds up', function () {
+    $sales = [];
+    [$orders] = rstSplitServices($sales, [10, []]);
+    $order = rstPlace($orders, 1, 5, [['name' => 'Kottu', 'quantity' => 2, 'unit_price' => 500]]);
+    rstDiscount($orders, [$order], ['type' => 'amount', 'value' => 200, 'reason' => 'Staff meal']);
+
+    $orders->complete($order->fresh(), Business::findOrFail(1), User::findOrFail(1), 'cash');
+    $lines = $sales[0]['lines'];
+    expect($sales[0]['total'])->toEqual(880.0)
+        ->and($lines[1])->toEqual(['Discount - Staff meal', 1, -200.0, -200.0])
+        ->and(round(array_sum(array_column($lines, 3)), 2))->toEqual(880.0);
 });

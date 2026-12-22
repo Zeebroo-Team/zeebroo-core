@@ -34,9 +34,10 @@ $recipe  = $need('rst_menu', 'rst_ingredients');
 $soldOut = $need('rst_pos', 'rst_kitchen', 'rst_menu');    // mark a dish sold out
 $stock   = $need('rst_ingredients');
 $kitchen = $need('rst_kitchen');
+$discount = $need('rst_discount');                         // give a bill discount
 
 // PosIdempotency: writes the desktop app queued offline (Idempotency-Key header) run once.
-Route::middleware(['api', 'auth:sanctum', PosIdempotency::class])->prefix('restaurant')->group(function () use ($any, $see, $take, $pos, $orders, $floor, $seat, $menu, $recipe, $soldOut, $stock, $kitchen): void {
+Route::middleware(['api', 'auth:sanctum', PosIdempotency::class])->prefix('restaurant')->group(function () use ($any, $see, $take, $pos, $orders, $floor, $seat, $menu, $recipe, $soldOut, $stock, $kitchen, $discount): void {
 
     // Orders — literal routes BEFORE wildcard
     Route::get('/orders/bootstrap',                              [OrderApiController::class, 'bootstrap'])      ->middleware($any)->name('api.restaurant.orders.bootstrap');
@@ -44,6 +45,7 @@ Route::middleware(['api', 'auth:sanctum', PosIdempotency::class])->prefix('resta
     Route::get('/orders',                                        [OrderApiController::class, 'index'])          ->middleware($see)->name('api.restaurant.orders.index');
     Route::post('/orders',                                       [OrderApiController::class, 'store'])          ->middleware($take)->name('api.restaurant.orders.store');
     Route::post('/orders/pay-part',                              [OrderApiController::class, 'payPart'])        ->middleware($pos)->name('api.restaurant.orders.pay-part');
+    Route::post('/orders/discount',                              [OrderApiController::class, 'discount'])       ->middleware($discount)->name('api.restaurant.orders.discount');
     Route::get('/orders/{order}',                                [OrderApiController::class, 'show'])           ->middleware($see)->name('api.restaurant.orders.show');
     Route::patch('/orders/{order}/status',                       [OrderApiController::class, 'transition'])     ->middleware($see)->name('api.restaurant.orders.transition');
     Route::patch('/orders/{order}/delivery',                     [OrderApiController::class, 'updateDelivery']) ->middleware($take)->name('api.restaurant.orders.delivery');

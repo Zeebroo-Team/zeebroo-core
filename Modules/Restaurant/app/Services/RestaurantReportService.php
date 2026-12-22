@@ -33,7 +33,7 @@ class RestaurantReportService
     /** The first view of each report is its default. */
     private const VIEWS = [
         'overview'  => ['list' => 'Overview'],
-        'sales'     => ['day' => 'By day', 'hour' => 'By hour', 'type' => 'By order type', 'category' => 'By category', 'table' => 'By table', 'cancelled' => 'Cancelled', 'removed' => 'Removed items'],
+        'sales'     => ['day' => 'By day', 'hour' => 'By hour', 'type' => 'By order type', 'category' => 'By category', 'table' => 'By table', 'discounts' => 'Discounts', 'cancelled' => 'Cancelled', 'removed' => 'Removed items'],
         'payments'  => ['method' => 'By method', 'day' => 'By day'],
         'dishes'    => ['quantity' => 'Most sold', 'sales' => 'Highest sales', 'profit' => 'Most profit', 'slow' => 'Slow sellers'],
         'food-cost' => ['all' => 'All dishes', 'high' => 'High cost', 'missing' => 'No cost yet'],
@@ -156,6 +156,9 @@ class RestaurantReportService
         if ($view === 'removed') {
             return $this->removedItems($business, $f);
         }
+        if ($view === 'discounts') {
+            return $this->discounts($business, $f);
+        }
         if ($view === 'category') {
             return $this->byCategory($business, $f);
         }
@@ -223,6 +226,7 @@ class RestaurantReportService
                 $this->tile('Service charge', $totals['service'], 'money'),
                 $this->tile('Tax', $totals['tax'], 'money'),
                 $this->tile('Delivery fees', $totals['delivery'], 'money'),
+                ...($totals['discount'] > 0 ? [$this->tile('Discounts', $totals['discount'], 'money')] : []),
             ],
             'chart' => $totals['orders']
                 ? $this->chart($isTime ? 'time' : 'group', 'Sales ' . lcfirst(self::VIEWS['sales'][$view]), $rows, 'total', 'money', $view === 'day')
@@ -256,6 +260,44 @@ class RestaurantReportService
             'rows'   => $rows,
             'totals' => ['total' => $total],
             'tiles'  => [$this->tile('Cancelled orders', count($rows), 'int'), $this->tile('Bill total', $total, 'money')],
+        ];
+    }
+
+    /** Paid orders with a discount: how much, why and who gave it. */
+    private function discounts(Business $business, array $f): array
+    {
+        $tables = DB::table('restaurant_tables')->where('business_id', $business->id)->pluck('name', 'id')->all();
+        $rows   = $this->paidOrders($business, $f)->where('o.discount_amount', '>', 0)
+            ->select(['o.order_number', 'o.order_type', 'o.table_id', 'o.subtotal', 'o.discount_amount', 'o.discount_type', 'o.discount_value', 'o.discount_reason', 'o.discount_by_name', 'o.total'])
+            ->selectRaw('COALESCE(s.sold_at, o.updated_at) as paid_at')
+            ->orderByDesc('paid_at')->get()
+            ->map(fn ($o) => [
+                'name'     => $o->order_number,
+                'at'       => $this->local($o->paid_at, $f['tz'])->toDateTimeString(),
+                'place'    => $o->table_id ? ($tables[$o->table_id] ?? 'Deleted table') : (self::TYPES[$o->order_type] ?? $o->order_type),
+                'dishes'   => (float) $o->subtotal,
+                'discount' => (float) $o->discount_amount,
+                'kind'     => $o->discount_type === BillDiscountService::PERCENT ? rtrim(rtrim(number_format((float) $o->discount_value, 2, '.', ''), '0'), '.') . '%' : 'Amount',
+                'reason'   => $o->discount_reason ?? '-',
+                'by'       => $o->discount_by_name ?? '-',
+                'total'    => (float) $o->total,
+            ])->all();
+        $totals = $this->sumRows($rows, ['dishes', 'discount', 'total']);
+
+        return [
+            'description' => 'Each order of a bill is listed with its part of the discount.',
+            'columns' => [
+                $this->col('name', 'Order'), $this->col('at', 'Paid', 'datetime'), $this->col('place', 'Table or type'),
+                $this->col('dishes', 'Dish sales', 'money'), $this->col('discount', 'Discount', 'money'), $this->col('kind', 'Given as'),
+                $this->col('reason', 'Reason'), $this->col('by', 'Given by'), $this->col('total', 'Paid', 'money'),
+            ],
+            'rows'   => $rows,
+            'totals' => $totals,
+            'tiles'  => [
+                $this->tile('Discounts', $totals['discount'], 'money'),
+                $this->tile('Orders', count($rows), 'int'),
+                $this->tile('Of dish sales', $this->pct($totals['discount'], $totals['dishes']), 'pct'),
+            ],
         ];
     }
 

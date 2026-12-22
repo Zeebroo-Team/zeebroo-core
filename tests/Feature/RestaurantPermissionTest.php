@@ -42,6 +42,7 @@ beforeEach(function () {
         '2026_12_24_130000_add_bill_order_id_to_restaurant_orders',
         '2026_12_24_140000_create_restaurant_item_removals_table',
         '2026_12_24_170000_add_waiter_name_and_no_show_bookings',
+        '2026_12_24_180000_add_discount_details_to_restaurant_orders',
     ] as $m) {
         (require base_path("Modules/Restaurant/database/migrations/{$m}.php"))->up();
     }
@@ -103,6 +104,7 @@ it('refuses each action without its permission and lets it through with it', fun
     'take part of a bill'  => ['POST', '/orders/pay-part', ['rst_pos']],
     'see orders'           => ['GET', '/orders', ['rst_pos', 'rst_orders', 'rst_kitchen']],
     'add a table'          => ['POST', '/tables', ['rst_floor']],
+    'give a discount'      => ['POST', '/orders/discount', ['rst_discount']],
     'move a table'         => ['POST', '/tables/90/move', ['rst_pos', 'rst_orders']],
     'book a table'         => ['POST', '/reservations', ['rst_floor']],
     'seat booked guests'   => ['PATCH', '/reservations/80/status', ['rst_floor', 'rst_pos']],
@@ -156,6 +158,49 @@ it('moves a table through the API, never to or from another business', function 
         ->assertJsonPath('data.from.status', 'available')
         ->assertJsonPath('data.to.status', 'occupied')
         ->assertJsonPath('data.orders.0.table.name', 'T10');
+});
+
+it('gives a bill discount through the API, with a reason, only on this business', function () {
+    DB::table('restaurant_orders')->insert(['id' => 9, 'business_id' => 4, 'order_number' => 'X9', 'order_type' => 'takeaway', 'status' => 'pending']);
+    rpmStaff(['rst_discount']);
+
+    $this->postJson(RPM_BASE . '/orders/discount', ['order_ids' => [7], 'type' => 'percent', 'value' => 10])
+        ->assertUnprocessable()->assertJsonValidationErrors(['reason' => 'Choose a reason for the discount.']);
+    $this->postJson(RPM_BASE . '/orders/discount', ['order_ids' => [9], 'type' => 'percent', 'value' => 10, 'reason' => 'x'])->assertUnprocessable();
+    $this->postJson(RPM_BASE . '/orders/discount', ['order_ids' => [7], 'type' => 'percent', 'value' => 10, 'reason' => 'Regular customer'])->assertOk()
+        ->assertJsonPath('data.0.discount_amount', 180)
+        ->assertJsonPath('data.0.discount_label', 'Discount (10%) - Regular customer')
+        ->assertJsonPath('data.0.total', 1620);
+    $this->postJson(RPM_BASE . '/orders/discount', ['order_ids' => [7], 'type' => null])->assertOk()
+        ->assertJsonPath('data.0.discount_amount', 0)->assertJsonPath('data.0.discount_label', null);
+});
+
+it('takes a discount picked before the first send, but only from staff who may give one', function () {
+    Schema::create('settings', function (Blueprint $t) {
+        $t->id();
+        $t->string('scope_type');
+        $t->unsignedBigInteger('scope_id');
+        $t->string('key');
+        $t->text('value')->nullable();
+        $t->string('value_type')->default('string');
+        $t->timestamps();
+    });
+    foreach (['2026_06_27_210000_add_product_id_to_restaurant_order_items', '2026_12_18_100000_scope_restaurant_order_numbers_and_store_stock_allocations', '2026_12_18_130000_add_options_to_restaurant_menu_and_order_items', '2026_12_24_110000_add_food_cost_to_restaurant_order_items'] as $m) {
+        (require base_path("Modules/Restaurant/database/migrations/{$m}.php"))->up();
+    }
+    $body = ['order_type' => 'takeaway', 'items' => [['name' => 'Kottu', 'quantity' => 2, 'unit_price' => 500]],
+        'discount' => ['type' => 'percent', 'value' => 10, 'reason' => 'Birthday']];
+
+    rpmStaff(['rst_pos']);
+    $this->postJson(RPM_BASE . '/orders', $body)->assertCreated()->assertJsonPath('data.discount_amount', 0)->assertJsonPath('data.total', 1000);
+
+    rpmStaff(['rst_pos', 'rst_discount']);
+    $this->postJson(RPM_BASE . '/orders', $body)->assertCreated()
+        ->assertJsonPath('data.discount_amount', 100)->assertJsonPath('data.discount_label', 'Discount (10%) - Birthday')->assertJsonPath('data.total', 900);
+    // No reason: still made, without the discount
+    $this->postJson(RPM_BASE . '/orders', ['discount' => ['type' => 'amount', 'value' => 50, 'reason' => '']] + $body)->assertCreated()->assertJsonPath('data.discount_amount', 0);
+    // An amount bigger than the dishes stops at the dishes
+    $this->postJson(RPM_BASE . '/orders', ['discount' => ['type' => 'amount', 'value' => 5000, 'reason' => 'Staff meal']] + $body)->assertCreated()->assertJsonPath('data.total', 0);
 });
 
 it('never stops the owner, an admin or a cashier login', function () {

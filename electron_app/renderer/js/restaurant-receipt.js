@@ -29,6 +29,7 @@
       phone:   delivery ? (cust.custPhone  || first.customer_phone   || '') : '',
       address: delivery ? (cust.delAddress || first.delivery_address || '') : '',
       rider:   delivery ? (first.rider_name || '') : '',
+      discountFor: [...new Set(orders.filter(o => Number(o.discount_amount) > 0).map(o => o.discount_reason).filter(Boolean))].join(', '),
     };
   }
 

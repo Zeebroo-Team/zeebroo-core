@@ -39351,6 +39351,7 @@ function _rcptRstRows(sale) {
   if (r.phone) rows.push(['Phone', r.phone]);
   if (r.address) rows.push(['Deliver to', r.address]);
   if (r.rider) rows.push(['Rider', r.rider]);
+  if (r.discountFor) rows.push(['Discount for', r.discountFor]);
   return rows;
 }
 
@@ -51888,6 +51889,12 @@ function rstOpenDetail(order) {
       <div class="rst-od-item-price">${formatMoney(i.line_total, {currency: cur})}</div>
       ${canRemove && window.RstRemoveItem.allowed(order.id, i.id, order.paid_amount) ? `<button class="rst-poi-del" data-item="${i.id}" title="Remove from the order" aria-label="Remove from the order"><i class="fa fa-xmark"></i></button>` : ''}
     </div>`).join('') +
+    (Number(order.discount_amount) > 0 ? `
+      <div class="rst-od-item-row rst-od-charge-row">
+        <div class="rst-od-item-name">${escHtml(order.discount_label || 'Discount')}${order.discount_by ? ` <small>by ${escHtml(order.discount_by)}</small>` : ''}</div>
+        <div class="rst-od-item-qty"></div>
+        <div class="rst-od-item-price">-${formatMoney(order.discount_amount, {currency: cur})}</div>
+      </div>` : '') +
     (order.charge_lines || []).map(l => `
       <div class="rst-od-item-row rst-od-charge-row">
         <div class="rst-od-item-name">${escHtml(l.label)}</div>
@@ -52391,12 +52398,13 @@ function _rstPosOrderType(tab) {
 
 /**
  * Bill preview, same maths as OrderService::recalculate on the server:
- * service charge on the subtotal, tax on subtotal + service charge.
+ * service charge on (subtotal - discount), tax on that + service charge.
  */
-function _rstEstimateCharges(subtotal, orderType, waived) {
+function _rstEstimateCharges(subtotal, orderType, waived, discount = 0) {
   const c   = _rst.charges || {};
   const pct = parseFloat(c.service_charge?.[orderType]) || 0;
   const r2  = v => Math.round(v * 100) / 100;
+  subtotal  = Math.max(0, subtotal - discount);
   const service = waived ? 0 : r2(subtotal * pct / 100);
   const base    = subtotal + service;
   const lines   = (c.tax_lines || []).map(t => {
@@ -53031,13 +53039,25 @@ function _rstPosRenderCart() {
   // Preview of the bill; the server works out the real one when the order is paid.
   const cartNow = _rstPosGetCart();
   const fee     = _rstPosOrderType(_rstPos.activeTab) === 'delivery' ? _rstPosDeliveryFee(cartNow) : 0;
-  const est     = _rstEstimateCharges(total, _rstPosOrderType(_rstPos.activeTab), cartNow.scWaived);
+  const disc    = window.RstDiscount.of(cartNow, total);
+  const off     = disc?.amount || 0;
+  const est     = _rstEstimateCharges(total, _rstPosOrderType(_rstPos.activeTab), cartNow.scWaived, off);
+  const canDisc = allEntries.length > 0 && hasMemberPerm('rst_discount');
   const money   = v => formatMoney(v, {currency: _rstPos.currency});
   const chargesEl = $('#rst-pos-charges');
   if (chargesEl) {
     const rows = [];
-    if (est.pct > 0 || est.tax > 0 || fee > 0) {
+    if (est.pct > 0 || est.tax > 0 || fee > 0 || disc || canDisc) {
       rows.push(`<div class="rst-pos-charge-row"><span>Subtotal</span><span>${money(total)}</span></div>`);
+    }
+    if (disc || canDisc) {
+      rows.push(`<div class="rst-pos-charge-row rst-pos-disc-row">
+          <span style="min-width:0">${disc ? escHtml(disc.label) : 'Discount'}
+            ${canDisc ? `<button type="button" class="rst-pos-sc-toggle" id="rst-pos-disc-btn">${disc ? 'Change' : 'Add'}</button>` : ''}
+            ${disc?.reason ? `<small class="rst-pos-disc-why" title="${escHtml(disc.reason)}">${escHtml(disc.reason)}${disc.by ? ` - ${escHtml(disc.by)}` : ''}</small>` : ''}
+          </span>
+          <span>${disc ? `-${money(off)}` : '-'}</span>
+        </div>`);
     }
     if (est.pct > 0) {
       rows.push(`<div class="rst-pos-charge-row${cartNow.scWaived ? ' is-off' : ''}">
@@ -53053,7 +53073,7 @@ function _rstPosRenderCart() {
     chargesEl.innerHTML = rows.join('');
     chargesEl.querySelector('#rst-pos-sc-toggle')?.addEventListener('click', _rstPosToggleServiceCharge);
   }
-  $('#rst-pos-total').textContent = Math.max(0, total + est.service + est.tax + fee - (cartNow.paidAmount || 0)).toFixed(2);
+  $('#rst-pos-total').textContent = Math.max(0, total - off + est.service + est.tax + fee - (cartNow.paidAmount || 0)).toFixed(2);
 
   // Show Send button only when new items exist
   const submitBtn = $('#rst-pos-submit');
@@ -53241,8 +53261,10 @@ $('#rst-pos-phone')?.addEventListener('input', function () {
 });
 
 $('#rst-pos-clear-btn')?.addEventListener('click', () => {
-  const { cart } = _rstPosGetCart();
+  const c = _rstPosGetCart();
+  const { cart } = c;
   Object.keys(cart).forEach(k => { if (cart[k].status === 'new') delete cart[k]; });
+  if (!Object.keys(cart).length) c.discount = null; // the discount picked for them goes too
   _rstPosRenderCart();
   _rstPosRenderTabBar();
 });
@@ -53315,6 +53337,8 @@ $('#rst-pos-submit')?.addEventListener('click', async () => {
       service_charge_waived: !!cartObj.scWaived,
       items:          itemsPayload,
     };
+    const discount = window.RstDiscount.toSend(cartObj);
+    if (discount) body.discount = discount;
     if (isDelivery) {
       body.delivery_address = cartObj.delAddress.trim();
       body.rider_name       = cartObj.delRider.trim() || null;
@@ -53329,6 +53353,11 @@ $('#rst-pos-submit')?.addEventListener('click', async () => {
   btn.querySelector('i').className = 'fa fa-paper-plane';
 
   const ok = canAddToExisting ? res.status === 200 : res.status === 201;
+  if (ok && !canAddToExisting) {
+    cartObj.discount = null; // it is on the order now
+    // A table's bill is read again every few seconds; until then the cart knows its new order
+    if (tableId && res.body?.data && !cartObj.orders.some(o => o.id === res.body.data.id)) cartObj.orders.unshift(res.body.data);
+  }
   if (!ok) {
     if (alertEl) { alertEl.textContent = res.body?.message || 'Failed to send to kitchen.'; alertEl.style.display = ''; }
     return;
@@ -53494,6 +53523,15 @@ function _rstPayBill() {
   };
 }
 
+/** The discount of the bill's orders, one line per label ("Discount (10%) - Birthday"). */
+function _rstPayDiscountRows(bill, money) {
+  const byLabel = new Map();
+  _rstPay.orders.filter(o => o.status !== 'cancelled' && Number(o.discount_amount) > 0)
+    .forEach(o => byLabel.set(o.discount_label || 'Discount', (byLabel.get(o.discount_label || 'Discount') || 0) + Number(o.discount_amount)));
+  return [...byLabel].map(([label, amount]) =>
+    `<div class="rst-pay-summary-item rst-pay-disc"><span>${escHtml(label)}</span><span>-${money(_rstRound2(amount))}</span></div>`).join('');
+}
+
 /** Unpaid dish lines for "By item": what is left of each. */
 function _rstPayItemRows(bill) {
   const rows = [];
@@ -53570,6 +53608,7 @@ function _rstPayRender() {
            <span>${escHtml(i.name)}${i.optionsLabel ? ` <small class="rst-pay-opts">(${escHtml(i.optionsLabel)})</small>` : ''} ×${i.qty}</span>
            <span>${money(i.price * i.qty)}</span>
          </div>`).join('') +
+      _rstPayDiscountRows(bill, money) +
       _rstPay.chargeLines.map(l =>
         `<div class="rst-pay-summary-item"><span>${escHtml(l.label)}</span><span>${money(l.amount)}</span></div>`).join('') +
       `<div class="rst-pay-summary-total"><span>Total</span><strong>${money(bill.total)}</strong></div>` +
@@ -64628,6 +64667,7 @@ async function submitDsCreate() {
       { key: 'rst_menu',        label: 'Menu Management',     desc: 'Add and edit menu items, prices and categories' },
       { key: 'rst_ingredients', label: 'Ingredients & Stock', desc: 'Track ingredient inventory and receive stock' },
       { key: 'rst_kitchen',     label: 'Kitchen Display',     desc: 'View and manage the kitchen order display (KDS)' },
+      { key: 'rst_discount',    label: 'Give discounts',      desc: 'Take a % or an amount off a restaurant bill, with a reason' },
       { key: 'rst_reports',     label: 'Reports',             desc: 'See restaurant sales, payments, food cost, profit and stock reports' },
     ]},
     { key: 'mail', label: 'Mail', icon: 'fa-envelope', color: '#0ea5e9', items: [

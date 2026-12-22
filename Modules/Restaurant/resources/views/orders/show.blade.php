@@ -252,7 +252,7 @@
             </tr>
             @if((float)$order->discount_amount > 0)
               <tr>
-                <td colspan="3" style="text-align:right;color:#ef4444;">Discount</td>
+                <td colspan="3" style="text-align:right;color:#ef4444;">{{ app(\Modules\Restaurant\Services\OrderService::class)->discountLabel($order) }}@if($order->discount_by_name) <small style="color:var(--muted)">by {{ $order->discount_by_name }}</small>@endif</td>
                 <td style="text-align:right;font-weight:700;color:#ef4444;">
                   – {{ $currency }}{{ number_format((float)$order->discount_amount, 2) }}
                 </td>
