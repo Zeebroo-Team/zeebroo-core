@@ -261,7 +261,8 @@ const KDS_FLOW = ['pending', 'preparing', 'ready', 'served'];
 
 // A combo (set meal) is made as its dishes, each at its own station
 function kdsFlat(items) {
-  return (items || []).flatMap(i => (i.combo_items?.length
+  // Inventory products (a soda bottle) are not made in the kitchen
+  return (items || []).filter(i => !i.product_id).flatMap(i => (i.combo_items?.length
     ? i.combo_items.map(p => ({ ...p, combo_name: i.name, notes: p.notes || i.notes || null }))
     : [i]));
 }

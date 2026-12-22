@@ -1,0 +1,49 @@
+/* Restaurant POS: Menu / Products switch and Inventory product cards (js/restaurant-products.js) */
+
+/* Segmented switch at the right of the search box */
+.rpr-seg {
+  display: inline-flex; gap: 2px; padding: 2px; margin-left: 8px; flex-shrink: 0;
+  border-radius: 8px; background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+.rpr-seg button {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 26px; padding: 0 12px; border: 0; border-radius: 6px;
+  background: none; color: var(--text-muted); font: inherit; font-size: 12.5px; font-weight: 500;
+  white-space: nowrap; cursor: pointer; transition: background .15s, color .15s, box-shadow .15s;
+}
+.rpr-seg button:hover { color: var(--text); }
+.rpr-seg button.active { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.14); }
+.rpr-seg button:focus-visible { outline: none; box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent); }
+/* The search bar places its own icon absolutely: not the switch's icons */
+#rst-pos-search-bar .rpr-seg i { position: static; color: inherit; font-size: 11px; pointer-events: none; }
+.rpr-seg button.active i { color: var(--accent); }
+
+/* Menus (Lunch, Delivery) only apply to dishes */
+#rst-pos-left.is-products #rst-pos-menu { display: none !important; }
+
+/* Product cards */
+.rpr-card { position: relative; }
+.rpr-thumb { padding: 0; overflow: hidden; background: var(--surface2); }
+.rpr-thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.rpr-icon { background: color-mix(in srgb, var(--accent) 8%, transparent); color: var(--accent); }
+.rpr-card .rso-tag { position: absolute; top: 9px; left: 9px; }
+.rpr-card.is-out { cursor: default; }
+.rpr-card.is-out:hover { border-color: var(--border); transform: none; box-shadow: none; }
+.rpr-card.is-out > *:not(.rso-tag) { opacity: .42; filter: grayscale(1); }
+.rso-tag.rpr-tag-noprice { background: #64748b; }
+
+.rpr-loading { grid-column: 1 / -1; }
+.rpr-more { grid-column: 1 / -1; text-align: center; padding: 12px; color: var(--text-muted); }
+
+/* "Product" tag on a cart line */
+.rpr-tag {
+  display: inline-flex; align-items: center; gap: 4px; margin-left: 4px; padding: 1px 6px;
+  border-radius: 5px; vertical-align: 1px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent);
+  font-size: 10px; font-weight: 600; white-space: nowrap;
+}
+.rpr-tag i { font-size: 9px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rpr-seg button { transition: none; }
+}

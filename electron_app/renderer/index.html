@@ -32,6 +32,7 @@
   <link rel="stylesheet" href="css/restaurant-open-orders.css">
   <link rel="stylesheet" href="css/restaurant-remove-item.css">
   <link rel="stylesheet" href="css/restaurant-sold-out.css">
+  <link rel="stylesheet" href="css/restaurant-products.css">
   <link rel="stylesheet" href="css/restaurant-stock.css">
   <link rel="stylesheet" href="css/restaurant-waste.css">
   <link rel="stylesheet" href="css/restaurant-bookings.css">
@@ -13019,6 +13020,11 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <div id="rst-pos-search-bar">
               <i class="fa fa-magnifying-glass"></i>
               <input type="text" id="rst-pos-search" placeholder="Search menu items…" autocomplete="off">
+              <!-- Menu dishes or Inventory products (js/restaurant-products.js) -->
+              <div class="rpr-seg" role="tablist" aria-label="Show menu or products">
+                <button type="button" role="tab" data-rpr-side="menu" class="active" aria-selected="true"><i class="fa fa-utensils"></i> Menu</button>
+                <button type="button" role="tab" data-rpr-side="products" aria-selected="false"><i class="fa fa-box"></i> Products</button>
+              </div>
               <select id="rst-pos-menu" class="rmn-picker" title="Menu" aria-label="Menu" style="display:none"></select>
             </div>
             <div id="rst-pos-cats"></div>
@@ -28309,6 +28315,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 <script src="js/restaurant-open-orders.js"></script>
 <script src="js/restaurant-remove-item.js"></script>
 <script src="js/restaurant-sold-out.js"></script>
+<script src="js/restaurant-products.js"></script>
 <script src="js/restaurant-stock.js"></script>
 <script src="js/restaurant-bookings.js"></script>
 <script src="js/restaurant-move-table.js"></script>

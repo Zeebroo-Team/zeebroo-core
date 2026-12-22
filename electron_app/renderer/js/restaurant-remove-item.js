@@ -49,7 +49,8 @@
         return;
       }
 
-      const started = order.status !== 'pending' || (item.status || 'pending') !== 'pending';
+      // An Inventory product (a soda bottle) is never cooked: no reason to ask
+      const started = !item.product_id && (order.status !== 'pending' || (item.status || 'pending') !== 'pending');
       const done = started || item.quantity > 1
         ? await askWindow(order, item, started)
         : await askConfirm(order, item);
@@ -82,7 +83,7 @@
     const ok = await appConfirm({
       minimal: true, danger: true,
       title: `Remove ${item.name}?`,
-      message: 'The kitchen has not started it. A CANCELLED ticket is printed for them.',
+      message: item.product_id ? 'It goes back into stock.' : 'The kitchen has not started it. A CANCELLED ticket is printed for them.',
       confirmText: 'Remove', cancelText: 'Keep it',
     });
     if (!ok) return null;

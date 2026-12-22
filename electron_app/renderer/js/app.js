@@ -52717,6 +52717,7 @@ async function rstPosInit() {
 
   _rstPos.activeCatId = 0;
   _rstPosShowMenu();
+  window.RstProducts?.init(); // Menu / Products switch: opens on the side used last
   _rstPosRenderTabBar();
   _rstPosSwitchTab(_rstPos.activeTab, { stay: true });
 
@@ -52966,9 +52967,35 @@ function _rstPosSentLine(item, orderId, kitchenStatus) {
     status:        'ordered',
     kitchenStatus: _rstPosKitchenOf(kitchenStatus, item.status),
     comboItems:    item.combo_items?.length ? item.combo_items.map(p => ({ menu_item_id: p.menu_item_id, name: p.name })) : null,
+    productId:     item.product_id || null,
     dbId:          item.id,
     orderId,
   };
+}
+
+/**
+ * An Inventory product from the Products side (js/restaurant-products.js), e.g.
+ * a bottle of soda. No options and no kitchen: the server takes the stock and
+ * marks the line served. One line per product while it is new.
+ */
+function _rstPosAddProduct(p, price) {
+  window.RstOpenOrders.beforeAdd(); // the list of open orders is showing: start a new order
+  const { cart } = _rstPosGetCart();
+  const stock = p.stock_quantity == null ? null : Number(p.stock_quantity);
+  const key   = Object.keys(cart).find(k => cart[k].status === 'new' && cart[k].productId === p.id);
+  if (key) {
+    if (stock != null && cart[key].qty + 1 > stock) { toast(`Only ${stock} ${p.name} in stock`, 'info'); return; }
+    cart[key].qty++;
+  } else {
+    cart[`pr_${p.id}_${Date.now()}`] = {
+      id: 0, productId: p.id, stock, name: p.name, qty: 1,
+      price, basePrice: price, menuId: null, optionIds: [], optionsSig: '', optionsLabel: '',
+      comboPicks: null, comboItems: null,
+      notes: '', status: 'new', kitchenStatus: null, dbId: null, orderId: null,
+    };
+  }
+  _rstPosRenderCart();
+  _rstPosRenderTabBar();
 }
 
 // ── Add menu item to cart ─────────────────────────────────────────────────────
@@ -53180,7 +53207,8 @@ function _rstPosRenderCart() {
     orderedEntries.forEach(([key, item]) => {
       const lineTotal = item.price * item.qty;
       total += lineTotal;
-      const [icon, label, cls] = BADGE[item.kitchenStatus] || BADGE.pending;
+      // An Inventory product never goes to the kitchen
+      const [icon, label, cls] = item.productId ? ['fa-box', 'Product', 'served'] : (BADGE[item.kitchenStatus] || BADGE.pending);
       const row = document.createElement('div');
       row.className = 'rst-poi-row ordered-row';
       row.dataset.key = key;
@@ -53224,7 +53252,7 @@ function _rstPosRenderCart() {
         <div class="rst-poi-accent new"></div>
         <div class="rst-poi-body">
           <div class="rst-poi-row1">
-            <span class="rst-poi-name">${escHtml(item.name)}</span>
+            <span class="rst-poi-name">${escHtml(item.name)}${item.productId ? ' <span class="rpr-tag"><i class="fa fa-box"></i> Product</span>' : ''}</span>
             <div class="rst-poi-qty-ctrl">
               <button class="rst-poi-qbtn minus" data-key="${escHtml(key)}">−</button>
               <span class="rst-poi-qty">${item.qty}</span>
@@ -53233,10 +53261,10 @@ function _rstPosRenderCart() {
             <span class="rst-poi-price">${formatMoney(lineTotal, {currency: _rstPos.currency})}</span>
           </div>
           ${item.optionsLabel ? `<div class="rst-poi-opts">${escHtml(item.optionsLabel)}</div>` : ''}
-          <div class="rst-poi-notes-row">
+          ${item.productId ? '' : `<div class="rst-poi-notes-row">
             <input type="text" class="rst-poi-notes-input" data-key="${escHtml(key)}"
                    placeholder="Notes…" value="${escHtml(item.notes)}">
-          </div>
+          </div>`}
         </div>
         <button class="rst-poi-del" data-key="${escHtml(key)}" title="Remove"><i class="fa fa-xmark"></i></button>`;
       itemsEl.appendChild(row);
@@ -53247,7 +53275,13 @@ function _rstPosRenderCart() {
         const k = btn.dataset.key;
         const { cart: c } = _rstPosGetCart();
         if (!c[k]) return;
-        btn.classList.contains('plus') ? c[k].qty++ : (--c[k].qty <= 0 && delete c[k]);
+        const plus = btn.classList.contains('plus');
+        // A product cannot go past the stock it had when it was picked
+        if (plus && c[k].productId && c[k].stock != null && c[k].qty + 1 > c[k].stock) {
+          toast(`Only ${c[k].stock} ${c[k].name} in stock`, 'info');
+          return;
+        }
+        plus ? c[k].qty++ : (--c[k].qty <= 0 && delete c[k]);
         _rstPosRenderCart();
         _rstPosRenderTabBar();
       });
@@ -53351,7 +53385,7 @@ function _rstPosShowMenu() {
 // ── Category chips ────────────────────────────────────────────────────────────
 function _rstPosBuildCats() {
   const el = $('#rst-pos-cats');
-  if (!el) return;
+  if (!el || window.RstProducts?.active()) return; // the Products side has its own chips
   el.innerHTML = '';
   const allBtn = document.createElement('div');
   allBtn.className = 'cat-chip' + (_rstPos.activeCatId ? '' : ' active');
@@ -53381,6 +53415,7 @@ function _rstPosBuildCats() {
 }
 
 function _rstPosApplyFilter() {
+  if (window.RstProducts?.active()) return; // the grid shows Inventory products now
   const q = ($('#rst-pos-search')?.value || '').trim().toLowerCase();
   let items = _rstPos.allItems;
   if (_rstPos.activeCatId === _RST_POS_COMBO) items = items.filter(_rstPosIsCombo);
@@ -53484,7 +53519,15 @@ window.addEventListener('rst-sold-out', () => {
 // ── Event listeners ───────────────────────────────────────────────────────────
 $('#rst-pos-search')?.addEventListener('input', function () {
   clearTimeout(_rstPos.searchTimer);
-  _rstPos.searchTimer = setTimeout(() => _rstPosApplyFilter(), 200);
+  // Products are searched on the server (name, SKU, barcode)
+  _rstPos.searchTimer = setTimeout(() => (window.RstProducts?.active() ? window.RstProducts.search() : _rstPosApplyFilter()), window.RstProducts?.active() ? 300 : 200);
+});
+// Enter on the Products side: a scanned barcode goes straight into the order
+$('#rst-pos-search')?.addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || !window.RstProducts?.active()) return;
+  e.preventDefault();
+  clearTimeout(_rstPos.searchTimer);
+  window.RstProducts.scan();
 });
 
 $('#rst-pos-cust')?.addEventListener('input', function () {
@@ -53560,7 +53603,10 @@ $('#rst-pos-submit')?.addEventListener('click', async () => {
     ...(i.menuId ? { menu_id: i.menuId } : {}),
     ...(i.id ? { option_ids: i.optionIds || [] } : {}),
     ...(i.comboPicks ? { combo_picks: i.comboPicks } : {}),
+    // An Inventory product: the server takes its stock and skips the kitchen
+    ...(i.productId ? { product_id: i.productId } : {}),
   }));
+  const onlyProducts = newEntries.every(([, i]) => i.productId);
 
   // Only add to existing order while it's still pending.
   // If the kitchen has already started preparing (or beyond), create a NEW order
@@ -53620,7 +53666,7 @@ $('#rst-pos-submit')?.addEventListener('click', async () => {
 
   newEntries.forEach(([key, item], idx) => {
     item.status        = 'ordered';
-    item.kitchenStatus = 'pending';
+    item.kitchenStatus = item.productId ? 'served' : 'pending';
     item.orderId       = orderId;
     const back = returnedItems[idx];
     if (back) {
@@ -53638,7 +53684,9 @@ $('#rst-pos-submit')?.addEventListener('click', async () => {
     _rstPosTableBadge();
   }
 
-  toast('Sent to kitchen!', 'success');
+  toast(onlyProducts ? 'Added to the order' : 'Sent to kitchen!', 'success');
+  // Stock went down: the product cards show what is left
+  window.RstProducts?.sold(newEntries.filter(([, i]) => i.productId).map(([, i]) => ({ productId: i.productId, qty: i.qty })));
   // A new takeaway or delivery moves out of "New order" and onto its own bill
   if (!tableId) window.RstOpenOrders.sent(tabKey, canAddToExisting ? null : res.body?.data);
   _rstPosRenderCart();
@@ -53655,7 +53703,7 @@ $('#rst-pos-submit')?.addEventListener('click', async () => {
   if (ticketOrder) {
     const ticketItems = returnedItems.length
       ? returnedItems
-      : newEntries.map(([, i]) => ({ menu_item_id: i.id || null, name: i.name, quantity: i.qty, options_label: i.optionsLabel, notes: i.notes, combo_items: i.comboItems?.map(p => ({ ...p, quantity: i.qty })) }));
+      : newEntries.map(([, i]) => ({ menu_item_id: i.id || null, product_id: i.productId || null, name: i.name, quantity: i.qty, options_label: i.optionsLabel, notes: i.notes, combo_items: i.comboItems?.map(p => ({ ...p, quantity: i.qty })) }));
     // With the kitchen preview on this waits until it is closed: one window at a time.
     try { await window.rstKitchenPrint?.(ticketOrder, ticketItems, { added: !!canAddToExisting }); }
     catch (err) { toast(`Kitchen ticket not printed: ${err?.message || err}`, 'error'); }
@@ -54300,7 +54348,8 @@ function _rstKdsTicket(order) {
     (order.table ? `<div class="kds-ticket-meta"><i class="fa fa-table-cells-large"></i> ${escHtml(order.table.name)}</div>` : '') +
     (order.customer_name ? `<div class="kds-ticket-meta"><i class="fa fa-user"></i> ${escHtml(order.customer_name)}</div>` : '');
 
-  const itemsHtml = window.RstCombo.flat(order.items).filter(i => i.status !== 'cancelled').map(i =>
+  // Inventory products (a soda bottle) are not made in the kitchen
+  const itemsHtml = window.RstCombo.flat(order.items).filter(i => i.status !== 'cancelled' && !i.product_id).map(i =>
     `<div class="kds-item${order.status !== 'ready' && ['ready', 'served'].includes(i.status) ? ' done' : ''}">
       <span class="kds-item-qty">×${i.quantity}</span>
       <span class="kds-item-name">${escHtml(i.name)}</span>

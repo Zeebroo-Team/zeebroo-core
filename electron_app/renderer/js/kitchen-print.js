@@ -79,6 +79,7 @@
     });
     for (const it of flat) {
       if (!it || it.status === 'cancelled') continue;
+      if (it.product_id || it.productId) continue; // an Inventory product: nothing to make
       const st = (it.menu_item_id && byItem[it.menu_item_id]) || first;
       if (!groups.has(st.id)) groups.set(st.id, []);
       groups.get(st.id).push({
