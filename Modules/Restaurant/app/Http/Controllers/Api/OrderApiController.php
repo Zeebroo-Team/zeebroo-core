@@ -107,7 +107,7 @@ class OrderApiController extends Controller
                 ],
                 // Kitchen stations, for splitting kitchen tickets by printer.
                 'stations'   => $this->settings->stations($business),
-                // Customer copy (order number slip) at Send to Kitchen and after payment: ask / always / never.
+                // Customer copy (order number slip) at Send to Kitchen: ask / always / never.
                 // bill_print: pos (follow Settings - Printer) / preview / print straight away.
                 'receipt'    => [
                     'customer_copy' => $this->settings->customerCopy($business),

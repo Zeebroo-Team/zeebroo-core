@@ -54098,8 +54098,8 @@ $('#rst-pay-confirm')?.addEventListener('click', async () => {
 
   const o = $('#rst-pay-modal'); if (o) o.style.display = 'none';
 
-  // Print the bill (and the customer copy) before the tab is cleared: it reads
-  // the customer name and delivery details from the cart.
+  // Print the bill before the tab is cleared: it reads the customer name and
+  // delivery details from the cart.
   const sales = _rstPay.sales;
   _rstPay.sales = [];
   const cust  = _rstPay.cust;
@@ -54109,7 +54109,7 @@ $('#rst-pay-confirm')?.addEventListener('click', async () => {
     cashier:     sales[0]?.cashier,
   };
   const receipt = window.rstReceiptBillSale(bill.orders, { cust, sale, method, tendered: amountTendered });
-  window.rstReceiptAfterPayment(receipt, { orders: bill.orders, cust, total: receipt.total, method });
+  window.rstReceiptAfterPayment(receipt);
   _rstPosFinishBill(_rstPay.tabKey);
   _rstPay.onPaid?.();
 });
@@ -54161,13 +54161,13 @@ async function _rstPayPart(bill) {
     receiptItems[0].price = paid;
   }
 
-  // This part's own receipt; the customer copy once the last part is paid.
+  // This part's own receipt.
   const cust     = _rstPay.cust;
   const allPaid  = (Number(d.balance) || 0) < 0.005;
   const partRcpt = window.rstReceiptPartSale(bill.orders, {
     cust, items: receiptItems, charges: receiptCharges, total: paid, sale: d.sale, method, tendered,
   });
-  window.rstReceiptAfterPayment(partRcpt, allPaid ? { orders: d.orders || bill.orders, cust, total: _rstPayBill().total, method: '' } : null);  // parts may use different methods
+  window.rstReceiptAfterPayment(partRcpt);
 
   if (allPaid) {
     const o = $('#rst-pay-modal'); if (o) o.style.display = 'none';
