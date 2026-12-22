@@ -1619,7 +1619,7 @@ window.GUIDE_CONFIG = {
       "reply": "Opening Restaurant Orders!",
       "steps": [
         { "type": "walk_click",   "selector": "[data-tab='restaurant']",  "wait": 500 },
-        { "type": "walk_click",   "selector": "#rb-rst-orders",           "wait": 600 },
+        { "type": "walk_click",   "selector": ".fin-subnav-btn[data-rst='orders']", "wait": 600 },
         { "type": "wait_visible", "selector": "#rst-orders-view" },
         { "type": "walk_to",      "selector": "#rst-status-tabs" },
         { "type": "highlight",    "selector": "#rst-status-tabs" },
@@ -1641,7 +1641,8 @@ window.GUIDE_CONFIG = {
       "reply": "Let me show you how to create a new order!",
       "steps": [
         { "type": "walk_click",   "selector": "[data-tab='restaurant']",  "wait": 500 },
-        { "type": "walk_click",   "selector": "#rb-rst-new-order",        "wait": 700 },
+        { "type": "walk_click",   "selector": ".fin-subnav-btn[data-rst='orders']", "wait": 600 },
+        { "type": "walk_click",   "selector": "#rst-new-order-btn",       "wait": 700 },
         { "type": "wait_visible", "selector": "#rst-order-modal" },
         { "type": "walk_to",      "selector": "#rst-order-modal" },
         { "type": "highlight",    "selector": "#rst-order-modal" },
@@ -1661,7 +1662,7 @@ window.GUIDE_CONFIG = {
       "reply": "Let me show you the Order detail view!",
       "steps": [
         { "type": "walk_click",   "selector": "[data-tab='restaurant']",  "wait": 500 },
-        { "type": "walk_click",   "selector": "#rb-rst-orders",           "wait": 600 },
+        { "type": "walk_click",   "selector": ".fin-subnav-btn[data-rst='orders']", "wait": 600 },
         { "type": "wait_visible", "selector": "#rst-orders-view" },
         { "type": "walk_to",      "selector": "#rst-orders-area" },
         { "type": "bubble",       "text": "Click on any order card to open its full detail. I'll open the first one for you!", "wait": 2500 },
@@ -1845,7 +1846,7 @@ window.GUIDE_CONFIG = {
                           "restaurant cashier", "serve tables"],
       "reply": "Opening the Restaurant POS!",
       "steps": [
-        { "type": "walk_click",   "selector": "#rb-rst-pos",              "wait": 700 },
+        { "type": "walk_click",   "selector": ".ribbon-tab[data-tab='rst-pos']", "wait": 700 },
         { "type": "wait_visible", "selector": "#panel-rst-pos" },
         { "type": "walk_to",      "selector": "#rst-pos-view" },
         { "type": "highlight",    "selector": "#rst-pos-view" },

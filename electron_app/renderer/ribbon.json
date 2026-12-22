@@ -385,19 +385,6 @@
       "tab": "restaurant",
       "groups": [
         {
-          "label": "POS",
-          "items": [
-            { "type": "lg", "id": "rb-rst-pos",           "icon": "fa-cash-register",      "label": "Restaurant\nPOS", "primary": true }
-          ]
-        },
-        {
-          "label": "Orders",
-          "items": [
-            { "type": "lg", "id": "rb-rst-new-order",     "icon": "fa-plus",               "label": "New Order" },
-            { "type": "lg", "id": "rb-rst-orders",        "icon": "fa-receipt",            "label": "All Orders" }
-          ]
-        },
-        {
           "label": "Floor",
           "items": [
             { "type": "lg", "id": "rb-rst-tables",        "icon": "fa-table-cells",        "label": "Tables" },

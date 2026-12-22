@@ -362,7 +362,7 @@ const _sbToolViews = [
   ['.fin-subnav-btn[data-hr', { 'rb-employees':'employees', 'rb-departments':'departments', 'rb-hr-payroll':'payroll', 'rb-positions':'positions', 'rb-attendance':'attendance' }],
   ['.fin-subnav-btn[data-svc', { 'rb-svc-requests':'requests', 'rb-svc-catalog':'catalog', 'rb-svc-categories':'categories', 'rb-svc-jobs':'jobs', 'rb-svc-job-templates':'job-templates', 'rb-svc-job-statuses':'job-statuses' }],
   ['.fin-subnav-btn[data-ds', { 'rb-design-all':'all', 'rb-design-social-media':'social-media', 'rb-design-business-card':'business-card' }],
-  ['.fin-subnav-btn[data-rst', { 'rb-rst-orders':'orders', 'rb-rst-tables':'tables', 'rb-rst-reservations':'reservations', 'rb-rst-menus':'menus', 'rb-rst-menu-items':'menu-items', 'rb-rst-menu-categories':'menu-categories', 'rb-rst-reports':'reports' }],
+  ['.fin-subnav-btn[data-rst', { 'rb-rst-tables':'tables', 'rb-rst-reservations':'reservations', 'rb-rst-menus':'menus', 'rb-rst-menu-items':'menu-items', 'rb-rst-menu-categories':'menu-categories', 'rb-rst-reports':'reports' }],
   ['.fin-subnav-btn[data-mail', { 'rb-mail-compose':'compose', 'rb-mail-sent':'sent', 'rb-mail-templates':'templates', 'rb-mail-filters':'filters', 'rb-mail-scheduled':'scheduled' }],
   ['.fin-subnav-btn[data-crmsub', { 'rb-crm-dashboard':'dashboard', 'rb-crm-pipeline':'relation', 'rb-crm-contacts':'contacts', 'rb-crm-tasks':'tasks' }],
   ['.fin-subnav-btn[data-pmsub', { 'rb-pm-all-projects':'projects' }],
@@ -8519,9 +8519,6 @@ function applyFeatureVisibility() {
   grp('#rb-hr-payroll',  hr_payroll);
 
   // ── Restaurant ribbon groups ──
-  grp('#rb-rst-pos',          rst_pos);
-  grp('#rb-rst-new-order',    rst_orders);
-  grp('#rb-rst-orders',       rst_orders);
   grp('#rb-rst-tables',       rst_floor);
   grp('#rb-rst-reservations', rst_floor);
   grp('#rb-rst-menu-items',   rst_menu);
@@ -8859,9 +8856,6 @@ function applyFeatureVisibility() {
   btn('#rb-design-business-card',  design_all);
 
   // ── Restaurant tab: per-button fine-grained gating ──
-  btn('#rb-rst-pos',              rst_pos);
-  btn('#rb-rst-new-order',        rst_orders);
-  btn('#rb-rst-orders',           rst_orders);
   btn('#rb-rst-tables',           rst_floor);
   btn('#rb-rst-reservations',     rst_floor);
   btn('#rb-rst-menus',            rst_menu);
@@ -44477,9 +44471,6 @@ $('#rb-coupon-check')?.addEventListener('click', () => openCouponCheckModal());
 $('#btn-coupon')?.addEventListener('click', () => openCouponCheckModal());
 // ── Restaurant ribbon buttons ──────────────────────────────────────────────
 // Restaurant ribbon
-$('#rb-rst-pos')?.addEventListener('click',              () => { activateTab('rst-pos'); });
-$('#rb-rst-new-order')?.addEventListener('click',        () => { activateTab('restaurant'); switchRstView('orders'); setTimeout(rstOpenCreateModal, 150); });
-$('#rb-rst-orders')?.addEventListener('click',           () => { activateTab('restaurant'); switchRstView('orders'); });
 $('#rb-rst-tables')?.addEventListener('click',           () => { activateTab('restaurant'); switchRstView('tables'); });
 $('#rb-rst-reservations')?.addEventListener('click',     () => { activateTab('restaurant'); switchRstView('reservations'); });
 $('#rb-rst-menus')?.addEventListener('click',            () => { activateTab('restaurant'); switchRstView('menus'); });
