@@ -9001,12 +9001,16 @@ body.dark .han-icon-amber  { color: #fbbf24; }
   display: flex; flex-direction: column; gap: 0;
   padding: 9px 13px; border-bottom: 1px solid var(--border);
 }
-.co-disc-top { display: flex; align-items: center; justify-content: space-between; }
+/* Label on top, % / $ switch and amount on their own full-width line below it,
+   so the amount box stays wide even with a long currency suffix (LKR). */
+.co-disc-top { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; min-width: 0; }
 .co-disc-tag {
   font-size: 10px; font-weight: 800; letter-spacing: .07em; text-transform: uppercase;
   color: var(--text-muted); display: flex; align-items: center; gap: 5px;
+  white-space: nowrap; flex-shrink: 0;
 }
-.co-disc-right { display: flex; align-items: center; gap: 7px; }
+.co-disc-right { display: flex; align-items: center; gap: 7px; min-width: 0; flex: 1 1 100%; }
+.co-disc-type-wrap { flex-shrink: 0; }
 .co-disc-type-wrap {
   display: flex; border: 1.5px solid var(--border); border-radius: 7px; overflow: hidden;
 }
@@ -9018,15 +9022,17 @@ body.dark .han-icon-amber  { color: #fbbf24; }
 .co-disc-type-btn + .co-disc-type-btn { border-left: 1px solid var(--border); }
 .co-disc-type-btn.active { background: #d4a04a; color: #fff; }
 .co-disc-type-btn:not(.active):hover { background: var(--surface); color: var(--text); }
-.co-disc-input-wrap { display: flex; align-items: center; gap: 5px; }
+.co-disc-input-wrap { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1; }
+.co-disc-input::-webkit-outer-spin-button,
+.co-disc-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .co-disc-input {
-  width: 68px; padding: 4px 8px; font-size: 15px; font-weight: 700; text-align: right;
+  width: auto; min-width: 0; flex: 1; padding: 4px 8px; font-size: 15px; font-weight: 700; text-align: right;
   border: 1.5px solid var(--border); border-radius: 7px;
   background: var(--surface2); color: var(--text); outline: none; font-family: inherit;
   transition: border-color .12s;
 }
 .co-disc-input:focus { border-color: #d4a04a; background: var(--surface); }
-.co-disc-pct { font-size: 14px; font-weight: 700; color: var(--text-muted); min-width: 14px; }
+.co-disc-pct { font-size: 14px; font-weight: 700; color: var(--text-muted); min-width: 14px; flex-shrink: 0; }
 
 /* Grand total */
 .co-grand-total {
@@ -9237,6 +9243,7 @@ body.dark .han-icon-amber  { color: #fbbf24; }
   display: flex; flex-direction: column; gap: 0;
   border: 1.5px solid var(--border); border-radius: 9px; overflow: hidden;
 }
+#co-cash-section .co-calc-rows { margin-top: 6px; }
 .co-calc-row {
   display: flex; justify-content: space-between; align-items: center;
   font-size: 12.5px; padding: 8px 12px; border-bottom: 1px solid var(--border);
@@ -9342,6 +9349,34 @@ body.dark .han-icon-amber  { color: #fbbf24; }
 }
 .co-complete-btn:active:not(:disabled) { transform: translateY(0); box-shadow: 0 2px 12px rgba(22,163,74,.3); }
 .co-complete-btn:disabled { opacity: .5; cursor: not-allowed; box-shadow: none; transform: none; }
+/* If the column still has to scroll, Complete Sale stays pinned to the bottom */
+.co-right > .co-complete-btn { position: sticky; bottom: 0; z-index: 2; }
+
+/* Short screens: tighten the payment column so Complete Sale fits without scrolling */
+@media (max-height: 820px) {
+  .co-right { gap: 7px; padding-top: 10px; padding-bottom: 10px; }
+  .co-pay-method { padding: 7px 4px; }
+  .co-pay-method i { font-size: 16px; }
+  .co-right .co-promo-row .co-gc-toggle { padding: 4px 8px; }
+  .co-right .co-field-label { margin-bottom: 2px; }
+  .co-amount-input { padding: 3px 12px; font-size: 24px; }
+  .co-calc-row { padding: 5px 12px; }
+  .co-calc-row strong { font-size: 14px; }
+  .co-numpad { gap: 5px; grid-auto-rows: minmax(26px, 1fr); }
+  .co-key { font-size: 16px; }
+  .co-notes textarea { height: 32px; padding: 6px 12px; }
+  .co-complete-btn { padding: 10px; font-size: 15px; }
+}
+@media (max-height: 700px) {
+  .co-right { gap: 5px; padding-top: 8px; padding-bottom: 8px; }
+  .co-pay-method { padding: 5px 4px; font-size: 12px; }
+  .co-amount-input { font-size: 20px; }
+  .co-calc-row { padding: 4px 12px; font-size: 12px; }
+  .co-numpad { gap: 4px; grid-auto-rows: minmax(23px, 1fr); }
+  .co-key { font-size: 14px; }
+  .co-notes textarea { height: 28px; padding: 4px 12px; }
+  .co-complete-btn { padding: 8px; font-size: 14px; }
+}
 
 /* Credit notice */
 .co-credit-notice {
@@ -14716,6 +14751,11 @@ body.dark .pc-modal-head {
 .co-gc-sub { font-size: 11px; color: var(--text-muted); }
 .co-gc-amt { color: #db2777; font-size: 14px; white-space: nowrap; }
 .co-gc-applied .co-gc-x { height: 28px; }
+/* Coupon + gift card side by side; the one being entered or applied wraps to a full-width line */
+.co-promo-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.co-promo-row > .co-gc { flex: 1 1 0; min-width: 0; }
+.co-promo-row > .co-gc:has(> .co-gc-toggle[style*="none"]) { flex-basis: 100%; }
+.co-promo-row .co-gc-toggle { padding: 7px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Gift card groups (list pane) */
 #gc-form-view .gc-f-block { display: flex; flex-direction: column; gap: 8px; }
 .gc-group-head { position: relative; padding-left: 4px; }

@@ -42580,7 +42580,7 @@ function openCheckout() {
   if (_wtyItems.length && !tab._customer) {
     const _wtyNames = _wtyItems.map(i => i.name).join(', ');
     showAlert($('#checkout-alert'),
-      `Warranty product${_wtyItems.length > 1 ? 's' : ''} in cart (${_wtyNames}) — please assign a customer or add a customer to this bill to register the warranty.`);
+      `Warranty product${_wtyItems.length > 1 ? 's' : ''} in cart (${_wtyNames}) - choose a customer for this bill to register the warranty.`);
     setTimeout(() => $('#co-cust-input')?.focus(), 100);
   } else {
     setTimeout(() => { const a = $('#co-amount'); if (a) { a.select(); a.focus(); } }, 60);
