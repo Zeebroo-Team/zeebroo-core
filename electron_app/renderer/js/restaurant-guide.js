@@ -308,6 +308,12 @@
               how: ['Click Reports, then the Stock tab.', 'Choose Low or out to see only what needs ordering, Waste for what was thrown away, or Stock counts for what was missing.'],
               next: 'Order more from Inventory, Purchase Orders, Ingredients.',
             },
+            {
+              icon: 'fa-recycle', name: 'Wastage report', group: 'Reports',
+              what: 'Adds up what was thrown away: its value, its share of dish sales, and the reasons, ingredients and days behind it.',
+              how: ['Click Reports, then the Wastage tab.', 'Choose By reason, By ingredient, By source, Over time or All entries.'],
+              next: 'The order type only filters waste from orders. Waste recorded by hand is always counted.',
+            },
           ],
           aside: {
             icon: 'fa-scale-balanced', title: 'How profit is worked out',

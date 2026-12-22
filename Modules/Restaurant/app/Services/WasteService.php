@@ -43,15 +43,7 @@ class WasteService
         $start = CarbonImmutable::parse($f['from'], $tz)->startOfDay()->setTimezone($appTz)->toDateTimeString();
         $end   = CarbonImmutable::parse($f['to'], $tz)->addDay()->startOfDay()->setTimezone($appTz)->toDateTimeString();
 
-        $rows = $this->rows($business)
-            ->where('t.created_at', '>=', $start)->where('t.created_at', '<', $end)
-            ->orderBy('t.id')
-            ->get();
-
-        $events  = $this->group($rows);
-        $orders  = $this->orders($events);
-        $removed = $this->removals($events);
-        $all     = $events->map(fn (array $e) => $this->summary($e, $orders, $removed, $tz))->sortByDesc('id')->values();
+        $all = $this->entries($business, $start, $end, $tz);
 
         // The reason list is for the whole period, so picking one never hides the others
         $reasons = $all->pluck('reason')->unique()->sort(SORT_NATURAL | SORT_FLAG_CASE)->values()->all();
@@ -68,12 +60,32 @@ class WasteService
         $page  = min($page, $pages);
 
         return [
-            'data'    => $list->forPage($page, self::PER_PAGE)->map(fn (array $e) => collect($e)->except(['search', 'ingredients', 'lines'])->all())->values()->all(),
+            'data'    => $list->forPage($page, self::PER_PAGE)->map(fn (array $e) => collect($e)->except(['search', 'ingredients', 'lines', 'type'])->all())->values()->all(),
             'meta'    => ['page' => $page, 'pages' => $pages, 'total' => $list->count(), 'per_page' => self::PER_PAGE],
             'tiles'   => $this->tiles($list),
             'reasons' => $reasons,
             'sources' => self::SOURCES,
         ];
+    }
+
+    /**
+     * Every waste entry made in [start, end) (app timezone), newest first, with
+     * its ingredients. Also read by Restaurant > Reports > Wastage.
+     *
+     * @return Collection<int, array>
+     */
+    public function entries(Business $business, string $start, string $end, string $tz): Collection
+    {
+        $rows = $this->rows($business)
+            ->where('t.created_at', '>=', $start)->where('t.created_at', '<', $end)
+            ->orderBy('t.id')
+            ->get();
+
+        $events  = $this->group($rows);
+        $orders  = $this->orders($events);
+        $removed = $this->removals($events);
+
+        return $events->map(fn (array $e) => $this->summary($e, $orders, $removed, $tz))->sortByDesc('id')->values();
     }
 
     /** One entry in full: every ingredient, and the order it came from. Null = not this business's waste. */
@@ -285,6 +297,7 @@ class WasteService
             'notes'        => $source === 'manual' && $first->reason && $first->notes && $first->notes !== $first->reason ? $first->notes : null,
             'order_number' => $order?->order_number,
             'order_type'   => $order ? (self::TYPES[$order->order_type] ?? $order->order_type) : null,
+            'type'         => $order?->order_type, // the key, for the order type filter of Reports
             'table'        => $order?->table?->name,
             'ingredients'  => $lines->all(),
             'lines'        => $lines->all(),

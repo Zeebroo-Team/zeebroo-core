@@ -4,6 +4,7 @@ namespace Modules\Restaurant\Services;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Modules\Business\Models\Business;
 use Modules\Pos\Models\Sale;
@@ -23,7 +24,7 @@ use Modules\Restaurant\Models\StockCount;
  */
 class RestaurantReportService
 {
-    public const REPORTS = ['overview', 'sales', 'payments', 'dishes', 'food-cost', 'stock'];
+    public const REPORTS = ['overview', 'sales', 'payments', 'dishes', 'food-cost', 'stock', 'wastage'];
 
     public const KEY_TARGET     = 'restaurant.food_cost_target';
     public const DEFAULT_TARGET = 35.0;
@@ -38,11 +39,12 @@ class RestaurantReportService
         'dishes'    => ['quantity' => 'Most sold', 'sales' => 'Highest sales', 'profit' => 'Most profit', 'slow' => 'Slow sellers'],
         'food-cost' => ['all' => 'All dishes', 'high' => 'High cost', 'missing' => 'No cost yet'],
         'stock'     => ['all' => 'All ingredients', 'low' => 'Low or out', 'waste' => 'Waste', 'counts' => 'Stock counts'],
+        'wastage'   => ['reason' => 'By reason', 'ingredient' => 'By ingredient', 'source' => 'By source', 'time' => 'Over time', 'entries' => 'All entries'],
     ];
 
     private const TITLES = [
         'overview' => 'Restaurant Overview', 'sales' => 'Restaurant Sales', 'payments' => 'Restaurant Payments',
-        'dishes' => 'Best Sellers', 'food-cost' => 'Food Cost and Margins', 'stock' => 'Ingredient Stock',
+        'dishes' => 'Best Sellers', 'food-cost' => 'Food Cost and Margins', 'stock' => 'Ingredient Stock', 'wastage' => 'Wastage',
     ];
 
     /** @param array{from: string, to: string, type?: ?string, view?: ?string, tz?: ?string} $filters validated */
@@ -69,6 +71,7 @@ class RestaurantReportService
             'dishes'    => $this->dishes($business, $f, $view),
             'food-cost' => $this->foodCost($business, $f, $view),
             'stock'     => $this->stock($business, $f, $view),
+            'wastage'   => $this->wastage($business, $f, $view),
         };
 
         $from = CarbonImmutable::parse($f['from'])->format('M j, Y');
@@ -126,6 +129,10 @@ class RestaurantReportService
             ->where(fn ($q) => $q->where('quantity', '<=', 0)->orWhereColumn('quantity', '<=', 'low_stock_threshold'))
             ->orderBy('quantity')->orderBy('name')->get(['name', 'quantity', 'unit']);
 
+        $waste   = $this->wasteEntries($business, $f);
+        $reasons = $this->wasteGroups($waste, fn ($e) => $e['reason']);
+        $wasted  = round($waste->sum('value'), 2);
+
         uasort($dishes, fn ($a, $b) => [$b['quantity'], $b['sales']] <=> [$a['quantity'], $a['sales']]);
 
         return [
@@ -144,6 +151,12 @@ class RestaurantReportService
                 ),
                 'payments'  => $this->payments($business, $f, 'method')['rows'],
                 'low_stock' => $low->take(5)->map(fn ($i) => ['name' => $i->name, 'quantity' => (float) $i->quantity, 'unit' => $i->unit])->all(),
+                'waste'     => [
+                    'value'   => $wasted,
+                    'pct'     => $margin['sales'] > 0 ? $this->pct($wasted, $margin['sales']) : null,
+                    'entries' => $waste->count(),
+                    'reasons' => array_map(fn ($r) => ['name' => $r['name'], 'value' => $r['value']], array_slice($reasons, 0, 4)),
+                ],
             ],
         ] + $report;
     }
@@ -577,6 +590,132 @@ class RestaurantReportService
             ],
             'chart' => $this->chart('group', 'Wasted value by reason', $reasons, 'value', 'money'),
         ];
+    }
+
+    /**
+     * Reports > Wastage: waste entries as the Wastage tab shows them (one
+     * cancelled order is one entry), added up by reason, ingredient, source or time.
+     */
+    private function wastage(Business $business, array $f, string $view): array
+    {
+        $entries = $this->wasteEntries($business, $f);
+        $total   = round($entries->sum('value'), 2);
+        $sales   = $this->sumRows($this->dishTotals($business, $f), ['sales'])['sales'];
+        $reasons = $this->wasteGroups($entries, fn ($e) => $e['reason']);
+        $share   = fn (array $rows) => array_map(fn ($r) => $r + ['share' => $this->pct($r['value'], $total)], $rows);
+        $money   = [$this->col('entries', 'Entries', 'int'), $this->col('value', 'Value', 'money'), $this->col('share', 'Share', 'pct')];
+        $chart   = null;
+
+        switch ($view) {
+            case 'ingredient':
+                $byIng = [];
+                foreach ($entries as $e) {
+                    foreach ($e['ingredients'] as $l) {
+                        $k = $l['ingredient_id'];
+                        $byIng[$k] ??= ['name' => $l['name'], 'quantity' => 0.0, 'unit' => $l['unit'], 'entries' => 0, 'value' => 0.0];
+                        $byIng[$k]['quantity'] += $l['quantity'];
+                        $byIng[$k]['entries']++;
+                        $byIng[$k]['value'] += $l['value'];
+                    }
+                }
+                $rows = array_map(fn ($r) => ['quantity' => round($r['quantity'], 3), 'value' => round($r['value'], 2)] + $r, array_values($byIng));
+                usort($rows, fn ($a, $b) => [$b['value'], $a['name']] <=> [$a['value'], $b['name']]);
+                $rows    = $share($rows);
+                $columns = [$this->col('name', 'Ingredient'), $this->col('quantity', 'Wasted', 'qty'), $this->col('unit', 'Unit'), ...$money];
+                $chart   = $this->chart('group', 'Most wasted ingredients by value', $rows, 'value', 'money');
+                break;
+
+            case 'source':
+                $rows    = $share($this->wasteGroups($entries, fn ($e) => $e['source_label']));
+                $columns = [$this->col('name', 'Source'), ...$money];
+                $chart   = $this->chart('group', 'Wasted value by source', $rows, 'value', 'money');
+                break;
+
+            case 'time':
+                $byHour = $f['from'] === $f['to'];
+                $blank  = ['entries' => 0, 'value' => 0.0];
+                $rows   = $byHour ? [] : $this->emptyDays($f, $blank);
+                foreach ($entries as $e) {
+                    $at  = CarbonImmutable::parse($e['at']); // already in the restaurant's timezone
+                    $key = $byHour ? $at->hour : $at->toDateString();
+                    $rows[$key] ??= ['name' => $byHour ? $this->hourLabel($at->hour) : $key] + $blank;
+                    $rows[$key]['entries']++;
+                    $rows[$key]['value'] += $e['value'];
+                }
+                if ($byHour && $rows) {
+                    // Quiet hours between the first and last entry still show
+                    foreach (range(min(array_keys($rows)), max(array_keys($rows))) as $h) {
+                        $rows[$h] ??= ['name' => $this->hourLabel($h)] + $blank;
+                    }
+                }
+                ksort($rows);
+                $rows    = $entries->isEmpty() ? [] : $share(array_map(fn ($r) => ['value' => round($r['value'], 2)] + $r, array_values($rows)));
+                $columns = [$this->col('name', $byHour ? 'Hour' : 'Day', $byHour ? 'text' : 'date'), ...$money];
+                $chart   = $rows ? $this->chart('time', 'Wasted value by ' . ($byHour ? 'hour' : 'day'), $rows, 'value', 'money', ! $byHour) : null;
+                break;
+
+            case 'entries':
+                $rows = $entries->map(fn ($e) => [
+                    'at'      => $e['at'],
+                    'name'    => $e['title'],
+                    'source'  => $e['source_label'],
+                    'reason'  => $e['reason'],
+                    'type'    => $e['order_type'] ?? '-',
+                    'value'   => $e['value'],
+                    'by'      => $e['by'] ?? '-',
+                ])->all();
+                $columns = [
+                    $this->col('at', 'When', 'datetime'), $this->col('name', 'What'), $this->col('source', 'Source'),
+                    $this->col('reason', 'Reason'), $this->col('type', 'Order type'), $this->col('value', 'Value', 'money'), $this->col('by', 'Entered by'),
+                ];
+                break;
+
+            default: // reason
+                $rows    = $share($reasons);
+                $columns = [$this->col('name', 'Reason'), ...$money];
+                $chart   = $this->chart('group', 'Wasted value by reason', $rows, 'value', 'money');
+        }
+
+        $notes = ['Everything thrown away: by hand, and food already made for a dish or order that was cancelled.'];
+        if ($entries->contains(fn ($e) => collect($e['ingredients'])->contains('cost_is_today', true))) {
+            $notes[] = 'Some older entries are valued at today\'s ingredient prices.';
+        }
+        if ($f['type']) {
+            $notes[] = 'The order type only filters waste from orders. Waste recorded by hand is always counted.';
+        }
+        $top = $reasons && $reasons[0]['value'] > 0 ? $reasons[0] : null;
+
+        return [
+            'description' => implode(' ', $notes),
+            'columns'     => $columns,
+            'rows'        => $rows,
+            'totals'      => ['entries' => $entries->count(), 'value' => $total],
+            'tiles'       => [
+                $this->tile('Wasted value', $total, 'money'),
+                $this->tile('Of dish sales', $sales > 0 ? $this->pct($total, $sales) : null, 'pct', $sales > 0 ? number_format($sales, 2) . ' dish sales' : 'No sales yet'),
+                $this->tile('Entries', $entries->count(), 'int'),
+                $this->tile('Biggest reason', $top['name'] ?? '-', 'text', $top ? number_format($top['value'], 2) : ''),
+            ],
+            'chart'       => $chart,
+        ];
+    }
+
+    /** Waste entries of the period. The order type filter only takes out waste from orders of another type. */
+    private function wasteEntries(Business $business, array $f): Collection
+    {
+        // Resolved here, not in the constructor: WasteService itself needs this service
+        return app(WasteService::class)->entries($business, $f['start'], $f['end'], $f['tz'])
+            ->when($f['type'], fn (Collection $c, string $t) => $c->filter(fn ($e) => $e['source'] === 'manual' || $e['type'] === $t))
+            ->values();
+    }
+
+    /** @return list<array{name: string, entries: int, value: float}> biggest value first */
+    private function wasteGroups(Collection $entries, callable $key): array
+    {
+        return $entries->groupBy($key)
+            ->map(fn (Collection $g, $name) => ['name' => (string) $name, 'entries' => $g->count(), 'value' => round($g->sum('value'), 2)])
+            ->sortBy([['value', 'desc'], ['name', 'asc']])
+            ->values()->all();
     }
 
     /** What was missing or extra each time somebody counted the real stock. */
