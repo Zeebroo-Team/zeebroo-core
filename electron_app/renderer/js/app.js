@@ -17156,6 +17156,8 @@ function renderBusinessChart(bizName) {
       React.createElement(Handle, { type: 'source', position: Position.Top,    id: 'src-t4', style: makeH(C_EXP, { left: '90%' }) }),
       React.createElement(Handle, { type: 'source', position: Position.Bottom, id: 'src-b0', style: makeH(C_EXP, { left: '33%' }) }),
       React.createElement(Handle, { type: 'source', position: Position.Bottom, id: 'src-b1', style: makeH(C_EXP, { left: '67%' }) }),
+      // Treasury pays out into Expenses (only drawn when the shop uses a deposit account)
+      React.createElement(Handle, { type: 'target', position: Position.Right,  id: 'tgt-r2', style: makeH(C_EXP, { top: '20%' }) }),
       data.label
     );
 
@@ -17171,6 +17173,8 @@ function renderBusinessChart(bizName) {
       React.createElement(Handle, { type: 'source', position: Position.Right,  id: 'src-r0', style: makeH(C_INC, { top: '33%' }) }),
       React.createElement(Handle, { type: 'source', position: Position.Right,  id: 'src-r1', style: makeH(C_INC, { top: '67%' }) }),
       React.createElement(Handle, { type: 'source', position: Position.Bottom, id: 'src-b0', style: makeH(C_INC) }),
+      // Income flows into Treasury (only drawn when the shop uses a deposit account)
+      React.createElement(Handle, { type: 'source', position: Position.Left,   id: 'src-l',  style: makeH(C_INC, { top: '20%' }) }),
       data.label
     );
 
@@ -17275,6 +17279,72 @@ function renderBusinessChart(bizName) {
           React.createElement('span', { style: { fontWeight: 700, whiteSpace: 'nowrap', color: r[2] || (isDark ? '#e5e7eb' : '#111827') } }, r[1])
         )
       )
+    );
+  };
+
+  // ── Treasury hub + card — only for shops that use a deposit account ────────
+  // Income → Treasury → Expenses. The card above lists balances by account type
+  // and this month's money in / out of those accounts.
+  const C_TSR = '#0891b2';
+  const TreasuryNode = ({ data }) =>
+    React.createElement('div', { style: {
+      background: C_TSR, color: '#fff', borderRadius: 20,
+      padding: '0 18px', height: 40, display: 'flex', alignItems: 'center', gap: 6,
+      fontWeight: 700, fontSize: 12, fontFamily: "'Segoe UI',sans-serif",
+      boxShadow: `0 4px 12px ${C_TSR}88`, cursor: 'pointer', userSelect: 'none', whiteSpace: 'nowrap',
+    }},
+      React.createElement(Handle, { type: 'target', position: Position.Right, id: 'tgt-r', style: makeH(C_TSR) }),
+      React.createElement(Handle, { type: 'source', position: Position.Left,  id: 'src-l', style: makeH(C_TSR) }),
+      React.createElement(Handle, { type: 'source', position: Position.Top,   id: 'src-t', style: makeH(C_TSR) }),
+      React.createElement('i', { className: 'fa fa-vault', style: { fontSize: 11 } }),
+      'Treasury',
+      data.count > 0 && React.createElement('span', { style: {
+        background: 'rgba(255,255,255,.25)', color: '#fff',
+        borderRadius: 9, padding: '1px 5px', fontSize: 9, fontWeight: 800, lineHeight: '14px',
+      }}, data.count)
+    );
+
+  const TreasuryCardNode = ({ data }) => {
+    const t     = data.treasury;
+    const muted = isDark ? '#9ca3af' : '#6b7280';
+    const text  = isDark ? '#e5e7eb' : '#111827';
+    const row = (label, value, opts = {}) =>
+      React.createElement('div', { style: { display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: opts.bold ? 10.5 : 9.5 } },
+        React.createElement('span', { style: { color: opts.bold ? text : muted, fontWeight: opts.bold ? 700 : 400, paddingLeft: opts.indent ? 8 : 0, whiteSpace: 'nowrap' } }, label),
+        React.createElement('span', { style: { fontWeight: 700, color: opts.color || text, whiteSpace: 'nowrap' } }, value)
+      );
+    const line = () => React.createElement('div', { style: { borderTop: `1px solid ${isDark ? '#334155' : '#e5e7eb'}`, margin: '2px 0' } });
+    const empty = !t.account_count;
+    // Keep the card short: the three biggest account types, then a "more" line
+    const shown = (t.types || []).slice(0, 3);
+    const more  = (t.types || []).length - shown.length;
+    const good  = t.net >= 0;
+
+    return React.createElement('div', { style: {
+      background: isDark ? '#062a33' : '#fff',
+      border: `1.5px dashed ${C_TSR}`, borderRadius: 10, padding: '7px 10px', width: 180,
+      display: 'flex', flexDirection: 'column', gap: 3,
+      fontFamily: "'Segoe UI',sans-serif",
+      boxShadow: `0 3px 10px ${C_TSR}22`, cursor: 'pointer', userSelect: 'none',
+    }},
+      React.createElement(Handle, { type: 'target', position: Position.Bottom, id: 'tgt', style: makeH(C_TSR) }),
+      React.createElement('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 1 } },
+        React.createElement('span', { style: { fontWeight: 700, fontSize: 10, color: isDark ? '#67e8f9' : '#155e75', display: 'flex', alignItems: 'center', gap: 5 } },
+          React.createElement('i', { className: 'fa fa-building-columns', style: { fontSize: 9, color: C_TSR } }), 'Accounts'),
+        React.createElement('span', { style: { fontSize: 9, color: muted } }, t.period_label)
+      ),
+      ...(empty ? [
+        React.createElement('div', { key: 'e1', style: { fontSize: 9.5, color: muted } }, 'No accounts yet'),
+        React.createElement('div', { key: 'e2', style: { fontSize: 9.5, fontWeight: 700, color: C_TSR } }, '+ Add an account'),
+      ] : [
+        row('Cash on hand', fmtN(t.balance), { bold: true, color: C_TSR }),
+        ...shown.map(ty => row(ty.label, fmtN(ty.balance), { indent: true })),
+        more > 0 && row(`${more} more type${more === 1 ? '' : 's'}`, '', { indent: true }),
+        line(),
+        row('Money in',  fmtN(t.money_in),  { color: '#16a34a' }),
+        row('Money out', fmtN(t.money_out), { color: '#dc2626' }),
+        row('Net', (good ? '+' : '-') + fmtN(Math.abs(t.net)), { bold: true, color: good ? '#16a34a' : '#dc2626' }),
+      ])
     );
   };
 
@@ -17740,6 +17810,31 @@ function renderBusinessChart(bizName) {
           });
         }
 
+        // Treasury — only sent by the server when the shop uses a deposit account.
+        // Sits above the root, level with Income: Income → Treasury → Expenses.
+        if (s.treasury) {
+          const t = s.treasury;
+          const mTsr = { type: MarkerType.ArrowClosed, color: C_TSR, width: 10, height: 10 };
+          const lbl  = (text, color) => ({
+            label: text,
+            labelStyle: { fontSize: 9, fontWeight: 700, fill: color },
+            labelBgStyle: { fill: isDark ? '#1a1b2e' : '#ffffff', fillOpacity: 0.9 },
+            labelBgPadding: [4, 2], labelBgBorderRadius: 4,
+          });
+          newNodesExtra.push(
+            { id: 'tsr',      type: 'treasuryNode',     position: { x: 470, y: 188 }, data: { count: t.account_count } },
+            { id: 'tsr-card', type: 'treasuryCardNode', position: { x: 545, y: -10 }, data: { treasury: t } },
+          );
+          newEdgesExtra.push(
+            { id: 'tsr-in',  source: 'inc', sourceHandle: 'src-l', target: 'tsr', targetHandle: 'tgt-r', type: ss, animated: true,
+              style: { ...sGreen, strokeWidth: 2.2 }, markerEnd: mGreen, ...(t.money_in > 0 ? lbl('+' + fmtN(t.money_in), C_INC) : {}) },
+            { id: 'tsr-out', source: 'tsr', sourceHandle: 'src-l', target: 'exp', targetHandle: 'tgt-r2', type: ss, animated: true,
+              style: { ...sRed, strokeWidth: 2.2 },   markerEnd: mRed,   ...(t.money_out > 0 ? lbl('-' + fmtN(t.money_out), C_EXP) : {}) },
+            { id: 'tsr-card-e', source: 'tsr', sourceHandle: 'src-t', target: 'tsr-card', targetHandle: 'tgt', type: ss,
+              style: { stroke: C_TSR, strokeWidth: 1.3, strokeDasharray: '4 3' }, markerEnd: mTsr },
+          );
+        }
+
         const badges = new Map(cards.map(c => [c[0], c[7]]));
         const newNodes = cards.map(([leaf, x, y, ts, variant, icon, title, , rows]) => ({
           id: `sum-${leaf}`, type: 'summaryNode', position: { x, y }, data: { ts, variant, icon, title, rows },
@@ -17754,7 +17849,7 @@ function renderBusinessChart(bizName) {
         });
 
         setNodes(ns => [
-          ...ns.filter(n => !n.id.startsWith('sum-') && n.id !== 'pnl')
+          ...ns.filter(n => !n.id.startsWith('sum-') && n.id !== 'pnl' && !n.id.startsWith('tsr'))
             .map(n => {
               // The chart can render before the business name is known — use the server's name for the root
               if (n.id === 'root' && s.business_name) return { ...n, data: { ...n.data, label: s.business_name } };
@@ -17762,7 +17857,7 @@ function renderBusinessChart(bizName) {
             }),
           ...newNodes, ...newNodesExtra,
         ]);
-        setEdges(es => [...es.filter(e => !e.id.startsWith('sume-') && e.id !== 'root-pnl'), ...newEdges, ...newEdgesExtra]);
+        setEdges(es => [...es.filter(e => !e.id.startsWith('sume-') && e.id !== 'root-pnl' && !e.id.startsWith('tsr-')), ...newEdges, ...newEdgesExtra]);
         setTimeout(() => rfInst.fitView({ padding: 0.14, duration: 400 }), 80);
       }).catch(() => {});
     }, [rfInst]);
@@ -17791,6 +17886,17 @@ function renderBusinessChart(bizName) {
       if (node.id.startsWith('dl-')) { activateTab('finance'); switchFinView('loans');      return; }
       if (node.id.startsWith('dr-')) { activateTab('finance'); switchFinView('rentals');    return; }
       if (node.id.startsWith('dp-')) { activateTab('finance'); switchFinView('properties'); return; }
+      // Treasury: no accounts yet → add one (then redraw); otherwise open Settings → Accounts
+      if (node.id === 'tsr' || node.id === 'tsr-card') {
+        const t = node.id === 'tsr-card' ? node.data.treasury : null;
+        const noAccounts = t ? !t.account_count : !node.data.count;
+        if (noAccounts) {
+          _bankWizOpen({ standalone: true, onCreated: () => renderBusinessChart(state._bizName || 'Your Business') });
+        } else {
+          openPosSettings().then(() => psmShowTab('accounts'));
+        }
+        return;
+      }
       // Summary cards behave like the leaf they hang off
       const act = actions[node.id.startsWith('sum-') ? node.id.slice(4) : node.id];
       if (act) act();
@@ -17820,6 +17926,8 @@ function renderBusinessChart(bizName) {
       leafNode:      LeafNode,
       summaryNode:   SummaryNode,
       profitNode:    ProfitNode,
+      treasuryNode:     TreasuryNode,
+      treasuryCardNode: TreasuryCardNode,
       billsHubNode:  BillsHubNode,
       dueBillNode:   DueBillNode,
       loansHubNode:  LoansHubNode,
