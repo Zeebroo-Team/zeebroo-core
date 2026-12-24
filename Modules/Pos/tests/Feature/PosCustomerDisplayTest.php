@@ -32,9 +32,27 @@ it('gives the default design to a business that never saved one', function () {
     $s = app(PosCustomerDisplayService::class)->forBusiness(cdBusiness());
 
     expect($s['mode'])->toBe('normal')
-        ->and(array_keys($s['screens']))->toBe(['welcome', 'thanks', 'next'])
+        ->and(array_keys($s['screens']))->toBe(['welcome', 'thanks', 'next', 'ready'])
         ->and($s['screens']['thanks']['title'])->toBe('Thank you!')
+        ->and($s['screens']['ready']['sound'])->toBeTrue()
+        ->and($s['restaurant']['show_kitchen_status'])->toBeTrue()
         ->and($s['slideshow']['items'])->toBe([]);
+});
+
+it('keeps the restaurant options and the order ready screen', function () {
+    $s = app(PosCustomerDisplayService::class)->update(cdBusiness(), [
+        'restaurant' => ['show_kitchen_status' => false, 'show_charges' => '0', 'unknown' => true],
+        'screens' => ['ready' => ['title' => 'Order up', 'sound' => false, 'for_dine_in' => 'off', 'duration' => 99, 'template' => 'nope']],
+    ]);
+
+    expect($s['restaurant'])->toBe(['show_order_label' => true, 'show_kitchen_status' => false, 'show_charges' => false])
+        ->and($s['screens']['ready']['title'])->toBe('Order up')
+        ->and($s['screens']['ready']['sound'])->toBeFalse()
+        ->and($s['screens']['ready']['for_dine_in'])->toBeFalse()
+        ->and($s['screens']['ready']['for_takeaway'])->toBeTrue()
+        ->and($s['screens']['ready']['for_delivery'])->toBeTrue()
+        ->and($s['screens']['ready']['duration'])->toBe(60)
+        ->and($s['screens']['ready']['template'])->toBe('classic');
 });
 
 it('cleans bad values and keeps what the owner cleared', function () {

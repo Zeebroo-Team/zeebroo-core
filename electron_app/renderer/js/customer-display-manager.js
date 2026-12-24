@@ -10,6 +10,10 @@
  * 2. The bridge: keeps the display window (customer-display.html) in step with
  *    the POS - the cart on every change, the thank-you screen after a sale - and
  *    turns orders placed on the self order screen into new POS sessions.
+ * 3. Restaurant POS (same window and design): on its tab the display shows the
+ *    open table or order with its kitchen steps and charges, thanks the guest
+ *    when the bill is paid and calls takeaway orders once the kitchen has them
+ *    ready (rstTick, every 5 s while the Restaurant POS tab is open).
  *
  * Server: GET / PUT /customer-display, POST /customer-display/media (Modules/Pos).
  * This PC only (desktop config `customer_display`): monitor, open on start, full screen.
@@ -32,10 +36,12 @@
       welcome: { enabled: true, design: 'template', template: 'classic', image_url: null, title: 'Welcome', message: 'We are happy to see you. Your items will show here.', bg_color: '#0f172a', text_color: '#ffffff', show_logo: true, in_slideshow: true, duration: 8 },
       thanks: { enabled: true, design: 'template', template: 'classic', image_url: null, title: 'Thank you!', message: 'Please come again.', bg_color: '#14532d', text_color: '#ffffff', show_logo: true, show_totals: true, duration: 6 },
       next: { enabled: true, design: 'template', template: 'classic', image_url: null, title: 'Next customer, please', message: 'This counter is ready for you.', bg_color: '#1e3a8a', text_color: '#ffffff', show_logo: true, duration: 5 },
+      ready: { enabled: true, design: 'template', template: 'classic', image_url: null, title: 'Your order is ready', message: 'Please collect it at the counter.', bg_color: '#7c2d12', text_color: '#ffffff', show_logo: true, sound: true, for_takeaway: true, for_delivery: true, for_dine_in: true, duration: 10 },
     },
     slideshow: { enabled: true, interval: 8, transition: 'fade', mute: true, items: [] },
     idle: { template: 'fullscreen', overlay: 'none', title: 'Welcome', message: "Ask us about today's offers.", bg_color: '#0f172a', text_color: '#ffffff' },
     self_order: { title: 'Order here', start_text: 'Touch the screen to start your order', show_out_of_stock: false, ask_name: true, require_name: false, category_ids: [], placed_title: 'Order sent!', placed_message: 'Please pay at the counter. Show your order number to the cashier.', inactivity_reset: 90 },
+    restaurant: { show_order_label: true, show_kitchen_status: true, show_charges: true },
   };
   const LOCAL_DEFAULTS = { display_id: null, auto_open: false, fullscreen: true };
 
@@ -59,6 +65,9 @@
     cartTimer: null,
     testTimer: null,
     pendingSale: null,
+    source: 'pos',       // whose cart the display shows: 'pos' or 'rst' (Restaurant POS)
+    rstReady: new Map(), // bill or table key -> its dishes were all ready at the last check
+    rstSeeded: false,    // first check done: bills already ready then are not called
   };
 
   const clone = o => JSON.parse(JSON.stringify(o));
@@ -190,9 +199,75 @@
     };
   }
 
+  // ── Restaurant POS bill (globals from app.js: _rstPos, _rst, _rstPos* helpers) ──
+  const rstLoaded = () => typeof _rstPos !== 'undefined' && typeof _rstPosBillFigures === 'function';
+  const rstImages = new Map();
+  function rstImage(i) {
+    const key = i.productId ? `p${i.productId}` : `m${i.id}`;
+    if (rstImages.has(key)) return rstImages.get(key);
+    const src = i.productId
+      ? (state?.products || []).find(p => p.id === i.productId)
+      : (_rstPos.allItems || []).find(m => m.id === i.id);
+    const url = src?.image_url || null;
+    if (url) rstImages.set(key, url);
+    return url;
+  }
+
+  function rstLabel(tab, c) {
+    if (_rstPosIsTableTab(tab)) {
+      const name = (_rst?.tables || []).find(t => String(t.id) === String(tab))?.name || '';
+      return /^table\b/i.test(name) ? name : `Table ${name}`.trim();
+    }
+    const type = _rstPosBaseTab(tab);
+    const num = c.orders?.length ? c.orders[c.orders.length - 1].order_number : null;
+    return `${type === 'delivery' ? 'Delivery' : 'Takeaway'}${num ? ` - ${num}` : ''}`;
+  }
+
+  const EMPTY_CART = { items: [], count: 0, subtotal: 0, discount: 0, total: 0, customer: null };
+
+  // The open table or order on the Restaurant POS, with the same figures as its cart panel
+  function rstSnapshot() {
+    if (!rstLoaded()) return EMPTY_CART;
+    // The list of open takeaway / delivery orders is showing, not a bill
+    if (document.getElementById('rst-pos-cart')?.classList.contains('roo-open')) return EMPTY_CART;
+    const tab = _rstPos.activeTab;
+    const c = _rstPos.carts[_rstPosTabKey(tab)];
+    if (!c || !Object.keys(c.cart).length) return EMPTY_CART;
+    const f = _rstPosBillFigures(c, tab);
+    const items = Object.entries(c.cart).map(([key, i]) => ({
+      key,
+      name: i.name,
+      qty: Number(i.qty) || 0,
+      price: Number(i.price) || 0,
+      base: Number(i.price) || 0,
+      image: rstImage(i),
+      variant: i.optionsLabel || null,
+      note: i.notes || null,
+      // Not sent yet: no kitchen step. A product never goes to the kitchen.
+      kitchen: i.status === 'ordered' && !i.productId ? (i.kitchenStatus || 'pending') : null,
+    }));
+    const charges = [];
+    if (f.disc) charges.push({ label: f.disc.label || 'Discount', amount: -f.off, kind: 'save' });
+    if (f.est.service > 0) charges.push({ label: `Service charge (${f.est.pct}%)`, amount: f.est.service });
+    f.est.lines.forEach(l => charges.push({ label: l.label, amount: l.amount }));
+    if (f.fee > 0) charges.push({ label: 'Delivery fee', amount: f.fee });
+    if (c.paidAmount > 0) charges.push({ label: 'Paid so far', amount: -c.paidAmount, kind: 'paid' });
+    return {
+      items,
+      count: items.reduce((s, i) => s + i.qty, 0),
+      subtotal: f.total,
+      discount: 0,
+      total: f.due,
+      customer: c.custName || null,
+      rst: { label: rstLabel(tab, c), charges },
+    };
+  }
+
+  const liveSnapshot = () => (C.source === 'rst' ? rstSnapshot() : cartSnapshot());
+
   function sendCart() {
     if (!C.status.open || C.live?.mode !== 'normal') return;
-    send({ type: 'cart', cart: cartSnapshot() });
+    send({ type: 'cart', cart: liveSnapshot() });
   }
 
   // Called by renderCart() in app.js on every cart change (and tab switch)
@@ -222,6 +297,76 @@
     if (!C.status.open || !C.live) return;
     if (C.live.mode === 'self_order') { if (selfOrder) send({ type: 'so-paid', sale: { ...info, order: selfOrder } }); }
     else send({ type: 'sale', sale: info });
+  }
+
+  // ── Restaurant POS hooks (called from app.js) ─────────────────────────────
+  // activateTab(): the display follows the Restaurant POS bill on its tab and the
+  // POS cart on the POS tab; any other tab keeps the last one.
+  function sourceChanged(tabName) {
+    const next = tabName === 'rst-pos' ? 'rst' : tabName === 'pos' ? 'pos' : C.source;
+    if (next === C.source) return;
+    C.source = next;
+    cartChanged();
+  }
+
+  // _rstPosRenderCart(): the open bill changed (items, kitchen step, charges, tab)
+  function rstCartChanged() {
+    if (C.source === 'rst') cartChanged();
+  }
+
+  const normalOpen = () => C.status.open && C.live?.mode === 'normal';
+  const saleInfo = s => ({ number: s?.number || null, total: Number(s?.total) || 0, paid: Number(s?.paid) || 0, change: Number(s?.change) || 0 });
+
+  // The whole bill is paid: thank you screen (sent before the tab is cleared)
+  function rstPaid(sale) {
+    if (normalOpen()) send({ type: 'sale', sale: saleInfo(sale) });
+  }
+
+  // One part of a split bill: a note over the bill, or thank you after the last part
+  function rstPartPaid(sale, left) {
+    if (!(left > 0.005)) { rstPaid(sale); return; }
+    if (normalOpen()) send({ type: 'notice', notice: { kind: 'part', paid: saleInfo(sale).total, left: Number(left) } });
+  }
+
+  // Every 5 s on the Restaurant POS: call orders whose dishes just became ready.
+  // Takeaway and delivery bills are 'takeaway:<id>' / 'delivery:<id>'; a table's cart is its id.
+  // The plain 'takeaway' / 'delivery' cart is the order being typed, not sent yet.
+  function rstCall(key, c) {
+    if (_rstPosIsTableTab(key)) {
+      const name = (_rst?.tables || []).find(t => String(t.id) === String(key))?.name || '';
+      return { type: 'dine_in', table: name.replace(/^table\s+/i, '') || name, number: null, name: c.custName || null };
+    }
+    const type = _rstPosBaseTab(key);
+    return {
+      type,
+      number: c.orders?.[c.orders.length - 1]?.order_number || null,
+      name: c.custName || null,
+      rider: type === 'delivery' ? (c.delRider || null) : null,
+    };
+  }
+
+  function rstTick() {
+    if (!rstLoaded()) return;
+    const sc = C.live?.screens?.ready || {};
+    const wanted = { takeaway: sc.for_takeaway !== false, delivery: sc.for_delivery !== false, dine_in: sc.for_dine_in !== false };
+    const seen = new Set();
+    const called = [];
+    Object.keys(_rstPos.carts).forEach(key => {
+      if (key === 'takeaway' || key === 'delivery') return;
+      const c = _rstPos.carts[key];
+      const dishes = Object.values(c.cart).filter(i => i.status === 'ordered' && !i.productId);
+      if (!dishes.length) return;
+      seen.add(key);
+      const ready = dishes.every(i => i.kitchenStatus === 'ready' || i.kitchenStatus === 'served');
+      const before = C.rstReady.get(key);
+      C.rstReady.set(key, ready);
+      if (!ready || before !== false || !C.rstSeeded) return;
+      const call = rstCall(key, c);
+      if (wanted[call.type]) called.push(call);
+    });
+    [...C.rstReady.keys()].forEach(k => { if (!seen.has(k)) C.rstReady.delete(k); });
+    C.rstSeeded = true;
+    if (called.length && normalOpen() && sc.enabled) send({ type: 'ready-order', orders: called });
   }
 
   // ── Bridge: display -> POS ────────────────────────────────────────────────
@@ -290,13 +435,19 @@
 
   function syncRibbon() {
     const btn = document.getElementById('rb-customer-display');
-    if (!btn) return;
-    btn.classList.toggle('cd-on', !!C.status.open);
-    btn.title = C.status.open ? 'Customer Display - showing on the second monitor' : 'Customer Display - second monitor for customers';
+    if (btn) {
+      btn.classList.toggle('cd-on', !!C.status.open);
+      btn.title = C.status.open ? 'Customer Display - showing on the second monitor' : 'Customer Display - second monitor for customers';
+    }
+    const rst = document.getElementById('rb-rst-pos-customer-display');
+    if (rst) {
+      rst.classList.toggle('cd-on', !!C.status.open);
+      rst.title = C.status.open ? 'Customer Display - showing the bill on the second monitor' : 'Customer Display - second monitor that shows the bill and calls ready orders';
+    }
   }
 
   // ── Manager window ────────────────────────────────────────────────────────
-  const NAV = [
+  const ALL_NAV = [
     ['Display', [
       ['monitor', 'fa-display', 'Monitor', 'Which screen, open and close'],
       ['mode', 'fa-shuffle', 'Display mode', 'Show the cart or let customers order'],
@@ -311,6 +462,10 @@
       ['thanks', 'fa-heart', 'Thank you', 'After the sale - come again'],
       ['next', 'fa-person-walking-arrow-right', 'Next customer', 'Calls the next customer'],
     ]],
+    ['Restaurant', [
+      ['restaurant', 'fa-utensils', 'Restaurant POS', 'Table, kitchen status, charges'],
+      ['ready', 'fa-bell-concierge', 'Order ready', 'Calls ready orders and tables'],
+    ]],
     ['Media', [
       ['slideshow', 'fa-photo-film', 'Photos & videos', 'Shown while no customer is served'],
     ]],
@@ -318,9 +473,13 @@
       ['selforder', 'fa-hand-pointer', 'Self order screen', 'Texts, categories, time out'],
     ]],
   ];
-  const NAV_FLAT = NAV.flatMap(([, items]) => items);
+  // The Restaurant group only for a business that uses the Restaurant POS
+  const rstOn = () => C.source === 'rst' || !!state?._tabFeatures?.['rst-pos'];
+  const nav = () => ALL_NAV.filter(([group]) => group !== 'Restaurant' || rstOn());
+  const navFlat = () => nav().flatMap(([, items]) => items);
 
   const PREVIEWS_NORMAL = [['idle', 'Idle'], ['cart', 'Cart'], ['welcome', 'Welcome'], ['thanks', 'Thank you'], ['next', 'Next']];
+  const PREVIEWS_RST = [...PREVIEWS_NORMAL, ['ready', 'Ready']];
   const PREVIEWS_SO = [['so-start', 'Start'], ['so-shop', 'Shop'], ['so-review', 'Review'], ['so-placed', 'Sent'], ['thanks', 'Thank you'], ['next', 'Next']];
 
   function overlay() {
@@ -343,7 +502,7 @@
   const isDirty = () => !!C.work && JSON.stringify(C.work) !== C.saved;
 
   async function open(tab) {
-    if (typeof tab === 'string' && NAV_FLAT.some(n => n[0] === tab)) C.tab = tab;
+    if (typeof tab === 'string' && navFlat().some(n => n[0] === tab)) C.tab = tab;
     C.preview = null;
     const el = overlay();
     el.innerHTML = `<div class="mac-window jt-window bp-window cdm-window">${titlebar()}
@@ -536,7 +695,7 @@
           <small><span class="bp-dot ${C.status.open ? 'on' : ''}"></span>${C.status.open ? 'Showing now' : 'Not open'}</small>
         </div>
       </div>
-      ${NAV.map(([group, items]) => `
+      ${nav().map(([group, items]) => `
         <div class="crm-rep-side-title">${group}</div>
         <div class="crm-rep-groups">
           ${items.map(([sec, icon, title, sub]) => `
@@ -558,6 +717,7 @@
     const fn = {
       monitor: secMonitor, mode: secMode, theme: secTheme, cart: secCart,
       idle: secIdle, welcome: () => secScreen('welcome'), thanks: () => secScreen('thanks'), next: () => secScreen('next'),
+      restaurant: secRestaurant, ready: () => secScreen('ready'),
       slideshow: secSlideshow, selforder: secSelfOrder,
     }[C.tab] || secMonitor;
     content.innerHTML = `<div class="svc-form-alert" id="cdm-alert" style="display:none"></div>${fn()}${pager()}`;
@@ -570,9 +730,10 @@
   }
 
   function pager() {
-    const i = NAV_FLAT.findIndex(n => n[0] === C.tab);
-    const prev = NAV_FLAT[i - 1];
-    const next = NAV_FLAT[i + 1];
+    const flat = navFlat();
+    const i = flat.findIndex(n => n[0] === C.tab);
+    const prev = flat[i - 1];
+    const next = flat[i + 1];
     return `
       <div class="bp-pager">
         ${prev ? `<button type="button" class="po-btn-ghost" data-go="${prev[0]}"><i class="fa fa-chevron-left"></i> ${prev[2]}</button>` : '<span></span>'}
@@ -795,10 +956,26 @@
       </section>`;
   }
 
+  function secRestaurant() {
+    return `
+      <section class="jt-sec">
+        ${secHead('fa-utensils', 'Restaurant POS', 'What the bill shows while you take an order on the Restaurant POS tab. On the POS tab the display shows the POS cart as before.')}
+        <div class="cdm-group">
+          ${toggle('restaurant.show_order_label', 'Table or order number', 'On the top bar, like "Table T3" or "Takeaway - ORD-261224-005".')}
+          ${toggle('restaurant.show_kitchen_status', 'Kitchen status', 'Sent to kitchen, Preparing or Ready under each dish already sent.')}
+          ${toggle('restaurant.show_charges', 'Charges above the total', 'Subtotal, discount, service charge, tax, delivery fee and what was paid of a split bill. Off: only the total.')}
+        </div>
+        <div class="cdm-note"><i class="fa fa-circle-info"></i>
+          <span>Style, layout and pictures come from <a href="#" data-go="cart">Cart screen</a>. Ready orders and tables are called on <a href="#" data-go="ready">Order ready</a>.</span>
+        </div>
+      </section>`;
+  }
+
   const SCREEN_META = {
     welcome: ['fa-hand-sparkles', 'Welcome', 'Greets customers while nobody is at the till.'],
     thanks: ['fa-heart', 'Thank you', 'Shown for a few seconds after each sale - ask them to come again.'],
     next: ['fa-person-walking-arrow-right', 'Next customer', 'Shown after the thank you screen to call the next customer.'],
+    ready: ['fa-bell-concierge', 'Order ready', 'Restaurant POS: calls an order on the display when the kitchen has it ready - the order number, or the table for dine in.'],
   };
   // Keep in step with PosCustomerDisplayService::SCREEN_TEMPLATES
   const SCREEN_TEMPLATES = [
@@ -831,7 +1008,15 @@
     return `
       <section class="jt-sec">
         ${secHead(icon, title, sub, `<label class="bp-mini-switch" title="Use this screen"><input type="checkbox" class="mac-switch" data-k="${p}.enabled" data-rerender="1"${sc.enabled ? ' checked' : ''}> ${sc.enabled ? 'On' : 'Off'}</label>`)}
-        ${!sc.enabled ? `<div class="cdm-note"><i class="fa fa-eye-slash"></i><span>${key === 'welcome' ? 'Off: only your photos and videos play while idle.' : 'Off: this screen is skipped.'}</span></div>` : ''}
+        ${!sc.enabled ? `<div class="cdm-note"><i class="fa fa-eye-slash"></i><span>${key === 'welcome' ? 'Off: only your photos and videos play while idle.' : key === 'ready' ? 'Off: ready orders are not called on the display.' : 'Off: this screen is skipped.'}</span></div>` : ''}
+        ${key === 'ready' && sc.enabled ? `<div class="cdm-note"><i class="fa fa-circle-info"></i>
+          <span>Shown full screen while nobody is being served. While you take the next order it shows as a bar at the bottom of the bill. Works while the Restaurant POS tab is open.</span></div>
+          <div class="cdm-group">
+            <label class="svc-form-label">Call ready orders for</label>
+            ${toggle(`${p}.for_takeaway`, 'Takeaway', 'The order number, like 005, and the customer name.')}
+            ${toggle(`${p}.for_delivery`, 'Delivery', 'The order number with the rider name, so the rider knows it can be picked up.')}
+            ${toggle(`${p}.for_dine_in`, 'Dine in', 'The table, like T3. Guests at tables may not see the counter monitor - helps the staff at the counter.')}
+          </div>` : ''}
         <div class="cdm-layouts">
           ${[['template', 'fa-wand-magic-sparkles', 'Designed screen', 'Your words and colours, with your logo.'], ['image', 'fa-image', 'My own picture', 'Upload a full screen picture (1920 x 1080).']].map(([k, ic, t, d]) => `
             <button type="button" class="cdm-mode cdm-mode-sm cdm-mode-row${sc.design === k ? ' on' : ''}" data-seg="${p}.design" data-val="${k}" data-rerender="1">
@@ -880,6 +1065,7 @@
         <div class="cdm-group">
           ${key === 'thanks' ? toggle(`${p}.show_totals`, 'Show the bill total, paid and change', img ? 'Shown in a box over your picture.' : '') : ''}
           ${key === 'welcome' ? toggle(`${p}.in_slideshow`, 'Show between photos and videos', 'Plays as one slide of the idle slideshow. Off: shown only when there are no photos.') : ''}
+          ${key === 'ready' ? toggle(`${p}.sound`, 'Play a chime', 'A bell on the customer monitor speakers when an order is called.') : ''}
           ${range(`${p}.duration`, key === 'welcome' ? 'Time on screen (in the slideshow)' : 'Time on screen', 2, 60, ' s')}
         </div>
       </section>`;
@@ -1252,11 +1438,12 @@
     return {
       monitor: so ? 'so-start' : 'cart', mode: so ? 'so-shop' : 'cart', theme: so ? 'so-shop' : 'cart', cart: 'cart',
       idle: so ? 'so-start' : 'idle', welcome: 'welcome', thanks: 'thanks', next: 'next', slideshow: so ? 'so-start' : 'idle', selforder: 'so-shop',
+      restaurant: 'cart', ready: 'ready',
     }[C.tab] || 'cart';
   }
 
   function renderChips() {
-    const list = C.work.mode === 'self_order' ? PREVIEWS_SO : PREVIEWS_NORMAL;
+    const list = C.work.mode === 'self_order' ? PREVIEWS_SO : rstOn() ? PREVIEWS_RST : PREVIEWS_NORMAL;
     const cur = previewScreen();
     const html = list.map(([k, l]) => `<button type="button" class="cdm-chip${k === cur ? ' on' : ''}" data-prev="${k}">${l}</button>`).join('');
     ['cdm-prev-chips', 'cdm-big-chips'].forEach(id => {
@@ -1336,9 +1523,28 @@
     wrap.remove();
   }
 
+  // A made up Restaurant POS bill for the preview, from the menu when it is loaded
+  function rstSample() {
+    const menu = (rstLoaded() ? _rstPos.allItems || [] : []).filter(m => Number(m.price) > 0).slice(0, 3);
+    const rows = menu.length ? menu.map(m => [m.name, Number(m.price), m.image_url || null])
+      : [['Chicken Kottu', 900, null], ['Seafood Fried Rice', 1300, null], ['Lime Juice', 300, null]];
+    const steps = ['preparing', 'ready', null];
+    const items = rows.map(([name, price, image], i) => ({
+      key: 'r' + i, name, qty: i === 0 ? 2 : 1, price, base: price, image,
+      variant: i === 0 ? 'Extra cheese' : null, note: i === 1 ? 'Less spicy' : null, kitchen: steps[i],
+    }));
+    const subtotal = items.reduce((s, i) => s + i.price * i.qty, 0);
+    const service = Math.round(subtotal * 10) / 100;
+    return {
+      items, count: items.reduce((s, i) => s + i.qty, 0), subtotal, discount: 0, total: subtotal + service, customer: null,
+      rst: { label: 'Table T3', charges: [{ label: 'Service charge (10%)', amount: service }] },
+    };
+  }
+
   function sampleCart() {
-    const real = cartSnapshot();
+    const real = liveSnapshot();
     if (real.items.length) return real;
+    if (C.source === 'rst' || C.tab === 'restaurant' || C.tab === 'ready') return rstSample();
     const prods = (state?.products || []).filter(p => !p.has_variants && parseFloat(p.unit_sell_price) > 0).slice(0, 4);
     const items = prods.length ? prods.map((p, i) => {
       const price = parseFloat(p.discounted_sell_price ?? p.unit_sell_price) || 0;
@@ -1459,6 +1665,8 @@
   // Delegated: the ribbon can be redrawn (ribbon.json, ribbon customise)
   document.addEventListener('click', e => {
     if (e.target.closest('#rb-customer-display')) open();
+    // From the Restaurant POS: its own page once the monitor is set up
+    else if (e.target.closest('#rb-rst-pos-customer-display')) open(C.status.open ? 'restaurant' : 'monitor');
   });
 
   document.addEventListener('keydown', e => {
@@ -1476,5 +1684,8 @@
     if (C.local.auto_open && !C.status.open) openDisplay({ quiet: true });
   }
 
-  window.CustomerDisplay = { open, openDisplay, closeDisplay, cartChanged, saleCompleted, onAppReady };
+  window.CustomerDisplay = {
+    open, openDisplay, closeDisplay, cartChanged, saleCompleted, onAppReady,
+    sourceChanged, rstCartChanged, rstPaid, rstPartPaid, rstTick,
+  };
 })();

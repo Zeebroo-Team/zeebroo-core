@@ -24,6 +24,9 @@ use Modules\Business\Models\Business;
  *  - slideshow: photos and videos shown while no customer is being served
  *  - idle: how the idle screen is laid out (IDLE_TEMPLATES), its words and colours
  *  - self_order: texts and options for the self order screen
+ *  - restaurant: what the cart screen adds on the Restaurant POS (table or
+ *    order number, kitchen status, service charge and tax). The `ready` screen
+ *    calls a takeaway order once the kitchen has it ready.
  *
  * Pictures and videos are stored on the public disk under
  * customer-display/{business_id}/ and cleaned up when no saved design uses them.
@@ -44,7 +47,7 @@ class PosCustomerDisplayService
 
     public const VIDEO_EXT = ['mp4', 'webm'];
 
-    public const SCREENS = ['welcome', 'thanks', 'next'];
+    public const SCREENS = ['welcome', 'thanks', 'next', 'ready'];
 
     /** Looks for a designed welcome / thank you / next customer screen. */
     public const SCREEN_TEMPLATES = ['classic', 'minimal', 'split', 'card', 'bold', 'elegant', 'clock', 'spotlight', 'banner'];
@@ -127,6 +130,24 @@ class PosCustomerDisplayService
                     'show_logo' => true,
                     'duration' => 5,
                 ],
+                // Restaurant POS: a takeaway order the kitchen has ready
+                'ready' => [
+                    'enabled' => true,
+                    'design' => 'template',
+                    'template' => 'classic',
+                    'image_url' => null,
+                    'title' => 'Your order is ready',
+                    'message' => 'Please collect it at the counter.',
+                    'bg_color' => '#7c2d12',
+                    'text_color' => '#ffffff',
+                    'show_logo' => true,
+                    'sound' => true,
+                    // Which orders are called: takeaway number, delivery number, dine in table
+                    'for_takeaway' => true,
+                    'for_delivery' => true,
+                    'for_dine_in' => true,
+                    'duration' => 10,
+                ],
             ],
             'slideshow' => [
                 'enabled' => true,
@@ -153,6 +174,11 @@ class PosCustomerDisplayService
                 'placed_title' => 'Order sent!',
                 'placed_message' => 'Please pay at the counter. Show your order number to the cashier.',
                 'inactivity_reset' => 90,
+            ],
+            'restaurant' => [
+                'show_order_label' => true,
+                'show_kitchen_status' => true,
+                'show_charges' => true,
             ],
         ];
     }
@@ -244,6 +270,7 @@ class PosCustomerDisplayService
         $slides = (array) ($in['slideshow'] ?? []);
         $self = (array) ($in['self_order'] ?? []);
         $idle = (array) ($in['idle'] ?? []);
+        $rst = (array) ($in['restaurant'] ?? []);
 
         $out = [
             'mode' => $this->pick($in['mode'] ?? null, ['normal', 'self_order'], $d['mode']),
@@ -292,6 +319,11 @@ class PosCustomerDisplayService
                 'placed_message' => $this->str($self, 'placed_message', 200, $d['self_order']['placed_message']),
                 'inactivity_reset' => $this->int($self['inactivity_reset'] ?? null, 20, 600, $d['self_order']['inactivity_reset']),
             ],
+            'restaurant' => [
+                'show_order_label' => $this->bool($rst, 'show_order_label', $d['restaurant']['show_order_label']),
+                'show_kitchen_status' => $this->bool($rst, 'show_kitchen_status', $d['restaurant']['show_kitchen_status']),
+                'show_charges' => $this->bool($rst, 'show_charges', $d['restaurant']['show_charges']),
+            ],
         ];
         // A name can only be required when it is asked for
         if (! $out['self_order']['ask_name']) {
@@ -318,6 +350,11 @@ class PosCustomerDisplayService
             }
             if ($key === 'thanks') {
                 $screen['show_totals'] = $this->bool($s, 'show_totals', $def['show_totals']);
+            }
+            if ($key === 'ready') {
+                foreach (['sound', 'for_takeaway', 'for_delivery', 'for_dine_in'] as $flag) {
+                    $screen[$flag] = $this->bool($s, $flag, $def[$flag]);
+                }
             }
             // A picture screen without a picture falls back to the designed screen
             if ($screen['design'] === 'image' && ! $screen['image_url']) {

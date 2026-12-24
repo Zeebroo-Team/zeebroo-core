@@ -550,6 +550,12 @@
               next: 'An open Kitchen Display changes right away. Monitor, station and sound are saved for this computer only.',
             },
             {
+              id: 'rb-rst-pos-customer-display', icon: 'fa-display', name: 'Customer Display',
+              what: 'A second monitor facing the guest. It shows the bill as you take the order, thanks them after they pay and calls orders when the kitchen has them ready - takeaway and delivery by number, dine in by table.',
+              how: ['Click Customer Display.', 'Pick the customer monitor and open the display.', 'Set the look in Restaurant and Order ready, then save.'],
+              next: 'It uses the same design as the POS customer display. On this tab it shows the open table or order.',
+            },
+            {
               id: 'rb-rst-pos-refresh', icon: 'fa-arrows-rotate', name: 'Refresh',
               what: 'Reloads the menu, tables and open orders from the server.',
               how: ['Click Refresh.'],

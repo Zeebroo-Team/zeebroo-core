@@ -13,7 +13,7 @@
     js/customer-display.js from what the POS window sends:
       idle      photos / videos while nobody is being served
       cart      the cashier's cart (normal mode)
-      screens   welcome, thank you, next customer
+      screens   welcome, thank you, next customer, order ready (Restaurant POS)
       so-*      self order: start, shop, review, order sent (self order mode)
     Opened with ?preview=1 it is the live preview inside the manager.
   -->
@@ -28,6 +28,9 @@
     <section class="cd-layer" id="ly-cart"></section>
     <section class="cd-layer" id="ly-so"></section>
   </main>
+
+  <!-- Over the bill: order ready call, split part paid - renderBanner() -->
+  <div class="cd-banner" id="cd-banner" hidden></div>
 
   <!-- Copyright and "Powered by Zeebroo" - js/customer-display.js renderCredit() -->
   <footer class="cd-credit" id="cd-credit"></footer>

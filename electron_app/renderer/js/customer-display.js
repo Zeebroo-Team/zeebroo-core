@@ -5,8 +5,12 @@
  * main.js: { type: 'config' } the design, { type: 'cart' } the cashier's cart,
  * { type: 'sale' } a finished sale. Sends back { type: 'ready' } when loaded and,
  * in self order mode, { type: 'self-order' } with the order the customer placed.
+ * From the Restaurant POS the cart carries `rst` (table or order number, charges),
+ * { type: 'ready-order' } calls orders the kitchen has ready (takeaway, delivery, table) and
+ * { type: 'notice' } shows a short note over the bill (a split part paid).
  *
  * Normal mode:      idle (slideshow / welcome) -> cart -> thank you -> next customer -> idle
+ *                   order ready: full screen, or a bar over the bill while one is open
  * Self order mode:  start -> shop -> review -> order sent -> (paid at the till) thank you -> next -> start
  *
  * With ?preview=1 it runs inside the manager's preview frame: messages come by
@@ -30,6 +34,10 @@
     lastQty: {},        // cart key -> qty, to light up the line that changed
     sale: null,
     timer: null,        // thank you / next customer
+    ready: [],          // Restaurant POS: takeaway orders being called { number, name }
+    readyTimer: null,
+    notice: null,       // short note over the cart, e.g. a split bill part paid
+    noticeTimer: null,
     so: {
       products: [], categories: [], cat: 0, q: '', page: 1, more: false, loading: false, seq: 0,
       cart: [], name: '', orderNo: null, lastTouch: Date.now(), still: null, searchTimer: null,
@@ -149,8 +157,9 @@
 
     if (p === 'idle' || p === 'so-start') renderIdle(p === 'so-start');
     else if (p === 'cart') renderCart();
-    else if (p === 'welcome' || p === 'thanks' || p === 'next') renderScreen(p);
+    else if (p === 'welcome' || p === 'thanks' || p === 'next' || p === 'ready') renderScreen(p);
     else if (p.startsWith('so-')) renderSelfOrder(p);
+    renderBanner();
   }
 
   function go(phase) {
@@ -159,9 +168,37 @@
   }
 
   // ── Screens: welcome / thank you / next customer ──────────────────────────
+  // Order ready: "ORD-261224-005" is called as a big "005" with the full number under it
+  // A dine in order is called by its table ("T3"); takeaway and delivery by number
+  const SAMPLE_READY = [
+    { type: 'takeaway', number: 'ORD-261224-012', name: 'Nimal' },
+    { type: 'delivery', number: 'ORD-261224-013', rider: 'Kamal' },
+    { type: 'dine_in', table: 'T3' },
+  ];
+  const shortNo = n => (String(n || '').match(/(\d+)$/) || [])[1] || String(n || '');
+  const readyBig = o => (o.type === 'dine_in' ? o.table : o.number ? shortNo(o.number) : o.name) || '';
+  const readyKey = o => (o.type === 'dine_in' ? `t:${o.table}` : o.number ? `n:${o.number}` : null);
+  const READY_TAG = { takeaway: 'Takeaway', delivery: 'Delivery', dine_in: 'Table' };
+
+  function readyHtml(list) {
+    if (!list.length) return '';
+    return `<div class="cd-sc-ready${list.length > 1 ? ' is-many' : ''}">${list.slice(0, 4).map(o => {
+      const who = o.type === 'delivery' && o.rider ? `Rider: ${o.rider}` : (o.number ? o.name : null);
+      return `
+      <div class="cd-rdy rdy-${esc(o.type || 'takeaway')}">
+        <em>${esc(READY_TAG[o.type] || 'Order')}</em>
+        <b>${esc(readyBig(o))}</b>
+        ${o.number ? `<small>${esc(o.number)}</small>` : ''}
+        ${who ? `<span>${esc(who)}</span>` : ''}
+      </div>`;
+    }).join('')}</div>`;
+  }
+
   function screenHtml(key, sale = D.sale) {
     const sc = S().screens?.[key] || {};
-    const totals = key === 'thanks' && sc.show_totals && sale
+    const totals = key === 'ready'
+      ? readyHtml(D.ready.length ? D.ready : (PREVIEW || D.forced === 'ready' ? SAMPLE_READY : []))
+      : key === 'thanks' && sc.show_totals && sale
       ? `<div class="cd-sc-totals">
            <div><span>Total</span><b>${esc(money(sale.total))}</b></div>
            ${sale.paid != null ? `<div><span>Paid</span><b>${esc(money(sale.paid))}</b></div>` : ''}
@@ -171,8 +208,8 @@
     if (sc.design === 'image' && sc.image_url) {
       return `<div class="cd-sc cd-sc-image"><img src="${esc(src(sc.image_url))}" alt="">${totals ? `<div class="cd-sc-float">${totals}</div>` : ''}</div>`;
     }
-    const icon = { welcome: 'fa-hand-sparkles', thanks: 'fa-heart', next: 'fa-person-walking-arrow-right' }[key];
-    const kicker = { welcome: 'Hello there', thanks: 'Payment received', next: 'Now serving' }[key];
+    const icon = { welcome: 'fa-hand-sparkles', thanks: 'fa-heart', next: 'fa-person-walking-arrow-right', ready: 'fa-bell-concierge' }[key];
+    const kicker = { welcome: 'Hello there', thanks: 'Payment received', next: 'Now serving', ready: 'Order ready' }[key];
     const tpl = SCREEN_TEMPLATES.includes(sc.template) ? sc.template : 'classic';
     const logo = sc.show_logo ? logoHtml('cd-sc-logo') : '';
     const biz = sc.show_logo && bizName() ? esc(bizName()) : '';
@@ -308,6 +345,65 @@
     };
     if (sc.thanks?.enabled) { go('thanks'); D.timer = setTimeout(toNext, (sc.thanks.duration || 6) * 1000); }
     else toNext();
+  }
+
+  // ── Restaurant POS: order ready, notes over the bill ──────────────────────
+  // Full screen while nobody is being served; a bar on top of the bill while the
+  // cashier takes the next order, so that guest still sees their items.
+  function onReady(orders) {
+    const sc = S().screens?.ready;
+    if (!sc?.enabled || !Array.isArray(orders) || !orders.length) return;
+    orders.forEach(o => {
+      const call = { type: o.type || 'takeaway', number: o.number || null, name: o.name || null, table: o.table || null, rider: o.rider || null };
+      const key = readyKey(call);
+      D.ready = D.ready.filter(r => !key || readyKey(r) !== key);
+      D.ready.push(call);
+    });
+    D.ready = D.ready.slice(-4);
+    chime(sc);
+    clearTimeout(D.readyTimer);
+    D.readyTimer = setTimeout(readyDone, (sc.duration || 10) * 1000);
+    if (D.phase === 'cart') { renderBanner(); return; }
+    clearTimeout(D.timer);
+    go('ready');
+  }
+
+  function readyDone() {
+    D.ready = [];
+    if (D.phase === 'ready') go(D.cart.items.length ? 'cart' : 'idle');
+    else renderBanner();
+  }
+
+  function chime(sc) {
+    if (PREVIEW || !sc.sound) return;
+    try { const a = new Audio('sounds/bell_kitchen.mp3'); a.volume = .8; a.play().catch(() => {}); } catch (_) { /* no sound */ }
+  }
+
+  function onNotice(n) {
+    if (!n) return;
+    D.notice = n;
+    clearTimeout(D.noticeTimer);
+    D.noticeTimer = setTimeout(() => { D.notice = null; renderBanner(); }, 7000);
+    renderBanner();
+  }
+
+  function renderBanner() {
+    const el = $('#cd-banner');
+    if (!el) return;
+    const onCart = (D.forced || D.phase) === 'cart';
+    const bars = [];
+    if (onCart && D.ready.length) {
+      const sc = S().screens?.ready || {};
+      bars.push(`<div class="cd-bnr is-ready"><i class="fa fa-bell-concierge"></i>
+        <span>${esc(sc.title || 'Your order is ready')}</span>
+        ${D.ready.map(o => `<b>${o.type === 'dine_in' ? '<i class="fa fa-chair"></i> ' : o.type === 'delivery' ? '<i class="fa fa-motorcycle"></i> ' : ''}${esc(readyBig(o))}</b>`).join('')}</div>`);
+    }
+    if (onCart && D.notice?.kind === 'part') {
+      bars.push(`<div class="cd-bnr is-part"><i class="fa fa-circle-check"></i>
+        <span>Part paid ${esc(money(D.notice.paid))} - ${esc(money(D.notice.left))} left to pay</span></div>`);
+    }
+    el.hidden = !bars.length;
+    el.innerHTML = bars.join('');
   }
 
   // ── Slideshow ─────────────────────────────────────────────────────────────
@@ -575,13 +671,29 @@
     });
     D.lastQty = nowQty;
 
+    // Restaurant POS bill (cart.rst): table or order number, kitchen steps, charges
+    const rst = cart.rst || null;
+    const ro = S().restaurant || {};
+    const title = $('#ly-cart .cd-top-title');
+    if (title) {
+      const tag = rst?.label && ro.show_order_label !== false ? rst.label : '';
+      title.innerHTML = `${esc(c.header_text || '')}${tag ? ` <span class="cd-top-tag">${esc(tag)}</span>` : ''}`;
+    }
+    const KITCHEN = { pending: ['fa-clock', 'Sent to kitchen'], preparing: ['fa-fire', 'Preparing'], ready: ['fa-bell-concierge', 'Ready'], served: ['fa-circle-check', 'Served'] };
+    const kitchenTag = i => {
+      const k = rst && ro.show_kitchen_status !== false ? KITCHEN[i.kitchen] : null;
+      return k ? `<em class="cd-kt kt-${esc(i.kitchen)}"><i class="fa ${k[0]}"></i> ${k[1]}</em>` : '';
+    };
+
     list.innerHTML = cart.items.length ? cart.items.map(i => `
       <div class="cd-line${i.key === changed ? ' flash' : ''}" data-key="${esc(i.key)}">
         <div class="cd-line-name">
-          ${c.show_images ? (i.image ? `<img src="${esc(i.image)}" alt="">` : '<span class="cd-line-ph"><i class="fa fa-box"></i></span>') : ''}
+          ${c.show_images ? (i.image ? `<img src="${esc(i.image)}" alt="">` : `<span class="cd-line-ph"><i class="fa ${rst ? 'fa-utensils' : 'fa-box'}"></i></span>`) : ''}
           <div>
             <b>${esc(i.name)}</b>
             ${i.variant ? `<small>${esc(i.variant)}</small>` : ''}
+            ${i.note ? `<small class="note"><i class="fa fa-pen"></i> ${esc(i.note)}</small>` : ''}
+            ${kitchenTag(i)}
             ${c.show_savings && i.base > i.price ? `<small class="save">You save ${esc(money((i.base - i.price) * i.qty))}</small>` : ''}
           </div>
         </div>
@@ -591,7 +703,16 @@
       </div>`).join('') : '<div class="cd-lines-empty"><i class="fa fa-basket-shopping"></i><span>Your items will show here</span></div>';
 
     const tot = $('#cd-totals');
-    if (tot) {
+    if (tot && rst) {
+      const charges = ro.show_charges !== false ? (rst.charges || []) : [];
+      const paid = (rst.charges || []).some(x => x.kind === 'paid');
+      tot.innerHTML = `
+        ${cart.customer ? `<div class="cd-tot-cust"><i class="fa fa-user"></i> ${esc(cart.customer)}</div>` : ''}
+        <div class="cd-tot-row"><span>Items</span><b>${esc(+Number(cart.count || 0).toFixed(3))}</b></div>
+        ${charges.length ? `<div class="cd-tot-row"><span>Subtotal</span><b>${esc(money(cart.subtotal))}</b></div>` : ''}
+        ${charges.map(x => `<div class="cd-tot-row${x.kind === 'save' ? ' save' : ''}"><span>${esc(x.label)}</span><b>${x.amount < 0 ? '- ' : ''}${esc(money(Math.abs(x.amount)))}</b></div>`).join('')}
+        <div class="cd-tot-grand"><span>${paid ? 'Left to pay' : 'Total'}</span><b>${esc(money(cart.total))}</b></div>`;
+    } else if (tot) {
       tot.innerHTML = `
         ${cart.customer ? `<div class="cd-tot-cust"><i class="fa fa-user"></i> ${esc(cart.customer)}</div>` : ''}
         <div class="cd-tot-row"><span>Items</span><b>${esc(+Number(cart.count || 0).toFixed(3))}</b></div>
@@ -896,6 +1017,8 @@
       case 'config': applyConfig(msg); break;
       case 'cart': if (!D.settings) { D.cart = msg.cart || D.cart; break; } onCart(msg.cart); break;
       case 'sale': if (D.settings && mode() === 'normal') onSale(msg.sale); break;
+      case 'ready-order': if (D.settings && mode() === 'normal') onReady(msg.orders); break;
+      case 'notice': if (D.settings && mode() === 'normal') onNotice(msg.notice); break;
       case 'so-paid': if (D.settings && mode() === 'self_order') onSale(msg.sale); break;
       case 'show': D.forced = msg.screen || null; if (D.forced === 'so-shop' || D.forced === 'so-review') D.so.cart = msg.soCart || D.so.cart; route(); break;
       case 'products':

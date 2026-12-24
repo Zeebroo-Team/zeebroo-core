@@ -793,6 +793,8 @@ function activateTab(tabName) {
 
   // Stop POS poll when leaving the POS tab
   if (tabName !== 'rst-pos') _rstPosStopPoll();
+  // Customer display: show the Restaurant POS bill or the POS cart, by the tab in use
+  window.CustomerDisplay?.sourceChanged(tabName);
 
   if (tabName === 'home')       loadHomeDashboard();
   if (tabName === 'pos')        { _checkCashDrawerOpening(); _loadPosRibbonStats(); _maybePosSetupWizard(); _focusPosSearch(); }
@@ -8966,6 +8968,8 @@ function applyFeatureVisibility() {
   btn('#rb-rst-pos-go-rst',   rst_pos);
   btn('#rb-rst-pos-kds',      rst_kitchen);
   btn('#rb-rst-pos-kds-settings', rst_kitchen);
+  grp('#rb-rst-pos-customer-display', rst_pos);  // Customer group
+  btn('#rb-rst-pos-customer-display', rst_pos);
 
   // ── Mail ribbon groups + per-button fine-grained gating ──
   grp('#rb-mail-compose',   mail_compose);                    // Messages group
@@ -53968,6 +53972,18 @@ function _rstPosDeliveryFee(cartObj) {
   return Math.max(0, Math.round((parseFloat(cartObj?.delFee) || 0) * 100) / 100);
 }
 
+/** The bill's preview figures: the cart panel and the customer display both use these. */
+function _rstPosBillFigures(cartObj, tab) {
+  const type  = _rstPosOrderType(tab);
+  const total = Object.values(cartObj.cart).reduce((s, i) => s + i.price * i.qty, 0);
+  const fee   = type === 'delivery' ? _rstPosDeliveryFee(cartObj) : 0;
+  const disc  = window.RstDiscount.of(cartObj, total);
+  const off   = disc?.amount || 0;
+  const est   = _rstEstimateCharges(total, type, cartObj.scWaived, off);
+  const due   = Math.max(0, total - off + est.service + est.tax + fee - (cartObj.paidAmount || 0));
+  return { total, fee, disc, off, est, due };
+}
+
 /** Save changed delivery details onto the order already sent; returns false if that failed. */
 async function _rstPosSaveDelivery(c = _rstPosGetCart()) {
   if (!c.feeOrderId || c.closed[c.feeOrderId]) return true;
@@ -54030,7 +54046,7 @@ async function rstPosInit() {
   // Per-item kitchen-status poll every 5 s
   clearInterval(_rstPos.pollTimer);
   let polls = 0;
-  _rstPos.pollTimer = setInterval(() => { _rstPosPollItems(); window.RstOpenOrders.tick(); window.RstMenus?.tick(); if (++polls % 3 === 0) window.RstSoldOut.tick(); }, 5000);
+  _rstPos.pollTimer = setInterval(() => { _rstPosPollItems(); window.RstOpenOrders.tick(); window.RstMenus?.tick(); if (++polls % 3 === 0) window.RstSoldOut.tick(); window.CustomerDisplay?.rstTick(); }, 5000);
   const liveDot = $('#rst-pos-live-dot');
   if (liveDot) liveDot.style.display = '';
 }
@@ -54489,6 +54505,7 @@ function _rstPosRenderCart() {
   if (!allEntries.length) {
     if (emptyEl) emptyEl.style.display = '';
     if (footerEl) footerEl.style.display = 'none';
+    window.CustomerDisplay?.rstCartChanged();
     return;
   }
   if (emptyEl) emptyEl.style.display = 'none';
@@ -54612,10 +54629,7 @@ function _rstPosRenderCart() {
 
   // Preview of the bill; the server works out the real one when the order is paid.
   const cartNow = _rstPosGetCart();
-  const fee     = _rstPosOrderType(_rstPos.activeTab) === 'delivery' ? _rstPosDeliveryFee(cartNow) : 0;
-  const disc    = window.RstDiscount.of(cartNow, total);
-  const off     = disc?.amount || 0;
-  const est     = _rstEstimateCharges(total, _rstPosOrderType(_rstPos.activeTab), cartNow.scWaived, off);
+  const { fee, disc, off, est, due } = _rstPosBillFigures(cartNow, _rstPos.activeTab);
   const canDisc = allEntries.length > 0 && hasMemberPerm('rst_discount');
   const money   = v => formatMoney(v, {currency: _rstPos.currency});
   const chargesEl = $('#rst-pos-charges');
@@ -54647,7 +54661,9 @@ function _rstPosRenderCart() {
     chargesEl.innerHTML = rows.join('');
     chargesEl.querySelector('#rst-pos-sc-toggle')?.addEventListener('click', _rstPosToggleServiceCharge);
   }
-  $('#rst-pos-total').textContent = Math.max(0, total - off + est.service + est.tax + fee - (cartNow.paidAmount || 0)).toFixed(2);
+  $('#rst-pos-total').textContent = due.toFixed(2);
+  // Customer display (second monitor) shows this bill - js/customer-display-manager.js
+  window.CustomerDisplay?.rstCartChanged();
 
   // Show Send button only when new items exist
   const submitBtn = $('#rst-pos-submit');
@@ -55416,6 +55432,8 @@ $('#rst-pay-confirm')?.addEventListener('click', async () => {
   };
   const receipt = window.rstReceiptBillSale(bill.orders, { cust, sale, method, tendered: amountTendered });
   window.rstReceiptAfterPayment(receipt);
+  // Customer display: thank you screen before the tab is cleared
+  window.CustomerDisplay?.rstPaid({ number: sale.sale_number, total, paid: amountTendered, change: Math.max(0, amountTendered - total) });
   _rstPosFinishBill(_rstPay.tabKey);
   _rstPay.onPaid?.();
 });
@@ -55474,6 +55492,8 @@ async function _rstPayPart(bill) {
     cust, items: receiptItems, charges: receiptCharges, total: paid, sale: d.sale, method, tendered,
   });
   window.rstReceiptAfterPayment(partRcpt);
+  // Customer display: thank you once the last part is paid, else how much is left
+  window.CustomerDisplay?.rstPartPaid({ number: d.sale?.sale_number, total: paid, paid: tendered, change: Math.max(0, tendered - paid) }, allPaid ? 0 : Number(d.balance) || 0);
 
   if (allPaid) {
     const o = $('#rst-pay-modal'); if (o) o.style.display = 'none';
