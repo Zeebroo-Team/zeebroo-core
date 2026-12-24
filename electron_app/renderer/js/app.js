@@ -49300,13 +49300,19 @@ function buildLoanCard(l) {
     ? `${l.interest_rate}  flat`
     : `${l.interest_rate}% APR`;
 
-  // Status badge
-  const statusBadge = completed
-    ? `<span class="lm-badge lm-badge-done"><i class="fa fa-circle-check"></i> Completed</span>`
-    : `<span class="lm-badge lm-badge-active"><i class="fa fa-circle"></i> Active</span>`;
+  // Status badge. Past its end date but with unpaid instalments is "Ended", not "Completed".
+  const pastDue = Number(l.past_due_count) || 0;
+  const statusBadge = (completed
+    ? (pastDue
+      ? `<span class="lm-badge lm-badge-done"><i class="fa fa-flag-checkered"></i> Ended</span>`
+      : `<span class="lm-badge lm-badge-done"><i class="fa fa-circle-check"></i> Completed</span>`)
+    : `<span class="lm-badge lm-badge-active"><i class="fa fa-circle"></i> Active</span>`)
+    + (pastDue
+      ? `<span class="lm-badge lm-badge-overdue" title="Instalments due before today with no payment"><i class="fa fa-circle-exclamation"></i> ${pastDue} past due</span>`
+      : '');
 
   // Debit account block
-  let debitHtml = '<span class="lm-info-val lm-muted">—</span>';
+  let debitHtml = '<span class="lm-info-val lm-muted">-</span>';
   if (l.account_name) {
     const parts = [escHtml(l.account_name)];
     if (l.account_number) parts.push(`<span class="lm-muted">${escHtml(l.account_number)}</span>`);
@@ -49316,9 +49322,9 @@ function buildLoanCard(l) {
     debitHtml = `<span class="lm-info-val lm-acct-val">${parts.join(' · ')}</span>`;
   }
 
-  const schedFirst = l.first_installment_due_fmt || l.first_installment_due_date || '—';
-  const schedLast  = l.loan_ending_date_fmt      || l.loan_ending_date           || '—';
-  const schedStr   = schedLast !== '—' ? `${schedFirst} → ${schedLast}` : schedFirst;
+  const schedFirst = l.first_installment_due_fmt || l.first_installment_due_date || '-';
+  const schedLast  = l.loan_ending_date_fmt      || l.loan_ending_date           || '-';
+  const schedStr   = schedLast !== '-' ? `${schedFirst} → ${schedLast}` : schedFirst;
 
   return `
     <div class="lm-card${completed ? ' lm-card-done' : ''}" data-loan-id="${l.id}">
@@ -49344,7 +49350,7 @@ function buildLoanCard(l) {
         </div>
         <div class="lm-stat-block">
           <span class="lm-stat-block-label">PAYMENT &middot; PER PERIOD</span>
-          <span class="lm-stat-block-val">${escHtml(l.payment_formatted || '—')}</span>
+          <span class="lm-stat-block-val">${escHtml(l.payment_formatted || '-')}</span>
         </div>
         <div class="lm-stat-block">
           <span class="lm-stat-block-label">BUDGET &middot; MONTHLY EQUIV.</span>

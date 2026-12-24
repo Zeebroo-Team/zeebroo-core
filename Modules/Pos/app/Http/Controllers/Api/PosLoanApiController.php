@@ -29,7 +29,7 @@ class PosLoanApiController extends Controller
     {
         $business = $this->businessOrAbort($request);
 
-        $loans = Loan::with(['bank', 'deductAccount.bank', 'deductAccount.bankType'])
+        $loans = Loan::with(['bank', 'deductAccount.bank', 'deductAccount.bankType', 'ledgerTransactions', 'externalInstallmentMarks'])
             ->where('business_id', $business->id)
             ->latest()
             ->get();
@@ -48,7 +48,12 @@ class PosLoanApiController extends Controller
                 $totalMonthly   += $summary['approx_monthly'];
             }
 
-            return $this->format($loan, $summary);
+            // Instalments due before today with no payment and no "already paid" mark
+            // (same rule as the detail schedule and the Finance overdue alerts)
+            $pastDue = $this->loanOverviewService->installmentScheduleWithPaymentStatus($loan)
+                ->filter(fn (array $row) => $row['past_due_unpaid'])->count();
+
+            return array_merge($this->format($loan, $summary), ['past_due_count' => $pastDue]);
         })->values();
 
         return response()->json([

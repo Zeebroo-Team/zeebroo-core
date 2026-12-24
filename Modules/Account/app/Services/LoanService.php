@@ -85,45 +85,20 @@ class LoanService
     }
 
     /**
-     * True when any scheduled installment on or before $asOf has no ledger row on that date
-     * (same cadence walk as Bill/Rental overdue checks; installments stop at loan_ending_date).
+     * True when an instalment due before $asOf (today by default) has no payment and
+     * no "already paid" mark. Reads the same schedule as the loan detail screen and
+     * the nightly deduction ({@see LoanOverviewTooltipService}), so every screen agrees:
+     * an instalment due today is outstanding, not overdue, until the day has passed.
      */
     public function loanHasOverduePayments(Loan $loan, ?Carbon $asOf = null): bool
     {
-        $today = ($asOf ?? Carbon::today())->copy()->startOfDay();
-        $anchor = $loan->first_installment_due_date;
-        if (! $anchor instanceof Carbon) {
+        if (! $loan->first_installment_due_date instanceof Carbon) {
             return false;
         }
 
-        if (! $loan->relationLoaded('ledgerTransactions')) {
-            $loan->load('ledgerTransactions');
-        }
-        if (! $loan->relationLoaded('externalInstallmentMarks')) {
-            $loan->load('externalInstallmentMarks');
-        }
-
-        $scheduleEnd = $loan->loan_ending_date instanceof Carbon
-            ? $loan->loan_ending_date->copy()->endOfDay()
-            : null;
-        $due = $anchor->copy()->startOfDay();
-        $guard = 0;
-
-        while ($guard < 5000) {
-            if ($scheduleEnd instanceof Carbon && $due->gt($scheduleEnd)) {
-                break;
-            }
-            if ($due->gt($today)) {
-                break;
-            }
-            if (! $this->loanHasLedgerOnDate($loan, $due)) {
-                return true;
-            }
-            $this->addCadence($due, $loan->recurring_type);
-            $guard++;
-        }
-
-        return false;
+        return app(LoanOverviewTooltipService::class)
+            ->installmentScheduleWithPaymentStatus($loan, $asOf)
+            ->contains(fn (array $row) => $row['past_due_unpaid']);
     }
 
     /** @return array<int, bool> */
@@ -132,7 +107,7 @@ class LoanService
         $map = [];
         $loans = Loan::query()
             ->where('business_id', $business->id)
-            ->with('ledgerTransactions')
+            ->with(['ledgerTransactions', 'externalInstallmentMarks'])
             ->get();
 
         foreach ($loans as $loan) {
@@ -145,38 +120,5 @@ class LoanService
     public function businessHasOverdueLoanPayments(Business $business): bool
     {
         return in_array(true, $this->loanOverdueMapForBusiness($business), true);
-    }
-
-    private function addCadence(Carbon $date, string $recurring): void
-    {
-        match ($recurring) {
-            Loan::RECURRING_PER_DAY => $date->addDay(),
-            Loan::RECURRING_PER_YEAR => $date->addYear(),
-            Loan::RECURRING_PER_MONTH => $date->addMonthNoOverflow(),
-            default => $date->addMonthNoOverflow(),
-        };
-    }
-
-    private function loanHasLedgerOnDate(Loan $loan, Carbon $day): bool
-    {
-        $needle = $day->toDateString();
-
-        foreach ($loan->ledgerTransactions as $row) {
-            if ($row->occurrence_date === null) {
-                continue;
-            }
-            if (Carbon::parse($row->occurrence_date)->toDateString() === $needle) {
-                return true;
-            }
-        }
-
-        // Marked "already paid" (paid outside the app) counts as paid too
-        foreach ($loan->externalInstallmentMarks as $mark) {
-            if ($mark->due_date !== null && Carbon::parse($mark->due_date)->toDateString() === $needle) {
-                return true;
-            }
-        }
-
-        return false;
     }
 }
