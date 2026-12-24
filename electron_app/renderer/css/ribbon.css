@@ -1297,24 +1297,45 @@ body.dark .ribbon-btn-sm:hover { background: rgba(78,142,247,.15); border-color:
   max-width: calc(100vw - 16px);
   /* keep the whole menu (incl. Sign Out) inside the window; scroll when short */
   max-height: calc(100vh - var(--titlebar-h) - 16px);
-  background: var(--surface);
+  /* macOS-style popover, same as the notifications panel: translucent,
+     grows out of the account button, springs in, fades out quicker. */
+  background: color-mix(in srgb, var(--surface) 90%, transparent);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
   border: 1px solid var(--border);
-  border-radius: 10px;
-  box-shadow: 0 8px 32px rgba(0,0,0,.16), 0 2px 8px rgba(0,0,0,.08);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(0,0,0,.16), 0 2px 6px rgba(0,0,0,.08), 0 0 0 .5px rgba(0,0,0,.06);
   z-index: 1000;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
-  display: none;
-  animation: dropIn .14s ease;
+  display: block;
+  transform-origin: calc(100% - 24px) top;
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transform: translateY(-6px) scale(.94);
+  transition:
+    opacity .16s ease,
+    transform .18s cubic-bezier(.4, 0, 1, 1),
+    visibility 0s linear .18s;
 }
 
-@keyframes dropIn {
-  from { opacity: 0; transform: translateY(-6px) scale(.98); }
-  to   { opacity: 1; transform: translateY(0)    scale(1);   }
+.tb-profile-menu.open {
+  opacity: 1; visibility: visible; pointer-events: auto;
+  transform: translateY(0) scale(1);
+  transition:
+    opacity .2s ease-out,
+    transform .34s cubic-bezier(.2, 1.2, .32, 1),
+    visibility 0s;
 }
+/* Content settles in just behind the window, like a macOS menu */
+.tb-profile-menu.open > * { animation: tpm-content-in .3s cubic-bezier(.2, .9, .3, 1) both; animation-delay: .04s; }
+@keyframes tpm-content-in { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
 
-.tb-profile-menu.open { display: block; }
+@media (prefers-reduced-motion: reduce) {
+  .tb-profile-menu { transform: none; transition: opacity .12s, visibility 0s linear .12s; }
+  .tb-profile-menu.open { transform: none; transition: opacity .12s, visibility 0s; }
+  .tb-profile-menu.open > * { animation: none; }
+}
 
 /* Header: avatar + name + email */
 .tpm-header {
@@ -6649,13 +6670,38 @@ body.dark .schq-badge--bounced { color: #f87171; }
 }
 .tb-sw-btn.open .tb-sw-arrow { transform: rotate(180deg); color: var(--accent); }
 
+/* macOS-style popover, same as the notifications and account menus.
+   Anchored on the left of its pill, so it grows from the top-left. */
 .tb-sw-menu {
-  display: none; position: absolute; top: calc(100% + 6px); left: 0; z-index: 420;
-  min-width: 210px; background: var(--surface);
-  border: 1px solid var(--border); border-radius: var(--radius);
-  box-shadow: var(--shadow); overflow: hidden;
+  display: block; position: absolute; top: calc(100% + 6px); left: 0; z-index: 420;
+  min-width: 210px;
+  background: color-mix(in srgb, var(--surface) 90%, transparent);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+  border: 1px solid var(--border); border-radius: 12px; overflow: hidden;
+  box-shadow: 0 12px 32px rgba(0,0,0,.16), 0 2px 6px rgba(0,0,0,.08), 0 0 0 .5px rgba(0,0,0,.06);
+  transform-origin: 24px top;
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transform: translateY(-6px) scale(.94);
+  transition:
+    opacity .16s ease,
+    transform .18s cubic-bezier(.4, 0, 1, 1),
+    visibility 0s linear .18s;
 }
-.tb-sw-menu.open { display: block; }
+.tb-sw-menu.open {
+  opacity: 1; visibility: visible; pointer-events: auto;
+  transform: translateY(0) scale(1);
+  transition:
+    opacity .2s ease-out,
+    transform .34s cubic-bezier(.2, 1.2, .32, 1),
+    visibility 0s;
+}
+.tb-sw-menu.open > * { animation: tpm-content-in .3s cubic-bezier(.2, .9, .3, 1) both; animation-delay: .04s; }
+@media (prefers-reduced-motion: reduce) {
+  .tb-sw-menu { transform: none; transition: opacity .12s, visibility 0s linear .12s; }
+  .tb-sw-menu.open { transform: none; transition: opacity .12s, visibility 0s; }
+  .tb-sw-menu.open > * { animation: none; }
+}
 
 .tb-sw-head {
   padding: 9px 14px; border-bottom: 1px solid var(--border);
@@ -6688,12 +6734,38 @@ body.dark .schq-badge--bounced { color: #f87171; }
 .tb-acct-wrap { position: relative; flex-shrink: 0; }
 .tb-acct-btn.active { background: rgba(255,255,255,0.18) !important; }
 
+/* macOS-style popover, same as the notifications and account menus */
 .tb-acct-menu {
-  display: none; position: absolute; top: calc(100% + 6px); right: 0; z-index: 420;
-  width: 290px; background: var(--surface); border: 1px solid var(--border);
-  border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden;
+  display: block; position: absolute; top: calc(100% + 6px); right: 0; z-index: 420;
+  width: 290px;
+  background: color-mix(in srgb, var(--surface) 90%, transparent);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+  border: 1px solid var(--border);
+  border-radius: 12px; overflow: hidden;
+  box-shadow: 0 12px 32px rgba(0,0,0,.16), 0 2px 6px rgba(0,0,0,.08), 0 0 0 .5px rgba(0,0,0,.06);
+  transform-origin: calc(100% - 16px) top;
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transform: translateY(-6px) scale(.94);
+  transition:
+    opacity .16s ease,
+    transform .18s cubic-bezier(.4, 0, 1, 1),
+    visibility 0s linear .18s;
 }
-.tb-acct-menu.open { display: block; }
+.tb-acct-menu.open {
+  opacity: 1; visibility: visible; pointer-events: auto;
+  transform: translateY(0) scale(1);
+  transition:
+    opacity .2s ease-out,
+    transform .34s cubic-bezier(.2, 1.2, .32, 1),
+    visibility 0s;
+}
+.tb-acct-menu.open > * { animation: tpm-content-in .3s cubic-bezier(.2, .9, .3, 1) both; animation-delay: .04s; }
+@media (prefers-reduced-motion: reduce) {
+  .tb-acct-menu { transform: none; transition: opacity .12s, visibility 0s linear .12s; }
+  .tb-acct-menu.open { transform: none; transition: opacity .12s, visibility 0s; }
+  .tb-acct-menu.open > * { animation: none; }
+}
 
 .tb-acct-menu-head {
   padding: 10px 14px; border-bottom: 1px solid var(--border);
@@ -6810,12 +6882,44 @@ body.dark .schq-badge--bounced { color: #f87171; }
 .ribbon-btn-sm > .rb-btn-count { margin-left: 2px; }
 @keyframes rb-count-pop { from { transform: scale(.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 
+/* macOS-style popover: grows out of the bell (top-right), fades + springs in,
+   closes with a quicker fade. visibility (not display) so it can animate. */
 .rb-notif-menu {
-  display: none; position: absolute; top: calc(100% + 6px); right: 0; z-index: 420;
-  width: 340px; background: var(--surface); border: 1px solid var(--border);
-  border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden;
+  display: block; position: absolute; top: calc(100% + 6px); right: 0; z-index: 420;
+  width: 340px;
+  background: color-mix(in srgb, var(--surface) 90%, transparent);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+  border: 1px solid var(--border);
+  border-radius: 12px; overflow: hidden;
+  box-shadow: 0 12px 32px rgba(0,0,0,.16), 0 2px 6px rgba(0,0,0,.08), 0 0 0 .5px rgba(0,0,0,.06);
+  transform-origin: calc(100% - 22px) top;
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transform: translateY(-6px) scale(.94);
+  transition:
+    opacity .16s ease,
+    transform .18s cubic-bezier(.4, 0, 1, 1),
+    visibility 0s linear .18s;
 }
-.rb-notif-menu.open { display: block; }
+.rb-notif-menu.open {
+  opacity: 1; visibility: visible; pointer-events: auto;
+  transform: translateY(0) scale(1);
+  transition:
+    opacity .2s ease-out,
+    transform .34s cubic-bezier(.2, 1.2, .32, 1),
+    visibility 0s;
+}
+.rb-notif-menu.open .rb-notif-row.rb-notif-enter {
+  animation: rb-notif-row-in .32s cubic-bezier(.2, .9, .3, 1) both;
+}
+@keyframes rb-notif-row-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+#rb-notif-list { transition: height .22s cubic-bezier(.2, .9, .3, 1); }
+@media (prefers-reduced-motion: reduce) {
+  .rb-notif-menu { transform: none; transition: opacity .12s, visibility 0s linear .12s; }
+  .rb-notif-menu.open { transform: none; transition: opacity .12s, visibility 0s; }
+  .rb-notif-menu.open .rb-notif-row.rb-notif-enter { animation: none; }
+  #rb-notif-list { transition: none; }
+}
 
 .rb-notif-menu-head {
   padding: 10px 14px; border-bottom: 1px solid var(--border);

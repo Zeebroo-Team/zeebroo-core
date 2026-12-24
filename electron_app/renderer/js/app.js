@@ -12306,10 +12306,13 @@ function _notifNavigate(n) {
 
 async function _notifLoadDropdown() {
   const list = $('#rb-notif-list');
-  list.innerHTML = '<div class="rb-notif-empty"><i class="fa fa-spinner fa-spin"></i></div>';
+  // Keep the last rows on screen while refreshing, so the popover does not
+  // jump from a spinner to the full list each time it opens.
+  const hadRows = !!list.querySelector('.rb-notif-row');
+  if (!hadRows) list.innerHTML = '<div class="rb-notif-empty"><i class="fa fa-spinner fa-spin"></i></div>';
   const res = await API.notifications({ limit: 5 });
   if (res.status !== 200) {
-    list.innerHTML = '<div class="rb-notif-empty">Failed to load notifications</div>';
+    if (!hadRows) list.innerHTML = '<div class="rb-notif-empty">Failed to load notifications</div>';
     return;
   }
   _notif.list   = res.body?.data ?? [];
@@ -12319,8 +12322,24 @@ async function _notifLoadDropdown() {
     list.innerHTML = '<div class="rb-notif-empty">You\'re all caught up</div>';
     return;
   }
+  const startH = list.offsetHeight;
   list.innerHTML = _notif.list.map(n => _notifRowHtml(n, false)).join('');
   _notifBindRows(list, _notif.list);
+  if (!hadRows) {
+    // First fill: rows drift in one after another and the list grows smoothly.
+    list.querySelectorAll('.rb-notif-row').forEach((row, i) => {
+      row.classList.add('rb-notif-enter');
+      row.style.animationDelay = (i * 35) + 'ms';
+    });
+    const endH = list.offsetHeight;
+    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (endH !== startH && !reduce) {
+      list.style.height = startH + 'px';
+      void list.offsetHeight; // reflow so the start height sticks
+      list.style.height = endH + 'px';
+      setTimeout(() => { list.style.height = ''; }, 260);
+    }
+  }
 }
 
 const _notifBtn  = $('#rb-notif-btn');
@@ -33781,8 +33800,15 @@ let _posAccountsCache = null;
 
 async function loadPosAccounts() {
   const list = $('#pos-account-list');
-  list.innerHTML = '<div class="pos-acct-loading"><i class="fa fa-spinner fa-spin"></i> Loading…</div>';
-  $('#pos-account-total').textContent = '—';
+  // With accounts already loaded, keep them on screen while refreshing so the
+  // menu does not jump from a spinner to the list each time it opens.
+  const hadRows = !!_posAccountsCache;
+  if (hadRows) {
+    renderPosAccounts();
+  } else {
+    list.innerHTML = '<div class="pos-acct-loading"><i class="fa fa-spinner fa-spin"></i> Loading…</div>';
+    $('#pos-account-total').textContent = '-';
+  }
 
   try {
     const res = await API.accounts();
@@ -33791,7 +33817,7 @@ async function loadPosAccounts() {
     _posAccountsCache = accounts;
     renderPosAccounts();
   } catch (err) {
-    $('#pos-account-list').innerHTML = '<div class="pos-acct-empty"><i class="fa fa-triangle-exclamation"></i> Failed to load</div>';
+    if (!hadRows) $('#pos-account-list').innerHTML = '<div class="pos-acct-empty"><i class="fa fa-triangle-exclamation"></i> Failed to load</div>';
   }
 }
 
@@ -33802,7 +33828,7 @@ function renderPosAccounts() {
 
   if (!accounts || accounts.length === 0) {
     list.innerHTML = '<div class="pos-acct-empty">No accounts found</div>';
-    $('#pos-account-total').textContent = '—';
+    $('#pos-account-total').textContent = '-';
     return;
   }
 
