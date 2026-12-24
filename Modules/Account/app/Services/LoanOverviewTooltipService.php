@@ -229,7 +229,6 @@ class LoanOverviewTooltipService
 
         $start = $first->copy()->startOfDay();
         $dates = collect();
-        $cursor = $start->copy();
         $last = $loan->loan_ending_date?->copy()->startOfDay();
 
         if ($last instanceof Carbon && $last->lt($start)) {
@@ -239,9 +238,12 @@ class LoanOverviewTooltipService
         $maxIterations = 10000;
 
         if ($last instanceof Carbon) {
-            while ($cursor->lte($last) && $dates->count() < $maxIterations) {
-                $dates->push($cursor->copy());
-                $this->advanceLoanCadence($cursor, $loan->recurring_type);
+            for ($i = 0; $i < $maxIterations; $i++) {
+                $due = self::loanDueDate($start, $i, (string) $loan->recurring_type);
+                if ($due->gt($last)) {
+                    break;
+                }
+                $dates->push($due);
             }
 
             return $dates;
@@ -250,11 +252,27 @@ class LoanOverviewTooltipService
         $n = $this->assumedPeriodCount($loan->recurring_type);
 
         for ($i = 0; $i < $n && $i < $maxIterations; $i++) {
-            $dates->push($cursor->copy());
-            $this->advanceLoanCadence($cursor, $loan->recurring_type);
+            $dates->push(self::loanDueDate($start, $i, (string) $loan->recurring_type));
         }
 
         return $dates;
+    }
+
+    /**
+     * Due date of instalment $index (0 = first). Always counted from the first due date,
+     * never step by step, and clamped to the month's last day: a loan first due on
+     * 31 Jan falls due 28 Feb, 31 Mar, 30 Apr. Stepping (31 Jan, 3 Mar, 3 Apr...) skipped
+     * February and moved every later date. 29 Feb yearly loans fall due 28 Feb in other years.
+     */
+    public static function loanDueDate(Carbon $first, int $index, string $recur): Carbon
+    {
+        $start = $first->copy()->startOfDay();
+
+        return match ($recur) {
+            Loan::RECURRING_PER_DAY  => $start->addDays($index),
+            Loan::RECURRING_PER_YEAR => $start->addYearsNoOverflow($index),
+            default                  => $start->addMonthsNoOverflow($index),
+        };
     }
 
     /**
@@ -434,16 +452,7 @@ class LoanOverviewTooltipService
         return false;
     }
 
-    private function advanceLoanCadence(Carbon $cursor, string $recur): void
-    {
-        match ($recur) {
-            Loan::RECURRING_PER_DAY => $cursor->addDay(),
-            Loan::RECURRING_PER_YEAR => $cursor->addYear(),
-            Loan::RECURRING_PER_MONTH => $cursor->addMonth(),
-            default => $cursor->addMonth(),
-        };
-    }
-
+    /** Instalments from $first up to and including $end, on the same dates as the schedule. */
     private function inclusivePeriodCount(Carbon $first, Carbon $end, string $recur): int
     {
         $start = $first->copy()->startOfDay();
@@ -453,16 +462,8 @@ class LoanOverviewTooltipService
         }
 
         $n = 0;
-        $d = $start->copy();
-
-        while ($d->lte($boundary)) {
+        while ($n < 10000 && self::loanDueDate($start, $n, $recur)->lte($boundary)) {
             $n++;
-            match ($recur) {
-                Loan::RECURRING_PER_DAY => $d->addDay(),
-                Loan::RECURRING_PER_MONTH => $d->addMonth(),
-                Loan::RECURRING_PER_YEAR => $d->addYear(),
-                default => $d->addMonth(),
-            };
         }
 
         return $n;

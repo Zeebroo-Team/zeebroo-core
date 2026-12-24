@@ -34,9 +34,15 @@ class AccountService
     }
 
     /**
-     * Refuse a payment that would take the account below zero. Call on a row already
+     * Warn before a payment takes the account below zero. Call on a row already
      * selected with {@see lockForUpdate()}, before {@see applyBalanceDeduction()}.
-     * Same wording as the payroll check, so every screen reads alike.
+     *
+     * Balances are typed in by hand and many live shops do not keep them up to date,
+     * so this never blocks for good, and only callers that ask for it are checked:
+     * the desktop app sends `confirm_overdraft=1`, gets a 422 with an
+     * `insufficient_balance` error, asks "Pay anyway?", and sends the payment again
+     * with `allow_overdraft=1`. Older desktop builds, the web pages, scheduled jobs and
+     * every other caller do not send the flag and work exactly as before.
      */
     public function assertCanDeduct(Account $lockedAccount, float $amount, string $field = 'deduct_account_id'): void
     {
@@ -44,8 +50,13 @@ class AccountService
             return;
         }
 
+        $request = request();
+        if (! $request || ! $request->boolean('confirm_overdraft') || $request->boolean('allow_overdraft')) {
+            return;
+        }
+
         throw ValidationException::withMessages([
-            $field => __('Insufficient balance on :account (:have available; :need required).', [
+            'insufficient_balance' => __('Insufficient balance on :account (:have available; :need required).', [
                 'account' => $lockedAccount->account_name ?: __('this account'),
                 'have'    => number_format((float) $lockedAccount->current_balance, 2),
                 'need'    => number_format($amount, 2),

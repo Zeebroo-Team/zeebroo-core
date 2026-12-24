@@ -149,6 +149,30 @@ function appConfirm(opts) {
     setTimeout(() => $(typeToConfirm ? '#app-confirm-type-input' : '#app-confirm-submit-btn')?.focus(), 30);
   });
 }
+// Finance payments (bill, loan, rent, investment): when the server says the account
+// does not have enough money, ask "Pay anyway?" and send again with allow_overdraft.
+// Never blocks for good: balances are typed in by hand and are often out of date.
+let _overdraftAsking = false;
+async function _payAllowingOverdraft(send, body) {
+  // confirm_overdraft: "warn me first" (older app builds never send it, so the server lets them pay)
+  const res = await send({ ...body, confirm_overdraft: true });
+  const msg = res.status === 422 ? res.body?.errors?.insufficient_balance?.[0] : null;
+  if (!msg || _overdraftAsking) return res;
+  _overdraftAsking = true;
+  try {
+    const ok = await appConfirm({
+      minimal: true, danger: true,
+      title: 'Not enough money in this account',
+      message: `${msg} Pay anyway? The account balance will go below zero.`,
+      confirmText: 'Pay anyway', cancelText: 'Cancel',
+    });
+    if (!ok) return { status: 499, cancelled: true, body: { message: 'Payment cancelled - nothing was recorded.' } };
+    return await send({ ...body, confirm_overdraft: true, allow_overdraft: true });
+  } finally {
+    _overdraftAsking = false;
+  }
+}
+
 // Centred message box with a single OK button (same dialog as appConfirm). Resolves when closed.
 function appAlert(opts) {
   if (typeof opts === 'string') opts = { message: opts };
@@ -45655,7 +45679,7 @@ $('#bpm-confirm-btn').addEventListener('click', async () => {
   const btn = $('#bpm-confirm-btn');
   btn.disabled = true; btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Processing…';
 
-  const res = await API.payBill(billId, body);
+  const res = await _payAllowingOverdraft(b => API.payBill(billId, b), body);
   if (res.status === 200) {
     modal.style.display = 'none';
     toast(res.body?.message || 'Payment recorded.', 'success');
@@ -48864,7 +48888,7 @@ $('#rpm-confirm-btn').addEventListener('click', async () => {
   const btn = $('#rpm-confirm-btn');
   btn.disabled = true; btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Saving…';
 
-  const res = await API.payRental(_rpmCurrentRentalId, {
+  const res = await _payAllowingOverdraft(b => API.payRental(_rpmCurrentRentalId, b), {
     due_date:         $('#rpm-due-date').textContent,
     recording_option: isLedger ? 'ledger' : 'external',
     account_id:       accountId,
@@ -49702,7 +49726,7 @@ $('#lpm-confirm-btn').addEventListener('click', async () => {
     account_id:       accountId,
   };
 
-  const res = await API.payLoan(_lpmCurrentLoanId, body);
+  const res = await _payAllowingOverdraft(b => API.payLoan(_lpmCurrentLoanId, b), body);
   if (res.status === 200) {
     $('#loan-pay-modal').style.display = 'none';
     toast('Installment recorded', 'success');
@@ -49754,11 +49778,20 @@ function autoFillEndingDate() {
   const cadence  = $('#loan-recurring-type').value;
   const estN     = parseInt($('#loan-est-periods').value) ||
                    (cadence === 'per_month' ? 12 : cadence === 'per_day' ? 30 : 5);
-  const d = new Date(firstDue + 'T00:00:00');
-  if (cadence === 'per_month') d.setMonth(d.getMonth() + estN - 1);
-  else if (cadence === 'per_year') d.setFullYear(d.getFullYear() + estN - 1);
-  else d.setDate(d.getDate() + estN - 1);
-  $('#loan-ending-date').value = d.toISOString().slice(0, 10);
+  // Same dates as the server schedule: counted from the first due date and clamped to
+  // the month's last day (31 Jan + 1 month = 28 Feb, not 3 Mar). Built from local parts:
+  // toISOString() would shift to UTC and give the day before east of UTC.
+  const [y, m, day] = firstDue.split('-').map(Number);
+  const steps = estN - 1;
+  let ty = y, tm = m - 1, td = day;
+  if (cadence === 'per_month') { tm += steps; ty += Math.floor(tm / 12); tm = ((tm % 12) + 12) % 12; }
+  else if (cadence === 'per_year') { ty += steps; }
+  else {
+    const d = new Date(y, m - 1, day + steps);
+    ty = d.getFullYear(); tm = d.getMonth(); td = d.getDate();
+  }
+  td = Math.min(td, new Date(ty, tm + 1, 0).getDate());
+  $('#loan-ending-date').value = `${ty}-${String(tm + 1).padStart(2, '0')}-${String(td).padStart(2, '0')}`;
 }
 $('#loan-first-due').addEventListener('change', () => { autoFillEndingDate(); updateLoanPreview(); });
 $('#loan-ending-date').addEventListener('change', updateLoanPreview);
@@ -50922,7 +50955,7 @@ $('#ivp-confirm').addEventListener('click', async () => {
   btn.disabled = true; btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Processing…';
 
   const id  = modal.dataset.ivId;
-  const res = await API.contributeInvestment(id, fromTill
+  const res = await _payAllowingOverdraft(b => API.contributeInvestment(id, b), fromTill
     ? { occurrence_date: modal.dataset.due, pay_from: 'cash_drawer', amount }
     : { occurrence_date: modal.dataset.due, deduct_account_id: acct, amount });
   if (res.status === 200) {
