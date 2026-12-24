@@ -163,6 +163,7 @@ class BillManualPaymentSettlementService
                     ]);
                 }
 
+                $this->accountService->assertCanDeduct($account, $line['amount']);
                 $this->accountService->applyBalanceDeduction($account, $line['amount']);
 
                 $metaOption = $paymentUiOption;

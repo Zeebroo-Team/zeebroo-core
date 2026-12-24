@@ -230,6 +230,7 @@ class InvestmentService
                     throw ValidationException::withMessages(['deduct_account_id' => 'Choose an account that belongs to your business.']);
                 }
 
+                $this->accountService->assertCanDeduct($account, $pay);
                 $this->accountService->applyBalanceDeduction($account, $pay);
             }
 

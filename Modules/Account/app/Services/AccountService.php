@@ -3,6 +3,7 @@
 namespace Modules\Account\Services;
 
 use App\Models\User;
+use Illuminate\Validation\ValidationException;
 use Modules\Account\Models\Account;
 use Modules\Account\Models\Bank;
 
@@ -24,6 +25,32 @@ class AccountService
         $account->update($data);
 
         return $account->refresh();
+    }
+
+    /** True when the locked account holds at least $amount. */
+    public function hasBalanceFor(Account $lockedAccount, float $amount): bool
+    {
+        return round((float) (string) $lockedAccount->current_balance, 2) + 0.005 >= round($amount, 2);
+    }
+
+    /**
+     * Refuse a payment that would take the account below zero. Call on a row already
+     * selected with {@see lockForUpdate()}, before {@see applyBalanceDeduction()}.
+     * Same wording as the payroll check, so every screen reads alike.
+     */
+    public function assertCanDeduct(Account $lockedAccount, float $amount, string $field = 'deduct_account_id'): void
+    {
+        if ($this->hasBalanceFor($lockedAccount, $amount)) {
+            return;
+        }
+
+        throw ValidationException::withMessages([
+            $field => __('Insufficient balance on :account (:have available; :need required).', [
+                'account' => $lockedAccount->account_name ?: __('this account'),
+                'have'    => number_format((float) $lockedAccount->current_balance, 2),
+                'need'    => number_format($amount, 2),
+            ]),
+        ]);
     }
 
     /**

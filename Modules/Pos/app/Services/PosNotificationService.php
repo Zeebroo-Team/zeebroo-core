@@ -391,6 +391,66 @@ class PosNotificationService
             ->update(['read_at' => null, 'dismissed_at' => null, 'created_at' => now()]);
     }
 
+    /**
+     * The nightly loan deduction skipped an instalment because the account was short.
+     * One row per loan. A new due date brings it back unread on top; the same date
+     * again (next night's retry) leaves it as the user left it.
+     */
+    public function notifyLoanDeductionSkipped(
+        Business $business,
+        \Modules\Account\Models\Loan $loan,
+        \Carbon\CarbonInterface $due,
+        float $amount,
+        ?\Modules\Account\Models\Account $account,
+    ): void {
+        $accountName = $account?->account_name ?: 'the account';
+        $dueLabel    = $due->format('d M Y');
+
+        $existing = PosNotification::query()
+            ->where('business_id', $business->id)
+            ->where('type', PosNotification::TYPE_LOAN_DEDUCTION_SKIPPED)
+            ->where('reference_type', 'loan')
+            ->where('reference_id', $loan->id)
+            ->first();
+        $sameDate = $existing && ($existing->payload['due_date'] ?? null) === $due->toDateString();
+
+        $this->upsert(
+            business: $business,
+            branchId: null,
+            type: PosNotification::TYPE_LOAN_DEDUCTION_SKIPPED,
+            referenceType: 'loan',
+            referenceId: (int) $loan->id,
+            title: "Loan payment skipped: {$loan->name}",
+            message: 'The instalment of '.number_format($amount, 2)." due {$dueLabel} was not taken from {$accountName} because it does not have enough money. Add money to the account and it will be taken on the next run, or pay it by hand.",
+            payload: [
+                'loan_id'    => (int) $loan->id,
+                'account_id' => $account?->id,
+                'due_date'   => $due->toDateString(),
+                'amount'     => round($amount, 2),
+            ],
+        );
+
+        if (! $sameDate) {
+            PosNotification::query()
+                ->where('business_id', $business->id)
+                ->where('type', PosNotification::TYPE_LOAN_DEDUCTION_SKIPPED)
+                ->where('reference_type', 'loan')
+                ->where('reference_id', $loan->id)
+                ->update(['read_at' => null, 'dismissed_at' => null, 'created_at' => now()]);
+        }
+    }
+
+    /** Every due instalment of this loan has now been taken: the skipped notice goes away. */
+    public function clearLoanDeductionSkipped(Business $business, \Modules\Account\Models\Loan $loan): void
+    {
+        PosNotification::query()
+            ->where('business_id', $business->id)
+            ->where('type', PosNotification::TYPE_LOAN_DEDUCTION_SKIPPED)
+            ->where('reference_type', 'loan')
+            ->where('reference_id', $loan->id)
+            ->delete();
+    }
+
     /** Asks the task owner to approve or reject a teammate's request to delete the task. */
     public function notifyTaskDeleteRequested(TaskDeleteRequest $request): void
     {

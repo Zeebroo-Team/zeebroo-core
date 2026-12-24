@@ -105,6 +105,7 @@ class RentalManualRentSettlementService
                 ]);
             }
 
+            $this->accountService->assertCanDeduct($account, $amount);
             $this->accountService->applyBalanceDeduction($account, $amount);
 
             $currency = (string) (get_settings('business.currency', '', $rental->business) ?: '');

@@ -79,20 +79,29 @@ class BusinessFlowSummaryService
                 ->all();
         }
 
-        $in  = 0.0;
-        $out = 0.0;
+        // Dated by when the money actually moved. Money in uses occurrence_date (the
+        // sale / payment time, right even for offline sales synced later). Money out
+        // uses created_at: bills, rent, loans and investments store their due date in
+        // occurrence_date, and can be paid months early or late.
+        $in       = 0.0;
+        $out      = 0.0;
+        $startDay = $start->toDateString();
         if (Schema::hasTable('ledger_transactions')) {
             DB::table('ledger_transactions')
                 ->where('business_id', $business->id)
                 ->whereNotNull('deduct_account_id')
-                ->where('occurrence_date', '>=', $start->toDateString())
-                ->select(['id', 'transactionable_type', 'amount', 'meta'])
+                ->where(fn ($q) => $q->where('occurrence_date', '>=', $startDay)->orWhere('created_at', '>=', $start))
+                ->select(['id', 'transactionable_type', 'amount', 'meta', 'occurrence_date', 'created_at'])
                 ->orderBy('id')
-                ->chunk(500, function ($rows) use (&$in, &$out): void {
+                ->chunk(500, function ($rows) use (&$in, &$out, $startDay): void {
                     foreach ($rows as $row) {
                         $meta     = is_string($row->meta) ? (json_decode($row->meta, true) ?: []) : (array) ($row->meta ?? []);
                         $isIncome = $row->transactionable_type === Sale::class
                             || ($meta['direction'] ?? null) === 'income';
+                        $moved    = substr((string) ($isIncome ? $row->occurrence_date : $row->created_at), 0, 10);
+                        if ($moved < $startDay) {
+                            continue;
+                        }
                         if ($isIncome) {
                             $in += (float) $row->amount;
                         } else {

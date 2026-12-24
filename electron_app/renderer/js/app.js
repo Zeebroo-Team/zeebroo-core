@@ -11999,6 +11999,7 @@ const _notifIconMap = {
   task_delete_requested:          { icon: 'fa-trash-can-arrow-up',    cls: 'warning' },
   task_delete_decided:            { icon: 'fa-trash-can',             cls: 'info'    },
   webhook_disabled:               { icon: 'fa-plug-circle-xmark',     cls: 'danger'  },
+  loan_deduction_skipped:         { icon: 'fa-wallet',                cls: 'danger'  },
   // CRM (CrmNotifier) — each opens the lead
   crm_lead_new:                   { icon: 'fa-inbox',                 cls: 'info'    },
   crm_lead_forwarded:             { icon: 'fa-share',                 cls: 'info'    },
@@ -12060,11 +12061,22 @@ function _notifApplyBadge() {
   if (tpm) { tpm.textContent = count; tpm.style.display = _notif.unread > 0 ? '' : 'none'; }
 }
 
+// A skipped loan deduction also pops up once, not only in the bell list.
+// Remembered per notice + date, so each skipped instalment shows one toast.
+function _notifPopSkippedLoan(n) {
+  if (!n || n.type !== 'loan_deduction_skipped' || n.read) return;
+  const key = `notif_loan_skip_${n.id}_${n.payload?.due_date || ''}`;
+  if (localStorage.getItem(key)) return;
+  localStorage.setItem(key, '1');
+  toast(`${n.title} - click to open Loans`, 'error', () => _notifNavigate(n));
+}
+
 async function refreshNotifBadge() {
   const res = await API.notifications({ limit: 1 });
   if (res.status !== 200) return;
   _notif.unread = res.body?.unread_count ?? 0;
   _notifApplyBadge();
+  _notifPopSkippedLoan(res.body?.data?.[0]);
   // The CRM ribbon counters ride the same 60s poll
   window.refreshCrmRibbonBadges?.();
 }
@@ -12124,6 +12136,7 @@ function _notifNavigate(n) {
       switchFinView('bills');
       break;
     case 'loan_overdue':
+    case 'loan_deduction_skipped':
       activateTab('finance');
       switchFinView('loans');
       break;
