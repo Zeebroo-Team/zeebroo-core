@@ -121,12 +121,15 @@ function cmbOrders(?IngredientStockService $ingredients = null, array &$sales = 
     $settings->shouldReceive('snapshotFor')->andReturn(['service_charge_percent' => 0, 'tax_lines' => []]);
     $orders = Mockery::mock(OrderService::class, [Mockery::mock(SaleStockConsumptionService::class), $ingredients, $settings])->makePartial();
     $orders->shouldReceive('recordSale')->andReturnUsing(function (...$args) use (&$sales) {
-        $sales[] = ['total' => $args[5], 'lines' => $args[7]];
+        // Keep [name, qty, unit price, line total]; the 5th value (cost) is not what these tests check.
+        $sales[] = ['total' => $args[5], 'lines' => array_map(fn (array $l) => array_slice($l, 0, 4), $args[7])];
         $sale = new Sale();
         $sale->id = count($sales);
 
         return $sale;
     });
+    // The sale is stubbed, so there are no sale lines to put costs on.
+    $orders->shouldReceive('fillFoodCosts')->byDefault();
 
     return $orders;
 }
