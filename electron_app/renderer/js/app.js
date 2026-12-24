@@ -9561,9 +9561,53 @@ function _bwzShow() {
   ov.style.display = 'flex';
 }
 
-function _bwzClose() {
+// The Home setup wizard button, only while it is on screen.
+function _bwzLauncher() {
+  const b = $('#home-subnav-setup-wizard');
+  if (!b) return null;
+  const r = b.getBoundingClientRect();
+  return (r.width && r.height) ? b : null;
+}
+
+// Transform that shrinks the wizard card onto a button.
+function _bwzToward(card, btn) {
+  const c = card.getBoundingClientRect(), r = btn.getBoundingClientRect();
+  const dx = (r.left + r.width / 2) - (c.left + c.width / 2);
+  const dy = (r.top + r.height / 2) - (c.top + c.height / 2);
+  const sc = Math.max(r.width / c.width, 0.03);
+  return `translate(${dx}px, ${dy}px) scale(${sc})`;
+}
+
+// Glow the Home setup button with a small note under it, so the user sees
+// where to open the wizard again.
+let _bwzTipEl = null, _bwzTipTimer = null;
+function _bwzHideTip() {
+  clearTimeout(_bwzTipTimer);
+  if (_bwzTipEl) { const t = _bwzTipEl; _bwzTipEl = null; t.classList.remove('show'); setTimeout(() => t.remove(), 220); }
+}
+function _bwzHighlightLauncher(btn) {
+  btn.classList.remove('bwz-launch-pulse'); void btn.offsetWidth; btn.classList.add('bwz-launch-pulse');
+  setTimeout(() => btn.classList.remove('bwz-launch-pulse'), 2600);
+  try { btn.focus({ preventScroll: true }); } catch (_) {}
+  _bwzHideTip();
+  const r = btn.getBoundingClientRect();
+  const tip = document.createElement('div');
+  tip.className = 'rgd-launch-tip';
+  tip.innerHTML = '<i class="fa fa-wand-magic-sparkles"></i> Open setup here any time';
+  document.body.appendChild(tip);
+  tip.style.top = (r.bottom + 10) + 'px';
+  tip.style.left = Math.max(8, r.right - tip.offsetWidth + 6) + 'px';
+  requestAnimationFrame(() => tip.classList.add('show'));
+  _bwzTipEl = tip;
+  _bwzTipTimer = setTimeout(_bwzHideTip, 3800);
+}
+
+// opts.toLauncher: the user dismissed the wizard (X, Esc, Remind me later,
+// Don't show again), so it shrinks into the Home setup button.
+function _bwzClose(opts) {
   window.SearchSelect?.closeAll();
   const _ov = $('#bwz-overlay');
+  const wasStandalone = _bwz.standalone || _ov.classList.contains('bwz-standalone');
   _bwz.billingActive = false;
   _bwz.billingNextStep = null;
   _bwz.standalone = false;
@@ -9572,28 +9616,39 @@ function _bwzClose() {
 
   // Layout classes are reset only once the window is hidden, so the card
   // does not change size while it fades out.
+  const wasOpen = _ov.style.display !== 'none';
+  const launcher = opts?.toLauncher && !wasStandalone && wasOpen ? _bwzLauncher() : null;
   const finish = () => {
     _bwzClosing = null;
     _ov.classList.remove('bwz-closing', 'bwz-behind', 'bwz-standalone');
     _ov.style.display = 'none';
     _bwzSetZoom(false);
+    if (launcher) _bwzHighlightLauncher(launcher);
   };
 
   const card = _ov.querySelector('.bwz-card');
   const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  if (reduce || _ov.style.display === 'none' || !card) { finish(); return; }
+  if (reduce || !wasOpen || !card) { finish(); return; }
 
   card._bwzZoomAnim?.cancel();
   _ov.classList.add('bwz-closing');
-  // macOS-style close: the window shrinks slightly and fades while the backdrop clears
-  const easing = 'cubic-bezier(.4, 0, .7, .2)';
-  const anims = [
-    card.animate([
-      { opacity: 1, transform: 'none' },
-      { opacity: 0, transform: 'scale(.94) translateY(6px)' },
-    ], { duration: 200, easing, fill: 'forwards' }),
-    _ov.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 230, easing: 'ease-in', fill: 'forwards' }),
-  ];
+  const anims = launcher
+    // Shrink into the Home setup button (genie-style), like the Restaurant guide
+    ? [
+        card.animate([
+          { opacity: 1, transform: 'none', borderRadius: getComputedStyle(card).borderRadius },
+          { opacity: 0.15, transform: _bwzToward(card, launcher), borderRadius: '60px' },
+        ], { duration: 460, easing: 'cubic-bezier(.5, 0, .25, 1)', fill: 'forwards' }),
+        _ov.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 460, easing: 'ease-in', fill: 'forwards' }),
+      ]
+    // macOS-style close: the window shrinks slightly and fades while the backdrop clears
+    : [
+        card.animate([
+          { opacity: 1, transform: 'none' },
+          { opacity: 0, transform: 'scale(.94) translateY(6px)' },
+        ], { duration: 200, easing: 'cubic-bezier(.4, 0, .7, .2)', fill: 'forwards' }),
+        _ov.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 230, easing: 'ease-in', fill: 'forwards' }),
+      ];
   const entry = { anims };
   _bwzClosing = entry;
   Promise.all(anims.map(a => a.finished)).then(() => {
@@ -9711,8 +9766,9 @@ $$('#bwz-panel-start .bwz-start-opt').forEach(b => {
 });
 $('#bwz-start-continue')?.addEventListener('click', () => {
   if (_bwz.startChoice === 'skip') {
-    _bwzClose();
-    toast('No problem. Open the setup wizard any time from Home', 'info');
+    const toHome = !!_bwzLauncher();
+    _bwzClose({ toLauncher: true });
+    if (!toHome) toast('No problem. Open the setup wizard any time from Home', 'info');
     return;
   }
   _bankWizOpen();
@@ -9732,7 +9788,7 @@ document.addEventListener('keydown', e => {
   const ov = $('#bwz-overlay');
   if (!ov || ov.style.display === 'none' || ov.classList.contains('bwz-behind') || ov.classList.contains('bwz-closing')) return;
   if (window.SearchSelect?.isOpen()) return;
-  _bwzClose();
+  _bwzClose({ toLauncher: true });
 });
 
 // ── Right-side "Why this step?" panel ─────────────────────────────────────
@@ -10779,7 +10835,9 @@ function _bwzShowResumeBanner() {
 }
 
 // Home subnav setup-wizard button — always opens wizard (bank form or billing/products step)
-$('#home-subnav-setup-wizard')?.addEventListener('click', async () => {
+$('#home-subnav-setup-wizard')?.addEventListener('click', async e => {
+  const btn = e.currentTarget;
+  _bwzHideTip();
   const res = await API.accounts();
   if (res.status === 200 && (res.body?.data || []).length === 0) {
     _bankWizOpen({ intro: true });
@@ -10787,10 +10845,18 @@ $('#home-subnav-setup-wizard')?.addEventListener('click', async () => {
     _bwzShowBillingPanel();
     _bwzShow();
   }
+  // Grow the window out of the button that opened it
+  const ov = $('#bwz-overlay'), card = ov?.querySelector('.bwz-card');
+  const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  if (!card || reduce || ov.style.display === 'none' || !_bwzLauncher()) return;
+  card.animate([
+    { transform: _bwzToward(card, btn), opacity: 0.3, borderRadius: '40px' },
+    { transform: 'none', opacity: 1, borderRadius: getComputedStyle(card).borderRadius },
+  ], { duration: 440, easing: 'cubic-bezier(.2, .9, .25, 1.04)' });
 });
 
 // Close (X) — safe to close any time, each step already persists as it's completed
-$('#bwz-wizard-close')?.addEventListener('click', _bwzClose);
+$('#bwz-wizard-close')?.addEventListener('click', () => _bwzClose({ toLauncher: true }));
 $('#bwz-wizard-zoom')?.addEventListener('click', () => {
   _bwzSetZoom(!$('#bwz-overlay').classList.contains('bwz-zoomed'));
 });
@@ -10802,13 +10868,13 @@ $('#bwz-overlay .bwz-titlebar')?.addEventListener('dblclick', e => {
 
 // Remind me later — just close; the wizard auto-opens again on next sign-in
 $('#bwz-remind-later-btn')?.addEventListener('click', () => {
-  _bwzClose();
+  _bwzClose({ toLauncher: true });
   toast('We\'ll remind you next time you sign in', 'info');
 });
 // Don't show again — stop auto-opening for this business
 $('#bwz-dont-show-btn')?.addEventListener('click', () => {
   localStorage.setItem(_bwzDismissKey(), '1');
-  _bwzClose();
+  _bwzClose({ toLauncher: true });
   toast('Setup wizard hidden. Open it any time from Home → Setup wizard', 'info');
 });
 
@@ -45736,7 +45802,7 @@ async function loadFinanceOverview() {
   const s = flow?.summary || {};
   const o = ov || {};
   const sales = o.sales || null;
-  const dash  = '—';
+  const dash  = '-';
 
   // ── Needs attention: overdue bills / rentals, overdue investment plans, expiring properties
   const attn = [];
@@ -45822,7 +45888,7 @@ async function loadFinanceOverview() {
   // ── Needs attention cards
   $('#fov-attn-count').textContent = attn.length ? String(attn.length) : '';
   $('#fov-attention').innerHTML = attn.length === 0
-    ? `<div class="fov-allclear"><i class="fa fa-circle-check"></i> All clear — nothing overdue or expiring.</div>`
+    ? `<div class="fov-allclear"><i class="fa fa-circle-check"></i> All clear - nothing overdue or expiring.</div>`
     : attn.map(a => `
     <button class="pm-tip-card fov-attn-card" data-fov-goto="${a.view}">
       <div class="pm-tip-icon fov-attn-icon--${a.tone}"><i class="fa ${a.icon}"></i></div>
