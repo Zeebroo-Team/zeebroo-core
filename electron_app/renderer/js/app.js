@@ -46011,178 +46011,1158 @@ $('#finance-overview-view').addEventListener('click', e => {
   if (e.target.closest('#fov-refresh')) loadFinanceOverview();
 });
 
-// ── Finance Flow Overview ─────────────────────────────────────────────────────
+// ── Financial Flow Chart ─────────────────────────────────────────────────────
+// Data: GET /finance/flow. Four modes over the same data:
+//   Map       items -> group hubs -> Expenses -> business -> Income -> sources, assets below
+//   Money Flow  income sources -> business -> cost groups -> items, band width = amount
+//   Due Timeline  overdue first, then every unpaid date in the next 30 days
+//   List      sortable table, CSV export
+// Filter (All / Overdue / Recurring / One-time) and period (month / year so far) apply
+// to every mode; the timeline always covers the next 30 days.
+
+const FFC_GROUPS = {
+  bill:    { label: 'Bills',          icon: 'fa-file-invoice-dollar', color: '#4e8ef7', view: 'bills'   },
+  loan:    { label: 'Loans',          icon: 'fa-hand-holding-dollar', color: '#7c3aed', view: 'loans'   },
+  rental:  { label: 'Rentals',        icon: 'fa-house',               color: '#ea580c', view: 'rentals' },
+  onetime: { label: 'One-time costs', icon: 'fa-receipt',             color: '#0891b2', view: 'bills'   },
+};
+const FFC_MAX_PER_GROUP = 6;   // Map: more than this collapses into a "+N more" node
+const FFC_FLOW_PER_GROUP = 7;  // Money Flow: the rest are joined into "Other"
+const FFC_TIMELINE_DAYS = 30;  // keep in step with FinanceFlowService::TIMELINE_DAYS
+const FFC_FIN_VIEWS = ['bills', 'loans', 'rentals', 'properties', 'investments', 'modifications', 'budget'];
+const FFC_MODES   = [
+  { v: 'map',      icon: 'fa-diagram-project', label: 'Map' },
+  { v: 'flow',     icon: 'fa-water',           label: 'Money Flow' },
+  { v: 'timeline', icon: 'fa-calendar-days',   label: 'Due Timeline' },
+  { v: 'list',     icon: 'fa-table-list',      label: 'List' },
+];
+const FFC_FILTERS = [
+  { v: 'all', label: 'All' }, { v: 'overdue', label: 'Overdue' },
+  { v: 'recurring', label: 'Recurring' }, { v: 'onetime', label: 'One-time' },
+];
+const FFC_PERIODS = [{ v: 'month', label: 'This month' }, { v: 'year', label: 'This year' }];
+// Map zoom: 50% - 200%
+const FFC_ZOOM_MIN = 0.5, FFC_ZOOM_MAX = 2, FFC_ZOOM_STEP = 0.1;
+function _ffcClampZoom(z) {
+  z = Number(z);
+  if (!isFinite(z) || z <= 0) return 1;
+  return Math.round(Math.min(FFC_ZOOM_MAX, Math.max(FFC_ZOOM_MIN, z)) * 100) / 100;
+}
+
+let _ffcData  = null;   // last /finance/flow body
+let _ffcItems = {};     // "group:id" -> item, for the hover card
+let _ffcFlowWidth = 0;  // Money Flow is laid out for this width; redrawn when it changes
+let _ffcState = (() => {
+  const st = { mode: 'map', filter: 'all', period: 'month', sort: 'monthly', dir: 'desc', zoom: 1, zoomFlow: 1, zoomTimeline: 1, zoomList: 1 };
+  try { Object.assign(st, JSON.parse(localStorage.getItem('ffc_view') || '{}')); } catch (_) {}
+  st.zoom = _ffcClampZoom(st.zoom);
+  st.zoomFlow = _ffcClampZoom(st.zoomFlow);
+  st.zoomTimeline = _ffcClampZoom(st.zoomTimeline);
+  st.zoomList = _ffcClampZoom(st.zoomList);
+  if (!FFC_MODES.some(m => m.v === st.mode))     st.mode = 'map';
+  st.filter = 'all';   // always open on All; the filter is not remembered between visits
+  if (!FFC_PERIODS.some(p => p.v === st.period)) st.period = 'month';
+  return st;
+})();
+
+function _ffcSaveState() {
+  try { localStorage.setItem('ffc_view', JSON.stringify(_ffcState)); } catch (_) {}
+}
 
 async function loadFinanceFlow() {
   const root = $('#fc-root');
+  _ffcBind(root);
   root.innerHTML = `<div class="mm-loading"><i class="fa fa-spinner fa-spin"></i> Loading overview…</div>`;
 
   const res = await API.financeFlow();
-  if (res.status !== 200) {
+  if (res.status !== 200 || !res.body) {
     root.innerHTML = `<div class="mm-loading" style="color:#e74c3c"><i class="fa fa-circle-exclamation"></i> Failed to load overview.</div>`;
     return;
   }
 
-  const { bills, loans, rentals, summary, business_name } = res.body;
-  root.innerHTML = renderFinanceFlowMindMap(bills, loans, rentals, summary, business_name);
+  _ffcData = res.body;
+  _ffcRender();
+}
+
+/** Click, hover and resize handlers - bound once, the chart HTML is replaced on every render. */
+function _ffcBind(root) {
+  if (root.dataset.ffcBound) return;
+  root.dataset.ffcBound = '1';
 
   root.addEventListener('click', e => {
+    const set = e.target.closest('[data-ffc-set] [data-v]');
+    if (set) {
+      const key = set.closest('[data-ffc-set]').dataset.ffcSet;
+      if (set.disabled || _ffcState[key] === set.dataset.v) return;
+      _ffcState[key] = set.dataset.v;
+      _ffcSaveState();
+      _ffcRender(true);
+      return;
+    }
+    if (_ffcPan.moved) { _ffcPan.moved = false; return; }  // end of a drag, not a click
+    const th = e.target.closest('[data-ffc-sort]');
+    if (th) {
+      const k = th.dataset.ffcSort;
+      _ffcState.dir  = _ffcState.sort === k && _ffcState.dir === 'desc' ? 'asc' : 'desc';
+      _ffcState.sort = k;
+      _ffcSaveState();
+      _ffcRender();
+      return;
+    }
+    if (e.target.closest('#ffc-export')) { _ffcExportCsv(); return; }
+    const zb = e.target.closest('[data-ffc-zoom]');
+    if (zb) {
+      const act = zb.dataset.ffcZoom;
+      if (act === 'fit') _ffcSetZoom(_ffcFitZoom());
+      else _ffcSetZoom(_ffcGetZoom() + (act === 'in' ? FFC_ZOOM_STEP : -FFC_ZOOM_STEP));
+      return;
+    }
+    const day = e.target.closest('[data-ffc-day]');
+    if (day) {
+      const target = root.querySelector(`#ffc-day-${day.dataset.ffcDay}`);
+      if (target) target.scrollIntoView({ behavior: _ffcReducedMotion() ? 'auto' : 'smooth', block: 'start' });
+      return;
+    }
+
     const node = e.target.closest('[data-mm-goto]');
     if (!node) return;
-    const [section] = (node.dataset.mmGoto || '').split(':');
-    if (section === 'bills')      switchFinView('bills');
-    if (section === 'loans')      switchFinView('loans');
-    if (section === 'rentals')    switchFinView('rentals');
-    if (section === 'properties') switchFinView('properties');
+    const [section, sub] = (node.dataset.mmGoto || '').split(':');
+    if (FFC_FIN_VIEWS.includes(section)) { switchFinView(section); return; }
     if (section === 'sales') {
-      const sub = (node.dataset.mmGoto || '').split(':')[1];
       if (sub === 'credits') { activateTab('sales'); _salSwitchView('credits'); }
       else openSalesReport({ source: sub });
     }
   });
 
-  requestAnimationFrame(() => setTimeout(drawMindMapConnectors, 30));
+  root.addEventListener('mouseover', e => {
+    const node = e.target.closest('[data-ffc-tip]');
+    if (node) _ffcShowTip(root, node);
+  });
+  root.addEventListener('mouseout', e => {
+    const node = e.target.closest('[data-ffc-tip]');
+    if (node && !node.contains(e.relatedTarget)) _ffcHideTip(root);
+  });
+
+  // Lines follow the layout: redraw the map, re-lay the money flow when the width changes
+  let raf = 0;
+  const redraw = () => {
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(() => {
+      if (!root.offsetParent || !_ffcData) return;
+      if (_ffcState.mode !== 'flow') _ffcApplyZoom();
+      if (_ffcState.mode === 'flow') {
+        if (Math.abs(_ffcFlowAvailWidth(root) - _ffcFlowWidth) > 8) _ffcRender();
+        else _ffcApplyZoom();
+      }
+    });
+  };
+  if (window.ResizeObserver) new ResizeObserver(redraw).observe(root);
+  else window.addEventListener('resize', redraw);
+
+  // Map and Money Flow: Ctrl + wheel zooms, dragging the empty canvas pans when it overflows
+  root.addEventListener('wheel', e => {
+    if (!e.ctrlKey || !_ffcZoomable() || !e.target.closest('#mm-zoom-scroll')) return;
+    e.preventDefault();
+    _ffcSetZoom(_ffcGetZoom() + (e.deltaY < 0 ? FFC_ZOOM_STEP : -FFC_ZOOM_STEP));
+  }, { passive: false });
+
+  root.addEventListener('mousedown', e => {
+    const sc = e.target.closest('#mm-zoom-scroll');
+    if (!sc || e.button !== 0 || e.target.closest('button, a, input')) return;
+    if (sc.scrollWidth <= sc.clientWidth + 1) return;
+    _ffcPan.sc = sc; _ffcPan.x = e.clientX; _ffcPan.left = sc.scrollLeft; _ffcPan.moved = false;
+  });
+  window.addEventListener('mousemove', e => {
+    if (!_ffcPan.sc) return;
+    const dx = e.clientX - _ffcPan.x;
+    if (!_ffcPan.moved && Math.abs(dx) < 4) return;
+    _ffcPan.moved = true;
+    _ffcPan.sc.classList.add('is-panning');
+    _ffcPan.sc.scrollLeft = _ffcPan.left - dx;
+  });
+  window.addEventListener('mouseup', () => {
+    if (!_ffcPan.sc) return;
+    _ffcPan.sc.classList.remove('is-panning');
+    _ffcPan.sc = null;
+    // A drag ends with a click on the node under the pointer; the click handler skips it
+    if (_ffcPan.moved) setTimeout(() => { _ffcPan.moved = false; }, 0);
+  });
 }
 
-function renderFinanceFlowMindMap(bills, loans, rentals, summary, businessName) {
-  const name = businessName || ($('#sel-business').selectedOptions[0]?.text) || 'Business';
+const _ffcPan = { sc: null, x: 0, left: 0, moved: false };
 
-  // ── Individual item nodes ──────────────────────────────────────────────────
-  const billNodes = bills.map(b => ({
-    id: `mm-b${b.id}`, type: 'bill', icon: 'fa-file-invoice-dollar',
-    label: b.name,
-    meta: `${b.amount_fmt} · ${b.cadence}`,
-    alert: b.overdue, goto: `bills:${b.id}`,
-  }));
+/** Every mode keeps its own zoom level. */
+const FFC_ZOOM_KEYS = { map: 'zoom', flow: 'zoomFlow', timeline: 'zoomTimeline', list: 'zoomList' };
+function _ffcZoomable() { return !!FFC_ZOOM_KEYS[_ffcState.mode]; }
+function _ffcZoomKey()  { return FFC_ZOOM_KEYS[_ffcState.mode] || 'zoom'; }
+function _ffcGetZoom()  { return _ffcState[_ffcZoomKey()] || 1; }
 
-  const loanNodes = loans.map(l => ({
-    id: `mm-l${l.id}`, type: 'loan', icon: 'fa-hand-holding-dollar',
-    label: l.name,
-    meta: `${l.monthly_fmt} / mo · ${l.cadence}`,
-    alert: false, goto: `loans:${l.id}`,
-  }));
+/** Zoom frame around a chart: scroll panel, sizer for the scaled size, and the + / - / fit buttons. */
+function _ffcZoomFrameHtml(inner) {
+  return `
+    <div class="mm-zoom-vp">
+      <div class="mm-zoom-scroll" id="mm-zoom-scroll">
+        <div class="mm-zoom-sizer" id="mm-zoom-sizer">${inner}</div>
+      </div>
+      <div class="mm-zoom-ctl" role="group" aria-label="Zoom">
+        <button type="button" data-ffc-zoom="in" title="Zoom in (Ctrl + scroll)"><i class="fa fa-plus"></i></button>
+        <button type="button" data-ffc-zoom="out" title="Zoom out (Ctrl + scroll)"><i class="fa fa-minus"></i></button>
+        <button type="button" data-ffc-zoom="fit" title="Fit to screen"><i class="fa fa-expand"></i></button>
+        <span class="mm-zoom-pct">${Math.round(_ffcGetZoom() * 100)}%</span>
+      </div>
+    </div>`;
+}
 
-  const rentalNodes = rentals.map(r => ({
-    id: `mm-r${r.id}`, type: 'rental', icon: 'fa-house',
-    label: r.name,
-    meta: `${r.cost_fmt} · ${r.cadence}`,
-    alert: r.overdue, goto: `rentals:${r.id}`,
-  }));
+/** The scaled element is the first child of the sizer. */
+function _ffcZoomParts() {
+  const sc    = document.getElementById('mm-zoom-scroll');
+  const sizer = document.getElementById('mm-zoom-sizer');
+  const wrap  = sizer && sizer.firstElementChild;
+  return sc && sizer && wrap ? { sc, sizer, wrap } : null;
+}
 
-  const expNodes = [...billNodes, ...loanNodes, ...rentalNodes];
+/** Zoom that shows the whole chart width: 100%, or less when it is wider than the panel. */
+function _ffcFitZoom() {
+  const p = _ffcZoomParts();
+  if (!p) return 1;
+  const prevW = p.wrap.style.cssText, prevS = p.sizer.style.cssText;
+  p.wrap.style.transform = 'none'; p.wrap.style.width = '';
+  p.sizer.style.width = '';
+  const natural = p.wrap.offsetWidth;
+  p.wrap.style.cssText = prevW; p.sizer.style.cssText = prevS;
+  return natural > 0 ? Math.min(1, p.sc.clientWidth / natural) : 1;
+}
 
-  // Income nodes open the Sales Reports tab pre-filtered to that source
-  const incNodes = [
-    { id: 'mm-n-pos',  icon: 'fa-cash-register', label: 'POS Sales',       meta: 'Sales transactions',  goto: 'sales:pos'        },
-    { id: 'mm-n-quo',  icon: 'fa-file-pen',       label: 'Quotations',      meta: 'Quotes & win rate',   goto: 'sales:quotations' },
-    { id: 'mm-n-inv',  icon: 'fa-file-invoice',   label: 'Invoices',        meta: 'Paid & outstanding',  goto: 'sales:invoices'   },
-    { id: 'mm-n-cred', icon: 'fa-rotate-left',    label: 'Credit Recovery', meta: 'Outstanding credits', goto: 'sales:credits'    },
+function _ffcSetZoom(z) {
+  if (!_ffcZoomable()) return;
+  z = _ffcClampZoom(z);
+  const p = _ffcZoomParts();
+  if (z === _ffcGetZoom() && p?.wrap.dataset.zoom === String(z)) return;
+  // Keep the middle of the view in the middle while zooming
+  const old = _ffcGetZoom();
+  const midX = p ? (p.sc.scrollLeft + p.sc.clientWidth / 2) / old : 0;
+  _ffcState[_ffcZoomKey()] = z;
+  _ffcSaveState();
+  _ffcApplyZoom();
+  if (p) p.sc.scrollLeft = Math.max(0, midX * z - p.sc.clientWidth / 2);
+}
+
+/** Scale the chart to the view's zoom; the sizer takes the scaled size so the panel scrolls right. */
+function _ffcApplyZoom() {
+  const p = _ffcZoomParts();
+  if (!p || !_ffcZoomable()) return;
+  const { sc, sizer, wrap } = p;
+  const z = _ffcGetZoom();
+
+  // Measure at 100% in the current panel width
+  wrap.style.transform = 'none'; wrap.style.width = '';
+  sizer.style.width = ''; sizer.style.height = '';
+  const w = wrap.offsetWidth, h = wrap.offsetHeight;
+
+  wrap.style.width = `${w}px`;
+  wrap.style.transform = z === 1 ? '' : `scale(${z})`;
+  sizer.style.width  = `${Math.round(w * z)}px`;
+  sizer.style.height = `${Math.round(h * z)}px`;
+  wrap.dataset.zoom = String(z);
+
+  const pct = sc.parentElement.querySelector('.mm-zoom-pct');
+  if (pct) pct.textContent = `${Math.round(z * 100)}%`;
+  sc.parentElement.querySelectorAll('[data-ffc-zoom]').forEach(b => {
+    b.disabled = (b.dataset.ffcZoom === 'in' && z >= FFC_ZOOM_MAX) || (b.dataset.ffcZoom === 'out' && z <= FFC_ZOOM_MIN);
+  });
+  if (_ffcState.mode === 'map') drawMindMapConnectors();
+}
+
+function _ffcReducedMotion() {
+  return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+// ── Shared helpers ────────────────────────────────────────────────────────────
+
+function _ffcDate(ymd, opts) {
+  if (!ymd) return '-';
+  const d = new Date(ymd + 'T00:00:00');
+  return isNaN(d) ? ymd : d.toLocaleDateString(undefined, opts || { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+function _ffcYmd(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function _ffcInDays(n) {
+  if (n === null || n === undefined) return '';
+  if (n === 0) return 'today';
+  if (n === 1) return 'tomorrow';
+  return `in ${n} days`;
+}
+
+function _ffcPct(part, whole) {
+  return whole > 0 ? Math.round(part / whole * 100) : 0;
+}
+
+function _ffcMoney(n) {
+  return (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+/** Months the "This year" view covers: the current one counted in full, like the month view. */
+function _ffcPeriodFactor() {
+  return _ffcState.period === 'year' ? new Date().getMonth() + 1 : 1;
+}
+
+function _ffcPerLabel() {
+  return _ffcState.period === 'year' ? 'this year' : '/ mo';
+}
+
+/** Every cost item as one flat list with its group and display text. */
+function _ffcAllItems(d) {
+  const list = [
+    ...(d.bills || []).filter(b => !b.is_one_time).map(b => ({ ...b, group: 'bill',    amountText: `${b.amount_fmt} · ${b.cadence}` })),
+    ...(d.loans || []).map(l =>                         ({ ...l, group: 'loan',    amountText: `${l.monthly_fmt} / mo · ${l.cadence}` })),
+    ...(d.rentals || []).map(r =>                       ({ ...r, group: 'rental',  amountText: `${r.cost_fmt} · ${r.cadence}` })),
+    ...(d.bills || []).filter(b => b.is_one_time).map(b => ({ ...b, group: 'onetime', monthly: 0, amountText: `${b.amount_fmt} · One-time` })),
   ];
-  const canSalesReport = hasMemberPerm('fin_btn_sales');
+  list.forEach(it => {
+    // One-time: what is still owed; recurring: the monthly cost
+    it.owed = it.group === 'onetime' ? (it.paid || it.varies ? 0 : Number(it.amount) || 0) : 0;
+    _ffcItems[`${it.group}:${it.id}`] = it;
+  });
+  return list;
+}
 
-  const expNodesHtml = expNodes.length === 0
-    ? `<div class="mm-empty-col"><i class="fa fa-inbox"></i><span>No expenses recorded</span></div>`
-    : expNodes.map(n => `
-    <div class="mm-node mm-node-${n.type}${n.alert ? ' mm-node-alert' : ''}" id="${n.id}" data-mm-goto="${n.goto}">
-      <i class="fa ${n.icon}"></i>
-      <div class="mm-node-body">
-        <div class="mm-node-label">${escHtml(n.label)}</div>
-        <div class="mm-node-meta">${escHtml(n.meta)}${n.alert ? ' <span class="mm-overdue-badge">· Overdue</span>' : ''}</div>
-      </div>
-    </div>`).join('');
+function _ffcFilterItems(items) {
+  switch (_ffcState.filter) {
+    case 'overdue':   return items.filter(i => i.overdue);
+    case 'recurring': return items.filter(i => i.group !== 'onetime');
+    case 'onetime':   return items.filter(i => i.group === 'onetime');
+    default:          return items;
+  }
+}
 
-  const incNodesHtml = incNodes.map(n => `
-    <div class="mm-node mm-node-inc${canSalesReport ? '' : ' mm-node-dim'}" id="${n.id}"${canSalesReport ? ` data-mm-goto="${n.goto}" title="Open Sales Reports"` : ''}>
-      <div class="mm-node-body">
-        <div class="mm-node-label">${escHtml(n.label)}</div>
-        <div class="mm-node-meta">${escHtml(n.meta)}</div>
-      </div>
-      <i class="fa ${n.icon}"></i>
-    </div>`).join('');
+/** Amount an item counts for in the chosen period. */
+function _ffcValue(it, pf) {
+  return it.group === 'onetime' ? it.owed : (Number(it.monthly) || 0) * pf;
+}
+
+function _ffcStatus(it) {
+  if (it.overdue) return { key: 'late', label: 'Overdue' };
+  if (it.group === 'onetime' && it.paid) return { key: 'ok', label: 'Paid' };
+  if (it.next_due_days !== null && it.next_due_days !== undefined && it.next_due_days <= 7) return { key: 'soon', label: 'Due soon' };
+  if (it.next_due) return { key: 'ok', label: 'On track' };
+  return { key: 'none', label: 'No date' };
+}
+
+function _ffcDueLine(it) {
+  if (it.overdue) {
+    const amt = it.overdue_amount > 0 ? ` ${escHtml(it.overdue_amount_fmt)}` : '';
+    return `<span class="mm-overdue-badge"><i class="fa fa-triangle-exclamation"></i> Overdue${amt}</span>`;
+  }
+  if (it.group === 'onetime' && it.paid) return `<span class="mm-due-ok"><i class="fa fa-check"></i> Paid</span>`;
+  if (it.next_due) return `<i class="fa fa-calendar"></i> Next ${escHtml(_ffcDate(it.next_due))} · ${_ffcInDays(it.next_due_days)}`;
+  return 'No upcoming date';
+}
+
+/** Income for the chosen period, or null without the Sales Reports permission. */
+function _ffcIncome(d) {
+  const inc = d.income;
+  if (!inc) return null;
+  const year = _ffcState.period === 'year' && inc.year;
+  return {
+    total:    year ? inc.year.total : inc.month_total,
+    pos:      year ? inc.year.pos_total : inc.pos.total,
+    posCount: year ? inc.year.pos_count : inc.pos.count,
+    invoices: year ? inc.year.invoices_paid : inc.invoices.paid,
+  };
+}
+
+// ── Page: toolbar + summary + mode body ──────────────────────────────────────
+
+function _ffcRender(animate = false) {
+  const root = $('#fc-root');
+  const d = _ffcData;
+  if (!root || !d) return;
+  _ffcItems = {};
+
+  const items    = _ffcAllItems(d);
+  const filtered = _ffcFilterItems(items);
+  const pf       = _ffcPeriodFactor();
+  const mode     = _ffcState.mode;
+
+  let body;
+  if (mode === 'flow')          body = _ffcFlowHtml(d, filtered, pf, root);
+  else if (mode === 'timeline') body = _ffcTimelineHtml(filtered);
+  else if (mode === 'list')     body = _ffcListHtml(filtered, pf, Number(d.summary?.total_monthly) || 0);
+  else                          body = renderFinanceFlowMindMap(d, filtered, pf);
+
+  const scrollTop = $('#finance-flow-view')?.scrollTop || 0;
+  root.innerHTML = `
+    ${_ffcToolbarHtml(items)}
+    ${_ffcSummaryHtml(d, pf)}
+    <div class="mm-body mm-body-${mode}${animate && !_ffcReducedMotion() ? ' mm-body-in' : ''}">${body}</div>
+    <div class="mm-tip" id="mm-tip" hidden></div>`;
+  if (!animate && $('#finance-flow-view')) $('#finance-flow-view').scrollTop = scrollTop;
+
+  requestAnimationFrame(() => setTimeout(_ffcApplyZoom, 30));
+}
+
+function _ffcToolbarHtml(items) {
+  const counts = {
+    all:       items.length,
+    overdue:   items.filter(i => i.overdue).length,
+    recurring: items.filter(i => i.group !== 'onetime').length,
+    onetime:   items.filter(i => i.group === 'onetime').length,
+  };
+  const timeline = _ffcState.mode === 'timeline';
+  const seg = (key, opts, cls, render) => `
+    <div class="mm-seg ${cls}" data-ffc-set="${key}" role="group">${opts.map(o => render(o, _ffcState[key] === o.v)).join('')}</div>`;
 
   return `
-    <div class="mm-canvas" id="mm-canvas">
+    <div class="mm-toolbar">
+      ${seg('mode', FFC_MODES, 'mm-seg-mode', (o, on) =>
+        `<button type="button" data-v="${o.v}" class="${on ? 'active' : ''}"><i class="fa ${o.icon}"></i> ${o.label}</button>`)}
+      <div class="mm-toolbar-right">
+        ${seg('filter', FFC_FILTERS, '', (o, on) =>
+          `<button type="button" data-v="${o.v}" class="${on ? 'active' : ''}${o.v === 'overdue' && counts.overdue ? ' has-late' : ''}">${o.label}<small>${counts[o.v]}</small></button>`)}
+        ${seg('period', FFC_PERIODS, timeline ? 'is-off' : '', (o, on) =>
+          `<button type="button" data-v="${o.v}" class="${on ? 'active' : ''}"${timeline ? ` disabled title="The timeline always shows the next ${FFC_TIMELINE_DAYS} days"` : ''}>${o.label}</button>`)}
+      </div>
+    </div>`;
+}
+
+function _ffcSummaryHtml(d, pf) {
+  const s    = d.summary || {};
+  const inc  = _ffcIncome(d);
+  const year = _ffcState.period === 'year';
+  const costs = (Number(s.total_monthly) || 0) * pf;
+  const left  = inc ? inc.total - costs : null;
+
+  const tiles = [
+    inc && { cls: 'inc', icon: 'fa-arrow-trend-up', label: year ? 'Income this year' : 'Income this month',
+      value: _ffcMoney(inc.total), sub: year ? 'POS sales + paid invoices since 1 Jan' : 'POS sales + paid invoices' },
+    { cls: 'exp', icon: 'fa-arrow-trend-down', label: year ? 'Costs this year' : 'Monthly costs', value: _ffcMoney(costs),
+      sub: year ? `${pf} month${pf === 1 ? '' : 's'} of recurring costs` : `${(s.recurring_count || 0) + (s.loans_count || 0) + (s.rentals_count || 0)} recurring items` },
+    inc && { cls: left >= 0 ? 'net' : 'neg', icon: 'fa-scale-balanced', label: year ? 'Left this year' : 'Left this month',
+      value: _ffcMoney(left), sub: 'Income so far minus recurring costs' },
+    { cls: s.overdue_count ? 'late' : 'ok', icon: s.overdue_count ? 'fa-triangle-exclamation' : 'fa-circle-check', label: 'Overdue',
+      value: s.overdue_count ? s.overdue_total_fmt : 'Nothing', sub: s.overdue_count ? `${s.overdue_count} item${s.overdue_count === 1 ? '' : 's'} past due` : 'All payments on time' },
+    inc && { cls: 'col', icon: 'fa-hand-holding-dollar', label: 'To collect', value: d.income.to_collect_fmt, sub: 'Open invoices + credit sales' },
+    s.one_time_count && { cls: 'one', icon: 'fa-receipt', label: 'One-time unpaid', value: s.one_time_unpaid_fmt, sub: `${s.one_time_count} one-time cost${s.one_time_count === 1 ? '' : 's'}` },
+  ].filter(Boolean);
+
+  return `
+    <div class="mm-summary">${tiles.map(t => `
+      <div class="mm-stat mm-stat-${t.cls}">
+        <i class="fa ${t.icon}"></i>
+        <div><span>${escHtml(t.label)}</span><b>${escHtml(t.value || '0.00')}</b><small>${escHtml(t.sub)}</small></div>
+      </div>`).join('')}
+    </div>`;
+}
+
+function _ffcEmptyHtml(text) {
+  return `<div class="mm-empty-col mm-empty-body"><i class="fa fa-filter-circle-xmark"></i><span>${escHtml(text)}</span></div>`;
+}
+
+// ── Mode: Map ────────────────────────────────────────────────────────────────
+
+function renderFinanceFlowMindMap(d, items, pf) {
+  const s     = d.summary || {};
+  const inc   = d.income || null;
+  const incP  = _ffcIncome(d);
+  const name  = d.business_name || ($('#sel-business').selectedOptions[0]?.text) || 'Business';
+  const total = Number(s.total_monthly) || 0;
+  const per   = _ffcPerLabel();
+  const year  = _ffcState.period === 'year';
+
+  // ── Cost items, grouped ────────────────────────────────────────────────────
+  const groups = { bill: [], loan: [], rental: [], onetime: [] };
+  items.forEach(it => groups[it.group].push(it));
+
+  let costsShown = 0, oneTimeShown = 0;
+  const groupHtml = Object.entries(groups).filter(([, list]) => list.length).map(([g, list]) => {
+    const cfg = FFC_GROUPS[g];
+    // Overdue first, then the biggest cost
+    const sorted = [...list].sort((a, b) => (b.overdue - a.overdue) || (_ffcValue(b, 1) - _ffcValue(a, 1)));
+    const shown = sorted.slice(0, FFC_MAX_PER_GROUP);
+    const more  = sorted.length - shown.length;
+
+    const nodes = shown.map(it => {
+      const pct = g === 'onetime' ? 0 : _ffcPct(it.monthly, total);
+      return `
+      <div class="mm-node mm-node-${g}${it.overdue ? ' mm-node-alert' : ''}"
+           data-ffc-share="${pct}" data-ffc-tip="${g}:${it.id}" data-mm-goto="${cfg.view}:${it.id}">
+        <i class="fa ${cfg.icon}"></i>
+        <div class="mm-node-body">
+          <div class="mm-node-label">${escHtml(it.name)}</div>
+          <div class="mm-node-meta">${escHtml(it.amountText)}${pct ? ` · <b>${pct}%</b>` : ''}</div>
+          <div class="mm-node-due">${_ffcDueLine(it)}</div>
+        </div>
+      </div>`;
+    }).join('') + (more > 0 ? `
+      <div class="mm-node mm-node-more" data-ffc-share="0" data-mm-goto="${cfg.view}">
+        <i class="fa fa-ellipsis"></i>
+        <div class="mm-node-body"><div class="mm-node-label">+${more} more</div><div class="mm-node-meta">Open ${escHtml(cfg.label)}</div></div>
+      </div>` : '');
+
+    const overdue = list.filter(i => i.overdue).length;
+    const sum = list.reduce((t, i) => t + _ffcValue(i, pf), 0);
+    let amount, metaLine, pct = 0;
+    if (g === 'onetime') {
+      oneTimeShown += sum;
+      amount   = `${_ffcMoney(sum)} unpaid`;
+      metaLine = 'Not in the recurring total';
+    } else {
+      costsShown += sum;
+      pct      = _ffcPct(list.reduce((t, i) => t + (Number(i.monthly) || 0), 0), total);
+      amount   = `${_ffcMoney(sum)} ${per}`;
+      metaLine = `${pct}% of monthly costs`;
+    }
+
+    return `
+    <div class="mm-group" data-ffc-group="${g}">
+      <div class="mm-group-items">${nodes}</div>
+      <div class="mm-ghub mm-ghub-${g}" data-ffc-share="${pct}" data-mm-goto="${cfg.view}" title="Open ${escHtml(cfg.label)}">
+        <div class="mm-ghub-top"><i class="fa ${cfg.icon}"></i><span>${escHtml(cfg.label)}</span><small>${list.length}</small></div>
+        <div class="mm-ghub-amt">${amount}</div>
+        <div class="mm-ghub-meta">${escHtml(metaLine)}${overdue ? ` · <span class="mm-overdue-badge">${overdue} overdue</span>` : ''}</div>
+        ${g === 'onetime' ? '' : `<div class="mm-ghub-bar"><i style="width:${Math.max(3, pct)}%"></i></div>`}
+      </div>
+    </div>`;
+  }).join('');
+
+  const leftHtml = groupHtml || (_ffcState.filter === 'all'
+    ? `<div class="mm-empty-col"><i class="fa fa-inbox"></i><span>No expenses recorded</span></div>`
+    : `<div class="mm-empty-col"><i class="fa fa-filter-circle-xmark"></i><span>Nothing matches this filter</span></div>`);
+
+  // ── Income sources ─────────────────────────────────────────────────────────
+  let incNodes;
+  if (incP) {
+    const chg = inc.pos.change_pct;
+    const chgHtml = year ? `${incP.posCount} sales since 1 Jan`
+      : (chg === null || chg === undefined ? `${incP.posCount} sales · no sales last month to compare`
+        : `${incP.posCount} sales · <span class="${chg >= 0 ? 'mm-up' : 'mm-down'}"><i class="fa fa-arrow-${chg >= 0 ? 'up' : 'down'}"></i> ${Math.abs(chg)}%</span> vs last month`);
+    incNodes = [
+      { key: 'pos', icon: 'fa-cash-register', label: 'POS Sales', goto: 'sales:pos', share: _ffcPct(incP.pos, incP.total),
+        value: _ffcMoney(incP.pos), meta: chgHtml },
+      { key: 'inv', icon: 'fa-file-invoice', label: 'Invoices', goto: 'sales:invoices', share: _ffcPct(incP.invoices, incP.total),
+        value: `${_ffcMoney(incP.invoices)} paid`,
+        meta: `${escHtml(inc.invoices.open_fmt)} open (${inc.invoices.open_count})${inc.invoices.overdue_count ? ` · <span class="mm-overdue-badge">${inc.invoices.overdue_count} overdue</span>` : ''}` },
+      { key: 'quo', icon: 'fa-file-pen', label: 'Quotations', goto: 'sales:quotations', share: 0, pending: true,
+        value: `${inc.quotations.open_count} open`,
+        meta: `Worth ${escHtml(inc.quotations.open_fmt)} · Win rate ${inc.quotations.win_rate === null ? '-' : inc.quotations.win_rate + '%'}` },
+      { key: 'cred', icon: 'fa-rotate-left', label: 'Credit Recovery', goto: 'sales:credits', share: 0, pending: true,
+        value: `${inc.credits.owed_fmt} to collect`, meta: `${inc.credits.count} credit sale${inc.credits.count === 1 ? '' : 's'}` },
+    ];
+  } else {
+    incNodes = [
+      { key: 'pos',  icon: 'fa-cash-register', label: 'POS Sales',       meta: 'Sales transactions' },
+      { key: 'inv',  icon: 'fa-file-invoice',  label: 'Invoices',        meta: 'Paid & outstanding' },
+      { key: 'quo',  icon: 'fa-file-pen',      label: 'Quotations',      meta: 'Quotes & win rate'  },
+      { key: 'cred', icon: 'fa-rotate-left',   label: 'Credit Recovery', meta: 'Outstanding credits' },
+    ];
+  }
+
+  const incNodesHtml = incNodes.map(n => `
+    <div class="mm-node mm-node-inc${incP ? '' : ' mm-node-dim'}"
+         data-ffc-share="${n.share || 0}"${n.pending ? ' data-ffc-pending="1"' : ''}${incP ? ` data-mm-goto="${n.goto}" title="Open Sales Reports"` : ''}>
+      <div class="mm-node-body">
+        <div class="mm-node-label">${escHtml(n.label)}</div>
+        ${n.value ? `<div class="mm-node-value">${escHtml(n.value)}</div>` : ''}
+        <div class="mm-node-meta">${n.value ? n.meta : escHtml(n.meta)}</div>
+      </div>
+      <i class="fa ${n.icon}"></i>
+    </div>`).join('');
+
+  // ── Assets & plans (below the business) ────────────────────────────────────
+  const a = d.assets || {};
+  const pr = a.properties || {}, iv = a.investments || {}, md = a.modifications || {}, bu = a.budgets || {};
+  const assetNodes = [
+    { view: 'properties', icon: 'fa-building', label: 'Properties', count: pr.count || 0,
+      value: pr.total_cost_fmt, meta: pr.expiring_count ? `<span class="mm-overdue-badge">${pr.expiring_count} expiring soon</span>` : `${pr.count || 0} recorded` },
+    { view: 'investments', icon: 'fa-chart-line', label: 'Investments', count: iv.count || 0,
+      value: iv.total_invested_fmt, meta: `${iv.active_count || 0} active${iv.overdue_count ? ` · <span class="mm-overdue-badge">${iv.overdue_count} overdue</span>` : ''}` },
+    { view: 'modifications', icon: 'fa-screwdriver-wrench', label: 'Modifications', count: md.count || 0,
+      value: md.total_cost_fmt, meta: `${md.count || 0} recorded` },
+    { view: 'budget', icon: 'fa-table-cells', label: 'Budgets', count: bu.count || 0,
+      value: `${bu.active_count || 0} active`, meta: `${bu.count || 0} in total` },
+  ];
+  const assetsHtml = assetNodes.map(n => `
+    <div class="mm-asset${n.count ? '' : ' mm-node-dim'}" data-mm-goto="${n.view}" title="Open ${escHtml(n.label)}">
+      <i class="fa ${n.icon}"></i>
+      <div class="mm-node-body">
+        <div class="mm-node-label">${escHtml(n.label)}</div>
+        <div class="mm-node-value">${n.count ? escHtml(n.value || '-') : 'None yet'}</div>
+        ${n.count ? `<div class="mm-node-meta">${n.meta}</div>` : ''}
+      </div>
+    </div>`).join('');
+
+  // The centre always shows the whole business, whatever the filter
+  const left = incP ? incP.total - total * pf : null;
+  const centerSub = incP
+    ? `<div class="mm-center-net ${left >= 0 ? '' : 'is-neg'}" title="Income so far minus recurring costs">Left ${year ? 'this year' : 'this month'} ${_ffcMoney(left)}</div>`
+    : `<div class="mm-center-net">${s.total_items || 0} cost items</div>`;
+
+  return `
+    ${_ffcZoomFrameHtml(`
+    <div class="mm-wrap" id="mm-wrap">
       <svg class="mm-svg" id="mm-svg" aria-hidden="true"></svg>
-      <div class="mm-left-nodes"  id="mm-left-nodes">${expNodesHtml}</div>
-      <div class="mm-mid-col">
-        <div class="mm-hub mm-hub-exp" id="mm-hub-exp">
-          <div class="mm-hub-label">Expenses</div>
-          <div class="mm-hub-sub">≈ ${escHtml(summary.total_monthly_fmt)} / mo</div>
+      <div class="mm-canvas" id="mm-canvas">
+        <div class="mm-left-nodes" id="mm-left-nodes">${leftHtml}</div>
+        <div class="mm-mid-col">
+          <div class="mm-hub mm-hub-exp" id="mm-hub-exp">
+            <div class="mm-hub-label">Expenses</div>
+            <div class="mm-hub-sub">≈ ${_ffcMoney(costsShown)} ${per}</div>
+            ${oneTimeShown > 0 ? `<div class="mm-hub-sub2">+ ${_ffcMoney(oneTimeShown)} one-time</div>` : ''}
+          </div>
         </div>
-      </div>
-      <div class="mm-center-col">
-        <div class="mm-center-hub" id="mm-center-hub">
-          <div class="mm-center-name">${escHtml(name)}</div>
+        <div class="mm-center-col">
+          <div class="mm-center-hub" id="mm-center-hub">
+            <div class="mm-center-name">${escHtml(name)}</div>
+            ${centerSub}
+          </div>
         </div>
-      </div>
-      <div class="mm-mid-col">
-        <div class="mm-hub mm-hub-inc" id="mm-hub-inc"${canSalesReport ? ' data-mm-goto="sales:all" style="cursor:pointer" title="Open Sales Reports"' : ''}>
-          <div class="mm-hub-label">Income</div>
-          <div class="mm-hub-sub">${canSalesReport ? 'View sales reports' : 'Web panel'}</div>
+        <div class="mm-mid-col">
+          <div class="mm-hub mm-hub-inc" id="mm-hub-inc"${incP ? ' data-mm-goto="sales:all" style="cursor:pointer" title="Open Sales Reports"' : ''}>
+            <div class="mm-hub-label">Income</div>
+            <div class="mm-hub-sub">${incP ? `${_ffcMoney(incP.total)} ${year ? 'this year' : 'this month'}` : 'No access to sales figures'}</div>
+            ${incP && inc.to_collect > 0 ? `<div class="mm-hub-sub2">${escHtml(inc.to_collect_fmt)} to collect</div>` : ''}
+          </div>
         </div>
+        <div class="mm-right-nodes" id="mm-right-nodes">${incNodesHtml}</div>
       </div>
-      <div class="mm-right-nodes" id="mm-right-nodes">${incNodesHtml}</div>
+      <div class="mm-assets-head">Assets &amp; plans</div>
+      <div class="mm-assets" id="mm-assets">${assetsHtml}</div>
+    </div>`)}
+    <div class="mm-legend">
+      <span><i class="mm-legend-thick"></i> Thicker line = bigger share of monthly costs</span>
+      <span><i class="mm-legend-dash"></i> Dashed = one-time, or money not received yet</span>
+      <span><i class="fa fa-hand-pointer"></i> Hover an item for details, click to open it</span>
     </div>`;
 }
 
 function drawMindMapConnectors() {
-  const canvas = document.getElementById('mm-canvas');
-  const svg    = document.getElementById('mm-svg');
-  if (!canvas || !svg) return;
-
-  const cr = canvas.getBoundingClientRect();
-  svg.setAttribute('viewBox', `0 0 ${canvas.offsetWidth} ${canvas.offsetHeight}`);
-
-  function pt(el, side) {
-    const r = el.getBoundingClientRect();
-    return {
-      x: (side === 'left' ? r.left : r.right) - cr.left,
-      y: r.top + r.height / 2 - cr.top,
-    };
-  }
-
-  function curve(p1, p2, color, arrowId) {
-    const cx = (p1.x + p2.x) / 2;
-    return `<path d="M${p1.x.toFixed(1)},${p1.y.toFixed(1)} C${cx.toFixed(1)},${p1.y.toFixed(1)} ${cx.toFixed(1)},${p2.y.toFixed(1)} ${p2.x.toFixed(1)},${p2.y.toFixed(1)}" stroke="${color}" stroke-width="1.8" fill="none" opacity="0.7" marker-end="url(#${arrowId})"/>`;
-  }
+  const wrap = document.getElementById('mm-wrap');
+  const svg  = document.getElementById('mm-svg');
+  if (!wrap || !svg) return;
 
   const hubExp = document.getElementById('mm-hub-exp');
   const hubInc = document.getElementById('mm-hub-inc');
   const center = document.getElementById('mm-center-hub');
   if (!hubExp || !hubInc || !center) return;
 
-  const TYPE_COLOR = { bill: '#4e8ef7', loan: '#7c3aed', rental: '#ea580c' };
-  const INC = '#22c55e', HUB = '#64748b';
-  const paths = [];
-  // marker ids keyed by hex (strip #)
-  const usedMarkers = new Set();
+  const w = wrap.scrollWidth, h = wrap.scrollHeight;
+  svg.setAttribute('width', w);
+  svg.setAttribute('height', h);
+  svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+  const wr = wrap.getBoundingClientRect();
+  // The map may be scaled by the zoom buttons: screen rects are scaled, the SVG is not
+  const k = wrap.offsetWidth > 0 ? (wr.width / wrap.offsetWidth) || 1 : 1;
 
-  function arrowId(color) { return 'mm-arr-' + color.replace('#', ''); }
-
-  function coloredCurve(p1, p2, color) {
-    usedMarkers.add(color);
-    return curve(p1, p2, color, arrowId(color));
+  function pt(el, side) {
+    const r = el.getBoundingClientRect();
+    const x = side === 'left' ? r.left : side === 'right' ? r.right : r.left + r.width / 2;
+    const y = side === 'top' ? r.top : side === 'bottom' ? r.bottom : r.top + r.height / 2;
+    return { x: (x - wr.left) / k, y: (y - wr.top) / k };
   }
 
-  paths.push(coloredCurve(pt(center, 'left'),  pt(hubExp, 'right'), HUB));
-  paths.push(coloredCurve(pt(center, 'right'), pt(hubInc, 'left'),  HUB));
+  const usedMarkers = new Set();
+  const arrowId = c => 'mm-arr-' + c.replace('#', '');
+  const f = n => n.toFixed(1);
 
-  document.querySelectorAll('#mm-left-nodes .mm-node').forEach(node => {
-    const type = [...node.classList].find(c => c.startsWith('mm-node-') && c !== 'mm-node-alert')?.replace('mm-node-', '');
-    const color = TYPE_COLOR[type] || '#ef4444';
-    paths.push(coloredCurve(pt(node, 'right'), pt(hubExp, 'left'), color));
+  // Horizontal S-curve, or vertical when `down` is set
+  function line(p1, p2, color, width = 1.8, dashed = false, down = false) {
+    usedMarkers.add(color);
+    const d = down
+      ? `M${f(p1.x)},${f(p1.y)} C${f(p1.x)},${f((p1.y + p2.y) / 2)} ${f(p2.x)},${f((p1.y + p2.y) / 2)} ${f(p2.x)},${f(p2.y)}`
+      : `M${f(p1.x)},${f(p1.y)} C${f((p1.x + p2.x) / 2)},${f(p1.y)} ${f((p1.x + p2.x) / 2)},${f(p2.y)} ${f(p2.x)},${f(p2.y)}`;
+    return `<path d="${d}" stroke="${color}" stroke-width="${width.toFixed(2)}" fill="none" opacity="0.72"${dashed ? ' stroke-dasharray="5 4"' : ''} stroke-linecap="round" marker-end="url(#${arrowId(color)})"/>`;
+  }
+  // 0..100 share -> stroke width
+  const widthFor = (share, min = 1.4, max = 6) => min + (max - min) * Math.min(1, Math.max(0, share) / 100);
+
+  const HUB = '#64748b', INC = '#22c55e', ASSET = '#94a3b8';
+  const paths = [];
+
+  paths.push(line(pt(center, 'left'),  pt(hubExp, 'right'), HUB, 2.6));
+  paths.push(line(pt(center, 'right'), pt(hubInc, 'left'),  HUB, 2.6));
+
+  wrap.querySelectorAll('.mm-group').forEach(groupEl => {
+    const g   = groupEl.dataset.ffcGroup;
+    const cfg = FFC_GROUPS[g];
+    const hub = groupEl.querySelector('.mm-ghub');
+    if (!cfg || !hub) return;
+    const oneTime = g === 'onetime';
+
+    groupEl.querySelectorAll('.mm-group-items .mm-node').forEach(node => {
+      const share = Number(node.dataset.ffcShare) || 0;
+      const color = node.classList.contains('mm-node-alert') ? '#ef4444' : cfg.color;
+      paths.push(line(pt(node, 'right'), pt(hub, 'left'), color, widthFor(share, 1.2, 4.5), oneTime));
+    });
+    paths.push(line(pt(hub, 'right'), pt(hubExp, 'left'), cfg.color, widthFor(Number(hub.dataset.ffcShare) || 0, 1.8, 7), oneTime));
   });
 
-  document.querySelectorAll('#mm-right-nodes .mm-node').forEach(node => {
-    paths.push(coloredCurve(pt(hubInc, 'right'), pt(node, 'left'), INC));
+  wrap.querySelectorAll('#mm-right-nodes .mm-node').forEach(node => {
+    const share = Number(node.dataset.ffcShare) || 0;
+    paths.push(line(pt(hubInc, 'right'), pt(node, 'left'), INC, widthFor(share, 1.4, 6), !!node.dataset.ffcPending));
+  });
+
+  wrap.querySelectorAll('#mm-assets .mm-asset').forEach(node => {
+    paths.push(line(pt(center, 'bottom'), pt(node, 'top'), ASSET, 1.6, true, true));
   });
 
   const markerDefs = [...usedMarkers].map(c =>
-    `<marker id="${arrowId(c)}" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
-      <polygon points="0 0,8 3,0 6" fill="${c}"/>
+    `<marker id="${arrowId(c)}" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="7" refX="8" refY="3.5" orient="auto">
+      <polygon points="0 0,9 3.5,0 7" fill="${c}"/>
     </marker>`).join('');
 
   svg.innerHTML = `<defs>${markerDefs}</defs>${paths.join('\n')}`;
+}
+
+// ── Mode: Money Flow ─────────────────────────────────────────────────────────
+
+function _ffcFlowAvailWidth(root) {
+  return Math.max(900, (root.clientWidth || 1100) - 48);
+}
+
+function _ffcFlowHtml(d, items, pf, root) {
+  const W = _ffcFlowAvailWidth(root);
+  _ffcFlowWidth = W;
+  // Income is only set against the costs when the filter keeps every recurring cost
+  const incAll = _ffcIncome(d);
+  const inc    = _ffcState.filter === 'all' || _ffcState.filter === 'recurring' ? incAll : null;
+  const name = d.business_name || 'Business';
+  const per  = _ffcState.period === 'year' ? 'this year' : 'this month';
+
+  // ── Values ─────────────────────────────────────────────────────────────────
+  const sources = inc ? [
+    { key: 'pos', label: 'POS Sales', value: inc.pos,      color: '#22c55e', goto: 'sales:pos' },
+    { key: 'inv', label: 'Invoices',  value: inc.invoices, color: '#16a34a', goto: 'sales:invoices' },
+  ].filter(n => n.value > 0) : [];
+  const incTotal = sources.reduce((t, n) => t + n.value, 0);
+
+  const groups = [];
+  ['bill', 'loan', 'rental', 'onetime'].forEach(g => {
+    const list = items.filter(i => i.group === g).map(i => ({ it: i, value: _ffcValue(i, pf) })).filter(x => x.value > 0)
+      .sort((a, b) => b.value - a.value);
+    if (!list.length) return;
+    const cfg = FFC_GROUPS[g];
+    const kids = list.slice(0, FFC_FLOW_PER_GROUP).map(x => ({
+      key: `${g}:${x.it.id}`, label: x.it.name, value: x.value, color: x.it.overdue ? '#ef4444' : cfg.color,
+      goto: `${cfg.view}:${x.it.id}`, tip: `${g}:${x.it.id}`, late: x.it.overdue,
+    }));
+    const rest = list.slice(FFC_FLOW_PER_GROUP);
+    if (rest.length) {
+      kids.push({ key: `${g}:other`, label: `Other (${rest.length})`, value: rest.reduce((t, x) => t + x.value, 0), color: cfg.color, goto: cfg.view });
+    }
+    groups.push({ key: g, label: g === 'onetime' ? 'One-time (unpaid)' : cfg.label, value: kids.reduce((t, k) => t + k.value, 0),
+      color: cfg.color, goto: cfg.view, kids });
+  });
+  const costTotal = groups.reduce((t, g) => t + g.value, 0);
+
+  if (!costTotal && !incTotal) {
+    return _ffcEmptyHtml(_ffcState.filter === 'all' ? `No income or costs ${per} yet` : 'Nothing matches this filter');
+  }
+
+  // Balance the two sides: money left over goes out on the right, a shortfall comes in on the left.
+  const balanced = !!inc;
+  if (balanced && incTotal > costTotal) {
+    groups.push({ key: 'left', label: 'Left over', value: incTotal - costTotal, color: '#2563eb', kids: [], leftover: true });
+  }
+  if (balanced && costTotal > incTotal) {
+    sources.push({ key: 'short', label: 'Not covered by income', value: costTotal - incTotal, color: '#ef4444', shortfall: true });
+  }
+  const bizValue = Math.max(incTotal, costTotal);
+
+  // ── Layout ─────────────────────────────────────────────────────────────────
+  // Heights follow the amount; every node keeps a slot tall enough for its two-line label
+  const kidsAll = groups.flatMap(g => g.kids);
+  // Few nodes: a short chart, so one cost does not fill the screen with a giant block
+  const busiest = Math.max(sources.length, groups.length, kidsAll.length, 1);
+  const NODE_W = 14, GAP = 12, PAD_T = 26, SLOT = 34, BODY_H = Math.min(420, Math.max(120, busiest * 70));
+  const scale = BODY_H / bizValue;
+  const hOf = v => Math.max(3, v * scale);
+
+  const xs = inc
+    ? [210, Math.round(W * 0.38), Math.round(W * 0.61), W - 230]
+    : [null, 150, Math.round(W * 0.45), W - 230];
+
+  const colHeight = nodes => nodes.reduce((t, n) => t + Math.max(SLOT, hOf(n.value)), 0) + GAP * Math.max(0, nodes.length - 1);
+  const biz  = { key: 'biz', label: name, value: bizValue, color: '#2563eb' };
+  const cols = [inc ? sources : [], [biz], groups, kidsAll];
+  const H    = Math.max(...cols.map(colHeight));
+  // Each column centred against the tallest; the rect sits in the middle of its slot
+  function stack(nodes, x) {
+    let y = PAD_T + (H - colHeight(nodes)) / 2;
+    nodes.forEach(n => {
+      n.h = hOf(n.value);
+      const slot = Math.max(SLOT, n.h);
+      n.x = x; n.y = y + (slot - n.h) / 2; n.out = 0; n.in = 0;
+      y += slot + GAP;
+    });
+  }
+  if (inc) stack(sources, xs[0]);
+  stack([biz], xs[1]);
+  stack(groups, xs[2]);
+  stack(kidsAll, xs[3]);
+
+  // Band from the right edge of `a` to the left edge of `b`
+  const bands = [];
+  function band(a, b, value, color, title) {
+    const w  = Math.max(1, value * scale);
+    const x0 = a.x + NODE_W, x1 = b.x;
+    const y0 = a.y + a.out, y1 = b.y + b.in;
+    a.out += w; b.in += w;
+    const xm = (x0 + x1) / 2, f = n => n.toFixed(1);
+    bands.push(`<path class="mm-band" d="M${f(x0)},${f(y0)} C${f(xm)},${f(y0)} ${f(xm)},${f(y1)} ${f(x1)},${f(y1)} L${f(x1)},${f(y1 + w)} C${f(xm)},${f(y1 + w)} ${f(xm)},${f(y0 + w)} ${f(x0)},${f(y0 + w)} Z" fill="${color}"><title>${escHtml(title)}</title></path>`);
+  }
+  if (inc) sources.forEach(sn => band(sn, biz, sn.value, sn.color, `${sn.label}: ${_ffcMoney(sn.value)}`));
+  groups.forEach(g => {
+    band(biz, g, g.value, g.color, `${g.label}: ${_ffcMoney(g.value)} (${_ffcPct(g.value, bizValue)}%)`);
+    g.kids.forEach(k => band(g, k, k.value, k.color, `${k.label}: ${_ffcMoney(k.value)}`));
+  });
+
+  // Nodes and labels: left column labels on the left, the rest on the right
+  const nodeSvg = (n, labelSide, extra = '') => {
+    const ty = n.y + n.h / 2;
+    const tx = labelSide === 'left' ? n.x - 8 : n.x + NODE_W + 8;
+    const anchor = labelSide === 'left' ? 'end' : 'start';
+    const attrs = `${n.goto ? ` data-mm-goto="${n.goto}"` : ''}${n.tip ? ` data-ffc-tip="${n.tip}"` : ''}`;
+    return `
+      <g class="mm-fnode${n.goto ? ' is-link' : ''}${n.late ? ' is-late' : ''}"${attrs}>
+        <rect x="${n.x}" y="${n.y.toFixed(1)}" width="${NODE_W}" height="${n.h.toFixed(1)}" rx="3" fill="${n.color}"/>
+        <text x="${tx}" y="${(ty - 2).toFixed(1)}" text-anchor="${anchor}" class="mm-flabel">${escHtml(n.label.length > 28 ? n.label.slice(0, 27) + '…' : n.label)}</text>
+        <text x="${tx}" y="${(ty + 12).toFixed(1)}" text-anchor="${anchor}" class="mm-fvalue">${_ffcMoney(n.value)}${extra}</text>
+      </g>`;
+  };
+
+  const nodes = [
+    ...(inc ? sources.map(n => nodeSvg(n, 'left', ` · ${_ffcPct(n.value, bizValue)}%`)) : []),
+    nodeSvg(biz, inc ? 'right' : 'left'),
+    // Cost groups as a share of costs; money left over as a share of income
+    ...groups.map(n => nodeSvg(n, 'right', n.leftover ? ` · ${_ffcPct(n.value, incTotal)}% of income` : ` · ${_ffcPct(n.value, costTotal)}% of costs`)),
+    ...kidsAll.map(n => nodeSvg(n, 'right')),
+  ].join('');
+
+  const heads = [
+    inc && [xs[0], 'end', `Money in ${per}`],
+    [xs[1], inc ? 'start' : 'end', 'Your business'],
+    [xs[2], 'start', 'Where it goes'],
+    [xs[3], 'start', 'Each cost'],
+  ].filter(Boolean).map(([x, a, t]) =>
+    `<text x="${a === 'end' ? x + NODE_W : x}" y="12" text-anchor="${a}" class="mm-fhead">${escHtml(t)}</text>`).join('');
+
+  const note = _ffcFlowStory({ inc, incAll, sources, groups, kids: kidsAll, items, costTotal, incTotal, per });
+
+  return `
+    ${note}
+    ${_ffcZoomFrameHtml(`
+    <div class="mm-flow">
+      <svg class="mm-flow-svg" width="${W}" height="${H + PAD_T + 16}" viewBox="0 0 ${W} ${H + PAD_T + 16}">
+        ${heads}${bands.join('')}${nodes}
+      </svg>
+    </div>`)}
+    <div class="mm-legend">
+      <span><i class="mm-legend-thick"></i> Band width = amount ${per}</span>
+      <span><i class="mm-legend-dot" style="background:#ef4444"></i> Red = overdue, or costs income does not cover</span>
+      <span><i class="mm-legend-dot" style="background:#2563eb"></i> Blue = money left over</span>
+    </div>`;
+}
+
+/** Money Flow in plain words, so the picture can be read without knowing what a flow chart is. */
+function _ffcFlowStory({ inc, incAll, sources, groups, kids, items, costTotal, incTotal, per }) {
+  const m = v => `<b>${_ffcMoney(v)}</b>`;
+  const f = _ffcState.filter;
+  const oneTimeOnly = f === 'onetime';
+  const costGroups = groups.filter(g => !g.leftover);
+  const realKids   = kids.filter(k => !String(k.key).endsWith(':other'));
+  const biggest    = realKids.reduce((top, k) => (!top || k.value > top.value ? k : top), null);
+  const lateCount  = items.filter(i => i.overdue).length;
+  const when       = per === 'this year' ? 'so far this year' : 'this month';
+
+  const lines = [];
+  const oneTimeOwed = costGroups.find(g => g.key === 'onetime')?.value || 0;
+  if (inc) {
+    const pos = sources.find(x => x.key === 'pos'), invs = sources.find(x => x.key === 'inv');
+    const parts = [pos && `${m(pos.value)} from POS sales`, invs && `${m(invs.value)} from invoices`].filter(Boolean).join(' and ');
+    lines.push(`${m(incTotal)} came in ${when}${parts ? ` (${parts})` : ''}.`);
+    if (incTotal >= costTotal) {
+      lines.push(`${m(costTotal)} of it (${_ffcPct(costTotal, incTotal)}%) goes to ${f === 'recurring' ? 'recurring' : 'your'} costs${oneTimeOwed > 0 ? ` (${m(oneTimeOwed)} of that is one-time)` : ''}, and ${m(incTotal - costTotal)} is left over.`);
+    } else {
+      lines.push(`Your costs are ${m(costTotal)}, which is ${m(costTotal - incTotal)} more than came in.`);
+    }
+  } else if (oneTimeOnly) {
+    lines.push(costTotal > 0
+      ? `You still owe ${m(costTotal)} on one-time costs.`
+      : 'All one-time costs are paid.');
+  } else {
+    if (f === 'overdue') {
+      const owed = items.reduce((t, i) => t + (Number(i.overdue_amount) || 0), 0);
+      lines.push(`${items.length} item${items.length === 1 ? ' has' : 's have'} missed payments, ${m(owed)} overdue in total.`);
+      lines.push(`The chart shows their normal cost ${when}: ${m(costTotal)}.`);
+    } else {
+      lines.push(`Your costs add up to ${m(costTotal)} ${when}, split into ${costGroups.length} group${costGroups.length === 1 ? '' : 's'}.`);
+    }
+  }
+  if (biggest && costTotal > 0) {
+    lines.push(realKids.length === 1
+      ? `It is all <b>${escHtml(biggest.label)}</b>${biggest.late ? ', which is overdue' : ''}.`
+      : `The biggest is <b>${escHtml(biggest.label)}</b> at ${m(biggest.value)} (${_ffcPct(biggest.value, costTotal)}% of costs).`);
+  }
+  if (lateCount && f !== 'overdue' && !(realKids.length === 1 && biggest?.late)) {
+    lines.push(`${lateCount} item${lateCount === 1 ? ' has' : 's have'} a missed payment - shown in red.`);
+  }
+
+  const how = inc
+    ? 'Read it from left to right: money comes in, passes through your business and splits into costs. The wider the band, the more money.'
+    : 'Read it from left to right: your business on the left, then each kind of cost, then each single cost. The wider the band, the more money.';
+  const extra = !incAll ? 'Income is hidden because it needs the Sales Reports permission.'
+    : (!inc ? 'Income is hidden while this filter is on. Pick All or Recurring to compare costs with income.' : '');
+
+  return `
+    <div class="mm-story">
+      <i class="fa fa-lightbulb"></i>
+      <div>
+        <p class="mm-story-main">${lines.join(' ')}</p>
+        <p class="mm-story-how">${how}${extra ? ` ${extra}` : ''}</p>
+      </div>
+    </div>`;
+}
+
+
+// ── Mode: Due Timeline ───────────────────────────────────────────────────────
+
+function _ffcTimelineHtml(items) {
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const todayYmd = _ffcYmd(today);
+
+  const overdue = items.filter(i => i.overdue)
+    .sort((a, b) => String(a.overdue_since || '9').localeCompare(String(b.overdue_since || '9')));
+
+  const byDay = {};
+  items.forEach(it => (it.upcoming || []).forEach(u => {
+    (byDay[u.date] = byDay[u.date] || []).push({ it, amount: Number(u.amount) || 0 });
+  }));
+
+  // 30-day strip
+  const days = [];
+  for (let i = 0; i <= FFC_TIMELINE_DAYS; i++) {
+    const dt = new Date(today); dt.setDate(today.getDate() + i);
+    const ymd = _ffcYmd(dt);
+    const rows = byDay[ymd] || [];
+    days.push({ ymd, dt, i, rows, total: rows.reduce((t, r) => t + r.amount, 0) });
+  }
+  const maxDay = Math.max(1, ...days.map(x => x.total));
+  const upcomingTotal = days.reduce((t, x) => t + x.total, 0);
+  const overdueTotal  = overdue.reduce((t, i) => t + (Number(i.overdue_amount) || 0), 0);
+
+  const strip = `
+    <div class="mm-tl-strip">
+      ${days.map(x => `
+        <button type="button" class="mm-tl-day${x.rows.length ? ' has-due' : ''}${x.dt.getDay() === 0 || x.dt.getDay() === 6 ? ' is-weekend' : ''}${x.i === 0 ? ' is-today' : ''}"
+                ${x.rows.length ? `data-ffc-day="${x.ymd}"` : 'disabled'}
+                title="${escHtml(_ffcDate(x.ymd, { weekday: 'short', day: 'numeric', month: 'short' }))}${x.rows.length ? ` - ${_ffcMoney(x.total)} (${x.rows.length})` : ' - nothing due'}">
+          <span class="mm-tl-bar"><i style="height:${x.total > 0 ? Math.max(8, x.total / maxDay * 100) : 0}%"></i></span>
+          <small>${x.i === 0 ? 'Today' : (x.dt.getDate() === 1 ? escHtml(_ffcDate(x.ymd, { day: 'numeric', month: 'short' })) : x.dt.getDate())}</small>
+        </button>`).join('')}
+    </div>`;
+
+  const row = (it, amount, sub, late = false) => {
+    const cfg = FFC_GROUPS[it.group];
+    return `
+      <div class="mm-tl-row${late ? ' is-late' : ''}" data-ffc-tip="${it.group}:${it.id}" data-mm-goto="${cfg.view}:${it.id}">
+        <span class="mm-tl-icon" style="--c:${cfg.color}"><i class="fa ${cfg.icon}"></i></span>
+        <span class="mm-tl-name">${escHtml(it.name)}<small>${escHtml(cfg.label)} · ${escHtml(it.cadence || '')}</small></span>
+        <span class="mm-tl-sub">${sub}</span>
+        <b class="mm-tl-amt">${_ffcMoney(amount)}</b>
+      </div>`;
+  };
+
+  const sections = [];
+  if (overdue.length) {
+    sections.push(`
+      <div class="mm-tl-sec is-late">
+        <div class="mm-tl-head"><span><i class="fa fa-triangle-exclamation"></i> Overdue</span><b>${_ffcMoney(overdueTotal)}</b></div>
+        ${overdue.map(it => row(it, it.overdue_amount,
+          `${it.overdue_periods || 1} payment${(it.overdue_periods || 1) === 1 ? '' : 's'}${it.overdue_since ? ` · since ${escHtml(_ffcDate(it.overdue_since))}` : ''}`, true)).join('')}
+      </div>`);
+  }
+  days.filter(x => x.rows.length).forEach(x => {
+    const label = x.i === 0 ? 'Today' : x.i === 1 ? 'Tomorrow' : _ffcDate(x.ymd, { weekday: 'long', day: 'numeric', month: 'short' });
+    sections.push(`
+      <div class="mm-tl-sec" id="ffc-day-${x.ymd}">
+        <div class="mm-tl-head"><span>${escHtml(label)}${x.i > 1 ? `<small>${_ffcInDays(x.i)}</small>` : ''}</span><b>${_ffcMoney(x.total)}</b></div>
+        ${x.rows.map(r => row(r.it, r.amount, x.ymd === todayYmd ? 'Due today' : escHtml(_ffcDate(x.ymd, { day: 'numeric', month: 'short' })))).join('')}
+      </div>`);
+  });
+
+  return _ffcZoomFrameHtml(`
+    <div class="mm-tl">
+      <div class="mm-tl-top">
+        <div><span>Due in the next ${FFC_TIMELINE_DAYS} days</span><b>${_ffcMoney(upcomingTotal)}</b></div>
+        <div class="${overdueTotal > 0 ? 'is-late' : ''}"><span>Overdue now</span><b>${_ffcMoney(overdueTotal)}</b></div>
+        <div><span>Payments due</span><b>${days.reduce((t, x) => t + x.rows.length, 0)}</b></div>
+      </div>
+      ${strip}
+      ${sections.length ? sections.join('') : _ffcEmptyHtml(`Nothing due in the next ${FFC_TIMELINE_DAYS} days`)}
+    </div>`);
+}
+
+// ── Mode: List ───────────────────────────────────────────────────────────────
+
+/** Table rows (shared with the CSV export). */
+function _ffcListRows(items, pf, total) {
+  const rows = items.map(it => {
+    const st = _ffcStatus(it);
+    return {
+      it,
+      name:     it.name,
+      type:     FFC_GROUPS[it.group].label,
+      cadence:  it.cadence || '-',
+      amount:   it.group === 'loan' ? it.monthly_fmt : it.group === 'rental' ? it.cost_fmt : it.amount_fmt,
+      period:   _ffcValue(it, pf),
+      share:    it.group === 'onetime' ? null : _ffcPct(it.monthly, total),
+      next_due: it.next_due || '',
+      overdue:  Number(it.overdue_amount) || 0,
+      status:   st.label,
+      statusKey: st.key,
+    };
+  });
+
+  const k = _ffcState.sort, dir = _ffcState.dir === 'asc' ? 1 : -1;
+  const key = r => k === 'monthly' ? r.period : k === 'share' ? (r.share ?? -1) : k === 'overdue' ? r.overdue
+    : k === 'next_due' ? (r.next_due || '9999') : String(r[k] || '').toLowerCase();
+  return rows.sort((a, b) => {
+    const x = key(a), y = key(b);
+    return (x < y ? -1 : x > y ? 1 : 0) * dir;
+  });
+}
+
+function _ffcListCols() {
+  const year = _ffcState.period === 'year';
+  return [
+    { key: 'name',     label: 'Name' },
+    { key: 'type',     label: 'Type' },
+    { key: 'cadence',  label: 'How often' },
+    { key: 'amount',   label: 'Amount', num: true, nosort: true },
+    { key: 'monthly',  label: year ? 'This year' : 'Per month', num: true },
+    { key: 'share',    label: 'Share', num: true },
+    { key: 'next_due', label: 'Next due' },
+    { key: 'overdue',  label: 'Overdue', num: true },
+    { key: 'status',   label: 'Status' },
+  ];
+}
+
+function _ffcListHtml(items, pf, total) {
+  if (!items.length) return _ffcEmptyHtml(_ffcState.filter === 'all' ? 'No costs recorded yet' : 'Nothing matches this filter');
+  const rows = _ffcListRows(items, pf, total);
+  const cols = _ffcListCols();
+
+  const head = cols.map(c => {
+    if (c.nosort) return `<th class="${c.num ? 'num' : ''}">${c.label}</th>`;
+    const on = _ffcState.sort === c.key;
+    return `<th class="${c.num ? 'num' : ''} is-sort${on ? ' active' : ''}" data-ffc-sort="${c.key}">${c.label}
+      <i class="fa ${on ? (_ffcState.dir === 'asc' ? 'fa-sort-up' : 'fa-sort-down') : 'fa-sort'}"></i></th>`;
+  }).join('');
+
+  const body = rows.map(r => {
+    const cfg = FFC_GROUPS[r.it.group];
+    return `
+      <tr data-ffc-tip="${r.it.group}:${r.it.id}" data-mm-goto="${cfg.view}:${r.it.id}">
+        <td><span class="mm-li-name"><i class="fa ${cfg.icon}" style="color:${cfg.color}"></i>${escHtml(r.name)}</span></td>
+        <td>${escHtml(r.type)}</td>
+        <td>${escHtml(r.cadence)}</td>
+        <td class="num">${escHtml(r.amount || '-')}</td>
+        <td class="num"><b>${r.it.group === 'onetime' ? (r.period > 0 ? `${_ffcMoney(r.period)} unpaid` : '-') : _ffcMoney(r.period)}</b></td>
+        <td class="num">${r.share === null ? '-' : `<span class="mm-li-share"><i style="width:${Math.max(2, r.share)}%;background:${cfg.color}"></i></span>${r.share}%`}</td>
+        <td>${r.next_due ? `${escHtml(_ffcDate(r.next_due))}<small>${_ffcInDays(r.it.next_due_days)}</small>` : '-'}</td>
+        <td class="num${r.overdue > 0 ? ' is-late' : ''}">${r.overdue > 0 ? _ffcMoney(r.overdue) : '-'}</td>
+        <td><span class="mm-li-status is-${r.statusKey}">${escHtml(r.status)}</span></td>
+      </tr>`;
+  }).join('');
+
+  // One-time amounts are owed once, so they stay out of the per-period total
+  const sumPeriod  = rows.filter(r => r.it.group !== 'onetime').reduce((t, r) => t + r.period, 0);
+  const sumOneTime = rows.filter(r => r.it.group === 'onetime').reduce((t, r) => t + r.period, 0);
+  const sumOverdue = rows.reduce((t, r) => t + r.overdue, 0);
+
+  return _ffcZoomFrameHtml(`
+    <div class="mm-list">
+      <div class="mm-list-bar">
+        <span>${rows.length} item${rows.length === 1 ? '' : 's'}</span>
+        <button type="button" class="mm-list-export" id="ffc-export"><i class="fa fa-file-csv"></i> Export CSV</button>
+      </div>
+      <div class="mm-list-scroll">
+        <table class="mm-list-table">
+          <thead><tr>${head}</tr></thead>
+          <tbody>${body}</tbody>
+          <tfoot><tr>
+            <td colspan="4">Total</td>
+            <td class="num"><b>${_ffcMoney(sumPeriod)}</b>${sumOneTime > 0 ? `<small>+ ${_ffcMoney(sumOneTime)} one-time unpaid</small>` : ''}</td>
+            <td></td><td></td>
+            <td class="num${sumOverdue > 0 ? ' is-late' : ''}"><b>${sumOverdue > 0 ? _ffcMoney(sumOverdue) : '-'}</b></td>
+            <td></td>
+          </tr></tfoot>
+        </table>
+      </div>
+    </div>`);
+}
+
+function _ffcExportCsv() {
+  if (!_ffcData) return;
+  const items = _ffcFilterItems(_ffcAllItems(_ffcData));
+  const rows  = _ffcListRows(items, _ffcPeriodFactor(), Number(_ffcData.summary?.total_monthly) || 0).map(r => ({
+    ...r, period: r.period.toFixed(2), share: r.share === null ? '' : r.share, overdue: r.overdue.toFixed(2),
+  }));
+  const cols = _ffcListCols().map(c => ({ ...c, key: c.key === 'monthly' ? 'period' : c.key, num: c.num ? true : undefined }));
+  _pexDownloadCsv(rows, cols, `finance-costs-${_ffcYmd(new Date())}.csv`);
+}
+
+// ── Hover card ───────────────────────────────────────────────────────────────
+
+function _ffcShowTip(root, node) {
+  const tip = root.querySelector('#mm-tip');
+  const it  = _ffcItems[node.dataset.ffcTip];
+  if (!tip || !it) return;
+  const s = _ffcData?.summary || {};
+  const g = it.group;
+
+  const rows = [];
+  if (g === 'bill' || g === 'onetime') rows.push(['Category', it.category_label || '-']);
+  rows.push(['Amount', g === 'loan' ? `${it.monthly_fmt} / mo` : (g === 'rental' ? it.cost_fmt : it.amount_fmt)]);
+  rows.push(['How often', it.cadence || '-']);
+  if (g !== 'onetime') {
+    rows.push(['Monthly cost', _ffcMoney(it.monthly)]);
+    rows.push(['Share of costs', `${_ffcPct(it.monthly, Number(s.total_monthly) || 0)}%`]);
+  }
+  if (g === 'loan' && it.installments_all) rows.push(['Instalments left', `${it.installments_left} of ${it.installments_all}`]);
+  rows.push(['Next due', it.next_due ? `${_ffcDate(it.next_due)} (${_ffcInDays(it.next_due_days)}) · ${it.next_due_amount_fmt}` : '-']);
+  if (it.overdue) {
+    rows.push(['Overdue', it.overdue_amount > 0
+      ? `${it.overdue_amount_fmt} · ${it.overdue_periods} payment${it.overdue_periods === 1 ? '' : 's'}`
+      : 'Yes']);
+    if (it.overdue_since) rows.push(['Overdue since', _ffcDate(it.overdue_since)]);
+  }
+  if (g === 'onetime') rows.push(['Status', it.paid ? 'Paid' : (it.overdue ? 'Overdue' : 'Not paid yet')]);
+
+  tip.innerHTML = `
+    <div class="mm-tip-head"><i class="fa ${FFC_GROUPS[g].icon}" style="color:${FFC_GROUPS[g].color}"></i>${escHtml(it.name)}</div>
+    ${rows.map(([k, v]) => `<div class="mm-tip-row${k.startsWith('Overdue') ? ' is-late' : ''}"><span>${escHtml(k)}</span><b>${escHtml(String(v))}</b></div>`).join('')}`;
+  tip.hidden = false;
+
+  // Beside the node, flipped to the other side near the right edge
+  const rr = root.getBoundingClientRect();
+  const nr = node.getBoundingClientRect();
+  const tw = tip.offsetWidth, th = tip.offsetHeight;
+  const wide = nr.width > 420;   // table rows: show under the pointer row instead of beside it
+  let x = wide ? Math.min(nr.left - rr.left + 40, rr.width - tw - 8) : nr.right - rr.left + 10;
+  if (!wide && nr.right + tw + 20 > window.innerWidth) x = nr.left - rr.left - tw - 10;
+  let y = wide ? nr.bottom - rr.top + 4 : nr.top - rr.top + nr.height / 2 - th / 2;
+  y = Math.max(4, Math.min(y, root.scrollHeight - th - 4));
+  tip.style.left = `${Math.max(4, x)}px`;
+  tip.style.top  = `${y}px`;
+}
+
+function _ffcHideTip(root) {
+  const tip = root.querySelector('#mm-tip');
+  if (tip) tip.hidden = true;
 }
 
 function switchFinView(view) {
