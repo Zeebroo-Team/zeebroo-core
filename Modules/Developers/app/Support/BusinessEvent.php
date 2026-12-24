@@ -31,6 +31,13 @@ class BusinessEvent
             return;
         }
 
-        self::fire($event, Business::find($businessId), $payload);
+        try {
+            $business = Business::find($businessId);
+        } catch (\Throwable) {
+            // The lookup itself must not break the action either.
+            return;
+        }
+
+        self::fire($event, $business, $payload);
     }
 }
