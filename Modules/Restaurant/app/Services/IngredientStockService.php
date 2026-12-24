@@ -74,7 +74,7 @@ class IngredientStockService
      */
     public function recordWaste(Ingredient $ingredient, float $qty, string $notes = '', ?string $reason = null, ?string $clientRef = null): void
     {
-        DB::transaction(function () use ($ingredient, $qty, $notes, $reason, $clientRef) {
+        $recorded = DB::transaction(function () use ($ingredient, $qty, $notes, $reason, $clientRef) {
             $ingredient = Ingredient::whereKey($ingredient->id)->lockForUpdate()->firstOrFail();
             if ($clientRef && StockTransaction::where('business_id', $ingredient->business_id)->where('client_ref', $clientRef)->exists()) {
                 return;
@@ -98,7 +98,24 @@ class IngredientStockService
                 'unit_cost'       => (float) $ingredient->cost_per_unit,
                 'client_ref'      => $clientRef,
             ]);
+
+            return true;
         });
+
+        if ($recorded === true) {
+            \Modules\Developers\Support\BusinessEvent::fireFor('restaurant.waste.recorded', (int) $ingredient->business_id, [
+                'waste' => [
+                    'source'        => 'ingredient',
+                    'ingredient_id' => $ingredient->id,
+                    'name'          => $ingredient->name,
+                    'quantity'      => $qty,
+                    'unit'          => $ingredient->unit,
+                    'reason'        => $reason,
+                    'cost'          => round($qty * (float) $ingredient->cost_per_unit, 2),
+                    'notes'         => $notes ?: null,
+                ],
+            ]);
+        }
     }
 
     /** The order was served (or paid): take what its recipes need out of stock. */
@@ -111,6 +128,7 @@ class IngredientStockService
     public function wasteForOrder(Order $order): void
     {
         $this->takeForOrder($order, 'waste', "Order #{$order->order_number} cancelled, food was made", false);
+        $this->fireOrderWaste($order, null, 0);
     }
 
     /**
@@ -181,6 +199,7 @@ class IngredientStockService
             $order, $this->needed([[$item, $quantity]]), 'waste',
             "Order #{$order->order_number}: {$quantity} x {$item->name} removed, food was made",
         ));
+        $this->fireOrderWaste($order, $item, $quantity);
     }
 
     /**
@@ -270,5 +289,21 @@ class IngredientStockService
                 $this->giveBack($order, $ingredientId, $qty, $asWaste, 'cancelled');
             }
         });
+    }
+
+    /** restaurant.waste.recorded for food that was made and then thrown away. */
+    private function fireOrderWaste(Order $order, ?OrderItem $item, int $quantity): void
+    {
+        \Modules\Developers\Support\BusinessEvent::fireFor('restaurant.waste.recorded', (int) $order->business_id, [
+            'waste' => [
+                'source'       => $item ? 'order_item' : 'order',
+                'order_id'     => $order->id,
+                'order_number' => $order->order_number,
+                'menu_item_id' => $item?->menu_item_id,
+                'name'         => $item?->name,
+                'quantity'     => $item ? $quantity : null,
+                'reason'       => $item ? 'Dish removed after it was made' : 'Order cancelled after the food was made',
+            ],
+        ]);
     }
 }

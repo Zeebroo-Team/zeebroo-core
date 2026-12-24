@@ -33,7 +33,7 @@ final class PayrollCyclePaymentService
             ]);
         }
 
-        return DB::transaction(function () use ($user, $business, $cycle, $deductAccountId): LedgerTransaction {
+        $ledger = DB::transaction(function () use ($user, $business, $cycle, $deductAccountId): LedgerTransaction {
             $cycle = PayrollCycle::query()
                 ->where('business_id', $business->id)
                 ->whereKey($cycle->getKey())
@@ -125,5 +125,19 @@ final class PayrollCyclePaymentService
 
             return $ledger;
         });
+
+        \Modules\Developers\Support\BusinessEvent::fire('hr.payroll.paid', $business, [
+            'payroll' => [
+                'cycle_id'       => $cycle->id,
+                'name'           => $cycle->name,
+                'year'           => $cycle->year,
+                'month'          => $cycle->month,
+                'amount'         => (float) $ledger->amount,
+                'currency'       => $ledger->currency,
+                'employee_count' => is_array($ledger->meta) ? ($ledger->meta['employee_count'] ?? null) : null,
+            ],
+        ]);
+
+        return $ledger;
     }
 }

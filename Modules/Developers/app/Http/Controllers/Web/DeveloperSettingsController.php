@@ -10,6 +10,8 @@ use Illuminate\View\View;
 use Modules\Business\Models\Business;
 use Modules\Developers\Models\ApiKey;
 use Modules\Developers\Models\Webhook;
+use Modules\Developers\Models\WebhookDelivery;
+use Modules\Developers\Services\WebhookDispatcher;
 
 class DeveloperSettingsController extends Controller
 {
@@ -28,11 +30,18 @@ class DeveloperSettingsController extends Controller
             ->orderByDesc('created_at')
             ->get();
 
+        // Last 20 deliveries of each webhook for the "Recent deliveries" list
+        $recentDeliveries = $webhooks->mapWithKeys(fn (Webhook $w) => [
+            $w->id => \Modules\Developers\Models\WebhookDelivery::where('webhook_id', $w->id)->orderByDesc('id')->limit(20)->get(),
+        ]);
+
         return view('developers::index', [
             'business'        => $business,
             'keys'            => $keys,
             'webhooks'        => $webhooks,
+            'recentDeliveries' => $recentDeliveries,
             'availableEvents' => Webhook::availableEvents(),
+            'eventGroups'     => \Modules\Developers\Support\WebhookEvents::groupsFor($business),
             'newToken'        => $request->session()->get('developers.new_token'),
         ]);
     }
@@ -100,9 +109,9 @@ class DeveloperSettingsController extends Controller
 
         $validated = $request->validate([
             'name'      => ['required', 'string', 'max:100'],
-            'url'       => ['required', 'url', 'max:500'],
+            'url'       => ['required', 'string', 'max:500', \Modules\Developers\Support\WebhookUrl::rule()],
             'events'    => ['required', 'array', 'min:1'],
-            'events.*'  => ['string', 'in:' . implode(',', array_keys(Webhook::availableEvents()))],
+            'events.*'  => ['string', \Illuminate\Validation\Rule::in(array_keys(\Modules\Developers\Support\WebhookEvents::enabledFor($business)))],
         ]);
 
         Webhook::create([
@@ -131,6 +140,51 @@ class DeveloperSettingsController extends Controller
         return response()->json(['data' => ['id' => $hook->id, 'is_active' => $hook->fresh()->is_active]]);
     }
 
+    /** Send test: a webhook.test event now, logged like any delivery. */
+    public function testWebhook(Request $request, int $webhook, WebhookDispatcher $dispatcher): JsonResponse
+    {
+        $business = $this->resolveBusiness($request);
+        if ($business instanceof RedirectResponse) {
+            return response()->json(['message' => 'Unauthorized'], 403);
+        }
+
+        $hook = Webhook::where('business_id', $business->id)->where('id', $webhook)->firstOrFail();
+        $delivery = $dispatcher->newDelivery($hook, $dispatcher->testEnvelope($business), isTest: true);
+        $result = $dispatcher->attempt($hook, $delivery, final: true, countFailure: false);
+
+        return response()->json([
+            'ok'      => $result['ok'],
+            'message' => $result['ok']
+                ? 'Test event sent - your server answered with HTTP '.$result['status'].'.'
+                : $result['error'],
+        ], $result['ok'] ? 200 : 422);
+    }
+
+    /** Send again: the same JSON as a logged delivery, now, as a new delivery. */
+    public function redeliverWebhook(Request $request, int $webhook, int $delivery, WebhookDispatcher $dispatcher): JsonResponse
+    {
+        $business = $this->resolveBusiness($request);
+        if ($business instanceof RedirectResponse) {
+            return response()->json(['message' => 'Unauthorized'], 403);
+        }
+
+        $hook = Webhook::where('business_id', $business->id)->where('id', $webhook)->firstOrFail();
+        $original = WebhookDelivery::where('business_id', $business->id)
+            ->where('webhook_id', $hook->id)
+            ->where('id', $delivery)
+            ->firstOrFail();
+
+        $again = $dispatcher->newDelivery($hook, (array) $original->payload, $original->is_test, $original->id);
+        $result = $dispatcher->attempt($hook, $again, final: true, countFailure: false);
+
+        return response()->json([
+            'ok'      => $result['ok'],
+            'message' => $result['ok']
+                ? 'Sent again - your server answered with HTTP '.$result['status'].'.'
+                : $result['error'],
+        ], $result['ok'] ? 200 : 422);
+    }
+
     public function regenerateWebhookSecret(Request $request, int $webhook): RedirectResponse
     {
         $business = $this->resolveBusiness($request);
@@ -151,7 +205,9 @@ class DeveloperSettingsController extends Controller
             return $business;
         }
 
-        Webhook::where('business_id', $business->id)->where('id', $webhook)->delete();
+        if (Webhook::where('business_id', $business->id)->where('id', $webhook)->delete()) {
+            \Modules\Developers\Models\WebhookDelivery::where('webhook_id', $webhook)->delete();
+        }
 
         return redirect()->route('developers.index')->with('status', 'Webhook deleted.');
     }

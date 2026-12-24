@@ -242,7 +242,14 @@ class ProductService
             $product->bundleItems()->delete();
         }
 
-        return (bool) $product->delete();
+        $snapshot = ['id' => $product->id, 'name' => $product->name, 'sku' => $product->sku ?? null];
+        $deleted = (bool) $product->delete();
+
+        if ($deleted) {
+            \Modules\Developers\Support\BusinessEvent::fireFor('product.deleted', (int) $product->business_id, ['product' => $snapshot]);
+        }
+
+        return $deleted;
     }
 
     public function productForBusiness(Business $business, Product $product): ?Product

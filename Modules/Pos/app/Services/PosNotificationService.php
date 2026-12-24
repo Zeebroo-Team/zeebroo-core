@@ -359,6 +359,38 @@ class PosNotificationService
             ->update(['read_at' => null, 'dismissed_at' => null, 'created_at' => now()]);
     }
 
+    /**
+     * A developer webhook turned itself off after too many failed sends.
+     * One row per webhook: turned off again later, it comes back unread on top.
+     */
+    public function notifyWebhookDisabled(Business $business, \Modules\Developers\Models\Webhook $hook): void
+    {
+        $reason = $hook->last_error ?: 'Your server did not accept the events.';
+
+        $this->upsert(
+            business: $business,
+            branchId: null,
+            type: PosNotification::TYPE_WEBHOOK_DISABLED,
+            referenceType: 'developer_webhook',
+            referenceId: (int) $hook->id,
+            title: "Webhook \"{$hook->name}\" was turned off",
+            message: "{$hook->failure_count} sends in a row failed. Last reason: {$reason}",
+            payload: [
+                'webhook_id'  => (int) $hook->id,
+                'url'         => $hook->url,
+                'last_error'  => $hook->last_error,
+                'disabled_at' => $hook->disabled_at?->toIso8601String(),
+            ],
+        );
+
+        PosNotification::query()
+            ->where('business_id', $business->id)
+            ->where('type', PosNotification::TYPE_WEBHOOK_DISABLED)
+            ->where('reference_type', 'developer_webhook')
+            ->where('reference_id', $hook->id)
+            ->update(['read_at' => null, 'dismissed_at' => null, 'created_at' => now()]);
+    }
+
     /** Asks the task owner to approve or reject a teammate's request to delete the task. */
     public function notifyTaskDeleteRequested(TaskDeleteRequest $request): void
     {

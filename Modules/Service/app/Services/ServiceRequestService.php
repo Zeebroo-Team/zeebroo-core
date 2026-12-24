@@ -37,7 +37,7 @@ class ServiceRequestService
 
     public function create(Business $business, array $data): ServiceRequest
     {
-        return ServiceRequest::create([
+        $request = ServiceRequest::create([
             'business_id'     => $business->id,
             'service_item_id' => $this->nullableInt($data['service_item_id'] ?? null),
             'customer_id'     => $this->nullableInt($data['customer_id'] ?? null),
@@ -50,6 +50,22 @@ class ServiceRequestService
             'status'          => ServiceRequest::STATUS_PENDING,
             'total_price'     => isset($data['total_price']) && $data['total_price'] !== '' ? (float) $data['total_price'] : null,
         ]);
+
+        \Modules\Developers\Support\BusinessEvent::fire('service_request.created', $business, [
+            'service_request' => [
+                'id'              => $request->id,
+                'number'          => $request->request_number,
+                'title'           => $request->title,
+                'service_item_id' => $request->service_item_id,
+                'customer_id'     => $request->customer_id,
+                'reference'       => $request->reference,
+                'scheduled_at'    => $request->scheduled_at ? (string) $request->scheduled_at : null,
+                'status'          => $request->status,
+                'total_price'     => $request->total_price !== null ? (float) $request->total_price : null,
+            ],
+        ]);
+
+        return $request;
     }
 
     public function update(ServiceRequest $request, array $data): ServiceRequest

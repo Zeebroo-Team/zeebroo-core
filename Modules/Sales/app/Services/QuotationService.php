@@ -6,6 +6,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\Business\Models\Business;
+use Modules\Developers\Support\BusinessEvent;
 use Modules\Sales\Models\Quotation;
 use Modules\Sales\Models\QuotationItem;
 
@@ -70,7 +71,7 @@ class QuotationService
 
     public function create(Business $business, array $data, array $items): Quotation
     {
-        return DB::transaction(function () use ($business, $data, $items) {
+        $quotation = DB::transaction(function () use ($business, $data, $items) {
             $quotation = Quotation::create([
                 'business_id'     => $business->id,
                 'branch_id'       => $this->nullableInt($data['branch_id'] ?? null),
@@ -98,6 +99,10 @@ class QuotationService
 
             return $quotation;
         });
+
+        $this->fire('quotation.created', $quotation);
+
+        return $quotation;
     }
 
     public function update(Quotation $quotation, array $data, array $items): Quotation
@@ -151,6 +156,7 @@ class QuotationService
 
         if ($quotation->status === Quotation::STATUS_DRAFT) {
             $quotation->update(['status' => Quotation::STATUS_SENT]);
+            $this->fire('quotation.sent', $quotation);
         }
 
         return $quotation;
@@ -161,6 +167,7 @@ class QuotationService
         $from = $quotation->isLeadQuotation() ? [Quotation::STATUS_SENT] : [Quotation::STATUS_DRAFT, Quotation::STATUS_SENT];
         if (in_array($quotation->status, $from)) {
             $quotation->update(['status' => Quotation::STATUS_ACCEPTED]);
+            $this->fire('quotation.accepted', $quotation);
         }
 
         return $quotation;
@@ -171,6 +178,7 @@ class QuotationService
         $from = $quotation->isLeadQuotation() ? [Quotation::STATUS_SENT] : [Quotation::STATUS_SENT, Quotation::STATUS_DRAFT];
         if (in_array($quotation->status, $from)) {
             $quotation->update(['status' => Quotation::STATUS_REJECTED]);
+            $this->fire('quotation.rejected', $quotation);
         }
 
         return $quotation;
@@ -424,5 +432,27 @@ class QuotationService
         }
 
         return (int) $value;
+    }
+
+    /** quotation.* webhook / automation events. */
+    private function fire(string $event, Quotation $quotation): void
+    {
+        BusinessEvent::fireFor($event, (int) $quotation->business_id, [
+            'quotation' => [
+                'id'          => $quotation->id,
+                'number'      => $quotation->quote_number,
+                'version'     => $quotation->version,
+                'status'      => $quotation->status,
+                'customer_id' => $quotation->customer_id,
+                'lead_id'     => $quotation->lead_id,
+                'reference'   => $quotation->reference,
+                'quote_date'  => $quotation->quote_date ? (string) $quotation->quote_date : null,
+                'expiry_date' => $quotation->expiry_date ? (string) $quotation->expiry_date : null,
+                'subtotal'    => (float) $quotation->subtotal,
+                'discount'    => (float) $quotation->discount_amount,
+                'tax'         => (float) $quotation->tax_amount,
+                'total'       => (float) $quotation->total,
+            ],
+        ]);
     }
 }

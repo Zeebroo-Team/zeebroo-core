@@ -33,5 +33,15 @@ class SoldOutService
             // The till sends its own clock time with an offset: keep it on the server's clock
             'sold_out_until' => $soldOut && $until ? Carbon::parse($until)->setTimezone(config('app.timezone')) : null,
         ]);
+
+        if ($soldOut) {
+            \Modules\Developers\Support\BusinessEvent::fireFor('restaurant.item.sold_out', (int) $item->business_id, [
+                'menu_item' => [
+                    'id'    => $item->id,
+                    'name'  => $item->name,
+                    'until' => $item->sold_out_until?->toIso8601String(),
+                ],
+            ]);
+        }
     }
 }

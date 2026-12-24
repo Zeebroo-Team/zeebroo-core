@@ -29,6 +29,13 @@ class AutomationRunnerService
      */
     public function dispatch(string $triggerKey, Business $business, array $payload): void
     {
+        // Every trigger is also a webhook event (Developers > Webhooks).
+        try {
+            app(\Modules\Developers\Services\WebhookDispatcher::class)->dispatch($triggerKey, $business, $payload);
+        } catch (\Throwable $e) {
+            Log::warning('Webhook dispatch failed', ['event' => $triggerKey, 'error' => $e->getMessage()]);
+        }
+
         $flows = AutomationFlow::query()
             ->where('business_id', $business->id)
             ->where('trigger_type', $triggerKey)
@@ -289,6 +296,8 @@ class AutomationRunnerService
         $after  = max(0.0, round($before - $qty, 3));
 
         Product::where('id', $product->id)->update(['stock_quantity' => $after]);
+        // A query update skips model events, so fire stock.low / stock.out here
+        \Modules\Developers\Support\StockLevelEvents::changed($product, $before, $after);
 
         return [
             'success'     => true,

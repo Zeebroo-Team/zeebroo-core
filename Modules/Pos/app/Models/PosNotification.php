@@ -54,6 +54,9 @@ class PosNotification extends Model
     /** A customer sent a complaint, or wrote again in one, from the public business page. */
     public const TYPE_PAGE_COMPLAINT = 'page_complaint';
 
+    /** A developer webhook turned itself off after too many failed sends in a row. */
+    public const TYPE_WEBHOOK_DISABLED = 'webhook_disabled';
+
     protected $table = 'pos_notifications';
 
     protected $fillable = [

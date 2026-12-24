@@ -82,6 +82,38 @@ class Task extends Model
         'estimated_hours' => 'decimal:1',
     ];
 
+    /** project.task.* webhook / automation events, whatever path created or finished the task. */
+    protected static function booted(): void
+    {
+        static::created(fn (self $task) => $task->fireWebhook('project.task.created'));
+        static::updated(function (self $task) {
+            if ($task->wasChanged('completion_status') && $task->completion_status === self::COMPLETION_COMPLETE) {
+                $task->fireWebhook('project.task.completed');
+            }
+        });
+    }
+
+    private function fireWebhook(string $event): void
+    {
+        try {
+            $project = $this->project()->first();
+            \Modules\Developers\Support\BusinessEvent::fireFor($event, $project?->business_id ? (int) $project->business_id : null, [
+                'task' => [
+                    'id'                => $this->id,
+                    'project_id'        => $this->project_id,
+                    'project'           => $project?->name,
+                    'milestone_id'      => $this->milestone_id,
+                    'title'             => $this->title,
+                    'status'            => $this->status,
+                    'completion_status' => $this->completion_status,
+                    'priority'          => $this->priority,
+                    'due_date'          => $this->due_date ? (string) $this->due_date : null,
+                ],
+            ]);
+        } catch (\Throwable) {
+        }
+    }
+
     public function project(): BelongsTo
     {
         return $this->belongsTo(Project::class);

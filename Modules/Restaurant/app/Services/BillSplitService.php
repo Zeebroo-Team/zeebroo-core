@@ -81,6 +81,8 @@ class BillSplitService
                     $closed[] = (int) $order->id;
                 }
             }
+            // After markPaid, which freezes the food cost of an order closed by this part
+            $this->orders->fillFoodCosts($sale, $lines);
 
             return [
                 'sale'             => $sale,
@@ -203,7 +205,7 @@ class BillSplitService
                 $lineTotal = round((float) $item->unit_price * $qty, 2);
                 $itemsSub += $lineTotal;
                 $rows[]   = ['order_item_id' => $id, 'quantity' => $qty];
-                $lines[]  = [$item->displayName(), $qty, (float) $item->unit_price, $lineTotal];
+                $lines[]  = [$item->displayName(), $qty, (float) $item->unit_price, $lineTotal, $item];
             }
             $itemsSub = round($itemsSub, 2);
 
@@ -220,7 +222,7 @@ class BillSplitService
             $extra = round($amount - $itemsSub, 2);
             if (abs($extra) >= 0.01) {
                 $label   = $extra > 0 ? 'Service charge, tax and fees (share)' : 'Discount (share)';
-                $lines[] = [$label, 1, $extra, $extra];
+                $lines[] = [$label, 1, $extra, $extra, 0.0];
             }
 
             $shares[$order->id] = ['amount' => $amount, 'items' => $rows];

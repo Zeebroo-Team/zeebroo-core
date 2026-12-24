@@ -24,4 +24,9 @@ class OrderPayment extends Model
     {
         return $this->belongsTo(Order::class, 'order_id');
     }
+
+    public function sale(): BelongsTo
+    {
+        return $this->belongsTo(\Modules\Pos\Models\Sale::class, 'sale_id');
+    }
 }

@@ -55,6 +55,18 @@ class EmployeeService
             }
         }
 
+        \Modules\Developers\Support\BusinessEvent::fire('hr.employee.created', $business, [
+            'employee' => [
+                'id'              => $employee->id,
+                'employee_id'     => $employee->employee_id,
+                'full_name'       => $employee->full_name,
+                'job_title_id'    => $employee->job_title_id,
+                'department_id'   => $employee->department_id,
+                'date_of_joining' => $employee->date_of_joining ? (string) $employee->date_of_joining : null,
+                'employment_type' => $employee->employment_type,
+            ],
+        ]);
+
         return $employee;
     }
 

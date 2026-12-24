@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Modules\Business\Models\Business;
+use Modules\Developers\Support\BusinessEvent;
 use Modules\Pos\Models\Customer;
 use Modules\Pos\Models\CustomForm;
 use Modules\Pos\Models\InstallmentPayment;
@@ -183,7 +184,7 @@ class PosInstallmentService
         $notes = filled($data['notes'] ?? null) ? trim((string) $data['notes']) : null;
         $offlineRef = filled($data['offline_ref'] ?? null) ? mb_substr(trim((string) $data['offline_ref']), 0, 40) : null;
 
-        return DB::transaction(function () use ($business, $user, $product, $settings, $count, $customer, $branchId, $price, $plan, $down, $method, $tendered, $change, $details, $posCounterId, $notes, $clientUuid, $soldAt, $offlineRef) {
+        $result = DB::transaction(function () use ($business, $user, $product, $settings, $count, $customer, $branchId, $price, $plan, $down, $method, $tendered, $change, $details, $posCounterId, $notes, $clientUuid, $soldAt, $offlineRef) {
             $sale = $this->sales->checkout(
                 $business,
                 $user,
@@ -295,6 +296,31 @@ class PosInstallmentService
 
             return $this->find($business, $record->id);
         });
+
+        BusinessEvent::fire('installment.sold', $business, ['installment_plan' => $this->eventPlan($result)]);
+
+        return $result;
+    }
+
+    /** Plan summary sent with installment webhooks. */
+    private function eventPlan(InstallmentPlan $plan): array
+    {
+        return [
+            'id'              => $plan->id,
+            'plan_number'     => $plan->plan_number,
+            'product_id'      => $plan->product_id,
+            'product_name'    => $plan->product_name,
+            'customer_id'     => $plan->pos_customer_id,
+            'sale_id'         => $plan->pos_sale_id,
+            'installments'    => (int) $plan->installments,
+            'frequency'       => $plan->frequency,
+            'price'           => (float) $plan->price,
+            'down_payment'    => (float) $plan->down_payment,
+            'total_payable'   => (float) $plan->total_payable,
+            'per_installment' => (float) $plan->per_installment,
+            'amount_paid'     => (float) $plan->amount_paid,
+            'status'          => $plan->status,
+        ];
     }
 
     // ── Paying ────────────────────────────────────────────────────────────────
@@ -322,7 +348,7 @@ class PosInstallmentService
         }
         $method = in_array($method, self::METHODS, true) ? $method : Sale::PAYMENT_CASH;
 
-        return DB::transaction(function () use ($business, $plan, $user, $amount, $method, $tendered, $note, $clientUuid, $paidAt) {
+        $result = DB::transaction(function () use ($business, $plan, $user, $amount, $method, $tendered, $note, $clientUuid, $paidAt) {
             /** @var InstallmentPlan $plan */
             $plan = InstallmentPlan::query()->whereKey($plan->id)->lockForUpdate()->firstOrFail();
             if ($plan->status === InstallmentPlan::STATUS_CANCELLED) {
@@ -402,6 +428,20 @@ class PosInstallmentService
 
             return ['plan' => $this->find($business, $plan->id), 'payment' => $payment];
         });
+
+        BusinessEvent::fire('installment.paid', $business, [
+            'installment_plan' => $this->eventPlan($result['plan']),
+            'payment' => [
+                'id'             => $result['payment']->id,
+                'receipt_number' => $result['payment']->receipt_number,
+                'amount'         => (float) $result['payment']->amount,
+                'payment_method' => $result['payment']->payment_method,
+                'balance_after'  => (float) $result['payment']->balance_after,
+                'paid_at'        => $result['payment']->paid_at?->toIso8601String(),
+            ],
+        ]);
+
+        return $result;
     }
 
     // ── Reading ───────────────────────────────────────────────────────────────

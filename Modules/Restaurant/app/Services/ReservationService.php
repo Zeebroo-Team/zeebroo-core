@@ -8,6 +8,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Modules\Business\Models\Business;
+use Modules\Developers\Support\BusinessEvent;
 use Modules\Restaurant\Models\Reservation;
 
 class ReservationService
@@ -148,7 +149,10 @@ class ReservationService
 
     public function create(Business $business, array $data): Reservation
     {
-        return Reservation::create(['business_id' => $business->id] + $data);
+        $reservation = Reservation::create(['business_id' => $business->id] + $data);
+        $this->fireReservation('restaurant.reservation.created', $reservation);
+
+        return $reservation;
     }
 
     public function update(Reservation $reservation, array $data): void
@@ -159,6 +163,7 @@ class ReservationService
     public function changeStatus(Reservation $reservation, string $status): void
     {
         $this->save($reservation, ['status' => $status]);
+        $this->fireReservation('restaurant.reservation.status', $reservation->fresh() ?? $reservation);
     }
 
     /** Seated guests occupy their table; moving them, or finishing the booking, gives it back. */
@@ -192,5 +197,23 @@ class ReservationService
         if ($held) {
             $this->tables->release($held);
         }
+    }
+
+    /** restaurant.reservation.* webhook / automation events. */
+    private function fireReservation(string $event, Reservation $reservation): void
+    {
+        BusinessEvent::fireFor($event, (int) $reservation->business_id, [
+            'reservation' => [
+                'id'               => $reservation->id,
+                'table_id'         => $reservation->table_id,
+                'customer_name'    => $reservation->customer_name,
+                'customer_phone'   => $reservation->customer_phone,
+                'customer_email'   => $reservation->customer_email,
+                'party_size'       => (int) $reservation->party_size,
+                'reserved_at'      => $reservation->reserved_at?->toIso8601String(),
+                'duration_minutes' => (int) $reservation->duration_minutes,
+                'status'           => $reservation->status,
+            ],
+        ]);
     }
 }

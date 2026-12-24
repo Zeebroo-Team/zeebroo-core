@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\Business\Models\Branch;
 use Modules\Business\Models\Business;
+use Modules\Developers\Support\BusinessEvent;
 use Modules\Pos\Models\StockTransfer;
 use Modules\Pos\Models\StockTransferLine;
 use Modules\Product\Models\Product;
@@ -116,7 +117,7 @@ class StockTransferService
             ]);
         }
 
-        return DB::transaction(function () use ($business, $data, $user, $fromBranchId, $toBranchId, $branches, $lines): StockTransfer {
+        $transfer = DB::transaction(function () use ($business, $data, $user, $fromBranchId, $toBranchId, $branches, $lines): StockTransfer {
             $transfer = StockTransfer::create([
                 'business_id'     => $business->id,
                 'from_branch_id'  => $fromBranchId,
@@ -179,6 +180,10 @@ class StockTransferService
 
             return $transfer;
         });
+
+        $this->fireTransfer('stock_transfer.created', $transfer);
+
+        return $transfer;
     }
 
     public function receive(StockTransfer $transfer, User $user): void
@@ -226,6 +231,8 @@ class StockTransferService
                 'received_at' => now(),
             ]);
         });
+
+        $this->fireTransfer('stock_transfer.received', $transfer->fresh());
     }
 
     public function cancel(StockTransfer $transfer, User $user): void
@@ -332,5 +339,27 @@ class StockTransferService
         }
 
         return 'TRF-0001';
+    }
+
+    /** stock_transfer.* webhook / automation events. */
+    private function fireTransfer(string $event, StockTransfer $transfer): void
+    {
+        $transfer->loadMissing('lines');
+
+        BusinessEvent::fireFor($event, (int) $transfer->business_id, [
+            'stock_transfer' => [
+                'id'             => $transfer->id,
+                'number'         => $transfer->transfer_number,
+                'status'         => $transfer->status,
+                'from_branch_id' => $transfer->from_branch_id,
+                'to_branch_id'   => $transfer->to_branch_id,
+                'transferred_at' => $transfer->transferred_at?->toIso8601String(),
+                'received_at'    => $transfer->received_at?->toIso8601String(),
+                'lines'          => $transfer->lines->map(fn ($l) => [
+                    'product_id' => $l->product_id,
+                    'quantity'   => (float) $l->quantity,
+                ])->values()->all(),
+            ],
+        ]);
     }
 }

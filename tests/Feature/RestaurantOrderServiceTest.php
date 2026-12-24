@@ -476,7 +476,8 @@ function rstSplitServices(array &$sales, array $charges = []): array
     $orders = Mockery::mock(OrderService::class, [Mockery::mock(SaleStockConsumptionService::class), $ingredients, $settings])
         ->makePartial();
     $orders->shouldReceive('recordSale')->andReturnUsing(function (...$args) use (&$sales) {
-        $sales[] = ['total' => $args[5], 'lines' => $args[7]];
+        // Keep [name, qty, unit price, line total]; the 5th value (cost) has its own tests.
+        $sales[] = ['total' => $args[5], 'lines' => array_map(fn (array $l) => array_slice($l, 0, 4), $args[7])];
         $sale = new Sale();
         $sale->id = count($sales);
 
