@@ -366,12 +366,13 @@ class BillService
     }
 
     /**
+     * @param  Carbon|null  $through  See billScheduledBillingDates().
      * @return BaseCollection<int, array<string, mixed>>
      */
-    public function billBillingScheduleWithPaymentStatus(Bill $bill, ?Carbon $asOf = null): BaseCollection
+    public function billBillingScheduleWithPaymentStatus(Bill $bill, ?Carbon $asOf = null, ?Carbon $through = null): BaseCollection
     {
         $today = ($asOf ?? Carbon::today())->copy()->startOfDay();
-        $schedule = $this->billScheduledBillingDates($bill);
+        $schedule = $this->billScheduledBillingDates($bill, $through);
 
         if (! $bill->relationLoaded('ledgerTransactions')) {
             $bill->load(['ledgerTransactions.deductAccount.bank', 'ledgerTransactions.deductAccount.bankType']);
@@ -534,7 +535,11 @@ class BillService
             ->first(fn (Carbon $due) => ! $this->billPeriodFullyPaidAtDate($bill, $due));
     }
 
-    public function billScheduledBillingDates(Bill $bill): BaseCollection
+    /**
+     * @param  Carbon|null  $through  With no agreement end year the list stops after 120 dates;
+     *                                pass a day to keep going until it (e.g. a daily bill started long ago).
+     */
+    public function billScheduledBillingDates(Bill $bill, ?Carbon $through = null): BaseCollection
     {
         $anchor = $bill->due_date ?? $bill->first_installment_due_date;
         if (! $anchor instanceof Carbon) {
@@ -555,7 +560,8 @@ class BillService
             if ($scheduleEnd instanceof Carbon && $cursor->gt($scheduleEnd)) {
                 break;
             }
-            if (! $scheduleEnd instanceof Carbon && $dates->count() >= $maxWithoutScheduleEnd) {
+            if (! $scheduleEnd instanceof Carbon && $dates->count() >= $maxWithoutScheduleEnd
+                && ! ($through instanceof Carbon && $cursor->lte($through))) {
                 break;
             }
 

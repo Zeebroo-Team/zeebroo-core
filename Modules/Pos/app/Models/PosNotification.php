@@ -57,6 +57,9 @@ class PosNotification extends Model
     /** A developer webhook turned itself off after too many failed sends in a row. */
     public const TYPE_WEBHOOK_DISABLED = 'webhook_disabled';
 
+    /** The automatic loan deduction was skipped because the account did not have enough money. */
+    public const TYPE_LOAN_DEDUCTION_SKIPPED = 'loan_deduction_skipped';
+
     protected $table = 'pos_notifications';
 
     protected $fillable = [

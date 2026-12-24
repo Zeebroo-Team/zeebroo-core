@@ -463,6 +463,12 @@
           ]
         },
         {
+          "label": "Customer",
+          "items": [
+            { "type": "lg", "id": "rb-rst-pos-customer-display", "icon": "fa-display", "label": "Customer\nDisplay", "title": "Customer Display - second monitor that shows the bill and calls ready orders" }
+          ]
+        },
+        {
           "label": "Help",
           "items": [
             { "type": "lg", "id": "rb-rst-pos-guide", "icon": "fa-circle-question", "label": "Guide", "title": "How to use Restaurant POS, button by button" }

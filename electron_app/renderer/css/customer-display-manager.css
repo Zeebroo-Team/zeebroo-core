@@ -1,8 +1,8 @@
 /* Customer Display manager (js/customer-display-manager.js) - builds on business-profile.css */
 
 /* Ribbon button: green dot while the display is showing */
-#rb-customer-display { position: relative; }
-#rb-customer-display.cd-on::after {
+#rb-customer-display, #rb-rst-pos-customer-display { position: relative; }
+#rb-customer-display.cd-on::after, #rb-rst-pos-customer-display.cd-on::after {
   content: ''; position: absolute; top: 6px; right: 10px; width: 8px; height: 8px; border-radius: 50%;
   background: #22c55e; box-shadow: 0 0 0 2px var(--surface, #fff);
 }

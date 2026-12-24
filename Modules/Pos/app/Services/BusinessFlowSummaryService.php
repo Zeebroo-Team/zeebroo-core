@@ -4,6 +4,7 @@ namespace Modules\Pos\Services;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Modules\Account\Models\Account;
 use Modules\Account\Models\Bill;
 use Modules\Account\Models\Loan;
 use Modules\Account\Models\Rental;
@@ -20,9 +21,14 @@ use Modules\Sales\Models\Quotation;
  */
 class BusinessFlowSummaryService
 {
+    public function __construct(
+        private readonly PosSettingsService $posSettings,
+    ) {
+    }
+
     public function build(Business $business): array
     {
-        return [
+        $data = [
             'business_name'   => $business->name,
             'salary'          => $this->salary($business),
             'modifications'   => $this->modifications($business),
@@ -32,6 +38,87 @@ class BusinessFlowSummaryService
             'invoices'        => $this->invoices($business),
             'credits'         => $this->credits($business),
             'profit'          => $this->profit($business),
+        ];
+
+        // Only shops that send sales money into an account get the Treasury branch.
+        // Shops without a deposit account keep the chart exactly as before.
+        if ($this->posSettings->forBusiness($business)['use_deposit_account']) {
+            $data['treasury'] = $this->treasury($business);
+        }
+
+        return $data;
+    }
+
+    /**
+     * Money held in the business's accounts, grouped by account type, plus what
+     * actually went into and out of those accounts this month. Read from the
+     * ledger rows that name an account, so the numbers match the balances.
+     */
+    private function treasury(Business $business): array
+    {
+        $start = now()->startOfMonth();
+        $r     = fn (float $v) => round($v, 2);
+
+        $types = [];
+        $count = 0;
+        $total = 0.0;
+        if (Schema::hasTable('accounts')) {
+            $labels = Account::categories();
+            $rows   = Account::where('business_id', $business->id)->get(['category', 'current_balance']);
+            $count  = $rows->count();
+            $total  = (float) $rows->sum(fn (Account $a) => (float) $a->current_balance);
+            $types  = $rows->groupBy(fn (Account $a) => $a->category ?: 'other')
+                ->map(fn ($group, $key) => [
+                    'key'     => (string) $key,
+                    'label'   => $labels[$key]['label'] ?? 'Other',
+                    'count'   => $group->count(),
+                    'balance' => $r((float) $group->sum(fn (Account $a) => (float) $a->current_balance)),
+                ])
+                ->sortByDesc('balance')
+                ->values()
+                ->all();
+        }
+
+        // Dated by when the money actually moved. Money in uses occurrence_date (the
+        // sale / payment time, right even for offline sales synced later). Money out
+        // uses created_at: bills, rent, loans and investments store their due date in
+        // occurrence_date, and can be paid months early or late.
+        $in       = 0.0;
+        $out      = 0.0;
+        $startDay = $start->toDateString();
+        if (Schema::hasTable('ledger_transactions')) {
+            DB::table('ledger_transactions')
+                ->where('business_id', $business->id)
+                ->whereNotNull('deduct_account_id')
+                ->where(fn ($q) => $q->where('occurrence_date', '>=', $startDay)->orWhere('created_at', '>=', $start))
+                ->select(['id', 'transactionable_type', 'amount', 'meta', 'occurrence_date', 'created_at'])
+                ->orderBy('id')
+                ->chunk(500, function ($rows) use (&$in, &$out, $startDay): void {
+                    foreach ($rows as $row) {
+                        $meta     = is_string($row->meta) ? (json_decode($row->meta, true) ?: []) : (array) ($row->meta ?? []);
+                        $isIncome = $row->transactionable_type === Sale::class
+                            || ($meta['direction'] ?? null) === 'income';
+                        $moved    = substr((string) ($isIncome ? $row->occurrence_date : $row->created_at), 0, 10);
+                        if ($moved < $startDay) {
+                            continue;
+                        }
+                        if ($isIncome) {
+                            $in += (float) $row->amount;
+                        } else {
+                            $out += (float) $row->amount;
+                        }
+                    }
+                });
+        }
+
+        return [
+            'period_label'  => $start->format('M Y'),
+            'account_count' => $count,
+            'balance'       => $r($total),
+            'types'         => $types,
+            'money_in'      => $r($in),
+            'money_out'     => $r($out),
+            'net'           => $r($in - $out),
         ];
     }
 

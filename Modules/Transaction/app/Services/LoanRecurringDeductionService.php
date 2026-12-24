@@ -4,6 +4,7 @@ namespace Modules\Transaction\Services;
 
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Modules\Account\Models\Account;
 use Modules\Account\Models\Loan;
 use Modules\Account\Services\AccountService;
@@ -63,6 +64,7 @@ class LoanRecurringDeductionService
 
         $created = 0;
         $periodIndex = 0;
+        $skipped = null;
 
         foreach ($schedule as $due) {
             $periodIndex++;
@@ -71,7 +73,7 @@ class LoanRecurringDeductionService
                 break;
             }
 
-            $created += $this->ensureSingleDeduction(
+            $result = $this->ensureSingleDeduction(
                 loan: $loan,
                 due: $due,
                 periodIndex: $periodIndex,
@@ -80,9 +82,45 @@ class LoanRecurringDeductionService
                 cadenceSnapshot: $loan->recurring_type,
                 periodsTotal: $summary['period_count']
             );
+
+            if ($result === self::SKIPPED_LOW_BALANCE) {
+                // Not enough money: stop here so instalments are always taken oldest
+                // first. The next run tries this date again.
+                $skipped = $due;
+                break;
+            }
+            $created += $result;
         }
 
+        $this->syncSkippedNotice($loan, $skipped, $amount);
+
         return $created;
+    }
+
+    /** ensureSingleDeduction() result when the account cannot cover the instalment. */
+    private const SKIPPED_LOW_BALANCE = -1;
+
+    /**
+     * Tell the business when an instalment was skipped for low balance, and take the
+     * notice away once every due instalment has been taken.
+     */
+    private function syncSkippedNotice(Loan $loan, ?Carbon $skippedDue, float $amount): void
+    {
+        if (! class_exists(\Modules\Pos\Services\PosNotificationService::class) || $loan->business === null) {
+            return;
+        }
+
+        try {
+            $notifications = app(\Modules\Pos\Services\PosNotificationService::class);
+            if ($skippedDue === null) {
+                $notifications->clearLoanDeductionSkipped($loan->business, $loan);
+            } else {
+                $loan->loadMissing('deductAccount');
+                $notifications->notifyLoanDeductionSkipped($loan->business, $loan, $skippedDue, $amount, $loan->deductAccount);
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Loan deduction skipped, but the notification failed', ['loan_id' => $loan->id, 'error' => $e->getMessage()]);
+        }
     }
 
     private function ensureSingleDeduction(
@@ -112,6 +150,11 @@ class LoanRecurringDeductionService
                 ->whereDate('occurrence_date', $due->toDateString())
                 ->exists()) {
                 return 0;
+            }
+
+            // Never take the account below zero: skip and let the business know
+            if (! $this->accountService->hasBalanceFor($account, $amount)) {
+                return self::SKIPPED_LOW_BALANCE;
             }
 
             $this->accountService->applyBalanceDeduction($account, $amount);

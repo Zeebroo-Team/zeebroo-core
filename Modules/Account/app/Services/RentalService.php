@@ -173,10 +173,10 @@ class RentalService
      *
      * @return BaseCollection<int, array{period: int, due: Carbon, due_ymd: string, amount: float, amount_formatted: string, paid: bool, paid_via_ledger: bool, paid_outside_ledger_only: bool, past_due_unpaid: bool, status_label: string, ledger: ?LedgerTransaction}>
      */
-    public function rentalBillingScheduleWithPaymentStatus(Rental $rental, ?Carbon $asOf = null): BaseCollection
+    public function rentalBillingScheduleWithPaymentStatus(Rental $rental, ?Carbon $asOf = null, ?Carbon $through = null): BaseCollection
     {
         $today = ($asOf ?? Carbon::today())->copy()->startOfDay();
-        $schedule = $this->rentalScheduledBillingDates($rental);
+        $schedule = $this->rentalScheduledBillingDates($rental, $through);
 
         if (! $rental->relationLoaded('ledgerTransactions')) {
             $rental->load(['ledgerTransactions.deductAccount.bank', 'ledgerTransactions.deductAccount.bankType']);
@@ -308,9 +308,11 @@ class RentalService
     /**
      * Billing due dates from anchor (due or first installment) through lease end.
      *
+     * @param  Carbon|null  $through  With no lease end year the list stops after 120 dates;
+     *                                pass a day to keep going until it (e.g. a daily rental started long ago).
      * @return BaseCollection<int, Carbon>
      */
-    public function rentalScheduledBillingDates(Rental $rental): BaseCollection
+    public function rentalScheduledBillingDates(Rental $rental, ?Carbon $through = null): BaseCollection
     {
         $anchor = $rental->due_date ?? $rental->first_installment_due_date;
         if (! $anchor instanceof Carbon) {
@@ -327,7 +329,8 @@ class RentalService
             if ($leaseEnd instanceof Carbon && $cursor->gt($leaseEnd)) {
                 break;
             }
-            if (! $leaseEnd instanceof Carbon && $dates->count() >= $maxWithoutLeaseEnd) {
+            if (! $leaseEnd instanceof Carbon && $dates->count() >= $maxWithoutLeaseEnd
+                && ! ($through instanceof Carbon && $cursor->lte($through))) {
                 break;
             }
 

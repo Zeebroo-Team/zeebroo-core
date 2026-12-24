@@ -708,3 +708,62 @@ s { opacity: .6; margin-right: .4em; font-weight: 400; }
 .cd-still-card i { font-size: 3rem; color: var(--accent); }
 .cd-still-card h3 { margin: .4rem 0 0; font-size: 1.8rem; }
 .cd-still-card p { margin: 0 0 1rem; color: var(--muted); font-size: 1.15rem; }
+
+/* ── Restaurant POS bill (cart.rst) ── */
+.cd-top-tag {
+  display: inline-block; margin-left: .7rem; padding: .2rem .9rem; border-radius: 2rem; vertical-align: middle;
+  background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); font-weight: 700; font-size: 1.05rem;
+}
+.cd-line-name small.note { font-style: italic; }
+.cd-line-name small.note i { font-size: .75em; margin-right: .2rem; }
+.cd-kt {
+  align-self: flex-start; margin-top: .3rem; padding: .12rem .6rem; border-radius: 2rem;
+  font-style: normal; font-size: .8rem; font-weight: 700; letter-spacing: .02em;
+  background: var(--line); color: var(--muted);
+}
+.cd-kt.kt-preparing { background: rgba(245, 158, 11, .18); color: #f59e0b; }
+.cd-kt.kt-ready { background: color-mix(in srgb, var(--save) 20%, transparent); color: var(--save); }
+
+/* ── Order ready (Restaurant POS) ── */
+.cd-sc-ready { display: flex; flex-wrap: wrap; justify-content: center; gap: 1.6rem; margin-top: 1.8rem; }
+.tp-split .cd-sc-ready, .tp-bold .cd-sc-ready, .tp-minimal .cd-sc-ready { justify-content: flex-start; }
+.cd-rdy {
+  display: flex; flex-direction: column; align-items: center; min-width: 16rem; padding: 1.4rem 2.4rem;
+  border-radius: 1.4rem; background: color-mix(in srgb, var(--sc-fg, #fff) 10%, transparent);
+  border: 2px solid color-mix(in srgb, var(--sc-fg, #fff) 25%, transparent);
+  animation: cd-rdy-pop .6s cubic-bezier(.2, 1.4, .4, 1) both;
+}
+.cd-rdy b { font-size: 7rem; font-weight: 900; line-height: 1; letter-spacing: .03em; font-variant-numeric: tabular-nums; }
+.cd-sc-ready.is-many .cd-rdy b { font-size: 4.6rem; }
+.cd-rdy small { margin-top: .5rem; font-size: 1.05rem; opacity: .75; letter-spacing: .06em; }
+.cd-rdy span { margin-top: .3rem; font-size: 1.3rem; font-weight: 600; }
+.cd-rdy em {
+  font-style: normal; font-size: .95rem; font-weight: 700; text-transform: uppercase; letter-spacing: .14em;
+  opacity: .8; margin-bottom: .4rem;
+}
+.cd-sc-float .cd-sc-ready { margin: 0; }
+.cd-sc-float .cd-rdy { background: rgba(15, 23, 42, .82); color: #fff; backdrop-filter: blur(8px); }
+@keyframes cd-rdy-pop { from { transform: scale(.6); opacity: 0; } }
+
+/* ── Bars over the bill: order ready, part paid ── */
+.cd-banner {
+  /* Over the footer message, so no line of the bill is hidden */
+  position: fixed; bottom: calc(var(--credit-h) + .35rem); left: 50%; transform: translateX(-50%); z-index: 6;
+  display: flex; align-items: center; gap: .8rem; pointer-events: none; white-space: nowrap;
+}
+.cd-banner[hidden] { display: none; }
+.cd-bnr {
+  display: flex; align-items: center; gap: .9rem; padding: .8rem 1.6rem; border-radius: 3rem;
+  font-size: 1.25rem; font-weight: 600; color: #fff; box-shadow: 0 1rem 2.4rem rgba(0, 0, 0, .3);
+  animation: cd-rise .5s ease both;
+}
+.cd-bnr.is-ready { background: #ea580c; }
+.cd-bnr.is-ready i { animation: cd-ring 1.2s ease-in-out 3; }
+.cd-bnr.is-ready b i { font-size: .75em; margin-right: .15rem; animation: none; }
+.cd-bnr.is-ready b { padding: .1rem .9rem; border-radius: 2rem; background: rgba(255, 255, 255, .22); font-size: 1.6rem; font-weight: 900; font-variant-numeric: tabular-nums; }
+.cd-bnr.is-part { background: #16a34a; }
+@keyframes cd-ring { 0%, 100% { transform: rotate(0); } 20%, 60% { transform: rotate(-18deg); } 40%, 80% { transform: rotate(18deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .cd-rdy, .cd-bnr, .cd-bnr.is-ready i { animation: none; }
+}

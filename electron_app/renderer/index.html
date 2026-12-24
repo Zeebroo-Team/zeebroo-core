@@ -4771,6 +4771,15 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 
         <div class="ribbon-group">
           <div class="ribbon-group-content">
+            <button class="ribbon-btn-lg" id="rb-rst-pos-customer-display" title="Customer Display - second monitor that shows the bill and calls ready orders">
+              <i class="fa fa-display"></i>Customer<br>Display
+            </button>
+          </div>
+          <div class="ribbon-group-label">Customer</div>
+        </div>
+
+        <div class="ribbon-group">
+          <div class="ribbon-group-content">
             <button class="ribbon-btn-lg" id="rb-rst-pos-guide" title="How to use Restaurant POS, button by button">
               <i class="fa fa-circle-question"></i>Guide
             </button>
@@ -5350,25 +5359,21 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <span class="home-date" id="home-date"></span>
         </div>
         <div class="home-kpi-pills">
-          <div class="kpi-pill kpi-pill-blue" id="kpi-pill-sales">
-            <i class="fa fa-cart-shopping"></i>
-            <strong id="kpi-sales">—</strong>
-            <span>sales</span>
+          <div class="kpi-pill" id="kpi-pill-sales">
+            <i class="fa fa-cart-shopping"></i><span>Sales</span>
+            <strong id="kpi-sales">-</strong>
           </div>
-          <div class="kpi-pill kpi-pill-green" id="kpi-pill-revenue">
-            <i class="fa fa-dollar-sign"></i>
-            <strong id="kpi-revenue">—</strong>
-            <span>revenue</span>
+          <div class="kpi-pill" id="kpi-pill-revenue">
+            <i class="fa fa-coins"></i><span>Revenue</span>
+            <strong id="kpi-revenue">-</strong>
           </div>
-          <div class="kpi-pill kpi-pill-amber" id="kpi-pill-products">
-            <i class="fa fa-boxes-stacked"></i>
-            <strong id="kpi-products">—</strong>
-            <span>products</span>
+          <div class="kpi-pill" id="kpi-pill-products">
+            <i class="fa fa-box"></i><span>Products</span>
+            <strong id="kpi-products">-</strong>
           </div>
-          <div class="kpi-pill kpi-pill-purple" id="kpi-pill-customers">
-            <i class="fa fa-users"></i>
-            <strong id="kpi-customers">—</strong>
-            <span>customers</span>
+          <div class="kpi-pill" id="kpi-pill-customers">
+            <i class="fa fa-user-group"></i><span>Customers</span>
+            <strong id="kpi-customers">-</strong>
           </div>
         </div>
         <button id="home-refresh" class="home-refresh-btn" title="Refresh">
@@ -9662,7 +9667,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <div class="fov-insights">
           <div class="fov-panel" id="fov-trend-panel">
             <div class="fov-panel-head">
-              <div class="fov-panel-title"><i class="fa fa-chart-column"></i><span>POS Sales — Last 6 Months</span></div>
+              <div class="fov-panel-title"><i class="fa fa-chart-column"></i><span>POS Sales - Last 6 Months</span></div>
               <span class="fov-panel-meta" id="fov-today"></span>
             </div>
             <div class="fov-trend" id="fov-trend"></div>
