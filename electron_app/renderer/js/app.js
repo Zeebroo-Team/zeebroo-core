@@ -46053,15 +46053,15 @@ let _ffcData  = null;   // last /finance/flow body
 let _ffcItems = {};     // "group:id" -> item, for the hover card
 let _ffcFlowWidth = 0;  // Money Flow is laid out for this width; redrawn when it changes
 let _ffcState = (() => {
-  const st = { mode: 'map', filter: 'all', period: 'month', sort: 'monthly', dir: 'desc', zoom: 1, zoomFlow: 1, zoomTimeline: 1, zoomList: 1 };
+  const st = { mode: 'map', filter: 'all', period: 'year', sort: 'monthly', dir: 'desc', zoom: 1, zoomFlow: 1, zoomTimeline: 1, zoomList: 1 };
   try { Object.assign(st, JSON.parse(localStorage.getItem('ffc_view') || '{}')); } catch (_) {}
   st.zoom = _ffcClampZoom(st.zoom);
   st.zoomFlow = _ffcClampZoom(st.zoomFlow);
   st.zoomTimeline = _ffcClampZoom(st.zoomTimeline);
   st.zoomList = _ffcClampZoom(st.zoomList);
   if (!FFC_MODES.some(m => m.v === st.mode))     st.mode = 'map';
-  st.filter = 'all';   // always open on All; the filter is not remembered between visits
-  if (!FFC_PERIODS.some(p => p.v === st.period)) st.period = 'month';
+  st.filter = 'all';   // always open on All + This year; neither is remembered between visits
+  st.period = 'year';
   return st;
 })();
 
