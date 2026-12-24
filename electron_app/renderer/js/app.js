@@ -15281,7 +15281,7 @@ function loadHomeDashboard() {
   const bizName = storedBiz || '';
   $('#home-greeting').textContent = bizName ? `${greet}, ${bizName}` : greet;
   $('#home-date').textContent = new Date().toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
-  if (state.products.length) $('#kpi-products').textContent = state.products.length;
+  // Products / Customers chips are filled by loadHomeOverviewStats() from the API totals
 
   // Delay one frame so the panel flex layout resolves before we measure dimensions
   requestAnimationFrame(() => renderBusinessChart(bizName || 'Your Business'));
@@ -15293,10 +15293,10 @@ function loadHomeDashboard() {
 async function loadHomeKPIs() {
   const res = await API.sales('');
   if (res.status !== 200) return;
-  const items = res.body?.data || [];
-  $('#kpi-sales').textContent   = items.length;
+  const items = (res.body?.data || []).filter(s => !_isVoidSale(s));
+  $('#kpi-sales').textContent   = items.length.toLocaleString();
   const rev = items.reduce((s, i) => s + parseFloat(i.total || 0), 0);
-  $('#kpi-revenue').textContent = rev.toFixed(2);
+  $('#kpi-revenue').textContent = rev.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 $('#home-refresh').addEventListener('click', loadHomeDashboard);
@@ -15365,6 +15365,11 @@ function _hogSetStat(key, text) {
   if (el) el.textContent = text;
 }
 const _hogFmt = n => (n ?? 0).toLocaleString();
+// Top-bar chips on Home (Sales / Revenue / Products / Customers)
+function _homeKpiSet(key, n) {
+  const el = document.getElementById('kpi-' + key);
+  if (el && n != null) el.textContent = _hogFmt(Number(n));
+}
 
 // Fetches a live count/summary for each Overview shortcut card. Each source
 // is independent so one failing endpoint doesn't block the others.
@@ -15383,6 +15388,7 @@ async function loadHomeOverviewStats() {
       const body = res.body?.data || res.body || {};
       const meta = body.products_meta || body.meta || {};
       _hogSetStat('products', `${_hogFmt(meta.total)} items`);
+      _homeKpiSet('products', meta.total);
     }).catch(() => {});
 
     API.categories('', '', 1).then(res => {
@@ -15452,6 +15458,7 @@ async function loadHomeOverviewStats() {
   API.customers('', 1).then(res => {
     if (res.status !== 200) return;
     _hogSetStat('customers', `${_hogFmt(res.body?.meta?.total)} total`);
+    _homeKpiSet('customers', res.body?.meta?.total);
   }).catch(() => {});
 
   if (hasFeature('crm')) {
@@ -15702,17 +15709,17 @@ async function _homeRightPanelToday() {
   const today = new Date().toISOString().slice(0, 10);
   const res = await API.sales('');
   if (res.status !== 200) return;
-  const all = res.body?.data || [];
+  const all = (res.body?.data || []).filter(s => !_isVoidSale(s));
   const todaySales = all.filter(s => (s.sold_at || '').slice(0, 10) === today);
   const todayRev   = todaySales.reduce((sum, s) => sum + parseFloat(s.total || 0), 0);
   const todayItems = todaySales.reduce((sum, s) => sum + (s.items_count || 0), 0);
   if ($('#hrp-today-sales')) $('#hrp-today-sales').textContent = todaySales.length;
   if ($('#hrp-today-rev'))   $('#hrp-today-rev').textContent   = todayRev.toFixed(2);
-  if ($('#hrp-today-items')) $('#hrp-today-items').textContent = todayItems || '—';
+  if ($('#hrp-today-items')) $('#hrp-today-items').textContent = todayItems || '-';
   // Also update top KPIs
-  $('#kpi-sales').textContent   = all.length;
+  $('#kpi-sales').textContent   = all.length.toLocaleString();
   const rev = all.reduce((s, i) => s + parseFloat(i.total || 0), 0);
-  $('#kpi-revenue').textContent = rev.toFixed(2);
+  $('#kpi-revenue').textContent = rev.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 async function _homeRightPanelBills() {
@@ -17191,7 +17198,6 @@ $('#rb-home-daily-summary').addEventListener('click', () => { activateTab('home'
 $('#rb-home-dashboard').addEventListener('click',     () => { activateTab('home'); [...$$('.home-tab-btn')].find(b => b.style.display !== 'none')?.click(); });
 $('#rb-home-analytics').addEventListener('click',     () => { activateTab('home'); switchHomeView('analytics'); });
 $('#rb-home-orders').addEventListener('click',        () => { activateTab('home'); switchHomeView('orders'); });
-$('#rb-home-customers').addEventListener('click',     () => toast('Customers coming soon', 'info'));
 $('#rb-home-suppliers').addEventListener('click', () => openSuppliersModal());
 $('#rb-home-expenses').addEventListener('click',      () => { activateTab('home'); switchHomeView('expenses'); });
 $('#rb-home-profit').addEventListener('click',        () => { activateTab('home'); switchHomeView('profit'); });
