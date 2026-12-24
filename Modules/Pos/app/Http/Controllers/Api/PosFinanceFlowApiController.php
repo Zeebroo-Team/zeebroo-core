@@ -9,6 +9,7 @@ use Modules\Account\Models\Bill;
 use Modules\Account\Models\Loan;
 use Modules\Account\Models\Rental;
 use Modules\Account\Services\BillService;
+use Modules\Account\Services\LoanService;
 use Modules\Account\Services\RentalService;
 use Modules\Pos\Http\Controllers\Api\Concerns\ResolvesPosBusinessForApi;
 use Modules\Account\Services\LoanOverviewTooltipService;
@@ -22,6 +23,7 @@ class PosFinanceFlowApiController extends Controller
         private readonly BillService $billService,
         private readonly RentalService $rentalService,
         private readonly LoanOverviewTooltipService $loanService,
+        private readonly LoanService $loanOverdue,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -70,12 +72,19 @@ class PosFinanceFlowApiController extends Controller
 
         // ── Loans ────────────────────────────────────────────────────────────
         $loans = Loan::where('business_id', $business->id)
+            ->with(['ledgerTransactions', 'externalInstallmentMarks'])
             ->latest()
             ->get();
 
         $loansMonthly = 0.0;
+        $loansOverdue = 0;
 
-        $loansData = $loans->map(function (Loan $l) use (&$loansMonthly) {
+        $loansData = $loans->map(function (Loan $l) use (&$loansMonthly, &$loansOverdue) {
+            // Same rule as the bell's loan-overdue alert: a past instalment with no payment
+            $isOverdue = $this->loanOverdue->loanHasOverduePayments($l);
+            if ($isOverdue) {
+                $loansOverdue++;
+            }
             $summary     = $this->loanService->summarizeLoan($l);
             $monthly     = (float) ($summary['approx_monthly'] ?? 0);
             $loansMonthly += $monthly;
@@ -86,7 +95,7 @@ class PosFinanceFlowApiController extends Controller
                 'monthly'     => round($monthly, 2),
                 'monthly_fmt' => $summary['approx_monthly_formatted'],
                 'cadence'     => $summary['cadence_label'],
-                'overdue'     => false,
+                'overdue'     => $isOverdue,
             ];
         })->values();
 
@@ -130,6 +139,7 @@ class PosFinanceFlowApiController extends Controller
                 'bills_overdue'       => $billsOverdue,
                 'bills_monthly_fmt'   => number_format($billsMonthly,   2, '.', ','),
                 'loans_count'         => $loans->count(),
+                'loans_overdue'       => $loansOverdue,
                 'loans_monthly_fmt'   => number_format($loansMonthly,   2, '.', ','),
                 'rentals_count'       => $rentals->count(),
                 'rentals_overdue'     => $rentalsOverdue,

@@ -45808,6 +45808,8 @@ async function loadFinanceOverview() {
   const attn = [];
   if (_fovTabVisible('bills')) (flow?.bills || []).filter(b => b.overdue).forEach(b =>
     attn.push({ view: 'bills', icon: 'fa-file-invoice-dollar', title: b.name, meta: `Bill · ${b.amount_fmt} · ${b.cadence}`, tag: 'Overdue', tone: 'bad' }));
+  if (_fovTabVisible('loans')) (flow?.loans || []).filter(l => l.overdue).forEach(l =>
+    attn.push({ view: 'loans', icon: 'fa-hand-holding-dollar', title: l.name, meta: `Loan · ${l.monthly_fmt} · ${l.cadence} · instalment missed`, tag: 'Overdue', tone: 'bad' }));
   if (_fovTabVisible('rentals')) (flow?.rentals || []).filter(r => r.overdue).forEach(r =>
     attn.push({ view: 'rentals', icon: 'fa-house', title: r.name, meta: `Rental · ${r.cost_fmt} · ${r.cadence}`, tag: 'Overdue', tone: 'bad' }));
   if (_fovTabVisible('investments') && o.investments?.overdue_count)
@@ -45854,7 +45856,7 @@ async function loadFinanceOverview() {
     { view: 'bills', icon: 'fa-file-invoice-dollar', color: '#0891b2', title: 'Bills', desc: 'Recurring and one-time bills, payments and reminders.',
       figs: flow ? [[s.bills_monthly_fmt, 'per month'], [_fovPlural(s.bills_count || 0, 'bill'), 'recorded']] : [], alert: s.bills_overdue },
     { view: 'loans', icon: 'fa-hand-holding-dollar', color: '#7c3aed', title: 'Loans', desc: 'Borrowings and their installment schedules.',
-      figs: [[s.loans_monthly_fmt ?? dash, 'per month'], [L.total_principal_fmt ?? dash, `principal · ${L.active_count ?? 0} active`]] },
+      figs: [[s.loans_monthly_fmt ?? dash, 'per month'], [L.total_principal_fmt ?? dash, `principal · ${L.active_count ?? 0} active`]], alert: s.loans_overdue },
     { view: 'rentals', icon: 'fa-house', color: '#ea580c', title: 'Rentals', desc: 'Rented premises and equipment with billing schedules.',
       figs: flow ? [[s.rentals_monthly_fmt, 'per month'], [_fovPlural(s.rentals_count || 0, 'rental'), 'recorded']] : [], alert: s.rentals_overdue },
     { view: 'properties', icon: 'fa-building', color: '#0d9488', title: 'Properties', desc: 'Places and assets you own or lease.',

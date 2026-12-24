@@ -99,6 +99,9 @@ class LoanService
         if (! $loan->relationLoaded('ledgerTransactions')) {
             $loan->load('ledgerTransactions');
         }
+        if (! $loan->relationLoaded('externalInstallmentMarks')) {
+            $loan->load('externalInstallmentMarks');
+        }
 
         $scheduleEnd = $loan->loan_ending_date instanceof Carbon
             ? $loan->loan_ending_date->copy()->endOfDay()
@@ -163,6 +166,13 @@ class LoanService
                 continue;
             }
             if (Carbon::parse($row->occurrence_date)->toDateString() === $needle) {
+                return true;
+            }
+        }
+
+        // Marked "already paid" (paid outside the app) counts as paid too
+        foreach ($loan->externalInstallmentMarks as $mark) {
+            if ($mark->due_date !== null && Carbon::parse($mark->due_date)->toDateString() === $needle) {
                 return true;
             }
         }
