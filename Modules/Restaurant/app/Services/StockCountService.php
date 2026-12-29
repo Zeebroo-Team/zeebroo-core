@@ -5,6 +5,7 @@ namespace Modules\Restaurant\Services;
 use Illuminate\Support\Facades\DB;
 use Modules\Business\Models\Business;
 use Modules\Restaurant\Models\Ingredient;
+use Modules\Restaurant\Models\IngredientBatch;
 use Modules\Restaurant\Models\StockCount;
 use Modules\Restaurant\Models\StockTransaction;
 
@@ -17,6 +18,8 @@ use Modules\Restaurant\Models\StockTransaction;
  */
 class StockCountService
 {
+    public function __construct(private readonly IngredientExpiryService $expiry) {}
+
     /**
      * @param  list<array{ingredient_id: int, counted: float|string, seconds_ago: int}>  $lines  validated
      */
@@ -54,6 +57,7 @@ class StockCountService
                     continue;
                 }
                 $ingredient->update(['quantity' => $new]);
+                $this->expiry->changed($ingredient, $change);
                 StockTransaction::create([
                     'ingredient_id'   => $ingredient->id,
                     'business_id'     => $business->id,
@@ -79,7 +83,9 @@ class StockCountService
     private function changedSince(Ingredient $ingredient, int $secondsAgo): float
     {
         return (float) StockTransaction::where('ingredient_id', $ingredient->id)
-            ->where('created_at', '>', now()->subSeconds($secondsAgo))
+            // Expired stock is written down at the end of its last day: updated_at says when it really went
+            ->where(fn ($q) => $q->where('created_at', '>', now()->subSeconds($secondsAgo))
+                ->orWhere(fn ($e) => $e->where('reference_type', IngredientBatch::class)->where('updated_at', '>', now()->subSeconds($secondsAgo))))
             ->where(fn ($q) => $q->whereNull('reference_type')->orWhere('reference_type', '!=', StockCount::class))
             ->sum('quantity_change');
     }

@@ -36,9 +36,11 @@ body.dark .rwg-tile.is-main b { color: #fbbf24; }
 .is-manual    { color: #b45309; background: rgba(217, 119, 6, .12); }
 .is-cancelled { color: #dc2626; background: rgba(220, 38, 38, .10); }
 .is-removed   { color: #7c3aed; background: rgba(124, 58, 237, .10); }
+.is-expired   { color: #0f766e; background: rgba(15, 118, 110, .12); }
 body.dark .is-manual    { color: #fbbf24; }
 body.dark .is-cancelled { color: #f87171; }
 body.dark .is-removed   { color: #a78bfa; }
+body.dark .is-expired   { color: #2dd4bf; }
 .rwg-main { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .rwg-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 700; }
 .rwg-sub { display: flex; align-items: center; gap: 10px; margin-top: 2px; font-size: 11.5px; color: var(--text-muted); }

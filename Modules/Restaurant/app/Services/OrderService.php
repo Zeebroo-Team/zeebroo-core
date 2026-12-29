@@ -34,6 +34,7 @@ class OrderService
         private readonly SaleStockConsumptionService $stockConsumption,
         private readonly IngredientStockService $ingredients,
         private readonly RestaurantSettingsService $settings,
+        private readonly OutsourceStockService $outsourced,
     ) {}
 
     public function listForBusiness(Business $business, string $status = 'all', string $type = 'all'): LengthAwarePaginator
@@ -66,6 +67,7 @@ class OrderService
                 'customer_name'   => $data['customer_name'] ?? null,
                 'customer_phone'  => $data['customer_phone'] ?? null,
                 ...$this->deliveryFields($data['order_type'], $data),
+                ...$this->serviceFields($business, $data),
                 ...$this->settings->snapshotFor($business, $data['order_type']),
                 'service_charge_waived' => (bool) ($data['service_charge_waived'] ?? false),
                 'notes'           => $data['notes'] ?? null,
@@ -215,6 +217,7 @@ class OrderService
                 'delivery_fee'     => $order->delivery_fee,
                 'rider_name'       => $order->rider_name,
             ], $data));
+            if (array_key_exists('delivery_ref', $data))   $fields['delivery_ref']   = trim((string) $data['delivery_ref']) ?: null;
             if (array_key_exists('customer_name', $data))  $fields['customer_name']  = $data['customer_name'];
             if (array_key_exists('customer_phone', $data)) $fields['customer_phone'] = $data['customer_phone'];
             if (round((float) $fields['delivery_fee'], 2) !== round((float) $order->delivery_fee, 2)) {
@@ -231,8 +234,9 @@ class OrderService
     /** Has the kitchen started this dish (or its order)? Then removing it needs a reason. */
     public function kitchenStarted(Order $order, OrderItem $item): bool
     {
-        // An Inventory product (a soda bottle) is never cooked: it just goes back into stock
-        if ($item->product_id) {
+        // An Inventory product (a soda bottle) or an outsourced dish the kitchen
+        // never sees is not cooked: it just goes back into stock
+        if ($item->product_id || $item->no_kitchen) {
             return false;
         }
 
@@ -310,12 +314,14 @@ class OrderService
             $allocations = $this->restoreItemStock($item, $qty);
 
             foreach ([...$parts, $item] as $line) {
+                $batches = $this->outsourced->giveBack($order, $line, min($qty, $line->quantity), $made, "{$qty} x {$line->name} removed");
                 if ($qty < $line->quantity) {
                     $left = $line->quantity - $qty;
                     $line->update([
                         'quantity'  => $left,
                         'food_cost' => $line->food_cost === null ? null : round((float) $line->food_cost * $left / $line->quantity, 4),
-                    ] + ($line->is($item) ? ['stock_allocations' => $allocations] : []));
+                    ] + ($line->is($item) ? ['stock_allocations' => $allocations] : [])
+                      + ($line->outsource_batches ? ['outsource_batches' => $batches] : []));
                 } else {
                     $line->delete();
                 }
@@ -396,6 +402,11 @@ class OrderService
     /** A combo's step from its dishes: preparing once one is started, ready once all are. */
     public static function comboStep(Collection $parts): string
     {
+        // An outsourced part (a canned drink) says nothing about the kitchen
+        $parts = $parts->reject(fn (OrderItem $i) => $i->no_kitchen);
+        if ($parts->isEmpty()) {
+            return 'served';
+        }
         $ranks = $parts->map(fn (OrderItem $i) => max(0, self::itemRank($i->status)));
 
         return self::KITCHEN_FLOW[max((int) $ranks->min(), $ranks->max() > 0 ? 1 : 0)];
@@ -436,8 +447,8 @@ class OrderService
             }
         }
         $lowest  = $items->min(fn (OrderItem $i) => self::itemRank($i->status));
-        // Packaged products start out served: they say nothing about the kitchen
-        $started = $items->contains(fn (OrderItem $i) => ! $i->product_id && self::itemRank($i->status) > 0);
+        // Packaged products and outsourced dishes that skip the kitchen start out served: they say nothing about the kitchen
+        $started = $items->contains(fn (OrderItem $i) => ! $i->product_id && ! $i->no_kitchen && self::itemRank($i->status) > 0);
         $target  = max($lowest, $started ? 1 : 0);
 
         if ($target <= self::itemRank($order->status)) {
@@ -529,6 +540,7 @@ class OrderService
             if ($order->status === Order::STATUS_CANCELLED) {
                 throw ValidationException::withMessages(['order' => "Order {$order->order_number} was cancelled."]);
             }
+            $this->assertMethodFits($order, $paymentMethod);
             if ($order->payments()->exists()) {
                 throw ValidationException::withMessages(['order' => "Part of order {$order->order_number} is already paid. Pay the rest as a split."]);
             }
@@ -579,7 +591,8 @@ class OrderService
         array $lines,
     ): Sale {
         $total    = round($total, 2);
-        $method   = $paymentMethod === 'transfer' ? Sale::PAYMENT_CARD : $paymentMethod;
+        // Not cash in the drawer: a transfer, or money the delivery app pays out later
+        $method   = in_array($paymentMethod, ['transfer', 'app'], true) ? Sale::PAYMENT_CARD : $paymentMethod;
         $tendered = $amountTendered ?? $total;
 
         $sale = $business->sales()->create([
@@ -668,7 +681,7 @@ class OrderService
         if ($item->menuItem && $item->comboItems->isEmpty()) {
             $plate = $item->menuItem->ingredients->sum(
                 fn ($i) => (float) $i->pivot->quantity_required * (float) $i->cost_per_unit
-            );
+            ) + (float) OutsourceStockService::lineCost($item) / $qty;
 
             return $plate > 0 ? (float) $plate : null;
         }
@@ -732,10 +745,13 @@ class OrderService
     private function markCancelled(Order $order, ?bool $foodMade = null): void
     {
         $wasServed  = $order->status === Order::STATUS_SERVED; // its ingredients are already out of stock
+        $asked      = $foodMade !== null;
         $foodMade ??= in_array($order->status, [Order::STATUS_READY, Order::STATUS_SERVED], true);
 
         foreach ($order->items()->get() as $item) {
             $this->restoreItemStock($item);
+            // Nobody was asked: a dish the kitchen never made goes back on the shelf
+            $this->outsourced->giveBack($order, $item, (int) $item->quantity, $foodMade && ($asked || ! $item->no_kitchen), 'cancelled');
         }
 
         if ($wasServed) {
@@ -805,6 +821,11 @@ class OrderService
             ? app(MenuComboService::class)->resolve($menuItem, (array) ($line['combo_picks'] ?? []))
             : null;
 
+        // Uber Eats, PickMe Food... or wholesale: a price of its own beats the menu's
+        if ($menuItem) {
+            $basePrice = app(DeliveryServiceCatalog::class)->priceFor($menuItem, $order->delivery_service, $order->price_type) ?? $basePrice;
+        }
+
         if ($combo) {
             $options = array_map(fn ($d) => ['group' => $d['group'], 'name' => $d['menu_item']->name, 'price' => $d['price']], $combo['dishes']);
             $delta   = $combo['delta'];
@@ -817,7 +838,14 @@ class OrderService
             }
         }
 
-        $item = OrderItem::create([
+        // Bought ready made: out of its own stock, and maybe not for the kitchen
+        $bought = $menuItem ? $this->outsourced->sell($order, $menuItem, $qty) : [];
+        $parts  = array_map(fn ($d) => $this->outsourced->sell($order, $d['menu_item'], $qty), $combo['dishes'] ?? []);
+        if ($parts !== [] && collect($parts)->every(fn ($p) => ! empty($p['no_kitchen']))) {
+            $bought = ['no_kitchen' => true, 'status' => 'served']; // nothing in the combo to cook
+        }
+
+        $item = OrderItem::create($bought + [
             'order_id'          => $order->id,
             'menu_item_id'      => $line['menu_item_id'] ?? null,
             'product_id'        => $productId,
@@ -830,8 +858,8 @@ class OrderService
             'status'            => $productId ? 'served' : 'pending',
         ]);
 
-        foreach ($combo['dishes'] ?? [] as $d) {
-            OrderItem::create([
+        foreach ($combo['dishes'] ?? [] as $k => $d) {
+            OrderItem::create($parts[$k] + [
                 'order_id'        => $order->id,
                 'menu_item_id'    => $d['menu_item']->id,
                 'combo_parent_id' => $item->id,
@@ -1006,6 +1034,32 @@ class OrderService
         ];
     }
 
+    /** Who delivers it and which prices it is sold at. A till that sends no service is an older one: nothing is changed. */
+    private function serviceFields(Business $business, array $data): array
+    {
+        $fields = [
+            'delivery_service' => null, 'delivery_service_name' => null, 'delivery_ref' => null,
+            'price_type'       => ($data['price_type'] ?? null) === DeliveryServiceCatalog::WHOLESALE ? DeliveryServiceCatalog::WHOLESALE : null,
+        ];
+        if ($data['order_type'] !== 'delivery' || empty($data['delivery_service'])) {
+            return $fields;
+        }
+
+        return [
+            ...$fields,
+            ...app(DeliveryServiceCatalog::class)->forOrder($business, $data['delivery_service'], $data['delivery_service_name'] ?? null),
+            'delivery_ref' => trim((string) ($data['delivery_ref'] ?? '')) ?: null,
+        ];
+    }
+
+    /** "Paid by Uber Eats" only makes sense on an order that service delivers. */
+    public function assertMethodFits(Order $order, string $paymentMethod): void
+    {
+        if ($paymentMethod === 'app' && ! $order->isAppDelivery()) {
+            throw ValidationException::withMessages(['payment_method' => "Order {$order->order_number} was not sent through a delivery app. Choose another payment method."]);
+        }
+    }
+
     private function generateOrderNumber(Business $business): string
     {
         $prefix = 'ORD-' . date('ymd') . '-';
@@ -1031,6 +1085,9 @@ class OrderService
                     'id'             => $order->id,
                     'number'         => $order->order_number,
                     'type'           => $order->order_type,
+                    'delivery_service' => $order->delivery_service_name,
+                    'delivery_ref'   => $order->delivery_ref,
+                    'price_type'     => $order->price_type ?? 'retail',
                     'status'         => $order->status,
                     'table'          => $order->table?->name,
                     'customer_name'  => $order->customer_name,

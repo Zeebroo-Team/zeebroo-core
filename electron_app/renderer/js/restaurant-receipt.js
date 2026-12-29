@@ -10,7 +10,8 @@
 (() => {
   const r2  = v => Math.round((Number(v) || 0) * 100) / 100;
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const METHOD = { cash: 'Cash', card: 'Card', transfer: 'Transfer' };
+  const METHOD = { cash: 'Cash', card: 'Card', transfer: 'Transfer', app: 'Delivery app' };
+  const methodName = (method, orders) => (method === 'app' && orders[0]?.delivery_service_name) || METHOD[method] || method;
   const sum = (list, f) => r2(list.reduce((s, o) => s + (Number(o[f]) || 0), 0));
   const nowStr = () => new Date().toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
 
@@ -22,7 +23,7 @@
     const delivery = first.order_type === 'delivery';
     const place    = first.table?.name
       ? { placeLabel: 'Table', place: first.table.name }
-      : { placeLabel: 'Type', place: first.type_label || (delivery ? 'Delivery' : 'Takeaway') };
+      : { placeLabel: 'Type', place: (first.type_label || (delivery ? 'Delivery' : 'Takeaway')) + (first.delivery_ref ? ` (${first.delivery_ref})` : '') };
     return {
       orderNumbers: [...new Set(orders.map(o => o.order_number).filter(Boolean))],
       ...place,
@@ -80,7 +81,7 @@
       _taxBreakdown:   plus.map(c => ({ name: c.label, type: 'flat', value: c.amount, amount: c.amount })),
       total:           r2(total),
       payment_method:       unpaid ? '' : method,
-      payment_method_label: unpaid ? 'Not paid' : (METHOD[method] || method),
+      payment_method_label: unpaid ? 'Not paid' : methodName(method, orders),
       amount_paid:     r2(total),
       amount_tendered: paidCash ? r2(tendered) : null,
       change_amount:   paidCash ? Math.max(0, r2(tendered - total)) : 0,
@@ -128,7 +129,7 @@
       lines,
       total:      r2(total),
       totalLabel: paid ? 'Total' : (added ? 'These items' : 'Total'),
-      status:     paid ? (METHOD[method] ? `Paid by ${METHOD[method]}` : 'Paid') : 'Not paid yet',
+      status:     paid ? (METHOD[method] ? `Paid by ${methodName(method, list)}` : 'Paid') : 'Not paid yet',
       footer:     paid
         ? (d.placeLabel === 'Table' ? 'Thank you! Please come again.' : 'Please keep this slip to collect your order.')
         : (d.placeLabel === 'Table' ? 'Please keep this slip. Your order is on its way.' : 'Please keep this slip to collect your order.'),

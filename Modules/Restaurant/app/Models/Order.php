@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Modules\Business\Models\Business;
 use Modules\Pos\Models\Sale;
+use Modules\Restaurant\Services\DeliveryServiceCatalog;
 
 class Order extends Model
 {
@@ -24,6 +25,10 @@ class Order extends Model
         'status',
         'customer_name',
         'customer_phone',
+        'delivery_service',
+        'delivery_service_name',
+        'delivery_ref',
+        'price_type',
         'delivery_address',
         'rider_name',
         'notes',
@@ -136,12 +141,18 @@ class Order extends Model
         };
     }
 
+    /** Delivered by Uber Eats, PickMe Food...: not by the restaurant itself. */
+    public function isAppDelivery(): bool
+    {
+        return $this->order_type === 'delivery' && $this->delivery_service && $this->delivery_service !== DeliveryServiceCatalog::OWN;
+    }
+
     public function typeLabel(): string
     {
         return match ($this->order_type) {
             'dine_in'  => 'Dine In',
             'takeaway' => 'Takeaway',
-            'delivery' => 'Delivery',
+            'delivery' => $this->isAppDelivery() ? 'Delivery - ' . $this->delivery_service_name : 'Delivery',
             default    => ucfirst($this->order_type),
         };
     }

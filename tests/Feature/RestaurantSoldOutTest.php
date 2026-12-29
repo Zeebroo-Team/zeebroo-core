@@ -36,6 +36,10 @@ beforeEach(function () {
     Schema::table('restaurant_menu_items', function (Blueprint $t) {
         $t->unsignedBigInteger('file_manager_file_id')->nullable();
         $t->json('option_groups')->nullable();
+        $t->json('combo_groups')->nullable();
+        $t->boolean('is_outsourced')->default(false);
+        $t->boolean('outsource_track_stock')->default(true);
+        $t->decimal('outsource_stock', 12, 3)->default(0);
     });
     DB::table('businesses')->insert([['id' => 3, 'user_id' => 1, 'name' => 'Cafe'], ['id' => 4, 'user_id' => 2, 'name' => 'Other']]);
     DB::table('restaurant_menu_categories')->insert(['id' => 1, 'business_id' => 3, 'name' => 'Mains']);
@@ -81,7 +85,7 @@ it('brings a dish back by itself at the time the till sent', function () {
     Carbon::setTestNow('2026-12-21 23:29:00');
     $this->getJson($this->url)->assertJsonPath('data.*.id', [1]);
     Carbon::setTestNow('2026-12-21 23:31:00');
-    $this->getJson($this->url)->assertExactJson(['data' => []]);
+    $this->getJson($this->url)->assertExactJson(['data' => [], 'stock' => []]);
 });
 
 it('refuses a time that has passed and a dish of another business', function () {

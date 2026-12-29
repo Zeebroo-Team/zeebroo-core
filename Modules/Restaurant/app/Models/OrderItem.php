@@ -23,6 +23,8 @@ class OrderItem extends Model
         'options',
         'status',
         'combo_parent_id',
+        'no_kitchen',
+        'outsource_batches',
     ];
 
     protected $casts = [
@@ -31,6 +33,8 @@ class OrderItem extends Model
         'food_cost'  => 'decimal:4',
         'stock_allocations' => 'array',
         'options'           => 'array',
+        'no_kitchen'        => 'boolean', // an outsourced dish the kitchen never sees
+        'outsource_batches' => 'array',
     ];
 
     public function order(): BelongsTo

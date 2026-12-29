@@ -50,7 +50,10 @@
   }
 
   function orderTitle(order) {
-    if (order.order_type === 'delivery') return 'DELIVERY';
+    if (order.order_type === 'delivery') {
+      const app = window.RstDelivery?.appOf([order]);
+      return app ? `${app.toUpperCase()}${order.delivery_ref ? ` ${order.delivery_ref}` : ''}` : 'DELIVERY';
+    }
     if (order.order_type === 'takeaway') return 'TAKEAWAY';
     return order.table?.name ? `Table: ${order.table.name}` : 'Dine in';
   }
@@ -79,7 +82,7 @@
     });
     for (const it of flat) {
       if (!it || it.status === 'cancelled') continue;
-      if (it.product_id || it.productId) continue; // an Inventory product: nothing to make
+      if (it.product_id || it.productId || it.no_kitchen) continue; // an Inventory product or ready-made dish: nothing to make
       const st = (it.menu_item_id && byItem[it.menu_item_id]) || first;
       if (!groups.has(st.id)) groups.set(st.id, []);
       groups.get(st.id).push({

@@ -70,6 +70,10 @@ class ProductStockLayerService
             }
         }
 
+        if ($grn->isOutsourced()) {
+            app(\Modules\Restaurant\Services\OutsourceStockService::class)->receive($grn);
+        }
+
         $grn->stock_applied = true;
         $grn->save();
     }

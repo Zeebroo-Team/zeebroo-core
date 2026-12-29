@@ -50,6 +50,8 @@ class SaleOrderDetailsService
             'customer_phone'   => $order->customer_phone,
             'delivery_address' => $order->delivery_address,
             'rider_name'       => $order->rider_name,
+            'delivery_ref'     => $order->delivery_ref,
+            'price_type'       => $order->price_type,
             'notes'            => $order->notes,
             'discount_label'   => (float) $order->discount_amount > 0 ? $this->orders->discountLabel($order) : null,
             'discount_amount'  => round((float) $order->discount_amount, 2),

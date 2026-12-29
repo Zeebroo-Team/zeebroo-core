@@ -8,6 +8,7 @@ use Illuminate\Http\Request;
 use Modules\Business\Models\Business;
 use Modules\Restaurant\Http\Controllers\Concerns\ResolvesRestaurantBusiness;
 use Modules\Restaurant\Models\MenuItem;
+use Modules\Restaurant\Services\OutsourceStockService;
 use Modules\Restaurant\Services\SoldOutService;
 
 class SoldOutApiController extends Controller
@@ -22,7 +23,11 @@ class SoldOutApiController extends Controller
         $business = $this->requireBusiness($request);
         if (! $business instanceof Business) return $business;
 
-        return response()->json(['data' => $this->soldOut->current($business)]);
+        return response()->json([
+            'data'  => $this->soldOut->current($business),
+            // Outsourced dishes: what is left of each, for the tills (they ask every few seconds)
+            'stock' => (object) app(OutsourceStockService::class)->levels($business),
+        ]);
     }
 
     public function dishes(Request $request): JsonResponse

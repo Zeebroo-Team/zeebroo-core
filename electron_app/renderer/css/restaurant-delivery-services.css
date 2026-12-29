@@ -1,0 +1,85 @@
+/* Restaurant delivery services (js/restaurant-delivery-services.js) */
+
+.rds-logo {
+  flex-shrink: 0; width: 30px; height: 30px; border-radius: 7px; overflow: hidden;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); font-size: 13px;
+}
+.rds-logo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* The PickMe image is wide: show all of it on its own yellow */
+.rds-logo.rds-logo-pickme { background: #fdb913; }
+.rds-logo-pickme img { object-fit: contain; }
+
+/* Settings window */
+.mac-window.rds-window { width: 440px; }
+.rds-window .rss-row { min-height: 48px; }
+.rds-window .rds-logo .fa { width: auto; color: inherit; }
+.rds-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rds-row-acts { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+.rds-icon-btn { width: 28px; height: 28px; padding: 0; border: 0; border-radius: 7px; background: none; color: var(--mac-muted, var(--text-muted)); font-size: 12px; cursor: pointer; }
+.rds-icon-btn:hover { background: var(--mac-hover, var(--surface2)); color: var(--text); }
+.rds-icon-btn + .rds-icon-btn { margin-left: -6px; }
+.rds-icon-btn.rds-icon-del:hover { color: #ff3b30; }
+button.rss-row.rds-add, button.rss-row.rds-delete {
+  width: 100%; border-width: 0; background: none; font: inherit; font-size: 13px; cursor: pointer; justify-content: flex-start; gap: 8px;
+}
+button.rss-row.rds-add { color: var(--accent); border-top: .5px solid var(--mac-line, var(--border-light)); }
+button.rss-row.rds-delete { color: #ff3b30; justify-content: center; }
+button.rss-row:is(.rds-add, .rds-delete):hover { background: var(--mac-hover, var(--surface2)); }
+.rds-window :is(.rds-icon-btn, .rds-add, .rds-delete):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.rds-edit-top { display: flex; align-items: center; gap: 10px; margin: 2px 4px 16px; }
+.rds-edit-top .rds-logo { width: 56px; height: 56px; border-radius: 13px; font-size: 22px; }
+.rds-input { flex: 1; min-width: 0; padding: 0; border: 0; outline: none; background: none; box-shadow: none; font: inherit; font-size: 13px; text-align: right; color: var(--text); }
+.rds-window .rss-row:focus-within:has(.rds-input) { box-shadow: inset 0 0 0 2px rgba(0,122,255,.45); border-radius: 10px; }
+
+/* Pick a service: POS cart and New Order window */
+.rds-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+#rds-pos-pick { padding: 6px 12px; border-bottom: 1px solid var(--border-light); }
+/* Short screens: the delivery fields and the items scroll together between the header and the footer */
+#rst-pos-cart:has(#rst-pos-delivery-fields:not([style*="none"])) { overflow-y: auto; }
+#rst-pos-cart:has(#rst-pos-delivery-fields:not([style*="none"])) > #rst-pos-panel { flex: 1 0 auto; overflow: visible; }
+#rst-pos-cart:has(#rst-pos-delivery-fields:not([style*="none"])) #rst-pos-items { flex: 1 0 auto; overflow: visible; }
+#rst-pos-cart > #rst-pos-cart-hdr { position: sticky; top: 0; z-index: 2; background: var(--surface); }
+#rst-pos-cart > #rst-pos-footer { position: sticky; bottom: 0; z-index: 2; flex-shrink: 0; background: var(--surface); }
+.rds-pos-fee-row .rst-pos-input { min-width: 0; width: 0; }
+.rds-pos-fee-row .rst-pos-input + .rst-pos-field-lbl { min-width: 0; }
+#rds-pos-pick:has(.rds-fixed) { display: block; padding: 6px 12px; }
+.rds-card {
+  display: flex; align-items: center; justify-content: center; gap: 5px; min-width: 0; height: 30px; padding: 0 5px;
+  border: 1.5px solid var(--border); border-radius: 7px; background: var(--surface); color: var(--text-muted);
+  font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; transition: border-color .15s, background .15s, color .15s;
+}
+.rds-card .rds-logo { width: 18px; height: 18px; border-radius: 4px; font-size: 9px; }
+.rds-card > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rds-card:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); color: var(--text); }
+.rds-card.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--surface)); color: var(--text); }
+.rds-card:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent); }
+.rds-fixed { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--text); }
+.rds-fixed .rds-logo { width: 24px; height: 24px; border-radius: 6px; font-size: 11px; }
+#rds-pos-type.rpr-seg { margin-left: auto; }
+#rds-pos-type:has(.rds-type-fixed) { background: none; }
+.rds-type-fixed { font-size: 12.5px; font-weight: 600; color: var(--accent); }
+#rds-om-pick { margin-bottom: 8px; }
+#rds-om-type { width: 100%; margin: 0; }
+#rds-om-type button { flex: 1; justify-content: center; }
+
+/* Menu item window: Prices tab */
+.rds-prices { border: 1px solid var(--border); border-radius: 10px; background: var(--surface); overflow: hidden; }
+.rds-prices-head, .rds-prices-row { display: grid; grid-template-columns: minmax(0, 1fr) 104px 104px; gap: 8px; align-items: center; padding: 8px 10px; }
+.rds-prices-head { padding-bottom: 6px; font-size: 11px; font-weight: 600; color: var(--text-muted); text-align: right; }
+.rds-prices-row { border-top: 1px solid var(--border-light); }
+.rds-prices-name { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; font-weight: 600; color: var(--text); }
+.rds-prices-name > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rds-prices-row input.rt-form-input { width: 100%; padding: 7px 9px; text-align: right; font-variant-numeric: tabular-nums; }
+.rds-prices-normal { padding-right: 10px; text-align: right; font-size: 13px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+.rds-hint { margin: 0; font-size: 11.5px; line-height: 1.5; color: var(--text-muted); }
+.rds-link { align-self: flex-start; margin-top: -8px; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: 12px; cursor: pointer; }
+.rds-link:hover { text-decoration: underline; }
+
+/* Payment: "Paid by Uber Eats" gets a row of its own */
+.rst-pay-methods { flex-wrap: wrap; }
+#rst-pay-app { flex-basis: 100%; }
+
+.roo-service { padding: 1px 6px; border-radius: 6px; background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); font-size: 11px; font-weight: 600; white-space: nowrap; }
+
+@media (prefers-reduced-motion: reduce) { .rds-card { transition: none; } }

@@ -36,6 +36,12 @@ class PosGoodsReceiveNoteApiController extends Controller
             $payment,
         );
 
+        // People who only buy outsourced food for the restaurant see just those GRNs
+        $kind = $request->query('kind');
+        if (in_array($kind, [GoodsReceiveNote::KIND_OUTSOURCE, 'product'], true)) {
+            $notes = $notes->filter(fn (GoodsReceiveNote $g) => $g->isOutsourced() === ($kind !== 'product'))->values();
+        }
+
         if ($limit) {
             $notes = $notes->take($limit);
         }
@@ -330,6 +336,7 @@ class PosGoodsReceiveNoteApiController extends Controller
             'purchase_id'     => $g->purchase_id,
             'po_number'       => $g->purchase?->po_number,
             'supplier_name'   => $g->resolvedSupplierName(),
+            'is_outsourced'   => $g->isOutsourced(),
             'received_date'   => $g->received_date?->format('Y-m-d'),
             'total'           => round((float) $g->total, 2),
             'payment_method'       => $g->payment_method,
@@ -338,6 +345,8 @@ class PosGoodsReceiveNoteApiController extends Controller
             'payment_status'        => $g->paymentStatus(),
             'payment_status_label'  => $g->paymentStatusLabel(),
             'amount_paid'           => round($this->settlement->amountPaid($g), 2),
+            'returned_total'        => round((float) $g->returned_total, 2),
+            'supplier_credit'       => $g->supplierCredit(),
             'amount_outstanding'    => round($this->settlement->amountOutstanding($g), 2),
             'approval_status'       => $g->approval_status,
             'approval_status_label' => $g->approvalStatusLabel(),
@@ -362,8 +371,12 @@ class PosGoodsReceiveNoteApiController extends Controller
             'items'       => ($g->relationLoaded('items') ? $g->items : collect())->map(fn ($item) => [
                 'id'                 => $item->id,
                 'product_id'         => $item->product_id,
-                'product_name'       => $item->product?->name ?? $item->purchaseItem?->product?->name ?? '—',
+                'product_name'       => $item->product?->name ?? $item->purchaseItem?->product?->name ?? $item->item_name ?? '-',
                 'sku'                => $item->product?->sku,
+                // Outsourced dishes
+                'menu_item_id'       => $item->menu_item_id,
+                'expires_on'         => $item->expires_on?->format('Y-m-d'),
+                'quantity_returned'  => round((float) $item->quantity_returned, 3),
                 'quantity_received'  => round((float) $item->quantity_received, 3),
                 'unit_cost'          => round((float) $item->unit_cost, 2),
                 'selling_unit_price' => $item->selling_unit_price ? round((float) $item->selling_unit_price, 2) : null,

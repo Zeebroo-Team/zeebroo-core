@@ -6,6 +6,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Modules\Business\Models\Business;
+use Modules\Restaurant\Models\IngredientBatch;
 use Modules\Restaurant\Models\ItemRemoval;
 use Modules\Restaurant\Models\Order;
 use Modules\Restaurant\Models\OrderItem;
@@ -18,11 +19,17 @@ use Modules\Restaurant\Models\OrderItem;
  *  - a cancelled order or a removed dish whose food was made: one movement
  *    per ingredient, all with the same order and note, made in one go.
  * Those order movements are put back together into one entry here. An entry
- * is known by its first (lowest) movement id.
+ * is known by its first movement id.
+ *
+ * An ingredient that expired is one movement that points to its batch.
+ *
+ * Outsourced dishes (bought ready made) have movements of their own: thrown away
+ * by hand or with an order, and "expired" when their last day is over. Their ids
+ * start with an "o"; the rest works the same, and an order's join its entry.
  */
 class WasteService
 {
-    public const SOURCES = ['manual' => 'By hand', 'cancelled' => 'Cancelled order', 'removed' => 'Removed dish'];
+    public const SOURCES = ['manual' => 'By hand', 'cancelled' => 'Cancelled order', 'removed' => 'Removed dish', 'expired' => 'Expired'];
 
     public const PER_PAGE = 30;
 
@@ -60,7 +67,7 @@ class WasteService
         $page  = min($page, $pages);
 
         return [
-            'data'    => $list->forPage($page, self::PER_PAGE)->map(fn (array $e) => collect($e)->except(['search', 'ingredients', 'lines', 'type'])->all())->values()->all(),
+            'data'    => $list->forPage($page, self::PER_PAGE)->map(fn (array $e) => collect($e)->except(['search', 'ingredients', 'lines', 'type', 'row'])->all())->values()->all(),
             'meta'    => ['page' => $page, 'pages' => $pages, 'total' => $list->count(), 'per_page' => self::PER_PAGE],
             'tiles'   => $this->tiles($list),
             'reasons' => $reasons,
@@ -76,22 +83,20 @@ class WasteService
      */
     public function entries(Business $business, string $start, string $end, string $tz): Collection
     {
-        $rows = $this->rows($business)
-            ->where('t.created_at', '>=', $start)->where('t.created_at', '<', $end)
-            ->orderBy('t.id')
-            ->get();
+        $rows = $this->rows($business, fn ($q) => $q->where('t.created_at', '>=', $start)->where('t.created_at', '<', $end));
 
         $events  = $this->group($rows);
         $orders  = $this->orders($events);
         $removed = $this->removals($events);
 
-        return $events->map(fn (array $e) => $this->summary($e, $orders, $removed, $tz))->sortByDesc('id')->values();
+        return $events->map(fn (array $e) => $this->summary($e, $orders, $removed, $tz))->sortBy([['at', 'desc'], ['row', 'desc']])->values();
     }
 
     /** One entry in full: every ingredient, and the order it came from. Null = not this business's waste. */
-    public function show(Business $business, int $id, ?string $till = null): ?array
+    public function show(Business $business, string $id, ?string $till = null): ?array
     {
-        $first = $this->rows($business)->where('t.id', $id)->first();
+        $outsourced = str_starts_with($id, 'o');
+        $first      = $this->rows($business, fn ($q) => $q->where('t.id', (int) ltrim($id, 'o')), $outsourced ? 'outsourced' : 'ingredients')->first();
         if (! $first) {
             return null;
         }
@@ -99,13 +104,11 @@ class WasteService
         $rows = collect([$first]);
         if ($first->reference_type === Order::class) {
             $until = CarbonImmutable::parse($first->created_at)->addSeconds(self::SAME_EVENT_SECONDS)->toDateTimeString();
-            $rows  = $this->rows($business)
-                ->where('t.id', '>=', $first->id)
-                ->where('t.reference_type', Order::class)->where('t.reference_id', $first->reference_id)
+            $rows  = $this->rows($business, fn ($q, string $orderColumn) => $q
+                ->where($orderColumn, $first->reference_id)
                 ->where('t.notes', $first->notes)
-                ->where('t.created_at', '<=', $until)
-                ->orderBy('t.id')
-                ->get();
+                ->where('t.created_at', '>=', $first->created_at)->where('t.created_at', '<=', $until))
+                ->where('reference_type', Order::class)->values();
         }
 
         $tz      = $this->reports->timezone($business, $till);
@@ -113,7 +116,7 @@ class WasteService
         $events  = collect([$event]);
         $orders  = $this->orders($events);
         $removed = $this->removals($events);
-        $entry   = collect($this->summary($event, $orders, $removed, $tz))->except(['search', 'ingredients'])->all();
+        $entry   = collect($this->summary($event, $orders, $removed, $tz))->except(['search', 'ingredients', 'row'])->all();
 
         $order = $first->reference_type === Order::class ? $orders->get((int) $first->reference_id) : null;
         $entry['order'] = $order ? [
@@ -125,14 +128,57 @@ class WasteService
             'customer'   => $order->customer_name ?: null,
             'status'     => $order->status,
         ] : null;
-        $entry['dishes'] = $this->dishes($entry, $order, $removed->get($first->id));
+        $entry['dishes'] = $this->dishes($entry, $order, $removed->get($first->uid));
 
         return $entry;
     }
 
     // ── Reading ─────────────────────────────────────────────────────────────
 
-    private function rows(Business $business)
+    /**
+     * Waste movements of ingredients and outsourced dishes, in one shape, oldest first.
+     *
+     * @param  callable  $where  (query, order id column) => limits the rows
+     * @param  ?string  $only  ingredients / outsourced
+     */
+    private function rows(Business $business, callable $where, ?string $only = null): Collection
+    {
+        $out = collect();
+        if ($only !== 'outsourced') {
+            $query = $this->ingredientRows($business);
+            $where($query, 't.reference_id');
+            $out = $query->orderBy('t.id')->get()->each(function ($r) {
+                $r->uid  = (string) $r->id;
+                $r->kind = $r->reference_type === IngredientBatch::class ? 'expired' : 'ingredient';
+            });
+        }
+        if ($only !== 'ingredients') {
+            $query = $this->outsourcedRows($business);
+            $where($query, 't.order_id');
+            $out = $out->concat($query->orderBy('t.id')->get()->each(function ($r) {
+                $r->uid            = 'o' . $r->id;
+                $r->kind           = $r->type === 'expired' ? 'expired' : 'outsourced';
+                $r->reference_type = $r->reference_id ? Order::class : null;
+                $r->unit           = 'pcs';
+                $r->ingredient_id  = 'm' . $r->ingredient_id;
+            }));
+        }
+
+        return $out->sortBy('created_at')->values(); // a stable sort: ingredients stay first within a second
+    }
+
+    private function outsourcedRows(Business $business)
+    {
+        return DB::table('restaurant_outsource_moves as t')
+            ->leftJoin('restaurant_menu_items as m', 'm.id', '=', 't.menu_item_id')
+            ->where('t.business_id', $business->id)->whereIn('t.type', ['waste', 'expired'])
+            ->select([
+                't.id', 't.type', 't.menu_item_id as ingredient_id', 't.quantity_change', 't.quantity_after', 't.unit_cost', 't.reason', 't.notes',
+                't.order_id as reference_id', 't.user_name', 't.created_at', 't.item_name as name', 'm.outsource_cost as cost_per_unit',
+            ]);
+    }
+
+    private function ingredientRows(Business $business)
     {
         return DB::table('restaurant_stock_transactions as t')
             ->join('restaurant_ingredients as i', 'i.id', '=', 't.ingredient_id')
@@ -145,7 +191,7 @@ class WasteService
     }
 
     /**
-     * Rows sorted by id in, events out. Order rows join the open event with the
+     * Rows oldest first in, events out. Order rows join the open event with the
      * same order and note while it is still seconds old.
      *
      * @return Collection<int, array{rows: Collection}>
@@ -212,7 +258,7 @@ class WasteService
                 ->sortBy(fn (ItemRemoval $x) => [$name !== null && ! str_starts_with((string) $x->name, $name) ? 1 : 0, abs($x->created_at->getTimestamp() - $at->getTimestamp())])
                 ->first();
 
-            return [$r->id => $best];
+            return [$r->uid => $best];
         })->filter();
     }
 
@@ -220,6 +266,9 @@ class WasteService
 
     private function source(object $row): string
     {
+        if ($row->kind === 'expired') {
+            return 'expired';
+        }
         if ($row->reference_type !== Order::class) {
             return 'manual';
         }
@@ -253,7 +302,7 @@ class WasteService
         $cost = $r->unit_cost !== null ? (float) $r->unit_cost : (float) $r->cost_per_unit;
 
         return [
-            'ingredient_id' => (int) $r->ingredient_id,
+            'ingredient_id' => $r->ingredient_id, // m + number: an outsourced dish
             'name'          => $r->name,
             'unit'          => $r->unit,
             'quantity'      => $qty,
@@ -271,17 +320,18 @@ class WasteService
         $first  = $rows->first();
         $source = $this->source($first);
         $lines  = $rows->map(fn ($r) => $this->line($r))->values();
-        $order  = $source === 'manual' ? null : $orders->get((int) $first->reference_id);
-        $removal = $removed->get($first->id);
+        $order  = $first->reference_type !== Order::class ? null : $orders->get((int) $first->reference_id);
+        $removal = $removed->get($first->uid);
 
         $reason = match ($source) {
             'manual'    => $first->reason ?: ($first->notes ?: 'No reason given'),
             'removed'   => $removal?->reason ?: 'Removed dish',
             'cancelled' => 'Order cancelled',
+            'expired'   => 'Expired',
         };
 
         $title = match ($source) {
-            'manual'    => $first->name,
+            'manual', 'expired' => $first->name,
             'removed'   => $this->removedTitle((string) $first->notes, $removal),
             'cancelled' => 'Order ' . ($order?->order_number ?? '#' . $first->reference_id),
         };
@@ -289,12 +339,13 @@ class WasteService
         $by = $source === 'removed' && $removal?->removed_by_name ? $removal->removed_by_name : $first->user_name;
 
         return [
-            'id'           => (int) $first->id,
+            'id'           => $first->uid,
+            'row'          => (int) $first->id,
             'source'       => $source,
             'source_label' => self::SOURCES[$source],
             'title'        => $title,
             'reason'       => $reason,
-            'notes'        => $source === 'manual' && $first->reason && $first->notes && $first->notes !== $first->reason ? $first->notes : null,
+            'notes'        => in_array($source, ['manual', 'expired'], true) && $first->reason && $first->notes && $first->notes !== $first->reason ? $first->notes : null,
             'order_number' => $order?->order_number,
             'order_type'   => $order ? (self::TYPES[$order->order_type] ?? $order->order_type) : null,
             'type'         => $order?->order_type, // the key, for the order type filter of Reports

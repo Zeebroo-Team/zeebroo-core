@@ -17,6 +17,7 @@ class IngredientPurchaseOrderItem extends Model
         'unit_cost',
         'line_total',
         'sort_order',
+        'expires_on',
     ];
 
     protected $casts = [
@@ -24,6 +25,7 @@ class IngredientPurchaseOrderItem extends Model
         'unit_cost'  => 'decimal:4',
         'line_total' => 'decimal:2',
         'sort_order' => 'integer',
+        'expires_on' => 'date:Y-m-d',
     ];
 
     public function purchaseOrder(): BelongsTo

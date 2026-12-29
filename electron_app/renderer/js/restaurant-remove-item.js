@@ -50,7 +50,7 @@
       }
 
       // An Inventory product (a soda bottle) is never cooked: no reason to ask
-      const started = !item.product_id && (order.status !== 'pending' || (item.status || 'pending') !== 'pending');
+      const started = !item.product_id && !item.no_kitchen && (order.status !== 'pending' || (item.status || 'pending') !== 'pending');
       const done = started || item.quantity > 1
         ? await askWindow(order, item, started)
         : await askConfirm(order, item);
@@ -58,6 +58,7 @@
 
       toast(done.order.status === 'cancelled' ? 'That was the last dish, so the order is cancelled.' : `${done.quantity} x ${item.name} removed`, 'success');
       onDone(done.order);
+      window.RstSoldOut.load(); // an outsourced dish may be back in stock
       window.rstKitchenPrint?.(order, [{ ...item, quantity: done.quantity, status: 'pending' }], { cancelled: true })
         ?.catch(err => toast(`Kitchen ticket not printed: ${err?.message || err}`, 'error'));
     } finally {
@@ -83,7 +84,7 @@
     const ok = await appConfirm({
       minimal: true, danger: true,
       title: `Remove ${item.name}?`,
-      message: item.product_id ? 'It goes back into stock.' : 'The kitchen has not started it. A CANCELLED ticket is printed for them.',
+      message: item.no_kitchen ? 'It goes back into stock. If it was thrown away, record it in Wastage too.' : item.product_id ? 'It goes back into stock.' : 'The kitchen has not started it. A CANCELLED ticket is printed for them.',
       confirmText: 'Remove', cancelText: 'Keep it',
     });
     if (!ok) return null;

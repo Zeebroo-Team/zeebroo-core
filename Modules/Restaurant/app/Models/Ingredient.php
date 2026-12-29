@@ -19,12 +19,16 @@ class Ingredient extends Model
         'quantity',
         'low_stock_threshold',
         'cost_per_unit',
+        'expiry_days',
+        'auto_waste_expired',
     ];
 
     protected $casts = [
         'quantity'            => 'decimal:3',
         'low_stock_threshold' => 'decimal:3',
         'cost_per_unit'       => 'decimal:4',
+        'expiry_days'         => 'integer',
+        'auto_waste_expired'  => 'boolean',
     ];
 
     public function business(): BelongsTo

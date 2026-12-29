@@ -148,7 +148,10 @@ class SupplierDetailService
     public function summaryFor(Supplier $supplier): array
     {
         $purchases = $this->purchasesForSupplier($supplier);
-        $grns = $this->grnsForSupplier($supplier);
+        // GRNs of outsourced dishes have no purchase order, but are owed all the same
+        $grns = $this->grnsForSupplier($supplier)->concat(
+            GoodsReceiveNote::query()->where('supplier_id', $supplier->id)->where('kind', GoodsReceiveNote::KIND_OUTSOURCE)->get()
+        );
         $cashPayments = $this->cashLedgerForSupplier($supplier);
         $cheques = $this->chequesForSupplier($supplier);
         $creditGrns = $this->creditGrnsForSupplier($grns);

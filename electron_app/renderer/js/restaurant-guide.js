@@ -195,13 +195,13 @@
             {
               icon: 'fa-carrot', name: 'Ingredients', group: 'Inventory tab',
               what: 'Shows each ingredient (rice, chicken, oil, ...) with how much you have and its unit.',
-              how: ['Open the Inventory tab and click Ingredients.', 'Click Add Ingredient and enter its name and unit (kg, litre, pieces).', 'Set a low stock level so you are warned when it gets low.'],
-              next: 'Ingredients below their low stock level are marked, so you can restock in time.',
+              how: ['Open the Inventory tab and click Ingredients.', 'Click Add Ingredient and enter its name and unit (kg, litre, pieces).', 'Set a low stock level so you are warned when it gets low.', 'For food that goes bad, set after how many days it expires, and choose if expired stock moves to Wastage by itself.'],
+              next: 'Ingredients below their low stock level are marked. The Expires column shows the nearest date: click it to see or change every date.',
             },
             {
               icon: 'fa-truck-ramp-box', name: 'Stock In', group: 'Ingredients list',
               what: 'Records stock that has just arrived, so the quantity goes up.',
-              how: ['Open the Inventory tab and click Ingredients.', 'Click Stock In next to the ingredient.', 'Enter the quantity you received and press Receive.'],
+              how: ['Open the Inventory tab and click Ingredients.', 'Click Stock In next to the ingredient.', 'Enter the quantity you received and when it expires, then press Add Stock.'],
               next: 'The ingredient quantity increases by the amount you entered.',
             },
             {
@@ -219,13 +219,13 @@
             {
               icon: 'fa-file-invoice', name: 'Purchase Orders', group: 'Inventory tab',
               what: 'Lets you order ingredients from your suppliers and follow each order until it arrives. It is in the Inventory tab.',
-              how: ['Open the Inventory tab and click Purchase Orders, then Ingredients.', 'Click New PO, choose Ingredients, then pick the supplier, the ingredients and the quantities.', 'When the goods arrive, receive the order.'],
+              how: ['Open the Inventory tab and click Purchase Orders, then Ingredients.', 'Click New PO, choose Ingredients, then pick the supplier, the ingredients and the quantities.', 'When the goods arrive, receive the order and check the expiry dates.'],
               next: 'Received items are added to your ingredient stock.',
             },
             {
-              id: 'rb-inv-suppliers', icon: 'fa-building-user', name: 'Suppliers',
+              id: 'rb-rst-suppliers', icon: 'fa-building-user', name: 'Suppliers', group: 'Purchasing',
               what: 'Opens your supplier list, with contact details and history for each one.',
-              how: ['In the Inventory tab, click Suppliers.', 'Click New Supplier and enter the name and contact details.', 'Click a supplier in the list to see or edit the details.'],
+              how: ['In the Restaurant tab, click Suppliers. It is also in the Inventory tab.', 'Click New Supplier and enter the name and contact details.', 'Click a supplier in the list to see or edit the details.'],
               next: 'The supplier can be picked when you make a purchase order.',
             },
           ],
@@ -352,6 +352,18 @@
               next: 'Bills and slips print on this printer. The same setting is in Restaurant POS - Setup.',
             },
             {
+              id: 'rb-rst-delivery', icon: 'fa-motorcycle', name: 'Delivery Services',
+              what: 'Chooses who delivers your food: your own riders, Uber Eats, PickMe Food, or any other service you add.',
+              how: ['Click Delivery Services.', 'Switch each service on or off, or click Add delivery service.', 'To change or delete a service you added, click the pencil or the bin next to it. Own Delivery, Uber Eats and PickMe Food can only be switched off.', 'Choose which one is selected first, then press Save.', 'Open a dish in Menu Items and use the Prices tab to give it a different price for each service.'],
+              next: 'The services show in Restaurant POS under Delivery. Choosing one changes the prices.',
+            },
+            {
+              id: 'rb-rst-outsource', icon: 'fa-truck-ramp-box', name: 'Outsource GRN',
+              what: 'Shows the GRNs of food you buy ready made, such as rolls and cakes, and adds new ones to the stock.',
+              how: ['First open the dish in Menu Items, go to its Outsourced tab and switch it on. Set the expiry days there too.', 'Click Outsource GRN to see your saved GRNs. Filter them by payment, supplier or date, and click one to pay it, print it or return food.', 'To add one, click New GRN and search the item.', 'Enter the quantity, what one costs and, if needed, the expiry date.', 'Choose the supplier if you want to, and pay now or pick Pay later.', 'Press Save GRN.'],
+              next: 'The POS shows how many are left. The GRN is in Inventory under Goods Receive, where you can pay it or return food to the supplier. Food that expires moves to Wastage by itself.',
+            },
+            {
               id: 'rb-rst-refresh', icon: 'fa-arrows-rotate', name: 'Refresh',
               what: 'Loads the latest data for the list you have open.',
               how: ['Click Refresh.'],
@@ -435,8 +447,8 @@
             {
               id: 'rb-rst-pos-delivery', icon: 'fa-motorcycle', name: 'Delivery',
               what: 'Starts an order that is delivered to the customer.',
-              how: ['Click Delivery to see the open orders.', 'Click New order, then add the items, the customer phone and the delivery address.', 'Enter the delivery fee and rider if you have them, then Send to Kitchen.'],
-              next: 'The delivery fee is added to the total and shown on the bill.',
+              how: ['Click Delivery to see the open orders.', 'Click New order and choose the delivery service. The prices change to the ones of that service.', 'Add the items. For your own delivery, also enter the phone, address, delivery fee and rider.', 'Press Send to Kitchen. After that the service cannot be changed.'],
+              next: 'Your own delivery fee is added to the total and shown on the bill.',
             },
             {
               id: 'rb-rst-pos-tables', icon: 'fa-table-cells-large', name: 'Tables',

@@ -183,6 +183,7 @@ class IngredientPurchaseApiController extends Controller
             'lines'          => ['required', 'array', 'min:1'],
             'lines.*.purchase_order_item_id' => ['required', 'integer'],
             'lines.*.quantity_received'       => ['required', 'numeric', 'min:0.001'],
+            'lines.*.expires_on'              => ['nullable', 'date_format:Y-m-d'],
         ]);
 
         try {
@@ -235,13 +236,15 @@ class IngredientPurchaseApiController extends Controller
             'items'                  => ($po->items ?? collect())->map(fn ($i) => [
                 'id'              => (int) $i->id,
                 'ingredient_id'   => (int) $i->ingredient_id,
-                'ingredient_name' => $i->ingredient?->name ?? '—',
+                'ingredient_name' => $i->ingredient?->name ?? '-',
                 'ingredient_unit' => $i->ingredient?->unit ?? '',
                 'quantity'        => round((float) $i->quantity, 3),
                 'unit_cost'       => round((float) $i->unit_cost, 4),
                 'line_total'      => round((float) $i->line_total, 2),
                 'qty_received'    => $i->quantityReceived(),
                 'qty_remaining'   => $i->quantityRemaining(),
+                'expires_on'      => $i->expires_on?->toDateString(),
+                'expiry_days'     => $i->ingredient?->expiry_days,
             ])->values()->all(),
             'grns'                   => ($po->grns ?? collect())->map(fn ($g) => [
                 'id'             => (int) $g->id,

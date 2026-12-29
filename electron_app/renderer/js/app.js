@@ -360,7 +360,9 @@ const _sbSubNavs = {
   ] },
   services:  { tabs:'#panel-services .fin-subnav-btn[data-svc]' },
   design:    { tabs:'#panel-design .fin-subnav-btn[data-ds]' },
-  restaurant:{ tabs:'#panel-restaurant > .fin-subnav .fin-subnav-btn[data-rst]' },
+  restaurant:{ tabs:'#panel-restaurant > .fin-subnav .fin-subnav-btn[data-rst]', extras:[
+    { btn:'#rb-rst-suppliers', icon:'fa-building-user', label:'Suppliers' },
+  ] },
   mail:      { tabs:'#panel-mail .fin-subnav-btn[data-mail]' },
   crm:       { tabs:'#panel-crm .fin-subnav-btn[data-crmsub]:not([style*="display:none"])', extras:[
     { btn:'#rb-crm-contacts', icon:'fa-address-book',   label:'Contacts', isActive:_sbTabActive('[data-crmsub="contacts"]') },
@@ -3228,7 +3230,7 @@ function _salRstOrdersHtml(sale, cur) {
   if (!orders.length) return '';
   const when = d => d ? new Date(d).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '-';
   const row  = (label, val) => val ? `<div class="sal-chq-row"><span>${label}</span><span>${val}</span></div>` : '';
-  const methodLabel = m => ({ cash: 'Cash', card: 'Card', transfer: 'Bank transfer', credit: 'Credit' }[m] || escHtml(m || '-'));
+  const methodLabel = m => ({ cash: 'Cash', card: 'Card', transfer: 'Bank transfer', credit: 'Credit', app: 'Delivery app' }[m] || escHtml(m || '-'));
 
   const blocks = orders.map(o => {
     const details = [
@@ -3238,6 +3240,8 @@ function _salRstOrdersHtml(sale, cur) {
       row('Phone', o.customer_phone ? escHtml(o.customer_phone) : ''),
       row('Delivery address', o.delivery_address ? escHtml(o.delivery_address) : ''),
       row('Rider', o.rider_name ? escHtml(o.rider_name) : ''),
+      row('App order no.', o.delivery_ref ? escHtml(o.delivery_ref) : ''),
+      row('Prices', o.price_type === 'wholesale' ? 'Wholesale' : ''),
       row('Ordered', escHtml(when(o.ordered_at))),
       row('Discount', o.discount_label
         ? `${escHtml(o.discount_label)}${o.discount_reason ? `<br><span class="sal-chq-who">${escHtml(o.discount_reason)}</span>` : ''}${o.discount_by ? `<br><span class="sal-chq-who">by ${escHtml(o.discount_by)}</span>` : ''}`
@@ -8840,7 +8844,7 @@ function applyFeatureVisibility() {
   // #rb-orders is set by _invPoApplyAccess() below (inventory and/or ingredient POs).
   // GRN and Cheques need stock management: the Purchasing group can now show for
   // ingredient POs alone.
-  btn('#rb-inv-grn',       bf('stock_management') && mp('inv_btn_grn'));
+  btn('#rb-inv-grn',       (bf('stock_management') && mp('inv_btn_grn')) || inv_ingr_po); // GRNs of outsourced items
   btn('#rb-inv-cheques',   bf('stock_management') && mp('inv_btn_cheques'));
   btn('#rb-inv-suppliers', mp('inv_btn_suppliers') || inv_ingr_po); // restaurant suppliers too
   btn('#rb-inv-barcodes',  mp('inv_btn_barcodes'));
@@ -8870,7 +8874,7 @@ function applyFeatureVisibility() {
       products:   bf('product_management') && mp('inv_tab_products'),
       ingredients: inv_ingr_po,
       po:         (bf('stock_management')  && mp('inv_tab_po')) || inv_ingr_po,
-      grn:        bf('stock_management')   && mp('inv_tab_grn'),
+      grn:        (bf('stock_management')  && mp('inv_tab_grn')) || inv_ingr_po, // see _grnOnlyOutsourced
       cheques:    bf('stock_management')   && mp('inv_tab_cheques'),
       audit:      _invStockOrProd          && mp('inv_tab_audit'),
       transfer:   _invStockOrProd          && mp('inv_tab_transfer'),
@@ -8954,9 +8958,18 @@ function applyFeatureVisibility() {
   btn('#rb-rst-kitchen-settings', rst_kitchen);
   btn('#rb-rst-reports',          rst_reports);
   btn('#rb-rst-waste',            rst_ingredients);
+  // Same rule as the Suppliers button in the Inventory tab
+  { const rst_suppliers = ((bf('product_management') || bf('stock_management')) && mp('inv_btn_suppliers')) || inv_ingr_po;
+    btn('#rb-rst-suppliers', rst_suppliers);
+    grp('#rb-rst-suppliers', rst_suppliers); }
   btn('#rb-rst-billing',          rst_pos || rst_orders);
   btn('#rb-rst-kitchen-printers', rst_pos || rst_orders);
   btn('#rb-rst-receipt-printer',  rst_pos || rst_orders);
+  btn('#rb-rst-delivery',         rst_pos || rst_orders);
+  { const rst_outsource = bf('restaurant') && (rst_ingredients || inv_purchasing);
+    btn('#rb-rst-outsource',      rst_outsource);
+    btn('#grn-add-outsource-btn', rst_outsource);
+    grp('#rb-rst-outsource',      rst_pos || rst_orders || rst_outsource); }
   $$('#panel-restaurant > .fin-subnav [data-rst]').forEach(b => { b.style.display = rst_any && _rstCanView(b.dataset.rst) ? '' : 'none'; });
 
   // ── Restaurant POS tab: group + per-button gating ──
@@ -12073,6 +12086,12 @@ const _notif = { list: [], unread: 0, modalFilter: 'all', pollTimer: null };
 const _notifIconMap = {
   stock_out:               { icon: 'fa-box',                  cls: 'danger'  },
   stock_low:               { icon: 'fa-box',                  cls: 'warning' },
+  outsource_low:           { icon: 'fa-truck-ramp-box',       cls: 'warning' },
+  outsource_expiring:      { icon: 'fa-hourglass-half',       cls: 'warning' },
+  outsource_expired:       { icon: 'fa-calendar-xmark',       cls: 'danger'  },
+  ingredient_expiring:     { icon: 'fa-hourglass-half',       cls: 'warning' },
+  ingredient_expired:      { icon: 'fa-calendar-xmark',       cls: 'danger'  },
+  ingredient_check:        { icon: 'fa-calendar-xmark',       cls: 'danger'  },
   bill_overdue:            { icon: 'fa-file-invoice-dollar',  cls: 'danger'  },
   loan_overdue:            { icon: 'fa-hand-holding-dollar',  cls: 'danger'  },
   rental_overdue:          { icon: 'fa-house',                cls: 'danger'  },
@@ -12224,6 +12243,25 @@ function _notifNavigate(n) {
     case 'stock_out':
     case 'stock_low':
       openStockListModal(n);
+      break;
+    case 'outsource_low':
+      window.RstOutsource?.open();
+      break;
+    case 'outsource_expiring':
+      activateTab('restaurant');
+      switchRstView('menu-items');
+      break;
+    case 'ingredient_expiring':
+    case 'ingredient_check':
+      _rstIngr.soonOnly = true;
+      $('#rst-ingr-search').value = '';
+      activateTab('inventory');
+      switchInvView('ingredients');
+      break;
+    case 'ingredient_expired':
+    case 'outsource_expired':
+      activateTab('restaurant');
+      switchRstView('waste');
       break;
     case 'bill_overdue':
       activateTab('finance');
@@ -19867,11 +19905,20 @@ const _grn = {
 };
 let _grnSearchTimer;
 
+/** Restaurant staff without the GRN permission see just the GRNs of outsourced items. */
+function _grnOnlyOutsourced() {
+  return !(hasFeature('stock_management') && hasMemberPerm('inv_tab_grn'));
+}
+
 async function _grnLoad() {
   const tbody = $('#grn-tbody');
   if (!tbody) return;
   tbody.innerHTML = `<tr><td colspan="7" class="inv-loading"><i class="fa fa-spinner fa-spin"></i> Loading…</td></tr>`;
-  const res = await API.grns(_grn.q, _grn.payment);
+  const onlyOut = _grnOnlyOutsourced();
+  if (onlyOut) { const add = $('#grn-add-direct-btn'); if (add) add.style.display = 'none'; }
+  const kindSel = $('#grn-kind-filter');
+  if (kindSel) kindSel.style.display = !onlyOut && hasFeature('restaurant') ? '' : 'none';
+  const res = await API.grns(_grn.q, _grn.payment, onlyOut ? 'outsource' : (kindSel?.value || ''));
   if (res.status !== 200) {
     tbody.innerHTML = `<tr><td colspan="7" class="inv-loading" style="color:#ef4444"><i class="fa fa-triangle-exclamation"></i> Failed to load</td></tr>`;
     return;
@@ -19910,8 +19957,8 @@ function _grnRenderList() {
   }
   tbody.innerHTML = _grn.list.map(g => `
     <tr class="po-row${_grn.activeGrnId === g.id ? ' po-row-active' : ''}" data-grn-id="${g.id}">
-      <td><strong>${g.grn_number}</strong></td>
-      <td>${g.po_number || '—'}</td>
+      <td><strong>${g.grn_number}</strong>${g.is_outsourced ? '<span class="grn-out-badge">Outsourced</span>' : ''}</td>
+      <td>${g.po_number || '-'}</td>
       <td>${g.supplier_name || '—'}</td>
       <td>${g.received_date || '—'}</td>
       <td style="text-align:right">${formatMoney((g.total||0), {currency: cur})}</td>
@@ -19961,7 +20008,8 @@ function _grnShowDetail(show) {
 function _grnRenderDetail(g) {
   const cur = window._activeSession?.currency || '';
   $('#grn-dv-number').textContent = g.grn_number;
-  $('#grn-dv-meta').innerHTML = `<span>${g.supplier_name || '—'}</span> &nbsp;|&nbsp; PO: <strong>${g.po_number || '—'}</strong> &nbsp;|&nbsp; ${g.received_date || '—'}`;
+  const origin = g.is_outsourced ? '<span class="grn-out-badge" style="margin-left:0">Outsourced</span>' : `PO: <strong>${g.po_number || '-'}</strong>`;
+  $('#grn-dv-meta').innerHTML = `<span>${escHtml(g.supplier_name || '-')}</span> &nbsp;|&nbsp; ${origin} &nbsp;|&nbsp; ${g.received_date || '-'}`;
 
   // Actions
   const actDiv = $('#grn-dv-actions');
@@ -19978,8 +20026,8 @@ function _grnRenderDetail(g) {
       try {
         const res = await API.approveGrn(g.id);
         if (res.ok) _grnRenderDetail(res.body?.data ?? res.body);
-        else _showToast(res.body?.message || 'Approval failed', 'error');
-      } catch (_) { _showToast('Approval failed', 'error'); }
+        else toast(res.body?.message || 'Approval failed', 'error');
+      } catch (_) { toast('Approval failed', 'error'); }
     });
     actDiv.appendChild(approveBtn);
 
@@ -19987,13 +20035,13 @@ function _grnRenderDetail(g) {
     rejectBtn.className = 'po-dv-action-btn grn-reject-btn';
     rejectBtn.innerHTML = '<i class="fa fa-circle-xmark"></i> Reject';
     rejectBtn.addEventListener('click', async () => {
-      if (!confirm('Reject this GRN? Stock will not be applied.')) return;
+      if (!await _rstAsk('Reject this GRN?', 'Its stock will not be added.', 'Reject')) return;
       rejectBtn.disabled = true;
       try {
         const res = await API.rejectGrn(g.id);
         if (res.ok) _grnRenderDetail(res.body?.data ?? res.body);
-        else _showToast(res.body?.message || 'Rejection failed', 'error');
-      } catch (_) { _showToast('Rejection failed', 'error'); }
+        else toast(res.body?.message || 'Rejection failed', 'error');
+      } catch (_) { toast('Rejection failed', 'error'); }
     });
     actDiv.appendChild(rejectBtn);
   }
@@ -20004,6 +20052,13 @@ function _grnRenderDetail(g) {
     payBtn.innerHTML = '<i class="fa fa-money-bill-wave"></i> Make Payment';
     payBtn.addEventListener('click', () => _grnOpenPayModal(g.id, g));
     actDiv.appendChild(payBtn);
+  }
+  if (g.is_outsourced && !['pending', 'rejected'].includes(g.approval_status) && window.RstOutsource.canBuy()) {
+    const backBtn = document.createElement('button');
+    backBtn.className = 'po-dv-action-btn';
+    backBtn.innerHTML = '<i class="fa fa-rotate-left"></i> Return to supplier';
+    backBtn.addEventListener('click', () => window.RstOutsource.returnGrn(g, () => { if (_grn.activeGrnId === g.id) _grnSelectGrn(g.id); }));
+    actDiv.appendChild(backBtn);
   }
   const printBtn = document.createElement('button');
   printBtn.className = 'po-dv-action-btn';
@@ -20028,6 +20083,7 @@ function _grnRenderDetail(g) {
       <div><div class="po-dv-sf-label">Total</div><div class="po-dv-sf-val">${formatMoney((g.total||0), {currency: cur})}</div></div>
       <div><div class="po-dv-sf-label">Paid</div><div class="po-dv-sf-val">${formatMoney((g.amount_paid||0), {currency: cur})}</div></div>
       <div><div class="po-dv-sf-label">Outstanding</div><div class="po-dv-sf-val">${formatMoney((g.amount_outstanding||0), {currency: cur})}</div></div>
+      ${g.supplier_credit > 0 ? `<div><div class="po-dv-sf-label">Supplier owes you</div><div class="po-dv-sf-val">${formatMoney(g.supplier_credit, {currency: cur})}</div></div>` : ''}
       ${g.payment_method ? `<div><div class="po-dv-sf-label">Pay method</div><div class="po-dv-sf-val">${g.payment_method}</div></div>` : ''}
       ${creditTermsCard}${creditDueCard}
       ${g.reference ? `<div><div class="po-dv-sf-label">Reference</div><div class="po-dv-sf-val">${g.reference}</div></div>` : ''}
@@ -20066,7 +20122,8 @@ function _grnRenderDetail(g) {
   const showUom    = !!li['uom'];
   const showDisc   = !!li['discount'];
   const showNgv    = !!li['net-gross'];   // show Gross + Net, hide Total
-  let colCount = 4; // Product, SKU, Qty, Unit Cost always present
+  const out        = !!g.is_outsourced;   // dishes: Expires and Returned instead of SKU
+  let colCount = out ? 5 : 4; // Product, SKU, Qty, Unit Cost always present
   if (showUc)  colCount++;
   if (showUom) colCount++;
   if (showDisc) colCount++;
@@ -20074,7 +20131,7 @@ function _grnRenderDetail(g) {
 
   // Rebuild header
   const theadTr = document.createElement('tr');
-  theadTr.innerHTML = '<th>Product</th><th>SKU</th><th>Qty</th><th>Unit Cost</th>'
+  theadTr.innerHTML = (out ? '<th>Item</th><th>Expires</th><th>Qty</th><th>Returned</th><th>Unit Cost</th>' : '<th>Product</th><th>SKU</th><th>Qty</th><th>Unit Cost</th>')
     + (showUc   ? '<th>Unit/Case</th>' : '')
     + (showUom  ? '<th>UOM</th>'       : '')
     + (showDisc ? '<th>Disc %</th>'    : '')
@@ -20093,9 +20150,10 @@ function _grnRenderDetail(g) {
         const net   = gross * (1 - disc / 100);
         const qtyStr = qty % 1 === 0 ? String(Math.round(qty)) : qty.toFixed(3).replace(/\.?0+$/,'');
         return '<tr>'
-          + `<td>${it.product_name || '—'}</td>`
-          + `<td>${it.sku || '—'}</td>`
+          + `<td>${escHtml(it.product_name || '-')}</td>`
+          + (out ? `<td>${it.expires_on ? escHtml(window.RstOutsource.niceDay(it.expires_on)) : '-'}</td>` : `<td>${it.sku || '-'}</td>`)
           + `<td style="text-align:right">${qtyStr}</td>`
+          + (out ? `<td style="text-align:right">${it.quantity_returned > 0 ? window.RstOutsource.qty(it.quantity_returned) : '-'}</td>` : '')
           + `<td style="text-align:right">${formatMoney(cost, {currency: cur})}</td>`
           + (showUc   ? `<td style="text-align:right">${it.units_per_case ?? '—'}</td>` : '')
           + (showUom  ? `<td>${it.uom || '—'}</td>` : '')
@@ -20131,6 +20189,7 @@ function _grnRenderDetail(g) {
       </div>`;
     });
   }
+  if (g.returned_total > 0) totalsHtml += `<div class="grn-dv-br-row"><span>Returned to supplier</span><span>-${formatMoney(g.returned_total, {currency: cur})}</span></div>`;
   totalsHtml += `<div class="grn-dv-br-total"><span>Total</span><strong>${formatMoney((g.total||0), {currency: cur})}</strong></div>`;
   $('#grn-dv-totals').innerHTML = totalsHtml;
 
@@ -21019,6 +21078,7 @@ async function _grnSubmitPay() {
     $('#grn-pay-modal').style.display = 'none';
     _grnLoad();
     if (_grn.activeGrnId === _grn.payGrnId) _grnSelectGrn(_grn.payGrnId);
+    window.dispatchEvent(new CustomEvent('grn-paid', { detail: _grn.payGrnId })); // the Outsource GRN window
   } else {
     const msg = Object.values(res.body?.errors || {}).flat().join(', ') || res.body?.message || 'Failed to record payment';
     toast(msg, 'error');
@@ -21035,6 +21095,7 @@ $('#grn-search')?.addEventListener('keydown', e => {
   if (e.key === 'Escape') { _grn.q = ''; e.target.value = ''; _grnLoad(); }
 });
 $('#grn-refresh-btn')?.addEventListener('click', _grnLoad);
+$('#grn-kind-filter')?.addEventListener('change', _grnLoad);
 
 $$('#grn-payment-filter .grn-pf-btn').forEach(btn => {
   btn.addEventListener('click', () => {
@@ -38777,7 +38838,7 @@ function _applyPurchaseOrderMode(mode) {
   _invPoApplyAccess();
   // Direct GRN add button (shown when direct receiving is allowed)
   const grnDirectBtn = $('#grn-add-direct-btn');
-  if (grnDirectBtn) grnDirectBtn.style.display = showDirect ? '' : 'none';
+  if (grnDirectBtn) grnDirectBtn.style.display = showDirect && !_grnOnlyOutsourced() ? '' : 'none';
 }
 
 // ── Product Rental feature toggle ──────────────────────────────────────────
@@ -44776,6 +44837,7 @@ $('#rb-inv-grn')?.addEventListener('click',       () => { activateTab('inventory
 $('#rb-inv-cheques')?.addEventListener('click',   () => { activateTab('inventory'); switchInvView('cheques'); });
 // Drop the ingredient PO form's supplier list so suppliers added here show up in it
 $('#rb-inv-suppliers')?.addEventListener('click', () => { _rstPo.suppliers = []; openSuppliersModal(); });
+$('#rb-rst-suppliers')?.addEventListener('click', () => { _rstPo.suppliers = []; openSuppliersModal(); });
 $('#rb-inv-barcodes')?.addEventListener('click',  () => { activateTab('inventory'); switchInvView('barcodes'); });
 $('#rb-inv-sale-campaign')?.addEventListener('click', () => openSaleCampaignModal());
 $('#rb-inv-gift-cards')?.addEventListener('click', () => openGiftCardModal());
@@ -53298,6 +53360,7 @@ const _rst = {
 function _rstTakeMenus(d) {
   _rst.menus      = d.menus       || [];
   _rst.looseItems = d.loose_items || [];
+  window.RstDelivery.take(d);
 }
 
 function _rstTimeAgo(iso) {
@@ -53379,6 +53442,7 @@ function rstOpenDetail(order) {
   $('#rst-od-alert').style.display = 'none';
 
   const meta = [order.type_label];
+  if (order.price_type === 'wholesale') meta.push('Wholesale');
   if (order.table) meta.push(order.table.name);
   if (order.customer_name) meta.push(order.customer_name);
   const badgeColor = order.status_color || '#9ca3af';
@@ -53391,6 +53455,7 @@ function rstOpenDetail(order) {
         order.delivery_address ? ['fa-location-dot', order.delivery_address] : null,
         order.customer_phone   ? ['fa-phone', order.customer_phone] : null,
         order.rider_name       ? ['fa-motorcycle', order.rider_name] : null,
+        order.delivery_ref     ? ['fa-hashtag', `${order.delivery_service_name || 'App'} order ${order.delivery_ref}`] : null,
       ].filter(Boolean).map(([icon, text]) =>
         `<div class="rst-od-delivery-row"><i class="fa ${icon}"></i><span>${escHtml(text)}</span></div>`).join('')
     : '';
@@ -53514,6 +53579,7 @@ async function rstOpenCreateModal() {
   _rst.lines = [];
   _rst.omMenuId = null;
   _rst.activeCatId = null;
+  window.RstDelivery.omReset();
   _rstRenderLines();
 
   // Reset form
@@ -53583,6 +53649,7 @@ function _rstOmShowMenu() {
     if (loose.length) cats.push({ id: 0, name: 'Other', items: loose });
   }
 
+  window.RstDelivery.omSync();
   const catTabs = $('#rst-om-cat-tabs');
   catTabs.innerHTML = '';
   const open = cats.find(c => c.id === _rst.activeCatId) || cats[0];
@@ -53626,6 +53693,7 @@ function _rstOmRepriceLines() {
       if (!dish) { gone.push(l.name); return; }
       const extras = l.price - l.basePrice;
       l.menuId    = dish.menuId || null;
+      l.listPrice = dish.price;
       l.basePrice = dish.price;
       l.price     = Math.round((dish.price + extras) * 100) / 100;
     }
@@ -53633,6 +53701,7 @@ function _rstOmRepriceLines() {
     if (same) same.qty += l.qty; else lines.push(l);
   });
   _rst.lines = lines;
+  window.RstDelivery.repriceLines(lines, 'menuItemId', ...window.RstDelivery.omPricing());
   return gone;
 }
 
@@ -53661,12 +53730,12 @@ function _rstRenderMenuGrid(items) {
     return;
   }
   grid.innerHTML = '';
-  items.forEach(item => {
+  window.RstDelivery.priced(items, ...window.RstDelivery.omPricing()).forEach(item => {
     const card = document.createElement('button');
     card.type = 'button';
     card.className = 'rst-om-menu-item';
     card.dataset.id = item.id;
-    card.innerHTML = `<div class="rst-om-menu-item-name">${escHtml(item.name)}</div><div class="rst-om-menu-item-price">${formatMoney(item.price, {currency: _rst.currency})}</div>`;
+    card.innerHTML = `<div class="rst-om-menu-item-name">${escHtml(item.name)}</div><div class="rst-om-menu-item-price">${formatMoney(item.price, {currency: _rst.currency})}</div>${window.RstOutsource.tag(item)}`;
     _rstOmMarkSold(card);
     card.addEventListener('click', async () => {
       if (window.RstSoldOut.isSold(item.id)) { toast(`${item.name} is sold out.`, 'info'); return; }
@@ -53682,13 +53751,14 @@ function _rstRenderMenuGrid(items) {
         pick = await _rstPosPickOptions(item);
         if (!pick) return;
       }
-      _rstAddLine(item.id, item.name, item.price, pick, item.menuId || null);
+      if (!window.RstOutsource.canAdd(item.id, pick?.comboPicks, _rst.lines)) return;
+      _rstAddLine(item.id, item.name, item.price, pick, item.menuId || null, item.listPrice);
     });
     grid.appendChild(card);
   });
 }
 
-function _rstAddLine(menuItemId, name, basePrice, pick = null, menuId = null) {
+function _rstAddLine(menuItemId, name, basePrice, pick = null, menuId = null, listPrice = basePrice) {
   const sig   = pick ? (pick.sig || pick.optionIds.slice().sort().join('.')) : '';
   const price = Math.round((basePrice + (pick?.delta || 0)) * 100) / 100;
   const existing = _rst.lines.find(l => l.menuItemId === menuItemId && l.menuId === menuId && (l.optionsSig || '') === sig);
@@ -53696,7 +53766,7 @@ function _rstAddLine(menuItemId, name, basePrice, pick = null, menuId = null) {
     existing.qty++;
   } else {
     _rst.lines.push({
-      menuItemId, menuId, name, price, basePrice, qty: 1,
+      menuItemId, menuId, name, price, basePrice, listPrice, qty: 1,
       optionIds: pick?.optionIds || [], optionsSig: sig, optionsLabel: pick?.label || '',
       comboPicks: pick?.comboPicks || null,
     });
@@ -53747,7 +53817,7 @@ function _rstRenderLines() {
   });
   $('#rst-om-item-count').textContent = `${_rst.lines.length} item${_rst.lines.length !== 1 ? 's' : ''}`;
   const omType = $$('.rst-om-type.active')[0]?.dataset.type || 'dine_in';
-  const fee = omType === 'delivery' ? Math.max(0, parseFloat($('#rst-om-del-fee')?.value) || 0) : 0;
+  const fee = omType === 'delivery' && !window.RstDelivery.isMarket(window.RstDelivery.omService()) ? Math.max(0, parseFloat($('#rst-om-del-fee')?.value) || 0) : 0;
   const est = _rstEstimateCharges(total, omType, false);
   $('#rst-om-total').textContent = (total + est.service + est.tax + fee).toFixed(2);
 }
@@ -53803,7 +53873,9 @@ $('#rst-om-submit')?.addEventListener('click', async () => {
   const orderType = $$('.rst-om-type.active')[0]?.dataset.type || 'dine_in';
   const tableId   = orderType === 'dine_in' ? (parseInt($('#rst-om-table').value) || null) : null;
 
-  if (orderType === 'delivery' && !$('#rst-om-del-address').value.trim()) {
+  const service = window.RstDelivery.omService();
+  const market  = window.RstDelivery.isMarket(service); // Uber Eats, PickMe Food: their riders, their fee
+  if (orderType === 'delivery' && service === window.RstDelivery.OWN && !$('#rst-om-del-address').value.trim()) {
     alertEl.textContent = 'Add the delivery address.';
     alertEl.style.display = '';
     $('#rst-om-del-address').focus();
@@ -53822,10 +53894,11 @@ $('#rst-om-submit')?.addEventListener('click', async () => {
     customer_phone: $('#rst-om-cust-phone').value.trim() || null,
     notes:          $('#rst-om-notes').value.trim() || null,
     ...(orderType === 'delivery' ? {
-      delivery_address: $('#rst-om-del-address').value.trim(),
-      delivery_fee:     Math.max(0, parseFloat($('#rst-om-del-fee').value) || 0),
-      rider_name:       $('#rst-om-del-rider').value.trim() || null,
+      delivery_address: market ? null : $('#rst-om-del-address').value.trim() || null,
+      delivery_fee:     market ? 0 : Math.max(0, parseFloat($('#rst-om-del-fee').value) || 0),
+      rider_name:       market ? null : $('#rst-om-del-rider').value.trim() || null,
     } : {}),
+    ...window.RstDelivery.omFields(),
     items: _rst.lines.map(l => ({
       menu_item_id: l.menuItemId || null,
       name:         l.name,
@@ -53853,6 +53926,7 @@ $('#rst-om-submit')?.addEventListener('click', async () => {
   _rstPoWinHide($('#rst-order-modal'));
   toast(`Order ${res.body?.data?.order_number || ''} placed`, 'success');
   rstLoadOrders();
+  window.RstSoldOut.load(); // outsourced dishes left stock
   if (res.body?.data) window.rstKitchenPrint?.(res.body.data, res.body.data.items || []);
 });
 
@@ -53908,8 +53982,9 @@ function _rstPosNewCart() {
   // paidAmount: parts of a split bill already paid.
   // orders: the bill's orders as last loaded. closed: its orders already paid by a split part.
   // saved: customer and delivery details as the server has them.
+  // service: Own Delivery, Uber Eats... ('' = the default one). priceType: 'wholesale' or ''.
   return {
-    cart: {}, custName: '', custPhone: '', delAddress: '', delFee: '', delRider: '', feeOrderId: null, scWaived: false, paidAmount: 0,
+    cart: {}, custName: '', custPhone: '', delAddress: '', delFee: '', delRider: '', delRef: '', service: '', serviceName: '', priceType: '', feeOrderId: null, scWaived: false, paidAmount: 0,
     orders: [], closed: {}, saved: {},
   };
 }
@@ -53969,6 +54044,7 @@ function _rstPosGetCart(tab) {
 }
 
 function _rstPosDeliveryFee(cartObj) {
+  if (cartObj?.orders && window.RstDelivery.isMarketCart(cartObj)) return 0; // the app charges its own fee
   return Math.max(0, Math.round((parseFloat(cartObj?.delFee) || 0) * 100) / 100);
 }
 
@@ -53992,6 +54068,7 @@ async function _rstPosSaveDelivery(c = _rstPosGetCart()) {
     delivery_address: c.delAddress.trim() || null,
     delivery_fee:     _rstPosDeliveryFee(c),
     rider_name:       c.delRider.trim() || null,
+    delivery_ref:     c.delRef.trim() || null,
     customer_name:    c.custName.trim() || null,
     customer_phone:   c.custPhone.trim() || null,
   });
@@ -54234,6 +54311,7 @@ function _rstPosSwitchTab(tabId, opts = {}) {
     prevCart.delAddress = $('#rst-pos-del-address')?.value || '';
     prevCart.delFee     = $('#rst-pos-del-fee')?.value || '';
     prevCart.delRider   = $('#rst-pos-del-rider')?.value || '';
+    prevCart.delRef     = $('#rst-pos-del-ref')?.value || '';
   }
 
   _rstPos.activeTab = tabId;
@@ -54269,7 +54347,7 @@ function _rstPosFillFields(skipFocused = false) {
   const c = _rstPosGetCart();
   const fields = [['#rst-pos-cust', c.custName], ['#rst-pos-phone', c.custPhone]];
   if (_rstPosOrderType(_rstPos.activeTab) === 'delivery') {
-    fields.push(['#rst-pos-del-address', c.delAddress], ['#rst-pos-del-fee', c.delFee], ['#rst-pos-del-rider', c.delRider]);
+    fields.push(['#rst-pos-del-address', c.delAddress], ['#rst-pos-del-fee', c.delFee], ['#rst-pos-del-rider', c.delRider], ['#rst-pos-del-ref', c.delRef]);
   }
   fields.forEach(([sel, value]) => {
     const el = $(sel);
@@ -54290,6 +54368,7 @@ function _rstPosSentLine(item, orderId, kitchenStatus) {
     kitchenStatus: _rstPosKitchenOf(kitchenStatus, item.status),
     comboItems:    item.combo_items?.length ? item.combo_items.map(p => ({ menu_item_id: p.menu_item_id, name: p.name })) : null,
     productId:     item.product_id || null,
+    noKitchen:     !!item.no_kitchen,
     dbId:          item.id,
     orderId,
   };
@@ -54334,6 +54413,7 @@ async function _rstPosAddItem(item) {
 
   window.RstOpenOrders.beforeAdd(); // the list of open orders is showing: start a new order
   const { cart } = _rstPosGetCart();
+  if (!window.RstOutsource.canAdd(item.id, pick?.comboPicks, Object.values(cart).filter(i => i.status === 'new'))) return;
   const tabKey      = _rstPosTabKey(_rstPos.activeTab);
   const orderStatus = _rstPos.activeOrders[tabKey]?.status || null;
   // Kitchen is busy when order exists and has moved past pending
@@ -54344,6 +54424,7 @@ async function _rstPosAddItem(item) {
     id: item.id, name: item.name, qty: 1,
     price:        Math.round((item.price + (pick?.delta || 0)) * 100) / 100,
     basePrice:    item.price,
+    listPrice:    item.listPrice ?? item.price, // before the delivery service or wholesale
     menuId:       item.menuId || null,
     optionIds:    pick?.optionIds || [],
     optionsSig:   sig,
@@ -54494,6 +54575,7 @@ function _rstPosRenderCart() {
   if (!itemsEl) return;
   window.rstPrintMenuSync?.();
   window.RstOpenOrders.render();
+  window.RstDelivery.sync();
 
   const { cart } = _rstPosGetCart();
   const allEntries     = Object.entries(cart);
@@ -54531,7 +54613,7 @@ function _rstPosRenderCart() {
       const lineTotal = item.price * item.qty;
       total += lineTotal;
       // An Inventory product never goes to the kitchen
-      const [icon, label, cls] = item.productId ? ['fa-box', 'Product', 'served'] : (BADGE[item.kitchenStatus] || BADGE.pending);
+      const [icon, label, cls] = item.productId ? ['fa-box', 'Product', 'served'] : item.noKitchen ? ['fa-truck-ramp-box', 'Ready made', 'served'] : (BADGE[item.kitchenStatus] || BADGE.pending);
       const row = document.createElement('div');
       row.className = 'rst-poi-row ordered-row';
       row.dataset.key = key;
@@ -54604,6 +54686,7 @@ function _rstPosRenderCart() {
           toast(`Only ${c[k].stock} ${c[k].name} in stock`, 'info');
           return;
         }
+        if (plus && !c[k].productId && !window.RstOutsource.canAdd(c[k].id, c[k].comboPicks, Object.values(c).filter(i => i.status === 'new'))) return;
         plus ? c[k].qty++ : (--c[k].qty <= 0 && delete c[k]);
         _rstPosRenderCart();
         _rstPosRenderTabBar();
@@ -54698,6 +54781,7 @@ function _rstPosShowMenu() {
   _rstPos.allItems = view
     ? view.items
     : _rst.menuCats.flatMap(c => (c.items || []).map(item => ({ ...item, catName: c.name, catId: c.id })));
+  _rstPos.allItems = window.RstDelivery.posItems(_rstPos.allItems);
   const comboOk = _rstPos.activeCatId === _RST_POS_COMBO && _rstPos.allItems.some(_rstPosIsCombo);
   if (!comboOk && !_rstPos.cats.some(c => c.id === _rstPos.activeCatId)) _rstPos.activeCatId = 0;
   _rstPosBuildCats();
@@ -54793,7 +54877,7 @@ function _rstPosRenderGrid(items) {
     card.innerHTML = `${thumbHtml}
       <div class="rst-pos-card-name">${escHtml(item.name)}</div>
       <div class="rst-pos-card-cat">${escHtml(item.catName || '')}</div>
-      <div class="rst-pos-card-price">${formatMoney(item.price, {currency: _rstPos.currency})}</div>${soldOut ? '<span class="rso-tag">SOLD OUT</span>' : ''}`;
+      <div class="rst-pos-card-price">${formatMoney(item.price, {currency: _rstPos.currency})}</div>${window.RstOutsource.tag(item)}${soldOut ? '<span class="rso-tag">SOLD OUT</span>' : ''}`;
     card.addEventListener('click', () => {
       if (window.RstSoldOut.isSold(item.id)) return _rstPutBackOnSale(item);
       const part = window.RstCombo.outPart(item);
@@ -54861,7 +54945,7 @@ $('#rst-pos-phone')?.addEventListener('input', function () {
 });
 
 // Delivery details: kept on the open delivery's cart; once sent, a change is saved to the order.
-[['#rst-pos-del-address', 'delAddress'], ['#rst-pos-del-fee', 'delFee'], ['#rst-pos-del-rider', 'delRider']].forEach(([sel, field]) => {
+[['#rst-pos-del-address', 'delAddress'], ['#rst-pos-del-fee', 'delFee'], ['#rst-pos-del-rider', 'delRider'], ['#rst-pos-del-ref', 'delRef']].forEach(([sel, field]) => {
   const el = $(sel);
   if (!el) return;
   el.addEventListener('input', () => {
@@ -54905,7 +54989,8 @@ $('#rst-pos-submit')?.addEventListener('click', async () => {
   const tableId    = _rstPosIsTableTab(tab) ? tab : null;
   const existing   = _rstPos.activeOrders[tabKey];
 
-  if (isDelivery && !cartObj.delAddress.trim()) {
+  const market = isDelivery && window.RstDelivery.isMarketCart(cartObj); // Uber Eats, PickMe Food: their riders, their fee
+  if (isDelivery && window.RstDelivery.serviceOf(cartObj) === window.RstDelivery.OWN && !cartObj.delAddress.trim()) {
     if (alertEl) { alertEl.textContent = 'Add the delivery address first.'; alertEl.style.display = ''; }
     $('#rst-pos-del-address')?.focus();
     return;
@@ -54928,7 +55013,8 @@ $('#rst-pos-submit')?.addEventListener('click', async () => {
     // An Inventory product: the server takes its stock and skips the kitchen
     ...(i.productId ? { product_id: i.productId } : {}),
   }));
-  const onlyProducts = newEntries.every(([, i]) => i.productId);
+  // Inventory products and outsourced dishes that skip the kitchen
+  const nothingToCook = newEntries.every(([, i]) => i.productId || (i.comboPicks || [{ menu_item_id: i.id }]).every(p => window.RstOutsource.skips(p.menu_item_id)));
 
   // Only add to existing order while it's still pending.
   // If the kitchen has already started preparing (or beyond), create a NEW order
@@ -54951,12 +55037,13 @@ $('#rst-pos-submit')?.addEventListener('click', async () => {
       customer_phone: custPhone || null,
       service_charge_waived: !!cartObj.scWaived,
       items:          itemsPayload,
+      ...window.RstDelivery.orderFields(cartObj, isDelivery),
     };
     const discount = window.RstDiscount.toSend(cartObj);
     if (discount) body.discount = discount;
     if (isDelivery) {
-      body.delivery_address = cartObj.delAddress.trim();
-      body.rider_name       = cartObj.delRider.trim() || null;
+      body.delivery_address = market ? null : cartObj.delAddress.trim() || null;
+      body.rider_name       = market ? null : cartObj.delRider.trim() || null;
       // The fee goes on the first order only; later orders for the same delivery carry none.
       body.delivery_fee     = cartObj.feeOrderId ? 0 : _rstPosDeliveryFee(cartObj);
     }
@@ -54988,9 +55075,10 @@ $('#rst-pos-submit')?.addEventListener('click', async () => {
 
   newEntries.forEach(([key, item], idx) => {
     item.status        = 'ordered';
-    item.kitchenStatus = item.productId ? 'served' : 'pending';
-    item.orderId       = orderId;
     const back = returnedItems[idx];
+    item.noKitchen     = back?.no_kitchen ?? window.RstOutsource.skips(item.id);
+    item.kitchenStatus = item.productId || item.noKitchen || back?.status === 'served' ? 'served' : 'pending';
+    item.orderId       = orderId;
     if (back) {
       item.dbId = back.id;
       // The server priced the options: show its figure.
@@ -55006,8 +55094,9 @@ $('#rst-pos-submit')?.addEventListener('click', async () => {
     _rstPosTableBadge();
   }
 
-  toast(onlyProducts ? 'Added to the order' : 'Sent to kitchen!', 'success');
+  toast(nothingToCook ? 'Added to the order' : 'Sent to kitchen!', 'success');
   // Stock went down: the product cards show what is left
+  window.RstSoldOut.load(); // and so do the outsourced dishes
   window.RstProducts?.sold(newEntries.filter(([, i]) => i.productId).map(([, i]) => ({ productId: i.productId, qty: i.qty })));
   // A new takeaway or delivery moves out of "New order" and onto its own bill
   if (!tableId) window.RstOpenOrders.sent(tabKey, canAddToExisting ? null : res.body?.data);
@@ -55025,7 +55114,7 @@ $('#rst-pos-submit')?.addEventListener('click', async () => {
   if (ticketOrder) {
     const ticketItems = returnedItems.length
       ? returnedItems
-      : newEntries.map(([, i]) => ({ menu_item_id: i.id || null, product_id: i.productId || null, name: i.name, quantity: i.qty, options_label: i.optionsLabel, notes: i.notes, combo_items: i.comboItems?.map(p => ({ ...p, quantity: i.qty })) }));
+      : newEntries.map(([, i]) => ({ menu_item_id: i.id || null, product_id: i.productId || null, no_kitchen: i.noKitchen, name: i.name, quantity: i.qty, options_label: i.optionsLabel, notes: i.notes, combo_items: i.comboItems?.map(p => ({ ...p, quantity: i.qty, no_kitchen: window.RstOutsource.skips(p.menu_item_id) })) }));
     // With the kitchen preview on this waits until it is closed: one window at a time.
     try { await window.rstKitchenPrint?.(ticketOrder, ticketItems, { added: !!canAddToExisting }); }
     catch (err) { toast(`Kitchen ticket not printed: ${err?.message || err}`, 'error'); }
@@ -55193,9 +55282,14 @@ function _rstPosOpenPayment(orderIds, items, orders, { tabKey, cust, onPaid = nu
   const overlay = $('#rst-pay-modal');
   if (!overlay) return;
 
-  $$('#rst-pay-modal .rst-pay-method-btn').forEach(b => b.classList.toggle('active', b.dataset.method === 'cash'));
+  // Uber Eats, PickMe Food...: the app has usually taken the money already
+  const app = window.RstDelivery.appOf(orders);
+  $('#rst-pay-app').style.display = app ? '' : 'none';
+  $('#rst-pay-app span').textContent = `Paid by ${app}`;
+  if (app) _rstPay.method = 'app';
+  $$('#rst-pay-modal .rst-pay-method-btn').forEach(b => b.classList.toggle('active', b.dataset.method === _rstPay.method));
   const cashSection = $('#rst-pay-cash-section');
-  if (cashSection) cashSection.style.display = '';
+  if (cashSection) cashSection.style.display = _rstPay.method === 'cash' ? '' : 'none';
 
   _rstPayRender();
   overlay.style.display = '';
@@ -55668,7 +55762,7 @@ function _rstKdsTicket(order) {
   el.dataset.createdAt = order.created_at || '';
 
   const typeLabel = order.order_type === 'dine_in' ? 'Dine In'
-    : order.order_type === 'takeaway' ? 'Takeaway' : 'Delivery';
+    : order.order_type === 'takeaway' ? 'Takeaway' : (window.RstDelivery.appOf([order]) || 'Delivery');
 
   const metaHtml =
     (order.table ? `<div class="kds-ticket-meta"><i class="fa fa-table-cells-large"></i> ${escHtml(order.table.name)}</div>` : '') +
@@ -56177,6 +56271,7 @@ function _rstMiRender() {
         <div class="rst-mi-card-name">${escHtml(item.name)}</div>
         ${cats || prep ? `<div class="rst-mi-card-cats">${cats}${prep}</div>` : ''}
         ${tags ? `<div class="rst-mi-card-tags">${tags}</div>` : ''}
+        ${window.RstOutsource.miBadge(item)}
       </div>
       <div class="rst-mi-card-footer">
         <span class="rst-mi-card-price">${item.price.toFixed(2)}</span>
@@ -56278,10 +56373,12 @@ $$('.rst-mi-right-tab').forEach(btn => {
     btn.classList.add('active');
     const tab = btn.dataset.tab;
     $('#rst-mi-tab-cats').style.display    = tab === 'cats'    ? '' : 'none';
+    $('#rst-mi-tab-prices').style.display  = tab === 'prices'  ? '' : 'none';
     $('#rst-mi-tab-dietary').style.display = tab === 'dietary' ? '' : 'none';
     $('#rst-mi-tab-ingr').style.display    = tab === 'ingr'    ? '' : 'none';
     $('#rst-mi-tab-opts').style.display    = tab === 'opts'    ? '' : 'none';
     $('#rst-mi-tab-combo').style.display   = tab === 'combo'   ? '' : 'none';
+    $('#rst-mi-tab-outsource').style.display = tab === 'outsource' ? '' : 'none';
   });
 });
 
@@ -56483,12 +56580,16 @@ async function _rstMiOpenModal(item = null) {
   // Reset to categories tab
   $$('.rst-mi-right-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === 'cats'));
   $('#rst-mi-tab-cats').style.display    = '';
+  $('#rst-mi-tab-prices').style.display  = 'none';
   $('#rst-mi-tab-dietary').style.display = 'none';
   $('#rst-mi-tab-ingr').style.display    = 'none';
   $('#rst-mi-tab-opts').style.display    = 'none';
   $('#rst-mi-tab-combo').style.display   = 'none';
+  $('#rst-mi-tab-outsource').style.display = 'none';
   $('#rst-mi-ingr-search').value = '';
   window.RstCombo.editor.load(item);
+  window.RstDelivery.editor.load(item);
+  window.RstOutsource.editor.load(item);
 
   // Option groups (deep copy so Cancel leaves the list row untouched)
   _rstMiOpt.groups = (item?.option_groups || []).map(g => ({
@@ -56537,6 +56638,22 @@ async function _rstMiOpenModal(item = null) {
 }
 
 $('#rst-mi-add-btn')?.addEventListener('click',     () => _rstMiOpenModal(null));
+
+// Full screen: the button, or a double-click on the title bar
+function _rstMiToggleFull() {
+  const win = $('#rst-mi-modal .rst-mi-modal-inner');
+  macGlideSize(win, () => win.classList.toggle('is-full'));
+  const on  = win.classList.contains('is-full');
+  const btn = $('#rst-mi-modal-zoom');
+  btn.title = on ? 'Exit full screen' : 'Full screen';
+  btn.setAttribute('aria-label', btn.title);
+  btn.querySelector('i').className = `fa ${on ? 'fa-compress' : 'fa-expand'}`;
+}
+$('#rst-mi-modal-zoom')?.addEventListener('click', _rstMiToggleFull);
+$('#rst-mi-modal .rst-mi-modal-hdr')?.addEventListener('dblclick', e => {
+  if (!e.target.closest('button')) _rstMiToggleFull();
+});
+
 $('#rst-mi-modal-close')?.addEventListener('click', () => { $('#rst-mi-modal').style.display = 'none'; });
 $('#rst-mi-cancel-btn')?.addEventListener('click',  () => { $('#rst-mi-modal').style.display = 'none'; });
 
@@ -56554,10 +56671,22 @@ $('#rst-mi-save-btn')?.addEventListener('click', async () => {
     $('.rst-mi-right-tab[data-tab="opts"]')?.click();
     return;
   }
+  const prices = window.RstDelivery.editor.collect();
+  if (prices.error) {
+    err.textContent = prices.error; err.style.display = '';
+    $('.rst-mi-right-tab[data-tab="prices"]')?.click();
+    return;
+  }
   const combo = window.RstCombo.editor.collect();
   if (combo.error) {
     err.textContent = combo.error; err.style.display = '';
     $('.rst-mi-right-tab[data-tab="combo"]')?.click();
+    return;
+  }
+  const outsource = window.RstOutsource.editor.collect();
+  if (outsource.error) {
+    err.textContent = outsource.error; err.style.display = '';
+    $('.rst-mi-right-tab[data-tab="outsource"]')?.click();
     return;
   }
 
@@ -56570,6 +56699,8 @@ $('#rst-mi-save-btn')?.addEventListener('click', async () => {
     name,
     description:          $('#rst-mi-desc').value.trim() || null,
     price,
+    ...prices.body,
+    ...outsource.body,
     is_available:         $('#rst-mi-available').checked,
     prep_time_minutes:    prepVal ? parseInt(prepVal, 10) : null,
     dietary_tags,
@@ -56787,21 +56918,28 @@ $('#rst-mc-edit-del')?.addEventListener('click', async () => {
 // Restaurant — Ingredients
 // ══════════════════════════════════════════════════════════════════════════════
 
-const _rstIngr = { items: [], searchTimer: null };
+const _rstIngr = { items: [], searchTimer: null, soonOnly: false };
 
 async function rstIngrLoad(q = '') {
   const res = await API.rstIngredients(q);
   if (res.status !== 200) { toast('Failed to load ingredients', 'error'); return; }
   _rstIngr.items = res.body?.data || [];
+  window.RstExpiry.setToday(res.body?.today);
   _rstIngrRender();
 }
 
 function _rstIngrRender() {
   const tbody = $('#rst-ingr-tbody');
-  const items = _rstIngr.items;
+  const soon  = _rstIngr.items.filter(window.RstExpiry.isSoon);
+  const items = _rstIngr.soonOnly ? soon : _rstIngr.items;
+  const soonBtn = $('#rst-ingr-soon-btn');
+  soonBtn.classList.toggle('is-on', _rstIngr.soonOnly);
+  soonBtn.setAttribute('aria-pressed', String(_rstIngr.soonOnly));
+  soonBtn.querySelector('b').textContent   = soon.length;
+  soonBtn.querySelector('b').style.display = soon.length ? '' : 'none';
   if (!items.length) {
-    tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;padding:32px;color:var(--text-muted)">
-      <i class="fa fa-boxes-stacked" style="font-size:24px;display:block;margin-bottom:8px;opacity:.4"></i>No ingredients found
+    tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;padding:32px;color:var(--text-muted)">
+      <i class="fa fa-boxes-stacked" style="font-size:24px;display:block;margin-bottom:8px;opacity:.4"></i>${_rstIngr.soonOnly ? 'Nothing expires soon' : 'No ingredients found'}
     </td></tr>`;
     $('#rst-ingr-footer').textContent = '';
     return;
@@ -56821,6 +56959,7 @@ function _rstIngrRender() {
       <td style="text-align:right"><span class="${qtyClass}">${i.quantity} ${i.unit}</span></td>
       <td style="text-align:right;color:var(--text-muted)">${threshold}</td>
       <td style="text-align:right;color:var(--text-muted)">${cost}</td>
+      <td style="text-align:center">${window.RstExpiry.cell(i)}</td>
       <td style="text-align:center">${badge}</td>
       <td style="text-align:center">
         <div style="display:flex;gap:5px;justify-content:center">
@@ -56845,6 +56984,7 @@ function _rstIngrRender() {
       if (action === 'stockin') _rstIngrOpenStockIn(ing);
       if (action === 'history') _rstIngrOpenTxn(ing);
       if (action === 'waste')   window.RstStock.waste(ing, _rstIngrReload);
+      if (action === 'expiry')  window.RstExpiry.open(ing, _rstIngrReload);
     });
   });
 
@@ -56859,6 +56999,7 @@ $('#rst-ingr-search')?.addEventListener('input', function () {
 });
 
 const _rstIngrReload = () => rstIngrLoad($('#rst-ingr-search').value.trim());
+$('#rst-ingr-soon-btn')?.addEventListener('click', () => { _rstIngr.soonOnly = !_rstIngr.soonOnly; _rstIngrRender(); });
 $('#rst-ingr-count-btn')?.addEventListener('click', () => window.RstStock.count(_rstIngrReload));
 
 // ── Add Ingredient ───────────────────────────────────────────────────────────
@@ -56868,6 +57009,8 @@ $('#rst-ingr-add-btn')?.addEventListener('click', () => {
   $('#rst-ingr-add-qty').value       = '0';
   $('#rst-ingr-add-threshold').value = '';
   $('#rst-ingr-add-cost').value      = '';
+  $('#rst-ingr-add-expiry').value    = '';
+  $('#rst-ingr-add-autowaste').checked = true;
   $('#rst-ingr-add-err').style.display = 'none';
   $('#rst-ingr-add-modal').style.display = 'flex';
   setTimeout(() => $('#rst-ingr-add-name')?.focus(), 60);
@@ -56884,10 +57027,12 @@ $('#rst-ingr-add-save')?.addEventListener('click', async () => {
   const err = $('#rst-ingr-add-err');
   err.style.display = 'none';
   if (!name) { err.textContent = 'Name is required.'; err.style.display = ''; return; }
+  const expiry    = $('#rst-ingr-add-expiry');
+  if (expiry.validity.badInput || !expiry.validity.valid) { err.textContent = 'Expires after must be a whole number of days, up to 3650.'; err.style.display = ''; return; }
 
   const btn = $('#rst-ingr-add-save');
   btn.disabled = true;
-  const body = { name, unit, quantity };
+  const body = { name, unit, quantity, expiry_days: expiry.value === '' ? null : Number(expiry.value), auto_waste_expired: $('#rst-ingr-add-autowaste').checked };
   if (threshold != null) body.low_stock_threshold = threshold;
   if (cost != null) body.cost_per_unit = cost;
   const res = await API.rstCreateIngredient(body);
@@ -56909,6 +57054,8 @@ function _rstIngrOpenEdit(ing) {
   $('#rst-ingr-edit-unit').value      = ing.unit;
   $('#rst-ingr-edit-threshold').value = ing.low_stock_threshold ?? '';
   $('#rst-ingr-edit-cost').value      = ing.cost_per_unit > 0 ? ing.cost_per_unit : '';
+  $('#rst-ingr-edit-expiry').value    = ing.expiry_days ?? '';
+  $('#rst-ingr-edit-autowaste').checked = ing.auto_waste_expired !== false;
   $('#rst-ingr-edit-err').style.display = 'none';
   $('#rst-ingr-edit-modal').style.display = 'flex';
 }
@@ -56924,10 +57071,13 @@ $('#rst-ingr-edit-save')?.addEventListener('click', async () => {
   const err = $('#rst-ingr-edit-err');
   err.style.display = 'none';
   if (!name) { err.textContent = 'Name is required.'; err.style.display = ''; return; }
+  const expiry    = $('#rst-ingr-edit-expiry');
+  if (expiry.validity.badInput || !expiry.validity.valid) { err.textContent = 'Expires after must be a whole number of days, up to 3650.'; err.style.display = ''; return; }
 
   const btn = $('#rst-ingr-edit-save');
   btn.disabled = true;
-  const body = { name, unit, low_stock_threshold: threshold, cost_per_unit: cost };
+  const body = { name, unit, low_stock_threshold: threshold, cost_per_unit: cost,
+    expiry_days: expiry.value === '' ? null : Number(expiry.value), auto_waste_expired: $('#rst-ingr-edit-autowaste').checked };
   const res = await API.rstUpdateIngredient(id, body);
   btn.disabled = false;
 
@@ -56957,6 +57107,7 @@ function _rstIngrOpenStockIn(ing) {
   $('#rst-ingr-stockin-name').textContent = ing.name;
   $('#rst-ingr-stockin-current').textContent = `${ing.quantity} ${ing.unit}`;
   $('#rst-ingr-stockin-qty').value     = '';
+  $('#rst-ingr-stockin-expires').value = window.RstExpiry.defaultDay(ing);
   $('#rst-ingr-stockin-notes').value   = '';
   $('#rst-ingr-stockin-err').style.display = 'none';
   $('#rst-ingr-stockin-modal').style.display = 'flex';
@@ -56975,7 +57126,7 @@ $('#rst-ingr-stockin-save')?.addEventListener('click', async () => {
 
   const btn = $('#rst-ingr-stockin-save');
   btn.disabled = true;
-  const res = await API.rstStockIn(id, { quantity: qty, notes });
+  const res = await API.rstStockIn(id, { quantity: qty, notes, expires_on: $('#rst-ingr-stockin-expires').value || null });
   btn.disabled = false;
 
   if (res.status !== 200) {
@@ -57009,7 +57160,7 @@ async function _rstIngrOpenTxn(ing) {
     const color = isIn ? '#16a34a' : '#dc2626';
     const sign = isIn ? '+' : '';
     const date = t.created_at ? new Date(t.created_at).toLocaleString() : '-';
-    const type = t.type_label === 'Stock count' ? t.type_label : { purchase: 'Purchase', deduction: 'Used in Order', adjustment: 'Adjustment', waste: 'Waste' }[t.type] || t.type || '-';
+    const type = ['Stock count', 'Expired'].includes(t.type_label) ? t.type_label : { purchase: 'Purchase', deduction: 'Used in Order', adjustment: 'Adjustment', waste: 'Waste' }[t.type] || t.type || '-';
     return `<tr>
       <td style="color:var(--text-muted);font-size:11px">${date}</td>
       <td>${escHtml(type)}</td>
@@ -57139,7 +57290,7 @@ function _rstPoRenderDetail(po) {
       itemsTbody.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:16px;color:var(--text-muted)">No items</td></tr>`;
     } else {
       itemsTbody.innerHTML = po.items.map(i => `<tr>
-        <td>${escHtml(i.ingredient_name)} <span style="color:var(--text-muted);font-size:11px">(${i.ingredient_unit})</span></td>
+        <td>${escHtml(i.ingredient_name)} <span style="color:var(--text-muted);font-size:11px">(${i.ingredient_unit})</span>${i.expires_on ? `<span class="rex-line">Expires ${escHtml(window.RstOutsource.niceDay(i.expires_on))}</span>` : ''}</td>
         <td style="text-align:right">${i.quantity} ${i.ingredient_unit}</td>
         <td style="text-align:right;color:${i.qty_received > 0 ? '#16a34a' : 'var(--text-muted)'}">${i.qty_received} ${i.ingredient_unit}</td>
         <td style="text-align:right;color:${i.qty_remaining > 0 ? '#d97706' : '#6b7280'}">${i.qty_remaining} ${i.ingredient_unit}</td>
@@ -57355,8 +57506,9 @@ async function _rstPoOpenModal(po) {
     ingredientId: i.ingredient_id,
     qty:          i.quantity,
     unitCost:     i.unit_cost,
+    expiresOn:    i.expires_on || '',
   }));
-  if (!_rstPo.poLines.length) _rstPo.poLines = [{ ingredientId: '', qty: '', unitCost: '' }];
+  if (!_rstPo.poLines.length) _rstPo.poLines = [{ ingredientId: '', qty: '', unitCost: '', expiresOn: '' }];
 
   _rstPoRenderLines();
   _rstPoWinShow($('#rst-po-modal'));
@@ -57384,6 +57536,9 @@ function _rstPoRenderLines() {
       <td>
         <input type="number" class="po-field-input"
                data-line-field="unitCost" placeholder="0.00" min="0" step="any" value="${line.unitCost !== '' ? line.unitCost : ''}">
+      </td>
+      <td>
+        <input type="date" class="po-field-input" data-line-field="expiresOn" title="Optional. You can also set it when the goods arrive." value="${escAttr(line.expiresOn || '')}">
       </td>
       <td class="num mac-muted-row">
         <span class="rst-po-line-total">
@@ -57421,7 +57576,7 @@ function _rstPoRenderLines() {
   tbody.querySelectorAll('[data-line-del]').forEach(btn => {
     btn.addEventListener('click', () => {
       _rstPo.poLines.splice(+btn.dataset.lineDel, 1);
-      if (!_rstPo.poLines.length) _rstPo.poLines = [{ ingredientId: '', qty: '', unitCost: '' }];
+      if (!_rstPo.poLines.length) _rstPo.poLines = [{ ingredientId: '', qty: '', unitCost: '', expiresOn: '' }];
       macGlideSize($('#rst-po-modal .mac-window'), _rstPoRenderLines);
     });
   });
@@ -57443,7 +57598,7 @@ function _rstPoSyncLine(el) {
 }
 
 $('#rst-po-add-line')?.addEventListener('click', () => {
-  _rstPo.poLines.push({ ingredientId: '', qty: '', unitCost: '' });
+  _rstPo.poLines.push({ ingredientId: '', qty: '', unitCost: '', expiresOn: '' });
   macGlideSize($('#rst-po-modal .mac-window'), _rstPoRenderLines);
   // Keep the new line in view and ready to type in
   const body = $('#rst-po-modal .mac-scroll');
@@ -57468,7 +57623,7 @@ $('#rst-po-modal-save')?.addEventListener('click', async () => {
 
   const items = _rstPo.poLines
     .filter(l => l.ingredientId && parseFloat(l.qty) > 0)
-    .map(l => ({ ingredient_id: +l.ingredientId, quantity: parseFloat(l.qty), unit_cost: parseFloat(l.unitCost) || 0 }));
+    .map(l => ({ ingredient_id: +l.ingredientId, quantity: parseFloat(l.qty), unit_cost: parseFloat(l.unitCost) || 0, expires_on: l.expiresOn || null }));
 
   if (!items.length) { errEl.textContent = 'Add at least one ingredient line.'; errEl.style.display = ''; return; }
 
@@ -57507,7 +57662,7 @@ function _rstPoOpenGrnModal(po) {
   const tbody = $('#rst-grn-lines-tbody');
   if (tbody) {
     if (!receiveLines.length) {
-      tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;padding:16px;color:var(--text-muted)">All items fully received</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:16px;color:var(--text-muted)">All items fully received</td></tr>`;
     } else {
       tbody.innerHTML = receiveLines.map(i => `
         <tr data-po-item-id="${i.id}">
@@ -57519,14 +57674,28 @@ function _rstPoOpenGrnModal(po) {
             <input type="number" class="po-field-input rst-grn-qty-input"
                    placeholder="0" min="0" max="${i.qty_remaining}" step="any" value="${i.qty_remaining}">
           </td>
+          <td><input type="date" class="po-field-input rst-grn-expires" data-planned="${escAttr(i.expires_on || '')}" data-days="${i.expiry_days ?? ''}" aria-label="${escAttr(i.ingredient_name)}: expires on"></td>
         </tr>
       `).join('');
     }
   }
 
+  _rstPoFillExpiry();
   $('#rst-grn-modal').dataset.poId = po.id;
   _rstPoWinShow($('#rst-grn-modal'));
 }
+
+/** Expiry dates of the goods: from the order, or by the ingredient's setting. A date typed here stays. */
+function _rstPoFillExpiry() {
+  const received = $('#rst-grn-date').value;
+  $$('#rst-grn-lines-tbody .rst-grn-expires').forEach(input => {
+    if (input.dataset.edited) return;
+    input.value = input.dataset.planned
+      || (input.dataset.days !== '' && received ? window.RstExpiry.defaultDay({ expiry_days: Number(input.dataset.days) }, received) : '');
+  });
+}
+$('#rst-grn-date')?.addEventListener('change', _rstPoFillExpiry);
+$('#rst-grn-lines-tbody')?.addEventListener('input', e => { if (e.target.matches('.rst-grn-expires')) e.target.dataset.edited = '1'; });
 
 $('#rst-grn-modal-close')?.addEventListener('click',  () => _rstPoWinHide($('#rst-grn-modal')));
 $('#rst-grn-modal-cancel')?.addEventListener('click', () => _rstPoWinHide($('#rst-grn-modal')));
@@ -57546,7 +57715,7 @@ $('#rst-grn-modal-save')?.addEventListener('click', async () => {
   $$('#rst-grn-lines-tbody tr[data-po-item-id]').forEach(row => {
     const qty = parseFloat(row.querySelector('.rst-grn-qty-input')?.value || 0);
     if (qty > 0) {
-      lines.push({ purchase_order_item_id: +row.dataset.poItemId, quantity_received: qty });
+      lines.push({ purchase_order_item_id: +row.dataset.poItemId, quantity_received: qty, expires_on: row.querySelector('.rst-grn-expires')?.value || null });
     }
   });
 

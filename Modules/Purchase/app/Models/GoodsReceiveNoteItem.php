@@ -23,6 +23,10 @@ class GoodsReceiveNoteItem extends Model
         'uom',
         'discount_percent',
         'serial_numbers',
+        'menu_item_id',
+        'item_name',
+        'expires_on',
+        'quantity_returned',
     ];
 
     protected function casts(): array
@@ -36,6 +40,8 @@ class GoodsReceiveNoteItem extends Model
             'units_per_case' => 'integer',
             'discount_percent' => 'decimal:3',
             'serial_numbers' => 'array',
+            'expires_on' => 'date',
+            'quantity_returned' => 'decimal:3',
         ];
     }
 

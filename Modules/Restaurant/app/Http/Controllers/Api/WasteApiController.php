@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Modules\Business\Models\Business;
 use Modules\Restaurant\Http\Controllers\Concerns\ResolvesRestaurantBusiness;
+use Modules\Restaurant\Services\OutsourceStockService;
 use Modules\Restaurant\Services\WasteService;
 
 /** Restaurant > Wastage (desktop): the list of everything thrown away, and one entry in full. */
@@ -18,7 +19,10 @@ class WasteApiController extends Controller
 
     private const MAX_DAYS = 366;
 
-    public function __construct(private readonly WasteService $waste) {}
+    public function __construct(
+        private readonly WasteService $waste,
+        private readonly OutsourceStockService $outsourced,
+    ) {}
 
     public function index(Request $request): JsonResponse
     {
@@ -41,10 +45,12 @@ class WasteApiController extends Controller
             throw ValidationException::withMessages(['to' => 'Pick a period of one year or less.']);
         }
 
+        $this->outsourced->expire($business); // food past its last day belongs here first
+
         return response()->json($this->waste->list($business, $filters));
     }
 
-    public function show(Request $request, int $id): JsonResponse
+    public function show(Request $request, string $id): JsonResponse
     {
         $business = $this->requireBusiness($request);
         if (! $business instanceof Business) {
