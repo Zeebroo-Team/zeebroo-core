@@ -61,6 +61,9 @@ class StockTransaction extends Model
         if ($this->reference_type === StockCount::class) {
             return 'Stock count';
         }
+        if ($this->reference_type === IngredientBatch::class) {
+            return 'Expired';
+        }
 
         return match($this->type) {
             'purchase'   => 'Purchase',

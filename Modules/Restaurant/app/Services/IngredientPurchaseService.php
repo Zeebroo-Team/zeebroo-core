@@ -15,6 +15,7 @@ class IngredientPurchaseService
 {
     public function __construct(
         private readonly IngredientStockService $stockService,
+        private readonly IngredientExpiryService $expiry,
     ) {}
 
     public function listForBusiness(Business $business, string $status = 'all'): \Illuminate\Database\Eloquent\Collection
@@ -32,7 +33,7 @@ class IngredientPurchaseService
 
     public function create(Business $business, array $data, array $rawItems): IngredientPurchaseOrder
     {
-        $lines = $this->normalizeItems($business, $rawItems);
+        $lines = $this->normalizeItems($business, $rawItems, $data['purchase_date']);
 
         return DB::transaction(function () use ($business, $data, $lines) {
             $po = IngredientPurchaseOrder::create([
@@ -62,7 +63,7 @@ class IngredientPurchaseService
             ]);
         }
 
-        $lines = $this->normalizeItems($po->business, $rawItems);
+        $lines = $this->normalizeItems($po->business, $rawItems, $data['purchase_date']);
 
         return DB::transaction(function () use ($po, $data, $lines) {
             $po->update([
@@ -134,7 +135,7 @@ class IngredientPurchaseService
         }
 
         $po->load(['items.ingredient', 'business']);
-        $lines = $this->normalizeGrnLines($po, $rawLines);
+        $lines = $this->normalizeGrnLines($po, $rawLines, \Carbon\CarbonImmutable::parse($data['received_date'])->toDateString());
 
         return DB::transaction(function () use ($po, $data, $lines) {
             $grn = IngredientGrn::create([
@@ -150,7 +151,7 @@ class IngredientPurchaseService
             ]);
 
             foreach ($lines as $i => $line) {
-                IngredientGrnItem::create([
+                $grnItem = IngredientGrnItem::create([
                     'grn_id'                 => $grn->id,
                     'purchase_order_item_id' => $line['purchase_order_item_id'],
                     'ingredient_id'          => $line['ingredient_id'],
@@ -158,11 +159,12 @@ class IngredientPurchaseService
                     'unit_cost'              => $line['unit_cost'],
                     'line_total'             => $line['line_total'],
                     'sort_order'             => $i,
+                    'expires_on'             => $line['expires_on'],
                 ]);
 
                 $ingredient = Ingredient::find($line['ingredient_id']);
                 if ($ingredient) {
-                    $this->stockService->addStockFromGrn($ingredient, $line['quantity_received'], $grn);
+                    $this->stockService->addStockFromGrn($ingredient, $line['quantity_received'], $grn, $grnItem);
                     // Update ingredient's cost_per_unit to reflect latest purchase cost
                     if ($line['unit_cost'] > 0) {
                         $ingredient->update(['cost_per_unit' => $line['unit_cost']]);
@@ -199,6 +201,7 @@ class IngredientPurchaseService
                 'unit_cost'     => $line['unit_cost'],
                 'line_total'    => $line['line_total'],
                 'sort_order'    => $i,
+                'expires_on'    => $line['expires_on'],
             ]);
         }
     }
@@ -238,9 +241,9 @@ class IngredientPurchaseService
     }
 
     /**
-     * @return list<array{ingredient_id: int, quantity: float, unit_cost: float, line_total: float}>
+     * @return list<array{ingredient_id: int, quantity: float, unit_cost: float, line_total: float, expires_on: ?string}>
      */
-    private function normalizeItems(Business $business, array $rawItems): array
+    private function normalizeItems(Business $business, array $rawItems, string $purchaseDate): array
     {
         $lines = [];
         foreach ($rawItems as $row) {
@@ -252,17 +255,23 @@ class IngredientPurchaseService
                 continue;
             }
 
-            $exists = Ingredient::where('id', $ingredientId)
+            $name = Ingredient::where('id', $ingredientId)
                 ->where('business_id', $business->id)
-                ->exists();
+                ->value('name');
 
-            if (!$exists) {
+            if ($name === null) {
                 throw ValidationException::withMessages([
                     'items' => 'One or more ingredients are invalid.',
                 ]);
             }
 
+            $expiresOn = $this->day($row['expires_on'] ?? null);
+            if ($expiresOn !== null && $expiresOn < \Carbon\CarbonImmutable::parse($purchaseDate)->toDateString()) {
+                throw ValidationException::withMessages(['items' => "{$name} expires before the purchase date. Check the dates."]);
+            }
+
             $lines[] = [
+                'expires_on'    => $expiresOn,
                 'ingredient_id' => $ingredientId,
                 'quantity'      => round($quantity, 3),
                 'unit_cost'     => round($unitCost, 4),
@@ -280,9 +289,9 @@ class IngredientPurchaseService
     }
 
     /**
-     * @return list<array{purchase_order_item_id: int, ingredient_id: int, quantity_received: float, unit_cost: float, line_total: float}>
+     * @return list<array{purchase_order_item_id: int, ingredient_id: int, quantity_received: float, unit_cost: float, line_total: float, expires_on: ?string}>
      */
-    private function normalizeGrnLines(IngredientPurchaseOrder $po, array $rawLines): array
+    private function normalizeGrnLines(IngredientPurchaseOrder $po, array $rawLines, string $receivedOn): array
     {
         $lines = [];
         foreach ($rawLines as $row) {
@@ -310,6 +319,7 @@ class IngredientPurchaseService
 
             $unitCost = (float) $poItem->unit_cost;
             $lines[] = [
+                'expires_on'             => $this->receivedExpiry($poItem, $row, $receivedOn),
                 'purchase_order_item_id' => $poItemId,
                 'ingredient_id'          => (int) $poItem->ingredient_id,
                 'quantity_received'      => round($quantityReceived, 3),
@@ -325,6 +335,34 @@ class IngredientPurchaseService
         }
 
         return $lines;
+    }
+
+    /** What was typed when receiving. Not asked (older apps): the order's date, or the ingredient's setting. */
+    private function receivedExpiry(IngredientPurchaseOrderItem $poItem, array $row, string $receivedOn): ?string
+    {
+        if (array_key_exists('expires_on', $row)) {
+            $day = $this->day($row['expires_on']);
+            $this->expiry->checkDay($poItem->ingredient, $day, 'items');
+
+            return $day;
+        }
+        $planned = $poItem->expires_on?->toDateString();
+
+        return $planned !== null && $planned >= $this->expiry->today($poItem->ingredient->business)
+            ? $planned
+            : $this->expiry->defaultDay($poItem->ingredient, $receivedOn);
+    }
+
+    private function day(mixed $value): ?string
+    {
+        if (blank($value)) {
+            return null;
+        }
+        if (! is_string($value) || ! \Carbon\Carbon::canBeCreatedFromFormat($value, 'Y-m-d')) {
+            throw ValidationException::withMessages(['items' => 'One of the expiry dates is not a valid date.']);
+        }
+
+        return $value;
     }
 
     private function nextPoNumber(Business $business): string

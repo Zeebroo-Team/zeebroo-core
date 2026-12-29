@@ -195,13 +195,13 @@
             {
               icon: 'fa-carrot', name: 'Ingredients', group: 'Inventory tab',
               what: 'Shows each ingredient (rice, chicken, oil, ...) with how much you have and its unit.',
-              how: ['Open the Inventory tab and click Ingredients.', 'Click Add Ingredient and enter its name and unit (kg, litre, pieces).', 'Set a low stock level so you are warned when it gets low.'],
-              next: 'Ingredients below their low stock level are marked, so you can restock in time.',
+              how: ['Open the Inventory tab and click Ingredients.', 'Click Add Ingredient and enter its name and unit (kg, litre, pieces).', 'Set a low stock level so you are warned when it gets low.', 'For food that goes bad, set after how many days it expires, and choose if expired stock moves to Wastage by itself.'],
+              next: 'Ingredients below their low stock level are marked. The Expires column shows the nearest date: click it to see or change every date.',
             },
             {
               icon: 'fa-truck-ramp-box', name: 'Stock In', group: 'Ingredients list',
               what: 'Records stock that has just arrived, so the quantity goes up.',
-              how: ['Open the Inventory tab and click Ingredients.', 'Click Stock In next to the ingredient.', 'Enter the quantity you received and press Receive.'],
+              how: ['Open the Inventory tab and click Ingredients.', 'Click Stock In next to the ingredient.', 'Enter the quantity you received and when it expires, then press Add Stock.'],
               next: 'The ingredient quantity increases by the amount you entered.',
             },
             {
@@ -219,7 +219,7 @@
             {
               icon: 'fa-file-invoice', name: 'Purchase Orders', group: 'Inventory tab',
               what: 'Lets you order ingredients from your suppliers and follow each order until it arrives. It is in the Inventory tab.',
-              how: ['Open the Inventory tab and click Purchase Orders, then Ingredients.', 'Click New PO, choose Ingredients, then pick the supplier, the ingredients and the quantities.', 'When the goods arrive, receive the order.'],
+              how: ['Open the Inventory tab and click Purchase Orders, then Ingredients.', 'Click New PO, choose Ingredients, then pick the supplier, the ingredients and the quantities.', 'When the goods arrive, receive the order and check the expiry dates.'],
               next: 'Received items are added to your ingredient stock.',
             },
             {

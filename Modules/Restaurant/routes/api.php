@@ -154,6 +154,8 @@ Route::middleware(['api', 'auth:sanctum', PosIdempotency::class])->prefix('resta
     Route::post('/ingredients/{ingredient}/stock-in',   [IngredientApiController::class, 'stockIn'])      ->middleware($stock)->name('api.restaurant.ingredients.stock-in');
     Route::post('/ingredients/{ingredient}/waste',      [IngredientApiController::class, 'waste'])        ->middleware($stock)->name('api.restaurant.ingredients.waste');
     Route::post('/stock-counts',                        [StockCountApiController::class, 'store'])        ->middleware($stock)->name('api.restaurant.stock-counts.store');
+    Route::put('/ingredients/{ingredient}/expiry',      [IngredientApiController::class, 'saveExpiry'])   ->middleware($stock)->name('api.restaurant.ingredients.expiry');
+    Route::post('/ingredients/{ingredient}/expiry/{batch}/waste', [IngredientApiController::class, 'wasteExpired'])->middleware($stock)->name('api.restaurant.ingredients.expiry.waste');
     Route::get('/ingredients/{ingredient}/transactions', [IngredientApiController::class, 'transactions'])->middleware($stock)->name('api.restaurant.ingredients.transactions');
 
     // Outsourced dishes (bought ready made): stock, GRNs, returns to the supplier, waste

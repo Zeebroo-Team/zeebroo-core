@@ -1,0 +1,39 @@
+/* Expiry dates of ingredients (js/restaurant-expiry.js) */
+.rex-day {
+  display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border: 0; border-radius: 20px;
+  background: transparent; color: var(--text); font: inherit; font-size: 12.5px; white-space: nowrap; cursor: pointer;
+}
+.rex-day:hover, .rex-day:focus-visible { outline: none; background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
+.rex-day small { font-size: 11px; opacity: .7; }
+.rex-day.is-none, .rex-dash { color: var(--text-muted); }
+.rex-day.is-none { opacity: .75; }
+.rex-day.is-soon, .rex-tag.is-soon { background: rgba(217, 119, 6, .13); color: #b45309; font-weight: 600; }
+:is(.rex-day, .rex-tag):is(.is-today, .is-expired) { background: rgba(220, 38, 38, .11); color: #dc2626; font-weight: 600; }
+body.dark :is(.rex-day, .rex-tag).is-soon { color: #fbbf24; }
+body.dark :is(.rex-day, .rex-tag):is(.is-today, .is-expired) { color: #f87171; }
+
+.rsk-count-btn.is-on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
+.rsk-count-btn b { padding: 0 6px; border-radius: 10px; background: #d97706; color: #fff; font-size: 11px; line-height: 17px; }
+
+/* The dates window */
+.mac-window.ros-window.rex-window { width: 580px; height: auto; max-height: 86vh; }
+.rex-window .rss-row { min-height: 50px; gap: 10px; }
+.rex-what { flex: 1; min-width: 0; }
+.rex-what b, .rex-what small { display: block; }
+.rex-what b { font-weight: 600; }
+.rex-what small { margin-top: 1px; font-size: 11.5px; color: var(--mac-muted); }
+.rex-tag { padding: 2px 8px; border-radius: 20px; font-size: 11px; }
+.rex-old { font-size: 13px; color: var(--mac-muted); white-space: nowrap; }
+.rex-qty { flex: 1; display: flex; align-items: center; gap: 8px; }
+.rex-qty input { width: 90px; text-align: right; }
+.rex-window input[type="date"] { width: 150px; }
+body.dark .rex-window input[type="date"] { color-scheme: dark; }
+
+/* Purchase order and Receive Goods: one more column */
+.mac-window.rst-pow-window.is-wide { width: 900px; }
+.rst-pow-table input[type="date"].po-field-input { text-align: left; }
+#rst-po-dv-items .rex-line { display: block; font-size: 11px; color: var(--text-muted); }
+
+/* Add / Edit Ingredient */
+.rt-modal-inner .rcb-switch { margin: 0; }
+.rt-form-hint { margin: 4px 0 0; font-size: 11.5px; color: var(--text-muted); }

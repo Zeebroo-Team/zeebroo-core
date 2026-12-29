@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\Restaurant\Models\Ingredient;
 use Modules\Restaurant\Models\IngredientGrn;
+use Modules\Restaurant\Models\IngredientGrnItem;
 use Modules\Restaurant\Models\MenuItem;
 use Modules\Restaurant\Models\Order;
 use Modules\Restaurant\Models\OrderItem;
@@ -13,11 +14,18 @@ use Modules\Restaurant\Models\StockTransaction;
 
 class IngredientStockService
 {
-    public function addStock(Ingredient $ingredient, float $qty, string $notes = ''): void
+    public function __construct(private readonly IngredientExpiryService $expiry) {}
+
+    /** @param string|false|null $expiresOn the last day it can be used; null = no date, false = by the ingredient's setting */
+    public function addStock(Ingredient $ingredient, float $qty, string $notes = '', string|false|null $expiresOn = false): void
     {
-        DB::transaction(function () use ($ingredient, $qty, $notes) {
+        $expiresOn = $expiresOn === false ? $this->expiry->defaultDay($ingredient) : $expiresOn;
+        $this->expiry->checkDay($ingredient, $expiresOn);
+
+        DB::transaction(function () use ($ingredient, $qty, $notes, $expiresOn) {
             $ingredient->increment('quantity', $qty);
             $ingredient->refresh();
+            $this->expiry->receive($ingredient, $qty, $expiresOn);
 
             StockTransaction::create([
                 'ingredient_id'  => $ingredient->id,
@@ -30,11 +38,12 @@ class IngredientStockService
         });
     }
 
-    public function addStockFromGrn(Ingredient $ingredient, float $qty, IngredientGrn $grn): void
+    public function addStockFromGrn(Ingredient $ingredient, float $qty, IngredientGrn $grn, ?IngredientGrnItem $line = null): void
     {
-        DB::transaction(function () use ($ingredient, $qty, $grn) {
+        DB::transaction(function () use ($ingredient, $qty, $grn, $line) {
             $ingredient->increment('quantity', $qty);
             $ingredient->refresh();
+            $this->expiry->receive($ingredient, $qty, $line?->expires_on?->toDateString(), $grn->received_date->toDateString(), $line?->id);
 
             StockTransaction::create([
                 'ingredient_id'   => $ingredient->id,
@@ -54,6 +63,7 @@ class IngredientStockService
         DB::transaction(function () use ($ingredient, $newQuantity, $notes) {
             $diff = $newQuantity - (float) $ingredient->quantity;
             $ingredient->update(['quantity' => $newQuantity]);
+            $this->expiry->changed($ingredient, $diff);
 
             StockTransaction::create([
                 'ingredient_id'   => $ingredient->id,
@@ -86,6 +96,7 @@ class IngredientStockService
                 throw ValidationException::withMessages(['quantity' => 'You only have ' . max(0, $have) . " {$ingredient->unit} of {$ingredient->name} in stock. If that is wrong, do a stock count first."]);
             }
             $ingredient->update(['quantity' => $newQty]);
+            $this->expiry->changed($ingredient, -$qty);
 
             StockTransaction::create([
                 'ingredient_id'   => $ingredient->id,
@@ -241,16 +252,20 @@ class IngredientStockService
             return;
         }
 
-        $this->moveForOrder($ingredient, $order, 'adjustment', $qty, "Restored - order #{$order->order_number}: {$what}");
+        // Straight out again as waste: the expiry dates of what is left do not change
+        $this->moveForOrder($ingredient, $order, 'adjustment', $qty, "Restored - order #{$order->order_number}: {$what}", ! $asWaste);
         if ($asWaste) {
-            $this->moveForOrder($ingredient, $order, 'waste', -$qty, "Order #{$order->order_number}: {$what}, food was made");
+            $this->moveForOrder($ingredient, $order, 'waste', -$qty, "Order #{$order->order_number}: {$what}, food was made", false);
         }
     }
 
-    private function moveForOrder(Ingredient $ingredient, Order $order, string $type, float $change, string $notes): void
+    private function moveForOrder(Ingredient $ingredient, Order $order, string $type, float $change, string $notes, bool $dates = true): void
     {
         $newQty = round((float) $ingredient->quantity + $change, 3);
         $ingredient->update(['quantity' => $newQty]);
+        if ($dates) {
+            $this->expiry->changed($ingredient, $change);
+        }
 
         StockTransaction::create([
             'ingredient_id'   => $ingredient->id,

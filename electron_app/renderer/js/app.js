@@ -12089,6 +12089,9 @@ const _notifIconMap = {
   outsource_low:           { icon: 'fa-truck-ramp-box',       cls: 'warning' },
   outsource_expiring:      { icon: 'fa-hourglass-half',       cls: 'warning' },
   outsource_expired:       { icon: 'fa-calendar-xmark',       cls: 'danger'  },
+  ingredient_expiring:     { icon: 'fa-hourglass-half',       cls: 'warning' },
+  ingredient_expired:      { icon: 'fa-calendar-xmark',       cls: 'danger'  },
+  ingredient_check:        { icon: 'fa-calendar-xmark',       cls: 'danger'  },
   bill_overdue:            { icon: 'fa-file-invoice-dollar',  cls: 'danger'  },
   loan_overdue:            { icon: 'fa-hand-holding-dollar',  cls: 'danger'  },
   rental_overdue:          { icon: 'fa-house',                cls: 'danger'  },
@@ -12248,6 +12251,14 @@ function _notifNavigate(n) {
       activateTab('restaurant');
       switchRstView('menu-items');
       break;
+    case 'ingredient_expiring':
+    case 'ingredient_check':
+      _rstIngr.soonOnly = true;
+      $('#rst-ingr-search').value = '';
+      activateTab('inventory');
+      switchInvView('ingredients');
+      break;
+    case 'ingredient_expired':
     case 'outsource_expired':
       activateTab('restaurant');
       switchRstView('waste');
@@ -56907,21 +56918,28 @@ $('#rst-mc-edit-del')?.addEventListener('click', async () => {
 // Restaurant — Ingredients
 // ══════════════════════════════════════════════════════════════════════════════
 
-const _rstIngr = { items: [], searchTimer: null };
+const _rstIngr = { items: [], searchTimer: null, soonOnly: false };
 
 async function rstIngrLoad(q = '') {
   const res = await API.rstIngredients(q);
   if (res.status !== 200) { toast('Failed to load ingredients', 'error'); return; }
   _rstIngr.items = res.body?.data || [];
+  window.RstExpiry.setToday(res.body?.today);
   _rstIngrRender();
 }
 
 function _rstIngrRender() {
   const tbody = $('#rst-ingr-tbody');
-  const items = _rstIngr.items;
+  const soon  = _rstIngr.items.filter(window.RstExpiry.isSoon);
+  const items = _rstIngr.soonOnly ? soon : _rstIngr.items;
+  const soonBtn = $('#rst-ingr-soon-btn');
+  soonBtn.classList.toggle('is-on', _rstIngr.soonOnly);
+  soonBtn.setAttribute('aria-pressed', String(_rstIngr.soonOnly));
+  soonBtn.querySelector('b').textContent   = soon.length;
+  soonBtn.querySelector('b').style.display = soon.length ? '' : 'none';
   if (!items.length) {
-    tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;padding:32px;color:var(--text-muted)">
-      <i class="fa fa-boxes-stacked" style="font-size:24px;display:block;margin-bottom:8px;opacity:.4"></i>No ingredients found
+    tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;padding:32px;color:var(--text-muted)">
+      <i class="fa fa-boxes-stacked" style="font-size:24px;display:block;margin-bottom:8px;opacity:.4"></i>${_rstIngr.soonOnly ? 'Nothing expires soon' : 'No ingredients found'}
     </td></tr>`;
     $('#rst-ingr-footer').textContent = '';
     return;
@@ -56941,6 +56959,7 @@ function _rstIngrRender() {
       <td style="text-align:right"><span class="${qtyClass}">${i.quantity} ${i.unit}</span></td>
       <td style="text-align:right;color:var(--text-muted)">${threshold}</td>
       <td style="text-align:right;color:var(--text-muted)">${cost}</td>
+      <td style="text-align:center">${window.RstExpiry.cell(i)}</td>
       <td style="text-align:center">${badge}</td>
       <td style="text-align:center">
         <div style="display:flex;gap:5px;justify-content:center">
@@ -56965,6 +56984,7 @@ function _rstIngrRender() {
       if (action === 'stockin') _rstIngrOpenStockIn(ing);
       if (action === 'history') _rstIngrOpenTxn(ing);
       if (action === 'waste')   window.RstStock.waste(ing, _rstIngrReload);
+      if (action === 'expiry')  window.RstExpiry.open(ing, _rstIngrReload);
     });
   });
 
@@ -56979,6 +56999,7 @@ $('#rst-ingr-search')?.addEventListener('input', function () {
 });
 
 const _rstIngrReload = () => rstIngrLoad($('#rst-ingr-search').value.trim());
+$('#rst-ingr-soon-btn')?.addEventListener('click', () => { _rstIngr.soonOnly = !_rstIngr.soonOnly; _rstIngrRender(); });
 $('#rst-ingr-count-btn')?.addEventListener('click', () => window.RstStock.count(_rstIngrReload));
 
 // ── Add Ingredient ───────────────────────────────────────────────────────────
@@ -56988,6 +57009,8 @@ $('#rst-ingr-add-btn')?.addEventListener('click', () => {
   $('#rst-ingr-add-qty').value       = '0';
   $('#rst-ingr-add-threshold').value = '';
   $('#rst-ingr-add-cost').value      = '';
+  $('#rst-ingr-add-expiry').value    = '';
+  $('#rst-ingr-add-autowaste').checked = true;
   $('#rst-ingr-add-err').style.display = 'none';
   $('#rst-ingr-add-modal').style.display = 'flex';
   setTimeout(() => $('#rst-ingr-add-name')?.focus(), 60);
@@ -57004,10 +57027,12 @@ $('#rst-ingr-add-save')?.addEventListener('click', async () => {
   const err = $('#rst-ingr-add-err');
   err.style.display = 'none';
   if (!name) { err.textContent = 'Name is required.'; err.style.display = ''; return; }
+  const expiry    = $('#rst-ingr-add-expiry');
+  if (expiry.validity.badInput || !expiry.validity.valid) { err.textContent = 'Expires after must be a whole number of days, up to 3650.'; err.style.display = ''; return; }
 
   const btn = $('#rst-ingr-add-save');
   btn.disabled = true;
-  const body = { name, unit, quantity };
+  const body = { name, unit, quantity, expiry_days: expiry.value === '' ? null : Number(expiry.value), auto_waste_expired: $('#rst-ingr-add-autowaste').checked };
   if (threshold != null) body.low_stock_threshold = threshold;
   if (cost != null) body.cost_per_unit = cost;
   const res = await API.rstCreateIngredient(body);
@@ -57029,6 +57054,8 @@ function _rstIngrOpenEdit(ing) {
   $('#rst-ingr-edit-unit').value      = ing.unit;
   $('#rst-ingr-edit-threshold').value = ing.low_stock_threshold ?? '';
   $('#rst-ingr-edit-cost').value      = ing.cost_per_unit > 0 ? ing.cost_per_unit : '';
+  $('#rst-ingr-edit-expiry').value    = ing.expiry_days ?? '';
+  $('#rst-ingr-edit-autowaste').checked = ing.auto_waste_expired !== false;
   $('#rst-ingr-edit-err').style.display = 'none';
   $('#rst-ingr-edit-modal').style.display = 'flex';
 }
@@ -57044,10 +57071,13 @@ $('#rst-ingr-edit-save')?.addEventListener('click', async () => {
   const err = $('#rst-ingr-edit-err');
   err.style.display = 'none';
   if (!name) { err.textContent = 'Name is required.'; err.style.display = ''; return; }
+  const expiry    = $('#rst-ingr-edit-expiry');
+  if (expiry.validity.badInput || !expiry.validity.valid) { err.textContent = 'Expires after must be a whole number of days, up to 3650.'; err.style.display = ''; return; }
 
   const btn = $('#rst-ingr-edit-save');
   btn.disabled = true;
-  const body = { name, unit, low_stock_threshold: threshold, cost_per_unit: cost };
+  const body = { name, unit, low_stock_threshold: threshold, cost_per_unit: cost,
+    expiry_days: expiry.value === '' ? null : Number(expiry.value), auto_waste_expired: $('#rst-ingr-edit-autowaste').checked };
   const res = await API.rstUpdateIngredient(id, body);
   btn.disabled = false;
 
@@ -57077,6 +57107,7 @@ function _rstIngrOpenStockIn(ing) {
   $('#rst-ingr-stockin-name').textContent = ing.name;
   $('#rst-ingr-stockin-current').textContent = `${ing.quantity} ${ing.unit}`;
   $('#rst-ingr-stockin-qty').value     = '';
+  $('#rst-ingr-stockin-expires').value = window.RstExpiry.defaultDay(ing);
   $('#rst-ingr-stockin-notes').value   = '';
   $('#rst-ingr-stockin-err').style.display = 'none';
   $('#rst-ingr-stockin-modal').style.display = 'flex';
@@ -57095,7 +57126,7 @@ $('#rst-ingr-stockin-save')?.addEventListener('click', async () => {
 
   const btn = $('#rst-ingr-stockin-save');
   btn.disabled = true;
-  const res = await API.rstStockIn(id, { quantity: qty, notes });
+  const res = await API.rstStockIn(id, { quantity: qty, notes, expires_on: $('#rst-ingr-stockin-expires').value || null });
   btn.disabled = false;
 
   if (res.status !== 200) {
@@ -57129,7 +57160,7 @@ async function _rstIngrOpenTxn(ing) {
     const color = isIn ? '#16a34a' : '#dc2626';
     const sign = isIn ? '+' : '';
     const date = t.created_at ? new Date(t.created_at).toLocaleString() : '-';
-    const type = t.type_label === 'Stock count' ? t.type_label : { purchase: 'Purchase', deduction: 'Used in Order', adjustment: 'Adjustment', waste: 'Waste' }[t.type] || t.type || '-';
+    const type = ['Stock count', 'Expired'].includes(t.type_label) ? t.type_label : { purchase: 'Purchase', deduction: 'Used in Order', adjustment: 'Adjustment', waste: 'Waste' }[t.type] || t.type || '-';
     return `<tr>
       <td style="color:var(--text-muted);font-size:11px">${date}</td>
       <td>${escHtml(type)}</td>
@@ -57259,7 +57290,7 @@ function _rstPoRenderDetail(po) {
       itemsTbody.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:16px;color:var(--text-muted)">No items</td></tr>`;
     } else {
       itemsTbody.innerHTML = po.items.map(i => `<tr>
-        <td>${escHtml(i.ingredient_name)} <span style="color:var(--text-muted);font-size:11px">(${i.ingredient_unit})</span></td>
+        <td>${escHtml(i.ingredient_name)} <span style="color:var(--text-muted);font-size:11px">(${i.ingredient_unit})</span>${i.expires_on ? `<span class="rex-line">Expires ${escHtml(window.RstOutsource.niceDay(i.expires_on))}</span>` : ''}</td>
         <td style="text-align:right">${i.quantity} ${i.ingredient_unit}</td>
         <td style="text-align:right;color:${i.qty_received > 0 ? '#16a34a' : 'var(--text-muted)'}">${i.qty_received} ${i.ingredient_unit}</td>
         <td style="text-align:right;color:${i.qty_remaining > 0 ? '#d97706' : '#6b7280'}">${i.qty_remaining} ${i.ingredient_unit}</td>
@@ -57475,8 +57506,9 @@ async function _rstPoOpenModal(po) {
     ingredientId: i.ingredient_id,
     qty:          i.quantity,
     unitCost:     i.unit_cost,
+    expiresOn:    i.expires_on || '',
   }));
-  if (!_rstPo.poLines.length) _rstPo.poLines = [{ ingredientId: '', qty: '', unitCost: '' }];
+  if (!_rstPo.poLines.length) _rstPo.poLines = [{ ingredientId: '', qty: '', unitCost: '', expiresOn: '' }];
 
   _rstPoRenderLines();
   _rstPoWinShow($('#rst-po-modal'));
@@ -57504,6 +57536,9 @@ function _rstPoRenderLines() {
       <td>
         <input type="number" class="po-field-input"
                data-line-field="unitCost" placeholder="0.00" min="0" step="any" value="${line.unitCost !== '' ? line.unitCost : ''}">
+      </td>
+      <td>
+        <input type="date" class="po-field-input" data-line-field="expiresOn" title="Optional. You can also set it when the goods arrive." value="${escAttr(line.expiresOn || '')}">
       </td>
       <td class="num mac-muted-row">
         <span class="rst-po-line-total">
@@ -57541,7 +57576,7 @@ function _rstPoRenderLines() {
   tbody.querySelectorAll('[data-line-del]').forEach(btn => {
     btn.addEventListener('click', () => {
       _rstPo.poLines.splice(+btn.dataset.lineDel, 1);
-      if (!_rstPo.poLines.length) _rstPo.poLines = [{ ingredientId: '', qty: '', unitCost: '' }];
+      if (!_rstPo.poLines.length) _rstPo.poLines = [{ ingredientId: '', qty: '', unitCost: '', expiresOn: '' }];
       macGlideSize($('#rst-po-modal .mac-window'), _rstPoRenderLines);
     });
   });
@@ -57563,7 +57598,7 @@ function _rstPoSyncLine(el) {
 }
 
 $('#rst-po-add-line')?.addEventListener('click', () => {
-  _rstPo.poLines.push({ ingredientId: '', qty: '', unitCost: '' });
+  _rstPo.poLines.push({ ingredientId: '', qty: '', unitCost: '', expiresOn: '' });
   macGlideSize($('#rst-po-modal .mac-window'), _rstPoRenderLines);
   // Keep the new line in view and ready to type in
   const body = $('#rst-po-modal .mac-scroll');
@@ -57588,7 +57623,7 @@ $('#rst-po-modal-save')?.addEventListener('click', async () => {
 
   const items = _rstPo.poLines
     .filter(l => l.ingredientId && parseFloat(l.qty) > 0)
-    .map(l => ({ ingredient_id: +l.ingredientId, quantity: parseFloat(l.qty), unit_cost: parseFloat(l.unitCost) || 0 }));
+    .map(l => ({ ingredient_id: +l.ingredientId, quantity: parseFloat(l.qty), unit_cost: parseFloat(l.unitCost) || 0, expires_on: l.expiresOn || null }));
 
   if (!items.length) { errEl.textContent = 'Add at least one ingredient line.'; errEl.style.display = ''; return; }
 
@@ -57627,7 +57662,7 @@ function _rstPoOpenGrnModal(po) {
   const tbody = $('#rst-grn-lines-tbody');
   if (tbody) {
     if (!receiveLines.length) {
-      tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;padding:16px;color:var(--text-muted)">All items fully received</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:16px;color:var(--text-muted)">All items fully received</td></tr>`;
     } else {
       tbody.innerHTML = receiveLines.map(i => `
         <tr data-po-item-id="${i.id}">
@@ -57639,14 +57674,28 @@ function _rstPoOpenGrnModal(po) {
             <input type="number" class="po-field-input rst-grn-qty-input"
                    placeholder="0" min="0" max="${i.qty_remaining}" step="any" value="${i.qty_remaining}">
           </td>
+          <td><input type="date" class="po-field-input rst-grn-expires" data-planned="${escAttr(i.expires_on || '')}" data-days="${i.expiry_days ?? ''}" aria-label="${escAttr(i.ingredient_name)}: expires on"></td>
         </tr>
       `).join('');
     }
   }
 
+  _rstPoFillExpiry();
   $('#rst-grn-modal').dataset.poId = po.id;
   _rstPoWinShow($('#rst-grn-modal'));
 }
+
+/** Expiry dates of the goods: from the order, or by the ingredient's setting. A date typed here stays. */
+function _rstPoFillExpiry() {
+  const received = $('#rst-grn-date').value;
+  $$('#rst-grn-lines-tbody .rst-grn-expires').forEach(input => {
+    if (input.dataset.edited) return;
+    input.value = input.dataset.planned
+      || (input.dataset.days !== '' && received ? window.RstExpiry.defaultDay({ expiry_days: Number(input.dataset.days) }, received) : '');
+  });
+}
+$('#rst-grn-date')?.addEventListener('change', _rstPoFillExpiry);
+$('#rst-grn-lines-tbody')?.addEventListener('input', e => { if (e.target.matches('.rst-grn-expires')) e.target.dataset.edited = '1'; });
 
 $('#rst-grn-modal-close')?.addEventListener('click',  () => _rstPoWinHide($('#rst-grn-modal')));
 $('#rst-grn-modal-cancel')?.addEventListener('click', () => _rstPoWinHide($('#rst-grn-modal')));
@@ -57666,7 +57715,7 @@ $('#rst-grn-modal-save')?.addEventListener('click', async () => {
   $$('#rst-grn-lines-tbody tr[data-po-item-id]').forEach(row => {
     const qty = parseFloat(row.querySelector('.rst-grn-qty-input')?.value || 0);
     if (qty > 0) {
-      lines.push({ purchase_order_item_id: +row.dataset.poItemId, quantity_received: qty });
+      lines.push({ purchase_order_item_id: +row.dataset.poItemId, quantity_received: qty, expires_on: row.querySelector('.rst-grn-expires')?.value || null });
     }
   });
 

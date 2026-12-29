@@ -811,5 +811,5 @@ window.RstOutsource = (() => {
   $('#rb-rst-outsource')?.addEventListener('click', open);
   $('#grn-add-outsource-btn')?.addEventListener('click', open);
 
-  return { open, returnGrn, canBuy, tag, left, skips, canAdd, miBadge, qty, niceDay, editor: { load: miLoad, collect: miCollect } };
+  return { open, returnGrn, canBuy, tag, left, skips, canAdd, miBadge, qty, niceDay, ui: { shell, iso, addDays, errorOf }, editor: { load: miLoad, collect: miCollect } };
 })();

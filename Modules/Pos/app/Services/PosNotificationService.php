@@ -23,6 +23,7 @@ use Modules\ProjectManage\Models\TaskDeleteRequest;
 use Modules\Purchase\Models\ChequePayment;
 use Modules\Purchase\Models\Purchase;
 use Modules\Restaurant\Models\MenuItem;
+use Modules\Restaurant\Services\IngredientExpiryService;
 use Modules\Restaurant\Services\OutsourceStockService;
 
 class PosNotificationService
@@ -57,6 +58,7 @@ class PosNotificationService
             $this->syncCreditSaleOverdueNotifications($business);
             $this->syncSubscriptionRenewalNotifications($business);
             $this->syncOutsourcedDishNotifications($business);
+            $this->syncIngredientExpiryNotifications($business);
 
             return true;
         });
@@ -602,6 +604,43 @@ class PosNotificationService
             fn (array $r) => "{$this->plainNumber($r['quantity'])} x {$r['name']}",
             ' Moved to Wastage.',
         );
+    }
+
+    /** Restaurant ingredients: close to their last day, or expired and still in stock. */
+    private function syncIngredientExpiryNotifications(Business $business): void
+    {
+        $expiry = app(IngredientExpiryService::class);
+        $expiry->expire($business);
+        ['soon' => $soon, 'expired' => $expired] = $expiry->alerts($business);
+
+        $this->upsertDishes(
+            $business, PosNotification::TYPE_INGREDIENT_EXPIRING, 3, $soon,
+            fn (int $n) => $n === 1 ? "{$soon[0]['name']} expires soon" : "{$n} ingredients expire soon",
+            fn (array $r) => $this->ingredientLine($r) . ' (last day ' . date('j M', strtotime($r['last_day'])) . ')',
+        );
+        $this->upsertDishes(
+            $business, PosNotification::TYPE_INGREDIENT_CHECK, 4, $expired,
+            fn (int $n) => $n === 1 ? "{$expired[0]['name']} is expired" : "{$n} ingredients are expired",
+            fn (array $r) => $this->ingredientLine($r),
+            ' Still in your stock. Check it, then move it to Wastage in Inventory, under Ingredients.',
+        );
+    }
+
+    /** @param list<array{name: string, unit: string, quantity: float}> $rows everything that expired after that day */
+    public function notifyIngredientsExpired(Business $business, string $day, array $rows): void
+    {
+        $this->upsertDishes(
+            $business, PosNotification::TYPE_INGREDIENT_EXPIRED, (int) str_replace('-', '', $day), $rows,
+            fn (int $n) => $n === 1 ? "{$rows[0]['name']} expired" : "{$n} ingredients expired",
+            fn (array $r) => $this->ingredientLine($r),
+            ' Moved to Wastage.',
+        );
+    }
+
+    /** "4 kg Cabbage" */
+    private function ingredientLine(array $row): string
+    {
+        return $this->plainNumber($row['quantity']) . " {$row['unit']} {$row['name']}";
     }
 
     /** One notification for a list of dishes; none when the list is empty. */

@@ -6,6 +6,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Modules\Business\Models\Business;
+use Modules\Restaurant\Models\IngredientBatch;
 use Modules\Restaurant\Models\ItemRemoval;
 use Modules\Restaurant\Models\Order;
 use Modules\Restaurant\Models\OrderItem;
@@ -19,6 +20,8 @@ use Modules\Restaurant\Models\OrderItem;
  *    per ingredient, all with the same order and note, made in one go.
  * Those order movements are put back together into one entry here. An entry
  * is known by its first movement id.
+ *
+ * An ingredient that expired is one movement that points to its batch.
  *
  * Outsourced dishes (bought ready made) have movements of their own: thrown away
  * by hand or with an order, and "expired" when their last day is over. Their ids
@@ -146,7 +149,7 @@ class WasteService
             $where($query, 't.reference_id');
             $out = $query->orderBy('t.id')->get()->each(function ($r) {
                 $r->uid  = (string) $r->id;
-                $r->kind = 'ingredient';
+                $r->kind = $r->reference_type === IngredientBatch::class ? 'expired' : 'ingredient';
             });
         }
         if ($only !== 'ingredients') {

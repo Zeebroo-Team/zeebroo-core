@@ -41,6 +41,7 @@
   <link rel="stylesheet" href="css/restaurant-combo.css">
   <link rel="stylesheet" href="css/restaurant-delivery-services.css">
   <link rel="stylesheet" href="css/restaurant-outsource.css">
+  <link rel="stylesheet" href="css/restaurant-expiry.css">
   <link rel="stylesheet" href="css/restaurant-reports.css">
   <link rel="stylesheet" href="css/restaurant-subnav.css">
   <link rel="stylesheet" href="css/menu-designer.css">
@@ -7858,6 +7859,9 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <button class="rsk-count-btn" id="rst-ingr-count-btn" title="Count your real stock and correct the numbers">
             <i class="fa fa-clipboard-check"></i> Stock Count
           </button>
+          <button class="rsk-count-btn" id="rst-ingr-soon-btn" aria-pressed="false" title="Only what expires within 2 days, or is expired">
+            <i class="fa fa-hourglass-half"></i> Expiring soon <b style="display:none"></b>
+          </button>
           <button class="finance-create-btn" id="rst-ingr-add-btn">
             <i class="fa fa-plus"></i> Add Ingredient
           </button>
@@ -7871,12 +7875,13 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
                 <th style="text-align:right">Qty in Stock</th>
                 <th style="text-align:right">Low Stock Alert</th>
                 <th style="text-align:right">Cost / Unit</th>
+                <th style="text-align:center">Expires</th>
                 <th style="text-align:center">Status</th>
                 <th style="text-align:center">Actions</th>
               </tr>
             </thead>
             <tbody id="rst-ingr-tbody">
-              <tr><td colspan="7" style="text-align:center;padding:32px;color:var(--text-muted)">
+              <tr><td colspan="8" style="text-align:center;padding:32px;color:var(--text-muted)">
                 <i class="fa fa-boxes-stacked" style="font-size:24px;display:block;margin-bottom:8px;opacity:.4"></i>No ingredients yet
               </td></tr>
             </tbody>
@@ -27030,6 +27035,15 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <label class="rt-form-lbl">Cost per Unit (optional)</label>
         <input type="number" class="rt-form-input" id="rst-ingr-add-cost" placeholder="0.00" min="0" step="any">
       </div>
+      <div class="rt-form-row">
+        <label class="rt-form-lbl" for="rst-ingr-add-expiry">Expires after, in days (optional)</label>
+        <input type="number" class="rt-form-input" id="rst-ingr-add-expiry" placeholder="Never" min="0" max="3650" step="1" data-wheel-blur>
+        <p class="rt-form-hint">Fills in the date when stock comes in. You can still change it.</p>
+      </div>
+      <label class="rcb-switch">
+        <span class="rcb-switch-text"><strong>Move to Wastage when expired</strong><small>Off: you get a notification and the stock stays</small></span>
+        <input type="checkbox" id="rst-ingr-add-autowaste" class="rcb-toggle" role="switch">
+      </label>
       <div id="rst-ingr-add-err" class="co-alert" style="display:none;margin-top:4px"></div>
     </div>
     <div class="rt-modal-footer">
@@ -27074,6 +27088,15 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <label class="rt-form-lbl">Cost per Unit (optional)</label>
         <input type="number" class="rt-form-input" id="rst-ingr-edit-cost" min="0" step="any">
       </div>
+      <div class="rt-form-row">
+        <label class="rt-form-lbl" for="rst-ingr-edit-expiry">Expires after, in days (optional)</label>
+        <input type="number" class="rt-form-input" id="rst-ingr-edit-expiry" placeholder="Never" min="0" max="3650" step="1" data-wheel-blur>
+        <p class="rt-form-hint">Fills in the date when stock comes in. You can still change it.</p>
+      </div>
+      <label class="rcb-switch">
+        <span class="rcb-switch-text"><strong>Move to Wastage when expired</strong><small>Off: you get a notification and the stock stays</small></span>
+        <input type="checkbox" id="rst-ingr-edit-autowaste" class="rcb-toggle" role="switch">
+      </label>
       <div id="rst-ingr-edit-err" class="co-alert" style="display:none;margin-top:4px"></div>
     </div>
     <div class="rt-modal-footer">
@@ -27089,7 +27112,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 <div id="rst-ingr-stockin-modal" class="modal-overlay" style="display:none">
   <div class="rt-modal-inner" style="width:340px">
     <div class="rt-modal-hdr">
-      <span>Stock In — <span id="rst-ingr-stockin-name"></span></span>
+      <span>Stock In - <span id="rst-ingr-stockin-name"></span></span>
       <button class="co-close" id="rst-ingr-stockin-close"><i class="fa fa-xmark"></i></button>
     </div>
     <div class="rt-modal-body">
@@ -27100,6 +27123,10 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
       <div class="rt-form-row">
         <label class="rt-form-lbl">Quantity to Add</label>
         <input type="number" class="rt-form-input" id="rst-ingr-stockin-qty" placeholder="0" min="0.001" step="any">
+      </div>
+      <div class="rt-form-row">
+        <label class="rt-form-lbl" for="rst-ingr-stockin-expires">Expires on (optional)</label>
+        <input type="date" class="rt-form-input" id="rst-ingr-stockin-expires">
       </div>
       <div class="rt-form-row">
         <label class="rt-form-lbl">Notes (optional)</label>
@@ -27311,7 +27338,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 </div>
 
 <div id="rst-po-modal" class="modal-overlay mac-overlay" style="display:none">
-  <div class="mac-window rst-pow-window" data-mac-glide>
+  <div class="mac-window rst-pow-window is-wide" data-mac-glide>
     <div class="mac-titlebar">
       <div class="mac-title">
         <span class="mac-title-icon"><i class="fa fa-file-invoice"></i></span>
@@ -27357,6 +27384,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <th>Ingredient</th>
             <th class="num" style="width:110px">Qty</th>
             <th class="num" style="width:130px">Unit Cost</th>
+            <th style="width:150px">Expires On</th>
             <th class="num" style="width:130px">Line Total</th>
             <th style="width:36px"></th>
           </tr>
@@ -27375,7 +27403,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 
 <!-- Receive Goods (GRN) window -->
 <div id="rst-grn-modal" class="modal-overlay mac-overlay" style="display:none">
-  <div class="mac-window rst-pow-window" data-mac-glide>
+  <div class="mac-window rst-pow-window is-wide" data-mac-glide>
     <div class="mac-titlebar">
       <div class="mac-title">
         <span class="mac-title-icon"><i class="fa fa-truck-ramp-box"></i></span>
@@ -27417,6 +27445,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <th class="num">Already Received</th>
             <th class="num">Remaining</th>
             <th class="num" style="width:120px">Receive Now</th>
+            <th style="width:150px">Expires On</th>
           </tr>
         </thead>
         <tbody id="rst-grn-lines-tbody"></tbody>
@@ -28833,6 +28862,7 @@ def zeebroo_webhook():
 <script src="js/restaurant-combo.js"></script>
 <script src="js/restaurant-delivery-services.js"></script>
 <script src="js/restaurant-outsource.js"></script>
+<script src="js/restaurant-expiry.js"></script>
 <script src="js/restaurant-reports.js"></script>
 <script src="js/restaurant-waste.js"></script>
 <script src="js/kitchen-print.js"></script>

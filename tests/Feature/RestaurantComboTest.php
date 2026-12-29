@@ -268,7 +268,7 @@ it('lists a combo with its dishes for the till and the kitchen', function () {
 });
 
 it('costs a combo what its picked dishes cost, and counts it once in the reports', function () {
-    foreach (['2026_06_27_100000_create_restaurant_ingredients_table', '2026_06_27_100100_create_restaurant_recipe_ingredients_table', '2026_06_27_100200_create_restaurant_stock_transactions_table', '2026_12_24_160000_add_waste_reasons_and_stock_counts'] as $m) {
+    foreach (['2026_06_27_100000_create_restaurant_ingredients_table', '2026_06_27_100100_create_restaurant_recipe_ingredients_table', '2026_06_27_100200_create_restaurant_stock_transactions_table', '2026_12_29_120000_add_expiry_to_restaurant_ingredients', '2026_12_24_160000_add_waste_reasons_and_stock_counts'] as $m) {
         (require base_path("Modules/Restaurant/database/migrations/{$m}.php"))->up();
     }
     cmbMenu();

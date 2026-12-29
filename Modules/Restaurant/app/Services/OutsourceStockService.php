@@ -12,6 +12,7 @@ use Modules\Pos\Http\Middleware\PosIdempotency;
 use Modules\Pos\Services\PosNotificationService;
 use Modules\Purchase\Models\GoodsReceiveNote;
 use Modules\Purchase\Models\GoodsReceiveNoteItem;
+use Modules\Restaurant\Models\IngredientBatch;
 use Modules\Restaurant\Models\MenuItem;
 use Modules\Restaurant\Models\Order;
 use Modules\Restaurant\Models\OrderItem;
@@ -430,7 +431,7 @@ class OutsourceStockService
     }
 
     /** When the batch's last day ended, so the waste lands on the right day even if this runs later. */
-    private function expiredAt(Business $business, OutsourceBatch $batch): CarbonImmutable
+    public function expiredAt(Business $business, OutsourceBatch|IngredientBatch $batch): CarbonImmutable
     {
         $end = CarbonImmutable::parse($batch->expires_on->toDateString(), $this->timezone($business))->addDay()->setTime(self::DAY_ENDS_AT, 0)
             ->setTimezone(config('app.timezone'));

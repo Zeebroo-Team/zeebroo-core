@@ -246,8 +246,8 @@ const ONLINE_ONLY_WRITES = new RegExp([
   '^/restaurant/orders/discount$',
   // Moving or merging tables: the server checks what the other tills did
   '^/restaurant/tables/-?\\d+/move$',
-  // Waste and stock counts: checked against the stock every till shares
-  '^/restaurant/(ingredients/-?\\d+/waste|stock-counts)$',
+  // Waste, expiry dates and stock counts: checked against the stock every till shares
+  '^/restaurant/(ingredients/-?\\d+/(waste|expiry(/\\d+/waste)?)|stock-counts)$',
   // Outsourced dishes (GRNs, returns, waste): checked against the stock every till shares
   '^/restaurant/outsource(/|$)',
   // Sold out dishes: the other tills and the kitchen have to be told

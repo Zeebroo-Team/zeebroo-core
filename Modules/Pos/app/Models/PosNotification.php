@@ -67,6 +67,13 @@ class PosNotification extends Model
 
     public const TYPE_OUTSOURCE_EXPIRED = 'outsource_expired';
 
+    /** Restaurant ingredients: last day soon, moved to Wastage, expired but still in stock. */
+    public const TYPE_INGREDIENT_EXPIRING = 'ingredient_expiring';
+
+    public const TYPE_INGREDIENT_EXPIRED = 'ingredient_expired';
+
+    public const TYPE_INGREDIENT_CHECK = 'ingredient_check';
+
     protected $table = 'pos_notifications';
 
     protected $fillable = [
