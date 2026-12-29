@@ -22,6 +22,8 @@ use Modules\ProjectManage\Models\Task;
 use Modules\ProjectManage\Models\TaskDeleteRequest;
 use Modules\Purchase\Models\ChequePayment;
 use Modules\Purchase\Models\Purchase;
+use Modules\Restaurant\Models\MenuItem;
+use Modules\Restaurant\Services\OutsourceStockService;
 
 class PosNotificationService
 {
@@ -54,6 +56,7 @@ class PosNotificationService
             $this->syncChequeOverdueNotifications($business);
             $this->syncCreditSaleOverdueNotifications($business);
             $this->syncSubscriptionRenewalNotifications($business);
+            $this->syncOutsourcedDishNotifications($business);
 
             return true;
         });
@@ -549,6 +552,85 @@ class PosNotificationService
             $low,
             'low on stock',
         );
+    }
+
+    /** Outsourced restaurant dishes: running low, or on their last day (longer lasting ones a day earlier). */
+    private function syncOutsourcedDishNotifications(Business $business): void
+    {
+        $stock = app(OutsourceStockService::class);
+        $stock->levels($business); // moves expired food to Wastage first
+
+        $dishes = MenuItem::where('business_id', $business->id)->outsourcedStock()->orderBy('outsource_stock')->orderBy('name')->get();
+
+        $low = $dishes->filter(fn (MenuItem $m) => $m->outsource_low_stock !== null && (float) $m->outsource_stock <= (float) $m->outsource_low_stock)
+            ->map(fn (MenuItem $m) => ['menu_item_id' => (int) $m->id, 'name' => $m->name, 'quantity' => (float) $m->outsource_stock])->values()->all();
+        $this->upsertDishes(
+            $business, PosNotification::TYPE_OUTSOURCE_LOW, 1, $low,
+            fn (int $n) => $n === 1 ? "{$low[0]['name']} is low" : "{$n} outsourced items are low",
+            fn (array $r) => $r['name'] . ': ' . ($r['quantity'] > 0 ? $this->plainNumber($r['quantity']) : 'none') . ' left',
+        );
+
+        $today    = $stock->today($business);
+        $batches  = $dishes->isEmpty() ? collect() : $stock->openBatches($business);
+        $expiring = $dishes->map(function (MenuItem $m) use ($batches, $today) {
+            $soon = ($batches->get($m->id) ?? collect())->filter(function ($b) use ($today) {
+                $early = $b->expires_on && $b->received_on->diffInDays($b->expires_on) > 1 ? 1 : 0;
+
+                return $b->expires_on && $b->expires_on->copy()->subDays($early)->toDateString() <= $today;
+            });
+
+            return $soon->isEmpty() ? null : [
+                'menu_item_id' => (int) $m->id,
+                'name'         => $m->name,
+                'quantity'     => round((float) $soon->sum('quantity_remaining'), 3),
+                'last_day'     => $soon->map(fn ($b) => $b->expires_on->toDateString())->min(),
+            ];
+        })->filter()->sortBy('last_day')->values()->all();
+        $this->upsertDishes(
+            $business, PosNotification::TYPE_OUTSOURCE_EXPIRING, 2, $expiring,
+            fn (int $n) => $n === 1 ? "{$expiring[0]['name']} expires soon" : "{$n} outsourced items expire soon",
+            fn (array $r) => "{$this->plainNumber($r['quantity'])} x {$r['name']} (last day " . ($r['last_day'] <= $today ? 'today' : 'tomorrow') . ')',
+        );
+    }
+
+    /** @param list<array{menu_item_id: int, name: string, quantity: float}> $rows everything that expired after that day */
+    public function notifyOutsourceExpired(Business $business, string $day, array $rows): void
+    {
+        $this->upsertDishes(
+            $business, PosNotification::TYPE_OUTSOURCE_EXPIRED, (int) str_replace('-', '', $day), $rows,
+            fn (int $n) => $n === 1 ? "{$rows[0]['name']} expired" : "{$n} outsourced items expired",
+            fn (array $r) => "{$this->plainNumber($r['quantity'])} x {$r['name']}",
+            ' Moved to Wastage.',
+        );
+    }
+
+    /** One notification for a list of dishes; none when the list is empty. */
+    private function upsertDishes(Business $business, string $type, int $referenceId, array $rows, callable $title, callable $line, string $end = ''): void
+    {
+        if ($rows === []) {
+            PosNotification::query()->where('business_id', $business->id)->where('type', $type)
+                ->where('reference_type', 'outsource_summary')->where('reference_id', $referenceId)->delete();
+
+            return;
+        }
+
+        $count = count($rows);
+        $this->upsert(
+            business: $business,
+            branchId: null,
+            type: $type,
+            referenceType: 'outsource_summary',
+            referenceId: $referenceId,
+            title: $title($count),
+            message: implode(', ', array_map($line, array_slice($rows, 0, 3))) . ($count > 3 ? ' and ' . ($count - 3) . ' more' : '') . '.' . $end,
+            payload: ['total' => $count, 'items' => array_slice($rows, 0, self::STOCK_SUMMARY_MAX_ITEMS)],
+        );
+    }
+
+    /** "8" or "2.5" */
+    private function plainNumber(float $n): string
+    {
+        return rtrim(rtrim(number_format($n, 3, '.', ''), '0'), '.');
     }
 
     /** @param \Illuminate\Support\Collection<int, Product> $items */

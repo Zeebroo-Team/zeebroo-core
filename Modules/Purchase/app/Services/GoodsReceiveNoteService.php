@@ -34,7 +34,7 @@ class GoodsReceiveNoteService
         ?int $supplierId = null,
     ): EloquentCollection {
         $query = $business->goodsReceiveNotes()
-            ->with(['purchase.supplier', 'chequePayments'])
+            ->with(['purchase.supplier', 'supplier', 'chequePayments'])
             ->withCount('items')
             ->withSum('ledgerTransactions as ledger_paid_total', 'amount');
 
@@ -49,6 +49,7 @@ class GoodsReceiveNoteService
                 $builder->where('grn_number', 'like', $like)
                     ->orWhere('reference', 'like', $like)
                     ->orWhere('notes', 'like', $like)
+                    ->orWhereHas('supplier', fn ($supplierQuery) => $supplierQuery->where('name', 'like', $like))
                     ->orWhereHas('purchase', function ($purchaseQuery) use ($like) {
                         $purchaseQuery->where('po_number', 'like', $like)
                             ->orWhere('reference', 'like', $like)
@@ -349,6 +350,17 @@ class GoodsReceiveNoteService
             throw ValidationException::withMessages(['items' => 'Add at least one valid item with quantity > 0.']);
         }
 
+        return $this->createFromLines($business, $user, $data, $lines);
+    }
+
+    /**
+     * Save a GRN without a purchase order from checked lines: products
+     * (createDirect) or outsourced dishes (Restaurant's OutsourceGrnService).
+     *
+     * @param  list<array<string, mixed>>  $lines
+     */
+    public function createFromLines(Business $business, User $user, array $data, array $lines): GoodsReceiveNote
+    {
         $supplierId = isset($data['supplier_id']) && (int) $data['supplier_id'] > 0
             ? (int) $data['supplier_id']
             : null;
@@ -376,7 +388,7 @@ class GoodsReceiveNoteService
                 'subtotal'          => 0,
                 'total'             => 0,
                 'stock_applied'     => false,
-            ]);
+            ] + (isset($data['kind']) ? ['kind' => $data['kind']] : []));
 
             foreach ($lines as $index => $line) {
                 $grn->items()->create([
@@ -391,7 +403,7 @@ class GoodsReceiveNoteService
                     'line_total'         => $line['line_total'],
                     'sort_order'         => $index,
                     'serial_numbers'     => $line['serial_numbers'] ?? null,
-                ]);
+                ] + array_intersect_key($line, ['menu_item_id' => 1, 'item_name' => 1, 'expires_on' => 1]));
             }
 
             $this->recalculateTotals($grn);
@@ -421,7 +433,7 @@ class GoodsReceiveNoteService
                     'reference'   => $grn->grn_number,
                     'total_value' => (float) $grn->total,
                     'received_at' => $grn->received_date,
-                    'items'       => $grn->items->map(fn ($i) => ['product_id' => $i->product_id, 'name' => $i->product?->name, 'qty' => (float) $i->quantity_received, 'unit_cost' => (float) $i->unit_cost])->values()->all(),
+                    'items'       => $grn->items->map(fn ($i) => ['product_id' => $i->product_id, 'name' => $i->product?->name ?? $i->item_name, 'qty' => (float) $i->quantity_received, 'unit_cost' => (float) $i->unit_cost])->values()->all(),
                 ],
                 'supplier' => ['id' => $supplierId, 'name' => $grn->supplier?->name],
             ]);
@@ -701,7 +713,7 @@ class GoodsReceiveNoteService
         return $serials;
     }
 
-    private function recalculateTotals(GoodsReceiveNote $grn): void
+    public function recalculateTotals(GoodsReceiveNote $grn): void
     {
         $grn->load('items');
         $subtotal = $grn->items->sum(fn (GoodsReceiveNoteItem $item) => (float) $item->line_total);
@@ -719,7 +731,8 @@ class GoodsReceiveNoteService
                 : round($val, 2);
         }
 
-        $grn->total = round($subtotal + $expenseTotal, 2);
+        // Goods sent back to the supplier are not owed any more
+        $grn->total = max(0, round($subtotal + $expenseTotal - (float) $grn->returned_total, 2));
         $grn->save();
     }
 

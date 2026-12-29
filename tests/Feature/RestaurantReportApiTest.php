@@ -65,6 +65,7 @@ beforeEach(function () {
         '2026_12_24_180000_add_discount_details_to_restaurant_orders',
         '2026_12_24_190000_add_combos_to_restaurant_menu_and_order_items',
         '2026_12_29_100000_add_delivery_services_to_restaurant',
+        '2026_12_29_110000_add_outsourced_items_to_restaurant',
     ] as $m) {
         (require base_path("Modules/Restaurant/database/migrations/{$m}.php"))->up();
     }

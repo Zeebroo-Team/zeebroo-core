@@ -14,6 +14,9 @@ use Modules\Transaction\Models\LedgerTransaction;
 
 class GoodsReceiveNote extends Model
 {
+    /** Ready-made dishes of the Restaurant module; its lines are menu items. Null = products. */
+    public const KIND_OUTSOURCE = 'outsource';
+
     protected $fillable = [
         'business_id',
         'branch_id',
@@ -33,6 +36,8 @@ class GoodsReceiveNote extends Model
         'payment_due_date',
         'stock_applied',
         'approval_status',
+        'kind',
+        'returned_total',
     ];
 
     protected function casts(): array
@@ -46,6 +51,7 @@ class GoodsReceiveNote extends Model
             'total'              => 'decimal:2',
             'stock_applied'      => 'boolean',
             'expense_lines'      => 'array',
+            'returned_total'     => 'decimal:2',
         ];
     }
 
@@ -109,6 +115,17 @@ class GoodsReceiveNote extends Model
     public function grnExpenses(): HasMany
     {
         return $this->hasMany(GrnExpense::class)->orderByDesc('paid_at')->orderByDesc('id');
+    }
+
+    public function isOutsourced(): bool
+    {
+        return $this->kind === self::KIND_OUTSOURCE;
+    }
+
+    /** Paid more than the total is now, because goods went back: the supplier owes this. */
+    public function supplierCredit(): float
+    {
+        return max(0.0, round($this->ledgerPaidTotal() - (float) $this->total, 2));
     }
 
     public function requiresImmediatePayment(): bool

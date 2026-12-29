@@ -34,6 +34,7 @@ class OrderService
         private readonly SaleStockConsumptionService $stockConsumption,
         private readonly IngredientStockService $ingredients,
         private readonly RestaurantSettingsService $settings,
+        private readonly OutsourceStockService $outsourced,
     ) {}
 
     public function listForBusiness(Business $business, string $status = 'all', string $type = 'all'): LengthAwarePaginator
@@ -233,8 +234,9 @@ class OrderService
     /** Has the kitchen started this dish (or its order)? Then removing it needs a reason. */
     public function kitchenStarted(Order $order, OrderItem $item): bool
     {
-        // An Inventory product (a soda bottle) is never cooked: it just goes back into stock
-        if ($item->product_id) {
+        // An Inventory product (a soda bottle) or an outsourced dish the kitchen
+        // never sees is not cooked: it just goes back into stock
+        if ($item->product_id || $item->no_kitchen) {
             return false;
         }
 
@@ -312,12 +314,14 @@ class OrderService
             $allocations = $this->restoreItemStock($item, $qty);
 
             foreach ([...$parts, $item] as $line) {
+                $batches = $this->outsourced->giveBack($order, $line, min($qty, $line->quantity), $made, "{$qty} x {$line->name} removed");
                 if ($qty < $line->quantity) {
                     $left = $line->quantity - $qty;
                     $line->update([
                         'quantity'  => $left,
                         'food_cost' => $line->food_cost === null ? null : round((float) $line->food_cost * $left / $line->quantity, 4),
-                    ] + ($line->is($item) ? ['stock_allocations' => $allocations] : []));
+                    ] + ($line->is($item) ? ['stock_allocations' => $allocations] : [])
+                      + ($line->outsource_batches ? ['outsource_batches' => $batches] : []));
                 } else {
                     $line->delete();
                 }
@@ -398,6 +402,11 @@ class OrderService
     /** A combo's step from its dishes: preparing once one is started, ready once all are. */
     public static function comboStep(Collection $parts): string
     {
+        // An outsourced part (a canned drink) says nothing about the kitchen
+        $parts = $parts->reject(fn (OrderItem $i) => $i->no_kitchen);
+        if ($parts->isEmpty()) {
+            return 'served';
+        }
         $ranks = $parts->map(fn (OrderItem $i) => max(0, self::itemRank($i->status)));
 
         return self::KITCHEN_FLOW[max((int) $ranks->min(), $ranks->max() > 0 ? 1 : 0)];
@@ -438,8 +447,8 @@ class OrderService
             }
         }
         $lowest  = $items->min(fn (OrderItem $i) => self::itemRank($i->status));
-        // Packaged products start out served: they say nothing about the kitchen
-        $started = $items->contains(fn (OrderItem $i) => ! $i->product_id && self::itemRank($i->status) > 0);
+        // Packaged products and outsourced dishes that skip the kitchen start out served: they say nothing about the kitchen
+        $started = $items->contains(fn (OrderItem $i) => ! $i->product_id && ! $i->no_kitchen && self::itemRank($i->status) > 0);
         $target  = max($lowest, $started ? 1 : 0);
 
         if ($target <= self::itemRank($order->status)) {
@@ -672,7 +681,7 @@ class OrderService
         if ($item->menuItem && $item->comboItems->isEmpty()) {
             $plate = $item->menuItem->ingredients->sum(
                 fn ($i) => (float) $i->pivot->quantity_required * (float) $i->cost_per_unit
-            );
+            ) + (float) OutsourceStockService::lineCost($item) / $qty;
 
             return $plate > 0 ? (float) $plate : null;
         }
@@ -736,10 +745,13 @@ class OrderService
     private function markCancelled(Order $order, ?bool $foodMade = null): void
     {
         $wasServed  = $order->status === Order::STATUS_SERVED; // its ingredients are already out of stock
+        $asked      = $foodMade !== null;
         $foodMade ??= in_array($order->status, [Order::STATUS_READY, Order::STATUS_SERVED], true);
 
         foreach ($order->items()->get() as $item) {
             $this->restoreItemStock($item);
+            // Nobody was asked: a dish the kitchen never made goes back on the shelf
+            $this->outsourced->giveBack($order, $item, (int) $item->quantity, $foodMade && ($asked || ! $item->no_kitchen), 'cancelled');
         }
 
         if ($wasServed) {
@@ -826,7 +838,14 @@ class OrderService
             }
         }
 
-        $item = OrderItem::create([
+        // Bought ready made: out of its own stock, and maybe not for the kitchen
+        $bought = $menuItem ? $this->outsourced->sell($order, $menuItem, $qty) : [];
+        $parts  = array_map(fn ($d) => $this->outsourced->sell($order, $d['menu_item'], $qty), $combo['dishes'] ?? []);
+        if ($parts !== [] && collect($parts)->every(fn ($p) => ! empty($p['no_kitchen']))) {
+            $bought = ['no_kitchen' => true, 'status' => 'served']; // nothing in the combo to cook
+        }
+
+        $item = OrderItem::create($bought + [
             'order_id'          => $order->id,
             'menu_item_id'      => $line['menu_item_id'] ?? null,
             'product_id'        => $productId,
@@ -839,8 +858,8 @@ class OrderService
             'status'            => $productId ? 'served' : 'pending',
         ]);
 
-        foreach ($combo['dishes'] ?? [] as $d) {
-            OrderItem::create([
+        foreach ($combo['dishes'] ?? [] as $k => $d) {
+            OrderItem::create($parts[$k] + [
                 'order_id'        => $order->id,
                 'menu_item_id'    => $d['menu_item']->id,
                 'combo_parent_id' => $item->id,

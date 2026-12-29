@@ -1,7 +1,8 @@
 'use strict';
 
 // Restaurant > Wastage: everything thrown away - by hand, cancelled orders whose
-// food was made, and dishes removed after they were cooked. Click an entry for
+// food was made, dishes removed after they were cooked, and outsourced items
+// that expired. Click an entry for
 // the full details. Server side: Modules/Restaurant WasteApiController.
 // Online only: the stock is shared by every till.
 window.RstWaste = (() => {
@@ -51,7 +52,7 @@ window.RstWaste = (() => {
     return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
   }
 
-  const SOURCE_ICON = { manual: 'fa-trash-can', cancelled: 'fa-ban', removed: 'fa-utensils' };
+  const SOURCE_ICON = { manual: 'fa-trash-can', cancelled: 'fa-ban', removed: 'fa-utensils', expired: 'fa-calendar-xmark' };
   const isOffline = res => res.offline || [0, 502, 503, 504].includes(res.status);
 
   // ── List ────────────────────────────────────────────────────────────────
@@ -103,9 +104,9 @@ window.RstWaste = (() => {
       area.innerHTML = `<div class="placeholder-panel"><i class="fa fa-recycle"></i><p>${filtered ? 'Nothing matches these filters' : 'Nothing was thrown away in this period'}</p></div>`;
     } else {
       area.innerHTML = d.data.map(e => {
-        const meta = e.source === 'manual'
+        const meta = e.source === 'manual' || e.source === 'expired'
           ? `<span class="rwg-amt">${escHtml(qty(e.quantity))} ${escHtml(e.unit)}</span>`
-          : `<span class="rwg-amt">${e.count} ingredient${e.count === 1 ? '' : 's'}</span>${e.order_number && e.source === 'removed' ? `<span class="rwg-ord">${escHtml(e.order_number)}</span>` : ''}${e.table ? `<span class="rwg-ord"><i class="fa fa-table-cells-large"></i> ${escHtml(e.table)}</span>` : ''}`;
+          : `<span class="rwg-amt">${e.count} item${e.count === 1 ? '' : 's'}</span>${e.order_number && e.source === 'removed' ? `<span class="rwg-ord">${escHtml(e.order_number)}</span>` : ''}${e.table ? `<span class="rwg-ord"><i class="fa fa-table-cells-large"></i> ${escHtml(e.table)}</span>` : ''}`;
         return `
           <button type="button" class="rwg-row" data-id="${e.id}">
             <span class="rwg-ico is-${e.source}"><i class="fa ${SOURCE_ICON[e.source]}"></i></span>
@@ -176,9 +177,9 @@ window.RstWaste = (() => {
 
     const anyOld = e.lines.some(l => l.cost_is_today);
     const lines = `
-      <h4 class="rwg-h">Ingredients thrown away</h4>
+      <h4 class="rwg-h">What was thrown away</h4>
       <div class="rwg-table-wrap"><table class="rwg-table">
-        <thead><tr><th>Ingredient</th><th class="r">Quantity</th><th class="r">Cost per unit</th><th class="r">Value</th><th class="r">Stock after</th></tr></thead>
+        <thead><tr><th>Item</th><th class="r">Quantity</th><th class="r">Cost per unit</th><th class="r">Value</th><th class="r">Stock after</th></tr></thead>
         <tbody>${e.lines.map(l => `<tr>
           <td>${escHtml(l.name)}</td>
           <td class="r">${escHtml(qty(l.quantity))} ${escHtml(l.unit)}</td>

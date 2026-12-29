@@ -15,6 +15,7 @@
        put(id, sold)   change one dish; resolves an error message or null
        open(search)    the window with every dish
        count()         how many are sold out
+       stockOf(id)     what is left of an outsourced dish, undefined when not counted
    A 'rst-sold-out' event on window says that something changed.
    Changes need internet: the other tills have to be told.
    ══════════════════════════════════════════════════════════════════════════ */
@@ -26,6 +27,7 @@
 
   let sold    = new Map(); // dish id -> when it comes back (ms), or null
   let shown   = '';        // what the last event told
+  let stock   = {};        // outsourced dishes that are counted: dish id -> what is left
   let version = 0;         // counts changes made here, to drop answers from before them
   let win     = null;
 
@@ -56,6 +58,11 @@
     const at  = version;
     const res = await request('GET', '');
     // Offline this is the last list this PC saw: still better than nothing
+    if (res.status === 200 && res.body?.stock) {
+      const changed = JSON.stringify(stock) !== JSON.stringify(res.body.stock);
+      stock = res.body.stock;
+      if (changed) window.dispatchEvent(new CustomEvent('rst-sold-out')); // the cards show what is left
+    }
     if (at === version && res.status === 200 && Array.isArray(res.body?.data)) take(res.body.data);
   }
 
@@ -208,5 +215,5 @@
     });
   }
 
-  window.RstSoldOut = { load, tick, isSold, put, open, count: () => ids().length };
+  window.RstSoldOut = { load, tick, isSold, put, open, count: () => ids().length, stockOf: id => stock[id] };
 })();

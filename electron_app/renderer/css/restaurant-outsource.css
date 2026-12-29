@@ -1,0 +1,125 @@
+/* Restaurant outsourced items (js/restaurant-outsource.js) */
+
+/* Menu item window: Outsourced tab */
+.rst-mi-modal-inner:not(.is-full) { width: min(1160px, 96vw); }
+.rst-mi-modal-inner:not(.is-full) .rst-mi-modal-right { width: 590px; }
+@media (max-width: 1080px) { .rst-mi-modal-inner:not(.is-full) .rst-mi-modal-right { width: 470px; } }
+#ros-mi-body { display: flex; flex-direction: column; }
+.ros-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 10px; }
+.ros-fields.is-one { grid-template-columns: 1fr; margin-top: 14px; }
+.ros-fields label { display: flex; flex-direction: column; gap: 5px; min-width: 0; font-size: 12px; font-weight: 600; color: var(--text); }
+.ros-fields .rt-form-input { width: 100%; min-width: 0; font-weight: 400; }
+.ros-unit { display: flex; align-items: center; gap: 8px; }
+.ros-unit em { font-style: normal; font-weight: 400; color: var(--text-muted); }
+
+/* Badges: Menu Items cards, POS and New Order cards */
+.ros-badge {
+  align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 2px 7px; border-radius: 20px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); font-size: 10px; font-weight: 600; white-space: nowrap;
+}
+.ros-badge.is-none, .ros-left.is-none { background: rgba(220, 38, 38, .1); color: #dc2626; }
+body.dark :is(.ros-badge, .ros-left).is-none { color: #f87171; }
+.ros-left {
+  align-self: flex-start; padding: 2px 7px; border-radius: 20px; font-size: 10.5px; font-weight: 600; white-space: nowrap;
+  background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text-muted);
+}
+.grn-out-badge {
+  display: inline-block; margin-left: 6px; padding: 2px 7px; border-radius: 20px; vertical-align: 1px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); font-size: 10px; font-weight: 600; white-space: nowrap;
+}
+.grn-expired-day { color: #dc2626; }
+
+/* Outsource GRN and Return to supplier windows */
+.mac-window:is(.ros-window, .ros-return) { --mac-bg: #fff; } /* the dark theme keeps its own */
+.mac-window.ros-window { width: 1120px; max-width: 95vw; height: 720px; max-height: 88vh; display: flex; flex-direction: column; }
+.mac-window.ros-return { width: 560px; max-width: 94vw; max-height: 86vh; display: flex; flex-direction: column; }
+.mac-window:is(.ros-window, .ros-return).mac-zoomed { max-height: none; }
+:is(.ros-window, .ros-return) .mac-title-icon { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); box-shadow: none; font-size: 13px; }
+.ros-top-back { margin-right: -4px; }
+.ros-top-back:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
+.ros-body { flex: 1; min-height: 0; padding: 18px 20px; overflow-y: auto; }
+.ros-body input::placeholder { color: var(--mac-muted, var(--text-muted)); opacity: .75; }
+.ros-total { display: flex; align-items: baseline; gap: 8px; margin-right: auto; font-size: 13px; color: var(--mac-muted); }
+.ros-total strong { font-size: 17px; font-weight: 700; color: var(--mac-text); font-variant-numeric: tabular-nums; }
+
+/* New GRN: items on the left, details and payment on the right */
+.ros-form { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 24px; align-items: start; }
+.ros-form-side { position: sticky; top: 0; }
+.ros-form .rss-group-title:first-child { margin-top: 0; }
+.ros-search { width: 100%; box-sizing: border-box; margin-bottom: 10px; }
+.ros-search input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; box-shadow: none; background: transparent; color: var(--mac-text); font: inherit; font-size: 14px; }
+.ros-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; max-height: 196px; margin-bottom: 14px; padding: 2px; overflow-y: auto; }
+.ros-picks .ros-hint { grid-column: 1 / -1; }
+.ros-pick {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; min-height: 56px; padding: 8px 12px; box-sizing: border-box;
+  border: 1px solid var(--mac-line); border-radius: 10px; background: var(--mac-panel); color: var(--mac-text); font: inherit; text-align: left; cursor: pointer;
+  transition: border-color .15s, background .15s;
+}
+.ros-pick:hover, .ros-pick:focus-visible { outline: none; border-color: var(--accent); background: color-mix(in srgb, var(--accent) 5%, transparent); }
+.ros-pick > span { min-width: 0; }
+.ros-pick b, .ros-pick small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ros-pick b { font-size: 13.5px; font-weight: 600; }
+.ros-pick small { margin-top: 2px; font-size: 11.5px; color: var(--mac-muted); }
+.ros-pick > i {
+  display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 24px; height: 24px; border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); font-size: 11px;
+}
+.ros-pick.is-on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.ros-pick.is-on > i { background: var(--accent); color: #fff; }
+.ros-hint { padding: 22px 10px; text-align: center; font-size: 13px; color: var(--mac-muted); }
+
+.ros-table { width: 100%; margin-bottom: 16px; border-collapse: collapse; font-size: 13.5px; color: var(--mac-text); }
+.ros-table th { padding: 6px 8px; border-bottom: 1px solid var(--mac-line); font-size: 12px; font-weight: 600; color: var(--mac-muted); text-align: left; white-space: nowrap; }
+.ros-table td { padding: 8px; border-bottom: 1px solid var(--mac-line); }
+.ros-table .r { text-align: right; font-variant-numeric: tabular-nums; }
+.ros-table td b { display: block; font-weight: 600; }
+.ros-table td small { font-size: 11.5px; color: var(--mac-muted); }
+.ros-table td.r:not(:has(input)) { white-space: nowrap; }
+.ros-table input {
+  width: 92px; height: 32px; padding: 0 9px; box-sizing: border-box; border: 1px solid var(--mac-line); border-radius: 7px; outline: none;
+  background: var(--mac-panel); color: var(--mac-text); font: inherit; font-size: 13.5px;
+}
+.ros-table input[type="date"] { width: 140px; }
+.ros-table .r input { text-align: right; }
+.ros-table input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
+.ros-table input:disabled { opacity: .45; }
+
+.ros-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start; }
+:is(.ros-cols, .ros-form-side) .rss-select { flex: 0 1 210px; width: 210px; min-width: 0; box-sizing: border-box; }
+:is(.ros-cols, .ros-form-side) .ss { flex: 0 0 210px; width: 210px; min-width: 0; }
+:is(.ros-cols, .ros-form-side) .rss-row-lbl { white-space: nowrap; }
+.ros-seg { width: 100%; margin: 0; }
+.ros-seg button { flex: 1; justify-content: center; }
+.ros-return-note { margin: 0 4px; }
+.ros-none { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 100%; text-align: center; color: var(--mac-muted); font-size: 13.5px; }
+.ros-none .fa { font-size: 30px; opacity: .5; }
+.ros-none b { font-size: 15px; color: var(--mac-text); }
+.ros-none p { margin: 0 0 8px; }
+
+/* The saved GRNs */
+#grn-pay-modal { z-index: 810; } /* above the window it was opened from */
+.ros-view { min-height: 100%; }
+.ros-filters { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.ros-filters .rso-search { flex: 1; min-width: 0; }
+.ros-filters .rso-search input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; box-shadow: none; background: transparent; color: var(--mac-text); font: inherit; font-size: 14px; }
+.ros-filters > .rss-select { height: 38px; width: 160px; flex-shrink: 0; background: var(--mac-panel); }
+.ros-pay-seg { margin: 0; }
+.ros-dates { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; font-size: 13px; color: var(--mac-muted); }
+.ros-grns tbody tr { cursor: pointer; }
+.ros-grns tbody tr:hover, .ros-grns tbody tr:focus-visible { outline: none; background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.ros-grns tr.is-loading { opacity: .6; }
+.ros-items { max-width: 380px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ros-more { text-align: center; }
+.ros-list-sum { gap: 16px; align-self: center; }
+.ros-list-sum b { color: var(--mac-text); font-variant-numeric: tabular-nums; }
+.ros-val { min-width: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+.ros-print { margin-right: auto; }
+.ros-notice { margin-bottom: 14px; padding: 9px 12px; border-radius: 8px; font-size: 12.5px; background: rgba(217, 119, 6, .12); color: #b45309; }
+body.dark .ros-notice { color: #fbbf24; }
+.ros-view > .ros-none { min-height: 380px; }
+[data-list] > .ros-none { min-height: 320px; }
+@media (max-width: 760px) { .ros-cols, .ros-fields { grid-template-columns: 1fr; } }
+@media (max-width: 1000px) {
+  .ros-form { grid-template-columns: 1fr; gap: 14px; }
+  .ros-form-side { position: static; }
+}

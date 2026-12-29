@@ -19,6 +19,7 @@ use Modules\Restaurant\Services\KitchenDisplayService;
 use Modules\Restaurant\Services\MenuService;
 use Modules\Restaurant\Services\MenuSetService;
 use Modules\Restaurant\Services\OrderService;
+use Modules\Restaurant\Services\OutsourceStockService;
 use Modules\Restaurant\Services\RestaurantSettingsService;
 use Modules\Restaurant\Services\TableMoveService;
 use Modules\Restaurant\Services\BillDiscountService;
@@ -40,6 +41,7 @@ class OrderApiController extends Controller
         private readonly StationStatusService $stations,
         private readonly MenuComboService $combos,
         private readonly DeliveryServiceCatalog $delivery,
+        private readonly OutsourceStockService $outsourced,
     ) {}
 
     private function resolveBusiness(Request $request): Business|JsonResponse
@@ -64,6 +66,8 @@ class OrderApiController extends Controller
                 'status'   => $t->status,
             ]);
 
+        $this->outsourced->levels($business); // expired food out of stock first
+
         // Combos name their dishes for the till
         $dishes     = MenuItem::where('business_id', $business->id)->get(['id', 'name', 'business_id'])->keyBy('id');
         $formatItem = fn (MenuItem $m) => [
@@ -74,6 +78,12 @@ class OrderApiController extends Controller
             'wholesale_price' => $m->wholesale_price === null ? null : (float) $m->wholesale_price,
             'service_prices'  => (object) ($m->service_prices ?? []),
             'image_url' => $m->imageFile?->publicUrl(),
+            // Bought ready made: what is left (null = not counted), and whether the kitchen gets it
+            'outsourced' => $m->is_outsourced && ! $m->isCombo() ? [
+                'stock'    => $m->tracksOutsourcedStock() ? (float) $m->outsource_stock : null,
+                'oversell' => (bool) $m->outsource_oversell,
+                'kitchen'  => ! $m->skipsKitchen(),
+            ] : null,
             // Option groups for the POS picker ("Size: pick 1", "Extras"). A combo has none.
             'option_groups' => $m->isCombo() ? [] : ($m->option_groups ?? []),
             // Combo: one dish from each group, e.g. Main: Kottu or Fried Rice
@@ -733,6 +743,8 @@ class OrderApiController extends Controller
             'menu_item_id'  => $i->menu_item_id ? (int) $i->menu_item_id : null,
             // Set on an Inventory product line: no kitchen, stock already taken
             'product_id'    => $i->product_id ? (int) $i->product_id : null,
+            // An outsourced dish that skips the kitchen
+            'no_kitchen'    => (bool) $i->no_kitchen,
             'name'          => $i->name,
             'quantity'      => (int) $i->quantity,
             'unit_price'    => round((float) $i->unit_price, 2),

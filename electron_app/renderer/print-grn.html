@@ -360,6 +360,10 @@ body {
         + '</div>';
     });
 
+    if (parseFloat(g.returned_total) > 0) {
+      totalsHtml += '<div class="pgrn-total-row"><span>Returned to supplier</span><span>-' + money(parseFloat(g.returned_total)) + '</span></div>';
+    }
+
     totalsHtml += '<div class="pgrn-total-row grand"><span>Total</span><span>' + money(total) + '</span></div>';
 
     if (g.payment_method !== 'credit') {

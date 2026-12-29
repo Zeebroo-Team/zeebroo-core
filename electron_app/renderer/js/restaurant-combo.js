@@ -432,7 +432,7 @@
   function flat(items) {
     return (items || []).flatMap(i => (i.combo_items?.length
       ? i.combo_items.map(p => ({ ...p, combo_name: i.name, notes: p.notes || i.notes || null }))
-      : [i]));
+      : [i])).filter(i => !i.no_kitchen); // outsourced dishes that go straight to the customer
   }
 
   window.RstCombo = { editor: { load, collect, save }, pick, isOut, outPart, flat };

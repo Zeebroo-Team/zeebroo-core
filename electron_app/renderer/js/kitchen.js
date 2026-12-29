@@ -264,7 +264,7 @@ function kdsFlat(items) {
   // Inventory products (a soda bottle) are not made in the kitchen
   return (items || []).filter(i => !i.product_id).flatMap(i => (i.combo_items?.length
     ? i.combo_items.map(p => ({ ...p, combo_name: i.name, notes: p.notes || i.notes || null }))
-    : [i]));
+    : [i])).filter(i => !i.no_kitchen); // nor are outsourced dishes that go straight to the customer
 }
 
 // The step the slowest of these dishes is at

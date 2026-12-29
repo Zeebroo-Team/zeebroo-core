@@ -248,6 +248,8 @@ const ONLINE_ONLY_WRITES = new RegExp([
   '^/restaurant/tables/-?\\d+/move$',
   // Waste and stock counts: checked against the stock every till shares
   '^/restaurant/(ingredients/-?\\d+/waste|stock-counts)$',
+  // Outsourced dishes (GRNs, returns, waste): checked against the stock every till shares
+  '^/restaurant/outsource(/|$)',
   // Sold out dishes: the other tills and the kitchen have to be told
   '^/restaurant/sold-out(/|$)',
   // The food cost limit: the reports that use it are worked out on the server
@@ -3111,6 +3113,8 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
   function rstOfflineItems(lines, s) {
     const setup  = rstSetup(s);
     const dishes = [...(setup.categories || []).flatMap(c => c.items || []), ...(setup.loose_items || [])];
+    // An outsourced dish that skips the kitchen is served right away (OutsourceStockService::sell)
+    const step   = id => (dishes.find(d => d.id === id)?.outsourced?.kitchen === false ? { no_kitchen: true, status: 'served' } : { no_kitchen: false, status: 'pending' });
     return (lines || []).map(l => {
       const dish   = dishes.find(d => d.id === l.menu_item_id);
       // A combo: the picked dishes, each its own line at no price (as on the server)
@@ -3125,10 +3129,10 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
           id: newTempId(), menu_item_id: l.menu_item_id, name: l.name, quantity: l.quantity, unit_price: price,
           line_total: Math.round(price * l.quantity * 100) / 100, notes: l.notes ?? null,
           options: combo.map(({ group, name, price }) => ({ group, name, price })),
-          options_label: combo.map(o => o.name).join(', '), status: 'pending', paid_quantity: 0,
+          options_label: combo.map(o => o.name).join(', '), no_kitchen: false, status: combo.every(o => step(o.menu_item_id).no_kitchen) ? 'served' : 'pending', paid_quantity: 0,
           combo_items: combo.map(o => ({
             id: newTempId(), menu_item_id: o.menu_item_id, name: o.name, quantity: l.quantity, unit_price: 0, line_total: 0,
-            notes: null, options: [], options_label: '', status: 'pending', paid_quantity: 0,
+            notes: null, options: [], options_label: '', ...step(o.menu_item_id), paid_quantity: 0,
           })),
         };
       }
@@ -3139,7 +3143,7 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
       return {
         id: newTempId(), menu_item_id: l.menu_item_id ?? null, name: l.name, quantity: l.quantity, unit_price: price,
         line_total: Math.round(price * l.quantity * 100) / 100, notes: l.notes ?? null, options,
-        options_label: options.map(o => o.name).join(', '), status: 'pending', paid_quantity: 0,
+        options_label: options.map(o => o.name).join(', '), ...step(l.menu_item_id), paid_quantity: 0,
       };
     });
   }
@@ -3176,7 +3180,7 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
     const items = rstOfflineItems(body.items, s);
     const table = (rstSetup(s).tables || []).find(t => t.id === body.table_id);
     const row = {
-      status: 'pending', status_color: '#f59e0b', order_number: '', bill_order_id: body.bill_order_id ?? null,
+      ...(items.length && items.every(i => i.status === 'served') ? { status: 'served', status_color: '#22c55e' } : { status: 'pending', status_color: '#f59e0b' }), order_number: '', bill_order_id: body.bill_order_id ?? null,
       type_label: body.order_type === 'delivery' && body.delivery_service && body.delivery_service !== 'own' ? `Delivery - ${body.delivery_service_name}`
         : { dine_in: 'Dine In', takeaway: 'Takeaway', delivery: 'Delivery' }[body.order_type] || '',
       table: table ? { id: table.id, name: table.name } : null, items,

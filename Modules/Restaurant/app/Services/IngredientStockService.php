@@ -271,9 +271,12 @@ class IngredientStockService
             fn (Ingredient $i) => (float) $i->pivot->quantity_required * (float) $i->cost_per_unit
         );
 
+        // An outsourced dish costs what its GRN said, and a recipe on top (a sauce) if it has one
+        $cost = $plateCost * $item->quantity + (float) OutsourceStockService::lineCost($item);
+
         // No recipe, or no ingredient prices yet: leave it unknown rather than free
-        if ($plateCost > 0) {
-            $item->update(['food_cost' => round($plateCost * $item->quantity, 4)]);
+        if ($cost > 0) {
+            $item->update(['food_cost' => round($cost, 4)]);
         }
     }
 

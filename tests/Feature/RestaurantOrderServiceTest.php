@@ -74,6 +74,7 @@ beforeEach(function () {
         '2026_12_24_180000_add_discount_details_to_restaurant_orders',
         '2026_12_24_190000_add_combos_to_restaurant_menu_and_order_items',
         '2026_12_29_100000_add_delivery_services_to_restaurant',
+        '2026_12_29_110000_add_outsourced_items_to_restaurant',
     ] as $m) {
         (require base_path("Modules/Restaurant/database/migrations/{$m}.php"))->up();
     }
@@ -100,7 +101,7 @@ function rstOrderService(?SaleStockConsumptionService $stock = null, ?Ingredient
         'tax_lines'              => $charges[1] ?? [],
     ]);
 
-    return new OrderService($stock ?? Mockery::mock(SaleStockConsumptionService::class), $ingredients, $settings);
+    return new OrderService($stock ?? Mockery::mock(SaleStockConsumptionService::class), $ingredients, $settings, app(\Modules\Restaurant\Services\OutsourceStockService::class));
 }
 
 function rstPlace(OrderService $svc, int $businessId = 1, ?int $tableId = null, ?array $items = null): Order
@@ -474,7 +475,7 @@ function rstSplitServices(array &$sales, array $charges = []): array
         'tax_lines'              => $charges[1] ?? [],
     ]);
 
-    $orders = Mockery::mock(OrderService::class, [Mockery::mock(SaleStockConsumptionService::class), $ingredients, $settings])
+    $orders = Mockery::mock(OrderService::class, [Mockery::mock(SaleStockConsumptionService::class), $ingredients, $settings, app(\Modules\Restaurant\Services\OutsourceStockService::class)])
         ->makePartial();
     $orders->shouldReceive('recordSale')->andReturnUsing(function (...$args) use (&$sales) {
         // Keep [name, qty, unit price, line total]; the 5th value (cost) has its own tests.

@@ -358,6 +358,12 @@
               next: 'The services show in Restaurant POS under Delivery. Choosing one changes the prices.',
             },
             {
+              id: 'rb-rst-outsource', icon: 'fa-truck-ramp-box', name: 'Outsource GRN',
+              what: 'Shows the GRNs of food you buy ready made, such as rolls and cakes, and adds new ones to the stock.',
+              how: ['First open the dish in Menu Items, go to its Outsourced tab and switch it on. Set the expiry days there too.', 'Click Outsource GRN to see your saved GRNs. Filter them by payment, supplier or date, and click one to pay it, print it or return food.', 'To add one, click New GRN and search the item.', 'Enter the quantity, what one costs and, if needed, the expiry date.', 'Choose the supplier if you want to, and pay now or pick Pay later.', 'Press Save GRN.'],
+              next: 'The POS shows how many are left. The GRN is in Inventory under Goods Receive, where you can pay it or return food to the supplier. Food that expires moves to Wastage by itself.',
+            },
+            {
               id: 'rb-rst-refresh', icon: 'fa-arrows-rotate', name: 'Refresh',
               what: 'Loads the latest data for the list you have open.',
               how: ['Click Refresh.'],

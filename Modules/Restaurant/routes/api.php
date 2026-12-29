@@ -10,6 +10,7 @@ use Modules\Restaurant\Http\Controllers\Api\MenuCategoryApiController;
 use Modules\Restaurant\Http\Controllers\Api\MenuDesignApiController;
 use Modules\Restaurant\Http\Controllers\Api\MenuItemApiController;
 use Modules\Restaurant\Http\Controllers\Api\OrderApiController;
+use Modules\Restaurant\Http\Controllers\Api\OutsourceApiController;
 use Modules\Restaurant\Http\Controllers\Api\ReservationApiController;
 use Modules\Restaurant\Http\Controllers\Api\RestaurantReportApiController;
 use Modules\Restaurant\Http\Controllers\Api\RestaurantSettingsApiController;
@@ -35,11 +36,12 @@ $menu    = $need('rst_menu');
 $recipe  = $need('rst_menu', 'rst_ingredients');
 $soldOut = $need('rst_pos', 'rst_kitchen', 'rst_menu');    // mark a dish sold out
 $stock   = $need('rst_ingredients');
+$buy     = $need('rst_ingredients', 'inv_purchasing');     // receive outsourced dishes
 $kitchen = $need('rst_kitchen');
 $discount = $need('rst_discount');                         // give a bill discount
 
 // PosIdempotency: writes the desktop app queued offline (Idempotency-Key header) run once.
-Route::middleware(['api', 'auth:sanctum', PosIdempotency::class])->prefix('restaurant')->group(function () use ($any, $see, $take, $pos, $orders, $floor, $seat, $menu, $recipe, $soldOut, $stock, $kitchen, $discount): void {
+Route::middleware(['api', 'auth:sanctum', PosIdempotency::class])->prefix('restaurant')->group(function () use ($need, $any, $see, $take, $pos, $orders, $floor, $seat, $menu, $recipe, $soldOut, $stock, $buy, $kitchen, $discount): void {
 
     // Orders — literal routes BEFORE wildcard
     Route::get('/orders/bootstrap',                              [OrderApiController::class, 'bootstrap'])      ->middleware($any)->name('api.restaurant.orders.bootstrap');
@@ -154,8 +156,16 @@ Route::middleware(['api', 'auth:sanctum', PosIdempotency::class])->prefix('resta
     Route::post('/stock-counts',                        [StockCountApiController::class, 'store'])        ->middleware($stock)->name('api.restaurant.stock-counts.store');
     Route::get('/ingredients/{ingredient}/transactions', [IngredientApiController::class, 'transactions'])->middleware($stock)->name('api.restaurant.ingredients.transactions');
 
-    // Wastage: everything thrown away, one entry per event ({id} = its first stock movement)
+    // Outsourced dishes (bought ready made): stock, GRNs, returns to the supplier, waste
+    Route::get('/outsource/items',                   [OutsourceApiController::class, 'items'])     ->middleware($need('rst_ingredients', 'inv_purchasing', 'rst_menu'))->name('api.restaurant.outsource.items');
+    Route::post('/outsource/items/{menuItem}/waste', [OutsourceApiController::class, 'waste'])     ->middleware($stock)->name('api.restaurant.outsource.waste');
+    Route::get('/outsource/grns',                    [OutsourceApiController::class, 'grns'])      ->middleware($buy)->name('api.restaurant.outsource.grns');
+    Route::post('/outsource/grns',                   [OutsourceApiController::class, 'storeGrn'])  ->middleware($buy)->name('api.restaurant.outsource.grns.store');
+    Route::get('/outsource/grns/{grn}/returnable',   [OutsourceApiController::class, 'returnable'])->middleware($buy)->name('api.restaurant.outsource.grns.returnable');
+    Route::post('/outsource/grns/{grn}/return',      [OutsourceApiController::class, 'returnGrn']) ->middleware($buy)->name('api.restaurant.outsource.grns.return');
+
+    // Wastage: everything thrown away, one entry per event ({id} = its first stock movement, o + number for an outsourced dish)
     Route::get('/waste',      [WasteApiController::class, 'index'])->middleware($stock)->name('api.restaurant.waste.index');
-    Route::get('/waste/{id}', [WasteApiController::class, 'show']) ->middleware($stock)->whereNumber('id')->name('api.restaurant.waste.show');
+    Route::get('/waste/{id}', [WasteApiController::class, 'show']) ->middleware($stock)->where('id', 'o?[0-9]+')->name('api.restaurant.waste.show');
 
 });

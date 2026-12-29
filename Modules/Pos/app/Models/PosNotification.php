@@ -60,6 +60,13 @@ class PosNotification extends Model
     /** The automatic loan deduction was skipped because the account did not have enough money. */
     public const TYPE_LOAN_DEDUCTION_SKIPPED = 'loan_deduction_skipped';
 
+    /** Outsourced restaurant dishes (bought ready made): few left, last day soon, moved to Wastage. */
+    public const TYPE_OUTSOURCE_LOW = 'outsource_low';
+
+    public const TYPE_OUTSOURCE_EXPIRING = 'outsource_expiring';
+
+    public const TYPE_OUTSOURCE_EXPIRED = 'outsource_expired';
+
     protected $table = 'pos_notifications';
 
     protected $fillable = [

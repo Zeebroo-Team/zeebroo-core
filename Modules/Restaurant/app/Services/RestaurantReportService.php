@@ -621,7 +621,7 @@ class RestaurantReportService
                 $rows = array_map(fn ($r) => ['quantity' => round($r['quantity'], 3), 'value' => round($r['value'], 2)] + $r, array_values($byIng));
                 usort($rows, fn ($a, $b) => [$b['value'], $a['name']] <=> [$a['value'], $b['name']]);
                 $rows    = $share($rows);
-                $columns = [$this->col('name', 'Ingredient'), $this->col('quantity', 'Wasted', 'qty'), $this->col('unit', 'Unit'), ...$money];
+                $columns = [$this->col('name', 'Ingredient or item'), $this->col('quantity', 'Wasted', 'qty'), $this->col('unit', 'Unit'), ...$money];
                 $chart   = $this->chart('group', 'Most wasted ingredients by value', $rows, 'value', 'money');
                 break;
 
@@ -676,12 +676,12 @@ class RestaurantReportService
                 $chart   = $this->chart('group', 'Wasted value by reason', $rows, 'value', 'money');
         }
 
-        $notes = ['Everything thrown away: by hand, and food already made for a dish or order that was cancelled.'];
+        $notes = ['Everything thrown away: by hand, outsourced food that expired, and food already made for a dish or order that was cancelled.'];
         if ($entries->contains(fn ($e) => collect($e['ingredients'])->contains('cost_is_today', true))) {
             $notes[] = 'Some older entries are valued at today\'s ingredient prices.';
         }
         if ($f['type']) {
-            $notes[] = 'The order type only filters waste from orders. Waste recorded by hand is always counted.';
+            $notes[] = 'The order type only filters waste from orders. Waste recorded by hand and expired food are always counted.';
         }
         $top = $reasons && $reasons[0]['value'] > 0 ? $reasons[0] : null;
 
@@ -705,7 +705,7 @@ class RestaurantReportService
     {
         // Resolved here, not in the constructor: WasteService itself needs this service
         return app(WasteService::class)->entries($business, $f['start'], $f['end'], $f['tz'])
-            ->when($f['type'], fn (Collection $c, string $t) => $c->filter(fn ($e) => $e['source'] === 'manual' || $e['type'] === $t))
+            ->when($f['type'], fn (Collection $c, string $t) => $c->filter(fn ($e) => $e['type'] === null || $e['type'] === $t))
             ->values();
     }
 

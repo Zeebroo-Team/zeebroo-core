@@ -8844,7 +8844,7 @@ function applyFeatureVisibility() {
   // #rb-orders is set by _invPoApplyAccess() below (inventory and/or ingredient POs).
   // GRN and Cheques need stock management: the Purchasing group can now show for
   // ingredient POs alone.
-  btn('#rb-inv-grn',       bf('stock_management') && mp('inv_btn_grn'));
+  btn('#rb-inv-grn',       (bf('stock_management') && mp('inv_btn_grn')) || inv_ingr_po); // GRNs of outsourced items
   btn('#rb-inv-cheques',   bf('stock_management') && mp('inv_btn_cheques'));
   btn('#rb-inv-suppliers', mp('inv_btn_suppliers') || inv_ingr_po); // restaurant suppliers too
   btn('#rb-inv-barcodes',  mp('inv_btn_barcodes'));
@@ -8874,7 +8874,7 @@ function applyFeatureVisibility() {
       products:   bf('product_management') && mp('inv_tab_products'),
       ingredients: inv_ingr_po,
       po:         (bf('stock_management')  && mp('inv_tab_po')) || inv_ingr_po,
-      grn:        bf('stock_management')   && mp('inv_tab_grn'),
+      grn:        (bf('stock_management')  && mp('inv_tab_grn')) || inv_ingr_po, // see _grnOnlyOutsourced
       cheques:    bf('stock_management')   && mp('inv_tab_cheques'),
       audit:      _invStockOrProd          && mp('inv_tab_audit'),
       transfer:   _invStockOrProd          && mp('inv_tab_transfer'),
@@ -8966,6 +8966,10 @@ function applyFeatureVisibility() {
   btn('#rb-rst-kitchen-printers', rst_pos || rst_orders);
   btn('#rb-rst-receipt-printer',  rst_pos || rst_orders);
   btn('#rb-rst-delivery',         rst_pos || rst_orders);
+  { const rst_outsource = bf('restaurant') && (rst_ingredients || inv_purchasing);
+    btn('#rb-rst-outsource',      rst_outsource);
+    btn('#grn-add-outsource-btn', rst_outsource);
+    grp('#rb-rst-outsource',      rst_pos || rst_orders || rst_outsource); }
   $$('#panel-restaurant > .fin-subnav [data-rst]').forEach(b => { b.style.display = rst_any && _rstCanView(b.dataset.rst) ? '' : 'none'; });
 
   // ── Restaurant POS tab: group + per-button gating ──
@@ -12082,6 +12086,9 @@ const _notif = { list: [], unread: 0, modalFilter: 'all', pollTimer: null };
 const _notifIconMap = {
   stock_out:               { icon: 'fa-box',                  cls: 'danger'  },
   stock_low:               { icon: 'fa-box',                  cls: 'warning' },
+  outsource_low:           { icon: 'fa-truck-ramp-box',       cls: 'warning' },
+  outsource_expiring:      { icon: 'fa-hourglass-half',       cls: 'warning' },
+  outsource_expired:       { icon: 'fa-calendar-xmark',       cls: 'danger'  },
   bill_overdue:            { icon: 'fa-file-invoice-dollar',  cls: 'danger'  },
   loan_overdue:            { icon: 'fa-hand-holding-dollar',  cls: 'danger'  },
   rental_overdue:          { icon: 'fa-house',                cls: 'danger'  },
@@ -12233,6 +12240,17 @@ function _notifNavigate(n) {
     case 'stock_out':
     case 'stock_low':
       openStockListModal(n);
+      break;
+    case 'outsource_low':
+      window.RstOutsource?.open();
+      break;
+    case 'outsource_expiring':
+      activateTab('restaurant');
+      switchRstView('menu-items');
+      break;
+    case 'outsource_expired':
+      activateTab('restaurant');
+      switchRstView('waste');
       break;
     case 'bill_overdue':
       activateTab('finance');
@@ -19876,11 +19894,20 @@ const _grn = {
 };
 let _grnSearchTimer;
 
+/** Restaurant staff without the GRN permission see just the GRNs of outsourced items. */
+function _grnOnlyOutsourced() {
+  return !(hasFeature('stock_management') && hasMemberPerm('inv_tab_grn'));
+}
+
 async function _grnLoad() {
   const tbody = $('#grn-tbody');
   if (!tbody) return;
   tbody.innerHTML = `<tr><td colspan="7" class="inv-loading"><i class="fa fa-spinner fa-spin"></i> Loading…</td></tr>`;
-  const res = await API.grns(_grn.q, _grn.payment);
+  const onlyOut = _grnOnlyOutsourced();
+  if (onlyOut) { const add = $('#grn-add-direct-btn'); if (add) add.style.display = 'none'; }
+  const kindSel = $('#grn-kind-filter');
+  if (kindSel) kindSel.style.display = !onlyOut && hasFeature('restaurant') ? '' : 'none';
+  const res = await API.grns(_grn.q, _grn.payment, onlyOut ? 'outsource' : (kindSel?.value || ''));
   if (res.status !== 200) {
     tbody.innerHTML = `<tr><td colspan="7" class="inv-loading" style="color:#ef4444"><i class="fa fa-triangle-exclamation"></i> Failed to load</td></tr>`;
     return;
@@ -19919,8 +19946,8 @@ function _grnRenderList() {
   }
   tbody.innerHTML = _grn.list.map(g => `
     <tr class="po-row${_grn.activeGrnId === g.id ? ' po-row-active' : ''}" data-grn-id="${g.id}">
-      <td><strong>${g.grn_number}</strong></td>
-      <td>${g.po_number || '—'}</td>
+      <td><strong>${g.grn_number}</strong>${g.is_outsourced ? '<span class="grn-out-badge">Outsourced</span>' : ''}</td>
+      <td>${g.po_number || '-'}</td>
       <td>${g.supplier_name || '—'}</td>
       <td>${g.received_date || '—'}</td>
       <td style="text-align:right">${formatMoney((g.total||0), {currency: cur})}</td>
@@ -19970,7 +19997,8 @@ function _grnShowDetail(show) {
 function _grnRenderDetail(g) {
   const cur = window._activeSession?.currency || '';
   $('#grn-dv-number').textContent = g.grn_number;
-  $('#grn-dv-meta').innerHTML = `<span>${g.supplier_name || '—'}</span> &nbsp;|&nbsp; PO: <strong>${g.po_number || '—'}</strong> &nbsp;|&nbsp; ${g.received_date || '—'}`;
+  const origin = g.is_outsourced ? '<span class="grn-out-badge" style="margin-left:0">Outsourced</span>' : `PO: <strong>${g.po_number || '-'}</strong>`;
+  $('#grn-dv-meta').innerHTML = `<span>${escHtml(g.supplier_name || '-')}</span> &nbsp;|&nbsp; ${origin} &nbsp;|&nbsp; ${g.received_date || '-'}`;
 
   // Actions
   const actDiv = $('#grn-dv-actions');
@@ -19987,8 +20015,8 @@ function _grnRenderDetail(g) {
       try {
         const res = await API.approveGrn(g.id);
         if (res.ok) _grnRenderDetail(res.body?.data ?? res.body);
-        else _showToast(res.body?.message || 'Approval failed', 'error');
-      } catch (_) { _showToast('Approval failed', 'error'); }
+        else toast(res.body?.message || 'Approval failed', 'error');
+      } catch (_) { toast('Approval failed', 'error'); }
     });
     actDiv.appendChild(approveBtn);
 
@@ -19996,13 +20024,13 @@ function _grnRenderDetail(g) {
     rejectBtn.className = 'po-dv-action-btn grn-reject-btn';
     rejectBtn.innerHTML = '<i class="fa fa-circle-xmark"></i> Reject';
     rejectBtn.addEventListener('click', async () => {
-      if (!confirm('Reject this GRN? Stock will not be applied.')) return;
+      if (!await _rstAsk('Reject this GRN?', 'Its stock will not be added.', 'Reject')) return;
       rejectBtn.disabled = true;
       try {
         const res = await API.rejectGrn(g.id);
         if (res.ok) _grnRenderDetail(res.body?.data ?? res.body);
-        else _showToast(res.body?.message || 'Rejection failed', 'error');
-      } catch (_) { _showToast('Rejection failed', 'error'); }
+        else toast(res.body?.message || 'Rejection failed', 'error');
+      } catch (_) { toast('Rejection failed', 'error'); }
     });
     actDiv.appendChild(rejectBtn);
   }
@@ -20013,6 +20041,13 @@ function _grnRenderDetail(g) {
     payBtn.innerHTML = '<i class="fa fa-money-bill-wave"></i> Make Payment';
     payBtn.addEventListener('click', () => _grnOpenPayModal(g.id, g));
     actDiv.appendChild(payBtn);
+  }
+  if (g.is_outsourced && !['pending', 'rejected'].includes(g.approval_status) && window.RstOutsource.canBuy()) {
+    const backBtn = document.createElement('button');
+    backBtn.className = 'po-dv-action-btn';
+    backBtn.innerHTML = '<i class="fa fa-rotate-left"></i> Return to supplier';
+    backBtn.addEventListener('click', () => window.RstOutsource.returnGrn(g, () => { if (_grn.activeGrnId === g.id) _grnSelectGrn(g.id); }));
+    actDiv.appendChild(backBtn);
   }
   const printBtn = document.createElement('button');
   printBtn.className = 'po-dv-action-btn';
@@ -20037,6 +20072,7 @@ function _grnRenderDetail(g) {
       <div><div class="po-dv-sf-label">Total</div><div class="po-dv-sf-val">${formatMoney((g.total||0), {currency: cur})}</div></div>
       <div><div class="po-dv-sf-label">Paid</div><div class="po-dv-sf-val">${formatMoney((g.amount_paid||0), {currency: cur})}</div></div>
       <div><div class="po-dv-sf-label">Outstanding</div><div class="po-dv-sf-val">${formatMoney((g.amount_outstanding||0), {currency: cur})}</div></div>
+      ${g.supplier_credit > 0 ? `<div><div class="po-dv-sf-label">Supplier owes you</div><div class="po-dv-sf-val">${formatMoney(g.supplier_credit, {currency: cur})}</div></div>` : ''}
       ${g.payment_method ? `<div><div class="po-dv-sf-label">Pay method</div><div class="po-dv-sf-val">${g.payment_method}</div></div>` : ''}
       ${creditTermsCard}${creditDueCard}
       ${g.reference ? `<div><div class="po-dv-sf-label">Reference</div><div class="po-dv-sf-val">${g.reference}</div></div>` : ''}
@@ -20075,7 +20111,8 @@ function _grnRenderDetail(g) {
   const showUom    = !!li['uom'];
   const showDisc   = !!li['discount'];
   const showNgv    = !!li['net-gross'];   // show Gross + Net, hide Total
-  let colCount = 4; // Product, SKU, Qty, Unit Cost always present
+  const out        = !!g.is_outsourced;   // dishes: Expires and Returned instead of SKU
+  let colCount = out ? 5 : 4; // Product, SKU, Qty, Unit Cost always present
   if (showUc)  colCount++;
   if (showUom) colCount++;
   if (showDisc) colCount++;
@@ -20083,7 +20120,7 @@ function _grnRenderDetail(g) {
 
   // Rebuild header
   const theadTr = document.createElement('tr');
-  theadTr.innerHTML = '<th>Product</th><th>SKU</th><th>Qty</th><th>Unit Cost</th>'
+  theadTr.innerHTML = (out ? '<th>Item</th><th>Expires</th><th>Qty</th><th>Returned</th><th>Unit Cost</th>' : '<th>Product</th><th>SKU</th><th>Qty</th><th>Unit Cost</th>')
     + (showUc   ? '<th>Unit/Case</th>' : '')
     + (showUom  ? '<th>UOM</th>'       : '')
     + (showDisc ? '<th>Disc %</th>'    : '')
@@ -20102,9 +20139,10 @@ function _grnRenderDetail(g) {
         const net   = gross * (1 - disc / 100);
         const qtyStr = qty % 1 === 0 ? String(Math.round(qty)) : qty.toFixed(3).replace(/\.?0+$/,'');
         return '<tr>'
-          + `<td>${it.product_name || '—'}</td>`
-          + `<td>${it.sku || '—'}</td>`
+          + `<td>${escHtml(it.product_name || '-')}</td>`
+          + (out ? `<td>${it.expires_on ? escHtml(window.RstOutsource.niceDay(it.expires_on)) : '-'}</td>` : `<td>${it.sku || '-'}</td>`)
           + `<td style="text-align:right">${qtyStr}</td>`
+          + (out ? `<td style="text-align:right">${it.quantity_returned > 0 ? window.RstOutsource.qty(it.quantity_returned) : '-'}</td>` : '')
           + `<td style="text-align:right">${formatMoney(cost, {currency: cur})}</td>`
           + (showUc   ? `<td style="text-align:right">${it.units_per_case ?? '—'}</td>` : '')
           + (showUom  ? `<td>${it.uom || '—'}</td>` : '')
@@ -20140,6 +20178,7 @@ function _grnRenderDetail(g) {
       </div>`;
     });
   }
+  if (g.returned_total > 0) totalsHtml += `<div class="grn-dv-br-row"><span>Returned to supplier</span><span>-${formatMoney(g.returned_total, {currency: cur})}</span></div>`;
   totalsHtml += `<div class="grn-dv-br-total"><span>Total</span><strong>${formatMoney((g.total||0), {currency: cur})}</strong></div>`;
   $('#grn-dv-totals').innerHTML = totalsHtml;
 
@@ -21028,6 +21067,7 @@ async function _grnSubmitPay() {
     $('#grn-pay-modal').style.display = 'none';
     _grnLoad();
     if (_grn.activeGrnId === _grn.payGrnId) _grnSelectGrn(_grn.payGrnId);
+    window.dispatchEvent(new CustomEvent('grn-paid', { detail: _grn.payGrnId })); // the Outsource GRN window
   } else {
     const msg = Object.values(res.body?.errors || {}).flat().join(', ') || res.body?.message || 'Failed to record payment';
     toast(msg, 'error');
@@ -21044,6 +21084,7 @@ $('#grn-search')?.addEventListener('keydown', e => {
   if (e.key === 'Escape') { _grn.q = ''; e.target.value = ''; _grnLoad(); }
 });
 $('#grn-refresh-btn')?.addEventListener('click', _grnLoad);
+$('#grn-kind-filter')?.addEventListener('change', _grnLoad);
 
 $$('#grn-payment-filter .grn-pf-btn').forEach(btn => {
   btn.addEventListener('click', () => {
@@ -38786,7 +38827,7 @@ function _applyPurchaseOrderMode(mode) {
   _invPoApplyAccess();
   // Direct GRN add button (shown when direct receiving is allowed)
   const grnDirectBtn = $('#grn-add-direct-btn');
-  if (grnDirectBtn) grnDirectBtn.style.display = showDirect ? '' : 'none';
+  if (grnDirectBtn) grnDirectBtn.style.display = showDirect && !_grnOnlyOutsourced() ? '' : 'none';
 }
 
 // ── Product Rental feature toggle ──────────────────────────────────────────
@@ -53683,7 +53724,7 @@ function _rstRenderMenuGrid(items) {
     card.type = 'button';
     card.className = 'rst-om-menu-item';
     card.dataset.id = item.id;
-    card.innerHTML = `<div class="rst-om-menu-item-name">${escHtml(item.name)}</div><div class="rst-om-menu-item-price">${formatMoney(item.price, {currency: _rst.currency})}</div>`;
+    card.innerHTML = `<div class="rst-om-menu-item-name">${escHtml(item.name)}</div><div class="rst-om-menu-item-price">${formatMoney(item.price, {currency: _rst.currency})}</div>${window.RstOutsource.tag(item)}`;
     _rstOmMarkSold(card);
     card.addEventListener('click', async () => {
       if (window.RstSoldOut.isSold(item.id)) { toast(`${item.name} is sold out.`, 'info'); return; }
@@ -53699,6 +53740,7 @@ function _rstRenderMenuGrid(items) {
         pick = await _rstPosPickOptions(item);
         if (!pick) return;
       }
+      if (!window.RstOutsource.canAdd(item.id, pick?.comboPicks, _rst.lines)) return;
       _rstAddLine(item.id, item.name, item.price, pick, item.menuId || null, item.listPrice);
     });
     grid.appendChild(card);
@@ -53873,6 +53915,7 @@ $('#rst-om-submit')?.addEventListener('click', async () => {
   _rstPoWinHide($('#rst-order-modal'));
   toast(`Order ${res.body?.data?.order_number || ''} placed`, 'success');
   rstLoadOrders();
+  window.RstSoldOut.load(); // outsourced dishes left stock
   if (res.body?.data) window.rstKitchenPrint?.(res.body.data, res.body.data.items || []);
 });
 
@@ -54314,6 +54357,7 @@ function _rstPosSentLine(item, orderId, kitchenStatus) {
     kitchenStatus: _rstPosKitchenOf(kitchenStatus, item.status),
     comboItems:    item.combo_items?.length ? item.combo_items.map(p => ({ menu_item_id: p.menu_item_id, name: p.name })) : null,
     productId:     item.product_id || null,
+    noKitchen:     !!item.no_kitchen,
     dbId:          item.id,
     orderId,
   };
@@ -54358,6 +54402,7 @@ async function _rstPosAddItem(item) {
 
   window.RstOpenOrders.beforeAdd(); // the list of open orders is showing: start a new order
   const { cart } = _rstPosGetCart();
+  if (!window.RstOutsource.canAdd(item.id, pick?.comboPicks, Object.values(cart).filter(i => i.status === 'new'))) return;
   const tabKey      = _rstPosTabKey(_rstPos.activeTab);
   const orderStatus = _rstPos.activeOrders[tabKey]?.status || null;
   // Kitchen is busy when order exists and has moved past pending
@@ -54557,7 +54602,7 @@ function _rstPosRenderCart() {
       const lineTotal = item.price * item.qty;
       total += lineTotal;
       // An Inventory product never goes to the kitchen
-      const [icon, label, cls] = item.productId ? ['fa-box', 'Product', 'served'] : (BADGE[item.kitchenStatus] || BADGE.pending);
+      const [icon, label, cls] = item.productId ? ['fa-box', 'Product', 'served'] : item.noKitchen ? ['fa-truck-ramp-box', 'Ready made', 'served'] : (BADGE[item.kitchenStatus] || BADGE.pending);
       const row = document.createElement('div');
       row.className = 'rst-poi-row ordered-row';
       row.dataset.key = key;
@@ -54630,6 +54675,7 @@ function _rstPosRenderCart() {
           toast(`Only ${c[k].stock} ${c[k].name} in stock`, 'info');
           return;
         }
+        if (plus && !c[k].productId && !window.RstOutsource.canAdd(c[k].id, c[k].comboPicks, Object.values(c).filter(i => i.status === 'new'))) return;
         plus ? c[k].qty++ : (--c[k].qty <= 0 && delete c[k]);
         _rstPosRenderCart();
         _rstPosRenderTabBar();
@@ -54820,7 +54866,7 @@ function _rstPosRenderGrid(items) {
     card.innerHTML = `${thumbHtml}
       <div class="rst-pos-card-name">${escHtml(item.name)}</div>
       <div class="rst-pos-card-cat">${escHtml(item.catName || '')}</div>
-      <div class="rst-pos-card-price">${formatMoney(item.price, {currency: _rstPos.currency})}</div>${soldOut ? '<span class="rso-tag">SOLD OUT</span>' : ''}`;
+      <div class="rst-pos-card-price">${formatMoney(item.price, {currency: _rstPos.currency})}</div>${window.RstOutsource.tag(item)}${soldOut ? '<span class="rso-tag">SOLD OUT</span>' : ''}`;
     card.addEventListener('click', () => {
       if (window.RstSoldOut.isSold(item.id)) return _rstPutBackOnSale(item);
       const part = window.RstCombo.outPart(item);
@@ -54956,7 +55002,8 @@ $('#rst-pos-submit')?.addEventListener('click', async () => {
     // An Inventory product: the server takes its stock and skips the kitchen
     ...(i.productId ? { product_id: i.productId } : {}),
   }));
-  const onlyProducts = newEntries.every(([, i]) => i.productId);
+  // Inventory products and outsourced dishes that skip the kitchen
+  const nothingToCook = newEntries.every(([, i]) => i.productId || (i.comboPicks || [{ menu_item_id: i.id }]).every(p => window.RstOutsource.skips(p.menu_item_id)));
 
   // Only add to existing order while it's still pending.
   // If the kitchen has already started preparing (or beyond), create a NEW order
@@ -55017,9 +55064,10 @@ $('#rst-pos-submit')?.addEventListener('click', async () => {
 
   newEntries.forEach(([key, item], idx) => {
     item.status        = 'ordered';
-    item.kitchenStatus = item.productId ? 'served' : 'pending';
-    item.orderId       = orderId;
     const back = returnedItems[idx];
+    item.noKitchen     = back?.no_kitchen ?? window.RstOutsource.skips(item.id);
+    item.kitchenStatus = item.productId || item.noKitchen || back?.status === 'served' ? 'served' : 'pending';
+    item.orderId       = orderId;
     if (back) {
       item.dbId = back.id;
       // The server priced the options: show its figure.
@@ -55035,8 +55083,9 @@ $('#rst-pos-submit')?.addEventListener('click', async () => {
     _rstPosTableBadge();
   }
 
-  toast(onlyProducts ? 'Added to the order' : 'Sent to kitchen!', 'success');
+  toast(nothingToCook ? 'Added to the order' : 'Sent to kitchen!', 'success');
   // Stock went down: the product cards show what is left
+  window.RstSoldOut.load(); // and so do the outsourced dishes
   window.RstProducts?.sold(newEntries.filter(([, i]) => i.productId).map(([, i]) => ({ productId: i.productId, qty: i.qty })));
   // A new takeaway or delivery moves out of "New order" and onto its own bill
   if (!tableId) window.RstOpenOrders.sent(tabKey, canAddToExisting ? null : res.body?.data);
@@ -55054,7 +55103,7 @@ $('#rst-pos-submit')?.addEventListener('click', async () => {
   if (ticketOrder) {
     const ticketItems = returnedItems.length
       ? returnedItems
-      : newEntries.map(([, i]) => ({ menu_item_id: i.id || null, product_id: i.productId || null, name: i.name, quantity: i.qty, options_label: i.optionsLabel, notes: i.notes, combo_items: i.comboItems?.map(p => ({ ...p, quantity: i.qty })) }));
+      : newEntries.map(([, i]) => ({ menu_item_id: i.id || null, product_id: i.productId || null, no_kitchen: i.noKitchen, name: i.name, quantity: i.qty, options_label: i.optionsLabel, notes: i.notes, combo_items: i.comboItems?.map(p => ({ ...p, quantity: i.qty, no_kitchen: window.RstOutsource.skips(p.menu_item_id) })) }));
     // With the kitchen preview on this waits until it is closed: one window at a time.
     try { await window.rstKitchenPrint?.(ticketOrder, ticketItems, { added: !!canAddToExisting }); }
     catch (err) { toast(`Kitchen ticket not printed: ${err?.message || err}`, 'error'); }
@@ -56211,6 +56260,7 @@ function _rstMiRender() {
         <div class="rst-mi-card-name">${escHtml(item.name)}</div>
         ${cats || prep ? `<div class="rst-mi-card-cats">${cats}${prep}</div>` : ''}
         ${tags ? `<div class="rst-mi-card-tags">${tags}</div>` : ''}
+        ${window.RstOutsource.miBadge(item)}
       </div>
       <div class="rst-mi-card-footer">
         <span class="rst-mi-card-price">${item.price.toFixed(2)}</span>
@@ -56317,6 +56367,7 @@ $$('.rst-mi-right-tab').forEach(btn => {
     $('#rst-mi-tab-ingr').style.display    = tab === 'ingr'    ? '' : 'none';
     $('#rst-mi-tab-opts').style.display    = tab === 'opts'    ? '' : 'none';
     $('#rst-mi-tab-combo').style.display   = tab === 'combo'   ? '' : 'none';
+    $('#rst-mi-tab-outsource').style.display = tab === 'outsource' ? '' : 'none';
   });
 });
 
@@ -56523,9 +56574,11 @@ async function _rstMiOpenModal(item = null) {
   $('#rst-mi-tab-ingr').style.display    = 'none';
   $('#rst-mi-tab-opts').style.display    = 'none';
   $('#rst-mi-tab-combo').style.display   = 'none';
+  $('#rst-mi-tab-outsource').style.display = 'none';
   $('#rst-mi-ingr-search').value = '';
   window.RstCombo.editor.load(item);
   window.RstDelivery.editor.load(item);
+  window.RstOutsource.editor.load(item);
 
   // Option groups (deep copy so Cancel leaves the list row untouched)
   _rstMiOpt.groups = (item?.option_groups || []).map(g => ({
@@ -56574,6 +56627,22 @@ async function _rstMiOpenModal(item = null) {
 }
 
 $('#rst-mi-add-btn')?.addEventListener('click',     () => _rstMiOpenModal(null));
+
+// Full screen: the button, or a double-click on the title bar
+function _rstMiToggleFull() {
+  const win = $('#rst-mi-modal .rst-mi-modal-inner');
+  macGlideSize(win, () => win.classList.toggle('is-full'));
+  const on  = win.classList.contains('is-full');
+  const btn = $('#rst-mi-modal-zoom');
+  btn.title = on ? 'Exit full screen' : 'Full screen';
+  btn.setAttribute('aria-label', btn.title);
+  btn.querySelector('i').className = `fa ${on ? 'fa-compress' : 'fa-expand'}`;
+}
+$('#rst-mi-modal-zoom')?.addEventListener('click', _rstMiToggleFull);
+$('#rst-mi-modal .rst-mi-modal-hdr')?.addEventListener('dblclick', e => {
+  if (!e.target.closest('button')) _rstMiToggleFull();
+});
+
 $('#rst-mi-modal-close')?.addEventListener('click', () => { $('#rst-mi-modal').style.display = 'none'; });
 $('#rst-mi-cancel-btn')?.addEventListener('click',  () => { $('#rst-mi-modal').style.display = 'none'; });
 
@@ -56603,6 +56672,12 @@ $('#rst-mi-save-btn')?.addEventListener('click', async () => {
     $('.rst-mi-right-tab[data-tab="combo"]')?.click();
     return;
   }
+  const outsource = window.RstOutsource.editor.collect();
+  if (outsource.error) {
+    err.textContent = outsource.error; err.style.display = '';
+    $('.rst-mi-right-tab[data-tab="outsource"]')?.click();
+    return;
+  }
 
   const dietary_tags      = [...$$('#rst-mi-tags-wrap .rst-mi-tag-btn.active')].map(b => b.dataset.tag);
   const menu_category_ids = [...$$('#rst-mi-cats-wrap input[type=checkbox]:checked')].map(i => +i.value);
@@ -56614,6 +56689,7 @@ $('#rst-mi-save-btn')?.addEventListener('click', async () => {
     description:          $('#rst-mi-desc').value.trim() || null,
     price,
     ...prices.body,
+    ...outsource.body,
     is_available:         $('#rst-mi-available').checked,
     prep_time_minutes:    prepVal ? parseInt(prepVal, 10) : null,
     dietary_tags,

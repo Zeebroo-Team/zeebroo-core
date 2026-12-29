@@ -75,10 +75,6 @@ button.rss-row:is(.rds-add, .rds-delete):hover { background: var(--mac-hover, va
 .rds-hint { margin: 0; font-size: 11.5px; line-height: 1.5; color: var(--text-muted); }
 .rds-link { align-self: flex-start; margin-top: -8px; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: 12px; cursor: pointer; }
 .rds-link:hover { text-decoration: underline; }
-/* Six tabs have to fit without scrolling */
-.rst-mi-modal-inner { width: min(1100px, 96vw); }
-.rst-mi-modal-right { width: 520px; }
-@media (max-width: 1000px) { .rst-mi-modal-right { width: 440px; } }
 
 /* Payment: "Paid by Uber Eats" gets a row of its own */
 .rst-pay-methods { flex-wrap: wrap; }

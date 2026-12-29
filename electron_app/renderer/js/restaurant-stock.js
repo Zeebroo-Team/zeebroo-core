@@ -2,7 +2,7 @@
    Restaurant - ingredients thrown away, and counting the real stock.
 
    window.RstStock.waste(ingredient, onSaved)   one ingredient, with a reason
-                                                (null: pick the ingredient first)
+                                                (null: pick it first, outsourced items too)
    window.RstStock.count(onSaved)               every ingredient: type what you
                                                 have, review, save
 
@@ -124,34 +124,40 @@
       back.textContent = 'Cancel';
       go.textContent   = 'Continue';
       body.innerHTML = `
-        <label class="rso-search rsk-pick-search"><i class="fa fa-magnifying-glass"></i><input type="text" data-search placeholder="Search ingredients..." aria-label="Search ingredients"></label>
-        <div class="rsk-pick" role="listbox" aria-label="Ingredients" data-list></div>`;
+        <label class="rso-search rsk-pick-search"><i class="fa fa-magnifying-glass"></i><input type="text" data-search placeholder="Search items..." aria-label="Search items"></label>
+        <div class="rsk-pick" role="listbox" aria-label="Items" data-list></div>`;
       drawList();
     }
 
     function drawList() {
       const list = $in('[data-list]');
       if (!list) return;
-      if (!items) { list.innerHTML = `<div class="rso-empty">${loading ? '<i class="fa fa-spinner fa-spin"></i> Loading ingredients...' : 'Could not load your ingredients. Close this window and try again.'}</div>`; go.disabled = true; return; }
+      if (!items) { list.innerHTML = `<div class="rso-empty">${loading ? '<i class="fa fa-spinner fa-spin"></i> Loading items...' : 'Could not load your items. Close this window and try again.'}</div>`; go.disabled = true; return; }
       const q    = ($in('[data-search]')?.value || '').trim().toLowerCase();
       const rows = items.filter(i => !q || i.name.toLowerCase().includes(q));
       list.innerHTML = rows.length ? rows.map(i => `
         <button type="button" class="rsk-pick-row${picked?.id === i.id ? ' is-picked' : ''}" role="option" aria-selected="${picked?.id === i.id}" data-pick="${i.id}">
-          <span class="rsk-pick-name">${escHtml(i.name)}</span>
+          <span class="rsk-pick-name">${escHtml(i.name)}${i.outsourced ? ' <span class="ros-badge">Outsourced</span>' : ''}</span>
           <span class="rsk-pick-stock${i.quantity <= 0 ? ' is-out' : ''}">${i.quantity <= 0 ? 'Out of stock' : `${qty(i.quantity)} ${escHtml(i.unit)}`}</span>
           <span class="rsk-pick-check"><i class="fa fa-check"></i></span>
         </button>`).join('')
-        : `<div class="rso-empty">${q ? 'No ingredient with that name.' : 'No ingredients yet. Add them in Inventory > Ingredients first.'}</div>`;
+        : `<div class="rso-empty">${q ? 'No item with that name.' : 'Nothing to pick yet. Add ingredients in Inventory > Ingredients first.'}</div>`;
       go.disabled = !picked;
     }
 
     async function loadItems() {
       loading = true;
       drawList();
-      const res = await API.rstIngredients('');
+      const [res, out] = await Promise.all([API.rstIngredients(''), API.rstOutsourceItems()]);
       loading = false;
       if (!el.isConnected) return;
       items = res.status === 200 && Array.isArray(res.body?.data) ? res.body.data : null;
+      // Outsourced dishes with a stock: same list, ids of their own ("o5")
+      if (items && out.status === 200) {
+        items = [...items, ...(out.body?.data?.items || []).filter(d => d.track_stock).map(d => ({
+          id: `o${d.id}`, outsourced: d.id, name: d.name, unit: 'pcs', quantity: d.stock, cost_per_unit: d.last_cost || 0,
+        }))].sort((a, b) => a.name.localeCompare(b.name));
+      }
       if (!items && isOffline(res)) { $in('[data-list]').innerHTML = `<div class="rso-empty">${escHtml(ONLINE)}</div>`; return; }
       drawList();
       $in('[data-search]')?.focus();
@@ -186,7 +192,7 @@
       const tooMuch = n !== null && round3(ing.quantity - n) < 0;
       $in('[data-value]').textContent = n > 0 ? (ing.cost_per_unit > 0 ? money(n * ing.cost_per_unit) : 'No cost set') : '-';
       $in('[data-left]').textContent  = n > 0 && !tooMuch ? `${qty(ing.quantity - n)} ${ing.unit}` : '-';
-      say(tooMuch ? `You only have ${qty(Math.max(0, ing.quantity))} ${ing.unit} in stock. If that is wrong, do a stock count first.` : '');
+      say(tooMuch ? `You only have ${qty(Math.max(0, ing.quantity))} ${ing.unit} in stock. ${ing.outsourced ? '' : 'If that is wrong, do a stock count first.'}` : '');
       go.disabled = saving || !(n >= 0.001) || tooMuch || !why();
     }
 
@@ -203,7 +209,7 @@
       saving = true;
       go.disabled = back.disabled = true;
       go.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Saving';
-      const res = await API.rstWaste(ing.id, { quantity: n, reason: why(), client_ref: ref });
+      const res = await (ing.outsourced ? API.rstOutsourceWaste(ing.outsourced, { quantity: n, reason: why(), client_ref: ref }) : API.rstWaste(ing.id, { quantity: n, reason: why(), client_ref: ref }));
       saving = false;
       back.disabled = false;
       go.textContent = 'Record waste';
@@ -222,12 +228,12 @@
       if (step === 'form') { save(); return; }
       // Enter in the search: the only match, or the one already picked
       const rows = body.querySelectorAll('[data-pick]');
-      if (rows.length === 1) picked = items.find(i => i.id === Number(rows[0].dataset.pick));
+      if (rows.length === 1) picked = items.find(i => String(i.id) === rows[0].dataset.pick);
       if (picked) toStep('form');
     });
     el.addEventListener('dblclick', e => {
       const row = step === 'pick' && e.target.closest('[data-pick]');
-      if (row) { picked = items.find(i => i.id === Number(row.dataset.pick)); toStep('form'); }
+      if (row) { picked = items.find(i => String(i.id) === row.dataset.pick); toStep('form'); }
     });
     el.addEventListener('click', e => {
       if (saving) return;
@@ -235,7 +241,7 @@
       if (e.target.closest('[data-back]')) { if (step === 'form' && picking) toStep('pick'); else close(); return; }
       const row = e.target.closest('[data-pick]');
       if (row) {
-        picked = items.find(i => i.id === Number(row.dataset.pick));
+        picked = items.find(i => String(i.id) === row.dataset.pick);
         body.querySelectorAll('[data-pick]').forEach(b => {
           const on = b === row;
           b.classList.toggle('is-picked', on);

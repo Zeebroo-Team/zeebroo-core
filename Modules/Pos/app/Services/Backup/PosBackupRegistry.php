@@ -250,6 +250,8 @@ class PosBackupRegistry
                     ['table' => 'restaurant_ingredient_grns'],
                     ['table' => 'restaurant_ingredient_grn_items', 'parent' => ['grn_id', 'restaurant_ingredient_grns']],
                     ['table' => 'restaurant_stock_transactions'],
+                    ['table' => 'restaurant_outsource_batches'],
+                    ['table' => 'restaurant_outsource_moves'],
                 ],
             ],
         ];

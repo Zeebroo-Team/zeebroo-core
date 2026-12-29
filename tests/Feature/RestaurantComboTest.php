@@ -88,6 +88,7 @@ beforeEach(function () {
         '2026_12_24_180000_add_discount_details_to_restaurant_orders',
         '2026_12_24_190000_add_combos_to_restaurant_menu_and_order_items',
         '2026_12_29_100000_add_delivery_services_to_restaurant',
+        '2026_12_29_110000_add_outsourced_items_to_restaurant',
     ] as $m) {
         (require base_path("Modules/Restaurant/database/migrations/{$m}.php"))->up();
     }
@@ -120,7 +121,7 @@ function cmbOrders(?IngredientStockService $ingredients = null, array &$sales = 
     });
     $settings = Mockery::mock(RestaurantSettingsService::class);
     $settings->shouldReceive('snapshotFor')->andReturn(['service_charge_percent' => 0, 'tax_lines' => []]);
-    $orders = Mockery::mock(OrderService::class, [Mockery::mock(SaleStockConsumptionService::class), $ingredients, $settings])->makePartial();
+    $orders = Mockery::mock(OrderService::class, [Mockery::mock(SaleStockConsumptionService::class), $ingredients, $settings, app(\Modules\Restaurant\Services\OutsourceStockService::class)])->makePartial();
     $orders->shouldReceive('recordSale')->andReturnUsing(function (...$args) use (&$sales) {
         // Keep [name, qty, unit price, line total]; the 5th value (cost) is not what these tests check.
         $sales[] = ['total' => $args[5], 'lines' => array_map(fn (array $l) => array_slice($l, 0, 4), $args[7])];
@@ -281,7 +282,7 @@ it('costs a combo what its picked dishes cost, and counts it once in the reports
     ]);
     $settings = Mockery::mock(RestaurantSettingsService::class);
     $settings->shouldReceive('snapshotFor')->andReturn(['service_charge_percent' => 0, 'tax_lines' => []]);
-    $orders = new OrderService(Mockery::mock(SaleStockConsumptionService::class), app(IngredientStockService::class), $settings);
+    $orders = new OrderService(Mockery::mock(SaleStockConsumptionService::class), app(IngredientStockService::class), $settings, app(\Modules\Restaurant\Services\OutsourceStockService::class));
     $order  = cmbPlace($orders, qty: 2);
 
     $orders->transitionStatus($order, 'preparing');

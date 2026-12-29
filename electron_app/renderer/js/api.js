@@ -578,7 +578,7 @@ const API = (() => {
     clearCheque:   (id, body)         => request('POST', `/cheques/${id}/clear`, body || {}),
 
     // Goods Receive Notes
-    grns:              (q, payment)       => request('GET',  `/grns?q=${encodeURIComponent(q||'')}&payment=${payment||'all'}`),
+    grns:              (q, payment, kind) => request('GET',  `/grns?q=${encodeURIComponent(q||'')}&payment=${payment||'all'}${kind ? `&kind=${kind}` : ''}`),
     grn:               (id)               => request('GET',  `/grns/${id}`),
     payGrn:            (id, body)         => request('POST', `/grns/${id}/pay`, body),
     approveGrn:        (id)               => request('POST', `/grns/${id}/approve`, {}),
@@ -608,6 +608,13 @@ const API = (() => {
     // Delivery services (js/restaurant-delivery-services.js). body: { services: [...], default_id }
     rstDeliveryServices:     ()           => request('GET',   '/restaurant/delivery-services'),
     rstSaveDeliveryServices: (body)       => request('PUT',   '/restaurant/delivery-services', body),
+    // Outsourced items (js/restaurant-outsource.js): their stock, GRNs, returns and waste
+    rstOutsourceItems:      ()          => request('GET',   '/restaurant/outsource/items'),
+    rstOutsourceGrns:       (f = {})    => request('GET',   `/restaurant/outsource/grns?page=${f.page || 1}${_qsExtra({ q: f.q, payment: f.payment, supplier_id: f.supplier_id, from: f.from, to: f.to })}`),
+    rstOutsourceGrn:        (body)      => request('POST',  '/restaurant/outsource/grns', body),
+    rstOutsourceReturnable: (grnId)     => request('GET',   `/restaurant/outsource/grns/${grnId}/returnable`),
+    rstOutsourceReturn:     (grnId, body) => request('POST', `/restaurant/outsource/grns/${grnId}/return`, body),
+    rstOutsourceWaste:      (id, body)  => request('POST',  `/restaurant/outsource/items/${id}/waste`, body),
     // Kitchen Display settings (js/kitchen-display-manager.js)
     rstKitchenDisplay:       ()           => request('GET',   '/restaurant/kitchen-display'),
     rstKitchenDisplayUpdate: (body)       => request('PUT',   '/restaurant/kitchen-display', body),

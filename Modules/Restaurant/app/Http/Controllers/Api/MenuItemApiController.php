@@ -5,6 +5,7 @@ namespace Modules\Restaurant\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Modules\Business\Models\Business;
 use Modules\Restaurant\Http\Controllers\Concerns\ResolvesRestaurantBusiness;
 use Modules\Restaurant\Models\Ingredient;
@@ -13,6 +14,7 @@ use Modules\Restaurant\Services\DeliveryServiceCatalog;
 use Modules\Restaurant\Services\MenuComboService;
 use Modules\Restaurant\Services\MenuOptionService;
 use Modules\Restaurant\Services\MenuService;
+use Modules\Restaurant\Services\OutsourceStockService;
 
 class MenuItemApiController extends Controller
 {
@@ -23,6 +25,7 @@ class MenuItemApiController extends Controller
         private readonly MenuOptionService $options,
         private readonly MenuComboService $combos,
         private readonly DeliveryServiceCatalog $delivery,
+        private readonly OutsourceStockService $outsourced,
     ) {}
 
     private function resolveBusiness(Request $request): Business|JsonResponse
@@ -35,6 +38,8 @@ class MenuItemApiController extends Controller
     {
         $business = $this->resolveBusiness($request);
         if ($business instanceof JsonResponse) return $business;
+
+        $this->outsourced->levels($business); // expired food out of stock first
 
         $q      = trim((string) $request->query('q', ''));
         $status = (string) $request->query('status', 'all');
@@ -60,7 +65,7 @@ class MenuItemApiController extends Controller
 
         $data = $this->validated($request, $business);
         $item = $this->menu->createItem($business, $data);
-        $item->load(['categories', 'imageFile']);
+        $item->refresh()->load(['categories', 'imageFile']);
 
         return response()->json(['data' => $this->format($item)], 201);
     }
@@ -88,6 +93,9 @@ class MenuItemApiController extends Controller
 
         $data = $this->validated($request, $business);
         $this->menu->updateItem($menuItem, $data, $business);
+        if ($menuItem->wasChanged(['is_outsourced', 'outsource_track_stock'])) {
+            $this->outsourced->settingsChanged($menuItem);
+        }
 
         return response()->json(['data' => $this->format($menuItem->fresh(['categories', 'imageFile']))]);
     }
@@ -282,6 +290,14 @@ class MenuItemApiController extends Controller
             'service_prices'             => ['sometimes', 'nullable', 'array'],
             'service_prices.*.price'     => ['nullable', 'numeric', 'min:0.01', 'max:99999999'],
             'service_prices.*.wholesale' => ['nullable', 'numeric', 'min:0.01', 'max:99999999'],
+            // Bought ready made instead of cooked here
+            'is_outsourced'         => ['sometimes', 'boolean'],
+            'outsource_track_stock' => ['sometimes', 'boolean'],
+            'outsource_oversell'    => ['sometimes', 'boolean'],
+            'send_to_kitchen'       => ['sometimes', 'boolean'],
+            'outsource_expiry_days' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:3650'],
+            'outsource_supplier_id' => ['sometimes', 'nullable', 'integer', Rule::exists('suppliers', 'id')->where('business_id', $business->id)],
+            'outsource_low_stock'   => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:9999999'],
             'is_available'          => ['nullable', 'boolean'],
             'prep_time_minutes'     => ['nullable', 'integer', 'min:1', 'max:9999'],
             'dietary_tags'          => ['nullable', 'array'],
@@ -315,6 +331,15 @@ class MenuItemApiController extends Controller
             'price'               => (float) $i->price,
             'wholesale_price'     => $i->wholesale_price === null ? null : (float) $i->wholesale_price,
             'service_prices'      => (object) ($i->service_prices ?? []),
+            'is_outsourced'         => (bool) $i->is_outsourced,
+            'outsource_track_stock' => (bool) $i->outsource_track_stock,
+            'outsource_oversell'    => (bool) $i->outsource_oversell,
+            'send_to_kitchen'       => (bool) $i->send_to_kitchen,
+            'outsource_expiry_days' => $i->outsource_expiry_days,
+            'outsource_supplier_id' => $i->outsource_supplier_id ? (int) $i->outsource_supplier_id : null,
+            'outsource_low_stock'   => $i->outsource_low_stock === null ? null : (float) $i->outsource_low_stock,
+            // What is left; null = not outsourced or not counted
+            'outsource_stock'       => $i->tracksOutsourcedStock() ? (float) $i->outsource_stock : null,
             'is_available'        => (bool) $i->is_available,
             'sold_out'            => $i->isSoldOut(),
             'prep_time_minutes'   => $i->prep_time_minutes,
