@@ -360,7 +360,9 @@ const _sbSubNavs = {
   ] },
   services:  { tabs:'#panel-services .fin-subnav-btn[data-svc]' },
   design:    { tabs:'#panel-design .fin-subnav-btn[data-ds]' },
-  restaurant:{ tabs:'#panel-restaurant > .fin-subnav .fin-subnav-btn[data-rst]' },
+  restaurant:{ tabs:'#panel-restaurant > .fin-subnav .fin-subnav-btn[data-rst]', extras:[
+    { btn:'#rb-rst-suppliers', icon:'fa-building-user', label:'Suppliers' },
+  ] },
   mail:      { tabs:'#panel-mail .fin-subnav-btn[data-mail]' },
   crm:       { tabs:'#panel-crm .fin-subnav-btn[data-crmsub]:not([style*="display:none"])', extras:[
     { btn:'#rb-crm-contacts', icon:'fa-address-book',   label:'Contacts', isActive:_sbTabActive('[data-crmsub="contacts"]') },
@@ -3228,7 +3230,7 @@ function _salRstOrdersHtml(sale, cur) {
   if (!orders.length) return '';
   const when = d => d ? new Date(d).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '-';
   const row  = (label, val) => val ? `<div class="sal-chq-row"><span>${label}</span><span>${val}</span></div>` : '';
-  const methodLabel = m => ({ cash: 'Cash', card: 'Card', transfer: 'Bank transfer', credit: 'Credit' }[m] || escHtml(m || '-'));
+  const methodLabel = m => ({ cash: 'Cash', card: 'Card', transfer: 'Bank transfer', credit: 'Credit', app: 'Delivery app' }[m] || escHtml(m || '-'));
 
   const blocks = orders.map(o => {
     const details = [
@@ -3238,6 +3240,8 @@ function _salRstOrdersHtml(sale, cur) {
       row('Phone', o.customer_phone ? escHtml(o.customer_phone) : ''),
       row('Delivery address', o.delivery_address ? escHtml(o.delivery_address) : ''),
       row('Rider', o.rider_name ? escHtml(o.rider_name) : ''),
+      row('App order no.', o.delivery_ref ? escHtml(o.delivery_ref) : ''),
+      row('Prices', o.price_type === 'wholesale' ? 'Wholesale' : ''),
       row('Ordered', escHtml(when(o.ordered_at))),
       row('Discount', o.discount_label
         ? `${escHtml(o.discount_label)}${o.discount_reason ? `<br><span class="sal-chq-who">${escHtml(o.discount_reason)}</span>` : ''}${o.discount_by ? `<br><span class="sal-chq-who">by ${escHtml(o.discount_by)}</span>` : ''}`
@@ -8954,9 +8958,14 @@ function applyFeatureVisibility() {
   btn('#rb-rst-kitchen-settings', rst_kitchen);
   btn('#rb-rst-reports',          rst_reports);
   btn('#rb-rst-waste',            rst_ingredients);
+  // Same rule as the Suppliers button in the Inventory tab
+  { const rst_suppliers = ((bf('product_management') || bf('stock_management')) && mp('inv_btn_suppliers')) || inv_ingr_po;
+    btn('#rb-rst-suppliers', rst_suppliers);
+    grp('#rb-rst-suppliers', rst_suppliers); }
   btn('#rb-rst-billing',          rst_pos || rst_orders);
   btn('#rb-rst-kitchen-printers', rst_pos || rst_orders);
   btn('#rb-rst-receipt-printer',  rst_pos || rst_orders);
+  btn('#rb-rst-delivery',         rst_pos || rst_orders);
   $$('#panel-restaurant > .fin-subnav [data-rst]').forEach(b => { b.style.display = rst_any && _rstCanView(b.dataset.rst) ? '' : 'none'; });
 
   // ── Restaurant POS tab: group + per-button gating ──
@@ -44776,6 +44785,7 @@ $('#rb-inv-grn')?.addEventListener('click',       () => { activateTab('inventory
 $('#rb-inv-cheques')?.addEventListener('click',   () => { activateTab('inventory'); switchInvView('cheques'); });
 // Drop the ingredient PO form's supplier list so suppliers added here show up in it
 $('#rb-inv-suppliers')?.addEventListener('click', () => { _rstPo.suppliers = []; openSuppliersModal(); });
+$('#rb-rst-suppliers')?.addEventListener('click', () => { _rstPo.suppliers = []; openSuppliersModal(); });
 $('#rb-inv-barcodes')?.addEventListener('click',  () => { activateTab('inventory'); switchInvView('barcodes'); });
 $('#rb-inv-sale-campaign')?.addEventListener('click', () => openSaleCampaignModal());
 $('#rb-inv-gift-cards')?.addEventListener('click', () => openGiftCardModal());
@@ -53298,6 +53308,7 @@ const _rst = {
 function _rstTakeMenus(d) {
   _rst.menus      = d.menus       || [];
   _rst.looseItems = d.loose_items || [];
+  window.RstDelivery.take(d);
 }
 
 function _rstTimeAgo(iso) {
@@ -53379,6 +53390,7 @@ function rstOpenDetail(order) {
   $('#rst-od-alert').style.display = 'none';
 
   const meta = [order.type_label];
+  if (order.price_type === 'wholesale') meta.push('Wholesale');
   if (order.table) meta.push(order.table.name);
   if (order.customer_name) meta.push(order.customer_name);
   const badgeColor = order.status_color || '#9ca3af';
@@ -53391,6 +53403,7 @@ function rstOpenDetail(order) {
         order.delivery_address ? ['fa-location-dot', order.delivery_address] : null,
         order.customer_phone   ? ['fa-phone', order.customer_phone] : null,
         order.rider_name       ? ['fa-motorcycle', order.rider_name] : null,
+        order.delivery_ref     ? ['fa-hashtag', `${order.delivery_service_name || 'App'} order ${order.delivery_ref}`] : null,
       ].filter(Boolean).map(([icon, text]) =>
         `<div class="rst-od-delivery-row"><i class="fa ${icon}"></i><span>${escHtml(text)}</span></div>`).join('')
     : '';
@@ -53514,6 +53527,7 @@ async function rstOpenCreateModal() {
   _rst.lines = [];
   _rst.omMenuId = null;
   _rst.activeCatId = null;
+  window.RstDelivery.omReset();
   _rstRenderLines();
 
   // Reset form
@@ -53583,6 +53597,7 @@ function _rstOmShowMenu() {
     if (loose.length) cats.push({ id: 0, name: 'Other', items: loose });
   }
 
+  window.RstDelivery.omSync();
   const catTabs = $('#rst-om-cat-tabs');
   catTabs.innerHTML = '';
   const open = cats.find(c => c.id === _rst.activeCatId) || cats[0];
@@ -53626,6 +53641,7 @@ function _rstOmRepriceLines() {
       if (!dish) { gone.push(l.name); return; }
       const extras = l.price - l.basePrice;
       l.menuId    = dish.menuId || null;
+      l.listPrice = dish.price;
       l.basePrice = dish.price;
       l.price     = Math.round((dish.price + extras) * 100) / 100;
     }
@@ -53633,6 +53649,7 @@ function _rstOmRepriceLines() {
     if (same) same.qty += l.qty; else lines.push(l);
   });
   _rst.lines = lines;
+  window.RstDelivery.repriceLines(lines, 'menuItemId', ...window.RstDelivery.omPricing());
   return gone;
 }
 
@@ -53661,7 +53678,7 @@ function _rstRenderMenuGrid(items) {
     return;
   }
   grid.innerHTML = '';
-  items.forEach(item => {
+  window.RstDelivery.priced(items, ...window.RstDelivery.omPricing()).forEach(item => {
     const card = document.createElement('button');
     card.type = 'button';
     card.className = 'rst-om-menu-item';
@@ -53682,13 +53699,13 @@ function _rstRenderMenuGrid(items) {
         pick = await _rstPosPickOptions(item);
         if (!pick) return;
       }
-      _rstAddLine(item.id, item.name, item.price, pick, item.menuId || null);
+      _rstAddLine(item.id, item.name, item.price, pick, item.menuId || null, item.listPrice);
     });
     grid.appendChild(card);
   });
 }
 
-function _rstAddLine(menuItemId, name, basePrice, pick = null, menuId = null) {
+function _rstAddLine(menuItemId, name, basePrice, pick = null, menuId = null, listPrice = basePrice) {
   const sig   = pick ? (pick.sig || pick.optionIds.slice().sort().join('.')) : '';
   const price = Math.round((basePrice + (pick?.delta || 0)) * 100) / 100;
   const existing = _rst.lines.find(l => l.menuItemId === menuItemId && l.menuId === menuId && (l.optionsSig || '') === sig);
@@ -53696,7 +53713,7 @@ function _rstAddLine(menuItemId, name, basePrice, pick = null, menuId = null) {
     existing.qty++;
   } else {
     _rst.lines.push({
-      menuItemId, menuId, name, price, basePrice, qty: 1,
+      menuItemId, menuId, name, price, basePrice, listPrice, qty: 1,
       optionIds: pick?.optionIds || [], optionsSig: sig, optionsLabel: pick?.label || '',
       comboPicks: pick?.comboPicks || null,
     });
@@ -53747,7 +53764,7 @@ function _rstRenderLines() {
   });
   $('#rst-om-item-count').textContent = `${_rst.lines.length} item${_rst.lines.length !== 1 ? 's' : ''}`;
   const omType = $$('.rst-om-type.active')[0]?.dataset.type || 'dine_in';
-  const fee = omType === 'delivery' ? Math.max(0, parseFloat($('#rst-om-del-fee')?.value) || 0) : 0;
+  const fee = omType === 'delivery' && !window.RstDelivery.isMarket(window.RstDelivery.omService()) ? Math.max(0, parseFloat($('#rst-om-del-fee')?.value) || 0) : 0;
   const est = _rstEstimateCharges(total, omType, false);
   $('#rst-om-total').textContent = (total + est.service + est.tax + fee).toFixed(2);
 }
@@ -53803,7 +53820,9 @@ $('#rst-om-submit')?.addEventListener('click', async () => {
   const orderType = $$('.rst-om-type.active')[0]?.dataset.type || 'dine_in';
   const tableId   = orderType === 'dine_in' ? (parseInt($('#rst-om-table').value) || null) : null;
 
-  if (orderType === 'delivery' && !$('#rst-om-del-address').value.trim()) {
+  const service = window.RstDelivery.omService();
+  const market  = window.RstDelivery.isMarket(service); // Uber Eats, PickMe Food: their riders, their fee
+  if (orderType === 'delivery' && service === window.RstDelivery.OWN && !$('#rst-om-del-address').value.trim()) {
     alertEl.textContent = 'Add the delivery address.';
     alertEl.style.display = '';
     $('#rst-om-del-address').focus();
@@ -53822,10 +53841,11 @@ $('#rst-om-submit')?.addEventListener('click', async () => {
     customer_phone: $('#rst-om-cust-phone').value.trim() || null,
     notes:          $('#rst-om-notes').value.trim() || null,
     ...(orderType === 'delivery' ? {
-      delivery_address: $('#rst-om-del-address').value.trim(),
-      delivery_fee:     Math.max(0, parseFloat($('#rst-om-del-fee').value) || 0),
-      rider_name:       $('#rst-om-del-rider').value.trim() || null,
+      delivery_address: market ? null : $('#rst-om-del-address').value.trim() || null,
+      delivery_fee:     market ? 0 : Math.max(0, parseFloat($('#rst-om-del-fee').value) || 0),
+      rider_name:       market ? null : $('#rst-om-del-rider').value.trim() || null,
     } : {}),
+    ...window.RstDelivery.omFields(),
     items: _rst.lines.map(l => ({
       menu_item_id: l.menuItemId || null,
       name:         l.name,
@@ -53908,8 +53928,9 @@ function _rstPosNewCart() {
   // paidAmount: parts of a split bill already paid.
   // orders: the bill's orders as last loaded. closed: its orders already paid by a split part.
   // saved: customer and delivery details as the server has them.
+  // service: Own Delivery, Uber Eats... ('' = the default one). priceType: 'wholesale' or ''.
   return {
-    cart: {}, custName: '', custPhone: '', delAddress: '', delFee: '', delRider: '', feeOrderId: null, scWaived: false, paidAmount: 0,
+    cart: {}, custName: '', custPhone: '', delAddress: '', delFee: '', delRider: '', delRef: '', service: '', serviceName: '', priceType: '', feeOrderId: null, scWaived: false, paidAmount: 0,
     orders: [], closed: {}, saved: {},
   };
 }
@@ -53969,6 +53990,7 @@ function _rstPosGetCart(tab) {
 }
 
 function _rstPosDeliveryFee(cartObj) {
+  if (cartObj?.orders && window.RstDelivery.isMarketCart(cartObj)) return 0; // the app charges its own fee
   return Math.max(0, Math.round((parseFloat(cartObj?.delFee) || 0) * 100) / 100);
 }
 
@@ -53992,6 +54014,7 @@ async function _rstPosSaveDelivery(c = _rstPosGetCart()) {
     delivery_address: c.delAddress.trim() || null,
     delivery_fee:     _rstPosDeliveryFee(c),
     rider_name:       c.delRider.trim() || null,
+    delivery_ref:     c.delRef.trim() || null,
     customer_name:    c.custName.trim() || null,
     customer_phone:   c.custPhone.trim() || null,
   });
@@ -54234,6 +54257,7 @@ function _rstPosSwitchTab(tabId, opts = {}) {
     prevCart.delAddress = $('#rst-pos-del-address')?.value || '';
     prevCart.delFee     = $('#rst-pos-del-fee')?.value || '';
     prevCart.delRider   = $('#rst-pos-del-rider')?.value || '';
+    prevCart.delRef     = $('#rst-pos-del-ref')?.value || '';
   }
 
   _rstPos.activeTab = tabId;
@@ -54269,7 +54293,7 @@ function _rstPosFillFields(skipFocused = false) {
   const c = _rstPosGetCart();
   const fields = [['#rst-pos-cust', c.custName], ['#rst-pos-phone', c.custPhone]];
   if (_rstPosOrderType(_rstPos.activeTab) === 'delivery') {
-    fields.push(['#rst-pos-del-address', c.delAddress], ['#rst-pos-del-fee', c.delFee], ['#rst-pos-del-rider', c.delRider]);
+    fields.push(['#rst-pos-del-address', c.delAddress], ['#rst-pos-del-fee', c.delFee], ['#rst-pos-del-rider', c.delRider], ['#rst-pos-del-ref', c.delRef]);
   }
   fields.forEach(([sel, value]) => {
     const el = $(sel);
@@ -54344,6 +54368,7 @@ async function _rstPosAddItem(item) {
     id: item.id, name: item.name, qty: 1,
     price:        Math.round((item.price + (pick?.delta || 0)) * 100) / 100,
     basePrice:    item.price,
+    listPrice:    item.listPrice ?? item.price, // before the delivery service or wholesale
     menuId:       item.menuId || null,
     optionIds:    pick?.optionIds || [],
     optionsSig:   sig,
@@ -54494,6 +54519,7 @@ function _rstPosRenderCart() {
   if (!itemsEl) return;
   window.rstPrintMenuSync?.();
   window.RstOpenOrders.render();
+  window.RstDelivery.sync();
 
   const { cart } = _rstPosGetCart();
   const allEntries     = Object.entries(cart);
@@ -54698,6 +54724,7 @@ function _rstPosShowMenu() {
   _rstPos.allItems = view
     ? view.items
     : _rst.menuCats.flatMap(c => (c.items || []).map(item => ({ ...item, catName: c.name, catId: c.id })));
+  _rstPos.allItems = window.RstDelivery.posItems(_rstPos.allItems);
   const comboOk = _rstPos.activeCatId === _RST_POS_COMBO && _rstPos.allItems.some(_rstPosIsCombo);
   if (!comboOk && !_rstPos.cats.some(c => c.id === _rstPos.activeCatId)) _rstPos.activeCatId = 0;
   _rstPosBuildCats();
@@ -54861,7 +54888,7 @@ $('#rst-pos-phone')?.addEventListener('input', function () {
 });
 
 // Delivery details: kept on the open delivery's cart; once sent, a change is saved to the order.
-[['#rst-pos-del-address', 'delAddress'], ['#rst-pos-del-fee', 'delFee'], ['#rst-pos-del-rider', 'delRider']].forEach(([sel, field]) => {
+[['#rst-pos-del-address', 'delAddress'], ['#rst-pos-del-fee', 'delFee'], ['#rst-pos-del-rider', 'delRider'], ['#rst-pos-del-ref', 'delRef']].forEach(([sel, field]) => {
   const el = $(sel);
   if (!el) return;
   el.addEventListener('input', () => {
@@ -54905,7 +54932,8 @@ $('#rst-pos-submit')?.addEventListener('click', async () => {
   const tableId    = _rstPosIsTableTab(tab) ? tab : null;
   const existing   = _rstPos.activeOrders[tabKey];
 
-  if (isDelivery && !cartObj.delAddress.trim()) {
+  const market = isDelivery && window.RstDelivery.isMarketCart(cartObj); // Uber Eats, PickMe Food: their riders, their fee
+  if (isDelivery && window.RstDelivery.serviceOf(cartObj) === window.RstDelivery.OWN && !cartObj.delAddress.trim()) {
     if (alertEl) { alertEl.textContent = 'Add the delivery address first.'; alertEl.style.display = ''; }
     $('#rst-pos-del-address')?.focus();
     return;
@@ -54951,12 +54979,13 @@ $('#rst-pos-submit')?.addEventListener('click', async () => {
       customer_phone: custPhone || null,
       service_charge_waived: !!cartObj.scWaived,
       items:          itemsPayload,
+      ...window.RstDelivery.orderFields(cartObj, isDelivery),
     };
     const discount = window.RstDiscount.toSend(cartObj);
     if (discount) body.discount = discount;
     if (isDelivery) {
-      body.delivery_address = cartObj.delAddress.trim();
-      body.rider_name       = cartObj.delRider.trim() || null;
+      body.delivery_address = market ? null : cartObj.delAddress.trim() || null;
+      body.rider_name       = market ? null : cartObj.delRider.trim() || null;
       // The fee goes on the first order only; later orders for the same delivery carry none.
       body.delivery_fee     = cartObj.feeOrderId ? 0 : _rstPosDeliveryFee(cartObj);
     }
@@ -55193,9 +55222,14 @@ function _rstPosOpenPayment(orderIds, items, orders, { tabKey, cust, onPaid = nu
   const overlay = $('#rst-pay-modal');
   if (!overlay) return;
 
-  $$('#rst-pay-modal .rst-pay-method-btn').forEach(b => b.classList.toggle('active', b.dataset.method === 'cash'));
+  // Uber Eats, PickMe Food...: the app has usually taken the money already
+  const app = window.RstDelivery.appOf(orders);
+  $('#rst-pay-app').style.display = app ? '' : 'none';
+  $('#rst-pay-app span').textContent = `Paid by ${app}`;
+  if (app) _rstPay.method = 'app';
+  $$('#rst-pay-modal .rst-pay-method-btn').forEach(b => b.classList.toggle('active', b.dataset.method === _rstPay.method));
   const cashSection = $('#rst-pay-cash-section');
-  if (cashSection) cashSection.style.display = '';
+  if (cashSection) cashSection.style.display = _rstPay.method === 'cash' ? '' : 'none';
 
   _rstPayRender();
   overlay.style.display = '';
@@ -55668,7 +55702,7 @@ function _rstKdsTicket(order) {
   el.dataset.createdAt = order.created_at || '';
 
   const typeLabel = order.order_type === 'dine_in' ? 'Dine In'
-    : order.order_type === 'takeaway' ? 'Takeaway' : 'Delivery';
+    : order.order_type === 'takeaway' ? 'Takeaway' : (window.RstDelivery.appOf([order]) || 'Delivery');
 
   const metaHtml =
     (order.table ? `<div class="kds-ticket-meta"><i class="fa fa-table-cells-large"></i> ${escHtml(order.table.name)}</div>` : '') +
@@ -56278,6 +56312,7 @@ $$('.rst-mi-right-tab').forEach(btn => {
     btn.classList.add('active');
     const tab = btn.dataset.tab;
     $('#rst-mi-tab-cats').style.display    = tab === 'cats'    ? '' : 'none';
+    $('#rst-mi-tab-prices').style.display  = tab === 'prices'  ? '' : 'none';
     $('#rst-mi-tab-dietary').style.display = tab === 'dietary' ? '' : 'none';
     $('#rst-mi-tab-ingr').style.display    = tab === 'ingr'    ? '' : 'none';
     $('#rst-mi-tab-opts').style.display    = tab === 'opts'    ? '' : 'none';
@@ -56483,12 +56518,14 @@ async function _rstMiOpenModal(item = null) {
   // Reset to categories tab
   $$('.rst-mi-right-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === 'cats'));
   $('#rst-mi-tab-cats').style.display    = '';
+  $('#rst-mi-tab-prices').style.display  = 'none';
   $('#rst-mi-tab-dietary').style.display = 'none';
   $('#rst-mi-tab-ingr').style.display    = 'none';
   $('#rst-mi-tab-opts').style.display    = 'none';
   $('#rst-mi-tab-combo').style.display   = 'none';
   $('#rst-mi-ingr-search').value = '';
   window.RstCombo.editor.load(item);
+  window.RstDelivery.editor.load(item);
 
   // Option groups (deep copy so Cancel leaves the list row untouched)
   _rstMiOpt.groups = (item?.option_groups || []).map(g => ({
@@ -56554,6 +56591,12 @@ $('#rst-mi-save-btn')?.addEventListener('click', async () => {
     $('.rst-mi-right-tab[data-tab="opts"]')?.click();
     return;
   }
+  const prices = window.RstDelivery.editor.collect();
+  if (prices.error) {
+    err.textContent = prices.error; err.style.display = '';
+    $('.rst-mi-right-tab[data-tab="prices"]')?.click();
+    return;
+  }
   const combo = window.RstCombo.editor.collect();
   if (combo.error) {
     err.textContent = combo.error; err.style.display = '';
@@ -56570,6 +56613,7 @@ $('#rst-mi-save-btn')?.addEventListener('click', async () => {
     name,
     description:          $('#rst-mi-desc').value.trim() || null,
     price,
+    ...prices.body,
     is_available:         $('#rst-mi-available').checked,
     prep_time_minutes:    prepVal ? parseInt(prepVal, 10) : null,
     dietary_tags,

@@ -17,6 +17,7 @@ use Modules\Restaurant\Models\Menu;
 use Modules\Restaurant\Models\MenuItem;
 use Modules\Restaurant\Models\Order;
 use Modules\Restaurant\Models\RestaurantTable;
+use Modules\Restaurant\Services\DeliveryServiceCatalog;
 
 class PosSettingsApiController extends Controller
 {
@@ -274,8 +275,9 @@ class PosSettingsApiController extends Controller
                 'stock'      => ProductStockLayer::where('business_id', $bizId)->max('updated_at'),
                 'tables'     => RestaurantTable::where('business_id', $bizId)->max('updated_at'),
                 'menu_items' => MenuItem::where('business_id', $bizId)->max('updated_at'),
-                // With the count, so deleting a menu is noticed too
-                'rst_menus'  => Menu::where('business_id', $bizId)->max('updated_at') . '#' . Menu::where('business_id', $bizId)->count(),
+                // With the count, so deleting a menu is noticed too; and the delivery services, a setting
+                'rst_menus'  => Menu::where('business_id', $bizId)->max('updated_at') . '#' . Menu::where('business_id', $bizId)->count()
+                    . '#' . md5((string) json_encode($business->getSetting(DeliveryServiceCatalog::KEY))),
                 'rst_orders' => Order::where('business_id', $bizId)->max('updated_at'),
             ],
         ]);

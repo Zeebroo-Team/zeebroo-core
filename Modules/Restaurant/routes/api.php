@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use Modules\Restaurant\Http\Controllers\Api\DeliveryServiceApiController;
 use Modules\Restaurant\Http\Controllers\Api\IngredientApiController;
 use Modules\Restaurant\Http\Controllers\Api\IngredientPurchaseApiController;
 use Modules\Restaurant\Http\Controllers\Api\KitchenDisplayApiController;
@@ -56,6 +57,10 @@ Route::middleware(['api', 'auth:sanctum', PosIdempotency::class])->prefix('resta
     // Billing settings: service charge per order type, which tax rules apply
     Route::get('/settings', [RestaurantSettingsApiController::class, 'show'])  ->middleware($any)->name('api.restaurant.settings.show');
     Route::put('/settings', [RestaurantSettingsApiController::class, 'update'])->middleware($take)->name('api.restaurant.settings.update');
+
+    // Delivery services: Own Delivery, Uber Eats, PickMe Food and the business's own
+    Route::get('/delivery-services', [DeliveryServiceApiController::class, 'index']) ->middleware($any)->name('api.restaurant.delivery-services.index');
+    Route::put('/delivery-services', [DeliveryServiceApiController::class, 'update'])->middleware($take)->name('api.restaurant.delivery-services.update');
 
     // Kitchen Display (KDS) settings: look, tickets, order types, timer colours, refresh
     Route::put('/reports/food-cost-target', [RestaurantReportApiController::class, 'saveTarget'])->name('api.restaurant.reports.target');

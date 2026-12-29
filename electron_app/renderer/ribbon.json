@@ -415,10 +415,17 @@
           ]
         },
         {
+          "label": "Purchasing",
+          "items": [
+            { "type": "lg", "id": "rb-rst-suppliers",     "icon": "fa-building-user",      "label": "Suppliers", "title": "Suppliers - contact details and history of who you buy from" }
+          ]
+        },
+        {
           "label": "Settings",
           "items": [
             { "type": "lg", "id": "rb-rst-billing",       "icon": "fa-percent",            "label": "Billing" },
-            { "type": "lg", "id": "rb-rst-kitchen-printers", "icon": "fa-print",           "label": "Kitchen\nPrinters" }
+            { "type": "lg", "id": "rb-rst-kitchen-printers", "icon": "fa-print",           "label": "Kitchen\nPrinters" },
+            { "type": "lg", "id": "rb-rst-delivery",      "icon": "fa-motorcycle",         "label": "Delivery\nServices", "title": "Food delivery services - own delivery, Uber Eats, PickMe Food and more" }
           ]
         },
         {

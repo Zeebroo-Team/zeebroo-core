@@ -310,7 +310,8 @@ function kdsTicket(order) {
   el.className = `kds-ticket status-${order.status} ${urg ? `urg-${urg}` : ''}`.trim();
 
   const typeLabel = order.order_type === 'dine_in' ? 'Dine In'
-    : order.order_type === 'takeaway' ? 'Takeaway' : 'Delivery';
+    : order.order_type === 'takeaway' ? 'Takeaway'
+    : (order.delivery_service && order.delivery_service !== 'own' && order.delivery_service_name) || 'Delivery';
 
   const metaHtml =
     (show.show_table && order.table ? `<div class="kds-meta"><i class="fa fa-table-cells-large"></i> ${esc(order.table.name)}</div>` : '') +
@@ -335,7 +336,7 @@ function kdsTicket(order) {
   el.innerHTML = `
     <div class="kds-ticket-hdr">
       <span class="kds-order-num">${esc(order.order_number)}</span>
-      ${show.show_type ? `<span class="kds-type-badge ${esc(order.order_type)}">${typeLabel}</span>` : ''}
+      ${show.show_type ? `<span class="kds-type-badge ${esc(order.order_type)}">${esc(typeLabel)}</span>` : ''}
       <span class="kds-timer ${urg || 'ok'}" data-created="${esc(order.created_at||'')}">${mins}m</span>
     </div>
     ${metaHtml}

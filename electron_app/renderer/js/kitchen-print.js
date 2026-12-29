@@ -50,7 +50,10 @@
   }
 
   function orderTitle(order) {
-    if (order.order_type === 'delivery') return 'DELIVERY';
+    if (order.order_type === 'delivery') {
+      const app = window.RstDelivery?.appOf([order]);
+      return app ? `${app.toUpperCase()}${order.delivery_ref ? ` ${order.delivery_ref}` : ''}` : 'DELIVERY';
+    }
     if (order.order_type === 'takeaway') return 'TAKEAWAY';
     return order.table?.name ? `Table: ${order.table.name}` : 'Dine in';
   }

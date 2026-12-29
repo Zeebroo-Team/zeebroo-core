@@ -9,6 +9,7 @@ use Modules\Business\Models\Business;
 use Modules\Restaurant\Http\Controllers\Concerns\ResolvesRestaurantBusiness;
 use Modules\Restaurant\Models\Ingredient;
 use Modules\Restaurant\Models\MenuItem;
+use Modules\Restaurant\Services\DeliveryServiceCatalog;
 use Modules\Restaurant\Services\MenuComboService;
 use Modules\Restaurant\Services\MenuOptionService;
 use Modules\Restaurant\Services\MenuService;
@@ -21,6 +22,7 @@ class MenuItemApiController extends Controller
         private readonly MenuService $menu,
         private readonly MenuOptionService $options,
         private readonly MenuComboService $combos,
+        private readonly DeliveryServiceCatalog $delivery,
     ) {}
 
     private function resolveBusiness(Request $request): Business|JsonResponse
@@ -56,7 +58,7 @@ class MenuItemApiController extends Controller
         $business = $this->resolveBusiness($request);
         if ($business instanceof JsonResponse) return $business;
 
-        $data = $this->validated($request);
+        $data = $this->validated($request, $business);
         $item = $this->menu->createItem($business, $data);
         $item->load(['categories', 'imageFile']);
 
@@ -84,7 +86,7 @@ class MenuItemApiController extends Controller
             return response()->json(['error' => 'Not found'], 404);
         }
 
-        $data = $this->validated($request);
+        $data = $this->validated($request, $business);
         $this->menu->updateItem($menuItem, $data, $business);
 
         return response()->json(['data' => $this->format($menuItem->fresh(['categories', 'imageFile']))]);
@@ -269,12 +271,17 @@ class MenuItemApiController extends Controller
         return response()->json(['data' => $groups]);
     }
 
-    private function validated(Request $request): array
+    private function validated(Request $request, Business $business): array
     {
-        return $request->validate([
+        $data = $request->validate([
             'name'                  => ['required', 'string', 'max:255'],
             'description'           => ['nullable', 'string', 'max:3000'],
             'price'                 => ['required', 'numeric', 'min:0'],
+            // Optional: wholesale, and prices of its own per delivery service
+            'wholesale_price'            => ['sometimes', 'nullable', 'numeric', 'min:0.01', 'max:99999999'],
+            'service_prices'             => ['sometimes', 'nullable', 'array'],
+            'service_prices.*.price'     => ['nullable', 'numeric', 'min:0.01', 'max:99999999'],
+            'service_prices.*.wholesale' => ['nullable', 'numeric', 'min:0.01', 'max:99999999'],
             'is_available'          => ['nullable', 'boolean'],
             'prep_time_minutes'     => ['nullable', 'integer', 'min:1', 'max:9999'],
             'dietary_tags'          => ['nullable', 'array'],
@@ -282,7 +289,16 @@ class MenuItemApiController extends Controller
             'menu_category_ids'     => ['nullable', 'array'],
             'menu_category_ids.*'   => ['integer'],
             'file_manager_file_id'  => ['nullable', 'integer', 'exists:file_manager_files,id'],
+        ], [
+            'wholesale_price.min'            => 'The wholesale price must be more than 0. Leave it empty for none.',
+            'service_prices.*.price.min'     => 'A delivery price must be more than 0. Leave it empty to use the normal price.',
+            'service_prices.*.wholesale.min' => 'A wholesale price must be more than 0. Leave it empty for none.',
         ]);
+        if (array_key_exists('service_prices', $data)) {
+            $data['service_prices'] = $this->delivery->cleanPrices($business, $data['service_prices']);
+        }
+
+        return $data;
     }
 
     private function format(MenuItem $i): array
@@ -297,6 +313,8 @@ class MenuItemApiController extends Controller
             'name'                => $i->name,
             'description'         => $i->description,
             'price'               => (float) $i->price,
+            'wholesale_price'     => $i->wholesale_price === null ? null : (float) $i->wholesale_price,
+            'service_prices'      => (object) ($i->service_prices ?? []),
             'is_available'        => (bool) $i->is_available,
             'sold_out'            => $i->isSoldOut(),
             'prep_time_minutes'   => $i->prep_time_minutes,

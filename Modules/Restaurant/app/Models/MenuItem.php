@@ -20,6 +20,8 @@ class MenuItem extends Model
         'name',
         'description',
         'price',
+        'wholesale_price',
+        'service_prices',
         'image_path',
         'file_manager_file_id',
         'is_available',
@@ -34,6 +36,8 @@ class MenuItem extends Model
 
     protected $casts = [
         'price'             => 'decimal:2',
+        'wholesale_price'   => 'decimal:2',
+        'service_prices'    => 'array', // {service id: {price, wholesale}}, see DeliveryServiceCatalog
         'is_available'      => 'boolean',
         'sold_out_at'       => 'datetime',
         'sold_out_until'    => 'datetime',

@@ -236,6 +236,8 @@ const ONLINE_ONLY_WRITES = new RegExp([
   '^/restaurant/reservations(/|$)',
   // Restaurant menus: the server checks the dishes, and every till reads them
   '^/restaurant/(menus|menu-designer)(/|$)',
+  // Delivery services: new ones get their id on the server, and every till reads them
+  '^/restaurant/delivery-services$',
   // Taking a dish off a sent order: the server checks what the kitchen and other tills did
   '^/restaurant/orders/-?\\d+/items/-?\\d+/remove$',
   // Kitchen stations: the server works out the order's status from every station
@@ -3175,7 +3177,8 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
     const table = (rstSetup(s).tables || []).find(t => t.id === body.table_id);
     const row = {
       status: 'pending', status_color: '#f59e0b', order_number: '', bill_order_id: body.bill_order_id ?? null,
-      type_label: { dine_in: 'Dine In', takeaway: 'Takeaway', delivery: 'Delivery' }[body.order_type] || '',
+      type_label: body.order_type === 'delivery' && body.delivery_service && body.delivery_service !== 'own' ? `Delivery - ${body.delivery_service_name}`
+        : { dine_in: 'Dine In', takeaway: 'Takeaway', delivery: 'Delivery' }[body.order_type] || '',
       table: table ? { id: table.id, name: table.name } : null, items,
     };
     return { row: { ...row, ...rstOfflineTotals({ ...body, items }, s) }, detail: {} };

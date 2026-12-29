@@ -605,6 +605,9 @@ const API = (() => {
     rstOrderCharges:   (id, waived)       => request('PATCH', `/restaurant/orders/${id}/charges`, { service_charge_waived: !!waived }),
     rstSettings:       ()                 => request('GET',   '/restaurant/settings'),
     rstSaveSettings:   (body)             => request('PUT',   '/restaurant/settings', body),
+    // Delivery services (js/restaurant-delivery-services.js). body: { services: [...], default_id }
+    rstDeliveryServices:     ()           => request('GET',   '/restaurant/delivery-services'),
+    rstSaveDeliveryServices: (body)       => request('PUT',   '/restaurant/delivery-services', body),
     // Kitchen Display settings (js/kitchen-display-manager.js)
     rstKitchenDisplay:       ()           => request('GET',   '/restaurant/kitchen-display'),
     rstKitchenDisplayUpdate: (body)       => request('PUT',   '/restaurant/kitchen-display', body),

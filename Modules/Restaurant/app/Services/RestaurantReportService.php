@@ -1060,6 +1060,7 @@ class RestaurantReportService
     {
         return match ($method) {
             null, ''           => 'Not recorded',
+            'app'              => 'Delivery app',
             default            => ucfirst(str_replace('_', ' ', $method)),
         };
     }

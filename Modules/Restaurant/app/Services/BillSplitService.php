@@ -45,6 +45,7 @@ class BillSplitService
     ): array {
         return DB::transaction(function () use ($business, $user, $orderIds, $part, $paymentMethod, $amountTendered, $creditAccountId) {
             $orders = $this->lockBill($business, $orderIds);
+            $orders->each(fn (Order $o) => $this->orders->assertMethodFits($o, $paymentMethod));
 
             $balance = round($orders->sum(fn (Order $o) => $o->balance()), 2);
             if ($balance < self::CENT) {

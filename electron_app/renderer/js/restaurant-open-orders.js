@@ -17,7 +17,7 @@
   const OPEN    = ['pending', 'preparing', 'ready', 'served'];
   const STATUS  = { pending: 'Pending', preparing: 'Preparing', ready: 'Ready', served: 'Served' };
   const LABEL   = { takeaway: 'Takeaway', delivery: 'Delivery' };
-  const FIELDS  = { custName: 'customer_name', custPhone: 'customer_phone', delAddress: 'delivery_address', delRider: 'rider_name' };
+  const FIELDS  = { custName: 'customer_name', custPhone: 'customer_phone', delAddress: 'delivery_address', delRider: 'rider_name', delRef: 'delivery_ref' };
   const MAX_PAGES = 5; // of 100 orders
 
   let listOpen  = false; // the list is showing instead of the new order
@@ -214,6 +214,7 @@
     const first  = orders[orders.length - 1];
     const fee    = orders.find(o => Number(o.delivery_fee) > 0);
     c.feeOrderId = (fee || first).id;
+    window.RstDelivery.fromOrder(c, first, first.order_type === 'delivery');
     const server = { delFee: fee ? String(Number(fee.delivery_fee)) : '' };
     Object.entries(FIELDS).forEach(([f, col]) => { server[f] = String((fee || first)[col] || ''); });
     Object.entries(server).forEach(([f, value]) => {
@@ -224,7 +225,7 @@
   }
 
   const signature = c => JSON.stringify([
-    linesOf(c, 'ordered'), c.scWaived, c.paidAmount, c.orders.map(o => [o.discount_amount, o.discount_label, o.discount_type]), c.custName, c.custPhone, c.delAddress, c.delFee, c.delRider,
+    linesOf(c, 'ordered'), c.scWaived, c.paidAmount, c.orders.map(o => [o.discount_amount, o.discount_label, o.discount_type]), c.custName, c.custPhone, c.delAddress, c.delFee, c.delRider, c.delRef, c.service, c.priceType,
   ]);
 
   /** The details in this cart are now on the server. */
@@ -244,6 +245,7 @@
     }
 
     c.orders.unshift(order);
+    window.RstDelivery.fromOrder(c, order, order.order_type === 'delivery');
     markSaved(c);
     const key = `${_rstPosBaseTab(tabKey)}:${order.bill_order_id || order.id}`;
     if (key !== tabKey) {
@@ -251,7 +253,8 @@
       if (billId(tabKey)) {
         // The bill was paid on another till a moment ago: these dishes are on a bill of their own
         target = Object.assign(_rstPosNewCart(), {
-          custName: c.custName, custPhone: c.custPhone, delAddress: c.delAddress, delRider: c.delRider,
+          custName: c.custName, custPhone: c.custPhone, delAddress: c.delAddress, delRider: c.delRider, delRef: c.delRef,
+          service: c.service, serviceName: c.serviceName, priceType: c.priceType,
           delFee: Number(order.delivery_fee) > 0 ? String(order.delivery_fee) : '', feeOrderId: order.id, scWaived: c.scWaived, orders: [order],
         });
         Object.entries(c.cart).forEach(([k, i]) => { if (i.status === 'new' || i.orderId === order.id) target.cart[k] = i; });
@@ -284,6 +287,7 @@
     if (unsent.length) {
       const draft = _rstPosGetCart(type).cart;
       unsent.forEach(([k, i]) => { draft[draft[k] ? `${k}_${Date.now()}` : k] = i; });
+      window.RstDelivery.repriceCart(_rstPosGetCart(type), type === 'delivery'); // the new order may be for another service
     }
     if (here) {
       _rstPos.activeTab = type;
@@ -385,6 +389,7 @@
       ${type === 'delivery' && c.delAddress ? `<span class="roo-line roo-sub"><span class="roo-cust">${escHtml(c.delAddress)}</span></span>` : ''}
       <span class="roo-line">
         <span class="rst-poi-status-badge ${status}">${STATUS[status]}</span>
+        ${window.RstDelivery.appOf(c.orders) ? `<span class="roo-service">${escHtml(window.RstDelivery.appOf(c.orders))}${c.delRef ? ` ${escHtml(c.delRef)}` : ''}</span>` : ''}
         ${c.paidAmount > 0 ? '<span class="rst-tbl-part">Part paid</span>' : ''}
         ${unsent ? `<span class="roo-unsent">${unsent} not sent</span>` : ''}
       </span>

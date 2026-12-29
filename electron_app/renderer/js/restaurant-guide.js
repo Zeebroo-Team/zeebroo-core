@@ -223,9 +223,9 @@
               next: 'Received items are added to your ingredient stock.',
             },
             {
-              id: 'rb-inv-suppliers', icon: 'fa-building-user', name: 'Suppliers',
+              id: 'rb-rst-suppliers', icon: 'fa-building-user', name: 'Suppliers', group: 'Purchasing',
               what: 'Opens your supplier list, with contact details and history for each one.',
-              how: ['In the Inventory tab, click Suppliers.', 'Click New Supplier and enter the name and contact details.', 'Click a supplier in the list to see or edit the details.'],
+              how: ['In the Restaurant tab, click Suppliers. It is also in the Inventory tab.', 'Click New Supplier and enter the name and contact details.', 'Click a supplier in the list to see or edit the details.'],
               next: 'The supplier can be picked when you make a purchase order.',
             },
           ],
@@ -352,6 +352,12 @@
               next: 'Bills and slips print on this printer. The same setting is in Restaurant POS - Setup.',
             },
             {
+              id: 'rb-rst-delivery', icon: 'fa-motorcycle', name: 'Delivery Services',
+              what: 'Chooses who delivers your food: your own riders, Uber Eats, PickMe Food, or any other service you add.',
+              how: ['Click Delivery Services.', 'Switch each service on or off, or click Add delivery service.', 'To change or delete a service you added, click the pencil or the bin next to it. Own Delivery, Uber Eats and PickMe Food can only be switched off.', 'Choose which one is selected first, then press Save.', 'Open a dish in Menu Items and use the Prices tab to give it a different price for each service.'],
+              next: 'The services show in Restaurant POS under Delivery. Choosing one changes the prices.',
+            },
+            {
               id: 'rb-rst-refresh', icon: 'fa-arrows-rotate', name: 'Refresh',
               what: 'Loads the latest data for the list you have open.',
               how: ['Click Refresh.'],
@@ -435,8 +441,8 @@
             {
               id: 'rb-rst-pos-delivery', icon: 'fa-motorcycle', name: 'Delivery',
               what: 'Starts an order that is delivered to the customer.',
-              how: ['Click Delivery to see the open orders.', 'Click New order, then add the items, the customer phone and the delivery address.', 'Enter the delivery fee and rider if you have them, then Send to Kitchen.'],
-              next: 'The delivery fee is added to the total and shown on the bill.',
+              how: ['Click Delivery to see the open orders.', 'Click New order and choose the delivery service. The prices change to the ones of that service.', 'Add the items. For your own delivery, also enter the phone, address, delivery fee and rider.', 'Press Send to Kitchen. After that the service cannot be changed.'],
+              next: 'Your own delivery fee is added to the total and shown on the bill.',
             },
             {
               id: 'rb-rst-pos-tables', icon: 'fa-table-cells-large', name: 'Tables',

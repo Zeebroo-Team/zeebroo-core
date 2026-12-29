@@ -66,6 +66,7 @@ class OrderService
                 'customer_name'   => $data['customer_name'] ?? null,
                 'customer_phone'  => $data['customer_phone'] ?? null,
                 ...$this->deliveryFields($data['order_type'], $data),
+                ...$this->serviceFields($business, $data),
                 ...$this->settings->snapshotFor($business, $data['order_type']),
                 'service_charge_waived' => (bool) ($data['service_charge_waived'] ?? false),
                 'notes'           => $data['notes'] ?? null,
@@ -215,6 +216,7 @@ class OrderService
                 'delivery_fee'     => $order->delivery_fee,
                 'rider_name'       => $order->rider_name,
             ], $data));
+            if (array_key_exists('delivery_ref', $data))   $fields['delivery_ref']   = trim((string) $data['delivery_ref']) ?: null;
             if (array_key_exists('customer_name', $data))  $fields['customer_name']  = $data['customer_name'];
             if (array_key_exists('customer_phone', $data)) $fields['customer_phone'] = $data['customer_phone'];
             if (round((float) $fields['delivery_fee'], 2) !== round((float) $order->delivery_fee, 2)) {
@@ -529,6 +531,7 @@ class OrderService
             if ($order->status === Order::STATUS_CANCELLED) {
                 throw ValidationException::withMessages(['order' => "Order {$order->order_number} was cancelled."]);
             }
+            $this->assertMethodFits($order, $paymentMethod);
             if ($order->payments()->exists()) {
                 throw ValidationException::withMessages(['order' => "Part of order {$order->order_number} is already paid. Pay the rest as a split."]);
             }
@@ -579,7 +582,8 @@ class OrderService
         array $lines,
     ): Sale {
         $total    = round($total, 2);
-        $method   = $paymentMethod === 'transfer' ? Sale::PAYMENT_CARD : $paymentMethod;
+        // Not cash in the drawer: a transfer, or money the delivery app pays out later
+        $method   = in_array($paymentMethod, ['transfer', 'app'], true) ? Sale::PAYMENT_CARD : $paymentMethod;
         $tendered = $amountTendered ?? $total;
 
         $sale = $business->sales()->create([
@@ -805,6 +809,11 @@ class OrderService
             ? app(MenuComboService::class)->resolve($menuItem, (array) ($line['combo_picks'] ?? []))
             : null;
 
+        // Uber Eats, PickMe Food... or wholesale: a price of its own beats the menu's
+        if ($menuItem) {
+            $basePrice = app(DeliveryServiceCatalog::class)->priceFor($menuItem, $order->delivery_service, $order->price_type) ?? $basePrice;
+        }
+
         if ($combo) {
             $options = array_map(fn ($d) => ['group' => $d['group'], 'name' => $d['menu_item']->name, 'price' => $d['price']], $combo['dishes']);
             $delta   = $combo['delta'];
@@ -1006,6 +1015,32 @@ class OrderService
         ];
     }
 
+    /** Who delivers it and which prices it is sold at. A till that sends no service is an older one: nothing is changed. */
+    private function serviceFields(Business $business, array $data): array
+    {
+        $fields = [
+            'delivery_service' => null, 'delivery_service_name' => null, 'delivery_ref' => null,
+            'price_type'       => ($data['price_type'] ?? null) === DeliveryServiceCatalog::WHOLESALE ? DeliveryServiceCatalog::WHOLESALE : null,
+        ];
+        if ($data['order_type'] !== 'delivery' || empty($data['delivery_service'])) {
+            return $fields;
+        }
+
+        return [
+            ...$fields,
+            ...app(DeliveryServiceCatalog::class)->forOrder($business, $data['delivery_service'], $data['delivery_service_name'] ?? null),
+            'delivery_ref' => trim((string) ($data['delivery_ref'] ?? '')) ?: null,
+        ];
+    }
+
+    /** "Paid by Uber Eats" only makes sense on an order that service delivers. */
+    public function assertMethodFits(Order $order, string $paymentMethod): void
+    {
+        if ($paymentMethod === 'app' && ! $order->isAppDelivery()) {
+            throw ValidationException::withMessages(['payment_method' => "Order {$order->order_number} was not sent through a delivery app. Choose another payment method."]);
+        }
+    }
+
     private function generateOrderNumber(Business $business): string
     {
         $prefix = 'ORD-' . date('ymd') . '-';
@@ -1031,6 +1066,9 @@ class OrderService
                     'id'             => $order->id,
                     'number'         => $order->order_number,
                     'type'           => $order->order_type,
+                    'delivery_service' => $order->delivery_service_name,
+                    'delivery_ref'   => $order->delivery_ref,
+                    'price_type'     => $order->price_type ?? 'retail',
                     'status'         => $order->status,
                     'table'          => $order->table?->name,
                     'customer_name'  => $order->customer_name,

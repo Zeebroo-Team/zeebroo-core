@@ -14,6 +14,7 @@ use Modules\Restaurant\Models\Order;
 use Modules\Restaurant\Models\OrderItem;
 use Modules\Restaurant\Models\RestaurantTable;
 use Modules\Restaurant\Services\BillSplitService;
+use Modules\Restaurant\Services\DeliveryServiceCatalog;
 use Modules\Restaurant\Services\KitchenDisplayService;
 use Modules\Restaurant\Services\MenuService;
 use Modules\Restaurant\Services\MenuSetService;
@@ -38,6 +39,7 @@ class OrderApiController extends Controller
         private readonly MenuSetService $menus,
         private readonly StationStatusService $stations,
         private readonly MenuComboService $combos,
+        private readonly DeliveryServiceCatalog $delivery,
     ) {}
 
     private function resolveBusiness(Request $request): Business|JsonResponse
@@ -68,6 +70,9 @@ class OrderApiController extends Controller
             'id'        => (int) $m->id,
             'name'      => $m->name,
             'price'     => (float) $m->price,
+            // Optional: wholesale, and prices of its own per delivery service
+            'wholesale_price' => $m->wholesale_price === null ? null : (float) $m->wholesale_price,
+            'service_prices'  => (object) ($m->service_prices ?? []),
             'image_url' => $m->imageFile?->publicUrl(),
             // Option groups for the POS picker ("Size: pick 1", "Extras"). A combo has none.
             'option_groups' => $m->isCombo() ? [] : ($m->option_groups ?? []),
@@ -100,6 +105,8 @@ class OrderApiController extends Controller
                 'menus'       => $menus->map(fn ($m) => MenuApiController::format($m))->values(),
                 'loose_items' => $loose->values(),
                 'currency'   => (string) (get_settings('business.currency', '', $business) ?: ''),
+                // Own Delivery, Uber Eats...: the switched-off ones too, marked
+                'delivery_services' => $this->delivery->all($business),
                 // For the POS to preview the bill; the server works out the real one.
                 'charges'    => [
                     'service_charge' => $this->settings->get($business)['service_charge'],
@@ -202,6 +209,10 @@ class OrderApiController extends Controller
             'bill_order_id'        => ['nullable', 'integer', Rule::exists('restaurant_orders', 'id')->where('business_id', $business->id)],
             'customer_name'        => ['nullable', 'string', 'max:255'],
             'customer_phone'       => ['nullable', 'string', 'max:30'],
+            'delivery_service'     => ['nullable', 'string', 'max:36'],
+            'delivery_service_name'=> ['nullable', 'string', 'max:60'],
+            'delivery_ref'         => ['nullable', 'string', 'max:60'],
+            'price_type'           => ['nullable', 'in:retail,wholesale'],
             'delivery_address'     => ['nullable', 'string', 'max:1000'],
             'delivery_fee'         => ['nullable', 'numeric', 'min:0', 'max:9999999'],
             'rider_name'           => ['nullable', 'string', 'max:255'],
@@ -323,6 +334,7 @@ class OrderApiController extends Controller
             'delivery_address' => ['sometimes', 'nullable', 'string', 'max:1000'],
             'delivery_fee'     => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:9999999'],
             'rider_name'       => ['sometimes', 'nullable', 'string', 'max:255'],
+            'delivery_ref'     => ['sometimes', 'nullable', 'string', 'max:60'],
             'customer_name'    => ['sometimes', 'nullable', 'string', 'max:255'],
             'customer_phone'   => ['sometimes', 'nullable', 'string', 'max:30'],
         ]);
@@ -507,7 +519,7 @@ class OrderApiController extends Controller
         }
 
         $data = $request->validate([
-            'payment_method'    => ['required', 'string', 'in:cash,card,transfer'],
+            'payment_method'    => ['required', 'string', 'in:cash,card,transfer,app'],
             'amount_tendered'   => ['nullable', 'numeric', 'min:0'],
         ]);
 
@@ -555,7 +567,7 @@ class OrderApiController extends Controller
             'items'                   => ['required_if:mode,items', 'nullable', 'array', 'max:200'],
             'items.*.order_item_id'   => ['required', 'integer'],
             'items.*.quantity'        => ['required', 'integer', 'min:1'],
-            'payment_method'          => ['required', 'string', 'in:cash,card,transfer'],
+            'payment_method'          => ['required', 'string', 'in:cash,card,transfer,app'],
             'amount_tendered'         => ['nullable', 'numeric', 'min:0'],
         ]);
 
@@ -652,6 +664,10 @@ class OrderApiController extends Controller
                 : null,
             'customer_name'  => $order->customer_name,
             'customer_phone' => $order->customer_phone,
+            'delivery_service' => $order->delivery_service,
+            'delivery_service_name' => $order->delivery_service_name,
+            'delivery_ref'   => $order->delivery_ref,
+            'price_type'     => $order->price_type,
             'delivery_address' => $order->delivery_address,
             'rider_name'     => $order->rider_name,
             'notes'          => $order->notes,
