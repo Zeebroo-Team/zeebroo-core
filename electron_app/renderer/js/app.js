@@ -812,7 +812,7 @@ function activateTab(tabName) {
   if (tabName === 'restaurant') { switchRstView(_rstFirstView()); }
   if (tabName === 'rst-pos')    { rstPosInit(); }
   // First visit: open the read-only how-to guide (js/restaurant-guide.js)
-  if (tabName === 'restaurant' || tabName === 'rst-pos') window.rstGuideMaybeOpen?.(tabName);
+  if (['restaurant', 'rst-pos', 'hotel'].includes(tabName)) window.rstGuideMaybeOpen?.(tabName);
   if (tabName === 'hotel')      { window.HotelTab?.open(); }
   if (tabName === 'mail')      { switchMailView('compose'); }
   if (tabName === 'crm')        { switchCrmView('overview'); }

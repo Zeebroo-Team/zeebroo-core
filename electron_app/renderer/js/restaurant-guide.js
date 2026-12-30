@@ -1,6 +1,6 @@
 /* ══════════════════════════════════════════════════════════════════════════
    Restaurant guides - a read-only "user manual" window for the Restaurant
-   and Restaurant POS tabs. Same look as the Setup wizard (#bwz-overlay):
+   and Restaurant POS tabs, and for the Hotel tab (js/hotel-guide.js). Same look as the Setup wizard (#bwz-overlay):
    title bar with steps, explanation on the left, tips on the right, footer.
 
    Nothing in here changes data or opens other screens. It only explains.
@@ -595,6 +595,9 @@
     },
   };
 
+  // Hotel tab: its text and pictures are in js/hotel-guide.js
+  if (window.HotelGuide) GUIDES.hotel = window.HotelGuide;
+
   // ── State + storage ───────────────────────────────────────────────────────
   const _rgd = { tab: null, step: 0, open: false, el: null };
 
@@ -685,6 +688,7 @@
 
   function _rgdRenderSteps() {
     const steps = GUIDES[_rgd.tab].steps;
+    _rgd.el.classList.toggle('rgd-many', steps.length > 5);
     _rgd.el.querySelector('#rgd-steps').innerHTML = steps.map((s, i) => {
       const cls = i === _rgd.step ? 'active' : (i < _rgd.step ? 'done' : '');
       const conn = i < steps.length - 1 ? `<span class="rgd-step-conn${i < _rgd.step ? ' filled' : ''}"></span>` : '';
@@ -694,8 +698,22 @@
     }).join('');
   }
 
-  function _rgdItemCard(it, groupLabel) {
+  function _rgdItemCard(it, groupLabel, fold, open) {
     const how = (it.how || []).map(h => `<li>${_rgdEsc(h)}</li>`).join('');
+    // Hotel: one line per button, click it to see how to use it
+    if (fold) return `
+      <details class="rgd-item"${open ? ' open' : ''}>
+        <summary>
+          <div class="rgd-item-icon"><i class="fa ${_rgdIcon(it.id, it.icon)}"></i></div>
+          <div class="rgd-item-titles"><div class="rgd-item-name">${_rgdEsc(it.name)}</div><div class="hgd-what">${_rgdEsc(it.what)}</div></div>
+          <i class="fa fa-chevron-right hgd-more"></i>
+        </summary>
+        <div class="hgd-open">
+          ${it.id ? `<div class="rgd-item-path">Ribbon <i class="fa fa-chevron-right"></i> ${_rgdEsc(groupLabel)}</div>` : ''}
+          <div class="rgd-sec"><div class="rgd-sec-title"><i class="fa fa-list-ol"></i> How to use it</div><ol>${how}</ol></div>
+          <div class="rgd-next-box"><i class="fa fa-circle-arrow-right"></i><div><b>What happens next</b><span>${_rgdEsc(it.next)}</span></div></div>
+        </div>
+      </details>`;
     return `
       <div class="rgd-item">
         <div class="rgd-item-head">
@@ -722,7 +740,9 @@
   function _rgdLegend(lg) {
     if (!lg) return '';
     let rows = '';
-    if (lg.type === 'status') {
+    if (lg.rows) {
+      rows = lg.rows.map(s => `<div class="rgd-legend-row"><span class="rgd-dot" style="background:${s.color}"></span><b>${_rgdEsc(s.name)}</b><span>${_rgdEsc(s.text)}</span></div>`).join('');
+    } else if (lg.type === 'status') {
       rows = STATUS_LEGEND.map(s => `<div class="rgd-legend-row"><span class="rgd-status rgd-status--${s.cls}">${_rgdEsc(s.name.toUpperCase())}</span><span>${_rgdEsc(s.text)}</span></div>`).join('');
     } else {
       rows = TABLE_LEGEND.map(s => `<div class="rgd-legend-row"><span class="rgd-dot" style="background:${s.color}"></span><b>${_rgdEsc(s.name)}</b><span>${_rgdEsc(s.text)}</span></div>`).join('');
@@ -805,8 +825,10 @@
     if (step.flow)   html += _rgdFlow(step.flow, 'A normal day in 5 steps');
     if (step.tabs)   html += _rgdRstTabs();
     if (step.screen) html += _rgdPosScreen();
-    if (step.howto)  html += _rgdFlow(step.howto, 'Do this');
-    if (step.items)  html += `<div class="rgd-items">${step.items.map(it => _rgdItemCard(it, it.group || step.group)).join('')}</div>`;
+    if (step.howto)  html += _rgdFlow(step.howto, step.howtoTitle || 'Do this');
+    if (step.mock)   html += step.mock();
+    if (step.fold && step.items) html += '<div class="rgd-block-title hgd-items-title">The buttons - click one to see how to use it</div>';
+    if (step.items)  html += `<div class="rgd-items">${step.items.map((it, i) => _rgdItemCard(it, it.group || step.group, step.fold, i === 0)).join('')}</div>`;
     if (step.payment) html += _rgdPayment();
     if (step.legend) html += _rgdLegend(step.legend);
     html += '</div>';
@@ -989,6 +1011,8 @@
       // Do not cover the Setup wizard or the sign-in screen
       const bwz = document.getElementById('bwz-overlay');
       if (bwz && bwz.style.display !== 'none') return;
+      // Hotel: do not cover a window that is open already, such as Walk-in
+      if (tab === 'hotel' && [...document.querySelectorAll('.modal-overlay')].some(m => m.offsetWidth)) return;
       rstGuideOpen(tab);
     }, 450);
   }
@@ -998,7 +1022,7 @@
   document.addEventListener('click', e => {
     const launch = e.target.closest('.rgd-launch');
     if (launch) { rstGuideOpen(launch.dataset.rgdTab, { fromEl: launch }); return; }
-    const tab = e.target.closest('#rb-rst-guide') ? 'restaurant' : e.target.closest('#rb-rst-pos-guide') ? 'rst-pos' : null;
+    const tab = e.target.closest('#rb-rst-guide') ? 'restaurant' : e.target.closest('#rb-rst-pos-guide') ? 'rst-pos' : e.target.closest('#rb-hotel-guide') ? 'hotel' : null;
     if (tab) rstGuideOpen(tab, { fromEl: _rgdLauncher(tab) });
   });
 

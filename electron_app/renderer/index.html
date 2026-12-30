@@ -52,6 +52,7 @@
   <link rel="stylesheet" href="css/hotel-messages.css">
   <link rel="stylesheet" href="css/hotel-empty-nights.css">
   <link rel="stylesheet" href="css/hotel-tours.css">
+  <link rel="stylesheet" href="css/hotel-guide.css">
   <link rel="stylesheet" href="css/menu-designer.css">
   <link rel="stylesheet" href="css/mail.css">
 <style>
@@ -5215,6 +5216,12 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <button class="ribbon-btn-lg" id="rb-hotel-refresh" title="Reload the open hotel page"><i class="fa fa-arrows-rotate"></i>Refresh</button>
           </div>
           <div class="ribbon-group-label">Data</div>
+        </div>
+        <div class="ribbon-group">
+          <div class="ribbon-group-content">
+            <button class="ribbon-btn-lg" id="rb-hotel-guide" title="How to use the Hotel tab, with pictures"><i class="fa fa-circle-question"></i>Guide</button>
+          </div>
+          <div class="ribbon-group-label">Help</div>
         </div>
       </div><!-- /hotel page -->
 
@@ -13603,6 +13610,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <div class="htl-legend" data-for="bookings" aria-label="Status colours"><span><i class="is-next"></i>Confirmed</span><span><i class="is-dirty"></i>Not arrived</span><span><i class="is-ready"></i>In house</span><span><i class="is-ooo"></i>Should have left</span><span><i class="is-past"></i>Ended</span><span><i class="is-ooo"></i>Cancelled</span></div>
         <div class="htl-legend" data-for="housekeeping" aria-label="Status colours"><span><i class="is-dirty"></i>To clean</span><span><i class="is-next"></i>Being cleaned</span><span><i class="is-ready"></i>Clean</span></div>
         <div class="htl-legend" data-for="rooms" aria-label="Status colours"><span><i class="is-ready"></i>Vacant, clean</span><span><i class="is-next"></i>Occupied</span><span><i class="is-dirty"></i>Dirty</span><span><i class="is-ooo"></i>Out of order</span></div>
+        <button class="rgd-launch" type="button" data-rgd-tab="hotel" title="Guide - how to use the Hotel tab" aria-label="Open the Hotel guide"><i class="fa fa-circle-question"></i></button>
       </div>
 
       <!-- ── Front Desk view (js/hotel-front-desk.js) ── -->
@@ -29450,6 +29458,7 @@ def zeebroo_webhook():
 <script src="js/guide-config.js"></script>
 <script src="js/guide.js"></script>
 <script src="js/restaurant-print-menu.js"></script>
+<script src="js/hotel-guide.js"></script>
 <script src="js/restaurant-guide.js"></script>
 
 
