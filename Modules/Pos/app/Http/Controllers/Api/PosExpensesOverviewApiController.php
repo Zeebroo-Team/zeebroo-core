@@ -5,9 +5,11 @@ namespace Modules\Pos\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Schema;
 use Modules\Account\Models\Bill;
 use Modules\Account\Models\Rental;
+use Modules\Hotel\Services\HotelTourMoneyService;
 use Modules\Modification\Models\Modification;
 use Modules\Pos\Http\Controllers\Api\Concerns\ResolvesPosBusinessForApi;
 use Modules\Transaction\Models\LedgerTransaction;
@@ -16,7 +18,9 @@ class PosExpensesOverviewApiController extends Controller
 {
     use ResolvesPosBusinessForApi;
 
-    public function show(Request $request): JsonResponse
+    private const RECENT_LIMIT = 15;
+
+    public function show(Request $request, HotelTourMoneyService $tourMoney): JsonResponse
     {
         $business = $this->businessOrAbort($request);
 
@@ -152,16 +156,35 @@ class PosExpensesOverviewApiController extends Controller
                 'rentals' => array_map(fn ($k) => round($trendBuckets[$k]['rentals'], 2), $slotKeys),
             ];
 
-            // Recent payments (last 15, all time)
-            foreach ($allTxns->take(15) as $t) {
+            // Recent payments (from the 12-month window)
+            foreach ($allTxns->take(self::RECENT_LIMIT) as $t) {
                 $recentPayments[] = [
                     'id'           => $t->id,
                     'amount'       => round((float) $t->amount, 2),
+                    'date'         => $t->occurrence_date?->toDateString() ?? '',
                     'date_fmt'     => $t->occurrence_date?->format('M j, Y') ?? '',
                     'source_label' => $t->sourceKindLabel(),
                     'source_title' => $t->sourceTitle(),
                 ];
             }
+        }
+
+        // ── Tour companies (null while the Hotel feature is off) ───────────────
+        $tours = $tourMoney->expenses($business, self::RECENT_LIMIT);
+        if ($tours !== null) {
+            foreach ($tours['payments'] as $p) {
+                $recentPayments[] = [
+                    'id'           => $p['id'],
+                    'amount'       => $p['amount'],
+                    'date'         => $p['date'],
+                    'date_fmt'     => Carbon::parse($p['date'])->format('M j, Y'),
+                    'source_label' => 'Tour company · '.$p['method'],
+                    'source_title' => $p['title'],
+                ];
+            }
+            unset($tours['payments']);
+            usort($recentPayments, fn (array $a, array $b) => $b['date'] <=> $a['date']);
+            $recentPayments = array_slice($recentPayments, 0, self::RECENT_LIMIT);
         }
 
         // Build category breakdown as sorted array
@@ -186,6 +209,7 @@ class PosExpensesOverviewApiController extends Controller
                 'bills'              => $bills,
                 'rentals'            => $rentals,
                 'modifications'      => $modifications,
+                'tour_companies'     => $tours,
                 'recent_payments'    => $recentPayments,
             ],
         ]);

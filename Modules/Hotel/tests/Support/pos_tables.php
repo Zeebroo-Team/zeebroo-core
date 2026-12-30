@@ -40,6 +40,8 @@ function hotelPosTables(): void
         'pos_installment_plans' => ['pos_sale_id'], 'pos_sale_cheques' => ['pos_sale_id'], 'pos_coupons' => []] as $name => $ids) {
         $table($name, $ids, ['status', 'type', 'payment_method'], ['amount'], ['returned_at', 'paid_at', 'cancelled_at']);
     }
+    // Unpaid room service stops a check-out; the restaurant tests replace this with the real table
+    $table('restaurant_orders', ['business_id', 'hotel_stay_id'], ['order_number', 'room_name', 'status']);
     $table('pos_cash_openings', ['business_id', 'user_id'], ['register_date'], ['opening_float']);
     $table('pos_cash_withdrawals', ['business_id', 'user_id'], ['register_date', 'note'], ['amount']);
 }

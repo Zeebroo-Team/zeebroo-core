@@ -239,6 +239,7 @@ class PosBackupRegistry
                     ['table' => 'hotel_room_problems'],
                     ['table' => 'hotel_seasons'],
                     ['table' => 'hotel_season_prices', 'parent' => ['season_id', 'hotel_seasons']],
+                    ['table' => 'hotel_special_prices'],
                     ['table' => 'hotel_packages'],
                     ['table' => 'hotel_charge_items'],
                     ['table' => 'hotel_bookings'],
@@ -249,6 +250,10 @@ class PosBackupRegistry
                     ['table' => 'hotel_payments', 'parent' => ['booking_id', 'hotel_bookings']],
                     ['table' => 'hotel_bill_events', 'parent' => ['booking_id', 'hotel_bookings']],
                     ['table' => 'hotel_messages'],
+                    ['table' => 'hotel_tour_companies'],
+                    ['table' => 'hotel_tour_services'],
+                    ['table' => 'hotel_tours'],
+                    ['table' => 'hotel_tour_payments'],
                 ],
             ],
             'restaurant' => [

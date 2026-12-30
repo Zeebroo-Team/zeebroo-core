@@ -1,0 +1,329 @@
+<?php
+
+use App\Models\User;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Modules\Business\Models\Business;
+use Modules\Hotel\Models\HotelBooking;
+use Modules\Hotel\Services\HotelBillPdfService;
+use Modules\Hotel\Services\HotelPaymentService;
+use Modules\Pos\Http\Middleware\EnsureFeatureInPlan;
+use Modules\Pos\Http\Middleware\EnsureSubscriptionSettled;
+
+require_once __DIR__.'/../Support/pos_tables.php';
+
+const HTO_API = '/api/v1/pos/hotel';
+const HTO_URL = HTO_API.'/tours';
+
+beforeEach(function () {
+    $this->travelTo('2026-12-30 08:00:00');
+    Schema::create('businesses', function (Blueprint $t) {
+        $t->id();
+        $t->unsignedBigInteger('user_id');
+        $t->string('name');
+        $t->timestamps();
+    });
+    foreach (['hr_employees', 'business_members'] as $name) {
+        Schema::create($name, function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('user_id')->nullable();
+            $t->unsignedBigInteger('business_id');
+            $t->string('role')->nullable();
+            $t->json('permissions')->nullable();
+            $t->string('status')->nullable();
+            $t->timestamps();
+        });
+    }
+    hotelPosTables();
+    foreach ([
+        'Pos/database/migrations/2026_06_02_100000_create_pos_customers_table.php',
+        'Pos/database/migrations/2026_12_30_115000_add_id_number_to_pos_customers_table.php',
+        'Pos/database/migrations/2026_11_05_100000_add_normalized_phone_to_pos_customers_table.php',
+        'CRM/database/migrations/2026_11_02_100000_create_crm_settings_table.php',
+        'CRM/database/migrations/2026_11_05_100400_add_quotation_stock_check_to_crm_settings_table.php',
+        ...array_map(fn ($f) => 'Hotel/database/migrations/'.basename($f), glob(base_path('Modules/Hotel/database/migrations/2026_12_30_*.php'))),
+    ] as $file) {
+        (require base_path("Modules/$file"))->up();
+    }
+
+    DB::table('businesses')->insert([['id' => 3, 'user_id' => 1, 'name' => 'Sea View'], ['id' => 4, 'user_id' => 2, 'name' => 'Hill Top']]);
+    DB::table('hotel_room_types')->insert([
+        ['id' => 1, 'business_id' => 3, 'name' => 'Double', 'max_guests' => 2, 'price_per_night' => 100],
+        ['id' => 9, 'business_id' => 4, 'name' => 'Double', 'max_guests' => 2, 'price_per_night' => 50],
+    ]);
+    DB::table('hotel_rooms')->insert([
+        ['id' => 1, 'business_id' => 3, 'name' => '101', 'room_type_id' => 1],
+        ['id' => 2, 'business_id' => 3, 'name' => '102', 'room_type_id' => 1],
+    ]);
+    $this->withoutMiddleware([EnsureSubscriptionSettled::class, EnsureFeatureInPlan::class]);
+    $this->withHeader('X-Business-Id', '3');
+    htoActAs(1);
+});
+
+function htoActAs(int $id): void
+{
+    $user = new User();
+    $user->id = $id;
+    $user->name = 'Kamal';
+    test()->actingAs($user, 'sanctum');
+}
+
+function htoService(array $over = []): int
+{
+    return test()->postJson(HTO_URL.'/services', $over + ['name' => 'Airport taxi', 'kind' => 'taxi', 'company' => 'City Cabs', 'price' => 50,
+        'charge_per' => 'trip', 'commission_type' => 'percent', 'commission_value' => 10])->assertCreated()->json('data.id');
+}
+
+/** A guest who is in room 101 for one night at 100, checked in. */
+function htoGuest(bool $checkIn = true): int
+{
+    $id = test()->postJson(HTO_API.'/bookings', ['check_in' => '2026-12-30', 'check_out' => '2026-12-31', 'lines' => [['room_type_id' => 1, 'rooms' => 1, 'guests' => 2]],
+        'package_id' => null, 'total' => 100, 'guest' => ['name' => 'Nimal', 'phone' => '0771'], 'advance_amount' => 0, 'advance_method' => null, 'notes' => null])->assertCreated()->json('data.id');
+    if ($checkIn) {
+        DB::table('hotel_bookings')->where('id', $id)->update(['status' => 'checked_in']);
+        DB::table('hotel_stays')->insert(['booking_id' => $id, 'room_id' => 1, 'room_type_id' => 1, 'room_name' => '101', 'arrived_on' => '2026-12-30']);
+    }
+
+    return $id;
+}
+
+function htoDetails(array $over = []): array
+{
+    return $over + ['service_date' => '2026-12-30', 'service_time' => '14:30', 'people' => 2, 'pickup' => 'Lobby', 'driver' => null, 'notes' => null, 'price' => 50, 'pay_by' => 'room'];
+}
+
+function htoBook(int $booking, int $service, array $over = [])
+{
+    return test()->postJson(HTO_URL, htoDetails($over) + ['booking_id' => $booking, 'service_id' => $service]);
+}
+
+function htoStatus(int $tour, string $status, ?string $reason = null)
+{
+    return test()->postJson(HTO_URL."/$tour/status", ['status' => $status, 'reason' => $reason]);
+}
+
+function htoBill(int $booking): array
+{
+    return test()->getJson(HTO_API."/bookings/$booking/bill")->assertOk()->json('data');
+}
+
+it('works out the commission and keeps the rule a tour was booked with', function () {
+    $guest = htoGuest();
+    $percent = htoService();
+    $person = htoService(['name' => 'City tour', 'kind' => 'tour', 'price' => 30, 'charge_per' => 'person', 'commission_type' => 'amount', 'commission_value' => 4]);
+    $id = htoBook($guest, $percent)->assertCreated()->assertJsonPath('data.commission', 5)->assertJsonPath('data.booking.rooms', '101')->json('data.id');
+    htoBook($guest, $person, ['people' => 3, 'price' => 90])->assertCreated()->assertJsonPath('data.commission', 12);
+    htoBook($guest, $person, ['people' => 3, 'price' => 10])->assertCreated()->assertJsonPath('data.commission', 10); // never more than the price
+
+    $this->putJson(HTO_URL."/services/$percent", ['name' => 'Taxi', 'kind' => 'taxi', 'company' => 'City Cabs', 'price' => 80, 'charge_per' => 'trip', 'commission_type' => 'percent', 'commission_value' => 50])->assertOk();
+    $this->putJson(HTO_URL."/$id", htoDetails(['price' => 60]))->assertOk()->assertJsonPath('data.commission', 6)->assertJsonPath('data.name', 'Airport taxi');
+    $this->deleteJson(HTO_URL."/services/$percent")->assertOk();
+    expect($this->getJson(HTO_URL)->assertOk()->json('meta.counts'))->toBe(['booked' => 3, 'done' => 0, 'cancelled' => 0]);
+});
+
+it('puts only room tours on the bill, without discount, service charge or tax', function () {
+    $guest = htoGuest();
+    $service = htoService();
+    DB::table('hotel_bookings')->where('id', $guest)->update(['service_percent' => 10, 'discount_type' => 'percent', 'discount_value' => 50, 'discount_reason' => 'x']);
+    $id = htoBook($guest, $service)->assertCreated()->json('data.id');
+    htoBook($guest, $service, ['pay_by' => 'direct'])->assertCreated();
+
+    $bill = htoBill($guest); // rooms 100 - 50, + 5 service, + 50 taxi
+    expect($bill['booking'])->toMatchArray(['bill_total' => 105, 'tours_total' => 50])
+        ->and($bill['tours'])->toHaveCount(1)->and($bill['tours'][0])->not->toHaveKey('commission')
+        ->and(array_column($bill['history'], 'text'))->toBe(['Added Airport taxi, 30 Dec: 50.00']);
+
+    htoStatus($id, 'cancelled')->assertJsonValidationErrors('reason');
+    htoStatus($id, 'cancelled', 'Bad weather')->assertOk();
+    expect(htoBill($guest)['booking']['bill_total'])->toEqual(55)->and(htoBill($guest)['history'][0])->toMatchArray(['text' => 'Removed Airport taxi, 30 Dec: 50.00', 'reason' => 'Bad weather']);
+    htoStatus($id, 'done')->assertJsonValidationErrors('status');
+});
+
+it('sells the tour at check-out with only the commission as profit, and then locks the price', function () {
+    $guest = htoGuest();
+    $id = htoBook($guest, htoService())->json('data.id');
+    $this->postJson(HTO_API."/bookings/$guest/check-out", ['total' => 150, 'paid_total' => 0, 'paid_amount' => 150, 'paid_method' => 'cash'])->assertOk();
+
+    expect((float) DB::table('pos_sales')->value('total'))->toBe(150.0);
+    $line = DB::table('pos_sale_items')->where('product_name', 'like', 'Airport taxi%')->first();
+    expect([(float) $line->line_total, (float) $line->unit_cost])->toBe([50.0, 45.0]);
+    expect(app(HotelBillPdfService::class)->html(Business::find(3), HotelBooking::with(HotelBooking::PARTS)->find($guest)))->toContain('Airport taxi')->toContain('Tours and taxis');
+
+    // The taxi to the airport leaves after check-out
+    $this->putJson(HTO_URL."/$id", htoDetails(['driver' => 'Sunil']))->assertOk();
+    $this->putJson(HTO_URL."/$id", htoDetails(['price' => 60]))->assertJsonValidationErrors('status');
+    htoStatus($id, 'cancelled', 'x')->assertJsonValidationErrors('status');
+    htoStatus($id, 'done')->assertOk();
+    htoBook($guest, DB::table('hotel_tour_services')->value('id'))->assertJsonValidationErrors('booking_id');
+});
+
+it('keeps the balance with a company', function () {
+    $guest = htoGuest();
+    $service = htoService();
+    $room = htoBook($guest, $service)->json('data.id');
+    $direct = htoBook($guest, $service, ['pay_by' => 'direct', 'price' => 200])->json('data.id');
+    $company = DB::table('hotel_tour_companies')->value('id');
+    $url = HTO_URL."/companies/$company";
+    expect($this->getJson($url)->json('data.balance'))->toEqual(0); // nothing is done yet
+
+    htoStatus($room, 'done')->assertOk();
+    expect($this->getJson($url)->json('data'))->toMatchArray(['to_pay' => 45, 'to_get' => 0, 'balance' => 45]);
+    htoStatus($direct, 'done')->assertOk();
+    expect($this->getJson(HTO_URL.'/companies')->json('data.0'))->toMatchArray(['to_pay' => 45, 'to_get' => 20, 'balance' => 25, 'services' => 1]);
+
+    $pay = ['direction' => 'paid', 'amount' => 30, 'method' => 'cash', 'note' => null, 'balance' => 25];
+    $this->postJson("$url/payments", $pay)->assertOk()->assertJsonPath('data.balance', -5);
+    $this->postJson("$url/payments", $pay)->assertJsonValidationErrors('balance'); // the same click sent twice
+    expect(HotelPaymentService::cashForDate(Business::find(3), '2026-12-30'))->toBe(-30.0);
+    $this->postJson("$url/payments", ['direction' => 'received', 'amount' => 5, 'balance' => -5] + $pay)->assertOk()->assertJsonPath('data.balance', 0);
+    expect(HotelPaymentService::cashForDate(Business::find(3), '2026-12-30'))->toBe(-25.0);
+
+    $this->deleteJson($url)->assertStatus(422);
+    htoStatus($room, 'booked')->assertOk();
+    expect($this->getJson($url)->json('data.to_pay'))->toEqual(0);
+});
+
+it('moves the deposit account when a company is paid', function () {
+    DB::table('accounts')->insert(['id' => 1, 'business_id' => 3, 'name' => 'Bank', 'current_balance' => 500]);
+    $this->mock(\Modules\Pos\Services\PosSettingsService::class, fn ($m) => $m->shouldReceive('forBusiness')->andReturn(['use_deposit_account' => true, 'default_deposit_account_id' => 1]));
+    htoService();
+    $url = HTO_URL.'/companies/'.DB::table('hotel_tour_companies')->value('id').'/payments';
+    $this->postJson($url, ['direction' => 'paid', 'amount' => 30, 'method' => 'bank', 'balance' => 0])->assertOk();
+    expect((float) DB::table('accounts')->value('current_balance'))->toBe(470.0);
+    $this->postJson($url, ['direction' => 'received', 'amount' => 10, 'method' => 'bank', 'balance' => -30])->assertOk();
+    expect((float) DB::table('accounts')->value('current_balance'))->toBe(480.0);
+    expect(json_decode(DB::table('ledger_transactions')->value('meta'), true))->toMatchArray(['direction' => 'expense', 'tour_company' => 'City Cabs']);
+});
+
+it('is done on its day only, and cancelled with the booking', function () {
+    $guest = htoGuest(false);
+    $id = htoBook($guest, htoService(), ['service_date' => '2026-12-31'])->json('data.id');
+    htoStatus($id, 'done')->assertJsonValidationErrors('status');
+    $this->patchJson(HTO_API."/bookings/$guest/status", ['status' => 'cancelled'])->assertOk();
+    expect($this->getJson(HTO_URL.'?view=cancelled')->json('data.0'))->toMatchArray(['id' => $id, 'cancel_reason' => 'Booking cancelled']);
+});
+
+it('reports the commission of what is done', function () {
+    $guest = htoGuest();
+    $service = htoService();
+    htoStatus(htoBook($guest, $service)->json('data.id'), 'done')->assertOk();
+    htoStatus(htoBook($guest, $service, ['pay_by' => 'direct', 'price' => 200, 'service_date' => '2026-12-29'])->json('data.id'), 'done')->assertOk();
+    htoBook($guest, $service)->assertCreated();
+
+    $report = fn (string $key, string $view) => $this->getJson(HTO_API."/reports/$key?from=2026-12-01&to=2026-12-30&view=$view")->assertOk()->json('data');
+    foreach (['month' => '2026-12', 'company' => 'City Cabs', 'service' => 'Airport taxi'] as $view => $name) {
+        expect($report('tours', $view)['rows'])->toEqual([['name' => $name, 'count' => 2, 'price' => 250, 'company_part' => 225, 'commission' => 25]]);
+    }
+    expect($report('tours', 'list')['rows'])->toHaveCount(2);
+    expect($report('income', 'month')['totals'])->toMatchArray(['rooms' => 100, 'tours' => 25, 'total' => 125]);
+});
+
+it('finds guests, and checks what is typed', function () {
+    $guest = htoGuest();
+    foreach (['nim', '101', 'BK-0001', '0771', ''] as $q) {
+        expect($this->getJson(HTO_URL.'/guests?q='.$q)->assertOk()->json('data.*.id'))->toBe([$guest]);
+    }
+    expect($this->getJson(HTO_URL.'/guests?q=zzz')->json('data'))->toBe([]);
+    $service = htoService();
+    htoBook($guest, $service, ['people' => 0])->assertJsonValidationErrors('people');
+    htoBook($guest, $service, ['service_time' => '25:00'])->assertJsonValidationErrors('service_time');
+    htoBook($guest, 999)->assertJsonValidationErrors('service_id');
+    $body = ['name' => 'X', 'kind' => 'tour', 'company' => 'Y', 'price' => 10, 'charge_per' => 'trip'];
+    $this->postJson(HTO_URL.'/services', $body + ['commission_type' => 'percent', 'commission_value' => 101])->assertJsonValidationErrors('commission_value');
+    $this->postJson(HTO_URL.'/services', $body + ['commission_type' => 'amount', 'commission_value' => 11])->assertJsonValidationErrors('commission_value');
+});
+
+it('keeps the details of a company and checks them', function () {
+    $body = ['name' => 'Safe Tours', 'phone' => '0112', 'contact_person' => 'Ruwan', 'emergency_phone' => '0779', 'whatsapp' => '0778', 'email' => 'a@safe.test', 'address' => 'Galle',
+        'registration_number' => 'PV1', 'licence_number' => 'L1', 'licence_expires_on' => '2027-01-15', 'insurance_company' => 'Good Cover', 'insurance_number' => 'P1',
+        'insurance_expires_on' => '2026-12-01', 'bank_details' => 'Bank 123', 'notes' => 'Ask for Ruwan', 'status' => 'approved'];
+    $id = $this->postJson(HTO_URL.'/companies', $body)->assertCreated()->json('data.id');
+    expect($this->getJson(HTO_URL."/companies/$id")->json('data'))->toMatchArray($body + ['services' => 0, 'balance' => 0, 'payments' => []])
+        ->and($this->getJson(HTO_URL.'/companies')->json('data.0'))->toMatchArray($body);
+
+    $this->postJson(HTO_URL.'/companies', $body)->assertJsonValidationErrors('name');
+    $this->putJson(HTO_URL."/companies/$id", ['phone' => null, 'email' => 'x', 'licence_expires_on' => '15/01/2027', 'status' => 'good'] + $body)
+        ->assertJsonValidationErrors(['phone', 'email', 'licence_expires_on', 'status']);
+    $this->putJson(HTO_URL."/companies/$id", ['notes' => null, 'licence_expires_on' => null] + $body)->assertOk()->assertJsonPath('data.notes', null)->assertJsonPath('data.licence_expires_on', null);
+    $this->withHeader('X-Business-Id', '4');
+    htoActAs(2);
+    $this->putJson(HTO_URL."/companies/$id", $body)->assertNotFound();
+    $this->postJson(HTO_URL.'/companies', $body)->assertCreated(); // the same name in another hotel
+});
+
+it('does not book a blocked company, but only warns about expired papers', function () {
+    $guest = htoGuest();
+    $service = htoService();
+    expect($this->getJson(HTO_URL.'/services')->json('data.services.0.safety.status'))->toBe('unchecked');
+    DB::table('hotel_tour_companies')->update(['emergency_phone' => '0779', 'licence_expires_on' => '2020-01-01']);
+    $id = htoBook($guest, $service, ['driver' => 'Sunil', 'driver_phone' => '0755', 'vehicle_number' => 'CAB-1234'])->assertCreated()
+        ->assertJsonPath('data.safety.licence_expires_on', '2020-01-01')->assertJsonPath('data.safety.emergency_phone', '0779')->json('data.id');
+    foreach (['0755', 'cab-12'] as $q) {
+        expect($this->getJson(HTO_URL.'?q='.$q)->json('data.*.id'))->toBe([$id]);
+    }
+
+    DB::table('hotel_tour_companies')->update(['status' => 'blocked']);
+    htoBook($guest, $service)->assertJsonValidationErrors('service_id');
+    $this->putJson(HTO_URL."/$id", htoDetails(['driver_phone' => '0766']))->assertOk()->assertJsonPath('data.driver_phone', '0766'); // what is booked stays
+    htoStatus($id, 'done')->assertOk();
+});
+
+it('keeps each hotel to its own desk and needs its own permission', function () {
+    $service = htoService();
+    $id = htoBook(htoGuest(), $service)->json('data.id');
+    $company = DB::table('hotel_tour_companies')->value('id');
+
+    DB::table('business_members')->insert(['user_id' => 8, 'business_id' => 3, 'role' => 'staff', 'status' => 'active', 'permissions' => json_encode(['hotel_bookings', 'hotel_front_desk'])]);
+    htoActAs(8);
+    foreach (['', '/guests', '/services', '/companies'] as $path) {
+        $this->getJson(HTO_URL.$path)->assertForbidden();
+    }
+
+    $this->withHeader('X-Business-Id', '4');
+    htoActAs(2);
+    htoStatus($id, 'done')->assertNotFound();
+    $this->putJson(HTO_URL."/$id", htoDetails())->assertNotFound();
+    $this->deleteJson(HTO_URL."/services/$service")->assertNotFound();
+    $this->getJson(HTO_URL."/companies/$company")->assertNotFound();
+    expect($this->getJson(HTO_URL)->json('data'))->toBe([]);
+});
+
+it('shows company money in expenses, finance and the cash drawer only while the hotel feature is on', function () {
+    Schema::create('packages', fn (Blueprint $t) => $t->id());
+    Schema::create('business_feature_overrides', function (Blueprint $t) {
+        $t->id();
+        $t->unsignedBigInteger('business_id');
+        $t->string('feature_key');
+        $t->boolean('enabled');
+        $t->timestamps();
+    });
+    $guest = htoGuest();
+    $service = htoService();
+    htoStatus(htoBook($guest, $service, ['price' => 100])->json('data.id'), 'done')->assertOk(); // the company gets 90
+    $url = HTO_URL.'/companies/'.DB::table('hotel_tour_companies')->value('id').'/payments';
+    $this->postJson($url, ['direction' => 'paid', 'amount' => 30, 'method' => 'cash', 'balance' => 90])->assertOk();
+    $this->postJson($url, ['direction' => 'paid', 'amount' => 20, 'method' => 'bank', 'balance' => 60])->assertOk();
+    $this->postJson($url, ['direction' => 'received', 'amount' => 5, 'method' => 'cash', 'balance' => 40])->assertOk();
+    DB::table('hotel_tour_payments')->insert(['business_id' => 3, 'company_id' => 1, 'amount' => -7, 'method' => 'bank', 'paid_at' => '2026-11-10 10:00:00']);
+
+    $expenses = fn () => $this->getJson('/api/v1/pos/expenses/overview')->assertOk()->json('data');
+    $drawer = fn () => app(\Modules\Pos\Services\PosCashDrawerService::class)->todayStatus(Business::find(3), '2026-12-30');
+    $income = fn () => (new ReflectionMethod(\Modules\Pos\Services\FinanceFlowService::class, 'income'))
+        ->invoke(app(\Modules\Pos\Services\FinanceFlowService::class), Business::find(3), ['total' => 100]);
+
+    $data = $expenses();
+    expect($data['tour_companies'])->toMatchArray(['paid_month' => 50, 'to_pay' => 52])
+        ->and($data['tour_companies']['companies'])->toHaveCount(1)
+        ->and($data['recent_payments'])->toHaveCount(2)
+        ->and($data['recent_payments'][0])->toMatchArray(['source_title' => 'City Cabs', 'source_label' => 'Tour company · Bank transfer', 'amount' => 20])
+        ->and($drawer())->toMatchArray(['tour_cash' => ['paid' => 30.0, 'received' => 5.0], 'cash_sales' => -25.0]);
+    expect($income())->toMatchArray(['month_total' => 105.0, 'tours' => ['total' => 5.0, 'count' => 1]])
+        ->and($income()['year'])->toMatchArray(['total' => 12.0, 'tours' => ['total' => 12.0, 'count' => 2]]);
+
+    // Switched off: nothing is shown, but the cash in the drawer stays right
+    DB::table('business_feature_overrides')->insert(['business_id' => 3, 'feature_key' => 'hotel_management', 'enabled' => false]);
+    expect($expenses())->toMatchArray(['tour_companies' => null, 'recent_payments' => []])
+        ->and($drawer())->toMatchArray(['tour_cash' => null, 'cash_sales' => -25.0])
+        ->and($income())->toMatchArray(['tours' => null, 'month_total' => 100.0]);
+});

@@ -41,10 +41,10 @@ class RestaurantSettingsService
     /** Until the business sets up its own: one station that gets every item. */
     public const DEFAULT_STATIONS = [['id' => 'kitchen', 'name' => 'Kitchen', 'category_ids' => []]];
 
-    public const ORDER_TYPES = ['dine_in', 'takeaway', 'delivery'];
+    public const ORDER_TYPES = ['dine_in', 'takeaway', 'delivery', 'room_service'];
 
     /** Used until the business saves its own rates. */
-    public const DEFAULT_SERVICE_CHARGE = ['dine_in' => 10.0, 'takeaway' => 0.0, 'delivery' => 0.0];
+    public const DEFAULT_SERVICE_CHARGE = ['dine_in' => 10.0, 'takeaway' => 0.0, 'delivery' => 0.0, 'room_service' => 0.0];
 
     public function get(Business $business): array
     {

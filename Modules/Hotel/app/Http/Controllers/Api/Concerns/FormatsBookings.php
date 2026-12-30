@@ -55,6 +55,7 @@ trait FormatsBookings
             ] : null,
             'add_ons'        => $bill['add_ons'], // service charge and taxes
             'restaurant_total' => $bill['restaurant'], // restaurant orders charged to the room
+            'tours_total'    => $bill['tours'], // tours and taxis on the bill
             'rates'          => ['service_percent' => (float) $b->service_percent, 'tax_lines' => $b->tax_lines ?? []],
             'bill_total'     => $bill['total'],
             'paid_total'     => $b->paid(),

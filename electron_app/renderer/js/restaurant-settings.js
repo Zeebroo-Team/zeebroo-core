@@ -8,6 +8,7 @@
     ['dine_in',  'Dine in',  'fa-table-cells-large'],
     ['takeaway', 'Takeaway', 'fa-bag-shopping'],
     ['delivery', 'Delivery', 'fa-motorcycle'],
+    ['room_service', 'Room service', 'fa-bell-concierge'],
   ];
   const COPY_MODES = [
     ['ask',    'Ask each time'],
@@ -65,7 +66,7 @@
 
         <div class="rss-group-title">Service charge</div>
         <div class="rss-group">
-          ${TYPES.map(([key, label, icon]) => `
+          ${TYPES.filter(([key]) => key !== 'room_service' || hasFeature('hotel_management')).map(([key, label, icon]) => `
             <label class="rss-row">
               <span class="rss-row-lbl"><i class="fa ${icon}"></i> ${label}</span>
               <span class="rss-pct">

@@ -6,7 +6,7 @@
 // A business with no menus sells every dish all day, as before.
 window.RstMenus = (() => {
   const DAYS  = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']; // day number = index + 1
-  const TYPES = { dine_in: 'Dine in', takeaway: 'Takeaway', delivery: 'Delivery' };
+  const TYPES = { dine_in: 'Dine in', takeaway: 'Takeaway', delivery: 'Delivery', room_service: 'Room service' };
 
   const st = { rows: [], q: '', seq: 0, busy: false };
   // The window: the menu being edited (null = new), all dishes, and the picked ones in menu order
@@ -96,7 +96,7 @@ window.RstMenus = (() => {
         <div class="rsv-meta">
           <span><i class="fa fa-calendar"></i>${daysText(m.days)}</span>
           <span><i class="fa fa-clock"></i>${hoursText(m)}</span>
-          <span><i class="fa fa-receipt"></i>${m.order_types.map(t => TYPES[t]).join(', ')}</span>
+          <span><i class="fa fa-receipt"></i>${m.order_types.filter(t => t !== 'room_service' || hasFeature('hotel_management')).map(t => TYPES[t]).join(', ')}</span>
           <span><i class="fa fa-utensils"></i>${m.items.length} item${m.items.length === 1 ? '' : 's'}</span>
         </div>
         ${m.description ? `<div class="rsv-notes" title="${escAttr(m.description)}">${escHtml(m.description)}</div>` : ''}

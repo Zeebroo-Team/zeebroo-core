@@ -16,3 +16,16 @@
 .rrm-note { margin: 10px 0 0; font-size: 12.5px; color: var(--text-muted); text-align: center; }
 .rrm-cards > .rrm-note { grid-column: 1 / -1; }
 .rrm-again { display: block; margin: 10px auto 0; padding: 7px 16px; }
+
+/* Room Service orders (js/restaurant-room-service.js) */
+.mac-window.rst-pow-window.rrs-window { width: 520px; }
+.rrs-window .rrm-cards { max-height: 50vh; }
+#rst-pos-room {
+  flex: 1; min-width: 0; padding: 5px 8px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface2); color: var(--text);
+  font: inherit; font-size: 13px; font-weight: 600; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer;
+}
+#rst-pos-room.is-empty { border-color: var(--accent); color: var(--accent); }
+#rst-pos-room:focus-visible { outline: none; border-color: var(--accent); }
+#rst-pos-room:disabled { border-color: transparent; background: transparent; cursor: default; opacity: 1; }
+.rst-tbl-dot.room_service { background: #14b8a6; }
+.rst-pos-hdr-badge.room_service, .kds-type-badge.room_service { background: rgba(20,184,166,.14); color: #0d9488; }

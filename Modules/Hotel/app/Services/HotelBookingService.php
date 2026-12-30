@@ -21,6 +21,7 @@ class HotelBookingService
         private readonly HotelAvailabilityService $availability,
         private readonly HotelPaymentService $payments,
         private readonly HotelSettingsService $settings,
+        private readonly HotelTourDeskService $tours,
     ) {}
 
     /**
@@ -218,6 +219,9 @@ class HotelBookingService
                     : $this->payments->record($business, $booking, $user, -$paid, $data['advance_method'], $status === 'no_show' ? 'Did not come' : 'Booking cancelled');
             }
             $booking->update(['status' => $status]);
+            if ($status !== 'confirmed') {
+                $this->tours->cancelFor($booking, $status === 'no_show' ? 'The guest did not come' : 'Booking cancelled', mb_substr((string) $user->name, 0, 120) ?: null);
+            }
 
             return $booking->load(HotelBooking::PARTS);
         });

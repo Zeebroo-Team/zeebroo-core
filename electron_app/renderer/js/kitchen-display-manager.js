@@ -26,7 +26,7 @@
   const DEFAULTS = {
     theme: { style: 'dark', accent: '#f59e0b', font_scale: 100 },
     tickets: { size: 'medium', sort: 'newest', show_type: true, show_table: true, show_customer: true, show_notes: true, show_totals: false },
-    orders: { types: ['dine_in', 'takeaway', 'delivery'], show_ready: true },
+    orders: { types: ['dine_in', 'takeaway', 'delivery', 'room_service'], show_ready: true },
     timer: { enabled: true, warn: 8, urgent: 15 },
     refresh: 30,
   };
@@ -38,6 +38,7 @@
     ['dine_in', 'fa-table-cells-large', 'Dine in'],
     ['takeaway', 'fa-bag-shopping', 'Takeaway'],
     ['delivery', 'fa-motorcycle', 'Delivery'],
+    ['room_service', 'fa-bell-concierge', 'Room service'],
   ];
 
   // Theme templates: key, name, for whom, suggested highlight colour, then the colours of the
@@ -567,7 +568,7 @@
         <div class="cdm-group">
           ${toggle('tickets.show_table', 'Table')}
           ${toggle('tickets.show_customer', 'Customer name')}
-          ${toggle('tickets.show_type', 'Order type', 'Dine in, takeaway or delivery.')}
+          ${toggle('tickets.show_type', 'Order type', 'Dine in, takeaway, delivery or room service.')}
           ${toggle('tickets.show_notes', 'Notes', 'Notes on the order and on each item. Picked options always show.')}
           ${toggle('tickets.show_totals', 'Items to cook', 'A bar at the top that adds up the same item over all orders.')}
         </div>
@@ -582,7 +583,7 @@
         <div class="svc-form-group">
           <label class="svc-form-label">Order types</label>
           <div class="cdm-cats">
-            ${TYPES.map(([k, icon, l]) => `<button type="button" class="cdm-cat${on.includes(k) ? ' on' : ''}" data-type="${k}" aria-pressed="${on.includes(k)}"><i class="fa ${icon}"></i> ${l}</button>`).join('')}
+            ${TYPES.filter(([k]) => k !== 'room_service' || hasFeature('hotel_management')).map(([k, icon, l]) => `<button type="button" class="cdm-cat${on.includes(k) ? ' on' : ''}" data-type="${k}" aria-pressed="${on.includes(k)}"><i class="fa ${icon}"></i> ${l}</button>`).join('')}
           </div>
           <small class="bp-help">At least one stays on.</small>
         </div>

@@ -626,8 +626,8 @@ const API = (() => {
     rstKitchenDisplayUpdate: (body)       => request('PUT',   '/restaurant/kitchen-display', body),
     rstOrder:          (id)               => request('GET',   `/restaurant/orders/${id}`),
     rstTableOrders:    (tableId)          => request('GET',   `/restaurant/orders?table_id=${tableId}&status=unpaid`),
-    // Every unpaid takeaway and delivery order, and the orders of one of those bills
-    rstOpenOrders:     (page)             => request('GET',   `/restaurant/orders?status=unpaid&type=takeaway,delivery&per_page=100&page=${page||1}`),
+    // Every unpaid takeaway, delivery and room service order, and the orders of one of those bills
+    rstOpenOrders:     (page)             => request('GET',   `/restaurant/orders?status=unpaid&type=takeaway,delivery,room_service&per_page=100&page=${page||1}`),
     rstBillOrders:     (billId)           => request('GET',   `/restaurant/orders?bill=${billId}&status=unpaid&per_page=100`),
     rstCreateOrder:    (body)             => request('POST',  '/restaurant/orders', body),
     rstOrderStatus:    (id, status, extra) => request('PATCH', `/restaurant/orders/${id}/status`, { status, ...extra }),
@@ -753,6 +753,22 @@ const API = (() => {
     hotelCreateExtra:    (body)     => request('POST',   '/hotel/charge-items', body),
     hotelUpdateExtra:    (id, body) => request('PUT',    `/hotel/charge-items/${id}`, body),
     hotelDeleteExtra:    (id)       => request('DELETE', `/hotel/charge-items/${id}`),
+    // Tour and taxi desk (js/hotel-tours.js)
+    hotelTours:              (params)   => request('GET',    `/hotel/tours?${new URLSearchParams(params)}`),
+    hotelTourGuests:         (q)        => request('GET',    `/hotel/tours/guests?q=${encodeURIComponent(q)}`),
+    hotelTourCreate:         (body)     => request('POST',   '/hotel/tours', body),
+    hotelTourUpdate:         (id, body) => request('PUT',    `/hotel/tours/${id}`, body),
+    hotelTourStatus:         (id, body) => request('POST',   `/hotel/tours/${id}/status`, body),
+    hotelTourServices:       ()         => request('GET',    '/hotel/tours/services'),
+    hotelTourServiceCreate:  (body)     => request('POST',   '/hotel/tours/services', body),
+    hotelTourServiceUpdate:  (id, body) => request('PUT',    `/hotel/tours/services/${id}`, body),
+    hotelTourServiceDelete:  (id)       => request('DELETE', `/hotel/tours/services/${id}`),
+    hotelTourCompanies:      ()         => request('GET',    '/hotel/tours/companies'),
+    hotelTourCompany:        (id)       => request('GET',    `/hotel/tours/companies/${id}`),
+    hotelTourCompanyCreate:  (body)     => request('POST',   '/hotel/tours/companies', body),
+    hotelTourCompanyUpdate:  (id, body) => request('PUT',    `/hotel/tours/companies/${id}`, body),
+    hotelTourCompanyDelete:  (id)       => request('DELETE', `/hotel/tours/companies/${id}`),
+    hotelTourPay:            (id, body) => request('POST',   `/hotel/tours/companies/${id}/payments`, body),
     // Empty nights (js/hotel-empty-nights.js). body: { room_type_id, from, to, days, today, price }
     hotelEmptyNights:        (days, today) => request('GET',  `/hotel/empty-nights?days=${days}&today=${today}`),
     hotelSetSpecialPrice:    (body) => request('POST', '/hotel/empty-nights', body),

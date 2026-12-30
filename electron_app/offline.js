@@ -3186,7 +3186,7 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
     const row = {
       ...(items.length && items.every(i => i.status === 'served') ? { status: 'served', status_color: '#22c55e' } : { status: 'pending', status_color: '#f59e0b' }), order_number: '', bill_order_id: body.bill_order_id ?? null,
       type_label: body.order_type === 'delivery' && body.delivery_service && body.delivery_service !== 'own' ? `Delivery - ${body.delivery_service_name}`
-        : { dine_in: 'Dine In', takeaway: 'Takeaway', delivery: 'Delivery' }[body.order_type] || '',
+        : { dine_in: 'Dine In', takeaway: 'Takeaway', delivery: 'Delivery', room_service: 'Room Service' }[body.order_type] || '',
       table: table ? { id: table.id, name: table.name } : null, items,
     };
     return { row: { ...row, ...rstOfflineTotals({ ...body, items }, s) }, detail: {} };
@@ -4592,7 +4592,9 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
     if (s && pathname.startsWith(`${CRM_SCOPE}/`)) return crmWrite(m, p, body || {}, s);
     if (s && m === 'POST' && (pathname === INST || INST_PAY.test(pathname))) return installmentWrite(m, p, body || {}, s);
     if (s && (pathname === FORMS || pathname.startsWith(`${FORMS}/`))) return formWrite(m, p, body || {}, s);
-    if (s && !ONLINE_ONLY_WRITES.test(pathname)) return genericWrite(m, p, body || {}, s);
+    // Room service: the server checks that the guest is still in the room
+    const roomService = pathname === '/restaurant/orders' && body?.order_type === 'room_service';
+    if (s && !roomService && !ONLINE_ONLY_WRITES.test(pathname)) return genericWrite(m, p, body || {}, s);
 
     const res = await net(m, p, body);
     if (isUnreachable(res.status)) {

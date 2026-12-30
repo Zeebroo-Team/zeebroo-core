@@ -157,13 +157,13 @@ window.HotelBookings = (() => {
   function priceWithBill() {
     const p = price(), b = w.booking;
     if (!b) return { ...p, add_ons: addOns(p.total, w.offer?.rates), bill_total: withAddOns(p.total, w.offer?.rates) };
-    const { charges_total, discount, add_ons, bill_total, restaurant_total } = b;
-    if (stayUnchanged()) return { ...p, charges_total, discount, add_ons, bill_total, restaurant_total };
+    const { charges_total, discount, add_ons, bill_total, restaurant_total, tours_total } = b;
+    if (stayUnchanged()) return { ...p, charges_total, discount, add_ons, bill_total, restaurant_total, tours_total };
     const subtotal = p.total + charges_total;
     const amount = !discount ? 0 : discount.type === 'percent' ? Math.round(subtotal * discount.value) / 100 : Math.min(subtotal, discount.value);
     const base = Math.round((subtotal - amount) * 100) / 100;
-    return { ...p, charges_total, discount: discount && { ...discount, amount }, add_ons: addOns(base, b.rates), restaurant_total,
-      bill_total: Math.round((withAddOns(base, b.rates) + restaurant_total) * 100) / 100 };
+    return { ...p, charges_total, discount: discount && { ...discount, amount }, add_ons: addOns(base, b.rates), restaurant_total, tours_total,
+      bill_total: Math.round((withAddOns(base, b.rates) + restaurant_total + tours_total) * 100) / 100 };
   }
 
   /** Most rooms of a type this booking can have. It may keep the ones it already holds. */
@@ -278,7 +278,8 @@ window.HotelBookings = (() => {
         ${b.charges_total ? line('Extra charges', formatMoney(b.charges_total)) : ''}
         ${b.discount ? line('Discount', `- ${formatMoney(b.discount.amount)}`) : ''}
         ${b.add_ons.map(a => line(a.name, formatMoney(a.amount))).join('')}
-        ${b.restaurant_total ? line('Restaurant', formatMoney(b.restaurant_total)) : ''}`;
+        ${b.restaurant_total ? line('Restaurant', formatMoney(b.restaurant_total)) : ''}
+        ${b.tours_total ? line('Tours and taxis', formatMoney(b.tours_total)) : ''}`;
 
   /** Total, paid and left to pay on the guest step. Follows the advance while it is typed. */
   function guestPayRows() {

@@ -306,6 +306,7 @@ html, body {
 .kds-type-badge.dine_in   { background: rgba(99,102,241,.18);  color: var(--t-dine); }
 .kds-type-badge.takeaway  { background: rgba(245,158,11,.18);  color: var(--t-take); }
 .kds-type-badge.delivery  { background: rgba(34,197,94,.18);   color: var(--t-del); }
+.kds-type-badge.room_service { background: rgba(99,102,241,.18); color: var(--t-dine); }
 .kds-timer { font-size: calc(12px * var(--fs)); font-weight: 800; white-space: nowrap; }
 .kds-timer.ok     { color: var(--muted); }
 .kds-timer.warn   { color: var(--t-take); }

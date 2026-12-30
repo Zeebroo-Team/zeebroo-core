@@ -12,12 +12,13 @@ use Modules\Hotel\Http\Controllers\Api\RateApiController;
 use Modules\Hotel\Http\Controllers\Api\ReportApiController;
 use Modules\Hotel\Http\Controllers\Api\RoomApiController;
 use Modules\Hotel\Http\Controllers\Api\RoomProblemApiController;
+use Modules\Hotel\Http\Controllers\Api\TourApiController;
 use Modules\Hotel\Services\HotelReportService;
 use Modules\Pos\Http\Middleware\EnsureFeatureInPlan;
 use Modules\Pos\Http\Middleware\EnsureSubscriptionSettled;
 
 // EnsureFeatureInPlan: only packages that include Hotel Management can use it.
-// Staff also need the hotel_rooms, hotel_bookings, hotel_front_desk, hotel_housekeeping or hotel_reports permission (checked in the controllers).
+// Staff also need the hotel_rooms, hotel_bookings, hotel_front_desk, hotel_housekeeping, hotel_tours or hotel_reports permission (checked in the controllers).
 Route::middleware(['auth:sanctum', EnsureSubscriptionSettled::class, EnsureFeatureInPlan::class])
     ->prefix('hotel')->name('hotel.')->group(function (): void {
         Route::get('/rooms',           [RoomApiController::class, 'index'])->name('rooms.index');
@@ -83,6 +84,25 @@ Route::middleware(['auth:sanctum', EnsureSubscriptionSettled::class, EnsureFeatu
 
         Route::get('/reports/{report}', [ReportApiController::class, 'show'])->whereIn('report', HotelReportService::keys())->name('reports.show');
         Route::get('/reports/{report}/{format}', [ReportApiController::class, 'download'])->whereIn('report', HotelReportService::keys())->whereIn('format', ['pdf', 'csv'])->name('reports.download');
+
+        // Tour and taxi desk
+        Route::prefix('tours')->name('tours.')->controller(TourApiController::class)->group(function (): void {
+            Route::get('/', 'index')->name('index');
+            Route::post('/', 'store')->name('store');
+            Route::get('/guests', 'guests')->name('guests');
+            Route::put('/{tour}', 'update')->whereNumber('tour')->name('update');
+            Route::post('/{tour}/status', 'status')->whereNumber('tour')->name('status');
+            Route::get('/services', 'services')->name('services');
+            Route::post('/services', 'storeService')->name('services.store');
+            Route::put('/services/{service}', 'updateService')->whereNumber('service')->name('services.update');
+            Route::delete('/services/{service}', 'destroyService')->whereNumber('service')->name('services.destroy');
+            Route::get('/companies', 'companies')->name('companies');
+            Route::post('/companies', 'storeCompany')->name('companies.store');
+            Route::get('/companies/{company}', 'company')->whereNumber('company')->name('companies.show');
+            Route::put('/companies/{company}', 'updateCompany')->whereNumber('company')->name('companies.update');
+            Route::delete('/companies/{company}', 'destroyCompany')->whereNumber('company')->name('companies.destroy');
+            Route::post('/companies/{company}/payments', 'pay')->whereNumber('company')->name('companies.pay');
+        });
 
         // Empty night filler: special prices for nights with free rooms
         Route::get('/empty-nights',          [EmptyNightApiController::class, 'index'])->name('empty-nights');

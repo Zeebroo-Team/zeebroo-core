@@ -390,7 +390,7 @@ const _sbToolViews = [
   ['.fin-subnav-btn[data-svc', { 'rb-svc-requests':'requests', 'rb-svc-catalog':'catalog', 'rb-svc-categories':'categories', 'rb-svc-jobs':'jobs', 'rb-svc-job-templates':'job-templates', 'rb-svc-job-statuses':'job-statuses' }],
   ['.fin-subnav-btn[data-ds', { 'rb-design-all':'all', 'rb-design-social-media':'social-media', 'rb-design-business-card':'business-card' }],
   ['.fin-subnav-btn[data-rst', { 'rb-rst-tables':'tables', 'rb-rst-reservations':'reservations', 'rb-rst-menus':'menus', 'rb-rst-menu-items':'menu-items', 'rb-rst-menu-categories':'menu-categories', 'rb-rst-reports':'reports', 'rb-rst-waste':'waste' }],
-  ['.fin-subnav-btn[data-hotel', { 'rb-hotel-desk':'desk', 'rb-hotel-calendar':'calendar', 'rb-hotel-bookings':'bookings', 'rb-hotel-cleaning':'housekeeping', 'rb-hotel-reports':'reports' }],
+  ['.fin-subnav-btn[data-hotel', { 'rb-hotel-desk':'desk', 'rb-hotel-calendar':'calendar', 'rb-hotel-bookings':'bookings', 'rb-hotel-cleaning':'housekeeping', 'rb-hotel-tours':'tours', 'rb-hotel-reports':'reports' }],
   ['#panel-hotel[data-view="rooms"] .htl-seg-btn[data-htl-view', { 'rb-hotel-rooms':'rooms', 'rb-hotel-types':'types', 'rb-hotel-seasons':'seasons', 'rb-hotel-packages':'packages', 'rb-hotel-extras':'extras' }],
   ['.fin-subnav-btn[data-mail', { 'rb-mail-compose':'compose', 'rb-mail-sent':'sent', 'rb-mail-templates':'templates', 'rb-mail-filters':'filters', 'rb-mail-scheduled':'scheduled' }],
   ['.fin-subnav-btn[data-crmsub', { 'rb-crm-dashboard':'dashboard', 'rb-crm-pipeline':'relation', 'rb-crm-contacts':'contacts', 'rb-crm-tasks':'tasks' }],
@@ -4273,15 +4273,26 @@ async function _eodLoad() {
   // ── Cash drawer ───────────────────────────────────────────────────────────
   if (dontSettle && dr) {
     html += `<p class="eod-section-lbl" style="margin-top:4px"><i class="fa fa-cash-register"></i> Cash Drawer</p>`;
-    html += `<div class="eod-summary-bar eod-summary-bar--4">
+    // Tour company cash is inside cash_sales; shown on its own lines when the hotel is on
+    const tour = dr.tour_cash && (dr.tour_cash.paid > 0 || dr.tour_cash.received > 0) ? dr.tour_cash : null;
+    const cashSales = Number(dr.cash_sales || 0) + (tour ? tour.paid - tour.received : 0);
+    html += `<div class="eod-summary-bar ${tour ? '' : 'eod-summary-bar--4'}">
       <div class="eod-stat">
         <p class="eod-stat__label">Opening Float</p>
         <p class="eod-stat__value">${dr.opening_float !== null ? fmt(dr.opening_float) : '—'}</p>
       </div>
       <div class="eod-stat">
         <p class="eod-stat__label">Cash Sales</p>
-        <p class="eod-stat__value">${fmt(dr.cash_sales)}</p>
+        <p class="eod-stat__value">${fmt(cashSales)}</p>
       </div>
+      ${tour ? `<div class="eod-stat">
+        <p class="eod-stat__label">Commission Received</p>
+        <p class="eod-stat__value">${fmt(tour.received)}</p>
+      </div>
+      <div class="eod-stat eod-stat--warn">
+        <p class="eod-stat__label">Paid to Tour Companies</p>
+        <p class="eod-stat__value">${fmt(tour.paid)}</p>
+      </div>` : ''}
       <div class="eod-stat eod-stat--warn">
         <p class="eod-stat__label">Withdrawals</p>
         <p class="eod-stat__value">${fmt(dr.total_withdrawals)}</p>
@@ -8453,7 +8464,8 @@ function applyFeatureVisibility() {
   const hotel_desk     = bf('hotel_management') && mp('hotel_front_desk');
   const hotel_reports  = bf('hotel_management') && mp('hotel_reports');
   const hotel_clean    = bf('hotel_management') && mp('hotel_housekeeping');
-  const hotel_any      = hotel_rooms || hotel_bookings || hotel_desk || hotel_clean || hotel_reports;
+  const hotel_tours    = bf('hotel_management') && mp('hotel_tours');
+  const hotel_any      = hotel_rooms || hotel_bookings || hotel_desk || hotel_clean || hotel_tours || hotel_reports;
 
   // ── Mail ──
   const mail_inbox     = bf('mail') && mp('mail_inbox');
@@ -8574,8 +8586,9 @@ function applyFeatureVisibility() {
   grp('#rb-hotel-types',    hotel_rooms);
   grp('#rb-hotel-reports',  hotel_reports);
   grp('#rb-hotel-cleaning', hotel_clean);
+  grp('#rb-hotel-tours',    hotel_tours);
   $$('#panel-hotel .fin-subnav-btn[data-hotel]').forEach(b => {
-    b.style.display = ({ desk: hotel_desk, rooms: hotel_rooms, housekeeping: hotel_clean, reports: hotel_reports }[b.dataset.hotel] ?? hotel_bookings) ? '' : 'none';
+    b.style.display = ({ desk: hotel_desk, rooms: hotel_rooms, housekeeping: hotel_clean, tours: hotel_tours, reports: hotel_reports }[b.dataset.hotel] ?? hotel_bookings) ? '' : 'none';
   });
 
   // ── Services / Repair Jobs (permissions + Settings → General on/off switches) ──
@@ -9004,6 +9017,8 @@ function applyFeatureVisibility() {
   grp('#rb-rst-pos-go-rst',   rst_pos);   // Navigate group
   btn('#rb-rst-pos-takeaway', rst_pos);
   btn('#rb-rst-pos-tables',   rst_pos);
+  btn('#rb-rst-pos-room',     rst_pos && bf('hotel_management'));
+  $$('[data-hotel-only]').forEach(el => { el.style.display = bf('hotel_management') ? '' : 'none'; }); // Room service in lists of order types
   btn('#rb-rst-pos-soldout',  rst_pos);
   btn('#rb-rst-pos-go-rst',   rst_pos);
   btn('#rb-rst-pos-kds',      rst_kitchen);
@@ -16486,6 +16501,7 @@ async function loadExpensesView() {
     return;
   }
   const sum = d.summary;
+  const tours = d.tour_companies || null; // null while the Hotel feature is off
 
   // ── KPI row ──
   const overdueColor = sum.overdue_count > 0 ? '#ef4444' : '#9ca3af';
@@ -16526,6 +16542,13 @@ async function loadExpensesView() {
           <div class="exp-kpi-lbl">Modifications</div>
         </div>
       </div>
+      ${tours ? `<div class="exp-kpi-card">
+        <div class="exp-kpi-icon" style="background:rgba(14,165,233,.12);color:#0ea5e9"><i class="fa fa-taxi"></i></div>
+        <div class="exp-kpi-body">
+          <div class="exp-kpi-val">${formatMoney(tours.paid_month, {currency: cur})}</div>
+          <div class="exp-kpi-lbl">Tour Companies, Paid This Month</div>
+        </div>
+      </div>` : ''}
     </div>`;
 
   try {
@@ -16610,6 +16633,26 @@ async function loadExpensesView() {
       </div>`;
   }
 
+  // ── Tour companies ──
+  const toursHtml = !tours ? '' : `
+      <div class="exp-section-card">
+        <div class="tds-section-title"><i class="fa fa-taxi"></i> Tour Companies</div>
+        ${tours.companies.map(c => `
+          <div class="exp-pay-row">
+            <div class="exp-pay-icon" style="color:#0ea5e9"><i class="fa fa-building"></i></div>
+            <div class="exp-pay-info">
+              <div class="exp-pay-title">${escHtml(c.name)}</div>
+              <div class="exp-pay-meta">${c.to_pay > 0 ? `${formatMoney(c.to_pay, {currency: cur})} still to pay` : 'Nothing to pay'}</div>
+            </div>
+            <div class="exp-pay-amount">${formatMoney(c.paid_month, {currency: cur})}</div>
+          </div>`).join('') || '<div class="tds-empty-hint">Nothing paid this month and nothing to pay</div>'}
+        ${tours.to_pay > 0 ? `
+          <div class="exp-simple-row">
+            <div class="exp-simple-name"><b>Still to pay</b></div>
+            <div class="exp-simple-amount">${formatMoney(tours.to_pay, {currency: cur})}</div>
+          </div>` : ''}
+      </div>`;
+
   // ── Recent payments ──
   let paymentsHtml = '';
   if (d.recent_payments.length) {
@@ -16658,6 +16701,7 @@ async function loadExpensesView() {
       <div class="exp-col-side">
         ${rentalsHtml}
         ${modsHtml}
+        ${toursHtml}
         ${paymentsHtml}
       </div>
     </div>`;
@@ -44902,6 +44946,7 @@ $('#rb-rst-receipt-printer')?.addEventListener('click', () => { window.openRecei
 // Restaurant POS ribbon page
 $('#rb-rst-pos-takeaway')?.addEventListener('click', () => { activateTab('rst-pos'); _rstPosSwitchTab('takeaway'); });
 $('#rb-rst-pos-delivery')?.addEventListener('click', () => { activateTab('rst-pos'); _rstPosSwitchTab('delivery'); });
+$('#rb-rst-pos-room')?.addEventListener('click', () => { activateTab('rst-pos'); _rstPosSwitchTab('room_service'); window.RstRoomService.start(); });
 // Jump to the first table (dine-in), or to adding tables when there are none.
 $('#rb-rst-pos-tables')?.addEventListener('click',   () => {
   activateTab('rst-pos');
@@ -46265,6 +46310,7 @@ function _ffcBind(root) {
     if (!node) return;
     const [section, sub] = (node.dataset.mmGoto || '').split(':');
     if (FFC_FIN_VIEWS.includes(section)) { switchFinView(section); return; }
+    if (section === 'hotel') { $('#rb-hotel-tours')?.click(); return; }
     if (section === 'sales') {
       if (sub === 'credits') { activateTab('sales'); _salSwitchView('credits'); }
       else openSalesReport({ source: sub });
@@ -46508,6 +46554,7 @@ function _ffcIncome(d) {
     pos:      year ? inc.year.pos_total : inc.pos.total,
     posCount: year ? inc.year.pos_count : inc.pos.count,
     invoices: year ? inc.year.invoices_paid : inc.invoices.paid,
+    tours:    (year ? inc.year.tours : inc.tours) || null, // null while the Hotel feature is off
   };
 }
 
@@ -46571,10 +46618,11 @@ function _ffcSummaryHtml(d, pf) {
   const year = _ffcState.period === 'year';
   const costs = (Number(s.total_monthly) || 0) * pf;
   const left  = inc ? inc.total - costs : null;
+  const incOf = inc?.tours ? 'POS sales + paid invoices + tour commission' : 'POS sales + paid invoices';
 
   const tiles = [
     inc && { cls: 'inc', icon: 'fa-arrow-trend-up', label: year ? 'Income this year' : 'Income this month',
-      value: _ffcMoney(inc.total), sub: year ? 'POS sales + paid invoices since 1 Jan' : 'POS sales + paid invoices' },
+      value: _ffcMoney(inc.total), sub: year ? `${incOf} since 1 Jan` : incOf },
     { cls: 'exp', icon: 'fa-arrow-trend-down', label: year ? 'Costs this year' : 'Monthly costs', value: _ffcMoney(costs),
       sub: year ? `${pf} month${pf === 1 ? '' : 's'} of recurring costs` : `${(s.recurring_count || 0) + (s.loans_count || 0) + (s.rentals_count || 0)} recurring items` },
     inc && { cls: left >= 0 ? 'net' : 'neg', icon: 'fa-scale-balanced', label: year ? 'Left this year' : 'Left this month',
@@ -46682,6 +46730,8 @@ function renderFinanceFlowMindMap(d, items, pf) {
       { key: 'inv', icon: 'fa-file-invoice', label: 'Invoices', goto: 'sales:invoices', share: _ffcPct(incP.invoices, incP.total),
         value: `${_ffcMoney(incP.invoices)} paid`,
         meta: `${escHtml(inc.invoices.open_fmt)} open (${inc.invoices.open_count})${inc.invoices.overdue_count ? ` · <span class="mm-overdue-badge">${inc.invoices.overdue_count} overdue</span>` : ''}` },
+      ...(incP.tours ? [{ key: 'tour', icon: 'fa-taxi', label: 'Tour Commission', goto: 'hotel:tours', title: 'Open Tours & Taxi', share: _ffcPct(incP.tours.total, incP.total),
+        value: _ffcMoney(incP.tours.total), meta: incP.tours.count ? `${incP.tours.count} payment${incP.tours.count === 1 ? '' : 's'} from tour companies` : 'None received yet' }] : []),
       { key: 'quo', icon: 'fa-file-pen', label: 'Quotations', goto: 'sales:quotations', share: 0, pending: true,
         value: `${inc.quotations.open_count} open`,
         meta: `Worth ${escHtml(inc.quotations.open_fmt)} · Win rate ${inc.quotations.win_rate === null ? '-' : inc.quotations.win_rate + '%'}` },
@@ -46699,7 +46749,7 @@ function renderFinanceFlowMindMap(d, items, pf) {
 
   const incNodesHtml = incNodes.map(n => `
     <div class="mm-node mm-node-inc${incP ? '' : ' mm-node-dim'}"
-         data-ffc-share="${n.share || 0}"${n.pending ? ' data-ffc-pending="1"' : ''}${incP ? ` data-mm-goto="${n.goto}" title="Open Sales Reports"` : ''}>
+         data-ffc-share="${n.share || 0}"${n.pending ? ' data-ffc-pending="1"' : ''}${incP ? ` data-mm-goto="${n.goto}" title="${escAttr(n.title || 'Open Sales Reports')}"` : ''}>
       <div class="mm-node-body">
         <div class="mm-node-label">${escHtml(n.label)}</div>
         ${n.value ? `<div class="mm-node-value">${escHtml(n.value)}</div>` : ''}
@@ -46872,6 +46922,7 @@ function _ffcFlowHtml(d, items, pf, root) {
   const sources = inc ? [
     { key: 'pos', label: 'POS Sales', value: inc.pos,      color: '#22c55e', goto: 'sales:pos' },
     { key: 'inv', label: 'Invoices',  value: inc.invoices, color: '#16a34a', goto: 'sales:invoices' },
+    { key: 'tour', label: 'Tour Commission', value: inc.tours?.total || 0, color: '#0ea5e9', goto: 'hotel:tours' },
   ].filter(n => n.value > 0) : [];
   const incTotal = sources.reduce((t, n) => t + n.value, 0);
 
@@ -54000,7 +54051,7 @@ const _rstPos = {
   searchTimer:  null,
   pollTimer:    null,       // interval for per-item kitchen-status polling
   currency:     '',
-  // tableId (number), 'takeaway' / 'delivery' (the new order being typed), or
+  // tableId (number), 'takeaway' / 'delivery' / 'room_service' (the new order being typed), or
   // 'takeaway:12' / 'delivery:12' (an order already sent: 12 is its bill, see js/restaurant-open-orders.js)
   activeTab:    'takeaway',
   carts:        {},         // tabKey → { cart:{key→item}, custName, custPhone }
@@ -54009,8 +54060,8 @@ const _rstPos = {
 
 function _rstPosTabKey(tab) { return String(tab); }
 
-// Takeaway and Delivery hold many orders each; every other tab is a table id.
-function _rstPosIsTableTab(tab) { return !/^(takeaway|delivery)(:|$)/.test(String(tab)); }
+// Takeaway, Delivery and Room Service hold many orders each; every other tab is a table id.
+function _rstPosIsTableTab(tab) { return !/^(takeaway|delivery|room_service)(:|$)/.test(String(tab)); }
 
 // The tab in the bar an open order belongs to: 'takeaway:12' → 'takeaway'.
 function _rstPosBaseTab(tab) { return _rstPosIsTableTab(tab) ? tab : String(tab).split(':')[0]; }
@@ -54022,8 +54073,10 @@ function _rstPosNewCart() {
   // orders: the bill's orders as last loaded. closed: its orders already paid by a split part.
   // saved: customer and delivery details as the server has them.
   // service: Own Delivery, Uber Eats... ('' = the default one). priceType: 'wholesale' or ''.
+  // stayId, roomName, roomGuest: the hotel room of a room service order (js/restaurant-room-service.js).
   return {
     cart: {}, custName: '', custPhone: '', delAddress: '', delFee: '', delRider: '', delRef: '', service: '', serviceName: '', priceType: '', feeOrderId: null, scWaived: false, paidAmount: 0,
+    stayId: null, roomName: '', roomGuest: '',
     orders: [], closed: {}, saved: {},
   };
 }
@@ -54270,9 +54323,10 @@ function _rstPosRenderTabBar() {
   // Keep the highlight: it may still be sliding while the tabs are redrawn
   [...scroll.children].forEach(el => { if (el.id !== 'rst-tbl-pill') el.remove(); });
 
-  ['takeaway', 'delivery'].forEach(key => {
+  const counters = { takeaway: 'Takeaway', delivery: 'Delivery', ...(hasFeature('hotel_management') ? { room_service: 'Room Service' } : {}) };
+  Object.entries(counters).forEach(([key, name]) => {
     const { count, partPaid } = window.RstOpenOrders.summary(key); // orders, not dishes
-    scroll.appendChild(_rstPosTabEl(key, key, key === 'takeaway' ? 'Takeaway' : 'Delivery', count > 0 ? String(count) : '', partPaid));
+    scroll.appendChild(_rstPosTabEl(key, key, name, count > 0 ? String(count) : '', partPaid));
   });
 
   const sep = document.createElement('span');
@@ -54321,7 +54375,7 @@ function _rstPosTabEl(tabId, dotClass, label, badge, partPaid = false, reserved 
     escHtml(label) +
     (badge ? ` <span class="rst-tbl-cnt">${escHtml(badge)}</span>` : '') +
     (partPaid ? ' <span class="rst-tbl-part">Part paid</span>' : '');
-  el.addEventListener('click', () => _rstPosSwitchTab(tabId));
+  el.addEventListener('click', () => { _rstPosSwitchTab(tabId); window.RstRoomService.start(); });
   return el;
 }
 
@@ -55010,12 +55064,13 @@ $('#rst-pos-submit')?.addEventListener('click', async () => {
   if (alertEl) alertEl.style.display = 'none';
 
   const cartObj = _rstPosGetCart();
-  const { cart, custName, custPhone } = cartObj;
+  const { cart, custPhone } = cartObj;
   const newEntries = Object.entries(cart).filter(([, i]) => i.status === 'new');
   if (!newEntries.length) {
     if (alertEl) { alertEl.textContent = 'Add at least one item first.'; alertEl.style.display = ''; }
     return;
   }
+  if (_rstPosOrderType(_rstPos.activeTab) === 'room_service' && !cartObj.stayId && !(await window.RstRoomService.pick())) return;
   btn.disabled = true; // one question at a time
   const sendIt = await _rstSoldOutOk(newEntries.map(([, i]) => i));
   btn.disabled = false;
@@ -55072,8 +55127,9 @@ $('#rst-pos-submit')?.addEventListener('click', async () => {
       table_id:       tableId,
       // Extra dishes for an open takeaway or delivery: its own kitchen ticket, the same bill
       bill_order_id:  window.RstOpenOrders.billId(tab),
-      customer_name:  custName || null,
+      customer_name:  cartObj.custName || null, // the room may have just filled it in
       customer_phone: custPhone || null,
+      ...(orderType === 'room_service' ? { stay_id: cartObj.stayId } : {}),
       service_charge_waived: !!cartObj.scWaived,
       items:          itemsPayload,
       ...window.RstDelivery.orderFields(cartObj, isDelivery),
@@ -55101,6 +55157,7 @@ $('#rst-pos-submit')?.addEventListener('click', async () => {
   }
   if (!ok) {
     if (alertEl) { alertEl.textContent = res.body?.message || 'Failed to send to kitchen.'; alertEl.style.display = ''; }
+    if (res.body?.errors?.stay_id && !window.RstOpenOrders.billId(tab)) window.RstRoomService.forget(cartObj);
     return;
   }
 
@@ -55160,7 +55217,7 @@ $('#rst-pos-submit')?.addEventListener('click', async () => {
     // Order slip for the customer: the order number and what was just ordered
     window.rstReceiptOrderSlip?.(ticketOrder, ticketItems, {
       added: !!canAddToExisting,
-      cust:  { custName, custPhone, delAddress: cartObj.delAddress },
+      cust:  { custName: cartObj.custName, custPhone, delAddress: cartObj.delAddress },
     });
   }
 });
@@ -55326,11 +55383,12 @@ function _rstPosOpenPayment(orderIds, items, orders, { tabKey, cust, onPaid = nu
   $('#rst-pay-app').style.display = app ? '' : 'none';
   $('#rst-pay-app span').textContent = `Paid by ${app}`;
   if (app) _rstPay.method = 'app';
+  // Room service goes to the guest's room, which is chosen already
+  if (window.RstRoom.reset(orders) && _rstPay.mode === 'all') _rstPay.method = 'room';
   $$('#rst-pay-modal .rst-pay-method-btn').forEach(b => b.classList.toggle('active', b.dataset.method === _rstPay.method));
   const cashSection = $('#rst-pay-cash-section');
   if (cashSection) cashSection.style.display = _rstPay.method === 'cash' ? '' : 'none';
 
-  window.RstRoom.reset();
   _rstPayRender();
   overlay.style.display = '';
 }
@@ -55806,9 +55864,10 @@ function _rstKdsTicket(order) {
   el.dataset.createdAt = order.created_at || '';
 
   const typeLabel = order.order_type === 'dine_in' ? 'Dine In'
-    : order.order_type === 'takeaway' ? 'Takeaway' : (window.RstDelivery.appOf([order]) || 'Delivery');
+    : order.order_type === 'takeaway' ? 'Takeaway' : order.order_type === 'room_service' ? 'Room Service' : (window.RstDelivery.appOf([order]) || 'Delivery');
 
   const metaHtml =
+    (order.room_name ? `<div class="kds-ticket-meta"><i class="fa fa-bed"></i> ${escHtml(window.RstRoomService.nameOf(order.room_name))}</div>` : '') +
     (order.table ? `<div class="kds-ticket-meta"><i class="fa fa-table-cells-large"></i> ${escHtml(order.table.name)}</div>` : '') +
     (order.customer_name ? `<div class="kds-ticket-meta"><i class="fa fa-user"></i> ${escHtml(order.customer_name)}</div>` : '');
 
@@ -66549,9 +66608,10 @@ async function submitDsCreate() {
       { key: 'hotel_bookings', label: 'Reservations', desc: 'See the booking calendar, and add, change and cancel hotel bookings' },
       { key: 'hotel_front_desk', label: 'Front Desk', desc: 'Check guests in and out, take walk-in guests, change rooms and departure dates' },
       { key: 'hotel_housekeeping', label: 'Housekeeping', desc: 'See the rooms to clean today, start and finish cleaning, choose who cleans, and report problems. No guest names or prices' },
+      { key: 'hotel_tours', label: 'Tours & Taxi', desc: 'See the tours and taxis booked for guests, book them, manage services and companies, and record payments. Shows the commission' },
       { key: 'hotel_discount', label: 'Give discounts', desc: 'Take a % or an amount off a hotel bill, with a reason' },
       { key: 'hotel_reopen_bill', label: 'Open closed bills', desc: 'Open a hotel bill again after check-out to correct a mistake. This cancels its sale' },
-      { key: 'hotel_reports', label: 'Reports', desc: 'See hotel income, occupancy, payments, bookings and discounts, and download the reports' },
+      { key: 'hotel_reports', label: 'Reports', desc: 'See hotel income, occupancy, payments, bookings, discounts and tour commission, and download the reports' },
     ]},
     { key: 'mail', label: 'Mail', icon: 'fa-envelope', color: '#0ea5e9', items: [
       { key: 'mail_inbox',     label: 'Inbox & Conversations', desc: 'Read, reply to and manage incoming email conversations' },

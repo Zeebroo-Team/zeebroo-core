@@ -27,6 +27,11 @@ class HotelStay extends Model
         return $this->belongsTo(HotelBooking::class, 'booking_id');
     }
 
+    public function guestName(): string
+    {
+        return (string) ($this->booking->customer?->name ?? $this->booking->guest_name);
+    }
+
     public function room(): BelongsTo
     {
         return $this->belongsTo(HotelRoom::class, 'room_id');

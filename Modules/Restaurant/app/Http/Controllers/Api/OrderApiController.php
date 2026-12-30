@@ -157,8 +157,8 @@ class OrderApiController extends Controller
             $query->where('status', $status);
         }
 
-        // One type, or several: type=takeaway,delivery
-        $types = array_intersect(explode(',', (string) $request->query('type', 'all')), ['dine_in', 'takeaway', 'delivery']);
+        // One type, or several: type=takeaway,delivery,room_service
+        $types = array_intersect(explode(',', (string) $request->query('type', 'all')), RestaurantSettingsService::ORDER_TYPES);
         if ($types !== []) {
             $query->whereIn('order_type', $types);
         }
@@ -176,6 +176,7 @@ class OrderApiController extends Controller
             $query->where(function ($q) use ($search) {
                 $q->where('order_number', 'like', "%{$search}%")
                   ->orWhere('customer_name', 'like', "%{$search}%")
+                  ->orWhere('room_name', 'like', "%{$search}%")
                   ->orWhere('customer_phone', 'like', "%{$search}%")
                   ->orWhere('delivery_address', 'like', "%{$search}%");
             });
@@ -213,7 +214,9 @@ class OrderApiController extends Controller
         if ($business instanceof JsonResponse) return $business;
 
         $data = $request->validate([
-            'order_type'           => ['required', 'in:dine_in,takeaway,delivery'],
+            'order_type'           => ['required', Rule::in(RestaurantSettingsService::ORDER_TYPES)],
+            // Room service: the guest's stay, from GET /restaurant/rooms
+            'stay_id'              => ['required_if:order_type,' . Order::ROOM_SERVICE, 'nullable', 'integer'],
             'table_id'             => ['nullable', 'integer', Rule::exists('restaurant_tables', 'id')->where('business_id', $business->id)],
             // A follow-up order on an open takeaway or delivery bill
             'bill_order_id'        => ['nullable', 'integer', Rule::exists('restaurant_orders', 'id')->where('business_id', $business->id)],
@@ -246,7 +249,7 @@ class OrderApiController extends Controller
             'discount.type'        => ['nullable', Rule::in([BillDiscountService::PERCENT, BillDiscountService::AMOUNT])],
             'discount.value'       => ['nullable', 'numeric', 'min:0', 'max:99999999'],
             'discount.reason'      => ['nullable', 'string', 'max:255'],
-        ]);
+        ], ['stay_id.required_if' => 'Choose a room.']);
 
         // Never refuse the order for its discount: the kitchen may already be cooking it.
         // Without the permission, or without a reason, it is sent without one.
@@ -672,6 +675,8 @@ class OrderApiController extends Controller
             'table'          => $order->table
                 ? ['id' => (int) $order->table->id, 'name' => $order->table->name]
                 : null,
+            'stay_id'        => $order->hotel_stay_id,
+            'room_name'      => $order->room_name,
             'customer_name'  => $order->customer_name,
             'customer_phone' => $order->customer_phone,
             'delivery_service' => $order->delivery_service,

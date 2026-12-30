@@ -362,9 +362,10 @@ class BusinessMember extends Model
                     ['key' => 'hotel_bookings', 'label' => 'Reservations', 'desc' => 'See the booking calendar, and add, change and cancel hotel bookings'],
                     ['key' => 'hotel_front_desk', 'label' => 'Front Desk', 'desc' => 'Check guests in and out, take walk-in guests, change rooms and departure dates'],
                     ['key' => 'hotel_housekeeping', 'label' => 'Housekeeping', 'desc' => 'See the rooms to clean today, start and finish cleaning, choose who cleans, and report problems. No guest names or prices'],
+                    ['key' => 'hotel_tours', 'label' => 'Tours & Taxi', 'desc' => 'See the tours and taxis booked for guests, book them, manage services and companies, and record payments. Shows the commission'],
                     ['key' => 'hotel_discount', 'label' => 'Give discounts', 'desc' => 'Take a % or an amount off a hotel bill, with a reason'],
                     ['key' => 'hotel_reopen_bill', 'label' => 'Open closed bills', 'desc' => 'Open a hotel bill again after check-out to correct a mistake. This cancels its sale'],
-                    ['key' => 'hotel_reports', 'label' => 'Reports', 'desc' => 'See hotel income, occupancy, payments, bookings and discounts, and download the reports'],
+                    ['key' => 'hotel_reports', 'label' => 'Reports', 'desc' => 'See hotel income, occupancy, payments, bookings, discounts and tour commission, and download the reports'],
                 ],
             ],
             [

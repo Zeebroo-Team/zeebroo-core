@@ -51,6 +51,7 @@
   <link rel="stylesheet" href="css/hotel-housekeeping.css">
   <link rel="stylesheet" href="css/hotel-messages.css">
   <link rel="stylesheet" href="css/hotel-empty-nights.css">
+  <link rel="stylesheet" href="css/hotel-tours.css">
   <link rel="stylesheet" href="css/menu-designer.css">
   <link rel="stylesheet" href="css/mail.css">
 <style>
@@ -4759,6 +4760,9 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <button class="ribbon-btn-lg" id="rb-rst-pos-delivery">
               <i class="fa fa-motorcycle"></i>Delivery
             </button>
+            <button class="ribbon-btn-lg" id="rb-rst-pos-room" title="Food for a hotel guest in the room">
+              <i class="fa fa-bell-concierge"></i>Room Service
+            </button>
             <button class="ribbon-btn-lg" id="rb-rst-pos-tables">
               <i class="fa fa-table-cells-large"></i>Tables
             </button>
@@ -5181,6 +5185,12 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <button class="ribbon-btn-lg" id="rb-hotel-cleaning"><i class="fa fa-broom"></i>Housekeeping</button>
           </div>
           <div class="ribbon-group-label">Rooms</div>
+        </div>
+        <div class="ribbon-group">
+          <div class="ribbon-group-content">
+            <button class="ribbon-btn-lg" id="rb-hotel-tours"><i class="fa fa-taxi"></i>Tours &amp;<br>Taxi</button>
+          </div>
+          <div class="ribbon-group-label">Tours</div>
         </div>
         <div class="ribbon-group">
           <div class="ribbon-group-content">
@@ -12808,6 +12818,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <option value="dine_in">Dine in</option>
             <option value="takeaway">Takeaway</option>
             <option value="delivery">Delivery</option>
+            <option value="room_service" data-hotel-only>Room service</option>
           </select>
           <button class="finance-create-btn" id="rst-new-order-btn">
             <i class="fa fa-plus"></i> New Order
@@ -12972,6 +12983,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <option value="dine_in">Dine in</option>
             <option value="takeaway">Takeaway</option>
             <option value="delivery">Delivery</option>
+            <option value="room_service" data-hotel-only>Room service</option>
           </select>
           <span class="rrp-live" id="rrp-live" aria-live="off"></span>
           <div class="rrp-dl">
@@ -13149,6 +13161,11 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <!-- Open takeaway / delivery orders (js/restaurant-open-orders.js); hides the rest of the panel while shown -->
             <div id="roo-list"></div>
 
+            <!-- Room service: the hotel room (js/restaurant-room-service.js) -->
+            <div class="rst-pos-field-row" id="rst-pos-room-row" style="display:none">
+              <span class="rst-pos-field-lbl"><i class="fa fa-bed"></i> Room</span>
+              <button type="button" id="rst-pos-room">Choose room</button>
+            </div>
             <!-- Customer / phone -->
             <div class="rst-pos-field-row">
               <label class="rst-pos-field-lbl"><i class="fa fa-user"></i> Customer</label>
@@ -13577,6 +13594,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <button class="fin-subnav-btn" data-hotel="calendar"><i class="fa fa-table-cells"></i> Calendar</button>
         <button class="fin-subnav-btn" data-hotel="bookings"><i class="fa fa-calendar-check"></i> Reservations</button>
         <button class="fin-subnav-btn" data-hotel="housekeeping"><i class="fa fa-broom"></i> Housekeeping</button>
+        <button class="fin-subnav-btn" data-hotel="tours"><i class="fa fa-taxi"></i> Tours &amp; Taxi</button>
         <button class="fin-subnav-btn" data-hotel="rooms"><i class="fa fa-bed"></i> Rooms &amp; Rates</button>
         <button class="fin-subnav-btn" data-hotel="reports"><i class="fa fa-chart-column"></i> Reports</button>
         <!-- What the status colours mean, for the open view -->
@@ -13718,6 +13736,37 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         </div>
       </div>
 
+      <!-- ── Tours & Taxi view (js/hotel-tours.js) ── -->
+      <div id="hotel-tours-view" style="display:none;flex-direction:column;flex:1;overflow:hidden">
+        <div class="finance-toolbar htl-toolbar">
+          <div class="htl-seg" id="hto-seg" role="group" aria-label="Tours and taxis">
+            <button type="button" class="htl-seg-btn active" data-part="bookings" aria-pressed="true"><i class="fa fa-taxi"></i> Bookings</button>
+            <button type="button" class="htl-seg-btn" data-part="services" aria-pressed="false"><i class="fa fa-list"></i> Services</button>
+            <button type="button" class="htl-seg-btn" data-part="companies" aria-pressed="false"><i class="fa fa-building"></i> Companies</button>
+          </div>
+          <div class="finance-search-wrap" id="hto-search-wrap">
+            <i class="fa fa-magnifying-glass"></i>
+            <input type="text" id="hto-search" maxlength="120" placeholder="Search guest, room, service, company...">
+          </div>
+          <button type="button" class="finance-create-btn" id="hto-add"><i class="fa fa-plus"></i> <span id="hto-add-label">Book for Guest</span></button>
+        </div>
+        <div class="rst-status-tabs" id="hto-tabs">
+          <button type="button" class="rst-status-tab active" data-view="booked">Booked <span class="rst-tab-cnt"></span></button>
+          <button type="button" class="rst-status-tab" data-view="done">Done <span class="rst-tab-cnt"></span></button>
+          <button type="button" class="rst-status-tab" data-view="cancelled">Cancelled <span class="rst-tab-cnt"></span></button>
+        </div>
+        <div class="finance-cards-wrap">
+          <div class="finance-cards-area" id="hto-list"></div>
+        </div>
+        <div class="finance-footer rsv-footer">
+          <span id="hto-count"></span>
+          <span class="rsv-pager" id="hto-pager" style="display:none">
+            <button type="button" data-step="-1" title="Previous page"><i class="fa fa-chevron-left"></i></button>
+            <button type="button" data-step="1" title="Next page"><i class="fa fa-chevron-right"></i></button>
+          </span>
+        </div>
+      </div>
+
       <!-- ── Rooms & Rates view (js/hotel-rooms.js) ── -->
       <div id="hotel-rooms-view" style="display:none;flex-direction:column;flex:1;overflow:hidden">
         <div class="finance-toolbar htl-toolbar">
@@ -13764,6 +13813,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <button type="button" role="tab" data-hre-page="payments">Payments</button>
             <button type="button" role="tab" data-hre-page="bookings">Bookings</button>
             <button type="button" role="tab" data-hre-page="discounts">Discounts</button>
+            <button type="button" role="tab" data-hre-page="tours">Tours &amp; Taxi</button>
           </div>
           <select id="hre-period" class="rst-order-type-sel" title="Dates">
             <option value="today">Today</option>
@@ -27533,6 +27583,26 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 </div>
 
 <!-- Front desk window: check-in, check-out, room change, departure (js/hotel-front-desk.js) -->
+<!-- Restaurant POS, Room Service: which room (js/restaurant-room-service.js) -->
+<div id="rrs-modal" class="modal-overlay mac-overlay" style="display:none">
+  <div class="mac-window rst-pow-window rrs-window" role="dialog" aria-modal="true" aria-labelledby="rrs-title">
+    <div class="mac-titlebar">
+      <div class="mac-title">
+        <span class="mac-title-icon"><i class="fa fa-bell-concierge"></i></span>
+        <div style="min-width:0"><div class="mac-title-main" id="rrs-title">Room Service</div></div>
+      </div>
+      <div class="mac-win-btns" style="margin-left:auto">
+        <button type="button" class="mac-close-btn" id="rrs-close" data-mac-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
+      </div>
+    </div>
+    <div class="mac-scroll"><div id="rrs-list"></div></div>
+    <div class="po-aim-footer mac-footer">
+      <button type="button" class="po-btn-ghost" id="rrs-cancel">Cancel</button>
+      <button type="button" class="po-btn-primary" id="rrs-save">Continue</button>
+    </div>
+  </div>
+</div>
+
 <div id="hfd-modal" class="modal-overlay mac-overlay" style="display:none">
   <div class="mac-window rst-pow-window hbk-window is-narrow" id="hfd-window" role="dialog" aria-modal="true" aria-labelledby="hfd-title">
     <div class="mac-titlebar">
@@ -27641,6 +27711,26 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
   </div>
 </div>
 
+<!-- Tours and taxis window: book, view, service, company, payment (js/hotel-tours.js) -->
+<div id="hto-modal" class="modal-overlay mac-overlay" style="display:none">
+  <div class="mac-window rst-pow-window hbk-window" id="hto-window" role="dialog" aria-modal="true" aria-labelledby="hto-title">
+    <div class="mac-titlebar">
+      <div class="mac-title">
+        <span class="mac-title-icon"><i class="fa fa-taxi"></i></span>
+        <div style="min-width:0"><div class="mac-title-main" id="hto-title">Tours &amp; Taxi</div></div>
+      </div>
+      <div class="mac-win-btns" style="margin-left:auto">
+        <button type="button" class="mac-close-btn" id="hto-close" data-mac-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
+      </div>
+    </div>
+    <div class="mac-scroll">
+      <div id="hto-form"></div>
+      <div id="hto-err" class="co-alert" role="alert" style="display:none"></div>
+    </div>
+    <div class="po-aim-footer mac-footer" id="hto-footer"></div>
+  </div>
+</div>
+
 <!-- Guest bill window: bill, add charge, remove charge, discount (js/hotel-bill.js) -->
 <div id="hbl-modal" class="modal-overlay mac-overlay" style="display:none">
   <div class="mac-window rst-pow-window hbk-window is-view" id="hbl-window" role="dialog" aria-modal="true" aria-labelledby="hbl-title">
@@ -27726,6 +27816,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <label class="rss-row rss-check"><span>Dine in</span><input type="checkbox" value="dine_in"></label>
           <label class="rss-row rss-check"><span>Takeaway</span><input type="checkbox" value="takeaway"></label>
           <label class="rss-row rss-check"><span>Delivery</span><input type="checkbox" value="delivery"></label>
+          <label class="rss-row rss-check" data-hotel-only><span>Room service</span><input type="checkbox" value="room_service"></label>
         </div>
       </div>
       <div class="rmn-main">
@@ -29318,6 +29409,7 @@ def zeebroo_webhook():
 <script src="js/restaurant-move-table.js"></script>
 <script src="js/restaurant-discount.js"></script>
 <script src="js/restaurant-room-charge.js"></script>
+<script src="js/restaurant-room-service.js"></script>
 <script src="js/restaurant-combo.js"></script>
 <script src="js/restaurant-delivery-services.js"></script>
 <script src="js/restaurant-outsource.js"></script>
@@ -29334,6 +29426,7 @@ def zeebroo_webhook():
 <script src="js/hotel-bookings.js"></script>
 <script src="js/hotel-print.js"></script>
 <script src="js/hotel-bill.js"></script>
+<script src="js/hotel-tours.js"></script>
 <script src="js/hotel-messages.js"></script>
 <script src="js/hotel-empty-nights.js"></script>
 <script src="js/hotel-front-desk.js"></script>

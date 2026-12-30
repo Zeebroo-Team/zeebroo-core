@@ -12,6 +12,7 @@ use Modules\Account\Services\AccountService;
 use Modules\Business\Models\Business;
 use Modules\Hotel\Models\HotelBooking;
 use Modules\Hotel\Models\HotelPayment;
+use Modules\Hotel\Models\HotelTourPayment;
 use Modules\Pos\Models\Sale;
 use Modules\Pos\Models\SaleItem;
 use Modules\Pos\Services\CustomerCreditService;
@@ -98,6 +99,10 @@ class HotelPaymentService
         foreach ($booking->restaurantBills as $r) {
             $lines[] = [$r->title(), 1, (float) $r->amount, (float) $r->amount, $r->food_cost];
         }
+        foreach ($booking->roomTours as $t) {
+            // The company's part is the cost, so only the commission is profit
+            $lines[] = [$t->title(), 1, (float) $t->price, (float) $t->price, round((float) $t->price - (float) $t->commission, 2)];
+        }
         $this->sell($business, $booking, $user, $lines, round($bill['total'] + $bill['discount'], 2), $bill['discount'], $unpaid, 'Hotel booking');
         $booking->update(['bill_reopened' => false]);
     }
@@ -133,14 +138,18 @@ class HotelPaymentService
 
     // ── For the POS ─────────────────────────────────────────────────────────
 
-    /** Net cash taken for hotel bookings on a day, for the cash drawer. */
+    /** Net cash taken for hotel bookings on a day, less what tour companies got in cash, for the cash drawer. */
     public static function cashForDate(Business $business, string $date): float
     {
         if (! self::installed()) {
             return 0.0;
         }
 
-        return round((float) self::payments($business)->where('p.method', 'cash')->where('p.is_old', false)->whereDate('p.paid_at', $date)->sum('p.amount'), 2);
+        $guests = (float) self::payments($business)->where('p.method', 'cash')->where('p.is_old', false)->whereDate('p.paid_at', $date)->sum('p.amount');
+        $companies = Schema::hasTable('hotel_tour_payments')
+            ? (float) DB::table('hotel_tour_payments')->where('business_id', $business->id)->where('method', 'cash')->whereDate('paid_at', $date)->sum('amount') : 0.0;
+
+        return round($guests - $companies, 2);
     }
 
     /**
@@ -232,8 +241,18 @@ class HotelPaymentService
         return $nights.($nights === 1 ? ' night' : ' nights');
     }
 
-    /** Move the deposit account, when the business uses one. */
     private function postToAccount(Business $business, HotelBooking $booking, User $user, HotelPayment $payment): void
+    {
+        $this->moveAccount($business, $user, $payment, (float) $payment->amount, ['booking_number' => HotelBooking::reference($booking->number)], 'hotel_payment', 'hotel_refund');
+    }
+
+    /**
+     * Move the deposit account, when the business uses one.
+     *
+     * @param float $amount above zero: money in; below zero: money out
+     * @param array<string, string> $meta what the money is for
+     */
+    public function moveAccount(Business $business, User $user, HotelPayment|HotelTourPayment $payment, float $amount, array $meta, string $inSource, string $outSource): void
     {
         $settings = $this->settings->forBusiness($business);
         $id = ! empty($settings['use_deposit_account']) ? $settings['default_deposit_account_id'] ?? null : null;
@@ -241,8 +260,8 @@ class HotelPaymentService
         if (! $account) {
             return;
         }
-        $amount = abs((float) $payment->amount);
-        $back = (float) $payment->amount < 0;
+        $back = $amount < 0;
+        $amount = abs($amount);
         $back ? $this->accounts->applyBalanceDeduction($account, $amount) : $this->accounts->applyBalanceAddition($account, $amount);
         $payment->ledgerTransactions()->create([
             'business_id'       => $business->id,
@@ -253,10 +272,9 @@ class HotelPaymentService
             'currency'          => (string) get_settings('business.currency', '', $business) ?: null,
             'meta'              => [
                 'payment_method'    => $payment->method,
-                'booking_number'    => HotelBooking::reference($booking->number),
-                'settlement_source' => $back ? 'hotel_refund' : 'hotel_payment',
+                'settlement_source' => $back ? $outSource : $inSource,
                 'direction'         => $back ? 'expense' : 'income',
-            ],
+            ] + $meta,
         ]);
     }
 

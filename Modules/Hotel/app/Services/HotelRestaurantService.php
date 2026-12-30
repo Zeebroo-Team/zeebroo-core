@@ -26,8 +26,37 @@ class HotelRestaurantService
         return $this->inHouse($business)->get()->map(fn (HotelStay $s) => [
             'stay_id'   => (int) $s->id,
             'room_name' => $s->room_name,
-            'guest'     => (string) ($s->booking->customer?->name ?? $s->booking->guest_name),
+            'guest'     => $s->guestName(),
         ])->sortBy('room_name', SORT_NATURAL)->values();
+    }
+
+    /** The stay of a guest who is in the room now. */
+    public function guestIn(Business $business, int $stayId): HotelStay
+    {
+        return $this->inHouse($business)->find($stayId)
+            ?? $this->fail('stay_id', 'This guest is not in the room any more. Choose another room.');
+    }
+
+    /** Room service that is not paid yet must be settled before the guest leaves, or the hotel never gets the money. */
+    public function ensureNothingOpen(HotelBooking $booking): void
+    {
+        $open = $this->openOrders($booking->stays->pluck('id')->all())->orderBy('id')->get(['order_number', 'room_name']);
+        if ($open->isNotEmpty()) {
+            $this->fail('status', 'Room service is not paid yet: '.$open->map(fn (Order $o) => "{$o->order_number} (".Order::roomLabel((string) $o->room_name).')')->implode(', ')
+                .'. In Restaurant POS, charge it to the room, take payment or cancel it first.');
+        }
+    }
+
+    /** The guest got another room: food that is on its way goes there. */
+    public function moveOrders(HotelStay $stay): void
+    {
+        $this->openOrders([$stay->id])->update(['room_name' => $stay->room_name]);
+    }
+
+    /** @param list<int> $stayIds */
+    private function openOrders(array $stayIds)
+    {
+        return Order::whereIn('hotel_stay_id', $stayIds)->whereNotIn('status', OrderService::CLOSED_STATUSES);
     }
 
     /**
@@ -45,8 +74,7 @@ class HotelRestaurantService
                 $this->fail('order', 'Some orders on this bill were not found.');
             }
             Business::whereKey($business->id)->lockForUpdate()->first();
-            $stay = $this->inHouse($business)->find($stayId)
-                ?? $this->fail('stay_id', 'This guest is not in the room any more. Choose another room.');
+            $stay = $this->guestIn($business, $stayId);
             $orders->each(fn (Order $o) => $this->orders->assertCanPay($o, Order::PAID_TO_ROOM));
             if (abs(round((float) $orders->sum('total'), 2) - $total) >= 0.01) {
                 $this->fail('total', 'The bill was changed while this window was open. Close it and try again.');

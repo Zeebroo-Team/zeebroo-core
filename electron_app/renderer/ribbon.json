@@ -452,6 +452,7 @@
           "items": [
             { "type": "lg", "id": "rb-rst-pos-takeaway",  "icon": "fa-bag-shopping",       "label": "Takeaway" },
             { "type": "lg", "id": "rb-rst-pos-delivery",  "icon": "fa-motorcycle",         "label": "Delivery" },
+            { "type": "lg", "id": "rb-rst-pos-room",      "icon": "fa-bell-concierge",     "label": "Room Service" },
             { "type": "lg", "id": "rb-rst-pos-tables",    "icon": "fa-table-cells",        "label": "Tables" }
           ]
         },
@@ -515,6 +516,12 @@
             { "type": "lg", "id": "rb-hotel-rooms",       "icon": "fa-bed",                "label": "Rooms" },
             { "type": "lg", "id": "rb-hotel-add-room",    "icon": "fa-plus",               "label": "Add\nRoom" },
             { "type": "lg", "id": "rb-hotel-cleaning",    "icon": "fa-broom",              "label": "Housekeeping" }
+          ]
+        },
+        {
+          "label": "Tours",
+          "items": [
+            { "type": "lg", "id": "rb-hotel-tours",       "icon": "fa-taxi",               "label": "Tours &\nTaxi" }
           ]
         },
         {

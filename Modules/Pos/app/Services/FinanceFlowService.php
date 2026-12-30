@@ -14,6 +14,7 @@ use Modules\Account\Services\LoanOverviewTooltipService;
 use Modules\Account\Services\LoanService;
 use Modules\Account\Services\RentalService;
 use Modules\Business\Models\Business;
+use Modules\Hotel\Services\HotelTourMoneyService;
 use Modules\Pos\Models\Sale;
 
 /**
@@ -35,6 +36,7 @@ class FinanceFlowService
         private readonly LoanOverviewTooltipService $loanService,
         private readonly LoanService $loanOverdue,
         private readonly FinanceOverviewService $overview,
+        private readonly HotelTourMoneyService $tourMoney,
     ) {}
 
     public function build(Business $business, bool $withSales): array
@@ -290,10 +292,14 @@ class FinanceFlowService
             $creditCount = (int) $row->cnt;
         }
 
-        $monthTotal = $posTotal + $invPaid;
+        // Commission paid by tour companies; null while the Hotel feature is off
+        $tourMonth = $this->tourMoney->commission($business, Carbon::now()->startOfMonth(), Carbon::now()->endOfDay());
 
-        // Year so far: completed POS sales + paid invoices since 1 January
+        $monthTotal = $posTotal + $invPaid + ($tourMonth['total'] ?? 0);
+
+        // Year so far: completed POS sales + paid invoices + tour commission since 1 January
         $yearFrom = Carbon::now()->startOfYear();
+        $tourYear = $this->tourMoney->commission($business, $yearFrom->copy(), Carbon::now()->endOfDay());
         $yearPos  = ['cnt' => 0, 'total' => 0.0];
         if (Schema::hasTable('pos_sales')) {
             $row = DB::table('pos_sales')->where('business_id', $business->id)
@@ -307,7 +313,7 @@ class FinanceFlowService
             $yearInv = (float) DB::table('invoices')->where('business_id', $business->id)->where('status', 'paid')
                 ->whereBetween('issue_date', [$yearFrom->toDateString(), $to])->sum('total');
         }
-        $yearTotal = $yearPos['total'] + $yearInv;
+        $yearTotal = $yearPos['total'] + $yearInv + ($tourYear['total'] ?? 0);
 
         return [
             'month_total'     => round($monthTotal, 2),
@@ -328,6 +334,7 @@ class FinanceFlowService
                 'open_count'    => $invOpenCount,
                 'overdue_count' => $invOverdueCount,
             ],
+            'tours' => $tourMonth,
             'quotations' => [
                 'open_fmt'      => $this->fmt($quoOpen),
                 'open_count'    => $quoOpenCount,
@@ -343,6 +350,7 @@ class FinanceFlowService
                 'pos_total'     => round($yearPos['total'], 2),
                 'pos_count'     => $yearPos['cnt'],
                 'invoices_paid' => round($yearInv, 2),
+                'tours'         => $tourYear,
                 'total'         => round($yearTotal, 2),
                 'total_fmt'     => $this->fmt($yearTotal),
                 // Months so far, the current one counted in full (same rule as the month view)

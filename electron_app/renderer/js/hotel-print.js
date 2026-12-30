@@ -14,7 +14,7 @@ window.HotelPrint = (() => {
   const guestsOf = b => b.lines.reduce((n, l) => n + l.guests, 0);
 
   /** Everything that is on the bill, once for both papers. dishes: every dish of a restaurant order, or only its total. */
-  function content({ booking: b, charges, restaurant, payments, open, printed }, { dishes = true } = {}) {
+  function content({ booking: b, charges, restaurant, tours, payments, open, printed }, { dishes = true } = {}) {
     const nights = plural(nightsBetween(b.check_in, b.check_out), 'night');
     const due = balanceOf(b);
     return {
@@ -30,12 +30,14 @@ window.HotelPrint = (() => {
         ...b.lines.map(l => ({ name: `${l.type_name}, ${nights}`, qty: l.rooms, total: l.total })),
         ...(b.package_name ? [{ name: b.package_name, qty: 1, total: b.package_total }] : []),
         ...charges.map(c => ({ name: c.name, note: [niceDate(c.charged_on, SHORT), c.room_name && `Room ${c.room_name}`].filter(Boolean).join(', '), qty: c.quantity, total: c.total })),
+        ...tours.map(t => ({ name: t.name, note: niceDate(t.service_date, SHORT), qty: 1, total: t.price })),
       ],
       sums: [
-        ...(b.discount || b.add_ons.length || b.restaurant_total ? [['Subtotal', formatMoney(b.total + b.charges_total)]] : []),
+        ...(b.discount || b.add_ons.length || b.restaurant_total || b.tours_total ? [['Subtotal', formatMoney(b.total + b.charges_total)]] : []),
         ...(b.discount ? [[`Discount${b.discount.type === 'percent' ? ` (${qty(b.discount.value)}%)` : ''}`, minus(b.discount.amount)]] : []),
         ...b.add_ons.map(a => [a.name, formatMoney(a.amount)]),
         ...(restaurant.length ? [['Restaurant', formatMoney(b.restaurant_total)]] : []),
+        ...(tours.length ? [['Tours and taxis', formatMoney(b.tours_total)]] : []),
       ],
       meals: restaurant.map(r => ({
         name: r.name, note: [r.table, r.room_name && `Room ${r.room_name}`, niceDate(r.charged_on, SHORT)].filter(Boolean).join(', '), total: formatMoney(r.amount),

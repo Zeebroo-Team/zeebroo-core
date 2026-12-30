@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\Business\Models\Business;
 use Modules\Developers\Support\BusinessEvent;
+use Modules\Hotel\Services\HotelRestaurantService;
 use Modules\Pos\Models\Sale;
 use Modules\Pos\Models\SaleItem;
 use Modules\Pos\Services\SalePaymentSettlementService;
@@ -58,6 +59,7 @@ class OrderService
             // Lock the business row so two tills can't take the same order number.
             Business::whereKey($business->id)->lockForUpdate()->first();
 
+            $room  = $this->roomFields($business, $data);
             $order = Order::create([
                 'business_id'     => $business->id,
                 'table_id'        => $data['table_id'] ?? null,
@@ -66,6 +68,7 @@ class OrderService
                 'order_type'      => $data['order_type'],
                 'customer_name'   => $data['customer_name'] ?? null,
                 'customer_phone'  => $data['customer_phone'] ?? null,
+                ...$room,
                 ...$this->deliveryFields($data['order_type'], $data),
                 ...$this->serviceFields($business, $data),
                 ...$this->settings->snapshotFor($business, $data['order_type']),
@@ -123,6 +126,7 @@ class OrderService
 
         $linked = Order::where('business_id', $business->id)
             ->where('order_type', $data['order_type'])
+            ->when($data['order_type'] === Order::ROOM_SERVICE, fn ($q) => $q->where('hotel_stay_id', (int) ($data['stay_id'] ?? 0)))
             ->find((int) $data['bill_order_id']);
         if (! $linked) {
             return null;
@@ -1073,6 +1077,24 @@ class OrderService
         ];
     }
 
+    /**
+     * The hotel room a room service order goes to. The guest must be in it now. Call after the
+     * business is locked: a check-out locks it too, so the guest cannot leave in between.
+     */
+    private function roomFields(Business $business, array $data): array
+    {
+        if ($data['order_type'] !== Order::ROOM_SERVICE) {
+            return [];
+        }
+        $stay = app(HotelRestaurantService::class)->guestIn($business, (int) ($data['stay_id'] ?? 0));
+
+        return [
+            'hotel_stay_id' => $stay->id,
+            'room_name'     => $stay->room_name,
+            'customer_name' => trim((string) ($data['customer_name'] ?? '')) ?: $stay->guestName(),
+        ];
+    }
+
     /** Who delivers it and which prices it is sold at. A till that sends no service is an older one: nothing is changed. */
     private function serviceFields(Business $business, array $data): array
     {
@@ -1098,7 +1120,7 @@ class OrderService
             throw ValidationException::withMessages(['payment_method' => "Order {$order->order_number} was not sent through a delivery app. Choose another payment method."]);
         }
         if ($paymentMethod === Order::PAID_TO_ROOM && $order->order_type === 'delivery') {
-            throw ValidationException::withMessages(['order' => 'Only table and takeaway orders can be charged to a room.']);
+            throw ValidationException::withMessages(['order' => 'A delivery order cannot be charged to a room.']);
         }
     }
 
@@ -1132,6 +1154,7 @@ class OrderService
                     'price_type'     => $order->price_type ?? 'retail',
                     'status'         => $order->status,
                     'table'          => $order->table?->name,
+                    'room'           => $order->room_name,
                     'customer_name'  => $order->customer_name,
                     'customer_phone' => $order->customer_phone,
                     'sale_id'        => $order->sale_id,

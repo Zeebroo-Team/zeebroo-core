@@ -12,6 +12,7 @@ use Modules\Hotel\Models\HotelBooking;
 use Modules\Hotel\Models\HotelBookingCharge;
 use Modules\Hotel\Models\HotelChargeItem;
 use Modules\Hotel\Models\HotelPayment;
+use Modules\Hotel\Models\HotelTour;
 use Modules\Hotel\Services\HotelBillService;
 use Modules\Hotel\Services\HotelRestaurantService;
 use Modules\Hotel\Services\HotelSettingsService;
@@ -146,6 +147,14 @@ class BillApiController extends HotelApiController
                 'charged_on' => $c->charged_on->format('Y-m-d'),
             ])->values(),
             'restaurant' => $this->restaurant->details($booking),
+            // Without the commission: that is for the tour desk only
+            'tours' => $booking->roomTours->sortBy('service_date')->map(fn (HotelTour $t) => [
+                'name'         => $t->name,
+                'price'        => (float) $t->price,
+                'people'       => $t->people,
+                'service_date' => $t->service_date->format('Y-m-d'),
+                'service_time' => $t->service_time,
+            ])->values(),
             'payments' => $booking->payments->sortBy('id')->map(fn (HotelPayment $p) => [
                 'amount' => (float) $p->amount,
                 'method' => $p->method,

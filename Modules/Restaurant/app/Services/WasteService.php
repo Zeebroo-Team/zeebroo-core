@@ -36,7 +36,7 @@ class WasteService
     /** Movements of one order event are made in one transaction: seconds apart at most. */
     private const SAME_EVENT_SECONDS = 10;
 
-    private const TYPES = ['dine_in' => 'Dine in', 'takeaway' => 'Takeaway', 'delivery' => 'Delivery'];
+    private const TYPES = ['dine_in' => 'Dine in', 'takeaway' => 'Takeaway', 'delivery' => 'Delivery', 'room_service' => 'Room service'];
 
     public function __construct(private readonly RestaurantReportService $reports) {}
 

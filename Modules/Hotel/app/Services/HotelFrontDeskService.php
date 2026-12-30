@@ -18,6 +18,7 @@ class HotelFrontDeskService
     public function __construct(
         private readonly HotelAvailabilityService $availability,
         private readonly HotelPaymentService $payments,
+        private readonly HotelRestaurantService $restaurant,
     ) {}
 
     /** @param list<int> $roomIds one room for every room that was booked */
@@ -58,6 +59,7 @@ class HotelFrontDeskService
             if ($booking->restaurantBills->isNotEmpty()) {
                 $this->fail('status', 'A restaurant order is on this bill. Remove it from the bill first.');
             }
+            $this->restaurant->ensureNothingOpen($booking);
             $booking->stays()->delete();
             $booking->charges()->update(['room_name' => null]); // the guest may get another room
             $booking->update(['status' => 'confirmed']);
@@ -68,6 +70,7 @@ class HotelFrontDeskService
     public function checkOut(Business $business, int $bookingId, array $data, User $user, string $today): HotelBooking
     {
         return $this->locked($business, $bookingId, 'checked_in', function (HotelBooking $booking) use ($business, $data, $user, $today): void {
+            $this->restaurant->ensureNothingOpen($booking);
             $this->payments->settle($business, $booking, $user, $data);
             HotelRoom::whereIn('id', $booking->stays->pluck('room_id')->filter())->update(['condition' => 'dirty']);
             $booking->stays()->update(['left_on' => $today]);
@@ -91,6 +94,7 @@ class HotelFrontDeskService
             }
             HotelRoom::whereKey($stay->room_id)->update(['condition' => 'dirty']);
             $stay->update(['room_id' => $room->id, 'room_type_id' => $room->room_type_id, 'room_name' => $room->name]);
+            $this->restaurant->moveOrders($stay);
         });
     }
 

@@ -7,6 +7,7 @@ window.RstRoom = (() => {
   const box = $('#rst-pay-rooms');
   let rooms = null;  // [{ stay_id, room_name, guest }], null = not loaded yet
   let picked = null; // stay_id
+  let own = null;    // the room this food was ordered for: first in the list
   let error = '';
   let query = '';
   let ask = 0;       // an answer for a window that was closed is dropped
@@ -18,10 +19,13 @@ window.RstRoom = (() => {
   const allowed = bill => hasFeature('hotel_management') && _rstPay.mode === 'all' && !(bill.paid > 0)
     && bill.orders.length > 0 && bill.orders.every(o => o.order_type !== 'delivery');
 
-  /** A new bill is opened in the payment window. */
-  function reset() {
+  /** A new bill is opened in the payment window. Returns the room of a room service bill: it is chosen already. */
+  function reset(orders = []) {
     ask++;
-    rooms = null; picked = null; error = ''; query = '';
+    rooms = null; error = ''; query = '';
+    const stay = orders[0]?.stay_id || null;
+    picked = own = stay && orders.every(o => o.order_type === 'room_service' && o.stay_id === stay) ? stay : null;
+    return own;
   }
 
   async function load() {
@@ -32,7 +36,7 @@ window.RstRoom = (() => {
     if (mine !== ask) return;
     if (res.offline || [0, 502, 503, 504].includes(res.status)) error = 'Charging to a room needs an internet connection.';
     else if (res.status !== 200) error = res.body?.message || 'Could not load the rooms.';
-    else rooms = res.body?.data || [];
+    else rooms = (res.body?.data || []).sort((a, b) => (b.stay_id === own) - (a.stay_id === own));
     if (!chosen()) picked = null;
     draw();
   }

@@ -36,6 +36,7 @@ beforeEach(function () {
     }
     Schema::create('products', fn (Blueprint $t) => $t->id());
     hotelPosTables();
+    Schema::drop('restaurant_orders');
     Schema::disableForeignKeyConstraints();
     foreach (['Hotel/database/migrations/2026_12_30_*', 'Pos/database/migrations/2026_06_02_100000_create_pos_customers_table',
         'Pos/database/migrations/2026_12_30_115000_*', 'Pos/database/migrations/2026_11_05_100000_*', 'CRM/database/migrations/2026_11_02_100000_*',
@@ -204,4 +205,98 @@ it('refuses deliveries, split bills, and orders and rooms of another business', 
     DB::table('restaurant_orders')->update(['business_id' => 4]);
     hrbCharge([$order], $stay, 100)->assertJsonValidationErrors('order');
     expect(DB::table('hotel_restaurant_bills')->count())->toBe(0);
+});
+
+/** Two Kottu for the room: 100, without a service charge. */
+function hrbRoomService(int $stay, array $over = [])
+{
+    return test()->postJson(HRB_RST.'/orders', $over + ['order_type' => 'room_service', 'stay_id' => $stay,
+        'items' => [['menu_item_id' => 1, 'name' => 'Kottu', 'quantity' => 2, 'unit_price' => 50]]]);
+}
+
+function hrbCheckOut(int $booking, float $total)
+{
+    return test()->postJson(HRB_HOTEL."/bookings/$booking/check-out", ['total' => $total, 'paid_total' => 0, 'paid_amount' => $total, 'paid_method' => 'cash']);
+}
+
+it('takes a room service order for a guest in the room and puts it on the hotel bill', function () {
+    [$id, $stay] = hrbStay();
+    $order = hrbRoomService($stay)->assertCreated()
+        ->assertJsonPath('data.type_label', 'Room Service - Room 101')->assertJsonPath('data.stay_id', $stay)
+        ->assertJsonPath('data.room_name', '101')->assertJsonPath('data.customer_name', 'Nimal')->assertJsonPath('data.total', 100)->json('data.id');
+    // More food goes on the same bill
+    $more = hrbRoomService($stay, ['bill_order_id' => $order])->assertCreated()->assertJsonPath('data.bill_order_id', $order)->json('data.id');
+    $this->getJson(HRB_RST.'/orders?type=room_service&status=unpaid&q=101')->assertOk()->assertJsonCount(2, 'data');
+    $this->getJson(HRB_RST.'/orders?type=takeaway')->assertOk()->assertJsonCount(0, 'data');
+
+    hrbCharge([$order, $more], $stay, 200)->assertOk();
+    expect(hrbBill($id)['booking'])->toMatchArray(['restaurant_total' => 200, 'bill_total' => 400]);
+    $this->getJson(HRB_RST.'/reports/payments?from=2026-12-30&to=2026-12-30&type=room_service')->assertOk()->assertJsonPath('data.rows.0.amount', 200);
+    hrbCheckOut($id, 400)->assertOk();
+});
+
+it('needs a room with a guest of this hotel in it', function () {
+    [$id, $stay] = hrbStay();
+    hrbRoomService($stay, ['stay_id' => null])->assertJsonValidationErrors(['stay_id' => 'Choose a room.']);
+    hrbRoomService(999)->assertJsonValidationErrors('stay_id');
+    hrbCheckOut($id, 200)->assertOk();
+    hrbRoomService($stay)->assertJsonValidationErrors('stay_id'); // the guest left
+
+    [$other, $otherStay] = hrbStay(2, 'Kamala');
+    DB::table('hotel_bookings')->where('id', $other)->update(['business_id' => 4]);
+    hrbRoomService($otherStay)->assertJsonValidationErrors('stay_id');
+    expect(DB::table('restaurant_orders')->count())->toBe(0);
+});
+
+it('does not add food to the bill of another room', function () {
+    [, $stay] = hrbStay();
+    [, $other] = hrbStay(2, 'Kamala');
+    $order = hrbRoomService($stay)->json('data.id');
+    hrbRoomService($other, ['bill_order_id' => $order])->assertCreated()->assertJsonPath('data.bill_order_id', null)->assertJsonPath('data.room_name', '102');
+});
+
+it('stops check-out and undo check-in while room service is not paid', function () {
+    [$id, $stay] = hrbStay();
+    $order = hrbRoomService($stay)->json('data.id');
+    hrbCheckOut($id, 200)->assertJsonValidationErrors('status');
+    $this->postJson(HRB_HOTEL."/bookings/$id/undo-check-in")->assertJsonValidationErrors('status');
+    expect(DB::table('pos_sales')->count())->toBe(0);
+
+    $this->patchJson(HRB_RST."/orders/$order/status", ['status' => 'cancelled'])->assertOk();
+    hrbCheckOut($id, 200)->assertOk();
+});
+
+it('sends unpaid room service to the new room when the guest moves', function () {
+    [$id, $stay] = hrbStay();
+    $paid = hrbRoomService($stay)->json('data.id');
+    hrbCharge([$paid], $stay, 100)->assertOk();
+    $open = hrbRoomService($stay)->json('data.id');
+    $this->postJson(HRB_HOTEL."/stays/$stay/move", ['room_id' => 2])->assertOk();
+    expect(DB::table('restaurant_orders')->pluck('room_name', 'id')->all())->toBe([$paid => '101', $open => '102']);
+    hrbCharge([$open], $stay, 100)->assertOk()->assertJsonPath('data.room_name', '102');
+});
+
+it('adds the room service charge of the restaurant settings', function () {
+    [, $stay] = hrbStay();
+    $this->putJson(HRB_RST.'/settings', ['service_charge' => ['dine_in' => 10, 'room_service' => 15]])->assertOk()->assertJsonPath('data.service_charge.room_service', 15);
+    hrbRoomService($stay)->assertCreated()->assertJsonPath('data.service_charge', 15)->assertJsonPath('data.total', 115);
+});
+
+it('shows room service on menus and kitchen screens that were set up before, and can be undone', function () {
+    $migration = require base_path('Modules/Restaurant/database/migrations/2026_12_30_230000_add_room_service_to_restaurant_orders.php');
+    [, $stay] = hrbStay();
+    hrbRoomService($stay)->assertCreated();
+    $migration->down();
+    expect(DB::table('restaurant_orders')->value('order_type'))->toBe('takeaway');
+
+    DB::table('restaurant_menus')->insert([
+        ['id' => 1, 'business_id' => 3, 'name' => 'Lunch', 'order_types' => '["dine_in","takeaway"]'],
+        ['id' => 2, 'business_id' => 3, 'name' => 'Delivery', 'order_types' => '["delivery"]'],
+    ]);
+    DB::table('settings')->insert(['scope_type' => 'x', 'scope_id' => 3, 'key' => 'restaurant.kitchen_display', 'value' => '{"orders":{"types":["dine_in"],"show_ready":true},"refresh":30}', 'value_type' => 'json']);
+    $migration->up();
+    expect(DB::table('restaurant_menus')->orderBy('id')->pluck('order_types')->map(fn ($t) => json_decode($t))->all())->toBe([['dine_in', 'takeaway', 'room_service'], ['delivery']])
+        ->and(json_decode(DB::table('settings')->where('key', 'restaurant.kitchen_display')->value('value'), true))
+        ->toBe(['orders' => ['types' => ['dine_in', 'room_service'], 'show_ready' => true], 'refresh' => 30])
+        ->and(DB::table('restaurant_order_items')->count())->toBe(1);
 });

@@ -171,7 +171,7 @@ class MenuDesignService
         $when  = $menu->days || $menu->start_time ? self::whenText($menu) : null;
         $types = $menu->order_types ?? [];
         if ($types !== [] && ! in_array('dine_in', $types, true)) {
-            $when = ($when ? "{$when} · " : '') . ucfirst(implode(' and ', $types)) . ' only';
+            $when = ($when ? "{$when} · " : '') . ucfirst(str_replace('_', ' ', implode(' and ', $types))) . ' only';
         }
 
         return [

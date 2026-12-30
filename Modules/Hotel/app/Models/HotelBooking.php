@@ -22,7 +22,7 @@ class HotelBooking extends Model
     public const DISCOUNT_TYPES = ['percent', 'amount'];
 
     /** What the booking and bill windows show. */
-    public const PARTS = ['lines', 'customer', 'stays', 'charges', 'restaurantBills', 'payments', 'sale'];
+    public const PARTS = ['lines', 'customer', 'stays', 'charges', 'restaurantBills', 'roomTours', 'payments', 'sale'];
 
     protected $table = 'hotel_bookings';
 
@@ -70,6 +70,12 @@ class HotelBooking extends Model
         return $this->hasMany(HotelRestaurantBill::class, 'booking_id');
     }
 
+    /** Tours and taxis that the guest pays with the bill. */
+    public function roomTours(): HasMany
+    {
+        return $this->hasMany(HotelTour::class, 'booking_id')->where('pay_by', 'room')->where('status', '!=', 'cancelled');
+    }
+
     public function billEvents(): HasMany
     {
         return $this->hasMany(HotelBillEvent::class, 'booking_id');
@@ -114,8 +120,9 @@ class HotelBooking extends Model
      * follows the bill when it changes; an amount stays, but never takes the bill below zero.
      * The service charge is on the bill after the discount, and tax is on that plus the service charge.
      * Restaurant orders have their own discount, service charge and tax, so they are added as they are.
+     * Tours and taxis are sold by another company, so they get no discount, service charge or tax either.
      *
-     * @return array{charges: float, subtotal: float, discount: float, add_ons: list<array{name: string, amount: float}>, restaurant: float, total: float}
+     * @return array{charges: float, subtotal: float, discount: float, add_ons: list<array{name: string, amount: float}>, restaurant: float, tours: float, total: float}
      */
     public function bill(): array
     {
@@ -131,8 +138,10 @@ class HotelBooking extends Model
         $addOns = $this->addOns($base);
         $restaurant = round((float) $this->restaurantBills->sum('amount'), 2);
 
-        return ['charges' => $charges, 'subtotal' => $subtotal, 'discount' => $discount, 'add_ons' => $addOns, 'restaurant' => $restaurant,
-            'total' => round($base + array_sum(array_column($addOns, 'amount')) + $restaurant, 2)];
+        $tours = round((float) $this->roomTours->sum('price'), 2);
+
+        return ['charges' => $charges, 'subtotal' => $subtotal, 'discount' => $discount, 'add_ons' => $addOns, 'restaurant' => $restaurant, 'tours' => $tours,
+            'total' => round($base + array_sum(array_column($addOns, 'amount')) + $restaurant + $tours, 2)];
     }
 
     /**

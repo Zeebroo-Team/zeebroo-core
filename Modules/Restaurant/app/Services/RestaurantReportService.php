@@ -29,7 +29,7 @@ class RestaurantReportService
     public const KEY_TARGET     = 'restaurant.food_cost_target';
     public const DEFAULT_TARGET = 35.0;
 
-    private const TYPES = ['dine_in' => 'Dine in', 'takeaway' => 'Takeaway', 'delivery' => 'Delivery'];
+    private const TYPES = ['dine_in' => 'Dine in', 'takeaway' => 'Takeaway', 'delivery' => 'Delivery', 'room_service' => 'Room service'];
 
     /** The first view of each report is its default. */
     private const VIEWS = [

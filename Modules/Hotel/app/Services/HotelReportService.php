@@ -19,6 +19,7 @@ use Modules\Hotel\Services\Concerns\BuildsHotelReports;
  *  - rooms and packages are shared over the nights of the stay. When the guest leaves early but
  *    pays in full, the nights that were not used count on the last night;
  *  - extra charges and restaurant orders count on the day they were added;
+ *  - of tours and taxis only the commission counts, on the day of the service, when it is done;
  *  - discount, service charge and tax are shared over what they were worked out on, to the cent,
  *    so the days of a stay always add up to its bill;
  *  - occupancy uses the rooms of today, out of order rooms included: no history is kept.
@@ -38,12 +39,13 @@ class HotelReportService
         'payments'   => ['method' => 'By method', 'day' => 'By day', 'list' => 'All payments', 'owed' => 'Still to pay'],
         'bookings'   => ['day' => 'By day', 'month' => 'By month', 'new' => 'New bookings', 'closed' => 'Cancelled and no-shows'],
         'discounts'  => ['list' => 'Discounts'],
+        'tours'      => ['month' => 'By month', 'company' => 'By company', 'service' => 'By service', 'list' => 'All tours and taxis'],
     ];
 
     private const TITLES = ['overview' => 'Hotel Overview', 'occupancy' => 'Occupancy', 'income' => 'Hotel Income', 'room-types' => 'Room Types',
-        'payments' => 'Hotel Payments', 'bookings' => 'Hotel Bookings', 'discounts' => 'Hotel Discounts'];
+        'payments' => 'Hotel Payments', 'bookings' => 'Hotel Bookings', 'discounts' => 'Hotel Discounts', 'tours' => 'Tours and Taxis'];
 
-    private const PARTS = ['rooms' => 'Rooms', 'packages' => 'Packages', 'charges' => 'Extra charges', 'restaurant' => 'Restaurant',
+    private const PARTS = ['rooms' => 'Rooms', 'packages' => 'Packages', 'charges' => 'Extra charges', 'restaurant' => 'Restaurant', 'tours' => 'Tour commission',
         'discount' => 'Discounts', 'service' => 'Service charge', 'tax' => 'Tax'];
 
     private const SALES_NOTE = 'The Sales tab counts the whole bill at check-out, so its totals can be different.';
@@ -51,7 +53,8 @@ class HotelReportService
     /** Longer periods are shown by month in the overview. */
     private const DAILY_MAX = 62;
 
-    public function __construct(private readonly HotelAvailabilityService $availability, private readonly HotelActivityReportService $activity) {}
+    public function __construct(private readonly HotelAvailabilityService $availability, private readonly HotelActivityReportService $activity,
+        private readonly HotelTourReportService $tours) {}
 
     /** @return list<string> */
     public static function keys(): array
@@ -67,7 +70,7 @@ class HotelReportService
     {
         $views = self::VIEWS[$key];
         $view = isset($views[$view ?? '']) ? $view : array_key_first($views);
-        $data = in_array($key, ['payments', 'bookings', 'discounts'], true) ? [] : $this->figures($business, $from, $to, $today);
+        $data = in_array($key, ['payments', 'bookings', 'discounts', 'tours'], true) ? [] : $this->figures($business, $from, $to, $today);
 
         $body = match ($key) {
             'overview'   => $this->overview($business, $data, $from, $to, $today),
@@ -77,6 +80,7 @@ class HotelReportService
             'payments'   => $this->activity->payments($business, $from, $to, $view, $today, $tz),
             'bookings'   => $this->activity->bookings($business, $from, $to, $view, $tz),
             'discounts'  => $this->activity->discounts($business, $from, $to, $tz),
+            'tours'      => $this->tours->report($business, $from, $to, $view),
         };
 
         return $body + [
@@ -170,7 +174,7 @@ class HotelReportService
         $rows = array_map(fn (array $r) => array_intersect_key($r, array_flip(['name', ...$keys])), $this->grouped($data, $view));
 
         return [
-            'description' => 'Rooms and packages count on each night of the stay, extra charges and restaurant orders on the day they were added. '
+            'description' => 'Rooms and packages count on each night of the stay, extra charges and restaurant orders on the day they were added. Of tours and taxis only the commission counts. '
                 .self::SALES_NOTE.' Advances kept from cancelled bookings are in the Bookings report.',
             'columns' => [$this->nameCol($view), ...array_map(fn (string $k, string $label) => $this->col($k, $label, 'money'), array_keys(self::PARTS), self::PARTS), $this->col('total', 'Total', 'money')],
             'rows'    => $rows,
@@ -180,6 +184,7 @@ class HotelReportService
                 $this->tile('Rooms and packages', round($sum['rooms'] + $sum['packages'], 2), 'money', 'before discounts'),
                 $this->tile('Extra charges', $sum['charges'], 'money', 'before discounts'),
                 $this->tile('Restaurant', $sum['restaurant'], 'money', 'charged to rooms'),
+                ...($sum['tours'] > 0 ? [$this->tile('Tour commission', $sum['tours'], 'money', 'tours and taxis')] : []),
                 $this->tile('Discounts', $sum['discount'], 'money'),
             ],
             'chart'   => $this->chart('time', 'Income', $rows, 'total', 'money', $view),
@@ -268,6 +273,10 @@ class HotelReportService
             }
         }
 
+        foreach ($this->tours->commissionByDay($business, $from, $to) as $day => $commission) {
+            $days[$day]['tours'] += $commission;
+        }
+
         return [
             'rooms' => HotelRoom::where('business_id', $business->id)->count(),
             'days'  => $days,
@@ -281,7 +290,7 @@ class HotelReportService
     {
         $added = fn (Builder $q) => $q->whereDate('charged_on', '>=', $from)->whereDate('charged_on', '<=', $to);
 
-        return HotelBooking::with('lines', 'stays', 'charges', 'restaurantBills')->where('business_id', $business->id)
+        return HotelBooking::with('lines', 'stays', 'charges', 'restaurantBills', 'roomTours')->where('business_id', $business->id)
             ->whereIn('status', ['checked_in', 'checked_out'])
             ->where(fn (Builder $q) => $q
                 ->where(fn (Builder $n) => $n->whereDate('check_in', '<=', $to)->where(fn (Builder $o) => $o->whereDate('check_out', '>=', $from)

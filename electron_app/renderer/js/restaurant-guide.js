@@ -451,6 +451,12 @@
               next: 'Your own delivery fee is added to the total and shown on the bill.',
             },
             {
+              id: 'rb-rst-pos-room', icon: 'fa-bell-concierge', name: 'Room Service',
+              what: 'Food for a hotel guest in the room. Shown when you also use Hotel Management.',
+              how: ['Click Room Service and choose the room. Only rooms with a guest checked in are listed.', 'Add the items and press Send to Kitchen. The kitchen sees the room.', 'Open the order and press Complete Order. The room is chosen already, so just confirm.', 'Give the printed slip to the person who takes the food. The guest signs it.'],
+              next: 'The guest pays at check-out. Check-out waits until every room service order is charged, paid or cancelled.',
+            },
+            {
               id: 'rb-rst-pos-tables', icon: 'fa-table-cells-large', name: 'Tables',
               what: 'Jumps to the first free table so you can start a dine in order.',
               how: ['Click Tables.', 'To pick a different table, click it in the bar at the top.', 'To take something off the bill, click Add next to Discount, pick % or an amount and the reason. You need the Give discounts permission and internet.', 'Guests change tables, or two tables want one bill: click the two arrows at the top of the order and choose the other table. Needs internet.'],

@@ -55,6 +55,7 @@
       return app ? `${app.toUpperCase()}${order.delivery_ref ? ` ${order.delivery_ref}` : ''}` : 'DELIVERY';
     }
     if (order.order_type === 'takeaway') return 'TAKEAWAY';
+    if (order.order_type === 'room_service') return `ROOM SERVICE - ${window.RstRoomService.nameOf(order.room_name || '')}`;
     return order.table?.name ? `Table: ${order.table.name}` : 'Dine in';
   }
 

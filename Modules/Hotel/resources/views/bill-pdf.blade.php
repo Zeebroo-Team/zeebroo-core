@@ -2,7 +2,7 @@
 @php
     $due = round($bill['total'] - $b->paid(), 2);
     $day = fn ($d) => $d->format('j M Y');
-    $extra = $bill['discount'] > 0 || $bill['add_ons'] || $bill['restaurant'] > 0;
+    $extra = $bill['discount'] > 0 || $bill['add_ons'] || $bill['restaurant'] > 0 || $bill['tours'] > 0;
 @endphp
 <!DOCTYPE html>
 <html>
@@ -67,6 +67,9 @@
             <tr class="dish"><td>{{ $d['quantity'] }} x {{ $d['name'] }}</td><td></td><td></td></tr>
         @endforeach
     @endforeach
+    @foreach ($b->roomTours->sortBy('service_date') as $t)
+        <tr><td>{{ $t->name }} <span class="muted">{{ $t->service_date->format('j M') }}</span></td><td class="n">1</td><td class="n">{{ $money((float) $t->price) }}</td></tr>
+    @endforeach
     </tbody>
 </table>
 <table class="sums">
@@ -74,6 +77,7 @@
     @if ($bill['discount'] > 0)<tr><td class="muted">Discount</td><td class="n">- {{ $money($bill['discount']) }}</td></tr>@endif
     @foreach ($bill['add_ons'] as $a)<tr><td class="muted">{{ $a['name'] }}</td><td class="n">{{ $money($a['amount']) }}</td></tr>@endforeach
     @if ($bill['restaurant'] > 0)<tr><td class="muted">Restaurant</td><td class="n">{{ $money($bill['restaurant']) }}</td></tr>@endif
+    @if ($bill['tours'] > 0)<tr><td class="muted">Tours and taxis</td><td class="n">{{ $money($bill['tours']) }}</td></tr>@endif
     <tr class="big"><td>Total</td><td class="n">{{ $money($bill['total']) }}</td></tr>
     @foreach ($b->payments->sortBy('id') as $p)
         <tr><td class="muted">{{ $p->amount < 0 ? 'Given back' : 'Paid' }}, {{ \Modules\Hotel\Models\HotelBooking::PAY_METHODS[$p->method] ?? 'Other' }}</td><td class="n">{{ $p->amount < 0 ? '+' : '-' }} {{ $money(abs((float) $p->amount)) }}</td></tr>
