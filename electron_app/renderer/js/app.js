@@ -390,7 +390,8 @@ const _sbToolViews = [
   ['.fin-subnav-btn[data-svc', { 'rb-svc-requests':'requests', 'rb-svc-catalog':'catalog', 'rb-svc-categories':'categories', 'rb-svc-jobs':'jobs', 'rb-svc-job-templates':'job-templates', 'rb-svc-job-statuses':'job-statuses' }],
   ['.fin-subnav-btn[data-ds', { 'rb-design-all':'all', 'rb-design-social-media':'social-media', 'rb-design-business-card':'business-card' }],
   ['.fin-subnav-btn[data-rst', { 'rb-rst-tables':'tables', 'rb-rst-reservations':'reservations', 'rb-rst-menus':'menus', 'rb-rst-menu-items':'menu-items', 'rb-rst-menu-categories':'menu-categories', 'rb-rst-reports':'reports', 'rb-rst-waste':'waste' }],
-  ['.htl-seg-btn[data-htl-view', { 'rb-hotel-rooms':'rooms', 'rb-hotel-types':'types', 'rb-hotel-seasons':'seasons', 'rb-hotel-packages':'packages' }],
+  ['.fin-subnav-btn[data-hotel', { 'rb-hotel-calendar':'calendar', 'rb-hotel-bookings':'bookings' }],
+  ['#panel-hotel[data-view="rooms"] .htl-seg-btn[data-htl-view', { 'rb-hotel-rooms':'rooms', 'rb-hotel-types':'types', 'rb-hotel-seasons':'seasons', 'rb-hotel-packages':'packages' }],
   ['.fin-subnav-btn[data-mail', { 'rb-mail-compose':'compose', 'rb-mail-sent':'sent', 'rb-mail-templates':'templates', 'rb-mail-filters':'filters', 'rb-mail-scheduled':'scheduled' }],
   ['.fin-subnav-btn[data-crmsub', { 'rb-crm-dashboard':'dashboard', 'rb-crm-pipeline':'relation', 'rb-crm-contacts':'contacts', 'rb-crm-tasks':'tasks' }],
   ['.fin-subnav-btn[data-pmsub', { 'rb-pm-all-projects':'projects' }],
@@ -812,7 +813,7 @@ function activateTab(tabName) {
   if (tabName === 'rst-pos')    { rstPosInit(); }
   // First visit: open the read-only how-to guide (js/restaurant-guide.js)
   if (tabName === 'restaurant' || tabName === 'rst-pos') window.rstGuideMaybeOpen?.(tabName);
-  if (tabName === 'hotel')      { window.HotelRooms?.open(); }
+  if (tabName === 'hotel')      { window.HotelTab?.open(); }
   if (tabName === 'mail')      { switchMailView('compose'); }
   if (tabName === 'crm')        { switchCrmView('overview'); }
   if (tabName === 'automations'){ loadAutomations(); }
@@ -8447,7 +8448,8 @@ function applyFeatureVisibility() {
   const rst_any         = rst_pos || rst_orders || rst_floor || rst_menu || rst_kitchen || rst_reports;
 
   // ── Hotel ──
-  const hotel_rooms = bf('hotel_management') && mp('hotel_rooms');
+  const hotel_rooms    = bf('hotel_management') && mp('hotel_rooms');
+  const hotel_bookings = bf('hotel_management') && mp('hotel_bookings');
 
   // ── Mail ──
   const mail_inbox     = bf('mail') && mp('mail_inbox');
@@ -8503,7 +8505,7 @@ function applyFeatureVisibility() {
     design:     design_all,
     restaurant: rst_any,
     'rst-pos':  rst_pos,
-    hotel:      hotel_rooms,
+    hotel:      hotel_rooms || hotel_bookings,
     services:   svc_any,
     mail:       mail_any,
     crm:        crm_any,
@@ -8561,6 +8563,14 @@ function applyFeatureVisibility() {
   grp('#rb-eod-open',       sal_eod);                                // Settlement
   grp('#rb-qt-new',         sal_qt_new);                             // Quotations
 
+  // ── Hotel ribbon groups and tabs ──
+  grp('#rb-hotel-bookings', hotel_bookings);
+  grp('#rb-hotel-rooms',    hotel_rooms);
+  grp('#rb-hotel-types',    hotel_rooms);
+  $$('#panel-hotel .fin-subnav-btn[data-hotel]').forEach(b => {
+    b.style.display = (b.dataset.hotel === 'rooms' ? hotel_rooms : hotel_bookings) ? '' : 'none';
+  });
+
   // ── Services / Repair Jobs (permissions + Settings → General on/off switches) ──
   state._svcPerms = { svc_requests, svc_catalog, svc_categories, pos_checkout };
   _applyServiceAreas();
@@ -8568,7 +8578,7 @@ function applyFeatureVisibility() {
   // ── If currently on a hidden tab, go home (or the first tab still allowed) ──
   if (!home_any  && _activeTab() === 'home')     activateTab('home');
   if (!svc_any  && _activeTab() === 'services') activateTab('home');
-  if (!hotel_rooms && _activeTab() === 'hotel') activateTab('home');
+  if (!hotel_rooms && !hotel_bookings && _activeTab() === 'hotel') activateTab('home');
   if (!mail_any && _activeTab() === 'mail')     activateTab('home');
   if (!crm_any   && _activeTab() === 'crm')        activateTab('home');
   if (!evt_enabled && _activeTab() === 'event-mgmt') activateTab('home');
@@ -14824,6 +14834,7 @@ const _featDefs = [
   { key: 'hotel_management',     category: 'sales',         name: 'Hotel Management',      img: 'img/features/Hotel Desk Management.webp', desc: 'Hotel rooms, prices & room status', longDesc: [
       'See every room of your hotel by floor, with its type, number of guests and price for tonight.',
       'See at a glance which rooms are vacant, occupied, dirty or out of order, and set room types, seasonal rates and packages from the Hotel tab.',
+      'Take bookings for one room or a group, see free rooms on a calendar, and never book the same room twice.',
       'Works alongside Point of Sale or Restaurant, so you can keep selling at the counter or serving meals in the same business.',
     ], icon: 'fa-hotel',              color: '#b45309', price: 'Free' },
   { key: 'mail',                 category: 'communication', name: 'Mail',                  img: 'img/features/mail.png', desc: 'Business inbox, templates & scheduled sending', longDesc: [
@@ -32440,6 +32451,7 @@ async function _cmSelectCustomer(id) {
     { label: 'Email',    val: c.email },
     { label: 'Address',  val: c.address },
     { label: 'Industry', val: c.industry },
+    ...(c.id_number ? [{ label: 'ID / Passport', val: c.id_number }] : []),
     { label: 'Notes',    val: c.notes },
     { label: 'Credit Limit', val: _cmCreditLimitHtml(c), raw: true },
   ];
@@ -32965,6 +32977,7 @@ function _cmShowForm(show, customer = null) {
     _cmRenderPwHint(customer);
     $('#cm-f-address').value = customer?.address ?? '';
     $('#cm-f-industry').value = customer?.industry ?? '';
+    $('#cm-f-id-number').value = customer?.id_number ?? '';
     $('#cm-f-notes').value   = customer?.notes   ?? '';
     const custType = customer?.customer_type ?? 'retail';
     const typeRadio = $(`input[name="cm-customer-type"][value="${custType}"]`);
@@ -32984,6 +32997,7 @@ async function _cmSave() {
   const password      = $('#cm-f-password')?.value || '';
   const address       = $('#cm-f-address').value.trim() || null;
   const industry      = $('#cm-f-industry').value.trim() || null;
+  const id_number     = $('#cm-f-id-number').value.trim() || null;
   const notes         = $('#cm-f-notes').value.trim() || null;
   const customer_type = $('input[name="cm-customer-type"]:checked')?.value || 'retail';
   const customer_category_id = $('#cm-f-category')?.value || null;
@@ -33011,7 +33025,7 @@ async function _cmSave() {
     }
   }
 
-  const payload = { name, phone, email, address, industry, notes, customer_type, customer_category_id, credit_limit };
+  const payload = { name, phone, email, address, industry, id_number, notes, customer_type, customer_category_id, credit_limit };
   if (password) payload.password = password;
   let res;
   if (_cm.editingId) {
@@ -33129,7 +33143,7 @@ $('#cm-category-filter')?.addEventListener('change', e => {
   _cmLoadList();
 });
 
-['#cm-f-name','#cm-f-phone','#cm-f-email','#cm-f-password','#cm-f-address','#cm-f-industry','#cm-f-notes','#cm-f-credit-limit'].forEach(sel => {
+['#cm-f-name','#cm-f-phone','#cm-f-email','#cm-f-password','#cm-f-address','#cm-f-industry','#cm-f-id-number','#cm-f-notes','#cm-f-credit-limit'].forEach(sel => {
   $(sel)?.addEventListener('keydown', e => { if (e.key === 'Enter' && sel !== '#cm-f-notes') _cmSave(); if (e.key === 'Escape') $('#cm-form-cancel')?.click(); });
 });
 
@@ -66516,6 +66530,7 @@ async function submitDsCreate() {
     ]},
     { key: 'hotel', label: 'Hotel', icon: 'fa-hotel', color: '#b45309', items: [
       { key: 'hotel_rooms', label: 'Rooms & Rates', desc: 'Manage hotel rooms, room status, room types, seasonal rates and packages' },
+      { key: 'hotel_bookings', label: 'Reservations', desc: 'See the booking calendar, and add, change and cancel hotel bookings' },
     ]},
     { key: 'mail', label: 'Mail', icon: 'fa-envelope', color: '#0ea5e9', items: [
       { key: 'mail_inbox',     label: 'Inbox & Conversations', desc: 'Read, reply to and manage incoming email conversations' },

@@ -1,7 +1,7 @@
 {
     "name": "Hotel",
     "alias": "hotel",
-    "description": "Hotel management: rooms, room types and rates.",
+    "description": "Hotel management: rooms, room types, rates and reservations.",
     "keywords": [],
     "priority": 0,
     "providers": [

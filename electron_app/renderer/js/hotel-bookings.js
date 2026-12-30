@@ -1,0 +1,494 @@
+'use strict';
+
+// Hotel > Reservations: the list of bookings and the booking window (dates, rooms, guest,
+// confirm), also used by the calendar. Server side: Modules/Hotel BookingApiController.
+window.HotelBookings = (() => {
+  const { errorOf, plural, today, addDays, nightsBetween, niceDate } = window.HotelTab;
+  const METHODS = { cash: 'Cash', card: 'Card', bank: 'Bank transfer', other: 'Other' };
+  const DAY = { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' };
+  const st = { view: 'upcoming', q: '', page: 1, last: 1, rows: [], loaded: false, seq: 0 };
+
+  // ── List ────────────────────────────────────────────────────────────────
+  async function load() {
+    const seq = ++st.seq;
+    const list = $('#hbk-list');
+    if (!st.loaded) list.innerHTML = '<div class="finance-loading"><i class="fa fa-spinner fa-spin"></i> Loading reservations...</div>';
+    const res = await API.hotelBookings({ view: st.view, q: st.q, page: st.page, today: today() });
+    if (seq !== st.seq) return; // a newer search is on its way
+    if (res.status !== 200) {
+      st.loaded = false;
+      $('#hbk-pager').style.display = 'none';
+      $('#hbk-count').textContent = '';
+      list.innerHTML = `<div class="finance-empty"><div class="finance-empty-icon"><i class="fa fa-triangle-exclamation"></i></div>
+        <p>${escHtml(errorOf(res, 'Could not load reservations'))}</p><button type="button" class="htl-btn" data-hbk-retry>Try again</button></div>`;
+      return;
+    }
+    const { data, meta } = res.body;
+    st.last = meta.last_page;
+    if (!data.length && st.page > st.last) { st.page = st.last; load(); return; } // the last page became empty
+    st.rows = data;
+    st.loaded = true;
+    render(meta);
+  }
+
+  function reset() {
+    Object.assign(st, { view: 'upcoming', q: '', page: 1, rows: [], loaded: false });
+    st.seq++;
+    $('#hbk-search').value = '';
+  }
+
+  function render(meta) {
+    $$('#hbk-tabs .rst-status-tab').forEach(b => {
+      b.classList.toggle('active', b.dataset.view === st.view);
+      b.querySelector('.rst-tab-cnt').textContent = meta.counts[b.dataset.view] || '';
+    });
+    $('#hbk-count').textContent = meta.total ? `${plural(meta.total, 'reservation')}${st.last > 1 ? ` · Page ${st.page} of ${st.last}` : ''}` : '';
+    $('#hbk-pager').style.display = st.last > 1 ? '' : 'none';
+    $('#hbk-pager [data-step="-1"]').disabled = st.page <= 1;
+    $('#hbk-pager [data-step="1"]').disabled = st.page >= st.last;
+
+    if (!st.rows.length) {
+      const [title, text] = st.q ? ['No reservations found', 'Try another name, phone or booking number.']
+        : st.view === 'upcoming' ? ['No upcoming reservations', 'Click New Booking to book a room for a guest.']
+        : ['Nothing here yet', 'Bookings appear here when there are any.'];
+      $('#hbk-list').innerHTML = `<div class="finance-empty"><div class="finance-empty-icon"><i class="fa fa-calendar-check"></i></div><p>${title}</p><span>${text}</span></div>`;
+      return;
+    }
+    // Upcoming bookings by how soon they matter; the other lists are one grid
+    const now = today(), tomorrow = addDays(now, 1);
+    const groups = st.view !== 'upcoming' ? [['', () => true]] : [
+      ['Staying now',       b => b.check_in < now],
+      ['Arriving today',    b => b.check_in === now],
+      ['Arriving tomorrow', b => b.check_in === tomorrow],
+      ['Later',             b => b.check_in > tomorrow],
+    ];
+    $('#hbk-list').innerHTML = groups.map(([title, only]) => {
+      const rows = st.rows.filter(only);
+      return rows.length ? `<section class="htl-floor">${title ? `<h3 class="htl-floor-head">${title}<span>${plural(rows.length, 'booking')}</span></h3>` : ''}
+        <div class="htl-cards">${rows.map(cardHtml).join('')}</div></section>` : '';
+    }).join('');
+  }
+
+  const row = (label, value) => `<div class="htl-card-row"><span>${label}</span><b>${value}</b></div>`;
+  const sum = (lines, key) => lines.reduce((n, l) => n + l[key], 0);
+  const roomsText = lines => lines.map(l => `${l.rooms} x ${l.type_name}`).join(', ');
+
+  /** [colour, words] for where the booking is now. */
+  function stage(b) {
+    if (b.status === 'cancelled') return ['ooo', 'Cancelled'];
+    if (b.status === 'no_show') return ['past', 'Did not come'];
+    if (b.check_out < today()) return ['past', 'Ended'];
+    return b.check_in <= today() ? ['ready', b.check_out === today() ? 'Leaves today' : b.check_in === today() ? 'Arrives today' : 'During stay'] : ['next', 'Confirmed'];
+  }
+
+  function cardHtml(b) {
+    const [tone, words] = stage(b);
+    return `<div class="htl-card is-${tone}" data-id="${b.id}" role="button" tabindex="0">
+      <div class="htl-card-top">
+        <span class="htl-card-ico"><i class="fa fa-calendar-check"></i></span>
+        <div class="htl-info">
+          <div class="htl-card-name" title="${escAttr(b.guest.name)}">${escHtml(b.guest.name)}</div>
+          <div class="htl-card-sub">${b.reference}${b.guest.phone ? ` · ${escHtml(b.guest.phone)}` : ''}</div>
+        </div>
+        <span class="hbk-stage is-${tone}">${words}</span>
+      </div>
+      <div class="htl-card-group">
+        ${row('Stay', `${niceDate(b.check_in, { day: 'numeric', month: 'short' })} - ${niceDate(b.check_out, { day: 'numeric', month: 'short' })} · ${plural(nightsBetween(b.check_in, b.check_out), 'night')}`)}
+        <div class="htl-card-row"><span>Rooms</span><em title="${escAttr(roomsText(b.lines))}">${escHtml(roomsText(b.lines))}</em></div>
+        ${row('Total', escHtml(formatMoney(b.total)))}
+        ${b.status === 'confirmed' ? row('To pay', escHtml(formatMoney(b.total - b.advance_amount))) : row('Advance paid', escHtml(formatMoney(b.advance_amount)))}
+      </div></div>`;
+  }
+
+  // ── Booking window ──────────────────────────────────────────────────────
+  const STEPS = ['dates', 'rooms', 'guest', 'confirm'];
+  const win = $('#hbk-window');
+  let w = null;     // the booking being made, changed or viewed
+  let busy = false;
+  let guestSeq = 0;
+
+  const nights = () => nightsBetween(w.check_in, w.check_out);
+  const typeById = id => w.offer?.types.find(t => t.id === id);
+  const chosen = () => Object.entries(w.rooms).filter(([, l]) => l.rooms > 0).map(([id, l]) => ({ room_type_id: Number(id), rooms: l.rooms, guests: l.guests }));
+  const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
+
+  /** True while dates, rooms and package are as they were booked: the agreed price stays. */
+  function stayUnchanged() {
+    const b = w.booking;
+    if (!b || b.check_in !== w.check_in || b.check_out !== w.check_out || (b.package_id ?? null) !== w.package_id) return false;
+    const key = lines => lines.map(l => `${l.room_type_id}:${l.rooms}:${l.guests}`).sort().join();
+    return key(b.lines) === key(chosen());
+  }
+
+  /** Room lines, package and total to show and to send. */
+  function price() {
+    if (stayUnchanged()) return { lines: w.booking.lines, package_name: w.booking.package_name, package_total: w.booking.package_total, total: w.booking.total };
+    const lines = chosen().map(l => ({ ...l, type_name: typeById(l.room_type_id)?.name || '', total: (typeById(l.room_type_id)?.stay_price || 0) * l.rooms }));
+    const pack = w.offer?.packages.find(p => p.id === w.package_id);
+    const package_total = pack ? pack.price * sum(lines, pack.charge_per === 'person' ? 'guests' : 'rooms') * nights() : 0;
+    const total = Math.round((sum(lines, 'total') + package_total) * 100) / 100;
+    return { lines, package_name: pack?.name || null, package_total, total };
+  }
+
+  /** Most rooms of a type this booking can have. It may keep the ones it already holds. */
+  function maxRooms(type) {
+    const b = w.booking;
+    const inside = b && w.check_in >= b.check_in && w.check_out <= b.check_out;
+    const held = inside ? b.lines.find(l => l.room_type_id === type.id)?.rooms || 0 : 0;
+    return Math.max(type.free, held);
+  }
+
+  const req = label => `<span>${label} <span class="mac-required">*</span></span>`;
+  const stepper = (id, what, value, min, max, label) => `<span class="hbk-stepper" role="group" aria-label="${escAttr(label)}">
+    <button type="button" data-step-id="${id}" data-what="${what}" data-by="-1"${value <= min ? ' disabled' : ''} aria-label="Less"><i class="fa fa-minus"></i></button>
+    <b>${value}</b>
+    <button type="button" data-step-id="${id}" data-what="${what}" data-by="1"${value >= max ? ' disabled' : ''} aria-label="More"><i class="fa fa-plus"></i></button></span>`;
+
+  const HTML = {
+    dates: () => `<div class="rst-pow-grid">
+        <label class="mac-field">${req('Arrival')}<input type="date" class="po-field-input" id="hbk-in" value="${w.check_in}"${w.booking ? '' : ` min="${today()}"`}></label>
+        <label class="mac-field">${req('Departure')}<input type="date" class="po-field-input" id="hbk-out" value="${w.check_out}" min="${addDays(w.check_in, 1)}"></label>
+      </div>
+      <div class="htl-chips hbk-nights">${[1, 2, 3, 5, 7].map(n => `<button type="button" class="htl-chip" data-nights="${n}">${plural(n, 'night')}</button>`).join('')}</div>`,
+
+    rooms: () => {
+      if (!w.offer.types.length) return '<p class="htl-hint">No rooms yet. Add your rooms in Rooms &amp; Rates first.</p>';
+      const none = { id: null, name: 'No package', price: 0, description: 'Only the room' };
+      const packs = w.offer.packages;
+      return `<div class="hbk-group">${w.offer.types.map(t => {
+        const l = w.rooms[t.id] || { rooms: 0, guests: 0 };
+        const max = maxRooms(t);
+        return `<div class="hbk-type${max ? '' : ' is-full'}">
+          <div class="htl-info"><div class="hbk-type-name">${escHtml(t.name)}</div>
+            <small>${max ? `${t.free} of ${t.rooms} free` : t.rooms ? 'Full on these dates' : 'No rooms of this type'} · up to ${plural(t.max_guests, 'guest')} each</small></div>
+          <div class="hbk-type-price">${escHtml(formatMoney(t.stay_price))}<small>${plural(nights(), 'night')}, 1 room</small></div>
+          <div class="hbk-type-steps">
+            <label>Rooms ${stepper(t.id, 'rooms', l.rooms, 0, max, `${t.name}: rooms`)}</label>
+            ${l.rooms ? `<label>Guests ${stepper(t.id, 'guests', l.guests, l.rooms, l.rooms * t.max_guests, `${t.name}: guests in all rooms`)}</label>` : ''}
+          </div></div>`;
+      }).join('')}</div>
+      ${packs.length ? `<div class="hbk-head">Package</div><div class="hbk-packs" role="radiogroup" aria-label="Package">${[none, ...packs].map(p => {
+        const on = p.id === w.package_id;
+        return `<button type="button" class="hbk-pack${on ? ' is-on' : ''}" role="radio" aria-checked="${on}" data-pack="${p.id ?? ''}">
+          <i class="fa ${on ? 'fa-circle-check' : 'fa-circle'}"></i><b>${escHtml(p.name)}</b>
+          <small>${p.price > 0 ? `+ ${escHtml(formatMoney(p.price))} per ${p.charge_per === 'person' ? 'person' : 'room'}, per night` : escHtml(p.description || 'No extra charge')}</small></button>`;
+      }).join('')}</div>` : ''}`;
+    },
+
+    guest: () => {
+      const g = w.guest, saved = !!g.customer_id;
+      return `<div class="rst-pow-grid">
+        <div class="mac-field rst-pow-full hbk-guest-name"><label for="hbk-name">${req('Guest name')}</label>
+          <input type="text" class="po-field-input" id="hbk-name" maxlength="120" autocomplete="off" placeholder="Type a name, phone or ID to find a saved guest" value="${escAttr(g.name)}"${saved ? ' readonly' : ''}>
+          ${saved ? '<button type="button" class="hbk-link" data-guest-clear>Choose another guest</button>' : ''}
+          <div class="hbk-found" id="hbk-found" style="display:none"></div></div>
+        <label class="mac-field">Phone<input type="tel" class="po-field-input" id="hbk-phone" maxlength="40" value="${escAttr(g.phone ?? '')}"></label>
+        <label class="mac-field">ID or passport number<input type="text" class="po-field-input" id="hbk-idno" maxlength="60" value="${escAttr(g.id_number ?? '')}"></label>
+        <label class="mac-field rst-pow-full">Email<input type="email" class="po-field-input" id="hbk-email" maxlength="160" value="${escAttr(g.email ?? '')}"></label>
+        <label class="mac-field">Advance paid<input type="number" class="po-field-input" id="hbk-adv" min="0" step="0.01" placeholder="0.00" value="${escAttr(w.advance_amount || '')}" data-wheel-blur></label>
+        <label class="mac-field">Paid by<select class="po-field-input" id="hbk-method">${Object.entries(METHODS).map(([k, v]) => `<option value="${k}"${k === w.advance_method ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
+        <label class="mac-field rst-pow-full">Notes<textarea class="po-field-input" id="hbk-notes" rows="2" maxlength="1000" placeholder="Late arrival, extra bed, airport pickup...">${escHtml(w.notes ?? '')}</textarea></label></div>
+        <p class="htl-hint">The guest is saved in Customers. The advance is a note on this booking and is not added to Finance.</p>`;
+    },
+
+    confirm: () => summaryHtml({ ...w, ...price(), reference: w.booking?.reference, status: 'confirmed' }),
+    view: () => summaryHtml(w.booking),
+  };
+
+  function summaryHtml(b) {
+    const g = b.guest;
+    const line = (label, value, strong) => value ? `<div class="hbk-sum-row${strong ? ' is-strong' : ''}"><span>${escHtml(label)}</span><b>${escHtml(value)}</b></div>` : '';
+    const [tone, words] = stage(b);
+    return `<div class="hbk-sum-top"><span class="htl-card-ico"><i class="fa fa-calendar-check"></i></span>
+        <div class="hbk-sum-name">${escHtml(g.name)}</div><div class="hbk-sum-price">${escHtml(formatMoney(b.total))}</div>
+        ${b.reference ? `<span class="hbk-stage is-${tone}">${words}</span>` : ''}</div>
+      <div class="hbk-group">${line('Arrival', niceDate(b.check_in, DAY))}${line('Departure', niceDate(b.check_out, DAY))}
+        ${line('Nights', String(nightsBetween(b.check_in, b.check_out)))}${line('Guests', String(sum(b.lines, 'guests')))}</div>
+      <div class="hbk-group">${b.lines.map(l => line(`${l.rooms} x ${l.type_name}`, formatMoney(l.total))).join('')}
+        ${b.package_name ? line(b.package_name, formatMoney(b.package_total)) : ''}
+        ${b.advance_amount ? line(`Advance (${METHODS[b.advance_method] || 'Other'})`, `- ${formatMoney(b.advance_amount)}`) : ''}
+        ${b.status === 'confirmed' ? line('To pay', formatMoney(b.total - b.advance_amount), true) : ''}</div>
+      ${g.phone || g.email || g.id_number || b.notes ? `<div class="hbk-group">${line('Phone', g.phone)}${line('Email', g.email)}${line('ID or passport', g.id_number)}${line('Notes', b.notes)}</div>` : ''}`;
+  }
+
+  const SIZE = { dates: 'is-narrow', rooms: 'is-wide', guest: '', confirm: 'is-narrow', view: 'is-narrow' };
+
+  function draw(step, slide = '', message = '') {
+    const change = () => {
+      w.step = step;
+      win.className = `mac-window rst-pow-window hbk-window ${SIZE[step]}`;
+      $('#hbk-title').textContent = step === 'view' ? w.booking.reference
+        : { dates: w.booking ? 'Change Booking' : 'New Booking', rooms: 'Choose Rooms', guest: 'Guest', confirm: 'Confirm Booking' }[step];
+      const box = $('#hbk-form');
+      box.className = '';
+      box.innerHTML = HTML[step]();
+      void box.offsetWidth; // restart the slide
+      box.className = slide;
+      drawFooter();
+      showError(message);
+    };
+    if (slide) macGlideSize(win, change); else change();
+    if (slide) win.querySelector('.mac-scroll').scrollTop = 0;
+    const focus = { dates: '#hbk-in', guest: w.guest.customer_id ? '#hbk-phone' : '#hbk-name' }[step];
+    if (focus) setTimeout(() => $(focus)?.focus({ preventScroll: true }), 60);
+  }
+
+  function drawFooter() {
+    const btn = (act, text, cls = 'po-btn-ghost') => `<button type="button" class="${cls}" data-hbk-act="${act}">${text}</button>`;
+    const i = STEPS.indexOf(w.step);
+    let info = '', buttons;
+    if (w.step === 'view') {
+      const b = w.booking;
+      buttons = b.status !== 'confirmed' ? btn('close', 'Close') + btn('restore', 'Restore booking', 'po-btn-primary')
+        : btn('cancel', 'Cancel booking', 'po-btn-ghost hbk-danger') + (b.check_in <= today() ? btn('no_show', 'Did not come') : '') + btn('edit', 'Change', 'po-btn-primary');
+    } else {
+      if (w.step === 'dates') info = plural(nights(), 'night');
+      if (w.step === 'rooms' && chosen().length) info = `Total ${formatMoney(price().total)}`;
+      buttons = (i ? btn('back', 'Back') : btn('close', 'Cancel'))
+        + btn('next', w.step === 'confirm' ? (w.booking ? 'Save changes' : 'Book') : 'Continue', 'po-btn-primary');
+    }
+    $('#hbk-footer').innerHTML = `<span class="hbk-info" aria-live="polite">${escHtml(info)}</span>${buttons}`;
+  }
+
+  function showError(msg) {
+    const el = $('#hbk-err');
+    el.textContent = msg || '';
+    el.style.display = msg ? '' : 'none';
+    if (msg) el.scrollIntoView({ block: 'nearest' });
+  }
+
+  /** Keep what is typed on this step, so Back and Continue lose nothing. */
+  function capture() {
+    if (w.step !== 'guest') return;
+    const val = id => $(id).value.trim();
+    Object.assign(w.guest, { name: val('#hbk-name'), phone: val('#hbk-phone') || null, id_number: val('#hbk-idno') || null, email: val('#hbk-email') || null });
+    w.advance_amount = Number(val('#hbk-adv')) || 0;
+    w.advance_method = val('#hbk-method');
+    w.notes = val('#hbk-notes') || null;
+  }
+
+  /** Free rooms and prices for the chosen dates. Returns an error message, or ''. */
+  async function loadOffer() {
+    const mine = w;
+    const res = await API.hotelAvailability({ check_in: w.check_in, check_out: w.check_out, today: today(), ...(w.booking ? { except: w.booking.id } : {}) });
+    if (res.status !== 200) return errorOf(res, 'Could not load the free rooms. Try again.');
+    mine.offer = res.body.data;
+    if (mine.want) { // the room type clicked in the calendar
+      mine.rooms[mine.want] = { rooms: 1, guests: Math.min(2, typeById(mine.want)?.max_guests || 1) };
+      mine.want = null;
+    }
+    // Other dates can have fewer free rooms, and a type may be gone
+    mine.rooms = Object.fromEntries(mine.offer.types.map(t => {
+      const l = mine.rooms[t.id] || { rooms: 0, guests: 0 };
+      const rooms = Math.min(l.rooms, maxRooms(t));
+      return [t.id, { rooms, guests: rooms ? clamp(l.guests, rooms, rooms * t.max_guests) : 0 }];
+    }));
+    if (!stayUnchanged() && !mine.offer.packages.some(p => p.id === mine.package_id)) mine.package_id = null;
+    return '';
+  }
+
+  /** Run a request with a spinner in the clicked button and the window locked. */
+  async function working(btn, text, task) {
+    busy = true;
+    const done = _rstPoBtnBusy(btn, text);
+    try { return await task(); } finally { busy = false; done(); }
+  }
+
+  async function next(btn) {
+    capture();
+    showError('');
+    if (w.step === 'dates') {
+      const n = w.check_in && w.check_out ? nights() : 0;
+      if (!(n > 0)) return showError('The departure must be after the arrival.');
+      if (n > 365) return showError('A stay can be 365 nights at most.');
+      if (w.check_in < today() && w.check_in !== w.booking?.check_in) return showError('The arrival date has passed. Choose today or a later date.');
+      const problem = await working(btn, 'Checking...', loadOffer);
+      return problem ? showError(problem) : draw('rooms', 'htl-slide-next');
+    }
+    if (w.step === 'rooms') return chosen().length ? draw('guest', 'htl-slide-next') : showError('Choose at least one room.');
+    if (w.step === 'guest') {
+      if (!w.guest.name) return showError('Enter the guest name.');
+      if (!$('#hbk-email').checkValidity()) return showError('Check the email address.');
+      if (w.advance_amount < 0) return showError('The advance cannot be below zero.');
+      if (w.advance_amount > price().total) return showError('The advance cannot be more than the total.');
+      return draw('confirm', 'htl-slide-next');
+    }
+    return save(btn);
+  }
+
+  async function save(btn) {
+    const body = {
+      today: today(), check_in: w.check_in, check_out: w.check_out, lines: chosen(), package_id: w.package_id, total: price().total,
+      guest: w.guest, advance_amount: w.advance_amount, advance_method: w.advance_amount ? w.advance_method : null, notes: w.notes,
+    };
+    const res = await working(btn, 'Saving...', async () => {
+      const r = await (w.booking ? API.hotelUpdateBooking(w.booking.id, body) : API.hotelCreateBooking(body));
+      // Someone took a room or changed a price: show the rooms again as they are now
+      if (r.status === 422 && (r.body?.errors?.lines || r.body?.errors?.total)) await loadOffer();
+      return r;
+    });
+    if (res.status === 200 || res.status === 201) {
+      const b = res.body.data;
+      close();
+      toast(w.booking ? `${b.reference} is saved` : `${b.reference} is booked for ${b.guest.name}`, 'success');
+      window.HotelTab.refresh();
+      return;
+    }
+    const message = errorOf(res, 'Could not save the booking. Try again.');
+    const field = Object.keys(res.body?.errors || {})[0] || '';
+    const step = /^(lines|total|package)/.test(field) ? 'rooms' : /^check_/.test(field) ? 'dates' : /^(guest|advance|notes)/.test(field) ? 'guest' : '';
+    if (step) draw(step, 'htl-slide-back', message); else showError(message);
+  }
+
+  async function setStatus(status, btn) {
+    const b = w.booking;
+    const ask = {
+      cancelled: [`Cancel the booking for ${b.guest.name}?`, 'The rooms are free for other guests. You can still find the booking under Cancelled.', 'Cancel booking'],
+      no_show:   [`${b.guest.name} did not come?`, 'The booking is closed and the rooms are free for other guests.', 'Did not come'],
+    }[status];
+    if (ask && !await _rstAsk(...ask)) return;
+    const res = await working(btn, 'Saving...', () => API.hotelBookingStatus(b.id, { status, today: today() }));
+    if (res.status !== 200) return showError(errorOf(res, 'Could not change the booking. Try again.'));
+    close();
+    toast({ cancelled: `${b.reference} is cancelled`, no_show: `${b.reference} is closed`, confirmed: `${b.reference} is restored` }[status], 'success');
+    window.HotelTab.refresh();
+  }
+
+  // ── Opening and closing ─────────────────────────────────────────────────
+  const isOpen = () => { const m = $('#hbk-modal'); return m.style.display !== 'none' && !m.classList.contains('mac-out'); };
+
+  /** A new booking. The calendar passes the clicked date and room type. */
+  function create({ check_in = today(), type = null } = {}) {
+    if (busy || isOpen()) return;
+    w = { booking: null, check_in, check_out: addDays(check_in, 1), rooms: {}, want: type, package_id: null, offer: null,
+      guest: { customer_id: null, name: '', phone: null, email: null, id_number: null }, advance_amount: 0, advance_method: 'cash', notes: null };
+    draw('dates');
+    _rstPoWinShow($('#hbk-modal'));
+  }
+
+  function view(booking) {
+    if (!booking || busy || isOpen()) return;
+    w = { booking, check_in: booking.check_in, check_out: booking.check_out, package_id: booking.package_id ?? null, offer: null, want: null,
+      rooms: Object.fromEntries(booking.lines.map(l => [l.room_type_id, { rooms: l.rooms, guests: l.guests }])),
+      guest: { ...booking.guest }, advance_amount: booking.advance_amount, advance_method: booking.advance_method || 'cash', notes: booking.notes };
+    draw('view');
+    _rstPoWinShow($('#hbk-modal'));
+  }
+
+  function close() {
+    if (busy) return;
+    guestSeq++;
+    _rstPoWinHide($('#hbk-modal'));
+  }
+
+  // ── Guest search ────────────────────────────────────────────────────────
+  let guestTimer = null;
+  let found = [];
+  function searchGuests(q) {
+    clearTimeout(guestTimer);
+    const seq = ++guestSeq;
+    const box = $('#hbk-found');
+    if (q.length < 2) { box.style.display = 'none'; return; }
+    guestTimer = setTimeout(async () => {
+      const res = await API.hotelGuests(q);
+      if (seq !== guestSeq || !box.isConnected) return;
+      found = res.status === 200 ? res.body.data : [];
+      box.style.display = found.length ? '' : 'none';
+      box.innerHTML = found.map((g, i) => `<button type="button" data-guest="${i}"><b>${escHtml(g.name)}</b><small>${escHtml([g.phone, g.id_number].filter(Boolean).join(' · '))}</small></button>`).join('');
+    }, 250);
+  }
+
+  // ── Wiring ──────────────────────────────────────────────────────────────
+  let searchTimer = null;
+  $('#hbk-search').addEventListener('input', e => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => { st.q = e.target.value.trim(); st.page = 1; load(); }, 250);
+  });
+  $('#hbk-tabs').addEventListener('click', e => {
+    const b = e.target.closest('[data-view]');
+    if (b) { st.view = b.dataset.view; st.page = 1; load(); }
+  });
+  $('#hbk-pager').addEventListener('click', e => {
+    const b = e.target.closest('[data-step]');
+    if (b) { st.page += Number(b.dataset.step); load(); }
+  });
+  $('#hbk-add').addEventListener('click', () => create());
+  const openCard = e => {
+    if (e.target.closest('[data-hbk-retry]')) { load(); return; }
+    const id = Number(e.target.closest('[data-id]')?.dataset.id);
+    if (id) view(st.rows.find(b => b.id === id));
+  };
+  $('#hbk-list').addEventListener('click', openCard);
+  $('#hbk-list').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('[data-id]')) { e.preventDefault(); openCard(e); } });
+
+  $('#hbk-close').addEventListener('click', close);
+  // A half-filled booking is not lost by a click beside the window
+  $('#hbk-modal').addEventListener('mousedown', e => { if (e.target.id === 'hbk-modal' && w.step === 'view') close(); });
+  $('#hbk-footer').addEventListener('click', e => {
+    const btn = e.target.closest('[data-hbk-act]');
+    if (!btn || busy) return;
+    const act = btn.dataset.hbkAct;
+    if (act === 'close') close();
+    else if (act === 'next') next(btn);
+    else if (act === 'edit') draw('dates', 'htl-slide-next');
+    else if (act === 'back') { capture(); draw(STEPS[STEPS.indexOf(w.step) - 1], 'htl-slide-back'); }
+    else setStatus({ cancel: 'cancelled', no_show: 'no_show', restore: 'confirmed' }[act], btn);
+  });
+
+  const form = $('#hbk-form');
+  form.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' || e.target.tagName !== 'INPUT' || busy) return;
+    e.preventDefault();
+    next($('#hbk-footer [data-hbk-act="next"]'));
+  });
+  form.addEventListener('change', e => {
+    if (busy || !e.target.value) return;
+    if (e.target.id === 'hbk-in') {
+      const n = Math.max(1, nights());
+      w.check_in = e.target.value;
+      w.check_out = addDays(w.check_in, n); // the length of the stay is kept
+      $('#hbk-out').value = w.check_out;
+      $('#hbk-out').min = addDays(w.check_in, 1);
+    } else if (e.target.id === 'hbk-out') {
+      w.check_out = e.target.value;
+    } else return;
+    drawFooter();
+  });
+  form.addEventListener('input', e => { if (e.target.id === 'hbk-name' && !w.guest.customer_id) searchGuests(e.target.value.trim()); });
+  form.addEventListener('click', e => {
+    if (busy) return;
+    const t = sel => e.target.closest(sel);
+    if (t('[data-nights]')) {
+      w.check_out = addDays(w.check_in, Number(t('[data-nights]').dataset.nights));
+      $('#hbk-out').value = w.check_out;
+      drawFooter();
+    } else if (t('[data-by]')) {
+      const { stepId, what, by } = t('[data-by]').dataset;
+      const type = typeById(Number(stepId));
+      const l = w.rooms[type.id];
+      if (what === 'rooms') {
+        l.rooms = clamp(l.rooms + Number(by), 0, maxRooms(type));
+        if (by > 0) l.guests += Math.min(2, type.max_guests);
+      } else l.guests += Number(by);
+      l.guests = l.rooms ? clamp(l.guests, l.rooms, l.rooms * type.max_guests) : 0;
+      draw('rooms');
+      const again = form.querySelector(`[data-step-id="${stepId}"][data-what="${what}"][data-by="${by}"]`);
+      (again?.disabled ? again.parentElement.querySelector('button:not(:disabled)') : again)?.focus({ preventScroll: true });
+    } else if (t('[data-pack]')) {
+      w.package_id = Number(t('[data-pack]').dataset.pack) || null;
+      draw('rooms');
+      form.querySelector('.hbk-pack.is-on')?.focus({ preventScroll: true });
+    } else if (t('[data-guest]')) {
+      capture();
+      w.guest = { ...found[Number(t('[data-guest]').dataset.guest)] };
+      guestSeq++;
+      draw('guest');
+    } else if (t('[data-guest-clear]')) {
+      capture();
+      w.guest = { customer_id: null, name: '', phone: null, email: null, id_number: null };
+      draw('guest');
+    }
+  });
+
+  return { load, reset, create, view };
+})();

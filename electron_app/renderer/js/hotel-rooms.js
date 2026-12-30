@@ -3,6 +3,7 @@
 // Hotel > Rooms & Rates: room cards by floor, room types, seasonal rates and packages.
 // Server side: Modules/Hotel RoomApiController + RateApiController. Changes need the internet.
 window.HotelRooms = (() => {
+  const { errorOf, plural, today, niceDate } = window.HotelTab;
   const VIEWS = {
     rooms:    { add: 'Add Room',      form: 'room' },
     types:    { add: 'Add Room Type', form: 'type' },
@@ -23,15 +24,7 @@ window.HotelRooms = (() => {
   // The open window: which form, the item being edited, and the room form to go back to
   const win = { kind: null, item: null, back: null, saving: false };
 
-  const isOffline = res => res.offline || [0, 502, 503, 504].includes(res.status);
-  const errorOf = (res, fallback) => isOffline(res)
-    ? 'Hotel rooms need an internet connection. Try again when you are back online.'
-    : Object.values(res.body?.errors || {}).flat()[0] || res.body?.message || fallback;
-
-  const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
   const typeOf = room => st.types.find(t => t.id === room.room_type_id);
-  const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-  const niceDate = iso => new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
   /** Price of a room type tonight, and the season it comes from (if any). */
   function tonight(type) {
@@ -428,21 +421,13 @@ window.HotelRooms = (() => {
   });
 
   const ribbon = { 'rb-hotel-rooms': 'rooms', 'rb-hotel-types': 'types', 'rb-hotel-seasons': 'seasons', 'rb-hotel-packages': 'packages' };
-  Object.entries(ribbon).forEach(([id, view]) => $(`#${id}`)?.addEventListener('click', () => { activateTab('hotel'); show(view); }));
+  Object.entries(ribbon).forEach(([id, view]) => $(`#${id}`)?.addEventListener('click', () => { window.HotelTab.go('rooms'); show(view); }));
   $('#rb-hotel-add-room')?.addEventListener('click', async () => {
-    activateTab('hotel');
+    window.HotelTab.go('rooms');
     show('rooms');
     if (!st.loaded) await load(); // the window needs the room types
     openWindow('room');
   });
 
-  // A switch to another business must not show the last one's rooms while loading
-  let businessId = null;
-  function open() {
-    const id = state.config?.business_id ?? null;
-    if (id !== businessId) { businessId = id; clear(); }
-    load();
-  }
-
-  return { open, load };
+  return { load, reset: clear };
 })();

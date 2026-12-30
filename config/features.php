@@ -37,7 +37,7 @@ return [
         'developers'            => ['developer_api_keys' => 'API keys', 'developer_webhooks' => 'webhooks'],
         'ecommerce'             => ['ecom_stores' => 'stores', 'ecom_listings' => 'listings', 'ecom_orders' => 'orders'],
         'event_management'      => ['em_events' => 'events'],
-        'hotel_management'      => ['hotel_rooms' => 'rooms'],
+        'hotel_management'      => ['hotel_rooms' => 'rooms', 'hotel_bookings' => 'bookings'],
         'human_resources'       => ['hr_employees' => 'employees', 'hr_attendance_records' => 'attendance records'],
         'mail'                  => ['mail_mailboxes' => 'mailboxes', 'mail_messages' => 'messages'],
         'point_of_sale'         => ['pos_sales' => 'sales', 'pos_customers' => 'customers'],

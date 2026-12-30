@@ -231,13 +231,15 @@ class PosBackupRegistry
             'hotel' => [
                 'label' => 'Hotel',
                 'icon' => 'fa-hotel',
-                'description' => 'Rooms, room types, seasonal rates, packages',
+                'description' => 'Rooms, room types, seasonal rates, packages, bookings',
                 'tables' => [
                     ['table' => 'hotel_room_types'],
                     ['table' => 'hotel_rooms'],
                     ['table' => 'hotel_seasons'],
                     ['table' => 'hotel_season_prices', 'parent' => ['season_id', 'hotel_seasons']],
                     ['table' => 'hotel_packages'],
+                    ['table' => 'hotel_bookings'],
+                    ['table' => 'hotel_booking_lines', 'parent' => ['booking_id', 'hotel_bookings']],
                 ],
             ],
             'restaurant' => [

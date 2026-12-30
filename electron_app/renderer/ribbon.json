@@ -495,6 +495,14 @@
       "tab": "hotel",
       "groups": [
         {
+          "label": "Bookings",
+          "items": [
+            { "type": "lg", "id": "rb-hotel-add-booking", "icon": "fa-calendar-plus",      "label": "New\nBooking" },
+            { "type": "lg", "id": "rb-hotel-calendar",    "icon": "fa-table-cells",        "label": "Calendar" },
+            { "type": "lg", "id": "rb-hotel-bookings",    "icon": "fa-calendar-check",     "label": "Reservations" }
+          ]
+        },
+        {
           "label": "Rooms",
           "items": [
             { "type": "lg", "id": "rb-hotel-rooms",       "icon": "fa-bed",                "label": "Rooms" },

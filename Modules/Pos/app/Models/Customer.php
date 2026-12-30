@@ -12,7 +12,7 @@ class Customer extends Model
 {
     protected $table = 'pos_customers';
 
-    protected $fillable = ['business_id', 'client_uuid', 'name', 'phone', 'email', 'address', 'industry', 'notes', 'customer_type', 'customer_category_id', 'credit_limit', 'password'];
+    protected $fillable = ['business_id', 'client_uuid', 'name', 'phone', 'email', 'id_number', 'address', 'industry', 'notes', 'customer_type', 'customer_category_id', 'credit_limit', 'password'];
 
     protected $hidden = ['password'];
 

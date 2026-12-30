@@ -1,0 +1,68 @@
+'use strict';
+
+// Hotel tab: switches between Calendar, Reservations and Rooms & Rates, and holds the
+// small helpers those three share. Load before the other hotel-*.js files.
+window.HotelTab = (() => {
+  const VIEWS = {
+    calendar: { perm: 'hotel_bookings', part: () => window.HotelCalendar },
+    bookings: { perm: 'hotel_bookings', part: () => window.HotelBookings },
+    rooms:    { perm: 'hotel_rooms',    part: () => window.HotelRooms },
+  };
+  let view = null;
+  let businessId = null;
+
+  // ── Shared helpers ──────────────────────────────────────────────────────
+  const isOffline = res => res.offline || [0, 502, 503, 504].includes(res.status);
+  const errorOf = (res, fallback) => isOffline(res)
+    ? 'The hotel needs an internet connection. Try again when you are back online.'
+    : Object.values(res.body?.errors || {}).flat()[0] || res.body?.message || fallback;
+  const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+  // Dates are 'YYYY-MM-DD' strings in the hotel's own time, so they compare as text
+  const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const today = () => iso(new Date());
+  const addDays = (date, n) => { const [y, m, d] = date.split('-').map(Number); return iso(new Date(y, m - 1, d + n)); };
+  const nightsBetween = (from, to) => { const utc = s => Date.UTC(...s.split('-').map((v, i) => i === 1 ? v - 1 : +v)); return Math.round((utc(to) - utc(from)) / 864e5); };
+  const niceDate = (date, opts = { day: 'numeric', month: 'short', year: 'numeric' }) => new Date(`${date}T00:00:00`).toLocaleDateString('en-GB', opts);
+
+  // ── Views ───────────────────────────────────────────────────────────────
+  const allowed = v => hasMemberPerm(VIEWS[v].perm);
+
+  /** Runs each time the Hotel tab opens. */
+  function open() {
+    const id = state.config?.business_id ?? null;
+    if (id !== businessId) { // never show the last business while loading
+      businessId = id;
+      Object.values(VIEWS).forEach(v => v.part().reset());
+    }
+    if (!view || !allowed(view)) view = Object.keys(VIEWS).find(allowed);
+    if (!view) return;
+    $('#panel-hotel').dataset.view = view;
+    $$('#panel-hotel .fin-subnav-btn[data-hotel]').forEach(b => {
+      b.classList.toggle('active', b.dataset.hotel === view);
+      b.style.display = allowed(b.dataset.hotel) ? '' : 'none';
+    });
+    Object.keys(VIEWS).forEach(v => { $(`#hotel-${v}-view`).style.display = v === view ? 'flex' : 'none'; });
+    _sbSync();
+    VIEWS[view].part().load();
+  }
+
+  /** Open the Hotel tab on one view, from anywhere. */
+  function go(v) {
+    view = v;
+    activateTab('hotel'); // calls open()
+  }
+
+  /** Reload what is on screen, e.g. after a booking was saved. */
+  const refresh = () => { if (view) VIEWS[view].part().load(); };
+
+  $$('#panel-hotel .fin-subnav-btn[data-hotel]').forEach(b => b.addEventListener('click', () => { view = b.dataset.hotel; open(); }));
+  $('#rb-hotel-calendar')?.addEventListener('click', () => go('calendar'));
+  $('#rb-hotel-bookings')?.addEventListener('click', () => go('bookings'));
+  $('#rb-hotel-add-booking')?.addEventListener('click', () => {
+    if (!$('#panel-hotel').classList.contains('active') || view === 'rooms') go('bookings');
+    window.HotelBookings.create();
+  });
+
+  return { open, go, refresh, errorOf, plural, today, addDays, nightsBetween, niceDate };
+})();

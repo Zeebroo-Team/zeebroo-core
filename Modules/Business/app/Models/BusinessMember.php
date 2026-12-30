@@ -359,6 +359,7 @@ class BusinessMember extends Model
                 'color' => '#b45309',
                 'items' => [
                     ['key' => 'hotel_rooms', 'label' => 'Rooms & Rates', 'desc' => 'Manage hotel rooms, room status, room types, seasonal rates and packages'],
+                    ['key' => 'hotel_bookings', 'label' => 'Reservations', 'desc' => 'See the booking calendar, and add, change and cancel hotel bookings'],
                 ],
             ],
             [

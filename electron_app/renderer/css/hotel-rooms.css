@@ -1,7 +1,7 @@
 /* Hotel > Rooms & Rates (js/hotel-rooms.js). The toolbar, chips and footer reuse the
    Restaurant list classes (.finance-*, .rst-status-tab). */
 /* White page, also behind the status chips */
-#hotel-rooms-view, #hotel-rooms-view .finance-cards-wrap { background: var(--surface); }
+#panel-hotel > div, #panel-hotel .finance-cards-wrap { background: var(--surface); }
 .htl-info { flex: 1; min-width: 0; }
 .htl-btn {
   height: 28px; padding: 0 12px; flex-shrink: 0; border: 1px solid var(--border); border-radius: 7px;

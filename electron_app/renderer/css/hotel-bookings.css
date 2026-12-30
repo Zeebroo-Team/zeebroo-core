@@ -1,0 +1,115 @@
+/* Hotel > Calendar and Reservations, and the booking window (js/hotel-calendar.js,
+   js/hotel-bookings.js). Cards and buttons come from hotel-rooms.css. */
+
+/* ── Calendar ── */
+.hcl-nav { display: inline-flex; gap: 4px; }
+.hcl-title { min-width: 190px; font-size: 15px; font-weight: 700; color: var(--text); }
+.hcl-body { flex: 1; min-height: 0; overflow: auto; transition: opacity .15s; }
+.hcl-body.is-loading { opacity: .5; }
+.hcl-grid { min-width: calc(150px + var(--days) * 38px); }
+.hcl-row { display: flex; border-bottom: 1px solid var(--border-light); }
+.hcl-label {
+  position: sticky; left: 0; z-index: 3; width: 150px; flex-shrink: 0; padding: 9px 12px 9px 16px;
+  border-right: 1px solid var(--border-light); background: var(--surface); color: var(--text);
+}
+.hcl-label b { display: block; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hcl-label small { font-size: 11.5px; color: var(--text-muted); }
+.hcl-area { position: relative; flex: 1; min-width: 0; min-height: calc(42px + var(--lanes, 0) * 30px); }
+.hcl-cells { position: absolute; inset: 0; display: flex; }
+.hcl-day, .hcl-cell { flex: 1 1 0; min-width: 0; border: 0; border-right: 1px solid var(--border-light); background: none; font: inherit; }
+.hcl-head { position: sticky; top: 0; z-index: 5; background: var(--surface); }
+.hcl-head .hcl-label { z-index: 6; display: flex; align-items: center; font-size: 12px; color: var(--text-muted); }
+.hcl-day { display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--text); }
+.hcl-day small { font-size: 10.5px; color: var(--text-muted); }
+.hcl-day b { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 20px; font-size: 13px; }
+.hcl-day.is-today b { border-radius: 10px; background: #ff3b30; color: #fff; } /* like today in macOS Calendar */
+.hcl-cell { display: flex; justify-content: center; align-items: flex-start; padding: 9px 0 0; font-size: 12.5px; font-weight: 600; color: #15803d; cursor: pointer; }
+body.dark .hcl-cell { color: #4ade80; }
+.is-weekend { background: color-mix(in srgb, var(--text) 3%, transparent); }
+.hcl-cell:not(:disabled):hover, .hcl-cell:focus-visible { outline: none; background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.hcl-cell:disabled { cursor: default; color: var(--text-light); }
+.hcl-cell.is-full { color: #dc2626; font-size: 11.5px; }
+body.dark .hcl-cell.is-full { color: #f87171; }
+.hcl-bar {
+  --tone: #007aff;
+  position: absolute; z-index: 1; top: calc(36px + var(--lane) * 30px); height: 25px; padding: 0 9px;
+  left: calc(var(--left) / var(--days) * 100% + 1px); width: calc(var(--span) / var(--days) * 100% - 3px);
+  border: 0; border-left: 3px solid var(--tone); border-radius: 6px; overflow: hidden; cursor: pointer;
+  background: color-mix(in srgb, var(--tone) 18%, var(--surface)); color: var(--text); font: inherit; font-size: 12px; font-weight: 600; text-align: left;
+}
+.hcl-bar span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hcl-bar:hover, .hcl-bar:focus-visible { outline: none; background: color-mix(in srgb, var(--tone) 32%, var(--surface)); }
+.hcl-bar.is-now  { --tone: #34c759; }
+.hcl-bar.is-past { --tone: #8e8e93; }
+.hcl-bar.from-before { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.hcl-bar.goes-on { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.finance-footer.hcl-legend { flex-wrap: wrap; gap: 4px 16px; }
+.hcl-legend i { display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%; }
+.hcl-legend i.is-now  { background: #34c759; }
+.hcl-legend i.is-next { background: #007aff; }
+.hcl-legend i.is-past { background: #8e8e93; }
+
+/* ── Reservation cards ── */
+.hbk-stage { --tone: #007aff; flex-shrink: 0; padding: 3px 9px; border-radius: 20px; font-size: 11.5px; font-weight: 600; color: color-mix(in srgb, var(--tone) 72%, var(--text)); background: color-mix(in srgb, var(--tone) 14%, transparent); }
+.hbk-stage.is-ready { --tone: #34c759; }
+.hbk-stage.is-ooo   { --tone: #ff3b30; }
+.hbk-stage.is-past  { --tone: #8e8e93; }
+.htl-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ── Booking window ── */
+.mac-window.hbk-window { width: 580px; }
+.mac-window.hbk-window.is-narrow { width: 440px; }
+.mac-window.hbk-window.is-wide { width: 680px; }
+.hbk-info { align-self: center; margin-right: auto; font-size: 13px; font-weight: 600; color: var(--mac-text); }
+.mac-window.hbk-window .po-btn-ghost.hbk-danger { color: #ff3b30; }
+.hbk-nights { margin: 0 0 6px; }
+.hbk-group { margin-bottom: 14px; padding: 0 14px; border-radius: 10px; background: var(--mac-panel); box-shadow: 0 0 0 .5px var(--mac-line); }
+.hbk-head { margin: 0 2px 8px; font-size: 12px; font-weight: 600; color: var(--mac-muted); }
+
+.hbk-type { display: grid; grid-template-columns: minmax(0, 1fr) auto 190px; align-items: center; gap: 14px; min-height: 58px; padding: 8px 0; }
+.hbk-type + .hbk-type { border-top: 1px solid var(--mac-line); }
+.hbk-type.is-full { opacity: .55; }
+.hbk-type-name { font-size: 13.5px; font-weight: 600; }
+.hbk-type small { display: block; font-size: 11.5px; font-weight: 400; color: var(--mac-muted); }
+.hbk-type-price { font-size: 13px; font-weight: 600; text-align: right; white-space: nowrap; }
+.hbk-type-steps { display: flex; flex-direction: column; gap: 6px; }
+.hbk-type-steps label { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--mac-muted); }
+.hbk-stepper { display: inline-flex; align-items: center; border-radius: 7px; background: var(--mac-fill); }
+.hbk-stepper button { width: 30px; height: 26px; border: 0; border-radius: 7px; background: none; color: var(--mac-text); font-size: 10px; cursor: pointer; }
+.hbk-stepper button:hover:not(:disabled), .hbk-stepper button:focus-visible { outline: none; background: var(--mac-fill); }
+.hbk-stepper button:disabled { opacity: .3; cursor: default; }
+.hbk-stepper b { min-width: 28px; font-size: 13px; text-align: center; color: var(--mac-text); }
+
+.hbk-packs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+.hbk-pack {
+  position: relative; min-width: 0; padding: 10px 34px 10px 12px; border: 0; border-radius: 10px; text-align: left; cursor: pointer;
+  background: var(--mac-panel); color: var(--mac-text); font: inherit; box-shadow: 0 0 0 .5px var(--mac-line);
+}
+.hbk-pack b { display: block; font-size: 13px; }
+.hbk-pack small { display: block; font-size: 11.5px; color: var(--mac-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hbk-pack i { position: absolute; top: 11px; right: 11px; font-size: 15px; color: var(--mac-fill); }
+.hbk-pack.is-on, .hbk-pack:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--mac-accent); }
+.hbk-pack.is-on i { color: var(--mac-accent); }
+
+.hbk-guest-name { position: relative; }
+.mac-window .hbk-guest-name input[readonly] { opacity: .75; }
+.hbk-link { align-self: flex-start; padding: 0; border: 0; background: none; color: var(--mac-accent); font: inherit; font-size: 12px; cursor: pointer; }
+.hbk-found {
+  position: absolute; z-index: 5; top: calc(100% + 4px); left: 0; right: 0; padding: 5px; border-radius: 10px;
+  background: var(--mac-menu); backdrop-filter: blur(30px) saturate(180%); box-shadow: 0 0 0 .5px rgba(0,0,0,.18), 0 10px 30px rgba(0,0,0,.2);
+}
+.hbk-found button { display: flex; justify-content: space-between; gap: 12px; width: 100%; padding: 6px 10px; border: 0; border-radius: 6px; background: none; color: var(--mac-text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.hbk-found b { font-weight: 500; }
+.hbk-found small { font-size: 12px; color: var(--mac-muted); }
+.hbk-found button:hover, .hbk-found button:focus-visible { outline: none; background: var(--mac-accent); color: #fff; }
+.hbk-found button:hover small, .hbk-found button:focus-visible small { color: rgba(255,255,255,.85); }
+
+.hbk-sum-top { display: flex; flex-direction: column; align-items: center; gap: 3px; margin: 2px 0 16px; text-align: center; }
+.hbk-sum-top .htl-card-ico { --tone: #007aff; width: 44px; height: 44px; margin: 0 0 6px; }
+.hbk-sum-name { max-width: 100%; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.hbk-sum-price { font-size: 22px; font-weight: 700; letter-spacing: -.02em; }
+.hbk-sum-row { display: flex; justify-content: space-between; gap: 18px; padding: 8px 0; font-size: 13px; }
+.hbk-sum-row + .hbk-sum-row { border-top: 1px solid var(--mac-line); }
+.hbk-sum-row span { flex-shrink: 0; max-width: 60%; color: var(--mac-muted); }
+.hbk-sum-row b { min-width: 0; font-weight: 500; text-align: right; overflow-wrap: anywhere; white-space: pre-line; }
+.hbk-sum-row.is-strong b { font-weight: 700; }

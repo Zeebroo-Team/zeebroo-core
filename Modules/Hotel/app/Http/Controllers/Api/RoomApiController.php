@@ -35,7 +35,7 @@ class RoomApiController extends HotelApiController
     {
         $business = $this->business($request);
         $model = $this->findRoom($business, $room);
-        $model->update($this->validated($request, $business, $model));
+        $this->rooms->update($model, $this->validated($request, $business, $model));
 
         return response()->json(['data' => $this->format($model)]);
     }
@@ -54,7 +54,7 @@ class RoomApiController extends HotelApiController
 
     public function destroy(Request $request, int $room): JsonResponse
     {
-        $this->findRoom($this->business($request), $room)->delete();
+        $this->rooms->delete($this->findRoom($this->business($request), $room));
 
         return response()->json(['success' => true]);
     }

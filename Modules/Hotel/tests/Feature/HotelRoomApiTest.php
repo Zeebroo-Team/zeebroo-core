@@ -30,6 +30,8 @@ beforeEach(function () {
     }
     (require base_path('Modules/Hotel/database/migrations/2026_12_30_100000_create_hotel_rooms_table.php'))->up();
     htlRatesMigration()->up();
+    (require base_path('Modules/Pos/database/migrations/2026_06_02_100000_create_pos_customers_table.php'))->up();
+    (require base_path('Modules/Hotel/database/migrations/2026_12_30_120000_create_hotel_bookings_tables.php'))->up();
 
     DB::table('businesses')->insert([
         ['id' => 3, 'user_id' => 1, 'name' => 'Sea View'],
