@@ -65,7 +65,7 @@ window.HotelTab = (() => {
   const twoLines = (main, small) => `<b title="${escAttr(main)}">${escHtml(main)}</b>${small ? `<small title="${escAttr(small)}">${escHtml(small)}</small>` : ''}`;
 
   // ── Red numbers ─────────────────────────────────────────────────────────
-  // What is waiting for somebody, on the tab and its ribbon button; the Hotel tab itself gets a dot.
+  // What is waiting for somebody, on the tab and its ribbon button.
   const ALERTS = {
     desk:         { btn: '#rb-hotel-desk',     words: a => [[a.check_in, 'to check in'], [a.check_out, 'to check out']] },
     bookings:     { btn: '#rb-hotel-bookings', words: a => [[a.late, a.late === 1 ? 'guest has not arrived' : 'guests have not arrived']] },
@@ -92,18 +92,12 @@ window.HotelTab = (() => {
   }
 
   function paintAlerts(data) {
-    const all = [];
     Object.entries(ALERTS).forEach(([v, { btn, words }]) => {
       const parts = data[v] ? words(data[v]).filter(([n]) => n > 0) : [];
       const n = parts.reduce((sum, [count]) => sum + count, 0);
       const title = parts.map(([count, text]) => `${count} ${text}`).join(', ');
       setCount($(`#panel-hotel .fin-subnav-btn[data-hotel="${v}"]`), n, title);
       setCount($(btn), n, title);
-      if (n) all.push(title);
-    });
-    $$('.ribbon-tab[data-tab="hotel"], .sb-nav-item[data-tab="hotel"]').forEach(el => {
-      el.classList.toggle('has-alert-dot', all.length > 0);
-      if (all.length) el.title = all.join(', '); else el.removeAttribute('title');
     });
     _sbSync(); // copies the numbers to the sidebar
   }
