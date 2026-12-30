@@ -41,7 +41,7 @@
 .htl-seg-btn:hover { color: var(--text); }
 .htl-seg-btn.active { background: var(--surface); color: var(--accent); box-shadow: 0 1px 2px rgba(15,23,42,.12), 0 0 0 1px var(--border-light); }
 
-/* Room cards, grouped by floor */
+/* Cards. The bookings list also groups them under a heading (.htl-floor) */
 .htl-floor + .htl-floor { margin-top: 16px; }
 .htl-floor-head { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; font-size: 13px; font-weight: 700; color: var(--text); }
 .htl-floor-head span { font-size: 12px; font-weight: 400; color: var(--text-muted); }
@@ -79,9 +79,7 @@ body.dark .htl-card { --fill: rgba(118, 118, 128, .24); box-shadow: 0 0 0 .5px r
 .htl-state { display: inline-flex; align-items: center; gap: 7px; }
 /* Only the status is coloured, everything else is theme blue */
 .htl-state::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #34c759; }
-.htl-state:is(.is-occupied, .is-next)::before { background: var(--accent); }
-.htl-state.is-dirty::before { background: #ff9500; }
-.htl-state.is-out_of_order::before { background: #ff3b30; }
+.htl-state.is-next::before { background: var(--accent); }
 .htl-state.is-past::before { background: var(--text-light); }
 .htl-card-acts { display: flex; gap: 8px; margin-top: auto; }
 .htl-card .htl-btn { height: 30px; border: 0; border-radius: 8px; background: var(--fill); transition: background .13s, color .13s; }
@@ -91,6 +89,52 @@ body.dark .htl-card { --fill: rgba(118, 118, 128, .24); box-shadow: 0 0 0 .5px r
 .htl-card-top .htl-btn { background: transparent; color: var(--text-muted); }
 .htl-card-top .htl-btn:hover:not(:disabled) { color: var(--accent); }
 .htl-card-top .htl-btn.is-danger:hover:not(:disabled) { color: #dc2626; background: rgba(220, 38, 38, .10); }
+
+/* Rooms: one line per room. The box scrolls sideways on a small screen */
+.htl-rooms { container-type: inline-size; overflow-x: auto; border: 1px solid var(--border-light); border-radius: 12px; background: var(--surface); }
+.htl-table { width: 100%; min-width: 860px; border-collapse: collapse; font-size: 13px; color: var(--text); }
+.htl-table th { padding: 9px 14px; text-align: left; font-size: 12px; font-weight: 600; white-space: nowrap; color: var(--text-muted); background: color-mix(in srgb, var(--text) 3%, var(--surface)); }
+.htl-table td { padding: 11px 14px; border-top: 1px solid var(--border-light); vertical-align: middle; }
+.htl-table .num { text-align: right; padding-right: 28px; white-space: nowrap; }
+.htl-table tbody tr { cursor: pointer; }
+.htl-table tbody tr:hover { background: color-mix(in srgb, var(--accent) 5%, var(--surface)); }
+.htl-table td b, .htl-table td small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.htl-table td b { font-weight: 600; }
+.htl-table td small { margin-top: 1px; font-size: 12px; color: var(--text-muted); }
+.htl-none { color: var(--text-light); }
+.htl-col-room > div { display: flex; align-items: center; gap: 14px; }
+.htl-room-no { min-width: 52px; max-width: 150px; font-size: 19px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.htl-col-guest { max-width: 200px; }
+.htl-col-notes { max-width: 220px; }
+.htl-col-floor { max-width: 140px; }
+.htl-col-notes span, .htl-col-floor span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.htl-col-acts { width: 1%; white-space: nowrap; text-align: right; }
+.htl-col-acts .htl-btn { height: 32px; width: 32px; border: 0; background: transparent; color: var(--text-muted); }
+.htl-col-acts .htl-btn:hover:not(:disabled) { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.htl-col-acts .htl-btn.is-danger:hover:not(:disabled) { color: #dc2626; background: rgba(220, 38, 38, .10); }
+@container (max-width: 1040px) {
+  .htl-col-notes { display: none; }
+  .htl-table th, .htl-table td { padding-left: 8px; padding-right: 8px; }
+  .htl-table .num { padding-right: 16px; }
+  .htl-room-no { max-width: 84px; }
+  .htl-col-room > div { gap: 10px; }
+  .htl-table .htl-cond button { padding: 0 8px; }
+}
+.htl-pill { --tone: #34c759; display: inline-flex; align-items: center; gap: 7px; padding: 4px 11px 4px 9px; border-radius: 20px; font-size: 12px; font-weight: 600; white-space: nowrap; background: color-mix(in srgb, var(--tone) 13%, var(--surface)); }
+.htl-pill::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--tone); }
+.htl-pill.is-occupied { --tone: var(--accent); }
+.htl-pill.is-ooo { --tone: #ff3b30; }
+/* Clean / Dirty / Out of order switch; the chosen one is raised and shows its colour */
+.htl-cond { display: inline-flex; gap: 2px; padding: 3px; border-radius: 9px; background: color-mix(in srgb, var(--text) 6%, var(--surface)); cursor: default; }
+.htl-cond button { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px; border: 0; border-radius: 7px; background: transparent; color: var(--text-muted); font: inherit; font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.htl-cond button:hover:not(:disabled) { color: var(--text); }
+.htl-cond button:disabled { opacity: .45; cursor: default; }
+.htl-cond button:focus-visible { outline: 2px solid var(--accent); }
+.htl-cond button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgba(15,23,42,.14), 0 0 0 1px var(--border-light); }
+.htl-cond i:not(.fa) { display: none; width: 8px; height: 8px; border-radius: 50%; background: #34c759; }
+.htl-cond button[aria-pressed="true"] i:not(.fa) { display: block; }
+.htl-cond .is-dirty i:not(.fa) { background: #ff9500; }
+.htl-cond .is-out_of_order i:not(.fa) { background: #ff3b30; }
 
 /* Window forms */
 .htl-hint { margin: 0 0 14px; font-size: 12.5px; color: var(--mac-muted); }

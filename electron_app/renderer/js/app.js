@@ -55744,7 +55744,7 @@ async function rstKdsInit() {
 
 async function _rstKdsFetch() {
   const btn = $('#kds-refresh-btn');
-  if (btn) { btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i>'; btn.disabled = true; }
+  if (btn) { btn.innerHTML = '<i class="fa fa-rotate-right fa-spin"></i>'; btn.disabled = true; }
 
   const res = await API.rstKdsOrders();
 
@@ -69673,11 +69673,11 @@ async function submitDsCreate() {
     activateTab('mail');
     const btn  = $('#rb-mail-refresh');
     const icon = btn.querySelector('i');
-    icon.className = 'fa fa-spinner fa-spin';
+    icon.classList.add('fa-spin');
     btn.disabled   = true;
     if (_mailView === 'conv') await loadMailConversation();
     else                      await switchMailView(_mailView || 'compose');
-    icon.className = 'fa fa-rotate';
+    icon.classList.remove('fa-spin');
     btn.disabled   = false;
   });
 

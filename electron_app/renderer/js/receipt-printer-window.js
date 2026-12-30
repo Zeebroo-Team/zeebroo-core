@@ -149,7 +149,7 @@
       const btn = e.currentTarget;
       if (btn.disabled || !hasPrinting()) return;
       btn.disabled = true;
-      btn.querySelector('i').className = 'fa fa-spinner fa-spin';
+      btn.querySelector('i').className = 'fa fa-rotate fa-spin';
       const sel = el.querySelector('#rpw-name');
       const printers = await window.electronAPI.getPrinters().catch(() => []);
       sel.innerHTML = _rpwPrinterOptions(printers, sel.value);

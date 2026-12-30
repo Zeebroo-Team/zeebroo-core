@@ -123,7 +123,7 @@ async function kdsFetch({ manual = false } = {}) {
   if (kds.fetching) return;
   kds.fetching = true;
   const btn = $('btn-refresh');
-  if (manual) { btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i>'; btn.disabled = true; }
+  if (manual) { btn.innerHTML = '<i class="fa fa-rotate-right fa-spin"></i>'; btn.disabled = true; }
 
   const changes = kds.changes;
   const res = await api('GET', '/restaurant/orders?status=open&per_page=100&stations=1');

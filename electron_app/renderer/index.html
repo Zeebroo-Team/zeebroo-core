@@ -45,6 +45,7 @@
   <link rel="stylesheet" href="css/restaurant-expiry.css">
   <link rel="stylesheet" href="css/restaurant-reports.css">
   <link rel="stylesheet" href="css/restaurant-subnav.css">
+  <link rel="stylesheet" href="css/refresh-spin.css">
   <link rel="stylesheet" href="css/hotel-rooms.css">
   <link rel="stylesheet" href="css/hotel-bookings.css">
   <link rel="stylesheet" href="css/menu-designer.css">
@@ -5192,6 +5193,12 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <button class="ribbon-btn-lg" id="rb-hotel-reports"><i class="fa fa-chart-column"></i>Reports</button>
           </div>
           <div class="ribbon-group-label">Reports</div>
+        </div>
+        <div class="ribbon-group">
+          <div class="ribbon-group-content">
+            <button class="ribbon-btn-lg" id="rb-hotel-refresh" title="Reload the open hotel page"><i class="fa fa-arrows-rotate"></i>Refresh</button>
+          </div>
+          <div class="ribbon-group-label">Data</div>
         </div>
       </div><!-- /hotel page -->
 
@@ -29131,6 +29138,7 @@ def zeebroo_webhook():
 
 <script src="js/d3.min.js"></script>
 <script src="js/jsbarcode.min.js"></script>
+<script src="js/refresh-spin.js"></script>
 <script src="js/api.js"></script>
 <script src="js/search-select.js"></script>
 <script src="js/app.js"></script>

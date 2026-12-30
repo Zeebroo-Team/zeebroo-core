@@ -2,7 +2,9 @@
 
 const API = (() => {
   async function request(method, path, body = null) {
-    const res = await window.electronAPI.apiRequest(method, path, body);
+    const sent = window.electronAPI.apiRequest(method, path, body);
+    if (method === 'GET') window.RefreshSpin?.track(sent); // spins the clicked Refresh button
+    const res = await sent;
     if (res.status === 401) {
       window.dispatchEvent(new CustomEvent('api-unauthorized'));
     }

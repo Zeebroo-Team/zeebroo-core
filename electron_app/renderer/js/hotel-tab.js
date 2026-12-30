@@ -79,6 +79,7 @@ window.HotelTab = (() => {
   $('#rb-hotel-calendar')?.addEventListener('click', () => go('calendar'));
   $('#rb-hotel-bookings')?.addEventListener('click', () => go('bookings'));
   $('#rb-hotel-reports')?.addEventListener('click', () => go('reports'));
+  $('#rb-hotel-refresh')?.addEventListener('click', refresh);
   $('#rb-hotel-add-booking')?.addEventListener('click', () => {
     if (!$('#panel-hotel').classList.contains('active') || !['calendar', 'bookings'].includes(view)) go('bookings');
     window.HotelBookings.create();

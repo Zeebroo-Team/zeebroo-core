@@ -1,6 +1,6 @@
 'use strict';
 
-// Hotel > Rooms & Rates: room cards by floor, room types, seasonal rates, packages and the
+// Hotel > Rooms & Rates: a list of rooms, room types, seasonal rates, packages and the
 // price list of extra charges. The bill settings (service charge, tax) open from here too.
 // Server side: Modules/Hotel RoomApiController + RateApiController. Changes need the internet.
 window.HotelRooms = (() => {
@@ -12,7 +12,6 @@ window.HotelRooms = (() => {
     packages: { add: 'Add Package',   form: 'package' },
     extras:   { add: 'Add Charge',    form: 'extra' },
   };
-  const CONDITIONS = { clean: 'Clean', dirty: 'Dirty', out_of_order: 'Out of order' };
   const FILTERS = {
     all:          () => true,
     vacant:       r => !r.is_occupied && r.condition !== 'out_of_order',
@@ -102,10 +101,28 @@ window.HotelRooms = (() => {
     list.innerHTML = rows.length ? `<div class="htl-cards">${rows.map(row).join('')}</div>` : emptyHtml(icon, title, escHtml(text));
   }
 
+  const isGround = f => /^(g|ground)( floor)?$/i.test(f);
+  /** "1", "1 floor", "1st floor" and "Floor 1" are all typed by hand and all mean "Floor 1". */
+  function floorLabel(room) {
+    const f = String(room.floor ?? '').trim();
+    if (!f) return '';
+    if (isGround(f)) return 'Ground floor';
+    const n = f.match(/^(?:floor\s*)?(\d+)(?:st|nd|rd|th)?(?:\s*floor)?$/i);
+    if (n) return `Floor ${Number(n[1])}`;
+    return /floor/i.test(f) ? f : /^\d/.test(f) ? `Floor ${f}` : `${f} floor`;
+  }
+  // Ground floor first, then 1, 2, 10... Rooms without a floor go last.
+  const floorRank = label => !label ? 2 : isGround(label) ? 0 : 1;
+  const natural = (a, b) => String(a).localeCompare(String(b), undefined, { numeric: true });
+  function byFloor(a, b) {
+    const x = floorLabel(a), y = floorLabel(b);
+    return floorRank(x) - floorRank(y) || natural(x, y) || natural(a.name, b.name);
+  }
+
   function renderRooms(list) {
     const q = st.q.toLowerCase();
     const rows = st.rooms.filter(r => FILTERS[st.status](r)
-      && (!q || [r.name, typeOf(r)?.name, r.floor, r.notes, r.guest?.name].some(v => String(v ?? '').toLowerCase().includes(q))));
+      && (!q || [r.name, typeOf(r)?.name, r.floor, floorLabel(r), r.notes, r.guest?.name].some(v => String(v ?? '').toLowerCase().includes(q))));
     $('#htl-footer').textContent = st.rooms.length
       ? (rows.length === st.rooms.length ? '' : `${rows.length} of `) + plural(st.rooms.length, 'room') : '';
     if (!rows.length) {
@@ -115,18 +132,9 @@ window.HotelRooms = (() => {
       return;
     }
 
-    // Ground floor first, then 1, 2, 10... Rooms without a floor go last.
-    const floors = new Map();
-    rows.forEach(r => {
-      const f = r.floor || '';
-      if (!floors.has(f)) floors.set(f, []);
-      floors.get(f).push(r);
-    });
-    const rank = f => !f ? 2 : /^g(round)?( floor)?$/i.test(f) ? 0 : 1;
-    const sorted = [...floors].sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b, undefined, { numeric: true }));
-    list.innerHTML = sorted.map(([floor, rooms]) => `<section class="htl-floor">
-      <h3 class="htl-floor-head">${escHtml(!floor ? 'No floor set' : /floor/i.test(floor) ? floor : /^\d/.test(floor) ? `Floor ${floor}` : `${floor} floor`)}<span>${plural(rooms.length, 'room')}</span></h3>
-      <div class="htl-cards">${rooms.map(roomCard).join('')}</div></section>`).join('');
+    list.innerHTML = `<div class="htl-rooms"><table class="htl-table">
+      <thead><tr><th>Room</th><th>Floor</th><th>Status</th><th>Guest</th><th class="num">Tonight</th><th>Room condition</th><th class="htl-col-notes">Notes</th><th></th></tr></thead>
+      <tbody>${rows.sort(byFloor).map(roomRow).join('')}</tbody></table></div>`;
   }
 
   const cardRow = (label, value) => `<div class="htl-card-row"><span>${label}</span>${value}</div>`;
@@ -150,21 +158,30 @@ window.HotelRooms = (() => {
     </div>`;
   }
 
-  function roomCard(r) {
+  /** One line per room. The condition is set right in the row; clicking the row opens the form. */
+  function roomRow(r) {
     const type = typeOf(r);
     const rate = type && tonight(type);
-    const ooo = r.condition === 'out_of_order';
-    const tone = ooo ? 'ooo' : r.is_occupied ? 'occupied' : r.condition === 'dirty' ? 'dirty' : 'ready';
-    const act = (set, icon, label) => `<button type="button" class="htl-btn" data-htl-act="status" data-set='${JSON.stringify(set)}'><i class="fa ${icon}"></i> ${label}</button>`;
-    const rows = (rate ? cardRow(`Tonight${rate.season ? ` · ${escHtml(rate.season)}` : ''}`, `<b>${escHtml(formatMoney(rate.price))}</b>`) : '')
-      + (ooo ? '' : cardRow('Room', r.is_occupied ? state('occupied', 'Occupied') : state('vacant', 'Vacant')))
-      + cardRow(ooo ? 'Room' : 'Cleaning', state(r.condition, CONDITIONS[r.condition] || ''))
-      + (r.guest ? cardText('Guest', r.guest.name) + cardRow('Leaves', `<b>${niceDate(r.guest.check_out)}</b>`) : '')
-      + cardText('Notes', r.notes);
-    const acts = ooo ? act({ condition: 'clean' }, 'fa-check', 'Back in use') : `
-      ${r.condition === 'dirty' ? act({ condition: 'clean' }, 'fa-broom', 'Mark clean') : act({ condition: 'dirty' }, 'fa-broom', 'Mark dirty')}
-      ${r.is_occupied ? '' : `<button type="button" class="htl-btn is-icon" data-htl-act="status" data-set='{"condition":"out_of_order"}' title="Out of order" aria-label="Mark room ${escAttr(r.name)} out of order"><i class="fa fa-wrench"></i></button>`}`;
-    return cardHtml(r, tone, 'fa-bed', type ? `${escHtml(type.name)} · ${plural(type.max_guests, 'guest')}` : 'No room type', rows, acts);
+    const [key, label] = r.condition === 'out_of_order' ? ['ooo', 'Out of order'] : r.is_occupied ? ['occupied', 'Occupied'] : ['vacant', 'Vacant'];
+    const name = escAttr(r.name);
+    const two = (main, small) => `<b title="${escAttr(main)}">${escHtml(main)}</b>${small ? `<small title="${escAttr(small)}">${escHtml(small)}</small>` : ''}`;
+    const none = '<span class="htl-none">-</span>';
+    const choice = (condition, text) => {
+      const on = r.condition === condition, blocked = condition === 'out_of_order' && r.is_occupied;
+      return `<button type="button" class="is-${condition}" data-htl-act="status" data-set="${condition}" aria-pressed="${on}"${blocked ? ' disabled title="A guest is in this room"' : ''}><i></i>${text}</button>`;
+    };
+    return `<tr data-id="${r.id}">
+      <td class="htl-col-room"><div><span class="htl-room-no" title="${name}">${escHtml(r.name)}</span>
+        <span>${two(type ? type.name : 'No room type', type && plural(type.max_guests, 'guest'))}</span></div></td>
+      <td class="htl-col-floor">${floorLabel(r) ? `<span title="${escAttr(floorLabel(r))}">${escHtml(floorLabel(r))}</span>` : none}</td>
+      <td><span class="htl-pill is-${key}">${label}</span></td>
+      <td class="htl-col-guest">${r.guest ? two(r.guest.name, `Leaves ${niceDate(r.guest.check_out)}`) : none}</td>
+      <td class="num">${rate ? two(formatMoney(rate.price), rate.season) : none}</td>
+      <td><div class="htl-cond" role="group" aria-label="Condition of room ${name}">${choice('clean', 'Clean')}${choice('dirty', 'Dirty')}${choice('out_of_order', 'Out of order')}</div></td>
+      <td class="htl-col-notes">${r.notes ? `<span title="${escAttr(r.notes)}">${escHtml(r.notes)}</span>` : none}</td>
+      <td class="htl-col-acts"><button type="button" class="htl-btn is-icon" data-htl-act="edit" title="Edit" aria-label="Edit room ${name}"><i class="fa fa-pen"></i></button>
+        <button type="button" class="htl-btn is-icon is-danger" data-htl-act="delete" title="Delete" aria-label="Delete room ${name}"><i class="fa fa-trash"></i></button></td>
+    </tr>`;
   }
 
   const typeCard = t => cardHtml(t, 'type', 'fa-layer-group', `Up to ${plural(t.max_guests, 'guest')}`,
@@ -191,10 +208,12 @@ window.HotelRooms = (() => {
 
   // ── Card actions ────────────────────────────────────────────────────────
   async function setStatus(room, btn) {
-    const buttons = [...btn.closest('.htl-card').querySelectorAll('button')];
+    const condition = btn.dataset.set;
+    if (condition === room.condition) return;
+    const buttons = [...btn.closest('[data-id]').querySelectorAll('button')];
     buttons.forEach(b => { b.disabled = true; });
     btn.querySelector('i').className = 'fa fa-spinner fa-spin';
-    const res = await API.hotelRoomStatus(room.id, JSON.parse(btn.dataset.set));
+    const res = await API.hotelRoomStatus(room.id, { condition });
     const i = st.rooms.findIndex(r => r.id === room.id);
     if (res.status === 200 && i >= 0) st.rooms[i] = res.body.data;
     else if (res.status !== 200) toast(errorOf(res, 'Could not change the room'), 'error');
@@ -205,13 +224,14 @@ window.HotelRooms = (() => {
   async function remove(kind, item, btn) {
     const what = kind === 'room' ? `room ${item.name}` : item.name;
     if (!await _rstAsk(`Delete ${what}?`, 'This cannot be undone.', 'Delete')) return;
+    const label = btn.innerHTML;
     btn.disabled = true;
     btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i>';
     const res = await FORMS[kind].remove(item.id);
     // 404: already deleted on another PC, so just refresh the list
     if (res.status !== 200 && res.status !== 404) {
       btn.disabled = false;
-      btn.innerHTML = '<i class="fa fa-trash"></i>';
+      btn.innerHTML = label;
       toast(errorOf(res, `Could not delete ${what}`), 'error');
       return;
     }
@@ -433,7 +453,7 @@ window.HotelRooms = (() => {
     if (!item || btn?.disabled) return;
     if (act === 'delete') remove(VIEWS[st.view].form, item, btn);
     else if (act === 'status') setStatus(item, btn);
-    else openWindow(VIEWS[st.view].form, item);
+    else if (!e.target.closest('.htl-cond')) openWindow(VIEWS[st.view].form, item);
   });
   $('#htl-billing').addEventListener('click', () => { if (st.billing) openWindow('billing', st.billing); });
   $('#htl-add').addEventListener('click', () => openWindow(VIEWS[st.view].form));
