@@ -180,6 +180,20 @@ window.HotelBookings = (() => {
     <b>${value}</b>
     <button type="button" data-step-id="${id}" data-what="${what}" data-by="1"${value >= max ? ' disabled' : ''} aria-label="More"><i class="fa fa-plus"></i></button></span>`;
 
+  /** Everything about the guest except the name. */
+  function guestFields() {
+    const g = w.guest;
+    return `<label class="mac-field">Phone<input type="tel" class="po-field-input" id="hbk-phone" maxlength="40" value="${escAttr(g.phone ?? '')}"></label>
+        <label class="mac-field">ID or passport number<input type="text" class="po-field-input" id="hbk-idno" maxlength="60" value="${escAttr(g.id_number ?? '')}"></label>
+        <label class="mac-field rst-pow-full">Email<input type="email" class="po-field-input" id="hbk-email" maxlength="160" value="${escAttr(g.email ?? '')}"></label>
+        <div class="hbk-head rst-pow-full hbk-more">For the registration card (optional)</div>
+        <label class="mac-field">Nationality<input type="text" class="po-field-input" id="hbk-nation" maxlength="80" value="${escAttr(g.nationality ?? '')}"></label>
+        <label class="mac-field">Date of birth<input type="date" class="po-field-input" id="hbk-birth" min="1900-01-02" max="${today()}" value="${escAttr(g.birth_date ?? '')}"></label>
+        <label class="mac-field">Address<input type="text" class="po-field-input" id="hbk-address" maxlength="255" value="${escAttr(g.address ?? '')}"></label>
+        <label class="mac-field">Vehicle number<input type="text" class="po-field-input" id="hbk-vehicle" maxlength="40" value="${escAttr(w.vehicle_number ?? '')}"></label>
+        <label class="mac-field rst-pow-full">Notes<textarea class="po-field-input" id="hbk-notes" rows="2" maxlength="1000" placeholder="Late arrival, extra bed, airport pickup...">${escHtml(w.notes ?? '')}</textarea></label>`;
+  }
+
   const HTML = {
     dates: () => `${w.walkIn ? '<p class="htl-hint">The guest arrives now. Choose the departure date.</p>' : ''}<div class="rst-pow-grid">
         <label class="mac-field">${req('Arrival')}<input type="date" class="po-field-input" id="hbk-in" value="${w.check_in}"${w.booking ? '' : ` min="${today()}"`}${w.walkIn ? ' disabled' : ''}></label>
@@ -218,15 +232,7 @@ window.HotelBookings = (() => {
           <input type="text" class="po-field-input" id="hbk-name" maxlength="120" autocomplete="off" placeholder="Type a name, phone or ID to find a saved guest" value="${escAttr(g.name)}"${saved ? ' readonly' : ''}>
           ${saved ? '<button type="button" class="hbk-link" data-guest-clear>Choose another guest</button>' : ''}
           <div class="hbk-found" id="hbk-found" style="display:none"></div></div>
-        <label class="mac-field">Phone<input type="tel" class="po-field-input" id="hbk-phone" maxlength="40" value="${escAttr(g.phone ?? '')}"></label>
-        <label class="mac-field">ID or passport number<input type="text" class="po-field-input" id="hbk-idno" maxlength="60" value="${escAttr(g.id_number ?? '')}"></label>
-        <label class="mac-field rst-pow-full">Email<input type="email" class="po-field-input" id="hbk-email" maxlength="160" value="${escAttr(g.email ?? '')}"></label>
-        <div class="hbk-head rst-pow-full hbk-more">For the registration card (optional)</div>
-        <label class="mac-field">Nationality<input type="text" class="po-field-input" id="hbk-nation" maxlength="80" value="${escAttr(g.nationality ?? '')}"></label>
-        <label class="mac-field">Date of birth<input type="date" class="po-field-input" id="hbk-birth" min="1900-01-02" max="${today()}" value="${escAttr(g.birth_date ?? '')}"></label>
-        <label class="mac-field">Address<input type="text" class="po-field-input" id="hbk-address" maxlength="255" value="${escAttr(g.address ?? '')}"></label>
-        <label class="mac-field">Vehicle number<input type="text" class="po-field-input" id="hbk-vehicle" maxlength="40" value="${escAttr(w.vehicle_number ?? '')}"></label>
-        <label class="mac-field rst-pow-full">Notes<textarea class="po-field-input" id="hbk-notes" rows="2" maxlength="1000" placeholder="Late arrival, extra bed, airport pickup...">${escHtml(w.notes ?? '')}</textarea></label></div>
+        ${guestFields()}</div>
         <div class="rst-pow-grid hbk-guest-pay">
         ${w.booking ? '' : `<label class="mac-field">Advance paid<input type="number" class="po-field-input" id="hbk-adv" min="0" step="0.01" placeholder="0.00" value="${escAttr(w.advance_amount || '')}" data-wheel-blur></label>
         <label class="mac-field">Paid by<select class="po-field-input" id="hbk-method">${Object.entries(METHODS).map(([k, v]) => `<option value="${k}"${k === w.advance_method ? ' selected' : ''}>${v}</option>`).join('')}</select></label>`}
@@ -235,10 +241,19 @@ window.HotelBookings = (() => {
         <p class="htl-hint">The guest is saved in Customers. ${w.booking ? 'To take a payment, open the bill of this booking.' : 'The advance is counted in the cash drawer today when it is paid in cash. It becomes income at check-out.'}</p>`;
     },
 
+    /** Correct the guest of a saved booking, also after check-in. */
+    details: () => `<div class="rst-pow-grid">
+        <label class="mac-field rst-pow-full">${req('Guest name')}<input type="text" class="po-field-input" id="hbk-name" maxlength="120" autocomplete="off" value="${escAttr(w.guest.name)}"></label>
+        ${guestFields()}</div>
+        <p class="htl-hint">The name, contact and ID details are also changed in Customers and on other bookings of this guest.</p>`,
+
     confirm: () => summaryHtml({ ...w, ...priceWithBill(), paid_total: w.booking ? w.booking.paid_total : w.advance_amount, reference: w.booking?.reference, status: 'confirmed' }),
     view: () => {
       const link = (key, title, small) => `<button type="button" class="hbk-sum-row hbl-charge hbl-meal" data-hbk-open="${key}"><span class="htl-info"><span>${title}</span><small id="hbk-${key}-note">${small}</small></span><i class="fa fa-chevron-right"></i></button>`;
-      return `${summaryHtml(w.booking)}<div class="hbk-group">${link('messages', 'Messages to the guest', w.messages ? escHtml(window.HotelMessages.lastText(w.messages.history)) : 'Email or WhatsApp')}
+      const edit = canEditGuest();
+      const { guest: g, vehicle_number, notes } = w.booking;
+      const empty = ![g.phone, g.email, g.id_number, g.nationality, g.birth_date, g.address, vehicle_number, notes].some(Boolean);
+      return `${summaryHtml(w.booking, edit)}<div class="hbk-group">${edit && empty ? link('guest', 'Add guest details', 'Phone, email, ID and address') : ''}${link('messages', 'Messages to the guest', w.messages ? escHtml(window.HotelMessages.lastText(w.messages.history)) : 'Email or WhatsApp')}
         ${['confirmed', 'checked_in'].includes(w.booking.status) ? link('card', 'Registration card', 'Print it for the guest to sign') : ''}</div>`;
     },
 
@@ -274,7 +289,9 @@ window.HotelBookings = (() => {
       ${line(left >= 0 ? 'To pay' : w.booking ? 'To give back' : 'More than the total', formatMoney(Math.abs(left)), true)}`;
   }
 
-  function summaryHtml(b) {
+  const canEditGuest = () => ['confirmed', 'checked_in', 'checked_out'].includes(w.booking.status) && (hasMemberPerm('hotel_bookings') || hasMemberPerm('hotel_front_desk'));
+
+  function summaryHtml(b, edit = false) {
     const g = b.guest;
     const [tone, words] = stage(b);
     const closed = ['cancelled', 'no_show'].includes(b.status);
@@ -289,18 +306,18 @@ window.HotelBookings = (() => {
       <div class="hbk-group">${costRows(b)}
         ${b.paid_total ? line(b.booking === null ? `Advance (${METHODS[b.advance_method]})` : b.sale_number && closed ? 'Advance kept' : 'Paid', `- ${formatMoney(b.paid_total)}`) : ''}
         ${closed ? '' : line(balanceOf(b) < 0 ? 'To give back' : 'To pay', formatMoney(Math.abs(balanceOf(b))), true)}</div></div>
-      ${details ? `<div class="hbk-group hbk-details">${details}</div>` : ''}`;
+      ${details ? `${edit ? '<div class="hbk-head hbk-head-edit"><span>Guest details</span><button type="button" class="hbk-link" data-hbk-open="guest" aria-label="Edit guest details">Edit</button></div>' : ''}<div class="hbk-group hbk-details">${details}</div>` : ''}`;
   }
 
   const NO_GUEST = { customer_id: null, name: '', phone: null, email: null, id_number: null, nationality: null, birth_date: null, address: null };
-  const SIZE = { dates: 'is-narrow', rooms: 'is-wide', guest: 'is-guest', confirm: 'is-narrow', view: 'is-booking', money: '' };
+  const SIZE = { dates: 'is-narrow', rooms: 'is-wide', guest: 'is-guest', details: 'is-wide', confirm: 'is-booking', view: 'is-booking', money: '' };
 
   function draw(step, slide = '', message = '') {
     const change = () => {
       w.step = step;
       win.className = `mac-window rst-pow-window hbk-window ${SIZE[step]}`;
       $('#hbk-title').textContent = step === 'view' ? w.booking.reference
-        : { dates: w.booking ? 'Change Booking' : w.walkIn ? 'Walk-in Guest' : 'New Booking', rooms: 'Choose Rooms', guest: 'Guest', confirm: 'Confirm Booking', money: w.closeAs === 'no_show' ? 'Did Not Come' : 'Cancel Booking' }[step];
+        : { dates: w.booking ? 'Change Booking' : w.walkIn ? 'Walk-in Guest' : 'New Booking', rooms: 'Choose Rooms', guest: 'Guest', details: 'Guest Details', confirm: 'Confirm Booking', money: w.closeAs === 'no_show' ? 'Did Not Come' : 'Cancel Booking' }[step];
       const box = $('#hbk-form');
       box.className = '';
       box.innerHTML = HTML[step]();
@@ -311,7 +328,7 @@ window.HotelBookings = (() => {
     };
     if (slide) macGlideSize(win, change); else change();
     if (slide) win.querySelector('.mac-scroll').scrollTop = 0;
-    const focus = { dates: w.walkIn ? '#hbk-out' : '#hbk-in', guest: w.guest.customer_id ? '#hbk-phone' : '#hbk-name' }[step];
+    const focus = { dates: w.walkIn ? '#hbk-out' : '#hbk-in', guest: w.guest.customer_id ? '#hbk-phone' : '#hbk-name', details: '#hbk-name' }[step];
     if (focus) setTimeout(() => $(focus)?.focus({ preventScroll: true }), 60);
   }
 
@@ -329,6 +346,8 @@ window.HotelBookings = (() => {
         checked_in: () => desk ? (b.stays.every(s => s.arrived_on === today()) ? btn('undo', 'Undo check-in') : '') + btn('check_out', 'Check out', 'po-btn-primary') : btn('close', 'Close'),
         checked_out: () => btn('close', 'Close'),
       }[b.status]?.() ?? btn('close', 'Close') + (book ? btn('restore', 'Restore booking', 'po-btn-primary') : ''));
+    } else if (w.step === 'details') {
+      buttons = btn('view', 'Back') + btn('next', 'Save', 'po-btn-primary');
     } else if (w.step === 'money') {
       buttons = btn('view', 'Back') + btn('close_booking', w.closeAs === 'no_show' ? 'Close booking' : 'Cancel booking', 'po-btn-primary');
     } else {
@@ -349,7 +368,7 @@ window.HotelBookings = (() => {
 
   /** Keep what is typed on this step, so Back and Continue lose nothing. */
   function capture() {
-    if (w.step !== 'guest') return;
+    if (w.step !== 'guest' && w.step !== 'details') return;
     const val = id => $(id).value.trim();
     Object.assign(w.guest, { name: val('#hbk-name'), phone: val('#hbk-phone') || null, id_number: val('#hbk-idno') || null, email: val('#hbk-email') || null,
       nationality: val('#hbk-nation') || null, birth_date: val('#hbk-birth') || null, address: val('#hbk-address') || null });
@@ -400,15 +419,33 @@ window.HotelBookings = (() => {
       return problem ? showError(problem) : draw('rooms', 'htl-slide-next');
     }
     if (w.step === 'rooms') return chosen().length ? draw('guest', 'htl-slide-next') : showError('Choose at least one room.');
-    if (w.step === 'guest') {
+    if (w.step === 'guest' || w.step === 'details') {
       if (!w.guest.name) return showError('Enter the guest name.');
       if (!$('#hbk-email').checkValidity()) return showError('Check the email address.');
       if (!$('#hbk-birth').checkValidity()) return showError('Check the date of birth.');
+      if (w.step === 'details') return saveGuest(btn);
       if (w.advance_amount < 0) return showError('The advance cannot be below zero.');
       if (w.advance_amount > priceWithBill().bill_total) return showError('The advance cannot be more than the total.');
       return draw('confirm', 'htl-slide-next');
     }
     return save(btn);
+  }
+
+  /** Back always leaves the booking as it was saved. */
+  function resetGuest() {
+    const b = w.booking;
+    Object.assign(w, { guest: { ...b.guest }, notes: b.notes, vehicle_number: b.vehicle_number ?? null });
+  }
+
+  async function saveGuest(btn) {
+    const res = await working(btn, 'Saving...', () => API.hotelUpdateGuest(w.booking.id,
+      { today: today(), guest: w.guest, notes: w.notes, vehicle_number: w.vehicle_number }));
+    if (res.status !== 200) return showError(errorOf(res, 'Could not save the guest details. Try again.'));
+    w.booking = res.body.data;
+    resetGuest();
+    draw('view', 'htl-slide-back');
+    toast('Guest details are saved', 'success');
+    window.HotelTab.refresh();
   }
 
   async function save(btn) {
@@ -575,7 +612,7 @@ window.HotelBookings = (() => {
     else if (act === 'next') next(btn);
     else if (act === 'check_in' || act === 'check_out') { close(); window.HotelFrontDesk[act === 'check_in' ? 'checkIn' : 'checkOut'](w.booking); }
     else if (act === 'bill') openBill(btn);
-    else if (act === 'view') draw('view', 'htl-slide-back');
+    else if (act === 'view') { resetGuest(); draw('view', 'htl-slide-back'); }
     else if (act === 'close_booking') setStatus(w.closeAs, btn, { advance: w.advance, advance_method: $('#hbk-back-method')?.value ?? null, paid_total: w.booking.paid_total });
     else if (act === 'undo') undoCheckIn(btn);
     else if (act === 'edit') draw('dates', 'htl-slide-next');
@@ -603,7 +640,7 @@ window.HotelBookings = (() => {
     drawFooter();
   });
   form.addEventListener('input', e => {
-    if (e.target.id === 'hbk-name' && !w.guest.customer_id) searchGuests(e.target.value.trim());
+    if (e.target.id === 'hbk-name' && w.step === 'guest' && !w.guest.customer_id) searchGuests(e.target.value.trim());
     if (e.target.id === 'hbk-adv' || e.target.id === 'hbk-method') {
       capture();
       $('#hbk-pay-rows').innerHTML = guestPayRows();
@@ -612,7 +649,8 @@ window.HotelBookings = (() => {
   form.addEventListener('click', e => {
     if (busy) return;
     const t = sel => e.target.closest(sel);
-    if (t('[data-hbk-open]')) (t('[data-hbk-open]').dataset.hbkOpen === 'card' ? printCard : openMessages)(t('[data-hbk-open]'));
+    if (t('[data-hbk-open="guest"]')) { resetGuest(); draw('details', 'htl-slide-next'); }
+    else if (t('[data-hbk-open]')) (t('[data-hbk-open]').dataset.hbkOpen === 'card' ? printCard : openMessages)(t('[data-hbk-open]'));
     else if (t('[data-nights]')) {
       w.check_out = addDays(w.check_in, Number(t('[data-nights]').dataset.nights));
       $('#hbk-out').value = w.check_out;

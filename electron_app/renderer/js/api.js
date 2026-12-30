@@ -757,6 +757,7 @@ const API = (() => {
     hotelBookings:       (params)   => request('GET',    `/hotel/bookings?${new URLSearchParams(params)}`),
     hotelCreateBooking:  (body)     => request('POST',   '/hotel/bookings', body),
     hotelUpdateBooking:  (id, body) => request('PUT',    `/hotel/bookings/${id}`, body),
+    hotelUpdateGuest:    (id, body) => request('PUT',    `/hotel/bookings/${id}/guest`, body),
     hotelBookingStatus:  (id, body) => request('PATCH',  `/hotel/bookings/${id}/status`, body),
     hotelAvailability:   (params)   => request('GET',    `/hotel/availability?${new URLSearchParams(params)}`),
     hotelCalendar: (from, days, today) => request('GET', `/hotel/calendar?from=${from}&days=${days}&today=${today}`),

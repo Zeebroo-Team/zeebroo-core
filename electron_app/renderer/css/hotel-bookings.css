@@ -114,6 +114,8 @@ body.dark .hcl-cell.is-full { color: #f87171; }
 .hbk-guest-name { position: relative; }
 .mac-window .hbk-guest-name input[readonly] { opacity: .75; }
 .hbk-link { align-self: flex-start; padding: 0; border: 0; background: none; color: var(--mac-accent); font: inherit; font-size: 12px; cursor: pointer; }
+.hbk-head-edit { display: flex; align-items: baseline; justify-content: space-between; }
+.hbk-head-edit .hbk-link:focus-visible { outline: 2px solid var(--mac-accent); outline-offset: 3px; border-radius: 4px; }
 .hbk-found {
   position: absolute; z-index: 5; top: calc(100% + 4px); left: 0; right: 0; padding: 5px; border-radius: 10px;
   background: var(--mac-menu); backdrop-filter: blur(30px) saturate(180%); box-shadow: 0 0 0 .5px rgba(0,0,0,.18), 0 10px 30px rgba(0,0,0,.2);

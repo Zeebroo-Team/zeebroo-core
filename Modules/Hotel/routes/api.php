@@ -36,6 +36,7 @@ Route::middleware(['auth:sanctum', EnsureSubscriptionSettled::class, EnsureFeatu
         Route::post('/bookings',          [BookingApiController::class, 'store'])->name('bookings.store');
         Route::get('/bookings/{booking}', [BookingApiController::class, 'show'])->whereNumber('booking')->name('bookings.show');
         Route::put('/bookings/{booking}', [BookingApiController::class, 'update'])->whereNumber('booking')->name('bookings.update');
+        Route::put('/bookings/{booking}/guest', [BookingApiController::class, 'guest'])->whereNumber('booking')->name('bookings.guest');
         Route::patch('/bookings/{booking}/status', [BookingApiController::class, 'status'])->whereNumber('booking')->name('bookings.status');
 
         // Front desk

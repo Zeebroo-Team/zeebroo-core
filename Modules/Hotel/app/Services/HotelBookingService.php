@@ -15,6 +15,8 @@ use Modules\Pos\Models\Customer;
 
 class HotelBookingService
 {
+    private const GUEST_DETAILS = ['phone', 'email', 'id_number', 'nationality', 'birth_date', 'address'];
+
     public function __construct(
         private readonly HotelAvailabilityService $availability,
         private readonly HotelPaymentService $payments,
@@ -133,6 +135,44 @@ class HotelBookingService
     }
 
     /**
+     * Correct the guest, vehicle and notes. Dates, rooms and money stay as they are.
+     * Unlike save(), an empty detail removes the saved one; a detail that was not sent is kept.
+     *
+     * @param array<string, mixed> $data validated by BookingApiController
+     */
+    public function updateGuest(Business $business, HotelBooking $booking, array $data): HotelBooking
+    {
+        $newCustomer = null;
+        $booking = DB::transaction(function () use ($business, $booking, $data, &$newCustomer): HotelBooking {
+            Business::whereKey($business->id)->lockForUpdate()->first();
+            $booking = HotelBooking::with('customer')->findOrFail($booking->id);
+            if (in_array($booking->status, ['cancelled', 'no_show'], true)) {
+                $this->fail('status', 'This booking is closed. Restore it before you change it.');
+            }
+
+            $customer = $booking->customer;
+            if ($customer) {
+                $customer->update(Arr::only($data['guest'], ['name', ...self::GUEST_DETAILS]));
+            } else { // deleted from Customers meanwhile
+                [$customer, $isNew] = $this->guest($business, $data['guest']);
+                $newCustomer = $isNew ? $customer : null;
+            }
+            $booking->update(['pos_customer_id' => $customer->id] + Arr::only($data, ['vehicle_number', 'notes']));
+            // Bookings are searched and sorted by their own copy of the name and phone
+            HotelBooking::where('business_id', $business->id)->where('pos_customer_id', $customer->id)
+                ->update(['guest_name' => $customer->name, 'guest_phone' => $customer->phone]);
+
+            return HotelBooking::with(HotelBooking::PARTS)->findOrFail($booking->id);
+        });
+
+        if ($newCustomer) {
+            $this->announceCustomer($business, $newCustomer);
+        }
+
+        return $booking;
+    }
+
+    /**
      * Cancel, mark as no-show, or restore. A restored booking needs its rooms to be free again.
      * Money that was paid is given back or kept when the booking is closed.
      *
@@ -201,7 +241,7 @@ class HotelBookingService
     private function guest(Business $business, array $guest): array
     {
         $own = Customer::where('business_id', $business->id);
-        $details = array_filter(Arr::only($guest, ['phone', 'email', 'id_number', 'nationality', 'birth_date', 'address']));
+        $details = array_filter(Arr::only($guest, self::GUEST_DETAILS));
         $customer = ! empty($guest['customer_id']) ? $own->findOrFail($guest['customer_id'])
             : (isset($details['phone']) ? $own->where('name', $guest['name'])->where('phone', $details['phone'])->first() : null);
         if ($customer) {

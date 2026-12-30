@@ -131,6 +131,44 @@ it('saves the optional details for the registration card', function () {
     }
 });
 
+it('corrects the guest details without touching the stay, also after check-in', function () {
+    $guest = ['name' => 'Nimal', 'phone' => '0771', 'email' => 'n@example.com', 'address' => 'Gale'];
+    $id = $this->postJson(HBK_API.'/bookings', hbk(['guest' => $guest, 'notes' => 'Late']))->assertCreated()->json('data.id');
+    $other = $this->postJson(HBK_API.'/bookings', hbk())->assertCreated()->json('data.id');
+    $url = HBK_API."/bookings/$id/guest";
+
+    DB::table('hotel_bookings')->where('id', $id)->update(['status' => 'checked_in']);
+    // Empty removes, not sent keeps
+    $this->putJson($url, ['guest' => ['name' => 'Nimal Perera', 'phone' => '0772', 'email' => null], 'vehicle_number' => 'CAB-1'])->assertOk()
+        ->assertJsonPath('data.guest.name', 'Nimal Perera')->assertJsonPath('data.guest.email', null)->assertJsonPath('data.guest.address', 'Gale')
+        ->assertJsonPath('data.vehicle_number', 'CAB-1')->assertJsonPath('data.notes', 'Late')
+        ->assertJsonPath('data.status', 'checked_in')->assertJsonPath('data.total', 200);
+    expect(DB::table('pos_customers')->count())->toBe(1)
+        ->and(DB::table('hotel_bookings')->where('id', $other)->value('guest_name'))->toBe('Nimal Perera')
+        ->and(DB::table('hotel_bookings')->where('id', $other)->value('vehicle_number'))->toBeNull();
+
+    $this->putJson($url, ['guest' => ['name' => '']])->assertJsonValidationErrors('guest.name');
+    $this->putJson($url, ['guest' => ['name' => 'Nimal', 'email' => 'nope']])->assertJsonValidationErrors('guest.email');
+    foreach (['checked_out' => 200, 'cancelled' => 422, 'no_show' => 422] as $status => $code) {
+        DB::table('hotel_bookings')->where('id', $id)->update(['status' => $status]);
+        $this->putJson($url, ['guest' => ['name' => 'Nimal']])->assertStatus($code);
+    }
+
+    // The customer was deleted: the guest is saved again
+    DB::table('hotel_bookings')->where('id', $id)->update(['status' => 'checked_in', 'pos_customer_id' => null]);
+    DB::table('pos_customers')->delete();
+    $this->putJson($url, ['guest' => ['name' => 'Kamal']])->assertOk()->assertJsonPath('data.guest.name', 'Kamal');
+    expect(DB::table('pos_customers')->pluck('name')->all())->toBe(['Kamal']);
+
+    DB::table('business_members')->insert(['user_id' => 8, 'business_id' => 3, 'role' => 'staff', 'status' => 'active', 'permissions' => json_encode(['hotel_rooms'])]);
+    hbkActAs(8);
+    $this->putJson($url, ['guest' => ['name' => 'Nimal']])->assertForbidden();
+    DB::table('business_members')->update(['permissions' => json_encode(['hotel_front_desk'])]);
+    $this->putJson($url, ['guest' => ['name' => 'Nimal']])->assertOk();
+    hbkActAs(2);
+    $this->withHeader('X-Business-Id', '4')->putJson($url, ['guest' => ['name' => 'Nimal']])->assertNotFound();
+});
+
 it('prices each night by its season and adds the package', function () {
     DB::table('hotel_seasons')->insert(['id' => 1, 'business_id' => 3, 'name' => 'Peak', 'start_date' => '2027-01-11', 'end_date' => '2027-01-20']);
     DB::table('hotel_season_prices')->insert(['season_id' => 1, 'room_type_id' => 1, 'price_per_night' => 150]);

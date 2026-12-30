@@ -27,6 +27,19 @@ class BookingApiController extends HotelApiController
     /** Staff at the front desk book walk-in guests with these too. */
     private const DESK = ['hotel_bookings', 'hotel_front_desk'];
 
+    private const GUEST_MESSAGES = ['guest.birth_date.*' => 'Check the date of birth.'];
+
+    private const GUEST_NAMES = [
+        'guest.name'      => 'guest name',
+        'guest.phone'     => 'phone number',
+        'guest.email'     => 'email',
+        'guest.id_number' => 'ID or passport number',
+        'guest.nationality' => 'nationality',
+        'guest.birth_date' => 'date of birth',
+        'guest.address'   => 'address',
+        'vehicle_number'  => 'vehicle number',
+    ];
+
     public function __construct(
         private readonly HotelBookingService $bookings,
         private readonly HotelAvailabilityService $availability,
@@ -157,6 +170,16 @@ class BookingApiController extends HotelApiController
         return response()->json(['data' => $this->format($this->bookings->save($business, $this->validated($request, $business), $today, $this->user($request, $business), $model), $today)]);
     }
 
+    /** Correct the guest details only. Works after check-in and check-out too. */
+    public function guest(Request $request, int $booking): JsonResponse
+    {
+        $business = $this->business($request, ...self::DESK);
+        $model = $this->find($business, $booking);
+        $data = $request->validate($this->guestRules(), self::GUEST_MESSAGES, self::GUEST_NAMES);
+
+        return response()->json(['data' => $this->format($this->bookings->updateGuest($business, $model, $data), $this->today($request))]);
+    }
+
     public function status(Request $request, int $booking): JsonResponse
     {
         $business = $this->business($request, self::PERMISSION);
@@ -200,7 +223,7 @@ class BookingApiController extends HotelApiController
     /** @return array<string, mixed> */
     private function validated(Request $request, Business $business): array
     {
-        $data = $request->validate($this->dateRules() + [
+        $data = $request->validate($this->dateRules() + $this->guestRules() + [
             'lines'                => ['required', 'array', 'min:1'],
             'lines.*.room_type_id' => ['required', 'integer', 'distinct'],
             'lines.*.rooms'        => ['required', 'integer', 'min:1', 'max:1000'],
@@ -208,8 +231,28 @@ class BookingApiController extends HotelApiController
             'package_id'           => ['nullable', 'integer', Rule::exists('hotel_packages', 'id')->where('business_id', $business->id)],
             'total'                => ['required', 'numeric', 'min:0'], // what the user saw, compared with the server's own total
             'bill_total'           => ['nullable', 'numeric', 'min:0'], // the same with service charge and tax, for a new booking
-            'guest'                => ['required', 'array'],
             'guest.customer_id'    => ['nullable', 'integer', Rule::exists('pos_customers', 'id')->where('business_id', $business->id)],
+            'advance_amount'       => ['nullable', 'numeric', 'min:0'],
+            'advance_method'       => ['nullable', Rule::requiredIf((float) $request->input('advance_amount') > 0), Rule::in(array_keys(HotelBooking::PAY_METHODS))],
+        ], $this->dateMessages() + self::GUEST_MESSAGES + [
+            'lines.required'           => 'Choose at least one room.',
+            'package_id.exists'        => 'This package was deleted. Choose another one.',
+            'guest.customer_id.exists' => 'This guest was deleted from Customers. Enter the guest again.',
+        ], $this->dateNames() + self::GUEST_NAMES + [
+            'lines.*.rooms'   => 'number of rooms',
+            'lines.*.guests'  => 'number of guests',
+            'advance_method'  => 'payment method',
+        ]);
+        $this->checkLength($data);
+
+        return $data;
+    }
+
+    /** @return array<string, list<string>> */
+    private function guestRules(): array
+    {
+        return [
+            'guest'                => ['required', 'array'],
             'guest.name'           => ['required', 'string', 'max:120'],
             'guest.phone'          => ['nullable', 'string', 'max:40'],
             'guest.email'          => ['nullable', 'email', 'max:160'],
@@ -218,30 +261,8 @@ class BookingApiController extends HotelApiController
             'guest.birth_date'     => ['nullable', 'date_format:Y-m-d', 'after:1900-01-01', 'before:tomorrow'],
             'guest.address'        => ['nullable', 'string', 'max:255'],
             'vehicle_number'       => ['nullable', 'string', 'max:40'],
-            'advance_amount'       => ['nullable', 'numeric', 'min:0'],
-            'advance_method'       => ['nullable', Rule::requiredIf((float) $request->input('advance_amount') > 0), Rule::in(array_keys(HotelBooking::PAY_METHODS))],
             'notes'                => ['nullable', 'string', 'max:1000'],
-        ], $this->dateMessages() + [
-            'lines.required'           => 'Choose at least one room.',
-            'package_id.exists'        => 'This package was deleted. Choose another one.',
-            'guest.birth_date.*'       => 'Check the date of birth.',
-            'guest.customer_id.exists' => 'This guest was deleted from Customers. Enter the guest again.',
-        ], $this->dateNames() + [
-            'lines.*.rooms'   => 'number of rooms',
-            'lines.*.guests'  => 'number of guests',
-            'guest.name'      => 'guest name',
-            'guest.phone'     => 'phone number',
-            'guest.email'     => 'email',
-            'guest.id_number' => 'ID or passport number',
-            'guest.nationality' => 'nationality',
-            'guest.birth_date' => 'date of birth',
-            'guest.address'   => 'address',
-            'vehicle_number'  => 'vehicle number',
-            'advance_method'  => 'payment method',
-        ]);
-        $this->checkLength($data);
-
-        return $data;
+        ];
     }
 
     /** @return array<string, list<string>> */
