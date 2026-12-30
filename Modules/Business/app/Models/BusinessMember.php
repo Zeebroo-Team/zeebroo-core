@@ -362,6 +362,7 @@ class BusinessMember extends Model
                     ['key' => 'hotel_bookings', 'label' => 'Reservations', 'desc' => 'See the booking calendar, and add, change and cancel hotel bookings'],
                     ['key' => 'hotel_front_desk', 'label' => 'Front Desk', 'desc' => 'Check guests in and out, take walk-in guests, change rooms and departure dates'],
                     ['key' => 'hotel_discount', 'label' => 'Give discounts', 'desc' => 'Take a % or an amount off a hotel bill, with a reason'],
+                    ['key' => 'hotel_reopen_bill', 'label' => 'Open closed bills', 'desc' => 'Open a hotel bill again after check-out to correct a mistake. This cancels its sale'],
                 ],
             ],
             [

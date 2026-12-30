@@ -2,7 +2,7 @@
 
 namespace Modules\Hotel\Services;
 
-use Carbon\CarbonImmutable;
+use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\Business\Models\Business;
@@ -15,7 +15,10 @@ use Modules\Hotel\Models\HotelStay;
 /** Check-in, check-out, room change and a new departure date. $today is the hotel's own date (Y-m-d). */
 class HotelFrontDeskService
 {
-    public function __construct(private readonly HotelAvailabilityService $availability) {}
+    public function __construct(
+        private readonly HotelAvailabilityService $availability,
+        private readonly HotelPaymentService $payments,
+    ) {}
 
     /** @param list<int> $roomIds one room for every room that was booked */
     public function checkIn(Business $business, int $bookingId, array $roomIds, string $today): HotelBooking
@@ -58,19 +61,14 @@ class HotelFrontDeskService
         });
     }
 
-    /** @param array{total: float|string, paid_amount?: float|string|null, paid_method?: ?string} $data */
-    public function checkOut(Business $business, int $bookingId, array $data, string $today): HotelBooking
+    /** The bill is settled and becomes a sale: see HotelPaymentService::settle(). */
+    public function checkOut(Business $business, int $bookingId, array $data, User $user, string $today): HotelBooking
     {
-        return $this->locked($business, $bookingId, 'checked_in', function (HotelBooking $booking) use ($data, $today): void {
-            $total = $booking->bill()['total'];
-            $this->ensureSameTotal($total, $data['total']);
-            $paid = (float) ($data['paid_amount'] ?? 0);
-            if ($paid > max(0, round($total - (float) $booking->advance_amount, 2))) {
-                $this->fail('paid_amount', 'The payment cannot be more than what is left to pay.');
-            }
+        return $this->locked($business, $bookingId, 'checked_in', function (HotelBooking $booking) use ($business, $data, $user, $today): void {
+            $this->payments->settle($business, $booking, $user, $data);
             HotelRoom::whereIn('id', $booking->stays->pluck('room_id')->filter())->update(['condition' => 'dirty']);
             $booking->stays()->update(['left_on' => $today]);
-            $booking->update(['status' => 'checked_out', 'paid_amount' => $paid, 'paid_method' => $paid > 0 ? $data['paid_method'] : null]);
+            $booking->update(['status' => 'checked_out']);
         });
     }
 
@@ -158,7 +156,7 @@ class HotelFrontDeskService
     {
         return DB::transaction(function () use ($business, $bookingId, $status, $change): HotelBooking {
             Business::whereKey($business->id)->lockForUpdate()->first();
-            $booking = HotelBooking::with('lines', 'stays')->where('business_id', $business->id)->findOrFail($bookingId);
+            $booking = HotelBooking::with(HotelBooking::PARTS)->where('business_id', $business->id)->findOrFail($bookingId);
             if ($booking->status !== $status) {
                 $this->fail('status', match ($booking->status) {
                     'checked_in'  => 'This guest is already checked in.',

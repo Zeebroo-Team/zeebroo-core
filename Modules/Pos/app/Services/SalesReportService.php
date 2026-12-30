@@ -7,6 +7,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Modules\Business\Models\Business;
+use Modules\Hotel\Services\HotelPaymentService;
 use Modules\Pos\Models\Sale;
 
 /**
@@ -81,6 +82,8 @@ class SalesReportService
         $walkinCount     = 0;
         $largestSale     = 0.0;
 
+        $hotelPaid = HotelPaymentService::methodsOfSales($business, $posCompleted->filter(fn ($s) => (float) ($s->job_advance_amount ?? 0) > 0)->pluck('id')->all());
+
         foreach ($posCompleted as $s) {
             $amt  = (float) $s->total;
             $when = Carbon::parse($s->sold_at);
@@ -110,7 +113,10 @@ class SalesReportService
             // A repair job's advance, paid when the job was taken in
             $advance = min($amt - $gift, (float) ($s->job_advance_amount ?? 0));
             if ($advance > 0) {
-                $this->bump($byPayment, 'job_advance', $advance);
+                // A hotel bill shows how the guest paid it
+                foreach ($hotelPaid[$s->id] ?? null ?: ['' => $advance] as $method => $part) {
+                    $this->bump($byPayment, $method === '' ? 'job_advance' : 'hotel_'.$method, $part);
+                }
             }
             $rest = $amt - $gift - $advance;
             if ($rest > 0 || ($gift <= 0 && $advance <= 0)) {
@@ -1237,6 +1243,10 @@ class SalesReportService
         $labels = Sale::paymentMethodLabels() + [
             'gift_card'     => 'Gift card',
             'job_advance'   => 'Job advance',
+            'hotel_cash'    => 'Hotel - cash',
+            'hotel_card'    => 'Hotel - card',
+            'hotel_bank'    => 'Hotel - bank transfer',
+            'hotel_other'   => 'Hotel - other',
             'bank_transfer' => 'Bank transfer',
             'cheque'        => 'Cheque',
             'invoice'       => 'Invoice (unspecified)',

@@ -7,6 +7,8 @@ use Illuminate\Support\Facades\Schema;
 use Modules\Pos\Http\Middleware\EnsureFeatureInPlan;
 use Modules\Pos\Http\Middleware\EnsureSubscriptionSettled;
 
+require_once __DIR__.'/../Support/pos_tables.php';
+
 const HTL_API = '/api/v1/pos/hotel';
 const HTL_ROOMS = HTL_API.'/rooms';
 
@@ -34,6 +36,8 @@ beforeEach(function () {
     (require base_path('Modules/Hotel/database/migrations/2026_12_30_120000_create_hotel_bookings_tables.php'))->up();
     htlStaysMigration()->up();
     (require base_path('Modules/Hotel/database/migrations/2026_12_30_140000_create_hotel_bill_tables.php'))->up();
+    hotelPosTables();
+    (require base_path('Modules/Hotel/database/migrations/2026_12_30_150000_create_hotel_payments_table.php'))->up();
 
     DB::table('businesses')->insert([
         ['id' => 3, 'user_id' => 1, 'name' => 'Sea View'],
@@ -181,6 +185,9 @@ it('needs the rooms permission for staff', function () {
 
 it('moves old rooms to room types without losing a price', function () {
     DB::table('hotel_room_types')->delete();
+    foreach (['150000_create_hotel_payments_table', '140000_create_hotel_bill_tables'] as $later) {
+        (require base_path("Modules/Hotel/database/migrations/2026_12_30_$later.php"))->down();
+    }
     htlStaysMigration()->down();
     htlRatesMigration()->down();
     $old = fn (string $name, float $price, string $status, int $business = 3) => ['business_id' => $business, 'name' => $name,

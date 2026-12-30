@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Modules\Pos\Models\Customer;
+use Modules\Pos\Models\Sale;
 
 class HotelBooking extends Model
 {
@@ -16,19 +17,19 @@ class HotelBooking extends Model
 
     public const MAX_NIGHTS = 365;
 
-    public const PAY_METHODS = ['cash', 'card', 'bank', 'other'];
+    public const PAY_METHODS = ['cash' => 'Cash', 'card' => 'Card', 'bank' => 'Bank transfer', 'other' => 'Other'];
 
     public const DISCOUNT_TYPES = ['percent', 'amount'];
 
     /** What the booking and bill windows show. */
-    public const PARTS = ['lines', 'customer', 'stays', 'charges'];
+    public const PARTS = ['lines', 'customer', 'stays', 'charges', 'payments', 'sale'];
 
     protected $table = 'hotel_bookings';
 
     protected $fillable = [
         'business_id', 'number', 'status', 'check_in', 'check_out', 'pos_customer_id', 'guest_name', 'guest_phone',
-        'package_id', 'package_name', 'package_total', 'total', 'advance_amount', 'advance_method',
-        'paid_amount', 'paid_method', 'notes', 'discount_type', 'discount_value', 'discount_reason', 'discount_by',
+        'package_id', 'package_name', 'package_total', 'total', 'notes', 'pos_sale_id', 'bill_reopened',
+        'discount_type', 'discount_value', 'discount_reason', 'discount_by',
     ];
 
     protected $casts = [
@@ -39,12 +40,12 @@ class HotelBooking extends Model
         'package_id'      => 'integer',
         'package_total'   => 'decimal:2',
         'total'           => 'decimal:2',
-        'advance_amount'  => 'decimal:2',
-        'paid_amount'     => 'decimal:2',
+        'pos_sale_id'     => 'integer',
+        'bill_reopened'   => 'boolean',
         'discount_value'  => 'decimal:2',
     ];
 
-    protected $attributes = ['status' => 'confirmed'];
+    protected $attributes = ['status' => 'confirmed', 'bill_reopened' => false];
 
     public function lines(): HasMany
     {
@@ -66,10 +67,32 @@ class HotelBooking extends Model
         return $this->hasMany(HotelBillEvent::class, 'booking_id');
     }
 
-    /** Charges and discounts can change until check-out. */
+    public function payments(): HasMany
+    {
+        return $this->hasMany(HotelPayment::class, 'booking_id');
+    }
+
+    /** Made at check-out, or when the advance of a cancelled booking is kept. */
+    public function sale(): BelongsTo
+    {
+        return $this->belongsTo(Sale::class, 'pos_sale_id');
+    }
+
+    public static function reference(int $number): string
+    {
+        return sprintf('BK-%04d', $number);
+    }
+
+    /** All payments, less what was given back. */
+    public function paid(): float
+    {
+        return round((float) $this->payments->sum('amount'), 2);
+    }
+
+    /** The bill can change until check-out, and again after it is reopened. */
     public function billIsOpen(): bool
     {
-        return in_array($this->status, ['confirmed', 'checked_in'], true);
+        return in_array($this->status, ['confirmed', 'checked_in'], true) || $this->bill_reopened;
     }
 
     /**

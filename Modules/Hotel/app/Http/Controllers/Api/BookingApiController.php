@@ -141,7 +141,7 @@ class BookingApiController extends HotelApiController
             $this->business($request, self::PERMISSION); // the front desk alone books walk-in guests only
         }
 
-        return response()->json(['data' => $this->format($this->bookings->save($business, $data, $today), $today)], 201);
+        return response()->json(['data' => $this->format($this->bookings->save($business, $data, $today, $this->user($request, $business)), $today)], 201);
     }
 
     public function update(Request $request, int $booking): JsonResponse
@@ -151,18 +151,23 @@ class BookingApiController extends HotelApiController
 
         $today = $this->today($request);
 
-        return response()->json(['data' => $this->format($this->bookings->save($business, $this->validated($request, $business), $today, $model), $today)]);
+        return response()->json(['data' => $this->format($this->bookings->save($business, $this->validated($request, $business), $today, $this->user($request, $business), $model), $today)]);
     }
 
     public function status(Request $request, int $booking): JsonResponse
     {
         $business = $this->business($request, self::PERMISSION);
         $model = $this->find($business, $booking);
-        $status = $request->validate(['status' => ['required', Rule::in(HotelBooking::STATUSES)]])['status'];
+        $data = $request->validate([
+            'status'         => ['required', Rule::in(HotelBooking::STATUSES)],
+            'advance'        => ['nullable', Rule::in(['give_back', 'keep'])], // for a cancelled booking that has payments
+            'advance_method' => ['nullable', 'required_if:advance,give_back', Rule::in(array_keys(HotelBooking::PAY_METHODS))],
+            'paid_total'     => ['nullable', 'required_with:advance', 'numeric'], // what the user saw
+        ], [], ['advance_method' => 'payment method']);
 
         $today = $this->today($request);
 
-        return response()->json(['data' => $this->format($this->bookings->setStatus($business, $model, $status, $today), $today)]);
+        return response()->json(['data' => $this->format($this->bookings->setStatus($business, $model, $data, $today, $this->user($request, $business)), $today)]);
     }
 
     // ── Checks ──────────────────────────────────────────────────────────────
@@ -206,7 +211,7 @@ class BookingApiController extends HotelApiController
             'guest.email'          => ['nullable', 'email', 'max:160'],
             'guest.id_number'      => ['nullable', 'string', 'max:60'],
             'advance_amount'       => ['nullable', 'numeric', 'min:0'],
-            'advance_method'       => ['nullable', Rule::requiredIf((float) $request->input('advance_amount') > 0), Rule::in(HotelBooking::PAY_METHODS)],
+            'advance_method'       => ['nullable', Rule::requiredIf((float) $request->input('advance_amount') > 0), Rule::in(array_keys(HotelBooking::PAY_METHODS))],
             'notes'                => ['nullable', 'string', 'max:1000'],
         ], $this->dateMessages() + [
             'lines.required'           => 'Choose at least one room.',

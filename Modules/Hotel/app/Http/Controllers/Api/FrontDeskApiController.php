@@ -4,7 +4,6 @@ namespace Modules\Hotel\Http\Controllers\Api;
 
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 use Modules\Business\Models\Business;
 use Modules\Hotel\Http\Controllers\Api\Concerns\FormatsBookings;
 use Modules\Hotel\Models\HotelBooking;
@@ -72,13 +71,9 @@ class FrontDeskApiController extends HotelApiController
     public function checkOut(Request $request, int $booking): JsonResponse
     {
         $business = $this->desk($request);
-        $data = $request->validate([
-            'total'       => ['required', 'numeric'], // what the user saw
-            'paid_amount' => ['nullable', 'numeric', 'min:0'],
-            'paid_method' => ['nullable', Rule::requiredIf((float) $request->input('paid_amount') > 0), Rule::in(HotelBooking::PAY_METHODS)],
-        ], [], ['paid_amount' => 'payment', 'paid_method' => 'payment method']);
+        $data = $this->validatedSettlement($request);
 
-        return $this->answer($request, $this->desk->checkOut($business, $booking, $data, $this->today($request)));
+        return $this->answer($request, $this->desk->checkOut($business, $booking, $data, $this->user($request, $business), $this->today($request)));
     }
 
     public function move(Request $request, int $stay): JsonResponse

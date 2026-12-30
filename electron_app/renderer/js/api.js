@@ -760,6 +760,7 @@ const API = (() => {
     hotelAddCharge:      (id, body) => request('POST',   `/hotel/bookings/${id}/charges`, body),
     hotelRemoveCharge:   (id, chargeId, body) => request('POST', `/hotel/bookings/${id}/charges/${chargeId}/remove`, body),
     hotelSetDiscount:    (id, body) => request('PUT',    `/hotel/bookings/${id}/discount`, body),
+    hotelBillDo:         (id, what, body) => request('POST', `/hotel/bookings/${id}/bill/${what}`, body), // payments | give-back | reopen | close
     hotelRemoveDiscount: (id, today) => request('DELETE', `/hotel/bookings/${id}/discount?today=${today}`),
     hotelGuests:         (q)        => request('GET',    `/hotel/guests?q=${encodeURIComponent(q)}`),
 

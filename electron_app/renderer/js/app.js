@@ -3119,7 +3119,7 @@ async function _salSelectSale(id) {
   // Repair job advance, paid when the job was taken in
   const jobAdvAmt = parseFloat(sale.job_advance_amount || 0);
   if (jobAdvAmt > 0.005) {
-    totalsHTML += `<div class="sal-total-row"><span class="label">Job advance</span><span>-${formatMoney(jobAdvAmt, {currency: cur})}</span></div>`;
+    totalsHTML += `<div class="sal-total-row"><span class="label">Advance paid</span><span>-${formatMoney(jobAdvAmt, {currency: cur})}</span></div>`;
   }
   const isCreditSale = sale.payment_method === 'credit';
   if (isCreditSale) {
@@ -66537,6 +66537,7 @@ async function submitDsCreate() {
       { key: 'hotel_bookings', label: 'Reservations', desc: 'See the booking calendar, and add, change and cancel hotel bookings' },
       { key: 'hotel_front_desk', label: 'Front Desk', desc: 'Check guests in and out, take walk-in guests, change rooms and departure dates' },
       { key: 'hotel_discount', label: 'Give discounts', desc: 'Take a % or an amount off a hotel bill, with a reason' },
+      { key: 'hotel_reopen_bill', label: 'Open closed bills', desc: 'Open a hotel bill again after check-out to correct a mistake. This cancels its sale' },
     ]},
     { key: 'mail', label: 'Mail', icon: 'fa-envelope', color: '#0ea5e9', items: [
       { key: 'mail_inbox',     label: 'Inbox & Conversations', desc: 'Read, reply to and manage incoming email conversations' },

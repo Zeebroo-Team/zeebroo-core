@@ -1,0 +1,265 @@
+<?php
+
+namespace Modules\Hotel\Services;
+
+use App\Models\User;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
+use Modules\Account\Models\Account;
+use Modules\Account\Services\AccountService;
+use Modules\Business\Models\Business;
+use Modules\Hotel\Models\HotelBooking;
+use Modules\Hotel\Models\HotelPayment;
+use Modules\Pos\Models\Sale;
+use Modules\Pos\Models\SaleItem;
+use Modules\Pos\Services\CustomerCreditService;
+use Modules\Pos\Services\PosSettingsService;
+use Modules\Pos\Services\SaleRevertService;
+use Modules\Pos\Services\SaleService;
+
+/**
+ * Hotel money and the POS. A payment goes to the cash drawer and the deposit account on the
+ * day it is taken. The sale made at check-out is covered by those payments (like the advance
+ * of a repair job), so it adds the income once and never the money again.
+ *
+ * Call the changes inside a transaction that holds the lock on the business.
+ */
+class HotelPaymentService
+{
+    public function __construct(
+        private readonly AccountService $accounts,
+        private readonly PosSettingsService $settings,
+        private readonly CustomerCreditService $credit,
+    ) {}
+
+    /** Take a payment, or give money back when the amount is below zero. */
+    public function record(Business $business, HotelBooking $booking, User $user, float $amount, string $method, ?string $note = null): void
+    {
+        $amount = round($amount, 2);
+        $payment = $booking->payments()->create([
+            'amount' => $amount, 'method' => $method, 'note' => $note, 'user_name' => $this->nameOf($user), 'paid_at' => now(),
+        ]);
+        $booking->billEvents()->create([
+            'text'      => ($amount < 0 ? 'Given back: ' : 'Paid: ').number_format(abs($amount), 2).' ('.HotelBooking::PAY_METHODS[$method].')',
+            'reason'    => $note,
+            'user_name' => $this->nameOf($user),
+        ]);
+        $booking->load('payments');
+        $this->postToAccount($business, $booking, $user, $payment);
+    }
+
+    /**
+     * Everything is agreed: take or give back what is left and make the sale. What stays
+     * unpaid goes on the guest's customer credit, only when the staff member chose that.
+     *
+     * @param array{total: float|string, paid_total: float|string, paid_amount?: float|string|null, paid_method?: ?string, credit?: ?bool} $data
+     */
+    public function settle(Business $business, HotelBooking $booking, User $user, array $data): void
+    {
+        $bill = $booking->bill();
+        if (abs($bill['total'] - (float) $data['total']) >= 0.01) {
+            $this->fail('total', 'The bill was changed while this window was open. Close it and try again.');
+        }
+        $this->ensureSamePaid($booking, $data['paid_total']);
+
+        $due = round($bill['total'] - $booking->paid(), 2);
+        $amount = round((float) ($data['paid_amount'] ?? 0), 2);
+        if ($due < 0) {
+            $this->record($business, $booking, $user, $due, $data['paid_method'] ?? $this->fail('paid_method', 'Choose how you give the money back.'), 'Paid more than the bill');
+        } elseif ($amount > $due) {
+            $this->fail('paid_amount', 'The payment cannot be more than what is left to pay.');
+        } elseif ($amount > 0) {
+            $this->record($business, $booking, $user, $amount, $data['paid_method'], 'Check-out');
+        }
+
+        $unpaid = max(0, round($bill['total'] - $booking->paid(), 2));
+        if ($unpaid > 0) {
+            if (empty($data['credit'])) {
+                $this->fail('paid_amount', number_format($unpaid, 2).' is not paid yet. Take the full payment, or leave it as customer credit.');
+            }
+            if (! $booking->pos_customer_id) {
+                $this->fail('paid_amount', 'This guest was deleted from Customers, so the balance cannot be left as credit. Take the full payment.');
+            }
+            $this->credit->assertWithinLimit($business, $booking->pos_customer_id, $unpaid);
+        }
+
+        $lines = $booking->lines->map(fn ($l) => $this->line($l->type_name.', '.$this->nights($booking), $l->rooms, (float) $l->total))->all();
+        if ($booking->package_name) {
+            $lines[] = $this->line($booking->package_name, 1, (float) $booking->package_total);
+        }
+        foreach ($booking->charges as $c) {
+            $lines[] = [$c->name, (float) $c->quantity, (float) $c->price, (float) $c->total];
+        }
+        $this->sell($business, $booking, $user, $lines, $bill['subtotal'], $bill['discount'], $unpaid, 'Hotel booking');
+        $booking->update(['bill_reopened' => false]);
+    }
+
+    /** The guest did not come and the hotel keeps what was paid: it becomes income now. */
+    public function keepAdvance(Business $business, HotelBooking $booking, User $user): void
+    {
+        $paid = $booking->paid();
+        $this->sell($business, $booking, $user, [['Advance kept', 1, $paid, $paid]], $paid, 0, 0, 'Advance kept, hotel booking');
+        $booking->billEvents()->create(['text' => 'Advance kept: '.number_format($paid, 2), 'user_name' => $this->nameOf($user)]);
+    }
+
+    /** Take the sale back. The payments stay on the booking. */
+    public function cancelSale(Business $business, HotelBooking $booking, User $user, string $reason): void
+    {
+        $sale = $booking->pos_sale_id ? Sale::find($booking->pos_sale_id) : null;
+        if ($sale?->creditPayments()->exists()) {
+            $this->fail('status', 'The guest has already paid part of the credit for this bill, so it cannot be opened again.');
+        }
+        $booking->update(['pos_sale_id' => null]); // first: a sale that belongs to a booking cannot be reverted
+        if ($sale && ! $sale->isVoid()) {
+            app(SaleRevertService::class)->revert($sale, $business, $user, 'other', $reason);
+        }
+    }
+
+    /** The user saw another amount as paid: a payment was added meanwhile, maybe by this same click sent twice. */
+    public function ensureSamePaid(HotelBooking $booking, float|string $seen): void
+    {
+        if (abs($booking->paid() - (float) $seen) >= 0.01) {
+            $this->fail('paid_total', 'Another payment was saved for this booking meanwhile. Check the bill first.');
+        }
+    }
+
+    // ── For the POS ─────────────────────────────────────────────────────────
+
+    /** Net cash taken for hotel bookings on a day, for the cash drawer. */
+    public static function cashForDate(Business $business, string $date): float
+    {
+        if (! self::installed()) {
+            return 0.0;
+        }
+
+        return round((float) self::payments($business)->where('p.method', 'cash')->where('p.is_old', false)->whereDate('p.paid_at', $date)->sum('p.amount'), 2);
+    }
+
+    /**
+     * How the guests paid the given sales.
+     *
+     * @param list<int> $saleIds
+     * @return array<int, array<string, float>> sale id => method => amount
+     */
+    public static function methodsOfSales(Business $business, array $saleIds): array
+    {
+        if ($saleIds === [] || ! self::installed()) {
+            return [];
+        }
+        $methods = [];
+        foreach (array_chunk($saleIds, 1000) as $ids) {
+            foreach (self::payments($business)->whereIn('b.pos_sale_id', $ids)->groupBy('b.pos_sale_id', 'p.method')
+                ->selectRaw('b.pos_sale_id as sale, p.method, SUM(p.amount) as total')->get() as $row) {
+                $methods[(int) $row->sale][$row->method] = round((float) $row->total, 2);
+            }
+        }
+
+        return $methods;
+    }
+
+    /** A hotel bill is changed in the Hotel tab only, so the booking and its sale always agree. */
+    public static function ensureNotHotelSale(Sale $sale): void
+    {
+        $number = self::installed() ? DB::table('hotel_bookings')->where('pos_sale_id', $sale->id)->value('number') : null;
+        if ($number !== null) {
+            throw ValidationException::withMessages(['sale' => 'This is the bill of hotel booking '.HotelBooking::reference((int) $number).'. Open the booking in the Hotel tab to change it.']);
+        }
+    }
+
+    private static function installed(): bool
+    {
+        return Schema::hasTable('hotel_payments');
+    }
+
+    private static function payments(Business $business): Builder
+    {
+        return DB::table('hotel_payments as p')->join('hotel_bookings as b', 'b.id', '=', 'p.booking_id')->where('b.business_id', $business->id);
+    }
+
+    // ── Helpers ─────────────────────────────────────────────────────────────
+
+    /** @param list<array{0: string, 1: int|float, 2: float, 3: float}> $lines name, quantity, unit price, total */
+    private function sell(Business $business, HotelBooking $booking, User $user, array $lines, float $subtotal, float $discount, float $unpaid, string $note): void
+    {
+        $total = round($subtotal - $discount, 2);
+        // The method that brought in the most, for lists that show one method per sale
+        $main = $booking->payments->groupBy('method')->map(fn ($p) => $p->sum('amount'))->sortDesc()->keys()->first() ?? 'cash';
+        $sale = $business->sales()->create([
+            'user_id'            => $user->id,
+            'pos_customer_id'    => $booking->pos_customer_id,
+            'sale_number'        => app(SaleService::class)->nextSaleNumber($business),
+            'status'             => Sale::STATUS_COMPLETED,
+            'payment_method'     => $unpaid > 0 ? Sale::PAYMENT_CREDIT : ($main === 'cash' ? Sale::PAYMENT_CASH : Sale::PAYMENT_CARD),
+            'channel'            => Sale::CHANNEL_RETAIL,
+            'subtotal'           => $subtotal,
+            'discount_amount'    => $discount,
+            'total'              => $total,
+            'amount_paid'        => round($total - $unpaid, 2),
+            'job_advance_amount' => round($total - $unpaid, 2), // in the drawer and account already
+            'notes'              => $note.' '.HotelBooking::reference($booking->number),
+            'sold_at'            => now(),
+            'is_settled'         => true,
+            'settled_at'         => now(),
+        ]);
+        foreach (array_values($lines) as $i => [$name, $quantity, $price, $lineTotal]) {
+            SaleItem::create(['pos_sale_id' => $sale->id, 'product_name' => mb_substr($name, 0, 255), 'quantity' => $quantity,
+                'unit_sell_price' => round($price, 2), 'line_total' => $lineTotal, 'sort_order' => $i]);
+        }
+        $booking->update(['pos_sale_id' => $sale->id]);
+    }
+
+    /** Several rooms as a quantity, or as one line when the total does not divide evenly. */
+    private function line(string $name, int $quantity, float $total): array
+    {
+        $unit = round($total / $quantity, 2);
+
+        return abs($unit * $quantity - $total) < 0.005 ? [$name, $quantity, $unit, $total] : ["$quantity x $name", 1, $total, $total];
+    }
+
+    private function nights(HotelBooking $booking): string
+    {
+        $nights = (int) $booking->check_in->diffInDays($booking->check_out);
+
+        return $nights.($nights === 1 ? ' night' : ' nights');
+    }
+
+    /** Move the deposit account, when the business uses one. */
+    private function postToAccount(Business $business, HotelBooking $booking, User $user, HotelPayment $payment): void
+    {
+        $settings = $this->settings->forBusiness($business);
+        $id = ! empty($settings['use_deposit_account']) ? $settings['default_deposit_account_id'] ?? null : null;
+        $account = $id ? Account::whereKey($id)->where('business_id', $business->id)->lockForUpdate()->first() : null;
+        if (! $account) {
+            return;
+        }
+        $amount = abs((float) $payment->amount);
+        $back = (float) $payment->amount < 0;
+        $back ? $this->accounts->applyBalanceDeduction($account, $amount) : $this->accounts->applyBalanceAddition($account, $amount);
+        $payment->ledgerTransactions()->create([
+            'business_id'       => $business->id,
+            'user_id'           => $user->id,
+            'deduct_account_id' => $account->id,
+            'occurrence_date'   => $payment->paid_at->toDateString(),
+            'amount'            => $amount,
+            'currency'          => (string) get_settings('business.currency', '', $business) ?: null,
+            'meta'              => [
+                'payment_method'    => $payment->method,
+                'booking_number'    => HotelBooking::reference($booking->number),
+                'settlement_source' => $back ? 'hotel_refund' : 'hotel_payment',
+                'direction'         => $back ? 'expense' : 'income',
+            ],
+        ]);
+    }
+
+    private function nameOf(User $user): ?string
+    {
+        return $user->name ? mb_substr($user->name, 0, 120) : null;
+    }
+
+    private function fail(string $field, string $message): never
+    {
+        throw ValidationException::withMessages([$field => $message]);
+    }
+}

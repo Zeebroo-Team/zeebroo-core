@@ -1,6 +1,6 @@
 'use strict';
 
-// Hotel: the guest's bill. Rooms, package, extra charges, discount and what is left to pay, with
+// Hotel: the guest's bill. Rooms, package, extra charges, discount, payments and what is left to pay, with
 // the history of changes. Opened from the front desk, a booking and check-out.
 // Server side: Modules/Hotel BillApiController. Load after hotel-bookings.js.
 window.HotelBill = (() => {
@@ -23,16 +23,45 @@ window.HotelBill = (() => {
     <div class="htl-chips hbl-chips">${ideas.map(r => `<button type="button" class="htl-chip" data-reason="${escAttr(r)}">${escHtml(r)}</button>`).join('')}</div>`;
   const subtotal = () => r2(w.bill.booking.total + w.bill.booking.charges_total);
 
+  const methodOptions = Object.entries(METHODS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
+  const when = at => at ? new Date(at).toLocaleString('en-GB', { ...SHORT, hour: '2-digit', minute: '2-digit' }) : '';
+
+  /** The last payment that finishes a bill, at check-out and for a bill that was opened again. */
+  const settle = {
+    html: b => {
+      const due = balanceOf(b);
+      return due > 0 ? `<div class="rst-pow-grid"><label class="mac-field">Paid now<input type="number" class="po-field-input" data-settle="paid" min="0" step="0.01" value="${due.toFixed(2)}" data-wheel-blur></label>
+          <label class="mac-field">Paid by<select class="po-field-input" data-settle="method">${methodOptions}</select></label></div><p class="hbl-credit" data-settle="credit" role="status"></p>`
+        : due < 0 ? `<label class="mac-field hfd-date">Given back by<select class="po-field-input" data-settle="method">${methodOptions}</select></label>` : '';
+    },
+    paid: root => Number(root.querySelector('[data-settle="paid"]')?.value) || 0,
+    /** Says what stays unpaid and where it goes, before anything is saved. */
+    live: (root, b) => {
+      const note = root.querySelector('[data-settle="credit"]');
+      if (!note) return;
+      const left = r2(balanceOf(b) - settle.paid(root));
+      note.textContent = left > 0 ? `${formatMoney(left)} is not paid. It goes on the customer credit of ${b.guest.name}.` : '';
+      note.style.display = left > 0 ? '' : 'none';
+    },
+    check: (root, b) => settle.paid(root) < 0 ? 'The payment cannot be below zero.'
+      : settle.paid(root) > Math.max(0, balanceOf(b)) ? 'The payment cannot be more than what is left to pay.' : '',
+    body: (root, b) => {
+      const paid = settle.paid(root), due = balanceOf(b);
+      return { today: today(), total: b.bill_total, paid_total: b.paid_total, paid_amount: paid, credit: r2(due - paid) > 0,
+        paid_method: paid || due < 0 ? root.querySelector('[data-settle="method"]').value : null };
+    },
+  };
+
   // ── Steps ───────────────────────────────────────────────────────────────
   const STEPS = {
     bill: {
       title: () => `Bill ${w.bill.booking.reference}`, size: 'is-view',
       html: () => {
-        const { booking: b, charges, history, open } = w.bill;
+        const { booking: b, charges, payments, history, open } = w.bill;
         const nights = plural(nightsBetween(b.check_in, b.check_out), 'night');
         const due = balanceOf(b), closed = ['cancelled', 'no_show'].includes(b.status);
         const rooms = b.stays.length ? `${b.stays.length === 1 ? 'Room' : 'Rooms'} ${roomsText(b)} · ` : '';
-        return `${top('fa-receipt', b.guest.name, formatMoney(b.bill_total), `${rooms}${niceDate(b.check_in, SHORT)} - ${niceDate(b.check_out, SHORT)}`)}
+        return `${top('fa-receipt', b.guest.name, formatMoney(b.bill_total), `${rooms}${niceDate(b.check_in, SHORT)} - ${niceDate(b.check_out, SHORT)}${b.sale_number ? ` · ${b.sale_number}` : ''}`)}
           <div class="hbk-group">${b.lines.map(l => row(`${l.rooms} x ${l.type_name}, ${nights}`, formatMoney(l.total))).join('')}
             ${b.package_name ? row(b.package_name, formatMoney(b.package_total)) : ''}</div>
           <div class="hbk-head">Extra charges</div>
@@ -43,15 +72,23 @@ window.HotelBill = (() => {
           <div class="hbk-group">${charges.length || b.discount ? row('Subtotal', formatMoney(subtotal())) : ''}
             ${b.discount ? row(`Discount${b.discount.type === 'percent' ? ` (${pct(b.discount.value)})` : ''} · ${b.discount.reason}`, `- ${formatMoney(b.discount.amount)}`) : ''}
             ${row('Total', formatMoney(b.bill_total), 'is-strong')}
-            ${b.advance_amount ? row(`Advance (${METHODS[b.advance_method] || 'Other'})`, `- ${formatMoney(b.advance_amount)}`) : ''}
-            ${b.paid_amount ? row(`Paid at check-out (${METHODS[b.paid_method] || 'Other'})`, `- ${formatMoney(b.paid_amount)}`) : ''}
-            ${closed ? '' : row(due < 0 ? 'To give back' : 'To pay', formatMoney(Math.abs(due)), 'is-strong')}</div>
+            </div>
+          ${payments.length ? '<div class="hbk-head">Payments</div>' : ''}
+          <div class="hbk-group">${payments.map(p => `<div class="hbk-sum-row hbl-charge"><div class="htl-info"><div>${p.amount < 0 ? 'Given back' : 'Paid'} (${METHODS[p.method] || 'Other'})</div>
+            <small>${escHtml([p.note, p.by, when(p.at)].filter(Boolean).join(' · '))}</small></div><b>${p.amount < 0 ? '+' : '-'} ${escHtml(formatMoney(Math.abs(p.amount)))}</b></div>`).join('')}
+            ${closed ? row(b.sale_number ? 'Advance kept' : 'Paid', formatMoney(b.paid_total), 'is-strong') : row(due > 0 && b.sale_number ? 'On customer credit' : due < 0 ? 'To give back' : 'To pay', formatMoney(Math.abs(due)), 'is-strong')}</div>
           ${open ? '' : `<p class="htl-hint">${closed ? 'This booking is closed' : 'The guest is checked out'}, so the bill cannot change.</p>`}
+          ${b.bill_reopened ? '<p class="htl-hint">This bill was opened again. Make your changes, then click Finish bill to save it as a sale.</p>' : ''}
           ${history.length ? `<details class="hbl-history"><summary>History</summary><div class="hbk-group">${history.map(h => `<div class="hbk-sum-row hbl-charge"><div class="htl-info"><div>${escHtml(h.text)}</div>
-            <small>${escHtml([h.reason, h.by, h.at ? new Date(h.at).toLocaleString('en-GB', { ...SHORT, hour: '2-digit', minute: '2-digit' }) : ''].filter(Boolean).join(' · '))}</small></div></div>`).join('')}</div></details>` : ''}`;
+            <small>${escHtml([h.reason, h.by, when(h.at)].filter(Boolean).join(' · '))}</small></div></div>`).join('')}</div></details>` : ''}`;
       },
-      footer: () => btn('close', 'Close', w.bill.open ? undefined : 'po-btn-primary') + (w.bill.open
-        ? (hasMemberPerm('hotel_discount') ? btn('discount', w.bill.booking.discount ? 'Change discount' : 'Discount') : '') + btn('charge', 'Add charge', 'po-btn-primary') : ''),
+      footer: () => {
+        const { open, booking: b } = w.bill;
+        if (!open) return (b.status === 'checked_out' && hasMemberPerm('hotel_reopen_bill') ? btn('reopen', 'Open again') : '') + btn('close', 'Close', 'po-btn-primary');
+        const again = b.bill_reopened;
+        return (hasMemberPerm('hotel_discount') ? btn('discount', 'Discount') : '') + btn('charge', 'Add charge')
+          + (again || balanceOf(b) > 0 || b.paid_total > 0 ? btn('pay', 'Payment', again ? undefined : 'po-btn-primary') : '') + (again ? btn('finish', 'Finish bill', 'po-btn-primary') : '');
+      },
     },
 
     charge: {
@@ -121,7 +158,52 @@ window.HotelBill = (() => {
       send: b => API.hotelSetDiscount(b.id, { type: w.type, value: Number(val('#hbl-value')), reason: val('#hbl-reason'), today: today() }),
       done: () => 'Discount saved',
     },
+
+    pay: {
+      title: () => 'Payment', size: 'is-narrow', focus: () => '#hbl-amount',
+      html: () => {
+        const b = w.bill.booking;
+        const take = w.type === 'take';
+        return `${b.paid_total > 0 ? `<div class="htl-seg hbl-seg" role="group" aria-label="Payment">${[['take', 'Take payment'], ['back', 'Give back']].map(([k, v]) => `<button type="button" class="htl-seg-btn${k === w.type ? ' active' : ''}" aria-pressed="${k === w.type}" data-type="${k}">${v}</button>`).join('')}</div>` : ''}
+          <div class="hbk-group">${row('Total', formatMoney(b.bill_total))}${row('Paid', formatMoney(b.paid_total))}${row(balanceOf(b) < 0 ? 'To give back' : 'To pay', formatMoney(Math.abs(balanceOf(b))), 'is-strong')}</div>
+          <div class="rst-pow-grid"><label class="mac-field">${req('Amount')}<input type="number" class="po-field-input" id="hbl-amount" min="0" step="0.01" value="${limit() > 0 && (take || balanceOf(b) < 0) ? Math.min(limit(), Math.abs(balanceOf(b))).toFixed(2) : ''}" placeholder="0.00" data-wheel-blur></label>
+            <label class="mac-field">${take ? 'Paid by' : 'Given back by'}<select class="po-field-input" id="hbl-method">${methodOptions}</select></label></div>
+          ${take ? '<label class="mac-field hfd-date">Note<input type="text" class="po-field-input" id="hbl-reason" maxlength="200" placeholder="Optional"></label>' : reasonHtml('', ['Paid too much', 'Entered by mistake', 'Complaint'])}`;
+      },
+      footer: () => btn('back', 'Back') + btn('save', w.type === 'take' ? 'Take payment' : 'Give back', 'po-btn-primary'),
+      check: () => !(val('#hbl-amount') > 0) ? 'Enter the amount.' : val('#hbl-amount') > limit() ? (w.type === 'take' ? 'The payment cannot be more than what is left to pay.' : 'You cannot give back more than the guest has paid.')
+        : w.type === 'back' && !val('#hbl-reason') ? 'Enter a reason.' : '',
+      send: b => API.hotelBillDo(b.id, w.type === 'take' ? 'payments' : 'give-back',
+        { amount: Number(val('#hbl-amount')), method: val('#hbl-method'), note: val('#hbl-reason') || null, paid_total: b.paid_total, today: today() }),
+      done: () => w.type === 'take' ? 'Payment saved' : 'Money given back',
+    },
+
+    reopen: {
+      title: () => 'Open Bill Again', size: 'is-narrow', focus: () => '#hbl-reason',
+      html: () => top('fa-lock-open', w.bill.booking.guest.name, formatMoney(w.bill.booking.bill_total)) + reasonHtml('', ['Missing charge', 'Wrong price', 'Wrong payment method'])
+        + `<p class="htl-hint">${w.bill.booking.sale_number ? `Sale ${escHtml(w.bill.booking.sale_number)} is cancelled and a new one is made when you finish the bill.` : 'A sale is made when you finish the bill.'} The payments stay on the bill.</p>`,
+      footer: () => btn('back', 'Back') + btn('save', 'Open again', 'po-btn-primary'),
+      check: () => val('#hbl-reason') ? '' : 'Enter a reason.',
+      send: b => API.hotelBillDo(b.id, 'reopen', { reason: val('#hbl-reason'), today: today() }),
+      done: () => 'The bill is open again',
+    },
+
+    finish: {
+      title: () => 'Finish Bill', size: 'is-narrow',
+      html: () => {
+        const b = w.bill.booking, due = balanceOf(b);
+        return `${top('fa-receipt', b.guest.name, formatMoney(Math.abs(due)))}<div class="hbk-group">${row('Total', formatMoney(b.bill_total))}${row('Paid', `- ${formatMoney(b.paid_total)}`)}
+          ${row(due < 0 ? 'To give back' : 'To pay', formatMoney(Math.abs(due)), 'is-strong')}</div>${settle.html(b)}<p class="htl-hint">The bill is saved as a new sale with today's date.</p>`;
+      },
+      live: () => settle.live($('#hbl-form'), w.bill.booking),
+      footer: () => btn('back', 'Back') + btn('save', 'Finish bill', 'po-btn-primary'),
+      check: () => settle.check($('#hbl-form'), w.bill.booking),
+      send: b => API.hotelBillDo(b.id, 'close', settle.body($('#hbl-form'), b)),
+      done: () => 'The bill is finished',
+    },
   };
+  /** The most that can be taken, or given back. */
+  const limit = () => w.type === 'take' ? Math.max(0, balanceOf(w.bill.booking)) : w.bill.booking.paid_total;
   const btn = (act, text, cls = 'po-btn-ghost') => `<button type="button" class="${cls}" data-hbl-act="${act}">${text}</button>`;
   /** What the typed discount takes off. */
   const typedOff = () => r2(w.type === 'percent' ? subtotal() * val('#hbl-value') / 100 : val('#hbl-value'));
@@ -159,6 +241,16 @@ window.HotelBill = (() => {
     const restore = _rstPoBtnBusy(button, 'Saving...');
     let res;
     try { res = await task(); } finally { busy = false; restore(); }
+    if (res.body?.errors?.paid_total || res.body?.errors?.total) { // changed on another PC, or this payment was saved before the connection dropped
+      const fresh = await API.hotelBill(w.bill.booking.id, today());
+      if (fresh.status === 200) {
+        w.bill = fresh.body.data;
+        draw('bill', 'htl-slide-back');
+        showError(errorOf(res));
+        window.HotelTab.refresh();
+        return;
+      }
+    }
     if (res.status !== 200) return showError(errorOf(res, 'Could not save. Try again.'));
     w.bill = res.body.data;
     draw('bill', 'htl-slide-back');
@@ -218,6 +310,7 @@ window.HotelBill = (() => {
     else if (act === 'no_discount') send(b, () => API.hotelRemoveDiscount(w.bill.booking.id, today()), 'Discount removed');
     else {
       if (act === 'discount') w.type = w.bill.booking.discount?.type || 'percent';
+      if (act === 'pay') w.type = balanceOf(w.bill.booking) > 0 ? 'take' : 'back';
       draw(act, 'htl-slide-next');
     }
   });
@@ -234,7 +327,11 @@ window.HotelBill = (() => {
       $('#hbl-price').value = item.price;
     } else if (hit('reason')) $('#hbl-reason').value = hit('reason');
     else if (hit('pct')) $('#hbl-value').value = hit('pct');
-    else if (hit('type')) {
+    else if (hit('type') && w.step === 'pay') {
+      w.type = hit('type');
+      macGlideSize(win, () => draw('pay'));
+      return;
+    } else if (hit('type')) {
       if (hit('type') !== w.type) $('#hbl-value').value = ''; // 10% is not 10 rupees
       w.type = hit('type');
       $('#hbl-value').focus();
@@ -246,5 +343,5 @@ window.HotelBill = (() => {
   form.addEventListener('input', () => { showError(''); STEPS[w.step].live?.(); });
   form.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); save(); } });
 
-  return { open };
+  return { open, settle };
 })();

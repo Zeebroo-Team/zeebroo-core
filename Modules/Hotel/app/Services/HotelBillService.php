@@ -2,14 +2,17 @@
 
 namespace Modules\Hotel\Services;
 
+use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\Business\Models\Business;
 use Modules\Hotel\Models\HotelBooking;
 
-/** Extra charges and the discount on a guest's bill. Every change is kept in the bill history. */
+/** Extra charges, the discount and payments on a guest's bill. Every change is kept in the bill history. */
 class HotelBillService
 {
+    public function __construct(private readonly HotelPaymentService $payments) {}
+
     /** @param array{name: string, price: float|string, quantity: float|string, stay_id?: ?int} $data */
     public function addCharge(Business $business, int $bookingId, array $data, string $today, ?string $by): HotelBooking
     {
@@ -67,6 +70,59 @@ class HotelBillService
             }
             $booking->update(['discount_type' => null, 'discount_value' => 0, 'discount_reason' => null, 'discount_by' => null]);
             $this->log($booking, 'Discount removed', null, $by);
+        });
+    }
+
+    /** @param array{amount: float|string, method: string, note?: ?string, paid_total: float|string} $data */
+    public function pay(Business $business, int $bookingId, array $data, User $user): HotelBooking
+    {
+        return $this->locked($business, $bookingId, function (HotelBooking $booking) use ($business, $data, $user): void {
+            $this->payments->ensureSamePaid($booking, $data['paid_total']);
+            if ((float) $data['amount'] > round($booking->bill()['total'] - $booking->paid(), 2)) {
+                $this->fail('amount', 'The payment cannot be more than what is left to pay.');
+            }
+            $this->payments->record($business, $booking, $user, (float) $data['amount'], $data['method'], $data['note'] ?? null);
+        });
+    }
+
+    /** @param array{amount: float|string, method: string, note: string, paid_total: float|string} $data */
+    public function giveBack(Business $business, int $bookingId, array $data, User $user): HotelBooking
+    {
+        return $this->locked($business, $bookingId, function (HotelBooking $booking) use ($business, $data, $user): void {
+            $this->payments->ensureSamePaid($booking, $data['paid_total']);
+            if ((float) $data['amount'] > $booking->paid()) {
+                $this->fail('amount', 'You cannot give back more than the guest has paid.');
+            }
+            $this->payments->record($business, $booking, $user, -(float) $data['amount'], $data['method'], $data['note']);
+        });
+    }
+
+    /** To correct a mistake after check-out. The sale is cancelled and the payments stay on the bill. */
+    public function reopen(Business $business, int $bookingId, string $reason, User $user, ?string $by): HotelBooking
+    {
+        return DB::transaction(function () use ($business, $bookingId, $reason, $user, $by): HotelBooking {
+            Business::whereKey($business->id)->lockForUpdate()->first();
+            $booking = HotelBooking::where('business_id', $business->id)->findOrFail($bookingId);
+            if ($booking->status !== 'checked_out' || $booking->bill_reopened) {
+                $this->fail('status', $booking->bill_reopened ? 'This bill is already open.' : 'Only the bill of a guest who is checked out can be opened again.');
+            }
+            $this->payments->cancelSale($business, $booking, $user, 'Hotel bill opened again: '.$reason);
+            $booking->update(['bill_reopened' => true]);
+            $this->log($booking, 'Bill opened again', $reason, $by);
+
+            return $booking->load(HotelBooking::PARTS);
+        });
+    }
+
+    /** Finish a reopened bill: the same as at check-out, with a new sale. */
+    public function close(Business $business, int $bookingId, array $data, User $user): HotelBooking
+    {
+        return $this->locked($business, $bookingId, function (HotelBooking $booking) use ($business, $data, $user): void {
+            if (! $booking->bill_reopened) {
+                $this->fail('status', 'Check the guest out to finish this bill.');
+            }
+            $this->payments->settle($business, $booking, $user, $data);
+            $this->log($booking, 'Bill closed', null, $user->name);
         });
     }
 

@@ -2,6 +2,7 @@
 
 namespace Modules\Hotel\Services;
 
+use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\AutomationEditor\Services\AutomationRunnerService;
@@ -13,18 +14,23 @@ use Modules\Pos\Models\Customer;
 
 class HotelBookingService
 {
-    public function __construct(private readonly HotelAvailabilityService $availability) {}
+    public function __construct(
+        private readonly HotelAvailabilityService $availability,
+        private readonly HotelPaymentService $payments,
+    ) {}
 
     /**
      * Save a booking. The rooms are checked and priced here again, because another PC may
      * have taken the last room or changed a price since the window was opened.
      *
+     * An advance is taken with a new booking only; later payments go on the bill.
+     *
      * @param array<string, mixed> $data validated by BookingApiController
      */
-    public function save(Business $business, array $data, string $today, ?HotelBooking $booking = null): HotelBooking
+    public function save(Business $business, array $data, string $today, User $user, ?HotelBooking $booking = null): HotelBooking
     {
         $newCustomer = null;
-        $booking = DB::transaction(function () use ($business, $data, $today, $booking, &$newCustomer): HotelBooking {
+        $booking = DB::transaction(function () use ($business, $data, $today, $user, $booking, &$newCustomer): HotelBooking {
             Business::whereKey($business->id)->lockForUpdate()->first(); // one booking at a time per hotel
             $booking = $booking
                 ? HotelBooking::with('lines')->findOrFail($booking->id)
@@ -86,7 +92,8 @@ class HotelBookingService
             if (abs((float) $booking->total - (float) $data['total']) >= 0.01) {
                 $this->fail('total', 'The prices were changed while this window was open. Check the new total and continue.');
             }
-            if ((float) ($data['advance_amount'] ?? 0) > (float) $booking->total) {
+            $advance = $booking->exists ? 0 : round((float) ($data['advance_amount'] ?? 0), 2);
+            if ($advance > (float) $booking->total) {
                 $this->fail('advance_amount', 'The advance cannot be more than the total.');
             }
 
@@ -96,8 +103,6 @@ class HotelBookingService
                 'pos_customer_id' => $customer->id,
                 'guest_name'      => $customer->name,
                 'guest_phone'     => $customer->phone,
-                'advance_amount'  => $data['advance_amount'] ?? 0,
-                'advance_method'  => ($data['advance_amount'] ?? 0) > 0 ? $data['advance_method'] : null,
                 'notes'           => $data['notes'] ?? null,
             ]);
             $booking->number ??= (int) HotelBooking::where('business_id', $business->id)->max('number') + 1;
@@ -105,6 +110,9 @@ class HotelBookingService
             if (isset($lines)) {
                 $booking->lines()->delete();
                 $booking->lines()->createMany($lines);
+            }
+            if ($advance > 0) {
+                $this->payments->record($business, $booking, $user, $advance, $data['advance_method'], 'Advance');
             }
 
             return $booking->load(HotelBooking::PARTS);
@@ -117,10 +125,17 @@ class HotelBookingService
         return $booking;
     }
 
-    /** Cancel, mark as no-show, or restore. A restored booking needs its rooms to be free again. */
-    public function setStatus(Business $business, HotelBooking $booking, string $status, string $today): HotelBooking
+    /**
+     * Cancel, mark as no-show, or restore. A restored booking needs its rooms to be free again.
+     * Money that was paid is given back or kept when the booking is closed.
+     *
+     * @param array{status: string, advance?: ?string, advance_method?: ?string, paid_total?: float|string|null} $data
+     */
+    public function setStatus(Business $business, HotelBooking $booking, array $data, string $today, User $user): HotelBooking
     {
-        return DB::transaction(function () use ($business, $booking, $status, $today): HotelBooking {
+        $status = $data['status'];
+
+        return DB::transaction(function () use ($business, $booking, $data, $status, $today, $user): HotelBooking {
             Business::whereKey($business->id)->lockForUpdate()->first();
             $booking = HotelBooking::with(HotelBooking::PARTS)->findOrFail($booking->id);
             if (in_array($booking->status, ['checked_in', 'checked_out'], true)) {
@@ -143,9 +158,21 @@ class HotelBookingService
                     $this->availability->ensureFree($rooms, $types);
                 }
             }
+            $paid = $booking->paid();
+            if ($status === 'confirmed' && $booking->pos_sale_id) {
+                $this->payments->cancelSale($business, $booking, $user, 'Hotel booking restored');
+            } elseif ($status !== 'confirmed' && $paid > 0 && ! $booking->pos_sale_id) {
+                if (empty($data['advance'])) {
+                    $this->fail('advance', 'The guest has paid '.number_format($paid, 2).'. Choose if you give it back or keep it.');
+                }
+                $this->payments->ensureSamePaid($booking, $data['paid_total']);
+                $data['advance'] === 'keep'
+                    ? $this->payments->keepAdvance($business, $booking, $user)
+                    : $this->payments->record($business, $booking, $user, -$paid, $data['advance_method'], $status === 'no_show' ? 'Did not come' : 'Booking cancelled');
+            }
             $booking->update(['status' => $status]);
 
-            return $booking;
+            return $booking->load(HotelBooking::PARTS);
         });
     }
 

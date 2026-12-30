@@ -7,6 +7,8 @@ use Illuminate\Support\Facades\Schema;
 use Modules\Pos\Http\Middleware\EnsureFeatureInPlan;
 use Modules\Pos\Http\Middleware\EnsureSubscriptionSettled;
 
+require_once __DIR__.'/../Support/pos_tables.php';
+
 const HBL_API = '/api/v1/pos/hotel';
 
 beforeEach(function () {
@@ -28,6 +30,7 @@ beforeEach(function () {
             $t->timestamps();
         });
     }
+    hotelPosTables();
     foreach ([
         'Hotel/database/migrations/2026_12_30_100000_create_hotel_rooms_table.php',
         'Hotel/database/migrations/2026_12_30_110000_add_hotel_room_types_and_rates.php',
@@ -39,6 +42,7 @@ beforeEach(function () {
         'Hotel/database/migrations/2026_12_30_120000_create_hotel_bookings_tables.php',
         'Hotel/database/migrations/2026_12_30_130000_create_hotel_stays_table.php',
         'Hotel/database/migrations/2026_12_30_140000_create_hotel_bill_tables.php',
+        'Hotel/database/migrations/2026_12_30_150000_create_hotel_payments_table.php',
     ] as $file) {
         (require base_path("Modules/$file"))->up();
     }
@@ -160,9 +164,9 @@ it('checks out with the whole bill and then locks it', function () {
     $id = hblStay(over: ['advance_amount' => 50, 'advance_method' => 'cash']);
     $charge = hblCharge($id, ['price' => 100, 'quantity' => 1])->json('data.charges.0.id');
     $this->putJson(HBL_API."/bookings/$id/discount", ['type' => 'percent', 'value' => 10, 'reason' => 'x'])->assertOk(); // 270
-    hblDo($id, 'check-out', ['total' => 200])->assertJsonValidationErrors('total');
-    hblDo($id, 'check-out', ['total' => 270, 'paid_amount' => 221, 'paid_method' => 'card'])->assertJsonValidationErrors('paid_amount');
-    hblDo($id, 'check-out', ['total' => 270, 'paid_amount' => 220, 'paid_method' => 'card'])->assertOk();
+    hblDo($id, 'check-out', ['total' => 200, 'paid_total' => 50])->assertJsonValidationErrors('total');
+    hblDo($id, 'check-out', ['total' => 270, 'paid_total' => 50, 'paid_amount' => 221, 'paid_method' => 'card'])->assertJsonValidationErrors('paid_amount');
+    hblDo($id, 'check-out', ['total' => 270, 'paid_total' => 50, 'paid_amount' => 220, 'paid_method' => 'card'])->assertOk();
 
     hblCharge($id)->assertJsonValidationErrors('status');
     hblDo($id, "charges/$charge/remove", ['reason' => 'x'])->assertJsonValidationErrors('status');

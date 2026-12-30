@@ -181,7 +181,7 @@ class SalesTabReportRecordService
                     $this->field('Discount' . ((float) $s->discount_percent > 0 ? ' (' . (float) $s->discount_percent . '%)' : ''), (float) $s->discount_amount ?: null, 'money'),
                     $this->field('Coupon discount', (float) $s->coupon_discount ?: null, 'money'),
                     $this->field('Gift card', (float) $s->gift_card_amount ?: null, 'money'),
-                    $this->field('Job advance used', (float) $s->job_advance_amount ?: null, 'money'),
+                    $this->field('Paid in advance', (float) $s->job_advance_amount ?: null, 'money'),
                     $this->field('Total', $s->total, 'money'),
                     $this->field('Paid', $s->amount_paid, 'money'),
                     $this->field('Cash given', $s->amount_tendered, 'money'),

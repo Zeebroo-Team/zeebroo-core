@@ -46,6 +46,10 @@ Route::middleware(['auth:sanctum', EnsureSubscriptionSettled::class, EnsureFeatu
         Route::put('/bookings/{booking}/discount',    [BillApiController::class, 'setDiscount'])->whereNumber('booking')->name('bookings.discount');
         Route::delete('/bookings/{booking}/discount', [BillApiController::class, 'removeDiscount'])->whereNumber('booking')->name('bookings.discount.remove');
 
+        foreach (['pay' => 'payments', 'giveBack' => 'give-back', 'reopen' => 'reopen', 'close' => 'close'] as $action => $path) {
+            Route::post("/bookings/{booking}/bill/$path", [BillApiController::class, $action])->whereNumber('booking')->name("bookings.bill.$path");
+        }
+
         // Room types, seasonal rates, packages and the price list of extra charges
         Route::get('/rates', [RateApiController::class, 'index'])->name('rates.index');
         foreach (['room-types' => 'Type', 'seasons' => 'Season', 'packages' => 'Package', 'charge-items' => 'Item'] as $path => $kind) {

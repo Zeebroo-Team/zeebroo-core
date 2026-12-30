@@ -5,7 +5,8 @@
 // Server side: Modules/Hotel FrontDeskApiController.
 window.HotelFrontDesk = (() => {
   const { errorOf, plural, today, addDays, nightsBetween, niceDate } = window.HotelTab;
-  const { stage, balanceOf, METHODS, cardHtml, cardRow, roomsText } = window.HotelBookings;
+  const { stage, balanceOf, cardHtml, cardRow, roomsText } = window.HotelBookings;
+  const { settle } = window.HotelBill;
   const DAY = { weekday: 'short', day: 'numeric', month: 'short' };
   const st = { list: 'arrivals', q: '', arrivals: [], in_house: [], loaded: false, seq: 0 };
   const LISTS = {
@@ -78,7 +79,6 @@ window.HotelFrontDesk = (() => {
   // ── Window: one shell for the four jobs ─────────────────────────────────
   let w = null; // { job, booking, rooms, picked, stay, date, quote }
   let busy = false;
-  const val = id => $(id).value.trim();
   const line = (label, value, strong) => `<div class="hbk-sum-row${strong ? ' is-strong' : ''}"><span>${escHtml(label)}</span><b>${escHtml(value)}</b></div>`;
   const top = (icon, big) => `<div class="hbk-sum-top"><span class="htl-card-ico"><i class="fa ${icon}"></i></span>
     <div class="hbk-sum-name">${escHtml(w.booking.guest.name)}</div>${big ? `<div class="hbk-sum-price">${escHtml(big)}</div>` : ''}</div>`;
@@ -109,20 +109,14 @@ window.HotelFrontDesk = (() => {
         return `${top('fa-right-from-bracket', formatMoney(Math.abs(due)))}
           <div class="hbk-group">${line(b.stays.length === 1 ? 'Room' : 'Rooms', roomsText(b))}${line('Rooms and package', formatMoney(b.total))}
             ${b.charges_total ? line('Extra charges', formatMoney(b.charges_total)) : ''}${b.discount ? line('Discount', `- ${formatMoney(b.discount.amount)}`) : ''}
-            ${b.advance_amount ? line('Advance', `- ${formatMoney(b.advance_amount)}`) : ''}${line(due < 0 ? 'To give back' : 'To pay', formatMoney(Math.abs(due)), true)}</div>
-          ${due > 0 ? `<div class="rst-pow-grid"><label class="mac-field">Paid now<input type="number" class="po-field-input" id="hfd-paid" min="0" step="0.01" value="${due.toFixed(2)}" data-wheel-blur></label>
-            <label class="mac-field">Paid by<select class="po-field-input" id="hfd-method">${Object.entries(METHODS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label></div>` : ''}
+            ${b.paid_total ? line('Paid', `- ${formatMoney(b.paid_total)}`) : ''}${line(due < 0 ? 'To give back' : 'To pay', formatMoney(Math.abs(due)), true)}</div>
+          ${settle.html(b)}
           <p class="htl-hint">${early > 0 ? `The guest leaves ${plural(early, 'night')} early and the price stays the same. To charge fewer nights, change the departure date first.`
-            : 'The room becomes vacant and dirty. The payment is a note on this booking and is not added to Finance.'}</p>`;
+            : 'The room becomes vacant and dirty, and the bill is saved as a sale.'}</p>`;
       },
-      check: () => {
-        const paid = $('#hfd-paid') ? Number(val('#hfd-paid')) : 0;
-        return paid < 0 ? 'The payment cannot be below zero.' : paid > Math.max(0, balanceOf(w.booking)) ? 'The payment cannot be more than what is left to pay.' : '';
-      },
-      send: () => {
-        const paid = $('#hfd-paid') ? Number(val('#hfd-paid')) : 0;
-        return API.hotelCheckOut(w.booking.id, { today: today(), total: w.booking.bill_total, paid_amount: paid, paid_method: paid ? $('#hfd-method').value : null });
-      },
+      live: () => settle.live($('#hfd-form'), w.booking),
+      check: () => settle.check($('#hfd-form'), w.booking),
+      send: () => API.hotelCheckOut(w.booking.id, settle.body($('#hfd-form'), w.booking)),
     },
     move: {
       title: 'Change Room', save: 'Move guest', done: () => 'The guest is in the new room', needsRooms: true,
@@ -158,6 +152,7 @@ window.HotelFrontDesk = (() => {
     $('#hfd-title').textContent = job.title;
     $('#hfd-form').innerHTML = job.html();
     $('#hfd-save').textContent = job.save;
+    job.live?.();
     $('#hfd-bill').style.display = w.job === 'checkOut' ? '' : 'none';
   }
 
@@ -306,6 +301,7 @@ window.HotelFrontDesk = (() => {
     else if (t('[data-stay]')) { w.stay = w.booking.stays.find(s => s.id === Number(t('[data-stay]').dataset.stay)); redraw(`[data-stay="${w.stay.id}"]`); }
     else if (t('[data-more]')) setDate(addDays(w.booking.check_out < today() ? today() : w.booking.check_out, Number(t('[data-more]').dataset.more)));
   });
+  $('#hfd-form').addEventListener('input', () => { if (JOBS[w.job].live) { showError(''); JOBS[w.job].live(); } });
   $('#hfd-form').addEventListener('change', e => { if (e.target.id === 'hfd-date' && e.target.value) setDate(e.target.value); });
   $('#hfd-form').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.type !== 'date') { e.preventDefault(); save(); } });
 

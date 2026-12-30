@@ -137,3 +137,6 @@ body.dark .hbk-pack.is-dirty small { color: #ffb340; }
 .hbl-seg { display: flex; margin-bottom: 14px; }
 .hbl-seg .htl-seg-btn { flex: 1; justify-content: center; }
 .hbl-history summary { margin: 0 2px 8px; font-size: 12px; font-weight: 600; color: var(--mac-muted); cursor: pointer; }
+.hbl-credit { margin: 0 0 14px; padding: 9px 12px; border-radius: 9px; background: rgba(255, 149, 0, .13); color: #a35c00; font-size: 12.5px; }
+body.dark .hbl-credit { color: #ffb340; }
+.mac-field + .htl-hint { margin-top: 12px; }

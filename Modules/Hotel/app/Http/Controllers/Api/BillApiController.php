@@ -11,9 +11,10 @@ use Modules\Hotel\Models\HotelBillEvent;
 use Modules\Hotel\Models\HotelBooking;
 use Modules\Hotel\Models\HotelBookingCharge;
 use Modules\Hotel\Models\HotelChargeItem;
+use Modules\Hotel\Models\HotelPayment;
 use Modules\Hotel\Services\HotelBillService;
 
-/** The guest's bill: rooms, package, extra charges and discount. */
+/** The guest's bill: rooms, package, extra charges, discount and payments. */
 class BillApiController extends HotelApiController
 {
     use FormatsBookings;
@@ -65,6 +66,48 @@ class BillApiController extends HotelApiController
         return $this->answer($request, $this->bills->removeDiscount($this->discounter($request), $booking, $this->by($request)));
     }
 
+    public function pay(Request $request, int $booking): JsonResponse
+    {
+        $business = $this->staff($request);
+
+        return $this->answer($request, $this->bills->pay($business, $booking, $this->validatedPayment($request, 'nullable'), $this->user($request, $business)));
+    }
+
+    public function giveBack(Request $request, int $booking): JsonResponse
+    {
+        $business = $this->staff($request);
+
+        return $this->answer($request, $this->bills->giveBack($business, $booking, $this->validatedPayment($request, 'required'), $this->user($request, $business)));
+    }
+
+    /** Needs its own permission: it takes a sale back. */
+    public function reopen(Request $request, int $booking): JsonResponse
+    {
+        $this->staff($request);
+        $business = $this->business($request, 'hotel_reopen_bill');
+        $reason = $request->validate(['reason' => ['required', 'string', 'max:200']])['reason'];
+
+        return $this->answer($request, $this->bills->reopen($business, $booking, $reason, $this->user($request, $business), $this->by($request)));
+    }
+
+    public function close(Request $request, int $booking): JsonResponse
+    {
+        $business = $this->staff($request);
+
+        return $this->answer($request, $this->bills->close($business, $booking, $this->validatedSettlement($request), $this->user($request, $business)));
+    }
+
+    /** @return array<string, mixed> */
+    private function validatedPayment(Request $request, string $note): array
+    {
+        return $request->validate([
+            'amount'     => ['required', 'numeric', 'decimal:0,2', 'min:0.01'],
+            'method'     => ['required', Rule::in(array_keys(HotelBooking::PAY_METHODS))],
+            'note'       => [$note, 'string', 'max:200'],
+            'paid_total' => ['required', 'numeric'], // what the user saw
+        ], ['note.required' => 'Enter a reason.'], ['method' => 'payment method']);
+    }
+
     private function staff(Request $request): Business
     {
         return $this->business($request, 'hotel_front_desk', 'hotel_bookings');
@@ -98,6 +141,13 @@ class BillApiController extends HotelApiController
                 'total'      => (float) $c->total,
                 'room_name'  => $c->room_name,
                 'charged_on' => $c->charged_on->format('Y-m-d'),
+            ])->values(),
+            'payments' => $booking->payments->sortBy('id')->map(fn (HotelPayment $p) => [
+                'amount' => (float) $p->amount,
+                'method' => $p->method,
+                'note'   => $p->note,
+                'by'     => $p->user_name,
+                'at'     => $p->paid_at?->toIso8601String(),
             ])->values(),
             'history' => $booking->billEvents()->latest('id')->get()->map(fn (HotelBillEvent $e) => [
                 'text'   => $e->text,

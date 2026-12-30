@@ -4,6 +4,7 @@ namespace Modules\Hotel\Http\Controllers\Api\Concerns;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Modules\Hotel\Models\HotelBooking;
 use Modules\Hotel\Models\HotelBookingLine;
 use Modules\Hotel\Models\HotelStay;
@@ -28,7 +29,7 @@ trait FormatsBookings
 
         return [
             'id'             => (int) $b->id,
-            'reference'      => sprintf('BK-%04d', $b->number),
+            'reference'      => HotelBooking::reference($b->number),
             'status'         => $b->status,
             'check_in'       => $b->check_in->format('Y-m-d'),
             'check_out'      => $b->check_out->format('Y-m-d'),
@@ -62,10 +63,9 @@ trait FormatsBookings
                 'by'     => $b->discount_by,
             ] : null,
             'bill_total'     => $bill['total'],
-            'advance_amount' => (float) $b->advance_amount,
-            'advance_method' => $b->advance_method,
-            'paid_amount'    => (float) $b->paid_amount,
-            'paid_method'    => $b->paid_method,
+            'paid_total'     => $b->paid(),
+            'sale_number'    => $b->sale?->sale_number,
+            'bill_reopened'  => $b->bill_reopened,
             'notes'          => $b->notes,
         ];
     }
@@ -74,5 +74,22 @@ trait FormatsBookings
     protected function formatGuest(Customer $c): array
     {
         return ['customer_id' => (int) $c->id, 'name' => $c->name, 'phone' => $c->phone, 'email' => $c->email, 'id_number' => $c->id_number];
+    }
+
+    /**
+     * What check-out and closing a reopened bill send: the total and paid amount the user saw,
+     * and the last payment.
+     *
+     * @return array<string, mixed>
+     */
+    protected function validatedSettlement(Request $request): array
+    {
+        return $request->validate([
+            'total'       => ['required', 'numeric'],
+            'paid_total'  => ['required', 'numeric'],
+            'paid_amount' => ['nullable', 'numeric', 'decimal:0,2', 'min:0'],
+            'paid_method' => ['nullable', Rule::requiredIf((float) $request->input('paid_amount') > 0), Rule::in(array_keys(HotelBooking::PAY_METHODS))],
+            'credit'      => ['nullable', 'boolean'], // leave the rest as customer credit
+        ], [], ['paid_amount' => 'payment', 'paid_method' => 'payment method']);
     }
 }

@@ -7,6 +7,8 @@ use Illuminate\Support\Facades\Schema;
 use Modules\Pos\Http\Middleware\EnsureFeatureInPlan;
 use Modules\Pos\Http\Middleware\EnsureSubscriptionSettled;
 
+require_once __DIR__.'/../Support/pos_tables.php';
+
 const HBK_API = '/api/v1/pos/hotel';
 
 beforeEach(function () {
@@ -28,6 +30,7 @@ beforeEach(function () {
             $t->timestamps();
         });
     }
+    hotelPosTables();
     foreach ([
         'Hotel/database/migrations/2026_12_30_100000_create_hotel_rooms_table.php',
         'Hotel/database/migrations/2026_12_30_110000_add_hotel_room_types_and_rates.php',
@@ -39,6 +42,7 @@ beforeEach(function () {
         'Hotel/database/migrations/2026_12_30_120000_create_hotel_bookings_tables.php',
         'Hotel/database/migrations/2026_12_30_130000_create_hotel_stays_table.php',
         'Hotel/database/migrations/2026_12_30_140000_create_hotel_bill_tables.php',
+        'Hotel/database/migrations/2026_12_30_150000_create_hotel_payments_table.php',
     ] as $file) {
         (require base_path("Modules/$file"))->up();
     }
@@ -91,7 +95,7 @@ it('books rooms, numbers the booking and saves the guest as a customer', functio
     $res = $this->postJson(HBK_API.'/bookings', hbk(['guest' => $guest, 'advance_amount' => 50, 'advance_method' => 'cash']))->assertCreated();
     expect($res->json('data.reference'))->toBe('BK-0001')
         ->and($res->json('data.guest.id_number'))->toBe('901234567V')
-        ->and($res->json('data.advance_amount'))->toEqual(50);
+        ->and($res->json('data.paid_total'))->toEqual(50);
 
     // Same name and phone: the same customer. An empty detail does not wipe the saved one.
     $second = $this->postJson(HBK_API.'/bookings', hbk())->assertCreated()->assertJsonPath('data.reference', 'BK-0002');

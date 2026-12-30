@@ -7,6 +7,8 @@ use Illuminate\Support\Facades\Schema;
 use Modules\Pos\Http\Middleware\EnsureFeatureInPlan;
 use Modules\Pos\Http\Middleware\EnsureSubscriptionSettled;
 
+require_once __DIR__.'/../Support/pos_tables.php';
+
 const HFD_API = '/api/v1/pos/hotel';
 
 beforeEach(function () {
@@ -28,6 +30,7 @@ beforeEach(function () {
             $t->timestamps();
         });
     }
+    hotelPosTables();
     foreach ([
         'Hotel/database/migrations/2026_12_30_100000_create_hotel_rooms_table.php',
         'Hotel/database/migrations/2026_12_30_110000_add_hotel_room_types_and_rates.php',
@@ -39,6 +42,7 @@ beforeEach(function () {
         'Hotel/database/migrations/2026_12_30_120000_create_hotel_bookings_tables.php',
         'Hotel/database/migrations/2026_12_30_130000_create_hotel_stays_table.php',
         'Hotel/database/migrations/2026_12_30_140000_create_hotel_bill_tables.php',
+        'Hotel/database/migrations/2026_12_30_150000_create_hotel_payments_table.php',
     ] as $file) {
         (require base_path("Modules/$file"))->up();
     }
@@ -105,16 +109,16 @@ it('checks a guest in and out', function () {
     $this->patchJson(HFD_API."/bookings/$id/status", ['status' => 'cancelled'])->assertStatus(422);
     expect(hfdFree('2026-12-31', '2027-01-01'))->toBe(1);
 
-    hfdDo($id, 'check-out', ['total' => 200, 'paid_amount' => 151, 'paid_method' => 'card'])->assertJsonValidationErrors('paid_amount');
-    hfdDo($id, 'check-out', ['total' => 200, 'paid_amount' => 150])->assertJsonValidationErrors('paid_method');
-    hfdDo($id, 'check-out', ['total' => 190])->assertJsonValidationErrors('total');
-    hfdDo($id, 'check-out', ['total' => 200, 'paid_amount' => 150, 'paid_method' => 'card'])->assertOk()
+    hfdDo($id, 'check-out', ['total' => 200, 'paid_total' => 50, 'paid_amount' => 151, 'paid_method' => 'card'])->assertJsonValidationErrors('paid_amount');
+    hfdDo($id, 'check-out', ['total' => 200, 'paid_total' => 50, 'paid_amount' => 150])->assertJsonValidationErrors('paid_method');
+    hfdDo($id, 'check-out', ['total' => 190, 'paid_total' => 50])->assertJsonValidationErrors('total');
+    hfdDo($id, 'check-out', ['total' => 200, 'paid_total' => 50, 'paid_amount' => 150, 'paid_method' => 'card'])->assertOk()
         ->assertJsonPath('data.status', 'checked_out')->assertJsonPath('data.until', '2026-12-30');
     $room = $this->getJson(HFD_API.'/rooms')->json('data.0');
     expect([$room['is_occupied'], $room['condition']])->toBe([false, 'dirty'])
         ->and(hfdFree('2026-12-31', '2027-01-01'))->toBe(2) // left early: the night is free again
         ->and($this->getJson(HFD_API.'/bookings?view=past')->json('data.*.id'))->toBe([$id]);
-    hfdDo($id, 'check-out', ['total' => 200])->assertStatus(422);
+    hfdDo($id, 'check-out', ['total' => 200, 'paid_total' => 200])->assertJsonValidationErrors('status');
 });
 
 it('checks the rooms given at check-in', function () {
@@ -207,6 +211,6 @@ it('needs the front desk permission and lets it book walk-in guests only', funct
     $stay = hfdDo($id, 'check-in', ['rooms' => [1]])->assertOk()->json('data.stays.0.id');
     hfdActAs(2);
     $this->withHeader('X-Business-Id', '4');
-    hfdDo($id, 'check-out', ['total' => 200])->assertNotFound();
+    hfdDo($id, 'check-out', ['total' => 200, 'paid_total' => 0])->assertNotFound();
     $this->postJson(HFD_API."/stays/$stay/move", ['room_id' => 2])->assertNotFound();
 });
