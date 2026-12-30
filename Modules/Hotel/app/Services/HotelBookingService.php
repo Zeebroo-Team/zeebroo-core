@@ -107,7 +107,7 @@ class HotelBookingService
                 $booking->lines()->createMany($lines);
             }
 
-            return $booking->load('lines', 'customer', 'stays');
+            return $booking->load(HotelBooking::PARTS);
         });
 
         if ($newCustomer) {
@@ -122,7 +122,7 @@ class HotelBookingService
     {
         return DB::transaction(function () use ($business, $booking, $status, $today): HotelBooking {
             Business::whereKey($business->id)->lockForUpdate()->first();
-            $booking = HotelBooking::with('lines', 'customer', 'stays')->findOrFail($booking->id);
+            $booking = HotelBooking::with(HotelBooking::PARTS)->findOrFail($booking->id);
             if (in_array($booking->status, ['checked_in', 'checked_out'], true)) {
                 $this->fail('status', 'The guest has already checked in.');
             }

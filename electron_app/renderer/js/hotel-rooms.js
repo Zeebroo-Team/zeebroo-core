@@ -1,6 +1,7 @@
 'use strict';
 
-// Hotel > Rooms & Rates: room cards by floor, room types, seasonal rates and packages.
+// Hotel > Rooms & Rates: room cards by floor, room types, seasonal rates, packages and the
+// price list of extra charges.
 // Server side: Modules/Hotel RoomApiController + RateApiController. Changes need the internet.
 window.HotelRooms = (() => {
   const { errorOf, plural, today, niceDate } = window.HotelTab;
@@ -9,6 +10,7 @@ window.HotelRooms = (() => {
     types:    { add: 'Add Room Type', form: 'type' },
     seasons:  { add: 'Add Season',    form: 'season' },
     packages: { add: 'Add Package',   form: 'package' },
+    extras:   { add: 'Add Charge',    form: 'extra' },
   };
   const CONDITIONS = { clean: 'Clean', dirty: 'Dirty', out_of_order: 'Out of order' };
   const FILTERS = {
@@ -20,7 +22,7 @@ window.HotelRooms = (() => {
     out_of_order: r => r.condition === 'out_of_order',
   };
 
-  const st = { view: 'rooms', rooms: [], types: [], seasons: [], packages: [], q: '', status: 'all', loaded: false, seq: 0 };
+  const st = { view: 'rooms', rooms: [], types: [], seasons: [], packages: [], extras: [], q: '', status: 'all', loaded: false, seq: 0 };
   // The open window: which form, the item being edited, and the room form to go back to
   const win = { kind: null, item: null, back: null, saving: false };
 
@@ -49,13 +51,13 @@ window.HotelRooms = (() => {
       return;
     }
     st.rooms = rooms.body?.data || [];
-    Object.assign(st, { types: [], seasons: [], packages: [] }, rates.body?.data);
+    Object.assign(st, { types: [], seasons: [], packages: [], extras: [] }, rates.body?.data);
     st.loaded = true;
     render();
   }
 
   function clear() {
-    Object.assign(st, { rooms: [], types: [], seasons: [], packages: [], loaded: false });
+    Object.assign(st, { rooms: [], types: [], seasons: [], packages: [], extras: [], loaded: false });
     renderCounts();
     $('#htl-footer').textContent = '';
   }
@@ -93,6 +95,7 @@ window.HotelRooms = (() => {
       types:    ['room type', 'fa-layer-group', 'No room types yet', 'A room type sets the price and guest limit for its rooms, such as Deluxe or Sea View.', typeCard],
       seasons:  ['season', 'fa-calendar-days', 'No seasonal rates yet', 'Add a season to change prices between two dates, such as December or Easter.', seasonCard],
       packages: ['package', 'fa-mug-saucer', 'No packages yet', 'Add what guests can take with the room, such as Bed & Breakfast or Half Board.', packageCard],
+      extras:   ['extra charge', 'fa-bell-concierge', 'No extra charges yet', 'Add what guests can pay for during the stay, such as laundry or airport pickup. You then pick it on the bill.', extraCard],
     }[st.view];
     $('#htl-footer').textContent = rows.length ? plural(rows.length, word) : '';
     list.innerHTML = rows.length ? `<div class="htl-cards">${rows.map(row).join('')}</div>` : emptyHtml(icon, title, escHtml(text));
@@ -182,6 +185,8 @@ window.HotelRooms = (() => {
     p.price > 0 ? `Per ${p.charge_per === 'person' ? 'person' : 'room'}, per night` : 'Comes with the room',
     cardRow('Extra charge', `<b>${p.price > 0 ? `+ ${escHtml(formatMoney(p.price))}` : 'None'}</b>`)
     + cardText('Includes', p.description));
+
+  const extraCard = x => cardHtml(x, 'extra', 'fa-bell-concierge', 'Added to the bill during the stay', cardRow('Price', `<b>${x.price > 0 ? escHtml(formatMoney(x.price)) : 'Free'}</b>`));
 
   // ── Card actions ────────────────────────────────────────────────────────
   async function setStatus(room, btn) {
@@ -294,6 +299,17 @@ window.HotelRooms = (() => {
         ${textField('What is included', d.description, 'Breakfast from 7 to 10 AM...')}</div>`,
       read: () => ({ name: val('htl-f-name'), price: num('htl-f-price'), charge_per: val('htl-f-per'), description: val('htl-f-text') || null }),
       check: b => !b.name ? 'Enter a name for the package.' : b.price === null || b.price < 0 ? 'Enter the extra price. Use 0 when it is free.' : '',
+    },
+    extra: {
+      title: 'Extra Charge', icon: 'fa-bell-concierge',
+      create: b => API.hotelCreateExtra(b), update: (id, b) => API.hotelUpdateExtra(id, b), remove: id => API.hotelDeleteExtra(id),
+      html: d => `<div class="rst-pow-grid">
+        ${nameField('Name', d.name, 80, 'e.g. Laundry')}
+        ${d.id ? '' : chips(['Laundry', 'Minibar', 'Airport pickup', 'Extra bed', 'Late check-out'].filter(n => !st.extras.some(x => x.name.toLowerCase() === n.toLowerCase())))}
+        ${priceField('Price', d.price)}</div>
+        ${d.id ? '<p class="htl-hint">Bills that already have this charge keep their price.</p>' : ''}`,
+      read: () => ({ name: val('htl-f-name'), price: num('htl-f-price') }),
+      check: b => !b.name ? 'Enter a name for the charge.' : b.price === null || b.price < 0 ? 'Enter the price. Use 0 when it is free.' : '',
     },
   };
 
@@ -420,7 +436,7 @@ window.HotelRooms = (() => {
     fillWindow('type', null, {}, 'htl-slide-next');
   });
 
-  const ribbon = { 'rb-hotel-rooms': 'rooms', 'rb-hotel-types': 'types', 'rb-hotel-seasons': 'seasons', 'rb-hotel-packages': 'packages' };
+  const ribbon = { 'rb-hotel-rooms': 'rooms', 'rb-hotel-types': 'types', 'rb-hotel-seasons': 'seasons', 'rb-hotel-packages': 'packages', 'rb-hotel-extras': 'extras' };
   Object.entries(ribbon).forEach(([id, view]) => $(`#${id}`)?.addEventListener('click', () => { window.HotelTab.go('rooms'); show(view); }));
   $('#rb-hotel-add-room')?.addEventListener('click', async () => {
     window.HotelTab.go('rooms');

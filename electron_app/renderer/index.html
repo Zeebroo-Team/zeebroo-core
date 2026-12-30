@@ -5181,6 +5181,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <button class="ribbon-btn-lg" id="rb-hotel-types"><i class="fa fa-layer-group"></i>Room<br>Types</button>
             <button class="ribbon-btn-lg" id="rb-hotel-seasons"><i class="fa fa-calendar-days"></i>Seasonal<br>Rates</button>
             <button class="ribbon-btn-lg" id="rb-hotel-packages"><i class="fa fa-mug-saucer"></i>Packages</button>
+            <button class="ribbon-btn-lg" id="rb-hotel-extras"><i class="fa fa-bell-concierge"></i>Extra<br>Charges</button>
           </div>
           <div class="ribbon-group-label">Rates</div>
         </div>
@@ -13633,6 +13634,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <button type="button" class="htl-seg-btn" data-htl-view="types" aria-pressed="false"><i class="fa fa-layer-group"></i> Room types</button>
             <button type="button" class="htl-seg-btn" data-htl-view="seasons" aria-pressed="false"><i class="fa fa-calendar-days"></i> Seasonal rates</button>
             <button type="button" class="htl-seg-btn" data-htl-view="packages" aria-pressed="false"><i class="fa fa-mug-saucer"></i> Packages</button>
+            <button type="button" class="htl-seg-btn" data-htl-view="extras" aria-pressed="false"><i class="fa fa-bell-concierge"></i> Extra charges</button>
           </div>
           <div class="finance-search-wrap" id="htl-search-wrap">
             <i class="fa fa-magnifying-glass"></i>
@@ -27415,13 +27417,34 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
       <div id="hfd-err" class="co-alert" role="alert" style="display:none"></div>
     </div>
     <div class="po-aim-footer mac-footer">
+      <button type="button" class="po-btn-ghost" id="hfd-bill" style="display:none">Bill</button>
       <button type="button" class="po-btn-ghost" id="hfd-cancel">Cancel</button>
       <button type="button" class="po-btn-primary" id="hfd-save">Save</button>
     </div>
   </div>
 </div>
 
-<!-- Hotel window: room, room type, season or package form (js/hotel-rooms.js) -->
+<!-- Guest bill window: bill, add charge, remove charge, discount (js/hotel-bill.js) -->
+<div id="hbl-modal" class="modal-overlay mac-overlay" style="display:none">
+  <div class="mac-window rst-pow-window hbk-window is-view" id="hbl-window" role="dialog" aria-modal="true" aria-labelledby="hbl-title">
+    <div class="mac-titlebar">
+      <div class="mac-title">
+        <span class="mac-title-icon"><i class="fa fa-receipt"></i></span>
+        <div style="min-width:0"><div class="mac-title-main" id="hbl-title">Bill</div></div>
+      </div>
+      <div class="mac-win-btns" style="margin-left:auto">
+        <button type="button" class="mac-close-btn" id="hbl-close" data-mac-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
+      </div>
+    </div>
+    <div class="mac-scroll">
+      <div id="hbl-form"></div>
+      <div id="hbl-err" class="co-alert" role="alert" style="display:none"></div>
+    </div>
+    <div class="po-aim-footer mac-footer" id="hbl-footer"></div>
+  </div>
+</div>
+
+<!-- Hotel window: room, room type, season, package or extra charge form (js/hotel-rooms.js) -->
 <div id="htl-modal" class="modal-overlay mac-overlay" style="display:none">
   <div class="mac-window rst-pow-window htl-window" id="htl-window" role="dialog" aria-modal="true" aria-labelledby="htl-title">
     <div class="mac-titlebar">
@@ -29084,6 +29107,7 @@ def zeebroo_webhook():
 <script src="js/hotel-rooms.js"></script>
 <script src="js/hotel-calendar.js"></script>
 <script src="js/hotel-bookings.js"></script>
+<script src="js/hotel-bill.js"></script>
 <script src="js/hotel-front-desk.js"></script>
 <script src="js/kitchen-print.js"></script>
 <script src="js/restaurant-receipt.js"></script>

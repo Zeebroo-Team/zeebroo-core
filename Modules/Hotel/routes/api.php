@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use Modules\Hotel\Http\Controllers\Api\BillApiController;
 use Modules\Hotel\Http\Controllers\Api\BookingApiController;
 use Modules\Hotel\Http\Controllers\Api\FrontDeskApiController;
 use Modules\Hotel\Http\Controllers\Api\RateApiController;
@@ -38,9 +39,16 @@ Route::middleware(['auth:sanctum', EnsureSubscriptionSettled::class, EnsureFeatu
         Route::put('/bookings/{booking}/departure',      [FrontDeskApiController::class, 'changeDeparture'])->whereNumber('booking')->name('bookings.departure');
         Route::post('/stays/{stay}/move',                [FrontDeskApiController::class, 'move'])->whereNumber('stay')->name('stays.move');
 
-        // Room types, seasonal rates and packages
+        // The guest's bill
+        Route::get('/bookings/{booking}/bill',        [BillApiController::class, 'show'])->whereNumber('booking')->name('bookings.bill');
+        Route::post('/bookings/{booking}/charges',    [BillApiController::class, 'addCharge'])->whereNumber('booking')->name('bookings.charges.store');
+        Route::post('/bookings/{booking}/charges/{charge}/remove', [BillApiController::class, 'removeCharge'])->whereNumber(['booking', 'charge'])->name('bookings.charges.remove');
+        Route::put('/bookings/{booking}/discount',    [BillApiController::class, 'setDiscount'])->whereNumber('booking')->name('bookings.discount');
+        Route::delete('/bookings/{booking}/discount', [BillApiController::class, 'removeDiscount'])->whereNumber('booking')->name('bookings.discount.remove');
+
+        // Room types, seasonal rates, packages and the price list of extra charges
         Route::get('/rates', [RateApiController::class, 'index'])->name('rates.index');
-        foreach (['room-types' => 'Type', 'seasons' => 'Season', 'packages' => 'Package'] as $path => $kind) {
+        foreach (['room-types' => 'Type', 'seasons' => 'Season', 'packages' => 'Package', 'charge-items' => 'Item'] as $path => $kind) {
             $param = strtolower($kind);
             Route::post("/$path",             [RateApiController::class, "store$kind"])->name("$path.store");
             Route::put("/$path/{{$param}}",    [RateApiController::class, "update$kind"])->whereNumber($param)->name("$path.update");

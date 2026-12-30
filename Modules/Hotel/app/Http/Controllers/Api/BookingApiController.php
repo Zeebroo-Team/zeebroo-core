@@ -53,7 +53,7 @@ class BookingApiController extends HotelApiController
             ->when($data['q'] ?? null, fn (Builder $q, string $text) => $this->search($q, $text));
 
         $order = $view === 'upcoming' ? 'asc' : 'desc';
-        $page = $views[$view]($base())->with('lines', 'customer', 'stays')->orderBy('check_in', $order)->orderBy('id', $order)->paginate(50);
+        $page = $views[$view]($base())->with(HotelBooking::PARTS)->orderBy('check_in', $order)->orderBy('id', $order)->paginate(50);
 
         return response()->json([
             'data' => $page->getCollection()->map(fn (HotelBooking $b) => $this->format($b, $today))->values(),
@@ -77,7 +77,7 @@ class BookingApiController extends HotelApiController
         $today = $this->today($request);
         $to = CarbonImmutable::parse($data['from'])->addDays((int) $data['days'])->format('Y-m-d');
         $types = $this->availability->forDates($business->id, $data['from'], $to, $today);
-        $bookings = HotelBooking::with('lines', 'customer', 'stays')->where('business_id', $business->id)->whereIn('status', ['confirmed', 'checked_in', 'checked_out'])
+        $bookings = HotelBooking::with(HotelBooking::PARTS)->where('business_id', $business->id)->whereIn('status', ['confirmed', 'checked_in', 'checked_out'])
             ->staysBetween($data['from'], $to)->orderBy('check_in')->orderBy('id')->get();
 
         return response()->json(['data' => [
@@ -168,7 +168,7 @@ class BookingApiController extends HotelApiController
     // ── Checks ──────────────────────────────────────────────────────────────
     private function find(Business $business, int $id): HotelBooking
     {
-        return HotelBooking::with('lines', 'customer', 'stays')->where('business_id', $business->id)->findOrFail($id);
+        return HotelBooking::with(HotelBooking::PARTS)->where('business_id', $business->id)->findOrFail($id);
     }
 
     private function like(string $text): string

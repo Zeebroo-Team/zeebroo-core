@@ -18,12 +18,17 @@ class HotelBooking extends Model
 
     public const PAY_METHODS = ['cash', 'card', 'bank', 'other'];
 
+    public const DISCOUNT_TYPES = ['percent', 'amount'];
+
+    /** What the booking and bill windows show. */
+    public const PARTS = ['lines', 'customer', 'stays', 'charges'];
+
     protected $table = 'hotel_bookings';
 
     protected $fillable = [
         'business_id', 'number', 'status', 'check_in', 'check_out', 'pos_customer_id', 'guest_name', 'guest_phone',
         'package_id', 'package_name', 'package_total', 'total', 'advance_amount', 'advance_method',
-        'paid_amount', 'paid_method', 'notes',
+        'paid_amount', 'paid_method', 'notes', 'discount_type', 'discount_value', 'discount_reason', 'discount_by',
     ];
 
     protected $casts = [
@@ -36,6 +41,7 @@ class HotelBooking extends Model
         'total'           => 'decimal:2',
         'advance_amount'  => 'decimal:2',
         'paid_amount'     => 'decimal:2',
+        'discount_value'  => 'decimal:2',
     ];
 
     protected $attributes = ['status' => 'confirmed'];
@@ -48,6 +54,41 @@ class HotelBooking extends Model
     public function stays(): HasMany
     {
         return $this->hasMany(HotelStay::class, 'booking_id');
+    }
+
+    public function charges(): HasMany
+    {
+        return $this->hasMany(HotelBookingCharge::class, 'booking_id');
+    }
+
+    public function billEvents(): HasMany
+    {
+        return $this->hasMany(HotelBillEvent::class, 'booking_id');
+    }
+
+    /** Charges and discounts can change until check-out. */
+    public function billIsOpen(): bool
+    {
+        return in_array($this->status, ['confirmed', 'checked_in'], true);
+    }
+
+    /**
+     * The whole bill. `total` on the booking is the rooms and package only. A percent discount
+     * follows the bill when it changes; an amount stays, but never takes the bill below zero.
+     *
+     * @return array{charges: float, subtotal: float, discount: float, total: float}
+     */
+    public function bill(): array
+    {
+        $charges = round((float) $this->charges->sum('total'), 2);
+        $subtotal = round((float) $this->total + $charges, 2);
+        $discount = match ($this->discount_type) {
+            'percent' => round($subtotal * (float) $this->discount_value / 100, 2),
+            'amount'  => min($subtotal, (float) $this->discount_value),
+            default   => 0.0,
+        };
+
+        return ['charges' => $charges, 'subtotal' => $subtotal, 'discount' => $discount, 'total' => round($subtotal - $discount, 2)];
     }
 
     public function customer(): BelongsTo

@@ -25,7 +25,7 @@ class FrontDeskApiController extends HotelApiController
     {
         $business = $this->desk($request);
         $today = $this->today($request);
-        $bookings = fn () => HotelBooking::with('lines', 'customer', 'stays')->where('business_id', $business->id);
+        $bookings = fn () => HotelBooking::with(HotelBooking::PARTS)->where('business_id', $business->id);
         $format = fn (HotelBooking $b) => $this->format($b, $today);
 
         return response()->json(['data' => [

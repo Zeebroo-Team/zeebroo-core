@@ -739,6 +739,9 @@ const API = (() => {
     hotelCreatePackage:  (body)     => request('POST',   '/hotel/packages', body),
     hotelUpdatePackage:  (id, body) => request('PUT',    `/hotel/packages/${id}`, body),
     hotelDeletePackage:  (id)       => request('DELETE', `/hotel/packages/${id}`),
+    hotelCreateExtra:    (body)     => request('POST',   '/hotel/charge-items', body),
+    hotelUpdateExtra:    (id, body) => request('PUT',    `/hotel/charge-items/${id}`, body),
+    hotelDeleteExtra:    (id)       => request('DELETE', `/hotel/charge-items/${id}`),
     hotelBookings:       (params)   => request('GET',    `/hotel/bookings?${new URLSearchParams(params)}`),
     hotelCreateBooking:  (body)     => request('POST',   '/hotel/bookings', body),
     hotelUpdateBooking:  (id, body) => request('PUT',    `/hotel/bookings/${id}`, body),
@@ -753,6 +756,11 @@ const API = (() => {
     hotelQuoteDeparture: (id, date, today) => request('GET', `/hotel/bookings/${id}/departure?check_out=${date}&today=${today}`),
     hotelChangeDeparture: (id, body) => request('PUT',   `/hotel/bookings/${id}/departure`, body),
     hotelMoveStay:       (stayId, body) => request('POST', `/hotel/stays/${stayId}/move`, body),
+    hotelBill:           (id, today) => request('GET',   `/hotel/bookings/${id}/bill?today=${today}`),
+    hotelAddCharge:      (id, body) => request('POST',   `/hotel/bookings/${id}/charges`, body),
+    hotelRemoveCharge:   (id, chargeId, body) => request('POST', `/hotel/bookings/${id}/charges/${chargeId}/remove`, body),
+    hotelSetDiscount:    (id, body) => request('PUT',    `/hotel/bookings/${id}/discount`, body),
+    hotelRemoveDiscount: (id, today) => request('DELETE', `/hotel/bookings/${id}/discount?today=${today}`),
     hotelGuests:         (q)        => request('GET',    `/hotel/guests?q=${encodeURIComponent(q)}`),
 
     // User Management

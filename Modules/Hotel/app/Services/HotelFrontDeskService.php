@@ -53,6 +53,7 @@ class HotelFrontDeskService
                 $this->fail('status', 'A check-in can only be undone on the same day. Check the guest out instead.');
             }
             $booking->stays()->delete();
+            $booking->charges()->update(['room_name' => null]); // the guest may get another room
             $booking->update(['status' => 'confirmed']);
         });
     }
@@ -61,9 +62,10 @@ class HotelFrontDeskService
     public function checkOut(Business $business, int $bookingId, array $data, string $today): HotelBooking
     {
         return $this->locked($business, $bookingId, 'checked_in', function (HotelBooking $booking) use ($data, $today): void {
-            $this->ensureSameTotal((float) $booking->total, $data['total']);
+            $total = $booking->bill()['total'];
+            $this->ensureSameTotal($total, $data['total']);
             $paid = (float) ($data['paid_amount'] ?? 0);
-            if ($paid > max(0, round((float) $booking->total - (float) $booking->advance_amount, 2))) {
+            if ($paid > max(0, round($total - (float) $booking->advance_amount, 2))) {
                 $this->fail('paid_amount', 'The payment cannot be more than what is left to pay.');
             }
             HotelRoom::whereIn('id', $booking->stays->pluck('room_id')->filter())->update(['condition' => 'dirty']);
@@ -167,7 +169,7 @@ class HotelFrontDeskService
             }
             $change($booking);
 
-            return $booking->load('lines', 'stays', 'customer');
+            return $booking->load(HotelBooking::PARTS);
         });
     }
 

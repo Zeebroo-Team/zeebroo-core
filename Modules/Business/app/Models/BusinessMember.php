@@ -361,6 +361,7 @@ class BusinessMember extends Model
                     ['key' => 'hotel_rooms', 'label' => 'Rooms & Rates', 'desc' => 'Manage hotel rooms, room status, room types, seasonal rates and packages'],
                     ['key' => 'hotel_bookings', 'label' => 'Reservations', 'desc' => 'See the booking calendar, and add, change and cancel hotel bookings'],
                     ['key' => 'hotel_front_desk', 'label' => 'Front Desk', 'desc' => 'Check guests in and out, take walk-in guests, change rooms and departure dates'],
+                    ['key' => 'hotel_discount', 'label' => 'Give discounts', 'desc' => 'Take a % or an amount off a hotel bill, with a reason'],
                 ],
             ],
             [

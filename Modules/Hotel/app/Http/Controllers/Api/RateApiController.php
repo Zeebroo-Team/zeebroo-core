@@ -6,13 +6,14 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Modules\Business\Models\Business;
+use Modules\Hotel\Models\HotelChargeItem;
 use Modules\Hotel\Models\HotelPackage;
 use Modules\Hotel\Models\HotelRoomType;
 use Modules\Hotel\Models\HotelSeason;
 use Modules\Hotel\Models\HotelSeasonPrice;
 use Modules\Hotel\Services\HotelRateService;
 
-/** Room types, seasonal rates and packages. */
+/** Room types, seasonal rates, packages and the price list of extra charges. */
 class RateApiController extends HotelApiController
 {
     public function __construct(private readonly HotelRateService $rates) {}
@@ -25,6 +26,7 @@ class RateApiController extends HotelApiController
             'types'    => HotelRoomType::where('business_id', $id)->orderBy('price_per_night')->orderBy('name')->get()->map($this->formatType(...)),
             'seasons'  => HotelSeason::with('prices')->where('business_id', $id)->orderBy('start_date')->get()->map($this->formatSeason(...)),
             'packages' => HotelPackage::where('business_id', $id)->orderBy('price')->orderBy('name')->get()->map($this->formatPackage(...)),
+            'extras'   => HotelChargeItem::where('business_id', $id)->orderBy('name')->get()->map($this->formatItem(...)),
         ]]);
     }
 
@@ -102,6 +104,31 @@ class RateApiController extends HotelApiController
         return response()->json(['success' => true]);
     }
 
+    // ── Extra charges ───────────────────────────────────────────────────────
+    public function storeItem(Request $request): JsonResponse
+    {
+        $business = $this->business($request);
+        $item = HotelChargeItem::create($this->validatedItem($request, $business) + ['business_id' => $business->id]);
+
+        return response()->json(['data' => $this->formatItem($item)], 201);
+    }
+
+    public function updateItem(Request $request, int $item): JsonResponse
+    {
+        $business = $this->business($request);
+        $model = HotelChargeItem::where('business_id', $business->id)->findOrFail($item);
+        $model->update($this->validatedItem($request, $business, $model));
+
+        return response()->json(['data' => $this->formatItem($model)]);
+    }
+
+    public function destroyItem(Request $request, int $item): JsonResponse
+    {
+        HotelChargeItem::where('business_id', $this->business($request)->id)->findOrFail($item)->delete();
+
+        return response()->json(['success' => true]);
+    }
+
     // ── Checks ──────────────────────────────────────────────────────────────
     /** @return array<string, mixed> */
     private function validatedType(Request $request, Business $business, ?HotelRoomType $type = null): array
@@ -151,6 +178,16 @@ class RateApiController extends HotelApiController
         ], ['name.unique' => 'You already have a package with this name.'], ['price' => 'extra price']);
     }
 
+    /** @return array<string, mixed> */
+    private function validatedItem(Request $request, Business $business, ?HotelChargeItem $item = null): array
+    {
+        return $request->validate([
+            'name' => ['required', 'string', 'max:80',
+                Rule::unique('hotel_charge_items', 'name')->where('business_id', $business->id)->ignore($item?->id)],
+            'price' => ['required', 'numeric', 'min:0', 'max:99999999'],
+        ], ['name.unique' => 'You already have an extra charge with this name.']);
+    }
+
     // ── Answers ─────────────────────────────────────────────────────────────
     /** @return array<string, mixed> */
     private function formatType(HotelRoomType $t): array
@@ -189,5 +226,11 @@ class RateApiController extends HotelApiController
             'charge_per'  => $p->charge_per,
             'description' => $p->description,
         ];
+    }
+
+    /** @return array<string, mixed> */
+    private function formatItem(HotelChargeItem $i): array
+    {
+        return ['id' => (int) $i->id, 'name' => $i->name, 'price' => (float) $i->price];
     }
 }

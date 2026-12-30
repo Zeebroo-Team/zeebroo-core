@@ -238,9 +238,12 @@ class PosBackupRegistry
                     ['table' => 'hotel_seasons'],
                     ['table' => 'hotel_season_prices', 'parent' => ['season_id', 'hotel_seasons']],
                     ['table' => 'hotel_packages'],
+                    ['table' => 'hotel_charge_items'],
                     ['table' => 'hotel_bookings'],
                     ['table' => 'hotel_booking_lines', 'parent' => ['booking_id', 'hotel_bookings']],
                     ['table' => 'hotel_stays', 'parent' => ['booking_id', 'hotel_bookings']],
+                    ['table' => 'hotel_booking_charges', 'parent' => ['booking_id', 'hotel_bookings']],
+                    ['table' => 'hotel_bill_events', 'parent' => ['booking_id', 'hotel_bookings']],
                 ],
             ],
             'restaurant' => [

@@ -63,7 +63,7 @@ class BusinessRole extends Model
                     'hr_employees',
                     'svc_requests','svc_catalog','svc_categories',
                     'rst_pos','rst_orders','rst_floor','rst_menu','rst_ingredients','rst_kitchen','rst_discount','rst_reports',
-                    'hotel_rooms','hotel_bookings','hotel_front_desk',
+                    'hotel_rooms','hotel_bookings','hotel_front_desk','hotel_discount',
                 ],
                 'is_system'   => true,
                 'sort_order'  => 2,

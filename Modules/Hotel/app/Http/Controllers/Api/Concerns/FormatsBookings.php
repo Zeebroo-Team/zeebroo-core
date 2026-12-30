@@ -24,6 +24,8 @@ trait FormatsBookings
     /** @return array<string, mixed> */
     protected function format(HotelBooking $b, string $today): array
     {
+        $bill = $b->bill();
+
         return [
             'id'             => (int) $b->id,
             'reference'      => sprintf('BK-%04d', $b->number),
@@ -50,7 +52,16 @@ trait FormatsBookings
             'package_id'     => $b->package_id,
             'package_name'   => $b->package_name,
             'package_total'  => (float) $b->package_total,
-            'total'          => (float) $b->total,
+            'total'          => (float) $b->total, // rooms and package
+            'charges_total'  => $bill['charges'],
+            'discount'       => $b->discount_type ? [
+                'type'   => $b->discount_type,
+                'value'  => (float) $b->discount_value,
+                'amount' => $bill['discount'],
+                'reason' => $b->discount_reason,
+                'by'     => $b->discount_by,
+            ] : null,
+            'bill_total'     => $bill['total'],
             'advance_amount' => (float) $b->advance_amount,
             'advance_method' => $b->advance_method,
             'paid_amount'    => (float) $b->paid_amount,

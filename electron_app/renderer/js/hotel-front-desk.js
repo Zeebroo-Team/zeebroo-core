@@ -65,7 +65,7 @@ window.HotelFrontDesk = (() => {
     const btn = (act, icon, label) => `<button type="button" class="htl-btn" data-hfd="${act}"><i class="fa ${icon}"></i> ${label}</button>`;
     const iconBtn = (act, icon, label) => `<button type="button" class="htl-btn is-icon" data-hfd="${act}" title="${label}" aria-label="${label}"><i class="fa ${icon}"></i></button>`;
     const acts = inside
-      ? btn('checkOut', 'fa-right-from-bracket', 'Check out') + iconBtn('move', 'fa-arrow-right-arrow-left', 'Change room') + iconBtn('departure', 'fa-calendar-day', 'Change departure')
+      ? btn('checkOut', 'fa-right-from-bracket', 'Check out') + iconBtn('move', 'fa-arrow-right-arrow-left', 'Change room') + iconBtn('departure', 'fa-calendar-day', 'Change departure') + iconBtn('bill', 'fa-receipt', 'Bill')
       : btn('checkIn', 'fa-key', 'Check in');
     return cardHtml(b, [
       cardRow('Stay', `${niceDate(b.check_in, { day: 'numeric', month: 'short' })} - ${niceDate(b.check_out, { day: 'numeric', month: 'short' })} · ${plural(nightsBetween(b.check_in, b.check_out), 'night')}`),
@@ -107,7 +107,8 @@ window.HotelFrontDesk = (() => {
       html: () => {
         const b = w.booking, due = balanceOf(b), early = nightsBetween(today(), b.check_out);
         return `${top('fa-right-from-bracket', formatMoney(Math.abs(due)))}
-          <div class="hbk-group">${line(b.stays.length === 1 ? 'Room' : 'Rooms', roomsText(b))}${line('Total', formatMoney(b.total))}
+          <div class="hbk-group">${line(b.stays.length === 1 ? 'Room' : 'Rooms', roomsText(b))}${line('Rooms and package', formatMoney(b.total))}
+            ${b.charges_total ? line('Extra charges', formatMoney(b.charges_total)) : ''}${b.discount ? line('Discount', `- ${formatMoney(b.discount.amount)}`) : ''}
             ${b.advance_amount ? line('Advance', `- ${formatMoney(b.advance_amount)}`) : ''}${line(due < 0 ? 'To give back' : 'To pay', formatMoney(Math.abs(due)), true)}</div>
           ${due > 0 ? `<div class="rst-pow-grid"><label class="mac-field">Paid now<input type="number" class="po-field-input" id="hfd-paid" min="0" step="0.01" value="${due.toFixed(2)}" data-wheel-blur></label>
             <label class="mac-field">Paid by<select class="po-field-input" id="hfd-method">${Object.entries(METHODS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label></div>` : ''}
@@ -120,7 +121,7 @@ window.HotelFrontDesk = (() => {
       },
       send: () => {
         const paid = $('#hfd-paid') ? Number(val('#hfd-paid')) : 0;
-        return API.hotelCheckOut(w.booking.id, { today: today(), total: w.booking.total, paid_amount: paid, paid_method: paid ? $('#hfd-method').value : null });
+        return API.hotelCheckOut(w.booking.id, { today: today(), total: w.booking.bill_total, paid_amount: paid, paid_method: paid ? $('#hfd-method').value : null });
       },
     },
     move: {
@@ -144,8 +145,8 @@ window.HotelFrontDesk = (() => {
       html: () => `${top('fa-calendar-day', '')}
         <label class="mac-field hfd-date">New departure<input type="date" class="po-field-input" id="hfd-date" min="${today()}" value="${w.date}"></label>
         <div class="htl-chips hbk-nights">${[1, 2, 3, 7].map(n => `<button type="button" class="htl-chip" data-more="${n}">+ ${plural(n, 'night')}</button>`).join('')}</div>
-        <div class="hbk-group">${line('Departure now', niceDate(w.booking.check_out, DAY))}${line('Total now', formatMoney(w.booking.total))}
-          ${w.quote === null ? '' : line('New total', formatMoney(w.quote), true)}</div>
+        <div class="hbk-group">${line('Departure now', niceDate(w.booking.check_out, DAY))}${line('Stay price now', formatMoney(w.booking.total))}
+          ${w.quote === null ? '' : line('New stay price', formatMoney(w.quote), true)}</div>
         <p class="htl-hint">Added nights are charged at the current price for those dates. A shorter stay takes off the average night price.</p>`,
       check: () => w.date === w.booking.check_out ? 'Choose another departure date.' : w.quote === null ? 'Wait for the new total, or choose another date.' : '',
       send: () => API.hotelChangeDeparture(w.booking.id, { check_out: w.date, total: w.quote, today: today() }),
@@ -157,6 +158,7 @@ window.HotelFrontDesk = (() => {
     $('#hfd-title').textContent = job.title;
     $('#hfd-form').innerHTML = job.html();
     $('#hfd-save').textContent = job.save;
+    $('#hfd-bill').style.display = w.job === 'checkOut' ? '' : 'none';
   }
 
   function showError(msg) {
@@ -182,6 +184,11 @@ window.HotelFrontDesk = (() => {
         const res = await API.hotelDeskRooms();
         if (res.status !== 200) { toast(errorOf(res, 'Could not load the rooms'), 'error'); return; }
         next.rooms = res.body.data;
+      }
+      if (job === 'checkOut') { // charges may have been added on another PC
+        const res = await API.hotelBill(booking.id, today());
+        if (res.status !== 200) { toast(errorOf(res, 'Could not load the bill'), 'error'); return; }
+        next.booking = res.body.data.booking;
       }
       w = next;
       if (job === 'checkIn') w.picked = suggest();
@@ -277,13 +284,20 @@ window.HotelFrontDesk = (() => {
     const id = Number(e.target.closest('[data-id]')?.dataset.id);
     const booking = [...st.arrivals, ...st.in_house].find(b => b.id === id);
     if (!booking) return;
-    if (btn) openJob(btn.dataset.hfd, booking, btn); else window.HotelBookings.view(booking);
+    if (btn?.dataset.hfd === 'bill') window.HotelBill.open(booking, { btn });
+    else if (btn) openJob(btn.dataset.hfd, booking, btn); else window.HotelBookings.view(booking);
   };
   $('#hfd-list').addEventListener('click', onCard);
   $('#hfd-list').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('[data-id]')) { e.preventDefault(); onCard(e); } });
   $('#hfd-close').addEventListener('click', close);
   $('#hfd-cancel').addEventListener('click', close);
   $('#hfd-save').addEventListener('click', save);
+  // Last extras before the guest leaves: closing the bill comes back to check-out
+  $('#hfd-bill').addEventListener('click', async e => {
+    if (busy) return;
+    const { booking } = w;
+    if (await window.HotelBill.open(booking, { btn: e.currentTarget, onClose: b => openJob('checkOut', b) })) close();
+  });
   $('#hfd-modal').addEventListener('mousedown', e => { if (e.target.id === 'hfd-modal') close(); });
   $('#hfd-form').addEventListener('click', e => {
     if (busy) return;

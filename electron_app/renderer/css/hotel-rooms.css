@@ -46,6 +46,7 @@ body.dark .htl-card { --fill: rgba(118, 118, 128, .24); box-shadow: 0 0 0 .5px r
 .htl-card.is-ooo      { --tone: #ff3b30; }
 .htl-card.is-type     { --tone: #5856d6; }
 .htl-card.is-package  { --tone: #ff9500; }
+.htl-card.is-extra    { --tone: #30b0c7; }
 .htl-card.is-next     { --tone: #007aff; }
 .htl-card.is-past     { --tone: #8e8e93; }
 .htl-card-top { display: flex; align-items: center; gap: 4px; }

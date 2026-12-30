@@ -33,6 +33,7 @@ beforeEach(function () {
     (require base_path('Modules/Pos/database/migrations/2026_06_02_100000_create_pos_customers_table.php'))->up();
     (require base_path('Modules/Hotel/database/migrations/2026_12_30_120000_create_hotel_bookings_tables.php'))->up();
     htlStaysMigration()->up();
+    (require base_path('Modules/Hotel/database/migrations/2026_12_30_140000_create_hotel_bill_tables.php'))->up();
 
     DB::table('businesses')->insert([
         ['id' => 3, 'user_id' => 1, 'name' => 'Sea View'],
@@ -197,4 +198,20 @@ it('moves old rooms to room types without losing a price', function () {
         ['Double', 3, 150.0, false, 'out_of_order'],
         ['Double', 4, 90.0, false, 'clean'],
     ]);
+});
+
+it('keeps a price list of extra charges', function () {
+    $id = $this->postJson(HTL_API.'/charge-items', ['name' => 'Laundry', 'price' => 500])->assertCreated()->json('data.id');
+    $this->postJson(HTL_API.'/charge-items', ['name' => 'Laundry', 'price' => 600])->assertJsonValidationErrors('name');
+    $this->postJson(HTL_API.'/charge-items', ['name' => 'Minibar', 'price' => -1])->assertJsonValidationErrors('price');
+    $this->putJson(HTL_API."/charge-items/$id", ['name' => 'Laundry', 'price' => 650])->assertOk();
+    expect($this->getJson(HTL_API.'/rates')->json('data.extras'))->toEqual([['id' => $id, 'name' => 'Laundry', 'price' => 650]]);
+
+    $this->withHeader('X-Business-Id', '4');
+    htlActAs(2);
+    $this->putJson(HTL_API."/charge-items/$id", ['name' => 'X', 'price' => 1])->assertNotFound();
+    $this->deleteJson(HTL_API."/charge-items/$id")->assertNotFound();
+    $this->withHeader('X-Business-Id', '3');
+    htlActAs(1);
+    $this->deleteJson(HTL_API."/charge-items/$id")->assertOk();
 });
