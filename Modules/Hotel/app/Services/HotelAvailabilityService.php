@@ -36,7 +36,7 @@ class HotelAvailabilityService
         $rooms = HotelRoom::where('business_id', $businessId)->get(['room_type_id', 'condition'])->groupBy('room_type_id');
         $seasons = HotelSeason::with('prices')->where('business_id', $businessId)
             ->whereDate('start_date', '<', $to)->whereDate('end_date', '>=', $from)->get();
-        $booked = $this->booked($businessId, $from, $to, $exceptBooking);
+        $booked = $this->booked($businessId, $from, $to, $today, $exceptBooking);
         $nights = $this->nights($from, $to);
 
         return $types->map(function (HotelRoomType $type) use ($rooms, $seasons, $booked, $nights, $today): array {
@@ -58,6 +58,36 @@ class HotelAvailabilityService
         })->all();
     }
 
+    /** forDates() as [room type id => ...]. @return array<int, array<string, mixed>> */
+    public function byType(int $businessId, string $from, string $to, string $today, ?int $exceptBooking = null): array
+    {
+        return collect($this->forDates($businessId, $from, $to, $today, $exceptBooking))->keyBy(fn (array $t) => $t['type']->id)->all();
+    }
+
+    /**
+     * Refuse when a room type has too few free rooms on any night.
+     *
+     * @param array<int, int> $wanted rooms per room type id
+     * @param array<int, array<string, mixed>> $types from byType()
+     * @param (\Closure(string, int, int): bool)|null $skip nights not to check: (night, type id, rooms)
+     */
+    public function ensureFree(array $wanted, array $types, ?\Closure $skip = null): void
+    {
+        foreach ($wanted as $typeId => $rooms) {
+            if (! isset($types[$typeId])) {
+                throw ValidationException::withMessages(['lines' => 'One of the room types was deleted. Go back and choose the rooms again.']);
+            }
+            foreach ($types[$typeId]['nights'] as $night => $n) {
+                if ($rooms <= $n['free'] || ($skip && $skip($night, $typeId, $rooms))) {
+                    continue;
+                }
+                throw ValidationException::withMessages(['lines' => sprintf('%s: %s free on the night of %s.', $types[$typeId]['type']->name,
+                    $n['free'] <= 0 ? 'no rooms are' : ($n['free'] === 1 ? 'only 1 room is' : "only {$n['free']} rooms are"),
+                    CarbonImmutable::parse($night)->format('j M Y'))]);
+            }
+        }
+    }
+
     /**
      * Refuse to take a room away from its type (deleted or moved to another type) when
      * bookings need it. Call inside a transaction.
@@ -69,7 +99,10 @@ class HotelAvailabilityService
         }
         Business::whereKey($room->business_id)->lockForUpdate()->first(); // a booking may be saved right now
 
-        $booked = $this->booked($room->business_id, $today, '9999-12-31')[$room->room_type_id] ?? [];
+        if ($room->activeStay()->exists()) {
+            throw ValidationException::withMessages(['room_type_id' => 'A guest is in this room. Check the guest out or change the room first.']);
+        }
+        $booked = $this->booked($room->business_id, $today, '9999-12-31', $today)[$room->room_type_id] ?? [];
         $left = HotelRoom::where('business_id', $room->business_id)->where('room_type_id', $room->room_type_id)->count() - 1;
         $short = array_filter($booked, fn (int $n) => $n > $left);
         if ($short) {
@@ -83,18 +116,20 @@ class HotelAvailabilityService
     }
 
     /** @return array<int, array<string, int>> booked rooms as [room type id => [night => rooms]] */
-    private function booked(int $businessId, string $from, string $to, ?int $exceptBooking = null): array
+    private function booked(int $businessId, string $from, string $to, string $today, ?int $exceptBooking = null): array
     {
         $booked = [];
-        $bookings = HotelBooking::with('lines')->where('business_id', $businessId)->where('status', 'confirmed')
+        $bookings = HotelBooking::with('lines', 'stays')->where('business_id', $businessId)->whereIn('status', ['confirmed', 'checked_in'])
             ->staysBetween($from, $to)
             ->when($exceptBooking, fn ($q) => $q->whereKeyNot($exceptBooking))
             ->get();
         foreach ($bookings as $b) {
-            $nights = $this->nights(max($from, $b->check_in->format('Y-m-d')), min($to, $b->check_out->format('Y-m-d')));
-            foreach ($b->lines as $line) {
+            $nights = $this->nights(max($from, $b->check_in->format('Y-m-d')), min($to, $b->until($today)));
+            // After check-in the rooms themselves count: a guest may have been moved to another type
+            $rooms = $b->status === 'checked_in' ? $b->stays->countBy('room_type_id') : $b->lines->pluck('rooms', 'room_type_id');
+            foreach ($rooms as $typeId => $count) {
                 foreach ($nights as $night) {
-                    $booked[$line->room_type_id][$night] = ($booked[$line->room_type_id][$night] ?? 0) + $line->rooms;
+                    $booked[$typeId][$night] = ($booked[$typeId][$night] ?? 0) + $count;
                 }
             }
         }

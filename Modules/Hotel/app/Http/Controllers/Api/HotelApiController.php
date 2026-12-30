@@ -12,10 +12,14 @@ abstract class HotelApiController extends Controller
 {
     use ResolvesPosBusinessForApi;
 
-    protected function business(Request $request, string $permission = 'hotel_rooms'): Business
+    /** Any one of the permissions is enough; without a list it is hotel_rooms. */
+    protected function business(Request $request, string ...$permissions): Business
     {
         $business = $this->businessOrAbort($request);
-        $this->abortUnlessPerm($request, $business, $permission);
+        $permissions = $permissions ?: ['hotel_rooms'];
+        $member = $this->resolveMember($request, $business); // null: the owner
+        $has = array_filter($permissions, fn (string $p) => $member === null || $member->hasPermission($p));
+        $this->abortUnlessPerm($request, $business, reset($has) ?: $permissions[0]);
 
         return $business;
     }

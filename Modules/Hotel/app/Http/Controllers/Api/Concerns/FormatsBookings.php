@@ -1,0 +1,67 @@
+<?php
+
+namespace Modules\Hotel\Http\Controllers\Api\Concerns;
+
+use Carbon\CarbonImmutable;
+use Illuminate\Http\Request;
+use Modules\Hotel\Models\HotelBooking;
+use Modules\Hotel\Models\HotelBookingLine;
+use Modules\Hotel\Models\HotelStay;
+use Modules\Pos\Models\Customer;
+
+/** Reservations and Front Desk send bookings in the same shape. */
+trait FormatsBookings
+{
+    /** The hotel's own date, sent by the app: the server runs on UTC, so the two can be a day apart. */
+    protected function today(Request $request): string
+    {
+        $server = CarbonImmutable::today();
+        $sent = (string) $request->input('today');
+
+        return in_array($sent, [$server->subDay()->format('Y-m-d'), $server->addDay()->format('Y-m-d')], true) ? $sent : $server->format('Y-m-d');
+    }
+
+    /** @return array<string, mixed> */
+    protected function format(HotelBooking $b, string $today): array
+    {
+        return [
+            'id'             => (int) $b->id,
+            'reference'      => sprintf('BK-%04d', $b->number),
+            'status'         => $b->status,
+            'check_in'       => $b->check_in->format('Y-m-d'),
+            'check_out'      => $b->check_out->format('Y-m-d'),
+            'until'          => $b->until($today), // when the rooms are really free
+            'guest'          => $b->customer ? $this->formatGuest($b->customer)
+                : ['customer_id' => null, 'name' => $b->guest_name, 'phone' => $b->guest_phone, 'email' => null, 'id_number' => null],
+            'lines'          => $b->lines->map(fn (HotelBookingLine $l) => [
+                'room_type_id' => $l->room_type_id,
+                'type_name'    => $l->type_name,
+                'rooms'        => $l->rooms,
+                'guests'       => $l->guests,
+                'total'        => (float) $l->total,
+            ])->values(),
+            'stays'          => $b->stays->map(fn (HotelStay $s) => [
+                'id'           => (int) $s->id,
+                'room_id'      => $s->room_id,
+                'room_name'    => $s->room_name,
+                'room_type_id' => $s->room_type_id,
+                'arrived_on'   => $s->arrived_on->format('Y-m-d'),
+            ])->sortBy('room_name', SORT_NATURAL)->values(),
+            'package_id'     => $b->package_id,
+            'package_name'   => $b->package_name,
+            'package_total'  => (float) $b->package_total,
+            'total'          => (float) $b->total,
+            'advance_amount' => (float) $b->advance_amount,
+            'advance_method' => $b->advance_method,
+            'paid_amount'    => (float) $b->paid_amount,
+            'paid_method'    => $b->paid_method,
+            'notes'          => $b->notes,
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    protected function formatGuest(Customer $c): array
+    {
+        return ['customer_id' => (int) $c->id, 'name' => $c->name, 'phone' => $c->phone, 'email' => $c->email, 'id_number' => $c->id_number];
+    }
+}

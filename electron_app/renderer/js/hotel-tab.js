@@ -1,9 +1,10 @@
 'use strict';
 
-// Hotel tab: switches between Calendar, Reservations and Rooms & Rates, and holds the
-// small helpers those three share. Load before the other hotel-*.js files.
+// Hotel tab: switches between Front Desk, Calendar, Reservations and Rooms & Rates, and holds the
+// small helpers they share. Load before the other hotel-*.js files.
 window.HotelTab = (() => {
   const VIEWS = {
+    desk:     { perm: 'hotel_front_desk', part: () => window.HotelFrontDesk },
     calendar: { perm: 'hotel_bookings', part: () => window.HotelCalendar },
     bookings: { perm: 'hotel_bookings', part: () => window.HotelBookings },
     rooms:    { perm: 'hotel_rooms',    part: () => window.HotelRooms },
@@ -57,10 +58,12 @@ window.HotelTab = (() => {
   const refresh = () => { if (view) VIEWS[view].part().load(); };
 
   $$('#panel-hotel .fin-subnav-btn[data-hotel]').forEach(b => b.addEventListener('click', () => { view = b.dataset.hotel; open(); }));
+  $('#rb-hotel-desk')?.addEventListener('click', () => go('desk'));
+  $('#rb-hotel-walkin')?.addEventListener('click', () => { go('desk'); window.HotelBookings.create({ walkIn: true }); });
   $('#rb-hotel-calendar')?.addEventListener('click', () => go('calendar'));
   $('#rb-hotel-bookings')?.addEventListener('click', () => go('bookings'));
   $('#rb-hotel-add-booking')?.addEventListener('click', () => {
-    if (!$('#panel-hotel').classList.contains('active') || view === 'rooms') go('bookings');
+    if (!$('#panel-hotel').classList.contains('active') || !['calendar', 'bookings'].includes(view)) go('bookings');
     window.HotelBookings.create();
   });
 

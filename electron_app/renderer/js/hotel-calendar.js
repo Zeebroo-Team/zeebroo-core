@@ -57,18 +57,28 @@ window.HotelCalendar = (() => {
       ${types.map(t => typeRow(t, bookings, dates, now, dayClass)).join('')}</div>`;
   }
 
+  /** One bar per room type of a booking. After check-in it shows the room numbers, under the type of the real room. */
+  function barsOf(b, typeId) {
+    if (b.stays.length) {
+      const names = b.stays.filter(s => s.room_type_id === typeId).map(s => s.room_name);
+      return names.length ? [names.join(', ')] : [];
+    }
+    return b.lines.filter(l => l.room_type_id === typeId).map(l => l.rooms > 1 ? plural(l.rooms, 'room') : '');
+  }
+
   function typeRow(type, bookings, dates, now, dayClass) {
     const lanes = []; // the day each lane is free again
-    const bars = bookings.flatMap(b => b.lines.filter(l => l.room_type_id === type.id).map(l => {
+    const bars = bookings.flatMap(b => barsOf(b, type.id).map(names => {
       const start = nightsBetween(st.from, b.check_in);
-      const end = nightsBetween(st.from, b.check_out);
+      const end = nightsBetween(st.from, b.until);
+      if (end <= start || end + .5 <= 0) return ''; // left on the arrival day, or before the first day shown
       let lane = lanes.findIndex(free => free <= start);
       if (lane < 0) lane = lanes.length;
       lanes[lane] = end;
       const left = Math.max(0, start + .5);
       const right = Math.min(st.days, end + .5);
-      const tone = b.check_out < now ? 'past' : b.check_in <= now ? 'now' : 'next';
-      const text = `${b.guest.name}${l.rooms > 1 ? ` · ${plural(l.rooms, 'room')}` : ''}`;
+      const tone = b.status === 'checked_in' ? 'now' : b.status === 'checked_out' || b.check_out < now ? 'past' : 'next';
+      const text = `${b.guest.name}${names ? ` · ${names}` : ''}`;
       return `<button type="button" class="hcl-bar is-${tone}${start < 0 ? ' from-before' : ''}${end >= st.days ? ' goes-on' : ''}" data-booking="${b.id}"
         style="--left:${left};--span:${right - left};--lane:${lane}" title="${escAttr(`${text}, ${niceDate(b.check_in)} to ${niceDate(b.check_out)}`)}"><span>${escHtml(text)}</span></button>`;
     })).join('');

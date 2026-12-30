@@ -1,5 +1,5 @@
-/* Hotel > Calendar and Reservations, and the booking window (js/hotel-calendar.js,
-   js/hotel-bookings.js). Cards and buttons come from hotel-rooms.css. */
+/* Hotel > Front Desk, Calendar and Reservations with their windows (js/hotel-front-desk.js,
+   js/hotel-calendar.js, js/hotel-bookings.js). Cards and buttons come from hotel-rooms.css. */
 
 /* ── Calendar ── */
 .hcl-nav { display: inline-flex; gap: 4px; }
@@ -53,12 +53,14 @@ body.dark .hcl-cell.is-full { color: #f87171; }
 .hbk-stage { --tone: #007aff; flex-shrink: 0; padding: 3px 9px; border-radius: 20px; font-size: 11.5px; font-weight: 600; color: color-mix(in srgb, var(--tone) 72%, var(--text)); background: color-mix(in srgb, var(--tone) 14%, transparent); }
 .hbk-stage.is-ready { --tone: #34c759; }
 .hbk-stage.is-ooo   { --tone: #ff3b30; }
+.hbk-stage.is-dirty { --tone: #ff9500; }
 .hbk-stage.is-past  { --tone: #8e8e93; }
 .htl-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* ── Booking window ── */
 .mac-window.hbk-window { width: 580px; }
 .mac-window.hbk-window.is-narrow { width: 440px; }
+.mac-window.hbk-window.is-view { width: 520px; }
 .mac-window.hbk-window.is-wide { width: 680px; }
 .hbk-info { align-self: center; margin-right: auto; font-size: 13px; font-weight: 600; color: var(--mac-text); }
 .mac-window.hbk-window .po-btn-ghost.hbk-danger { color: #ff3b30; }
@@ -113,3 +115,12 @@ body.dark .hcl-cell.is-full { color: #f87171; }
 .hbk-sum-row span { flex-shrink: 0; max-width: 60%; color: var(--mac-muted); }
 .hbk-sum-row b { min-width: 0; font-weight: 500; text-align: right; overflow-wrap: anywhere; white-space: pre-line; }
 .hbk-sum-row.is-strong b { font-weight: 700; }
+
+/* ── Front desk window ── */
+.hfd-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+.hbk-pack.is-dirty b { opacity: .55; }
+.hbk-pack.is-dirty small { color: #c2700a; }
+body.dark .hbk-pack.is-dirty small { color: #ffb340; }
+.hbk-pack small .hfd-spin { position: static; font-size: 11px; color: inherit; }
+.mac-window .hfd-date { margin-bottom: 14px; }
+.hbk-window .hbk-nights { margin-bottom: 14px; }

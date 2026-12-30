@@ -29,28 +29,15 @@ class HotelRoomService
         });
     }
 
-    /**
-     * Change who is in the room and/or its housekeeping condition.
-     * A room that a guest leaves becomes dirty.
-     *
-     * @param array{is_occupied?: bool, condition?: string} $change
-     */
-    public function setStatus(HotelRoom $room, array $change): HotelRoom
+    /** Housekeeping: clean, dirty or out of order. Who is in the room is decided at the front desk. */
+    public function setCondition(HotelRoom $room, string $condition): HotelRoom
     {
-        return DB::transaction(function () use ($room, $change): HotelRoom {
+        return DB::transaction(function () use ($room, $condition): HotelRoom {
             $room = HotelRoom::lockForUpdate()->findOrFail($room->id); // another PC may have just changed it
-            $wasOccupied = $room->is_occupied;
-            $room->fill($change);
-
-            if ($wasOccupied && ! $room->is_occupied && ! isset($change['condition'])) {
-                $room->condition = 'dirty';
+            if ($condition === 'out_of_order' && $room->activeStay()->exists()) {
+                throw ValidationException::withMessages(['condition' => 'A guest is in this room. Move the guest to another room first.']);
             }
-            if ($room->is_occupied && $room->condition === 'out_of_order') {
-                throw ValidationException::withMessages(['condition' => $wasOccupied
-                    ? 'A guest is in this room. Mark it vacant first.'
-                    : 'This room is out of order. Mark it clean or dirty first.']);
-            }
-            $room->save();
+            $room->update(['condition' => $condition]);
 
             return $room;
         });

@@ -240,6 +240,7 @@ class PosBackupRegistry
                     ['table' => 'hotel_packages'],
                     ['table' => 'hotel_bookings'],
                     ['table' => 'hotel_booking_lines', 'parent' => ['booking_id', 'hotel_bookings']],
+                    ['table' => 'hotel_stays', 'parent' => ['booking_id', 'hotel_bookings']],
                 ],
             ],
             'restaurant' => [

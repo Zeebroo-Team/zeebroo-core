@@ -745,6 +745,14 @@ const API = (() => {
     hotelBookingStatus:  (id, body) => request('PATCH',  `/hotel/bookings/${id}/status`, body),
     hotelAvailability:   (params)   => request('GET',    `/hotel/availability?${new URLSearchParams(params)}`),
     hotelCalendar: (from, days, today) => request('GET', `/hotel/calendar?from=${from}&days=${days}&today=${today}`),
+    hotelFrontDesk:      (today)    => request('GET',    `/hotel/front-desk?today=${today}`),
+    hotelDeskRooms:      ()         => request('GET',    '/hotel/front-desk/rooms'),
+    hotelCheckIn:        (id, body) => request('POST',   `/hotel/bookings/${id}/check-in`, body),
+    hotelUndoCheckIn:    (id, body) => request('POST',   `/hotel/bookings/${id}/undo-check-in`, body),
+    hotelCheckOut:       (id, body) => request('POST',   `/hotel/bookings/${id}/check-out`, body),
+    hotelQuoteDeparture: (id, date, today) => request('GET', `/hotel/bookings/${id}/departure?check_out=${date}&today=${today}`),
+    hotelChangeDeparture: (id, body) => request('PUT',   `/hotel/bookings/${id}/departure`, body),
+    hotelMoveStay:       (stayId, body) => request('POST', `/hotel/stays/${stayId}/move`, body),
     hotelGuests:         (q)        => request('GET',    `/hotel/guests?q=${encodeURIComponent(q)}`),
 
     // User Management

@@ -390,7 +390,7 @@ const _sbToolViews = [
   ['.fin-subnav-btn[data-svc', { 'rb-svc-requests':'requests', 'rb-svc-catalog':'catalog', 'rb-svc-categories':'categories', 'rb-svc-jobs':'jobs', 'rb-svc-job-templates':'job-templates', 'rb-svc-job-statuses':'job-statuses' }],
   ['.fin-subnav-btn[data-ds', { 'rb-design-all':'all', 'rb-design-social-media':'social-media', 'rb-design-business-card':'business-card' }],
   ['.fin-subnav-btn[data-rst', { 'rb-rst-tables':'tables', 'rb-rst-reservations':'reservations', 'rb-rst-menus':'menus', 'rb-rst-menu-items':'menu-items', 'rb-rst-menu-categories':'menu-categories', 'rb-rst-reports':'reports', 'rb-rst-waste':'waste' }],
-  ['.fin-subnav-btn[data-hotel', { 'rb-hotel-calendar':'calendar', 'rb-hotel-bookings':'bookings' }],
+  ['.fin-subnav-btn[data-hotel', { 'rb-hotel-desk':'desk', 'rb-hotel-calendar':'calendar', 'rb-hotel-bookings':'bookings' }],
   ['#panel-hotel[data-view="rooms"] .htl-seg-btn[data-htl-view', { 'rb-hotel-rooms':'rooms', 'rb-hotel-types':'types', 'rb-hotel-seasons':'seasons', 'rb-hotel-packages':'packages' }],
   ['.fin-subnav-btn[data-mail', { 'rb-mail-compose':'compose', 'rb-mail-sent':'sent', 'rb-mail-templates':'templates', 'rb-mail-filters':'filters', 'rb-mail-scheduled':'scheduled' }],
   ['.fin-subnav-btn[data-crmsub', { 'rb-crm-dashboard':'dashboard', 'rb-crm-pipeline':'relation', 'rb-crm-contacts':'contacts', 'rb-crm-tasks':'tasks' }],
@@ -8450,6 +8450,7 @@ function applyFeatureVisibility() {
   // ── Hotel ──
   const hotel_rooms    = bf('hotel_management') && mp('hotel_rooms');
   const hotel_bookings = bf('hotel_management') && mp('hotel_bookings');
+  const hotel_desk     = bf('hotel_management') && mp('hotel_front_desk');
 
   // ── Mail ──
   const mail_inbox     = bf('mail') && mp('mail_inbox');
@@ -8505,7 +8506,7 @@ function applyFeatureVisibility() {
     design:     design_all,
     restaurant: rst_any,
     'rst-pos':  rst_pos,
-    hotel:      hotel_rooms || hotel_bookings,
+    hotel:      hotel_rooms || hotel_bookings || hotel_desk,
     services:   svc_any,
     mail:       mail_any,
     crm:        crm_any,
@@ -8564,11 +8565,12 @@ function applyFeatureVisibility() {
   grp('#rb-qt-new',         sal_qt_new);                             // Quotations
 
   // ── Hotel ribbon groups and tabs ──
+  grp('#rb-hotel-desk',     hotel_desk);
   grp('#rb-hotel-bookings', hotel_bookings);
   grp('#rb-hotel-rooms',    hotel_rooms);
   grp('#rb-hotel-types',    hotel_rooms);
   $$('#panel-hotel .fin-subnav-btn[data-hotel]').forEach(b => {
-    b.style.display = (b.dataset.hotel === 'rooms' ? hotel_rooms : hotel_bookings) ? '' : 'none';
+    b.style.display = ({ desk: hotel_desk, rooms: hotel_rooms }[b.dataset.hotel] ?? hotel_bookings) ? '' : 'none';
   });
 
   // ── Services / Repair Jobs (permissions + Settings → General on/off switches) ──
@@ -8578,7 +8580,7 @@ function applyFeatureVisibility() {
   // ── If currently on a hidden tab, go home (or the first tab still allowed) ──
   if (!home_any  && _activeTab() === 'home')     activateTab('home');
   if (!svc_any  && _activeTab() === 'services') activateTab('home');
-  if (!hotel_rooms && !hotel_bookings && _activeTab() === 'hotel') activateTab('home');
+  if (!hotel_rooms && !hotel_bookings && !hotel_desk && _activeTab() === 'hotel') activateTab('home');
   if (!mail_any && _activeTab() === 'mail')     activateTab('home');
   if (!crm_any   && _activeTab() === 'crm')        activateTab('home');
   if (!evt_enabled && _activeTab() === 'event-mgmt') activateTab('home');
@@ -14835,6 +14837,7 @@ const _featDefs = [
       'See every room of your hotel by floor, with its type, number of guests and price for tonight.',
       'See at a glance which rooms are vacant, occupied, dirty or out of order, and set room types, seasonal rates and packages from the Hotel tab.',
       'Take bookings for one room or a group, see free rooms on a calendar, and never book the same room twice.',
+      'Check guests in and out at the front desk, take walk-in guests, move a guest to another room or extend a stay.',
       'Works alongside Point of Sale or Restaurant, so you can keep selling at the counter or serving meals in the same business.',
     ], icon: 'fa-hotel',              color: '#b45309', price: 'Free' },
   { key: 'mail',                 category: 'communication', name: 'Mail',                  img: 'img/features/mail.png', desc: 'Business inbox, templates & scheduled sending', longDesc: [
@@ -66531,6 +66534,7 @@ async function submitDsCreate() {
     { key: 'hotel', label: 'Hotel', icon: 'fa-hotel', color: '#b45309', items: [
       { key: 'hotel_rooms', label: 'Rooms & Rates', desc: 'Manage hotel rooms, room status, room types, seasonal rates and packages' },
       { key: 'hotel_bookings', label: 'Reservations', desc: 'See the booking calendar, and add, change and cancel hotel bookings' },
+      { key: 'hotel_front_desk', label: 'Front Desk', desc: 'Check guests in and out, take walk-in guests, change rooms and departure dates' },
     ]},
     { key: 'mail', label: 'Mail', icon: 'fa-envelope', color: '#0ea5e9', items: [
       { key: 'mail_inbox',     label: 'Inbox & Conversations', desc: 'Read, reply to and manage incoming email conversations' },

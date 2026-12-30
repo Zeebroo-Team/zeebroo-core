@@ -5156,6 +5156,13 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
       <div class="ribbon-page" data-page="hotel">
         <div class="ribbon-group">
           <div class="ribbon-group-content">
+            <button class="ribbon-btn-lg" id="rb-hotel-desk"><i class="fa fa-bell-concierge"></i>Front<br>Desk</button>
+            <button class="ribbon-btn-lg" id="rb-hotel-walkin"><i class="fa fa-person-walking-luggage"></i>Walk-in</button>
+          </div>
+          <div class="ribbon-group-label">Front Desk</div>
+        </div>
+        <div class="ribbon-group">
+          <div class="ribbon-group-content">
             <button class="ribbon-btn-lg" id="rb-hotel-add-booking"><i class="fa fa-calendar-plus"></i>New<br>Booking</button>
             <button class="ribbon-btn-lg" id="rb-hotel-calendar"><i class="fa fa-table-cells"></i>Calendar</button>
             <button class="ribbon-btn-lg" id="rb-hotel-bookings"><i class="fa fa-calendar-check"></i>Reservations</button>
@@ -13544,9 +13551,29 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
     <!-- ── Hotel (js/hotel-tab.js) ── -->
     <div class="content-panel" id="panel-hotel" style="flex-direction:column">
       <div class="fin-subnav">
-        <button class="fin-subnav-btn active" data-hotel="calendar"><i class="fa fa-table-cells"></i> Calendar</button>
+        <button class="fin-subnav-btn active" data-hotel="desk"><i class="fa fa-bell-concierge"></i> Front Desk</button>
+        <button class="fin-subnav-btn" data-hotel="calendar"><i class="fa fa-table-cells"></i> Calendar</button>
         <button class="fin-subnav-btn" data-hotel="bookings"><i class="fa fa-calendar-check"></i> Reservations</button>
         <button class="fin-subnav-btn" data-hotel="rooms"><i class="fa fa-bed"></i> Rooms &amp; Rates</button>
+      </div>
+
+      <!-- ── Front Desk view (js/hotel-front-desk.js) ── -->
+      <div id="hotel-desk-view" style="display:none;flex-direction:column;flex:1;overflow:hidden">
+        <div class="finance-toolbar htl-toolbar">
+          <div class="finance-search-wrap">
+            <i class="fa fa-magnifying-glass"></i>
+            <input type="text" id="hfd-search" placeholder="Search guest, room, phone, booking number...">
+          </div>
+          <button class="finance-create-btn" id="hfd-walkin"><i class="fa fa-plus"></i> <span>Walk-in</span></button>
+        </div>
+        <div class="rst-status-tabs" id="hfd-tabs">
+          <button class="rst-status-tab active" data-list="arrivals">Arrivals <span class="rst-tab-cnt"></span></button>
+          <button class="rst-status-tab" data-list="leaving">Departures today <span class="rst-tab-cnt"></span></button>
+          <button class="rst-status-tab" data-list="in_house">In house <span class="rst-tab-cnt"></span></button>
+        </div>
+        <div class="finance-cards-wrap">
+          <div class="finance-cards-area" id="hfd-list"></div>
+        </div>
       </div>
 
       <!-- ── Calendar view (js/hotel-calendar.js) ── -->
@@ -13566,7 +13593,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         </div>
         <div class="hcl-body" id="hcl-body"></div>
         <div class="finance-footer hcl-legend">
-          <span><i class="is-now"></i>During stay</span><span><i class="is-next"></i>Coming</span><span><i class="is-past"></i>Ended</span>
+          <span><i class="is-now"></i>In house</span><span><i class="is-next"></i>Coming</span><span><i class="is-past"></i>Ended</span>
           <span>The number is how many rooms are free that night. Click it to book.</span>
         </div>
       </div>
@@ -27371,6 +27398,29 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
   </div>
 </div>
 
+<!-- Front desk window: check-in, check-out, room change, departure (js/hotel-front-desk.js) -->
+<div id="hfd-modal" class="modal-overlay mac-overlay" style="display:none">
+  <div class="mac-window rst-pow-window hbk-window is-narrow" id="hfd-window" role="dialog" aria-modal="true" aria-labelledby="hfd-title">
+    <div class="mac-titlebar">
+      <div class="mac-title">
+        <span class="mac-title-icon"><i class="fa fa-bell-concierge"></i></span>
+        <div style="min-width:0"><div class="mac-title-main" id="hfd-title">Check In</div></div>
+      </div>
+      <div class="mac-win-btns" style="margin-left:auto">
+        <button type="button" class="mac-close-btn" id="hfd-close" data-mac-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
+      </div>
+    </div>
+    <div class="mac-scroll">
+      <div id="hfd-form"></div>
+      <div id="hfd-err" class="co-alert" role="alert" style="display:none"></div>
+    </div>
+    <div class="po-aim-footer mac-footer">
+      <button type="button" class="po-btn-ghost" id="hfd-cancel">Cancel</button>
+      <button type="button" class="po-btn-primary" id="hfd-save">Save</button>
+    </div>
+  </div>
+</div>
+
 <!-- Hotel window: room, room type, season or package form (js/hotel-rooms.js) -->
 <div id="htl-modal" class="modal-overlay mac-overlay" style="display:none">
   <div class="mac-window rst-pow-window htl-window" id="htl-window" role="dialog" aria-modal="true" aria-labelledby="htl-title">
@@ -29034,6 +29084,7 @@ def zeebroo_webhook():
 <script src="js/hotel-rooms.js"></script>
 <script src="js/hotel-calendar.js"></script>
 <script src="js/hotel-bookings.js"></script>
+<script src="js/hotel-front-desk.js"></script>
 <script src="js/kitchen-print.js"></script>
 <script src="js/restaurant-receipt.js"></script>
 <script src="js/receipt-printer-window.js"></script>

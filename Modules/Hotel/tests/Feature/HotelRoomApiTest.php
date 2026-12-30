@@ -32,6 +32,7 @@ beforeEach(function () {
     htlRatesMigration()->up();
     (require base_path('Modules/Pos/database/migrations/2026_06_02_100000_create_pos_customers_table.php'))->up();
     (require base_path('Modules/Hotel/database/migrations/2026_12_30_120000_create_hotel_bookings_tables.php'))->up();
+    htlStaysMigration()->up();
 
     DB::table('businesses')->insert([
         ['id' => 3, 'user_id' => 1, 'name' => 'Sea View'],
@@ -58,6 +59,11 @@ function htlActAs(int $id): void
 function htlRatesMigration(): object
 {
     return require base_path('Modules/Hotel/database/migrations/2026_12_30_110000_add_hotel_room_types_and_rates.php');
+}
+
+function htlStaysMigration(): object
+{
+    return require base_path('Modules/Hotel/database/migrations/2026_12_30_130000_create_hotel_stays_table.php');
 }
 
 function htlRoom(array $over = []): array
@@ -90,21 +96,14 @@ it('checks the room details', function () {
     $this->postJson(HTL_ROOMS, htlRoom(['name' => '102', 'room_type_id' => 9]))->assertJsonValidationErrors('room_type_id');
 });
 
-it('changes the room status and makes a room dirty when the guest leaves', function () {
+it('changes the housekeeping state of a room', function () {
     $id = $this->postJson(HTL_ROOMS, htlRoom())->json('data.id');
     $url = HTL_ROOMS."/$id/status";
 
     $this->patchJson($url, [])->assertStatus(422);
     $this->patchJson($url, ['condition' => 'gone'])->assertJsonValidationErrors('condition');
-
-    $this->patchJson($url, ['condition' => 'out_of_order'])->assertOk();
-    $this->patchJson($url, ['is_occupied' => true])->assertStatus(422);
-    $this->patchJson($url, ['condition' => 'clean'])->assertOk();
-
-    $this->patchJson($url, ['is_occupied' => true])->assertOk()->assertJsonPath('data.condition', 'clean');
-    $this->patchJson($url, ['condition' => 'out_of_order'])->assertStatus(422);
-    $this->patchJson($url, ['is_occupied' => false])->assertOk()
-        ->assertJsonPath('data.is_occupied', false)->assertJsonPath('data.condition', 'dirty');
+    $this->patchJson($url, ['condition' => 'out_of_order'])->assertOk()->assertJsonPath('data.condition', 'out_of_order');
+    $this->patchJson($url, ['condition' => 'clean'])->assertOk()->assertJsonPath('data.is_occupied', false);
 });
 
 it('manages room types and keeps a type that has rooms', function () {
@@ -181,6 +180,7 @@ it('needs the rooms permission for staff', function () {
 
 it('moves old rooms to room types without losing a price', function () {
     DB::table('hotel_room_types')->delete();
+    htlStaysMigration()->down();
     htlRatesMigration()->down();
     $old = fn (string $name, float $price, string $status, int $business = 3) => ['business_id' => $business, 'name' => $name,
         'type' => 'double', 'max_guests' => 2, 'price_per_night' => $price, 'status' => $status];

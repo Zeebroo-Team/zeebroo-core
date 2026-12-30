@@ -4,6 +4,7 @@ namespace Modules\Hotel\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Modules\Business\Models\Business;
 
 class HotelRoom extends Model
@@ -12,18 +13,23 @@ class HotelRoom extends Model
 
     protected $table = 'hotel_rooms';
 
-    protected $fillable = ['business_id', 'room_type_id', 'name', 'floor', 'is_occupied', 'condition', 'notes'];
+    protected $fillable = ['business_id', 'room_type_id', 'name', 'floor', 'condition', 'notes'];
 
     protected $casts = [
         'room_type_id' => 'integer',
-        'is_occupied'  => 'boolean',
     ];
 
-    protected $attributes = ['is_occupied' => false, 'condition' => 'clean'];
+    protected $attributes = ['condition' => 'clean'];
 
     public function business(): BelongsTo
     {
         return $this->belongsTo(Business::class);
+    }
+
+    /** The guest who is in the room now, if any. */
+    public function activeStay(): HasOne
+    {
+        return $this->hasOne(HotelStay::class, 'room_id')->whereNull('left_on');
     }
 
     public function roomType(): BelongsTo

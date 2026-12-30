@@ -101,7 +101,7 @@ window.HotelRooms = (() => {
   function renderRooms(list) {
     const q = st.q.toLowerCase();
     const rows = st.rooms.filter(r => FILTERS[st.status](r)
-      && (!q || [r.name, typeOf(r)?.name, r.floor, r.notes].some(v => String(v ?? '').toLowerCase().includes(q))));
+      && (!q || [r.name, typeOf(r)?.name, r.floor, r.notes, r.guest?.name].some(v => String(v ?? '').toLowerCase().includes(q))));
     $('#htl-footer').textContent = st.rooms.length
       ? (rows.length === st.rooms.length ? '' : `${rows.length} of `) + plural(st.rooms.length, 'room') : '';
     if (!rows.length) {
@@ -155,11 +155,11 @@ window.HotelRooms = (() => {
     const rows = (rate ? cardRow(`Tonight${rate.season ? ` · ${escHtml(rate.season)}` : ''}`, `<b>${escHtml(formatMoney(rate.price))}</b>`) : '')
       + (ooo ? '' : cardRow('Room', r.is_occupied ? state('occupied', 'Occupied') : state('vacant', 'Vacant')))
       + cardRow(ooo ? 'Room' : 'Cleaning', state(r.condition, CONDITIONS[r.condition] || ''))
+      + (r.guest ? cardText('Guest', r.guest.name) + cardRow('Leaves', `<b>${niceDate(r.guest.check_out)}</b>`) : '')
       + cardText('Notes', r.notes);
     const acts = ooo ? act({ condition: 'clean' }, 'fa-check', 'Back in use') : `
       ${r.condition === 'dirty' ? act({ condition: 'clean' }, 'fa-broom', 'Mark clean') : act({ condition: 'dirty' }, 'fa-broom', 'Mark dirty')}
-      ${r.is_occupied ? act({ is_occupied: false }, 'fa-door-open', 'Guest left') : `${act({ is_occupied: true }, 'fa-user-check', 'Guest in')}
-      <button type="button" class="htl-btn is-icon" data-htl-act="status" data-set='{"condition":"out_of_order"}' title="Out of order" aria-label="Mark room ${escAttr(r.name)} out of order"><i class="fa fa-wrench"></i></button>`}`;
+      ${r.is_occupied ? '' : `<button type="button" class="htl-btn is-icon" data-htl-act="status" data-set='{"condition":"out_of_order"}' title="Out of order" aria-label="Mark room ${escAttr(r.name)} out of order"><i class="fa fa-wrench"></i></button>`}`;
     return cardHtml(r, tone, 'fa-bed', type ? `${escHtml(type.name)} · ${plural(type.max_guests, 'guest')}` : 'No room type', rows, acts);
   }
 

@@ -9,8 +9,8 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Modules\Business\Models\Business;
+use Modules\Hotel\Http\Controllers\Api\Concerns\FormatsBookings;
 use Modules\Hotel\Models\HotelBooking;
-use Modules\Hotel\Models\HotelBookingLine;
 use Modules\Hotel\Models\HotelPackage;
 use Modules\Hotel\Services\HotelAvailabilityService;
 use Modules\Hotel\Services\HotelBookingService;
@@ -19,9 +19,12 @@ use Modules\Pos\Models\Customer;
 /** Reservations and the booking calendar. */
 class BookingApiController extends HotelApiController
 {
+    use FormatsBookings;
+
     private const PERMISSION = 'hotel_bookings';
 
-    private const MAX_NIGHTS = 365;
+    /** Staff at the front desk book walk-in guests with these too. */
+    private const DESK = ['hotel_bookings', 'hotel_front_desk'];
 
     public function __construct(
         private readonly HotelBookingService $bookings,
@@ -39,19 +42,21 @@ class BookingApiController extends HotelApiController
         $view = $data['view'] ?? 'upcoming';
 
         $views = [
-            'upcoming'  => fn (Builder $q) => $q->where('status', 'confirmed')->whereDate('check_out', '>=', $today),
-            'past'      => fn (Builder $q) => $q->where('status', 'confirmed')->whereDate('check_out', '<', $today),
-            'cancelled' => fn (Builder $q) => $q->where('status', '!=', 'confirmed'),
+            'upcoming'  => fn (Builder $q) => $q->where(fn (Builder $w) => $w->where('status', 'checked_in')
+                ->orWhere(fn (Builder $o) => $o->where('status', 'confirmed')->whereDate('check_out', '>=', $today))),
+            'past'      => fn (Builder $q) => $q->where(fn (Builder $w) => $w->where('status', 'checked_out')
+                ->orWhere(fn (Builder $o) => $o->where('status', 'confirmed')->whereDate('check_out', '<', $today))),
+            'cancelled' => fn (Builder $q) => $q->whereIn('status', ['cancelled', 'no_show']),
             'all'       => fn (Builder $q) => $q,
         ];
         $base = fn () => HotelBooking::where('business_id', $business->id)
             ->when($data['q'] ?? null, fn (Builder $q, string $text) => $this->search($q, $text));
 
         $order = $view === 'upcoming' ? 'asc' : 'desc';
-        $page = $views[$view]($base())->with('lines', 'customer')->orderBy('check_in', $order)->orderBy('id', $order)->paginate(50);
+        $page = $views[$view]($base())->with('lines', 'customer', 'stays')->orderBy('check_in', $order)->orderBy('id', $order)->paginate(50);
 
         return response()->json([
-            'data' => $page->getCollection()->map($this->format(...))->values(),
+            'data' => $page->getCollection()->map(fn (HotelBooking $b) => $this->format($b, $today))->values(),
             'meta' => [
                 'total'        => $page->total(),
                 'current_page' => $page->currentPage(),
@@ -69,9 +74,10 @@ class BookingApiController extends HotelApiController
             'from' => ['required', 'date_format:Y-m-d'],
             'days' => ['required', 'integer', 'min:1', 'max:62'],
         ]);
+        $today = $this->today($request);
         $to = CarbonImmutable::parse($data['from'])->addDays((int) $data['days'])->format('Y-m-d');
-        $types = $this->availability->forDates($business->id, $data['from'], $to, $this->today($request));
-        $bookings = HotelBooking::with('lines', 'customer')->where('business_id', $business->id)->where('status', 'confirmed')
+        $types = $this->availability->forDates($business->id, $data['from'], $to, $today);
+        $bookings = HotelBooking::with('lines', 'customer', 'stays')->where('business_id', $business->id)->whereIn('status', ['confirmed', 'checked_in', 'checked_out'])
             ->staysBetween($data['from'], $to)->orderBy('check_in')->orderBy('id')->get();
 
         return response()->json(['data' => [
@@ -81,14 +87,14 @@ class BookingApiController extends HotelApiController
                 'rooms' => $t['rooms'],
                 'free'  => array_column($t['nights'], 'free'),
             ], $types),
-            'bookings' => $bookings->map($this->format(...))->values(),
+            'bookings' => $bookings->map(fn (HotelBooking $b) => $this->format($b, $today))->values(),
         ]]);
     }
 
     /** What can be booked for these dates, with the price of the whole stay. */
     public function availability(Request $request): JsonResponse
     {
-        $business = $this->business($request, self::PERMISSION);
+        $business = $this->business($request, ...self::DESK);
         $data = $request->validate($this->dateRules() + ['except' => ['nullable', 'integer']], $this->dateMessages(), $this->dateNames());
         $this->checkLength($data);
         $types = $this->availability->forDates($business->id, $data['check_in'], $data['check_out'], $this->today($request),
@@ -112,7 +118,7 @@ class BookingApiController extends HotelApiController
     /** Saved customers that match what is typed as the guest. */
     public function guests(Request $request): JsonResponse
     {
-        $business = $this->business($request, self::PERMISSION);
+        $business = $this->business($request, ...self::DESK);
         $q = $this->like($request->validate(['q' => ['required', 'string', 'max:120']])['q']);
         $guests = Customer::where('business_id', $business->id)
             ->where(fn (Builder $w) => $w->where('name', 'like', $q)->orWhere('phone', 'like', $q)->orWhere('id_number', 'like', $q))
@@ -123,15 +129,19 @@ class BookingApiController extends HotelApiController
 
     public function show(Request $request, int $booking): JsonResponse
     {
-        return response()->json(['data' => $this->format($this->find($this->business($request, self::PERMISSION), $booking))]);
+        return response()->json(['data' => $this->format($this->find($this->business($request, ...self::DESK), $booking), $this->today($request))]);
     }
 
     public function store(Request $request): JsonResponse
     {
-        $business = $this->business($request, self::PERMISSION);
-        $booking = $this->bookings->save($business, $this->validated($request, $business), $this->today($request));
+        $business = $this->business($request, ...self::DESK);
+        $today = $this->today($request);
+        $data = $this->validated($request, $business);
+        if ($data['check_in'] !== $today) {
+            $this->business($request, self::PERMISSION); // the front desk alone books walk-in guests only
+        }
 
-        return response()->json(['data' => $this->format($booking)], 201);
+        return response()->json(['data' => $this->format($this->bookings->save($business, $data, $today), $today)], 201);
     }
 
     public function update(Request $request, int $booking): JsonResponse
@@ -139,9 +149,9 @@ class BookingApiController extends HotelApiController
         $business = $this->business($request, self::PERMISSION);
         $model = $this->find($business, $booking);
 
-        return response()->json(['data' => $this->format(
-            $this->bookings->save($business, $this->validated($request, $business), $this->today($request), $model),
-        )]);
+        $today = $this->today($request);
+
+        return response()->json(['data' => $this->format($this->bookings->save($business, $this->validated($request, $business), $today, $model), $today)]);
     }
 
     public function status(Request $request, int $booking): JsonResponse
@@ -150,13 +160,15 @@ class BookingApiController extends HotelApiController
         $model = $this->find($business, $booking);
         $status = $request->validate(['status' => ['required', Rule::in(HotelBooking::STATUSES)]])['status'];
 
-        return response()->json(['data' => $this->format($this->bookings->setStatus($business, $model, $status, $this->today($request)))]);
+        $today = $this->today($request);
+
+        return response()->json(['data' => $this->format($this->bookings->setStatus($business, $model, $status, $today), $today)]);
     }
 
     // ── Checks ──────────────────────────────────────────────────────────────
     private function find(Business $business, int $id): HotelBooking
     {
-        return HotelBooking::with('lines', 'customer')->where('business_id', $business->id)->findOrFail($id);
+        return HotelBooking::with('lines', 'customer', 'stays')->where('business_id', $business->id)->findOrFail($id);
     }
 
     private function like(string $text): string
@@ -238,52 +250,8 @@ class BookingApiController extends HotelApiController
     /** @param array<string, mixed> $data */
     private function checkLength(array $data): void
     {
-        if (CarbonImmutable::parse($data['check_in'])->diffInDays($data['check_out']) > self::MAX_NIGHTS) {
-            throw ValidationException::withMessages(['check_out' => 'A stay can be '.self::MAX_NIGHTS.' nights at most.']);
+        if (CarbonImmutable::parse($data['check_in'])->diffInDays($data['check_out']) > HotelBooking::MAX_NIGHTS) {
+            throw ValidationException::withMessages(['check_out' => 'A stay can be '.HotelBooking::MAX_NIGHTS.' nights at most.']);
         }
-    }
-
-    /** The hotel's own date, sent by the app: the server runs on UTC, so the two can be a day apart. */
-    private function today(Request $request): string
-    {
-        $server = CarbonImmutable::today();
-        $sent = (string) $request->input('today');
-
-        return in_array($sent, [$server->subDay()->format('Y-m-d'), $server->addDay()->format('Y-m-d')], true) ? $sent : $server->format('Y-m-d');
-    }
-
-    // ── Answers ─────────────────────────────────────────────────────────────
-    /** @return array<string, mixed> */
-    private function format(HotelBooking $b): array
-    {
-        return [
-            'id'             => (int) $b->id,
-            'reference'      => sprintf('BK-%04d', $b->number),
-            'status'         => $b->status,
-            'check_in'       => $b->check_in->format('Y-m-d'),
-            'check_out'      => $b->check_out->format('Y-m-d'),
-            'guest'          => $b->customer ? $this->formatGuest($b->customer)
-                : ['customer_id' => null, 'name' => $b->guest_name, 'phone' => $b->guest_phone, 'email' => null, 'id_number' => null],
-            'lines'          => $b->lines->map(fn (HotelBookingLine $l) => [
-                'room_type_id' => $l->room_type_id,
-                'type_name'    => $l->type_name,
-                'rooms'        => $l->rooms,
-                'guests'       => $l->guests,
-                'total'        => (float) $l->total,
-            ])->values(),
-            'package_id'     => $b->package_id,
-            'package_name'   => $b->package_name,
-            'package_total'  => (float) $b->package_total,
-            'total'          => (float) $b->total,
-            'advance_amount' => (float) $b->advance_amount,
-            'advance_method' => $b->advance_method,
-            'notes'          => $b->notes,
-        ];
-    }
-
-    /** @return array<string, mixed> */
-    private function formatGuest(Customer $c): array
-    {
-        return ['customer_id' => (int) $c->id, 'name' => $c->name, 'phone' => $c->phone, 'email' => $c->email, 'id_number' => $c->id_number];
     }
 }

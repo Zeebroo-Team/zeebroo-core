@@ -2,7 +2,6 @@
 
 namespace Modules\Hotel\Services;
 
-use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\AutomationEditor\Services\AutomationRunnerService;
@@ -31,7 +30,9 @@ class HotelBookingService
                 ? HotelBooking::with('lines')->findOrFail($booking->id)
                 : new HotelBooking(['business_id' => $business->id]);
             if ($booking->status !== 'confirmed') {
-                $this->fail('status', 'This booking was cancelled. Restore it before you change it.');
+                $this->fail('status', in_array($booking->status, ['checked_in', 'checked_out'], true)
+                    ? 'The guest has checked in. Use the front desk to change the stay.'
+                    : 'This booking was cancelled. Restore it before you change it.');
             }
 
             $wanted = collect($data['lines'])->keyBy('room_type_id');
@@ -45,9 +46,13 @@ class HotelBookingService
                 if ($data['check_in'] < $today && ! ($booking->exists && $booking->check_in->format('Y-m-d') === $data['check_in'])) {
                     $this->fail('check_in', 'The arrival date has passed. Choose today or a later date.');
                 }
-                $types = collect($this->availability->forDates($business->id, $data['check_in'], $data['check_out'], $today, $booking->id))
-                    ->keyBy(fn (array $t) => $t['type']->id);
-                $this->ensureFree($booking, $wanted->map(fn (array $l) => (int) $l['rooms'])->all(), $types->all());
+                $types = $this->availability->byType($business->id, $data['check_in'], $data['check_out'], $today, $booking->id);
+                // Rooms it already holds are not checked again, so it can be shortened even when the hotel is full
+                $had = $booking->exists ? $booking->lines->pluck('rooms', 'room_type_id') : collect();
+                $held = $booking->exists
+                    ? $this->availability->nights($booking->check_in->format('Y-m-d'), $booking->check_out->format('Y-m-d')) : [];
+                $this->availability->ensureFree($wanted->map(fn (array $l) => (int) $l['rooms'])->all(), $types,
+                    fn (string $night, int $typeId, int $rooms) => $rooms <= ($had[$typeId] ?? 0) && in_array($night, $held, true));
 
                 $lines = [];
                 foreach ($wanted as $typeId => $line) {
@@ -102,7 +107,7 @@ class HotelBookingService
                 $booking->lines()->createMany($lines);
             }
 
-            return $booking->load('lines', 'customer');
+            return $booking->load('lines', 'customer', 'stays');
         });
 
         if ($newCustomer) {
@@ -117,7 +122,10 @@ class HotelBookingService
     {
         return DB::transaction(function () use ($business, $booking, $status, $today): HotelBooking {
             Business::whereKey($business->id)->lockForUpdate()->first();
-            $booking = HotelBooking::with('lines', 'customer')->findOrFail($booking->id);
+            $booking = HotelBooking::with('lines', 'customer', 'stays')->findOrFail($booking->id);
+            if (in_array($booking->status, ['checked_in', 'checked_out'], true)) {
+                $this->fail('status', 'The guest has already checked in.');
+            }
             if ($booking->status === $status) {
                 return $booking;
             }
@@ -130,44 +138,15 @@ class HotelBookingService
                 $from = max($from, $today);
                 $to = $booking->check_out->format('Y-m-d');
                 if ($from < $to) {
-                    $types = collect($this->availability->forDates($business->id, $from, $to, $today, $booking->id))
-                        ->keyBy(fn (array $t) => $t['type']->id)->all();
+                    $types = $this->availability->byType($business->id, $from, $to, $today, $booking->id);
                     $rooms = $booking->lines->mapWithKeys(fn (HotelBookingLine $l) => [(int) $l->room_type_id => $l->rooms])->all();
-                    $this->ensureFree(new HotelBooking(), $rooms, $types);
+                    $this->availability->ensureFree($rooms, $types);
                 }
             }
             $booking->update(['status' => $status]);
 
             return $booking;
         });
-    }
-
-    /**
-     * Every room type must have enough free rooms on every night. Nights and rooms the booking
-     * already had are not checked again, so it can be shortened even when the hotel is full.
-     *
-     * @param array<int, int> $wanted rooms per room type id
-     * @param array<int, array<string, mixed>> $types from HotelAvailabilityService::forDates()
-     */
-    private function ensureFree(HotelBooking $booking, array $wanted, array $types): void
-    {
-        $had = $booking->exists ? $booking->lines->pluck('rooms', 'room_type_id') : collect();
-        $held = $booking->exists
-            ? $this->availability->nights($booking->check_in->format('Y-m-d'), $booking->check_out->format('Y-m-d')) : [];
-
-        foreach ($wanted as $typeId => $rooms) {
-            if (! isset($types[$typeId])) {
-                $this->fail('lines', 'One of the room types was deleted. Go back and choose the rooms again.');
-            }
-            foreach ($types[$typeId]['nights'] as $night => $n) {
-                if ($rooms <= $n['free'] || ($rooms <= ($had[$typeId] ?? 0) && in_array($night, $held, true))) {
-                    continue;
-                }
-                $this->fail('lines', sprintf('%s: %s free on the night of %s.', $types[$typeId]['type']->name,
-                    $n['free'] <= 0 ? 'no rooms are' : ($n['free'] === 1 ? 'only 1 room is' : "only {$n['free']} rooms are"),
-                    CarbonImmutable::parse($night)->format('j M Y')));
-            }
-        }
     }
 
     /** @param list<array{room_type_id: int, rooms: int, guests: int}> $wanted */
