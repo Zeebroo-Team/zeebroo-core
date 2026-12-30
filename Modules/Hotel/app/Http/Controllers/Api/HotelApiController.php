@@ -4,6 +4,7 @@ namespace Modules\Hotel\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Modules\Business\Models\Business;
 use Modules\Pos\Http\Controllers\Api\Concerns\ResolvesPosBusinessForApi;
@@ -23,6 +24,23 @@ abstract class HotelApiController extends Controller
         $this->abortUnlessPerm($request, $business, reset($has) ?: $permissions[0]);
 
         return $business;
+    }
+
+    /** The hotel's own date, sent by the app: the server runs on UTC, so the two can be a day apart. */
+    protected function today(Request $request): string
+    {
+        $server = CarbonImmutable::today();
+        $sent = (string) $request->input('today');
+
+        return in_array($sent, [$server->subDay()->format('Y-m-d'), $server->addDay()->format('Y-m-d')], true) ? $sent : $server->format('Y-m-d');
+    }
+
+    /** The name to write down for who did it. */
+    protected function by(Request $request): ?string
+    {
+        $name = $request->user()?->name;
+
+        return $name ? mb_substr($name, 0, 120) : null;
     }
 
     /** Who takes the money. A till cashier has no user of their own, so it is the owner. */

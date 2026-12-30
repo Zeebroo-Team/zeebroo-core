@@ -57,6 +57,15 @@ body.dark .hcl-cell.is-full { color: #f87171; }
 .mac-window.hbk-window.is-narrow { width: 440px; }
 .mac-window.hbk-window.is-view { width: 520px; }
 .mac-window.hbk-window.is-wide { width: 680px; }
+.mac-window.hbk-window.is-guest { width: 940px; }
+/* Guest step: the guest on the left, the money on the right */
+.hbk-guest { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 0 28px; }
+.hbk-guest > .rst-pow-grid { align-content: start; }
+.hbk-guest-pay { padding-left: 28px; border-left: 1px solid var(--mac-line); }
+@media (max-width: 860px) {
+  .hbk-guest { grid-template-columns: minmax(0, 1fr); }
+  .hbk-guest-pay { padding-left: 0; border-left: 0; }
+}
 .hbk-info { align-self: center; margin-right: auto; font-size: 13px; font-weight: 600; color: var(--mac-text); }
 .mac-window.hbk-window .po-btn-ghost.hbk-danger { color: #ff3b30; }
 .hbk-nights { margin: 0 0 6px; }
@@ -110,6 +119,8 @@ body.dark .hcl-cell.is-full { color: #f87171; }
 .hbk-sum-row span { flex-shrink: 0; max-width: 60%; color: var(--mac-muted); }
 .hbk-sum-row b { min-width: 0; font-weight: 500; text-align: right; overflow-wrap: anywhere; white-space: pre-line; }
 .hbk-sum-row.is-strong b { font-weight: 700; }
+.hbk-pay { margin-bottom: 0; }
+.hbk-sum-row + #hbk-pay-rows { border-top: 1px solid var(--mac-line); }
 
 /* ── Front desk window ── */
 .hfd-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }

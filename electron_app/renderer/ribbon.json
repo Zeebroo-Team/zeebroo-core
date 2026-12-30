@@ -513,7 +513,8 @@
           "label": "Rooms",
           "items": [
             { "type": "lg", "id": "rb-hotel-rooms",       "icon": "fa-bed",                "label": "Rooms" },
-            { "type": "lg", "id": "rb-hotel-add-room",    "icon": "fa-plus",               "label": "Add\nRoom" }
+            { "type": "lg", "id": "rb-hotel-add-room",    "icon": "fa-plus",               "label": "Add\nRoom" },
+            { "type": "lg", "id": "rb-hotel-cleaning",    "icon": "fa-broom",              "label": "Housekeeping" }
           ]
         },
         {

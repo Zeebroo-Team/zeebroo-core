@@ -1,0 +1,40 @@
+/* Hotel > Housekeeping (js/hotel-housekeeping.js). Cards are the ones of hotel-rooms.css. */
+.hhk-card.is-on, body.dark .hhk-card.is-on { box-shadow: 0 0 0 2px var(--accent); }
+.hhk-card.is-done { cursor: default; }
+.hhk-card.is-done .htl-card-ico { background: #34c759; }
+.hhk-check { flex-shrink: 0; margin: -6px -8px -6px 0; padding: 8px; border: 0; background: none; font-size: 19px; line-height: 1; color: color-mix(in srgb, var(--text) 18%, transparent); cursor: pointer; }
+.hhk-check[aria-pressed="true"] { color: var(--accent); }
+.hhk-card .htl-card-row > b { min-width: 0; flex-shrink: 1; text-align: right; overflow-wrap: anywhere; }
+.hhk-card .htl-card-row > span { flex-shrink: 0; }
+.hhk-who, .hhk-link { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
+.hhk-who { margin: -8px 0; padding: 8px 0; text-align: right; }
+.hhk-who i { margin-left: 3px; font-size: 10px; }
+.hhk-link { margin-left: auto; font-size: 12px; }
+.hhk-check:focus-visible, .hhk-who:focus-visible, .hhk-link:focus-visible { outline: 2px solid var(--accent); border-radius: 6px; }
+.hhk-card .htl-card-acts .htl-btn { height: 36px; }
+.hhk-card .htl-btn.is-main, .hhk-bar .htl-btn.is-main { border-color: var(--accent); background: var(--accent); color: #fff; }
+.hhk-card .htl-btn.is-main:hover:not(:disabled), .hhk-bar .htl-btn.is-main:hover { background: color-mix(in srgb, var(--accent) 88%, #000); color: #fff; }
+.hhk-daily { --mac-accent: var(--accent); display: inline-flex; align-items: center; gap: 9px; font-size: 12.5px; font-weight: 600; color: var(--text); cursor: pointer; }
+#hotel-housekeeping-view .htl-toolbar:has(.hhk-daily[hidden]) { display: none; } /* nothing else is in it */
+.hhk-bar { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.hhk-bar b { margin-right: auto; font-size: 13px; color: var(--text); }
+.hhk-bar .htl-btn { height: 30px; }
+#hhk-names { margin-top: 14px; }
+#hhk-list .htl-floor-head { white-space: nowrap; }
+#hhk-list .htl-floor-head span { overflow: hidden; text-overflow: ellipsis; }
+.hhk-link { flex-shrink: 0; }
+
+/* Phones: one column and buttons for a thumb */
+@media (max-width: 700px) {
+  #panel-hotel[data-view="housekeeping"] .htl-legend[data-for] { display: none; } /* the cards say it in words */
+  #hhk-list { padding: 12px; }
+  #hhk-list .htl-cards { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .hhk-card .htl-card-acts .htl-btn { height: 46px; font-size: 14px; }
+  .hhk-card .htl-card-row { min-height: 42px; font-size: 14px; }
+  .hhk-link { padding: 6px 0; font-size: 13px; }
+  #hhk-tabs .rst-status-tab { padding: 8px 14px; font-size: 13px; }
+  .hhk-bar .htl-btn { height: 40px; }
+  #hhk-window { max-width: calc(100vw - 24px); }
+  #hhk-window .hbk-pack { min-height: 46px; }
+  #hhk-name { font-size: 16px; } /* smaller text makes an iPhone zoom in */
+}

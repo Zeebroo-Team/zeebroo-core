@@ -86,9 +86,10 @@ window.HotelFrontDesk = (() => {
   /** Rooms to choose from. A dirty room can be marked clean right here. */
   const tiles = (rooms, none) => rooms.length ? `<div class="hfd-tiles">${rooms.map(r => {
     const on = w.picked.includes(r.id), dirty = r.condition === 'dirty';
-    return `<button type="button" class="hbk-pack${on ? ' is-on' : ''}${dirty ? ' is-dirty' : ''}" aria-pressed="${on}" data-room="${r.id}">
+    const cleaning = r.cleaning_by == null ? 'Dirty. Click to mark clean' : r.cleaning_by ? `${r.cleaning_by} is cleaning` : 'Being cleaned';
+    return `<button type="button" class="hbk-pack${on ? ' is-on' : ''}${dirty ? ' is-dirty' : ''}" aria-pressed="${on}" data-room="${r.id}"${dirty ? ' title="Click to mark clean"' : ''}>
       ${dirty ? '' : `<i class="fa ${on ? 'fa-circle-check' : 'fa-circle'}"></i>`}<b>${escHtml(r.name)}</b>
-      <small>${dirty ? 'Dirty. Click to mark clean' : escHtml(r.floor ? `Floor: ${r.floor}` : 'Clean')}</small></button>`;
+      <small>${escHtml(dirty ? cleaning : r.floor ? `Floor: ${r.floor}` : 'Clean')}</small></button>`;
   }).join('')}</div>` : `<p class="htl-hint">${none}</p>`;
   const vacant = typeId => w.rooms.filter(r => r.room_type_id === typeId && !r.is_occupied && r.condition !== 'out_of_order')
     .sort((a, b) => (a.condition === 'dirty') - (b.condition === 'dirty')); // ready rooms first
@@ -176,7 +177,7 @@ window.HotelFrontDesk = (() => {
     try {
       const next = { job, booking, rooms: [], picked: [], stay: booking.stays[0], date: booking.check_out, quote: null };
       if (JOBS[job].needsRooms) {
-        const res = await API.hotelDeskRooms();
+        const res = await API.hotelDeskRooms(today());
         if (res.status !== 200) { toast(errorOf(res, 'Could not load the rooms'), 'error'); return; }
         next.rooms = res.body.data;
       }
@@ -239,7 +240,7 @@ window.HotelFrontDesk = (() => {
     const mine = w;
     $(`#hfd-form [data-room="${room.id}"] small`).innerHTML = '<i class="fa fa-spinner fa-spin hfd-spin"></i> Saving...';
     let res;
-    try { res = await API.hotelRoomStatus(room.id, { condition: 'clean' }); } finally { busy = false; }
+    try { res = await API.hotelRoomStatus(room.id, { condition: 'clean', today: today() }); } finally { busy = false; }
     if (w !== mine) return;
     if (res.status === 200) { room.condition = 'clean'; pick(room.id); } else { draw(); showError(errorOf(res, 'Could not change the room')); }
   }

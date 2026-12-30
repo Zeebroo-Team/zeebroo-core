@@ -9,6 +9,7 @@ use Modules\Hotel\Http\Controllers\Api\Concerns\FormatsBookings;
 use Modules\Hotel\Models\HotelBooking;
 use Modules\Hotel\Models\HotelRoom;
 use Modules\Hotel\Services\HotelFrontDeskService;
+use Modules\Hotel\Services\HotelHousekeepingService;
 
 /** Arrivals, guests in the hotel, check-in and check-out. */
 class FrontDeskApiController extends HotelApiController
@@ -35,9 +36,11 @@ class FrontDeskApiController extends HotelApiController
     }
 
     /** Every room with its state, to choose from at check-in or for a room change. */
-    public function rooms(Request $request): JsonResponse
+    public function rooms(Request $request, HotelHousekeepingService $housekeeping): JsonResponse
     {
-        $rooms = HotelRoom::with('activeStay', 'roomType')->where('business_id', $this->desk($request)->id)->get()
+        $business = $this->desk($request);
+        $cleaning = $housekeeping->busyRooms($business->id, $this->today($request));
+        $rooms = HotelRoom::with('activeStay', 'roomType')->where('business_id', $business->id)->get()
             ->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)
             ->map(fn (HotelRoom $r) => [
                 'id'           => (int) $r->id,
@@ -47,6 +50,7 @@ class FrontDeskApiController extends HotelApiController
                 'type_name'    => $r->roomType?->name,
                 'condition'    => $r->condition,
                 'is_occupied'  => $r->activeStay !== null,
+                'cleaning_by'  => $r->condition === 'dirty' ? ($cleaning[$r->id] ?? null) : null, // being cleaned now
             ]);
 
         return response()->json(['data' => $rooms->values()]);

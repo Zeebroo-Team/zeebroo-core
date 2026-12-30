@@ -131,13 +131,6 @@ class BillApiController extends HotelApiController
         return $this->business($request, 'hotel_discount');
     }
 
-    private function by(Request $request): ?string
-    {
-        $name = $request->user()?->name;
-
-        return $name ? mb_substr($name, 0, 120) : null;
-    }
-
     private function answer(Request $request, HotelBooking $booking): JsonResponse
     {
         return response()->json(['data' => [

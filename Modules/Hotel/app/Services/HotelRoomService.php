@@ -8,7 +8,7 @@ use Modules\Hotel\Models\HotelRoom;
 
 class HotelRoomService
 {
-    public function __construct(private readonly HotelAvailabilityService $availability) {}
+    public function __construct(private readonly HotelAvailabilityService $availability, private readonly HotelHousekeepingService $housekeeping) {}
 
     /** @param array<string, mixed> $data validated by RoomApiController */
     public function update(HotelRoom $room, array $data): void
@@ -30,14 +30,21 @@ class HotelRoomService
     }
 
     /** Housekeeping: clean, dirty or out of order. Who is in the room is decided at the front desk. */
-    public function setCondition(HotelRoom $room, string $condition): HotelRoom
+    public function setCondition(HotelRoom $room, string $condition, string $today, ?string $by): HotelRoom
     {
-        return DB::transaction(function () use ($room, $condition): HotelRoom {
+        return DB::transaction(function () use ($room, $condition, $today, $by): HotelRoom {
             $room = HotelRoom::lockForUpdate()->findOrFail($room->id); // another PC may have just changed it
             if ($condition === 'out_of_order' && $room->activeStay()->exists()) {
                 throw ValidationException::withMessages(['condition' => 'A guest is in this room. Move the guest to another room first.']);
             }
-            $room->update(['condition' => $condition]);
+            if ($condition === 'clean' && $room->condition === 'dirty') {
+                $this->housekeeping->markClean($room, $today, $by);
+            } else {
+                $room->update(['condition' => $condition]);
+                if ($condition === 'out_of_order') {
+                    $this->housekeeping->drop($room);
+                }
+            }
 
             return $room;
         });

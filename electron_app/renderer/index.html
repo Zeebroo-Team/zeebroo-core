@@ -48,6 +48,7 @@
   <link rel="stylesheet" href="css/refresh-spin.css">
   <link rel="stylesheet" href="css/hotel-rooms.css">
   <link rel="stylesheet" href="css/hotel-bookings.css">
+  <link rel="stylesheet" href="css/hotel-housekeeping.css">
   <link rel="stylesheet" href="css/menu-designer.css">
   <link rel="stylesheet" href="css/mail.css">
 <style>
@@ -5175,6 +5176,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <div class="ribbon-group-content">
             <button class="ribbon-btn-lg" id="rb-hotel-rooms"><i class="fa fa-bed"></i>Rooms</button>
             <button class="ribbon-btn-lg" id="rb-hotel-add-room"><i class="fa fa-plus"></i>Add<br>Room</button>
+            <button class="ribbon-btn-lg" id="rb-hotel-cleaning"><i class="fa fa-broom"></i>Housekeeping</button>
           </div>
           <div class="ribbon-group-label">Rooms</div>
         </div>
@@ -13570,12 +13572,14 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <button class="fin-subnav-btn active" data-hotel="desk"><i class="fa fa-bell-concierge"></i> Front Desk</button>
         <button class="fin-subnav-btn" data-hotel="calendar"><i class="fa fa-table-cells"></i> Calendar</button>
         <button class="fin-subnav-btn" data-hotel="bookings"><i class="fa fa-calendar-check"></i> Reservations</button>
+        <button class="fin-subnav-btn" data-hotel="housekeeping"><i class="fa fa-broom"></i> Housekeeping</button>
         <button class="fin-subnav-btn" data-hotel="rooms"><i class="fa fa-bed"></i> Rooms &amp; Rates</button>
         <button class="fin-subnav-btn" data-hotel="reports"><i class="fa fa-chart-column"></i> Reports</button>
         <!-- What the status colours mean, for the open view -->
         <div class="htl-legend" data-for="desk" aria-label="Status colours"><span><i class="is-next"></i>Arrives today</span><span><i class="is-dirty"></i>Not arrived</span><span><i class="is-ready"></i>In house</span><span><i class="is-ooo"></i>Should have left</span></div>
         <div class="htl-legend" data-for="calendar" aria-label="Status colours"><span><i class="is-ready"></i>In house</span><span><i class="is-next"></i>Coming</span><span><i class="is-past"></i>Ended</span><span><i class="is-ooo"></i>Full</span></div>
         <div class="htl-legend" data-for="bookings" aria-label="Status colours"><span><i class="is-next"></i>Confirmed</span><span><i class="is-dirty"></i>Not arrived</span><span><i class="is-ready"></i>In house</span><span><i class="is-ooo"></i>Should have left</span><span><i class="is-past"></i>Ended</span><span><i class="is-ooo"></i>Cancelled</span></div>
+        <div class="htl-legend" data-for="housekeeping" aria-label="Status colours"><span><i class="is-dirty"></i>To clean</span><span><i class="is-next"></i>Being cleaned</span><span><i class="is-ready"></i>Clean</span></div>
         <div class="htl-legend" data-for="rooms" aria-label="Status colours"><span><i class="is-ready"></i>Vacant, clean</span><span><i class="is-next"></i>Occupied</span><span><i class="is-dirty"></i>Dirty</span><span><i class="is-ooo"></i>Out of order</span></div>
       </div>
 
@@ -13644,6 +13648,20 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <button type="button" data-step="1" title="Next page"><i class="fa fa-chevron-right"></i></button>
           </span>
         </div>
+      </div>
+
+      <!-- ── Housekeeping view (js/hotel-housekeeping.js) ── -->
+      <div id="hotel-housekeeping-view" style="display:none;flex-direction:column;flex:1;overflow:hidden">
+        <div class="finance-toolbar htl-toolbar">
+          <label class="hhk-daily" id="hhk-daily-wrap" title="Rooms of guests who stay another night are on the list each day" hidden>
+            <input type="checkbox" class="mac-switch" id="hhk-daily" role="switch"> Clean occupied rooms every day
+          </label>
+        </div>
+        <div class="rst-status-tabs" id="hhk-tabs"></div>
+        <div class="finance-cards-wrap">
+          <div class="finance-cards-area" id="hhk-list"></div>
+        </div>
+        <div class="finance-footer hhk-bar" id="hhk-bar"></div>
       </div>
 
       <!-- ── Rooms & Rates view (js/hotel-rooms.js) ── -->
@@ -27482,6 +27500,30 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
   </div>
 </div>
 
+<!-- Housekeeping window: who cleans the room (js/hotel-housekeeping.js) -->
+<div id="hhk-modal" class="modal-overlay mac-overlay" style="display:none">
+  <div class="mac-window rst-pow-window hbk-window is-narrow" id="hhk-window" role="dialog" aria-modal="true" aria-labelledby="hhk-title">
+    <div class="mac-titlebar">
+      <div class="mac-title">
+        <span class="mac-title-icon"><i class="fa fa-broom"></i></span>
+        <div style="min-width:0"><div class="mac-title-main" id="hhk-title">Cleaner</div></div>
+      </div>
+      <div class="mac-win-btns" style="margin-left:auto">
+        <button type="button" class="mac-close-btn" id="hhk-close" data-mac-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
+      </div>
+    </div>
+    <div class="mac-scroll">
+      <input type="text" class="po-field-input" id="hhk-name" maxlength="120" autocomplete="off" placeholder="Search or type a name..." aria-label="Search or type a name">
+      <div class="hbk-packs" id="hhk-names"></div>
+      <div id="hhk-err" class="co-alert" role="alert" style="display:none"></div>
+    </div>
+    <div class="po-aim-footer mac-footer">
+      <button type="button" class="po-btn-ghost" id="hhk-cancel">Cancel</button>
+      <button type="button" class="po-btn-primary" id="hhk-save">Save</button>
+    </div>
+  </div>
+</div>
+
 <!-- Guest bill window: bill, add charge, remove charge, discount (js/hotel-bill.js) -->
 <div id="hbl-modal" class="modal-overlay mac-overlay" style="display:none">
   <div class="mac-window rst-pow-window hbk-window is-view" id="hbl-window" role="dialog" aria-modal="true" aria-labelledby="hbl-title">
@@ -29168,6 +29210,7 @@ def zeebroo_webhook():
 <script src="js/hotel-tab.js"></script>
 <script src="js/hotel-reports.js"></script>
 <script src="js/hotel-rooms.js"></script>
+<script src="js/hotel-housekeeping.js"></script>
 <script src="js/hotel-calendar.js"></script>
 <script src="js/hotel-bookings.js"></script>
 <script src="js/hotel-print.js"></script>

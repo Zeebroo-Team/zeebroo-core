@@ -2,7 +2,6 @@
 
 namespace Modules\Hotel\Http\Controllers\Api\Concerns;
 
-use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Modules\Hotel\Models\HotelBooking;
@@ -13,15 +12,6 @@ use Modules\Pos\Models\Customer;
 /** Reservations and Front Desk send bookings in the same shape. */
 trait FormatsBookings
 {
-    /** The hotel's own date, sent by the app: the server runs on UTC, so the two can be a day apart. */
-    protected function today(Request $request): string
-    {
-        $server = CarbonImmutable::today();
-        $sent = (string) $request->input('today');
-
-        return in_array($sent, [$server->subDay()->format('Y-m-d'), $server->addDay()->format('Y-m-d')], true) ? $sent : $server->format('Y-m-d');
-    }
-
     /** @return array<string, mixed> */
     protected function format(HotelBooking $b, string $today): array
     {

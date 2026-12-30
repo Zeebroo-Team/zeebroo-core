@@ -4,6 +4,7 @@ use Illuminate\Support\Facades\Route;
 use Modules\Hotel\Http\Controllers\Api\BillApiController;
 use Modules\Hotel\Http\Controllers\Api\BookingApiController;
 use Modules\Hotel\Http\Controllers\Api\FrontDeskApiController;
+use Modules\Hotel\Http\Controllers\Api\HousekeepingApiController;
 use Modules\Hotel\Http\Controllers\Api\RateApiController;
 use Modules\Hotel\Http\Controllers\Api\ReportApiController;
 use Modules\Hotel\Http\Controllers\Api\RoomApiController;
@@ -12,7 +13,7 @@ use Modules\Pos\Http\Middleware\EnsureFeatureInPlan;
 use Modules\Pos\Http\Middleware\EnsureSubscriptionSettled;
 
 // EnsureFeatureInPlan: only packages that include Hotel Management can use it.
-// Staff also need the hotel_rooms, hotel_bookings, hotel_front_desk or hotel_reports permission (checked in the controllers).
+// Staff also need the hotel_rooms, hotel_bookings, hotel_front_desk, hotel_housekeeping or hotel_reports permission (checked in the controllers).
 Route::middleware(['auth:sanctum', EnsureSubscriptionSettled::class, EnsureFeatureInPlan::class])
     ->prefix('hotel')->name('hotel.')->group(function (): void {
         Route::get('/rooms',           [RoomApiController::class, 'index'])->name('rooms.index');
@@ -40,6 +41,14 @@ Route::middleware(['auth:sanctum', EnsureSubscriptionSettled::class, EnsureFeatu
         Route::get('/bookings/{booking}/departure',      [FrontDeskApiController::class, 'quoteDeparture'])->whereNumber('booking')->name('bookings.departure.quote');
         Route::put('/bookings/{booking}/departure',      [FrontDeskApiController::class, 'changeDeparture'])->whereNumber('booking')->name('bookings.departure');
         Route::post('/stays/{stay}/move',                [FrontDeskApiController::class, 'move'])->whereNumber('stay')->name('stays.move');
+
+        // Housekeeping: the rooms to clean today
+        Route::get('/housekeeping',           [HousekeepingApiController::class, 'index'])->name('housekeeping');
+        Route::post('/housekeeping/assign',   [HousekeepingApiController::class, 'assign'])->name('housekeeping.assign');
+        Route::put('/housekeeping/settings',  [HousekeepingApiController::class, 'settings'])->name('housekeeping.settings');
+        foreach (['start', 'finish', 'undo'] as $action) {
+            Route::post("/housekeeping/{room}/$action", [HousekeepingApiController::class, $action])->whereNumber('room')->name("housekeeping.$action");
+        }
 
         // The guest's bill
         Route::get('/bookings/{booking}/bill',        [BillApiController::class, 'show'])->whereNumber('booking')->name('bookings.bill');

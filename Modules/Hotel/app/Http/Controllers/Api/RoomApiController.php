@@ -46,7 +46,7 @@ class RoomApiController extends HotelApiController
         $model = $this->findRoom($this->business($request, 'hotel_rooms', 'hotel_front_desk'), $room);
         $condition = $request->validate(['condition' => ['required', Rule::in(HotelRoom::CONDITIONS)]])['condition'];
 
-        return response()->json(['data' => $this->format($this->rooms->setCondition($model, $condition))]);
+        return response()->json(['data' => $this->format($this->rooms->setCondition($model, $condition, $this->today($request), $this->by($request)))]);
     }
 
     public function destroy(Request $request, int $room): JsonResponse

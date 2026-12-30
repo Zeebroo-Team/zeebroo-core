@@ -756,7 +756,7 @@ const API = (() => {
     hotelAvailability:   (params)   => request('GET',    `/hotel/availability?${new URLSearchParams(params)}`),
     hotelCalendar: (from, days, today) => request('GET', `/hotel/calendar?from=${from}&days=${days}&today=${today}`),
     hotelFrontDesk:      (today)    => request('GET',    `/hotel/front-desk?today=${today}`),
-    hotelDeskRooms:      ()         => request('GET',    '/hotel/front-desk/rooms'),
+    hotelDeskRooms:      (today)    => request('GET',    `/hotel/front-desk/rooms?today=${today}`),
     hotelCheckIn:        (id, body) => request('POST',   `/hotel/bookings/${id}/check-in`, body),
     hotelUndoCheckIn:    (id, body) => request('POST',   `/hotel/bookings/${id}/undo-check-in`, body),
     hotelCheckOut:       (id, body) => request('POST',   `/hotel/bookings/${id}/check-out`, body),
@@ -772,6 +772,10 @@ const API = (() => {
     hotelRemoveDiscount: (id, today) => request('DELETE', `/hotel/bookings/${id}/discount?today=${today}`),
     hotelReport: (report, params) => request('GET', `/hotel/reports/${report}?${new URLSearchParams(params)}`),
     hotelReportFilePath: (report, format, params) => `/hotel/reports/${report}/${format}?${new URLSearchParams(params)}`,
+    hotelHousekeeping:         (today) => request('GET',  `/hotel/housekeeping?today=${today}`),
+    hotelHousekeepingAssign:   (body)  => request('POST', '/hotel/housekeeping/assign', body),
+    hotelHousekeepingSettings: (body)  => request('PUT',  '/hotel/housekeeping/settings', body),
+    hotelHousekeepingDo: (roomId, what, body) => request('POST', `/hotel/housekeeping/${roomId}/${what}`, body), // start | finish | undo
     hotelGuests:         (q)        => request('GET',    `/hotel/guests?q=${encodeURIComponent(q)}`),
 
     // User Management

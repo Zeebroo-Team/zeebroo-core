@@ -213,7 +213,7 @@ window.HotelRooms = (() => {
     const buttons = [...btn.closest('[data-id]').querySelectorAll('button')];
     buttons.forEach(b => { b.disabled = true; });
     btn.querySelector('i').className = 'fa fa-spinner fa-spin';
-    const res = await API.hotelRoomStatus(room.id, { condition });
+    const res = await API.hotelRoomStatus(room.id, { condition, today: today() });
     const i = st.rooms.findIndex(r => r.id === room.id);
     if (res.status === 200 && i >= 0) st.rooms[i] = res.body.data;
     else if (res.status !== 200) toast(errorOf(res, 'Could not change the room'), 'error');

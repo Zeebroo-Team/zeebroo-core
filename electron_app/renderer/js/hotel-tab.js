@@ -1,12 +1,13 @@
 'use strict';
 
-// Hotel tab: switches between Front Desk, Calendar, Reservations, Rooms & Rates and Reports, and
-// holds the small helpers they share. Load before the other hotel-*.js files.
+// Hotel tab: switches between Front Desk, Calendar, Reservations, Housekeeping,
+// Rooms & Rates and Reports, and holds the small helpers they share. Load before the other hotel-*.js files.
 window.HotelTab = (() => {
   const VIEWS = {
     desk:     { perm: 'hotel_front_desk', part: () => window.HotelFrontDesk },
     calendar: { perm: 'hotel_bookings', part: () => window.HotelCalendar },
     bookings: { perm: 'hotel_bookings', part: () => window.HotelBookings },
+    housekeeping: { perm: 'hotel_housekeeping', part: () => window.HotelHousekeeping },
     rooms:    { perm: 'hotel_rooms',    part: () => window.HotelRooms },
     reports:  { perm: 'hotel_reports',  part: () => window.HotelReports },
   };
@@ -78,6 +79,7 @@ window.HotelTab = (() => {
   $('#rb-hotel-walkin')?.addEventListener('click', () => { go('desk'); window.HotelBookings.create({ walkIn: true }); });
   $('#rb-hotel-calendar')?.addEventListener('click', () => go('calendar'));
   $('#rb-hotel-bookings')?.addEventListener('click', () => go('bookings'));
+  $('#rb-hotel-cleaning')?.addEventListener('click', () => go('housekeeping'));
   $('#rb-hotel-reports')?.addEventListener('click', () => go('reports'));
   $('#rb-hotel-refresh')?.addEventListener('click', refresh);
   $('#rb-hotel-add-booking')?.addEventListener('click', () => {

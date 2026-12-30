@@ -201,7 +201,7 @@ window.HotelBookings = (() => {
 
     guest: () => {
       const g = w.guest, saved = !!g.customer_id;
-      return `<div class="rst-pow-grid">
+      return `<div class="hbk-guest"><div class="rst-pow-grid">
         <div class="mac-field rst-pow-full hbk-guest-name"><label for="hbk-name">${req('Guest name')}</label>
           <input type="text" class="po-field-input" id="hbk-name" maxlength="120" autocomplete="off" placeholder="Type a name, phone or ID to find a saved guest" value="${escAttr(g.name)}"${saved ? ' readonly' : ''}>
           ${saved ? '<button type="button" class="hbk-link" data-guest-clear>Choose another guest</button>' : ''}
@@ -209,9 +209,12 @@ window.HotelBookings = (() => {
         <label class="mac-field">Phone<input type="tel" class="po-field-input" id="hbk-phone" maxlength="40" value="${escAttr(g.phone ?? '')}"></label>
         <label class="mac-field">ID or passport number<input type="text" class="po-field-input" id="hbk-idno" maxlength="60" value="${escAttr(g.id_number ?? '')}"></label>
         <label class="mac-field rst-pow-full">Email<input type="email" class="po-field-input" id="hbk-email" maxlength="160" value="${escAttr(g.email ?? '')}"></label>
+        <label class="mac-field rst-pow-full">Notes<textarea class="po-field-input" id="hbk-notes" rows="2" maxlength="1000" placeholder="Late arrival, extra bed, airport pickup...">${escHtml(w.notes ?? '')}</textarea></label></div>
+        <div class="rst-pow-grid hbk-guest-pay">
         ${w.booking ? '' : `<label class="mac-field">Advance paid<input type="number" class="po-field-input" id="hbk-adv" min="0" step="0.01" placeholder="0.00" value="${escAttr(w.advance_amount || '')}" data-wheel-blur></label>
         <label class="mac-field">Paid by<select class="po-field-input" id="hbk-method">${Object.entries(METHODS).map(([k, v]) => `<option value="${k}"${k === w.advance_method ? ' selected' : ''}>${v}</option>`).join('')}</select></label>`}
-        <label class="mac-field rst-pow-full">Notes<textarea class="po-field-input" id="hbk-notes" rows="2" maxlength="1000" placeholder="Late arrival, extra bed, airport pickup...">${escHtml(w.notes ?? '')}</textarea></label></div>
+        <div class="rst-pow-full"><div class="hbk-head">Payment details</div>
+          <div class="hbk-group hbk-pay">${costRows(priceWithBill())}<div id="hbk-pay-rows">${guestPayRows()}</div></div></div></div></div>
         <p class="htl-hint">The guest is saved in Customers. ${w.booking ? 'To take a payment, open the bill of this booking.' : 'The advance is counted in the cash drawer today when it is paid in cash. It becomes income at check-out.'}</p>`;
     },
 
@@ -231,9 +234,27 @@ window.HotelBookings = (() => {
     },
   };
 
+  const line = (label, value, strong) => value ? `<div class="hbk-sum-row${strong ? ' is-strong' : ''}"><span>${escHtml(label)}</span><b>${escHtml(value)}</b></div>` : '';
+
+  /** What the stay costs, row by row. */
+  const costRows = b => `${b.lines.map(l => line(`${l.rooms} x ${l.type_name}`, formatMoney(l.total))).join('')}
+        ${b.package_name ? line(b.package_name, formatMoney(b.package_total)) : ''}
+        ${b.charges_total ? line('Extra charges', formatMoney(b.charges_total)) : ''}
+        ${b.discount ? line('Discount', `- ${formatMoney(b.discount.amount)}`) : ''}
+        ${b.add_ons.map(a => line(a.name, formatMoney(a.amount))).join('')}
+        ${b.restaurant_total ? line('Restaurant', formatMoney(b.restaurant_total)) : ''}`;
+
+  /** Total, paid and left to pay on the guest step. Follows the advance while it is typed. */
+  function guestPayRows() {
+    const b = { ...priceWithBill(), paid_total: w.booking ? w.booking.paid_total : Math.max(0, w.advance_amount) };
+    const left = balanceOf(b);
+    return `${line('Total', formatMoney(b.bill_total), true)}
+      ${line(w.booking ? 'Paid' : `Advance (${METHODS[w.advance_method]})`, b.paid_total ? `- ${formatMoney(b.paid_total)}` : formatMoney(0))}
+      ${line(left >= 0 ? 'To pay' : w.booking ? 'To give back' : 'More than the total', formatMoney(Math.abs(left)), true)}`;
+  }
+
   function summaryHtml(b) {
     const g = b.guest;
-    const line = (label, value, strong) => value ? `<div class="hbk-sum-row${strong ? ' is-strong' : ''}"><span>${escHtml(label)}</span><b>${escHtml(value)}</b></div>` : '';
     const [tone, words] = stage(b);
     const closed = ['cancelled', 'no_show'].includes(b.status);
     return `<div class="hbk-sum-top"><span class="htl-card-ico"><i class="fa fa-calendar-check"></i></span>
@@ -242,18 +263,13 @@ window.HotelBookings = (() => {
       <div class="hbk-group">${line('Arrival', niceDate(b.check_in, DAY))}${line('Departure', niceDate(b.check_out, DAY))}
         ${line('Nights', String(nightsBetween(b.check_in, b.check_out)))}${line('Guests', String(sum(b.lines, 'guests')))}
         ${b.stays?.length ? line(b.stays.length === 1 ? 'Room' : 'Rooms', roomsText(b)) : ''}${line('Bill number', b.sale_number)}</div>
-      <div class="hbk-group">${b.lines.map(l => line(`${l.rooms} x ${l.type_name}`, formatMoney(l.total))).join('')}
-        ${b.package_name ? line(b.package_name, formatMoney(b.package_total)) : ''}
-        ${b.charges_total ? line('Extra charges', formatMoney(b.charges_total)) : ''}
-        ${b.discount ? line('Discount', `- ${formatMoney(b.discount.amount)}`) : ''}
-        ${b.add_ons.map(a => line(a.name, formatMoney(a.amount))).join('')}
-        ${b.restaurant_total ? line('Restaurant', formatMoney(b.restaurant_total)) : ''}
+      <div class="hbk-group">${costRows(b)}
         ${b.paid_total ? line(b.booking === null ? `Advance (${METHODS[b.advance_method]})` : b.sale_number && closed ? 'Advance kept' : 'Paid', `- ${formatMoney(b.paid_total)}`) : ''}
         ${closed ? '' : line(balanceOf(b) < 0 ? 'To give back' : 'To pay', formatMoney(Math.abs(balanceOf(b))), true)}</div>
       ${g.phone || g.email || g.id_number || b.notes ? `<div class="hbk-group">${line('Phone', g.phone)}${line('Email', g.email)}${line('ID or passport', g.id_number)}${line('Notes', b.notes)}</div>` : ''}`;
   }
 
-  const SIZE = { dates: 'is-narrow', rooms: 'is-wide', guest: '', confirm: 'is-narrow', view: 'is-view', money: '' };
+  const SIZE = { dates: 'is-narrow', rooms: 'is-wide', guest: 'is-guest', confirm: 'is-narrow', view: 'is-view', money: '' };
 
   function draw(step, slide = '', message = '') {
     const change = () => {
@@ -532,7 +548,13 @@ window.HotelBookings = (() => {
     } else return;
     drawFooter();
   });
-  form.addEventListener('input', e => { if (e.target.id === 'hbk-name' && !w.guest.customer_id) searchGuests(e.target.value.trim()); });
+  form.addEventListener('input', e => {
+    if (e.target.id === 'hbk-name' && !w.guest.customer_id) searchGuests(e.target.value.trim());
+    if (e.target.id === 'hbk-adv' || e.target.id === 'hbk-method') {
+      capture();
+      $('#hbk-pay-rows').innerHTML = guestPayRows();
+    }
+  });
   form.addEventListener('click', e => {
     if (busy) return;
     const t = sel => e.target.closest(sel);

@@ -19,6 +19,7 @@
 #panel-hotel[data-view="desk"] .htl-legend[data-for="desk"],
 #panel-hotel[data-view="calendar"] .htl-legend[data-for="calendar"],
 #panel-hotel[data-view="bookings"] .htl-legend[data-for="bookings"],
+#panel-hotel[data-view="housekeeping"] .htl-legend[data-for="housekeeping"],
 #panel-hotel[data-view="rooms"] .htl-legend[data-for="rooms"] { display: flex; }
 .htl-legend[hidden] { display: none !important; }
 .htl-legend span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
