@@ -500,6 +500,14 @@
             { "type": "lg", "id": "rb-hotel-rooms",       "icon": "fa-bed",                "label": "Rooms" },
             { "type": "lg", "id": "rb-hotel-add-room",    "icon": "fa-plus",               "label": "Add\nRoom" }
           ]
+        },
+        {
+          "label": "Rates",
+          "items": [
+            { "type": "lg", "id": "rb-hotel-types",       "icon": "fa-layer-group",        "label": "Room\nTypes" },
+            { "type": "lg", "id": "rb-hotel-seasons",     "icon": "fa-calendar-days",      "label": "Seasonal\nRates" },
+            { "type": "lg", "id": "rb-hotel-packages",    "icon": "fa-mug-saucer",         "label": "Packages" }
+          ]
         }
       ]
     },

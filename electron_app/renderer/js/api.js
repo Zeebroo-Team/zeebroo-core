@@ -728,6 +728,17 @@ const API = (() => {
     hotelCreateRoom: (body)     => request('POST',   '/hotel/rooms', body),
     hotelUpdateRoom: (id, body) => request('PUT',    `/hotel/rooms/${id}`, body),
     hotelDeleteRoom: (id)       => request('DELETE', `/hotel/rooms/${id}`),
+    hotelRoomStatus: (id, body) => request('PATCH',  `/hotel/rooms/${id}/status`, body),
+    hotelRates:      ()         => request('GET',    '/hotel/rates'),
+    hotelCreateRoomType: (body)     => request('POST',   '/hotel/room-types', body),
+    hotelUpdateRoomType: (id, body) => request('PUT',    `/hotel/room-types/${id}`, body),
+    hotelDeleteRoomType: (id)       => request('DELETE', `/hotel/room-types/${id}`),
+    hotelCreateSeason:   (body)     => request('POST',   '/hotel/seasons', body),
+    hotelUpdateSeason:   (id, body) => request('PUT',    `/hotel/seasons/${id}`, body),
+    hotelDeleteSeason:   (id)       => request('DELETE', `/hotel/seasons/${id}`),
+    hotelCreatePackage:  (body)     => request('POST',   '/hotel/packages', body),
+    hotelUpdatePackage:  (id, body) => request('PUT',    `/hotel/packages/${id}`, body),
+    hotelDeletePackage:  (id)       => request('DELETE', `/hotel/packages/${id}`),
 
     // User Management
     memberMe:    ()                  => request('GET',    '/me'),

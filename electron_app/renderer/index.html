@@ -5160,6 +5160,14 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           </div>
           <div class="ribbon-group-label">Rooms</div>
         </div>
+        <div class="ribbon-group">
+          <div class="ribbon-group-content">
+            <button class="ribbon-btn-lg" id="rb-hotel-types"><i class="fa fa-layer-group"></i>Room<br>Types</button>
+            <button class="ribbon-btn-lg" id="rb-hotel-seasons"><i class="fa fa-calendar-days"></i>Seasonal<br>Rates</button>
+            <button class="ribbon-btn-lg" id="rb-hotel-packages"><i class="fa fa-mug-saucer"></i>Packages</button>
+          </div>
+          <div class="ribbon-group-label">Rates</div>
+        </div>
       </div><!-- /hotel page -->
 
       <div class="ribbon-page" data-page="event-mgmt">
@@ -13527,24 +13535,31 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
     <!-- ── Hotel (js/hotel-rooms.js) ── -->
     <div class="content-panel" id="panel-hotel" style="flex-direction:column">
       <div class="fin-subnav">
-        <button class="fin-subnav-btn active" data-hotel="rooms"><i class="fa fa-bed"></i> Rooms</button>
+        <button class="fin-subnav-btn active" data-hotel="rooms"><i class="fa fa-bed"></i> Rooms &amp; Rates</button>
       </div>
       <div id="hotel-rooms-view" style="display:flex;flex-direction:column;flex:1;overflow:hidden">
-        <div class="finance-toolbar">
-          <div class="finance-search-wrap">
+        <div class="finance-toolbar htl-toolbar">
+          <div class="htl-seg" id="htl-seg" role="group" aria-label="Rooms and rates">
+            <button type="button" class="htl-seg-btn active" data-htl-view="rooms" aria-pressed="true"><i class="fa fa-bed"></i> Rooms</button>
+            <button type="button" class="htl-seg-btn" data-htl-view="types" aria-pressed="false"><i class="fa fa-layer-group"></i> Room types</button>
+            <button type="button" class="htl-seg-btn" data-htl-view="seasons" aria-pressed="false"><i class="fa fa-calendar-days"></i> Seasonal rates</button>
+            <button type="button" class="htl-seg-btn" data-htl-view="packages" aria-pressed="false"><i class="fa fa-mug-saucer"></i> Packages</button>
+          </div>
+          <div class="finance-search-wrap" id="htl-search-wrap">
             <i class="fa fa-magnifying-glass"></i>
             <input type="text" id="htl-search" placeholder="Search room, type, floor...">
           </div>
           <button class="finance-create-btn" id="htl-add">
-            <i class="fa fa-plus"></i> Add Room
+            <i class="fa fa-plus"></i> <span id="htl-add-label">Add Room</span>
           </button>
         </div>
         <div class="rst-status-tabs" id="htl-status-tabs">
           <button class="rst-status-tab active" data-status="all">All <span class="rst-tab-cnt"></span></button>
-          <button class="rst-status-tab" data-status="available">Available <span class="rst-tab-cnt"></span></button>
+          <button class="rst-status-tab" data-status="vacant">Vacant <span class="rst-tab-cnt"></span></button>
           <button class="rst-status-tab" data-status="occupied">Occupied <span class="rst-tab-cnt"></span></button>
-          <button class="rst-status-tab" data-status="cleaning">Cleaning <span class="rst-tab-cnt"></span></button>
-          <button class="rst-status-tab" data-status="maintenance">Maintenance <span class="rst-tab-cnt"></span></button>
+          <button class="rst-status-tab" data-status="clean">Clean <span class="rst-tab-cnt"></span></button>
+          <button class="rst-status-tab" data-status="dirty">Dirty <span class="rst-tab-cnt"></span></button>
+          <button class="rst-status-tab" data-status="out_of_order">Out of order <span class="rst-tab-cnt"></span></button>
         </div>
         <div class="finance-cards-wrap">
           <div class="finance-cards-area" id="htl-list"></div>
@@ -27272,12 +27287,12 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
   </div>
 </div>
 
-<!-- Add / Edit Hotel Room window (js/hotel-rooms.js) -->
-<div id="htl-room-modal" class="modal-overlay mac-overlay" style="display:none">
-  <div class="mac-window rst-pow-window htl-window" role="dialog" aria-modal="true" aria-labelledby="htl-title">
+<!-- Hotel window: room, room type, season or package form (js/hotel-rooms.js) -->
+<div id="htl-modal" class="modal-overlay mac-overlay" style="display:none">
+  <div class="mac-window rst-pow-window htl-window" id="htl-window" role="dialog" aria-modal="true" aria-labelledby="htl-title">
     <div class="mac-titlebar">
       <div class="mac-title">
-        <span class="mac-title-icon"><i class="fa fa-bed"></i></span>
+        <span class="mac-title-icon"><i class="fa fa-bed" id="htl-title-icon"></i></span>
         <div style="min-width:0"><div class="mac-title-main" id="htl-title">Add Room</div></div>
       </div>
       <div class="mac-win-btns" style="margin-left:auto">
@@ -27285,32 +27300,11 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
       </div>
     </div>
     <div class="mac-scroll">
-      <div class="rst-pow-grid">
-        <label class="mac-field"><span>Room number or name <span class="mac-required">*</span></span>
-          <input type="text" class="po-field-input" id="htl-name" maxlength="60" placeholder="e.g. 101">
-        </label>
-        <label class="mac-field">Room type
-          <select class="po-field-input" id="htl-type"></select>
-        </label>
-        <label class="mac-field">Floor
-          <input type="text" class="po-field-input" id="htl-floor" maxlength="30" placeholder="e.g. 1 or Ground">
-        </label>
-        <label class="mac-field"><span>Number of guests <span class="mac-required">*</span></span>
-          <input type="number" class="po-field-input" id="htl-guests" min="1" max="100" step="1" data-wheel-blur>
-        </label>
-        <label class="mac-field"><span>Price per night <span class="mac-required">*</span></span>
-          <input type="number" class="po-field-input" id="htl-price" min="0" step="0.01" placeholder="0.00" data-wheel-blur>
-        </label>
-        <label class="mac-field">Status
-          <select class="po-field-input" id="htl-status"></select>
-        </label>
-        <label class="mac-field rst-pow-full">Notes
-          <textarea class="po-field-input" id="htl-notes" rows="2" maxlength="1000" placeholder="Sea view, balcony, air conditioning..."></textarea>
-        </label>
-      </div>
-      <div id="htl-err" class="co-alert" style="display:none"></div>
+      <div id="htl-form"></div>
+      <div id="htl-err" class="co-alert" role="alert" style="display:none"></div>
     </div>
     <div class="po-aim-footer mac-footer">
+      <button type="button" class="po-btn-ghost" id="htl-back" style="display:none">Back</button>
       <button type="button" class="po-btn-ghost" id="htl-cancel">Cancel</button>
       <button type="button" class="po-btn-primary" id="htl-save">Save</button>
     </div>

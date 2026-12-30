@@ -390,7 +390,7 @@ const _sbToolViews = [
   ['.fin-subnav-btn[data-svc', { 'rb-svc-requests':'requests', 'rb-svc-catalog':'catalog', 'rb-svc-categories':'categories', 'rb-svc-jobs':'jobs', 'rb-svc-job-templates':'job-templates', 'rb-svc-job-statuses':'job-statuses' }],
   ['.fin-subnav-btn[data-ds', { 'rb-design-all':'all', 'rb-design-social-media':'social-media', 'rb-design-business-card':'business-card' }],
   ['.fin-subnav-btn[data-rst', { 'rb-rst-tables':'tables', 'rb-rst-reservations':'reservations', 'rb-rst-menus':'menus', 'rb-rst-menu-items':'menu-items', 'rb-rst-menu-categories':'menu-categories', 'rb-rst-reports':'reports', 'rb-rst-waste':'waste' }],
-  ['.fin-subnav-btn[data-hotel', { 'rb-hotel-rooms':'rooms' }],
+  ['.htl-seg-btn[data-htl-view', { 'rb-hotel-rooms':'rooms', 'rb-hotel-types':'types', 'rb-hotel-seasons':'seasons', 'rb-hotel-packages':'packages' }],
   ['.fin-subnav-btn[data-mail', { 'rb-mail-compose':'compose', 'rb-mail-sent':'sent', 'rb-mail-templates':'templates', 'rb-mail-filters':'filters', 'rb-mail-scheduled':'scheduled' }],
   ['.fin-subnav-btn[data-crmsub', { 'rb-crm-dashboard':'dashboard', 'rb-crm-pipeline':'relation', 'rb-crm-contacts':'contacts', 'rb-crm-tasks':'tasks' }],
   ['.fin-subnav-btn[data-pmsub', { 'rb-pm-all-projects':'projects' }],
@@ -14822,8 +14822,8 @@ const _featDefs = [
       'Note: Restaurant and Point of Sale cover the same checkout role, so only one of the two can be installed at a time.',
     ], icon: 'fa-utensils',           color: '#f97316', price: 'Free' },
   { key: 'hotel_management',     category: 'sales',         name: 'Hotel Management',      img: 'img/features/Hotel Desk Management.webp', desc: 'Hotel rooms, prices & room status', longDesc: [
-      'Keep every room of your hotel in one list, with its type, floor, number of guests and price per night.',
-      'See at a glance which rooms are available, occupied, being cleaned or under maintenance, and change a room in a few clicks from the Hotel tab.',
+      'See every room of your hotel by floor, with its type, number of guests and price for tonight.',
+      'See at a glance which rooms are vacant, occupied, dirty or out of order, and set room types, seasonal rates and packages from the Hotel tab.',
       'Works alongside Point of Sale or Restaurant, so you can keep selling at the counter or serving meals in the same business.',
     ], icon: 'fa-hotel',              color: '#b45309', price: 'Free' },
   { key: 'mail',                 category: 'communication', name: 'Mail',                  img: 'img/features/mail.png', desc: 'Business inbox, templates & scheduled sending', longDesc: [
@@ -66515,7 +66515,7 @@ async function submitDsCreate() {
       { key: 'rst_reports',     label: 'Reports',             desc: 'See restaurant sales, payments, food cost, profit and stock reports' },
     ]},
     { key: 'hotel', label: 'Hotel', icon: 'fa-hotel', color: '#b45309', items: [
-      { key: 'hotel_rooms', label: 'Rooms', desc: 'View, add, edit and delete hotel rooms and their status' },
+      { key: 'hotel_rooms', label: 'Rooms & Rates', desc: 'Manage hotel rooms, room status, room types, seasonal rates and packages' },
     ]},
     { key: 'mail', label: 'Mail', icon: 'fa-envelope', color: '#0ea5e9', items: [
       { key: 'mail_inbox',     label: 'Inbox & Conversations', desc: 'Read, reply to and manage incoming email conversations' },

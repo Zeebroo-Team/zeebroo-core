@@ -1,96 +1,309 @@
 'use strict';
 
-// Hotel > Rooms: the room list, with add, edit and delete.
-// Server side: Modules/Hotel RoomApiController. Changes need the internet.
+// Hotel > Rooms & Rates: room cards by floor, room types, seasonal rates and packages.
+// Server side: Modules/Hotel RoomApiController + RateApiController. Changes need the internet.
 window.HotelRooms = (() => {
-  const TYPES = { single: 'Single', double: 'Double', twin: 'Twin', family: 'Family', suite: 'Suite' };
-  const STATUSES = { available: 'Available', occupied: 'Occupied', cleaning: 'Cleaning', maintenance: 'Maintenance' };
+  const VIEWS = {
+    rooms:    { add: 'Add Room',      form: 'room' },
+    types:    { add: 'Add Room Type', form: 'type' },
+    seasons:  { add: 'Add Season',    form: 'season' },
+    packages: { add: 'Add Package',   form: 'package' },
+  };
+  const CONDITIONS = { clean: 'Clean', dirty: 'Dirty', out_of_order: 'Out of order' };
+  const FILTERS = {
+    all:          () => true,
+    vacant:       r => !r.is_occupied && r.condition !== 'out_of_order',
+    occupied:     r => r.is_occupied,
+    clean:        r => r.condition === 'clean',
+    dirty:        r => r.condition === 'dirty',
+    out_of_order: r => r.condition === 'out_of_order',
+  };
 
-  const st = { rows: [], q: '', status: 'all', loaded: false, seq: 0, saving: false, editing: null };
+  const st = { view: 'rooms', rooms: [], types: [], seasons: [], packages: [], q: '', status: 'all', loaded: false, seq: 0 };
+  // The open window: which form, the item being edited, and the room form to go back to
+  const win = { kind: null, item: null, back: null, saving: false };
 
   const isOffline = res => res.offline || [0, 502, 503, 504].includes(res.status);
   const errorOf = (res, fallback) => isOffline(res)
     ? 'Hotel rooms need an internet connection. Try again when you are back online.'
     : Object.values(res.body?.errors || {}).flat()[0] || res.body?.message || fallback;
 
-  // ── List ────────────────────────────────────────────────────────────────
+  const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  const typeOf = room => st.types.find(t => t.id === room.room_type_id);
+  const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const niceDate = iso => new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+
+  /** Price of a room type tonight, and the season it comes from (if any). */
+  function tonight(type) {
+    const d = today();
+    const season = st.seasons.find(s => s.start_date <= d && s.end_date >= d);
+    const special = season?.prices.find(p => p.room_type_id === type.id);
+    return special ? { price: special.price_per_night, season: season.name } : { price: type.price_per_night, season: '' };
+  }
+
+  // ── Loading ─────────────────────────────────────────────────────────────
   async function load() {
     const seq = ++st.seq;
     if (!st.loaded) $('#htl-list').innerHTML = '<div class="finance-loading"><i class="fa fa-spinner fa-spin"></i> Loading rooms...</div>';
-    const res = await API.hotelRooms();
+    const [rooms, rates] = await Promise.all([API.hotelRooms(), API.hotelRates()]);
     if (seq !== st.seq) return; // a newer load is on its way
-    if (res.status !== 200) {
-      st.rows = [];
-      st.loaded = false;
-      renderCounts();
-      $('#htl-footer').textContent = '';
+    const failed = [rooms, rates].find(r => r.status !== 200);
+    if (failed) {
+      clear();
       $('#htl-list').innerHTML = `<div class="finance-empty"><div class="finance-empty-icon"><i class="fa fa-triangle-exclamation"></i></div>
-        <p>${escHtml(errorOf(res, 'Could not load rooms'))}</p>
+        <p>${escHtml(errorOf(failed, 'Could not load rooms'))}</p>
         <button type="button" class="htl-btn" data-htl-act="retry">Try again</button></div>`;
       return;
     }
-    st.rows = res.body?.data || [];
+    st.rooms = rooms.body?.data || [];
+    Object.assign(st, { types: [], seasons: [], packages: [] }, rates.body?.data);
     st.loaded = true;
     render();
   }
 
+  function clear() {
+    Object.assign(st, { rooms: [], types: [], seasons: [], packages: [], loaded: false });
+    renderCounts();
+    $('#htl-footer').textContent = '';
+  }
+
+  function show(view) {
+    st.view = view;
+    $$('.htl-seg-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.htlView === view);
+      b.setAttribute('aria-pressed', b.dataset.htlView === view);
+    });
+    $('#htl-search-wrap').style.display = view === 'rooms' ? '' : 'none';
+    $('#htl-status-tabs').style.display = view === 'rooms' ? '' : 'none';
+    $('#htl-add-label').textContent = VIEWS[view].add;
+    if (st.loaded) render();
+    _sbSync(); // lights the matching ribbon button
+  }
+
+  // ── Lists ───────────────────────────────────────────────────────────────
   function renderCounts() {
     $$('#htl-status-tabs .rst-status-tab').forEach(b => {
-      const s = b.dataset.status;
-      b.classList.toggle('active', s === st.status);
-      b.querySelector('.rst-tab-cnt').textContent = (s === 'all' ? st.rows.length : st.rows.filter(r => r.status === s).length) || '';
+      b.classList.toggle('active', b.dataset.status === st.status);
+      b.querySelector('.rst-tab-cnt').textContent = st.rooms.filter(FILTERS[b.dataset.status]).length || '';
     });
   }
 
+  const emptyHtml = (icon, title, text) => `<div class="finance-empty"><div class="finance-empty-icon"><i class="fa ${icon}"></i></div>
+    <p>${title}</p><span>${text}</span></div>`;
+
   function render() {
     renderCounts();
-    const q = st.q.toLowerCase();
-    const rows = st.rows.filter(r => (st.status === 'all' || r.status === st.status)
-      && (!q || [r.name, TYPES[r.type], r.floor, r.notes].some(v => String(v ?? '').toLowerCase().includes(q))));
-
-    $('#htl-footer').textContent = st.rows.length
-      ? (rows.length === st.rows.length ? '' : `${rows.length} of `) + `${st.rows.length} room${st.rows.length === 1 ? '' : 's'}` : '';
-    $('#htl-list').innerHTML = rows.length ? rows.map(rowHtml).join('') : `
-      <div class="finance-empty"><div class="finance-empty-icon"><i class="fa fa-bed"></i></div>
-        <p>${st.rows.length ? 'No rooms found' : 'No rooms yet'}</p>
-        <span>${st.rows.length ? 'Try another search or status.' : 'Click Add Room to add the first room of your hotel.'}</span></div>`;
+    const list = $('#htl-list');
+    if (st.view === 'rooms') { renderRooms(list); return; }
+    const rows = st[st.view];
+    const [word, icon, title, text, row] = {
+      types:    ['room type', 'fa-layer-group', 'No room types yet', 'A room type sets the price and guest limit for its rooms, such as Deluxe or Sea View.', typeCard],
+      seasons:  ['season', 'fa-calendar-days', 'No seasonal rates yet', 'Add a season to change prices between two dates, such as December or Easter.', seasonCard],
+      packages: ['package', 'fa-mug-saucer', 'No packages yet', 'Add what guests can take with the room, such as Bed & Breakfast or Half Board.', packageCard],
+    }[st.view];
+    $('#htl-footer').textContent = rows.length ? plural(rows.length, word) : '';
+    list.innerHTML = rows.length ? `<div class="htl-cards">${rows.map(row).join('')}</div>` : emptyHtml(icon, title, escHtml(text));
   }
 
-  function rowHtml(r) {
-    return `<div class="htl-row" data-id="${r.id}">
-      <span class="htl-ico"><i class="fa fa-bed"></i></span>
-      <div class="htl-info">
-        <div class="htl-name">${escHtml(r.name)}</div>
-        <div class="htl-meta">
-          <span>${escHtml(TYPES[r.type] || r.type)}</span>
-          ${r.floor ? `<span><i class="fa fa-stairs"></i>Floor ${escHtml(r.floor)}</span>` : ''}
-          <span><i class="fa fa-user"></i>${r.max_guests} guest${r.max_guests === 1 ? '' : 's'}</span>
+  function renderRooms(list) {
+    const q = st.q.toLowerCase();
+    const rows = st.rooms.filter(r => FILTERS[st.status](r)
+      && (!q || [r.name, typeOf(r)?.name, r.floor, r.notes].some(v => String(v ?? '').toLowerCase().includes(q))));
+    $('#htl-footer').textContent = st.rooms.length
+      ? (rows.length === st.rooms.length ? '' : `${rows.length} of `) + plural(st.rooms.length, 'room') : '';
+    if (!rows.length) {
+      list.innerHTML = st.rooms.length
+        ? emptyHtml('fa-bed', 'No rooms found', 'Try another search or status.')
+        : emptyHtml('fa-bed', 'No rooms yet', 'Click Add Room to add the first room of your hotel.');
+      return;
+    }
+
+    // Ground floor first, then 1, 2, 10... Rooms without a floor go last.
+    const floors = new Map();
+    rows.forEach(r => {
+      const f = r.floor || '';
+      if (!floors.has(f)) floors.set(f, []);
+      floors.get(f).push(r);
+    });
+    const rank = f => !f ? 2 : /^g(round)?( floor)?$/i.test(f) ? 0 : 1;
+    const sorted = [...floors].sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b, undefined, { numeric: true }));
+    list.innerHTML = sorted.map(([floor, rooms]) => `<section class="htl-floor">
+      <h3 class="htl-floor-head">${escHtml(!floor ? 'No floor set' : /floor/i.test(floor) ? floor : /^\d/.test(floor) ? `Floor ${floor}` : `${floor} floor`)}<span>${plural(rooms.length, 'room')}</span></h3>
+      <div class="htl-cards">${rooms.map(roomCard).join('')}</div></section>`).join('');
+  }
+
+  const cardRow = (label, value) => `<div class="htl-card-row"><span>${label}</span>${value}</div>`;
+  const cardText = (label, text) => text ? cardRow(label, `<em title="${escAttr(text)}">${escHtml(text)}</em>`) : '';
+  const state = (key, label) => `<b class="htl-state is-${escAttr(key)}">${label}</b>`;
+
+  /** One card: icon, name and subtitle, a grouped list of rows, then optional buttons. */
+  function cardHtml(item, tone, icon, sub, rows, acts = '') {
+    return `<div class="htl-card is-${tone}" data-id="${item.id}">
+      <div class="htl-card-top">
+        <span class="htl-card-ico"><i class="fa ${icon}"></i></span>
+        <div class="htl-info">
+          <div class="htl-card-name" title="${escAttr(item.name)}">${escHtml(item.name)}</div>
+          <div class="htl-card-sub">${sub}</div>
         </div>
-        ${r.notes ? `<div class="htl-notes" title="${escAttr(r.notes)}">${escHtml(r.notes)}</div>` : ''}
+        <button type="button" class="htl-btn is-icon" data-htl-act="edit" title="Edit" aria-label="Edit ${escAttr(item.name)}"><i class="fa fa-pen"></i></button>
+        <button type="button" class="htl-btn is-icon is-danger" data-htl-act="delete" title="Delete" aria-label="Delete ${escAttr(item.name)}"><i class="fa fa-trash"></i></button>
       </div>
-      <div class="htl-price">${escHtml(formatMoney(r.price_per_night))}<small>per night</small></div>
-      <span class="htl-status is-${escAttr(r.status)}">${escHtml(STATUSES[r.status] || r.status)}</span>
-      <button type="button" class="htl-btn is-icon" data-htl-act="edit" title="Edit" aria-label="Edit room"><i class="fa fa-pen"></i></button>
-      <button type="button" class="htl-btn is-icon is-danger" data-htl-act="delete" title="Delete" aria-label="Delete room"><i class="fa fa-trash"></i></button>
+      <div class="htl-card-group">${rows}</div>
+      ${acts ? `<div class="htl-card-acts">${acts}</div>` : ''}
     </div>`;
   }
 
-  async function remove(room, btn) {
-    if (!await _rstAsk(`Delete room ${room.name}?`, 'This cannot be undone.', 'Delete')) return;
+  function roomCard(r) {
+    const type = typeOf(r);
+    const rate = type && tonight(type);
+    const ooo = r.condition === 'out_of_order';
+    const tone = ooo ? 'ooo' : r.is_occupied ? 'occupied' : r.condition === 'dirty' ? 'dirty' : 'ready';
+    const act = (set, icon, label) => `<button type="button" class="htl-btn" data-htl-act="status" data-set='${JSON.stringify(set)}'><i class="fa ${icon}"></i> ${label}</button>`;
+    const rows = (rate ? cardRow(`Tonight${rate.season ? ` · ${escHtml(rate.season)}` : ''}`, `<b>${escHtml(formatMoney(rate.price))}</b>`) : '')
+      + (ooo ? '' : cardRow('Room', r.is_occupied ? state('occupied', 'Occupied') : state('vacant', 'Vacant')))
+      + cardRow(ooo ? 'Room' : 'Cleaning', state(r.condition, CONDITIONS[r.condition] || ''))
+      + cardText('Notes', r.notes);
+    const acts = ooo ? act({ condition: 'clean' }, 'fa-check', 'Back in use') : `
+      ${r.condition === 'dirty' ? act({ condition: 'clean' }, 'fa-broom', 'Mark clean') : act({ condition: 'dirty' }, 'fa-broom', 'Mark dirty')}
+      ${r.is_occupied ? act({ is_occupied: false }, 'fa-door-open', 'Guest left') : `${act({ is_occupied: true }, 'fa-user-check', 'Guest in')}
+      <button type="button" class="htl-btn is-icon" data-htl-act="status" data-set='{"condition":"out_of_order"}' title="Out of order" aria-label="Mark room ${escAttr(r.name)} out of order"><i class="fa fa-wrench"></i></button>`}`;
+    return cardHtml(r, tone, 'fa-bed', type ? `${escHtml(type.name)} · ${plural(type.max_guests, 'guest')}` : 'No room type', rows, acts);
+  }
+
+  const typeCard = t => cardHtml(t, 'type', 'fa-layer-group', `Up to ${plural(t.max_guests, 'guest')}`,
+    cardRow('Per night', `<b>${escHtml(formatMoney(t.price_per_night))}</b>`)
+    + cardRow('Rooms', `<b>${st.rooms.filter(r => r.room_type_id === t.id).length}</b>`)
+    + cardText('Details', t.description));
+
+  function seasonCard(s) {
+    const d = today();
+    const [key, label] = s.end_date < d ? ['past', 'Ended'] : s.start_date <= d ? ['active', 'Active now'] : ['next', 'Upcoming'];
+    const prices = s.prices.map(p => {
+      const t = st.types.find(x => x.id === p.room_type_id);
+      return t ? cardRow(escHtml(t.name), `<b>${escHtml(formatMoney(p.price_per_night))}</b>`) : '';
+    }).join('');
+    return cardHtml(s, key, 'fa-calendar-days', `${niceDate(s.start_date)} to ${niceDate(s.end_date)}`, cardRow('Status', state(key, label)) + prices);
+  }
+
+  const packageCard = p => cardHtml(p, 'package', 'fa-mug-saucer',
+    p.price > 0 ? `Per ${p.charge_per === 'person' ? 'person' : 'room'}, per night` : 'Comes with the room',
+    cardRow('Extra charge', `<b>${p.price > 0 ? `+ ${escHtml(formatMoney(p.price))}` : 'None'}</b>`)
+    + cardText('Includes', p.description));
+
+  // ── Card actions ────────────────────────────────────────────────────────
+  async function setStatus(room, btn) {
+    const buttons = [...btn.closest('.htl-card').querySelectorAll('button')];
+    buttons.forEach(b => { b.disabled = true; });
+    btn.querySelector('i').className = 'fa fa-spinner fa-spin';
+    const res = await API.hotelRoomStatus(room.id, JSON.parse(btn.dataset.set));
+    const i = st.rooms.findIndex(r => r.id === room.id);
+    if (res.status === 200 && i >= 0) st.rooms[i] = res.body.data;
+    else if (res.status !== 200) toast(errorOf(res, 'Could not change the room'), 'error');
+    if (res.status === 404) load(); // deleted on another PC
+    else if (st.loaded) render();
+  }
+
+  async function remove(kind, item, btn) {
+    const what = kind === 'room' ? `room ${item.name}` : item.name;
+    if (!await _rstAsk(`Delete ${what}?`, 'This cannot be undone.', 'Delete')) return;
     btn.disabled = true;
     btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i>';
-    const res = await API.hotelDeleteRoom(room.id);
+    const res = await FORMS[kind].remove(item.id);
     // 404: already deleted on another PC, so just refresh the list
     if (res.status !== 200 && res.status !== 404) {
       btn.disabled = false;
       btn.innerHTML = '<i class="fa fa-trash"></i>';
-      toast(errorOf(res, 'Could not delete the room'), 'error');
+      toast(errorOf(res, `Could not delete ${what}`), 'error');
       return;
     }
     load();
   }
 
-  // ── Add / Edit window ───────────────────────────────────────────────────
+  // ── Window: one shell, one form per kind ────────────────────────────────
+  const val = id => $(`#${id}`).value.trim();
+  const num = id => val(id) === '' ? null : Number(val(id));
+  const req = label => `<span>${label} <span class="mac-required">*</span></span>`;
+  const chips = names => `<div class="htl-chips rst-pow-full">${names.map(n => `<button type="button" class="htl-chip" data-htl-chip="${escAttr(n)}">${escHtml(n)}</button>`).join('')}</div>`;
+  const TYPE_IDEAS = { Single: 1, Double: 2, Twin: 2, Family: 4, Suite: 2, Deluxe: 2 };
+  const priceField = (label, v) => `<label class="mac-field">${req(label)}
+    <input type="number" class="po-field-input" id="htl-f-price" min="0" step="0.01" placeholder="0.00" value="${escAttr(v ?? '')}" data-wheel-blur></label>`;
+  const nameField = (label, v, max, hint, full = true) => `<label class="mac-field${full ? ' rst-pow-full' : ''}">${req(label)}
+    <input type="text" class="po-field-input" id="htl-f-name" maxlength="${max}" placeholder="${hint}" value="${escAttr(v ?? '')}"></label>`;
+  const textField = (label, v, hint) => `<label class="mac-field rst-pow-full">${label}
+    <textarea class="po-field-input" id="htl-f-text" rows="2" maxlength="1000" placeholder="${hint}">${escHtml(v ?? '')}</textarea></label>`;
+
+  const FORMS = {
+    room: {
+      title: 'Room', icon: 'fa-bed',
+      create: b => API.hotelCreateRoom(b), update: (id, b) => API.hotelUpdateRoom(id, b), remove: id => API.hotelDeleteRoom(id),
+      html: d => `<div class="rst-pow-grid">
+        ${nameField('Room number or name', d.name, 60, 'e.g. 101', false)}
+        <label class="mac-field">Floor
+          <input type="text" class="po-field-input" id="htl-f-floor" maxlength="30" placeholder="e.g. 1 or Ground" value="${escAttr(d.floor ?? '')}"></label>
+        <label class="mac-field rst-pow-full">${req('Room type')}
+          <select class="po-field-input" id="htl-f-type">
+            ${d.room_type_id ? '' : '<option value="">Choose a room type</option>'}
+            ${st.types.map(t => `<option value="${t.id}"${t.id === d.room_type_id ? ' selected' : ''}>${escHtml(`${t.name} - ${plural(t.max_guests, 'guest')} - ${formatMoney(t.price_per_night)}`)}</option>`).join('')}
+            <option value="new">+ New room type...</option>
+          </select></label>
+        ${textField('Notes', d.notes, 'Sea view, balcony, air conditioning...')}</div>`,
+      read: () => ({ name: val('htl-f-name'), floor: val('htl-f-floor') || null, room_type_id: Number(val('htl-f-type')) || null, notes: val('htl-f-text') || null }),
+      check: b => !b.name ? 'Enter the room number or name.' : !b.room_type_id ? 'Choose a room type.' : '',
+    },
+    type: {
+      title: 'Room Type', icon: 'fa-layer-group',
+      create: b => API.hotelCreateRoomType(b), update: (id, b) => API.hotelUpdateRoomType(id, b), remove: id => API.hotelDeleteRoomType(id),
+      html: d => `${win.back?.first ? '<p class="htl-hint">First add a room type. Every room takes its price and guest limit from its type.</p>' : ''}<div class="rst-pow-grid">
+        ${nameField('Name', d.name, 60, 'e.g. Deluxe')}
+        ${d.id ? '' : chips(Object.keys(TYPE_IDEAS).filter(n => !st.types.some(t => t.name.toLowerCase() === n.toLowerCase())))}
+        <label class="mac-field">${req('Number of guests')}
+          <input type="number" class="po-field-input" id="htl-f-guests" min="1" max="100" step="1" value="${escAttr(d.max_guests ?? 2)}" data-wheel-blur></label>
+        ${priceField('Price per night', d.price_per_night)}
+        ${textField('Description', d.description, 'King bed, balcony, bathtub...')}</div>`,
+      read: () => ({ name: val('htl-f-name'), max_guests: num('htl-f-guests'), price_per_night: num('htl-f-price'), description: val('htl-f-text') || null }),
+      check: b => !b.name ? 'Enter a name for the room type.'
+        : !Number.isInteger(b.max_guests) || b.max_guests < 1 ? 'Enter the number of guests.'
+        : b.price_per_night === null || b.price_per_night < 0 ? 'Enter the price per night.' : '',
+    },
+    season: {
+      title: 'Season', icon: 'fa-calendar-days',
+      create: b => API.hotelCreateSeason(b), update: (id, b) => API.hotelUpdateSeason(id, b), remove: id => API.hotelDeleteSeason(id),
+      html: d => `<div class="rst-pow-grid">
+        ${nameField('Name', d.name, 80, 'e.g. December season')}
+        <label class="mac-field">${req('First night')}<input type="date" class="po-field-input" id="htl-f-from" value="${escAttr(d.start_date ?? '')}"></label>
+        <label class="mac-field">${req('Last night')}<input type="date" class="po-field-input" id="htl-f-to" value="${escAttr(d.end_date ?? '')}"></label></div>
+        <table class="rst-pow-table"><thead><tr><th>Room type</th><th class="num">Normal price</th><th class="num">Season price</th></tr></thead><tbody>
+        ${st.types.map(t => `<tr><td>${escHtml(t.name)}</td><td class="num">${escHtml(formatMoney(t.price_per_night))}</td>
+          <td class="htl-season-price"><input type="number" class="po-field-input" data-type="${t.id}" min="0" step="0.01" placeholder="Same" aria-label="Season price for ${escAttr(t.name)}"
+            value="${escAttr(d.prices?.find(p => p.room_type_id === t.id)?.price_per_night ?? '')}" data-wheel-blur></td></tr>`).join('')}</tbody></table>
+        <p class="htl-hint">Leave a price empty to keep the normal price for that room type.</p>`,
+      read: () => ({
+        name: val('htl-f-name'), start_date: val('htl-f-from'), end_date: val('htl-f-to'),
+        prices: [...$$('#htl-form [data-type]')].filter(i => i.value !== '').map(i => ({ room_type_id: Number(i.dataset.type), price_per_night: Number(i.value) })),
+      }),
+      check: b => !b.name ? 'Enter a name for the season.' : !b.start_date || !b.end_date ? 'Choose the first and last night.'
+        : b.end_date < b.start_date ? 'The last night cannot be before the first night.'
+        : !b.prices.length ? 'Enter a season price for at least one room type.'
+        : b.prices.some(p => p.price_per_night < 0) ? 'A price cannot be below zero.' : '',
+    },
+    package: {
+      title: 'Package', icon: 'fa-mug-saucer',
+      create: b => API.hotelCreatePackage(b), update: (id, b) => API.hotelUpdatePackage(id, b), remove: id => API.hotelDeletePackage(id),
+      html: d => `<div class="rst-pow-grid">
+        ${nameField('Name', d.name, 80, 'e.g. Bed & Breakfast')}
+        ${d.id ? '' : chips(['Room only', 'Bed & Breakfast', 'Half Board', 'Full Board'].filter(n => !st.packages.some(p => p.name.toLowerCase() === n.toLowerCase())))}
+        ${priceField('Extra price per night', d.price)}
+        <label class="mac-field">Charged for
+          <select class="po-field-input" id="htl-f-per">
+            <option value="person"${d.charge_per === 'room' ? '' : ' selected'}>Each person</option>
+            <option value="room"${d.charge_per === 'room' ? ' selected' : ''}>The whole room</option>
+          </select></label>
+        ${textField('What is included', d.description, 'Breakfast from 7 to 10 AM...')}</div>`,
+      read: () => ({ name: val('htl-f-name'), price: num('htl-f-price'), charge_per: val('htl-f-per'), description: val('htl-f-text') || null }),
+      check: b => !b.name ? 'Enter a name for the package.' : b.price === null || b.price < 0 ? 'Enter the extra price. Use 0 when it is free.' : '',
+    },
+  };
+
   function showError(msg) {
     const el = $('#htl-err');
     el.textContent = msg || '';
@@ -98,61 +311,83 @@ window.HotelRooms = (() => {
     if (msg) el.scrollIntoView({ block: 'nearest' });
   }
 
-  function openWindow(room = null) {
-    if (st.saving) return;
-    st.editing = room;
-    $('#htl-title').textContent = room ? 'Edit Room' : 'Add Room';
-    $('#htl-name').value   = room?.name ?? '';
-    $('#htl-type').value   = room?.type ?? 'double';
-    $('#htl-floor').value  = room?.floor ?? '';
-    $('#htl-guests').value = room?.max_guests ?? 2;
-    $('#htl-price').value  = room?.price_per_night ?? '';
-    $('#htl-status').value = room?.status ?? 'available';
-    $('#htl-notes').value  = room?.notes ?? '';
-    showError('');
-    _rstPoWinShow($('#htl-room-modal'));
-    setTimeout(() => $('#htl-name').focus(), 60);
+  function fillWindow(kind, item, values, slide = '') {
+    win.kind = kind;
+    win.item = item;
+    const form = FORMS[kind];
+    const draw = () => {
+      $('#htl-title').textContent = `${item ? 'Edit' : 'Add'} ${form.title}`;
+      $('#htl-title-icon').className = `fa ${form.icon}`;
+      $('#htl-back').style.display = win.back && !win.back.first ? '' : 'none';
+      $('#htl-save').textContent = win.back ? 'Continue' : 'Save';
+      const box = $('#htl-form');
+      box.innerHTML = form.html(values);
+      box.className = '';
+      void box.offsetWidth; // restart the slide
+      box.className = slide;
+      showError('');
+    };
+    if (slide) macGlideSize($('#htl-window'), draw); else draw();
+    setTimeout(() => $('#htl-f-name')?.focus({ preventScroll: true }), 60);
+  }
+
+  function openWindow(kind, item = null) {
+    if (win.saving || !st.loaded) return;
+    win.back = null;
+    if (!st.types.length && kind === 'season') {
+      toast('Add a room type first. A season changes the price of your room types.', 'info');
+      return;
+    }
+    if (!st.types.length && kind === 'room' && !item) {
+      win.back = { item: null, draft: {}, first: true };
+      kind = 'type';
+    }
+    fillWindow(kind, item, item || (kind === 'room' && st.types.length === 1 ? { room_type_id: st.types[0].id } : {}));
+    _rstPoWinShow($('#htl-modal'));
   }
 
   function closeWindow() {
-    if (!st.saving) _rstPoWinHide($('#htl-room-modal'));
+    if (!win.saving) _rstPoWinHide($('#htl-modal'));
+  }
+
+  function backToRoom(typeId) {
+    const { item, draft } = win.back;
+    win.back = null;
+    fillWindow('room', item, { ...draft, room_type_id: typeId ?? draft.room_type_id }, typeId ? 'htl-slide-next' : 'htl-slide-back');
   }
 
   async function save() {
-    if (st.saving) return;
-    const body = {
-      name:            $('#htl-name').value.trim(),
-      type:            $('#htl-type').value,
-      floor:           $('#htl-floor').value.trim() || null,
-      max_guests:      Number($('#htl-guests').value),
-      price_per_night: $('#htl-price').value === '' ? null : Number($('#htl-price').value),
-      status:          $('#htl-status').value,
-      notes:           $('#htl-notes').value.trim() || null,
-    };
-    if (!body.name) return showError('Enter the room number or name.');
-    if (!Number.isInteger(body.max_guests) || body.max_guests < 1) return showError('Enter the number of guests.');
-    if (body.price_per_night === null || body.price_per_night < 0) return showError('Enter the price per night.');
-    showError('');
+    if (win.saving) return;
+    const form = FORMS[win.kind];
+    const body = form.read();
+    const problem = form.check(body);
+    showError(problem);
+    if (problem) return;
 
-    st.saving = true;
+    win.saving = true;
     const done = _rstPoBtnBusy($('#htl-save'), 'Saving...');
     let res;
     try {
-      res = await (st.editing ? API.hotelUpdateRoom(st.editing.id, body) : API.hotelCreateRoom(body));
+      res = await (win.item ? form.update(win.item.id, body) : form.create(body));
     } finally {
-      st.saving = false;
+      win.saving = false;
       done();
     }
-    if (res.status !== 200 && res.status !== 201) return showError(errorOf(res, 'Could not save the room.'));
-    closeWindow();
+    if (res.status !== 200 && res.status !== 201) return showError(errorOf(res, 'Could not save. Try again.'));
+    if (win.back) {
+      st.types.push(res.body.data);
+      backToRoom(res.body.data.id);
+    } else {
+      closeWindow();
+    }
     load();
   }
 
   // ── Wiring ──────────────────────────────────────────────────────────────
-  const options = map => Object.entries(map).map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
-  $('#htl-type').innerHTML = options(TYPES);
-  $('#htl-status').innerHTML = options(STATUSES);
-
+  $('#htl-seg').addEventListener('click', e => {
+    const b = e.target.closest('[data-htl-view]');
+    if (b) show(b.dataset.htlView);
+  });
   $('#htl-search').addEventListener('input', e => { st.q = e.target.value.trim(); if (st.loaded) render(); });
   $('#htl-status-tabs').addEventListener('click', e => {
     const b = e.target.closest('[data-status]');
@@ -161,27 +396,51 @@ window.HotelRooms = (() => {
     if (st.loaded) render(); else renderCounts();
   });
   $('#htl-list').addEventListener('click', e => {
-    const btn = e.target.closest('[data-htl-act]');
-    if (btn?.dataset.htlAct === 'retry') { load(); return; }
-    const room = st.rows.find(r => String(r.id) === e.target.closest('.htl-row')?.dataset.id);
-    if (!room) return;
-    if (btn?.dataset.htlAct === 'delete') remove(room, btn);
-    else openWindow(room);
+    const btn = e.target.closest('button');
+    const act = btn?.dataset.htlAct;
+    if (act === 'retry') { load(); return; }
+    const id = e.target.closest('[data-id]')?.dataset.id;
+    const item = st[st.view].find(r => String(r.id) === id);
+    if (!item || btn?.disabled) return;
+    if (act === 'delete') remove(VIEWS[st.view].form, item, btn);
+    else if (act === 'status') setStatus(item, btn);
+    else openWindow(VIEWS[st.view].form, item);
   });
-  $('#htl-add').addEventListener('click', () => openWindow());
+  $('#htl-add').addEventListener('click', () => openWindow(VIEWS[st.view].form));
   $('#htl-close').addEventListener('click', closeWindow);
   $('#htl-cancel').addEventListener('click', closeWindow);
+  $('#htl-back').addEventListener('click', () => { if (!win.saving) backToRoom(); });
   $('#htl-save').addEventListener('click', save);
-  $('#htl-room-modal').addEventListener('mousedown', e => { if (e.target.id === 'htl-room-modal') closeWindow(); });
-  $('#htl-room-modal').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); save(); } });
-  $('#rb-hotel-rooms')?.addEventListener('click', () => activateTab('hotel'));
-  $('#rb-hotel-add-room')?.addEventListener('click', () => { activateTab('hotel'); openWindow(); });
+  $('#htl-modal').addEventListener('mousedown', e => { if (e.target.id === 'htl-modal') closeWindow(); });
+  $('#htl-form').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); save(); } });
+  $('#htl-form').addEventListener('click', e => {
+    const name = e.target.closest('[data-htl-chip]')?.dataset.htlChip;
+    if (!name) return;
+    $('#htl-f-name').value = name;
+    if (win.kind === 'type') $('#htl-f-guests').value = TYPE_IDEAS[name];
+    if (name === 'Room only') $('#htl-f-price').value = 0;
+    $('#htl-f-price').focus();
+  });
+  $('#htl-form').addEventListener('change', e => {
+    if (e.target.id !== 'htl-f-type' || e.target.value !== 'new') return;
+    win.back = { item: win.item, draft: { ...FORMS.room.read(), room_type_id: win.item?.room_type_id ?? null } };
+    fillWindow('type', null, {}, 'htl-slide-next');
+  });
+
+  const ribbon = { 'rb-hotel-rooms': 'rooms', 'rb-hotel-types': 'types', 'rb-hotel-seasons': 'seasons', 'rb-hotel-packages': 'packages' };
+  Object.entries(ribbon).forEach(([id, view]) => $(`#${id}`)?.addEventListener('click', () => { activateTab('hotel'); show(view); }));
+  $('#rb-hotel-add-room')?.addEventListener('click', async () => {
+    activateTab('hotel');
+    show('rooms');
+    if (!st.loaded) await load(); // the window needs the room types
+    openWindow('room');
+  });
 
   // A switch to another business must not show the last one's rooms while loading
   let businessId = null;
   function open() {
     const id = state.config?.business_id ?? null;
-    if (id !== businessId) { businessId = id; st.rows = []; st.loaded = false; renderCounts(); }
+    if (id !== businessId) { businessId = id; clear(); }
     load();
   }
 

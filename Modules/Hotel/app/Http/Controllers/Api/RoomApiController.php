@@ -2,17 +2,16 @@
 
 namespace Modules\Hotel\Http\Controllers\Api;
 
-use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Modules\Business\Models\Business;
 use Modules\Hotel\Models\HotelRoom;
-use Modules\Pos\Http\Controllers\Api\Concerns\ResolvesPosBusinessForApi;
+use Modules\Hotel\Services\HotelRoomService;
 
-class RoomApiController extends Controller
+class RoomApiController extends HotelApiController
 {
-    use ResolvesPosBusinessForApi;
+    public function __construct(private readonly HotelRoomService $rooms) {}
 
     /** Every room of the business. The desktop app searches and filters the list itself. */
     public function index(Request $request): JsonResponse
@@ -41,19 +40,23 @@ class RoomApiController extends Controller
         return response()->json(['data' => $this->format($model)]);
     }
 
+    /** One-click change on a room card: guest in or out, clean, dirty or out of order. */
+    public function status(Request $request, int $room): JsonResponse
+    {
+        $model = $this->findRoom($this->business($request), $room);
+        $change = $request->validate([
+            'is_occupied' => ['required_without:condition', 'boolean'],
+            'condition'   => ['required_without:is_occupied', Rule::in(HotelRoom::CONDITIONS)],
+        ]);
+
+        return response()->json(['data' => $this->format($this->rooms->setStatus($model, $change))]);
+    }
+
     public function destroy(Request $request, int $room): JsonResponse
     {
         $this->findRoom($this->business($request), $room)->delete();
 
         return response()->json(['success' => true]);
-    }
-
-    private function business(Request $request): Business
-    {
-        $business = $this->businessOrAbort($request);
-        $this->abortUnlessPerm($request, $business, 'hotel_rooms');
-
-        return $business;
     }
 
     private function findRoom(Business $business, int $id): HotelRoom
@@ -67,18 +70,15 @@ class RoomApiController extends Controller
         return $request->validate([
             'name' => ['required', 'string', 'max:60',
                 Rule::unique('hotel_rooms', 'name')->where('business_id', $business->id)->ignore($room?->id)],
-            'type'            => ['required', Rule::in(HotelRoom::TYPES)],
-            'floor'           => ['nullable', 'string', 'max:30'],
-            'max_guests'      => ['required', 'integer', 'min:1', 'max:100'],
-            'price_per_night' => ['required', 'numeric', 'min:0', 'max:999999999'],
-            'status'          => ['required', Rule::in(HotelRoom::STATUSES)],
-            'notes'           => ['nullable', 'string', 'max:1000'],
+            'room_type_id' => ['required', 'integer', Rule::exists('hotel_room_types', 'id')->where('business_id', $business->id)],
+            'floor'        => ['nullable', 'string', 'max:30'],
+            'notes'        => ['nullable', 'string', 'max:1000'],
         ], [
-            'name.unique' => 'You already have a room with this number or name.',
+            'name.unique'         => 'You already have a room with this number or name.',
+            'room_type_id.exists' => 'This room type was deleted. Choose another one.',
         ], [
-            'name'            => 'room number or name',
-            'max_guests'      => 'number of guests',
-            'price_per_night' => 'price per night',
+            'name'         => 'room number or name',
+            'room_type_id' => 'room type',
         ]);
     }
 
@@ -86,14 +86,13 @@ class RoomApiController extends Controller
     private function format(HotelRoom $r): array
     {
         return [
-            'id'              => (int) $r->id,
-            'name'            => $r->name,
-            'type'            => $r->type,
-            'floor'           => $r->floor,
-            'max_guests'      => (int) $r->max_guests,
-            'price_per_night' => (float) $r->price_per_night,
-            'status'          => $r->status,
-            'notes'           => $r->notes,
+            'id'           => (int) $r->id,
+            'name'         => $r->name,
+            'room_type_id' => $r->room_type_id,
+            'floor'        => $r->floor,
+            'is_occupied'  => $r->is_occupied,
+            'condition'    => $r->condition,
+            'notes'        => $r->notes,
         ];
     }
 }

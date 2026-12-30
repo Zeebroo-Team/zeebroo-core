@@ -358,7 +358,7 @@ class BusinessMember extends Model
                 'icon'  => 'fa-hotel',
                 'color' => '#b45309',
                 'items' => [
-                    ['key' => 'hotel_rooms', 'label' => 'Rooms', 'desc' => 'View, add, edit and delete hotel rooms and their status'],
+                    ['key' => 'hotel_rooms', 'label' => 'Rooms & Rates', 'desc' => 'Manage hotel rooms, room status, room types, seasonal rates and packages'],
                 ],
             ],
             [
