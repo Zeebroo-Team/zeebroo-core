@@ -476,6 +476,7 @@ window.RstMenus = (() => {
   list.addEventListener('pointerup', endDrag);
   list.addEventListener('pointercancel', endDrag);
 
+  window.SearchSelect?.enhance($('#rst-pos-menu'), { search: true, searchText: 'Search menus…', emptyText: 'No menus found', minWidth: 320 });
   $('#rst-pos-menu').addEventListener('change', e => choose(e.target.value));
   $('#rst-pos-grid').addEventListener('click', e => {
     const btn = e.target.closest('[data-rmn-pick]');

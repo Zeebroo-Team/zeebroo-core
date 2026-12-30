@@ -21,25 +21,27 @@ window.HotelRooms = (() => {
     out_of_order: r => r.condition === 'out_of_order',
   };
 
-  const st = { view: 'rooms', rooms: [], types: [], seasons: [], packages: [], extras: [], billing: null, q: '', status: 'all', loaded: false, seq: 0 };
+  const st = { view: 'rooms', rooms: [], types: [], seasons: [], packages: [], extras: [], tonight: [], billing: null, q: '', status: 'all', loaded: false, seq: 0 };
   // The open window: which form, the item being edited, and the room form to go back to
   const win = { kind: null, item: null, back: null, saving: false };
 
   const typeOf = room => st.types.find(t => t.id === room.room_type_id);
 
-  /** Price of a room type tonight, and the season it comes from (if any). */
+  /** Price of a room type tonight, and what changes it: a season or a special price (if any). */
   function tonight(type) {
     const d = today();
     const season = st.seasons.find(s => s.start_date <= d && s.end_date >= d);
-    const special = season?.prices.find(p => p.room_type_id === type.id);
-    return special ? { price: special.price_per_night, season: season.name } : { price: type.price_per_night, season: '' };
+    const seasonal = season?.prices.find(p => p.room_type_id === type.id);
+    const normal = seasonal ? { price: seasonal.price_per_night, season: season.name } : { price: type.price_per_night, season: '' };
+    const special = st.tonight.find(p => p.room_type_id === type.id);
+    return special && special.price < normal.price ? { price: special.price, season: 'Special price' } : normal;
   }
 
   // ── Loading ─────────────────────────────────────────────────────────────
   async function load() {
     const seq = ++st.seq;
     if (!st.loaded) $('#htl-list').innerHTML = '<div class="finance-loading"><i class="fa fa-spinner fa-spin"></i> Loading rooms...</div>';
-    const [rooms, rates] = await Promise.all([API.hotelRooms(), API.hotelRates()]);
+    const [rooms, rates] = await Promise.all([API.hotelRooms(), API.hotelRates(today())]);
     if (seq !== st.seq) return; // a newer load is on its way
     const failed = [rooms, rates].find(r => r.status !== 200);
     if (failed) {
@@ -50,13 +52,13 @@ window.HotelRooms = (() => {
       return;
     }
     st.rooms = rooms.body?.data || [];
-    Object.assign(st, { types: [], seasons: [], packages: [], extras: [] }, rates.body?.data);
+    Object.assign(st, { types: [], seasons: [], packages: [], extras: [], tonight: [] }, rates.body?.data);
     st.loaded = true;
     render();
   }
 
   function clear() {
-    Object.assign(st, { rooms: [], types: [], seasons: [], packages: [], extras: [], billing: null, loaded: false });
+    Object.assign(st, { rooms: [], types: [], seasons: [], packages: [], extras: [], tonight: [], billing: null, loaded: false });
     renderCounts();
     $('#htl-footer').textContent = '';
   }

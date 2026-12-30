@@ -85,8 +85,9 @@ window.HotelCalendar = (() => {
     const cells = dates.map((d, i) => {
       const free = type.free[i];
       const open = d >= now && free > 0;
-      const label = `${type.name}, ${niceDate(d)}: ${free > 0 ? `${free} free` : 'full'}`;
-      return `<button type="button" class="hcl-cell${dayClass(d)}${free <= 0 ? ' is-full' : ''}" data-type="${type.id}" data-date="${d}"${open ? '' : ' disabled'}
+      const special = d >= now ? type.special?.[i] ?? null : null;
+      const label = `${type.name}, ${niceDate(d)}: ${free > 0 ? `${free} free` : 'full'}${special !== null ? `, special price ${formatMoney(special)}` : ''}`;
+      return `<button type="button" class="hcl-cell${dayClass(d)}${free <= 0 ? ' is-full' : ''}${special !== null ? ' is-special' : ''}" data-type="${type.id}" data-date="${d}"${open ? '' : ' disabled'}
         title="${escAttr(open ? `${label}. Click to book.` : label)}" aria-label="${escAttr(label)}"><span>${free > 0 ? free : type.rooms ? 'Full' : '-'}</span></button>`;
     }).join('');
     return `<div class="hcl-row"><div class="hcl-label"><b title="${escAttr(type.name)}">${escHtml(type.name)}</b><small>${plural(type.rooms, 'room')}</small></div>

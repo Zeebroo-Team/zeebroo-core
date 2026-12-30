@@ -9,6 +9,7 @@ use Modules\Hotel\Models\HotelBooking;
 use Modules\Hotel\Models\HotelRoom;
 use Modules\Hotel\Models\HotelRoomType;
 use Modules\Hotel\Models\HotelSeason;
+use Modules\Hotel\Models\HotelSpecialPrice;
 
 /** How many rooms of each type are free, and what a night costs. Dates are Y-m-d strings. */
 class HotelAvailabilityService
@@ -26,9 +27,10 @@ class HotelAvailabilityService
 
     /**
      * Every room type with its free rooms and price per night.
+     * The price is the special price of the night, else the season's, else the one of the type.
      * A room that is out of order is left out tonight only: it may be repaired by the next stay.
      *
-     * @return list<array{type: HotelRoomType, rooms: int, nights: array<string, array{free: int, booked: int, price: float}>}>
+     * @return list<array{type: HotelRoomType, rooms: int, nights: array<string, array{free: int, booked: int, price: float, normal: float, special: ?float}>}>
      */
     public function forDates(int $businessId, string $from, string $to, string $today, ?int $exceptBooking = null): array
     {
@@ -36,21 +38,27 @@ class HotelAvailabilityService
         $rooms = HotelRoom::where('business_id', $businessId)->get(['room_type_id', 'condition'])->groupBy('room_type_id');
         $seasons = HotelSeason::with('prices')->where('business_id', $businessId)
             ->whereDate('start_date', '<', $to)->whereDate('end_date', '>=', $from)->get();
+        $specials = HotelSpecialPrice::where('business_id', $businessId)->where('night', '>=', $from)->where('night', '<', $to)->get()
+            ->mapWithKeys(fn (HotelSpecialPrice $p) => [$p->room_type_id.'|'.$p->night->format('Y-m-d') => (float) $p->price]);
         $booked = $this->booked($businessId, $from, $to, $today, $exceptBooking);
         $nights = $this->nights($from, $to);
 
-        return $types->map(function (HotelRoomType $type) use ($rooms, $seasons, $booked, $nights, $today): array {
+        return $types->map(function (HotelRoomType $type) use ($rooms, $seasons, $specials, $booked, $nights, $today): array {
             $own = $rooms->get($type->id, collect());
             $broken = $own->where('condition', 'out_of_order')->count();
             $perNight = [];
             foreach ($nights as $night) {
                 $taken = $booked[$type->id][$night] ?? 0;
                 $season = $seasons->first(fn (HotelSeason $s) => $s->start_date->format('Y-m-d') <= $night && $s->end_date->format('Y-m-d') >= $night);
-                $special = $season?->prices->firstWhere('room_type_id', $type->id);
+                $normal = (float) ($season?->prices->firstWhere('room_type_id', $type->id) ?? $type)->price_per_night;
+                $special = $specials[$type->id.'|'.$night] ?? null;
+                $special = $special !== null && $special < $normal ? $special : null; // never dearer than normal
                 $perNight[$night] = [
-                    'free'   => $own->count() - ($night === $today ? $broken : 0) - $taken,
-                    'booked' => $taken,
-                    'price'  => (float) ($special ?? $type)->price_per_night,
+                    'free'    => $own->count() - ($night === $today ? $broken : 0) - $taken,
+                    'booked'  => $taken,
+                    'price'   => $special ?? $normal,
+                    'normal'  => $normal,
+                    'special' => $special,
                 ];
             }
 

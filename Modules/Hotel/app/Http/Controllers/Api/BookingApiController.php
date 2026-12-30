@@ -97,10 +97,11 @@ class BookingApiController extends HotelApiController
 
         return response()->json(['data' => [
             'types' => array_map(fn (array $t) => [
-                'id'    => (int) $t['type']->id,
-                'name'  => $t['type']->name,
-                'rooms' => $t['rooms'],
-                'free'  => array_column($t['nights'], 'free'),
+                'id'      => (int) $t['type']->id,
+                'name'    => $t['type']->name,
+                'rooms'   => $t['rooms'],
+                'free'    => array_column($t['nights'], 'free'),
+                'special' => array_column($t['nights'], 'special'), // special price per night, or null
             ], $types),
             'bookings' => $bookings->map(fn (HotelBooking $b) => $this->format($b, $today))->values(),
         ]]);
@@ -123,6 +124,7 @@ class BookingApiController extends HotelApiController
                 'rooms'       => $t['rooms'],
                 'free'        => max(0, min(array_column($t['nights'], 'free'))),
                 'stay_price'  => round(array_sum(array_column($t['nights'], 'price')), 2), // one room, all nights
+                'is_special'  => array_filter(array_column($t['nights'], 'special'), fn (?float $p) => $p !== null) !== [],
             ], $types),
             'rates'    => $this->settings->rates($business), // what a new booking is charged on top
             'packages' => HotelPackage::where('business_id', $business->id)->orderBy('price')->orderBy('name')->get()

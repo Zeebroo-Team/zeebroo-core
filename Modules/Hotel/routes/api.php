@@ -4,6 +4,7 @@ use Illuminate\Support\Facades\Route;
 use Modules\Hotel\Http\Controllers\Api\AlertApiController;
 use Modules\Hotel\Http\Controllers\Api\BillApiController;
 use Modules\Hotel\Http\Controllers\Api\BookingApiController;
+use Modules\Hotel\Http\Controllers\Api\EmptyNightApiController;
 use Modules\Hotel\Http\Controllers\Api\FrontDeskApiController;
 use Modules\Hotel\Http\Controllers\Api\HousekeepingApiController;
 use Modules\Hotel\Http\Controllers\Api\MessageApiController;
@@ -82,6 +83,12 @@ Route::middleware(['auth:sanctum', EnsureSubscriptionSettled::class, EnsureFeatu
 
         Route::get('/reports/{report}', [ReportApiController::class, 'show'])->whereIn('report', HotelReportService::keys())->name('reports.show');
         Route::get('/reports/{report}/{format}', [ReportApiController::class, 'download'])->whereIn('report', HotelReportService::keys())->whereIn('format', ['pdf', 'csv'])->name('reports.download');
+
+        // Empty night filler: special prices for nights with free rooms
+        Route::get('/empty-nights',          [EmptyNightApiController::class, 'index'])->name('empty-nights');
+        Route::post('/empty-nights',         [EmptyNightApiController::class, 'store'])->name('empty-nights.store');
+        Route::post('/empty-nights/remove',  [EmptyNightApiController::class, 'remove'])->name('empty-nights.remove');
+        Route::put('/empty-nights/settings', [EmptyNightApiController::class, 'saveSettings'])->name('empty-nights.settings');
 
         // Room types, seasonal rates, packages, the price list of extra charges and the bill settings
         Route::get('/rates', [RateApiController::class, 'index'])->name('rates.index');

@@ -34,6 +34,7 @@ beforeEach(function () {
     htlRatesMigration()->up();
     (require base_path('Modules/Pos/database/migrations/2026_06_02_100000_create_pos_customers_table.php'))->up();
     (require base_path('Modules/Hotel/database/migrations/2026_12_30_120000_create_hotel_bookings_tables.php'))->up();
+    (require base_path('Modules/Hotel/database/migrations/2026_12_30_220000_create_hotel_special_prices_table.php'))->up();
     htlStaysMigration()->up();
     (require base_path('Modules/Hotel/database/migrations/2026_12_30_180000_create_hotel_cleanings_table.php'))->up();
     (require base_path('Modules/Hotel/database/migrations/2026_12_30_140000_create_hotel_bill_tables.php'))->up();

@@ -3,7 +3,7 @@
 // existing code can keep reading/writing .value, replacing .innerHTML and
 // listening for 'change'. The custom trigger + popover mirror it.
 //
-//   SearchSelect.enhance(selectEl, { placeholder, search: 'auto' | true | false, searchText, emptyText })
+//   SearchSelect.enhance(selectEl, { placeholder, search: 'auto' | true | false, searchText, emptyText, minWidth })
 //   SearchSelect.closeAll()
 (function () {
   const VALUE = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
@@ -176,7 +176,7 @@
       function position() {
         const r = btn.getBoundingClientRect();
         const vh = window.innerHeight, vw = window.innerWidth;
-        const width = Math.max(r.width, 240);
+        const width = Math.max(r.width, opts.minWidth || 240);
         const below = vh - r.bottom - 12;
         const above = r.top - 12;
         const openUp = below < 240 && above > below;

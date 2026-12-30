@@ -19,7 +19,7 @@
 .rpr-seg button.active i { color: var(--accent); }
 
 /* Menus (Lunch, Delivery) only apply to dishes */
-#rst-pos-left.is-products #rst-pos-menu { display: none !important; }
+#rst-pos-left.is-products #rst-pos-search-bar .ss { display: none !important; }
 
 /* Product cards */
 .rpr-card { position: relative; }

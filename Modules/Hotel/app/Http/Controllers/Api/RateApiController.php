@@ -11,6 +11,7 @@ use Modules\Hotel\Models\HotelPackage;
 use Modules\Hotel\Models\HotelRoomType;
 use Modules\Hotel\Models\HotelSeason;
 use Modules\Hotel\Models\HotelSeasonPrice;
+use Modules\Hotel\Models\HotelSpecialPrice;
 use Modules\Hotel\Services\HotelRateService;
 use Modules\Hotel\Services\HotelSettingsService;
 
@@ -30,6 +31,9 @@ class RateApiController extends HotelApiController
             'packages' => HotelPackage::where('business_id', $id)->orderBy('price')->orderBy('name')->get()->map($this->formatPackage(...)),
             'extras'   => HotelChargeItem::where('business_id', $id)->orderBy('name')->get()->map($this->formatItem(...)),
             'billing'  => $this->settings->get($business),
+            // Special prices of tonight (empty night filler)
+            'tonight'  => HotelSpecialPrice::where('business_id', $id)->where('night', $this->today($request))->get()
+                ->map(fn (HotelSpecialPrice $p) => ['room_type_id' => $p->room_type_id, 'price' => (float) $p->price]),
         ]]);
     }
 

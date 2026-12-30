@@ -46,6 +46,7 @@ beforeEach(function () {
         'CRM/database/migrations/2026_11_02_100000_create_crm_settings_table.php',
         'CRM/database/migrations/2026_11_05_100400_add_quotation_stock_check_to_crm_settings_table.php',
         'Hotel/database/migrations/2026_12_30_120000_create_hotel_bookings_tables.php',
+        'Hotel/database/migrations/2026_12_30_220000_create_hotel_special_prices_table.php',
         'Hotel/database/migrations/2026_12_30_130000_create_hotel_stays_table.php',
         'Hotel/database/migrations/2026_12_30_180000_create_hotel_cleanings_table.php',
         'Hotel/database/migrations/2026_12_30_140000_create_hotel_bill_tables.php',

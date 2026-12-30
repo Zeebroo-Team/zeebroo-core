@@ -211,7 +211,7 @@ window.HotelBookings = (() => {
         return `<div class="hbk-type${max ? '' : ' is-full'}">
           <div class="htl-info"><div class="hbk-type-name">${escHtml(t.name)}</div>
             <small>${max ? `${t.free} of ${t.rooms} free` : t.rooms ? 'Full on these dates' : 'No rooms of this type'} · up to ${plural(t.max_guests, 'guest')} each</small></div>
-          <div class="hbk-type-price">${escHtml(formatMoney(t.stay_price))}<small>${plural(nights(), 'night')}, 1 room</small></div>
+          <div class="hbk-type-price">${escHtml(formatMoney(t.stay_price))}<small>${plural(nights(), 'night')}, 1 room</small>${t.is_special ? '<small class="hbk-special">Special price</small>' : ''}</div>
           <div class="hbk-type-steps">
             <label>Rooms ${stepper(t.id, 'rooms', l.rooms, 0, max, `${t.name}: rooms`)}</label>
             ${l.rooms ? `<label>Guests ${stepper(t.id, 'guests', l.guests, l.rooms, l.rooms * t.max_guests, `${t.name}: guests in all rooms`)}</label>` : ''}

@@ -1,0 +1,14 @@
+/* Hotel: empty nights and special prices (js/hotel-empty-nights.js). The window parts are the ones of hotel-bookings.css. */
+.hen-gaps { display: grid; gap: 8px; margin-bottom: 16px; }
+.hbk-pack.hen-gap { display: flex; align-items: center; gap: 14px; width: 100%; padding: 10px 14px 10px 40px; }
+.hbk-pack.hen-gap i { top: 50%; left: 14px; right: auto; transform: translateY(-50%); }
+.hen-price { flex-shrink: 0; text-align: right; }
+.hbk-pack small.hen-set { font-weight: 600; color: #8944ab; }
+body.dark .hbk-pack small.hen-set { color: #da8fff; }
+.hen-none { padding: 24px 0; text-align: center; }
+.mac-window .mac-footer .hen-left { margin-right: auto; }
+
+/* Calendar: a dot on nights with a special price */
+.htl-legend i.is-special { background: #af52de; }
+.hcl-cell { position: relative; }
+.hcl-cell.is-special::after { content: ''; position: absolute; top: 6px; left: calc(50% + 9px); width: 6px; height: 6px; border-radius: 50%; background: #af52de; }
