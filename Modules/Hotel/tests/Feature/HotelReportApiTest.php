@@ -180,3 +180,88 @@ it('works for a hotel without rooms, checks the dates and needs its own permissi
         $this->getJson($url.$report.'?from=2027-02-01&to=2027-02-02')->assertOk();
     }
 });
+
+function hrePay(int $booking, float $amount, string $method, string $at, array $over = []): void
+{
+    DB::table('hotel_payments')->insert($over + ['booking_id' => $booking, 'amount' => $amount, 'method' => $method, 'paid_at' => $at, 'user_name' => 'Kamal']);
+}
+
+it('counts payments on the hotel\'s own day, by method and one by one', function () {
+    $a = hreStay('2027-01-30', '2027-02-01', 200);
+    $b = hreStay('2027-02-01', '2027-02-04', 300, ['status' => 'checked_in', 'guest_phone' => '0771234567']);
+    hrePay($a, 200, 'cash', '2027-01-31 19:00:00'); // 1 Feb, 00:30 in Colombo
+    hrePay($b, 150, 'card', '2027-02-01 05:00:00', ['note' => 'Advance']);
+    hrePay($b, -50, 'cash', '2027-02-02 05:00:00');
+    hrePay($b, 999, 'cash', '2027-01-31 18:00:00'); // still 31 Jan
+    DB::table('hotel_payments')->where('amount', 999)->update(['amount' => 1]);
+    hrePay(hreStay('2027-02-01', '2027-02-02', 100, ['business_id' => 4]), 100, 'cash', '2027-02-01 05:00:00');
+
+    $r = fn (string $view) => test()->getJson("/api/v1/pos/hotel/reports/payments?from=2027-02-01&to=2027-02-28&view=$view&today=2027-02-02&tz=Asia/Colombo")->assertOk()->json('data');
+    expect($r('method')['rows'])->toEqual([
+        ['name' => 'Cash', 'count' => 2, 'taken' => 200, 'given_back' => -50, 'net' => 150],
+        ['name' => 'Card', 'count' => 1, 'taken' => 150, 'given_back' => 0, 'net' => 150],
+    ])->and(array_column($r('method')['tiles'], 'value'))->toEqual([300, 350, -50, 199])
+        ->and($r('day')['rows'][0])->toEqual(['name' => '2027-02-01', 'cash' => 200, 'card' => 150, 'bank' => 0, 'other' => 0, 'taken' => 350, 'given_back' => 0, 'net' => 350])
+        ->and($r('day')['rows'])->toHaveCount(2)
+        ->and($r('list')['rows'][0])->toMatchArray(['at' => '2027-02-01 00:30:00', 'guest' => 'Nimal', 'method' => 'Cash', 'by' => 'Kamal', 'amount' => 200])
+        ->and($r('list')['totals'])->toEqual(['amount' => 300])
+        ->and($r('owed')['rows'])->toHaveCount(1)
+        ->and($r('owed')['rows'][0])->toMatchArray(['phone' => '0771234567', 'state' => 'In the hotel', 'total' => 300, 'paid' => 101, 'left' => 199])
+        ->and($r('owed')['filter_line'])->toBe('Now, 2 Feb 2027');
+});
+
+it('counts new, cancelled and no-show bookings and the advances that were kept', function () {
+    hreStay('2027-03-01', '2027-03-03', 200, ['status' => 'confirmed', 'created_at' => '2027-02-01 09:00:00', 'updated_at' => '2027-02-01 09:00:00']);
+    $kept = hreStay('2027-02-01', '2027-02-03', 200, ['status' => 'no_show', 'created_at' => '2027-01-15 09:00:00', 'updated_at' => '2027-02-02 05:00:00', 'pos_sale_id' => 1]);
+    hrePay($kept, 80, 'cash', '2027-01-15 09:00:00');
+    $back = hreStay('2027-02-10', '2027-02-12', 200, ['status' => 'cancelled', 'created_at' => '2027-02-01 10:00:00', 'updated_at' => '2027-02-02 06:00:00']);
+    hrePay($back, 60, 'cash', '2027-02-01 10:00:00');
+    hrePay($back, -60, 'cash', '2027-02-02 06:00:00');
+
+    $r = hreReport('bookings', '2027-02-01', '2027-02-02');
+    expect($r['rows'])->toEqual([
+        ['name' => '2027-02-01', 'new' => 2, 'cancelled' => 0, 'no_show' => 0, 'kept' => 0],
+        ['name' => '2027-02-02', 'new' => 0, 'cancelled' => 1, 'no_show' => 1, 'kept' => 80],
+    ])->and($r['totals'])->toEqual(['new' => 2, 'cancelled' => 1, 'no_show' => 1, 'kept' => 80])
+        ->and(array_column(hreReport('bookings', '2027-01-01', '2027-02-02', 'month')['rows'], 'new', 'name'))->toEqual(['2027-01' => 1, '2027-02' => 2])
+        ->and(array_column(hreReport('bookings', '2027-02-01', '2027-02-02', 'new')['rows'], 'state'))->toBe(['Confirmed', 'Cancelled'])
+        ->and(array_column(hreReport('bookings', '2027-02-01', '2027-02-02', 'closed')['rows'], 'kept', 'state'))->toEqual(['No-show' => 80, 'Cancelled' => 0]);
+});
+
+it('lists each discount once, on the day it was last changed', function () {
+    $off = ['discount_type' => 'percent', 'discount_value' => 10, 'discount_reason' => 'Regular guest', 'discount_by' => 'Kamal'];
+    $a = hreStay('2027-01-20', '2027-01-22', 200, $off);
+    $b = hreStay('2027-02-01', '2027-02-04', 300, ['status' => 'checked_in', 'discount_type' => 'amount', 'discount_value' => 60] + $off);
+    $removed = hreStay('2027-02-01', '2027-02-04', 300, ['status' => 'checked_in']);
+    $cancelled = hreStay('2027-02-01', '2027-02-04', 300, ['status' => 'cancelled'] + $off);
+    foreach ([[$a, '2027-01-21'], [$b, '2027-01-25'], [$b, '2027-02-01'], [$removed, '2027-02-01'], [$cancelled, '2027-02-01']] as [$id, $day]) {
+        DB::table('hotel_bill_events')->insert(['booking_id' => $id, 'text' => 'Discount: 10%', 'created_at' => "$day 08:00:00"]);
+    }
+    DB::table('hotel_bill_events')->insert(['booking_id' => $b, 'text' => 'Paid: 10.00', 'created_at' => '2027-02-02 08:00:00']);
+
+    $r = hreReport('discounts', '2027-02-01', '2027-02-02');
+    expect($r['rows'])->toHaveCount(1)
+        ->and($r['rows'][0])->toMatchArray(['at' => '2027-02-01 08:00:00', 'guest' => 'Nimal', 'bill' => 300, 'percent' => 20, 'amount' => 60, 'reason' => 'Regular guest', 'by' => 'Kamal'])
+        ->and(hreReport('discounts', '2027-01-01', '2027-02-02')['totals'])->toEqual(['bill' => 500, 'percent' => 16, 'amount' => 80])
+        ->and($r['chart']['points'])->toEqual([['label' => 'Kamal', 'value' => 60]]);
+});
+
+it('downloads every view as PDF and CSV, only with the permission', function () {
+    $id = hreStay('2027-02-01', '2027-02-04', 300, ['status' => 'checked_in', 'guest_name' => 'Zoë, "VIP"', 'created_at' => '2027-02-01 09:00:00']);
+    hrePay($id, 100, 'cash', '2027-02-01 10:00:00');
+    foreach (['overview', 'occupancy', 'income', 'room-types', 'payments', 'bookings', 'discounts'] as $report) {
+        foreach (hreReport($report, '2027-02-01', '2027-02-02')['views'] as ['key' => $view]) {
+            $q = "?from=2027-02-01&to=2027-02-02&view=$view&today=2027-02-02";
+            $pdf = $this->get("/api/v1/pos/hotel/reports/$report/pdf$q")->assertOk();
+            expect(substr($pdf->getContent(), 0, 4))->toBe('%PDF')->and($pdf->headers->get('Content-Disposition'))->toContain("hotel-$report");
+            $csv = $this->get("/api/v1/pos/hotel/reports/$report/csv$q")->assertOk()->streamedContent();
+            if ("$report.$view" === 'payments.list') {
+                expect($csv)->toContain('"Zoë, ""VIP"""')->toContain('Total,,,,,,100');
+            }
+        }
+    }
+    $this->get('/api/v1/pos/hotel/reports/income/xls?from=2027-02-01&to=2027-02-02')->assertNotFound();
+    hreActAs(7);
+    DB::table('business_members')->insert(['user_id' => 7, 'business_id' => 3, 'status' => 'active', 'role' => 'staff', 'permissions' => '["hotel_front_desk"]']);
+    $this->getJson('/api/v1/pos/hotel/reports/income/csv?from=2027-02-01&to=2027-02-02')->assertForbidden();
+});

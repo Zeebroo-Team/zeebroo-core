@@ -13680,6 +13680,9 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <button type="button" role="tab" data-hre-page="occupancy">Occupancy</button>
             <button type="button" role="tab" data-hre-page="income">Income</button>
             <button type="button" role="tab" data-hre-page="room-types">Room Types</button>
+            <button type="button" role="tab" data-hre-page="payments">Payments</button>
+            <button type="button" role="tab" data-hre-page="bookings">Bookings</button>
+            <button type="button" role="tab" data-hre-page="discounts">Discounts</button>
           </div>
           <select id="hre-period" class="rst-order-type-sel" title="Dates">
             <option value="today">Today</option>
@@ -13694,6 +13697,13 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <input type="date" id="hre-from" aria-label="From"> to <input type="date" id="hre-to" aria-label="To">
           </span>
           <span class="rrp-live" id="hre-live"></span>
+          <div class="rrp-dl" id="hre-dl">
+            <button type="button" class="rsv-btn" id="hre-download" aria-haspopup="menu" aria-expanded="false" disabled><i class="fa fa-download"></i> Download</button>
+            <div class="rrp-dl-menu" id="hre-dl-menu" role="menu" hidden>
+              <button type="button" role="menuitem" data-hre-format="pdf"><i class="fa fa-file-pdf"></i> PDF document</button>
+              <button type="button" role="menuitem" data-hre-format="csv"><i class="fa fa-file-csv"></i> Spreadsheet (CSV)</button>
+            </div>
+          </div>
         </div>
         <div class="rrp-body" id="hre-body"></div>
         <div class="rrp-tip" id="hre-tip" hidden></div>

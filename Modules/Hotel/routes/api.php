@@ -54,6 +54,7 @@ Route::middleware(['auth:sanctum', EnsureSubscriptionSettled::class, EnsureFeatu
         }
 
         Route::get('/reports/{report}', [ReportApiController::class, 'show'])->whereIn('report', HotelReportService::keys())->name('reports.show');
+        Route::get('/reports/{report}/{format}', [ReportApiController::class, 'download'])->whereIn('report', HotelReportService::keys())->whereIn('format', ['pdf', 'csv'])->name('reports.download');
 
         // Room types, seasonal rates, packages, the price list of extra charges and the bill settings
         Route::get('/rates', [RateApiController::class, 'index'])->name('rates.index');

@@ -8,6 +8,7 @@ use Modules\Business\Models\Business;
 use Modules\Hotel\Models\HotelBooking;
 use Modules\Hotel\Models\HotelRoom;
 use Modules\Hotel\Models\HotelRoomType;
+use Modules\Hotel\Services\Concerns\BuildsHotelReports;
 
 /**
  * Hotel > Reports, in the same shape as the restaurant reports: columns, rows, totals, tiles
@@ -21,18 +22,26 @@ use Modules\Hotel\Models\HotelRoomType;
  *  - discount, service charge and tax are shared over what they were worked out on, to the cent,
  *    so the days of a stay always add up to its bill;
  *  - occupancy uses the rooms of today, out of order rooms included: no history is kept.
+ *
+ * Payments, bookings and discounts are lists of what happened: see HotelActivityReportService.
  */
 class HotelReportService
 {
+    use BuildsHotelReports;
+
     /** The first view of each report is its default. */
     private const VIEWS = [
         'overview'   => ['list' => 'Overview'],
         'occupancy'  => ['day' => 'By day', 'month' => 'By month', 'type' => 'By room type'],
         'income'     => ['day' => 'By day', 'month' => 'By month'],
         'room-types' => ['list' => 'Room types'],
+        'payments'   => ['method' => 'By method', 'day' => 'By day', 'list' => 'All payments', 'owed' => 'Still to pay'],
+        'bookings'   => ['day' => 'By day', 'month' => 'By month', 'new' => 'New bookings', 'closed' => 'Cancelled and no-shows'],
+        'discounts'  => ['list' => 'Discounts'],
     ];
 
-    private const TITLES = ['overview' => 'Hotel Overview', 'occupancy' => 'Occupancy', 'income' => 'Hotel Income', 'room-types' => 'Room Types'];
+    private const TITLES = ['overview' => 'Hotel Overview', 'occupancy' => 'Occupancy', 'income' => 'Hotel Income', 'room-types' => 'Room Types',
+        'payments' => 'Hotel Payments', 'bookings' => 'Hotel Bookings', 'discounts' => 'Hotel Discounts'];
 
     private const PARTS = ['rooms' => 'Rooms', 'packages' => 'Packages', 'charges' => 'Extra charges', 'restaurant' => 'Restaurant',
         'discount' => 'Discounts', 'service' => 'Service charge', 'tax' => 'Tax'];
@@ -42,7 +51,7 @@ class HotelReportService
     /** Longer periods are shown by month in the overview. */
     private const DAILY_MAX = 62;
 
-    public function __construct(private readonly HotelAvailabilityService $availability) {}
+    public function __construct(private readonly HotelAvailabilityService $availability, private readonly HotelActivityReportService $activity) {}
 
     /** @return list<string> */
     public static function keys(): array
@@ -50,18 +59,24 @@ class HotelReportService
         return array_keys(self::VIEWS);
     }
 
-    /** @param string $to not after $today */
-    public function report(Business $business, string $key, string $from, string $to, ?string $view, string $today): array
+    /**
+     * @param string $to not after $today
+     * @param string $tz the hotel's timezone, for what is saved with a time
+     */
+    public function report(Business $business, string $key, string $from, string $to, ?string $view, string $today, string $tz): array
     {
         $views = self::VIEWS[$key];
         $view = isset($views[$view ?? '']) ? $view : array_key_first($views);
-        $data = $this->figures($business, $from, $to, $today);
+        $data = in_array($key, ['payments', 'bookings', 'discounts'], true) ? [] : $this->figures($business, $from, $to, $today);
 
         $body = match ($key) {
             'overview'   => $this->overview($business, $data, $from, $to, $today),
             'occupancy'  => $this->occupancy($business, $data, $view),
             'income'     => $this->income($data, $view),
             'room-types' => $this->roomTypes($business, $data),
+            'payments'   => $this->activity->payments($business, $from, $to, $view, $today, $tz),
+            'bookings'   => $this->activity->bookings($business, $from, $to, $view, $tz),
+            'discounts'  => $this->activity->discounts($business, $from, $to, $tz),
         };
 
         return $body + [
@@ -71,6 +86,7 @@ class HotelReportService
             'views'        => array_map(fn ($k, $label) => ['key' => $k, 'label' => $label], array_keys($views), $views),
             'filters'      => ['from' => $from, 'to' => $to],
             'filter_line'  => $this->period($from, $to),
+            'file_base'    => 'hotel-'.$key.(count($views) > 1 ? '-'.$view : ''),
             'generated_at' => now()->toIso8601String(),
         ];
     }
@@ -88,7 +104,8 @@ class HotelReportService
 
         $by = $length > self::DAILY_MAX ? 'month' : 'day';
         $rows = array_map(fn (array $r) => ['name' => $r['name'], 'full' => $r['full'], 'pct' => $r['pct'], 'income' => $r['total']], $this->grouped($data, $by));
-        [$owed, $bills] = $this->toCollect($business);
+        $owed = $this->activity->owed($business);
+        $bills = count($owed);
         $sold = array_filter($data['sold'], fn (array $t) => $t['nights'] > 0);
         usort($sold, fn (array $a, array $b) => $b['nights'] <=> $a['nights']);
 
@@ -102,7 +119,7 @@ class HotelReportService
                 $this->tile('Rooms full', $now['pct'], 'pct') + ['before' => $before['pct']],
                 $this->tile('Income', $now['total'], 'money') + ['before' => $before['total']],
                 $this->tile('Average room price', $now['average'], 'money') + ['before' => $before['average']],
-                $this->tile('Still to collect', $owed, 'money', $bills === 0 ? 'every bill is paid' : 'now, from '.$bills.($bills === 1 ? ' guest' : ' guests')),
+                $this->tile('Still to collect', round(array_sum(array_column($owed, 'left')), 2), 'money', $bills === 0 ? 'every bill is paid' : 'now, from '.$bills.($bills === 1 ? ' guest' : ' guests')),
             ],
             'chart'   => $this->chart('time', 'Income', $rows, 'income', 'money', $by),
             'panels'  => [
@@ -154,7 +171,7 @@ class HotelReportService
 
         return [
             'description' => 'Rooms and packages count on each night of the stay, extra charges and restaurant orders on the day they were added. '
-                .self::SALES_NOTE.' Advances kept from cancelled bookings are not in this report.',
+                .self::SALES_NOTE.' Advances kept from cancelled bookings are in the Bookings report.',
             'columns' => [$this->nameCol($view), ...array_map(fn (string $k, string $label) => $this->col($k, $label, 'money'), array_keys(self::PARTS), self::PARTS), $this->col('total', 'Total', 'money')],
             'rows'    => $rows,
             'totals'  => array_intersect_key($sum, array_flip($keys)),
@@ -334,19 +351,6 @@ class HotelReportService
         }, $weights);
     }
 
-    /** What guests still have to pay now: open bills, and bills left as customer credit. @return array{0: float, 1: int} */
-    private function toCollect(Business $business): array
-    {
-        $due = HotelBooking::with('lines', 'charges', 'restaurantBills', 'payments', 'sale')->where('business_id', $business->id)
-            ->where(fn (Builder $q) => $q->where('status', 'checked_in')->orWhere('bill_reopened', true)
-                ->orWhere(fn (Builder $c) => $c->where('status', 'checked_out')->whereHas('sale', fn (Builder $s) => $s->where('payment_method', 'credit'))))
-            ->get()
-            ->map(fn (HotelBooking $b) => $b->billIsOpen() ? round($b->bill()['total'] - $b->paid(), 2) : (float) $b->sale->creditDue())
-            ->filter(fn (float $v) => $v > 0);
-
-        return [round($due->sum(), 2), $due->count()];
-    }
-
     // ── Rows ────────────────────────────────────────────────────────────────
 
     /** @return list<array<string, mixed>> a row per day or month, with every figure */
@@ -405,59 +409,5 @@ class HotelReportService
     private function soldKey(?int $typeId, string $name): int|string
     {
         return $typeId ?? 'deleted '.$name;
-    }
-
-    /** kind "time": every point in order; "group": the ten biggest. */
-    private function chart(string $kind, string $title, array $rows, string $key, string $type, string $by = ''): ?array
-    {
-        if ($kind === 'group') {
-            $rows = array_filter($rows, fn (array $r) => $r[$key] > 0);
-            usort($rows, fn (array $a, array $b) => $b[$key] <=> $a[$key]);
-            $rows = array_slice($rows, 0, 10);
-        }
-        $label = fn (string $name) => match ($by) {
-            'day'   => CarbonImmutable::parse($name)->format('j M'),
-            'month' => CarbonImmutable::parse($name.'-01')->format('M Y'),
-            default => $name,
-        };
-
-        return $rows === [] ? null : ['kind' => $kind, 'title' => $title, 'type' => $type, 'max' => $type === 'pct' ? 100 : null,
-            'points' => array_map(fn (array $r) => ['label' => $label($r['name']), 'value' => $r[$key]], $rows)];
-    }
-
-    private function nameCol(string $view, string $label = ''): array
-    {
-        return match ($view) {
-            'day'   => $this->col('name', 'Day', 'date'),
-            'month' => $this->col('name', 'Month', 'month'),
-            default => $this->col('name', $label),
-        };
-    }
-
-    private function col(string $key, string $label, string $type = 'text'): array
-    {
-        return ['key' => $key, 'label' => $label, 'type' => $type];
-    }
-
-    private function tile(string $label, mixed $value, string $type, string $sub = ''): array
-    {
-        return ['label' => $label, 'value' => $value, 'type' => $type, 'sub' => $sub];
-    }
-
-    private function average(float $income, int $nights): ?float
-    {
-        return $nights > 0 ? round($income / $nights, 2) : null;
-    }
-
-    private function pct(float $part, float $whole): float
-    {
-        return $whole > 0 ? round($part / $whole * 100, 1) : 0.0;
-    }
-
-    private function period(string $from, string $to): string
-    {
-        $nice = fn (string $day) => CarbonImmutable::parse($day)->format('j M Y');
-
-        return $from === $to ? $nice($from) : $nice($from).' - '.$nice($to);
     }
 }

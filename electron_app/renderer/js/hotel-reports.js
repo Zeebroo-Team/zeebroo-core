@@ -1,13 +1,14 @@
 'use strict';
 
-// Hotel > Reports: overview, occupancy, income and room types. Server side: Modules/Hotel
-// ReportApiController. Tiles, charts and tables are the ones of restaurant-reports.js.
+// Hotel > Reports: overview, occupancy, income, room types, payments, bookings and discounts.
+// Server side: Modules/Hotel ReportApiController. Tiles, charts and tables are the ones of restaurant-reports.js.
 window.HotelReports = (() => {
   const { fmt, fmtTime, fmtDay, tilesHtml, chartHtml, barHtml, tableHtml, nextSort, moveTip } = window.RstReports.parts;
   const { today, addDays, errorOf, plural } = window.HotelTab;
   const LIVE_MS = 60000;
+  const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
 
-  const st = { page: 'overview', views: {}, period: 'month', from: '', to: '', data: null, shown: '', seq: 0, sort: null, timer: null, loading: false };
+  const st = { page: 'overview', views: {}, period: 'month', from: '', to: '', data: null, shown: '', seq: 0, sort: null, timer: null, loading: false, stale: false, saving: false };
   const body = $('#hre-body');
 
   /** Worked out each time, so "Today" moves on at midnight. */
@@ -26,6 +27,8 @@ window.HotelReports = (() => {
     }
   }
 
+  const params = () => ({ ...range(), view: st.views[st.page] || '', today: today(), tz: TZ });
+
   // ── Drawing ─────────────────────────────────────────────────────────────
   /** Overview: short lists that open the full page. */
   function panelsHtml(p) {
@@ -40,13 +43,22 @@ window.HotelReports = (() => {
     </div>`;
   }
 
+  const EMPTY = {
+    payments: ['No payments in this period', 'Payments show here on the day the money was taken.'],
+    'payments:owed': ['Every bill is paid', 'No guest has to pay anything now.'],
+    'bookings:new': ['No new bookings in this period', 'Try a longer period.'],
+    'bookings:closed': ['No cancelled bookings or no-shows', 'Nothing was cancelled in this period.'],
+    discounts: ['No discounts in this period', 'Discounts given on hotel bills show here.'],
+  };
+  const emptyText = d => EMPTY[`${d.report}:${d.view}`] || EMPTY[d.report] || ['Nothing to show yet', 'Add your rooms and room types in Rooms & Rates first.'];
+
   function render() {
     const d = st.data;
     const views = d.views.length > 1 ? `<div class="rrp-views" role="tablist">${d.views.map(v =>
       `<button type="button" role="tab" aria-selected="${v.key === d.view}" class="rst-status-tab${v.key === d.view ? ' active' : ''}" data-hre-view="${escAttr(v.key)}">${escHtml(v.label)}</button>`).join('')}</div>` : '';
     body.innerHTML = views + tilesHtml(d) + `<p class="rrp-note"><i class="fa fa-circle-info"></i>${escHtml(d.description)}</p>`
       + chartHtml(d.chart) + (d.panels ? panelsHtml(d.panels) : '')
-      + tableHtml(d, st.sort, ['Nothing to show yet', 'Add your rooms and room types in Rooms & Rates first.']);
+      + tableHtml(d, st.sort, emptyText(d));
     $('#hre-tip').hidden = true;
   }
 
@@ -66,7 +78,11 @@ window.HotelReports = (() => {
     el.classList.toggle('is-off', stale);
     el.innerHTML = !at ? '' : stale ? `<i class="fa fa-cloud-arrow-down"></i> Not live - figures from ${escHtml(when)}`
       : `<i class="fa fa-circle"></i> Updated ${escHtml(when)}`;
+    st.stale = stale;
+    paintDownload();
   }
+
+  const paintDownload = () => { $('#hre-download').disabled = !st.data || st.stale || st.saving; };
 
   function paintToolbar() {
     $$('#hre-pages [data-hre-page]').forEach(b => {
@@ -93,7 +109,7 @@ window.HotelReports = (() => {
     }
 
     st.loading = true;
-    const res = await API.hotelReport(st.page, { ...dates, view: st.views[st.page] || '', today: today() }).catch(() => ({ status: 0 }));
+    const res = await API.hotelReport(st.page, params()).catch(() => ({ status: 0 }));
     if (seq !== st.seq) return; // another page or period was picked meanwhile
     st.loading = false;
     body.classList.remove('is-loading');
@@ -131,9 +147,42 @@ window.HotelReports = (() => {
 
   function setPage(page) {
     Object.assign(st, { page, sort: null, data: null });
+    paintDownload();
     load();
     body.scrollTop = 0;
   }
+
+  // ── Download ────────────────────────────────────────────────────────────
+  function menu(show) {
+    $('#hre-dl-menu').hidden = !show;
+    $('#hre-download').setAttribute('aria-expanded', String(show));
+  }
+
+  async function download(format) {
+    menu(false);
+    const p = params();
+    const btn = $('#hre-download');
+    const html = btn.innerHTML;
+    const name = `hotel-${st.page}${st.data.views.length > 1 ? `-${st.data.view}` : ''}-${p.from}-to-${p.to}.${format}`;
+    st.saving = true;
+    paintDownload();
+    btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Download';
+    const res = await window.electronAPI.downloadFile(API.hotelReportFilePath(st.page, format, p), name).catch(() => null);
+    btn.innerHTML = html;
+    st.saving = false;
+    paintDownload();
+    if (res?.canceled) return;
+    if (res?.status !== 200) { toast(res?.message || 'Download failed', 'error'); return; }
+    toast(`Saved ${name} - click to show in folder`, 'info', () => window.electronAPI.showInFolder(res.savedPath));
+  }
+
+  $('#hre-download').addEventListener('click', () => menu($('#hre-dl-menu').hidden));
+  $('#hre-dl-menu').addEventListener('click', e => {
+    const b = e.target.closest('[data-hre-format]');
+    if (b) download(b.dataset.hreFormat);
+  });
+  document.addEventListener('click', e => { if (!e.target.closest('#hre-dl')) menu(false); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') menu(false); });
 
   // ── Events ──────────────────────────────────────────────────────────────
   $('#hre-pages').addEventListener('click', e => {

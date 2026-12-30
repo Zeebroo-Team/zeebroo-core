@@ -363,7 +363,7 @@ class BusinessMember extends Model
                     ['key' => 'hotel_front_desk', 'label' => 'Front Desk', 'desc' => 'Check guests in and out, take walk-in guests, change rooms and departure dates'],
                     ['key' => 'hotel_discount', 'label' => 'Give discounts', 'desc' => 'Take a % or an amount off a hotel bill, with a reason'],
                     ['key' => 'hotel_reopen_bill', 'label' => 'Open closed bills', 'desc' => 'Open a hotel bill again after check-out to correct a mistake. This cancels its sale'],
-                    ['key' => 'hotel_reports', 'label' => 'Reports', 'desc' => 'See rooms full, income, average room price and room type reports for the hotel'],
+                    ['key' => 'hotel_reports', 'label' => 'Reports', 'desc' => 'See hotel income, occupancy, payments, bookings and discounts, and download the reports'],
                 ],
             ],
             [
