@@ -1,8 +1,43 @@
 'use strict';
 
 const API = (() => {
+  // Hotel actions run once, even when the same one is sent twice (Modules\Pos\Http\Middleware\PosIdempotency).
+  // A double click shares one key. When the answer got lost, the key is kept, so trying again gets
+  // the first answer back instead of a second payment.
+  const HOTEL_RETRY_MS = 5 * 60 * 1000;
+  const hotelKeys = new Map(); // action => { key, at }
+  function newKey() {
+    if (window.crypto?.randomUUID) return window.crypto.randomUUID();
+    const b = window.crypto.getRandomValues(new Uint8Array(16)); // a browser without https has no randomUUID
+    return Array.from(b, x => x.toString(16).padStart(2, '0')).join('');
+  }
+  // The hotel's own actions, and the two the restaurant till does for a hotel guest. Other writes
+  // of the till get their key in electron_app/offline.js.
+  const isHotelWrite = (method, path, body) => method !== 'GET' && (path.startsWith('/hotel/')
+    || path === '/restaurant/orders/charge-to-room'
+    || (path === '/restaurant/orders' && body?.order_type === 'room_service'));
+  async function sendHotelWrite(method, path, body) {
+    const action = `${method} ${path} ${JSON.stringify(body)}`;
+    const known = hotelKeys.get(action);
+    const entry = known && Date.now() - known.at < HOTEL_RETRY_MS ? known : { key: newKey(), at: Date.now() };
+    hotelKeys.set(action, entry);
+    const lost = () => hotelKeys.set(action, { key: entry.key, at: Date.now() });
+    let res;
+    try {
+      res = await window.electronAPI.apiRequest(method, path, body, { idempotencyKey: entry.key });
+    } catch (err) {
+      lost();
+      throw err;
+    }
+    if (!res.status || res.status >= 500) lost();
+    // Something was saved, so the same action after it is a new one (start, undo, start again)
+    else if (res.status < 300) hotelKeys.clear();
+    else if (hotelKeys.get(action)?.key === entry.key) hotelKeys.delete(action);
+    return res;
+  }
+
   async function request(method, path, body = null) {
-    const sent = window.electronAPI.apiRequest(method, path, body);
+    const sent = isHotelWrite(method, path, body) ? sendHotelWrite(method, path, body) : window.electronAPI.apiRequest(method, path, body);
     if (method === 'GET') window.RefreshSpin?.track(sent); // spins the clicked Refresh button
     const res = await sent;
     if (res.status === 401) {

@@ -158,14 +158,14 @@
     return (err && err.message) || 'Network error';
   }
 
-  async function jsonRequest(method, path, body, timeoutMs) {
+  async function jsonRequest(method, path, body, timeoutMs, idempotencyKey) {
     timeoutMs = timeoutMs || 120000;
     method = String(method || 'GET').toUpperCase();
     var t = withTimeout(timeoutMs);
     try {
       var init = {
         method: method,
-        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        headers: authHeaders(Object.assign({ 'Content-Type': 'application/json' }, idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {})),
         signal: t.signal,
         credentials: 'omit',
       };
@@ -183,7 +183,7 @@
   var OFFLINE_ONLY_BODY_KEYS = ['offline_summary'];
   var OFFLINE_ONLY_ITEM_KEYS = ['offline_unit_price', 'offline_name'];
 
-  function apiRequest(method, path, body) {
+  function apiRequest(method, path, body, opts) {
     var m = String(method || 'GET').toUpperCase();
     var pathname = String(path || '').split('?')[0];
     if (m === 'POST' && pathname === '/online/checkout') {
@@ -197,7 +197,7 @@
       });
       return jsonRequest(m, path, out, 30000);
     }
-    return jsonRequest(m, path, body);
+    return jsonRequest(m, path, body, undefined, opts && opts.idempotencyKey);
   }
 
   async function fetchBinary(path, accept) {

@@ -289,6 +289,20 @@ it('keeps each hotel to its own desk and needs its own permission', function () 
     expect($this->getJson(HTO_URL)->json('data'))->toBe([]);
 });
 
+it('saves a company payment once when it is sent twice', function () {
+    (require base_path('Modules/Pos/database/migrations/2026_11_02_100000_create_pos_idempotency_keys_table.php'))->up();
+    htoService();
+    $url = HTO_URL.'/companies/'.DB::table('hotel_tour_companies')->value('id').'/payments';
+    $pay = ['direction' => 'paid', 'amount' => 30, 'method' => 'cash', 'balance' => 0];
+    $first = $this->withHeader('Idempotency-Key', 'pay-1')->postJson($url, $pay)->assertOk();
+    $again = $this->withHeader('Idempotency-Key', 'pay-1')->postJson($url, $pay)->assertOk()->assertHeader('Idempotent-Replayed', 'true');
+    expect($again->json())->toBe($first->json())->and(DB::table('hotel_tour_payments')->count())->toBe(1);
+
+    // A real second payment has its own key
+    $this->withHeader('Idempotency-Key', 'pay-2')->postJson($url, ['balance' => -30] + $pay)->assertOk();
+    expect(DB::table('hotel_tour_payments')->count())->toBe(2);
+});
+
 it('shows company money in expenses, finance and the cash drawer only while the hotel feature is on', function () {
     Schema::create('packages', fn (Blueprint $t) => $t->id());
     Schema::create('business_feature_overrides', function (Blueprint $t) {

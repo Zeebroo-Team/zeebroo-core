@@ -16,10 +16,12 @@ use Modules\Hotel\Http\Controllers\Api\TourApiController;
 use Modules\Hotel\Services\HotelReportService;
 use Modules\Pos\Http\Middleware\EnsureFeatureInPlan;
 use Modules\Pos\Http\Middleware\EnsureSubscriptionSettled;
+use Modules\Pos\Http\Middleware\PosIdempotency;
 
 // EnsureFeatureInPlan: only packages that include Hotel Management can use it.
 // Staff also need the hotel_rooms, hotel_bookings, hotel_front_desk, hotel_housekeeping, hotel_tours or hotel_reports permission (checked in the controllers).
-Route::middleware(['auth:sanctum', EnsureSubscriptionSettled::class, EnsureFeatureInPlan::class])
+// PosIdempotency: the same action sent twice (Idempotency-Key header, see electron_app/renderer/js/api.js) runs once.
+Route::middleware(['auth:sanctum', EnsureSubscriptionSettled::class, EnsureFeatureInPlan::class, PosIdempotency::class])
     ->prefix('hotel')->name('hotel.')->group(function (): void {
         Route::get('/rooms',           [RoomApiController::class, 'index'])->name('rooms.index');
         Route::post('/rooms',          [RoomApiController::class, 'store'])->name('rooms.store');

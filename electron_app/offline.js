@@ -4488,16 +4488,17 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
 
   // ── Entry point for every renderer API call ────────────────────────────
   // Counted while in flight so background work waits (bgNet).
-  async function handle(method, p, body) {
+  // opts.idempotencyKey: the screen's own key for an online-only write (hotel actions)
+  async function handle(method, p, body, opts = {}) {
     st.userInFlight += 1;
     try {
-      return await handleRequest(method, p, body);
+      return await handleRequest(method, p, body, opts);
     } finally {
       st.userInFlight -= 1;
     }
   }
 
-  async function handleRequest(method, p, body) {
+  async function handleRequest(method, p, body, opts = {}) {
     const m = String(method || 'GET').toUpperCase();
     const [pathname] = splitPath(p);
 
@@ -4596,7 +4597,7 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
     const roomService = pathname === '/restaurant/orders' && body?.order_type === 'room_service';
     if (s && !roomService && !ONLINE_ONLY_WRITES.test(pathname)) return genericWrite(m, p, body || {}, s);
 
-    const res = await net(m, p, body);
+    const res = await net(m, p, body, opts.idempotencyKey ? { idempotencyKey: opts.idempotencyKey } : {});
     if (isUnreachable(res.status)) {
       // The server answered 502/503/504 itself (e.g. its AI service is out of credits):
       // still online - pass the answer on instead of switching the whole app offline.

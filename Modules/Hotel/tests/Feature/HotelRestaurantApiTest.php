@@ -235,6 +235,21 @@ it('takes a room service order for a guest in the room and puts it on the hotel 
     hrbCheckOut($id, 400)->assertOk();
 });
 
+it('saves a room service order and a charge to the room once when they are sent twice', function () {
+    (require base_path('Modules/Pos/database/migrations/2026_11_02_100000_create_pos_idempotency_keys_table.php'))->up();
+    [$id, $stay] = hrbStay();
+    $this->withHeader('Idempotency-Key', 'order-1');
+    $order = hrbRoomService($stay)->assertCreated()->json('data.id');
+    hrbRoomService($stay)->assertCreated()->assertHeader('Idempotent-Replayed', 'true')->assertJsonPath('data.id', $order);
+    expect(DB::table('restaurant_orders')->count())->toBe(1);
+
+    $this->withHeader('Idempotency-Key', 'charge-1');
+    $first = hrbCharge([$order], $stay, 100)->assertOk()->json();
+    expect(hrbCharge([$order], $stay, 100)->assertOk()->assertHeader('Idempotent-Replayed', 'true')->json())->toBe($first)
+        ->and(DB::table('hotel_restaurant_bills')->count())->toBe(1)
+        ->and(hrbBill($id)['booking']['restaurant_total'])->toEqual(100);
+});
+
 it('needs a room with a guest of this hotel in it', function () {
     [$id, $stay] = hrbStay();
     hrbRoomService($stay, ['stay_id' => null])->assertJsonValidationErrors(['stay_id' => 'Choose a room.']);

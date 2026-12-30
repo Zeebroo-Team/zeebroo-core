@@ -1569,9 +1569,9 @@ function getOffline() {
 app.whenReady().then(() => getOffline().start());
 app.on('before-quit', () => offline?.stop());
 
-ipcMain.handle('api-request', async (_e, { method, path: p, body }) => {
+ipcMain.handle('api-request', async (_e, { method, path: p, body, idempotencyKey }) => {
   try {
-    return await getOffline().handle(method, p, body);
+    return await getOffline().handle(method, p, body, { idempotencyKey });
   } catch (err) {
     return { status: 0, body: { message: err.message } };
   }
