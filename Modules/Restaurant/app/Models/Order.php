@@ -71,6 +71,9 @@ class Order extends Model
     public const STATUS_PAID      = 'paid';
     public const STATUS_CANCELLED = 'cancelled';
 
+    /** payment_method of an order that is on a hotel guest's bill: closed, but without a sale. */
+    public const PAID_TO_ROOM = 'room';
+
     public function business(): BelongsTo
     {
         return $this->belongsTo(Business::class);

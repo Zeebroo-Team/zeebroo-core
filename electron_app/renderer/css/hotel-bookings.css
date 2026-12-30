@@ -130,6 +130,12 @@ body.dark .hbk-pack.is-dirty small { color: #ffb340; }
 .hbl-charge { align-items: center; }
 .hbl-charge small { display: block; font-size: 11.5px; color: var(--mac-muted); }
 .hbl-charge b { flex-shrink: 0; }
+.hbl-meal { width: 100%; border-width: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.hbl-meal .htl-info { flex: 1; max-width: none; color: inherit; }
+.hbl-meal .htl-info > span { display: block; max-width: none; color: inherit; }
+.hbl-meal > i { flex-shrink: 0; margin-left: -6px; font-size: 11px; color: var(--mac-muted); }
+.hbl-meal:hover > i { color: var(--mac-text); }
+.hbl-meal:focus-visible { outline: 2px solid var(--mac-accent); outline-offset: 2px; border-radius: 6px; }
 .hbl-remove { flex-shrink: 0; margin: -4px -6px -4px -8px; padding: 6px; border: 0; border-radius: 6px; background: none; color: var(--mac-muted); font-size: 14px; cursor: pointer; }
 .hbl-remove:hover, .hbl-remove:focus-visible { outline: none; color: #ff3b30; background: rgba(255, 59, 48, .1); }
 .hbl-items { max-height: 232px; margin: -2px -2px 12px; padding: 2px; overflow-y: auto; }

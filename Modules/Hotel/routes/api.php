@@ -43,6 +43,7 @@ Route::middleware(['auth:sanctum', EnsureSubscriptionSettled::class, EnsureFeatu
         Route::get('/bookings/{booking}/bill',        [BillApiController::class, 'show'])->whereNumber('booking')->name('bookings.bill');
         Route::post('/bookings/{booking}/charges',    [BillApiController::class, 'addCharge'])->whereNumber('booking')->name('bookings.charges.store');
         Route::post('/bookings/{booking}/charges/{charge}/remove', [BillApiController::class, 'removeCharge'])->whereNumber(['booking', 'charge'])->name('bookings.charges.remove');
+        Route::post('/bookings/{booking}/restaurant-bills/{bill}/remove', [BillApiController::class, 'removeRestaurantBill'])->whereNumber(['booking', 'bill'])->name('bookings.restaurant-bills.remove');
         Route::put('/bookings/{booking}/discount',    [BillApiController::class, 'setDiscount'])->whereNumber('booking')->name('bookings.discount');
         Route::delete('/bookings/{booking}/discount', [BillApiController::class, 'removeDiscount'])->whereNumber('booking')->name('bookings.discount.remove');
 

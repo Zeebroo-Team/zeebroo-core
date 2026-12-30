@@ -22,7 +22,7 @@ class HotelBooking extends Model
     public const DISCOUNT_TYPES = ['percent', 'amount'];
 
     /** What the booking and bill windows show. */
-    public const PARTS = ['lines', 'customer', 'stays', 'charges', 'payments', 'sale'];
+    public const PARTS = ['lines', 'customer', 'stays', 'charges', 'restaurantBills', 'payments', 'sale'];
 
     protected $table = 'hotel_bookings';
 
@@ -64,6 +64,12 @@ class HotelBooking extends Model
         return $this->hasMany(HotelBookingCharge::class, 'booking_id');
     }
 
+    /** Restaurant orders charged to the room. */
+    public function restaurantBills(): HasMany
+    {
+        return $this->hasMany(HotelRestaurantBill::class, 'booking_id');
+    }
+
     public function billEvents(): HasMany
     {
         return $this->hasMany(HotelBillEvent::class, 'booking_id');
@@ -101,8 +107,9 @@ class HotelBooking extends Model
      * The whole bill. `total` on the booking is the rooms and package only. A percent discount
      * follows the bill when it changes; an amount stays, but never takes the bill below zero.
      * The service charge is on the bill after the discount, and tax is on that plus the service charge.
+     * Restaurant orders have their own discount, service charge and tax, so they are added as they are.
      *
-     * @return array{charges: float, subtotal: float, discount: float, add_ons: list<array{name: string, amount: float}>, total: float}
+     * @return array{charges: float, subtotal: float, discount: float, add_ons: list<array{name: string, amount: float}>, restaurant: float, total: float}
      */
     public function bill(): array
     {
@@ -116,9 +123,10 @@ class HotelBooking extends Model
 
         $base = round($subtotal - $discount, 2);
         $addOns = $this->addOns($base);
+        $restaurant = round((float) $this->restaurantBills->sum('amount'), 2);
 
-        return ['charges' => $charges, 'subtotal' => $subtotal, 'discount' => $discount, 'add_ons' => $addOns,
-            'total' => round($base + array_sum(array_column($addOns, 'amount')), 2)];
+        return ['charges' => $charges, 'subtotal' => $subtotal, 'discount' => $discount, 'add_ons' => $addOns, 'restaurant' => $restaurant,
+            'total' => round($base + array_sum(array_column($addOns, 'amount')) + $restaurant, 2)];
     }
 
     /**

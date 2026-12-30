@@ -55,6 +55,9 @@ class HotelFrontDeskService
             if ($booking->stays->contains(fn (HotelStay $s) => $s->arrived_on->format('Y-m-d') !== $today)) {
                 $this->fail('status', 'A check-in can only be undone on the same day. Check the guest out instead.');
             }
+            if ($booking->restaurantBills->isNotEmpty()) {
+                $this->fail('status', 'A restaurant order is on this bill. Remove it from the bill first.');
+            }
             $booking->stays()->delete();
             $booking->charges()->update(['room_name' => null]); // the guest may get another room
             $booking->update(['status' => 'confirmed']);

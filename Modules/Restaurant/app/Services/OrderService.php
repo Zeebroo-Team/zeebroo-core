@@ -534,16 +534,7 @@ class OrderService
             // Lock the order so two tills can't take payment for it at once.
             $order = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
 
-            if ($order->status === Order::STATUS_PAID || $order->sale_id) {
-                throw ValidationException::withMessages(['order' => "Order {$order->order_number} is already paid."]);
-            }
-            if ($order->status === Order::STATUS_CANCELLED) {
-                throw ValidationException::withMessages(['order' => "Order {$order->order_number} was cancelled."]);
-            }
-            $this->assertMethodFits($order, $paymentMethod);
-            if ($order->payments()->exists()) {
-                throw ValidationException::withMessages(['order' => "Part of order {$order->order_number} is already paid. Pay the rest as a split."]);
-            }
+            $this->assertCanPay($order, $paymentMethod);
 
             $order->load('items');
             $lines = [];
@@ -570,6 +561,53 @@ class OrderService
 
             return $sale;
         });
+    }
+
+    /** The whole order can be paid this way now. Lock the order first. */
+    public function assertCanPay(Order $order, string $paymentMethod): void
+    {
+        if ($order->status === Order::STATUS_PAID || $order->sale_id) {
+            throw ValidationException::withMessages(['order' => "Order {$order->order_number} is already paid."]);
+        }
+        if ($order->status === Order::STATUS_CANCELLED) {
+            throw ValidationException::withMessages(['order' => "Order {$order->order_number} was cancelled."]);
+        }
+        $this->assertMethodFits($order, $paymentMethod);
+        if ($order->payments()->exists()) {
+            throw ValidationException::withMessages(['order' => "Part of order {$order->order_number} is already paid. Pay the rest as a split."]);
+        }
+    }
+
+    /**
+     * Close an order that a hotel guest pays at check-out: no sale and no money now.
+     * Call inside a transaction, after assertCanPay.
+     *
+     * @return ?float what the food cost, or null when no cost is known
+     */
+    public function closeToRoom(Order $order): ?float
+    {
+        $this->markPaid($order, null, Order::PAID_TO_ROOM);
+        $costs = $order->items()->whereNull('combo_parent_id')->with(['menuItem.ingredients', 'comboItems'])->get()
+            ->map(fn (OrderItem $i) => ($unit = $this->unitCost($i)) === null ? null : $unit * (int) $i->quantity)
+            ->filter(fn (?float $c) => $c !== null);
+
+        return $costs->isEmpty() ? null : round($costs->sum(), 2);
+    }
+
+    /**
+     * The order was charged to the wrong room: it is unpaid again. Its ingredients stay out of
+     * stock, so it is a served order. It goes back to its table only when no new guests are there.
+     */
+    public function reopenFromRoom(Order $order, \DateTimeInterface $closedAt): void
+    {
+        $tables = app(TableStatusService::class);
+        $table  = $order->table_id && $tables->canTakeBack((int) $order->table_id, $closedAt) ? (int) $order->table_id : null;
+        $order->update(['status' => Order::STATUS_SERVED, 'payment_method' => null, 'table_id' => $table]);
+        $this->raiseItems($order, Order::STATUS_SERVED);
+        if ($table) {
+            $tables->occupy($table);
+        }
+        $this->fireOrder('restaurant.order.status', $order);
     }
 
     /**
@@ -692,8 +730,9 @@ class OrderService
     /**
      * The bill is settled: use up the ingredients if not yet served, close the order, free the table.
      * $paymentMethod stays null for a split bill, where each part keeps its own.
+     * $saleId is null for an order that goes on a hotel bill.
      */
-    public function markPaid(Order $order, int $saleId, ?string $paymentMethod = null): void
+    public function markPaid(Order $order, ?int $saleId, ?string $paymentMethod = null): void
     {
         // Ingredients come off when the order is served; an order paid
         // straight from an earlier status still has to use them up.
@@ -1057,6 +1096,9 @@ class OrderService
     {
         if ($paymentMethod === 'app' && ! $order->isAppDelivery()) {
             throw ValidationException::withMessages(['payment_method' => "Order {$order->order_number} was not sent through a delivery app. Choose another payment method."]);
+        }
+        if ($paymentMethod === Order::PAID_TO_ROOM && $order->order_type === 'delivery') {
+            throw ValidationException::withMessages(['order' => 'Only table and takeaway orders can be charged to a room.']);
         }
     }
 

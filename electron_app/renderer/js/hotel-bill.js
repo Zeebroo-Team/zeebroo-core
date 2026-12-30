@@ -1,6 +1,6 @@
 'use strict';
 
-// Hotel: the guest's bill. Rooms, package, extra charges, discount, payments and what is left to pay, with
+// Hotel: the guest's bill. Rooms, package, extra charges, restaurant orders, discount, payments and what is left to pay, with
 // the history of changes. Opened from the front desk, a booking and check-out.
 // Server side: Modules/Hotel BillApiController. Load after hotel-bookings.js.
 window.HotelBill = (() => {
@@ -8,7 +8,7 @@ window.HotelBill = (() => {
   const { balanceOf, METHODS, roomsText } = window.HotelBookings;
   const SHORT = { day: 'numeric', month: 'short' };
   const win = $('#hbl-window');
-  let w = null;    // { bill, step, onClose, charge, type, paper, left }
+  let w = null;    // { bill, step, onClose, charge, meal, type, paper, dishes, left }
   let busy = false;
 
   const r2 = v => Math.round((Number(v) || 0) * 100) / 100;
@@ -22,6 +22,9 @@ window.HotelBill = (() => {
   const reasonHtml = (value, ideas) => `<label class="mac-field">${req('Reason')}<input type="text" class="po-field-input" id="hbl-reason" maxlength="200" value="${escAttr(value)}"></label>
     <div class="htl-chips hbl-chips">${ideas.map(r => `<button type="button" class="htl-chip" data-reason="${escAttr(r)}">${escHtml(r)}</button>`).join('')}</div>`;
   const subtotal = () => r2(w.bill.booking.total + w.bill.booking.charges_total);
+
+  /** Where and when the guest ate. */
+  const mealInfo = m => [m.table, m.room_name && `Room ${m.room_name}`, niceDate(m.charged_on, SHORT)].filter(Boolean).join(' · ');
 
   const methodOptions = Object.entries(METHODS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
   const when = at => at ? new Date(at).toLocaleString('en-GB', { ...SHORT, hour: '2-digit', minute: '2-digit' }) : '';
@@ -57,7 +60,7 @@ window.HotelBill = (() => {
     bill: {
       title: () => `Bill ${w.bill.booking.reference}`, size: 'is-view',
       html: () => {
-        const { booking: b, charges, payments, history, open } = w.bill;
+        const { booking: b, charges, restaurant, payments, history, open } = w.bill;
         const nights = plural(nightsBetween(b.check_in, b.check_out), 'night');
         const due = balanceOf(b), closed = ['cancelled', 'no_show'].includes(b.status);
         const rooms = b.stays.length ? `${b.stays.length === 1 ? 'Room' : 'Rooms'} ${roomsText(b)} · ` : '';
@@ -69,9 +72,12 @@ window.HotelBill = (() => {
             <small>${escHtml([c.quantity === 1 ? '' : `${c.quantity} x ${formatMoney(c.price)}`, c.room_name ? `Room ${c.room_name}` : '', niceDate(c.charged_on, SHORT)].filter(Boolean).join(' · '))}</small></div>
             <b>${escHtml(formatMoney(c.total))}</b>${open ? `<button type="button" class="hbl-remove" data-remove="${c.id}" title="Remove" aria-label="Remove ${escAttr(c.name)}"><i class="fa fa-circle-minus"></i></button>` : ''}</div>`).join('')
             || '<div class="hbk-sum-row"><span>None yet</span></div>'}</div>
-          <div class="hbk-group">${charges.length || b.discount || b.add_ons.length ? row('Subtotal', formatMoney(subtotal())) : ''}
+          ${restaurant.length ? `<div class="hbk-head">Restaurant</div><div class="hbk-group">${restaurant.map(r => `<button type="button" class="hbk-sum-row hbl-charge hbl-meal" data-meal="${r.id}"><span class="htl-info"><span>${escHtml(r.name)}</span>
+            <small>${escHtml(mealInfo(r))}</small></span><b>${escHtml(formatMoney(r.amount))}</b><i class="fa fa-chevron-right"></i></button>`).join('')}</div>` : ''}
+          <div class="hbk-group">${charges.length || b.discount || b.add_ons.length || restaurant.length ? row('Subtotal', formatMoney(subtotal())) : ''}
             ${b.discount ? row(`Discount${b.discount.type === 'percent' ? ` (${pct(b.discount.value)})` : ''} · ${b.discount.reason}`, `- ${formatMoney(b.discount.amount)}`) : ''}
             ${b.add_ons.map(a => row(a.name, formatMoney(a.amount))).join('')}
+            ${restaurant.length ? row('Restaurant', formatMoney(b.restaurant_total)) : ''}
             ${row('Total', formatMoney(b.bill_total), 'is-strong')}
             </div>
           ${payments.length ? '<div class="hbk-head">Payments</div>' : ''}
@@ -133,6 +139,28 @@ window.HotelBill = (() => {
       done: () => 'Charge removed',
     },
 
+    meal: {
+      title: () => w.meal.name, size: 'is-narrow',
+      html: () => {
+        const m = w.meal;
+        return `${top('fa-utensils', m.name, formatMoney(m.amount), mealInfo(m))}
+          ${m.dishes.length ? `<div class="hbk-group">${m.dishes.map(d => row(`${d.quantity} x ${d.name}`, formatMoney(d.total))).join('')}</div>` : '<p class="htl-hint">The dishes of this order are not saved any more.</p>'}
+          <div class="hbk-group">${m.discount ? row('Discount', `- ${formatMoney(m.discount)}`) : ''}${m.charges.map(c => row(c.name, formatMoney(c.amount))).join('')}
+            ${row('Total', formatMoney(m.amount), 'is-strong')}</div>${m.by ? `<p class="htl-hint">Charged by ${escHtml(m.by)}.</p>` : ''}`;
+      },
+      footer: () => (w.bill.open ? btn('remove_meal', 'Remove from bill', 'po-btn-ghost hbk-danger') : '') + btn('slip', 'Print slip') + btn('back', 'Back', 'po-btn-primary'),
+    },
+
+    remove_meal: {
+      title: () => 'Remove Restaurant Order', size: 'is-narrow', focus: () => '#hbl-reason',
+      html: () => top('fa-circle-minus', w.meal.name, formatMoney(w.meal.amount), mealInfo(w.meal)) + reasonHtml('', ['Wrong room', 'Guest paid in the restaurant', 'Entered by mistake'])
+        + '<p class="htl-hint">The order is unpaid again. Take the payment in Restaurant, Orders.</p>',
+      footer: () => btn('back', 'Back') + btn('save', 'Remove', 'po-btn-primary'),
+      check: () => val('#hbl-reason') ? '' : 'Enter a reason.',
+      send: b => API.hotelRemoveMeal(b.id, w.meal.id, { reason: val('#hbl-reason'), today: today() }),
+      done: () => 'Removed. The order is unpaid again.',
+    },
+
     discount: {
       title: () => 'Discount', size: 'is-narrow', focus: () => '#hbl-value',
       html: () => {
@@ -142,6 +170,7 @@ window.HotelBill = (() => {
           <div class="htl-chips hbl-chips" id="hbl-quick">${[5, 10, 15, 20].map(n => `<button type="button" class="htl-chip" data-pct="${n}">${n}%</button>`).join('')}</div>
           ${reasonHtml(d?.reason ?? '', ['Regular guest', 'Long stay', 'Complaint', "Owner's guest"])}
           <div class="hbk-group">${row('Bill before discount', formatMoney(subtotal()))}${row('Discount', '-', 'hbl-off')}${row(w.bill.booking.add_ons.length ? 'New total with service and tax' : 'New total', '', 'is-strong hbl-new')}</div>
+          ${w.bill.restaurant.length ? '<p class="htl-hint">Restaurant orders do not get this discount.</p>' : ''}
           <p class="htl-hint" id="hbl-note"></p>`;
       },
       live: () => {
@@ -152,7 +181,7 @@ window.HotelBill = (() => {
         $('#hbl-note').textContent = percent ? 'Charges added later get the same percent off.' : 'The amount stays the same when more charges are added.';
         const off = typedOff();
         $('#hbl-form .hbl-off b').textContent = off > 0 ? `- ${formatMoney(off)}` : '-';
-        $('#hbl-form .hbl-new b').textContent = formatMoney(withAddOns(Math.max(0, r2(subtotal() - Math.max(0, off))), w.bill.booking.rates));
+        $('#hbl-form .hbl-new b').textContent = formatMoney(r2(withAddOns(Math.max(0, r2(subtotal() - Math.max(0, off))), w.bill.booking.rates) + w.bill.booking.restaurant_total));
       },
       footer: () => (w.bill.booking.discount ? btn('no_discount', 'Remove discount', 'po-btn-ghost hbk-danger') : '') + btn('back', 'Back') + btn('save', 'Save', 'po-btn-primary'),
       check: () => !(val('#hbl-value') > 0) ? 'Enter the discount.' : w.type === 'percent' && val('#hbl-value') > 100 ? 'The discount cannot be more than 100%.'
@@ -207,10 +236,11 @@ window.HotelBill = (() => {
     print: {
       title: () => 'Print Bill', size: 'is-narrow',
       html: () => {
-        const { booking: b, open } = w.bill;
+        const { booking: b, open, restaurant } = w.bill;
         return `${top('fa-print', b.guest.name, formatMoney(b.bill_total), b.sale_number || b.reference)}
           <div class="hbk-packs" role="radiogroup" aria-label="Paper">${[['a4', 'A4 page', 'Print, PDF or share'], ['receipt', 'Receipt', 'Receipt printer']].map(([k, name, text]) => `<button type="button" class="hbk-pack${k === w.paper ? ' is-on' : ''}" role="radio" aria-checked="${k === w.paper}" data-paper="${k}">
             <i class="fa ${k === w.paper ? 'fa-circle-check' : 'fa-circle'}"></i><b>${name}</b><small>${text}</small></button>`).join('')}</div>
+          ${restaurant.length ? `<div class="hbk-head">Restaurant orders</div><div class="htl-seg hbl-seg" role="group" aria-label="Restaurant orders">${[[true, 'Every dish'], [false, 'Only the total']].map(([on, text]) => `<button type="button" class="htl-seg-btn${on === w.dishes ? ' active' : ''}" aria-pressed="${on === w.dishes}" data-dishes="${on}">${text}</button>`).join('')}</div>` : ''}
           ${open ? '<p class="htl-hint">The bill can still change, so it is printed as not final.</p>' : ''}`;
       },
       footer: () => (w.left ? btn('close', 'Not now') : btn('back', 'Back')) + (w.paper === 'a4' ? btn('pdf', 'Save PDF') : '') + btn('do_print', 'Print', 'po-btn-primary'),
@@ -273,6 +303,8 @@ window.HotelBill = (() => {
   }
 
   const PAPER_KEY = 'zb_hotel_bill_paper'; // the paper this computer used last
+  const DISHES_KEY = 'zb_hotel_bill_dishes'; // and if it printed the dishes
+  const lastDishes = () => { try { return localStorage.getItem(DISHES_KEY) !== '0'; } catch (_) { return true; } };
   const lastPaper = () => { try { return localStorage.getItem(PAPER_KEY) === 'receipt' ? 'receipt' : 'a4'; } catch (_) { return 'a4'; } };
 
   /** Print, or save as a PDF. The window stays open for another copy. */
@@ -282,7 +314,8 @@ window.HotelBill = (() => {
     const restore = _rstPoBtnBusy(button, as === 'pdf' ? 'Saving...' : 'Printing...');
     try {
       if (as !== 'pdf') { try { localStorage.setItem(PAPER_KEY, as); } catch (_) {} }
-      await window.HotelPrint[as](w.bill);
+      if (w.bill.restaurant.length) { try { localStorage.setItem(DISHES_KEY, w.dishes ? '1' : '0'); } catch (_) {} }
+      await window.HotelPrint[as](w.bill, { dishes: w.dishes });
     } catch (err) {
       showError(`Could not ${as === 'pdf' ? 'save' : 'print'} the bill. ${err?.message || 'Try again.'}`);
     } finally { busy = false; restore(); }
@@ -312,7 +345,7 @@ window.HotelBill = (() => {
       if (icon) icon.className = was;
     }
     if (res.status !== 200) { toast(errorOf(res, 'Could not load the bill'), 'error'); return false; }
-    w = { bill: res.body.data, step: 'bill', onClose, charge: null, type: 'percent', paper: lastPaper(), left: toPrint };
+    w = { bill: res.body.data, step: 'bill', onClose, charge: null, meal: null, type: 'percent', paper: lastPaper(), dishes: lastDishes(), left: toPrint };
     draw(toPrint ? 'print' : 'bill');
     _rstPoWinShow($('#hbl-modal'));
     return true;
@@ -329,7 +362,7 @@ window.HotelBill = (() => {
   // ── Wiring ──────────────────────────────────────────────────────────────
   $('#hbl-close').addEventListener('click', close);
   // Something half typed is not lost by a click beside the window
-  $('#hbl-modal').addEventListener('mousedown', e => { if (e.target.id === 'hbl-modal' && ['bill', 'print'].includes(w.step)) close(); });
+  $('#hbl-modal').addEventListener('mousedown', e => { if (e.target.id === 'hbl-modal' && ['bill', 'meal', 'print'].includes(w.step)) close(); });
   $('#hbl-footer').addEventListener('click', e => {
     const b = e.target.closest('[data-hbl-act]');
     if (!b || busy) return;
@@ -338,6 +371,7 @@ window.HotelBill = (() => {
     else if (act === 'save') save();
     else if (act === 'do_print') print(b, w.paper);
     else if (act === 'pdf') print(b, 'pdf');
+    else if (act === 'slip') window.rstReceiptRoomSlipCopy(w.meal, w.bill.booking.guest.name);
     else if (act === 'back') draw('bill', 'htl-slide-back');
     else if (act === 'no_discount') send(b, () => API.hotelRemoveDiscount(w.bill.booking.id, today()), 'Discount removed');
     else {
@@ -353,6 +387,9 @@ window.HotelBill = (() => {
     if (hit('remove')) {
       w.charge = w.bill.charges.find(c => c.id === Number(hit('remove')));
       draw('remove', 'htl-slide-next');
+    } else if (hit('meal')) {
+      w.meal = w.bill.restaurant.find(m => m.id === Number(hit('meal')));
+      draw('meal', 'htl-slide-next');
     } else if (hit('item')) {
       const item = w.bill.items.find(i => i.id === Number(hit('item')));
       $('#hbl-name').value = item.name;
@@ -361,6 +398,11 @@ window.HotelBill = (() => {
       w.paper = hit('paper');
       draw('print');
       form.querySelector('.hbk-pack.is-on').focus({ preventScroll: true });
+      return;
+    } else if (hit('dishes')) {
+      w.dishes = hit('dishes') === 'true';
+      draw('print');
+      form.querySelector('[data-dishes].active').focus({ preventScroll: true });
       return;
     } else if (hit('reason')) $('#hbl-reason').value = hit('reason');
     else if (hit('pct')) $('#hbl-value').value = hit('pct');

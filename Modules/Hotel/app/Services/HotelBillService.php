@@ -11,7 +11,7 @@ use Modules\Hotel\Models\HotelBooking;
 /** Extra charges, the discount and payments on a guest's bill. Every change is kept in the bill history. */
 class HotelBillService
 {
-    public function __construct(private readonly HotelPaymentService $payments) {}
+    public function __construct(private readonly HotelPaymentService $payments, private readonly HotelRestaurantService $restaurant) {}
 
     /** @param array{name: string, price: float|string, quantity: float|string, stay_id?: ?int} $data */
     public function addCharge(Business $business, int $bookingId, array $data, string $today, ?string $by): HotelBooking
@@ -42,6 +42,17 @@ class HotelBillService
                 ?? $this->fail('charge', 'This charge was already removed.');
             $charge->delete();
             $this->log($booking, "Removed {$charge->name}: ".$this->money($charge->total), $reason, $by);
+        });
+    }
+
+    /** A restaurant order charged to the wrong room: it is unpaid again in the restaurant. */
+    public function removeRestaurantBill(Business $business, int $bookingId, int $billId, string $reason, ?string $by): HotelBooking
+    {
+        return $this->locked($business, $bookingId, function (HotelBooking $booking) use ($billId, $reason, $by): void {
+            $bill = $booking->restaurantBills->firstWhere('id', $billId)
+                ?? $this->fail('charge', 'This restaurant order was already removed.');
+            $this->restaurant->takeOff($bill);
+            $this->log($booking, "Removed {$bill->title()}: ".$this->money($bill->amount), $reason, $by);
         });
     }
 

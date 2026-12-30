@@ -636,6 +636,10 @@ const API = (() => {
     // Split bill: pay one part (mode 'amount' with amount, or 'items' with [{order_item_id, quantity}])
     rstPayPart:        (body)             => request('POST',   '/restaurant/orders/pay-part', body),
 
+    // Charge a whole bill to a hotel room. body: { order_ids, stay_id, total, today }
+    rstRooms:          ()                 => request('GET',    '/restaurant/rooms'),
+    rstChargeToRoom:   (body)             => request('POST',   '/restaurant/orders/charge-to-room', body),
+
     // Restaurant Menu Items
     rstMenuItems:       (q, status, catId, page) => {
       const p = new URLSearchParams({ q: q||'', status: status||'all', page: page||1 });
@@ -760,6 +764,7 @@ const API = (() => {
     hotelBill:           (id, today) => request('GET',   `/hotel/bookings/${id}/bill?today=${today}`),
     hotelAddCharge:      (id, body) => request('POST',   `/hotel/bookings/${id}/charges`, body),
     hotelRemoveCharge:   (id, chargeId, body) => request('POST', `/hotel/bookings/${id}/charges/${chargeId}/remove`, body),
+    hotelRemoveMeal:     (id, billId, body) => request('POST', `/hotel/bookings/${id}/restaurant-bills/${billId}/remove`, body),
     hotelSetDiscount:    (id, body) => request('PUT',    `/hotel/bookings/${id}/discount`, body),
     hotelBillDo:         (id, what, body) => request('POST', `/hotel/bookings/${id}/bill/${what}`, body), // payments | give-back | reopen | close
     hotelRemoveDiscount: (id, today) => request('DELETE', `/hotel/bookings/${id}/discount?today=${today}`),

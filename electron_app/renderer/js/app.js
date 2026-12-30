@@ -55323,6 +55323,7 @@ function _rstPosOpenPayment(orderIds, items, orders, { tabKey, cust, onPaid = nu
   const cashSection = $('#rst-pay-cash-section');
   if (cashSection) cashSection.style.display = _rstPay.method === 'cash' ? '' : 'none';
 
+  window.RstRoom.reset();
   _rstPayRender();
   overlay.style.display = '';
 }
@@ -55414,6 +55415,7 @@ function _rstPayRender() {
   if (confirmBtn && !confirmBtn.disabled) {
     confirmBtn.innerHTML = `<i class="fa fa-check"></i> ${_rstPay.mode === 'all' && !bill.paid ? 'Confirm Payment' : `Pay ${escHtml(money(due))}`}`;
   }
+  window.RstRoom.sync(); // charge to a hotel room
 }
 
 $('#rst-pay-modes')?.addEventListener('click', e => {
@@ -55495,9 +55497,11 @@ $$('.rst-pay-method-btn').forEach(btn => {
   btn?.addEventListener('click', () => {
     $$('.rst-pay-method-btn').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
+    const room = [_rstPay.method, btn.dataset.method].includes('room');
     _rstPay.method = btn.dataset.method;
     const cashSection = $('#rst-pay-cash-section');
     if (cashSection) cashSection.style.display = _rstPay.method === 'cash' ? '' : 'none';
+    if (room) _rstPayRender(); // the list of rooms and the button text
   });
 });
 
@@ -55512,6 +55516,7 @@ $('#rst-pay-confirm')?.addEventListener('click', async () => {
   if (!orderIds.length) return;
   const bill = _rstPayBill();
 
+  if (method === 'room') { await window.RstRoom.charge(bill); return; }
   if (_rstPay.mode !== 'all' || bill.paid > 0) { await _rstPayPart(bill); return; }
 
   const amountTendered = method === 'cash' ? (parseFloat(input) || total) : total;

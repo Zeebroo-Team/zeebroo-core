@@ -95,6 +95,9 @@ class HotelPaymentService
         foreach ($bill['add_ons'] as $a) {
             $lines[] = $this->line($a['name'], 1, $a['amount']);
         }
+        foreach ($booking->restaurantBills as $r) {
+            $lines[] = [$r->title(), 1, (float) $r->amount, (float) $r->amount, $r->food_cost];
+        }
         $this->sell($business, $booking, $user, $lines, round($bill['total'] + $bill['discount'], 2), $bill['discount'], $unpaid, 'Hotel booking');
         $booking->update(['bill_reopened' => false]);
     }
@@ -183,7 +186,7 @@ class HotelPaymentService
 
     // ── Helpers ─────────────────────────────────────────────────────────────
 
-    /** @param list<array{0: string, 1: int|float, 2: float, 3: float}> $lines name, quantity, unit price, total */
+    /** @param list<array{0: string, 1: int|float, 2: float, 3: float, 4?: float|string|null}> $lines name, quantity, unit price, total, cost per unit */
     private function sell(Business $business, HotelBooking $booking, User $user, array $lines, float $subtotal, float $discount, float $unpaid, string $note): void
     {
         $total = round($subtotal - $discount, 2);
@@ -206,8 +209,9 @@ class HotelPaymentService
             'is_settled'         => true,
             'settled_at'         => now(),
         ]);
-        foreach (array_values($lines) as $i => [$name, $quantity, $price, $lineTotal]) {
-            SaleItem::create(['pos_sale_id' => $sale->id, 'product_name' => mb_substr($name, 0, 255), 'quantity' => $quantity,
+        foreach (array_values($lines) as $i => $line) {
+            [$name, $quantity, $price, $lineTotal] = $line;
+            SaleItem::create(['pos_sale_id' => $sale->id, 'product_name' => mb_substr($name, 0, 255), 'quantity' => $quantity, 'unit_cost' => $line[4] ?? null,
                 'unit_sell_price' => round($price, 2), 'line_total' => $lineTotal, 'sort_order' => $i]);
         }
         $booking->update(['pos_sale_id' => $sale->id]);

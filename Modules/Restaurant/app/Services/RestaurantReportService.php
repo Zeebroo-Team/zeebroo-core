@@ -431,7 +431,8 @@ class RestaurantReportService
         }
 
         return [
-            'description' => 'Every payment taken in this period, including parts of split bills that are not fully paid yet.',
+            'description' => 'Every payment taken in this period, including parts of split bills that are not fully paid yet.'
+                . (in_array(Order::PAID_TO_ROOM, array_column($entries, 0), true) ? ' Room: charged to a hotel room, the guest pays at check-out.' : ''),
             'columns' => [
                 $this->col('name', $byDay ? 'Day' : 'Payment method', $byDay ? 'date' : 'text'),
                 $this->col('payments', 'Payments', 'int'), $this->col('amount', 'Amount', 'money'), $this->col('share', 'Share', 'pct'),

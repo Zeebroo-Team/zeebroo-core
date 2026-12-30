@@ -244,6 +244,8 @@ const ONLINE_ONLY_WRITES = new RegExp([
   '^/restaurant/orders/-?\\d+/station-status$',
   // Bill discounts: checked against the bill every till shares
   '^/restaurant/orders/discount$',
+  // Charging a bill to a hotel room: the server checks that the guest is still there
+  '^/restaurant/orders/charge-to-room$',
   // Moving or merging tables: the server checks what the other tills did
   '^/restaurant/tables/-?\\d+/move$',
   // Waste, expiry dates and stock counts: checked against the stock every till shares

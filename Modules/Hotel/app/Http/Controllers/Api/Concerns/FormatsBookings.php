@@ -63,6 +63,7 @@ trait FormatsBookings
                 'by'     => $b->discount_by,
             ] : null,
             'add_ons'        => $bill['add_ons'], // service charge and taxes
+            'restaurant_total' => $bill['restaurant'], // restaurant orders charged to the room
             'rates'          => ['service_percent' => (float) $b->service_percent, 'tax_lines' => $b->tax_lines ?? []],
             'bill_total'     => $bill['total'],
             'paid_total'     => $b->paid(),

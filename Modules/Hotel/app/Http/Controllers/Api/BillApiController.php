@@ -13,6 +13,7 @@ use Modules\Hotel\Models\HotelBookingCharge;
 use Modules\Hotel\Models\HotelChargeItem;
 use Modules\Hotel\Models\HotelPayment;
 use Modules\Hotel\Services\HotelBillService;
+use Modules\Hotel\Services\HotelRestaurantService;
 use Modules\Hotel\Services\HotelSettingsService;
 
 /** The guest's bill: rooms, package, extra charges, discount and payments. */
@@ -20,7 +21,7 @@ class BillApiController extends HotelApiController
 {
     use FormatsBookings;
 
-    public function __construct(private readonly HotelBillService $bills, private readonly HotelSettingsService $settings) {}
+    public function __construct(private readonly HotelBillService $bills, private readonly HotelSettingsService $settings, private readonly HotelRestaurantService $restaurant) {}
 
     public function show(Request $request, int $booking): JsonResponse
     {
@@ -48,6 +49,14 @@ class BillApiController extends HotelApiController
         $reason = $request->validate(['reason' => ['required', 'string', 'max:200']])['reason'];
 
         return $this->answer($request, $this->bills->removeCharge($business, $booking, $charge, $reason, $this->by($request)));
+    }
+
+    public function removeRestaurantBill(Request $request, int $booking, int $bill): JsonResponse
+    {
+        $business = $this->staff($request);
+        $reason = $request->validate(['reason' => ['required', 'string', 'max:200']])['reason'];
+
+        return $this->answer($request, $this->bills->removeRestaurantBill($business, $booking, $bill, $reason, $this->by($request)));
     }
 
     public function setDiscount(Request $request, int $booking): JsonResponse
@@ -143,6 +152,7 @@ class BillApiController extends HotelApiController
                 'room_name'  => $c->room_name,
                 'charged_on' => $c->charged_on->format('Y-m-d'),
             ])->values(),
+            'restaurant' => $this->restaurant->details($booking),
             'payments' => $booking->payments->sortBy('id')->map(fn (HotelPayment $p) => [
                 'amount' => (float) $p->amount,
                 'method' => $p->method,

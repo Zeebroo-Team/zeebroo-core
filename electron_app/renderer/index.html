@@ -38,6 +38,7 @@
   <link rel="stylesheet" href="css/restaurant-bookings.css">
   <link rel="stylesheet" href="css/restaurant-move-table.css">
   <link rel="stylesheet" href="css/restaurant-discount.css">
+  <link rel="stylesheet" href="css/restaurant-room-charge.css">
   <link rel="stylesheet" href="css/restaurant-combo.css">
   <link rel="stylesheet" href="css/restaurant-delivery-services.css">
   <link rel="stylesheet" href="css/restaurant-outsource.css">
@@ -27831,7 +27832,9 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <button class="rst-pay-method-btn" data-method="card"><i class="fa fa-credit-card"></i> Card</button>
         <button class="rst-pay-method-btn" data-method="transfer"><i class="fa fa-building-columns"></i> Transfer</button>
         <button class="rst-pay-method-btn" data-method="app" id="rst-pay-app" style="display:none"><i class="fa fa-mobile-screen"></i> <span></span></button>
+        <button class="rst-pay-method-btn" data-method="room" id="rst-pay-room" style="display:none"><i class="fa fa-bed"></i> Room</button>
       </div>
+      <div id="rst-pay-rooms" style="display:none"></div>
       <div id="rst-pay-cash-section">
         <div class="rst-pay-recv-lbl">Amount received</div>
         <div class="rst-pay-amount-disp" id="rst-pay-amount-display">0.00</div>
@@ -29099,6 +29102,7 @@ def zeebroo_webhook():
 <script src="js/restaurant-bookings.js"></script>
 <script src="js/restaurant-move-table.js"></script>
 <script src="js/restaurant-discount.js"></script>
+<script src="js/restaurant-room-charge.js"></script>
 <script src="js/restaurant-combo.js"></script>
 <script src="js/restaurant-delivery-services.js"></script>
 <script src="js/restaurant-outsource.js"></script>
