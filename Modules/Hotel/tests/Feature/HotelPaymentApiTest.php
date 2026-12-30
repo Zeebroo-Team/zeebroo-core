@@ -49,6 +49,7 @@ beforeEach(function () {
         'Hotel/database/migrations/2026_12_30_130000_create_hotel_stays_table.php',
         'Hotel/database/migrations/2026_12_30_140000_create_hotel_bill_tables.php',
         'Hotel/database/migrations/2026_12_30_150000_create_hotel_payments_table.php',
+        'Hotel/database/migrations/2026_12_30_160000_add_service_charge_and_tax_to_hotel_bookings.php',
     ] as $file) {
         (require base_path("Modules/$file"))->up();
     }
@@ -299,4 +300,62 @@ it('moves the old advance and check-out notes to payments that do not touch the 
         ->and(hpyDrawer())->toBe(0.0);
     $migration->down();
     expect((float) DB::table('hotel_bookings')->value('advance_amount'))->toBe(200.0);
+});
+
+// ── Service charge and tax ──────────────────────────────────────────────────
+
+/** 10% service charge and 18% VAT, and a flat tax that is set up but not chosen. */
+function hpyBilling(array $over = [])
+{
+    Business::find(3)->setSetting('tax.rules', [['id' => 'vat', 'name' => 'VAT', 'type' => 'percentage', 'value' => 18], ['id' => 'city', 'name' => 'City tax', 'type' => 'flat', 'value' => 5]]);
+
+    return test()->putJson(HPY_API.'/billing', $over + ['service_percent' => 10, 'tax_rule_ids' => ['vat'], 'tax_number' => 'VAT 123', 'note' => 'Come again']);
+}
+
+it('charges nothing on top until the bill settings are saved, and only on new bookings', function () {
+    $this->getJson(HPY_API.'/rates')->assertOk()->assertJsonPath('data.billing.service_percent', 0)->assertJsonPath('data.billing.tax_rule_ids', []);
+    $old = hpyBook();
+    hpyBilling(['service_percent' => 101])->assertJsonValidationErrors('service_percent');
+    hpyBilling()->assertOk()->assertJsonPath('data.tax_rule_ids', ['vat'])->assertJsonCount(2, 'data.tax_rules');
+    $this->getJson(HPY_API.'/availability?check_in=2026-12-30&check_out=2027-01-01')->assertOk()
+        ->assertJsonPath('data.rates', ['service_percent' => 10, 'tax_lines' => [['name' => 'VAT', 'type' => 'percentage', 'value' => 18]]]);
+
+    $new = hpyBook(); // 200 + 20 service + 39.60 VAT
+    $this->getJson(HPY_API."/bookings/$old/bill")->assertJsonPath('data.booking.bill_total', 200)->assertJsonPath('data.booking.add_ons', []);
+    $this->getJson(HPY_API."/bookings/$new/bill")->assertJsonPath('data.booking.bill_total', 259.6)
+        ->assertJsonPath('data.booking.add_ons', [['name' => 'Service charge (10%)', 'amount' => 20], ['name' => 'VAT (18%)', 'amount' => 39.6]])
+        ->assertJsonPath('data.printed', ['tax_number' => 'VAT 123', 'note' => 'Come again']);
+
+    hpyBilling(['service_percent' => 0, 'tax_rule_ids' => ['vat', 'city', 'gone']])->assertJsonPath('data.tax_rule_ids', ['vat', 'city']);
+    $this->getJson(HPY_API."/bookings/$new/bill")->assertJsonPath('data.booking.bill_total', 259.6); // the agreed rates stay
+    expect($this->getJson(HPY_API.'/bookings/'.hpyBook(['check_in' => '2027-02-01', 'check_out' => '2027-02-03']).'/bill')->json('data.booking.bill_total'))->toEqual(241); // 200 + 36 + 5
+});
+
+it('takes an advance up to the full price, and notices rates that changed meanwhile', function () {
+    hpyBilling();
+    $data = ['check_in' => '2026-12-30', 'check_out' => '2027-01-01', 'total' => 200, 'lines' => [['room_type_id' => 1, 'rooms' => 1, 'guests' => 1]],
+        'guest' => ['name' => 'Nimal'], 'advance_method' => 'cash'];
+    $this->postJson(HPY_API.'/bookings', $data + ['bill_total' => 200])->assertJsonValidationErrors('total');
+    $this->postJson(HPY_API.'/bookings', $data + ['advance_amount' => 259.61])->assertJsonValidationErrors('advance_amount');
+    $this->postJson(HPY_API.'/bookings', $data + ['bill_total' => 259.6, 'advance_amount' => 259.6])->assertCreated()->assertJsonPath('data.paid_total', 259.6);
+});
+
+it('adds service charge after the discount and tax after both, and puts them on the sale', function () {
+    hpyBilling();
+    $id = hpyStay();
+    hpyCharge($id)->assertOk(); // 25
+    $this->putJson(HPY_API."/bookings/$id/discount", ['type' => 'amount', 'value' => 25, 'reason' => 'x'])->assertOk()->assertJsonPath('data.booking.bill_total', 259.6);
+    hpyDo($id, 'check-out', ['total' => 200, 'paid_total' => 0, 'paid_amount' => 200, 'paid_method' => 'cash'])->assertJsonValidationErrors('total');
+    hpyDo($id, 'check-out', ['total' => 259.6, 'paid_total' => 0, 'paid_amount' => 259.6, 'paid_method' => 'cash'])->assertOk();
+    $sale = Sale::with('items')->sole();
+    expect([(float) $sale->subtotal, (float) $sale->discount_amount, (float) $sale->total, (float) $sale->amount_paid])->toBe([284.6, 25.0, 259.6, 259.6])
+        ->and($sale->items->map(fn ($i) => [$i->product_name, (float) $i->line_total])->all())
+        ->toBe([['Double, 2 nights', 200.0], ['Laundry', 25.0], ['Service charge (10%)', 20.0], ['VAT (18%)', 39.6]])
+        ->and(hpyDrawer())->toBe(259.6);
+});
+
+it('lets only staff who manage rooms and rates change the bill settings', function () {
+    DB::table('business_members')->insert(['user_id' => 7, 'business_id' => 3, 'role' => 'staff', 'status' => 'active', 'permissions' => json_encode(['hotel_front_desk', 'hotel_bookings'])]);
+    hpyActAs(7);
+    hpyBilling()->assertForbidden();
 });

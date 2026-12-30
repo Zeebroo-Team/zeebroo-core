@@ -522,7 +522,8 @@
             { "type": "lg", "id": "rb-hotel-types",       "icon": "fa-layer-group",        "label": "Room\nTypes" },
             { "type": "lg", "id": "rb-hotel-seasons",     "icon": "fa-calendar-days",      "label": "Seasonal\nRates" },
             { "type": "lg", "id": "rb-hotel-packages",    "icon": "fa-mug-saucer",         "label": "Packages" },
-            { "type": "lg", "id": "rb-hotel-extras",      "icon": "fa-bell-concierge",     "label": "Extra\nCharges" }
+            { "type": "lg", "id": "rb-hotel-extras",      "icon": "fa-bell-concierge",     "label": "Extra\nCharges" },
+            { "type": "lg", "id": "rb-hotel-billing",     "icon": "fa-percent",            "label": "Bill\nSettings" }
           ]
         }
       ]

@@ -14,6 +14,7 @@ use Modules\Hotel\Models\HotelBooking;
 use Modules\Hotel\Models\HotelPackage;
 use Modules\Hotel\Services\HotelAvailabilityService;
 use Modules\Hotel\Services\HotelBookingService;
+use Modules\Hotel\Services\HotelSettingsService;
 use Modules\Pos\Models\Customer;
 
 /** Reservations and the booking calendar. */
@@ -29,6 +30,7 @@ class BookingApiController extends HotelApiController
     public function __construct(
         private readonly HotelBookingService $bookings,
         private readonly HotelAvailabilityService $availability,
+        private readonly HotelSettingsService $settings,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -109,6 +111,7 @@ class BookingApiController extends HotelApiController
                 'free'        => max(0, min(array_column($t['nights'], 'free'))),
                 'stay_price'  => round(array_sum(array_column($t['nights'], 'price')), 2), // one room, all nights
             ], $types),
+            'rates'    => $this->settings->rates($business), // what a new booking is charged on top
             'packages' => HotelPackage::where('business_id', $business->id)->orderBy('price')->orderBy('name')->get()
                 ->map(fn (HotelPackage $p) => ['id' => (int) $p->id, 'name' => $p->name, 'price' => (float) $p->price,
                     'charge_per' => $p->charge_per, 'description' => $p->description]),
@@ -204,6 +207,7 @@ class BookingApiController extends HotelApiController
             'lines.*.guests'       => ['required', 'integer', 'min:1', 'max:10000'],
             'package_id'           => ['nullable', 'integer', Rule::exists('hotel_packages', 'id')->where('business_id', $business->id)],
             'total'                => ['required', 'numeric', 'min:0'], // what the user saw, compared with the server's own total
+            'bill_total'           => ['nullable', 'numeric', 'min:0'], // the same with service charge and tax, for a new booking
             'guest'                => ['required', 'array'],
             'guest.customer_id'    => ['nullable', 'integer', Rule::exists('pos_customers', 'id')->where('business_id', $business->id)],
             'guest.name'           => ['required', 'string', 'max:120'],

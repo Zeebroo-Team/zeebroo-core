@@ -29,7 +29,7 @@ class HotelBooking extends Model
     protected $fillable = [
         'business_id', 'number', 'status', 'check_in', 'check_out', 'pos_customer_id', 'guest_name', 'guest_phone',
         'package_id', 'package_name', 'package_total', 'total', 'notes', 'pos_sale_id', 'bill_reopened',
-        'discount_type', 'discount_value', 'discount_reason', 'discount_by',
+        'discount_type', 'discount_value', 'discount_reason', 'discount_by', 'service_percent', 'tax_lines',
     ];
 
     protected $casts = [
@@ -43,6 +43,8 @@ class HotelBooking extends Model
         'pos_sale_id'     => 'integer',
         'bill_reopened'   => 'boolean',
         'discount_value'  => 'decimal:2',
+        'service_percent' => 'decimal:2',
+        'tax_lines'       => 'array',
     ];
 
     protected $attributes = ['status' => 'confirmed', 'bill_reopened' => false];
@@ -98,8 +100,9 @@ class HotelBooking extends Model
     /**
      * The whole bill. `total` on the booking is the rooms and package only. A percent discount
      * follows the bill when it changes; an amount stays, but never takes the bill below zero.
+     * The service charge is on the bill after the discount, and tax is on that plus the service charge.
      *
-     * @return array{charges: float, subtotal: float, discount: float, total: float}
+     * @return array{charges: float, subtotal: float, discount: float, add_ons: list<array{name: string, amount: float}>, total: float}
      */
     public function bill(): array
     {
@@ -111,7 +114,33 @@ class HotelBooking extends Model
             default   => 0.0,
         };
 
-        return ['charges' => $charges, 'subtotal' => $subtotal, 'discount' => $discount, 'total' => round($subtotal - $discount, 2)];
+        $base = round($subtotal - $discount, 2);
+        $addOns = $this->addOns($base);
+
+        return ['charges' => $charges, 'subtotal' => $subtotal, 'discount' => $discount, 'add_ons' => $addOns,
+            'total' => round($base + array_sum(array_column($addOns, 'amount')), 2)];
+    }
+
+    /**
+     * Service charge and taxes on an amount. The desktop does the same for a booking that is not
+     * saved yet: HotelTab.addOns() in hotel-tab.js.
+     *
+     * @return list<array{name: string, amount: float}>
+     */
+    public function addOns(float $base): array
+    {
+        $percent = fn (mixed $v) => ' ('.(float) $v.'%)';
+        $service = round($base * (float) $this->service_percent / 100, 2);
+        $lines = [['name' => 'Service charge'.$percent($this->service_percent), 'amount' => $service]];
+        foreach ($this->tax_lines ?? [] as $tax) {
+            $flat = $tax['type'] === 'flat';
+            $lines[] = [
+                'name'   => $tax['name'].($flat ? '' : $percent($tax['value'])),
+                'amount' => $flat ? ($base > 0 ? round((float) $tax['value'], 2) : 0.0) : round(($base + $service) * (float) $tax['value'] / 100, 2),
+            ];
+        }
+
+        return array_values(array_filter($lines, fn (array $l) => $l['amount'] > 0));
     }
 
     public function customer(): BelongsTo

@@ -1,7 +1,7 @@
 'use strict';
 
 // Hotel > Rooms & Rates: room cards by floor, room types, seasonal rates, packages and the
-// price list of extra charges.
+// price list of extra charges. The bill settings (service charge, tax) open from here too.
 // Server side: Modules/Hotel RoomApiController + RateApiController. Changes need the internet.
 window.HotelRooms = (() => {
   const { errorOf, plural, today, niceDate } = window.HotelTab;
@@ -22,7 +22,7 @@ window.HotelRooms = (() => {
     out_of_order: r => r.condition === 'out_of_order',
   };
 
-  const st = { view: 'rooms', rooms: [], types: [], seasons: [], packages: [], extras: [], q: '', status: 'all', loaded: false, seq: 0 };
+  const st = { view: 'rooms', rooms: [], types: [], seasons: [], packages: [], extras: [], billing: null, q: '', status: 'all', loaded: false, seq: 0 };
   // The open window: which form, the item being edited, and the room form to go back to
   const win = { kind: null, item: null, back: null, saving: false };
 
@@ -57,7 +57,7 @@ window.HotelRooms = (() => {
   }
 
   function clear() {
-    Object.assign(st, { rooms: [], types: [], seasons: [], packages: [], extras: [], loaded: false });
+    Object.assign(st, { rooms: [], types: [], seasons: [], packages: [], extras: [], billing: null, loaded: false });
     renderCounts();
     $('#htl-footer').textContent = '';
   }
@@ -311,6 +311,23 @@ window.HotelRooms = (() => {
       read: () => ({ name: val('htl-f-name'), price: num('htl-f-price') }),
       check: b => !b.name ? 'Enter a name for the charge.' : b.price === null || b.price < 0 ? 'Enter the price. Use 0 when it is free.' : '',
     },
+    billing: {
+      title: 'Bill Settings', icon: 'fa-percent', narrow: true, focus: '#htl-f-service',
+      update: (_, b) => API.hotelSaveBilling(b),
+      html: d => `<div class="rss-group-title">Added to the bill</div>
+        <div class="rss-group"><label class="rss-row"><span class="rss-row-lbl">Service charge</span>
+            <span class="rss-pct"><input type="number" id="htl-f-service" min="0" max="100" step="0.01" value="${escAttr(d.service_percent)}" data-wheel-blur><span>%</span></span></label>
+          ${d.tax_rules.map(r => `<label class="rss-row rss-check"><span class="rss-row-lbl">${escHtml(r.name)} <span class="rss-dim">${r.type === 'flat' ? `${escHtml(formatMoney(r.value))} per bill` : `${r.value}%`}</span></span>
+            <input type="checkbox" data-tax="${escAttr(r.id)}"${d.tax_rule_ids.includes(r.id) ? ' checked' : ''}></label>`).join('')
+            || '<div class="rss-row rss-empty">No taxes yet. Add them in the POS settings, under Tax.</div>'}</div>
+        <p class="htl-hint">For new bookings. Bookings you already have keep their price. Tax is counted after the discount and service charge.</p>
+        <div class="rss-group-title">Printed on the bill</div>
+        <div class="rst-pow-grid"><label class="mac-field rst-pow-full">Tax number<input type="text" class="po-field-input" id="htl-f-taxno" maxlength="60" placeholder="e.g. your VAT number" value="${escAttr(d.tax_number ?? '')}"></label>
+        <label class="mac-field rst-pow-full">Text at the bottom<input type="text" class="po-field-input" id="htl-f-note" maxlength="200" placeholder="Thank you for staying with us." value="${escAttr(d.note ?? '')}"></label></div>`,
+      read: () => ({ service_percent: num('htl-f-service') ?? 0, tax_rule_ids: [...$$('#htl-form [data-tax]:checked')].map(i => i.dataset.tax), tax_number: val('htl-f-taxno') || null, note: val('htl-f-note') || null }),
+      check: b => b.service_percent >= 0 && b.service_percent <= 100 ? '' : 'The service charge must be from 0 to 100%.',
+      done: 'Bill settings saved',
+    },
   };
 
   function showError(msg) {
@@ -325,7 +342,8 @@ window.HotelRooms = (() => {
     win.item = item;
     const form = FORMS[kind];
     const draw = () => {
-      $('#htl-title').textContent = `${item ? 'Edit' : 'Add'} ${form.title}`;
+      $('#htl-window').classList.toggle('is-narrow', !!form.narrow);
+      $('#htl-title').textContent = kind === 'billing' ? form.title : `${item ? 'Edit' : 'Add'} ${form.title}`;
       $('#htl-title-icon').className = `fa ${form.icon}`;
       $('#htl-back').style.display = win.back && !win.back.first ? '' : 'none';
       $('#htl-save').textContent = win.back ? 'Continue' : 'Save';
@@ -337,7 +355,7 @@ window.HotelRooms = (() => {
       showError('');
     };
     if (slide) macGlideSize($('#htl-window'), draw); else draw();
-    setTimeout(() => $('#htl-f-name')?.focus({ preventScroll: true }), 60);
+    setTimeout(() => $(form.focus || '#htl-f-name')?.focus({ preventScroll: true }), 60);
   }
 
   function openWindow(kind, item = null) {
@@ -388,6 +406,7 @@ window.HotelRooms = (() => {
       backToRoom(res.body.data.id);
     } else {
       closeWindow();
+      if (form.done) toast(form.done, 'success');
     }
     load();
   }
@@ -415,6 +434,7 @@ window.HotelRooms = (() => {
     else if (act === 'status') setStatus(item, btn);
     else openWindow(VIEWS[st.view].form, item);
   });
+  $('#htl-billing').addEventListener('click', () => { if (st.billing) openWindow('billing', st.billing); });
   $('#htl-add').addEventListener('click', () => openWindow(VIEWS[st.view].form));
   $('#htl-close').addEventListener('click', closeWindow);
   $('#htl-cancel').addEventListener('click', closeWindow);
@@ -443,6 +463,11 @@ window.HotelRooms = (() => {
     show('rooms');
     if (!st.loaded) await load(); // the window needs the room types
     openWindow('room');
+  });
+  $('#rb-hotel-billing')?.addEventListener('click', async () => {
+    window.HotelTab.go('rooms');
+    if (!st.loaded) await load();
+    if (st.billing) openWindow('billing', st.billing);
   });
 
   return { load, reset: clear };

@@ -5182,6 +5182,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <button class="ribbon-btn-lg" id="rb-hotel-seasons"><i class="fa fa-calendar-days"></i>Seasonal<br>Rates</button>
             <button class="ribbon-btn-lg" id="rb-hotel-packages"><i class="fa fa-mug-saucer"></i>Packages</button>
             <button class="ribbon-btn-lg" id="rb-hotel-extras"><i class="fa fa-bell-concierge"></i>Extra<br>Charges</button>
+            <button class="ribbon-btn-lg" id="rb-hotel-billing"><i class="fa fa-percent"></i>Bill<br>Settings</button>
           </div>
           <div class="ribbon-group-label">Rates</div>
         </div>
@@ -13640,6 +13641,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <i class="fa fa-magnifying-glass"></i>
             <input type="text" id="htl-search" placeholder="Search room, type, floor...">
           </div>
+          <button type="button" class="htl-btn" id="htl-billing" title="Service charge, tax and text on the bill"><i class="fa fa-percent"></i> Bill settings</button>
           <button class="finance-create-btn" id="htl-add">
             <i class="fa fa-plus"></i> <span id="htl-add-label">Add Room</span>
           </button>
@@ -29107,6 +29109,7 @@ def zeebroo_webhook():
 <script src="js/hotel-rooms.js"></script>
 <script src="js/hotel-calendar.js"></script>
 <script src="js/hotel-bookings.js"></script>
+<script src="js/hotel-print.js"></script>
 <script src="js/hotel-bill.js"></script>
 <script src="js/hotel-front-desk.js"></script>
 <script src="js/kitchen-print.js"></script>

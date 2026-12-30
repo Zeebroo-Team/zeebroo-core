@@ -11,6 +11,7 @@
 .htl-btn.is-icon { width: 28px; padding: 0; }
 .htl-btn:disabled { opacity: .6; cursor: default; }
 .mac-window.htl-window { width: 560px; }
+.mac-window.htl-window.is-narrow { width: 440px; }
 
 /* Switch between rooms, types, seasons and packages */
 .htl-toolbar { flex-wrap: wrap; }

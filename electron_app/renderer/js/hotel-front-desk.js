@@ -109,7 +109,7 @@ window.HotelFrontDesk = (() => {
         return `${top('fa-right-from-bracket', formatMoney(Math.abs(due)))}
           <div class="hbk-group">${line(b.stays.length === 1 ? 'Room' : 'Rooms', roomsText(b))}${line('Rooms and package', formatMoney(b.total))}
             ${b.charges_total ? line('Extra charges', formatMoney(b.charges_total)) : ''}${b.discount ? line('Discount', `- ${formatMoney(b.discount.amount)}`) : ''}
-            ${b.paid_total ? line('Paid', `- ${formatMoney(b.paid_total)}`) : ''}${line(due < 0 ? 'To give back' : 'To pay', formatMoney(Math.abs(due)), true)}</div>
+            ${b.add_ons.map(a => line(a.name, formatMoney(a.amount))).join('')}${b.paid_total ? line('Paid', `- ${formatMoney(b.paid_total)}`) : ''}${line(due < 0 ? 'To give back' : 'To pay', formatMoney(Math.abs(due)), true)}</div>
           ${settle.html(b)}
           <p class="htl-hint">${early > 0 ? `The guest leaves ${plural(early, 'night')} early and the price stays the same. To charge fewer nights, change the departure date first.`
             : 'The room becomes vacant and dirty, and the bill is saved as a sale.'}</p>`;
@@ -141,7 +141,7 @@ window.HotelFrontDesk = (() => {
         <div class="htl-chips hbk-nights">${[1, 2, 3, 7].map(n => `<button type="button" class="htl-chip" data-more="${n}">+ ${plural(n, 'night')}</button>`).join('')}</div>
         <div class="hbk-group">${line('Departure now', niceDate(w.booking.check_out, DAY))}${line('Stay price now', formatMoney(w.booking.total))}
           ${w.quote === null ? '' : line('New stay price', formatMoney(w.quote), true)}</div>
-        <p class="htl-hint">Added nights are charged at the current price for those dates. A shorter stay takes off the average night price.</p>`,
+        <p class="htl-hint">Added nights are charged at the current price for those dates. A shorter stay takes off the average night price.${w.booking.add_ons.length ? ' Service charge and tax are added on the bill.' : ''}</p>`,
       check: () => w.date === w.booking.check_out ? 'Choose another departure date.' : w.quote === null ? 'Wait for the new total, or choose another date.' : '',
       send: () => API.hotelChangeDeparture(w.booking.id, { check_out: w.date, total: w.quote, today: today() }),
     },
@@ -216,6 +216,7 @@ window.HotelFrontDesk = (() => {
     close();
     toast(job.done(res.body.data), 'success');
     window.HotelTab.refresh();
+    if (w.job === 'checkOut') window.HotelBill.open(res.body.data, { print: true }); // the guest is waiting for the bill
   }
 
   function pick(id) {

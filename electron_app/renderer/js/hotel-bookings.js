@@ -3,7 +3,7 @@
 // Hotel > Reservations: the list of bookings and the booking window (dates, rooms, guest,
 // confirm), also used by the calendar. Server side: Modules/Hotel BookingApiController.
 window.HotelBookings = (() => {
-  const { errorOf, plural, today, addDays, nightsBetween, niceDate } = window.HotelTab;
+  const { errorOf, plural, today, addDays, nightsBetween, niceDate, addOns, withAddOns } = window.HotelTab;
   const METHODS = { cash: 'Cash', card: 'Card', bank: 'Bank transfer', other: 'Other' };
   const DAY = { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' };
   const st = { view: 'upcoming', q: '', page: 1, last: 1, rows: [], loaded: false, seq: 0 };
@@ -141,15 +141,16 @@ window.HotelBookings = (() => {
     return { lines, package_name: pack?.name || null, package_total, total };
   }
 
-  /** price() with the extra charges and discount that are on the bill already. */
+  /** price() with service charge and tax, and the extra charges and discount that are on the bill already. */
   function priceWithBill() {
     const p = price(), b = w.booking;
-    if (!b) return { ...p, bill_total: p.total };
-    const { charges_total, discount, bill_total } = b;
-    if (stayUnchanged()) return { ...p, charges_total, discount, bill_total };
+    if (!b) return { ...p, add_ons: addOns(p.total, w.offer?.rates), bill_total: withAddOns(p.total, w.offer?.rates) };
+    const { charges_total, discount, add_ons, bill_total } = b;
+    if (stayUnchanged()) return { ...p, charges_total, discount, add_ons, bill_total };
     const subtotal = p.total + charges_total;
     const amount = !discount ? 0 : discount.type === 'percent' ? Math.round(subtotal * discount.value) / 100 : Math.min(subtotal, discount.value);
-    return { ...p, charges_total, discount: discount && { ...discount, amount }, bill_total: Math.round((subtotal - amount) * 100) / 100 };
+    const base = Math.round((subtotal - amount) * 100) / 100;
+    return { ...p, charges_total, discount: discount && { ...discount, amount }, add_ons: addOns(base, b.rates), bill_total: withAddOns(base, b.rates) };
   }
 
   /** Most rooms of a type this booking can have. It may keep the ones it already holds. */
@@ -244,6 +245,7 @@ window.HotelBookings = (() => {
         ${b.package_name ? line(b.package_name, formatMoney(b.package_total)) : ''}
         ${b.charges_total ? line('Extra charges', formatMoney(b.charges_total)) : ''}
         ${b.discount ? line('Discount', `- ${formatMoney(b.discount.amount)}`) : ''}
+        ${b.add_ons.map(a => line(a.name, formatMoney(a.amount))).join('')}
         ${b.paid_total ? line(b.booking === null ? `Advance (${METHODS[b.advance_method]})` : b.sale_number && closed ? 'Advance kept' : 'Paid', `- ${formatMoney(b.paid_total)}`) : ''}
         ${closed ? '' : line(balanceOf(b) < 0 ? 'To give back' : 'To pay', formatMoney(Math.abs(balanceOf(b))), true)}</div>
       ${g.phone || g.email || g.id_number || b.notes ? `<div class="hbk-group">${line('Phone', g.phone)}${line('Email', g.email)}${line('ID or passport', g.id_number)}${line('Notes', b.notes)}</div>` : ''}`;
@@ -289,7 +291,7 @@ window.HotelBookings = (() => {
       buttons = btn('view', 'Back') + btn('close_booking', w.closeAs === 'no_show' ? 'Close booking' : 'Cancel booking', 'po-btn-primary');
     } else {
       if (w.step === 'dates') info = plural(nights(), 'night');
-      if (w.step === 'rooms' && chosen().length) info = `Total ${formatMoney(price().total)}`;
+      if (w.step === 'rooms' && chosen().length) info = `Total ${formatMoney(priceWithBill().bill_total)}`;
       buttons = (i ? btn('back', 'Back') : btn('close', 'Cancel'))
         + btn('next', w.step === 'confirm' ? (w.booking ? 'Save changes' : w.walkIn ? 'Book and choose room' : 'Book') : 'Continue', 'po-btn-primary');
     }
@@ -358,7 +360,7 @@ window.HotelBookings = (() => {
       if (!w.guest.name) return showError('Enter the guest name.');
       if (!$('#hbk-email').checkValidity()) return showError('Check the email address.');
       if (w.advance_amount < 0) return showError('The advance cannot be below zero.');
-      if (w.advance_amount > price().total) return showError('The advance cannot be more than the total.');
+      if (w.advance_amount > priceWithBill().bill_total) return showError('The advance cannot be more than the total.');
       return draw('confirm', 'htl-slide-next');
     }
     return save(btn);
@@ -367,6 +369,7 @@ window.HotelBookings = (() => {
   async function save(btn) {
     const body = {
       today: today(), check_in: w.check_in, check_out: w.check_out, lines: chosen(), package_id: w.package_id, total: price().total,
+      ...(w.booking ? {} : { bill_total: priceWithBill().bill_total }),
       guest: w.guest, advance_amount: w.advance_amount, advance_method: w.advance_amount ? w.advance_method : null, notes: w.notes,
     };
     const res = await working(btn, 'Saving...', async () => {

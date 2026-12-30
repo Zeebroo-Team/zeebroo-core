@@ -38,6 +38,7 @@ beforeEach(function () {
     (require base_path('Modules/Hotel/database/migrations/2026_12_30_140000_create_hotel_bill_tables.php'))->up();
     hotelPosTables();
     (require base_path('Modules/Hotel/database/migrations/2026_12_30_150000_create_hotel_payments_table.php'))->up();
+    (require base_path('Modules/Hotel/database/migrations/2026_12_30_160000_add_service_charge_and_tax_to_hotel_bookings.php'))->up();
 
     DB::table('businesses')->insert([
         ['id' => 3, 'user_id' => 1, 'name' => 'Sea View'],
@@ -185,7 +186,7 @@ it('needs the rooms permission for staff', function () {
 
 it('moves old rooms to room types without losing a price', function () {
     DB::table('hotel_room_types')->delete();
-    foreach (['150000_create_hotel_payments_table', '140000_create_hotel_bill_tables'] as $later) {
+    foreach (['160000_add_service_charge_and_tax_to_hotel_bookings', '150000_create_hotel_payments_table', '140000_create_hotel_bill_tables'] as $later) {
         (require base_path("Modules/Hotel/database/migrations/2026_12_30_$later.php"))->down();
     }
     htlStaysMigration()->down();

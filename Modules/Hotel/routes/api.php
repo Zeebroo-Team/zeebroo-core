@@ -50,8 +50,9 @@ Route::middleware(['auth:sanctum', EnsureSubscriptionSettled::class, EnsureFeatu
             Route::post("/bookings/{booking}/bill/$path", [BillApiController::class, $action])->whereNumber('booking')->name("bookings.bill.$path");
         }
 
-        // Room types, seasonal rates, packages and the price list of extra charges
+        // Room types, seasonal rates, packages, the price list of extra charges and the bill settings
         Route::get('/rates', [RateApiController::class, 'index'])->name('rates.index');
+        Route::put('/billing', [RateApiController::class, 'updateBilling'])->name('billing.update');
         foreach (['room-types' => 'Type', 'seasons' => 'Season', 'packages' => 'Package', 'charge-items' => 'Item'] as $path => $kind) {
             $param = strtolower($kind);
             Route::post("/$path",             [RateApiController::class, "store$kind"])->name("$path.store");

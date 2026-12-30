@@ -755,7 +755,7 @@ function _escposBuffer(receipt, paperWidth, margins = {}, logo = null) {
     if (receipt.barcode) { feed(1); barcode(receipt.barcode); }
     feed(1);
     alignC(); boldOn();
-    println(ctr(String(receipt.footer || '')));
+    for (const l of String(receipt.footer || '').split('\n')) println(ctr(l));
     boldOff();
     feed(3);
     feedMm(mg.bottom);

@@ -13,13 +13,14 @@ use Modules\Hotel\Models\HotelBookingCharge;
 use Modules\Hotel\Models\HotelChargeItem;
 use Modules\Hotel\Models\HotelPayment;
 use Modules\Hotel\Services\HotelBillService;
+use Modules\Hotel\Services\HotelSettingsService;
 
 /** The guest's bill: rooms, package, extra charges, discount and payments. */
 class BillApiController extends HotelApiController
 {
     use FormatsBookings;
 
-    public function __construct(private readonly HotelBillService $bills) {}
+    public function __construct(private readonly HotelBillService $bills, private readonly HotelSettingsService $settings) {}
 
     public function show(Request $request, int $booking): JsonResponse
     {
@@ -155,6 +156,7 @@ class BillApiController extends HotelApiController
                 'by'     => $e->user_name,
                 'at'     => $e->created_at?->toIso8601String(),
             ]),
+            'printed' => $this->settings->printed($this->businessOrAbort($request)), // extra lines on the printed bill
             'items'   => HotelChargeItem::where('business_id', $booking->business_id)->orderBy('name')->get()
                 ->map(fn (HotelChargeItem $i) => ['id' => (int) $i->id, 'name' => $i->name, 'price' => (float) $i->price]),
         ]]);

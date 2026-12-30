@@ -12,22 +12,40 @@ use Modules\Hotel\Models\HotelRoomType;
 use Modules\Hotel\Models\HotelSeason;
 use Modules\Hotel\Models\HotelSeasonPrice;
 use Modules\Hotel\Services\HotelRateService;
+use Modules\Hotel\Services\HotelSettingsService;
 
 /** Room types, seasonal rates, packages and the price list of extra charges. */
 class RateApiController extends HotelApiController
 {
-    public function __construct(private readonly HotelRateService $rates) {}
+    public function __construct(private readonly HotelRateService $rates, private readonly HotelSettingsService $settings) {}
 
     public function index(Request $request): JsonResponse
     {
-        $id = $this->business($request)->id;
+        $business = $this->business($request);
+        $id = $business->id;
 
         return response()->json(['data' => [
             'types'    => HotelRoomType::where('business_id', $id)->orderBy('price_per_night')->orderBy('name')->get()->map($this->formatType(...)),
             'seasons'  => HotelSeason::with('prices')->where('business_id', $id)->orderBy('start_date')->get()->map($this->formatSeason(...)),
             'packages' => HotelPackage::where('business_id', $id)->orderBy('price')->orderBy('name')->get()->map($this->formatPackage(...)),
             'extras'   => HotelChargeItem::where('business_id', $id)->orderBy('name')->get()->map($this->formatItem(...)),
+            'billing'  => $this->settings->get($business),
         ]]);
+    }
+
+    /** Service charge, taxes and the text on the printed bill. */
+    public function updateBilling(Request $request): JsonResponse
+    {
+        $business = $this->business($request);
+        $this->settings->save($business, $request->validate([
+            'service_percent' => ['required', 'numeric', 'decimal:0,2', 'min:0', 'max:100'],
+            'tax_rule_ids'    => ['present', 'array'],
+            'tax_rule_ids.*'  => ['string', 'max:36'],
+            'tax_number'      => ['nullable', 'string', 'max:60'],
+            'note'            => ['nullable', 'string', 'max:200'],
+        ], [], ['service_percent' => 'service charge']));
+
+        return response()->json(['data' => $this->settings->get($business)]);
     }
 
     // ── Room types ──────────────────────────────────────────────────────────

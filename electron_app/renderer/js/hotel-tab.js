@@ -26,6 +26,21 @@ window.HotelTab = (() => {
   const nightsBetween = (from, to) => { const utc = s => Date.UTC(...s.split('-').map((v, i) => i === 1 ? v - 1 : +v)); return Math.round((utc(to) - utc(from)) / 864e5); };
   const niceDate = (date, opts = { day: 'numeric', month: 'short', year: 'numeric' }) => new Date(`${date}T00:00:00`).toLocaleDateString('en-GB', opts);
 
+  /**
+   * Service charge and taxes on an amount, for a price that is not saved yet. The server does the
+   * same in HotelBooking::addOns() and its answer is what counts.
+   */
+  function addOns(base, rates) {
+    const r2 = v => Math.round((v + Number.EPSILON) * 100) / 100;
+    const service = r2(base * (rates?.service_percent || 0) / 100);
+    return [
+      { name: `Service charge (${rates?.service_percent}%)`, amount: service },
+      ...(rates?.tax_lines || []).map(t => t.type === 'flat' ? { name: t.name, amount: base > 0 ? t.value : 0 }
+        : { name: `${t.name} (${t.value}%)`, amount: r2((base + service) * t.value / 100) }),
+    ].filter(l => l.amount > 0);
+  }
+  const withAddOns = (base, rates) => Math.round((base + addOns(base, rates).reduce((n, l) => n + l.amount, 0)) * 100) / 100;
+
   // ── Views ───────────────────────────────────────────────────────────────
   const allowed = v => hasMemberPerm(VIEWS[v].perm);
 
@@ -67,5 +82,5 @@ window.HotelTab = (() => {
     window.HotelBookings.create();
   });
 
-  return { open, go, refresh, errorOf, plural, today, addDays, nightsBetween, niceDate };
+  return { open, go, refresh, errorOf, plural, today, addDays, nightsBetween, niceDate, addOns, withAddOns };
 })();

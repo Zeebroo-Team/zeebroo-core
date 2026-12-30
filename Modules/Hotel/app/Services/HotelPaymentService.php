@@ -92,7 +92,10 @@ class HotelPaymentService
         foreach ($booking->charges as $c) {
             $lines[] = [$c->name, (float) $c->quantity, (float) $c->price, (float) $c->total];
         }
-        $this->sell($business, $booking, $user, $lines, $bill['subtotal'], $bill['discount'], $unpaid, 'Hotel booking');
+        foreach ($bill['add_ons'] as $a) {
+            $lines[] = $this->line($a['name'], 1, $a['amount']);
+        }
+        $this->sell($business, $booking, $user, $lines, round($bill['total'] + $bill['discount'], 2), $bill['discount'], $unpaid, 'Hotel booking');
         $booking->update(['bill_reopened' => false]);
     }
 

@@ -17,6 +17,7 @@ class HotelBookingService
     public function __construct(
         private readonly HotelAvailabilityService $availability,
         private readonly HotelPaymentService $payments,
+        private readonly HotelSettingsService $settings,
     ) {}
 
     /**
@@ -34,7 +35,7 @@ class HotelBookingService
             Business::whereKey($business->id)->lockForUpdate()->first(); // one booking at a time per hotel
             $booking = $booking
                 ? HotelBooking::with('lines')->findOrFail($booking->id)
-                : new HotelBooking(['business_id' => $business->id]);
+                : new HotelBooking(['business_id' => $business->id] + $this->settings->rates($business));
             if ($booking->status !== 'confirmed') {
                 $this->fail('status', in_array($booking->status, ['checked_in', 'checked_out'], true)
                     ? 'The guest has checked in. Use the front desk to change the stay.'
@@ -92,8 +93,13 @@ class HotelBookingService
             if (abs((float) $booking->total - (float) $data['total']) >= 0.01) {
                 $this->fail('total', 'The prices were changed while this window was open. Check the new total and continue.');
             }
+            // The full price with service charge and tax, for a booking not saved yet. The rates may have changed meanwhile
+            $full = $booking->exists ? 0 : round((float) $booking->total + array_sum(array_column($booking->addOns((float) $booking->total), 'amount')), 2);
+            if (! $booking->exists && isset($data['bill_total']) && abs($full - (float) $data['bill_total']) >= 0.05) {
+                $this->fail('total', 'The service charge or tax was changed while this window was open. Check the new total and continue.');
+            }
             $advance = $booking->exists ? 0 : round((float) ($data['advance_amount'] ?? 0), 2);
-            if ($advance > (float) $booking->total) {
+            if ($advance > $full) {
                 $this->fail('advance_amount', 'The advance cannot be more than the total.');
             }
 

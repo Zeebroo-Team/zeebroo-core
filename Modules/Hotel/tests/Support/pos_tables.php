@@ -22,7 +22,7 @@ function hotelPosTables(): void
         }
         $t->timestamps();
     });
-    $table('settings', ['settingable_id'], ['settingable_type', 'key', 'value', 'type', 'group']);
+    $table('settings', ['scope_id'], ['scope_type', 'key', 'value', 'value_type']);
     $table('accounts', ['business_id'], ['name'], ['current_balance']);
     $table('ledger_transactions', ['business_id', 'user_id', 'transactionable_id', 'deduct_account_id', 'period_number', 'periods_total_snapshot'],
         ['transactionable_type', 'occurrence_date', 'currency', 'cadence_snapshot', 'meta'], ['amount']);

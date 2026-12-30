@@ -43,6 +43,7 @@ beforeEach(function () {
         'Hotel/database/migrations/2026_12_30_130000_create_hotel_stays_table.php',
         'Hotel/database/migrations/2026_12_30_140000_create_hotel_bill_tables.php',
         'Hotel/database/migrations/2026_12_30_150000_create_hotel_payments_table.php',
+        'Hotel/database/migrations/2026_12_30_160000_add_service_charge_and_tax_to_hotel_bookings.php',
     ] as $file) {
         (require base_path("Modules/$file"))->up();
     }
