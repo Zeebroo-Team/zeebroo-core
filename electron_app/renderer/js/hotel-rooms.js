@@ -4,7 +4,7 @@
 // price list of extra charges. The bill settings (service charge, tax) open from here too.
 // Server side: Modules/Hotel RoomApiController + RateApiController. Changes need the internet.
 window.HotelRooms = (() => {
-  const { errorOf, plural, today, niceDate } = window.HotelTab;
+  const { errorOf, plural, today, niceDate, floorLabel, byFloor, twoLines: two } = window.HotelTab;
   const VIEWS = {
     rooms:    { add: 'Add Room',      form: 'room' },
     types:    { add: 'Add Room Type', form: 'type' },
@@ -101,24 +101,6 @@ window.HotelRooms = (() => {
     list.innerHTML = rows.length ? `<div class="htl-cards">${rows.map(row).join('')}</div>` : emptyHtml(icon, title, escHtml(text));
   }
 
-  const isGround = f => /^(g|ground)( floor)?$/i.test(f);
-  /** "1", "1 floor", "1st floor" and "Floor 1" are all typed by hand and all mean "Floor 1". */
-  function floorLabel(room) {
-    const f = String(room.floor ?? '').trim();
-    if (!f) return '';
-    if (isGround(f)) return 'Ground floor';
-    const n = f.match(/^(?:floor\s*)?(\d+)(?:st|nd|rd|th)?(?:\s*floor)?$/i);
-    if (n) return `Floor ${Number(n[1])}`;
-    return /floor/i.test(f) ? f : /^\d/.test(f) ? `Floor ${f}` : `${f} floor`;
-  }
-  // Ground floor first, then 1, 2, 10... Rooms without a floor go last.
-  const floorRank = label => !label ? 2 : isGround(label) ? 0 : 1;
-  const natural = (a, b) => String(a).localeCompare(String(b), undefined, { numeric: true });
-  function byFloor(a, b) {
-    const x = floorLabel(a), y = floorLabel(b);
-    return floorRank(x) - floorRank(y) || natural(x, y) || natural(a.name, b.name);
-  }
-
   function renderRooms(list) {
     const q = st.q.toLowerCase();
     const rows = st.rooms.filter(r => FILTERS[st.status](r)
@@ -164,7 +146,6 @@ window.HotelRooms = (() => {
     const rate = type && tonight(type);
     const [key, label] = r.condition === 'out_of_order' ? ['ooo', 'Out of order'] : r.is_occupied ? ['occupied', 'Occupied'] : ['vacant', 'Vacant'];
     const name = escAttr(r.name);
-    const two = (main, small) => `<b title="${escAttr(main)}">${escHtml(main)}</b>${small ? `<small title="${escAttr(small)}">${escHtml(small)}</small>` : ''}`;
     const none = '<span class="htl-none">-</span>';
     const choice = (condition, text) => {
       const on = r.condition === condition, blocked = condition === 'out_of_order' && r.is_occupied;

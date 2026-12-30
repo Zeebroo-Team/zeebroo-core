@@ -28,6 +28,10 @@ const API = (() => {
     if (res.offline && method !== 'GET' && res.status >= 200 && res.status < 300 && path !== '/online/checkout') {
       window.dispatchEvent(new CustomEvent('api-saved-offline', { detail: res.body?.message }));
     }
+    // A hotel booking, room or cleaning changed: the red numbers on the hotel tabs may be different
+    if (method !== 'GET' && path.startsWith('/hotel/') && res.status >= 200 && res.status < 300) {
+      window.dispatchEvent(new CustomEvent('api-hotel-changed'));
+    }
     return res;
   }
 
@@ -729,6 +733,7 @@ const API = (() => {
     rstReservationStatus:   (id, status, opts = {}) => request('PATCH', `/restaurant/reservations/${id}/status`, { status, ...opts }),
     rstDeleteReservation:   (id)        => request('DELETE', `/restaurant/reservations/${id}`),
 
+    hotelAlerts:     (today)    => request('GET',    `/hotel/alerts?today=${today}`), // red numbers on the tabs (js/hotel-tab.js)
     // Hotel rooms (js/hotel-rooms.js)
     hotelRooms:      ()         => request('GET',    '/hotel/rooms'),
     hotelCreateRoom: (body)     => request('POST',   '/hotel/rooms', body),
@@ -776,6 +781,10 @@ const API = (() => {
     hotelHousekeepingAssign:   (body)  => request('POST', '/hotel/housekeeping/assign', body),
     hotelHousekeepingSettings: (body)  => request('PUT',  '/hotel/housekeeping/settings', body),
     hotelHousekeepingDo: (roomId, what, body) => request('POST', `/hotel/housekeeping/${roomId}/${what}`, body), // start | finish | undo
+    hotelProblems:        ()     => request('GET',  '/hotel/housekeeping/problems'),
+    hotelProblemReport:   (body) => request('POST', '/hotel/housekeeping/problems', body),
+    hotelProblemDo: (id, what, body) => request('POST', `/hotel/housekeeping/problems/${id}/${what}`, body), // fix | reopen
+    hotelCleaningHistory: (params) => request('GET', `/hotel/housekeeping/history?${new URLSearchParams(params)}`),
     hotelGuests:         (q)        => request('GET',    `/hotel/guests?q=${encodeURIComponent(q)}`),
 
     // User Management

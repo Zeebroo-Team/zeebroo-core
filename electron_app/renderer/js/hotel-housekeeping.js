@@ -1,10 +1,11 @@
 'use strict';
 
-// Hotel > Housekeeping: the rooms to clean today, who cleans them, start and finish.
+// Hotel > Housekeeping: the rooms to clean today, who cleans them, start and finish. It also
+// switches to Problems (hotel-problems.js) and History (hotel-cleaning-history.js).
 // Server side: Modules/Hotel HousekeepingApiController. Every answer is the whole list, without
-// guest names or prices. Cleaners also use this on a phone, so it has big buttons and one column.
+// guest names or prices. Cleaners also use this on a phone, where each row becomes a card with big buttons.
 window.HotelHousekeeping = (() => {
-  const { errorOf, plural, today } = window.HotelTab;
+  const { errorOf, plural, today, floorLabel, byFloor, twoLines } = window.HotelTab;
   const LIVE_MS = 30000;
   const GROUPS = [
     { key: 'first',    title: 'Clean first', text: 'Guests arrive today and need these rooms' },
@@ -15,6 +16,12 @@ window.HotelHousekeeping = (() => {
 
   const st = { rooms: [], staff: [], me: null, daily: true, who: 'all', picked: new Set(), loaded: false, shown: '', seq: 0, timer: null, loading: false };
   let busy = false;
+  const PARTS = {
+    cleaning: { load: quiet => loadList(quiet), reset: () => resetList() },
+    problems: window.HotelProblems,
+    history:  window.HotelCleaningHistory,
+  };
+  let part = 'cleaning';
   let w = null; // the assign window: { rooms, q, name } - name: undefined not chosen, null nobody
 
   const same = (a, b) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
@@ -23,15 +30,50 @@ window.HotelHousekeeping = (() => {
   const FILTERS = { all: () => true, mine: r => same(r.staff, st.me), none: r => !r.staff && isOpen(r) };
   const inFilter = r => (FILTERS[st.who] || (x => same(x.staff, st.who.slice(5))))(r); // 'name:Kamal'
 
+  // ── Parts ───────────────────────────────────────────────────────────────
+  const canManage = () => hasMemberPerm('hotel_rooms');
+
+  /** Runs each time Housekeeping opens, and when another part is chosen. */
+  function load() {
+    if (part === 'history' && !canManage()) part = 'cleaning';
+    $$('#hhk-seg [data-part]').forEach(b => {
+      const on = b.dataset.part === part;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', String(on));
+      b.hidden = b.dataset.part === 'history' && !canManage();
+    });
+    $$('#hotel-housekeeping-view [data-on]').forEach(el => { el.hidden = !el.dataset.on.split(' ').includes(part); });
+    $('#panel-hotel .htl-legend[data-for="housekeeping"]').hidden = part !== 'cleaning';
+    paintDaily();
+    clearInterval(st.timer);
+    st.timer = setInterval(tick, LIVE_MS);
+    PARTS[part].load();
+  }
+
+  function tick() {
+    if (!$('#panel-hotel').classList.contains('active') || $('#hotel-housekeeping-view').style.display === 'none') {
+      clearInterval(st.timer);
+      return;
+    }
+    if (!document.hidden && !st.loading && !busy) PARTS[part].load(true);
+  }
+
+  function reset() {
+    clearInterval(st.timer);
+    part = 'cleaning';
+    countProblems(0);
+    Object.values(PARTS).forEach(p => p.reset());
+  }
+
+  const countProblems = n => { $('#hhk-problems').textContent = n || ''; };
+  /** A problem was reported or fixed: its room may be off or on the cleaning list now. */
+  const changed = () => { if (part === 'cleaning') loadList(true); };
+
   // ── Loading ─────────────────────────────────────────────────────────────
   /** quiet: the automatic refresh, which must not disturb what is on screen. */
-  async function load(quiet = false) {
+  async function loadList(quiet = false) {
     const seq = ++st.seq;
-    if (!quiet) {
-      clearInterval(st.timer);
-      st.timer = setInterval(tick, LIVE_MS);
-      if (!st.loaded) $('#hhk-list').innerHTML = '<div class="finance-loading"><i class="fa fa-spinner fa-spin"></i> Loading...</div>';
-    }
+    if (!quiet && !st.loaded) $('#hhk-list').innerHTML = '<div class="finance-loading"><i class="fa fa-spinner fa-spin"></i> Loading...</div>';
     st.loading = true;
     const res = await API.hotelHousekeeping(today()).catch(() => ({ status: 0 }));
     if (seq !== st.seq) return; // a newer list is here already
@@ -44,18 +86,11 @@ window.HotelHousekeeping = (() => {
       <button type="button" class="htl-btn" data-hhk="retry">Try again</button></div>`;
   }
 
-  function tick() {
-    if (!$('#panel-hotel').classList.contains('active') || $('#hotel-housekeeping-view').style.display === 'none') {
-      clearInterval(st.timer);
-      return;
-    }
-    if (!document.hidden && !st.loading && !busy) load(true);
-  }
-
   function show(data) {
     st.seq++; // a list that was asked for before this one is old now
     st.loading = false;
     Object.assign(st, data, { loaded: true });
+    countProblems(data.open_problems);
     const open = new Set(st.rooms.filter(isOpen).map(r => r.id));
     st.picked.forEach(id => { if (!open.has(id)) st.picked.delete(id); });
     const key = JSON.stringify(data);
@@ -68,13 +103,17 @@ window.HotelHousekeeping = (() => {
     Object.assign(st, { rooms: [], staff: [], me: null, loaded: false, shown: '' });
     st.picked.clear();
     ['#hhk-tabs', '#hhk-list', '#hhk-bar'].forEach(id => { $(id).innerHTML = ''; });
-    $('#hhk-daily-wrap').hidden = true;
+    paintDaily();
+  }
+
+  function paintDaily() {
+    $('#hhk-daily').checked = st.daily;
+    $('#hhk-daily-wrap').hidden = part !== 'cleaning' || !st.loaded || !canManage();
   }
 
   /** Another business: forget its rooms. */
-  function reset() {
+  function resetList() {
     st.seq++;
-    clearInterval(st.timer);
     st.who = 'all';
     st.loading = false;
     clear();
@@ -95,42 +134,47 @@ window.HotelHousekeeping = (() => {
     st.who = chosen;
   }
 
-  function cardHtml(r) {
-    const done = r.group === 'done', on = st.picked.has(r.id);
-    const [tone, stage] = done ? ['is-ready', 'Clean'] : r.started_at ? ['', 'Being cleaned'] : ['is-dirty', 'To clean'];
-    const row = (label, value) => `<div class="htl-card-row"><span>${label}</span><b>${value}</b></div>`;
-    return `<div class="htl-card hhk-card${on ? ' is-on' : ''}${done ? ' is-done' : ''}" data-id="${r.id}">
-      <div class="htl-card-top"><span class="htl-card-ico"><i class="fa ${done ? 'fa-check' : 'fa-broom'}"></i></span>
-        <div class="htl-info"><div class="htl-card-name">${escHtml(r.name)}</div>
-          <div class="htl-card-sub">${escHtml([r.floor && `Floor: ${r.floor}`, r.type_name].filter(Boolean).join(' - ') || 'Room')}</div></div>
-        <span class="hbk-stage ${tone}">${stage}</span>
-        ${done ? '' : `<button type="button" class="hhk-check" data-hhk="pick" aria-pressed="${on}" aria-label="Select room ${escAttr(r.name)}"><i class="fa ${on ? 'fa-circle-check' : 'fa-circle'}"></i></button>`}
-      </div>
-      <div class="htl-card-group">
-        ${row('Why', escHtml(r.reason))}
-        ${done ? row('Cleaned by', escHtml(r.staff || '-')) + row('At', escHtml(clock(r.done_at)))
-          : row('Cleaner', `<button type="button" class="hhk-who" data-hhk="who">${escHtml(r.staff || 'Choose')} <i class="fa fa-chevron-right"></i></button>`)
-            + (r.started_at ? row('Started', escHtml(clock(r.started_at))) : '')}
-      </div>
-      <div class="htl-card-acts">${done ? '<button type="button" class="htl-btn" data-hhk="undo"><i class="fa fa-rotate-left"></i> Undo</button>'
+  /** One line per room, like Rooms & Rates. data-label: the name of the value on a phone. */
+  function rowHtml(r, withCheck) {
+    const done = r.group === 'done', on = st.picked.has(r.id), name = escAttr(r.name);
+    const [tone, stage] = done ? ['clean', 'Clean'] : r.started_at ? ['cleaning', 'Being cleaned'] : ['dirty', 'To clean'];
+    const floor = floorLabel(r), time = done ? r.done_at : r.started_at;
+    const none = '<span class="htl-none">-</span>';
+    const problems = r.problems.join(', ');
+    return `<tr class="${on ? 'is-on' : ''}${done ? ' is-done' : ''}" data-id="${r.id}">
+      ${withCheck ? `<td class="hhk-col-check">${done ? '' : `<button type="button" class="hhk-check" data-hhk="pick" aria-pressed="${on}" aria-label="Select room ${name}"><i class="fa ${on ? 'fa-circle-check' : 'fa-circle'}"></i></button>`}</td>` : ''}
+      <td class="htl-col-room"><div><span class="htl-room-no" title="${name}">${escHtml(r.name)}</span><span>${twoLines(r.type_name || 'No room type')}</span></div></td>
+      <td class="htl-col-floor${floor ? '' : ' is-none'}" data-label="Floor">${floor ? `<span title="${escAttr(floor)}">${escHtml(floor)}</span>` : none}</td>
+      <td class="hhk-col-status"><span class="htl-pill is-${tone}">${stage}</span></td>
+      <td class="hhk-col-why" data-label="Why"><div>${twoLines(r.reason)}${problems ? `<small class="hhk-problem" title="${escAttr(problems)}"><i class="fa fa-screwdriver-wrench"></i> ${escHtml(problems)}</small>` : ''}</div></td>
+      <td class="hhk-col-who" data-label="${done ? 'Cleaned by' : 'Cleaner'}">${done ? (r.staff ? twoLines(r.staff) : none)
+        : `<button type="button" class="hhk-who" data-hhk="who" title="${escAttr(r.staff || 'Choose cleaner')}"><span>${escHtml(r.staff || 'Choose')}</span> <i class="fa fa-chevron-right"></i></button>`}</td>
+      <td class="hhk-col-time${time ? '' : ' is-none'}" data-label="Time"><div>${time ? twoLines(clock(time), done ? 'Finished' : 'Started') : none}</div></td>
+      <td class="hhk-acts"><div>${done ? '<button type="button" class="htl-btn" data-hhk="undo"><i class="fa fa-rotate-left"></i> Undo</button>'
         : `${r.started_at ? '' : '<button type="button" class="htl-btn" data-hhk="start"><i class="fa fa-play"></i> Start cleaning</button>'}
-          <button type="button" class="htl-btn is-main" data-hhk="finish"><i class="fa fa-check"></i> Clean</button>`}</div>
-    </div>`;
+          <button type="button" class="htl-btn is-main" data-hhk="finish"><i class="fa fa-check"></i> Clean</button>`}
+        <button type="button" class="htl-btn is-icon" data-hhk="problem" title="Report a problem" aria-label="Report a problem in room ${name}"><i class="fa fa-screwdriver-wrench"></i></button></div></td>
+    </tr>`;
+  }
+
+  function tableHtml(rooms) {
+    const withCheck = rooms.some(isOpen);
+    const groups = GROUPS.map(g => {
+      const mine = rooms.filter(r => r.group === g.key).sort(byFloor);
+      return mine.length ? `<tbody><tr class="hhk-group"><th colspan="${withCheck ? 8 : 7}" scope="rowgroup"><div class="htl-floor-head">${g.title}<span>${[plural(mine.length, 'room'), g.text].filter(Boolean).join(' - ')}</span>
+        ${g.key === 'done' ? '' : `<button type="button" class="hhk-link" data-hhk="group" data-group="${g.key}">Select all</button>`}</div></th></tr>
+        ${mine.map(r => rowHtml(r, withCheck)).join('')}</tbody>` : '';
+    }).join('');
+    return `<div class="htl-rooms"><table class="htl-table hhk-table"><thead><tr>${withCheck ? '<th></th>' : ''}<th>Room</th><th>Floor</th><th>Status</th><th>Why</th><th>Cleaner</th><th>Time</th><th></th></tr></thead>${groups}</table></div>`;
   }
 
   function render() {
     renderTabs();
     const rooms = st.rooms.filter(inFilter);
-    $('#hhk-list').innerHTML = GROUPS.map(g => {
-      const mine = rooms.filter(r => r.group === g.key);
-      return mine.length ? `<section class="htl-floor"><div class="htl-floor-head">${g.title}<span>${[plural(mine.length, 'room'), g.text].filter(Boolean).join(' - ')}</span>
-        ${g.key === 'done' ? '' : `<button type="button" class="hhk-link" data-hhk="group" data-group="${g.key}">Select all</button>`}</div>
-        <div class="htl-cards">${mine.map(cardHtml).join('')}</div></section>` : '';
-    }).join('') || `<div class="finance-empty"><div class="finance-empty-icon"><i class="fa fa-broom"></i></div>
+    $('#hhk-list').innerHTML = rooms.length ? tableHtml(rooms) : `<div class="finance-empty"><div class="finance-empty-icon"><i class="fa fa-broom"></i></div>
       ${st.rooms.length ? '<p>No rooms here</p><span>Choose All to see every room.</span>'
         : '<p>Nothing to clean now</p><span>Rooms show here after check-out, and each day while a guest stays.</span>'}</div>`;
-    $('#hhk-daily').checked = st.daily;
-    $('#hhk-daily-wrap').hidden = !hasMemberPerm('hotel_rooms');
+    paintDaily();
     renderBar();
   }
 
@@ -143,14 +187,14 @@ window.HotelHousekeeping = (() => {
       : `<span>${left} to clean, ${st.rooms.length - left} done today</span>`;
   }
 
-  /** Only the card changes, so the list does not jump. */
+  /** Only the row changes, so the list does not jump. */
   function setPicked(ids, on) {
     ids.forEach(id => {
       st.picked[on ? 'add' : 'delete'](id);
-      const card = $(`#hhk-list .hhk-card[data-id="${id}"]`);
-      const check = card?.querySelector('.hhk-check');
+      const row = $(`#hhk-list tr[data-id="${id}"]`);
+      const check = row?.querySelector('.hhk-check');
       if (!check) return;
-      card.classList.toggle('is-on', on);
+      row.classList.toggle('is-on', on);
       check.setAttribute('aria-pressed', String(on));
       check.firstElementChild.className = `fa ${on ? 'fa-circle-check' : 'fa-circle'}`;
     });
@@ -174,7 +218,7 @@ window.HotelHousekeeping = (() => {
     } else {
       toast(errorOf(res, 'Could not save. Try again.'), 'error');
       render();
-      load(true); // somebody else may have changed it
+      loadList(true); // somebody else may have changed it
     }
   }
 
@@ -258,6 +302,12 @@ window.HotelHousekeeping = (() => {
   }
 
   // ── Wiring ──────────────────────────────────────────────────────────────
+  $('#hhk-seg').addEventListener('click', e => {
+    const b = e.target.closest('[data-part]');
+    if (!b || busy || b.dataset.part === part) return;
+    part = b.dataset.part;
+    load();
+  });
   $('#hhk-tabs').addEventListener('click', e => {
     const tab = e.target.closest('[data-who]');
     if (!tab || busy) return;
@@ -268,7 +318,7 @@ window.HotelHousekeeping = (() => {
   $('#hhk-list').addEventListener('click', e => {
     const btn = e.target.closest('[data-hhk]');
     const what = btn?.dataset.hhk;
-    if (what === 'retry') { load(); return; }
+    if (what === 'retry') { loadList(); return; }
     if (busy) return;
     if (what === 'group') {
       const ids = st.rooms.filter(r => r.group === btn.dataset.group && inFilter(r)).map(r => r.id);
@@ -278,6 +328,7 @@ window.HotelHousekeeping = (() => {
     const room = st.rooms.find(r => r.id === Number(e.target.closest('[data-id]')?.dataset.id));
     if (!room) return;
     if (what === 'who') openAssign([room.id]);
+    else if (what === 'problem') window.HotelProblems.report(room);
     else if (DONE[what]) act(what, room, btn);
     else if (isOpen(room)) setPicked([room.id], !st.picked.has(room.id));
   });
@@ -305,5 +356,5 @@ window.HotelHousekeeping = (() => {
   ['#hhk-cancel', '#hhk-close'].forEach(id => $(id).addEventListener('click', close));
   $('#hhk-modal').addEventListener('mousedown', e => { if (e.target.id === 'hhk-modal') close(); });
 
-  return { load, reset };
+  return { load, reset, countProblems, changed };
 })();

@@ -13653,15 +13653,65 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
       <!-- ── Housekeeping view (js/hotel-housekeeping.js) ── -->
       <div id="hotel-housekeeping-view" style="display:none;flex-direction:column;flex:1;overflow:hidden">
         <div class="finance-toolbar htl-toolbar">
+          <div class="htl-seg" id="hhk-seg" role="group" aria-label="Housekeeping">
+            <button type="button" class="htl-seg-btn active" data-part="cleaning" aria-pressed="true"><i class="fa fa-broom"></i> Cleaning</button>
+            <button type="button" class="htl-seg-btn" data-part="problems" aria-pressed="false"><i class="fa fa-screwdriver-wrench"></i> Problems <span id="hhk-problems"></span></button>
+            <button type="button" class="htl-seg-btn" data-part="history" aria-pressed="false"><i class="fa fa-clock-rotate-left"></i> History</button>
+          </div>
+          <div class="finance-search-wrap" data-on="history" hidden>
+            <i class="fa fa-magnifying-glass"></i>
+            <input type="text" id="hch-search" maxlength="100" placeholder="Search room or cleaner...">
+          </div>
+          <select id="hch-period" class="rst-order-type-sel" title="Dates" data-on="history" hidden>
+            <option value="today">Today</option>
+            <option value="7">Last 7 days</option>
+            <option value="30">Last 30 days</option>
+            <option value="month">This month</option>
+            <option value="last_month">Last month</option>
+            <option value="custom">Custom dates</option>
+          </select>
+          <span data-on="history" hidden><span class="rrp-custom" id="hch-custom" hidden>
+            <input type="date" id="hch-from" aria-label="From"> to <input type="date" id="hch-to" aria-label="To">
+          </span></span>
           <label class="hhk-daily" id="hhk-daily-wrap" title="Rooms of guests who stay another night are on the list each day" hidden>
             <input type="checkbox" class="mac-switch" id="hhk-daily" role="switch"> Clean occupied rooms every day
           </label>
+          <button type="button" class="finance-create-btn" id="hpb-report" data-on="cleaning problems"><i class="fa fa-screwdriver-wrench"></i> <span>Report Problem</span></button>
         </div>
-        <div class="rst-status-tabs" id="hhk-tabs"></div>
-        <div class="finance-cards-wrap">
-          <div class="finance-cards-area" id="hhk-list"></div>
+        <div class="hhk-part" data-on="cleaning">
+          <div class="rst-status-tabs" id="hhk-tabs"></div>
+          <div class="finance-cards-wrap">
+            <div class="finance-cards-area" id="hhk-list"></div>
+          </div>
+          <div class="finance-footer hhk-bar" id="hhk-bar"></div>
         </div>
-        <div class="finance-footer hhk-bar" id="hhk-bar"></div>
+        <!-- js/hotel-problems.js -->
+        <div class="hhk-part" data-on="problems" hidden>
+          <div class="rst-status-tabs" id="hpb-tabs">
+            <button type="button" class="rst-status-tab active" data-list="open">Open <span class="rst-tab-cnt"></span></button>
+            <button type="button" class="rst-status-tab" data-list="fixed">Fixed</button>
+          </div>
+          <div class="finance-cards-wrap">
+            <div class="finance-cards-area" id="hpb-list"></div>
+          </div>
+        </div>
+        <!-- js/hotel-cleaning-history.js -->
+        <div class="hhk-part" data-on="history" hidden>
+          <div class="rst-status-tabs" id="hch-tabs">
+            <button type="button" class="rst-status-tab active" data-list="rows">Rooms cleaned <span class="rst-tab-cnt"></span></button>
+            <button type="button" class="rst-status-tab" data-list="cleaners">By cleaner <span class="rst-tab-cnt"></span></button>
+          </div>
+          <div class="finance-cards-wrap">
+            <div class="finance-cards-area" id="hch-list"></div>
+          </div>
+          <div class="finance-footer rsv-footer">
+            <span id="hch-count"></span>
+            <span class="rsv-pager" id="hch-pager" style="display:none">
+              <button type="button" data-step="-1" title="Previous page"><i class="fa fa-chevron-left"></i></button>
+              <button type="button" data-step="1" title="Next page"><i class="fa fa-chevron-right"></i></button>
+            </span>
+          </div>
+        </div>
       </div>
 
       <!-- ── Rooms & Rates view (js/hotel-rooms.js) ── -->
@@ -27524,6 +27574,26 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
   </div>
 </div>
 
+<!-- Room problem window: choose room, report, fixed (js/hotel-problems.js) -->
+<div id="hpb-modal" class="modal-overlay mac-overlay" style="display:none">
+  <div class="mac-window rst-pow-window hbk-window is-narrow" id="hpb-window" role="dialog" aria-modal="true" aria-labelledby="hpb-title">
+    <div class="mac-titlebar">
+      <div class="mac-title">
+        <span class="mac-title-icon"><i class="fa fa-screwdriver-wrench"></i></span>
+        <div style="min-width:0"><div class="mac-title-main" id="hpb-title">Report a Problem</div></div>
+      </div>
+      <div class="mac-win-btns" style="margin-left:auto">
+        <button type="button" class="mac-close-btn" id="hpb-close" data-mac-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
+      </div>
+    </div>
+    <div class="mac-scroll">
+      <div id="hpb-form"></div>
+      <div id="hpb-err" class="co-alert" role="alert" style="display:none"></div>
+    </div>
+    <div class="po-aim-footer mac-footer" id="hpb-footer"></div>
+  </div>
+</div>
+
 <!-- Guest bill window: bill, add charge, remove charge, discount (js/hotel-bill.js) -->
 <div id="hbl-modal" class="modal-overlay mac-overlay" style="display:none">
   <div class="mac-window rst-pow-window hbk-window is-view" id="hbl-window" role="dialog" aria-modal="true" aria-labelledby="hbl-title">
@@ -29210,6 +29280,8 @@ def zeebroo_webhook():
 <script src="js/hotel-tab.js"></script>
 <script src="js/hotel-reports.js"></script>
 <script src="js/hotel-rooms.js"></script>
+<script src="js/hotel-problems.js"></script>
+<script src="js/hotel-cleaning-history.js"></script>
 <script src="js/hotel-housekeeping.js"></script>
 <script src="js/hotel-calendar.js"></script>
 <script src="js/hotel-bookings.js"></script>

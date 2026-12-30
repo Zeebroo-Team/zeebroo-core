@@ -8586,6 +8586,7 @@ function applyFeatureVisibility() {
   if (!home_any  && _activeTab() === 'home')     activateTab('home');
   if (!svc_any  && _activeTab() === 'services') activateTab('home');
   if (!hotel_any && _activeTab() === 'hotel') activateTab('home');
+  window.HotelTab?.refreshAlerts(); // another business, feature or permission
   if (!mail_any && _activeTab() === 'mail')     activateTab('home');
   if (!crm_any   && _activeTab() === 'crm')        activateTab('home');
   if (!evt_enabled && _activeTab() === 'event-mgmt') activateTab('home');
@@ -12211,6 +12212,7 @@ function _notifPopSkippedLoan(n) {
 }
 
 async function refreshNotifBadge() {
+  window.HotelTab?.refreshAlerts(); // the hotel's red numbers ride the same 60s poll
   const res = await API.notifications({ limit: 1 });
   if (res.status !== 200) return;
   _notif.unread = res.body?.unread_count ?? 0;
@@ -66546,7 +66548,7 @@ async function submitDsCreate() {
       { key: 'hotel_rooms', label: 'Rooms & Rates', desc: 'Manage hotel rooms, room status, room types, seasonal rates and packages' },
       { key: 'hotel_bookings', label: 'Reservations', desc: 'See the booking calendar, and add, change and cancel hotel bookings' },
       { key: 'hotel_front_desk', label: 'Front Desk', desc: 'Check guests in and out, take walk-in guests, change rooms and departure dates' },
-      { key: 'hotel_housekeeping', label: 'Housekeeping', desc: 'See the rooms to clean today, start and finish cleaning, and choose who cleans. No guest names or prices' },
+      { key: 'hotel_housekeeping', label: 'Housekeeping', desc: 'See the rooms to clean today, start and finish cleaning, choose who cleans, and report problems. No guest names or prices' },
       { key: 'hotel_discount', label: 'Give discounts', desc: 'Take a % or an amount off a hotel bill, with a reason' },
       { key: 'hotel_reopen_bill', label: 'Open closed bills', desc: 'Open a hotel bill again after check-out to correct a mistake. This cancels its sale' },
       { key: 'hotel_reports', label: 'Reports', desc: 'See hotel income, occupancy, payments, bookings and discounts, and download the reports' },

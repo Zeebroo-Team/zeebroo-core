@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use Modules\Hotel\Http\Controllers\Api\AlertApiController;
 use Modules\Hotel\Http\Controllers\Api\BillApiController;
 use Modules\Hotel\Http\Controllers\Api\BookingApiController;
 use Modules\Hotel\Http\Controllers\Api\FrontDeskApiController;
@@ -8,6 +9,7 @@ use Modules\Hotel\Http\Controllers\Api\HousekeepingApiController;
 use Modules\Hotel\Http\Controllers\Api\RateApiController;
 use Modules\Hotel\Http\Controllers\Api\ReportApiController;
 use Modules\Hotel\Http\Controllers\Api\RoomApiController;
+use Modules\Hotel\Http\Controllers\Api\RoomProblemApiController;
 use Modules\Hotel\Services\HotelReportService;
 use Modules\Pos\Http\Middleware\EnsureFeatureInPlan;
 use Modules\Pos\Http\Middleware\EnsureSubscriptionSettled;
@@ -21,6 +23,9 @@ Route::middleware(['auth:sanctum', EnsureSubscriptionSettled::class, EnsureFeatu
         Route::put('/rooms/{room}',    [RoomApiController::class, 'update'])->whereNumber('room')->name('rooms.update');
         Route::delete('/rooms/{room}', [RoomApiController::class, 'destroy'])->whereNumber('room')->name('rooms.destroy');
         Route::patch('/rooms/{room}/status', [RoomApiController::class, 'status'])->whereNumber('room')->name('rooms.status');
+
+        // The red numbers on the tabs
+        Route::get('/alerts', AlertApiController::class)->name('alerts');
 
         // Reservations and calendar
         Route::get('/calendar',     [BookingApiController::class, 'calendar'])->name('calendar');
@@ -46,6 +51,11 @@ Route::middleware(['auth:sanctum', EnsureSubscriptionSettled::class, EnsureFeatu
         Route::get('/housekeeping',           [HousekeepingApiController::class, 'index'])->name('housekeeping');
         Route::post('/housekeeping/assign',   [HousekeepingApiController::class, 'assign'])->name('housekeeping.assign');
         Route::put('/housekeeping/settings',  [HousekeepingApiController::class, 'settings'])->name('housekeeping.settings');
+        Route::get('/housekeeping/history',   [HousekeepingApiController::class, 'history'])->name('housekeeping.history');
+        Route::get('/housekeeping/problems',  [RoomProblemApiController::class, 'index'])->name('housekeeping.problems');
+        Route::post('/housekeeping/problems', [RoomProblemApiController::class, 'store'])->name('housekeeping.problems.store');
+        Route::post('/housekeeping/problems/{problem}/fix',    [RoomProblemApiController::class, 'fix'])->whereNumber('problem')->name('housekeeping.problems.fix');
+        Route::post('/housekeeping/problems/{problem}/reopen', [RoomProblemApiController::class, 'reopen'])->whereNumber('problem')->name('housekeeping.problems.reopen');
         foreach (['start', 'finish', 'undo'] as $action) {
             Route::post("/housekeeping/{room}/$action", [HousekeepingApiController::class, $action])->whereNumber('room')->name("housekeeping.$action");
         }

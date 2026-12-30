@@ -3,7 +3,7 @@
 // Hotel > Reservations: the list of bookings and the booking window (dates, rooms, guest,
 // confirm), also used by the calendar. Server side: Modules/Hotel BookingApiController.
 window.HotelBookings = (() => {
-  const { errorOf, plural, today, addDays, nightsBetween, niceDate, addOns, withAddOns } = window.HotelTab;
+  const { errorOf, plural, today, addDays, nightsBetween, niceDate, addOns, withAddOns, twoLines } = window.HotelTab;
   const METHODS = { cash: 'Cash', card: 'Card', bank: 'Bank transfer', other: 'Other' };
   const DAY = { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' };
   const st = { view: 'upcoming', q: '', page: 1, last: 1, rows: [], loaded: false, seq: 0 };
@@ -54,7 +54,7 @@ window.HotelBookings = (() => {
       $('#hbk-list').innerHTML = `<div class="finance-empty"><div class="finance-empty-icon"><i class="fa fa-calendar-check"></i></div><p>${title}</p><span>${text}</span></div>`;
       return;
     }
-    // Upcoming bookings by how soon they matter; the other lists are one grid
+    // Upcoming bookings by how soon they matter; the other lists have no headings
     const now = today(), tomorrow = addDays(now, 1);
     const groups = st.view !== 'upcoming' ? [['', () => true]] : [
       ['Staying now',       b => b.status === 'checked_in'],
@@ -63,11 +63,14 @@ window.HotelBookings = (() => {
       ['Arriving tomorrow', b => b.check_in === tomorrow],
       ['Later',             b => b.check_in > tomorrow],
     ];
-    $('#hbk-list').innerHTML = groups.map(([title, only]) => {
-      const rows = st.rows.filter(only);
-      return rows.length ? `<section class="htl-floor">${title ? `<h3 class="htl-floor-head">${title}<span>${plural(rows.length, 'booking')}</span></h3>` : ''}
-        <div class="htl-cards">${rows.map(listCard).join('')}</div></section>` : '';
-    }).join('');
+    const heads = ['Guest', 'Booking', 'Status', 'Stay', 'Rooms', '#Total', st.view === 'cancelled' ? '#Paid' : '#To pay'];
+    $('#hbk-list').innerHTML = `<div class="htl-rooms"><table class="htl-table hhk-table hbk-table">
+      <thead><tr>${heads.map(h => `<th${h.startsWith('#') ? ' class="num"' : ''}>${h.replace('#', '')}</th>`).join('')}</tr></thead>
+      ${groups.map(([title, only]) => {
+        const rows = st.rows.filter(only);
+        return rows.length ? `<tbody>${title ? `<tr class="hhk-group"><th colspan="${heads.length}" scope="rowgroup"><div class="htl-floor-head">${title}<span>${plural(rows.length, 'booking')}</span></div></th></tr>` : ''}
+          ${rows.map(listRow).join('')}</tbody>` : '';
+      }).join('')}</table></div>`;
   }
 
   const cardRow = (label, value, long = false) => `<div class="htl-card-row"><span>${label}</span>${long ? `<em title="${value}">${value}</em>` : `<b>${value}</b>`}</div>`;
@@ -88,7 +91,7 @@ window.HotelBookings = (() => {
     return ['next', b.check_in === now ? 'Arrives today' : 'Confirmed'];
   }
 
-  /** Card of a booking with the given rows and buttons; the front desk uses it too. */
+  /** Card of a booking with the given rows and buttons, for the front desk. */
   function cardHtml(b, rows, acts = '') {
     const [tone, words] = stage(b);
     return `<div class="htl-card is-${tone}" data-id="${b.id}" role="button" tabindex="0">
@@ -104,12 +107,21 @@ window.HotelBookings = (() => {
       ${acts ? `<div class="htl-card-acts">${acts}</div>` : ''}</div>`;
   }
 
-  const listCard = b => cardHtml(b, [
-    cardRow('Stay', `${niceDate(b.check_in, { day: 'numeric', month: 'short' })} - ${niceDate(b.check_out, { day: 'numeric', month: 'short' })} · ${plural(nightsBetween(b.check_in, b.check_out), 'night')}`),
-    cardRow('Rooms', escHtml(roomsText(b)), true),
-    cardRow('Total', escHtml(formatMoney(b.bill_total))),
-    ['cancelled', 'no_show'].includes(b.status) ? cardRow(b.sale_number ? 'Advance kept' : 'Paid', escHtml(formatMoney(b.paid_total))) : cardRow('To pay', escHtml(formatMoney(balanceOf(b)))),
-  ].join(''));
+  /** One line per booking, like Rooms & Rates; a click opens it. data-label: the name of the value on a phone. */
+  function listRow(b) {
+    const [tone, words] = stage(b), short = { day: 'numeric', month: 'short' };
+    const closed = ['cancelled', 'no_show'].includes(b.status);
+    const cell = (label, name, main, small) => `<td class="${name}" data-label="${label}"><div>${twoLines(main, small)}</div></td>`;
+    return `<tr data-id="${b.id}" tabindex="0">
+      <td class="htl-col-room hbk-col-guest"><div><span>${twoLines(b.guest.name, b.guest.phone)}</span></div></td>
+      ${cell('Booking', 'hbk-col-ref', b.reference)}
+      <td class="hhk-col-status"><span class="htl-pill is-${tone}">${words}</span></td>
+      ${cell('Stay', 'hbk-col-stay', `${niceDate(b.check_in, short)} - ${niceDate(b.check_out, short)}`, plural(nightsBetween(b.check_in, b.check_out), 'night'))}
+      ${cell('Rooms', 'hbk-col-rooms', roomsText(b), b.package_name)}
+      ${cell('Total', 'num', formatMoney(b.bill_total))}
+      ${closed ? cell('Paid', 'num', formatMoney(b.paid_total), b.sale_number ? 'Advance kept' : 'Paid') : cell('To pay', 'num', formatMoney(balanceOf(b)))}
+    </tr>`;
+  }
 
   // ── Booking window ──────────────────────────────────────────────────────
   const STEPS = ['dates', 'rooms', 'guest', 'confirm'];
@@ -502,13 +514,13 @@ window.HotelBookings = (() => {
     if (b) { st.page += Number(b.dataset.step); load(); }
   });
   $('#hbk-add').addEventListener('click', () => create());
-  const openCard = e => {
+  const openRow = e => {
     if (e.target.closest('[data-hbk-retry]')) { load(); return; }
     const id = Number(e.target.closest('[data-id]')?.dataset.id);
     if (id) view(st.rows.find(b => b.id === id));
   };
-  $('#hbk-list').addEventListener('click', openCard);
-  $('#hbk-list').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('[data-id]')) { e.preventDefault(); openCard(e); } });
+  $('#hbk-list').addEventListener('click', openRow);
+  $('#hbk-list').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('[data-id]')) { e.preventDefault(); openRow(e); } });
 
   $('#hbk-close').addEventListener('click', close);
   // A half-filled booking is not lost by a click beside the window

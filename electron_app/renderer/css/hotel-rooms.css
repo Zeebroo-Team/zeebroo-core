@@ -29,6 +29,14 @@
 .htl-legend i.is-ooo   { background: #ff3b30; }
 .htl-legend i.is-past  { background: #8e8e93; }
 
+/* Red numbers on the tabs, and a dot on the Hotel tab itself (HotelTab.refreshAlerts) */
+#panel-hotel .fin-subnav-btn > .rb-btn-count { min-width: 17px; height: 17px; padding: 0 5px; border-radius: 9px; font-size: 10.5px; box-shadow: none; }
+.ribbon-tab.has-alert-dot::after, .sb-nav-item.has-alert-dot > i:first-child::after { content: ''; position: absolute; width: 7px; height: 7px; border-radius: 50%; background: #dc2626; }
+.ribbon-tab.has-alert-dot::after { top: 8px; right: 6px; }
+.sb-nav-item.has-alert-dot > i:first-child { position: relative; }
+.sb-nav-item.has-alert-dot > i:first-child::after { top: -3px; right: -2px; }
+@media (prefers-reduced-motion: reduce) { #panel-hotel .rb-btn-count { animation: none; } }
+
 /* Switch between rooms, types, seasons and packages */
 .htl-toolbar { flex-wrap: wrap; }
 .htl-seg {

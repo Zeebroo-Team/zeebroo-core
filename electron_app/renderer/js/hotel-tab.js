@@ -43,6 +43,82 @@ window.HotelTab = (() => {
   }
   const withAddOns = (base, rates) => Math.round((base + addOns(base, rates).reduce((n, l) => n + l.amount, 0)) * 100) / 100;
 
+  // ── Lists of rooms ──────────────────────────────────────────────────────
+  const isGround = f => /^(g|ground)( floor)?$/i.test(f);
+  /** "1", "1 floor", "1st floor" and "Floor 1" are all typed by hand and all mean "Floor 1". */
+  function floorLabel(room) {
+    const f = String(room.floor ?? '').trim();
+    if (!f) return '';
+    if (isGround(f)) return 'Ground floor';
+    const n = f.match(/^(?:floor\s*)?(\d+)(?:st|nd|rd|th)?(?:\s*floor)?$/i);
+    if (n) return `Floor ${Number(n[1])}`;
+    return /floor/i.test(f) ? f : /^\d/.test(f) ? `Floor ${f}` : `${f} floor`;
+  }
+  // Ground floor first, then 1, 2, 10... Rooms without a floor go last.
+  const floorRank = label => !label ? 2 : isGround(label) ? 0 : 1;
+  const natural = (a, b) => String(a).localeCompare(String(b), undefined, { numeric: true });
+  function byFloor(a, b) {
+    const x = floorLabel(a), y = floorLabel(b);
+    return floorRank(x) - floorRank(y) || natural(x, y) || natural(a.name, b.name);
+  }
+  /** Table cell: a bold line, and a grey one under it. */
+  const twoLines = (main, small) => `<b title="${escAttr(main)}">${escHtml(main)}</b>${small ? `<small title="${escAttr(small)}">${escHtml(small)}</small>` : ''}`;
+
+  // ── Red numbers ─────────────────────────────────────────────────────────
+  // What is waiting for somebody, on the tab and its ribbon button; the Hotel tab itself gets a dot.
+  const ALERTS = {
+    desk:         { btn: '#rb-hotel-desk',     words: a => [[a.check_in, 'to check in'], [a.check_out, 'to check out']] },
+    bookings:     { btn: '#rb-hotel-bookings', words: a => [[a.late, a.late === 1 ? 'guest has not arrived' : 'guests have not arrived']] },
+    housekeeping: { btn: '#rb-hotel-cleaning', words: a => [[a.to_clean, a.to_clean === 1 ? 'room to clean' : 'rooms to clean'], [a.problems, a.problems === 1 ? 'open problem' : 'open problems']] },
+  };
+  let alertSeq = 0;
+  let alertsOf = null; // the business whose numbers are on screen
+
+  function setCount(el, n, title) {
+    if (!el) return;
+    let badge = el.querySelector(':scope > .rb-btn-count');
+    el.classList.toggle('has-rb-count', n > 0);
+    if (!n) {
+      if (badge) { badge.remove(); el.removeAttribute('title'); }
+      return;
+    }
+    if (!badge) {
+      badge = document.createElement('span');
+      badge.className = 'rb-btn-count';
+      el.appendChild(badge);
+    }
+    badge.textContent = n > 99 ? '99+' : n;
+    el.title = title;
+  }
+
+  function paintAlerts(data) {
+    const all = [];
+    Object.entries(ALERTS).forEach(([v, { btn, words }]) => {
+      const parts = data[v] ? words(data[v]).filter(([n]) => n > 0) : [];
+      const n = parts.reduce((sum, [count]) => sum + count, 0);
+      const title = parts.map(([count, text]) => `${count} ${text}`).join(', ');
+      setCount($(`#panel-hotel .fin-subnav-btn[data-hotel="${v}"]`), n, title);
+      setCount($(btn), n, title);
+      if (n) all.push(title);
+    });
+    $$('.ribbon-tab[data-tab="hotel"], .sb-nav-item[data-tab="hotel"]').forEach(el => {
+      el.classList.toggle('has-alert-dot', all.length > 0);
+      if (all.length) el.title = all.join(', '); else el.removeAttribute('title');
+    });
+    _sbSync(); // copies the numbers to the sidebar
+  }
+
+  /** Any answer but a fresh one hides the numbers, so nobody acts on old ones. */
+  async function refreshAlerts() {
+    const seq = ++alertSeq;
+    const id = state.config?.business_id ?? null;
+    if (id !== alertsOf) { alertsOf = id; paintAlerts({}); }
+    if (!id || !hasFeature('hotel_management') || !Object.keys(ALERTS).some(allowed)) { paintAlerts({}); return; }
+    const res = await API.hotelAlerts(today()).catch(() => ({ status: 0 }));
+    if (seq === alertSeq) paintAlerts(res.status === 200 && !res.offline ? res.body?.data || {} : {});
+  }
+  window.addEventListener('api-hotel-changed', refreshAlerts);
+
   // ── Views ───────────────────────────────────────────────────────────────
   const allowed = v => hasMemberPerm(VIEWS[v].perm);
 
@@ -63,6 +139,7 @@ window.HotelTab = (() => {
     Object.keys(VIEWS).forEach(v => { $(`#hotel-${v}-view`).style.display = v === view ? 'flex' : 'none'; });
     _sbSync();
     VIEWS[view].part().load();
+    refreshAlerts();
   }
 
   /** Open the Hotel tab on one view, from anywhere. */
@@ -72,7 +149,7 @@ window.HotelTab = (() => {
   }
 
   /** Reload what is on screen, e.g. after a booking was saved. */
-  const refresh = () => { if (view) VIEWS[view].part().load(); };
+  const refresh = () => { if (view) VIEWS[view].part().load(); refreshAlerts(); };
 
   $$('#panel-hotel .fin-subnav-btn[data-hotel]').forEach(b => b.addEventListener('click', () => { view = b.dataset.hotel; open(); }));
   $('#rb-hotel-desk')?.addEventListener('click', () => go('desk'));
@@ -87,5 +164,5 @@ window.HotelTab = (() => {
     window.HotelBookings.create();
   });
 
-  return { open, go, refresh, errorOf, plural, today, addDays, nightsBetween, niceDate, addOns, withAddOns };
+  return { open, go, refresh, refreshAlerts, errorOf, plural, today, addDays, nightsBetween, niceDate, addOns, withAddOns, floorLabel, byFloor, twoLines };
 })();

@@ -44,13 +44,26 @@ body.dark .hcl-cell.is-full { color: #f87171; }
 .hcl-bar.from-before { border-top-left-radius: 0; border-bottom-left-radius: 0; }
 .hcl-bar.goes-on { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 
-/* ── Reservation cards ── */
+/* ── Booking cards on the front desk ── */
 .hbk-stage { --tone: var(--accent); flex-shrink: 0; padding: 3px 9px; border-radius: 20px; font-size: 11.5px; font-weight: 600; color: color-mix(in srgb, var(--tone) 72%, var(--text)); background: color-mix(in srgb, var(--tone) 14%, transparent); }
 .hbk-stage.is-ready { --tone: #34c759; }
 .hbk-stage.is-ooo   { --tone: #ff3b30; }
 .hbk-stage.is-dirty { --tone: #ff9500; }
 .hbk-stage.is-past  { --tone: #8e8e93; }
 .htl-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ── Reservations list: the table of hotel-rooms.css, with the groups and phone cards (.hhk-table) of hotel-housekeeping.css ── */
+.htl-pill.is-next { --tone: var(--accent); }
+.htl-pill.is-past { --tone: #8e8e93; }
+.hbk-table tbody tr:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.hbk-col-guest { max-width: 240px; }
+.hbk-col-guest span { min-width: 0; }
+.hbk-col-rooms { max-width: 260px; }
+.hbk-col-ref, .hbk-col-stay { white-space: nowrap; }
+@media (max-width: 700px) {
+  #hbk-list { padding: 12px; }
+  .hbk-table .hbk-col-guest { max-width: none; }
+}
 
 /* ── Booking window ── */
 .mac-window.hbk-window { width: 580px; }

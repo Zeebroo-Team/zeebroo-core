@@ -86,6 +86,12 @@ class HotelBooking extends Model
         return $this->belongsTo(Sale::class, 'pos_sale_id');
     }
 
+    /** Guests who can check in on this day, late ones included. */
+    public function scopeToCheckIn(Builder $query, string $today): void
+    {
+        $query->where('status', 'confirmed')->whereDate('check_in', '<=', $today)->whereDate('check_out', '>', $today);
+    }
+
     public static function reference(int $number): string
     {
         return sprintf('BK-%04d', $number);

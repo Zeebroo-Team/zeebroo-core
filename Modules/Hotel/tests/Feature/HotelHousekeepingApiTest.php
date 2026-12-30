@@ -61,6 +61,7 @@ beforeEach(function () {
         'Hotel/database/migrations/2026_12_30_160000_add_service_charge_and_tax_to_hotel_bookings.php',
         'Hotel/database/migrations/2026_12_30_170000_create_hotel_restaurant_bills_table.php',
         'Hotel/database/migrations/2026_12_30_180000_create_hotel_cleanings_table.php',
+        'Hotel/database/migrations/2026_12_30_190000_create_hotel_room_problems_table.php',
     ] as $file) {
         (require base_path("Modules/$file"))->up();
     }
@@ -211,4 +212,87 @@ it('lets a cleaner see only this list', function () {
     $this->putJson(HHK_API.'/housekeeping/settings', ['daily' => false])->assertForbidden();
     $this->patchJson(HHK_API.'/rooms/2/status', ['condition' => 'clean'])->assertForbidden();
     hhkDo(9, 'finish')->assertNotFound(); // another business
+});
+
+it('reports a problem, blocks the room and brings it back', function () {
+    $url = HHK_API.'/housekeeping/problems';
+    hhkActAs(5);
+    $this->postJson($url, ['room_id' => 1, 'note' => ' '])->assertJsonValidationErrors('note');
+    $this->postJson($url, ['room_id' => 9, 'note' => 'Not mine'])->assertNotFound();
+    $this->postJson($url, ['room_id' => 2, 'note' => 'Tap leaks'])->assertOk()->assertJsonPath('data.open.0.reported_by', 'Kamal');
+    expect(hhkList('problems')['102'])->toBe(['Tap leaks'])->and(DB::table('hotel_rooms')->find(2)->condition)->toBe('dirty');
+
+    $open = $this->postJson($url, ['room_id' => 1, 'note' => 'No water', 'out_of_order' => true])->assertOk()->json('data.open');
+    expect(array_column($open, 'note'))->toBe(['Tap leaks', 'No water'])->and($open[1]['is_out_of_order'])->toBeTrue()
+        ->and($this->getJson(HHK_API.'/housekeeping')->json('data.open_problems'))->toBe(2);
+
+    // Not out of order: no question. Out of order: the room needs a new state
+    $this->postJson("$url/{$open[0]['id']}/fix", ['fix_note' => 'New washer'])->assertOk()->assertJsonPath('data.fixed.0.fix_note', 'New washer');
+    expect(DB::table('hotel_rooms')->find(2)->condition)->toBe('dirty');
+    $this->postJson("$url/{$open[0]['id']}/fix")->assertStatus(422);
+    $this->postJson("$url/{$open[1]['id']}/fix")->assertStatus(422);
+    $this->postJson("$url/{$open[1]['id']}/fix", ['condition' => 'dirty'])->assertOk()->assertJsonCount(0, 'data.open');
+    expect(hhkList()['101'])->toBe('to_clean');
+    $this->postJson("$url/{$open[1]['id']}/reopen")->assertOk()->assertJsonPath('data.open.0.fixed_by', null);
+
+    // A guest is in the room: nothing is saved when it cannot be blocked
+    hhkActAs(1);
+    hhkDo(1, 'finish')->assertOk();
+    $id = hhkBook('2026-12-30', '2026-12-31');
+    $this->postJson(HHK_API."/bookings/$id/check-in", ['rooms' => [1]])->assertOk();
+    $this->postJson($url, ['room_id' => 1, 'note' => 'TV broken', 'out_of_order' => true])->assertStatus(422);
+    expect(DB::table('hotel_room_problems')->count())->toBe(2);
+    expect($this->postJson($url, ['room_id' => 1, 'note' => 'TV broken'])->assertOk()->getContent())->not->toContain('Nimal');
+
+    DB::table('hotel_room_problems')->insert(['id' => 90, 'business_id' => 4, 'room_id' => 9, 'room_name' => '1', 'note' => 'Secret']);
+    $this->postJson("$url/90/fix")->assertNotFound();
+    expect($this->getJson($url)->getContent())->not->toContain('Secret');
+});
+
+it('shows who cleaned what, for the person who manages the rooms', function () {
+    $line = fn (string $room, string $kind, string $day, ?string $staff, ?int $minutes, int $business = 3) => ['business_id' => $business, 'room_name' => $room, 'kind' => $kind,
+        'day' => $day, 'staff_name' => $staff, 'started_at' => $minutes === null ? null : "$day 08:00:00", 'done_at' => date('Y-m-d H:i:s', strtotime("$day 08:00:00") + ($minutes ?? 0) * 60), 'done_by' => 'Owner'];
+    DB::table('hotel_cleanings')->insert([
+        $line('101', 'dirty', '2026-12-01', 'Kamal', 30), $line('102', 'daily', '2026-12-02', 'kamal', 20), $line('103', 'daily', '2026-12-03', 'Kamal', 900),
+        $line('101', 'dirty', '2026-12-03', 'Sunil', null), $line('101', 'dirty', '2026-11-30', 'Sunil', 10), $line('1', 'dirty', '2026-12-02', 'Hidden', 10, 4),
+    ]);
+    DB::table('hotel_cleanings')->insert(['done_at' => null] + $line('104', 'dirty', '2026-12-02', 'Kamal', 5));
+
+    $get = fn (string $q = '') => $this->getJson(HHK_API."/housekeeping/history?from=2026-12-01&to=2026-12-31&q=$q");
+    $res = $get()->assertOk();
+    expect($res->json('data.*.day'))->toBe(['2026-12-03', '2026-12-03', '2026-12-02', '2026-12-01'])->and($res->json('data.0.minutes'))->toBe(900)
+        ->and($res->json('meta.cleaners'))->toBe([
+            ['name' => 'Kamal', 'rooms' => 3, 'dirty' => 1, 'daily' => 2, 'minutes' => 25],
+            ['name' => 'Sunil', 'rooms' => 1, 'dirty' => 1, 'daily' => 0, 'minutes' => null],
+        ]);
+    expect($get('sun')->json('meta.total'))->toBe(1)->and($get('101')->json('meta.total'))->toBe(2);
+    $this->getJson(HHK_API.'/housekeeping/history?from=2024-01-01&to=2026-12-31')->assertStatus(422);
+    hhkActAs(5);
+    $get()->assertForbidden();
+});
+
+it('counts what is waiting, for the red numbers on the tabs', function () {
+    $alerts = fn () => $this->getJson(HHK_API.'/alerts')->assertOk()->json('data');
+    $booking = fn (string $status, string $in, string $out, int $business = 3) => ['business_id' => $business, 'number' => random_int(1, 999999), 'status' => $status,
+        'check_in' => $in, 'check_out' => $out, 'guest_name' => 'Nimal', 'total' => 100];
+    DB::table('hotel_bookings')->insert([
+        $booking('confirmed', '2026-12-30', '2027-01-01'), $booking('confirmed', '2026-12-29', '2026-12-31'), $booking('confirmed', '2026-12-29', '2026-12-30'), // today, late, late and leaves today
+        $booking('confirmed', '2026-12-20', '2026-12-22'), $booking('confirmed', '2026-12-31', '2027-01-02'), // long over, tomorrow
+        $booking('checked_in', '2026-12-28', '2026-12-30'), $booking('checked_in', '2026-12-27', '2026-12-29'), $booking('checked_in', '2026-12-29', '2027-01-02'),
+        $booking('cancelled', '2026-12-29', '2026-12-31'), $booking('confirmed', '2026-12-29', '2026-12-31', 4),
+    ]);
+    DB::table('hotel_room_problems')->insert([
+        ['business_id' => 3, 'room_id' => 1, 'room_name' => '101', 'note' => 'Tap leaks', 'fixed_at' => null], ['business_id' => 3, 'room_id' => 1, 'room_name' => '101', 'note' => 'Lamp', 'fixed_at' => '2026-12-29 10:00:00'],
+        ['business_id' => 4, 'room_id' => 9, 'room_name' => '1', 'note' => 'Door', 'fixed_at' => null],
+    ]);
+    expect($alerts())->toBe(['desk' => ['check_in' => 2, 'check_out' => 2], 'bookings' => ['late' => 2], 'housekeeping' => ['to_clean' => 2, 'problems' => 1]]);
+    expect($this->getJson(HHK_API.'/front-desk')->json('data.arrivals'))->toHaveCount(2);
+
+    hhkDo(2, 'finish')->assertOk();
+    expect($alerts()['housekeeping']['to_clean'])->toBe(1);
+
+    hhkActAs(5); // only housekeeping
+    expect($alerts())->toBe(['housekeeping' => ['to_clean' => 1, 'problems' => 1]]);
+    DB::table('business_members')->where('user_id', 5)->update(['permissions' => json_encode(['hotel_rooms'])]);
+    $this->getJson(HHK_API.'/alerts')->assertForbidden();
 });

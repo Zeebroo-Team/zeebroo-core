@@ -11,6 +11,7 @@ use Modules\Business\Models\BusinessMember;
 use Modules\Hotel\Models\HotelBooking;
 use Modules\Hotel\Models\HotelCleaning;
 use Modules\Hotel\Models\HotelRoom;
+use Modules\Hotel\Models\HotelRoomProblem;
 use Modules\Hotel\Models\HotelStay;
 use Modules\HRManagement\Models\Employee;
 
@@ -35,6 +36,7 @@ class HotelHousekeepingService
         $daily = $this->dailyIsOn($business);
         $short = $this->shortTypes($business, $rooms, $today);
         $left = $this->lastCheckOuts($rooms);
+        $problems = HotelRoomProblem::where('business_id', $business->id)->whereNull('fixed_at')->orderBy('id')->get()->groupBy('room_id');
 
         $list = [];
         foreach ($rooms as $room) {
@@ -64,10 +66,16 @@ class HotelHousekeepingService
                 'staff'       => $line?->staff_name,
                 'started_at'  => $line?->started_at?->toIso8601String(),
                 'done_at'     => $line?->done_at?->toIso8601String(),
+                'problems'    => ($problems[$room->id] ?? collect())->pluck('note')->all(), // open ones
             ];
         }
 
         return $list;
+    }
+
+    public function openProblems(Business $business): int
+    {
+        return HotelRoomProblem::where('business_id', $business->id)->whereNull('fixed_at')->count();
     }
 
     /** Names to choose from: employees, the team, the owner, and names that were typed before. @return list<string> */

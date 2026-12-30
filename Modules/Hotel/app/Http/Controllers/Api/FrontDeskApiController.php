@@ -29,8 +29,7 @@ class FrontDeskApiController extends HotelApiController
         $format = fn (HotelBooking $b) => $this->format($b, $today);
 
         return response()->json(['data' => [
-            'arrivals' => $bookings()->where('status', 'confirmed')->whereDate('check_in', '<=', $today)->whereDate('check_out', '>', $today)
-                ->orderBy('guest_name')->get()->map($format),
+            'arrivals' => $bookings()->toCheckIn($today)->orderBy('guest_name')->get()->map($format),
             'in_house' => $bookings()->where('status', 'checked_in')->orderBy('check_out')->orderBy('guest_name')->get()->map($format),
         ]]);
     }

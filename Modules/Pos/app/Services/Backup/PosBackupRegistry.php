@@ -236,6 +236,7 @@ class PosBackupRegistry
                     ['table' => 'hotel_room_types'],
                     ['table' => 'hotel_rooms'],
                     ['table' => 'hotel_cleanings'],
+                    ['table' => 'hotel_room_problems'],
                     ['table' => 'hotel_seasons'],
                     ['table' => 'hotel_season_prices', 'parent' => ['season_id', 'hotel_seasons']],
                     ['table' => 'hotel_packages'],
