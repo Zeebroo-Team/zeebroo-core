@@ -723,6 +723,12 @@ const API = (() => {
     rstReservationStatus:   (id, status, opts = {}) => request('PATCH', `/restaurant/reservations/${id}/status`, { status, ...opts }),
     rstDeleteReservation:   (id)        => request('DELETE', `/restaurant/reservations/${id}`),
 
+    // Hotel rooms (js/hotel-rooms.js)
+    hotelRooms:      ()         => request('GET',    '/hotel/rooms'),
+    hotelCreateRoom: (body)     => request('POST',   '/hotel/rooms', body),
+    hotelUpdateRoom: (id, body) => request('PUT',    `/hotel/rooms/${id}`, body),
+    hotelDeleteRoom: (id)       => request('DELETE', `/hotel/rooms/${id}`),
+
     // User Management
     memberMe:    ()                  => request('GET',    '/me'),
     usersList:   ()                  => request('GET',    '/users'),

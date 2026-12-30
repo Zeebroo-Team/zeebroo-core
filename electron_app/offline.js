@@ -254,6 +254,8 @@ const ONLINE_ONLY_WRITES = new RegExp([
   '^/restaurant/sold-out(/|$)',
   // The food cost limit: the reports that use it are worked out on the server
   '^/restaurant/reports(/|$)',
+  // Hotel rooms: room numbers are checked on the server, and every PC reads them
+  '^/hotel(/|$)',
   '^/mail/(send|sync|test|verify-credentials)$',
   '/(generate-ai|ai-chat|ai-content|ai-fill|scan|preview|stock-check|generate-skus|check-skus|enable-share|notify|import|install|force-delete)$',
   // "Write with AI" drafts (Website Design / Store Setup): never queued

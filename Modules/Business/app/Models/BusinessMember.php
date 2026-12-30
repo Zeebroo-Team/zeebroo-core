@@ -353,6 +353,15 @@ class BusinessMember extends Model
                 ],
             ],
             [
+                'key'   => 'hotel',
+                'label' => 'Hotel',
+                'icon'  => 'fa-hotel',
+                'color' => '#b45309',
+                'items' => [
+                    ['key' => 'hotel_rooms', 'label' => 'Rooms', 'desc' => 'View, add, edit and delete hotel rooms and their status'],
+                ],
+            ],
+            [
                 'key'   => 'mail',
                 'label' => 'Mail',
                 'icon'  => 'fa-envelope',

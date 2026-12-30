@@ -363,6 +363,7 @@ const _sbSubNavs = {
   restaurant:{ tabs:'#panel-restaurant > .fin-subnav .fin-subnav-btn[data-rst]', extras:[
     { btn:'#rb-rst-suppliers', icon:'fa-building-user', label:'Suppliers' },
   ] },
+  hotel:     { tabs:'#panel-hotel .fin-subnav-btn[data-hotel]' },
   mail:      { tabs:'#panel-mail .fin-subnav-btn[data-mail]' },
   crm:       { tabs:'#panel-crm .fin-subnav-btn[data-crmsub]:not([style*="display:none"])', extras:[
     { btn:'#rb-crm-contacts', icon:'fa-address-book',   label:'Contacts', isActive:_sbTabActive('[data-crmsub="contacts"]') },
@@ -389,6 +390,7 @@ const _sbToolViews = [
   ['.fin-subnav-btn[data-svc', { 'rb-svc-requests':'requests', 'rb-svc-catalog':'catalog', 'rb-svc-categories':'categories', 'rb-svc-jobs':'jobs', 'rb-svc-job-templates':'job-templates', 'rb-svc-job-statuses':'job-statuses' }],
   ['.fin-subnav-btn[data-ds', { 'rb-design-all':'all', 'rb-design-social-media':'social-media', 'rb-design-business-card':'business-card' }],
   ['.fin-subnav-btn[data-rst', { 'rb-rst-tables':'tables', 'rb-rst-reservations':'reservations', 'rb-rst-menus':'menus', 'rb-rst-menu-items':'menu-items', 'rb-rst-menu-categories':'menu-categories', 'rb-rst-reports':'reports', 'rb-rst-waste':'waste' }],
+  ['.fin-subnav-btn[data-hotel', { 'rb-hotel-rooms':'rooms' }],
   ['.fin-subnav-btn[data-mail', { 'rb-mail-compose':'compose', 'rb-mail-sent':'sent', 'rb-mail-templates':'templates', 'rb-mail-filters':'filters', 'rb-mail-scheduled':'scheduled' }],
   ['.fin-subnav-btn[data-crmsub', { 'rb-crm-dashboard':'dashboard', 'rb-crm-pipeline':'relation', 'rb-crm-contacts':'contacts', 'rb-crm-tasks':'tasks' }],
   ['.fin-subnav-btn[data-pmsub', { 'rb-pm-all-projects':'projects' }],
@@ -788,7 +790,7 @@ function activateTab(tabName) {
   $$('.ribbon-tab').forEach(t => t.classList.toggle('active', t.dataset.tab === tabName));
   $$('.ribbon-page').forEach(p => p.classList.toggle('active', p.dataset.page === tabName));
 
-  const panelMap = { home: 'panel-home', pos: 'panel-pos', sales: 'panel-sales', inventory: 'panel-inventory', finance: 'panel-finance', hr: 'panel-hr', services: 'panel-services', design: 'panel-design', restaurant: 'panel-restaurant', 'rst-pos': 'panel-rst-pos', mail: 'panel-mail', crm: 'panel-crm', automations: 'panel-automations', projects: 'panel-projects', 'my-projects': 'panel-my-projects', 'event-mgmt': 'panel-event-mgmt', ecommerce: 'panel-ecommerce' };
+  const panelMap = { home: 'panel-home', pos: 'panel-pos', sales: 'panel-sales', inventory: 'panel-inventory', finance: 'panel-finance', hr: 'panel-hr', services: 'panel-services', design: 'panel-design', restaurant: 'panel-restaurant', 'rst-pos': 'panel-rst-pos', hotel: 'panel-hotel', mail: 'panel-mail', crm: 'panel-crm', automations: 'panel-automations', projects: 'panel-projects', 'my-projects': 'panel-my-projects', 'event-mgmt': 'panel-event-mgmt', ecommerce: 'panel-ecommerce' };
   $$('.content-panel').forEach(p => p.classList.remove('active'));
   const target = $('#' + (panelMap[tabName] || 'panel-pos'));
   if (target) target.classList.add('active');
@@ -810,6 +812,7 @@ function activateTab(tabName) {
   if (tabName === 'rst-pos')    { rstPosInit(); }
   // First visit: open the read-only how-to guide (js/restaurant-guide.js)
   if (tabName === 'restaurant' || tabName === 'rst-pos') window.rstGuideMaybeOpen?.(tabName);
+  if (tabName === 'hotel')      { window.HotelRooms?.open(); }
   if (tabName === 'mail')      { switchMailView('compose'); }
   if (tabName === 'crm')        { switchCrmView('overview'); }
   if (tabName === 'automations'){ loadAutomations(); }
@@ -7695,7 +7698,7 @@ const _obStepSubs = {
   5: 'Which features do you get?',
 };
 
-// Keep in sync with config/features.php 'list' (17 keys). `required` features are
+// Keep in sync with config/features.php 'list' (18 keys). `required` features are
 // always on server-side, so they show as included regardless of the package.
 const _obFeatureDefs = [
   { key: 'account_management',    img: 'img/features/accounting.jpeg',                name: 'Account Management',   desc: 'Financial accounts & bank management', color: '#22c55e', required: true },
@@ -7708,6 +7711,7 @@ const _obFeatureDefs = [
   { key: 'service_management',    img: 'img/features/service-management.svg',         name: 'Services',             desc: 'Manage appointments & service jobs',   color: '#10b981' },
   { key: 'social_media_campaign', img: 'img/features/social-media-campaign.png',      name: 'Social Campaigns',     desc: 'Create and schedule ad creatives',     color: '#ec4899' },
   { key: 'restaurant',            img: 'img/features/returnt management.jpeg',        name: 'Restaurant',           desc: 'Restaurant POS, orders, menu & kitchen display', color: '#f97316' },
+  { key: 'hotel_management',      img: 'img/features/Hotel Desk Management.webp',        name: 'Hotel Management',     desc: 'Hotel rooms, prices & room status',    color: '#b45309' },
   { key: 'mail',                  img: 'img/features/mail.png',                       name: 'Mail',                 desc: 'Business inbox, templates & scheduled sending', color: '#06b6d4' },
   { key: 'crm',                   img: 'img/features/CRM.jpeg',                        name: 'CRM',                  desc: 'Leads pipeline, contacts & follow-up tasks',    color: '#7c3aed' },
   { key: 'project_management',   img: 'img/features/Project Management.jpeg',         name: 'Projects',             desc: 'Projects, tasks, milestones & kanban boards',  color: '#0284c7' },
@@ -8442,6 +8446,9 @@ function applyFeatureVisibility() {
   // rst_ingredients is left out: Ingredients live in the Inventory tab now
   const rst_any         = rst_pos || rst_orders || rst_floor || rst_menu || rst_kitchen || rst_reports;
 
+  // ── Hotel ──
+  const hotel_rooms = bf('hotel_management') && mp('hotel_rooms');
+
   // ── Mail ──
   const mail_inbox     = bf('mail') && mp('mail_inbox');
   const mail_compose   = bf('mail') && mp('mail_compose');
@@ -8496,6 +8503,7 @@ function applyFeatureVisibility() {
     design:     design_all,
     restaurant: rst_any,
     'rst-pos':  rst_pos,
+    hotel:      hotel_rooms,
     services:   svc_any,
     mail:       mail_any,
     crm:        crm_any,
@@ -8560,6 +8568,7 @@ function applyFeatureVisibility() {
   // ── If currently on a hidden tab, go home (or the first tab still allowed) ──
   if (!home_any  && _activeTab() === 'home')     activateTab('home');
   if (!svc_any  && _activeTab() === 'services') activateTab('home');
+  if (!hotel_rooms && _activeTab() === 'hotel') activateTab('home');
   if (!mail_any && _activeTab() === 'mail')     activateTab('home');
   if (!crm_any   && _activeTab() === 'crm')        activateTab('home');
   if (!evt_enabled && _activeTab() === 'event-mgmt') activateTab('home');
@@ -14812,6 +14821,11 @@ const _featDefs = [
       'Servers fire orders straight to the kitchen display, tables show their status at a glance, and the menu (with modifiers and combos) stays in sync with what the kitchen can actually make.',
       'Note: Restaurant and Point of Sale cover the same checkout role, so only one of the two can be installed at a time.',
     ], icon: 'fa-utensils',           color: '#f97316', price: 'Free' },
+  { key: 'hotel_management',     category: 'sales',         name: 'Hotel Management',      img: 'img/features/Hotel Desk Management.webp', desc: 'Hotel rooms, prices & room status', longDesc: [
+      'Keep every room of your hotel in one list, with its type, floor, number of guests and price per night.',
+      'See at a glance which rooms are available, occupied, being cleaned or under maintenance, and change a room in a few clicks from the Hotel tab.',
+      'Works alongside Point of Sale or Restaurant, so you can keep selling at the counter or serving meals in the same business.',
+    ], icon: 'fa-hotel',              color: '#b45309', price: 'Free' },
   { key: 'mail',                 category: 'communication', name: 'Mail',                  img: 'img/features/mail.png', desc: 'Business inbox, templates & scheduled sending', longDesc: [
       'A shared business inbox with reusable templates and scheduled sending, so your team can email customers — receipts, follow-ups, promotions — without leaving the app.',
       'Templates keep tone and formatting consistent across the team, and scheduled sends let you queue a campaign or reminder ahead of time instead of sending everything manually.',
@@ -66500,6 +66514,9 @@ async function submitDsCreate() {
       { key: 'rst_discount',    label: 'Give discounts',      desc: 'Take a % or an amount off a restaurant bill, with a reason' },
       { key: 'rst_reports',     label: 'Reports',             desc: 'See restaurant sales, payments, food cost, profit and stock reports' },
     ]},
+    { key: 'hotel', label: 'Hotel', icon: 'fa-hotel', color: '#b45309', items: [
+      { key: 'hotel_rooms', label: 'Rooms', desc: 'View, add, edit and delete hotel rooms and their status' },
+    ]},
     { key: 'mail', label: 'Mail', icon: 'fa-envelope', color: '#0ea5e9', items: [
       { key: 'mail_inbox',     label: 'Inbox & Conversations', desc: 'Read, reply to and manage incoming email conversations' },
       { key: 'mail_compose',   label: 'Compose & Send',        desc: 'Write and send new emails to customers and contacts' },
@@ -66543,6 +66560,7 @@ async function submitDsCreate() {
     { key: 'hr',         label: 'HR',         icon: 'fa-people-group',       groups: ['hr'] },
     { key: 'services',   label: 'Services',   icon: 'fa-screwdriver-wrench', groups: ['services'] },
     { key: 'restaurant', label: 'Restaurant', icon: 'fa-utensils',           groups: ['restaurant'] },
+    { key: 'hotel',      label: 'Hotel',      icon: 'fa-hotel',              groups: ['hotel'] },
     { key: 'mail',       label: 'Mail',       icon: 'fa-envelope',           groups: ['mail'] },
     { key: 'crm',        label: 'CRM',        icon: 'fa-handshake',          groups: ['crm'] },
     { key: 'design',     label: 'Design',     icon: 'fa-palette',            groups: ['design'] },

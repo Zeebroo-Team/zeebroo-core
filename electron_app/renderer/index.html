@@ -44,6 +44,7 @@
   <link rel="stylesheet" href="css/restaurant-expiry.css">
   <link rel="stylesheet" href="css/restaurant-reports.css">
   <link rel="stylesheet" href="css/restaurant-subnav.css">
+  <link rel="stylesheet" href="css/hotel-rooms.css">
   <link rel="stylesheet" href="css/menu-designer.css">
   <link rel="stylesheet" href="css/mail.css">
 <style>
@@ -3942,6 +3943,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <div class="sb-nav-item has-sub" data-tab="design"><i class="fa fa-palette"></i><span>Design</span><i class="fa fa-chevron-right sb-nav-chevron"></i></div>
         <div class="sb-nav-item has-sub" data-tab="restaurant"><i class="fa fa-utensils"></i><span>Restaurant</span><i class="fa fa-chevron-right sb-nav-chevron"></i></div>
         <div class="sb-nav-item" data-tab="rst-pos"><i class="fa fa-cash-register"></i><span>Restaurant POS</span></div>
+        <div class="sb-nav-item has-sub" data-tab="hotel"><i class="fa fa-hotel"></i><span>Hotel</span><i class="fa fa-chevron-right sb-nav-chevron"></i></div>
         <div class="sb-nav-item has-sub" data-tab="mail"><i class="fa fa-envelope"></i><span>Mail</span><i class="fa fa-chevron-right sb-nav-chevron"></i></div>
         <div class="sb-nav-item has-sub" data-tab="crm"><i class="fa fa-handshake"></i><span>CRM</span><i class="fa fa-chevron-right sb-nav-chevron"></i></div>
         <div class="sb-nav-item" data-tab="automations" style="display:none"><i class="fa fa-bolt"></i><span>Automations</span></div>
@@ -3987,6 +3989,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <div class="ribbon-tab" data-tab="design">Design</div>
         <div class="ribbon-tab" data-tab="restaurant">Restaurant</div>
         <div class="ribbon-tab" data-tab="rst-pos">Restaurant POS</div>
+        <div class="ribbon-tab" data-tab="hotel">Hotel</div>
         <div class="ribbon-tab" data-tab="mail">Mail</div>
         <div class="ribbon-tab" data-tab="crm">CRM</div>
         <div class="ribbon-tab" data-tab="automations" style="display:none">Automations</div>
@@ -5149,6 +5152,16 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
       </div><!-- /my-projects page -->
 
       <!-- ── Brand Management page ── -->
+      <div class="ribbon-page" data-page="hotel">
+        <div class="ribbon-group">
+          <div class="ribbon-group-content">
+            <button class="ribbon-btn-lg" id="rb-hotel-rooms"><i class="fa fa-bed"></i>Rooms</button>
+            <button class="ribbon-btn-lg" id="rb-hotel-add-room"><i class="fa fa-plus"></i>Add<br>Room</button>
+          </div>
+          <div class="ribbon-group-label">Rooms</div>
+        </div>
+      </div><!-- /hotel page -->
+
       <div class="ribbon-page" data-page="event-mgmt">
 
         <!-- Brands -->
@@ -13511,6 +13524,35 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
     </div><!-- /panel-mail -->
 
     <!-- ── CRM Panel ──────────────────────────────────────────────────── -->
+    <!-- ── Hotel (js/hotel-rooms.js) ── -->
+    <div class="content-panel" id="panel-hotel" style="flex-direction:column">
+      <div class="fin-subnav">
+        <button class="fin-subnav-btn active" data-hotel="rooms"><i class="fa fa-bed"></i> Rooms</button>
+      </div>
+      <div id="hotel-rooms-view" style="display:flex;flex-direction:column;flex:1;overflow:hidden">
+        <div class="finance-toolbar">
+          <div class="finance-search-wrap">
+            <i class="fa fa-magnifying-glass"></i>
+            <input type="text" id="htl-search" placeholder="Search room, type, floor...">
+          </div>
+          <button class="finance-create-btn" id="htl-add">
+            <i class="fa fa-plus"></i> Add Room
+          </button>
+        </div>
+        <div class="rst-status-tabs" id="htl-status-tabs">
+          <button class="rst-status-tab active" data-status="all">All <span class="rst-tab-cnt"></span></button>
+          <button class="rst-status-tab" data-status="available">Available <span class="rst-tab-cnt"></span></button>
+          <button class="rst-status-tab" data-status="occupied">Occupied <span class="rst-tab-cnt"></span></button>
+          <button class="rst-status-tab" data-status="cleaning">Cleaning <span class="rst-tab-cnt"></span></button>
+          <button class="rst-status-tab" data-status="maintenance">Maintenance <span class="rst-tab-cnt"></span></button>
+        </div>
+        <div class="finance-cards-wrap">
+          <div class="finance-cards-area" id="htl-list"></div>
+        </div>
+        <div class="finance-footer" id="htl-footer"></div>
+      </div>
+    </div><!-- /panel-hotel -->
+
     <div class="content-panel" id="panel-crm" style="flex-direction:column">
 
       <!-- Subnav -->
@@ -27230,6 +27272,51 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
   </div>
 </div>
 
+<!-- Add / Edit Hotel Room window (js/hotel-rooms.js) -->
+<div id="htl-room-modal" class="modal-overlay mac-overlay" style="display:none">
+  <div class="mac-window rst-pow-window htl-window" role="dialog" aria-modal="true" aria-labelledby="htl-title">
+    <div class="mac-titlebar">
+      <div class="mac-title">
+        <span class="mac-title-icon"><i class="fa fa-bed"></i></span>
+        <div style="min-width:0"><div class="mac-title-main" id="htl-title">Add Room</div></div>
+      </div>
+      <div class="mac-win-btns" style="margin-left:auto">
+        <button type="button" class="mac-close-btn" id="htl-close" data-mac-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
+      </div>
+    </div>
+    <div class="mac-scroll">
+      <div class="rst-pow-grid">
+        <label class="mac-field"><span>Room number or name <span class="mac-required">*</span></span>
+          <input type="text" class="po-field-input" id="htl-name" maxlength="60" placeholder="e.g. 101">
+        </label>
+        <label class="mac-field">Room type
+          <select class="po-field-input" id="htl-type"></select>
+        </label>
+        <label class="mac-field">Floor
+          <input type="text" class="po-field-input" id="htl-floor" maxlength="30" placeholder="e.g. 1 or Ground">
+        </label>
+        <label class="mac-field"><span>Number of guests <span class="mac-required">*</span></span>
+          <input type="number" class="po-field-input" id="htl-guests" min="1" max="100" step="1" data-wheel-blur>
+        </label>
+        <label class="mac-field"><span>Price per night <span class="mac-required">*</span></span>
+          <input type="number" class="po-field-input" id="htl-price" min="0" step="0.01" placeholder="0.00" data-wheel-blur>
+        </label>
+        <label class="mac-field">Status
+          <select class="po-field-input" id="htl-status"></select>
+        </label>
+        <label class="mac-field rst-pow-full">Notes
+          <textarea class="po-field-input" id="htl-notes" rows="2" maxlength="1000" placeholder="Sea view, balcony, air conditioning..."></textarea>
+        </label>
+      </div>
+      <div id="htl-err" class="co-alert" style="display:none"></div>
+    </div>
+    <div class="po-aim-footer mac-footer">
+      <button type="button" class="po-btn-ghost" id="htl-cancel">Cancel</button>
+      <button type="button" class="po-btn-primary" id="htl-save">Save</button>
+    </div>
+  </div>
+</div>
+
 <!-- Add / Edit Menu window (js/restaurant-menus.js) -->
 <div id="rst-menu-modal" class="modal-overlay mac-overlay" style="display:none">
   <div class="mac-window rst-pow-window rmn-window" data-mac-glide>
@@ -28865,6 +28952,7 @@ def zeebroo_webhook():
 <script src="js/restaurant-expiry.js"></script>
 <script src="js/restaurant-reports.js"></script>
 <script src="js/restaurant-waste.js"></script>
+<script src="js/hotel-rooms.js"></script>
 <script src="js/kitchen-print.js"></script>
 <script src="js/restaurant-receipt.js"></script>
 <script src="js/receipt-printer-window.js"></script>

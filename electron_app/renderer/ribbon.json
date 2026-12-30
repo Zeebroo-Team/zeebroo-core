@@ -12,6 +12,7 @@
     { "id": "design",      "label": "Design",          "icon": "fa-palette",            "hasSub": false },
     { "id": "restaurant",  "label": "Restaurant",      "icon": "fa-utensils",           "hasSub": true  },
     { "id": "rst-pos",     "label": "Restaurant POS",  "icon": "fa-cash-register",      "hasSub": false },
+    { "id": "hotel",       "label": "Hotel",           "icon": "fa-hotel",              "hasSub": true  },
     { "id": "mail",        "label": "Mail",            "icon": "fa-envelope",           "hasSub": true  },
     { "id": "crm",         "label": "CRM",             "icon": "fa-handshake",          "hasSub": true  },
     { "id": "automations", "label": "Automations",     "icon": "fa-bolt",               "hasSub": false },
@@ -485,6 +486,19 @@
           "label": "Data",
           "items": [
             { "type": "lg", "id": "rb-rst-pos-refresh",   "icon": "fa-arrows-rotate",      "label": "Refresh", "title": "Reload menu items, tables and open orders" }
+          ]
+        }
+      ]
+    },
+
+    {
+      "tab": "hotel",
+      "groups": [
+        {
+          "label": "Rooms",
+          "items": [
+            { "type": "lg", "id": "rb-hotel-rooms",       "icon": "fa-bed",                "label": "Rooms" },
+            { "type": "lg", "id": "rb-hotel-add-room",    "icon": "fa-plus",               "label": "Add\nRoom" }
           ]
         }
       ]

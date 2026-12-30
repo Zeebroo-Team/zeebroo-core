@@ -1,0 +1,40 @@
+/* Hotel > Rooms (js/hotel-rooms.js). The toolbar, chips and footer reuse the
+   Restaurant list classes (.finance-*, .rst-status-tab). */
+.htl-row {
+  display: flex; align-items: center; gap: 12px; padding: 10px 14px;
+  border: 1px solid var(--border-light); border-radius: 10px; background: var(--surface);
+  cursor: pointer; transition: border-color .13s, box-shadow .13s;
+}
+.htl-row:hover { border-color: var(--accent); box-shadow: 0 2px 8px rgba(0,0,0,.06); }
+.htl-ico {
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  width: 36px; height: 36px; border-radius: 9px; font-size: 14px;
+  color: #b45309; background: rgba(217, 119, 6, .12);
+}
+body.dark .htl-ico { color: #fbbf24; }
+.htl-info { flex: 1; min-width: 0; }
+.htl-name { font-size: 14px; font-weight: 700; color: var(--text); }
+.htl-name, .htl-notes { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.htl-meta { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 2px; font-size: 12px; color: var(--text-muted); }
+.htl-meta i { margin-right: 4px; font-size: 10px; }
+.htl-notes { margin-top: 3px; font-size: 12px; color: var(--text-muted); }
+.htl-price { flex-shrink: 0; font-size: 13.5px; font-weight: 700; text-align: right; white-space: nowrap; color: var(--text); }
+.htl-price small { display: block; font-size: 11px; font-weight: 400; color: var(--text-muted); }
+.htl-status { flex-shrink: 0; min-width: 96px; padding: 4px 10px; border-radius: 20px; font-size: 11.5px; font-weight: 600; text-align: center; }
+.htl-status.is-available   { color: #15803d; background: rgba(22, 163, 74, .12); }
+.htl-status.is-occupied    { color: #dc2626; background: rgba(220, 38, 38, .10); }
+.htl-status.is-cleaning    { color: #1d4ed8; background: rgba(37, 99, 235, .12); }
+.htl-status.is-maintenance { color: #b45309; background: rgba(217, 119, 6, .14); }
+body.dark .htl-status.is-available   { color: #4ade80; }
+body.dark .htl-status.is-occupied    { color: #f87171; }
+body.dark .htl-status.is-cleaning    { color: #93c5fd; }
+body.dark .htl-status.is-maintenance { color: #fbbf24; }
+.htl-btn {
+  height: 28px; padding: 0 12px; flex-shrink: 0; border: 1px solid var(--border); border-radius: 7px;
+  background: var(--surface); color: var(--text); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer;
+}
+.htl-btn:hover { border-color: var(--accent); color: var(--accent); }
+.htl-btn.is-icon { width: 28px; padding: 0; }
+.htl-btn.is-danger:hover { border-color: #dc2626; color: #dc2626; }
+.htl-btn:disabled { opacity: .6; cursor: default; }
+.mac-window.htl-window { width: 560px; }

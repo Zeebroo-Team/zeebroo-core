@@ -228,6 +228,14 @@ class PosBackupRegistry
                     ['table' => 'service_requests'],
                 ],
             ],
+            'hotel' => [
+                'label' => 'Hotel',
+                'icon' => 'fa-hotel',
+                'description' => 'Rooms',
+                'tables' => [
+                    ['table' => 'hotel_rooms'],
+                ],
+            ],
             'restaurant' => [
                 'label' => 'Restaurant',
                 'icon' => 'fa-utensils',
