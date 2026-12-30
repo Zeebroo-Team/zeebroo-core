@@ -8451,6 +8451,8 @@ function applyFeatureVisibility() {
   const hotel_rooms    = bf('hotel_management') && mp('hotel_rooms');
   const hotel_bookings = bf('hotel_management') && mp('hotel_bookings');
   const hotel_desk     = bf('hotel_management') && mp('hotel_front_desk');
+  const hotel_reports  = bf('hotel_management') && mp('hotel_reports');
+  const hotel_any      = hotel_rooms || hotel_bookings || hotel_desk || hotel_reports;
 
   // ── Mail ──
   const mail_inbox     = bf('mail') && mp('mail_inbox');
@@ -8506,7 +8508,7 @@ function applyFeatureVisibility() {
     design:     design_all,
     restaurant: rst_any,
     'rst-pos':  rst_pos,
-    hotel:      hotel_rooms || hotel_bookings || hotel_desk,
+    hotel:      hotel_any,
     services:   svc_any,
     mail:       mail_any,
     crm:        crm_any,
@@ -8569,8 +8571,9 @@ function applyFeatureVisibility() {
   grp('#rb-hotel-bookings', hotel_bookings);
   grp('#rb-hotel-rooms',    hotel_rooms);
   grp('#rb-hotel-types',    hotel_rooms);
+  grp('#rb-hotel-reports',  hotel_reports);
   $$('#panel-hotel .fin-subnav-btn[data-hotel]').forEach(b => {
-    b.style.display = ({ desk: hotel_desk, rooms: hotel_rooms }[b.dataset.hotel] ?? hotel_bookings) ? '' : 'none';
+    b.style.display = ({ desk: hotel_desk, rooms: hotel_rooms, reports: hotel_reports }[b.dataset.hotel] ?? hotel_bookings) ? '' : 'none';
   });
 
   // ── Services / Repair Jobs (permissions + Settings → General on/off switches) ──
@@ -8580,7 +8583,7 @@ function applyFeatureVisibility() {
   // ── If currently on a hidden tab, go home (or the first tab still allowed) ──
   if (!home_any  && _activeTab() === 'home')     activateTab('home');
   if (!svc_any  && _activeTab() === 'services') activateTab('home');
-  if (!hotel_rooms && !hotel_bookings && !hotel_desk && _activeTab() === 'hotel') activateTab('home');
+  if (!hotel_any && _activeTab() === 'hotel') activateTab('home');
   if (!mail_any && _activeTab() === 'mail')     activateTab('home');
   if (!crm_any   && _activeTab() === 'crm')        activateTab('home');
   if (!evt_enabled && _activeTab() === 'event-mgmt') activateTab('home');
@@ -66543,6 +66546,7 @@ async function submitDsCreate() {
       { key: 'hotel_front_desk', label: 'Front Desk', desc: 'Check guests in and out, take walk-in guests, change rooms and departure dates' },
       { key: 'hotel_discount', label: 'Give discounts', desc: 'Take a % or an amount off a hotel bill, with a reason' },
       { key: 'hotel_reopen_bill', label: 'Open closed bills', desc: 'Open a hotel bill again after check-out to correct a mistake. This cancels its sale' },
+      { key: 'hotel_reports', label: 'Reports', desc: 'See rooms full, income, average room price and room type reports for the hotel' },
     ]},
     { key: 'mail', label: 'Mail', icon: 'fa-envelope', color: '#0ea5e9', items: [
       { key: 'mail_inbox',     label: 'Inbox & Conversations', desc: 'Read, reply to and manage incoming email conversations' },

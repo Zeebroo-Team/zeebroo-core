@@ -768,6 +768,7 @@ const API = (() => {
     hotelSetDiscount:    (id, body) => request('PUT',    `/hotel/bookings/${id}/discount`, body),
     hotelBillDo:         (id, what, body) => request('POST', `/hotel/bookings/${id}/bill/${what}`, body), // payments | give-back | reopen | close
     hotelRemoveDiscount: (id, today) => request('DELETE', `/hotel/bookings/${id}/discount?today=${today}`),
+    hotelReport: (report, params) => request('GET', `/hotel/reports/${report}?${new URLSearchParams(params)}`),
     hotelGuests:         (q)        => request('GET',    `/hotel/guests?q=${encodeURIComponent(q)}`),
 
     // User Management

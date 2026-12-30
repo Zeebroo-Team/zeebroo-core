@@ -5,12 +5,14 @@ use Modules\Hotel\Http\Controllers\Api\BillApiController;
 use Modules\Hotel\Http\Controllers\Api\BookingApiController;
 use Modules\Hotel\Http\Controllers\Api\FrontDeskApiController;
 use Modules\Hotel\Http\Controllers\Api\RateApiController;
+use Modules\Hotel\Http\Controllers\Api\ReportApiController;
 use Modules\Hotel\Http\Controllers\Api\RoomApiController;
+use Modules\Hotel\Services\HotelReportService;
 use Modules\Pos\Http\Middleware\EnsureFeatureInPlan;
 use Modules\Pos\Http\Middleware\EnsureSubscriptionSettled;
 
 // EnsureFeatureInPlan: only packages that include Hotel Management can use it.
-// Staff also need the hotel_rooms, hotel_bookings or hotel_front_desk permission (checked in the controllers).
+// Staff also need the hotel_rooms, hotel_bookings, hotel_front_desk or hotel_reports permission (checked in the controllers).
 Route::middleware(['auth:sanctum', EnsureSubscriptionSettled::class, EnsureFeatureInPlan::class])
     ->prefix('hotel')->name('hotel.')->group(function (): void {
         Route::get('/rooms',           [RoomApiController::class, 'index'])->name('rooms.index');
@@ -50,6 +52,8 @@ Route::middleware(['auth:sanctum', EnsureSubscriptionSettled::class, EnsureFeatu
         foreach (['pay' => 'payments', 'giveBack' => 'give-back', 'reopen' => 'reopen', 'close' => 'close'] as $action => $path) {
             Route::post("/bookings/{booking}/bill/$path", [BillApiController::class, $action])->whereNumber('booking')->name("bookings.bill.$path");
         }
+
+        Route::get('/reports/{report}', [ReportApiController::class, 'show'])->whereIn('report', HotelReportService::keys())->name('reports.show');
 
         // Room types, seasonal rates, packages, the price list of extra charges and the bill settings
         Route::get('/rates', [RateApiController::class, 'index'])->name('rates.index');

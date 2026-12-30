@@ -3,6 +3,7 @@
 // Restaurant > Reports: overview, sales, payments, best sellers, food cost, stock and wastage.
 // Server side: Modules/Restaurant RestaurantReportApiController. The open page
 // refreshes by itself; offline it shows the copy of these figures kept on this PC.
+// The hotel reports (hotel-reports.js) are drawn with the same parts: see `parts` at the end.
 window.RstReports = (() => {
   const LIVE_MS      = 15000;
   const LIVE_LONG_MS = 60000;  // periods over a month are heavier to add up
@@ -46,6 +47,7 @@ window.RstReports = (() => {
       case 'qty':      return Number(v).toLocaleString(undefined, { maximumFractionDigits: 3 });
       case 'pct':      return `${Number(v).toLocaleString(undefined, { maximumFractionDigits: 1 })}%`;
       case 'date':     return fmtDay(parseDate(v));
+      case 'month':    return parseDate(`${v}-01`).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
       case 'datetime': return `${fmtDay(parseDate(v))} ${fmtTime(parseDate(v))}`;
       default:         return String(v);
     }
@@ -62,19 +64,27 @@ window.RstReports = (() => {
   }
 
   // ── Page parts ──────────────────────────────────────────────────────────
+  /** `before`: the same figure in the period before, with an arrow up or down. */
+  function beforeHtml(t) {
+    if (t.before == null) return '';
+    const diff = Number(t.value || 0) - Number(t.before);
+    return `<small>${diff ? `<i class="fa ${diff > 0 ? 'fa-arrow-up up' : 'fa-arrow-down down'}"></i>` : ''}Before: ${escHtml(fmt(t.type, t.before))}</small>`;
+  }
+
   function tilesHtml(d) {
     return `<div class="rrp-tiles">${d.tiles.map(t => `<div class="rrp-tile ${t.tone === 'bad' ? 'bad' : ''}">
       <span>${escHtml(t.label)}</span>
       <b>${t.tone === 'bad' ? '<i class="fa fa-triangle-exclamation"></i>' : ''}${escHtml(fmt(t.type, t.value))}</b>
-      ${t.sub ? `<small>${escHtml(t.sub)}</small>` : ''}</div>`).join('')}</div>`;
+      ${t.sub ? `<small>${escHtml(t.sub)}</small>` : ''}${beforeHtml(t)}</div>`).join('')}</div>`;
   }
 
   const tip = (label, value) => ` data-rrp-tip="${escAttr(`${label}: ${value}`)}"`;
 
   function chartHtml(c) {
     if (!c) return '';
-    const max = Math.max(...c.points.map(p => Number(p.value) || 0));
-    if (max <= 0) return '';
+    const top = Math.max(...c.points.map(p => Number(p.value) || 0));
+    if (top <= 0) return '';
+    const max = Math.max(top, c.max || 0); // c.max: a scale that does not shrink, like 100%
     const title = `<h4>${escHtml(c.title)}</h4>`;
 
     if (c.kind === 'time') {
@@ -118,10 +128,10 @@ window.RstReports = (() => {
       ${w.reasons.length ? `<div class="rrp-bars">${w.reasons.map(r => barHtml(r.name, r.value / most, fmt('money', r.value))).join('')}</div>` : ''}`;
   }
 
-  function sortedRows(d) {
-    const col = st.sort && d.columns.find(c => c.key === st.sort.key);
+  function sortedRows(d, by) {
+    const col = by && d.columns.find(c => c.key === by.key);
     if (!col) return d.rows;
-    const dir = st.sort.dir === 'asc' ? 1 : -1;
+    const dir = by.dir === 'asc' ? 1 : -1;
     return [...d.rows].sort((a, b) => {
       const [x, y] = [a[col.key], b[col.key]];
       if (x == null || x === '') return 1;   // unknown always goes last
@@ -130,17 +140,18 @@ window.RstReports = (() => {
     });
   }
 
-  function tableHtml(d) {
+  /** by: { key, dir } or null; empty: [title, hint] for a report without rows. */
+  function tableHtml(d, by, empty) {
     if (!d.rows.length) {
-      const [title, hint] = emptyText();
+      const [title, hint] = empty;
       return `<section class="rrp-card"><div class="rrp-empty"><i class="fa fa-chart-column"></i><b>${title}</b><span>${hint}</span></div></section>`;
     }
     const cls = c => isNum(c.type) ? ' class="r"' : '';
     const head = d.columns.map(c => {
-      const on = st.sort?.key === c.key;
-      return `<th${cls(c)} aria-sort="${on ? (st.sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}"><button type="button" data-rrp-sort="${escAttr(c.key)}">${escHtml(c.label)}<i class="fa ${on ? (st.sort.dir === 'asc' ? 'fa-arrow-up' : 'fa-arrow-down') : 'fa-sort'}"></i></button></th>`;
+      const on = by?.key === c.key;
+      return `<th${cls(c)} aria-sort="${on ? (by.dir === 'asc' ? 'ascending' : 'descending') : 'none'}"><button type="button" data-rrp-sort="${escAttr(c.key)}">${escHtml(c.label)}<i class="fa ${on ? (by.dir === 'asc' ? 'fa-arrow-up' : 'fa-arrow-down') : 'fa-sort'}"></i></button></th>`;
     }).join('');
-    const body = sortedRows(d).map(r => `<tr>${d.columns.map(c => `<td${cls(c)}>${c.key === 'status' ? statusPill(r.status) : escHtml(fmt(c.type, r[c.key]))}</td>`).join('')}</tr>`).join('');
+    const body = sortedRows(d, by).map(r => `<tr>${d.columns.map(c => `<td${cls(c)}>${c.key === 'status' ? statusPill(r.status) : escHtml(fmt(c.type, r[c.key]))}</td>`).join('')}</tr>`).join('');
     const foot = d.columns.map((c, i) => `<td${cls(c)}>${i === 0 ? 'Total' : (d.totals[c.key] != null ? escHtml(fmt(c.type, d.totals[c.key])) : '')}</td>`).join('');
     return `<section class="rrp-card rrp-table-card"><table class="rrp-table"><thead><tr>${head}</tr></thead><tbody>${body}</tbody><tfoot><tr>${foot}</tr></tfoot></table></section>`;
   }
@@ -161,6 +172,12 @@ window.RstReports = (() => {
     return ['No sales in this period', 'Orders show here once they are paid. Try a longer period.'];
   }
 
+  /** The next sort after a click on a heading: numbers start from the biggest, names from A. */
+  function nextSort(d, by, key) {
+    const first = isNum(d.columns.find(c => c.key === key).type) ? 'desc' : 'asc';
+    return { key, dir: by?.key === key ? (by.dir === 'asc' ? 'desc' : 'asc') : first };
+  }
+
   function render() {
     const d = st.data;
     const views = d.views.length > 1 ? `<div class="rrp-views" role="tablist">${d.views.map(v =>
@@ -168,7 +185,7 @@ window.RstReports = (() => {
       ${d.target != null ? `<label class="rrp-target">Flag dishes above <input type="number" id="rrp-target" min="1" max="100" step="1" value="${escAttr(String(d.target))}"> % food cost</label>` : ''}</div>` : '';
     $('#rrp-body').innerHTML = views + tilesHtml(d)
       + (d.description ? `<p class="rrp-note"><i class="fa fa-circle-info"></i>${escHtml(d.description)}</p>` : '')
-      + chartHtml(d.chart) + (d.panels ? panelsHtml(d.panels) : '') + tableHtml(d);
+      + chartHtml(d.chart) + (d.panels ? panelsHtml(d.panels) : '') + tableHtml(d, st.sort, emptyText());
     hideTip();
   }
 
@@ -314,10 +331,9 @@ window.RstReports = (() => {
 
   // ── Chart tooltip ───────────────────────────────────────────────────────
   const hideTip = () => { $('#rrp-tip').hidden = true; };
-  function moveTip(e) {
+  function moveTip(e, el = $('#rrp-tip')) {
     const mark = e.target.closest('[data-rrp-tip]');
-    if (!mark) return hideTip();
-    const el = $('#rrp-tip');
+    if (!mark) { el.hidden = true; return; }
     el.textContent = mark.dataset.rrpTip;
     el.hidden = false;
     el.style.left = `${Math.min(e.clientX + 12, window.innerWidth - el.offsetWidth - 8)}px`;
@@ -351,16 +367,13 @@ window.RstReports = (() => {
     if (e.target.closest('[data-rrp-retry]')) { load(); return; }
     const sort = e.target.closest('[data-rrp-sort]');
     if (sort) {
-      const key = sort.dataset.rrpSort;
-      const numeric = isNum(st.data.columns.find(c => c.key === key).type);
-      // Numbers start from the biggest, names from A
-      st.sort = { key, dir: st.sort?.key === key ? (st.sort.dir === 'asc' ? 'desc' : 'asc') : (numeric ? 'desc' : 'asc') };
+      st.sort = nextSort(st.data, st.sort, sort.dataset.rrpSort);
       render();
     }
   });
   body.addEventListener('change', e => { if (e.target.id === 'rrp-target') saveTarget(e.target); });
   body.addEventListener('keydown', e => { if (e.target.id === 'rrp-target' && e.key === 'Enter') e.target.blur(); });
-  body.addEventListener('mousemove', moveTip);
+  body.addEventListener('mousemove', e => moveTip(e));
   body.addEventListener('mouseleave', hideTip);
   body.addEventListener('scroll', hideTip);
 
@@ -375,5 +388,5 @@ window.RstReports = (() => {
   // Ribbon > Reports: the pages are the tabs inside
   $('#rb-rst-reports')?.addEventListener('click', () => { activateTab('restaurant'); switchRstView('reports'); });
 
-  return { open };
+  return { open, parts: { fmt, fmtTime, fmtDay, tilesHtml, chartHtml, barHtml, tableHtml, nextSort, moveTip } };
 })();

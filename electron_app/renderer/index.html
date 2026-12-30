@@ -5187,6 +5187,12 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           </div>
           <div class="ribbon-group-label">Rates</div>
         </div>
+        <div class="ribbon-group">
+          <div class="ribbon-group-content">
+            <button class="ribbon-btn-lg" id="rb-hotel-reports"><i class="fa fa-chart-column"></i>Reports</button>
+          </div>
+          <div class="ribbon-group-label">Reports</div>
+        </div>
       </div><!-- /hotel page -->
 
       <div class="ribbon-page" data-page="event-mgmt">
@@ -13558,6 +13564,12 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <button class="fin-subnav-btn" data-hotel="calendar"><i class="fa fa-table-cells"></i> Calendar</button>
         <button class="fin-subnav-btn" data-hotel="bookings"><i class="fa fa-calendar-check"></i> Reservations</button>
         <button class="fin-subnav-btn" data-hotel="rooms"><i class="fa fa-bed"></i> Rooms &amp; Rates</button>
+        <button class="fin-subnav-btn" data-hotel="reports"><i class="fa fa-chart-column"></i> Reports</button>
+        <!-- What the status colours mean, for the open view -->
+        <div class="htl-legend" data-for="desk" aria-label="Status colours"><span><i class="is-next"></i>Arrives today</span><span><i class="is-dirty"></i>Not arrived</span><span><i class="is-ready"></i>In house</span><span><i class="is-ooo"></i>Should have left</span></div>
+        <div class="htl-legend" data-for="calendar" aria-label="Status colours"><span><i class="is-ready"></i>In house</span><span><i class="is-next"></i>Coming</span><span><i class="is-past"></i>Ended</span><span><i class="is-ooo"></i>Full</span></div>
+        <div class="htl-legend" data-for="bookings" aria-label="Status colours"><span><i class="is-next"></i>Confirmed</span><span><i class="is-dirty"></i>Not arrived</span><span><i class="is-ready"></i>In house</span><span><i class="is-ooo"></i>Should have left</span><span><i class="is-past"></i>Ended</span><span><i class="is-ooo"></i>Cancelled</span></div>
+        <div class="htl-legend" data-for="rooms" aria-label="Status colours"><span><i class="is-ready"></i>Vacant, clean</span><span><i class="is-next"></i>Occupied</span><span><i class="is-dirty"></i>Dirty</span><span><i class="is-ooo"></i>Out of order</span></div>
       </div>
 
       <!-- ── Front Desk view (js/hotel-front-desk.js) ── -->
@@ -13595,8 +13607,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <button class="finance-create-btn" id="hcl-add"><i class="fa fa-plus"></i> <span>New Booking</span></button>
         </div>
         <div class="hcl-body" id="hcl-body"></div>
-        <div class="finance-footer hcl-legend">
-          <span><i class="is-now"></i>In house</span><span><i class="is-next"></i>Coming</span><span><i class="is-past"></i>Ended</span>
+        <div class="finance-footer">
           <span>The number is how many rooms are free that night. Click it to book.</span>
         </div>
       </div>
@@ -13659,6 +13670,33 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <div class="finance-cards-area" id="htl-list"></div>
         </div>
         <div class="finance-footer" id="htl-footer"></div>
+      </div>
+
+      <!-- ── Reports view (js/hotel-reports.js), looks like the restaurant reports ── -->
+      <div id="hotel-reports-view" style="display:none;flex-direction:column;flex:1;overflow:hidden">
+        <div class="finance-toolbar rrp-toolbar">
+          <div class="rrp-pages" id="hre-pages" role="tablist">
+            <button type="button" role="tab" data-hre-page="overview">Overview</button>
+            <button type="button" role="tab" data-hre-page="occupancy">Occupancy</button>
+            <button type="button" role="tab" data-hre-page="income">Income</button>
+            <button type="button" role="tab" data-hre-page="room-types">Room Types</button>
+          </div>
+          <select id="hre-period" class="rst-order-type-sel" title="Dates">
+            <option value="today">Today</option>
+            <option value="7">Last 7 days</option>
+            <option value="30">Last 30 days</option>
+            <option value="month">This month</option>
+            <option value="last_month">Last month</option>
+            <option value="year">This year</option>
+            <option value="custom">Custom dates</option>
+          </select>
+          <span class="rrp-custom" id="hre-custom" hidden>
+            <input type="date" id="hre-from" aria-label="From"> to <input type="date" id="hre-to" aria-label="To">
+          </span>
+          <span class="rrp-live" id="hre-live"></span>
+        </div>
+        <div class="rrp-body" id="hre-body"></div>
+        <div class="rrp-tip" id="hre-tip" hidden></div>
       </div>
     </div><!-- /panel-hotel -->
 
@@ -29110,6 +29148,7 @@ def zeebroo_webhook():
 <script src="js/restaurant-reports.js"></script>
 <script src="js/restaurant-waste.js"></script>
 <script src="js/hotel-tab.js"></script>
+<script src="js/hotel-reports.js"></script>
 <script src="js/hotel-rooms.js"></script>
 <script src="js/hotel-calendar.js"></script>
 <script src="js/hotel-bookings.js"></script>

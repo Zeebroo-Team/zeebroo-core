@@ -22,16 +22,15 @@
 .hcl-day { display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--text); }
 .hcl-day small { font-size: 10.5px; color: var(--text-muted); }
 .hcl-day b { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 20px; font-size: 13px; }
-.hcl-day.is-today b { border-radius: 10px; background: #ff3b30; color: #fff; } /* like today in macOS Calendar */
-.hcl-cell { display: flex; justify-content: center; align-items: flex-start; padding: 9px 0 0; font-size: 12.5px; font-weight: 600; color: #15803d; cursor: pointer; }
-body.dark .hcl-cell { color: #4ade80; }
+.hcl-day.is-today b { border-radius: 10px; background: var(--accent); color: #fff; }
+.hcl-cell { display: flex; justify-content: center; align-items: flex-start; padding: 9px 0 0; font-size: 12.5px; font-weight: 600; color: var(--accent); cursor: pointer; }
 .is-weekend { background: color-mix(in srgb, var(--text) 3%, transparent); }
 .hcl-cell:not(:disabled):hover, .hcl-cell:focus-visible { outline: none; background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .hcl-cell:disabled { cursor: default; color: var(--text-light); }
 .hcl-cell.is-full { color: #dc2626; font-size: 11.5px; }
 body.dark .hcl-cell.is-full { color: #f87171; }
 .hcl-bar {
-  --tone: #007aff;
+  --tone: var(--accent);
   position: absolute; z-index: 1; top: calc(36px + var(--lane) * 30px); height: 25px; padding: 0 9px;
   left: calc(var(--left) / var(--days) * 100% + 1px); width: calc(var(--span) / var(--days) * 100% - 3px);
   border: 0; border-left: 3px solid var(--tone); border-radius: 6px; overflow: hidden; cursor: pointer;
@@ -39,18 +38,14 @@ body.dark .hcl-cell.is-full { color: #f87171; }
 }
 .hcl-bar span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hcl-bar:hover, .hcl-bar:focus-visible { outline: none; background: color-mix(in srgb, var(--tone) 32%, var(--surface)); }
+/* In house is green, coming is blue, ended is grey */
 .hcl-bar.is-now  { --tone: #34c759; }
 .hcl-bar.is-past { --tone: #8e8e93; }
 .hcl-bar.from-before { border-top-left-radius: 0; border-bottom-left-radius: 0; }
 .hcl-bar.goes-on { border-top-right-radius: 0; border-bottom-right-radius: 0; }
-.finance-footer.hcl-legend { flex-wrap: wrap; gap: 4px 16px; }
-.hcl-legend i { display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%; }
-.hcl-legend i.is-now  { background: #34c759; }
-.hcl-legend i.is-next { background: #007aff; }
-.hcl-legend i.is-past { background: #8e8e93; }
 
 /* ── Reservation cards ── */
-.hbk-stage { --tone: #007aff; flex-shrink: 0; padding: 3px 9px; border-radius: 20px; font-size: 11.5px; font-weight: 600; color: color-mix(in srgb, var(--tone) 72%, var(--text)); background: color-mix(in srgb, var(--tone) 14%, transparent); }
+.hbk-stage { --tone: var(--accent); flex-shrink: 0; padding: 3px 9px; border-radius: 20px; font-size: 11.5px; font-weight: 600; color: color-mix(in srgb, var(--tone) 72%, var(--text)); background: color-mix(in srgb, var(--tone) 14%, transparent); }
 .hbk-stage.is-ready { --tone: #34c759; }
 .hbk-stage.is-ooo   { --tone: #ff3b30; }
 .hbk-stage.is-dirty { --tone: #ff9500; }
@@ -107,7 +102,7 @@ body.dark .hcl-cell.is-full { color: #f87171; }
 .hbk-found button:hover small, .hbk-found button:focus-visible small { color: rgba(255,255,255,.85); }
 
 .hbk-sum-top { display: flex; flex-direction: column; align-items: center; gap: 3px; margin: 2px 0 16px; text-align: center; }
-.hbk-sum-top .htl-card-ico { --tone: #007aff; width: 44px; height: 44px; margin: 0 0 6px; }
+.hbk-sum-top .htl-card-ico { width: 44px; height: 44px; margin: 0 0 6px; }
 .hbk-sum-name { max-width: 100%; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
 .hbk-sum-price { font-size: 22px; font-weight: 700; letter-spacing: -.02em; }
 .hbk-sum-row { display: flex; justify-content: space-between; gap: 18px; padding: 8px 0; font-size: 13px; }
@@ -143,6 +138,5 @@ body.dark .hbk-pack.is-dirty small { color: #ffb340; }
 .hbl-seg { display: flex; margin-bottom: 14px; }
 .hbl-seg .htl-seg-btn { flex: 1; justify-content: center; }
 .hbl-history summary { margin: 0 2px 8px; font-size: 12px; font-weight: 600; color: var(--mac-muted); cursor: pointer; }
-.hbl-credit { margin: 0 0 14px; padding: 9px 12px; border-radius: 9px; background: rgba(255, 149, 0, .13); color: #a35c00; font-size: 12.5px; }
-body.dark .hbl-credit { color: #ffb340; }
+.hbl-credit { margin: 0 0 14px; padding: 9px 12px; border-radius: 9px; background: color-mix(in srgb, var(--mac-accent) 12%, transparent); color: var(--mac-text); font-size: 12.5px; }
 .mac-field + .htl-hint { margin-top: 12px; }

@@ -525,6 +525,12 @@
             { "type": "lg", "id": "rb-hotel-extras",      "icon": "fa-bell-concierge",     "label": "Extra\nCharges" },
             { "type": "lg", "id": "rb-hotel-billing",     "icon": "fa-percent",            "label": "Bill\nSettings" }
           ]
+        },
+        {
+          "label": "Reports",
+          "items": [
+            { "type": "lg", "id": "rb-hotel-reports",     "icon": "fa-chart-column",       "label": "Reports" }
+          ]
         }
       ]
     },

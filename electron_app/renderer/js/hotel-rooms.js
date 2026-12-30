@@ -70,6 +70,7 @@ window.HotelRooms = (() => {
     });
     $('#htl-search-wrap').style.display = view === 'rooms' ? '' : 'none';
     $('#htl-status-tabs').style.display = view === 'rooms' ? '' : 'none';
+    $('#panel-hotel .htl-legend[data-for="rooms"]').hidden = view !== 'rooms';
     $('#htl-add-label').textContent = VIEWS[view].add;
     if (st.loaded) render();
     _sbSync(); // lights the matching ribbon button
