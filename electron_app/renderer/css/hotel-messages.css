@@ -1,0 +1,14 @@
+/* Hotel: messages to guests and their settings (js/hotel-messages.js). The window parts are the ones of hotel-bookings.css. */
+.hms-fields { align-content: start; margin-bottom: 12px; }
+.mac-window .hms-fields textarea.po-field-input, .mac-window #hms-text, .mac-window #hms-rules { resize: vertical; }
+.hms-bad, .hbl-charge small.hms-bad { color: #ff3b30; }
+.hms-mid { text-align: center; }
+.htl-chips.hms-tabs { margin: 0 0 16px; }
+.htl-chip.is-on { border-color: var(--mac-accent); background: var(--mac-accent); color: #fff; }
+.hms-words-head { margin-top: 2px; }
+.htl-chips.hms-words { margin: 0 0 12px; }
+.hms-words .htl-chip { padding: 3px 10px; font-size: 11.5px; }
+@media (max-width: 700px) {
+  #hms-window { max-width: calc(100vw - 24px); }
+  #hms-window .po-field-input { font-size: 16px; } /* smaller text makes an iPhone zoom in */
+}

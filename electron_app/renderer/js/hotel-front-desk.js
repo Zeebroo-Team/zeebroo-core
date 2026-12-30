@@ -104,16 +104,17 @@ window.HotelFrontDesk = (() => {
       send: () => API.hotelCheckIn(w.booking.id, { rooms: w.picked, today: today() }),
     },
     checkOut: {
-      title: 'Check Out', save: 'Check out', done: b => `${b.guest.name} is checked out`,
+      title: 'Check Out', wide: true, save: 'Check out', done: b => `${b.guest.name} is checked out`,
       html: () => {
         const b = w.booking, due = balanceOf(b), early = nightsBetween(today(), b.check_out);
         return `${top('fa-right-from-bracket', formatMoney(Math.abs(due)))}
-          <div class="hbk-group">${line(b.stays.length === 1 ? 'Room' : 'Rooms', roomsText(b))}${line('Rooms and package', formatMoney(b.total))}
+          <div class="hbk-cols"><div class="hbk-group">${line(b.stays.length === 1 ? 'Room' : 'Rooms', roomsText(b))}${line('Rooms and package', formatMoney(b.total))}
             ${b.charges_total ? line('Extra charges', formatMoney(b.charges_total)) : ''}${b.discount ? line('Discount', `- ${formatMoney(b.discount.amount)}`) : ''}
-            ${b.add_ons.map(a => line(a.name, formatMoney(a.amount))).join('')}${b.restaurant_total ? line('Restaurant', formatMoney(b.restaurant_total)) : ''}${b.paid_total ? line('Paid', `- ${formatMoney(b.paid_total)}`) : ''}${line(due < 0 ? 'To give back' : 'To pay', formatMoney(Math.abs(due)), true)}</div>
+            ${b.add_ons.map(a => line(a.name, formatMoney(a.amount))).join('')}${b.restaurant_total ? line('Restaurant', formatMoney(b.restaurant_total)) : ''}</div>
+          <div><div class="hbk-group">${b.paid_total ? line('Paid', `- ${formatMoney(b.paid_total)}`) : ''}${line(due < 0 ? 'To give back' : 'To pay', formatMoney(Math.abs(due)), true)}</div>
           ${settle.html(b)}
           <p class="htl-hint">${early > 0 ? `The guest leaves ${plural(early, 'night')} early and the price stays the same. To charge fewer nights, change the departure date first.`
-            : 'The room becomes vacant and dirty, and the bill is saved as a sale.'}</p>`;
+            : 'The room becomes vacant and dirty, and the bill is saved as a sale.'}</p></div></div>`;
       },
       live: () => settle.live($('#hfd-form'), w.booking),
       check: () => settle.check($('#hfd-form'), w.booking),
@@ -150,11 +151,14 @@ window.HotelFrontDesk = (() => {
 
   function draw() {
     const job = JOBS[w.job];
+    $('#hfd-window').classList.toggle('is-booking', !!job.wide);
+    $('#hfd-window').classList.toggle('is-narrow', !job.wide);
     $('#hfd-title').textContent = job.title;
     $('#hfd-form').innerHTML = job.html();
     $('#hfd-save').textContent = job.save;
     job.live?.();
     $('#hfd-bill').style.display = w.job === 'checkOut' ? '' : 'none';
+    $('#hfd-card').style.display = w.job === 'checkIn' ? '' : 'none';
   }
 
   function showError(msg) {
@@ -294,6 +298,17 @@ window.HotelFrontDesk = (() => {
     if (busy) return;
     const { booking } = w;
     if (await window.HotelBill.open(booking, { btn: e.currentTarget, onClose: b => openJob('checkOut', b) })) close();
+  });
+  // The guest signs it at the desk, with the rooms chosen here
+  $('#hfd-card').addEventListener('click', async e => {
+    if (busy) return;
+    busy = true;
+    const done = _rstPoBtnBusy(e.currentTarget, 'Printing...');
+    try {
+      await window.HotelPrint.card(w.booking, w.picked.map(id => w.rooms.find(r => r.id === id).name));
+    } catch (err) {
+      showError(`Could not print the card. ${err?.message || 'Try again.'}`);
+    } finally { busy = false; done(); }
   });
   $('#hfd-modal').addEventListener('mousedown', e => { if (e.target.id === 'hfd-modal') close(); });
   $('#hfd-form').addEventListener('click', e => {

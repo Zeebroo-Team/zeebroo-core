@@ -110,6 +110,7 @@ body.dark .hcl-cell.is-full { color: #f87171; }
 .hbk-pack.is-on, .hbk-pack:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--mac-accent); }
 .hbk-pack.is-on i { color: var(--mac-accent); }
 
+.hbk-head.hbk-more { margin: 4px 2px -4px; }
 .hbk-guest-name { position: relative; }
 .mac-window .hbk-guest-name input[readonly] { opacity: .75; }
 .hbk-link { align-self: flex-start; padding: 0; border: 0; background: none; color: var(--mac-accent); font: inherit; font-size: 12px; cursor: pointer; }
@@ -133,6 +134,22 @@ body.dark .hcl-cell.is-full { color: #f87171; }
 .hbk-sum-row b { min-width: 0; font-weight: 500; text-align: right; overflow-wrap: anywhere; white-space: pre-line; }
 .hbk-sum-row.is-strong b { font-weight: 700; }
 .hbk-pay { margin-bottom: 0; }
+/* Open booking and its bill: a wide, low window. Name and total on one line, then two columns
+   (booking: stay and money, guest details below; bill: what was sold, then totals and payments; message: who gets it, then the text;
+   check-out: what is on the bill, then the payment) */
+.mac-window.hbk-window.is-booking { width: 860px; }
+@media (min-width: 721px) {
+  .is-booking .hbk-sum-top { flex-direction: row; gap: 12px; margin: 0 2px 14px; text-align: left; }
+  .is-booking .hbk-sum-top .htl-card-ico { flex-shrink: 0; margin: 0; }
+  .is-booking .hbk-sum-name { min-width: 0; }
+  .is-booking .hbl-sub { min-width: 0; }
+  .is-booking .hbk-sum-price { order: 1; flex-shrink: 0; margin-left: auto; }
+  .is-booking .hbk-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 14px; }
+  #hfd-window .hbk-cols > .hbk-group { align-self: start; }
+  .is-booking .hbk-details { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 28px; }
+  .is-booking .hbk-details .hbk-sum-row:nth-child(2) { border-top: 0; }
+  .is-booking .hbk-details .hbk-sum-row:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
 .hbk-sum-row + #hbk-pay-rows { border-top: 1px solid var(--mac-line); }
 
 /* ── Front desk window ── */

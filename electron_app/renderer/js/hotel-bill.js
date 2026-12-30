@@ -58,14 +58,14 @@ window.HotelBill = (() => {
   // ── Steps ───────────────────────────────────────────────────────────────
   const STEPS = {
     bill: {
-      title: () => `Bill ${w.bill.booking.reference}`, size: 'is-view',
+      title: () => `Bill ${w.bill.booking.reference}`, size: 'is-booking',
       html: () => {
         const { booking: b, charges, restaurant, payments, history, open } = w.bill;
         const nights = plural(nightsBetween(b.check_in, b.check_out), 'night');
         const due = balanceOf(b), closed = ['cancelled', 'no_show'].includes(b.status);
         const rooms = b.stays.length ? `${b.stays.length === 1 ? 'Room' : 'Rooms'} ${roomsText(b)} · ` : '';
         return `${top('fa-receipt', b.guest.name, formatMoney(b.bill_total), `${rooms}${niceDate(b.check_in, SHORT)} - ${niceDate(b.check_out, SHORT)}${b.sale_number ? ` · ${b.sale_number}` : ''}`)}
-          <div class="hbk-group">${b.lines.map(l => row(`${l.rooms} x ${l.type_name}, ${nights}`, formatMoney(l.total))).join('')}
+          <div class="hbk-cols"><div><div class="hbk-group">${b.lines.map(l => row(`${l.rooms} x ${l.type_name}, ${nights}`, formatMoney(l.total))).join('')}
             ${b.package_name ? row(b.package_name, formatMoney(b.package_total)) : ''}</div>
           <div class="hbk-head">Extra charges</div>
           <div class="hbk-group">${charges.map(c => `<div class="hbk-sum-row hbl-charge"><div class="htl-info"><div>${escHtml(c.name)}</div>
@@ -73,8 +73,8 @@ window.HotelBill = (() => {
             <b>${escHtml(formatMoney(c.total))}</b>${open ? `<button type="button" class="hbl-remove" data-remove="${c.id}" title="Remove" aria-label="Remove ${escAttr(c.name)}"><i class="fa fa-circle-minus"></i></button>` : ''}</div>`).join('')
             || '<div class="hbk-sum-row"><span>None yet</span></div>'}</div>
           ${restaurant.length ? `<div class="hbk-head">Restaurant</div><div class="hbk-group">${restaurant.map(r => `<button type="button" class="hbk-sum-row hbl-charge hbl-meal" data-meal="${r.id}"><span class="htl-info"><span>${escHtml(r.name)}</span>
-            <small>${escHtml(mealInfo(r))}</small></span><b>${escHtml(formatMoney(r.amount))}</b><i class="fa fa-chevron-right"></i></button>`).join('')}</div>` : ''}
-          <div class="hbk-group">${charges.length || b.discount || b.add_ons.length || restaurant.length ? row('Subtotal', formatMoney(subtotal())) : ''}
+            <small>${escHtml(mealInfo(r))}</small></span><b>${escHtml(formatMoney(r.amount))}</b><i class="fa fa-chevron-right"></i></button>`).join('')}</div>` : ''}</div>
+          <div><div class="hbk-group">${charges.length || b.discount || b.add_ons.length || restaurant.length ? row('Subtotal', formatMoney(subtotal())) : ''}
             ${b.discount ? row(`Discount${b.discount.type === 'percent' ? ` (${pct(b.discount.value)})` : ''} · ${b.discount.reason}`, `- ${formatMoney(b.discount.amount)}`) : ''}
             ${b.add_ons.map(a => row(a.name, formatMoney(a.amount))).join('')}
             ${restaurant.length ? row('Restaurant', formatMoney(b.restaurant_total)) : ''}
@@ -85,7 +85,7 @@ window.HotelBill = (() => {
             <small>${escHtml([p.note, p.by, when(p.at)].filter(Boolean).join(' · '))}</small></div><b>${p.amount < 0 ? '+' : '-'} ${escHtml(formatMoney(Math.abs(p.amount)))}</b></div>`).join('')}
             ${closed ? row(b.sale_number ? 'Advance kept' : 'Paid', formatMoney(b.paid_total), 'is-strong') : row(due > 0 && b.sale_number ? 'On customer credit' : due < 0 ? 'To give back' : 'To pay', formatMoney(Math.abs(due)), 'is-strong')}</div>
           ${open ? '' : `<p class="htl-hint">${closed ? 'This booking is closed' : 'The guest is checked out'}, so the bill cannot change.</p>`}
-          ${b.bill_reopened ? '<p class="htl-hint">This bill was opened again. Make your changes, then click Finish bill to save it as a sale.</p>' : ''}
+          ${b.bill_reopened ? '<p class="htl-hint">This bill was opened again. Make your changes, then click Finish bill to save it as a sale.</p>' : ''}</div></div>
           ${history.length ? `<details class="hbl-history"><summary>History</summary><div class="hbk-group">${history.map(h => `<div class="hbk-sum-row hbl-charge"><div class="htl-info"><div>${escHtml(h.text)}</div>
             <small>${escHtml([h.reason, h.by, when(h.at)].filter(Boolean).join(' · '))}</small></div></div>`).join('')}</div></details>` : ''}`;
       },
@@ -243,7 +243,7 @@ window.HotelBill = (() => {
           ${restaurant.length ? `<div class="hbk-head">Restaurant orders</div><div class="htl-seg hbl-seg" role="group" aria-label="Restaurant orders">${[[true, 'Every dish'], [false, 'Only the total']].map(([on, text]) => `<button type="button" class="htl-seg-btn${on === w.dishes ? ' active' : ''}" aria-pressed="${on === w.dishes}" data-dishes="${on}">${text}</button>`).join('')}</div>` : ''}
           ${open ? '<p class="htl-hint">The bill can still change, so it is printed as not final.</p>' : ''}`;
       },
-      footer: () => (w.left ? btn('close', 'Not now') : btn('back', 'Back')) + (w.paper === 'a4' ? btn('pdf', 'Save PDF') : '') + btn('do_print', 'Print', 'po-btn-primary'),
+      footer: () => (w.left ? btn('close', 'Not now') : btn('back', 'Back')) + (w.paper === 'a4' ? btn('pdf', 'Save PDF') : '') + (!w.bill.open && w.bill.booking.status === 'checked_out' ? btn('message', 'Send') : '') + btn('do_print', 'Print', 'po-btn-primary'),
     },
   };
   /** The most that can be taken, or given back. */
@@ -321,6 +321,13 @@ window.HotelBill = (() => {
     } finally { busy = false; restore(); }
   }
 
+  /** Send the bill to the guest: the message window takes the place of this one. */
+  async function message(button) {
+    if (!await window.HotelMessages.open(w.bill.booking, { btn: button, kind: 'bill', onClose: w.onClose })) return;
+    w.onClose = null; // the message window goes back instead
+    close();
+  }
+
   function save() {
     const s = STEPS[w.step];
     if (busy || !s.send) return;
@@ -371,6 +378,7 @@ window.HotelBill = (() => {
     else if (act === 'save') save();
     else if (act === 'do_print') print(b, w.paper);
     else if (act === 'pdf') print(b, 'pdf');
+    else if (act === 'message') message(b);
     else if (act === 'slip') window.rstReceiptRoomSlipCopy(w.meal, w.bill.booking.guest.name);
     else if (act === 'back') draw('bill', 'htl-slide-back');
     else if (act === 'no_discount') send(b, () => API.hotelRemoveDiscount(w.bill.booking.id, today()), 'Discount removed');

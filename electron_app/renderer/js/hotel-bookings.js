@@ -221,6 +221,11 @@ window.HotelBookings = (() => {
         <label class="mac-field">Phone<input type="tel" class="po-field-input" id="hbk-phone" maxlength="40" value="${escAttr(g.phone ?? '')}"></label>
         <label class="mac-field">ID or passport number<input type="text" class="po-field-input" id="hbk-idno" maxlength="60" value="${escAttr(g.id_number ?? '')}"></label>
         <label class="mac-field rst-pow-full">Email<input type="email" class="po-field-input" id="hbk-email" maxlength="160" value="${escAttr(g.email ?? '')}"></label>
+        <div class="hbk-head rst-pow-full hbk-more">For the registration card (optional)</div>
+        <label class="mac-field">Nationality<input type="text" class="po-field-input" id="hbk-nation" maxlength="80" value="${escAttr(g.nationality ?? '')}"></label>
+        <label class="mac-field">Date of birth<input type="date" class="po-field-input" id="hbk-birth" min="1900-01-02" max="${today()}" value="${escAttr(g.birth_date ?? '')}"></label>
+        <label class="mac-field">Address<input type="text" class="po-field-input" id="hbk-address" maxlength="255" value="${escAttr(g.address ?? '')}"></label>
+        <label class="mac-field">Vehicle number<input type="text" class="po-field-input" id="hbk-vehicle" maxlength="40" value="${escAttr(w.vehicle_number ?? '')}"></label>
         <label class="mac-field rst-pow-full">Notes<textarea class="po-field-input" id="hbk-notes" rows="2" maxlength="1000" placeholder="Late arrival, extra bed, airport pickup...">${escHtml(w.notes ?? '')}</textarea></label></div>
         <div class="rst-pow-grid hbk-guest-pay">
         ${w.booking ? '' : `<label class="mac-field">Advance paid<input type="number" class="po-field-input" id="hbk-adv" min="0" step="0.01" placeholder="0.00" value="${escAttr(w.advance_amount || '')}" data-wheel-blur></label>
@@ -231,7 +236,11 @@ window.HotelBookings = (() => {
     },
 
     confirm: () => summaryHtml({ ...w, ...priceWithBill(), paid_total: w.booking ? w.booking.paid_total : w.advance_amount, reference: w.booking?.reference, status: 'confirmed' }),
-    view: () => summaryHtml(w.booking),
+    view: () => {
+      const link = (key, title, small) => `<button type="button" class="hbk-sum-row hbl-charge hbl-meal" data-hbk-open="${key}"><span class="htl-info"><span>${title}</span><small id="hbk-${key}-note">${small}</small></span><i class="fa fa-chevron-right"></i></button>`;
+      return `${summaryHtml(w.booking)}<div class="hbk-group">${link('messages', 'Messages to the guest', w.messages ? escHtml(window.HotelMessages.lastText(w.messages.history)) : 'Email or WhatsApp')}
+        ${['confirmed', 'checked_in'].includes(w.booking.status) ? link('card', 'Registration card', 'Print it for the guest to sign') : ''}</div>`;
+    },
 
     /** A booking with payments is cancelled: what happens to the money. */
     money: () => {
@@ -269,19 +278,22 @@ window.HotelBookings = (() => {
     const g = b.guest;
     const [tone, words] = stage(b);
     const closed = ['cancelled', 'no_show'].includes(b.status);
+    const details = [['Phone', g.phone], ['Email', g.email], ['ID or passport', g.id_number], ['Nationality', g.nationality], ['Date of birth', g.birth_date && niceDate(g.birth_date)],
+      ['Address', g.address], ['Vehicle number', b.vehicle_number], ['Notes', b.notes]].map(([k, v]) => line(k, v)).join('');
     return `<div class="hbk-sum-top"><span class="htl-card-ico"><i class="fa fa-calendar-check"></i></span>
         <div class="hbk-sum-name">${escHtml(g.name)}</div><div class="hbk-sum-price">${escHtml(formatMoney(b.bill_total))}</div>
         ${b.reference ? `<span class="hbk-stage is-${tone}">${words}</span>` : ''}</div>
-      <div class="hbk-group">${line('Arrival', niceDate(b.check_in, DAY))}${line('Departure', niceDate(b.check_out, DAY))}
+      <div class="hbk-cols"><div class="hbk-group">${line('Arrival', niceDate(b.check_in, DAY))}${line('Departure', niceDate(b.check_out, DAY))}
         ${line('Nights', String(nightsBetween(b.check_in, b.check_out)))}${line('Guests', String(sum(b.lines, 'guests')))}
         ${b.stays?.length ? line(b.stays.length === 1 ? 'Room' : 'Rooms', roomsText(b)) : ''}${line('Bill number', b.sale_number)}</div>
       <div class="hbk-group">${costRows(b)}
         ${b.paid_total ? line(b.booking === null ? `Advance (${METHODS[b.advance_method]})` : b.sale_number && closed ? 'Advance kept' : 'Paid', `- ${formatMoney(b.paid_total)}`) : ''}
-        ${closed ? '' : line(balanceOf(b) < 0 ? 'To give back' : 'To pay', formatMoney(Math.abs(balanceOf(b))), true)}</div>
-      ${g.phone || g.email || g.id_number || b.notes ? `<div class="hbk-group">${line('Phone', g.phone)}${line('Email', g.email)}${line('ID or passport', g.id_number)}${line('Notes', b.notes)}</div>` : ''}`;
+        ${closed ? '' : line(balanceOf(b) < 0 ? 'To give back' : 'To pay', formatMoney(Math.abs(balanceOf(b))), true)}</div></div>
+      ${details ? `<div class="hbk-group hbk-details">${details}</div>` : ''}`;
   }
 
-  const SIZE = { dates: 'is-narrow', rooms: 'is-wide', guest: 'is-guest', confirm: 'is-narrow', view: 'is-view', money: '' };
+  const NO_GUEST = { customer_id: null, name: '', phone: null, email: null, id_number: null, nationality: null, birth_date: null, address: null };
+  const SIZE = { dates: 'is-narrow', rooms: 'is-wide', guest: 'is-guest', confirm: 'is-narrow', view: 'is-booking', money: '' };
 
   function draw(step, slide = '', message = '') {
     const change = () => {
@@ -339,7 +351,9 @@ window.HotelBookings = (() => {
   function capture() {
     if (w.step !== 'guest') return;
     const val = id => $(id).value.trim();
-    Object.assign(w.guest, { name: val('#hbk-name'), phone: val('#hbk-phone') || null, id_number: val('#hbk-idno') || null, email: val('#hbk-email') || null });
+    Object.assign(w.guest, { name: val('#hbk-name'), phone: val('#hbk-phone') || null, id_number: val('#hbk-idno') || null, email: val('#hbk-email') || null,
+      nationality: val('#hbk-nation') || null, birth_date: val('#hbk-birth') || null, address: val('#hbk-address') || null });
+    w.vehicle_number = val('#hbk-vehicle') || null;
     if (!w.booking) {
       w.advance_amount = Number(val('#hbk-adv')) || 0;
       w.advance_method = val('#hbk-method');
@@ -389,6 +403,7 @@ window.HotelBookings = (() => {
     if (w.step === 'guest') {
       if (!w.guest.name) return showError('Enter the guest name.');
       if (!$('#hbk-email').checkValidity()) return showError('Check the email address.');
+      if (!$('#hbk-birth').checkValidity()) return showError('Check the date of birth.');
       if (w.advance_amount < 0) return showError('The advance cannot be below zero.');
       if (w.advance_amount > priceWithBill().bill_total) return showError('The advance cannot be more than the total.');
       return draw('confirm', 'htl-slide-next');
@@ -400,7 +415,7 @@ window.HotelBookings = (() => {
     const body = {
       today: today(), check_in: w.check_in, check_out: w.check_out, lines: chosen(), package_id: w.package_id, total: price().total,
       ...(w.booking ? {} : { bill_total: priceWithBill().bill_total }),
-      guest: w.guest, advance_amount: w.advance_amount, advance_method: w.advance_amount ? w.advance_method : null, notes: w.notes,
+      guest: w.guest, advance_amount: w.advance_amount, advance_method: w.advance_amount ? w.advance_method : null, notes: w.notes, vehicle_number: w.vehicle_number,
     };
     const res = await working(btn, 'Saving...', async () => {
       const r = await (w.booking ? API.hotelUpdateBooking(w.booking.id, body) : API.hotelCreateBooking(body));
@@ -414,6 +429,7 @@ window.HotelBookings = (() => {
       toast(w.booking ? `${b.reference} is saved` : `${b.reference} is booked for ${b.guest.name}`, 'success');
       window.HotelTab.refresh();
       if (w.walkIn) window.HotelFrontDesk.checkIn(b); // the booking is safe already if this is closed
+      else if (!w.booking) window.HotelMessages.offer(b);
       return;
     }
     const message = errorOf(res, 'Could not save the booking. Try again.');
@@ -445,6 +461,31 @@ window.HotelBookings = (() => {
     if (await window.HotelBill.open(w.booking, { btn, onClose: b => setTimeout(() => view(b), 200) })) close();
   }
 
+  /** What was sent last, under Messages. The window does not wait for it. */
+  async function loadMessages() {
+    const mine = w;
+    const res = await API.hotelMessages(w.booking.id).catch(() => ({ status: 0 }));
+    if (res.status !== 200 || w !== mine) return;
+    w.messages = res.body.data;
+    if ($('#hbk-messages-note')) $('#hbk-messages-note').textContent = window.HotelMessages.lastText(w.messages.history);
+  }
+
+  /** Messages take the place of this window, and come back to it. */
+  async function openMessages(btn) {
+    if (await window.HotelMessages.open(w.booking, { btn, onClose: b => setTimeout(() => view(b), 200) })) close();
+  }
+
+  async function printCard(btn) {
+    const icon = btn.querySelector('i'), was = icon.className;
+    busy = true;
+    icon.className = 'fa fa-spinner fa-spin';
+    try {
+      await window.HotelPrint.card(w.booking);
+    } catch (err) {
+      showError(`Could not print the card. ${err?.message || 'Try again.'}`);
+    } finally { busy = false; icon.className = was; }
+  }
+
   async function undoCheckIn(btn) {
     const b = w.booking;
     if (!await _rstAsk(`Undo the check-in of ${b.guest.name}?`, 'The guest is back in the arrivals and the room is vacant.', 'Undo check-in', false)) return;
@@ -462,7 +503,7 @@ window.HotelBookings = (() => {
   function create({ check_in = today(), type = null, walkIn = false } = {}) {
     if (busy || isOpen()) return;
     w = { booking: null, walkIn, check_in, check_out: addDays(check_in, 1), rooms: {}, want: type, package_id: null, offer: null,
-      guest: { customer_id: null, name: '', phone: null, email: null, id_number: null }, advance_amount: 0, advance_method: 'cash', notes: null };
+      guest: { ...NO_GUEST }, advance_amount: 0, advance_method: 'cash', notes: null, vehicle_number: null };
     draw('dates');
     _rstPoWinShow($('#hbk-modal'));
   }
@@ -471,9 +512,10 @@ window.HotelBookings = (() => {
     if (!booking || busy || isOpen()) return;
     w = { booking, check_in: booking.check_in, check_out: booking.check_out, package_id: booking.package_id ?? null, offer: null, want: null,
       rooms: Object.fromEntries(booking.lines.map(l => [l.room_type_id, { rooms: l.rooms, guests: l.guests }])),
-      guest: { ...booking.guest }, advance_amount: 0, advance_method: 'cash', notes: booking.notes };
+      guest: { ...booking.guest }, advance_amount: 0, advance_method: 'cash', notes: booking.notes, vehicle_number: booking.vehicle_number ?? null };
     draw('view');
     _rstPoWinShow($('#hbk-modal'));
+    loadMessages();
   }
 
   function close() {
@@ -570,7 +612,8 @@ window.HotelBookings = (() => {
   form.addEventListener('click', e => {
     if (busy) return;
     const t = sel => e.target.closest(sel);
-    if (t('[data-nights]')) {
+    if (t('[data-hbk-open]')) (t('[data-hbk-open]').dataset.hbkOpen === 'card' ? printCard : openMessages)(t('[data-hbk-open]'));
+    else if (t('[data-nights]')) {
       w.check_out = addDays(w.check_in, Number(t('[data-nights]').dataset.nights));
       $('#hbk-out').value = w.check_out;
       drawFooter();
@@ -601,7 +644,7 @@ window.HotelBookings = (() => {
       draw('guest');
     } else if (t('[data-guest-clear]')) {
       capture();
-      w.guest = { customer_id: null, name: '', phone: null, email: null, id_number: null };
+      w.guest = { ...NO_GUEST };
       draw('guest');
     }
   });

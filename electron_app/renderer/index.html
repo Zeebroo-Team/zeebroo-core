@@ -49,6 +49,7 @@
   <link rel="stylesheet" href="css/hotel-rooms.css">
   <link rel="stylesheet" href="css/hotel-bookings.css">
   <link rel="stylesheet" href="css/hotel-housekeeping.css">
+  <link rel="stylesheet" href="css/hotel-messages.css">
   <link rel="stylesheet" href="css/menu-designer.css">
   <link rel="stylesheet" href="css/mail.css">
 <style>
@@ -5187,6 +5188,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <button class="ribbon-btn-lg" id="rb-hotel-packages"><i class="fa fa-mug-saucer"></i>Packages</button>
             <button class="ribbon-btn-lg" id="rb-hotel-extras"><i class="fa fa-bell-concierge"></i>Extra<br>Charges</button>
             <button class="ribbon-btn-lg" id="rb-hotel-billing"><i class="fa fa-percent"></i>Bill<br>Settings</button>
+            <button class="ribbon-btn-lg" id="rb-hotel-messages"><i class="fa fa-envelope"></i>Message<br>Settings</button>
           </div>
           <div class="ribbon-group-label">Rates</div>
         </div>
@@ -13729,6 +13731,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <input type="text" id="htl-search" placeholder="Search room, type, floor...">
           </div>
           <button type="button" class="htl-btn" id="htl-billing" title="Service charge, tax and text on the bill"><i class="fa fa-percent"></i> Bill settings</button>
+          <button type="button" class="htl-btn" id="htl-messages" title="Texts of the messages to guests, check-in time and hotel rules"><i class="fa fa-envelope"></i> Message settings</button>
           <button class="finance-create-btn" id="htl-add">
             <i class="fa fa-plus"></i> <span id="htl-add-label">Add Room</span>
           </button>
@@ -27544,6 +27547,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
     </div>
     <div class="po-aim-footer mac-footer">
       <button type="button" class="po-btn-ghost" id="hfd-bill" style="display:none">Bill</button>
+      <button type="button" class="po-btn-ghost" id="hfd-card" style="display:none">Registration card</button>
       <button type="button" class="po-btn-ghost" id="hfd-cancel">Cancel</button>
       <button type="button" class="po-btn-primary" id="hfd-save">Save</button>
     </div>
@@ -27591,6 +27595,26 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
       <div id="hpb-err" class="co-alert" role="alert" style="display:none"></div>
     </div>
     <div class="po-aim-footer mac-footer" id="hpb-footer"></div>
+  </div>
+</div>
+
+<!-- Messages to the guest: write, sent, settings (js/hotel-messages.js) -->
+<div id="hms-modal" class="modal-overlay mac-overlay" style="display:none">
+  <div class="mac-window rst-pow-window hbk-window is-view" id="hms-window" role="dialog" aria-modal="true" aria-labelledby="hms-title">
+    <div class="mac-titlebar">
+      <div class="mac-title">
+        <span class="mac-title-icon"><i class="fa fa-envelope"></i></span>
+        <div style="min-width:0"><div class="mac-title-main" id="hms-title">Message</div></div>
+      </div>
+      <div class="mac-win-btns" style="margin-left:auto">
+        <button type="button" class="mac-close-btn" id="hms-close" data-mac-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
+      </div>
+    </div>
+    <div class="mac-scroll">
+      <div id="hms-form"></div>
+      <div id="hms-err" class="co-alert" role="alert" style="display:none"></div>
+    </div>
+    <div class="po-aim-footer mac-footer" id="hms-footer"></div>
   </div>
 </div>
 
@@ -29287,6 +29311,7 @@ def zeebroo_webhook():
 <script src="js/hotel-bookings.js"></script>
 <script src="js/hotel-print.js"></script>
 <script src="js/hotel-bill.js"></script>
+<script src="js/hotel-messages.js"></script>
 <script src="js/hotel-front-desk.js"></script>
 <script src="js/kitchen-print.js"></script>
 <script src="js/restaurant-receipt.js"></script>

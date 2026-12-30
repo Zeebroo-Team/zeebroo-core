@@ -214,12 +214,17 @@ class BookingApiController extends HotelApiController
             'guest.phone'          => ['nullable', 'string', 'max:40'],
             'guest.email'          => ['nullable', 'email', 'max:160'],
             'guest.id_number'      => ['nullable', 'string', 'max:60'],
+            'guest.nationality'    => ['nullable', 'string', 'max:80'],
+            'guest.birth_date'     => ['nullable', 'date_format:Y-m-d', 'after:1900-01-01', 'before:tomorrow'],
+            'guest.address'        => ['nullable', 'string', 'max:255'],
+            'vehicle_number'       => ['nullable', 'string', 'max:40'],
             'advance_amount'       => ['nullable', 'numeric', 'min:0'],
             'advance_method'       => ['nullable', Rule::requiredIf((float) $request->input('advance_amount') > 0), Rule::in(array_keys(HotelBooking::PAY_METHODS))],
             'notes'                => ['nullable', 'string', 'max:1000'],
         ], $this->dateMessages() + [
             'lines.required'           => 'Choose at least one room.',
             'package_id.exists'        => 'This package was deleted. Choose another one.',
+            'guest.birth_date.*'       => 'Check the date of birth.',
             'guest.customer_id.exists' => 'This guest was deleted from Customers. Enter the guest again.',
         ], $this->dateNames() + [
             'lines.*.rooms'   => 'number of rooms',
@@ -228,6 +233,10 @@ class BookingApiController extends HotelApiController
             'guest.phone'     => 'phone number',
             'guest.email'     => 'email',
             'guest.id_number' => 'ID or passport number',
+            'guest.nationality' => 'nationality',
+            'guest.birth_date' => 'date of birth',
+            'guest.address'   => 'address',
+            'vehicle_number'  => 'vehicle number',
             'advance_method'  => 'payment method',
         ]);
         $this->checkLength($data);

@@ -46,6 +46,7 @@ beforeEach(function () {
         'Hotel/database/migrations/2026_12_30_150000_create_hotel_payments_table.php',
         'Hotel/database/migrations/2026_12_30_160000_add_service_charge_and_tax_to_hotel_bookings.php',
         'Hotel/database/migrations/2026_12_30_170000_create_hotel_restaurant_bills_table.php',
+        'Hotel/database/migrations/2026_12_30_210000_add_registration_details_to_hotel_guests.php',
     ] as $file) {
         (require base_path("Modules/$file"))->up();
     }
@@ -106,6 +107,28 @@ it('books rooms, numbers the booking and saves the guest as a customer', functio
 
     expect($this->getJson(HBK_API.'/guests?q=9012')->json('data.*.name'))->toBe(['Nimal'])
         ->and($this->getJson(HBK_API.'/guests?q=%25')->json('data'))->toBe([]);
+});
+
+it('saves the optional details for the registration card', function () {
+    $more = ['nationality' => 'Sri Lankan', 'birth_date' => '1990-02-28', 'address' => '12 Beach Road, Mirissa'];
+    $guest = ['name' => 'Nimal', 'phone' => '0771'];
+    $first = $this->postJson(HBK_API.'/bookings', hbk(['guest' => $guest + $more, 'vehicle_number' => 'CAB-1234']))->assertCreated()
+        ->assertJsonPath('data.vehicle_number', 'CAB-1234');
+    expect(array_intersect_key($first->json('data.guest'), $more))->toEqual($more);
+
+    // The same guest again: the details are there, the vehicle is not
+    $this->postJson(HBK_API.'/bookings', hbk())->assertCreated()->assertJsonPath('data.guest.birth_date', '1990-02-28')
+        ->assertJsonPath('data.guest.address', $more['address'])->assertJsonPath('data.vehicle_number', null);
+    expect($this->getJson(HBK_API.'/guests?q=Nimal')->json('data.0.nationality'))->toBe('Sri Lankan');
+
+    // An app that does not know the vehicle keeps it; an empty one removes it
+    $url = HBK_API.'/bookings/'.$first->json('data.id');
+    $this->putJson($url, hbk())->assertOk()->assertJsonPath('data.vehicle_number', 'CAB-1234');
+    $this->putJson($url, hbk(['vehicle_number' => null]))->assertOk()->assertJsonPath('data.vehicle_number', null);
+
+    foreach (['2999-01-01', '28/02/1990'] as $bad) {
+        $this->postJson(HBK_API.'/bookings', hbk(['guest' => $guest + ['birth_date' => $bad]]))->assertJsonValidationErrors(['guest.birth_date' => 'Check the date of birth.']);
+    }
 });
 
 it('prices each night by its season and adds the package', function () {

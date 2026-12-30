@@ -28,7 +28,7 @@ class HotelBooking extends Model
 
     protected $fillable = [
         'business_id', 'number', 'status', 'check_in', 'check_out', 'pos_customer_id', 'guest_name', 'guest_phone',
-        'package_id', 'package_name', 'package_total', 'total', 'notes', 'pos_sale_id', 'bill_reopened',
+        'package_id', 'package_name', 'package_total', 'total', 'notes', 'vehicle_number', 'pos_sale_id', 'bill_reopened',
         'discount_type', 'discount_value', 'discount_reason', 'discount_by', 'service_percent', 'tax_lines',
     ];
 

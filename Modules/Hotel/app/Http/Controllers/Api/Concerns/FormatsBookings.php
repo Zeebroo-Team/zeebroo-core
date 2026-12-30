@@ -25,7 +25,8 @@ trait FormatsBookings
             'check_out'      => $b->check_out->format('Y-m-d'),
             'until'          => $b->until($today), // when the rooms are really free
             'guest'          => $b->customer ? $this->formatGuest($b->customer)
-                : ['customer_id' => null, 'name' => $b->guest_name, 'phone' => $b->guest_phone, 'email' => null, 'id_number' => null],
+                : ['customer_id' => null, 'name' => $b->guest_name, 'phone' => $b->guest_phone, 'email' => null, 'id_number' => null,
+                    'nationality' => null, 'birth_date' => null, 'address' => null],
             'lines'          => $b->lines->map(fn (HotelBookingLine $l) => [
                 'room_type_id' => $l->room_type_id,
                 'type_name'    => $l->type_name,
@@ -60,13 +61,15 @@ trait FormatsBookings
             'sale_number'    => $b->sale?->sale_number,
             'bill_reopened'  => $b->bill_reopened,
             'notes'          => $b->notes,
+            'vehicle_number' => $b->vehicle_number,
         ];
     }
 
     /** @return array<string, mixed> */
     protected function formatGuest(Customer $c): array
     {
-        return ['customer_id' => (int) $c->id, 'name' => $c->name, 'phone' => $c->phone, 'email' => $c->email, 'id_number' => $c->id_number];
+        return ['customer_id' => (int) $c->id, 'name' => $c->name, 'phone' => $c->phone, 'email' => $c->email, 'id_number' => $c->id_number,
+            'nationality' => $c->nationality, 'birth_date' => $c->birth_date?->format('Y-m-d'), 'address' => $c->address];
     }
 
     /**

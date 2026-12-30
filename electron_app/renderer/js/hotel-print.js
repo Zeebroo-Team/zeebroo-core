@@ -1,9 +1,10 @@
 'use strict';
 
-// Hotel: the printed guest bill, as an A4 page (print window or PDF) or on the receipt printer.
+// Hotel: the printed guest bill, as an A4 page (print window or PDF) or on the receipt printer,
+// and the registration card that the guest signs at check-in (A4).
 // Takes the bill as BillApiController sends it. Load after hotel-bookings.js; used by hotel-bill.js.
 window.HotelPrint = (() => {
-  const { plural, nightsBetween, niceDate } = window.HotelTab;
+  const { plural, nightsBetween, niceDate, today, errorOf } = window.HotelTab;
   const { balanceOf, METHODS, roomsText } = window.HotelBookings;
   const SHORT = { day: 'numeric', month: 'short' };
   const DEFAULT_NOTE = 'Thank you for staying with us.';
@@ -66,22 +67,14 @@ window.HotelPrint = (() => {
     }
   }
 
-  async function a4(bill, options) {
-    const c = content(bill, options), b = bill.booking, s = state.receiptSettings || {};
+  const factsHtml = (title, rows, first = '') => `<div><h2>${title}</h2>${first}${filled(rows).map(([k, v]) => `<p><span>${k}</span>${escHtml(v)}</p>`).join('')}</div>`;
+
+  /** An A4 page with the letterhead or the business name on top. b: the booking. */
+  async function sheet(b, { title, facts, body, label }) {
+    const s = state.receiptSettings || {};
     const geom = _isetupGeom({ paper: 'a4' });
     const banner = await letterhead(geom);
     const accent = /^#[0-9a-f]{3,8}$/i.test(_isetupGetCfg().color) ? _isetupGetCfg().color : '#1d4ed8';
-    const facts = (title, rows, first = '') => `<div><h2>${title}</h2>${first}${filled(rows).map(([k, v]) => `<p><span>${k}</span>${escHtml(v)}</p>`).join('')}</div>`;
-    const sum = ([k, v], cls = '') => `<div class="sum ${cls}"><span>${escHtml(k)}</span><b>${escHtml(v)}</b></div>`;
-    // A restaurant order: its dishes and own charges, then its total. Or one line, without the dishes
-    const cells = (name, n, amount) => `<td>${name}</td><td class="n">${n}</td><td class="n">${escHtml(amount)}</td>`;
-    const meal = m => {
-      const head = `${escHtml(m.name)}<small>${escHtml(m.note)}</small>`;
-      return !m.dishes.length ? `<tr>${cells(head, '1', m.total)}</tr>`
-        : `<tr class="meal"><td colspan="3">${head}</td></tr>${m.dishes.map(d => `<tr class="dish">${cells(escHtml(d.name), qty(d.qty), d.total)}</tr>`).join('')}
-          ${m.sums.map(([k, v]) => `<tr class="dish">${cells(escHtml(k), '', v)}</tr>`).join('')}<tr class="meal-total">${cells('Order total', '', m.total)}</tr>`;
-    };
-    const table = (title, rows) => `<table><thead><tr><th>${title}</th><th class="n">Quantity</th><th class="n">Amount</th></tr></thead><tbody>${rows}</tbody></table>`;
     const html = `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${escHtml(b.reference)}</title><style>
 @page{size:A4;margin:14mm 0}@page:first{margin-top:0}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -106,16 +99,59 @@ th.n{width:21%}table+table{margin-top:18px}.meal td{border-bottom:0;padding-bott
 .sum.last{border-top:1px solid #9ca3af}
 .sign{display:flex;justify-content:space-between;gap:60px;margin-top:64px}.sign div{flex:1;padding-top:6px;border-top:1px solid #9ca3af;text-align:center;color:#6b7280}
 footer{margin:28px 0 8px;text-align:center;color:#6b7280}
+.blank{display:flex;align-items:flex-end;padding:9px 0 3px;border-bottom:1px solid #9ca3af}.blank span{flex:0 0 130px;color:#6b7280}.blank b{min-width:0;overflow-wrap:anywhere;font-weight:600}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:0 28px;margin-bottom:20px}.two h2{grid-column:1/-1;margin:0}
+.rules{margin-top:4px;padding:10px 12px;border:1px solid #d1d5db;border-radius:6px;white-space:pre-line}
 </style></head><body>${banner}<div class="page">
 <header>${banner ? '' : `<div>${s.receipt_logo_url ? `<img class="logo" src="${escAttr(s.receipt_logo_url)}" alt="">` : ''}
   <div class="biz">${escHtml(s.business_name || state._bizName || '')}</div><div class="addr">${escHtml(s.receipt_address_line || '')}</div></div>`}
-  <div class="doc"><h1>${c.title}</h1>${filled([...c.facts, ['Tax number', c.taxNumber]]).map(([k, v]) => `<p><span>${k}</span>${escHtml(v)}</p>`).join('')}</div></header>
-<div class="cols">${facts('Guest', c.guest, `<p class="name">${escHtml(b.guest.name)}</p>`)}${facts('Stay', c.stay)}</div>
+  <div class="doc"><h1>${title}</h1>${filled(facts).map(([k, v]) => `<p><span>${k}</span>${escHtml(v)}</p>`).join('')}</div></header>
+${body}</div></body></html>`;
+    return { html, number: b.reference, docLabel: label, filename: `${label} ${b.reference}`, width: geom.wPx, height: geom.hPx };
+  }
+
+  async function a4(bill, options) {
+    const c = content(bill, options), b = bill.booking;
+    const sum = ([k, v], cls = '') => `<div class="sum ${cls}"><span>${escHtml(k)}</span><b>${escHtml(v)}</b></div>`;
+    // A restaurant order: its dishes and own charges, then its total. Or one line, without the dishes
+    const cells = (name, n, amount) => `<td>${name}</td><td class="n">${n}</td><td class="n">${escHtml(amount)}</td>`;
+    const meal = m => {
+      const head = `${escHtml(m.name)}<small>${escHtml(m.note)}</small>`;
+      return !m.dishes.length ? `<tr>${cells(head, '1', m.total)}</tr>`
+        : `<tr class="meal"><td colspan="3">${head}</td></tr>${m.dishes.map(d => `<tr class="dish">${cells(escHtml(d.name), qty(d.qty), d.total)}</tr>`).join('')}
+          ${m.sums.map(([k, v]) => `<tr class="dish">${cells(escHtml(k), '', v)}</tr>`).join('')}<tr class="meal-total">${cells('Order total', '', m.total)}</tr>`;
+    };
+    const table = (title, rows) => `<table><thead><tr><th>${title}</th><th class="n">Quantity</th><th class="n">Amount</th></tr></thead><tbody>${rows}</tbody></table>`;
+    return sheet(b, {
+      title: c.title, facts: [...c.facts, ['Tax number', c.taxNumber]], label: 'Bill',
+      body: `<div class="cols">${factsHtml('Guest', c.guest, `<p class="name">${escHtml(b.guest.name)}</p>`)}${factsHtml('Stay', c.stay)}</div>
 ${table('Description', c.items.map(i => `<tr><td>${escHtml(i.name)}${i.note ? `<small>${escHtml(i.note)}</small>` : ''}</td><td class="n">${qty(i.qty)}</td><td class="n">${escHtml(formatMoney(i.total))}</td></tr>`).join(''))}${c.meals.length ? table('Restaurant', c.meals.map(meal).join('')) : ''}
 <div class="sums">${c.sums.map(r => sum(r)).join('')}${sum(['Total', c.total], 'big')}${c.payments.map(r => sum(r)).join('')}${sum(c.balance, 'last')}</div>
 <div class="sign"><div>Guest signature</div><div>For the hotel</div></div>
-<footer>${escHtml(c.note)}</footer></div></body></html>`;
-    return { html, number: b.reference, docLabel: 'Bill', filename: `Bill ${b.reference}`, width: geom.wPx, height: geom.hPx };
+<footer>${escHtml(c.note)}</footer>`,
+    });
+  }
+
+  /** For the guest to fill in and sign. rooms: the names chosen at check-in, before they are saved. */
+  async function card(b, rooms = null) {
+    const res = await API.hotelMessages(b.id);
+    if (res.status !== 200) throw new Error(errorOf(res, 'Could not load the hotel details.'));
+    const { house } = res.body.data;
+    const time = t => t ? new Date(`2000-01-01T${t}`).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : '';
+    const blank = (label, value = '') => `<div class="blank"><span>${label}</span><b>${escHtml(value || '')}</b></div>`;
+    const guests = guestsOf(b), due = balanceOf(b), names = rooms?.length ? rooms.join(', ') : b.stays.length ? roomsText(b) : '';
+    await window.electronAPI.openInvoicePrint(await sheet(b, {
+      title: 'REGISTRATION CARD', facts: [['Booking', b.reference], ['Printed', niceDate(today())]], label: 'Registration card',
+      body: `<div class="cols">${factsHtml('Stay', [['Arrival', niceDate(b.check_in)], ['Departure', niceDate(b.check_out)], ['Nights', String(nightsBetween(b.check_in, b.check_out))],
+          ['Check-in from', time(house.check_in_time)], ['Check-out until', time(house.check_out_time)]])}
+        ${factsHtml('Room', [['Room', names || '____________'], ['Room type', b.lines.map(l => `${l.rooms} x ${l.type_name}`).join(', ')], ['Package', b.package_name], ['Guests', String(guests)],
+          ['Total', formatMoney(b.bill_total)], ['Paid', b.paid_total ? formatMoney(b.paid_total) : ''], ['To pay', due > 0 ? formatMoney(due) : '']])}</div>
+        <div class="two"><h2>Guest</h2>${blank('Name', b.guest.name)}${blank('ID or passport', b.guest.id_number)}${blank('Phone', b.guest.phone)}${blank('Email', b.guest.email)}
+          ${blank('Nationality', b.guest.nationality)}${blank('Date of birth', b.guest.birth_date && niceDate(b.guest.birth_date))}${blank('Address', b.guest.address)}${blank('Vehicle number', b.vehicle_number)}</div>
+        ${guests > 1 ? `<div class="two"><h2>Other guests</h2>${Array.from({ length: Math.min(guests - 1, 10) }, () => blank('Name') + blank('ID or passport')).join('')}</div>` : ''}
+        ${house.rules ? `<h2>Hotel rules</h2><div class="rules">${escHtml(house.rules)}</div>` : ''}
+        <div class="sign"><div>Guest signature</div><div>Date</div><div>For the hotel</div></div>`,
+    }));
   }
 
   /** The print window: it can print, save a PDF and share. */
@@ -160,5 +196,5 @@ ${table('Description', c.items.map(i => `<tr><td>${escHtml(i.name)}${i.note ? `<
     await printDoc(`Bill · ${b.reference}`, [{ inner, escpos }]);
   }
 
-  return { a4: printA4, receipt: printReceipt, pdf: savePdf };
+  return { a4: printA4, receipt: printReceipt, pdf: savePdf, card };
 })();

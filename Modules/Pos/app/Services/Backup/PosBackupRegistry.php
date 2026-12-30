@@ -248,6 +248,7 @@ class PosBackupRegistry
                     ['table' => 'hotel_restaurant_bills', 'parent' => ['booking_id', 'hotel_bookings']],
                     ['table' => 'hotel_payments', 'parent' => ['booking_id', 'hotel_bookings']],
                     ['table' => 'hotel_bill_events', 'parent' => ['booking_id', 'hotel_bookings']],
+                    ['table' => 'hotel_messages'],
                 ],
             ],
             'restaurant' => [

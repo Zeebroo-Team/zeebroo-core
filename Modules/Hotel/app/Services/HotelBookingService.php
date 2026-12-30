@@ -3,6 +3,7 @@
 namespace Modules\Hotel\Services;
 
 use App\Models\User;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\AutomationEditor\Services\AutomationRunnerService;
@@ -110,7 +111,7 @@ class HotelBookingService
                 'guest_name'      => $customer->name,
                 'guest_phone'     => $customer->phone,
                 'notes'           => $data['notes'] ?? null,
-            ]);
+            ] + (array_key_exists('vehicle_number', $data) ? ['vehicle_number' => $data['vehicle_number']] : [])); // an older app does not send it
             $booking->number ??= (int) HotelBooking::where('business_id', $business->id)->max('number') + 1;
             $booking->save();
             if (isset($lines)) {
@@ -194,13 +195,13 @@ class HotelBookingService
      * The guest as a customer: the chosen one, one with the same name and phone, or a new one.
      * Details typed in the booking are saved on the customer; empty ones keep what is there.
      *
-     * @param array{customer_id?: ?int, name: string, phone?: ?string, email?: ?string, id_number?: ?string} $guest
+     * @param array<string, mixed> $guest customer_id, name and the details below
      * @return array{0: Customer, 1: bool} the customer, and whether it is new
      */
     private function guest(Business $business, array $guest): array
     {
         $own = Customer::where('business_id', $business->id);
-        $details = array_filter(['phone' => $guest['phone'] ?? null, 'email' => $guest['email'] ?? null, 'id_number' => $guest['id_number'] ?? null]);
+        $details = array_filter(Arr::only($guest, ['phone', 'email', 'id_number', 'nationality', 'birth_date', 'address']));
         $customer = ! empty($guest['customer_id']) ? $own->findOrFail($guest['customer_id'])
             : (isset($details['phone']) ? $own->where('name', $guest['name'])->where('phone', $details['phone'])->first() : null);
         if ($customer) {

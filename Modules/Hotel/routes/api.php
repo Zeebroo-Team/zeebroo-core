@@ -6,6 +6,7 @@ use Modules\Hotel\Http\Controllers\Api\BillApiController;
 use Modules\Hotel\Http\Controllers\Api\BookingApiController;
 use Modules\Hotel\Http\Controllers\Api\FrontDeskApiController;
 use Modules\Hotel\Http\Controllers\Api\HousekeepingApiController;
+use Modules\Hotel\Http\Controllers\Api\MessageApiController;
 use Modules\Hotel\Http\Controllers\Api\RateApiController;
 use Modules\Hotel\Http\Controllers\Api\ReportApiController;
 use Modules\Hotel\Http\Controllers\Api\RoomApiController;
@@ -71,6 +72,12 @@ Route::middleware(['auth:sanctum', EnsureSubscriptionSettled::class, EnsureFeatu
         foreach (['pay' => 'payments', 'giveBack' => 'give-back', 'reopen' => 'reopen', 'close' => 'close'] as $action => $path) {
             Route::post("/bookings/{booking}/bill/$path", [BillApiController::class, $action])->whereNumber('booking')->name("bookings.bill.$path");
         }
+
+        // Messages to the guest, and their texts
+        Route::get('/bookings/{booking}/messages',  [MessageApiController::class, 'index'])->whereNumber('booking')->name('bookings.messages');
+        Route::post('/bookings/{booking}/messages', [MessageApiController::class, 'send'])->whereNumber('booking')->middleware('throttle:60,1')->name('bookings.messages.send');
+        Route::get('/message-settings', [MessageApiController::class, 'settings'])->name('message-settings');
+        Route::put('/message-settings', [MessageApiController::class, 'saveSettings'])->name('message-settings.update');
 
         Route::get('/reports/{report}', [ReportApiController::class, 'show'])->whereIn('report', HotelReportService::keys())->name('reports.show');
         Route::get('/reports/{report}/{format}', [ReportApiController::class, 'download'])->whereIn('report', HotelReportService::keys())->whereIn('format', ['pdf', 'csv'])->name('reports.download');

@@ -781,6 +781,10 @@ const API = (() => {
     hotelHousekeepingAssign:   (body)  => request('POST', '/hotel/housekeeping/assign', body),
     hotelHousekeepingSettings: (body)  => request('PUT',  '/hotel/housekeeping/settings', body),
     hotelHousekeepingDo: (roomId, what, body) => request('POST', `/hotel/housekeeping/${roomId}/${what}`, body), // start | finish | undo
+    hotelMessages:       (bookingId)       => request('GET',  `/hotel/bookings/${bookingId}/messages`),
+    hotelSendMessage:    (bookingId, body) => request('POST', `/hotel/bookings/${bookingId}/messages`, body),
+    hotelMessageSettings:     ()           => request('GET',  '/hotel/message-settings'),
+    hotelSaveMessageSettings: (body)       => request('PUT',  '/hotel/message-settings', body),
     hotelProblems:        ()     => request('GET',  '/hotel/housekeeping/problems'),
     hotelProblemReport:   (body) => request('POST', '/hotel/housekeeping/problems', body),
     hotelProblemDo: (id, what, body) => request('POST', `/hotel/housekeeping/problems/${id}/${what}`, body), // fix | reopen
