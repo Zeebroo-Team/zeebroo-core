@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Modules\Business\Models\Business;
 use Modules\Hotel\Models\HotelBooking;
 use Modules\Hotel\Models\HotelRoom;
+use Modules\Hotel\Models\HotelStay;
 use Modules\Hotel\Models\HotelRoomType;
 use Modules\Hotel\Services\Concerns\BuildsHotelReports;
 
@@ -247,14 +248,15 @@ class HotelReportService
             $in = $b->check_in->format('Y-m-d');
             $end = $b->status === 'checked_in' ? $b->until($today) : ($b->stays->max('left_on')?->format('Y-m-d') ?? $b->check_out->format('Y-m-d'));
             foreach ($this->availability->nights(max($in, $from), min($end, $next($to))) as $night) {
-                $days[$night]['full'] += $b->stays->count();
-                foreach ($b->stays as $s) {
+                $stays = $b->stays->filter(fn (HotelStay $s) => $s->countsOn($night));
+                $days[$night]['full'] += $stays->count();
+                foreach ($stays as $s) {
                     $used[(int) $s->room_type_id] = ($used[(int) $s->room_type_id] ?? 0) + 1;
                 }
                 foreach ($b->lines as $l) {
                     $key = $this->soldKey($l->room_type_id, $l->type_name);
                     $sold[$key] ??= ['name' => $names[$l->room_type_id] ?? $l->type_name, 'nights' => 0, 'income' => 0.0];
-                    $sold[$key]['nights'] += $l->rooms;
+                    $sold[$key]['nights'] += $l->rooms - $b->stays->filter(fn (HotelStay $s) => $s->price_type_id === $l->room_type_id && ! $s->countsOn($night))->count();
                 }
             }
             foreach ($this->billByDay($b, $in, $end) as $e) {

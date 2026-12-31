@@ -44,6 +44,34 @@ body.dark .hcl-cell.is-full { color: #f87171; }
 .hcl-bar.from-before { border-top-left-radius: 0; border-bottom-left-radius: 0; }
 .hcl-bar.goes-on { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 
+/* Overview while the mouse is on a booking or a free room number */
+.hcl-tip {
+  position: fixed; z-index: 900; left: 0; top: 0; width: 270px; padding: 12px 14px; border-radius: 12px; pointer-events: none;
+  background: var(--surface); color: var(--text); font-size: 12.5px;
+  box-shadow: 0 0 0 .5px color-mix(in srgb, var(--text) 18%, transparent), 0 10px 30px rgba(0, 0, 0, .18);
+  visibility: hidden; opacity: 0; transform: translateY(-4px); transition: opacity .14s, transform .14s, visibility .14s;
+}
+.hcl-tip.is-night { width: 210px; }
+.hcl-tip.is-above { transform: translateY(4px); }
+.hcl-tip.is-open { visibility: visible; opacity: 1; transform: none; }
+.hcl-tip small { display: block; font-size: 11px; font-weight: 400; color: var(--text-muted); }
+.hcl-tip-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.hcl-tip-top > div { min-width: 0; }
+.hcl-tip-top b { display: block; font-size: 13.5px; overflow-wrap: anywhere; }
+.hcl-tip-stay { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 0 6px; padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--text) 5%, transparent); }
+.hcl-tip-stay > div:last-child { text-align: right; }
+.hcl-tip-stay b { font-weight: 600; white-space: nowrap; }
+.hcl-tip-stay > span { font-size: 11px; color: var(--text-muted); white-space: nowrap; }
+.hcl-tip-row { display: flex; justify-content: space-between; gap: 14px; padding: 3px 0; }
+.hcl-tip-rows { margin-top: 8px; }
+.hcl-tip-row span { flex-shrink: 0; color: var(--text-muted); }
+.hcl-tip-row b { min-width: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+.hcl-tip-row.is-due b { color: color-mix(in srgb, #ff9500 75%, var(--text)); }
+.hcl-tip-row.is-special b { color: color-mix(in srgb, #af52de 75%, var(--text)); }
+.hcl-tip-row.is-paid b { color: color-mix(in srgb, #34c759 72%, var(--text)); }
+.hcl-tip-note { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin: 6px 0 0; padding-top: 7px; border-top: 1px solid var(--border-light); font-size: 11.5px; color: var(--text-muted); overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) { .hcl-tip { transition: none; } }
+
 /* ── Booking cards on the front desk ── */
 .hbk-stage { --tone: var(--accent); flex-shrink: 0; padding: 3px 9px; border-radius: 20px; font-size: 11.5px; font-weight: 600; color: color-mix(in srgb, var(--tone) 72%, var(--text)); background: color-mix(in srgb, var(--tone) 14%, transparent); }
 .hbk-stage.is-ready { --tone: #34c759; }
@@ -105,6 +133,11 @@ body.dark .hcl-cell.is-full { color: #f87171; }
 .mac-window.hbk-window.is-view { width: 520px; }
 .mac-window.hbk-window.is-wide { width: 680px; }
 .mac-window.hbk-window.is-guest { width: 940px; }
+/* Full screen: a solid window, so the blur behind it can be off while it grows. Drawing the blur again for every frame makes it jerky. */
+#hbk-window { --mac-bg: #f5f5f7; }
+body.dark #hbk-window { --mac-bg: #26262a; }
+#hbk-window.is-zooming { backdrop-filter: none; -webkit-backdrop-filter: none; contain: layout; }
+@media (max-width: 700px) { #hbk-window .mac-zoom-btn { display: none; } } /* a phone has no space to grow */
 /* Guest step: the guest on the left, the money on the right */
 .hbk-guest { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 0 28px; }
 .hbk-guest > .rst-pow-grid { align-content: start; }
@@ -134,6 +167,11 @@ body.dark .hbk-type small.hbk-special { color: #da8fff; }
 .hbk-stepper button:hover:not(:disabled), .hbk-stepper button:focus-visible { outline: none; background: var(--mac-fill); }
 .hbk-stepper button:disabled { opacity: .3; cursor: default; }
 .hbk-stepper b { min-width: 28px; font-size: 13px; text-align: center; color: var(--mac-text); }
+
+/* Extra guests: charged or free */
+.hbk-extra { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; font-size: 12px; color: var(--mac-muted); }
+.hbk-extra span { margin-right: 4px; }
+.hbk-with-extra { display: block; margin-top: 1px; font-size: 11.5px; }
 
 .hbk-packs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
 .hbk-pack {
@@ -198,6 +236,11 @@ body.dark .hbk-changed { color: #da8fff; }
 .hbk-pack.is-dirty small { color: #c2700a; }
 body.dark .hbk-pack.is-dirty small { color: #ffb340; }
 .hbk-pack small .hfd-spin { position: static; font-size: 11px; color: inherit; }
+.hfd-count { align-items: center; }
+.hfd-count .htl-info b { display: block; text-align: left; }
+.hfd-count .htl-info small { font-size: 11.5px; color: var(--mac-muted); }
+.hbk-sum-row.hfd-count .hbk-stepper { color: var(--mac-text); }
+.hfd-count .hbk-stepper b { text-align: center; font-weight: 600; }
 .mac-window .hfd-date { margin-bottom: 14px; }
 .hbk-window .hbk-nights { margin-bottom: 14px; }
 

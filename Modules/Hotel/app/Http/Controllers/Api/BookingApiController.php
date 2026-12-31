@@ -129,6 +129,8 @@ class BookingApiController extends HotelApiController
                 'id'          => (int) $t['type']->id,
                 'name'        => $t['type']->name,
                 'max_guests'  => $t['type']->max_guests,
+                'included_guests'   => $t['type']->included_guests ?? $t['type']->max_guests, // in the room price
+                'extra_guest_price' => (float) $t['type']->extra_guest_price, // per extra guest and night, 0: free
                 'rooms'       => $t['rooms'],
                 'free'        => max(0, min(array_column($t['nights'], 'free'))),
                 'stay_price'  => round(array_sum(array_column($t['nights'], 'price')), 2), // one room, all nights
@@ -246,6 +248,7 @@ class BookingApiController extends HotelApiController
             'lines.*.room_type_id' => ['required', 'integer', 'distinct'],
             'lines.*.rooms'        => ['required', 'integer', 'min:1', 'max:1000'],
             'lines.*.guests'       => ['required', 'integer', 'min:1', 'max:10000'],
+            'lines.*.charge_extra' => ['nullable', 'boolean'], // charge guests above the ones in the room price
             'package_id'           => ['nullable', 'integer', Rule::exists('hotel_packages', 'id')->where('business_id', $business->id)],
             'company_id'           => ['nullable', 'integer'], // checked in the service: a booking may keep one that is not used any more
             'bill_to'              => ['nullable', Rule::in(HotelBooking::BILL_TO)],

@@ -468,6 +468,7 @@ class HotelBookingImportService
         $own = [$typeId => ['nights' => array_intersect_key($types[$typeId]['nights'], array_flip($nights))] + $types[$typeId]];
         $assumed = $line['guests'] === null;
         $line['guests'] ??= $line['rooms'] * min(2, $types[$typeId]['type']->max_guests); // as the booking window starts with
+        $line['charge_extra'] = ! $assumed; // no charge for guests that the file does not mention
         $this->availability->ensureFree([$typeId => $line['rooms']], $own);
         $lines = $this->bookings->priceLines([$typeId => $line], $own);
         ['rooms' => $rooms, 'guests' => $guests] = $line;

@@ -57572,7 +57572,10 @@ async function _rstPoAction(action, po) {
 // Run `change` (add a row, toggle full screen...) and glide the window from its
 // current size to the new one. Inline !important sizes are used because
 // .mac-zoomed sets its own size with !important, which would win otherwise.
-function macGlideSize(win, change) {
+// zoom: the full-screen button. A longer glide with a soft start and a soft stop, like macOS.
+function macGlideSize(win, change, zoom = false) {
+  const ms = zoom ? 500 : 360;
+  const move = `${ms}ms cubic-bezier(${zoom ? '.4,0,.1,1' : '.2,.8,.2,1'})`;
   const from = { w: win.offsetWidth, h: win.offsetHeight }; // mid-glide this is the size on screen
   win._glideEnd?.();
   if (!from.w || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { change(); return; }
@@ -57598,20 +57601,29 @@ function macGlideSize(win, change) {
   win.style.setProperty('max-height', 'none', 'important');
   size(from);
   void win.offsetWidth;
-  win.style.transition = 'width .36s cubic-bezier(.2,.8,.2,1), height .36s cubic-bezier(.2,.8,.2,1)';
-  size(to);
+  if (zoom) win.classList.add('is-zooming');
+  const go = () => {
+    win.style.transition = `width ${move}, height ${move}`;
+    size(to);
+    timer = setTimeout(end, ms + 30);
+  };
 
+  let timer, frame;
   const end = () => {
     clearTimeout(timer);
+    cancelAnimationFrame(frame);
     win._glideEnd = null;
     win.style.transition = 'none';
     ['width', 'height', 'max-width', 'max-height'].forEach(p => win.style.removeProperty(p));
-    win.classList.remove('is-gliding');
+    win.classList.remove('is-gliding', 'is-zooming');
     void win.offsetWidth;
     win.style.transition = '';
   };
-  const timer = setTimeout(end, 390);
   win._glideEnd = end;
+  if (!zoom) { go(); return; }
+  // The first frame of the new layout is slow to draw. Move only after it, or the start of the glide is skipped.
+  timer = setTimeout(end, 1000); // no frames come while the app is minimised
+  frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => { clearTimeout(timer); go(); }); });
 }
 
 function _rstPoWinShow(overlay) {
@@ -81002,7 +81014,7 @@ else:
 
   function _macToggleZoom(win) {
     // Auto-height windows opt in to the glide with data-mac-glide (CSS cannot transition from height:auto)
-    if (win.hasAttribute('data-mac-glide')) macGlideSize(win, () => win.classList.toggle('mac-zoomed'));
+    if (win.hasAttribute('data-mac-glide')) macGlideSize(win, () => win.classList.toggle('mac-zoomed'), true);
     else win.classList.toggle('mac-zoomed');
     const zoomed = win.classList.contains('mac-zoomed');
     const btn = win.querySelector('[data-mac-zoom]');

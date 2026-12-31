@@ -16,6 +16,7 @@
     table { width: 100%; border-collapse: collapse; }
     td { vertical-align: top; }
     .muted { color: #6b7280; }
+    .how { font-size: 8.5px; color: #6b7280; }
     .head { border-bottom: 2px solid #1d4ed8; }
     .head td { padding-bottom: 12px; }
     .biz { font-size: 16px; font-weight: bold; }
@@ -53,12 +54,9 @@
 <table class="items">
     <thead><tr><th>Description</th><th class="n">Quantity</th><th class="n">Amount</th></tr></thead>
     <tbody>
-    @foreach ($b->lines as $l)
-        <tr><td>{{ $l->type_name }}, {{ $nights }} {{ $nights === 1 ? 'night' : 'nights' }}</td><td class="n">{{ $l->rooms }}</td><td class="n">{{ $money((float) $l->total) }}</td></tr>
+    @foreach ($b->stayItems($money) as $i)
+        <tr><td>{{ $i['name'] }}@if ($i['how'])<div class="how">{{ $i['how'] }}</div>@endif</td><td class="n">{{ $i['qty'] }}</td><td class="n">{{ $money($i['total']) }}</td></tr>
     @endforeach
-    @if ($b->package_name)
-        <tr><td>{{ $b->package_name }}</td><td class="n">1</td><td class="n">{{ $money((float) $b->package_total) }}</td></tr>
-    @endif
     @foreach ($b->charges->sortBy('id') as $c)
         <tr><td>{{ $c->name }} <span class="muted">{{ $c->charged_on->format('j M') }}</span></td><td class="n">{{ $qty((float) $c->quantity) }}</td><td class="n">{{ $money((float) $c->total) }}</td></tr>
     @endforeach
@@ -76,7 +74,7 @@
 <table class="sums">
     @if ($extra)<tr><td class="muted">Subtotal</td><td class="n">{{ $money($bill['subtotal']) }}</td></tr>@endif
     @if ($bill['discount'] > 0)<tr><td class="muted">Discount</td><td class="n">- {{ $money($bill['discount']) }}</td></tr>@endif
-    @foreach ($bill['add_ons'] as $a)<tr><td class="muted">{{ $a['name'] }}</td><td class="n">{{ $money($a['amount']) }}</td></tr>@endforeach
+    @foreach ($bill['add_ons'] as $n => $a)<tr><td class="muted">{{ $a['name'] }}@if ($how = $b->addOnText($bill, $n, $money))<div class="how">{{ $how }}</div>@endif</td><td class="n">{{ $money($a['amount']) }}</td></tr>@endforeach
     @if ($bill['restaurant'] > 0)<tr><td class="muted">Restaurant</td><td class="n">{{ $money($bill['restaurant']) }}</td></tr>@endif
     @if ($bill['tours'] > 0)<tr><td class="muted">Tours and taxis</td><td class="n">{{ $money($bill['tours']) }}</td></tr>@endif
     <tr class="big"><td>Total</td><td class="n">{{ $money($bill['total']) }}</td></tr>

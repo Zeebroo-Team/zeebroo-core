@@ -4,8 +4,8 @@
 // the history of changes. Opened from the front desk, a booking and check-out.
 // Server side: Modules/Hotel BillApiController. Load after hotel-bookings.js.
 window.HotelBill = (() => {
-  const { errorOf, plural, today, nightsBetween, niceDate } = window.HotelTab;
-  const { balanceOf, METHODS, roomsText, roomLine, BILL_TO, payerRow } = window.HotelBookings;
+  const { errorOf, plural, today, niceDate } = window.HotelTab;
+  const { balanceOf, METHODS, roomsText, stayRows, BILL_TO, payerRow } = window.HotelBookings;
   const Currency = window.HotelCurrency;
   const SHORT = { day: 'numeric', month: 'short' };
   const win = $('#hbl-window');
@@ -76,12 +76,10 @@ window.HotelBill = (() => {
       title: () => `Bill ${w.bill.booking.reference}`, size: 'is-booking',
       html: () => {
         const { booking: b, charges, restaurant, tours, payments, history, open } = w.bill;
-        const nights = plural(nightsBetween(b.check_in, b.check_out), 'night');
         const due = balanceOf(b), closed = ['cancelled', 'no_show'].includes(b.status);
         const rooms = b.stays.length ? `${b.stays.length === 1 ? 'Room' : 'Rooms'} ${roomsText(b)} · ` : '';
         return `${top('fa-receipt', b.guest.name, shown(b.bill_total), `${rooms}${niceDate(b.check_in, SHORT)} - ${niceDate(b.check_out, SHORT)}${b.source ? ` · ${b.source.name}` : ''}${b.sale_number ? ` · ${b.sale_number}` : ''}`)}${Currency.viewHtml(w.show, b.bill_currencies)}
-          <div class="hbk-cols"><div><div class="hbk-group">${b.lines.map(l => roomLine(l, `, ${nights}`, shown)).join('')}
-            ${b.package_name ? row(b.package_name, shown(b.package_total)) : ''}</div>
+          <div class="hbk-cols"><div><div class="hbk-group">${stayRows(b, shown)}</div>
           <div class="hbk-head">Extra charges</div>
           <div class="hbk-group">${charges.map(c => `<div class="hbk-sum-row hbl-charge"><div class="htl-info"><div>${escHtml(c.name)}</div>
             <small>${escHtml([c.quantity === 1 ? '' : `${c.quantity} x ${shown(c.price)}`, c.room_name ? `Room ${c.room_name}` : '', niceDate(c.charged_on, SHORT)].filter(Boolean).join(' · '))}</small></div>

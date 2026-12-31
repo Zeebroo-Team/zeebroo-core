@@ -138,8 +138,17 @@ class HotelAvailabilityService
         foreach ($bookings as $b) {
             $nights = $this->nights(max($from, $b->check_in->format('Y-m-d')), min($to, $b->until($today)));
             // After check-in the rooms themselves count: a guest may have been moved to another type
-            $rooms = $b->status === 'checked_in' ? $b->stays->countBy('room_type_id') : $b->lines->pluck('rooms', 'room_type_id');
-            foreach ($rooms as $typeId => $count) {
+            if ($b->status === 'checked_in') {
+                foreach ($b->stays as $stay) {
+                    foreach ($nights as $night) {
+                        if ($stay->countsOn($night)) {
+                            $booked[$stay->room_type_id][$night] = ($booked[$stay->room_type_id][$night] ?? 0) + 1;
+                        }
+                    }
+                }
+                continue;
+            }
+            foreach ($b->lines->pluck('rooms', 'room_type_id') as $typeId => $count) {
                 foreach ($nights as $night) {
                     $booked[$typeId][$night] = ($booked[$typeId][$night] ?? 0) + $count;
                 }

@@ -4,6 +4,7 @@ namespace Modules\Hotel\Http\Controllers\Api;
 
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Modules\Business\Models\Business;
 use Modules\Hotel\Http\Controllers\Api\Concerns\FormatsBookings;
 use Modules\Hotel\Models\HotelBooking;
@@ -85,9 +86,49 @@ class FrontDeskApiController extends HotelApiController
     public function move(Request $request, int $stay): JsonResponse
     {
         $business = $this->desk($request);
-        $room = (int) $request->validate(['room_id' => ['required', 'integer']])['room_id'];
+        $data = $request->validate([
+            'room_id' => ['required', 'integer'],
+            'charge'  => ['nullable', 'boolean'], // the price of the new room from today on; an older app keeps the price
+            'total'   => ['nullable', 'required_if_accepted:charge', 'numeric'], // what the user saw
+        ]);
+        $total = $request->boolean('charge') ? (float) $data['total'] : null;
 
-        return $this->answer($request, $this->desk->move($business, $stay, $room, $this->today($request)));
+        return $this->answer($request, $this->desk->move($business, $stay, (int) $data['room_id'], $this->today($request), $total, $this->by($request)));
+    }
+
+    /** The new total when the guest pays the price of the new room, before it is saved. */
+    public function quoteMove(Request $request, int $stay): JsonResponse
+    {
+        $business = $this->desk($request);
+        $room = (int) $request->validate(['room_id' => ['required', 'integer']])['room_id'];
+        $new = $this->desk->quoteMove($business, $stay, $room, $this->today($request));
+
+        return response()->json(['data' => ['total' => (float) $new['booking']->total, 'nights' => $new['nights']]]);
+    }
+
+    /** How many guests fit, and the new total for other guests, before it is saved. */
+    public function quoteGuests(Request $request, int $booking): JsonResponse
+    {
+        $business = $this->desk($request);
+        $data = $request->validate($this->guestCountRules());
+        $model = HotelBooking::with(HotelBooking::PARTS)->where('business_id', $business->id)->findOrFail($booking);
+        $new = $this->desk->quoteGuests($model, $this->guestCounts($data), $request->boolean('charge'), $this->today($request));
+
+        return response()->json(['data' => [
+            'total'  => (float) $new['booking']->total,
+            'nights' => $new['nights'], // from today to departure
+            'extra'  => $new['extra'], // per night for the added guests, when they are charged
+            'lines'  => $new['limits'],
+        ]]);
+    }
+
+    public function changeGuests(Request $request, int $booking): JsonResponse
+    {
+        $business = $this->desk($request);
+        $data = $request->validate(['guests' => ['required', 'array']] + $this->guestCountRules() + ['total' => ['required', 'numeric']]);
+
+        return $this->answer($request, $this->desk->changeGuests($business, $booking, $this->guestCounts($data), $request->boolean('charge'),
+            (float) $data['total'], $this->today($request), $this->by($request)));
     }
 
     /** The new total for another departure date, before it is saved. */
@@ -106,6 +147,44 @@ class FrontDeskApiController extends HotelApiController
         $data = $request->validate(['check_out' => ['required', 'date_format:Y-m-d'], 'total' => ['required', 'numeric']]);
 
         return $this->answer($request, $this->desk->changeDeparture($business, $booking, $data['check_out'], (float) $data['total'], $this->today($request)));
+    }
+
+    /** The new total with one more room, before it is saved. */
+    public function quoteRoom(Request $request, int $booking): JsonResponse
+    {
+        $business = $this->desk($request);
+        $data = $request->validate($this->addRoomRules());
+        $model = HotelBooking::with(HotelBooking::PARTS)->where('business_id', $business->id)->findOrFail($booking);
+        $new = $this->desk->quoteRoom($business, $model, (int) $data['room_id'], (int) $data['guests'], $request->boolean('charge'), $this->today($request));
+
+        return response()->json(['data' => ['total' => (float) $new['booking']->total] + Arr::only($new, ['nights', 'extra', 'max'])]);
+    }
+
+    public function addRoom(Request $request, int $booking): JsonResponse
+    {
+        $business = $this->desk($request);
+        $data = $request->validate($this->addRoomRules() + ['total' => ['required', 'numeric']]);
+
+        return $this->answer($request, $this->desk->addRoom($business, $booking, (int) $data['room_id'], (int) $data['guests'], $request->boolean('charge'),
+            (float) $data['total'], $this->today($request), $this->by($request)));
+    }
+
+    /** @return array<string, list<string>> */
+    private function addRoomRules(): array
+    {
+        return ['room_id' => ['required', 'integer'], 'guests' => ['required', 'integer', 'min:1', 'max:100'], 'charge' => ['nullable', 'boolean']];
+    }
+
+    /** @return array<string, list<string>> */
+    private function guestCountRules(): array
+    {
+        return ['guests' => ['nullable', 'array'], 'guests.*' => ['required', 'integer', 'min:1', 'max:10000'], 'charge' => ['nullable', 'boolean']];
+    }
+
+    /** @param array<string, mixed> $data @return array<int, int> number of guests per booking line id */
+    private function guestCounts(array $data): array
+    {
+        return array_map(intval(...), $data['guests'] ?? []);
     }
 
     private function desk(Request $request): Business

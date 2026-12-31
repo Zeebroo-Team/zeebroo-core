@@ -179,8 +179,12 @@ class RateApiController extends HotelApiController
                 Rule::unique('hotel_room_types', 'name')->where('business_id', $business->id)->ignore($type?->id)],
             'max_guests'      => ['required', 'integer', 'min:1', 'max:100'],
             'price_per_night' => ['required', 'numeric', 'min:0', 'max:999999999'],
+            'included_guests'   => ['nullable', 'integer', 'min:1', 'lte:max_guests'], // an older app does not send these two
+            'extra_guest_price' => ['nullable', 'numeric', 'decimal:0,2', 'min:0', 'max:999999999'],
             'description'     => ['nullable', 'string', 'max:1000'],
-        ], ['name.unique' => 'You already have a room type with this name.'], [
+        ], ['name.unique' => 'You already have a room type with this name.', 'included_guests.lte' => 'The guests in the room price cannot be more than the number of guests.'], [
+            'included_guests'   => 'guests in the room price',
+            'extra_guest_price' => 'extra guest price',
             'max_guests'      => 'number of guests',
             'price_per_night' => 'price per night',
         ]);
@@ -242,6 +246,8 @@ class RateApiController extends HotelApiController
             'name'            => $t->name,
             'max_guests'      => (int) $t->max_guests,
             'price_per_night' => (float) $t->price_per_night,
+            'included_guests'   => $t->included_guests, // null: all
+            'extra_guest_price' => $t->extra_guest_price === null ? null : (float) $t->extra_guest_price, // null: free
             'description'     => $t->description,
         ];
     }

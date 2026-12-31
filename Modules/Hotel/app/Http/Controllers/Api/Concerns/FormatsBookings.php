@@ -39,6 +39,9 @@ trait FormatsBookings
                 'total'        => (float) $l->total,
                 'normal_total' => $l->normal_total === null ? null : (float) $l->normal_total, // without a company or special price
                 'own_total'    => $l->own_total === null ? null : (float) $l->own_total, // without the price of a website
+                'extra_per_night' => (float) $l->extra_per_night, // for extra guests, in the total already
+                'extra_guests' => $l->extraGuests(), // null: not known
+                'is_changed'   => $l->rest_per_night !== null, // changed during the stay, so not every night costs the same
             ])->values(),
             'stays'          => $b->stays->map(fn (HotelStay $s) => [
                 'id'           => (int) $s->id,
@@ -50,6 +53,7 @@ trait FormatsBookings
             'package_id'     => $b->package_id,
             'package_name'   => $b->package_name,
             'package_total'  => (float) $b->package_total,
+            'package_per'    => $b->package_rest_per_night === null ? $b->package?->charge_per : null, // person | room; null: not every night costs the same
             'total'          => (float) $b->total, // rooms and package
             'charges_total'  => $bill['charges'],
             'discount'       => $b->discount_type ? [

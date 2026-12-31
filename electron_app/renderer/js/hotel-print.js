@@ -5,7 +5,7 @@
 // Takes the bill as BillApiController sends it. Load after hotel-bookings.js; used by hotel-bill.js.
 window.HotelPrint = (() => {
   const { plural, nightsBetween, niceDate, today, errorOf } = window.HotelTab;
-  const { balanceOf, METHODS, roomsText } = window.HotelBookings;
+  const { balanceOf, METHODS, roomsText, stayItems, addOnItems } = window.HotelBookings;
   const Currency = window.HotelCurrency;
   const SHORT = { day: 'numeric', month: 'short' };
   const DEFAULT_NOTE = 'Thank you for staying with us.';
@@ -18,7 +18,6 @@ window.HotelPrint = (() => {
   function content({ booking: b, charges, restaurant, tours, payments, open, printed }, { dishes = true, currency = '' } = {}) {
     const rates = b.bill_currencies;
     const money = v => Currency.show(v, currency, rates), less = v => `- ${money(v)}`;
-    const nights = plural(nightsBetween(b.check_in, b.check_out), 'night');
     const due = balanceOf(b);
     return {
       money, rate: currency ? Currency.rateText(currency, rates) : '', // on a bill in USD or EUR
@@ -31,15 +30,14 @@ window.HotelPrint = (() => {
       ],
       guest: [['Phone', b.guest.phone], ['Email', b.guest.email], ['ID or passport', b.guest.id_number]],
       items: [
-        ...b.lines.map(l => ({ name: `${l.type_name}, ${nights}`, qty: l.rooms, total: l.total })),
-        ...(b.package_name ? [{ name: b.package_name, qty: 1, total: b.package_total }] : []),
+        ...stayItems(b, money),
         ...charges.map(c => ({ name: c.name, note: [niceDate(c.charged_on, SHORT), c.room_name && `Room ${c.room_name}`].filter(Boolean).join(', '), qty: c.quantity, total: c.total })),
         ...tours.map(t => ({ name: t.name, note: niceDate(t.service_date, SHORT), qty: 1, total: t.price })),
       ],
       sums: [
         ...(b.discount || b.add_ons.length || b.restaurant_total || b.tours_total ? [['Subtotal', money(b.total + b.charges_total)]] : []),
         ...(b.discount ? [[`Discount${b.discount.type === 'percent' ? ` (${qty(b.discount.value)}%)` : ''}`, less(b.discount.amount)]] : []),
-        ...b.add_ons.map(a => [a.name, money(a.amount)]),
+        ...addOnItems(b, money).map(a => [a.name, money(a.amount), a.how]),
         ...(restaurant.length ? [['Restaurant', money(b.restaurant_total)]] : []),
         ...(tours.length ? [['Tours and taxis', money(b.tours_total)]] : []),
       ],
@@ -100,7 +98,7 @@ td{padding:8px 6px;border-bottom:1px solid #e5e7eb;vertical-align:top}td small{d
 th.n{width:21%}table+table{margin-top:18px}.meal td{border-bottom:0;padding-bottom:2px;break-after:avoid}.dish td{padding:3px 6px;border-bottom:0;color:#4b5563}.dish td:first-child{padding-left:18px}
 .meal-total td{padding:4px 6px 9px;font-weight:600}.meal-total td:first-child{padding-left:18px}.meal-total{break-before:avoid}
 .sums{width:320px;margin:12px 0 0 auto;break-inside:avoid}
-.sum{display:flex;justify-content:space-between;gap:16px;padding:5px 6px}.sum span{color:#6b7280}.sum b{font-weight:500;white-space:nowrap}
+.sum{display:flex;justify-content:space-between;gap:16px;padding:5px 6px}.sum span{color:#6b7280}.sum small{display:block;font-size:10.5px}.sum b{font-weight:500;white-space:nowrap}
 .sum.big{margin:4px 0;padding:9px 6px;border-top:2px solid ${accent};font-size:15px}.sum.big span,.sum.big b,.sum.last span,.sum.last b{color:#111827;font-weight:700}
 .sum.last{border-top:1px solid #9ca3af}
 .sign{display:flex;justify-content:space-between;gap:60px;margin-top:64px}.sign div{flex:1;padding-top:6px;border-top:1px solid #9ca3af;text-align:center;color:#6b7280}
@@ -118,7 +116,7 @@ ${body}</div></body></html>`;
 
   async function a4(bill, options) {
     const c = content(bill, options), b = bill.booking;
-    const sum = ([k, v], cls = '') => `<div class="sum ${cls}"><span>${escHtml(k)}</span><b>${escHtml(v)}</b></div>`;
+    const sum = ([k, v, how], cls = '') => `<div class="sum ${cls}"><span>${escHtml(k)}${how ? `<small>${escHtml(how)}</small>` : ''}</span><b>${escHtml(v)}</b></div>`;
     // A restaurant order: its dishes and own charges, then its total. Or one line, without the dishes
     const cells = (name, n, amount) => `<td>${name}</td><td class="n">${n}</td><td class="n">${escHtml(amount)}</td>`;
     const meal = m => {
@@ -131,7 +129,7 @@ ${body}</div></body></html>`;
     return sheet(b, {
       title: c.title, facts: [...c.facts, ['Tax number', c.taxNumber], ['Rate', c.rate]], label: 'Bill',
       body: `<div class="cols">${factsHtml('Guest', c.guest, `<p class="name">${escHtml(b.guest.name)}</p>`)}${factsHtml('Stay', c.stay)}</div>
-${table('Description', c.items.map(i => `<tr><td>${escHtml(i.name)}${i.note ? `<small>${escHtml(i.note)}</small>` : ''}</td><td class="n">${qty(i.qty)}</td><td class="n">${escHtml(c.money(i.total))}</td></tr>`).join(''))}${c.meals.length ? table('Restaurant', c.meals.map(meal).join('')) : ''}
+${table('Description', c.items.map(i => `<tr><td>${escHtml(i.name)}${i.how || i.note ? `<small>${escHtml(i.how || i.note)}</small>` : ''}</td><td class="n">${qty(i.qty)}</td><td class="n">${escHtml(c.money(i.total))}</td></tr>`).join(''))}${c.meals.length ? table('Restaurant', c.meals.map(meal).join('')) : ''}
 <div class="sums">${c.sums.map(r => sum(r)).join('')}${sum(['Total', c.total], 'big')}${c.payments.map(r => sum(r)).join('')}${sum(c.balance, 'last')}</div>
 <div class="sign"><div>Guest signature</div><div>For the hotel</div></div>
 <footer>${escHtml(c.note)}</footer>`,
@@ -202,8 +200,12 @@ ${table('Description', c.items.map(i => `<tr><td>${escHtml(i.name)}${i.note ? `<
     const { printDoc, meta, rcptHead, escposBase } = window.InstallmentSale._;
     const c = content(bill, options), b = bill.booking;
     const cfg = await window.electronAPI.getPrinterConfig().catch(() => null);
+    const width = cfg?.paperWidth === 58 ? 30 : 44;
     const facts = filled([['Tax No.', c.taxNumber], ['Bill No.', b.sale_number], ...c.stay, ['Phone', b.guest.phone], ['Rate', c.rate]]);
-    const items = c.items.map(i => [i.qty === 1 ? i.name : `${qty(i.qty)} x ${i.name}`, c.money(i.total)]);
+    // The calculation goes on its own line under the name
+    const how = text => text ? wrap(text, width - 4).split('\n').map(l => [`  ${l}`, '']) : [];
+    const items = c.items.flatMap(i => [[i.qty === 1 ? i.name : `${qty(i.qty)} x ${i.name}`, c.money(i.total)], ...how(i.how)]);
+    const sums = c.sums.flatMap(([k, v, text]) => [[k, v], ...how(text)]);
     // Dishes one by one: the name of the order, what is in it, its total. Without dishes: one row
     const meals = c.meals.flatMap(m => m.dishes.length
       ? [[m.name, ''], ...m.dishes.map(d => [`  ${d.qty} x ${d.name}`, d.total]), ...m.sums.map(([k, v]) => [`  ${k}`, v]), ['  Order total', m.total]]
@@ -212,11 +214,11 @@ ${table('Description', c.items.map(i => `<tr><td>${escHtml(i.name)}${i.note ? `<
     const line = '<hr class="rcpt-divider">';
     const inner = `${rcptHead()}${line}<div style="text-align:center;font-weight:700">${c.title}</div>${line}
       ${[['Booking', b.reference], ['Printed', c.facts[2][1]], ['Guest', b.guest.name], ...facts].map(([k, v]) => meta(k, v)).join('')}${line}
-      <div class="rcpt-totals">${items.map(r => row(r)).join('')}${meals.length ? line + meals.map(r => row(r)).join('') + line : ''}${c.sums.map(r => row(r)).join('')}${row(['Total', c.total], 'grand')}${c.payments.map(r => row(r)).join('')}${row(c.balance, 'grand')}</div>
+      <div class="rcpt-totals">${items.map(r => row(r)).join('')}${meals.length ? line + meals.map(r => row(r)).join('') + line : ''}${sums.map(r => row(r)).join('')}${row(['Total', c.total], 'grand')}${c.payments.map(r => row(r)).join('')}${row(c.balance, 'grand')}</div>
       <div class="rcpt-thank">${escHtml(c.note)}</div>`;
     const escpos = {
-      ...escposBase(wrap(c.note, cfg?.paperWidth === 58 ? 30 : 44)), title: c.title, numberLabel: 'Booking:', saleNumber: b.reference, date: c.facts[2][1], customer: b.guest.name,
-      extraRows: facts, ticketLines: [], ticketTotals: [...items, ...meals, ...c.sums, ['Total', c.total, true], ...c.payments, [...c.balance, true]],
+      ...escposBase(wrap(c.note, width)), title: c.title, numberLabel: 'Booking:', saleNumber: b.reference, date: c.facts[2][1], customer: b.guest.name,
+      extraRows: facts, ticketLines: [], ticketTotals: [...items, ...meals, ...sums, ['Total', c.total, true], ...c.payments, [...c.balance, true]],
     };
     await printDoc(`Bill · ${b.reference}`, [{ inner, escpos }]);
   }

@@ -748,7 +748,7 @@ function _escposBuffer(receipt, paperWidth, margins = {}, logo = null) {
       line();
       for (const [label, amount, bold] of receipt.ticketTotals) {
         if (bold) boldOn();
-        rowLR(String(label) + ':', typeof amount === 'number' ? tMoney(amount) : String(amount ?? ''));
+        rowLR(String(label) + (amount === '' ? '' : ':'), typeof amount === 'number' ? tMoney(amount) : String(amount ?? ''));
         if (bold) boldOff();
       }
     }

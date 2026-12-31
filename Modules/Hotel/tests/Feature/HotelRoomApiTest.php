@@ -43,6 +43,8 @@ beforeEach(function () {
     hotelPosTables();
     (require base_path('Modules/Hotel/database/migrations/2026_12_30_150000_create_hotel_payments_table.php'))->up();
     (require base_path('Modules/Hotel/database/migrations/2026_12_30_160000_add_service_charge_and_tax_to_hotel_bookings.php'))->up();
+    (require base_path('Modules/Hotel/database/migrations/2026_12_31_190000_add_extra_guest_price_to_hotel.php'))->up();
+    (require base_path('Modules/Hotel/database/migrations/2026_12_31_200000_add_rooms_added_during_a_hotel_stay.php'))->up();
 
     DB::table('businesses')->insert([
         ['id' => 3, 'user_id' => 1, 'name' => 'Sea View'],

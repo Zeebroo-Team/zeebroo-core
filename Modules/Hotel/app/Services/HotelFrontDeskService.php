@@ -22,6 +22,7 @@ class HotelFrontDeskService
         private readonly HotelPaymentService $payments,
         private readonly HotelRestaurantService $restaurant,
         private readonly HotelSourceService $sources,
+        private readonly HotelStayChangeService $changes,
     ) {}
 
     /** @param list<int> $roomIds one room for every room that was booked */
@@ -46,7 +47,8 @@ class HotelFrontDeskService
             }
             foreach ($rooms as $room) {
                 $this->ensureReady($room);
-                $booking->stays()->create(['room_id' => $room->id, 'room_type_id' => $room->room_type_id, 'room_name' => $room->name, 'arrived_on' => $today]);
+                $booking->stays()->create(['room_id' => $room->id, 'room_type_id' => $room->room_type_id, 'price_type_id' => $room->room_type_id,
+                    'room_name' => $room->name, 'arrived_on' => $today]);
             }
             $booking->update(['status' => 'checked_in']);
         });
@@ -82,12 +84,26 @@ class HotelFrontDeskService
         });
     }
 
-    /** Move a guest to another room. The price stays as booked, also when the new room is of another type. */
-    public function move(Business $business, int $stayId, int $roomId, string $today): HotelBooking
+    /** What the booking costs in another room at the price of that room. Nothing is saved. @return array{booking: HotelBooking, nights: int} */
+    public function quoteMove(Business $business, int $stayId, int $roomId, string $today): array
     {
-        $stay = HotelStay::whereHas('booking', fn ($q) => $q->where('business_id', $business->id))->findOrFail($stayId);
+        $booking = HotelBooking::with(HotelBooking::PARTS)->where('business_id', $business->id)->findOrFail($this->stay($business, $stayId)->booking_id);
+        $this->ensureCheckedIn($booking);
 
-        return $this->locked($business, $stay->booking_id, 'checked_in', function (HotelBooking $booking) use ($business, $stayId, $roomId, $today): void {
+        return $this->changes->room($booking, $booking->stays->firstWhere('id', $stayId), HotelRoom::with('roomType')->where('business_id', $business->id)->findOrFail($roomId), $today);
+    }
+
+    /**
+     * Move a guest to another room. The price stays as booked, also in a room of another type, unless
+     * the guest pays the price of the new room from today on.
+     *
+     * @param ?float $total the new price that the user saw; null: keep the price
+     */
+    public function move(Business $business, int $stayId, int $roomId, string $today, ?float $total = null, ?string $by = null): HotelBooking
+    {
+        $stay = $this->stay($business, $stayId);
+
+        return $this->locked($business, $stay->booking_id, 'checked_in', function (HotelBooking $booking) use ($business, $stayId, $roomId, $today, $total, $by): void {
             $stay = $booking->stays->firstWhere('id', $stayId) ?? abort(404);
             $room = HotelRoom::with('activeStay')->where('business_id', $business->id)->findOrFail($roomId);
             $this->ensureReady($room);
@@ -96,9 +112,60 @@ class HotelFrontDeskService
                 $types = $this->availability->byType($business->id, $today, $booking->until($today), $today);
                 $this->availability->ensureFree([(int) $room->room_type_id => 1], $types);
             }
+            $priceType = $this->changes->priceTypeId($booking, $stay);
+            if ($total !== null) {
+                $new = $this->changes->room($booking, $stay, $room, $today);
+                $this->ensureSameTotal((float) $new['booking']->total, $total);
+                $this->changes->apply($booking, $new, "Room {$stay->room_name} changed to {$room->name}", $by);
+                $priceType = $room->room_type_id;
+            }
             HotelRoom::whereKey($stay->room_id)->update(['condition' => 'dirty']);
-            $stay->update(['room_id' => $room->id, 'room_type_id' => $room->room_type_id, 'room_name' => $room->name]);
+            $stay->update(['room_id' => $room->id, 'room_type_id' => $room->room_type_id, 'price_type_id' => $priceType, 'room_name' => $room->name]);
             $this->restaurant->moveOrders($stay);
+        });
+    }
+
+    /** What the booking costs with other guests, and how many fit in its rooms. Nothing is saved. @param array<int, int> $guests per booking line id @return array<string, mixed> */
+    public function quoteGuests(HotelBooking $booking, array $guests, bool $charge, string $today): array
+    {
+        $this->ensureCheckedIn($booking);
+
+        return $this->changes->guests($booking, $guests, $charge, $today);
+    }
+
+    /** More or fewer guests in the same rooms, from today on. @param array<int, int> $guests per booking line id */
+    public function changeGuests(Business $business, int $bookingId, array $guests, bool $charge, float $total, string $today, ?string $by): HotelBooking
+    {
+        return $this->locked($business, $bookingId, 'checked_in', function (HotelBooking $booking) use ($guests, $charge, $total, $today, $by): void {
+            $new = $this->changes->guests($booking, $guests, $charge, $today);
+            $this->ensureSameTotal((float) $new['booking']->total, $total);
+            $was = (int) $booking->lines->sum('guests');
+            $now = array_sum(array_column($new['lines'], 'guests'));
+            $this->changes->apply($booking, $new, "Guests changed from $was to $now", $by);
+        });
+    }
+
+    /** What the booking costs with one more room. Nothing is saved. @return array<string, mixed> */
+    public function quoteRoom(Business $business, HotelBooking $booking, int $roomId, int $guests, bool $charge, string $today): array
+    {
+        $this->ensureCheckedIn($booking);
+
+        return $this->changes->addRoom($booking, HotelRoom::with('roomType')->where('business_id', $business->id)->findOrFail($roomId), $guests, $charge, $today);
+    }
+
+    /** One more room on the same bill, from today until departure. */
+    public function addRoom(Business $business, int $bookingId, int $roomId, int $guests, bool $charge, float $total, string $today, ?string $by): HotelBooking
+    {
+        return $this->locked($business, $bookingId, 'checked_in', function (HotelBooking $booking) use ($business, $roomId, $guests, $charge, $total, $today, $by): void {
+            $room = HotelRoom::with('activeStay', 'roomType')->where('business_id', $business->id)->findOrFail($roomId);
+            $this->ensureReady($room);
+            $new = $this->changes->addRoom($booking, $room, $guests, $charge, $today);
+            $this->ensureSameTotal((float) $new['booking']->total, $total);
+            // Rooms from before this was saved: keep which price they pay, now that there is one more line
+            $booking->stays->whereNull('price_type_id')->each(fn (HotelStay $s) => $s->update(['price_type_id' => $this->changes->priceTypeId($booking, $s)]));
+            $this->changes->apply($booking, $new, "Room {$room->name} added for $guests ".($guests === 1 ? 'guest' : 'guests'), $by);
+            $booking->stays()->create(['room_id' => $room->id, 'room_type_id' => $room->room_type_id, 'price_type_id' => $room->room_type_id,
+                'room_name' => $room->name, 'arrived_on' => $today, 'added_on' => $booking->check_in->format('Y-m-d') < $today ? $today : null]);
         });
     }
 
@@ -114,27 +181,27 @@ class HotelFrontDeskService
             $new = $this->departure($business, $booking, $date, $today);
             $this->ensureSameTotal($new['total'], $total);
             foreach ($booking->lines as $line) {
-                $line->update(['total' => $new['lines'][$line->id], 'normal_total' => $new['normal'][$line->id], 'own_total' => $new['own'][$line->id]]);
+                $line->update(['total' => $new['lines'][$line->id], 'normal_total' => $new['normal'][$line->id], 'own_total' => $new['own'][$line->id],
+                    'rest_per_night' => $new['rest'][$line->id]]);
             }
-            $booking->update(['check_out' => $date] + Arr::only($new, ['package_total', 'own_package_total', 'source_price', 'total']));
+            $booking->update(['check_out' => $date] + Arr::only($new, ['package_total', 'own_package_total', 'package_rest_per_night', 'source_price', 'total']));
         });
     }
 
     /**
      * Added nights cost today's prices of the booked room types, or what the company of the booking pays; the nights already agreed keep
-     * their price. A shorter stay takes off the average price of the nights that are dropped.
+     * their price. A shorter stay takes off the average price of the nights that are dropped, or after a
+     * change during the stay what the nights left cost: those before the change were cheaper or dearer.
      *
      * The hotel sells added nights of a website booking itself, so they cost the hotel's own price with service charge and tax.
      *
-     * @return array{lines: array<int, float>, normal: array<int, ?float>, own: array<int, ?float>, package_total: float, own_package_total: ?float, source_price: ?float, total: float}
+     * @return array{lines: array<int, float>, normal: array<int, ?float>, own: array<int, ?float>, rest: array<int, ?float>, package_total: float, own_package_total: ?float, package_rest_per_night: ?float, source_price: ?float, total: float}
      */
     private function departure(Business $business, HotelBooking $booking, string $date, string $today): array
     {
         $in = $booking->check_in->format('Y-m-d');
         $old = $booking->check_out->format('Y-m-d');
-        if ($booking->status !== 'checked_in') {
-            $this->fail('status', 'This guest is not checked in any more.');
-        }
+        $this->ensureCheckedIn($booking);
         if ($date === $old || $date < $today || $date <= $in) {
             $this->fail('check_out', $date === $old ? 'Choose another departure date.' : 'The departure cannot be before today or on the arrival day.');
         }
@@ -145,12 +212,16 @@ class HotelFrontDeskService
         $oldNights = count($this->availability->nights($in, $old));
         $packageTotal = $ownPackage = $this->sources->ownPackage($booking);
         $cost = fn (HotelBookingLine $l) => (float) ($l->own_total ?? $l->total); // before the price of a website
+        $rest = $booking->lines->mapWithKeys(fn (HotelBookingLine $l) => [$l->id => $l->rest_per_night === null ? null : (float) $l->rest_per_night])->all();
+        $packageRest = $booking->package_rest_per_night === null ? null : (float) $booking->package_rest_per_night;
+        $changed = $packageRest !== null || array_filter($rest, fn (?float $r) => $r !== null) !== [];
 
         if ($date > $old) {
             $types = $this->availability->byType($business->id, $old, $date, $today, $booking->id, $booking->company);
             // Nights before today have been slept in already
             $this->availability->ensureFree($booking->stays->countBy('room_type_id')->all(), $types, fn (string $night) => $night < $today);
-            $added = fn (HotelBookingLine $l, string $key): float => array_sum(array_column($types[$l->room_type_id]['nights'] ?? [], $key)) * $l->rooms;
+            $added = fn (HotelBookingLine $l, string $key): float => array_sum(array_column($types[$l->room_type_id]['nights'] ?? [], $key)) * $l->rooms
+                + (float) $l->extra_per_night * ($nights - $oldNights);
             $lines = $booking->lines->mapWithKeys(fn (HotelBookingLine $l) => [$l->id => round($cost($l) + $added($l, 'price'), 2)])->all();
             $normal = $booking->lines->mapWithKeys(fn (HotelBookingLine $l) => [$l->id => $l->normal_total === null ? null
                 : round((float) $l->normal_total + $added($l, 'normal'), 2)])->all();
@@ -159,17 +230,25 @@ class HotelFrontDeskService
                 ? (float) $package->price * $booking->lines->sum($package->charge_per === 'person' ? 'guests' : 'rooms')
                 : $packageTotal / $oldNights; // the package was deleted: keep what it cost
             $packageTotal = round($packageTotal + $perNight * ($nights - $oldNights), 2);
+            // The nights left are now the old ones and the added ones
+            $left = count($this->availability->nights(max($in, $today), $old));
+            $mix = fn (?float $r, float $more): ?float => $r === null ? null : ($r * $left + $more) / ($left + $nights - $oldNights);
+            $rest = $booking->lines->mapWithKeys(fn (HotelBookingLine $l) => [$l->id => $mix($rest[$l->id], $added($l, 'price'))])->all();
+            $packageRest = $mix($packageRest, $perNight * ($nights - $oldNights));
         } else {
-            $lines = $booking->lines->mapWithKeys(fn (HotelBookingLine $l) => [$l->id => round($cost($l) * $nights / $oldNights, 2)])->all();
+            $less = fn (float $amount, ?float $perNight): float => $perNight === null ? round($amount * $nights / $oldNights, 2)
+                : max(0.0, round($amount - $perNight * ($oldNights - $nights), 2));
+            $lines = $booking->lines->mapWithKeys(fn (HotelBookingLine $l) => [$l->id => $less($cost($l), $rest[$l->id])])->all();
+            // The normal price goes down by the same part as the real one
             $normal = $booking->lines->mapWithKeys(fn (HotelBookingLine $l) => [$l->id => $l->normal_total === null ? null
-                : round((float) $l->normal_total * $nights / $oldNights, 2)])->all();
-            $packageTotal = round($packageTotal * $nights / $oldNights, 2);
+                : round((float) $l->normal_total * ($cost($l) > 0 && $rest[$l->id] !== null ? $lines[$l->id] / $cost($l) : $nights / $oldNights), 2)])->all();
+            $packageTotal = $less($packageTotal, $packageRest);
         }
 
         $quote = $booking->replicate(); // a copy, so asking for a price changes nothing
         if ($booking->fromWebsite()) {
             $more = round(array_sum($lines) + $packageTotal - $booking->lines->sum($cost) - $ownPackage, 2);
-            $quote->source_price = round($date > $old ? (float) $booking->source_price + $more + array_sum(array_column($booking->addOns($more), 'amount'))
+            $quote->source_price = round($date > $old || $changed ? (float) $booking->source_price + $more + ($more < 0 ? -1 : 1) * array_sum(array_column($booking->addOns(abs($more)), 'amount'))
                 : (float) $booking->source_price * $nights / $oldNights, 2);
             if ((float) $quote->source_price < (float) $booking->source_paid) {
                 $this->fail('check_out', 'The guest paid '.number_format((float) $booking->source_paid, 2)." to {$booking->sourceName()} for the whole stay. If the website gives money back, change that amount in the booking first.");
@@ -179,7 +258,20 @@ class HotelFrontDeskService
         $ids = $booking->lines->pluck('id')->all();
 
         return ['lines' => array_combine($ids, array_column($priced, 'total')), 'normal' => $normal, 'own' => array_combine($ids, array_column($priced, 'own_total')),
+            'rest' => $rest, 'package_rest_per_night' => $packageRest,
             'package_total' => (float) $quote->package_total, 'own_package_total' => $quote->own_package_total, 'source_price' => $quote->source_price, 'total' => (float) $quote->total];
+    }
+
+    private function stay(Business $business, int $id): HotelStay
+    {
+        return HotelStay::whereHas('booking', fn ($q) => $q->where('business_id', $business->id))->findOrFail($id);
+    }
+
+    private function ensureCheckedIn(HotelBooking $booking): void
+    {
+        if ($booking->status !== 'checked_in') {
+            $this->fail('status', 'This guest is not checked in any more.');
+        }
     }
 
     /** Run a change on a booking in the given status, one at a time per hotel. */

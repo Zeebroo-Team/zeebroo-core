@@ -148,10 +148,12 @@ window.HotelGuide = (() => {
     ].map(([name, stays, ref, tone, text, total, left]) => `<tr><td>${two(name, stays)}</td><td>${two(ref)}</td><td>${pill(tone, text)}</td><td class="num">${money(total)}</td><td class="num">${money(left)}</td></tr>`).join('')}</tbody>`)));
 
   const inHouse = () => block('The buttons on a guest card', 'After check-in the card is under In house.', `<div class="hgd-cols">
-      ${screen(`<div class="hgd-pad">${guestCard('ready', 'In house', -1, '101', btn('fa-right-from-bracket', 'Check out') + num(1) + btn('fa-arrow-right-arrow-left') + num(2) + btn('fa-calendar-day') + num(3) + btn('fa-receipt') + num(4) + btn('fa-hand-holding') + num(5), 14485)}</div>`)}
+      ${screen(`<div class="hgd-pad">${guestCard('ready', 'In house', -1, '101', btn('fa-right-from-bracket', 'Check out') + num(1) + btn('fa-arrow-right-arrow-left') + num(2) + btn('fa-user-plus') + num(3) + btn('fa-bed') + num(4) + btn('fa-calendar-day') + num(5) + btn('fa-receipt') + num(6) + btn('fa-hand-holding') + num(7), 14485)}</div>`)}
       <div class="hgd-one">${parts([
         ['Check out', 'Take the last payment and end the stay.'],
-        ['Change room', 'Move the guest. The price stays as booked.'],
+        ['Change room', 'Move the guest. Keep the price or charge the new room price.'],
+        ['Change guests', 'One more person, or fewer. Charge the extra guest or make it free.'],
+        ['Add room', 'One more room on the same bill, from today.'],
         ['Change departure', 'Stay longer or leave earlier.'],
         ['Bill', 'Add charges, discount, payment or print.'],
         ['New guest request', 'The guest wants laundry, a towel or an iron.'],
@@ -301,7 +303,7 @@ window.HotelGuide = (() => {
       mock: () => setupPath() + priceExample() + roomsScreen(),
       items: [
         { id: 'rb-hotel-types', icon: 'fa-layer-group', name: 'Room Types', what: 'Kinds of rooms with the same price, such as Deluxe or Twin.',
-          how: ['Click Room Types, then Add Room Type.', 'Enter the name, the number of guests and the price per night.', 'Click Save.'], next: 'You can choose this type when you add a room. All its rooms use this price.' },
+          how: ['Click Room Types, then Add Room Type.', 'Enter the name, the number of guests and the price per night.', 'To charge for extra guests, enter how many guests are in the price and the price of one more. Leave it empty when they are free.', 'Click Save.'], next: 'You can choose this type when you add a room. All its rooms use this price.' },
         { id: 'rb-hotel-add-room', icon: 'fa-plus', group: 'Rooms', name: 'Add Room', what: 'Adds one real room, such as 101.',
           how: ['Click Add Room.', 'Enter the room number, the floor and the room type.', 'Click Save. Do the same for each room.'], next: 'The room shows in the Rooms list and can be booked.' },
         { id: 'rb-hotel-rooms', icon: 'fa-bed', group: 'Rooms', name: 'Rooms', what: 'Shows all rooms, who is in them and if they are clean.',
@@ -339,7 +341,7 @@ window.HotelGuide = (() => {
         { id: 'rb-hotel-import', perm: 'hotel_bookings', icon: 'fa-file-arrow-up', name: 'Import CSV', what: 'Adds many bookings at once from a CSV or Excel file.',
           how: ['Click Import CSV, then Download sample. Fill it in, one row for each booking.', 'Choose your file.', 'Match each room name in the file to your room type. The app remembers it for the next file.', 'Check the list, then click Add bookings.'], next: 'Rows with a problem are not added. Download them, correct them and upload them again.' },
         { id: 'rb-hotel-calendar', perm: 'hotel_bookings', icon: 'fa-table-cells', name: 'Calendar', what: 'Shows free rooms and bookings for 2 weeks or a month.',
-          how: ['Use the arrows to move to other weeks. Today brings you back.', 'Click a free number to book that day.', 'Click a coloured bar to open the booking.'], next: 'The booking window opens with the date and room type filled in.' },
+          how: ['Use the arrows to move to other weeks. Today brings you back.', 'Click a free number to book that day.', 'Keep the mouse on a free number or a coloured bar to see a short overview. Click it to open the booking.'], next: 'The booking window opens with the date and room type filled in.' },
         { id: 'rb-hotel-bookings', perm: 'hotel_bookings', icon: 'fa-calendar-check', name: 'Reservations', what: 'The list of all bookings: current and upcoming, ended and cancelled.',
           how: ['Search by guest, phone or booking number, or choose a source such as Booking.com.', 'Click a booking to open it.', 'Use Change to edit it, Cancel booking to cancel, or Did not come when the guest never arrived. If the guest paid on a website, choose if the website still pays you.', 'With more than 20 bookings, use the page numbers at the bottom. Show changes how many are on a page.'], next: 'When you cancel, the rooms are free again for other guests.' },
         { id: 'rb-hotel-empty', perm: 'hotel_rooms', icon: 'fa-tag', group: 'Rates', name: 'Empty Nights', what: 'Finds nights with free rooms and suggests a lower price to help you sell them.',

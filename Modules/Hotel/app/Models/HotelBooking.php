@@ -31,7 +31,7 @@ class HotelBooking extends Model
     public const DISCOUNT_TYPES = ['percent', 'amount'];
 
     /** What the booking and bill windows show. */
-    public const PARTS = ['lines', 'customer', 'stays', 'charges', 'restaurantBills', 'roomTours', 'payments', 'sale', 'company'];
+    public const PARTS = ['lines.roomType', 'package', 'customer', 'stays', 'charges', 'restaurantBills', 'roomTours', 'payments', 'sale', 'company'];
 
     protected $table = 'hotel_bookings';
 
@@ -39,7 +39,7 @@ class HotelBooking extends Model
         'business_id', 'number', 'status', 'check_in', 'check_out', 'pos_customer_id', 'guest_name', 'guest_phone',
         'package_id', 'package_name', 'package_total', 'total', 'notes', 'vehicle_number', 'pos_sale_id', 'bill_reopened',
         'discount_type', 'discount_value', 'discount_reason', 'discount_by', 'service_percent', 'tax_lines', 'company_id', 'bill_to',
-        'source', 'source_name', 'source_ref', 'source_price', 'source_paid', 'source_kept', 'own_package_total',
+        'source', 'source_name', 'source_ref', 'source_price', 'source_paid', 'source_kept', 'own_package_total', 'package_rest_per_night',
     ];
 
     protected $casts = [
@@ -60,6 +60,7 @@ class HotelBooking extends Model
         'source_paid'     => 'decimal:2',
         'source_kept'     => 'decimal:2',
         'own_package_total' => 'decimal:2',
+        'package_rest_per_night' => 'decimal:4',
     ];
 
     protected $attributes = ['status' => 'confirmed', 'bill_reopened' => false, 'bill_to' => 'guest', 'source' => 'direct', 'source_paid' => 0, 'source_kept' => 0];
@@ -261,10 +262,63 @@ class HotelBooking extends Model
         return array_values(array_filter($lines, fn (array $l) => $l['amount'] > 0));
     }
 
+    /**
+     * The rooms, extra guests and package for the emailed bill, each with how it is calculated. The printed bill
+     * and the windows do the same: stayItems() in hotel-bookings.js.
+     *
+     * @param \Closure(float): string $money
+     * @return list<array{name: string, how: string, qty: int, total: float}>
+     */
+    public function stayItems(\Closure $money): array
+    {
+        $nights = max(1, (int) $this->check_in->diffInDays($this->check_out));
+        $many = fn (int $n, string $word) => "$n $word".($n === 1 ? '' : 's');
+        $items = [];
+        foreach ($this->lines as $l) {
+            $perNight = $this->fromWebsite() ? 0.0 : (float) $l->extra_per_night;
+            $whole = $this->fromWebsite() || $l->rest_per_night !== null; // does not split up by night
+            $extra = $whole ? 0.0 : round($perNight * $nights, 2);
+            $total = round((float) $l->total - $extra, 2);
+            $items[] = ['name' => "{$l->type_name}, {$many($nights, 'night')}", 'qty' => $l->rooms, 'total' => $total, 'how' => $whole
+                ? ($perNight > 0 ? "With {$money($perNight)} per night for extra guests" : '')
+                : "{$many($l->rooms, 'room')} x {$many($nights, 'night')} x {$money($total / ($l->rooms * $nights))}".($nights > 1 ? ' on average' : '')];
+            if ($extra > 0) {
+                $count = $l->extraGuests();
+                $items[] = ['name' => 'Extra guests', 'qty' => $count ?? 1, 'total' => $extra,
+                    'how' => ($count ? "$count x " : '')."{$many($nights, 'night')} x {$money($perNight / ($count ?? 1))}"];
+            }
+        }
+        if ($this->package_name) {
+            $per = $this->fromWebsite() || $this->package_rest_per_night !== null ? null : $this->package?->charge_per;
+            $count = $per ? (int) $this->lines->sum($per === 'person' ? 'guests' : 'rooms') : 0;
+            $total = (float) $this->package_total;
+            $items[] = ['name' => $this->package_name, 'qty' => 1, 'total' => $total, 'how' => $count && $total > 0
+                ? "{$many($count, $per === 'person' ? 'guest' : 'room')} x {$many($nights, 'night')} x {$money($total / ($count * $nights))}" : ''];
+        }
+
+        return $items;
+    }
+
+    /** What a service charge or tax is taken from, such as "10% of 15,000.00". Empty for a flat tax and a website price. @param array<string, mixed> $bill see bill() */
+    public function addOnText(array $bill, int $index, \Closure $money): string
+    {
+        if ($this->fromWebsite() || ! preg_match('/\(([\d.]+)%\)$/', $bill['add_ons'][$index]['name'], $m)) {
+            return '';
+        }
+        $service = (float) $this->service_percent > 0 ? $bill['add_ons'][0]['amount'] : 0.0;
+
+        return "{$m[1]}% of ".$money($bill['add_on_base'] + ($index === 0 && $service ? 0.0 : $service));
+    }
+
     /** The travel agent or company that sent the guest. */
     public function company(): BelongsTo
     {
         return $this->belongsTo(HotelCompany::class, 'company_id');
+    }
+
+    public function package(): BelongsTo
+    {
+        return $this->belongsTo(HotelPackage::class, 'package_id');
     }
 
     public function customer(): BelongsTo

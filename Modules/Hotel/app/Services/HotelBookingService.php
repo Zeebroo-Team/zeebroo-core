@@ -12,6 +12,7 @@ use Modules\Hotel\Models\HotelBooking;
 use Modules\Hotel\Models\HotelBookingLine;
 use Modules\Hotel\Models\HotelCompany;
 use Modules\Hotel\Models\HotelPackage;
+use Modules\Hotel\Models\HotelRoomType;
 use Modules\Pos\Models\Customer;
 
 class HotelBookingService
@@ -93,6 +94,7 @@ class HotelBookingService
                     'company_id'    => $company?->id,
                     'package_id'    => $package?->id,
                     'package_name'  => $package?->name,
+                    'package_rest_per_night' => null,
                 ]);
             }
             if (! $staySame || $sourceChanged) {
@@ -163,13 +165,17 @@ class HotelBookingService
                 $this->fail('lines', sprintf('%s: enter from %d to %d guests for %d %s.', $type->name, $line['rooms'],
                     $line['rooms'] * $type->max_guests, $line['rooms'], $line['rooms'] == 1 ? 'room' : 'rooms'));
             }
+            // An older app does not know this charge, so its bookings are made without it
+            $extra = ($line['charge_extra'] ?? false) ? round($type->extraGuests((int) $line['rooms'], (int) $line['guests']) * (float) $type->extra_guest_price, 2) : 0.0;
+            $extraTotal = $extra * count($types[$typeId]['nights']);
             $lines[] = [
                 'room_type_id' => $typeId,
                 'type_name'    => $type->name,
                 'rooms'        => $line['rooms'],
                 'guests'       => $line['guests'],
-                'total'        => round(array_sum(array_column($types[$typeId]['nights'], 'price')) * $line['rooms'], 2),
-                'normal_total' => round(array_sum(array_column($types[$typeId]['nights'], 'normal')) * $line['rooms'], 2),
+                'total'        => round(array_sum(array_column($types[$typeId]['nights'], 'price')) * $line['rooms'] + $extraTotal, 2),
+                'normal_total' => round(array_sum(array_column($types[$typeId]['nights'], 'normal')) * $line['rooms'] + $extraTotal, 2),
+                'extra_per_night' => $extra,
             ];
         }
 
@@ -296,12 +302,19 @@ class HotelBookingService
         }
     }
 
-    /** @param list<array{room_type_id: int, rooms: int, guests: int}> $wanted */
+    /** @param list<array{room_type_id: int, rooms: int, guests: int, charge_extra?: ?bool}> $wanted charge_extra is left out when it stays as booked */
     private function sameLines(HotelBooking $booking, array $wanted): bool
     {
         $key = fn ($l) => (int) $l['room_type_id'].':'.(int) $l['rooms'].':'.(int) $l['guests'];
 
-        return $booking->lines->map($key)->sort()->values()->all() === collect($wanted)->map($key)->sort()->values()->all();
+        if ($booking->lines->map($key)->sort()->values()->all() !== collect($wanted)->map($key)->sort()->values()->all()) {
+            return false;
+        }
+        $charge = collect($wanted)->filter(fn (array $l) => isset($l['charge_extra']))->pluck('charge_extra', 'room_type_id');
+        $types = $charge->isEmpty() ? collect() : HotelRoomType::whereIn('id', $charge->keys())->get()->keyBy('id');
+
+        return $booking->lines->every(fn (HotelBookingLine $l) => ! isset($charge[$l->room_type_id], $types[$l->room_type_id])
+            || (bool) $charge[$l->room_type_id] === $types[$l->room_type_id]->chargesExtra($l->rooms, $l->guests, (float) $l->extra_per_night));
     }
 
     /**

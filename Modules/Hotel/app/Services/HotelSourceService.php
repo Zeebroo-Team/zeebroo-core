@@ -57,6 +57,8 @@ class HotelSourceService
         return $booking->lines->map(fn (HotelBookingLine $l) => [
             'room_type_id' => $l->room_type_id, 'type_name' => $l->type_name, 'rooms' => $l->rooms, 'guests' => $l->guests,
             'total' => (float) ($l->own_total ?? $l->total), 'normal_total' => $l->normal_total === null ? null : (float) $l->normal_total,
+            'extra_per_night' => (float) $l->extra_per_night,
+            'rest_per_night' => $l->rest_per_night === null ? null : (float) $l->rest_per_night,
         ])->values()->all();
     }
 

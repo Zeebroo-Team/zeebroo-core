@@ -1,7 +1,7 @@
 'use strict';
 
 // Hotel > Front Desk: arrivals, guests leaving today and guests in the hotel, with check-in,
-// check-out, room change and a new departure date.
+// check-out, room change, more or fewer guests, one more room and a new departure date.
 // Server side: Modules/Hotel FrontDeskApiController.
 window.HotelFrontDesk = (() => {
   const { errorOf, plural, today, addDays, nightsBetween, niceDate } = window.HotelTab;
@@ -66,7 +66,7 @@ window.HotelFrontDesk = (() => {
     const btn = (act, icon, label) => `<button type="button" class="htl-btn" data-hfd="${act}"><i class="fa ${icon}"></i> ${label}</button>`;
     const iconBtn = (act, icon, label) => `<button type="button" class="htl-btn is-icon" data-hfd="${act}" title="${label}" aria-label="${label}"><i class="fa ${icon}"></i></button>`;
     const acts = inside
-      ? btn('checkOut', 'fa-right-from-bracket', 'Check out') + iconBtn('move', 'fa-arrow-right-arrow-left', 'Change room') + iconBtn('departure', 'fa-calendar-day', 'Change departure') + iconBtn('bill', 'fa-receipt', 'Bill') + iconBtn('request', 'fa-hand-holding', 'New guest request')
+      ? btn('checkOut', 'fa-right-from-bracket', 'Check out') + iconBtn('move', 'fa-arrow-right-arrow-left', 'Change room') + iconBtn('guests', 'fa-user-plus', 'Change guests') + iconBtn('addRoom', 'fa-bed', 'Add room') + iconBtn('departure', 'fa-calendar-day', 'Change departure') + iconBtn('bill', 'fa-receipt', 'Bill') + iconBtn('request', 'fa-hand-holding', 'New guest request')
       : btn('checkIn', 'fa-key', 'Check in');
     return cardHtml(b, [
       cardRow('Stay', `${niceDate(b.check_in, { day: 'numeric', month: 'short' })} - ${niceDate(b.check_out, { day: 'numeric', month: 'short' })} · ${plural(nightsBetween(b.check_in, b.check_out), 'night')}`),
@@ -76,8 +76,8 @@ window.HotelFrontDesk = (() => {
     ].join(''), acts);
   }
 
-  // ── Window: one shell for the four jobs ─────────────────────────────────
-  let w = null; // { job, booking, rooms, picked, stay, date, quote, requests }
+  // ── Window: one shell for the six jobs ─────────────────────────────────
+  let w = null; // { job, booking, rooms, picked, stay, date, quote, requests, counts, guests, charge, offer, asking }
   let busy = false;
   const line = (label, value, strong) => `<div class="hbk-sum-row${strong ? ' is-strong' : ''}"><span>${escHtml(label)}</span><b>${escHtml(value)}</b></div>`;
   const top = (icon, big) => `<div class="hbk-sum-top"><span class="htl-card-ico"><i class="fa ${icon}"></i></span>
@@ -91,6 +91,10 @@ window.HotelFrontDesk = (() => {
       ${dirty ? '' : `<i class="fa ${on ? 'fa-circle-check' : 'fa-circle'}"></i>`}<b>${escHtml(r.name)}</b>
       <small>${escHtml(dirty ? cleaning : r.floor ? `Floor: ${r.floor}` : 'Clean')}</small></button>`;
   }).join('')}</div>` : `<p class="htl-hint">${none}</p>`;
+  /** Two choices for the price, the chosen one ticked. */
+  const priceChoice = (title, options) => `<div class="hbk-head">${title}</div><div class="hbk-packs" role="radiogroup" aria-label="${title}">${options.map(([on, name, text]) =>
+    `<button type="button" class="hbk-pack${w.charge === on ? ' is-on' : ''}" role="radio" aria-checked="${w.charge === on}" data-charge="${on ? 1 : ''}">
+      <i class="fa ${w.charge === on ? 'fa-circle-check' : 'fa-circle'}"></i><b>${name}</b><small>${escHtml(text)}</small></button>`).join('')}</div>`;
   const vacant = typeId => w.rooms.filter(r => r.room_type_id === typeId && !r.is_occupied && r.condition !== 'out_of_order')
     .sort((a, b) => (a.condition === 'dirty') - (b.condition === 'dirty')); // ready rooms first
 
@@ -162,10 +166,43 @@ window.HotelFrontDesk = (() => {
           ${stays.length > 1 ? `<div class="hbk-head">Room to leave</div><div class="hfd-tiles">${stays.map(s => `<button type="button" class="hbk-pack${s === w.stay ? ' is-on' : ''}" aria-pressed="${s === w.stay}" data-stay="${s.id}">
             <i class="fa ${s === w.stay ? 'fa-circle-check' : 'fa-circle'}"></i><b>${escHtml(s.room_name)}</b></button>`).join('')}</div>` : `<div class="hbk-group">${line('Room now', w.stay.room_name)}</div>`}
           ${groups.length ? groups.map(([id, name]) => `<div class="hbk-head">${escHtml(name)}</div>${tiles(vacant(id), '')}`).join('') : '<p class="htl-hint">No other room is free right now.</p>'}
-          <p class="htl-hint">The price stays as booked, also in a room of another type. The old room becomes dirty.</p>`;
+          ${w.offer ? `${priceChoice('Price', [[false, 'Keep the price', formatMoney(w.booking.total)], [true, 'New room price', formatMoney(w.offer.total)]])}
+            <p class="htl-hint">The new room price is for the ${plural(w.offer.nights, 'night')} from today. Nights that have passed keep their price.${w.booking.add_ons.length ? ' Service charge and tax are added on the bill.' : ''}</p>` : ''}
+          <p class="htl-hint">The old room becomes dirty.</p>`;
       },
-      check: () => w.picked.length ? '' : 'Choose the new room.',
-      send: () => API.hotelMoveStay(w.stay.id, { room_id: w.picked[0], today: today() }),
+      check: () => !w.picked.length ? 'Choose the new room.' : w.asking ? 'Wait for the price of the new room.' : '',
+      send: () => API.hotelMoveStay(w.stay.id, { room_id: w.picked[0], today: today(), ...(w.offer && w.charge ? { charge: true, total: w.offer.total } : {}) }),
+    },
+    guests: {
+      title: 'Change Guests', save: 'Save', done: b => `${b.guest.name}: ${plural(b.lines.reduce((n, l) => n + l.guests, 0), 'guest')} now`,
+      html: () => `${top('fa-user-plus', '')}
+        <div class="hbk-group">${w.offer.lines.map(l => {
+          const n = w.counts[l.id], step = (by, off, icon, label) => `<button type="button" data-count="${l.id}" data-by="${by}"${off ? ' disabled' : ''} aria-label="${label}"><i class="fa ${icon}"></i></button>`;
+          return `<div class="hbk-sum-row hfd-count"><div class="htl-info"><b>${escHtml(`${l.rooms} x ${l.type_name}`)}</b><small>Now ${plural(l.guests, 'guest')}, up to ${l.max}</small></div>
+            <span class="hbk-stepper" role="group" aria-label="${escAttr(l.type_name)}: guests">${step(-1, n <= l.rooms, 'fa-minus', 'Less')}<b>${n}</b>${step(1, n >= l.max, 'fa-plus', 'More')}</span></div>`;
+        }).join('')}</div>
+        ${w.offer.extra > 0 && w.offer.nights ? priceChoice('Extra guests', [[true, 'Charge', `+ ${formatMoney(w.offer.extra)} per night`], [false, 'Free', 'No extra guest charge']]) : ''}
+        <div class="hbk-group">${line('Stay price now', formatMoney(w.booking.total))}${line('New stay price', w.asking ? '...' : formatMoney(w.offer.total), true)}</div>
+        <p class="htl-hint">${w.offer.nights ? `The price changes for the ${plural(w.offer.nights, 'night')} from today. A package per person is counted for every guest.` : 'No nights are left, so the price stays the same.'}${w.booking.add_ons.length ? ' Service charge and tax are added on the bill.' : ''}</p>`,
+      check: () => w.offer.lines.every(l => w.counts[l.id] === l.guests) ? 'Change the number of guests first.' : w.asking ? 'Wait for the new price.' : w.offer.failed || '',
+      send: () => API.hotelChangeGuests(w.booking.id, { guests: w.counts, charge: w.charge, total: w.offer.total, today: today() }),
+    },
+    addRoom: {
+      title: 'Add Room', save: 'Add room', done: b => `The room is added to ${b.reference}`, needsRooms: true,
+      html: () => {
+        const types = new Map(w.rooms.filter(r => r.room_type_id && vacant(r.room_type_id).length).map(r => [r.room_type_id, r.type_name]));
+        const room = w.rooms.find(r => r.id === w.picked[0]);
+        const step = (by, off, icon, label) => `<button type="button" data-guests-by="${by}"${off ? ' disabled' : ''} aria-label="${label}"><i class="fa ${icon}"></i></button>`;
+        return `${top('fa-bed', '')}
+          ${types.size ? [...types].map(([id, name]) => `<div class="hbk-head">${escHtml(name)}</div>${tiles(vacant(id), '')}`).join('') : '<p class="htl-hint">No other room is free right now.</p>'}
+          ${room && w.offer ? `<div class="hbk-group"><div class="hbk-sum-row hfd-count"><div class="htl-info"><b>Guests in room ${escHtml(room.name)}</b><small>Up to ${w.offer.max}</small></div>
+              <span class="hbk-stepper" role="group" aria-label="Guests in the new room">${step(-1, w.guests <= 1, 'fa-minus', 'Less')}<b>${w.guests}</b>${step(1, w.guests >= w.offer.max, 'fa-plus', 'More')}</span></div></div>
+            ${w.offer.extra > 0 ? priceChoice('Extra guests', [[true, 'Charge', `+ ${formatMoney(w.offer.extra)} per night`], [false, 'Free', 'No extra guest charge']]) : ''}
+            <div class="hbk-group">${line('Stay price now', formatMoney(w.booking.total))}${line('New stay price', w.asking ? '...' : formatMoney(w.offer.total), true)}</div>
+            <p class="htl-hint">The room is on the same bill for the ${plural(w.offer.nights, 'night')} from today until ${niceDate(w.booking.check_out)}.${w.booking.add_ons.length ? ' Service charge and tax are added on the bill.' : ''} If a guest moves here from the first room, lower the number there with Change guests.</p>` : ''}`;
+      },
+      check: () => !w.picked.length ? 'Choose the room to add.' : w.asking ? 'Wait for the new price.' : !w.offer ? 'This room cannot be added. Choose another room.' : w.offer.failed || '',
+      send: () => API.hotelAddRoom(w.booking.id, { room_id: w.picked[0], guests: w.guests, charge: w.charge, total: w.offer.total, today: today() }),
     },
     departure: {
       title: 'Change Departure', save: 'Save', done: b => `Departure is now ${niceDate(b.check_out)}`,
@@ -211,11 +248,17 @@ window.HotelFrontDesk = (() => {
     const was = icon?.className;
     if (icon) icon.className = 'fa fa-spinner fa-spin';
     try {
-      const next = { job, booking, rooms: [], picked: [], stay: booking.stays[0], date: booking.check_out, quote: null, requests: [] };
+      const next = { job, booking, rooms: [], picked: [], stay: booking.stays[0], date: booking.check_out, quote: null, requests: [], counts: {}, guests: 1, charge: job !== 'move', offer: null, asking: false };
       if (JOBS[job].needsRooms) {
         const res = await API.hotelDeskRooms(today());
         if (res.status !== 200) { toast(errorOf(res, 'Could not load the rooms'), 'error'); return; }
         next.rooms = res.body.data;
+      }
+      if (job === 'guests') {
+        const res = await API.hotelQuoteGuests(booking.id, {}, true, today());
+        if (res.status !== 200) { toast(errorOf(res, 'Could not load the guests'), 'error'); return; }
+        next.offer = res.body.data;
+        next.counts = Object.fromEntries(next.offer.lines.map(l => [l.id, l.guests]));
       }
       if (job === 'checkOut') { // charges may have been added on another PC
         const [res, requests] = await Promise.all([API.hotelBill(booking.id, today()), window.HotelRequests.openOf(booking.id)]);
@@ -267,7 +310,12 @@ window.HotelFrontDesk = (() => {
   function pick(id) {
     const room = w.rooms.find(r => r.id === id);
     if (room.condition === 'dirty') return clean(room);
-    if (w.job === 'move') w.picked = [id];
+    if (w.job === 'move') { w.picked = [id]; askMove(`[data-room="${id}"]`); return; }
+    if (w.job === 'addRoom') { // another room can have another limit and price
+      Object.assign(w, { picked: [id], guests: 1, charge: true, offer: null });
+      askRoom(`[data-room="${id}"]`);
+      return;
+    }
     else if (w.picked.includes(id)) w.picked = w.picked.filter(p => p !== id);
     else {
       // Enough rooms of this type already: the first one makes place
@@ -296,6 +344,47 @@ window.HotelFrontDesk = (() => {
   }
 
   let quoteSeq = 0;
+  /** Get a new price; the window can be used meanwhile. Null when another one was asked after it. */
+  async function ask(focus, request) {
+    const seq = ++quoteSeq, mine = w;
+    w.asking = true;
+    redraw(focus);
+    let res;
+    try { res = await request(); } catch { res = { status: 0 }; }
+    if (seq !== quoteSeq || w !== mine) return null;
+    w.asking = false;
+    return res;
+  }
+
+  /** The price of the new room is offered when it differs from what the guest pays now. */
+  async function askMove(focus) {
+    Object.assign(w, { offer: null, charge: false });
+    const res = await ask(focus, () => API.hotelQuoteMove(w.stay.id, w.picked[0], today()));
+    if (!res) return;
+    if (res.status === 200 && Math.abs(res.body.data.total - w.booking.total) >= 0.01) w.offer = res.body.data;
+    redraw(focus);
+    if (res.status !== 200) showError(errorOf(res, 'Could not get the price of the new room. You can still move the guest at the same price.'));
+  }
+
+  async function askRoom(focus) {
+    const res = await ask(focus, () => API.hotelQuoteRoom(w.booking.id, { room_id: w.picked[0], guests: w.guests, charge: w.charge ? 1 : 0, today: today() }));
+    if (!res) return;
+    const problem = res.status === 200 ? '' : errorOf(res, 'Could not get the new price. Try again.');
+    if (!problem) w.offer = res.body.data;
+    else if (w.offer) w.offer.failed = problem;
+    redraw(focus);
+    showError(problem);
+  }
+
+  async function askGuests(focus) {
+    const res = await ask(focus, () => API.hotelQuoteGuests(w.booking.id, w.counts, w.charge, today()));
+    if (!res) return;
+    if (res.status === 200) w.offer = res.body.data;
+    else w.offer.failed = errorOf(res, 'Could not get the new price. Try again.');
+    redraw(focus);
+    if (res.status !== 200) showError(w.offer.failed);
+  }
+
   async function setDate(date) {
     const seq = ++quoteSeq;
     const mine = w;
@@ -359,7 +448,22 @@ window.HotelFrontDesk = (() => {
       const request = w.requests.find(r => r.id === Number(t('[data-request]').dataset.request));
       if (request) doRequest(t('[data-hrq]').dataset.hrq, request, t('[data-hrq]'));
     } else if (t('[data-room]')) pick(Number(t('[data-room]').dataset.room));
-    else if (t('[data-stay]')) { w.stay = w.booking.stays.find(s => s.id === Number(t('[data-stay]').dataset.stay)); redraw(`[data-stay="${w.stay.id}"]`); }
+    else if (t('[data-stay]')) {
+      w.stay = w.booking.stays.find(s => s.id === Number(t('[data-stay]').dataset.stay));
+      const focus = `[data-stay="${w.stay.id}"]`;
+      if (w.picked.length) askMove(focus); else redraw(focus);
+    } else if (t('[data-count]')) {
+      const { count, by } = t('[data-count]').dataset;
+      w.counts[count] += Number(by);
+      askGuests(`[data-count="${count}"][data-by="${by}"]`);
+    } else if (t('[data-guests-by]')) {
+      w.guests += Number(t('[data-guests-by]').dataset.guestsBy);
+      askRoom(`[data-guests-by="${t('[data-guests-by]').dataset.guestsBy}"]`);
+    } else if (t('[data-charge]')) {
+      w.charge = !!t('[data-charge]').dataset.charge;
+      const focus = `[data-charge="${w.charge ? 1 : ''}"]`;
+      if (w.job === 'guests') askGuests(focus); else if (w.job === 'addRoom') askRoom(focus); else redraw(focus);
+    }
     else if (t('[data-more]')) setDate(addDays(w.booking.check_out < today() ? today() : w.booking.check_out, Number(t('[data-more]').dataset.more)));
   });
   $('#hfd-form').addEventListener('input', () => { if (JOBS[w.job].live) { showError(''); JOBS[w.job].live(); } });

@@ -169,6 +169,7 @@ window.HotelRooms = (() => {
 
   const typeCard = t => cardHtml(t, 'type', 'fa-layer-group', `Up to ${plural(t.max_guests, 'guest')}`,
     cardRow('Per night', `<b>${escHtml(formatMoney(t.price_per_night))}</b>`)
+    + (t.extra_guest_price > 0 ? cardRow('Extra guest', `<b>+ ${escHtml(formatMoney(t.extra_guest_price))} after ${t.included_guests ?? t.max_guests}</b>`) : '')
     + cardRow('Rooms', `<b>${st.rooms.filter(r => r.room_type_id === t.id).length}</b>`)
     + cardText('Details', t.description));
 
@@ -267,11 +268,20 @@ window.HotelRooms = (() => {
         <label class="mac-field">${req('Number of guests')}
           <input type="number" class="po-field-input" id="htl-f-guests" min="1" max="100" step="1" value="${escAttr(d.max_guests ?? 2)}" data-wheel-blur></label>
         ${priceField('Price per night', d.price_per_night)}
+        <label class="mac-field">Guests in this price
+          <input type="number" class="po-field-input" id="htl-f-included" min="1" max="100" step="1" placeholder="All" value="${escAttr(d.included_guests ?? '')}" data-wheel-blur></label>
+        <label class="mac-field">Extra guest, per night
+          <input type="number" class="po-field-input" id="htl-f-extra" min="0" step="0.01" placeholder="Free" value="${escAttr(d.extra_guest_price ?? '')}" data-wheel-blur></label>
+        <p class="htl-hint rst-pow-full">Example: 1 guest in this price and 1000 for an extra guest. Two guests then pay 1000 more per night. Leave both empty when extra guests are free.</p>
         ${textField('Description', d.description, 'King bed, balcony, bathtub...')}</div>`,
-      read: () => ({ name: val('htl-f-name'), max_guests: num('htl-f-guests'), price_per_night: num('htl-f-price'), description: val('htl-f-text') || null }),
+      read: () => ({ name: val('htl-f-name'), max_guests: num('htl-f-guests'), price_per_night: num('htl-f-price'),
+        included_guests: num('htl-f-included'), extra_guest_price: num('htl-f-extra'), description: val('htl-f-text') || null }),
       check: b => !b.name ? 'Enter a name for the room type.'
         : !Number.isInteger(b.max_guests) || b.max_guests < 1 ? 'Enter the number of guests.'
-        : b.price_per_night === null || b.price_per_night < 0 ? 'Enter the price per night.' : '',
+        : b.price_per_night === null || b.price_per_night < 0 ? 'Enter the price per night.'
+        : b.included_guests !== null && (!Number.isInteger(b.included_guests) || b.included_guests < 1 || b.included_guests > b.max_guests) ? `Guests in this price must be from 1 to ${b.max_guests}.`
+        : b.extra_guest_price < 0 ? 'A price cannot be below zero.'
+        : b.extra_guest_price > 0 && (b.included_guests ?? b.max_guests) >= b.max_guests ? 'Guests in this price must be fewer than the number of guests, or nobody is an extra guest.' : '',
     },
     season: {
       title: 'Season', icon: 'fa-calendar-days',

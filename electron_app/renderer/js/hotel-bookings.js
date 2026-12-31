@@ -61,7 +61,7 @@ window.HotelBookings = (() => {
       ['Arriving tomorrow', b => b.check_in === tomorrow],
       ['Later',             b => b.check_in > tomorrow],
     ];
-    const heads = ['Guest', 'Booking', 'Status', 'Stay', 'Rooms', '#Total', st.view === 'cancelled' ? '#Paid' : '#To pay'];
+    const heads = ['Guest', 'Booking', 'Status', 'Stay', 'Guests', 'Rooms', '#Total', st.view === 'cancelled' ? '#Paid' : '#To pay'];
     $('#hbk-list').innerHTML = `<div class="htl-rooms"><table class="htl-table hhk-table hbk-table">
       <thead><tr>${heads.map(h => `<th${h.startsWith('#') ? ' class="num"' : ''}>${h.replace('#', '')}</th>`).join('')}</tr></thead>
       ${groups.map(([title, only]) => {
@@ -134,6 +134,7 @@ window.HotelBookings = (() => {
       ${cell('Booking', 'hbk-col-ref', b.reference, b.company?.name || b.source?.name)}
       <td class="hhk-col-status"><span class="htl-pill is-${tone}">${words}</span></td>
       ${cell('Stay', 'hbk-col-stay', `${niceDate(b.check_in, short)} - ${niceDate(b.check_out, short)}`, plural(nightsBetween(b.check_in, b.check_out), 'night'))}
+      ${cell('Guests', 'hbk-col-stay', plural(sum(b.lines, 'guests'), 'guest'))}
       ${b.stays?.length ? `<td class="hbk-col-rooms" data-label="${b.stays.length === 1 ? 'Room' : 'Rooms'}"><div>${roomLabels(b)}${b.package_name ? `<small title="${escAttr(b.package_name)}">${escHtml(b.package_name)}</small>` : ''}</div></td>` : cell('Rooms', 'hbk-col-rooms', roomsText(b), b.package_name)}
       ${cell('Total', 'num', formatMoney(b.bill_total))}
       ${closed ? cell('Paid', 'num', formatMoney(b.paid_total + b.website_total), b.website_total > 0 ? 'Kept' : b.sale_number ? 'Advance kept' : 'Paid') : cell('To pay', 'num', formatMoney(balanceOf(b)))}
@@ -149,7 +150,16 @@ window.HotelBookings = (() => {
 
   const nights = () => nightsBetween(w.check_in, w.check_out);
   const typeById = id => w.offer?.types.find(t => t.id === id);
-  const chosen = () => Object.entries(w.rooms).filter(([, l]) => l.rooms > 0).map(([id, l]) => ({ room_type_id: Number(id), rooms: l.rooms, guests: l.guests }));
+  const chosen = () => Object.entries(w.rooms).filter(([, l]) => l.rooms > 0).map(([id, l]) => ({ room_type_id: Number(id), rooms: l.rooms, guests: l.guests, charge_extra: chargesExtra(Number(id)) }));
+
+  // Guests that the room price does not include. The server does the same: HotelRoomType::extraGuests()
+  const extraGuests = (t, l) => t?.extra_guest_price > 0 ? Math.max(0, l.guests - l.rooms * t.included_guests) : 0;
+  /** A saved booking keeps its choice of charged or free, until the user makes another one. */
+  function chargedBefore(id) {
+    const l = w.booking?.lines.find(b => b.room_type_id === id);
+    return !l || l.extra_per_night > 0 || !extraGuests(typeById(id), l);
+  }
+  const chargesExtra = id => w.rooms[id]?.charge ?? chargedBefore(id);
   const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
 
   /** True while dates, company, rooms and package are as they were booked: the agreed price stays. */
@@ -157,7 +167,7 @@ window.HotelBookings = (() => {
     const b = w.booking;
     if (!b || b.check_in !== w.check_in || b.check_out !== w.check_out || (b.package_id ?? null) !== w.package_id || (b.company?.id ?? null) !== w.company_id) return false;
     const key = lines => lines.map(l => `${l.room_type_id}:${l.rooms}:${l.guests}`).sort().join();
-    return key(b.lines) === key(chosen());
+    return key(b.lines) === key(chosen()) && chosen().every(l => l.charge_extra === chargedBefore(l.room_type_id));
   }
 
   /** Room lines, package and total to show and to send. A website has its own price. */
@@ -176,14 +186,17 @@ window.HotelBookings = (() => {
     if (stayUnchanged()) {
       const lines = b.source ? b.lines.map(l => ({ ...l, total: l.own_total ?? l.total })) : b.lines;
       const package_total = b.source ? b.source.own_package_total : b.package_total;
-      return { lines, package_name: b.package_name, package_total, total: b.source ? Math.round((sum(lines, 'total') + package_total) * 100) / 100 : b.total };
+      return { lines, package_name: b.package_name, package_per: b.package_per, package_total, total: b.source ? Math.round((sum(lines, 'total') + package_total) * 100) / 100 : b.total };
     }
-    const lines = chosen().map(l => ({ ...l, type_name: typeById(l.room_type_id)?.name || '', total: (typeById(l.room_type_id)?.stay_price || 0) * l.rooms,
-      normal_total: (typeById(l.room_type_id)?.normal_price ?? NaN) * l.rooms })); // NaN: an older server does not send it
+    const lines = chosen().map(l => {
+      const t = typeById(l.room_type_id), extra_per_night = l.charge_extra ? Math.round(extraGuests(t, l) * (t?.extra_guest_price || 0) * 100) / 100 : 0;
+      return { ...l, type_name: t?.name || '', extra_per_night, extra_guests: extraGuests(t, l), total: (t?.stay_price || 0) * l.rooms + extra_per_night * nights(),
+        normal_total: (t?.normal_price ?? NaN) * l.rooms + extra_per_night * nights() }; // NaN: an older server does not send it
+    });
     const pack = w.offer?.packages.find(p => p.id === w.package_id);
     const package_total = pack ? pack.price * sum(lines, pack.charge_per === 'person' ? 'guests' : 'rooms') * nights() : 0;
     const total = Math.round((sum(lines, 'total') + package_total) * 100) / 100;
-    return { lines, package_name: pack?.name || null, package_total, total };
+    return { lines, package_name: pack?.name || null, package_per: pack?.charge_per, package_total, total };
   }
 
   /** wholeBill() and who pays which part of it. */
@@ -260,12 +273,14 @@ window.HotelBookings = (() => {
         const max = maxRooms(t);
         return `<div class="hbk-type${max ? '' : ' is-full'}">
           <div class="htl-info"><div class="hbk-type-name">${escHtml(t.name)}</div>
-            <small>${max ? `${t.free} of ${t.rooms} free` : t.rooms ? 'Full on these dates' : 'No rooms of this type'} · up to ${plural(t.max_guests, 'guest')} each</small></div>
+            <small>${max ? `${t.free} of ${t.rooms} free` : t.rooms ? 'Full on these dates' : 'No rooms of this type'} · up to ${plural(t.max_guests, 'guest')} each</small>${t.extra_guest_price > 0 && t.included_guests < t.max_guests ? `<small>${plural(t.included_guests, 'guest')} in the price, extra guest + ${escHtml(formatMoney(t.extra_guest_price))} per night</small>` : ''}</div>
           <div class="hbk-type-price">${escHtml(formatMoney(t.stay_price))}<small>${plural(nights(), 'night')}, 1 room</small>${t.is_special || t.is_company ? `<small class="hbk-special">${t.is_special ? 'Special price' : 'Company price'}</small>` : ''}</div>
           <div class="hbk-type-steps">
             <label>Rooms ${stepper(t.id, 'rooms', l.rooms, 0, max, `${t.name}: rooms`)}</label>
             ${l.rooms ? `<label>Guests ${stepper(t.id, 'guests', l.guests, l.rooms, l.rooms * t.max_guests, `${t.name}: guests in all rooms`)}</label>` : ''}
-          </div></div>`;
+          </div>
+          ${l.rooms && extraGuests(t, l) ? `<div class="hbk-extra" role="group" aria-label="${escAttr(t.name)}: extra guests"><span>${plural(extraGuests(t, l), 'extra guest')}</span>${[[true, `Charge ${formatMoney(extraGuests(t, l) * t.extra_guest_price)} per night`], [false, 'Free']].map(([on, text]) =>
+            `<button type="button" class="htl-chip${chargesExtra(t.id) === on ? ' is-on' : ''}" aria-pressed="${chargesExtra(t.id) === on}" data-extra="${on ? 1 : ''}" data-extra-type="${t.id}">${escHtml(text)}</button>`).join('')}</div>` : ''}</div>`;
       }).join('')}</div>
       ${packs.length ? `<div class="hbk-head">Package</div><div class="hbk-packs" role="radiogroup" aria-label="Package">${[none, ...packs].map(p => {
         const on = p.id === w.package_id;
@@ -301,7 +316,7 @@ window.HotelBookings = (() => {
         ${guestFields()}</div>
         <p class="htl-hint">The name, contact and ID details are also changed in Customers and on other bookings of this guest.</p>`,
 
-    confirm: () => summaryHtml({ ...w, ...priceWithBill(), company: companyOf(), paid_total: w.booking ? w.booking.paid_total : w.advance_amount, reference: w.booking?.reference, status: 'confirmed' }),
+    confirm: () => summaryHtml({ ...w, ...priceWithBill(), rates: ratesOf(), company: companyOf(), paid_total: w.booking ? w.booking.paid_total : w.advance_amount, reference: w.booking?.reference, status: 'confirmed' }),
     view: () => {
       const link = (key, title, small) => `<button type="button" class="hbk-sum-row hbl-charge hbl-meal" data-hbk-open="${key}"><span class="htl-info"><span>${title}</span><small id="hbk-${key}-note">${small}</small></span><i class="fa fa-chevron-right"></i></button>`;
       const edit = canEditGuest();
@@ -345,15 +360,60 @@ window.HotelBookings = (() => {
   /** A room row. The normal price is shown too when a company or special price changed it. */
   const roomLine = (l, after = '', money = formatMoney) => {
     const changed = l.normal_total != null && Math.abs(l.normal_total - l.total) >= 0.01;
-    return `<div class="hbk-sum-row"><span>${escHtml(`${l.rooms} x ${l.type_name}${after}`)}${changed ? `<small class="hbk-changed">Normal price ${escHtml(money(l.normal_total))}</small>` : ''}</span><b>${escHtml(money(l.total))}</b></div>`;
+    return `<div class="hbk-sum-row"><span>${escHtml(`${l.rooms} x ${l.type_name}${after}`)}${l.how ? `<small class="hbk-with-extra">${escHtml(l.how)}</small>` : ''}${changed ? `<small class="hbk-changed">Normal price ${escHtml(money(l.normal_total))}</small>` : ''}${l.extra_per_night > 0 ? `<small class="hbk-with-extra">With ${escHtml(money(l.extra_per_night))} per night for extra guests</small>` : ''}</span><b>${escHtml(money(l.total))}</b></div>`;
   };
 
+  /** A row with the calculation in small text under its name. */
+  const sumLine = (label, how, value) => `<div class="hbk-sum-row"><span>${escHtml(label)}${how ? `<small class="hbk-with-extra">${escHtml(how)}</small>` : ''}</span><b>${escHtml(value)}</b></div>`;
+
+  /**
+   * The rooms, extra guests and package, each with how it is calculated, for the windows and the printed
+   * bill. The emailed bill does the same: HotelBooking::stayItems(). The price of a website, and a stay
+   * that was changed after check-in, do not split up by night, so those have their total only.
+   *
+   * @returns {{ name: string, how: string, qty: number, total: number, line?: object }[]} line: of a room, to show its normal price
+   */
+  function stayItems(b, money = formatMoney) {
+    const n = nightsBetween(b.check_in, b.check_out), nightText = plural(n, 'night');
+    const items = b.lines.flatMap(l => {
+      const room = { name: `${l.type_name}, ${nightText}`, qty: l.rooms };
+      if (b.source || l.is_changed) {
+        const line = b.source ? { ...l, extra_per_night: 0 } : l;
+        return [{ ...room, how: line.extra_per_night > 0 ? `With ${money(line.extra_per_night)} per night for extra guests` : '', total: l.total, line }];
+      }
+      const extra = l.extra_per_night > 0 ? l.extra_per_night * n : 0;
+      const total = Math.round((l.total - extra) * 100) / 100;
+      const how = `${plural(l.rooms, 'room')} x ${nightText} x ${money(total / (l.rooms * n))}${n > 1 ? ' on average' : ''}`;
+      const line = { ...l, total, normal_total: l.normal_total == null ? null : l.normal_total - extra, extra_per_night: 0, how };
+      return [{ ...room, how, total, line }, ...(extra ? [{ name: 'Extra guests', qty: l.extra_guests || 1, total: extra,
+        title: l.extra_guests ? plural(l.extra_guests, 'extra guest') : 'Extra guests',
+        how: l.extra_guests ? `${l.extra_guests} x ${nightText} x ${money(l.extra_per_night / l.extra_guests)}` : `${nightText} x ${money(l.extra_per_night)}` }] : [])];
+    });
+    if (!b.package_name) return items;
+    const count = b.source || !b.package_per ? 0 : sum(b.lines, b.package_per === 'person' ? 'guests' : 'rooms');
+    return [...items, { name: b.package_name, qty: 1, total: b.package_total,
+      how: count && b.package_total ? `${plural(count, b.package_per === 'person' ? 'guest' : 'room')} x ${nightText} x ${money(b.package_total / (count * n))}` : '' }];
+  }
+
+  const stayRows = (b, money = formatMoney) => stayItems(b, money)
+    .map(i => i.line ? roomLine(i.line, i.line.how ? '' : i.name.slice(i.line.type_name.length), money) : sumLine(i.title || i.name, i.how, money(i.total))).join('');
+
+  /** Service charge and taxes, with the amount they are taken from. A website price has them inside, so there they have no calculation. */
+  function addOnItems(b, money = formatMoney) {
+    const base = Math.round((b.total + b.charges_total - (b.discount?.amount || 0)) * 100) / 100;
+    const service = b.rates?.service_percent > 0 ? b.add_ons[0]?.amount || 0 : 0;
+    return b.add_ons.map((a, i) => {
+      const percent = a.name.match(/\(([\d.]+)%\)$/)?.[1];
+      return { name: a.name, amount: a.amount, how: !b.source && b.rates && percent ? `${percent}% of ${money(i === 0 && service ? base : base + service)}` : '' };
+    });
+  }
+  const addOnRows = b => addOnItems(b).map(a => sumLine(a.name, a.how, formatMoney(a.amount))).join('');
+
   /** What the stay costs, row by row. */
-  const costRows = b => `${b.lines.map(l => roomLine(l)).join('')}
-        ${b.package_name ? line(b.package_name, formatMoney(b.package_total)) : ''}
+  const costRows = b => `${stayRows(b)}
         ${b.charges_total ? line('Extra charges', formatMoney(b.charges_total)) : ''}
         ${b.discount ? line('Discount', `- ${formatMoney(b.discount.amount)}`) : ''}
-        ${b.add_ons.map(a => line(a.name, formatMoney(a.amount))).join('')}
+        ${addOnRows(b)}
         ${b.restaurant_total ? line('Restaurant', formatMoney(b.restaurant_total)) : ''}
         ${b.tours_total ? line('Tours and taxis', formatMoney(b.tours_total)) : ''}`;
 
@@ -368,7 +428,7 @@ window.HotelBookings = (() => {
   const sourceFields = () => !hasMemberPerm('hotel_bookings') ? ''
     : w.company_id ? `<p class="htl-hint rst-pow-full">Booked by ${escHtml(companyOf()?.name || w.booking?.company?.name || 'a company')}. To choose a website, go back and set the company to None.</p>`
     : Source.fieldsHtml(w.src, ownFull());
-  const payBox = () => { const b = priceWithBill(); return `${costRows(b)}<div id="hbk-pay-rows">${guestPayRows()}</div>`; };
+  const payBox = () => { const b = { ...priceWithBill(), check_in: w.check_in, check_out: w.check_out, rates: ratesOf() }; return `${costRows(b)}<div id="hbk-pay-rows">${guestPayRows()}</div>`; };
 
   /** Total, paid and left to pay on the guest step. Follows the advance while it is typed. */
   function guestPayRows() {
@@ -406,7 +466,8 @@ window.HotelBookings = (() => {
   function draw(step, slide = '', message = '', refocus = '') {
     const change = () => {
       w.step = step;
-      win.className = `mac-window rst-pow-window hbk-window ${SIZE[step]}`;
+      const zoomed = win.classList.contains('mac-zoomed'); // full screen stays on from step to step
+      win.className = `mac-window rst-pow-window hbk-window ${SIZE[step]}${zoomed ? ' mac-zoomed' : ''}`;
       $('#hbk-title').textContent = step === 'view' ? w.booking.reference
         : { dates: w.booking ? 'Change Booking' : w.walkIn ? 'Walk-in Guest' : 'New Booking', rooms: 'Choose Rooms', guest: 'Guest', details: 'Guest Details', source: 'Booked From', confirm: 'Confirm Booking', money: w.closeAs === 'no_show' ? 'Did Not Come' : 'Cancel Booking' }[step];
       $('#hbk-title-room').innerHTML = titleRooms(w.booking);
@@ -494,7 +555,7 @@ window.HotelBookings = (() => {
     mine.rooms = Object.fromEntries(mine.offer.types.map(t => {
       const l = mine.rooms[t.id] || { rooms: 0, guests: 0 };
       const rooms = Math.min(l.rooms, maxRooms(t));
-      return [t.id, { rooms, guests: rooms ? clamp(l.guests, rooms, rooms * t.max_guests) : 0 }];
+      return [t.id, { charge: l.charge, rooms, guests: rooms ? clamp(l.guests, rooms, rooms * t.max_guests) : 0 }];
     }));
     if (!stayUnchanged() && !mine.offer.packages.some(p => p.id === mine.package_id)) mine.package_id = null;
     return '';
@@ -588,7 +649,7 @@ window.HotelBookings = (() => {
 
   async function save(btn) {
     const body = {
-      today: today(), check_in: w.check_in, check_out: w.check_out, lines: chosen(), package_id: w.package_id, company_id: w.company_id, bill_to: w.company_id ? w.bill_to : 'guest', source: Source.body(w.src, ownFull()), total: price().total,
+      today: today(), check_in: w.check_in, check_out: w.check_out, lines: stayUnchanged() ? chosen().map(({ charge_extra, ...l }) => l) : chosen(), package_id: w.package_id, company_id: w.company_id, bill_to: w.company_id ? w.bill_to : 'guest', source: Source.body(w.src, ownFull()), total: price().total,
       ...(w.booking ? {} : { bill_total: priceWithBill().bill_total }),
       guest: w.guest, advance_amount: w.advance_typed || 0, advance_method: w.advance_amount ? w.advance_method : null,
       ...(w.advance_amount && w.advance_currency ? { advance_currency: w.advance_currency, rate: w.advance_rate, given: w.advance_given, change: w.advance_change } : {}), notes: w.notes, vehicle_number: w.vehicle_number,
@@ -833,6 +894,11 @@ window.HotelBookings = (() => {
       draw('rooms');
       const again = form.querySelector(`[data-step-id="${stepId}"][data-what="${what}"][data-by="${by}"]`);
       (again?.disabled ? again.parentElement.querySelector('button:not(:disabled)') : again)?.focus({ preventScroll: true });
+    } else if (t('[data-extra-type]')) {
+      const { extraType, extra } = t('[data-extra-type]').dataset;
+      w.rooms[extraType].charge = !!extra;
+      draw('rooms');
+      form.querySelector(`[data-extra-type="${extraType}"][data-extra="${extra}"]`)?.focus({ preventScroll: true });
     } else if (t('[data-pack]')) {
       w.package_id = Number(t('[data-pack]').dataset.pack) || null;
       draw('rooms');
@@ -859,5 +925,5 @@ window.HotelBookings = (() => {
     }
   });
 
-  return { load, reset, create, view, stage, balanceOf, METHODS, cardHtml, cardRow, roomsText, roomLabels, roomRow, roomLine, BILL_TO, payerRow };
+  return { load, reset, create, view, stage, balanceOf, METHODS, cardHtml, cardRow, roomsText, roomLabels, roomRow, stayRows, stayItems, addOnItems, BILL_TO, payerRow };
 })();

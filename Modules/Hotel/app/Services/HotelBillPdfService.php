@@ -24,7 +24,6 @@ class HotelBillPdfService
             'address'  => trim((string) $business->getSetting(PosSettingsService::KEY_RECEIPT_ADDRESS, '')),
             'b'        => $booking,
             'bill'     => $booking->bill(),
-            'nights'   => (int) $booking->check_in->diffInDays($booking->check_out),
             'orders'   => $this->restaurant->details($booking),
             'printed'  => $this->settings->printed($business),
             'money'    => fn (float $v) => $this->money($business, $v),

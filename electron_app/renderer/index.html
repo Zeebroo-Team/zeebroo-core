@@ -27649,7 +27649,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 
 <!-- Hotel booking window: dates, rooms, guest, confirm (js/hotel-bookings.js) -->
 <div id="hbk-modal" class="modal-overlay mac-overlay" style="display:none">
-  <div class="mac-window rst-pow-window hbk-window" id="hbk-window" role="dialog" aria-modal="true" aria-labelledby="hbk-title">
+  <div class="mac-window rst-pow-window hbk-window" id="hbk-window" role="dialog" aria-modal="true" aria-labelledby="hbk-title" data-mac-glide>
     <div class="mac-titlebar">
       <div class="mac-title">
         <span class="mac-title-icon"><i class="fa fa-calendar-check"></i></span>
@@ -27657,6 +27657,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
       </div>
       <div class="hbk-title-room" id="hbk-title-room"></div>
       <div class="mac-win-btns" style="margin-left:auto">
+        <button type="button" class="mac-close-btn mac-zoom-btn" data-mac-zoom title="Full screen"><i class="fa fa-expand"></i></button>
         <button type="button" class="mac-close-btn" id="hbk-close" data-mac-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
       </div>
     </div>

@@ -61,6 +61,11 @@ Route::middleware(['auth:sanctum', EnsureSubscriptionSettled::class, EnsureFeatu
         Route::post('/bookings/{booking}/check-out',     [FrontDeskApiController::class, 'checkOut'])->whereNumber('booking')->name('bookings.check-out');
         Route::get('/bookings/{booking}/departure',      [FrontDeskApiController::class, 'quoteDeparture'])->whereNumber('booking')->name('bookings.departure.quote');
         Route::put('/bookings/{booking}/departure',      [FrontDeskApiController::class, 'changeDeparture'])->whereNumber('booking')->name('bookings.departure');
+        Route::get('/bookings/{booking}/guest-count',    [FrontDeskApiController::class, 'quoteGuests'])->whereNumber('booking')->name('bookings.guest-count.quote');
+        Route::put('/bookings/{booking}/guest-count',    [FrontDeskApiController::class, 'changeGuests'])->whereNumber('booking')->name('bookings.guest-count');
+        Route::get('/bookings/{booking}/rooms',          [FrontDeskApiController::class, 'quoteRoom'])->whereNumber('booking')->name('bookings.rooms.quote');
+        Route::post('/bookings/{booking}/rooms',         [FrontDeskApiController::class, 'addRoom'])->whereNumber('booking')->name('bookings.rooms.add');
+        Route::get('/stays/{stay}/move',                 [FrontDeskApiController::class, 'quoteMove'])->whereNumber('stay')->name('stays.move.quote');
         Route::post('/stays/{stay}/move',                [FrontDeskApiController::class, 'move'])->whereNumber('stay')->name('stays.move');
 
         // Housekeeping: the rooms to clean today

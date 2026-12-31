@@ -847,6 +847,11 @@ const API = (() => {
     hotelCheckOut:       (id, body) => request('POST',   `/hotel/bookings/${id}/check-out`, body),
     hotelQuoteDeparture: (id, date, today) => request('GET', `/hotel/bookings/${id}/departure?check_out=${date}&today=${today}`),
     hotelChangeDeparture: (id, body) => request('PUT',   `/hotel/bookings/${id}/departure`, body),
+    hotelQuoteGuests:    (id, guests, charge, today) => request('GET', `/hotel/bookings/${id}/guest-count?${new URLSearchParams([...Object.entries(guests).map(([line, n]) => [`guests[${line}]`, n]), ['charge', charge ? 1 : 0], ['today', today]])}`), // guests: { booking line id: number }
+    hotelChangeGuests:   (id, body) => request('PUT',    `/hotel/bookings/${id}/guest-count`, body),
+    hotelQuoteRoom:      (id, params) => request('GET',  `/hotel/bookings/${id}/rooms?${new URLSearchParams(params)}`), // one more room during the stay
+    hotelAddRoom:        (id, body) => request('POST',   `/hotel/bookings/${id}/rooms`, body),
+    hotelQuoteMove:      (stayId, room, today) => request('GET', `/hotel/stays/${stayId}/move?room_id=${room}&today=${today}`),
     hotelMoveStay:       (stayId, body) => request('POST', `/hotel/stays/${stayId}/move`, body),
     hotelBill:           (id, today) => request('GET',   `/hotel/bookings/${id}/bill?today=${today}`),
     hotelAddCharge:      (id, body) => request('POST',   `/hotel/bookings/${id}/charges`, body),

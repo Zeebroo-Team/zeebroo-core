@@ -7,6 +7,7 @@ use Illuminate\Support\Collection;
 use Modules\Business\Models\Business;
 use Modules\Hotel\Models\HotelBooking;
 use Modules\Hotel\Models\HotelBookingLine;
+use Modules\Hotel\Models\HotelStay;
 use Modules\Hotel\Models\HotelTour;
 use Modules\Hotel\Models\HotelWebsitePayoutLine;
 use Modules\Hotel\Services\Concerns\BuildsHotelReports;
@@ -62,7 +63,8 @@ class HotelSourceReportService
             return [
                 'day' => $day, 'month' => substr($day, 0, 7), 'source' => $b->sourceName(), 'booking' => HotelBooking::reference($b->number), 'ref' => (string) $b->source_ref,
                 'guest' => (string) ($b->customer?->name ?? $b->guest_name), 'bookings' => 1,
-                'nights' => $closed ? 0 : (int) $b->check_in->diffInDays($b->check_out) * (int) $b->lines->sum(fn (HotelBookingLine $l) => $l->rooms),
+                'nights' => $closed ? 0 : (int) $b->check_in->diffInDays($b->check_out) * (int) $b->lines->sum(fn (HotelBookingLine $l) => $l->rooms)
+                    - (int) $b->stays->sum(fn (HotelStay $s) => $s->added_on ? $b->check_in->diffInDays($s->added_on) : 0), // rooms added during the stay
                 'income' => $income, 'commission' => $commission, 'net' => round($income - $commission, 2), 'waiting' => $line ? 0.0 : $b->websitePart(),
             ];
         })->sortBy([['day', 'asc'], ['booking', 'asc']])->values();
