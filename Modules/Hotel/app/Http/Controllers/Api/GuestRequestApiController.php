@@ -35,6 +35,14 @@ class GuestRequestApiController extends HotelApiController
         return $this->answer($request, $business);
     }
 
+    public function accept(Request $request, int $guestRequest): JsonResponse
+    {
+        $business = $this->staff($request);
+        $this->requests->accept($business, $guestRequest, $this->by($request));
+
+        return $this->answer($request, $business);
+    }
+
     public function give(Request $request, int $guestRequest): JsonResponse
     {
         $business = $this->staff($request);
@@ -119,6 +127,8 @@ class GuestRequestApiController extends HotelApiController
             'note'       => $r->note,
             'status'     => $r->status,
             'charged'    => $r->charged === null ? null : (float) $r->charged,
+            'from_guest' => (bool) $r->from_guest, // sent from the guest page
+            'is_new'     => $r->isNew(), // to accept or decline
             'asked_by'   => $r->asked_by,
             'asked_at'   => $r->created_at?->toIso8601String(),
             'given_by'   => $r->given_by,

@@ -779,6 +779,13 @@ const API = (() => {
     rstDeleteReservation:   (id)        => request('DELETE', `/restaurant/reservations/${id}`),
 
     hotelAlerts:     (today)    => request('GET',    `/hotel/alerts?today=${today}`), // red numbers on the tabs (js/hotel-tab.js)
+    // The guest page behind the QR code in a room (js/hotel-guest-page.js)
+    hotelGuestNews:      ()     => request('GET',  '/hotel/alerts/guest'), // what guests just sent
+    hotelGuestPage:      ()     => request('GET',  '/hotel/guest-page'),
+    hotelSaveGuestPage:  (body) => request('PUT',  '/hotel/guest-page', body),
+    hotelRoomCodes:      (rooms) => request('POST', '/hotel/guest-page/codes', { rooms }), // the address behind each QR code
+    hotelNewRoomCode:    (roomId) => request('POST', `/hotel/guest-page/rooms/${roomId}/new-qr`, {}),
+    hotelNewGuestCode:   (stayId) => request('POST', `/hotel/stays/${stayId}/guest-code`, {}),
     // Hotel rooms (js/hotel-rooms.js)
     hotelRooms:      ()         => request('GET',    '/hotel/rooms'),
     hotelCreateRoom: (body)     => request('POST',   '/hotel/rooms', body),
@@ -883,7 +890,7 @@ const API = (() => {
     // Guest requests (js/hotel-requests.js)
     hotelRequests:        (params) => request('GET', `/hotel/requests?${new URLSearchParams(params)}`), // page, per_page and q are for the finished ones
     hotelRequestAdd:      (body) => request('POST', '/hotel/requests', body), // { stay_id, items: [{ item_id, quantity }], note }
-    hotelRequestDo: (id, what, body) => request('POST', `/hotel/requests/${id}/${what}`, body), // give | finish | lost | cancel
+    hotelRequestDo: (id, what, body) => request('POST', `/hotel/requests/${id}/${what}`, body), // accept | give | finish | lost | cancel
     hotelMessages:       (bookingId)       => request('GET',  `/hotel/bookings/${bookingId}/messages`),
     hotelSendMessage:    (bookingId, body) => request('POST', `/hotel/bookings/${bookingId}/messages`, body),
     hotelNotice:         (bookingId, body) => request('POST', `/hotel/bookings/${bookingId}/notice`, body), // { to, subject, text }, js/hotel-guest-mail.js

@@ -1,0 +1,21 @@
+/* Hotel guest page window (js/hotel-guest-page.js) and the guest's code on a Front Desk card. */
+.mac-window.hbk-window.hgp-window { width: 560px; }
+.hgp-window .rss-row .htl-info b { display: block; font-size: 13px; font-weight: 500; color: var(--mac-text); overflow-wrap: anywhere; }
+.hgp-window .rss-row .htl-info small { font-size: 11.5px; color: var(--mac-muted); }
+.hgp-window .rss-row input { flex-shrink: 0; }
+.hgp-items { max-height: 220px; overflow-y: auto; }
+.hgp-window.mac-zoomed .hgp-items { max-height: none; }
+.hgp-lead { margin-top: 0; }
+.hgp-lead i { color: #ff9500; }
+.hgp-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.hgp-head .hbk-head { margin: 0; }
+.hfd-codes { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+.hfd-code { padding: 3px 8px; border: 0; border-radius: 6px; font: inherit; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text); background: color-mix(in srgb, var(--text) 7%, transparent); cursor: pointer; }
+.hfd-code:hover { background: color-mix(in srgb, var(--text) 13%, transparent); }
+.hfd-code small { margin-right: 4px; font-weight: 400; color: var(--text-muted); }
+
+@media (max-width: 700px) {
+  .mac-window.hbk-window.hgp-window { max-width: calc(100vw - 24px); }
+  .hgp-window .po-field-input { font-size: 16px; } /* smaller text makes an iPhone zoom in */
+  .hgp-window .hbk-pack { min-height: 46px; }
+}

@@ -53,6 +53,7 @@
   <link rel="stylesheet" href="css/hotel-import.css">
   <link rel="stylesheet" href="css/hotel-housekeeping.css">
   <link rel="stylesheet" href="css/hotel-requests.css">
+  <link rel="stylesheet" href="css/hotel-guest-page.css">
   <link rel="stylesheet" href="css/hotel-messages.css">
   <link rel="stylesheet" href="css/hotel-empty-nights.css">
   <link rel="stylesheet" href="css/hotel-tours.css">
@@ -5355,6 +5356,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
               <button class="ribbon-btn-sm" id="rb-hotel-messages" title="Texts of the messages to guests, check-in time and hotel rules"><i class="fa fa-envelope"></i> Message Settings</button>
             </div>
             <button class="ribbon-btn-lg" id="rb-hotel-currency" title="Rates to take payments in USD and EUR"><i class="fa fa-money-bill-transfer"></i>USD and<br>EUR</button>
+            <button class="ribbon-btn-lg" id="rb-hotel-guest-page" title="The page guests open with the QR code in their room, and the QR codes to print"><i class="fa fa-qrcode"></i>Guest<br>Page</button>
           </div>
           <div class="ribbon-group-label">Rates</div>
         </div>
@@ -14027,6 +14029,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <button type="button" class="htl-btn" id="htl-billing" title="Service charge, tax and text on the bill"><i class="fa fa-percent"></i> <span>Bill settings</span></button>
           <button type="button" class="htl-btn" id="htl-currency" title="Rates to take payments in USD and EUR"><i class="fa fa-money-bill-transfer"></i> <span>USD and EUR</span></button>
           <button type="button" class="htl-btn" id="htl-messages" title="Texts of the messages to guests, check-in time and hotel rules"><i class="fa fa-envelope"></i> <span>Message settings</span></button>
+          <button type="button" class="htl-btn" id="htl-guest-page" title="The page guests open with the QR code in their room, and the QR codes to print"><i class="fa fa-qrcode"></i> <span>Guest page</span></button>
           <button class="finance-create-btn" id="htl-add" title="Add one room, such as 101">
             <i class="fa fa-plus"></i> <span id="htl-add-label">Add Room</span>
           </button>
@@ -28094,6 +28097,27 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
   </div>
 </div>
 
+<!-- Guest page window: settings, QR codes to print (js/hotel-guest-page.js) -->
+<div id="hgp-modal" class="modal-overlay mac-overlay" style="display:none">
+  <div class="mac-window rst-pow-window hbk-window hgp-window" id="hgp-window" role="dialog" aria-modal="true" aria-labelledby="hgp-title" data-mac-glide>
+    <div class="mac-titlebar">
+      <div class="mac-title">
+        <span class="mac-title-icon"><i class="fa fa-qrcode"></i></span>
+        <div style="min-width:0"><div class="mac-title-main" id="hgp-title">Guest Page</div></div>
+      </div>
+      <div class="mac-win-btns" style="margin-left:auto">
+        <button type="button" class="mac-close-btn mac-zoom-btn" data-mac-zoom title="Full screen"><i class="fa fa-expand"></i></button>
+        <button type="button" class="mac-close-btn" id="hgp-close" data-mac-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
+      </div>
+    </div>
+    <div class="mac-scroll">
+      <div id="hgp-form"></div>
+      <div id="hgp-err" class="co-alert mac-alert" role="alert" style="display:none"></div>
+    </div>
+    <div class="po-aim-footer mac-footer" id="hgp-footer"></div>
+  </div>
+</div>
+
 <!-- Messages to the guest: write, sent, settings (js/hotel-messages.js) -->
 <div id="hms-modal" class="modal-overlay mac-overlay" style="display:none">
   <div class="mac-window rst-pow-window hbk-window is-view" id="hms-window" role="dialog" aria-modal="true" aria-labelledby="hms-title" data-mac-glide>
@@ -29920,6 +29944,7 @@ def zeebroo_webhook():
 <script src="js/hotel-cleaning-history.js"></script>
 <script src="js/hotel-housekeeping.js"></script>
 <script src="js/hotel-requests.js"></script>
+<script src="js/hotel-guest-page.js"></script>
 <script src="js/hotel-calendar.js"></script>
 <script src="js/hotel-source.js"></script>
 <script src="js/hotel-currency.js"></script>

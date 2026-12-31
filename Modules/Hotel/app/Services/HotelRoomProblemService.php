@@ -31,11 +31,12 @@ class HotelRoomProblemService
             ->orderByDesc('fixed_at')->orderByDesc('id');
     }
 
-    public function report(Business $business, int $roomId, string $note, bool $outOfOrder, string $today, ?string $by): void
+    public function report(Business $business, int $roomId, string $note, bool $outOfOrder, string $today, ?string $by, ?int $stayId = null): void
     {
-        DB::transaction(function () use ($business, $roomId, $note, $outOfOrder, $today, $by): void {
+        DB::transaction(function () use ($business, $roomId, $note, $outOfOrder, $today, $by, $stayId): void {
             $room = HotelRoom::where('business_id', $business->id)->lockForUpdate()->findOrFail($roomId);
-            HotelRoomProblem::create(['business_id' => $business->id, 'room_id' => $room->id, 'room_name' => $room->name, 'note' => $note, 'reported_by' => $by]);
+            HotelRoomProblem::create(['business_id' => $business->id, 'room_id' => $room->id, 'room_name' => $room->name, 'note' => $note, 'reported_by' => $by]
+                + ($stayId ? ['stay_id' => $stayId] : []));
             if ($outOfOrder) {
                 $this->rooms->setCondition($room, 'out_of_order', $today, $by); // refused when a guest is in the room
             }

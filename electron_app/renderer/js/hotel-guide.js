@@ -428,6 +428,8 @@ window.HotelGuide = (() => {
           how: ['Click Bill Settings.', 'Enter the service charge and tick the taxes to add.', 'Add your tax number and a thank you text if you want.'], next: 'New bookings use these settings. Bookings you already have keep their price.' },
         { id: 'rb-hotel-currency', icon: 'fa-money-bill-transfer', name: 'USD and EUR', what: 'Take payments in USD or EUR, and print the bill in it.',
           how: ['Click USD and EUR.', 'Enter what 1 USD and 1 EUR cost today. Leave one empty when you do not use it.', 'Click Save. Change it when the rate changes.'], next: 'Payment, Advance and Check out show buttons to choose the currency. Old payments keep their rate.' },
+        { id: 'rb-hotel-guest-page', icon: 'fa-qrcode', name: 'Guest Page', what: 'A page for the phone of the guest: Wi-Fi password, requests and problems. The guest scans the QR code in the room.',
+          how: ['Click Guest Page and tick Guest page is on.', 'Choose what guests can ask for, and enter the Wi-Fi and the reception phone.', 'Click QR codes, choose the rooms and click Print. Put each card in its room.', 'At check-in, give the guest the 4-digit code you see on the screen.'], next: 'What a guest sends rings and shows in Guest Requests, or under Problems in Housekeeping. The code stops working at check-out.' },
         { id: 'rb-hotel-messages', icon: 'fa-envelope', name: 'Message Settings', what: 'Texts for the emails and WhatsApp messages to guests, check-in times and hotel rules.',
           how: ['Click Message Settings.', 'Set the check-in and check-out times and write the hotel rules.', 'Change the message texts if you want.'], next: 'The texts are filled in for you when you send a message from a booking.' },
       ],
@@ -498,7 +500,7 @@ window.HotelGuide = (() => {
         { id: 'rb-hotel-walkin', icon: 'fa-person-walking-luggage', name: 'Walk-in', what: 'For a guest who comes without a booking and wants a room now.',
           how: ['Click Walk-in and choose the departure date.', 'Choose the room and enter the guest.', 'Click Book and choose room.', 'Choose a clean room and click Check in.'], next: 'The guest is checked in and shows under In house.' },
         { id: 'rb-hotel-requests', icon: 'fa-hand-holding', name: 'Guest Requests', what: 'For a guest in a room who calls for laundry, a towel, an iron or something else.',
-          how: ['Click Guest Requests, then New Request.', 'Choose the room, then click + next to each item the guest wants.', 'Click Done when it is finished. For an iron, click Given, and Returned when it is back. If it does not come back, click Lost.'], next: 'A paid service goes on the guest\'s bill when you click Done. Free and borrowed items are not charged. Check out shows what is still open.' },
+          how: ['Click Guest Requests, then New Request.', 'Choose the room, then click + next to each item the guest wants.', 'Click Done when it is finished. For an iron, click Given, and Returned when it is back. If it does not come back, click Lost.', 'New from room means the guest sent it with the QR code. Click Accept or Decline, and the guest sees your answer.'], next: 'A paid service goes on the guest\'s bill when you click Done. Free and borrowed items are not charged. Check out shows what is still open.' },
       ],
       legend: { title: 'What the colours mean', rows: [
         { color: '#4e8ef7', name: 'Arrives today', text: 'Get the room ready and wait for the guest.' },

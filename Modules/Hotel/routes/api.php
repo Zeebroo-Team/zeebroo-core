@@ -8,6 +8,7 @@ use Modules\Hotel\Http\Controllers\Api\BookingImportApiController;
 use Modules\Hotel\Http\Controllers\Api\CompanyApiController;
 use Modules\Hotel\Http\Controllers\Api\EmptyNightApiController;
 use Modules\Hotel\Http\Controllers\Api\FrontDeskApiController;
+use Modules\Hotel\Http\Controllers\Api\GuestPageApiController;
 use Modules\Hotel\Http\Controllers\Api\GuestRequestApiController;
 use Modules\Hotel\Http\Controllers\Api\HousekeepingApiController;
 use Modules\Hotel\Http\Controllers\Api\InvoiceApiController;
@@ -40,6 +41,14 @@ Route::middleware(['auth:sanctum', EnsureSubscriptionSettled::class, EnsureFeatu
 
         // The red numbers on the tabs
         Route::get('/alerts', AlertApiController::class)->name('alerts');
+        Route::get('/alerts/guest', [GuestPageApiController::class, 'news'])->name('alerts.guest'); // new requests from the guest page
+
+        // The guest page behind the QR code in a room (the page itself: routes/guest.php)
+        Route::get('/guest-page', [GuestPageApiController::class, 'show'])->name('guest-page.show');
+        Route::put('/guest-page', [GuestPageApiController::class, 'update'])->name('guest-page.update');
+        Route::post('/guest-page/codes', [GuestPageApiController::class, 'codes'])->name('guest-page.codes');
+        Route::post('/guest-page/rooms/{room}/new-qr', [GuestPageApiController::class, 'renew'])->whereNumber('room')->name('guest-page.renew');
+        Route::post('/stays/{stay}/guest-code', [GuestPageApiController::class, 'newCode'])->whereNumber('stay')->name('stays.guest-code');
 
         // Reservations and calendar
         Route::get('/calendar',     [BookingApiController::class, 'calendar'])->name('calendar');
@@ -89,7 +98,7 @@ Route::middleware(['auth:sanctum', EnsureSubscriptionSettled::class, EnsureFeatu
         // What guests in the rooms ask for
         Route::get('/requests',  [GuestRequestApiController::class, 'index'])->name('requests.index');
         Route::post('/requests', [GuestRequestApiController::class, 'store'])->name('requests.store');
-        foreach (['give', 'finish', 'lost', 'cancel'] as $action) {
+        foreach (['accept', 'give', 'finish', 'lost', 'cancel'] as $action) {
             Route::post("/requests/{guestRequest}/$action", [GuestRequestApiController::class, $action])->whereNumber('guestRequest')->name("requests.$action");
         }
 

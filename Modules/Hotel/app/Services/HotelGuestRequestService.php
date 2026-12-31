@@ -17,6 +17,9 @@ class HotelGuestRequestService
     /** Finished requests for an older app, which does not know about pages. */
     public const DONE_SHOWN = 100;
 
+    /** What a guest wrote without choosing an item. */
+    public const OTHER = 'Other request';
+
     public function __construct(private readonly HotelBillService $bills) {}
 
     /** The oldest is first: that guest waits longest. @return Collection<int, HotelGuestRequest> */
@@ -54,18 +57,54 @@ class HotelGuestRequestService
     /** @param list<array{item_id: int, quantity: int}> $items one request is saved for each */
     public function ask(Business $business, int $stayId, array $items, ?string $note, ?string $by): void
     {
-        $this->locked($business, function () use ($business, $stayId, $items, $note, $by): void {
+        $this->create($business, $stayId, $items, $note, ['asked_by' => $by]);
+    }
+
+    /**
+     * Sent by the guest from the guest page. Without items the note is the request.
+     *
+     * @param list<array{item_id: int, quantity: int}> $items
+     * @param int $max how many new requests one guest can have
+     */
+    public function askFromRoom(Business $business, int $stayId, array $items, ?string $note, int $max): void
+    {
+        $this->create($business, $stayId, $items, $note, ['asked_by' => 'Guest', 'from_guest' => true], $max);
+    }
+
+    /** Somebody of the hotel has seen the request of the guest and takes care of it. */
+    public function accept(Business $business, int $id, ?string $by): void
+    {
+        $this->locked($business, function () use ($business, $id, $by): void {
+            $request = $this->find($business, $id);
+            $this->ensure($request, 'waiting');
+            if (! $request->isNew()) {
+                $this->fail('request', 'This request was accepted already.');
+            }
+            $request->update(['accepted_at' => now(), 'accepted_by' => $by]);
+        });
+    }
+
+    /** @param array<string, mixed> $from who asked */
+    private function create(Business $business, int $stayId, array $items, ?string $note, array $from, ?int $max = null): void
+    {
+        $this->locked($business, function () use ($business, $stayId, $items, $note, $from, $max): void {
             $stay = HotelStay::with('booking')->whereHas('booking', fn ($q) => $q->where('business_id', $business->id))->findOrFail($stayId);
             if ($stay->left_on || $stay->booking->status !== 'checked_in') {
                 $this->fail('stay_id', 'This guest is not in the room any more. Choose another room.');
             }
+            if ($max !== null && HotelGuestRequest::where('stay_id', $stay->id)->fromRoomAndNew()->count() + max(1, count($items)) > $max) {
+                $this->fail('items', 'You have many open requests. Please wait for an answer, or call reception.');
+            }
+            $own = ['business_id' => $business->id, 'booking_id' => $stay->booking_id, 'stay_id' => $stay->id, 'room_name' => $stay->room_name, 'note' => $note, 'status' => 'waiting'] + $from;
+            if (! $items) {
+                HotelGuestRequest::create($own + ['name' => self::OTHER, 'kind' => 'free', 'price' => 0, 'quantity' => 1]);
+            }
             $known = HotelChargeItem::where('business_id', $business->id)->whereIn('id', array_column($items, 'item_id'))->get()->keyBy('id');
             foreach ($items as $line) {
                 $item = $known->get((int) $line['item_id']) ?? $this->fail('items', 'One of the items was deleted. Close this window and try again.');
-                HotelGuestRequest::create([
-                    'business_id' => $business->id, 'booking_id' => $stay->booking_id, 'stay_id' => $stay->id, 'room_name' => $stay->room_name,
+                HotelGuestRequest::create($own + [
                     'name' => $item->name, 'kind' => $item->kind, 'price' => $item->kind === 'free' ? 0 : $item->price,
-                    'quantity' => $line['quantity'], 'note' => $note, 'status' => 'waiting', 'asked_by' => $by,
+                    'quantity' => $line['quantity'],
                 ]);
             }
         });

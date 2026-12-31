@@ -49,6 +49,7 @@ trait FormatsBookings
                 'room_name'    => $s->room_name,
                 'room_type_id' => $s->room_type_id,
                 'arrived_on'   => $s->arrived_on->format('Y-m-d'),
+                'guest_code'   => $s->left_on ? null : $s->guest_code, // for the guest page (QR code in the room)
             ])->sortBy('room_name', SORT_NATURAL)->values(),
             'package_id'     => $b->package_id,
             'package_name'   => $b->package_name,

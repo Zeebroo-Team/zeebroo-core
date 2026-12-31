@@ -10,6 +10,7 @@ use Modules\Hotel\Http\Controllers\Api\Concerns\FormatsBookings;
 use Modules\Hotel\Models\HotelBooking;
 use Modules\Hotel\Models\HotelRoom;
 use Modules\Hotel\Services\HotelFrontDeskService;
+use Modules\Hotel\Services\HotelGuestPageService;
 use Modules\Hotel\Services\HotelHousekeepingService;
 
 /** Arrivals, guests in the hotel, check-in and check-out. */
@@ -22,7 +23,7 @@ class FrontDeskApiController extends HotelApiController
     public function __construct(private readonly HotelFrontDeskService $desk) {}
 
     /** Guests to check in today, late ones included, and guests who are in the hotel. */
-    public function index(Request $request): JsonResponse
+    public function index(Request $request, HotelGuestPageService $guestPage): JsonResponse
     {
         $business = $this->desk($request);
         $today = $this->today($request);
@@ -32,6 +33,7 @@ class FrontDeskApiController extends HotelApiController
         return response()->json(['data' => [
             'arrivals' => $bookings()->toCheckIn($today)->orderBy('guest_name')->get()->map($format),
             'in_house' => $bookings()->where('status', 'checked_in')->orderBy('check_out')->orderBy('guest_name')->get()->map($format),
+            'guest_page' => $guestPage->isOn($business), // show the code of each room
         ]]);
     }
 

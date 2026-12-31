@@ -10,10 +10,11 @@ class HotelRoomProblem extends Model
 {
     protected $table = 'hotel_room_problems';
 
-    protected $fillable = ['business_id', 'room_id', 'room_name', 'note', 'reported_by', 'fixed_at', 'fixed_by', 'fix_note'];
+    protected $fillable = ['business_id', 'room_id', 'stay_id', 'room_name', 'note', 'reported_by', 'fixed_at', 'fixed_by', 'fix_note'];
 
     protected $casts = [
         'room_id'  => 'integer',
+        'stay_id'  => 'integer', // set when the guest reported it on the guest page
         'fixed_at' => 'datetime',
     ];
 

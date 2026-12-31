@@ -2,6 +2,7 @@
 
 // Hotel > Guest Requests: what guests in the rooms ask for (laundry, a towel, an iron), and the window to write it down.
 // A paid service goes on the bill when Done is clicked. A borrowed item stays under With guest until it is back.
+// A guest can also send one from the page behind the QR code in the room: it is accepted or declined first.
 // Server side: Modules/Hotel GuestRequestApiController. Every answer has
 // all open requests and one page of the finished ones.
 window.HotelRequests = (() => {
@@ -28,6 +29,8 @@ window.HotelRequests = (() => {
 
   const when = iso => iso ? new Date(iso).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '-';
   const r2 = v => Math.round((v + Number.EPSILON) * 100) / 100;
+  /** What a guest wrote without choosing an item has no name of its own. */
+  const short = r => r.from_guest && r.name === 'Other request' && r.note ? (r.note.length > 60 ? `${r.note.slice(0, 57)}...` : r.note) : label(r);
   const label = r => r.quantity > 1 ? `${r.name} x ${r.quantity}` : r.name;
 
   /** Which finished requests to send back. The server searches them, so the search looks in every page. */
@@ -124,11 +127,12 @@ window.HotelRequests = (() => {
   function buttonsHtml(r) {
     const btn = (what, icon, text, hint, main = false) => `<button type="button" class="htl-btn${main ? ' is-main' : ''}" data-hrq="${what}" title="${hint}"><i class="fa ${icon}"></i> ${text}</button>`;
     if (r.status === 'given') return btn('lost', 'fa-triangle-exclamation', 'Lost', 'The item is lost or damaged') + btn('finish', 'fa-rotate-left', 'Returned', 'The guest gave it back', true);
+    if (r.is_new) return btn('cancel', 'fa-xmark', 'Decline', 'The guest sees that it is not possible') + btn('accept', 'fa-check', 'Accept', 'The guest sees that you take care of it', true);
     return btn('cancel', 'fa-xmark', 'Cancel', 'The guest does not need it any more') + (r.kind === 'lend' ? btn('give', 'fa-hand-holding', 'Given', 'The guest has the item now', true) : btn('finish', 'fa-check', 'Done', r.kind === 'paid' ? 'It is done. The price goes on the bill' : 'It is done', true));
   }
 
   function rowHtml(r) {
-    const [tone, stage] = STAGE[r.status];
+    const [tone, stage] = r.is_new ? ['next', 'New from room'] : r.from_guest && r.status === 'waiting' ? ['dirty', 'Accepted'] : STAGE[r.status];
     const who = (title, name, at) => `<td class="hpb-col-who" data-label="${title}"><div>${twoLines(when(at), name || '')}</div></td>`;
     const floor = floorLabel(r);
     return `<tr class="is-done" data-id="${r.id}">
@@ -325,7 +329,9 @@ window.HotelRequests = (() => {
   async function run(what, r, btn, after = null) {
     if (busy) return;
     if (needsWindow(what, r)) return open({ step: 'charge', request: r, lost: what === 'lost', after });
-    if (what === 'cancel' && !await _rstAsk(`Cancel ${label(r)}?`, `Room ${r.room_name} will not get it, and nothing goes on the bill.`, 'Cancel request')) return;
+    if (what === 'cancel' && !await (r.is_new
+      ? _rstAsk(`Decline ${short(r)}?`, `The guest in room ${r.room_name} sees that it is not possible. Nothing goes on the bill.`, 'Decline')
+      : _rstAsk(`Cancel ${short(r)}?`, `Room ${r.room_name} will not get it, and nothing goes on the bill.`, 'Cancel request'))) return;
     if (busy) return;
     busy = true;
     btn.disabled = true;
@@ -334,7 +340,7 @@ window.HotelRequests = (() => {
     try { res = await API.hotelRequestDo(r.id, what, { today: today(), ...paging() }); } catch { res = { status: 0 }; } finally { busy = false; }
     st.shown = ''; // always redraw: the button still shows a spinner
     if (res.status === 200) {
-      toast(`Room ${r.room_name}: ${r.name} ${what === 'give' ? 'is with the guest' : what === 'cancel' ? 'is cancelled' : r.kind === 'lend' ? 'is back' : 'is done'}`, 'success');
+      toast(`Room ${r.room_name}: ${r.name} ${what === 'accept' ? 'is accepted' : what === 'give' ? 'is with the guest' : what === 'cancel' ? 'is cancelled' : r.kind === 'lend' ? 'is back' : 'is done'}`, 'success');
       show(res.body.data);
     } else {
       toast(errorOf(res, 'Could not save. Try again.'), 'error');
@@ -411,5 +417,5 @@ window.HotelRequests = (() => {
     } else if (w.step === 'charge') act('charge', $('#hrq-footer .po-btn-primary'));
   });
 
-  return { load, reset, create, openOf, buttonsHtml, needsWindow, run, label };
+  return { load, reset, create, openOf, buttonsHtml, needsWindow, run, label: short };
 })();

@@ -48,6 +48,7 @@ beforeEach(function () {
         'Hotel/database/migrations/2026_12_30_220000_create_hotel_special_prices_table.php',
         'Hotel/database/migrations/2026_12_30_230000_create_hotel_tours_tables.php',
         'Hotel/database/migrations/2026_12_30_130000_create_hotel_stays_table.php',
+        'Hotel/database/migrations/2026_12_31_210000_add_guest_page_to_hotel_rooms.php',
         'Hotel/database/migrations/2026_12_31_190000_add_extra_guest_price_to_hotel.php',
         'Hotel/database/migrations/2026_12_31_200000_add_rooms_added_during_a_hotel_stay.php',
         'Hotel/database/migrations/2026_12_30_180000_create_hotel_cleanings_table.php',
@@ -60,6 +61,7 @@ beforeEach(function () {
         'Hotel/database/migrations/2026_12_31_170000_add_kind_to_hotel_charge_items.php',
         'Hotel/database/migrations/2026_12_31_180000_create_hotel_guest_requests_table.php',
         'Hotel/database/migrations/2026_12_30_190000_create_hotel_room_problems_table.php',
+        'Hotel/database/migrations/2026_12_31_220000_add_guest_page_to_hotel_guest_requests.php',
     ] as $file) {
         (require base_path("Modules/$file"))->up();
     }

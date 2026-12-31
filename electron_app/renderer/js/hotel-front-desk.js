@@ -8,7 +8,7 @@ window.HotelFrontDesk = (() => {
   const { stage, balanceOf, cardHtml, cardRow, roomsText, roomLabels, roomRow, payerRow } = window.HotelBookings;
   const { settle } = window.HotelBill;
   const DAY = { weekday: 'short', day: 'numeric', month: 'short' };
-  const st = { list: 'arrivals', q: '', arrivals: [], in_house: [], loaded: false, seq: 0 };
+  const st = { list: 'arrivals', q: '', arrivals: [], in_house: [], guest_page: false, loaded: false, seq: 0 };
   const LISTS = {
     arrivals: () => st.arrivals,
     leaving:  () => st.in_house.filter(b => b.check_out <= today()),
@@ -61,6 +61,10 @@ window.HotelFrontDesk = (() => {
       : `<div class="finance-empty"><div class="finance-empty-icon"><i class="fa fa-bell-concierge"></i></div><p>${title}</p><span>${text}</span></div>`;
   }
 
+  /** The code each room needs for the page behind its QR code (js/hotel-guest-page.js). */
+  const codesHtml = b => `<div class="htl-card-row"><span>Guest page code</span><div class="hfd-codes">${b.stays.filter(s => s.guest_code).map(s =>
+    `<button type="button" class="hfd-code" data-hfd="code" data-stay="${s.id}" title="Click to make a new code for room ${escAttr(s.room_name)}">${b.stays.length > 1 ? `<small>${escHtml(s.room_name)}</small>` : ''}${s.guest_code}</button>`).join('')}</div></div>`;
+
   function deskCard(b) {
     const inside = b.status === 'checked_in';
     const btn = (act, icon, label, hint, main) => `<button type="button" class="htl-btn is-wide${main ? ' is-main' : ''}" data-hfd="${act}" title="${hint}"><i class="fa ${icon}"></i> ${label}</button>`;
@@ -76,6 +80,7 @@ window.HotelFrontDesk = (() => {
       b.stays.length ? `<div class="htl-card-row"><span>${b.stays.length === 1 ? 'Room' : 'Rooms'}</span>${roomLabels(b)}</div>` : cardRow('Rooms', escHtml(roomsText(b)), true),
       cardRow('Guests', String(b.lines.reduce((n, l) => n + l.guests, 0))),
       due < 0 ? pay('To give back', formatMoney(-due), 'due') : due > 0 ? pay('To pay', formatMoney(due), 'due') : pay('To pay', 'Nothing', 'paid'),
+      inside && st.guest_page ? codesHtml(b) : '',
     ].join('')}</div>`, acts);
   }
 
@@ -308,6 +313,9 @@ window.HotelFrontDesk = (() => {
     toast(job.done(res.body.data), 'success');
     window.HotelTab.refresh();
     if (w.job === 'checkOut') window.HotelBill.open(res.body.data, { print: true }); // the guest is waiting for the bill
+    // The guest needs the code of the room that was just given
+    const codes = !st.guest_page ? [] : w.job === 'checkIn' ? res.body.data.stays : w.job === 'addRoom' ? res.body.data.stays.filter(s => !w.booking.stays.some(o => o.id === s.id)) : [];
+    if (codes.length) window.HotelGuestPage.tell(codes);
   }
 
   function pick(id) {
@@ -417,7 +425,8 @@ window.HotelFrontDesk = (() => {
     const id = Number(e.target.closest('[data-id]')?.dataset.id);
     const booking = [...st.arrivals, ...st.in_house].find(b => b.id === id);
     if (!booking) return;
-    if (btn?.dataset.hfd === 'request') window.HotelRequests.create(btn, booking.id);
+    if (btn?.dataset.hfd === 'code') window.HotelGuestPage.newCode(booking.stays.find(s => s.id === Number(btn.dataset.stay))).then(changed => { if (changed) load(); });
+    else if (btn?.dataset.hfd === 'request') window.HotelRequests.create(btn, booking.id);
     else if (btn?.dataset.hfd === 'bill') window.HotelBill.open(booking, { btn });
     else if (btn) openJob(btn.dataset.hfd, booking, btn); else window.HotelBookings.view(booking);
   };

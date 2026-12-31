@@ -15,6 +15,8 @@ class HotelRoom extends Model
 
     protected $fillable = ['business_id', 'room_type_id', 'name', 'floor', 'condition', 'notes'];
 
+    protected $hidden = ['qr_token'];
+
     protected $casts = [
         'room_type_id' => 'integer',
     ];

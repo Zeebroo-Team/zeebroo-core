@@ -12,7 +12,9 @@ class HotelStay extends Model
 
     protected $table = 'hotel_stays';
 
-    protected $fillable = ['booking_id', 'room_id', 'room_type_id', 'price_type_id', 'room_name', 'arrived_on', 'left_on', 'added_on'];
+    protected $fillable = ['booking_id', 'room_id', 'room_type_id', 'price_type_id', 'room_name', 'arrived_on', 'left_on', 'added_on', 'guest_code'];
+
+    protected $hidden = ['guest_code'];
 
     protected $casts = [
         'booking_id'   => 'integer',
@@ -23,6 +25,19 @@ class HotelStay extends Model
         'left_on'      => 'date:Y-m-d',
         'added_on'     => 'date:Y-m-d', // the room was added during the stay; null: from the first night
     ];
+
+    /** Every stay gets its own code for the guest page (HotelGuestPageService). */
+    protected static function booted(): void
+    {
+        static::creating(function (self $stay): void {
+            $stay->guest_code ??= self::makeCode();
+        });
+    }
+
+    public static function makeCode(): string
+    {
+        return str_pad((string) random_int(0, 9999), 4, '0', STR_PAD_LEFT);
+    }
 
     /** False for the nights before the room was added to the booking. */
     public function countsOn(string $night): bool

@@ -2,6 +2,7 @@
 
 namespace Modules\Hotel\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -13,6 +14,7 @@ class HotelGuestRequest extends Model
     protected $fillable = [
         'business_id', 'booking_id', 'stay_id', 'room_name', 'name', 'kind', 'price', 'quantity', 'note', 'status',
         'charged', 'asked_by', 'given_at', 'given_by', 'closed_at', 'closed_by',
+        'from_guest', 'accepted_at', 'accepted_by',
     ];
 
     protected $casts = [
@@ -23,6 +25,8 @@ class HotelGuestRequest extends Model
         'charged'    => 'decimal:2',
         'given_at'   => 'datetime',
         'closed_at'  => 'datetime',
+        'from_guest' => 'boolean', // sent from the guest page
+        'accepted_at' => 'datetime',
     ];
 
     public function booking(): BelongsTo
@@ -33,6 +37,17 @@ class HotelGuestRequest extends Model
     public function stay(): BelongsTo
     {
         return $this->belongsTo(HotelStay::class, 'stay_id');
+    }
+
+    /** Sent by a guest, and nobody has looked at it yet. */
+    public function isNew(): bool
+    {
+        return $this->from_guest && $this->status === 'waiting' && $this->accepted_at === null;
+    }
+
+    public function scopeFromRoomAndNew(Builder $query): void
+    {
+        $query->where('from_guest', true)->where('status', 'waiting')->whereNull('accepted_at');
     }
 
     /** The room now, while the request is open; afterwards the room it was done for. */

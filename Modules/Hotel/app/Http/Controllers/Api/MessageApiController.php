@@ -8,6 +8,7 @@ use Illuminate\Validation\Rule;
 use Modules\Business\Models\Business;
 use Modules\Hotel\Models\HotelBooking;
 use Modules\Hotel\Models\HotelMessage;
+use Modules\Hotel\Services\HotelGuestPageService;
 use Modules\Hotel\Services\HotelMessageService;
 use Modules\Hotel\Support\HotelMessageTexts;
 
@@ -99,7 +100,7 @@ class MessageApiController extends HotelApiController
             'email'    => $booking->customer?->email,
             'phone'    => $booking->customer?->phone ?? $booking->guest_phone,
             'history'  => HotelMessage::where('booking_id', $booking->id)->latest('id')->limit(50)->get()->map($this->format(...)),
-            'house'    => $this->messages->house($business), // for the registration card
+            'house'    => $this->messages->house($business) + ['guest_page' => app(HotelGuestPageService::class)->isOn($business)], // for the registration card
         ]]);
     }
 
