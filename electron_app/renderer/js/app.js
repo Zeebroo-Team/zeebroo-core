@@ -811,8 +811,8 @@ function activateTab(tabName) {
   if (tabName === 'design')     { _dsAllData = []; switchDesignView('studio'); }
   if (tabName === 'restaurant') { switchRstView(_rstFirstView()); }
   if (tabName === 'rst-pos')    { rstPosInit(); }
-  // First visit: open the read-only how-to guide (js/restaurant-guide.js)
-  if (['restaurant', 'rst-pos', 'hotel'].includes(tabName)) window.rstGuideMaybeOpen?.(tabName);
+  // First visit: open the read-only how-to guide (js/restaurant-guide.js), if this tab has one
+  window.rstGuideMaybeOpen?.(tabName);
   if (tabName === 'hotel')      { window.HotelTab?.open(); }
   if (tabName === 'mail')      { switchMailView('compose'); }
   if (tabName === 'crm')        { switchCrmView('overview'); }
@@ -19530,7 +19530,13 @@ async function _poPrint(po) {
 
 async function _poAction(id, action) {
   const labels = { place: 'Place Order', receive: 'Receive Goods', cancel: 'Cancel PO' };
-  if (action === 'cancel' && !confirm(`Cancel this purchase order?`)) return;
+  if (action === 'cancel') {
+    const ok = await appConfirm({
+      minimal: true, danger: true, title: 'Cancel this purchase order?',
+      message: 'You will not be able to receive goods for it.', confirmText: 'Cancel PO', cancelText: 'Keep it',
+    });
+    if (!ok) return;
+  }
 
   // Receive goods opens the GRN creation modal instead of auto-receiving
   if (action === 'receive') {
@@ -22056,10 +22062,14 @@ async function _auditSaveCounts() {
 }
 
 async function _auditFinalize(id) {
-  if (!confirm('Finalize this audit? Stock quantities will be updated to match counted values. This cannot be undone.')) return;
+  const ok = await appConfirm({
+    minimal: true, title: 'Finalize this audit?',
+    message: 'Your stock will change to the numbers you counted. This cannot be undone.', confirmText: 'Finalize', cancelText: 'Cancel',
+  });
+  if (!ok) return;
   const res = await API.finalizeAudit(id);
   if (res.status === 200) {
-    toast('Audit finalized — stock updated', 'success');
+    toast('Audit finalized - stock updated', 'success');
     _audit.activeAudit = res.body?.data ?? res.body;
     _auditRenderDetail(_audit.activeAudit);
     _auditLoad();
@@ -45040,6 +45050,15 @@ $('#rb-loans').addEventListener('click',      () => { activateTab('finance'); sw
 $('#rb-rentals').addEventListener('click',    () => { activateTab('finance'); switchFinView('rentals'); });
 $('#rb-properties').addEventListener('click', () => { activateTab('finance'); switchFinView('properties'); });
 $('#rb-fin-sales')?.addEventListener('click', () => openSalesReport());
+// Profit Analytics is Home > Profit; without that tab, Sales Reports shows the gross profit
+$('#rb-fin-profit')?.addEventListener('click', () => {
+  const homeTab   = $('.ribbon-tab[data-tab="home"]');
+  const profitTab = $('#panel-home .home-tab-btn[data-home-view="profit"]');
+  const hidden = el => !el || el.style.display === 'none';
+  if (hidden(homeTab) || hidden(profitTab)) { openSalesReport(); return; }
+  activateTab('home');
+  switchHomeView('profit');
+});
 // Reload whichever Finance sub-view is active (falls back to the overview)
 $('#rb-fin-refresh')?.addEventListener('click', () => {
   activateTab('finance');
@@ -53181,8 +53200,15 @@ $('#bg-spending-area').addEventListener('click', async e => {
   const delBtn = e.target.closest('.bgs-entry-del[data-actual-id]');
   if (delBtn) {
     if (!_currentBudget) return;
-    if (!confirm('Remove this manual spend entry?')) return;
-    const res = await API.deleteBudgetActual(_currentBudget.id, delBtn.dataset.actualId);
+    // Keep the ids: another budget can be opened while the dialog waits
+    const budgetId = _currentBudget.id;
+    const actualId = delBtn.dataset.actualId;
+    const ok = await appConfirm({
+      minimal: true, danger: true, title: 'Remove this entry?',
+      message: 'The amount will be taken off this budget\'s spending.', confirmText: 'Remove', cancelText: 'Cancel',
+    });
+    if (!ok) return;
+    const res = await API.deleteBudgetActual(budgetId, actualId);
     if (res.status === 200) {
       toast('Entry removed', 'success');
       await loadBudgetSpending();

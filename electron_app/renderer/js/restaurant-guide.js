@@ -597,6 +597,8 @@
 
   // Hotel tab: its text and pictures are in js/hotel-guide.js
   if (window.HotelGuide) GUIDES.hotel = window.HotelGuide;
+  // Other tabs (js/sales-guide.js, ...), registered with GuideParts.add()
+  Object.assign(GUIDES, window.GuideParts?.guides);
 
   // ── State + storage ───────────────────────────────────────────────────────
   const _rgd = { tab: null, step: 0, open: false, el: null };
@@ -688,7 +690,7 @@
 
   function _rgdRenderSteps() {
     const steps = GUIDES[_rgd.tab].steps;
-    _rgd.el.classList.toggle('rgd-many', steps.length > 5);
+    _rgd.el.classList.toggle('rgd-many', steps.length > 5 || !!steps[0]?.fold);
     _rgd.el.querySelector('#rgd-steps').innerHTML = steps.map((s, i) => {
       const cls = i === _rgd.step ? 'active' : (i < _rgd.step ? 'done' : '');
       const conn = i < steps.length - 1 ? `<span class="rgd-step-conn${i < _rgd.step ? ' filled' : ''}"></span>` : '';
@@ -1003,18 +1005,26 @@
       if (localStorage.getItem(_rgdKey(tab))) return;
       if (sessionStorage.getItem(_rgdSessionKey(tab))) return;
     } catch (_) { return; }
-    setTimeout(() => {
+    const look = (tries = 0) => {
       if (_rgd.open) return;
       // Stay on the tab the user is still on
       const active = document.querySelector('.ribbon-tab.active');
       if (!active || active.dataset.tab !== tab) return;
+      // Right after sign-in the plan and permissions are still loading, and the guide follows them
+      const shell = document.getElementById('app-shell');
+      if (shell?.classList.contains('features-loading')) { if (tries < 60) setTimeout(() => look(tries + 1), 1000); return; }
+      if (shell?.classList.contains('cashier-mode')) return;
+      // Home is open at sign-in: let the setup wizard and the plan picker come first
+      if (tab === 'home' && !settled) { settled = true; setTimeout(() => look(tries), 2500); return; }
       // Do not cover the Setup wizard or the sign-in screen
       const bwz = document.getElementById('bwz-overlay');
       if (bwz && bwz.style.display !== 'none') return;
-      // Hotel: do not cover a window that is open already, such as Walk-in
-      if (tab === 'hotel' && [...document.querySelectorAll('.modal-overlay')].some(m => m.offsetWidth)) return;
+      // Do not cover a window that is open already, such as Walk-in or Add New Sale
+      if (!['restaurant', 'rst-pos'].includes(tab) && [...document.querySelectorAll('.modal-overlay, .mac-overlay, .psw-overlay')].some(m => m.offsetWidth)) return;
       rstGuideOpen(tab);
-    }, 450);
+    };
+    let settled = false;
+    setTimeout(look, 450);
   }
 
   // Guide buttons: ribbon Guide + the round ? on each tab bar (delegated, so
@@ -1022,7 +1032,7 @@
   document.addEventListener('click', e => {
     const launch = e.target.closest('.rgd-launch');
     if (launch) { rstGuideOpen(launch.dataset.rgdTab, { fromEl: launch }); return; }
-    const tab = e.target.closest('#rb-rst-guide') ? 'restaurant' : e.target.closest('#rb-rst-pos-guide') ? 'rst-pos' : e.target.closest('#rb-hotel-guide') ? 'hotel' : null;
+    const tab = e.target.closest('#rb-rst-guide') ? 'restaurant' : e.target.closest('#rb-rst-pos-guide') ? 'rst-pos' : e.target.closest('#rb-hotel-guide') ? 'hotel' : e.target.closest('[data-rgd-open]')?.dataset.rgdOpen;
     if (tab) rstGuideOpen(tab, { fromEl: _rgdLauncher(tab) });
   });
 

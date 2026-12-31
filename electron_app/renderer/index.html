@@ -59,6 +59,7 @@
   <link rel="stylesheet" href="css/hotel-companies.css">
   <link rel="stylesheet" href="css/hotel-price-check.css">
   <link rel="stylesheet" href="css/hotel-guide.css">
+  <link rel="stylesheet" href="css/tab-guides.css">
   <link rel="stylesheet" href="css/menu-designer.css">
   <link rel="stylesheet" href="css/mail.css">
 <style>
@@ -4135,6 +4136,15 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <div class="ribbon-group-label">Tools</div>
         </div>
 
+        <div class="ribbon-group">
+          <div class="ribbon-group-content">
+            <button class="ribbon-btn-lg" id="rb-home-guide" data-rgd-open="home" title="How to use the Home tab, with pictures">
+              <i class="fa fa-book-open"></i>Guide
+            </button>
+          </div>
+          <div class="ribbon-group-label">Help</div>
+        </div>
+
       </div><!-- /home page -->
 
       <!-- ── POS page ── -->
@@ -4329,6 +4339,15 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <div class="ribbon-group-label">Data</div>
         </div>
 
+        <div class="ribbon-group">
+          <div class="ribbon-group-content">
+            <button class="ribbon-btn-lg" id="rb-sal-guide" data-rgd-open="sales" title="How to use the Sales tab, with pictures">
+              <i class="fa fa-circle-question"></i>Guide
+            </button>
+          </div>
+          <div class="ribbon-group-label">Help</div>
+        </div>
+
       </div><!-- /sales ribbon page -->
 
       <!-- ── Inventory page ── -->
@@ -4433,6 +4452,15 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <div class="ribbon-group-label">Data</div>
         </div>
 
+        <div class="ribbon-group">
+          <div class="ribbon-group-content">
+            <button class="ribbon-btn-lg" id="rb-inv-guide" data-rgd-open="inventory" title="How to use the Inventory tab, with pictures">
+              <i class="fa fa-circle-question"></i>Guide
+            </button>
+          </div>
+          <div class="ribbon-group-label">Help</div>
+        </div>
+
       </div><!-- /inventory page -->
 
       <!-- ── Finance page ── -->
@@ -4488,6 +4516,15 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <div class="ribbon-group-label">Data</div>
         </div>
 
+        <div class="ribbon-group">
+          <div class="ribbon-group-content">
+            <button class="ribbon-btn-lg" id="rb-fin-guide" data-rgd-open="finance" title="How to use the Finance tab, with pictures">
+              <i class="fa fa-circle-question"></i>Guide
+            </button>
+          </div>
+          <div class="ribbon-group-label">Help</div>
+        </div>
+
       </div><!-- /finance page -->
 
       <!-- ── HR page ── -->
@@ -4530,6 +4567,15 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             </button>
           </div>
           <div class="ribbon-group-label">Data</div>
+        </div>
+
+        <div class="ribbon-group">
+          <div class="ribbon-group-content">
+            <button class="ribbon-btn-lg" id="rb-hr-guide" data-rgd-open="hr" title="How to use the HR tab, with pictures">
+              <i class="fa fa-circle-question"></i>Guide
+            </button>
+          </div>
+          <div class="ribbon-group-label">Help</div>
         </div>
 
       </div><!-- /hr page -->
@@ -4591,6 +4637,15 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             </button>
           </div>
           <div class="ribbon-group-label">Actions</div>
+        </div>
+
+        <div class="ribbon-group">
+          <div class="ribbon-group-content">
+            <button class="ribbon-btn-lg" id="rb-svc-guide" data-rgd-open="services" title="How to use the Services tab, with pictures">
+              <i class="fa fa-circle-question"></i>Guide
+            </button>
+          </div>
+          <div class="ribbon-group-label">Help</div>
         </div>
 
       </div><!-- /services page -->
@@ -5048,6 +5103,15 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             </button>
           </div>
           <div class="ribbon-group-label">Actions</div>
+        </div>
+
+        <div class="ribbon-group">
+          <div class="ribbon-group-content">
+            <button class="ribbon-btn-lg" id="rb-crm-guide" data-rgd-open="crm" title="How to use the CRM tab, with pictures">
+              <i class="fa fa-circle-question"></i>Guide
+            </button>
+          </div>
+          <div class="ribbon-group-label">Help</div>
         </div>
 
       </div><!-- /crm page -->
@@ -5518,6 +5582,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <div class="home-subnav-right">
           <button id="home-subnav-setup-wizard" class="home-subnav-action-btn" title="Business setup wizard"><i class="fa fa-wand-magic-sparkles"></i></button>
           <button id="home-subnav-gear" class="home-subnav-gear-btn" title="Customize tabs"><i class="fa fa-gear"></i></button>
+          <button class="rgd-launch" type="button" data-rgd-tab="home" title="Guide - how to use the Home tab" aria-label="Open the Home guide"><i class="fa fa-circle-question"></i></button>
         </div>
       </div>
 
@@ -6296,6 +6361,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <button class="fin-subnav-btn sal-view-btn" data-sal-view="reverts"><i class="fa fa-rotate-left"></i> Reverted Bills</button>
         <button class="fin-subnav-btn sal-view-btn" data-sal-view="cheques"><i class="fa fa-money-check"></i> Cheques <span class="schq-tab-count" id="schq-tab-count" style="display:none"></span></button>
         <button class="fin-subnav-btn sal-view-btn" data-sal-view="installments"><i class="fa fa-calendar-days"></i> Installments <span class="schq-tab-count" id="sinst-tab-count" style="display:none"></span></button>
+        <button class="rgd-launch" type="button" data-rgd-tab="sales" title="Guide - how to use the Sales tab" aria-label="Open the Sales guide"><i class="fa fa-circle-question"></i></button>
       </div>
 
       <!-- Transactions list -->
@@ -7056,6 +7122,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <button class="inv-subnav-btn" data-inv-view="brands"><i class="fa fa-award"></i> Brands</button>
         <button class="inv-subnav-btn" data-inv-view="countries"><i class="fa fa-earth-americas"></i> Countries</button>
         <button class="inv-subnav-btn" data-inv-view="barcodes"><i class="fa fa-barcode"></i> Barcodes</button>
+        <button class="rgd-launch" type="button" data-rgd-tab="inventory" title="Guide - how to use the Inventory tab" aria-label="Open the Inventory guide"><i class="fa fa-circle-question"></i></button>
       </div>
 
       <!-- ── Products view ── -->
@@ -9721,6 +9788,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <button class="fin-subnav-btn" data-fin="investments"><i class="fa fa-chart-line"></i> Investments</button>
         <button class="fin-subnav-btn" data-fin="budget"><i class="fa fa-table-cells"></i> Budget</button>
         <button class="fin-subnav-btn" data-fin="sales"><i class="fa fa-chart-column"></i> Sales Reports</button>
+        <button class="rgd-launch" type="button" data-rgd-tab="finance" title="Guide - how to use the Finance tab" aria-label="Open the Finance guide"><i class="fa fa-circle-question"></i></button>
       </div>
 
       <!-- ── Sales Reports view ── -->
@@ -10475,6 +10543,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <button class="fin-subnav-btn"         data-hr="allowance-types"><i class="fa fa-coins"></i> Allowance Types</button>
         <button class="fin-subnav-btn"         data-hr="positions"><i class="fa fa-id-badge"></i> Positions</button>
         <button class="fin-subnav-btn"         data-hr="attendance"><i class="fa fa-clock"></i> Attendance</button>
+        <button class="rgd-launch" type="button" data-rgd-tab="hr" title="Guide - how to use the HR tab" aria-label="Open the HR guide"><i class="fa fa-circle-question"></i></button>
       </div>
 
       <!-- ── Employees list view ── -->
@@ -11026,6 +11095,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <button class="fin-subnav-btn"         data-svc="job-templates"><i class="fa fa-clone"></i> Job Types</button>
           <button class="fin-subnav-btn"         data-svc="job-statuses"><i class="fa fa-list-ol"></i> Job Statuses</button>
         </div>
+        <button class="rgd-launch" type="button" data-rgd-tab="services" title="Guide - how to use the Services tab" aria-label="Open the Services guide"><i class="fa fa-circle-question"></i></button>
       </div>
 
       <!-- ── Repair / job orders (filled by js/jobs.js) ── -->
@@ -13938,6 +14008,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <button class="fin-subnav-btn" style="display:none" data-crmsub="tasks"><i class="fa fa-list-check"></i> Task</button>
           <button class="fin-subnav-btn"         data-crmsub="dashboard"><i class="fa fa-chart-line"></i> Dashboard</button>
         </div>
+        <button class="rgd-launch" type="button" data-rgd-tab="crm" title="Guide - how to use the CRM tab" aria-label="Open the CRM guide"><i class="fa fa-circle-question"></i></button>
       </div>
 
       <!-- ── Overview view ── -->
@@ -29728,6 +29799,14 @@ def zeebroo_webhook():
 <script src="js/restaurant-print-menu.js"></script>
 <script src="js/hotel-alerts.js"></script>
 <script src="js/hotel-guide.js"></script>
+<script src="js/guide-parts.js"></script>
+<script src="js/home-guide.js"></script>
+<script src="js/sales-guide.js"></script>
+<script src="js/inventory-guide.js"></script>
+<script src="js/finance-guide.js"></script>
+<script src="js/hr-guide.js"></script>
+<script src="js/services-guide.js"></script>
+<script src="js/crm-guide.js"></script>
 <script src="js/restaurant-guide.js"></script>
 
 

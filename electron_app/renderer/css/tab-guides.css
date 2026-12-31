@@ -1,0 +1,61 @@
+/* Guides of the other tabs (js/guide-parts.js, js/sales-guide.js, ...). The window is restaurant-guide.css, the
+   text parts are hotel-guide.css, and the pictures get their look from the css of the real pages. */
+.tgd-screen { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); cursor: default; }
+.tgd-screen + :is(.rgd-parts, .rgd-chips), .hgd-steps + .tgd-screen { margin-top: 12px; }
+.tgd-screen + .tgd-screen { margin-top: 12px; }
+.tgd-screen .fin-subnav { flex-wrap: wrap; align-items: center; }
+.tgd-screen .finance-toolbar { flex-wrap: nowrap; }
+.tgd-screen .sal-content-card { overflow: visible; }
+.tgd-screen .sal-tbl th { position: static; }
+.tgd-screen :is(.sal-tbl, .qt-tbl) tr { cursor: default; }
+.tgd-screen .qt-stats { margin-bottom: 12px; }
+.tgd-screen .hgd-n { flex-shrink: 0; margin: 0 4px; vertical-align: middle; }
+.tgd-pad { padding: 14px 16px; }
+.rgd-chip > i.tgd-warn { color: #b45309; }
+.tgd-paths { display: grid; gap: 10px; }
+.tgd-paths > div { display: grid; grid-template-columns: 90px 1fr; align-items: center; gap: 10px; font-size: 12.5px; }
+.tgd-acts { display: flex; gap: 6px; white-space: nowrap; }
+
+/* A real window, as wide as the space it has */
+.tgd-screen.is-window { border: 0; background: none; padding: 1px; }
+.tgd-screen.is-window .hgd-zoom { width: 780px; min-width: 0; margin: 0 auto; }
+.tgd-screen :is(.psw-card, .eod-modal) { width: 100% !important; max-width: none; max-height: none; box-shadow: 0 0 0 1px var(--border); animation: none; }
+.tgd-screen .psw-panel { animation: none; }
+
+/* Columns and stacks inside a picture */
+.tgd-two, .tgd-three { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.tgd-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tgd-stack { display: flex; flex-direction: column; gap: 10px; }
+.tgd-screen > .hgd-zoom > .tgd-three > .hrp-section { height: 100%; border-bottom: 0; }
+.tgd-screen :is(.inv-subnav, .home-subnav) { flex-wrap: wrap; overflow: visible; }
+.tgd-screen :is(.po-table, .inv-table, .audit-lines-table) th { position: static; }
+.tgd-screen :is(.po-row, .inv-row) { cursor: default; }
+.tgd-screen :is(.lm-card, .bill-card, .hog-card) { cursor: default; margin: 0; }
+.tgd-screen .bill-progress-bar { animation: none; }
+.tgd-screen .pm-stat-tile-label .hgd-n { margin: 0 0 0 4px; }
+
+/* Barcode labels */
+.tgd-labels { display: flex; gap: 14px; }
+.tgd-label { display: flex; flex-direction: column; align-items: center; gap: 3px; width: 190px; padding: 10px; border: 1px solid #d1d5db; border-radius: 6px; background: #fff; color: #111; font-size: 12px; }
+.tgd-label i { width: 150px; height: 42px; background: repeating-linear-gradient(90deg, #111 0 2px, #fff 2px 4px, #111 4px 5px, #fff 5px 8px, #111 8px 11px, #fff 11px 13px); }
+.tgd-label span { font-size: 11px; letter-spacing: 2px; }
+
+/* Money map */
+.tgd-flow { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 10px; font-size: 12.5px; }
+.tgd-flow > div { display: grid; gap: 6px; }
+.tgd-flow > i { color: var(--text-muted); font-size: 11px; }
+.tgd-flow :is(span, b) { padding: 6px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); text-align: center; }
+.tgd-flow .is-main { border-color: var(--accent); color: var(--accent); }
+
+/* The ? button at the right end of the tabs */
+:is(#panel-sales, #panel-finance, #panel-hr, #panel-services, #panel-crm) > .fin-subnav, #inv-subnav { align-items: center; }
+:is(#panel-sales, #panel-finance, #panel-hr, #panel-services, #panel-crm) > .fin-subnav .rgd-launch, #inv-subnav .rgd-launch { flex-shrink: 0; margin: 0 2px 0 auto; }
+.home-subnav-right .rgd-launch { margin: 0; }
+
+/* CRM pictures: the colours the CRM page sets on #panel-crm, and columns that share the width */
+.tgd-crm { --mac-line: var(--border); --mac-text: var(--text); --mac-muted: var(--text-muted); --mac-fill: rgba(118, 118, 128, .12); --mac-hover: transparent; --mac-accent: var(--accent); }
+.tgd-screen .crm-col { flex: 1 1 0; min-width: 0; max-height: none; }
+.tgd-screen .crm-card { cursor: default; }
+.tgd-screen .att-kpis { margin-bottom: 12px; }
+.tgd-crm .crm-fm-row { grid-template-columns: 34px minmax(0, 1fr) 170px 120px; }
+.tgd-inbox { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 18px; }
