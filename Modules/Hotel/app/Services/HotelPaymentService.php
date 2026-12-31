@@ -11,6 +11,7 @@ use Modules\Account\Models\Account;
 use Modules\Account\Services\AccountService;
 use Modules\Business\Models\Business;
 use Modules\Hotel\Models\HotelBooking;
+use Modules\Hotel\Models\HotelInvoice;
 use Modules\Hotel\Models\HotelPayment;
 use Modules\Hotel\Models\HotelTourPayment;
 use Modules\Pos\Models\Sale;
@@ -33,6 +34,7 @@ class HotelPaymentService
         private readonly AccountService $accounts,
         private readonly PosSettingsService $settings,
         private readonly CustomerCreditService $credit,
+        private readonly HotelCompanyService $companies,
     ) {}
 
     /** Take a payment, or give money back when the amount is below zero. */
@@ -53,30 +55,44 @@ class HotelPaymentService
 
     /**
      * Everything is agreed: take or give back what is left and make the sale. What stays
-     * unpaid goes on the guest's customer credit, only when the staff member chose that.
+     * unpaid goes on the guest's customer credit, only when the staff member chose that. The
+     * company's part goes on the credit of the company; the guest then pays their own part in full,
+     * because one sale can be owed by one customer only.
      *
-     * @param array{total: float|string, paid_total: float|string, paid_amount?: float|string|null, paid_method?: ?string, credit?: ?bool} $data
+     * @param array{total: float|string, company_total?: float|string|null, website_total?: float|string|null, paid_total: float|string, paid_amount?: float|string|null, paid_method?: ?string, credit?: ?bool} $data
      */
     public function settle(Business $business, HotelBooking $booking, User $user, array $data): void
     {
         $bill = $booking->bill();
-        if (abs($bill['total'] - (float) $data['total']) >= 0.01) {
+        $company = $booking->companyPart();
+        $guest = $booking->guestPart();
+        if (isset($data['website_total']) && abs($booking->websitePart() - (float) $data['website_total']) >= 0.01) {
+            $this->fail('total', 'The amount paid on the website was changed while this window was open. Close it and try again.');
+        }
+        if (abs($bill['total'] - (float) $data['total']) >= 0.01 || (isset($data['company_total']) && abs($company - (float) $data['company_total']) >= 0.01)) {
             $this->fail('total', 'The bill was changed while this window was open. Close it and try again.');
         }
         $this->ensureSamePaid($booking, $data['paid_total']);
 
-        $due = round($bill['total'] - $booking->paid(), 2);
+        $due = round($guest - $booking->paid(), 2);
         $amount = round((float) ($data['paid_amount'] ?? 0), 2);
         if ($due < 0) {
-            $this->record($business, $booking, $user, $due, $data['paid_method'] ?? $this->fail('paid_method', 'Choose how you give the money back.'), 'Paid more than the bill');
+            $this->record($business, $booking, $user, $due, $data['paid_method'] ?? $this->fail('paid_method', 'Choose how you give the money back.'), 'Paid more than '.($company > 0 ? 'the guest has to pay' : 'the bill'));
         } elseif ($amount > $due) {
             $this->fail('paid_amount', 'The payment cannot be more than what is left to pay.');
         } elseif ($amount > 0) {
             $this->record($business, $booking, $user, $amount, $data['paid_method'], 'Check-out');
         }
 
-        $unpaid = max(0, round($bill['total'] - $booking->paid(), 2));
-        if ($unpaid > 0) {
+        $unpaid = max(0, round($guest - $booking->paid(), 2));
+        $debtor = $booking->pos_customer_id;
+        if ($company > 0) {
+            if ($unpaid > 0) {
+                $this->fail('paid_amount', number_format($unpaid, 2).' of the guest is not paid yet. The company pays its own part later, so the guest pays the rest in full now.');
+            }
+            $debtor = $this->companies->customerOf($booking->company)->id;
+            $this->credit->assertWithinLimit($business, $debtor, $company);
+        } elseif ($unpaid > 0) {
             if (empty($data['credit'])) {
                 $this->fail('paid_amount', number_format($unpaid, 2).' is not paid yet. Take the full payment, or leave it as customer credit.');
             }
@@ -103,7 +119,8 @@ class HotelPaymentService
             // The company's part is the cost, so only the commission is profit
             $lines[] = [$t->title(), 1, (float) $t->price, (float) $t->price, round((float) $t->price - (float) $t->commission, 2)];
         }
-        $this->sell($business, $booking, $user, $lines, round($bill['total'] + $bill['discount'], 2), $bill['discount'], $unpaid, 'Hotel booking');
+        $this->sell($business, $booking, $user, $lines, round($bill['total'] + $bill['discount'], 2), $bill['discount'], $company > 0 ? $company : $unpaid, 'Hotel booking', $debtor,
+            $company > 0 ? now()->addDays($booking->company->pay_days)->toDateString() : null);
         $booking->update(['bill_reopened' => false]);
     }
 
@@ -111,7 +128,7 @@ class HotelPaymentService
     public function keepAdvance(Business $business, HotelBooking $booking, User $user): void
     {
         $paid = $booking->paid();
-        $this->sell($business, $booking, $user, [['Advance kept', 1, $paid, $paid]], $paid, 0, 0, 'Advance kept, hotel booking');
+        $this->sell($business, $booking, $user, [['Advance kept', 1, $paid, $paid]], $paid, 0, 0, 'Advance kept, hotel booking', $booking->pos_customer_id);
         $booking->billEvents()->create(['text' => 'Advance kept: '.number_format($paid, 2), 'user_name' => $this->nameOf($user)]);
     }
 
@@ -119,8 +136,12 @@ class HotelPaymentService
     public function cancelSale(Business $business, HotelBooking $booking, User $user, string $reason): void
     {
         $sale = $booking->pos_sale_id ? Sale::find($booking->pos_sale_id) : null;
+        $invoice = HotelInvoice::whereNull('cancelled_at')->whereHas('lines', fn ($q) => $q->where('booking_id', $booking->id))->first();
+        if ($invoice) {
+            $this->fail('status', "This stay is on invoice {$invoice->reference()}. Cancel the invoice first, then open the bill again.");
+        }
         if ($sale?->creditPayments()->exists()) {
-            $this->fail('status', 'The guest has already paid part of the credit for this bill, so it cannot be opened again.');
+            $this->fail('status', ($booking->companyPart() > 0 ? 'The company' : 'The guest').' has already paid part of the credit for this bill, so it cannot be opened again.');
         }
         $booking->update(['pos_sale_id' => null]); // first: a sale that belongs to a booking cannot be reverted
         if ($sale && ! $sale->isVoid()) {
@@ -138,7 +159,7 @@ class HotelPaymentService
 
     // ── For the POS ─────────────────────────────────────────────────────────
 
-    /** Net cash taken for hotel bookings on a day, less what tour companies got in cash, for the cash drawer. */
+    /** Net cash taken for hotel bookings and from companies on a day, less what tour companies got in cash, for the cash drawer. */
     public static function cashForDate(Business $business, string $date): float
     {
         if (! self::installed()) {
@@ -149,14 +170,19 @@ class HotelPaymentService
         $companies = Schema::hasTable('hotel_tour_payments')
             ? (float) DB::table('hotel_tour_payments')->where('business_id', $business->id)->where('method', 'cash')->whereDate('paid_at', $date)->sum('amount') : 0.0;
 
-        return round($guests - $companies, 2);
+        // Travel agents and companies that pay their invoices in cash
+        $invoices = Schema::hasTable('hotel_invoices')
+            ? (float) DB::table('pos_credit_payments as c')->join('hotel_bookings as b', 'b.pos_sale_id', '=', 'c.pos_sale_id')->where('b.business_id', $business->id)
+                ->where('b.bill_to', '!=', 'guest')->where('c.payment_method', 'cash')->whereDate('c.paid_at', $date)->sum('c.amount') : 0.0;
+
+        return round($guests + $invoices - $companies, 2);
     }
 
     /**
      * How the guests paid the given sales.
      *
      * @param list<int> $saleIds
-     * @return array<int, array<string, float>> sale id => method => amount
+     * @return array<int, array<string, float>> sale id => method => amount; website: paid on Booking.com or another website
      */
     public static function methodsOfSales(Business $business, array $saleIds): array
     {
@@ -168,6 +194,12 @@ class HotelPaymentService
             foreach (self::payments($business)->whereIn('b.pos_sale_id', $ids)->groupBy('b.pos_sale_id', 'p.method')
                 ->selectRaw('b.pos_sale_id as sale, p.method, SUM(p.amount) as total')->get() as $row) {
                 $methods[(int) $row->sale][$row->method] = round((float) $row->total, 2);
+            }
+            if (Schema::hasColumn('hotel_bookings', 'source_paid')) {
+                foreach (DB::table('hotel_bookings as b')->join('pos_sales as s', 's.id', '=', 'b.pos_sale_id')->where('b.business_id', $business->id)->where('b.status', 'checked_out')
+                    ->where('b.source_paid', '>', 0)->whereIn('s.id', $ids)->get(['s.id', 's.total', 'b.source_paid']) as $row) {
+                    $methods[(int) $row->id]['website'] = round(min((float) $row->total, (float) $row->source_paid), 2);
+                }
             }
         }
 
@@ -196,14 +228,16 @@ class HotelPaymentService
     // ── Helpers ─────────────────────────────────────────────────────────────
 
     /** @param list<array{0: string, 1: int|float, 2: float, 3: float, 4?: float|string|null}> $lines name, quantity, unit price, total, cost per unit */
-    private function sell(Business $business, HotelBooking $booking, User $user, array $lines, float $subtotal, float $discount, float $unpaid, string $note): void
+    private function sell(Business $business, HotelBooking $booking, User $user, array $lines, float $subtotal, float $discount, float $unpaid, string $note, ?int $customerId, ?string $due = null): void
     {
         $total = round($subtotal - $discount, 2);
-        // The method that brought in the most, for lists that show one method per sale
-        $main = $booking->payments->groupBy('method')->map(fn ($p) => $p->sum('amount'))->sortDesc()->keys()->first() ?? 'cash';
+        // The method that brought in the most, for lists that show one method per sale. What the website was paid counts as card
+        $website = max(0, round($total - $unpaid - $booking->paid(), 2));
+        $main = $booking->payments->groupBy('method')->map(fn ($p) => (float) $p->sum('amount'))->when($website > 0, fn ($m) => $m->put('website', $website))->sortDesc()->keys()->first() ?? 'cash';
         $sale = $business->sales()->create([
             'user_id'            => $user->id,
-            'pos_customer_id'    => $booking->pos_customer_id,
+            'pos_customer_id'    => $customerId, // who owes what is not paid
+            'credit_due_date'    => $due,
             'sale_number'        => app(SaleService::class)->nextSaleNumber($business),
             'status'             => Sale::STATUS_COMPLETED,
             'payment_method'     => $unpaid > 0 ? Sale::PAYMENT_CREDIT : ($main === 'cash' ? Sale::PAYMENT_CASH : Sale::PAYMENT_CARD),

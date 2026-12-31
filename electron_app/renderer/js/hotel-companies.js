@@ -10,13 +10,23 @@ window.HotelCompanies = (() => {
   const form = $('#hco-form');
   let item = null; // the company in the window, null for a new one
   let busy = false;
+  let part = 'companies'; // or invoices: js/hotel-invoices.js
 
   const r2 = v => Math.round((Number(v) + Number.EPSILON) * 100) / 100;
   const val = id => $(id).value.trim();
   const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
   // ── List ────────────────────────────────────────────────────────────────
-  async function load() {
+  /** Companies or their invoices, whichever is on screen. */
+  const load = () => part === 'invoices' ? window.HotelInvoices.load() : loadCompanies();
+
+  function showPart(name) {
+    part = name;
+    $$('#hco-seg [data-hco-part]').forEach(b => { const on = b.dataset.hcoPart === part; b.classList.toggle('active', on); b.setAttribute('aria-pressed', on); });
+    $$('#hotel-companies-view [data-part]').forEach(el => { el.style.display = el.dataset.part === part ? '' : 'none'; });
+  }
+
+  async function loadCompanies() {
     const seq = ++st.seq;
     if (!st.loaded) list.innerHTML = '<div class="finance-loading"><i class="fa fa-spinner fa-spin"></i> Loading companies...</div>';
     const res = await API.hotelCompanies().catch(() => ({ status: 0 }));
@@ -37,6 +47,8 @@ window.HotelCompanies = (() => {
     st.seq++;
     $('#hco-search').value = '';
     list.innerHTML = '';
+    showPart('companies');
+    window.HotelInvoices.reset();
   }
 
   const cardRow = (label, value) => `<div class="htl-card-row"><span>${escHtml(label)}</span><b>${escHtml(value)}</b></div>`;
@@ -47,7 +59,7 @@ window.HotelCompanies = (() => {
         <div class="htl-info"><div class="htl-card-name" title="${escAttr(c.name)}">${escHtml(c.name)}</div><div class="htl-card-sub">${escHtml([KINDS[c.kind], c.phone].filter(Boolean).join(' · '))}</div></div>
         <button type="button" class="htl-btn is-icon is-danger" data-delete title="Delete" aria-label="Delete ${escAttr(c.name)}"><i class="fa fa-trash"></i></button></div>
       <div class="htl-card-group">${c.discount_percent || !fixed ? cardRow('Discount', c.discount_percent ? `${c.discount_percent}%` : 'None') : ''}${fixed ? cardRow('Fixed prices', count(fixed, 'room type', 'room types')) : ''}
-        ${cardRow('Bookings', String(c.bookings))}${c.is_active ? '' : '<div class="htl-card-row"><span>Status</span><span class="htl-pill is-past">Not used</span></div>'}</div></div>`;
+        ${cardRow('Bookings', String(c.bookings))}${c.owed > 0 ? cardRow('To pay', formatMoney(c.owed)) : ''}${c.is_active ? '' : '<div class="htl-card-row"><span>Status</span><span class="htl-pill is-past">Not used</span></div>'}</div></div>`;
   }
 
   function render() {
@@ -62,7 +74,7 @@ window.HotelCompanies = (() => {
   // ── Window ──────────────────────────────────────────────────────────────
   const req = label => `<span>${label} <span class="mac-required">*</span></span>`;
   const field = (label, id, attrs, value = '', full = false) => `<label class="mac-field${full ? ' rst-pow-full' : ''}">${label}<input class="po-field-input" id="hco-${id}" ${attrs} value="${escAttr(value ?? '')}"></label>`;
-  const select = (label, id, options, value) => `<label class="mac-field">${label}<select class="po-field-input" id="hco-${id}">${Object.entries(options).map(([k, v]) => `<option value="${k}"${k === value ? ' selected' : ''}>${v}</option>`).join('')}</select></label>`;
+  const select = (label, id, options, value) => `<div class="mac-field"><label for="hco-${id}">${label}</label><select class="po-field-input" id="hco-${id}">${Object.entries(options).map(([k, v]) => `<option value="${k}"${k === value ? ' selected' : ''}>${v}</option>`).join('')}</select></div>`;
   const number = 'type="number" min="0" step="0.01" data-wheel-blur';
 
   function formHtml() {
@@ -78,7 +90,8 @@ window.HotelCompanies = (() => {
         ${st.types.length ? `<div class="hbk-head">Fixed price per night</div><div class="hbk-group hco-prices">${st.types.map(t => `<label class="hco-price"><span>${escHtml(t.name)}<small>Normal price ${escHtml(formatMoney(t.price))}</small></span>
           <input class="po-field-input" ${number} data-type="${t.id}" value="${escAttr(fixed(t.id) ?? '')}"></label>`).join('')}</div>` : ''}
         <p class="htl-hint">A fixed price is used instead of the discount, and is the same in every season. Leave it empty to use the discount.</p>
-        <div class="hbk-head">Credit</div><div class="rst-pow-grid hms-fields">${field('Credit limit', 'limit', `${number} placeholder="No limit"`, c.credit_limit ?? '')}${field('Days to pay', 'days', 'type="number" min="0" max="365" step="1" data-wheel-blur', c.pay_days)}</div></div></div>
+        <div class="hbk-head">Credit</div><div class="rst-pow-grid hms-fields">${field('Credit limit', 'limit', `${number} placeholder="No limit"`, c.credit_limit ?? '')}${field('Days to pay', 'days', 'type="number" min="0" max="365" step="1" data-wheel-blur', c.pay_days)}</div>
+        <p class="htl-hint">A guest cannot check out on the credit of the company when it goes over the limit.</p></div></div>
       ${item?.bookings ? '<p class="htl-hint">Bookings you already have keep their price.</p>' : ''}`;
   }
 
@@ -102,6 +115,7 @@ window.HotelCompanies = (() => {
     item = company;
     $('#hco-title').textContent = item ? 'Edit Company' : 'Add Company';
     form.innerHTML = formHtml();
+    window.HotelTab.pickers(form);
     showDiscount();
     showError('');
     _rstPoWinShow($('#hco-modal'));
@@ -151,6 +165,7 @@ window.HotelCompanies = (() => {
 
   // ── Wiring ──────────────────────────────────────────────────────────────
   const rowOf = el => st.rows.find(c => c.id === Number(el.closest('[data-id]')?.dataset.id));
+  $('#hco-seg').addEventListener('click', e => { const b = e.target.closest('[data-hco-part]'); if (b && b.dataset.hcoPart !== part) { showPart(b.dataset.hcoPart); load(); } });
   $('#hco-search').addEventListener('input', e => { st.q = e.target.value.trim(); if (st.loaded) render(); });
   $('#hco-add').addEventListener('click', () => openWin(null));
   list.addEventListener('click', e => {

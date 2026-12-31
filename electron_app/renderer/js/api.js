@@ -809,6 +809,11 @@ const API = (() => {
     hotelCreateCompany:      (body)     => request('POST',   '/hotel/companies', body),
     hotelUpdateCompany:      (id, body) => request('PUT',    `/hotel/companies/${id}`, body),
     hotelDeleteCompany:      (id)       => request('DELETE', `/hotel/companies/${id}`),
+    // Their monthly invoices (js/hotel-invoices.js)
+    hotelInvoices:           (today)     => request('GET',  `/hotel/invoices?today=${today}`),
+    hotelInvoice:            (id, today) => request('GET',  `/hotel/invoices/${id}?today=${today}`),
+    hotelMakeInvoice:        (body)      => request('POST', '/hotel/invoices', body),
+    hotelInvoiceDo:          (id, what, body) => request('POST', `/hotel/invoices/${id}/${what}`, body), // payments | email | cancel
     // Empty nights (js/hotel-empty-nights.js). body: { room_type_id, from, to, days, today, price }
     hotelEmptyNights:        (days, today) => request('GET',  `/hotel/empty-nights?days=${days}&today=${today}`),
     hotelSetSpecialPrice:    (body) => request('POST', '/hotel/empty-nights', body),
@@ -835,7 +840,9 @@ const API = (() => {
     hotelRemoveCharge:   (id, chargeId, body) => request('POST', `/hotel/bookings/${id}/charges/${chargeId}/remove`, body),
     hotelRemoveMeal:     (id, billId, body) => request('POST', `/hotel/bookings/${id}/restaurant-bills/${billId}/remove`, body),
     hotelSetDiscount:    (id, body) => request('PUT',    `/hotel/bookings/${id}/discount`, body),
+    hotelBillTo:         (id, body) => request('PUT',    `/hotel/bookings/${id}/bill-to`, body), // { bill_to: guest | stay | all }
     hotelBillDo:         (id, what, body) => request('POST', `/hotel/bookings/${id}/bill/${what}`, body), // payments | give-back | reopen | close
+    hotelSetSource:      (id, body) => request('PUT',    `/hotel/bookings/${id}/source`, body),
     hotelRemoveDiscount: (id, today) => request('DELETE', `/hotel/bookings/${id}/discount?today=${today}`),
     hotelReport: (report, params) => request('GET', `/hotel/reports/${report}?${new URLSearchParams(params)}`),
     hotelReportFilePath: (report, format, params) => `/hotel/reports/${report}/${format}?${new URLSearchParams(params)}`,

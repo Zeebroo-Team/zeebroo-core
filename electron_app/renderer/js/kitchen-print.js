@@ -225,6 +225,7 @@
       el.querySelector('[data-close]').addEventListener('click', close);
       // Each station starts on its kitchen printer (Kitchen Printers), else the Windows default.
       const sels  = [...el.querySelectorAll('[data-job-printer]')];
+      window.SearchSelect?.enhanceAll(el);
       const ready = Promise.all(sels.map(s => {
         const j = jobs[+s.dataset.jobPrinter];
         return window.rstFillPrinterSelect
@@ -342,6 +343,7 @@
 
   function renderBody(el) {
     el.querySelector('#rkp-stations').innerHTML = sheet.stations.map(stationHtml).join('');
+    window.SearchSelect?.enhanceAll(el.querySelector('#rkp-stations'));
   }
 
   function render() {

@@ -266,6 +266,7 @@ window.RstReservations = (() => {
     clearTimeout(st.timer);
     st.timer = setTimeout(() => { st.q = e.target.value.trim(); load(); }, 300);
   });
+  ['#rst-reservation-range', '#rsv-status'].forEach(id => window.SearchSelect?.enhance($(id), { search: false }));
   $('#rst-reservation-range').addEventListener('change', e => { st.range = e.target.value; load(); });
   $('#rst-reservation-tabs').addEventListener('click', e => {
     const tab = e.target.closest('[data-status]');

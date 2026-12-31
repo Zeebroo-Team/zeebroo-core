@@ -102,7 +102,7 @@ details.rgd-item[open] .hgd-more { transform: rotate(90deg); }
 
 /* The ? button is pinned to the right end of the tab row, so it stays in one place on every tab */
 #panel-hotel .fin-subnav { position: relative; align-items: center; padding-right: 54px; }
-#panel-hotel .fin-subnav .rgd-launch { position: absolute; top: 7px; right: 14px; margin: 0; }
+#panel-hotel .fin-subnav .rgd-launch { position: absolute; top: 9px; right: 14px; margin: 0; }
 
 @media (max-width: 900px) {
   .hgd-cols, .hgd-cols.is-even, .hgd-badges, .rgd-many :is(.rgd-parts, .rgd-chips) { grid-template-columns: 1fr; }

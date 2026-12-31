@@ -19,6 +19,15 @@ class HotelBooking extends Model
 
     public const PAY_METHODS = ['cash' => 'Cash', 'card' => 'Card', 'bank' => 'Bank transfer', 'other' => 'Other'];
 
+    /** Who pays: the guest, the company its rooms and package, or the company everything. */
+    public const BILL_TO = ['guest', 'stay', 'all'];
+
+    /** Where the guest booked. All but direct have their own price: see HotelSourceService. The desktop has the same list in hotel-source.js. */
+    public const SOURCES = [
+        'direct' => 'Direct', 'booking_com' => 'Booking.com', 'agoda' => 'Agoda', 'airbnb' => 'Airbnb', 'expedia' => 'Expedia / Hotels.com',
+        'trip_com' => 'Trip.com', 'hostelworld' => 'Hostelworld', 'other' => 'Other',
+    ];
+
     public const DISCOUNT_TYPES = ['percent', 'amount'];
 
     /** What the booking and bill windows show. */
@@ -29,7 +38,8 @@ class HotelBooking extends Model
     protected $fillable = [
         'business_id', 'number', 'status', 'check_in', 'check_out', 'pos_customer_id', 'guest_name', 'guest_phone',
         'package_id', 'package_name', 'package_total', 'total', 'notes', 'vehicle_number', 'pos_sale_id', 'bill_reopened',
-        'discount_type', 'discount_value', 'discount_reason', 'discount_by', 'service_percent', 'tax_lines', 'company_id',
+        'discount_type', 'discount_value', 'discount_reason', 'discount_by', 'service_percent', 'tax_lines', 'company_id', 'bill_to',
+        'source', 'source_name', 'source_ref', 'source_price', 'source_paid', 'own_package_total',
     ];
 
     protected $casts = [
@@ -46,9 +56,12 @@ class HotelBooking extends Model
         'discount_value'  => 'decimal:2',
         'service_percent' => 'decimal:2',
         'tax_lines'       => 'array',
+        'source_price'    => 'decimal:2',
+        'source_paid'     => 'decimal:2',
+        'own_package_total' => 'decimal:2',
     ];
 
-    protected $attributes = ['status' => 'confirmed', 'bill_reopened' => false];
+    protected $attributes = ['status' => 'confirmed', 'bill_reopened' => false, 'bill_to' => 'guest', 'source' => 'direct', 'source_paid' => 0];
 
     public function lines(): HasMany
     {
@@ -123,7 +136,9 @@ class HotelBooking extends Model
      * Restaurant orders have their own discount, service charge and tax, so they are added as they are.
      * Tours and taxis are sold by another company, so they get no discount, service charge or tax either.
      *
-     * @return array{charges: float, subtotal: float, discount: float, add_ons: list<array{name: string, amount: float}>, restaurant: float, tours: float, total: float}
+     * The price of a website has service charge and tax in it, so they are added to the extra charges only.
+     *
+     * @return array{charges: float, subtotal: float, discount: float, add_on_base: float, add_ons: list<array{name: string, amount: float}>, restaurant: float, tours: float, total: float}
      */
     public function bill(): array
     {
@@ -136,13 +151,56 @@ class HotelBooking extends Model
         };
 
         $base = round($subtotal - $discount, 2);
-        $addOns = $this->addOns($base);
+        $addOnBase = ! $this->fromWebsite() ? $base : ($subtotal > 0 ? round($charges - $discount * $charges / $subtotal, 2) : 0.0);
+        $addOns = $this->addOns($addOnBase);
         $restaurant = round((float) $this->restaurantBills->sum('amount'), 2);
 
         $tours = round((float) $this->roomTours->sum('price'), 2);
 
-        return ['charges' => $charges, 'subtotal' => $subtotal, 'discount' => $discount, 'add_ons' => $addOns, 'restaurant' => $restaurant, 'tours' => $tours,
+        return ['charges' => $charges, 'subtotal' => $subtotal, 'discount' => $discount, 'add_on_base' => $addOnBase, 'add_ons' => $addOns, 'restaurant' => $restaurant, 'tours' => $tours,
             'total' => round($base + array_sum(array_column($addOns, 'amount')) + $restaurant + $tours, 2)];
+    }
+
+    /**
+     * What the company pays: nothing, the rooms and package with their share of the discount,
+     * service charge and tax, or the whole bill. The desktop does the same for a booking that is
+     * not saved yet: companyPart() in hotel-bookings.js.
+     */
+    public function companyPart(): float
+    {
+        if (! $this->company_id || $this->bill_to === 'guest') {
+            return 0.0;
+        }
+        $bill = $this->bill();
+        if ($this->bill_to === 'all') {
+            return $bill['total'];
+        }
+        $rooms = (float) $this->total;
+        $base = $bill['subtotal'] > 0 ? round($rooms - $bill['discount'] * $rooms / $bill['subtotal'], 2) : 0.0;
+
+        return min($bill['total'], round($base + array_sum(array_column($this->addOns($base), 'amount')), 2));
+    }
+
+    public function fromWebsite(): bool
+    {
+        return $this->source !== 'direct';
+    }
+
+    public function sourceName(): string
+    {
+        return $this->source === 'other' && $this->source_name ? $this->source_name : self::SOURCES[$this->source] ?? 'Other';
+    }
+
+    /** What the guest paid to the website. Not on a closed booking: the website gives that money back, not the hotel. */
+    public function websitePart(): float
+    {
+        return ! $this->fromWebsite() || in_array($this->status, ['cancelled', 'no_show'], true) ? 0.0 : min($this->bill()['total'], (float) $this->source_paid);
+    }
+
+    /** What the guest pays to the hotel: the bill without the company's part and what the website was paid. */
+    public function guestPart(): float
+    {
+        return round($this->bill()['total'] - $this->companyPart() - $this->websitePart(), 2);
     }
 
     /**
@@ -158,6 +216,9 @@ class HotelBooking extends Model
         $lines = [['name' => 'Service charge'.$percent($this->service_percent), 'amount' => $service]];
         foreach ($this->tax_lines ?? [] as $tax) {
             $flat = $tax['type'] === 'flat';
+            if ($flat && $this->fromWebsite()) {
+                continue; // once per bill, and in the price of the website already
+            }
             $lines[] = [
                 'name'   => $tax['name'].($flat ? '' : $percent($tax['value'])),
                 'amount' => $flat ? ($base > 0 ? round((float) $tax['value'], 2) : 0.0) : round(($base + $service) * (float) $tax['value'] / 100, 2),

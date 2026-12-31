@@ -28,6 +28,8 @@ trait FormatsBookings
                 : ['customer_id' => null, 'name' => $b->guest_name, 'phone' => $b->guest_phone, 'email' => null, 'id_number' => null,
                     'nationality' => null, 'birth_date' => null, 'address' => null],
             'company'        => $b->company ? ['id' => (int) $b->company->id, 'name' => $b->company->name] : null,
+            'source'         => $b->fromWebsite() ? ['key' => $b->source, 'name' => $b->sourceName(), 'ref' => $b->source_ref, 'price' => (float) $b->source_price,
+                'paid' => (float) $b->source_paid, 'own_package_total' => (float) $b->own_package_total] : null, // null: booked directly
             'lines'          => $b->lines->map(fn (HotelBookingLine $l) => [
                 'room_type_id' => $l->room_type_id,
                 'type_name'    => $l->type_name,
@@ -35,6 +37,7 @@ trait FormatsBookings
                 'guests'       => $l->guests,
                 'total'        => (float) $l->total,
                 'normal_total' => $l->normal_total === null ? null : (float) $l->normal_total, // without a company or special price
+                'own_total'    => $l->own_total === null ? null : (float) $l->own_total, // without the price of a website
             ])->values(),
             'stays'          => $b->stays->map(fn (HotelStay $s) => [
                 'id'           => (int) $s->id,
@@ -60,6 +63,10 @@ trait FormatsBookings
             'tours_total'    => $bill['tours'], // tours and taxis on the bill
             'rates'          => ['service_percent' => (float) $b->service_percent, 'tax_lines' => $b->tax_lines ?? []],
             'bill_total'     => $bill['total'],
+            'bill_to'        => $b->bill_to, // guest | stay | all
+            'company_total'  => $b->companyPart(),
+            'website_total'  => $b->websitePart(), // paid to Booking.com or another website
+            'guest_total'    => $b->guestPart(),
             'paid_total'     => $b->paid(),
             'sale_number'    => $b->sale?->sale_number,
             'bill_reopened'  => $b->bill_reopened,
@@ -75,6 +82,24 @@ trait FormatsBookings
             'nationality' => $c->nationality, 'birth_date' => $c->birth_date?->format('Y-m-d'), 'address' => $c->address];
     }
 
+    /** Where the guest booked. @return array<string, list<mixed>> */
+    protected function sourceRules(): array
+    {
+        return [
+            'source'       => ['nullable', 'array'],
+            'source.key'   => ['required_with:source', Rule::in(array_keys(HotelBooking::SOURCES))],
+            'source.name'  => ['nullable', 'required_if:source.key,other', 'string', 'max:60'],
+            'source.ref'   => ['nullable', 'string', 'max:60'],
+            'source.price' => ['nullable', 'numeric', 'decimal:0,2', 'min:0', 'max:99999999'],
+            'source.paid'  => ['nullable', 'numeric', 'decimal:0,2', 'min:0', 'max:99999999'],
+        ];
+    }
+
+    private const SOURCE_MESSAGES = ['source.name.required_if' => 'Enter where the guest booked.'];
+
+    private const SOURCE_NAMES = ['source.key' => 'booking source', 'source.name' => 'website name', 'source.ref' => 'website booking number',
+        'source.price' => 'price on the website', 'source.paid' => 'amount paid on the website'];
+
     /**
      * What check-out and closing a reopened bill send: the total and paid amount the user saw,
      * and the last payment.
@@ -85,6 +110,8 @@ trait FormatsBookings
     {
         return $request->validate([
             'total'       => ['required', 'numeric'],
+            'company_total' => ['nullable', 'numeric'], // an older app does not know the company's part
+            'website_total' => ['nullable', 'numeric'],
             'paid_total'  => ['required', 'numeric'],
             'paid_amount' => ['nullable', 'numeric', 'decimal:0,2', 'min:0'],
             'paid_method' => ['nullable', Rule::requiredIf((float) $request->input('paid_amount') > 0), Rule::in(array_keys(HotelBooking::PAY_METHODS))],

@@ -1,6 +1,7 @@
 {{-- The guest's bill for an email (HotelBillPdfService). dompdf: tables and simple styles only. --}}
 @php
-    $due = round($bill['total'] - $b->paid(), 2);
+    $company = $b->companyPart();
+    $due = round($b->guestPart() - $b->paid(), 2);
     $day = fn ($d) => $d->format('j M Y');
     $extra = $bill['discount'] > 0 || $bill['add_ons'] || $bill['restaurant'] > 0 || $bill['tours'] > 0;
 @endphp
@@ -79,6 +80,8 @@
     @if ($bill['restaurant'] > 0)<tr><td class="muted">Restaurant</td><td class="n">{{ $money($bill['restaurant']) }}</td></tr>@endif
     @if ($bill['tours'] > 0)<tr><td class="muted">Tours and taxis</td><td class="n">{{ $money($bill['tours']) }}</td></tr>@endif
     <tr class="big"><td>Total</td><td class="n">{{ $money($bill['total']) }}</td></tr>
+    @if ($company > 0)<tr><td class="muted">{{ $b->company->name }} pays</td><td class="n">- {{ $money($company) }}</td></tr>@endif
+    @if ($b->websitePart() > 0)<tr><td class="muted">Paid to {{ $b->sourceName() }}</td><td class="n">- {{ $money($b->websitePart()) }}</td></tr>@endif
     @foreach ($b->payments->sortBy('id') as $p)
         <tr><td class="muted">{{ $p->amount < 0 ? 'Given back' : 'Paid' }}, {{ \Modules\Hotel\Models\HotelBooking::PAY_METHODS[$p->method] ?? 'Other' }}</td><td class="n">{{ $p->amount < 0 ? '+' : '-' }} {{ $money(abs((float) $p->amount)) }}</td></tr>
     @endforeach

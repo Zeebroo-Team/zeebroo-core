@@ -220,6 +220,7 @@
     }
     document.body.appendChild(el); // in front of whatever opened it
     el.innerHTML = `<div class="mac-window rss-window rpw-window" tabindex="-1">${_rpwRender(cfg || {}, printers || [])}</div>`;
+    window.SearchSelect?.enhanceAll(el);
     _rpwBind(el);
 
     el.classList.remove('mac-out');

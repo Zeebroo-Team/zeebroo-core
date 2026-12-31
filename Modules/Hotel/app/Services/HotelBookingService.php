@@ -23,6 +23,7 @@ class HotelBookingService
         private readonly HotelPaymentService $payments,
         private readonly HotelSettingsService $settings,
         private readonly HotelTourDeskService $tours,
+        private readonly HotelSourceService $sources,
     ) {}
 
     /**
@@ -57,6 +58,14 @@ class HotelBookingService
             if ($companyId && (! $company || (! $companySame && ! $company->is_active))) {
                 $this->fail('company_id', 'This company was removed or is not used any more. Choose another one.');
             }
+            // An older app does not send the source, so the booking keeps it
+            if (array_key_exists('source', $data)) {
+                $this->sources->set($booking, $data['source']);
+            }
+            $this->sources->ensureNoCompany($booking, $company !== null);
+            $sourceChanged = $this->sources->changed($booking);
+            // No company: the guest pays. An older app does not send who pays, so the booking keeps it
+            $booking->bill_to = $company ? ($data['bill_to'] ?? $booking->bill_to) : 'guest';
             $staySame = $datesSame && $companySame && (int) $booking->package_id === (int) ($data['package_id'] ?? 0)
                 && $this->sameLines($booking, $data['lines']);
 
@@ -99,22 +108,24 @@ class HotelBookingService
                     'company_id'    => $company?->id,
                     'package_id'    => $package?->id,
                     'package_name'  => $package?->name,
-                    'package_total' => $packageTotal,
-                    'total'         => round(array_sum(array_column($lines, 'total')) + $packageTotal, 2),
                 ]);
+            }
+            if (! $staySame || $sourceChanged) {
+                $lines = $this->sources->price($booking, $lines ?? $this->sources->ownLines($booking), $packageTotal ?? $this->sources->ownPackage($booking));
             }
 
             if (abs((float) $booking->total - (float) $data['total']) >= 0.01) {
                 $this->fail('total', 'The prices were changed while this window was open. Check the new total and continue.');
             }
             // The full price with service charge and tax, for a booking not saved yet. The rates may have changed meanwhile
-            $full = $booking->exists ? 0 : round((float) $booking->total + array_sum(array_column($booking->addOns((float) $booking->total), 'amount')), 2);
+            $full = $booking->exists ? 0 : $booking->bill()['total'];
             if (! $booking->exists && isset($data['bill_total']) && abs($full - (float) $data['bill_total']) >= 0.05) {
                 $this->fail('total', 'The service charge or tax was changed while this window was open. Check the new total and continue.');
             }
             $advance = $booking->exists ? 0 : round((float) ($data['advance_amount'] ?? 0), 2);
-            if ($advance > $full) {
-                $this->fail('advance_amount', 'The advance cannot be more than the total.');
+            if ($advance > 0 && $advance > $booking->guestPart()) {
+                $this->fail('advance_amount', $booking->websitePart() > 0 ? 'The advance cannot be more than what the guest still has to pay. The rest is paid on the website.'
+                    : ($booking->bill_to === 'guest' ? 'The advance cannot be more than the total.' : 'The advance cannot be more than what the guest pays. The company pays the rest.'));
             }
 
             [$customer, $isNew] = $this->guest($business, $data['guest']);
@@ -130,6 +141,9 @@ class HotelBookingService
             if (isset($lines)) {
                 $booking->lines()->delete();
                 $booking->lines()->createMany($lines);
+            }
+            if ($sourceChanged) {
+                $this->sources->log($booking, mb_substr((string) $user->name, 0, 120) ?: null);
             }
             if ($advance > 0) {
                 $this->payments->record($business, $booking, $user, $advance, $data['advance_method'], 'Advance');

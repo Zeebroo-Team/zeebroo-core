@@ -54026,6 +54026,7 @@ $('#rst-om-submit')?.addEventListener('click', async () => {
 
 $('#rst-new-order-btn')?.addEventListener('click', rstOpenCreateModal);
 
+window.SearchSelect?.enhance($('#rst-order-type'), { search: false });
 $('#rst-order-type')?.addEventListener('change', () => rstLoadOrders(_rst.search, _rst.status, 1));
 
 $('#rst-order-search')?.addEventListener('input', function () {
@@ -56449,6 +56450,7 @@ async function _rstMiPopulateCatFilter() {
     _rstMi.cats.map(c => `<option value="${c.id}" ${String(c.id) === cur ? 'selected' : ''}>${escHtml(c.name)}</option>`).join('');
 }
 
+window.SearchSelect?.enhance($('#rst-mi-cat-filter'), { searchText: 'Search categories...', emptyText: 'No categories found' });
 $('#rst-mi-cat-filter')?.addEventListener('change', function () {
   _rstMi.catId = this.value;
   _rstMi.page  = 1;
@@ -56531,6 +56533,7 @@ function _rstMiOptRender() {
       </div>
     </div>`).join('');
 
+  window.SearchSelect?.enhanceAll(list);
   const g = el => _rstMiOpt.groups[+el.dataset.gi];
   list.querySelectorAll('.rst-mi-opt-gname').forEach(inp => inp.addEventListener('input', () => { g(inp).name = inp.value; }));
   list.querySelectorAll('.rst-mi-opt-req').forEach(inp => inp.addEventListener('change', () => { g(inp).min = inp.checked ? 1 : 0; }));
@@ -57106,6 +57109,8 @@ $('#rst-ingr-search')?.addEventListener('input', function () {
 const _rstIngrReload = () => rstIngrLoad($('#rst-ingr-search').value.trim());
 $('#rst-ingr-soon-btn')?.addEventListener('click', () => { _rstIngr.soonOnly = !_rstIngr.soonOnly; _rstIngrRender(); });
 $('#rst-ingr-count-btn')?.addEventListener('click', () => window.RstStock.count(_rstIngrReload));
+
+['#rst-ingr-add-unit', '#rst-ingr-edit-unit', '#rst-po-status-sel', '#rst-grn-payment'].forEach(id => window.SearchSelect?.enhance($(id), { searchText: 'Search units...' }));
 
 // ── Add Ingredient ───────────────────────────────────────────────────────────
 $('#rst-ingr-add-btn')?.addEventListener('click', () => {
@@ -66611,7 +66616,7 @@ async function submitDsCreate() {
       { key: 'hotel_front_desk', label: 'Front Desk', desc: 'Check guests in and out, take walk-in guests, change rooms and departure dates' },
       { key: 'hotel_housekeeping', label: 'Housekeeping', desc: 'See the rooms to clean today, start and finish cleaning, choose who cleans, and report problems. No guest names or prices' },
       { key: 'hotel_tours', label: 'Tours & Taxi', desc: 'See the tours and taxis booked for guests, book them, manage services and companies, and record payments. Shows the commission' },
-      { key: 'hotel_companies', label: 'Companies', desc: 'Add travel agents and companies, and set their room prices, credit limit and days to pay' },
+      { key: 'hotel_companies', label: 'Companies', desc: 'Add travel agents and companies with their room prices and credit limit, make their monthly invoices and take payments' },
       { key: 'hotel_discount', label: 'Give discounts', desc: 'Take a % or an amount off a hotel bill, with a reason' },
       { key: 'hotel_reopen_bill', label: 'Open closed bills', desc: 'Open a hotel bill again after check-out to correct a mistake. This cancels its sale' },
       { key: 'hotel_reports', label: 'Reports', desc: 'See hotel income, occupancy, payments, bookings, discounts and tour commission, and download the reports' },

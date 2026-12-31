@@ -294,6 +294,7 @@ class PosCustomerApiController extends Controller
         if ((int) $customer->business_id !== (int) $business->id) abort(403);
         $this->abortUnlessPerm($request, $business, 'pos_customers');
 
+        \Modules\Hotel\Services\HotelCompanyService::ensureNotCompany($customer);
         $customer->delete();
 
         return response()->json(['message' => 'Customer deleted.']);

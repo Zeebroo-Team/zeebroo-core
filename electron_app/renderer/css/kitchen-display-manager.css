@@ -7,6 +7,8 @@
   content: ''; position: absolute; top: 6px; right: 10px; width: 8px; height: 8px; border-radius: 50%;
   background: #22c55e; box-shadow: 0 0 0 2px var(--surface, #fff);
 }
+/* Small button: the dot sits after the name, not on top of it */
+#rb-rst-pos-kds.ribbon-btn-sm.kd-on::after { position: static; flex-shrink: 0; }
 
 /* Drawn at 1280 x 720 so the tickets stay readable in the small preview */
 .kdm-screen iframe { width: 1280px; height: 720px; }

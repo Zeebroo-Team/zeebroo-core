@@ -218,7 +218,7 @@ window.RstReports = (() => {
     $('#rrp-from').value = st.from;
     $('#rrp-to').value   = st.to;
     $('#rrp-type').value = st.type;
-    $('#rrp-type').style.display = st.page === 'stock' ? 'none' : ''; // stock is not split by order type
+    $('#rrp-type').hidden = st.page === 'stock'; // stock is not split by order type
   }
 
   // ── Loading ─────────────────────────────────────────────────────────────
@@ -345,6 +345,7 @@ window.RstReports = (() => {
     const b = e.target.closest('[data-rrp-page]');
     if (b && b.dataset.rrpPage !== st.page) setPage(b.dataset.rrpPage);
   });
+  window.SearchSelect?.enhance($('#rrp-period'), { search: false });
   $('#rrp-period').addEventListener('change', e => {
     // Custom starts from the dates on screen
     if (e.target.value === 'custom') Object.assign(st, range());
@@ -356,6 +357,7 @@ window.RstReports = (() => {
     st[k] = e.target.value;
     load();
   }));
+  window.SearchSelect?.enhance($('#rrp-type'), { search: false });
   $('#rrp-type').addEventListener('change', e => { st.type = e.target.value; load(); });
 
   const body = $('#rrp-body');

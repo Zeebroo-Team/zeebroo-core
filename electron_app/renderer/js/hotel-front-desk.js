@@ -5,7 +5,7 @@
 // Server side: Modules/Hotel FrontDeskApiController.
 window.HotelFrontDesk = (() => {
   const { errorOf, plural, today, addDays, nightsBetween, niceDate } = window.HotelTab;
-  const { stage, balanceOf, cardHtml, cardRow, roomsText } = window.HotelBookings;
+  const { stage, balanceOf, cardHtml, cardRow, roomsText, payerRow } = window.HotelBookings;
   const { settle } = window.HotelBill;
   const DAY = { weekday: 'short', day: 'numeric', month: 'short' };
   const st = { list: 'arrivals', q: '', arrivals: [], in_house: [], loaded: false, seq: 0 };
@@ -111,8 +111,8 @@ window.HotelFrontDesk = (() => {
           <div class="hbk-cols"><div class="hbk-group">${line(b.stays.length === 1 ? 'Room' : 'Rooms', roomsText(b))}${line('Rooms and package', formatMoney(b.total))}
             ${b.charges_total ? line('Extra charges', formatMoney(b.charges_total)) : ''}${b.discount ? line('Discount', `- ${formatMoney(b.discount.amount)}`) : ''}
             ${b.add_ons.map(a => line(a.name, formatMoney(a.amount))).join('')}${b.restaurant_total ? line('Restaurant', formatMoney(b.restaurant_total)) : ''}${b.tours_total ? line('Tours and taxis', formatMoney(b.tours_total)) : ''}</div>
-          <div><div class="hbk-group">${b.paid_total ? line('Paid', `- ${formatMoney(b.paid_total)}`) : ''}${line(due < 0 ? 'To give back' : 'To pay', formatMoney(Math.abs(due)), true)}</div>
-          ${settle.html(b)}
+          <div><div class="hbk-group">${b.company_total > 0 || b.website_total > 0 ? line('Total', formatMoney(b.bill_total)) + payerRow(b) : ''}${b.paid_total ? line('Paid', `- ${formatMoney(b.paid_total)}`) : ''}${line(due < 0 ? 'To give back' : 'To pay', formatMoney(Math.abs(due)), true)}</div>
+          ${settle.html(b, 'hfd-settle')}
           <p class="htl-hint">${early > 0 ? `The guest leaves ${plural(early, 'night')} early and the price stays the same. To charge fewer nights, change the departure date first.`
             : 'The room becomes vacant and dirty, and the bill is saved as a sale.'}</p></div></div>`;
       },
@@ -155,6 +155,7 @@ window.HotelFrontDesk = (() => {
     $('#hfd-window').classList.toggle('is-narrow', !job.wide);
     $('#hfd-title').textContent = job.title;
     $('#hfd-form').innerHTML = job.html();
+    window.HotelTab.pickers($('#hfd-form'));
     $('#hfd-save').textContent = job.save;
     job.live?.();
     $('#hfd-bill').style.display = w.job === 'checkOut' ? '' : 'none';

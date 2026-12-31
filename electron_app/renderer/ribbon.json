@@ -425,8 +425,10 @@
           "label": "Settings",
           "items": [
             { "type": "lg", "id": "rb-rst-billing",       "icon": "fa-percent",            "label": "Billing" },
-            { "type": "lg", "id": "rb-rst-kitchen-printers", "icon": "fa-print",           "label": "Kitchen\nPrinters" },
-            { "type": "lg", "id": "rb-rst-delivery",      "icon": "fa-motorcycle",         "label": "Delivery\nServices", "title": "Food delivery services - own delivery, Uber Eats, PickMe Food and more" }
+            { "type": "stack", "items": [
+              { "type": "sm", "id": "rb-rst-kitchen-printers", "icon": "fa-print",           "label": "Kitchen Printers" },
+              { "type": "sm", "id": "rb-rst-delivery",      "icon": "fa-motorcycle",         "label": "Delivery Services", "title": "Food delivery services - own delivery, Uber Eats, PickMe Food and more" }
+            ]}
           ]
         },
         {
@@ -467,8 +469,10 @@
           "label": "Navigate",
           "items": [
             { "type": "lg", "id": "rb-rst-pos-go-rst",    "icon": "fa-utensils",           "label": "Restaurant" },
-            { "type": "lg", "id": "rb-rst-pos-kds",       "icon": "fa-kitchen-set",        "label": "Kitchen\nDisplay" },
-            { "type": "lg", "id": "rb-rst-pos-kds-settings", "icon": "fa-sliders",            "label": "Display\nSettings" }
+            { "type": "stack", "items": [
+              { "type": "sm", "id": "rb-rst-pos-kds",       "icon": "fa-kitchen-set",        "label": "Kitchen Display" },
+              { "type": "sm", "id": "rb-rst-pos-kds-settings", "icon": "fa-sliders",            "label": "Display Settings" }
+            ]}
           ]
         },
         {
@@ -506,16 +510,20 @@
           "label": "Bookings",
           "items": [
             { "type": "lg", "id": "rb-hotel-add-booking", "icon": "fa-calendar-plus",      "label": "New\nBooking" },
-            { "type": "lg", "id": "rb-hotel-calendar",    "icon": "fa-table-cells",        "label": "Calendar" },
-            { "type": "lg", "id": "rb-hotel-bookings",    "icon": "fa-calendar-check",     "label": "Reservations" }
+            { "type": "stack", "items": [
+              { "type": "sm", "id": "rb-hotel-calendar",    "icon": "fa-table-cells",        "label": "Calendar" },
+              { "type": "sm", "id": "rb-hotel-bookings",    "icon": "fa-calendar-check",     "label": "Reservations" }
+            ]}
           ]
         },
         {
           "label": "Rooms",
           "items": [
             { "type": "lg", "id": "rb-hotel-rooms",       "icon": "fa-bed",                "label": "Rooms" },
-            { "type": "lg", "id": "rb-hotel-add-room",    "icon": "fa-plus",               "label": "Add\nRoom" },
-            { "type": "lg", "id": "rb-hotel-cleaning",    "icon": "fa-broom",              "label": "Housekeeping" }
+            { "type": "stack", "items": [
+              { "type": "sm", "id": "rb-hotel-add-room",    "icon": "fa-plus",               "label": "Add Room" },
+              { "type": "sm", "id": "rb-hotel-cleaning",    "icon": "fa-broom",              "label": "Housekeeping" }
+            ]}
           ]
         },
         {
@@ -528,12 +536,16 @@
           "label": "Rates",
           "items": [
             { "type": "lg", "id": "rb-hotel-types",       "icon": "fa-layer-group",        "label": "Room\nTypes" },
-            { "type": "lg", "id": "rb-hotel-seasons",     "icon": "fa-calendar-days",      "label": "Seasonal\nRates" },
-            { "type": "lg", "id": "rb-hotel-empty",       "icon": "fa-tag",                "label": "Empty\nNights" },
-            { "type": "lg", "id": "rb-hotel-packages",    "icon": "fa-mug-saucer",         "label": "Packages" },
-            { "type": "lg", "id": "rb-hotel-extras",      "icon": "fa-bell-concierge",     "label": "Extra\nCharges" },
-            { "type": "lg", "id": "rb-hotel-billing",     "icon": "fa-percent",            "label": "Bill\nSettings" },
-            { "type": "lg", "id": "rb-hotel-messages",    "icon": "fa-envelope",           "label": "Message\nSettings" }
+            { "type": "stack", "items": [
+              { "type": "sm", "id": "rb-hotel-seasons",     "icon": "fa-calendar-days",      "label": "Seasonal Rates" },
+              { "type": "sm", "id": "rb-hotel-empty",       "icon": "fa-tag",                "label": "Empty Nights" },
+              { "type": "sm", "id": "rb-hotel-packages",    "icon": "fa-mug-saucer",         "label": "Packages" }
+            ]},
+            { "type": "stack", "items": [
+              { "type": "sm", "id": "rb-hotel-extras",      "icon": "fa-bell-concierge",     "label": "Extra Charges" },
+              { "type": "sm", "id": "rb-hotel-billing",     "icon": "fa-percent",            "label": "Bill Settings" },
+              { "type": "sm", "id": "rb-hotel-messages",    "icon": "fa-envelope",           "label": "Message Settings" }
+            ]}
           ]
         },
         {

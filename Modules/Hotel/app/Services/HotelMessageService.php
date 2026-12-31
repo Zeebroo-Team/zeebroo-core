@@ -140,9 +140,9 @@ class HotelMessageService
             'guests'         => (string) $b->lines->sum('guests'),
             'rooms'          => $b->lines->map(fn (HotelBookingLine $l) => "$l->rooms x $l->type_name")->join(', '),
             'package'        => (string) $b->package_name,
-            'total'          => $money($b->bill()['total']),
-            'paid'           => $money($paid),
-            'balance'        => $closed ? '' : $money(round($b->bill()['total'] - $paid, 2)),
+            'total'          => $money(round($b->guestPart() + $b->websitePart(), 2)), // what a company pays is not the guest's business
+            'paid'           => $money(round($paid + $b->websitePart(), 2)),
+            'balance'        => $closed ? '' : $money(round($b->guestPart() - $paid, 2)),
             'given_back'     => $closed ? $money(-1 * (float) $b->payments->where('amount', '<', 0)->sum('amount')) : '',
             'kept'           => $closed ? $money($paid) : '',
             'check_in_time'  => $time($house['check_in_time']),

@@ -10,6 +10,7 @@ use Modules\Hotel\Models\HotelCompany;
 use Modules\Hotel\Models\HotelCompanyPrice;
 use Modules\Hotel\Models\HotelRoomType;
 use Modules\Hotel\Services\HotelCompanyService;
+use Modules\Pos\Models\Sale;
 
 /** Travel agents and companies, and what they pay for a room. */
 class CompanyApiController extends HotelApiController
@@ -21,10 +22,14 @@ class CompanyApiController extends HotelApiController
     public function index(Request $request): JsonResponse
     {
         $business = $this->business($request, self::PERMISSION);
+        // What each one has not paid yet, invoiced or not
+        $owed = Sale::where('business_id', $business->id)->whereIn('pos_customer_id', HotelCompany::where('business_id', $business->id)->whereNotNull('pos_customer_id')->select('pos_customer_id'))
+            ->where('payment_method', Sale::PAYMENT_CREDIT)->where('status', Sale::STATUS_COMPLETED)
+            ->groupBy('pos_customer_id')->selectRaw('pos_customer_id, SUM(total - amount_paid) as owed')->pluck('owed', 'pos_customer_id');
 
         return response()->json(['data' => [
-            'companies' => HotelCompany::with('prices')->withCount('bookings')->where('business_id', $business->id)
-                ->orderByDesc('is_active')->orderBy('name')->get()->map($this->format(...)),
+            'companies' => HotelCompany::with(['prices', 'customer'])->withCount('bookings')->where('business_id', $business->id)
+                ->orderByDesc('is_active')->orderBy('name')->get()->map(fn (HotelCompany $c) => $this->format($c) + ['owed' => round((float) ($owed[$c->pos_customer_id] ?? 0), 2)]),
             'types'     => HotelRoomType::where('business_id', $business->id)->orderBy('price_per_night')->orderBy('name')->get()
                 ->map(fn (HotelRoomType $t) => ['id' => (int) $t->id, 'name' => $t->name, 'price' => (float) $t->price_per_night]),
         ]]);
@@ -87,10 +92,12 @@ class CompanyApiController extends HotelApiController
     /** @return array<string, mixed> */
     private function format(HotelCompany $c): array
     {
+        $limit = $c->customer ? $c->customer->credit_limit : $c->credit_limit; // it can be changed in Customers too
+
         return $c->only(['name', 'kind', 'is_active', 'contact_person', 'phone', 'email', 'address', 'tax_number', 'notes', 'pay_days']) + [
             'id'               => (int) $c->id,
             'discount_percent' => (float) $c->discount_percent,
-            'credit_limit'     => $c->credit_limit === null ? null : (float) $c->credit_limit,
+            'credit_limit'     => $limit === null ? null : (float) $limit,
             'bookings'         => (int) $c->bookings_count,
             'prices'           => $c->prices->map(fn (HotelCompanyPrice $p) => ['room_type_id' => $p->room_type_id, 'price_per_night' => (float) $p->price_per_night])->values(),
         ];

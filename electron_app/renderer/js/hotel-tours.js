@@ -184,7 +184,7 @@ window.HotelTours = (() => {
   const top = (icon, name, big, small) => `<div class="hbk-sum-top"><span class="htl-card-ico"><i class="fa ${icon}"></i></span><div class="hbk-sum-name">${escHtml(name)}</div>
     ${big ? `<div class="hbk-sum-price">${escHtml(big)}</div>` : ''}${small ? `<div class="hbl-sub">${escHtml(small)}</div>` : ''}</div>`;
   const field = (label, id, attrs, value = '', full = false) => `<label class="mac-field${full ? ' rst-pow-full' : ''}">${label}<input class="po-field-input" id="${id}" ${attrs} value="${escAttr(value ?? '')}"></label>`;
-  const select = (label, id, options, value) => `<label class="mac-field">${label}<select class="po-field-input" id="${id}">${Object.entries(options).map(([k, v]) => `<option value="${k}"${k === value ? ' selected' : ''}>${escHtml(v)}</option>`).join('')}</select></label>`;
+  const select = (label, id, options, value) => `<div class="mac-field"><label for="${id}">${label}</label><select class="po-field-input" id="${id}">${Object.entries(options).map(([k, v]) => `<option value="${k}"${k === value ? ' selected' : ''}>${escHtml(v)}</option>`).join('')}</select></div>`;
   const money = 'type="number" min="0" step="0.01" placeholder="0.00" data-wheel-blur';
   /** A line to choose, with a check mark. */
   const pick = (key, id, on, name, small, right = '', rightSmall = '', off = false) => `<button type="button"${off ? ' disabled' : ''} class="hbk-pack hen-gap${on ? ' is-on' : ''}" role="radio" aria-checked="${on}" data-${key}="${id}"><i class="fa ${on ? 'fa-circle-check' : 'fa-circle'}"></i>
@@ -338,6 +338,7 @@ window.HotelTours = (() => {
       const box = $('#hto-form');
       box.className = '';
       box.innerHTML = s.html();
+      window.HotelTab.pickers(box);
       void box.offsetWidth; // restart the slide
       box.className = slide;
       $('#hto-footer').innerHTML = s.footer();

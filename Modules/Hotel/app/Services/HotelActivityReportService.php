@@ -44,12 +44,12 @@ class HotelActivityReportService
         };
 
         return $body + [
-            'description' => 'Money counts on the day it was taken, advances too. Credit that a guest pays later in Customers is not in this report.',
+            'description' => 'Money counts on the day it was taken, advances too. Credit paid later in Customers and payments of company invoices are not in this report, and neither is money that guests paid to a booking website.',
             'tiles'       => [
                 $this->tile('Money received', $sum['net'], 'money', 'taken, less given back'),
                 $this->tile('Taken', $sum['taken'], 'money'),
                 $this->tile('Given back', $sum['given_back'], 'money'),
-                $this->tile('Still to collect', round(array_sum(array_column($owed, 'left')), 2), 'money', $owed === [] ? 'every bill is paid' : 'now, from '.count($owed).(count($owed) === 1 ? ' guest' : ' guests')),
+                $this->tile('Still to collect', round(array_sum(array_column($owed, 'left')), 2), 'money', $owed === [] ? 'every bill is paid' : 'now, from '.count($owed).(count($owed) === 1 ? ' bill' : ' bills')),
             ],
             'chart'       => null,
         ];
@@ -104,7 +104,7 @@ class HotelActivityReportService
     private function owedList(array $owed, string $today): array
     {
         return [
-            'description' => 'What guests have to pay now, whatever dates you pick. For a guest in the hotel it is the bill of the whole stay.',
+            'description' => 'What guests and companies have to pay now, whatever dates you pick. For a guest in the hotel it is the bill of the whole stay.',
             'filter_line' => 'Now, '.$this->period($today, $today),
             'columns'     => [$this->col('booking', 'Booking'), $this->col('guest', 'Guest'), $this->col('phone', 'Phone'), $this->col('state', 'Bill'),
                 $this->col('departure', 'Departure', 'date'), $this->col('total', 'Bill total', 'money'), $this->col('paid', 'Paid', 'money'), $this->col('left', 'Still to pay', 'money')],
@@ -126,11 +126,11 @@ class HotelActivityReportService
             ->get()
             ->map(function (HotelBooking $b): array {
                 $total = $b->bill()['total'];
-                $left = $b->billIsOpen() ? round($total - $b->paid(), 2) : $b->sale->creditDue();
+                $left = $b->billIsOpen() ? round($total - $b->websitePart() - $b->paid(), 2) : $b->sale->creditDue();
 
                 return $this->who($b) + [
                     'phone'     => $b->customer?->phone ?? $b->guest_phone,
-                    'state'     => $b->status === 'checked_in' ? 'In the hotel' : ($b->bill_reopened ? 'Opened again' : 'Customer credit'),
+                    'state'     => $b->status === 'checked_in' ? 'In the hotel' : ($b->bill_reopened ? 'Opened again' : ($b->companyPart() > 0 ? 'Company credit' : 'Customer credit')),
                     'departure' => $b->check_out->format('Y-m-d'),
                     'total'     => $total,
                     'paid'      => round($total - $left, 2),

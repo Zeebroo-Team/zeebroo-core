@@ -13,9 +13,38 @@
 .mac-window.htl-window { width: 560px; }
 .mac-window.htl-window.is-narrow { width: 440px; }
 
-/* Status colours, on the right of the sub-tabs; only the one of the open view shows */
+/* Sub-tabs: same look and motion as the CRM tabs (_slideTabPill in js/app.js). Also in the guide's pictures. */
+:is(#panel-hotel, .hgd-screen) .fin-subnav {
+  --htl-fill: rgba(118, 118, 128, .12); --htl-muted: #6e6e73; --htl-text: #1d1d1f; --htl-blue: #007aff;
+  align-items: center; padding: 10px 16px; border-bottom-color: rgba(0, 0, 0, .08);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+}
+body.dark :is(#panel-hotel, .hgd-screen) .fin-subnav {
+  --htl-fill: rgba(118, 118, 128, .24); --htl-muted: #98989d; --htl-text: #f5f5f7; --htl-blue: #0a84ff;
+  border-bottom-color: rgba(255, 255, 255, .09);
+}
 #panel-hotel .fin-subnav { flex-wrap: wrap; }
-body:not(.touch-layout) #panel-hotel .fin-subnav-btn { padding-inline: 10px; } /* room for the colours on the same line */
+.htl-subnav-track { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; min-width: 0; }
+:is(#panel-hotel, .hgd-screen) .fin-subnav-btn {
+  position: relative; z-index: 1; margin: 0; padding: 5px 10px; border: 0; border-radius: 7px; /* 10px: room for the colours on the same line */
+  font-family: inherit; font-size: 13px; font-weight: 500; color: var(--htl-muted); white-space: nowrap;
+  transition: background .2s, color .2s, transform .25s cubic-bezier(.34, 1.4, .5, 1);
+}
+body.touch-layout #panel-hotel .fin-subnav-btn { padding: 8px 18px; font-size: 14px; }
+:is(#panel-hotel, .hgd-screen) .fin-subnav-btn:hover { background: var(--htl-fill); color: var(--htl-text); }
+:is(#panel-hotel, .hgd-screen) .fin-subnav-btn:active { transform: scale(.95); transition-duration: .08s; }
+:is(#panel-hotel, .hgd-screen) .fin-subnav-btn.active { background: var(--htl-fill); color: var(--htl-text); font-weight: 600; }
+:is(#panel-hotel, .hgd-screen) .fin-subnav-btn.active i { color: var(--htl-blue); }
+#panel-hotel .has-pill .fin-subnav-btn.active { background: transparent; } /* the sliding highlight draws it */
+.htl-subnav-pill {
+  position: absolute; top: 0; left: 0; width: 0; border-radius: 7px; background: var(--htl-fill);
+  opacity: 0; pointer-events: none;
+  transition: transform .5s cubic-bezier(.34, 1.25, .5, 1), width .5s cubic-bezier(.34, 1.25, .5, 1), opacity .25s ease;
+}
+.htl-subnav-pill.no-anim { transition: none; }
+@media (prefers-reduced-motion: reduce) { .htl-subnav-pill, :is(#panel-hotel, .hgd-screen) .fin-subnav-btn { transition: none; } }
+
+/* Status colours, on the right of the sub-tabs; only the one of the open view shows */
 .htl-legend { display: none; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-left: auto; padding: 6px 0 6px 12px; font-size: 12px; font-weight: 600; color: var(--text-muted); }
 #panel-hotel[data-view="desk"] .htl-legend[data-for="desk"],
 #panel-hotel[data-view="calendar"] .htl-legend[data-for="calendar"],

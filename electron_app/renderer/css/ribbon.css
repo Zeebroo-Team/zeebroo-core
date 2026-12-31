@@ -1144,6 +1144,8 @@ body.dark .ribbon-btn-lg:hover  { background: rgba(78,142,247,.15); border-color
   min-width: 120px;
   align-self: stretch;
 }
+/* All its buttons are hidden (permissions, ribbon customise): leave no gap */
+.ribbon-small-stack:not(:has(> button:not([style*="display: none"]))) { display: none; }
 
 .ribbon-btn-sm {
   display: flex;

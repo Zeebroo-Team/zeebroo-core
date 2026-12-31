@@ -119,8 +119,9 @@ class CustomerCreditService
 
     /**
      * Applies a payment to the customer's unpaid credit sales, oldest first —
-     * or only to $saleId when the cashier is paying off one particular bill.
+     * or only to $saleId when the cashier is paying off one particular bill, or several.
      *
+     * @param int|list<int>|null $saleId
      * @return array{reference: string, amount: float, applied: list<array{sale_id: int, sale_number: string, amount: float, remaining_due: float}>}
      */
     public function receivePayment(
@@ -130,7 +131,7 @@ class CustomerCreditService
         float $amount,
         string $paymentMethod = Sale::PAYMENT_CASH,
         ?int $depositAccountId = null,
-        ?int $saleId = null,
+        int|array|null $saleId = null,
     ): array {
         $amount = round($amount, 2);
         if ($amount <= self::MONEY_TOLERANCE) {

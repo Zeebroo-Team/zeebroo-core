@@ -77,6 +77,23 @@ class BillApiController extends HotelApiController
         return $this->answer($request, $this->bills->removeDiscount($this->discounter($request), $booking, $this->by($request)));
     }
 
+    public function billTo(Request $request, int $booking): JsonResponse
+    {
+        $business = $this->staff($request);
+        $billTo = $request->validate(['bill_to' => ['required', Rule::in(HotelBooking::BILL_TO)]])['bill_to'];
+
+        return $this->answer($request, $this->bills->setBillTo($business, $booking, $billTo, $this->by($request)));
+    }
+
+    /** Changes the price of the stay, so the front desk alone cannot do it. */
+    public function source(Request $request, int $booking): JsonResponse
+    {
+        $business = $this->business($request, 'hotel_bookings');
+        $data = $request->validate($this->sourceRules(), self::SOURCE_MESSAGES, self::SOURCE_NAMES);
+
+        return $this->answer($request, $this->bills->setSource($business, $booking, $data['source'] ?? null, $this->by($request)));
+    }
+
     public function pay(Request $request, int $booking): JsonResponse
     {
         $business = $this->staff($request);

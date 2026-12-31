@@ -35,10 +35,10 @@ function hotelPosTables(): void
     $table('pos_sale_reverts', ['business_id', 'pos_sale_id', 'user_id'], ['revert_number', 'reason', 'notes', 'sale_number', 'customer_name', 'payment_method', 'items'],
         ['sale_total', 'sale_cost', 'amount_paid', 'gift_card_refunded', 'returned_total', 'amount_refunded', 'account_reversed', 'stock_restored_qty'], ['sale_sold_at', 'reverted_at']);
     // Looked up by the POS when a sale is taken back; empty here
-    foreach (['pos_sale_returns' => ['pos_sale_id'], 'pos_sale_return_items' => ['pos_sale_return_id'], 'pos_credit_payments' => ['pos_sale_id'], 'job_orders' => ['pos_sale_id'],
+    foreach (['pos_sale_returns' => ['pos_sale_id'], 'pos_sale_return_items' => ['pos_sale_return_id'], 'pos_credit_payments' => ['pos_sale_id', 'business_id', 'pos_customer_id', 'user_id'], 'job_orders' => ['pos_sale_id'],
         'job_order_payments' => ['business_id'], 'pos_gift_card_transactions' => ['pos_sale_id'], 'customer_subscriptions' => ['pos_sale_id'],
         'pos_installment_plans' => ['pos_sale_id'], 'pos_sale_cheques' => ['pos_sale_id'], 'pos_coupons' => []] as $name => $ids) {
-        $table($name, $ids, ['status', 'type', 'payment_method'], ['amount'], ['returned_at', 'paid_at', 'cancelled_at']);
+        $table($name, $ids, ['status', 'type', 'payment_method', 'reference'], ['amount'], ['returned_at', 'paid_at', 'cancelled_at']);
     }
     // Unpaid room service stops a check-out; the restaurant tests replace this with the real table
     $table('restaurant_orders', ['business_id', 'hotel_stay_id'], ['order_number', 'room_name', 'status']);

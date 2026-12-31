@@ -1246,6 +1246,7 @@ class SalesReportService
             'hotel_cash'    => 'Hotel - cash',
             'hotel_card'    => 'Hotel - card',
             'hotel_bank'    => 'Hotel - bank transfer',
+            'hotel_website' => 'Hotel - booking website',
             'hotel_other'   => 'Hotel - other',
             'bank_transfer' => 'Bank transfer',
             'cheque'        => 'Cheque',

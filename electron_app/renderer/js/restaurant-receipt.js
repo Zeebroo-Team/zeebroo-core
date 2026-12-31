@@ -504,6 +504,7 @@
     _rcptApplyMarginVars(el.querySelector('.rcpt-paper'));
     el.querySelector('[data-close]').addEventListener('click', () => { el.style.display = 'none'; });
     const sel = el.querySelector('[data-printer]');
+    window.SearchSelect?.enhanceAll(el);
     const btn = el.querySelector('[data-print]');
     // Start on the printer used last time here, else the receipt printer from Settings - Printer.
     let saved = null;

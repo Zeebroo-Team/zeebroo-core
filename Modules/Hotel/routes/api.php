@@ -8,6 +8,7 @@ use Modules\Hotel\Http\Controllers\Api\CompanyApiController;
 use Modules\Hotel\Http\Controllers\Api\EmptyNightApiController;
 use Modules\Hotel\Http\Controllers\Api\FrontDeskApiController;
 use Modules\Hotel\Http\Controllers\Api\HousekeepingApiController;
+use Modules\Hotel\Http\Controllers\Api\InvoiceApiController;
 use Modules\Hotel\Http\Controllers\Api\MessageApiController;
 use Modules\Hotel\Http\Controllers\Api\RateApiController;
 use Modules\Hotel\Http\Controllers\Api\ReportApiController;
@@ -75,6 +76,9 @@ Route::middleware(['auth:sanctum', EnsureSubscriptionSettled::class, EnsureFeatu
         Route::put('/bookings/{booking}/discount',    [BillApiController::class, 'setDiscount'])->whereNumber('booking')->name('bookings.discount');
         Route::delete('/bookings/{booking}/discount', [BillApiController::class, 'removeDiscount'])->whereNumber('booking')->name('bookings.discount.remove');
 
+        Route::put('/bookings/{booking}/source',      [BillApiController::class, 'source'])->whereNumber('booking')->name('bookings.source');
+        Route::put('/bookings/{booking}/bill-to',     [BillApiController::class, 'billTo'])->whereNumber('booking')->name('bookings.bill-to');
+
         foreach (['pay' => 'payments', 'giveBack' => 'give-back', 'reopen' => 'reopen', 'close' => 'close'] as $action => $path) {
             Route::post("/bookings/{booking}/bill/$path", [BillApiController::class, $action])->whereNumber('booking')->name("bookings.bill.$path");
         }
@@ -112,6 +116,14 @@ Route::middleware(['auth:sanctum', EnsureSubscriptionSettled::class, EnsureFeatu
         Route::post('/companies',             [CompanyApiController::class, 'store'])->name('companies.store');
         Route::put('/companies/{company}',    [CompanyApiController::class, 'update'])->whereNumber('company')->name('companies.update');
         Route::delete('/companies/{company}', [CompanyApiController::class, 'destroy'])->whereNumber('company')->name('companies.destroy');
+
+        // Their monthly invoices
+        Route::get('/invoices',                     [InvoiceApiController::class, 'index'])->name('invoices.index');
+        Route::post('/invoices',                    [InvoiceApiController::class, 'store'])->name('invoices.store');
+        Route::get('/invoices/{invoice}',           [InvoiceApiController::class, 'show'])->whereNumber('invoice')->name('invoices.show');
+        Route::post('/invoices/{invoice}/payments', [InvoiceApiController::class, 'pay'])->whereNumber('invoice')->name('invoices.pay');
+        Route::post('/invoices/{invoice}/email',    [InvoiceApiController::class, 'email'])->whereNumber('invoice')->middleware('throttle:60,1')->name('invoices.email');
+        Route::post('/invoices/{invoice}/cancel',   [InvoiceApiController::class, 'cancel'])->whereNumber('invoice')->name('invoices.cancel');
 
         // Empty night filler: special prices for nights with free rooms
         Route::get('/empty-nights',          [EmptyNightApiController::class, 'index'])->name('empty-nights');

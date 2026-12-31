@@ -194,6 +194,7 @@
     }
     document.body.appendChild(el);
     el.innerHTML = `<div class="mac-window rss-window" tabindex="-1">${render(res.body?.data || {}, currency)}</div>`;
+    window.SearchSelect?.enhanceAll(el);
     el.querySelectorAll('[data-rss-close]').forEach(b => b.addEventListener('click', close));
     el.querySelector('#rss-save').addEventListener('click', () => save(el, currency));
 

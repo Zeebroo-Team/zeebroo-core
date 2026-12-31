@@ -11,7 +11,7 @@ use Modules\Hotel\Models\HotelBooking;
 /** Extra charges, the discount and payments on a guest's bill. Every change is kept in the bill history. */
 class HotelBillService
 {
-    public function __construct(private readonly HotelPaymentService $payments, private readonly HotelRestaurantService $restaurant) {}
+    public function __construct(private readonly HotelPaymentService $payments, private readonly HotelRestaurantService $restaurant, private readonly HotelSourceService $sources) {}
 
     /** @param array{name: string, price: float|string, quantity: float|string, stay_id?: ?int} $data */
     public function addCharge(Business $business, int $bookingId, array $data, string $today, ?string $by): HotelBooking
@@ -69,6 +69,9 @@ class HotelBillService
                 $this->fail('value', 'The discount cannot be more than the bill.');
             }
             $booking->update(['discount_type' => $data['type'], 'discount_value' => $value, 'discount_reason' => $data['reason'], 'discount_by' => $by]);
+            if ($booking->fromWebsite() && (float) $booking->source_paid > $booking->bill()['total']) {
+                $this->fail('value', 'The guest paid '.$this->money($booking->source_paid)." to {$booking->sourceName()}, so the bill cannot be less than that.");
+            }
             $this->log($booking, 'Discount: '.($percent ? rtrim(rtrim(number_format($value, 2), '0'), '.').'%' : $this->money($value)), $data['reason'], $by);
         });
     }
@@ -84,12 +87,37 @@ class HotelBillService
         });
     }
 
+    /** Who pays the bill: see HotelBooking::BILL_TO. */
+    public function setBillTo(Business $business, int $bookingId, string $billTo, ?string $by): HotelBooking
+    {
+        return $this->locked($business, $bookingId, function (HotelBooking $booking) use ($billTo, $by): void {
+            if (! $booking->company_id) {
+                $this->fail('bill_to', 'Choose a company for this booking first.');
+            }
+            if ($booking->bill_to === $billTo) {
+                return;
+            }
+            $booking->update(['bill_to' => $billTo]);
+            $this->log($booking, match ($billTo) {
+                'guest' => 'The guest pays everything',
+                'stay'  => "{$booking->company->name} pays rooms and package",
+                'all'   => "{$booking->company->name} pays everything",
+            }, null, $by);
+        });
+    }
+
+    /** Where the guest booked, the price there and what the website was paid. @param array<string, mixed>|null $source see HotelSourceService::set() */
+    public function setSource(Business $business, int $bookingId, ?array $source, ?string $by): HotelBooking
+    {
+        return $this->locked($business, $bookingId, fn (HotelBooking $booking) => $this->sources->update($booking, $source, $by));
+    }
+
     /** @param array{amount: float|string, method: string, note?: ?string, paid_total: float|string} $data */
     public function pay(Business $business, int $bookingId, array $data, User $user): HotelBooking
     {
         return $this->locked($business, $bookingId, function (HotelBooking $booking) use ($business, $data, $user): void {
             $this->payments->ensureSamePaid($booking, $data['paid_total']);
-            if ((float) $data['amount'] > round($booking->bill()['total'] - $booking->paid(), 2)) {
+            if ((float) $data['amount'] > round($booking->guestPart() - $booking->paid(), 2)) {
                 $this->fail('amount', 'The payment cannot be more than what is left to pay.');
             }
             $this->payments->record($business, $booking, $user, (float) $data['amount'], $data['method'], $data['note'] ?? null);

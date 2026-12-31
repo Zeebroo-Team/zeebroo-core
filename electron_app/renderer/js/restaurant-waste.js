@@ -273,6 +273,7 @@ window.RstWaste = (() => {
       st.from = $v('#rwg-from').value; st.to = $v('#rwg-to').value;
       load(1);
     }));
+    ['#rwg-source', '#rwg-reason'].forEach(id => window.SearchSelect?.enhance($v(id), { searchText: 'Search reasons...', emptyText: 'No reasons found' }));
     $v('#rwg-source').addEventListener('change', e => { st.source = e.target.value; load(1); });
     $v('#rwg-reason').addEventListener('change', e => { st.reason = e.target.value; load(1); });
     $v('#rwg-search').addEventListener('input', e => {

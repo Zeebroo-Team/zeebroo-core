@@ -1,8 +1,8 @@
 /* Hotel > Companies (js/hotel-companies.js). Lists and window parts are the ones of the other hotel-*.css files. */
 .hbk-company { margin-bottom: 14px; }
 /* Company and room type pickers with a search box (js/search-select.js) */
-:is(.hbk-company, .htl-window) .ss-trigger { height: 30px; min-height: 30px; padding: 0 10px; border: 0; border-radius: 6px; font-size: 13px; color: var(--mac-text); background: var(--mac-ctl); box-shadow: 0 0 0 .5px rgba(0,0,0,.14), 0 1px 1.5px rgba(0,0,0,.1); }
-:is(.hbk-company, .htl-window) .ss-trigger:is(:focus-visible, .is-open) { box-shadow: 0 0 0 3px rgba(0,122,255,.38); }
+:is(.hbk-window, .htl-window) .ss-trigger { height: 30px; min-height: 30px; padding: 0 10px; border: 0; border-radius: 6px; font-size: 13px; color: var(--mac-text); background: var(--mac-ctl); box-shadow: 0 0 0 .5px rgba(0,0,0,.14), 0 1px 1.5px rgba(0,0,0,.1); }
+:is(.hbk-window, .htl-window) .ss-trigger:is(:focus-visible, .is-open) { box-shadow: 0 0 0 3px rgba(0,122,255,.38); }
 .hbk-company .ss-trigger.is-placeholder .ss-value { color: inherit; }
 @media (max-width: 700px) { .ss-pop .ss-input { font-size: 16px; } } /* smaller text makes an iPhone zoom in */
 .hco-prices { max-height: 212px; overflow-y: auto; }
@@ -12,9 +12,28 @@
 .hco-price small { display: block; font-size: 11.5px; color: var(--mac-muted); }
 .mac-window .hco-price .po-field-input { flex-shrink: 0; width: 140px; text-align: right; }
 #hotel-companies-view .htl-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-@media (min-width: 721px) { #hco-add { margin-left: auto; } }
+@media (min-width: 721px) { :is(#hco-add, #hin-make) { margin-left: auto; } }
 @media (max-width: 700px) {
   #hco-list { padding: 12px; }
   #hco-window { max-width: calc(100vw - 24px); }
   #hco-window .po-field-input { font-size: 16px; } /* smaller text makes an iPhone zoom in */
+}
+
+/* Invoices (js/hotel-invoices.js) */
+.hbk-company { align-items: start; }
+.hin-ready { display: flex; align-items: center; gap: 12px; width: 100%; margin-bottom: 14px; padding: 11px 14px; border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); border-radius: 12px; background: color-mix(in srgb, var(--accent) 7%, var(--surface)); color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.hin-ready:hover, .hin-ready:focus-visible { outline: none; border-color: var(--accent); }
+.hin-ready > i { color: var(--accent); }
+.hin-ready > span { flex: 1; min-width: 0; }
+.hin-ready :is(b, small) { display: block; overflow-wrap: anywhere; }
+.hin-ready small { font-size: 12px; color: var(--text-muted); }
+.hbk-packs.hin-picks { grid-template-columns: 1fr; }
+.hin-picks, .hin-stays { max-height: 330px; overflow-y: auto; }
+.hin-picks { padding: 2px; }
+.hin-field { display: flex; margin-bottom: 12px; }
+@media (max-width: 700px) {
+  .hbk-company { grid-template-columns: 1fr; }
+  #hin-list { padding: 12px; }
+  #hin-window { max-width: calc(100vw - 24px); }
+  #hin-window .po-field-input { font-size: 16px; }
 }

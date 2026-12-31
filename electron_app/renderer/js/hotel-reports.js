@@ -190,6 +190,7 @@ window.HotelReports = (() => {
     const b = e.target.closest('[data-hre-page]');
     if (b && b.dataset.hrePage !== st.page) setPage(b.dataset.hrePage);
   });
+  window.SearchSelect?.enhance($('#hre-period'), { search: false });
   $('#hre-period').addEventListener('change', e => {
     if (e.target.value === 'custom') Object.assign(st, range()); // start from the dates on screen
     st.period = e.target.value;

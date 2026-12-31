@@ -45,6 +45,9 @@ window.HotelTab = (() => {
   }
   const withAddOns = (base, rates) => Math.round((base + addOns(base, rates).reduce((n, l) => n + l.amount, 0)) * 100) / 100;
 
+  /** Give the dropdowns of a window the look of the app. A long list also gets a search box. */
+  const pickers = root => window.SearchSelect?.enhanceAll(root);
+
   // ── Lists of rooms ──────────────────────────────────────────────────────
   const isGround = f => /^(g|ground)( floor)?$/i.test(f);
   /** "1", "1 floor", "1st floor" and "Floor 1" are all typed by hand and all mean "Floor 1". */
@@ -101,6 +104,7 @@ window.HotelTab = (() => {
       setCount($(`#panel-hotel .fin-subnav-btn[data-hotel="${v}"]`), n, title);
       setCount($(btn), n, title);
     });
+    movePill(); // a number makes its tab wider
     _sbSync(); // copies the numbers to the sidebar
   }
 
@@ -114,6 +118,19 @@ window.HotelTab = (() => {
     if (seq === alertSeq) paintAlerts(res.status === 200 && !res.offline ? res.body?.data || {} : {});
   }
   window.addEventListener('api-hotel-changed', refreshAlerts);
+
+  // ── Highlight under the open tab ────────────────────────────────────────
+  function movePill(instant = false) {
+    const pill = $('#htl-subnav-pill');
+    const btn = $('#htl-subnav-track .fin-subnav-btn.active');
+    if (btn?.offsetWidth) { // the tabs can wrap to a second line
+      pill.style.top = `${btn.offsetTop}px`;
+      pill.style.height = `${btn.offsetHeight}px`;
+    }
+    _slideTabPill(pill, btn, instant);
+  }
+  // The panel starts hidden: place it without sliding when the panel is shown or resized
+  new ResizeObserver(() => movePill(true)).observe($('#htl-subnav-track').parentElement);
 
   // ── Views ───────────────────────────────────────────────────────────────
   const allowed = v => hasMemberPerm(VIEWS[v].perm);
@@ -132,6 +149,7 @@ window.HotelTab = (() => {
       b.classList.toggle('active', b.dataset.hotel === view);
       b.style.display = allowed(b.dataset.hotel) ? '' : 'none';
     });
+    movePill();
     Object.keys(VIEWS).forEach(v => { $(`#hotel-${v}-view`).style.display = v === view ? 'flex' : 'none'; });
     _sbSync();
     VIEWS[view].part().load();
@@ -160,5 +178,5 @@ window.HotelTab = (() => {
     window.HotelBookings.create();
   });
 
-  return { open, go, refresh, refreshAlerts, errorOf, plural, today, addDays, nightsBetween, niceDate, addOns, withAddOns, floorLabel, byFloor, twoLines };
+  return { open, go, refresh, refreshAlerts, errorOf, plural, today, addDays, nightsBetween, niceDate, addOns, withAddOns, floorLabel, byFloor, twoLines, pickers };
 })();

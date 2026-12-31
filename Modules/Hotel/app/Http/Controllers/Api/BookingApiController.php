@@ -54,6 +54,7 @@ class BookingApiController extends HotelApiController
         $data = $request->validate([
             'view' => ['nullable', Rule::in(['upcoming', 'past', 'cancelled', 'all'])],
             'q'    => ['nullable', 'string', 'max:120'],
+            'source' => ['nullable', Rule::in(array_keys(HotelBooking::SOURCES))],
         ]);
         $view = $data['view'] ?? 'upcoming';
 
@@ -66,6 +67,7 @@ class BookingApiController extends HotelApiController
             'all'       => fn (Builder $q) => $q,
         ];
         $base = fn () => HotelBooking::where('business_id', $business->id)
+            ->when($data['source'] ?? null, fn (Builder $q, string $source) => $q->where('source', $source))
             ->when($data['q'] ?? null, fn (Builder $q, string $text) => $this->search($q, $text));
 
         $order = $view === 'upcoming' ? 'asc' : 'desc';
@@ -166,7 +168,7 @@ class BookingApiController extends HotelApiController
         $business = $this->business($request, ...self::DESK);
         $today = $this->today($request);
         $data = $this->validated($request, $business);
-        if ($data['check_in'] !== $today) {
+        if ($data['check_in'] !== $today || ($data['source']['key'] ?? 'direct') !== 'direct') {
             $this->business($request, self::PERMISSION); // the front desk alone books walk-in guests only
         }
 
@@ -220,13 +222,13 @@ class BookingApiController extends HotelApiController
         return '%'.addcslashes($text, '%_\\').'%';
     }
 
-    /** By guest name, phone, company or booking number ("BK-0012", "12"). */
+    /** By guest name, phone, company, website booking number or booking number ("BK-0012", "12"). */
     private function search(Builder $query, string $text): Builder
     {
         $like = $this->like($text);
 
         return $query->where(function (Builder $w) use ($text, $like): void {
-            $w->where('guest_name', 'like', $like)->orWhere('guest_phone', 'like', $like)
+            $w->where('guest_name', 'like', $like)->orWhere('guest_phone', 'like', $like)->orWhere('source_ref', 'like', $like)->orWhere('source_name', 'like', $like)
                 ->orWhereHas('company', fn (Builder $c) => $c->where('name', 'like', $like));
             if (preg_match('/^(?:bk-?)?0*(\d{1,9})$/i', trim($text), $m)) {
                 $w->orWhere('number', (int) $m[1]);
@@ -237,23 +239,24 @@ class BookingApiController extends HotelApiController
     /** @return array<string, mixed> */
     private function validated(Request $request, Business $business): array
     {
-        $data = $request->validate($this->dateRules() + $this->guestRules() + [
+        $data = $request->validate($this->dateRules() + $this->guestRules() + $this->sourceRules() + [
             'lines'                => ['required', 'array', 'min:1'],
             'lines.*.room_type_id' => ['required', 'integer', 'distinct'],
             'lines.*.rooms'        => ['required', 'integer', 'min:1', 'max:1000'],
             'lines.*.guests'       => ['required', 'integer', 'min:1', 'max:10000'],
             'package_id'           => ['nullable', 'integer', Rule::exists('hotel_packages', 'id')->where('business_id', $business->id)],
             'company_id'           => ['nullable', 'integer'], // checked in the service: a booking may keep one that is not used any more
+            'bill_to'              => ['nullable', Rule::in(HotelBooking::BILL_TO)],
             'total'                => ['required', 'numeric', 'min:0'], // what the user saw, compared with the server's own total
             'bill_total'           => ['nullable', 'numeric', 'min:0'], // the same with service charge and tax, for a new booking
             'guest.customer_id'    => ['nullable', 'integer', Rule::exists('pos_customers', 'id')->where('business_id', $business->id)],
             'advance_amount'       => ['nullable', 'numeric', 'min:0'],
             'advance_method'       => ['nullable', Rule::requiredIf((float) $request->input('advance_amount') > 0), Rule::in(array_keys(HotelBooking::PAY_METHODS))],
-        ], $this->dateMessages() + self::GUEST_MESSAGES + [
+        ], $this->dateMessages() + self::GUEST_MESSAGES + self::SOURCE_MESSAGES + [
             'lines.required'           => 'Choose at least one room.',
             'package_id.exists'        => 'This package was deleted. Choose another one.',
             'guest.customer_id.exists' => 'This guest was deleted from Customers. Enter the guest again.',
-        ], $this->dateNames() + self::GUEST_NAMES + [
+        ], $this->dateNames() + self::GUEST_NAMES + self::SOURCE_NAMES + [
             'lines.*.rooms'   => 'number of rooms',
             'lines.*.guests'  => 'number of guests',
             'advance_method'  => 'payment method',

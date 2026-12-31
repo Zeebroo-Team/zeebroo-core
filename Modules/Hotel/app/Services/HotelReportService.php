@@ -323,11 +323,11 @@ class HotelReportService
         }
 
         $bill = $b->bill();
-        $base = round($bill['subtotal'] - $bill['discount'], 2);
-        $service = round($base * (float) $b->service_percent / 100, 2); // as in HotelBooking::addOns()
+        $website = $b->fromWebsite(); // its price has service charge and tax in it
+        $service = round($bill['add_on_base'] * (float) $b->service_percent / 100, 2); // as in HotelBooking::addOns()
         $tax = round(array_sum(array_column($bill['add_ons'], 'amount')) - $service, 2);
         $discounts = $this->spread($bill['discount'], array_column($entries, 'amount'));
-        $net = array_map(fn (array $e, float $d) => $e['amount'] - $d, $entries, $discounts);
+        $net = array_map(fn (array $e, float $d) => $website && $e['part'] !== 'charges' ? 0.0 : $e['amount'] - $d, $entries, $discounts);
         $services = $this->spread($service, $net);
         $taxes = $this->spread($tax, $net);
         foreach ($entries as $i => $e) {

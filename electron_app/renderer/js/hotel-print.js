@@ -45,7 +45,7 @@ window.HotelPrint = (() => {
         sums: [...(r.discount ? [['Discount', minus(r.discount)]] : []), ...r.charges.map(x => [x.name, formatMoney(x.amount)])],
       })),
       total: formatMoney(b.bill_total),
-      payments: payments.map(p => [`${p.amount < 0 ? 'Given back' : 'Paid'}, ${p.at ? `${niceDateOf(p.at)}, ` : ''}${METHODS[p.method] || 'Other'}`, p.amount < 0 ? `+ ${formatMoney(-p.amount)}` : minus(p.amount)]),
+      payments: [...(b.company_total > 0 ? [[`${b.company.name} pays`, minus(b.company_total)]] : []), ...(b.website_total > 0 ? [[`Paid to ${b.source.name}`, minus(b.website_total)]] : []), ...payments.map(p => [`${p.amount < 0 ? 'Given back' : 'Paid'}, ${p.at ? `${niceDateOf(p.at)}, ` : ''}${METHODS[p.method] || 'Other'}`, p.amount < 0 ? `+ ${formatMoney(-p.amount)}` : minus(p.amount)])],
       balance: [due > 0 && b.sale_number ? 'On customer credit' : due < 0 ? 'To give back' : 'To pay', formatMoney(Math.abs(due))],
       taxNumber: printed?.tax_number || '',
       note: printed?.note || DEFAULT_NOTE,
@@ -147,7 +147,7 @@ ${table('Description', c.items.map(i => `<tr><td>${escHtml(i.name)}${i.note ? `<
       body: `<div class="cols">${factsHtml('Stay', [['Arrival', niceDate(b.check_in)], ['Departure', niceDate(b.check_out)], ['Nights', String(nightsBetween(b.check_in, b.check_out))],
           ['Check-in from', time(house.check_in_time)], ['Check-out until', time(house.check_out_time)]])}
         ${factsHtml('Room', [['Room', names || '____________'], ['Room type', b.lines.map(l => `${l.rooms} x ${l.type_name}`).join(', ')], ['Package', b.package_name], ['Guests', String(guests)],
-          ['Total', formatMoney(b.bill_total)], ['Paid', b.paid_total ? formatMoney(b.paid_total) : ''], ['To pay', due > 0 ? formatMoney(due) : '']])}</div>
+          ['Booked from', b.source && [b.source.name, b.source.ref].filter(Boolean).join(', ')], ['Total', b.guest_total + b.website_total > 0 ? formatMoney(b.guest_total + b.website_total) : ''], ['Paid by', b.company_total > 0 ? `${b.company.name}${b.guest_total > 0 ? ' (rooms and package)' : ''}` : ''], [b.website_total > 0 ? 'Paid there' : '', b.website_total > 0 ? formatMoney(b.website_total) : ''], ['Paid', b.paid_total ? formatMoney(b.paid_total) : ''], ['To pay', due > 0 ? formatMoney(due) : '']])}</div>
         <div class="two"><h2>Guest</h2>${blank('Name', b.guest.name)}${blank('ID or passport', b.guest.id_number)}${blank('Phone', b.guest.phone)}${blank('Email', b.guest.email)}
           ${blank('Nationality', b.guest.nationality)}${blank('Date of birth', b.guest.birth_date && niceDate(b.guest.birth_date))}${blank('Address', b.guest.address)}${blank('Vehicle number', b.vehicle_number)}</div>
         ${guests > 1 ? `<div class="two"><h2>Other guests</h2>${Array.from({ length: Math.min(guests - 1, 10) }, () => blank('Name') + blank('ID or passport')).join('')}</div>` : ''}
@@ -159,12 +159,31 @@ ${table('Description', c.items.map(i => `<tr><td>${escHtml(i.name)}${i.note ? `<
   /** The print window: it can print, save a PDF and share. */
   const printA4 = async (bill, options) => window.electronAPI.openInvoicePrint(await a4(bill, options));
 
-  async function savePdf(bill, options) {
-    const doc = await a4(bill, options), api = window.electronAPI;
+  const savePdf = async (bill, options) => saveDoc(await a4(bill, options));
+
+  async function saveDoc(doc) {
+    const api = window.electronAPI;
     // In a browser the print dialog saves the PDF
     const res = api.saveDocPdf ? await api.saveDocPdf(doc) : await api.saveHtmlPdf({ html: doc.html, filename: `${doc.filename}.pdf` });
     if (res?.success) { if (api.saveDocPdf) toast('PDF saved - click to show it in its folder', 'success', () => api.showInFolder(res.path)); }
     else if (!res?.canceled) toast(res?.error || 'Could not save the PDF', 'error');
+  }
+
+  /** A company invoice, as InvoiceApiController sends it. as: 'print' or 'pdf'. */
+  async function invoice(i, as) {
+    const c = i.contact, period = niceDate(`${i.month}-01`, { month: 'long', year: 'numeric' });
+    const sum = (k, v, cls = '') => `<div class="sum ${cls}"><span>${k}</span><b>${escHtml(v)}</b></div>`;
+    const doc = await sheet(i, {
+      title: 'INVOICE', facts: [['Invoice', i.reference], ['Tax number', i.printed?.tax_number]], label: 'Invoice',
+      body: `<div class="cols">${factsHtml('Invoice to', [['Contact', c.contact_person], ['Address', c.address], ['Phone', c.phone], ['Email', c.email], ['Tax number', c.tax_number]], `<p class="name">${escHtml(c.name)}</p>`)}
+          ${factsHtml('Details', [['For', period], ['Date', niceDate(i.issued_on)], ['Pay before', niceDate(i.due_on)]])}</div>
+        <table><thead><tr><th>Guest</th><th>Booking</th><th>Stay</th><th>Room</th><th class="n">Amount</th></tr></thead><tbody>${i.lines.map(l => `<tr><td>${escHtml(l.guest)}${l.covers === 'stay' ? '<small>Rooms and package</small>' : ''}</td>
+          <td>${l.booking}</td><td>${niceDate(l.check_in, SHORT)} - ${niceDate(l.check_out, SHORT)}</td><td>${escHtml(l.rooms)}</td><td class="n">${escHtml(formatMoney(l.amount))}</td></tr>`).join('')}</tbody></table>
+        <div class="sums">${sum('Total', formatMoney(i.total), 'big')}${i.paid > 0 ? sum('Paid', minus(i.paid)) + sum('To pay', formatMoney(i.left), 'last') : ''}</div>
+        <div class="sign"><div>Received by</div><div>For the hotel</div></div>
+        <footer>${escHtml(i.printed?.note || 'Thank you for your business.')}</footer>`,
+    });
+    await (as === 'pdf' ? saveDoc(doc) : window.electronAPI.openInvoicePrint(doc));
   }
 
   // ── Receipt ─────────────────────────────────────────────────────────────
@@ -198,5 +217,5 @@ ${table('Description', c.items.map(i => `<tr><td>${escHtml(i.name)}${i.note ? `<
     await printDoc(`Bill · ${b.reference}`, [{ inner, escpos }]);
   }
 
-  return { a4: printA4, receipt: printReceipt, pdf: savePdf, card };
+  return { a4: printA4, receipt: printReceipt, pdf: savePdf, card, invoice };
 })();

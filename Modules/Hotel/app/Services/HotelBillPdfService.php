@@ -7,7 +7,7 @@ use Modules\Business\Models\Business;
 use Modules\Hotel\Models\HotelBooking;
 use Modules\Pos\Services\PosSettingsService;
 
-/** The guest's bill as a PDF for an email. The printed bill is made on the desktop: js/hotel-print.js. */
+/** The guest's bill and the company invoice as a PDF for an email. The printed ones are made on the desktop: js/hotel-print.js. */
 class HotelBillPdfService
 {
     public function __construct(private readonly HotelSettingsService $settings, private readonly HotelRestaurantService $restaurant) {}
@@ -29,6 +29,22 @@ class HotelBillPdfService
             'printed'  => $this->settings->printed($business),
             'money'    => fn (float $v) => $this->money($business, $v),
             'qty'      => fn (float $v) => (string) round($v, 2),
+        ])->render();
+    }
+
+    /** A company invoice. @param array<string, mixed> $details HotelInvoiceService::details() */
+    public function invoice(Business $business, array $details): string
+    {
+        return Pdf::loadHTML($this->invoiceHtml($business, $details))->setPaper('a4')->output();
+    }
+
+    public function invoiceHtml(Business $business, array $details): string
+    {
+        return view('hotel::invoice-pdf', [
+            'business' => $business,
+            'address'  => trim((string) $business->getSetting(PosSettingsService::KEY_RECEIPT_ADDRESS, '')),
+            'i'        => $details,
+            'money'    => fn (float $v) => $this->money($business, $v),
         ])->render();
     }
 

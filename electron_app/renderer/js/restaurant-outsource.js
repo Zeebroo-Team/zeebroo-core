@@ -99,6 +99,7 @@ window.RstOutsource = (() => {
       </div>
       <div class="rst-mi-opt-empty" id="ros-mi-off"><i class="fa fa-truck-ramp-box"></i>
         <p>Turn this on for food you do not cook yourself. You add its stock with <strong>Outsource GRN</strong>.</p></div>`;
+    window.SearchSelect?.enhance(box.querySelector('#ros-mi-supplier'), { search: true, searchText: 'Search suppliers...', emptyText: 'No suppliers found' });
     box.addEventListener('change', e => {
       // Ready-made food normally goes straight to the customer
       if (e.target.id === 'ros-mi-on' && e.target.checked) $('#ros-mi-kitchen').checked = false;
@@ -317,6 +318,8 @@ window.RstOutsource = (() => {
       `<div class="ros-total ros-list-sum" data-sum></div>
        <button type="button" class="po-btn-ghost" data-close>Close</button>
        <button type="button" class="po-btn-primary" data-new><i class="fa fa-plus"></i> New GRN</button>`, dir);
+    window.SearchSelect?.enhance(view.querySelector('[data-by-supplier]'), { search: true, searchText: 'Search suppliers...', emptyText: 'No suppliers found' });
+    window.SearchSelect?.enhanceAll(view);
     const $in = sel => view.querySelector(sel);
     const sum = W.el.querySelector('[data-sum]');
     let timer = null;
@@ -736,6 +739,7 @@ window.RstOutsource = (() => {
     });
 
     window.SearchSelect?.enhance(q('[data-supplier]'), { placeholder: 'No supplier', search: true, searchText: 'Search suppliers...', emptyText: 'No suppliers found' });
+    window.SearchSelect?.enhanceAll(body);
     drawLines();
     payment();
     loadAccounts();

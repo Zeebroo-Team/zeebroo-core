@@ -300,6 +300,7 @@ window.MenuDesigner = (() => {
               <span style="min-width:0;flex:1">${title}<small>${sub}</small></span>
             </button>`).join('')}
         </div>`).join('')}`;
+    window.SearchSelect?.enhanceAll(byId('mds-side'));
     byId('mds-target').addEventListener('change', e => switchTarget(e.target.value));
 
     const sections = { template: secTemplate, background: secBackground, colors: secColors, header: secHeader, items: secItems, publish: secPublish, qr: secQr, print: secPrint };

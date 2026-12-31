@@ -3,7 +3,9 @@
 namespace Modules\Hotel\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Modules\Pos\Models\Customer;
 
 /** A travel agent or company that sends guests and has its own room prices. Not a tour company: see HotelTourCompany. */
 class HotelCompany extends Model
@@ -14,7 +16,7 @@ class HotelCompany extends Model
 
     protected $fillable = [
         'business_id', 'name', 'kind', 'is_active', 'contact_person', 'phone', 'email', 'address', 'tax_number', 'notes',
-        'discount_percent', 'credit_limit', 'pay_days',
+        'discount_percent', 'credit_limit', 'pay_days', 'pos_customer_id',
     ];
 
     protected $casts = [
@@ -32,6 +34,12 @@ class HotelCompany extends Model
     public function bookings(): HasMany
     {
         return $this->hasMany(HotelBooking::class, 'company_id');
+    }
+
+    /** Its record in Customers, made with the first stay on credit. The credit limit there is the one that counts. */
+    public function customer(): BelongsTo
+    {
+        return $this->belongsTo(Customer::class, 'pos_customer_id');
     }
 
     /**

@@ -295,11 +295,11 @@ window.HotelRooms = (() => {
         ${nameField('Name', d.name, 80, 'e.g. Bed & Breakfast')}
         ${d.id ? '' : chips(['Room only', 'Bed & Breakfast', 'Half Board', 'Full Board'].filter(n => !st.packages.some(p => p.name.toLowerCase() === n.toLowerCase())))}
         ${priceField('Extra price per night', d.price)}
-        <label class="mac-field">Charged for
+        <div class="mac-field"><label for="htl-f-per">Charged for</label>
           <select class="po-field-input" id="htl-f-per">
             <option value="person"${d.charge_per === 'room' ? '' : ' selected'}>Each person</option>
             <option value="room"${d.charge_per === 'room' ? ' selected' : ''}>The whole room</option>
-          </select></label>
+          </select></div>
         ${textField('What is included', d.description, 'Breakfast from 7 to 10 AM...')}</div>`,
       read: () => ({ name: val('htl-f-name'), price: num('htl-f-price'), charge_per: val('htl-f-per'), description: val('htl-f-text') || null }),
       check: b => !b.name ? 'Enter a name for the package.' : b.price === null || b.price < 0 ? 'Enter the extra price. Use 0 when it is free.' : '',
@@ -354,6 +354,7 @@ window.HotelRooms = (() => {
       const box = $('#htl-form');
       box.innerHTML = form.html(values);
       window.SearchSelect?.enhance($('#htl-f-type'), { search: true, searchText: 'Search room types...', emptyText: 'No room types found' });
+      window.HotelTab.pickers(box);
       box.className = '';
       void box.offsetWidth; // restart the slide
       box.className = slide;

@@ -65,6 +65,15 @@ body.dark .hcl-cell.is-full { color: #f87171; }
   .hbk-table .hbk-col-guest { max-width: none; }
 }
 
+/* ── Booked from (js/hotel-source.js) ── */
+.hbk-source { height: 34px; padding: 0 10px; border: 1px solid var(--border-light); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: 13px; }
+.hbk-source:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.finance-toolbar .ss { flex: 0 0 auto; width: 180px; }
+.finance-toolbar .ss-trigger { height: 34px; padding: 0 10px; border-color: var(--border-light); font-size: 13px; }
+.finance-toolbar .ss-trigger.is-placeholder .ss-value { color: inherit; }
+.finance-toolbar .ss:has(> select[hidden]) { display: none; } /* a filter that this list or report does not have */
+.mac-window .mac-field + .hbk-src-own { margin: -6px 0 0; }
+
 /* ── Booking window ── */
 .mac-window.hbk-window { width: 580px; }
 .mac-window.hbk-window.is-narrow { width: 440px; }

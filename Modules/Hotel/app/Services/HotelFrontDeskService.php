@@ -3,6 +3,7 @@
 namespace Modules\Hotel\Services;
 
 use App\Models\User;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\Business\Models\Business;
@@ -19,6 +20,7 @@ class HotelFrontDeskService
         private readonly HotelAvailabilityService $availability,
         private readonly HotelPaymentService $payments,
         private readonly HotelRestaurantService $restaurant,
+        private readonly HotelSourceService $sources,
     ) {}
 
     /** @param list<int> $roomIds one room for every room that was booked */
@@ -110,9 +112,9 @@ class HotelFrontDeskService
             $new = $this->departure($business, $booking, $date, $today);
             $this->ensureSameTotal($new['total'], $total);
             foreach ($booking->lines as $line) {
-                $line->update(['total' => $new['lines'][$line->id], 'normal_total' => $new['normal'][$line->id]]);
+                $line->update(['total' => $new['lines'][$line->id], 'normal_total' => $new['normal'][$line->id], 'own_total' => $new['own'][$line->id]]);
             }
-            $booking->update(['check_out' => $date, 'package_total' => $new['package_total'], 'total' => $new['total']]);
+            $booking->update(['check_out' => $date] + Arr::only($new, ['package_total', 'own_package_total', 'source_price', 'total']));
         });
     }
 
@@ -120,7 +122,9 @@ class HotelFrontDeskService
      * Added nights cost today's prices of the booked room types, or what the company of the booking pays; the nights already agreed keep
      * their price. A shorter stay takes off the average price of the nights that are dropped.
      *
-     * @return array{lines: array<int, float>, normal: array<int, ?float>, package_total: float, total: float}
+     * The hotel sells added nights of a website booking itself, so they cost the hotel's own price with service charge and tax.
+     *
+     * @return array{lines: array<int, float>, normal: array<int, ?float>, own: array<int, ?float>, package_total: float, own_package_total: ?float, source_price: ?float, total: float}
      */
     private function departure(Business $business, HotelBooking $booking, string $date, string $today): array
     {
@@ -137,14 +141,15 @@ class HotelFrontDeskService
             $this->fail('check_out', 'A stay can be '.HotelBooking::MAX_NIGHTS.' nights at most.');
         }
         $oldNights = count($this->availability->nights($in, $old));
-        $packageTotal = (float) $booking->package_total;
+        $packageTotal = $ownPackage = $this->sources->ownPackage($booking);
+        $cost = fn (HotelBookingLine $l) => (float) ($l->own_total ?? $l->total); // before the price of a website
 
         if ($date > $old) {
             $types = $this->availability->byType($business->id, $old, $date, $today, $booking->id, $booking->company);
             // Nights before today have been slept in already
             $this->availability->ensureFree($booking->stays->countBy('room_type_id')->all(), $types, fn (string $night) => $night < $today);
             $added = fn (HotelBookingLine $l, string $key): float => array_sum(array_column($types[$l->room_type_id]['nights'] ?? [], $key)) * $l->rooms;
-            $lines = $booking->lines->mapWithKeys(fn (HotelBookingLine $l) => [$l->id => round((float) $l->total + $added($l, 'price'), 2)])->all();
+            $lines = $booking->lines->mapWithKeys(fn (HotelBookingLine $l) => [$l->id => round($cost($l) + $added($l, 'price'), 2)])->all();
             $normal = $booking->lines->mapWithKeys(fn (HotelBookingLine $l) => [$l->id => $l->normal_total === null ? null
                 : round((float) $l->normal_total + $added($l, 'normal'), 2)])->all();
             $package = $booking->package_id ? HotelPackage::find($booking->package_id) : null;
@@ -153,13 +158,26 @@ class HotelFrontDeskService
                 : $packageTotal / $oldNights; // the package was deleted: keep what it cost
             $packageTotal = round($packageTotal + $perNight * ($nights - $oldNights), 2);
         } else {
-            $lines = $booking->lines->mapWithKeys(fn (HotelBookingLine $l) => [$l->id => round((float) $l->total * $nights / $oldNights, 2)])->all();
+            $lines = $booking->lines->mapWithKeys(fn (HotelBookingLine $l) => [$l->id => round($cost($l) * $nights / $oldNights, 2)])->all();
             $normal = $booking->lines->mapWithKeys(fn (HotelBookingLine $l) => [$l->id => $l->normal_total === null ? null
                 : round((float) $l->normal_total * $nights / $oldNights, 2)])->all();
             $packageTotal = round($packageTotal * $nights / $oldNights, 2);
         }
 
-        return ['lines' => $lines, 'normal' => $normal, 'package_total' => $packageTotal, 'total' => round(array_sum($lines) + $packageTotal, 2)];
+        $quote = $booking->replicate(); // a copy, so asking for a price changes nothing
+        if ($booking->fromWebsite()) {
+            $more = round(array_sum($lines) + $packageTotal - $booking->lines->sum($cost) - $ownPackage, 2);
+            $quote->source_price = round($date > $old ? (float) $booking->source_price + $more + array_sum(array_column($booking->addOns($more), 'amount'))
+                : (float) $booking->source_price * $nights / $oldNights, 2);
+            if ((float) $quote->source_price < (float) $booking->source_paid) {
+                $this->fail('check_out', 'The guest paid '.number_format((float) $booking->source_paid, 2)." to {$booking->sourceName()} for the whole stay. If the website gives money back, change that amount in the booking first.");
+            }
+        }
+        $priced = $this->sources->price($quote, $booking->lines->map(fn (HotelBookingLine $l) => ['rooms' => $l->rooms, 'total' => $lines[$l->id]])->values()->all(), $packageTotal);
+        $ids = $booking->lines->pluck('id')->all();
+
+        return ['lines' => array_combine($ids, array_column($priced, 'total')), 'normal' => $normal, 'own' => array_combine($ids, array_column($priced, 'own_total')),
+            'package_total' => (float) $quote->package_total, 'own_package_total' => $quote->own_package_total, 'source_price' => $quote->source_price, 'total' => (float) $quote->total];
     }
 
     /** Run a change on a booking in the given status, one at a time per hotel. */

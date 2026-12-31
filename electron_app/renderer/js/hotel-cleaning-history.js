@@ -95,6 +95,7 @@ window.HotelCleaningHistory = (() => {
     st.list = tab.dataset.list;
     if (st.meta) render(); else paintBar();
   });
+  window.SearchSelect?.enhance($('#hch-period'), { search: false });
   $('#hch-period').addEventListener('change', e => {
     if (e.target.value === 'custom') { // start from the dates on screen
       Object.assign(st, range());
