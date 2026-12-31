@@ -33,7 +33,7 @@
                 <span class="register-steps__dot @if($initialStep === 2) is-active @endif" data-step-dot="2"></span>
             </span>
         </p>
-        <p class="sub">{{ __('New accounts receive standard user access. Administrative roles are assigned separately by your organization.') }}</p>
+        <p class="sub">{{ __('Create your owner account, then set up your business. You can invite your team later.') }}</p>
         <form method="post" action="{{ route('register.submit') }}" autocomplete="on" id="registerForm" class="register-form">
             @csrf
             <input type="hidden" name="register_step" id="registerStepField" value="{{ old('register_step', $initialStep) }}">

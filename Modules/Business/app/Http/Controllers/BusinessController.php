@@ -85,6 +85,7 @@ class BusinessController extends Controller
             ? $business->payments()
                 ->where('payment_type', Payment::TYPE_SUBSCRIPTION)
                 ->whereIn('payment_status', [Payment::STATUS_PENDING, Payment::STATUS_FAILED, Payment::STATUS_CANCELED])
+                ->whereNull('metadata->superseded')
                 ->latest()
                 ->first()
             : null;
@@ -94,8 +95,11 @@ class BusinessController extends Controller
             'latestLiteRelease' => $latestLiteRelease,
             'currentPackage' => $isOwner ? $business->package : null,
             'detectedOs' => $this->detectOsFromUserAgent($request->userAgent() ?? ''),
+            // Phones can't run the desktop app - the page puts the web app first for them.
+            'isPhone' => (bool) preg_match('/Android|iPhone|iPad|iPod/i', $request->userAgent() ?? ''),
             'pendingPayment' => $pendingPayment,
             'isOwner' => $isOwner,
+            'canSwitchPlan' => $isOwner && $business->hasUnpaidFirstPlan(),
         ]);
     }
 
@@ -472,10 +476,12 @@ class BusinessController extends Controller
             'features' => ['nullable', 'array'],
             'features.*' => ['boolean'],
             'multi_warehouse_branch' => ['nullable', Rule::in(['0', '1'])],
-            'branch_name' => ['required', 'string', 'max:255'],
+            // The 3-step wizard doesn't ask for a location: the first one is named after the
+            // business and its details are filled in later from the branch settings.
+            'branch_name' => ['nullable', 'string', 'max:255'],
             'branch_description' => ['nullable', 'string', 'max:5000'],
             'branch_address' => ['nullable', 'string', 'max:2000'],
-            'branch_phone' => ['required', 'string', 'max:40'],
+            'branch_phone' => ['nullable', 'string', 'max:40'],
             'branch_email' => ['nullable', 'email', 'max:255'],
             'data_storage_type' => ['required', Rule::in(['online', 'self_hosted'])],
             'data_agreement_accepted' => ['required_if:data_storage_type,online', 'nullable', 'accepted'],
@@ -537,12 +543,12 @@ class BusinessController extends Controller
 
         $multiEnabled = ($validated['multi_warehouse_branch'] ?? '0') === '1';
         $branchData = [
-            'name' => $validated['branch_name'],
+            'name' => $validated['branch_name'] ?? $validated['name'],
             'description' => $validated['branch_description'] ?? null,
             'address' => $validated['branch_address'] ?? null,
             'phone' => $validated['branch_phone'] ?? null,
-            'email' => $validated['branch_email'] ?? null,
-            'is_active' => $request->boolean('branch_is_active'),
+            'email' => $validated['branch_email'] ?? $request->user()->email,
+            'is_active' => $request->boolean('branch_is_active', true),
         ];
 
         DB::transaction(function () use ($business, $multiEnabled, $branchData): void {

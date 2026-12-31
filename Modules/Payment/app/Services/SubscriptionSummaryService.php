@@ -70,7 +70,7 @@ class SubscriptionSummaryService
             // An extra-users checkout that was never paid is just an abandoned
             // offer (nothing is owed) — keep it out of "Due & Upcoming".
             'items' => $payments
-                ->reject(fn (Payment $p) => $p->isExtraUsers() && ! $p->isSucceeded())
+                ->reject(fn (Payment $p) => ($p->isExtraUsers() || $p->isSuperseded()) && ! $p->isSucceeded())
                 ->map(fn (Payment $p) => $this->formatPayment($p))
                 ->values()
                 ->all(),
@@ -144,6 +144,8 @@ class SubscriptionSummaryService
             if ($payment->payment_type === Payment::TYPE_SUBSCRIPTION
                 && in_array($payment->payment_status, $actionable, true)
                 && $payment->due_at === null
+                // An abandoned plan change owes nothing (see Payment::isPlanChange()).
+                && ! $payment->isPlanChange()
             ) {
                 $payment->update(['due_at' => Payment::dueAtFor($payment->business)]);
             }

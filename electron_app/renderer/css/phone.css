@@ -1,0 +1,639 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   Phone layout (web app opened on a phone)
+   ───────────────────────────────────────────────────────────────────────────
+   Every rule sits in one max-width query, so the desktop app and normal browser
+   windows are not touched. Loaded last. Keep the 640px in step with
+   PHONE_SCREEN in js/app.js.
+
+   Nothing in normal flow may be wider than the screen: phones then widen the
+   whole page, and every full-screen window (position: fixed) is cut off.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+#phone-cart-bar, #phone-order-bar, #phone-tabbar, #phone-more, #phone-home, .phone-head, .phone-filter-btn { display: none; }
+
+@keyframes phone-sheet-in {
+  from { opacity: 0; transform: translateY(24px); }
+  to   { opacity: 1; transform: none; }
+}
+
+@media (max-width: 640px) {
+  /* The browser's address bar covers the bottom of a 100vh page. */
+  html, body, #app-shell { height: 100dvh; }
+  body { --titlebar-h: 56px; --card-r: 16px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif; }
+  body:not(.dark) { --bg: #f3f5fa; --border-light: #e9ecf3; --card-shadow: 0 1px 2px rgba(20,30,60,.04), 0 4px 16px rgba(20,30,60,.05); }
+  body.dark { --card-shadow: none; }
+  .key-hint { display: none; }
+
+  /* Phones zoom in on fields with smaller text. */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea { font-size: 16px !important; }
+
+  /* ── One header: page title (business name on Home), search, bell, actions, profile ── */
+  #titlebar { overflow: visible; padding: 0 8px 0 16px; background: var(--bg); }
+  .tb-left, .tb-title, .tb-sep-v, .tb-sub-chip, .tb-profile-info, .tb-profile-arrow, .tb-acct-btn, #rb-fullscreen { display: none !important; }
+  .phone-head { display: flex; align-items: center; }
+  #phone-back {
+    width: 36px; height: 40px; margin-left: -12px; justify-content: center;
+    border: 0; background: none; color: var(--accent); font-size: 18px; cursor: pointer;
+  }
+  #phone-back[hidden], #phone-page-title[hidden], #phone-tools-btn[hidden] { display: none; }
+  #phone-page-title { flex: 1; min-width: 0; display: block; font-size: 22px; font-weight: 700; letter-spacing: -.02em; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tb-right { min-width: 0; gap: 0; padding: 0; justify-content: flex-end; }
+  .tb-search, #phone-tools-btn, .rb-notif-btn {
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    width: 40px; min-width: 40px; height: 40px; margin: 0; padding: 0; border: 0; border-radius: 50%;
+    background: none; color: var(--text); font-size: 17px; cursor: pointer; box-shadow: none;
+  }
+  .tb-search i, .rb-notif-btn i, #phone-tools-btn i { font-size: 17px; color: var(--text); }
+  .tb-search span, .rb-notif-btn > span:last-child { display: none; }
+  .tb-profile-btn { width: 44px; height: 44px; padding: 0; justify-content: center; border: 0; background: none; }
+  .tb-avatar { width: 32px; height: 32px; }
+  #tb-biz-wrap, #tb-branch-wrap { display: none !important; }
+  body.phone-on-home .tb-right { flex: 1; }
+  body.phone-on-home #tb-biz-wrap { display: block !important; order: -1; margin-right: auto; min-width: 0; }
+  #tb-biz-btn { max-width: 100%; height: 40px; gap: 8px; padding: 0; border: 0; background: none; }
+  #tb-biz-btn > i:first-child { display: none; }
+  #tb-biz-name { max-width: none; min-width: 0; font-size: 22px; font-weight: 700; letter-spacing: -.02em; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tb-sw-menu, .tb-acct-menu, .tb-profile-menu, .rb-notif-menu {
+    position: fixed !important; top: calc(var(--titlebar-h) + 4px) !important; bottom: auto !important;
+    left: 12px !important; right: 12px !important; width: auto !important; max-width: none !important;
+    max-height: calc(100dvh - var(--titlebar-h) - 16px); overflow-y: auto; border-radius: var(--card-r);
+  }
+  .tpm-item { min-height: 42px; font-size: 14px; }
+
+  /* ── The ribbon is gone ── */
+  #ribbon { border: 0; }
+  #ribbon-tabrow { display: none; }
+
+  /* The ribbon's own buttons, as a sheet from the bottom. */
+  #ribbon #ribbon-body { display: none; }
+  body.phone-tools-open #ribbon { z-index: 400; }
+  body.phone-tools-open #ribbon::before { content: ''; position: fixed; inset: 0; background: rgba(0,0,0,.4); }
+  body.phone-tools-open #ribbon #ribbon-body {
+    display: block; position: fixed; left: 0; right: 0; bottom: 0;
+    height: auto; min-height: 0; max-height: 75dvh; overflow: hidden auto;
+    padding: 16px 12px calc(16px + env(safe-area-inset-bottom));
+    border-radius: 16px 16px 0 0; box-shadow: 0 -8px 32px rgba(0,0,0,.2);
+    animation: phone-sheet-in .22s ease;
+  }
+  .ribbon-page.active { display: block; }
+  .ribbon-group { padding: 0; margin-bottom: 14px; }
+  .ribbon-group.ribbon-group::before { display: none; }
+  .ribbon-group--section { margin-left: 0; }
+  .ribbon-group-label { order: -1; padding: 0 4px 6px; text-align: left; font-size: 12px; font-weight: 600; }
+  .ribbon-group-content { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0; }
+  .ribbon-small-stack { display: contents; }
+  .ribbon-btn-lg, .ribbon-btn-sm {
+    flex-direction: row; justify-content: flex-start; align-items: center; gap: 10px;
+    width: 100%; height: auto; min-height: 46px; padding: 6px 12px;
+    border: 0; border-radius: 10px; background: var(--surface2);
+    font-size: 13px; text-align: left; white-space: normal;
+  }
+  .ribbon-btn-lg i, .ribbon-btn-lg.primary i, .ribbon-btn-sm i { width: 20px; font-size: 16px; text-align: center; }
+  .ribbon-btn-lg br, .ribbon-page kbd { display: none; }
+  .ribbon-counter-col { grid-column: 1 / -1; }
+
+  #phone-tabbar {
+    display: flex; flex-shrink: 0; position: relative; z-index: 60; padding: 0 8px env(safe-area-inset-bottom);
+    background: var(--surface); box-shadow: 0 -1px 0 var(--border-light), 0 -6px 20px rgba(20,30,60,.05);
+  }
+  #phone-tabbar button {
+    flex: 1; min-width: 0; height: 62px; border: 0; background: none; color: var(--text-muted);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
+    font: inherit; font-size: 11px; font-weight: 600; cursor: pointer;
+  }
+  #phone-tabbar button i { font-size: 20px; }
+  #phone-tabbar button.active { color: var(--accent); }
+  #phone-tabbar .is-main { justify-content: flex-end; padding-bottom: 9px; }
+  #phone-tabbar .is-main i {
+    display: flex; align-items: center; justify-content: center; width: 52px; height: 52px; margin-top: -26px;
+    border-radius: 50%; border: 4px solid var(--bg); box-sizing: content-box;
+    background: linear-gradient(145deg, var(--accent), var(--accent-dark)); color: #fff;
+    box-shadow: 0 6px 16px color-mix(in srgb, var(--accent) 35%, transparent);
+  }
+  .cashier-mode #phone-tabbar { display: none; }
+
+  /* ── More: a grid of sections; a section opens its list of pages ── */
+  body.phone-more-open #phone-more {
+    display: block; position: fixed; z-index: 50; left: 0; right: 0;
+    top: var(--titlebar-h); bottom: calc(62px + env(safe-area-inset-bottom));
+    overflow-y: auto; padding: 8px 16px 40px; background: var(--bg);
+    animation: phone-sheet-in .2s ease;
+  }
+  .phone-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .phone-tile {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+    min-height: 104px; padding: 12px 6px; border: 0; border-radius: var(--card-r);
+    background: var(--surface); box-shadow: var(--card-shadow); color: var(--text);
+    font: inherit; font-size: 12.5px; font-weight: 600; line-height: 1.25; text-align: center; cursor: pointer;
+  }
+  .phone-ico {
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    width: 44px; height: 44px; border-radius: 14px; font-size: 18px;
+    background: color-mix(in srgb, var(--c, var(--accent)) 13%, var(--surface)); color: var(--c, var(--accent));
+  }
+  .phone-list { overflow: hidden; border-radius: var(--card-r); background: var(--surface); box-shadow: var(--card-shadow); }
+  .phone-row {
+    display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 16px;
+    border: 0; background: none; color: var(--text); font: inherit; font-size: 15px; text-align: left; cursor: pointer;
+  }
+  .phone-row + .phone-row { box-shadow: inset 0 1px 0 var(--border-light); }
+  .phone-row .phone-ico { width: 38px; height: 38px; border-radius: 12px; font-size: 15px; }
+  .phone-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+  .phone-row-main b { font-size: 14.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .phone-row-main small { font-size: 12.5px; color: var(--text-muted); }
+  .phone-row-end { font-size: 14.5px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .phone-row > .fa-chevron-right { font-size: 12px; color: var(--text-light); }
+  .phone-more-extra { margin-top: 16px; }
+  .phone-tile:active, .phone-quick button:active, .phone-row:active { opacity: .65; }
+
+  /* Page tabs inside a section: pills that scroll sideways. */
+  .fin-subnav, .inv-subnav {
+    gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 4px 16px 12px !important; border: 0; background: var(--bg);
+  }
+  .fin-subnav::-webkit-scrollbar, .inv-subnav::-webkit-scrollbar { display: none; }
+  .fin-subnav > *, .inv-subnav > * { flex-shrink: 0; }
+  .fin-subnav .fin-subnav-btn, .inv-subnav .inv-subnav-btn {
+    height: 36px; margin: 0; padding: 0 14px; border: 0; border-radius: 18px;
+    background: var(--surface); color: var(--text-muted); font-size: 13px; font-weight: 600; box-shadow: var(--card-shadow);
+  }
+  .fin-subnav .fin-subnav-btn i, .inv-subnav .inv-subnav-btn i { display: none; }
+  .fin-subnav .fin-subnav-btn.active, .inv-subnav .inv-subnav-btn.active { background: var(--accent); color: #fff; }
+
+  /* ── Sales and Products: search, one filter button, then cards ── */
+  .phone-filter-btn {
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 46px; height: 46px;
+    border: 0; border-radius: 14px; background: var(--surface); color: var(--text); font-size: 16px;
+    box-shadow: var(--card-shadow); cursor: pointer;
+  }
+  .phone-filters-open .phone-filter-btn { background: var(--accent); color: #fff; }
+  .inv-toolbar, .finance-toolbar { flex-wrap: wrap; height: auto; gap: 10px; padding: 0 16px 12px; border: 0; background: var(--bg); }
+  .finance-search-wrap, .inv-search-wrap { flex: 1 1 0; min-width: 0; max-width: none; height: 46px; border: 0; border-radius: 14px; background: var(--surface); box-shadow: var(--card-shadow); }
+  .finance-search-wrap input, .inv-search-wrap input { width: 100%; height: 100%; border: 0; background: none; box-shadow: none; }
+  #inv-refresh, #inv-cat-filter:not(:has(.inv-chip ~ .inv-chip)) { display: none; }
+  #inv-cat-filter { order: 5; flex: 1 1 100%; overflow-x: auto; scrollbar-width: none; }
+  #sal-list-view:not(.phone-filters-open) .sal-mode-filter,
+  #sal-list-view:not(.phone-filters-open) .sal-period-bar > :not(#sal-txn-datebar),
+  #inv-list-view:not(.phone-filters-open) .inv-import-btn,
+  #inv-list-view:not(.phone-filters-open) .inv-filter-bar { display: none !important; }
+  .phone-filters-open .inv-toolbar::after { content: ''; order: 5; flex: 0 0 100%; margin-top: -10px; } /* buttons start on their own row */
+  .inv-import-btn { order: 6; flex: 1 1 40%; justify-content: center; height: 40px; border-radius: 12px; }
+  .inv-filter-bar { padding: 0 16px 12px; border: 0; background: var(--bg); }
+  .inv-filter-group { flex: 1 1 100%; }
+  .inv-filter-label { width: 58px; font-size: 13px; }
+  .inv-filter-label i { display: none; }
+  .inv-filter-group select { flex: 1; height: 42px; border-radius: 12px; }
+  .sal-mode-filter { width: 100%; }
+  .sal-mode-opt { flex: 1; white-space: nowrap; }
+  .sal-period-bar { padding: 0 16px 12px; gap: 10px; border: 0; background: var(--bg); }
+  #sal-txn-datebar { width: 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  #sal-txn-datebar > * { flex-shrink: 0; }
+  #inv-new-product-btn {
+    position: fixed; z-index: 40; right: 16px; bottom: calc(80px + env(safe-area-inset-bottom));
+    width: 56px; height: 56px; padding: 0; justify-content: center; border-radius: 18px; font-size: 0;
+    box-shadow: 0 8px 20px color-mix(in srgb, var(--accent) 40%, transparent);
+  }
+  #inv-new-product-btn i { font-size: 20px; margin: 0; }
+  .inv-footer, .finance-footer { border: 0; background: var(--bg); font-size: 12px; }
+  #panel-sales .sal-content-card { margin: 0; padding: 0 16px; border: 0; border-radius: 0; background: var(--bg); box-shadow: none; }
+  .sal-kpi-bar { gap: 10px; margin-bottom: 12px; overflow-x: auto; scrollbar-width: none; border: 0; background: none; }
+  .sal-kpi-item { flex: 1 0 auto; min-width: 104px; padding: 12px 14px; border: 0; border-radius: var(--card-r); background: var(--surface); }
+  .sal-kpi-label { white-space: nowrap; }
+  .sal-kpi-val { font-size: 18px; white-space: nowrap; }
+
+  .sal-tbl, .sal-tbl tbody, .inv-table, .inv-table tbody { display: block; width: 100%; min-width: 0; }
+  .sal-tbl thead, .inv-table thead { display: none; }
+  .inv-table-wrap { padding: 0 16px 80px; background: var(--bg); overflow-x: hidden; }
+  #panel-sales tr[data-sal-id], #inv-list-view tr.inv-row {
+    display: grid; align-items: center; margin: 0 0 10px; padding: 14px 16px;
+    border: 0; border-radius: var(--card-r); background: var(--surface); box-shadow: var(--card-shadow);
+  }
+  #panel-sales tr[data-sal-id] td, #inv-list-view tr.inv-row td { display: block; width: auto; padding: 0; border: 0; background: none; box-shadow: none; }
+  #panel-sales tr[data-sal-id] {
+    grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px;
+    grid-template-areas: "ref amt" "cust cust" "date status";
+  }
+  #panel-sales tr[data-sal-id] td:nth-child(1) { grid-area: ref; font-size: 15px; color: var(--text); }
+  #panel-sales tr[data-sal-id] td:nth-child(1) > i { display: none; }
+  #panel-sales tr[data-sal-id] td:nth-child(2) { grid-area: date; }
+  #panel-sales tr[data-sal-id] td:nth-child(3) { grid-area: cust; font-size: 13.5px; color: var(--text); }
+  #panel-sales tr[data-sal-id] td:nth-child(6) { grid-area: status; text-align: right; }
+  #panel-sales tr[data-sal-id] td:nth-child(7) { grid-area: amt; font-size: 16px; }
+  #panel-sales tr[data-sal-id] td.is-empty, #panel-sales tr[data-sal-id] td:nth-child(4),
+  #panel-sales tr[data-sal-id] td:nth-child(5), #panel-sales tr[data-sal-id] td:nth-child(8) { display: none; }
+  #panel-sales tr.sal-row-overdue { box-shadow: inset 3px 0 0 #ef4444, var(--card-shadow); }
+
+  /* One sale: its actions in a row, each item as name + total over quantity x price. */
+  #sal-detail-view { background: var(--bg); }
+  #sal-detail-view .inv-detail-header { flex-wrap: wrap; height: auto; gap: 10px; padding: 0 16px 12px; border: 0; background: none; }
+  #sal-detail-view .inv-back-btn { border: 0; background: none; padding: 0; height: 36px; color: var(--accent); font-size: 15px; }
+  #sal-detail-title { display: none; }
+  #sal-detail-view .inv-detail-actions { display: flex; flex: 1 1 100%; gap: 8px; margin: 0; }
+  #sal-detail-view .sal-action-btn { flex: 1; min-width: 0; height: 42px; padding: 0 6px; justify-content: center; border: 0; border-radius: 13px; background: var(--surface); box-shadow: var(--card-shadow); font-size: 12.5px; white-space: nowrap; }
+  #sal-detail-body { margin: 0 16px 16px; padding: 16px !important; border: 0; border-radius: var(--card-r); background: var(--surface); }
+  #sal-detail-body .sal-detail-meta { gap: 14px 24px; }
+  #sal-detail-body .sal-items-tbl, #sal-detail-body .sal-items-tbl tbody { display: block; }
+  #sal-detail-body .sal-items-tbl thead, #sal-detail-body .sal-items-tbl td:nth-child(4), #sal-detail-body .sal-items-tbl td:nth-child(6) { display: none; }
+  #sal-detail-body .sal-items-tbl tr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 6px; padding: 12px 0; border-bottom: 1px solid var(--border-light); }
+  #sal-detail-body .sal-items-tbl td { display: block; padding: 0; border: 0; }
+  #sal-detail-body .sal-items-tbl td:nth-child(1) { grid-area: 1 / 1 / 2 / 3; font-size: 14.5px; font-weight: 600; }
+  #sal-detail-body .sal-items-tbl td:nth-child(2) { grid-area: 2 / 1; color: var(--text-muted); }
+  #sal-detail-body .sal-items-tbl td:nth-child(2)::after { content: ' x'; }
+  #sal-detail-body .sal-items-tbl td:nth-child(3) { grid-area: 2 / 2; color: var(--text-muted); text-align: left; }
+  #sal-detail-body .sal-items-tbl td:nth-child(5) { grid-area: 1 / 3; font-size: 14.5px; }
+  .sal-totals { max-width: none; }
+
+  #inv-list-view tr.inv-row { grid-template-columns: 48px minmax(0, 1fr) auto; gap: 2px 12px; grid-template-areas: "img name price" "img name stock"; }
+  #inv-list-view tr.inv-row td:nth-child(2) { grid-area: img; }
+  #inv-list-view tr.inv-row td:nth-child(2) > * { width: 48px; height: 48px; border-radius: 14px; border: 0; }
+  #inv-list-view tr.inv-row td:nth-child(3) { grid-area: name; line-height: 1.5; overflow: hidden; }
+  #inv-list-view .inv-name { font-size: 15px; font-weight: 600; }
+  #inv-list-view tr.inv-row td:nth-child(5) { grid-area: price; font-size: 15px; font-weight: 700; color: var(--text); text-align: right; }
+  #inv-list-view tr.inv-row td:nth-child(6) { grid-area: stock; font-size: 12.5px; color: var(--text-muted); text-align: right; }
+  #inv-list-view tr.inv-row td:nth-child(6)::before { content: 'Stock '; }
+  #inv-list-view tr.inv-row td:nth-child(1), #inv-list-view tr.inv-row td:nth-child(4), #inv-list-view tr.inv-row td:nth-child(7) { display: none; }
+
+  /* ── File menu: its pages as a strip on top ── */
+  #backstage.open { flex-direction: column; }
+  #backstage-sidebar { width: 100%; flex-direction: row; overflow-x: auto; scrollbar-width: none; }
+  #backstage-sidebar > * { flex-shrink: 0; width: auto; }
+  .bs-page { padding: 16px; }
+
+  .tpm-item:has(#toggle-touch-layout) { display: none !important; }
+
+  /* The floating helper sits on top of the buttons in the bottom corner. */
+  #guide-char-wrap { display: none !important; }
+
+  /* ── The other sections: search on its own row, then their buttons ── */
+  .finance-toolbar .finance-search-wrap { flex: 1 1 100%; }
+  #sal-list-view .finance-search-wrap { flex: 1 1 0; }
+  .finance-toolbar > :is(button, select) { min-height: 42px; border-radius: 12px; }
+  .finance-toolbar > :is(.po-btn-primary, .po-btn-ghost) { flex: 1 1 auto; justify-content: center; }
+
+  /* Restaurant, CRM, Mail and Online Store tabs: the same pills as every other section */
+  .content-panel > .fin-subnav { background: var(--bg) !important; border: 0 !important; }
+  .content-panel > .fin-subnav :is(.rst-subnav-track, .crm-subnav-track, .ecom-subnav-track) { gap: 8px !important; }
+  .content-panel > .fin-subnav :is(.rst-subnav-pill, .crm-subnav-pill, .ecom-subnav-pill) { display: none; }
+  .content-panel > .fin-subnav .fin-subnav-btn {
+    height: 36px; padding: 0 14px !important; border-radius: 18px !important; font-size: 13px !important; font-weight: 600 !important;
+    background: var(--surface) !important; color: var(--text-muted) !important;
+  }
+  .content-panel > .fin-subnav .fin-subnav-btn.active { background: var(--accent) !important; color: #fff !important; }
+
+  .pm-welcome-card { flex-direction: column; align-items: flex-start; gap: 14px; padding: 20px; }
+  .pm-welcome-body { width: 100%; }
+  .pm-welcome-actions { flex-wrap: wrap; }
+  .pm-welcome-actions > button { flex: 1 1 auto; justify-content: center; min-height: 44px; white-space: nowrap; }
+  .att-custom-range { width: 100%; height: 44px; box-sizing: border-box; }
+  .att-date { flex: 1; min-width: 0; width: 0; }
+
+  /* Bills, loans, rentals, properties…: details on top, the figures in a row under them */
+  :is(.bill-card, .loan-card) { flex-wrap: wrap; border: 0; border-radius: var(--card-r); box-shadow: var(--card-shadow); }
+  :is(.bill-card-ribbon, .loan-card-ribbon) { position: absolute; inset: 0 auto 0 0; }
+  :is(.bill-card-main, .loan-card-main) { flex: 1 1 calc(100% - 80px); padding: 14px 44px 12px 0; }
+  :is(.bill-card-name, .loan-card-name) { flex: 1 0 100%; max-width: none; font-size: 15px; }
+  .bill-progress-wrap { margin: 22px -30px 2px 0; }
+  :is(.bill-card, .loan-card) > .bill-stat {
+    flex: 1 1 0; align-items: flex-start; min-width: 0; padding: 10px 14px 12px 16px; border-left: 0; border-top: 1px solid var(--border-light);
+  }
+  .bill-stat-val { overflow-wrap: anywhere; }
+  .bill-delete-btn { position: absolute; top: 8px; right: 8px; width: 36px; height: 36px; margin: 0; opacity: 1; }
+
+  /* Restaurant orders and bookings: name on the left, amount and state on the right */
+  .rst-order-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; align-items: center; padding: 14px 16px; border-radius: var(--card-r); }
+  .rst-order-row > * { min-width: 0; margin: 0; width: auto; }
+  .rst-order-row > .rst-order-num { grid-area: 1 / 1; white-space: nowrap; font-size: 14.5px; }
+  .rst-order-row > .rst-order-total { grid-area: 1 / 2; text-align: right; font-size: 15px; }
+  .rst-order-row > .rst-order-info { grid-area: 2 / 1; }
+  .rst-order-row > .rst-status-badge { grid-area: 2 / 2; justify-self: end; }
+  .rst-order-row > .rst-order-type-lbl { grid-area: 3 / 1; justify-self: start; }
+  .rst-order-row > .rst-order-time { grid-area: 3 / 2; text-align: right; }
+  .rsv-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: start; padding: 14px 16px; border-radius: var(--card-r); }
+  .rsv-row > * { min-width: 0; margin: 0; }
+  .rsv-meta { flex-wrap: wrap; }
+  .rsv-meta > span { white-space: nowrap; }
+  .rsv-acts { grid-column: 1 / -1; display: flex; }
+  .rsv-acts .rsv-btn { height: 42px; }
+  .rsv-acts .rsv-btn:not(.icon) { flex: 1; justify-content: center; }
+  .rsv-acts .rsv-btn.icon { width: 42px; }
+  .svc-subnav-label { display: none !important; }
+  .svc-subnav-group { gap: 8px !important; margin: 0 !important; padding: 0 !important; border: 0 !important; }
+
+  /* CRM relation: its tabs get a row of their own */
+  .crm-relation-bar { flex-wrap: wrap !important; height: auto !important; gap: 8px; padding: 4px 16px 10px !important; }
+  .crm-relation-bar .inv-detail-breadcrumb { display: none; }
+  .crm-relation-bar .inv-tabs { order: 9; flex: 1 0 100% !important; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .crm-relation-bar .inv-tab { flex: none; height: 40px; }
+  .crm-relation-bar .inv-back-btn { margin-right: auto; }
+  .crm-relation-bar > .svc-form-btn { height: 36px; min-width: 0; margin: 0 !important; padding: 0 8px !important; }
+  .crm-relation-bar .inv-back-btn { padding: 0 8px; height: 36px; }
+  .crm-rd-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px !important; }
+
+  .svc-chip-bar { width: 100%; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .svc-chip { flex-shrink: 0; }
+  .lm-stat-item { min-width: 0; }
+  .lm-stat-val { overflow-wrap: anywhere; }
+  #crm-dash-range { max-width: 100%; overflow-x: auto; scrollbar-width: none; box-sizing: border-box; }
+
+  /* ── Mail: write a message ── */
+  .mail-compose-scroll { padding: 4px 16px 20px !important; }
+  .mail-compose-toolbar { flex-wrap: wrap !important; }
+  .mail-compose-title { flex: 1 0 100% !important; }
+  .mail-compose-toolbar .mail-mac-btn { flex: 1 1 auto !important; justify-content: center !important; min-height: 40px !important; }
+  .mail-compose-field--tokens { flex-wrap: wrap !important; padding-block: 10px !important; }
+  .mail-compose-field--tokens .mail-token-chips { flex: 1 0 100% !important; }
+  .mail-compose-field--tokens .mail-compose-tokens-hint { order: -1 !important; margin-left: auto !important; }
+  .mail-compose-field--tokens .mail-compose-label { order: -2 !important; }
+
+  /* ── Team inbox: folders on top, then the list or the open conversation ── */
+  #mp-inbox-view > div:has(> .mp-ib-nav) { flex-direction: column; gap: 10px; }
+  .mp-ib-nav { flex-direction: row; align-items: center; gap: 8px; width: auto; overflow: auto hidden; scrollbar-width: none; }
+  .mp-ib-nav > * { flex: none; margin: 0; }
+  .mp-ib-folders, .mp-ib-projects { flex-direction: row; gap: 8px; }
+  .mp-ib-folder { width: auto; height: 36px; flex: none; }
+  .mp-ib-nav-label, .mp-ib-projects:not(:has(button)), .mp-cal-hint { display: none; }
+  .mp-ib-toolbar { flex-wrap: wrap; }
+  .mp-ib-search { order: 9; flex: 1 0 100%; max-width: none; margin: 0; }
+  .mp-ib-pager { margin-left: auto; }
+  .mp-ib-list { width: 100%; min-width: 0; border: 0; }
+  .mp-ib-split:not(:has(.mp-ib-row.is-open)) .mp-ib-reader,
+  .mp-ib-split:has(.mp-ib-row.is-open) .mp-ib-list { display: none; }
+
+  /* ── Restaurant till: the menu fills the screen, the order opens over it ── */
+  .rst-pos-body { flex-direction: column; }
+  #rst-pos-left { min-height: 0; }
+  #rst-pos-cart { display: none; width: 100%; flex: 1; min-height: 0; border: 0; }
+  body.phone-order-open #rst-pos-cart { display: flex; }
+  body.phone-order-open #rst-pos-left { display: none; }
+  body.phone-order-open:has(#panel-rst-pos.active) #phone-tabbar { display: none; }
+  #rst-pos-search-bar { flex-wrap: wrap; height: auto; }
+  #rst-pos-search { flex: 1 1 150px; min-width: 0; }
+  #rst-pos-cart-hdr { height: 56px; }
+  .rst-pos-hdr-left { flex: 1; min-width: 0; }
+  #rst-pos-cart-hdr .cart-hdr-btn { flex: none !important; box-shadow: none; }
+  #rst-pos-cart-hdr #rst-pos-clear-btn, #rst-pos-cart-hdr #rst-pos-print-btn { width: 40px; height: 40px; font-size: 15px; }
+  .rst-pos-input { height: 44px; font-size: 16px; }
+
+  /* ── Sales reports ── */
+  .srp-bar { padding: 0 16px 10px; border: 0; background: var(--bg); }
+  .srp-reports { display: flex; overflow-x: auto; scrollbar-width: none; margin: 0 -16px 10px; padding: 0 16px; }
+  .srp-report { flex: none; padding: 8px 14px 8px 8px; border: 0; box-shadow: var(--card-shadow); white-space: nowrap; }
+  .srp-report small { display: none; }
+  .srp-bar-row, .srp-filters { gap: 8px; }
+  .srp-filters { flex: 1 1 100%; }
+  .srp-control { flex: 1 1 100%; min-width: 0; height: 44px; border-radius: 12px; }
+  .srp-control select { flex: 1; min-width: 0; }
+  .srp-control input[type="date"] { flex: 1; width: auto; min-width: 0; }
+  .srp-kpis { gap: 10px; }
+  .srp-kpi { padding: 14px; border: 0; border-radius: var(--card-r); box-shadow: var(--card-shadow); }
+  .srp-kpi-val { font-size: 18px; white-space: normal; overflow-wrap: anywhere; }
+  .srp-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .srp-stat { border-left: 0; }
+  .srp-stat b { white-space: normal; }
+  .srp-grid, .srp-grid-main, .srp-detail { grid-template-columns: minmax(0, 1fr); }
+  .srp-tabs { overflow-x: auto; scrollbar-width: none; }
+  .srp-tab { flex-shrink: 0; }
+  .srp-table-wrap { max-height: none; overflow: visible; }
+
+  /* ── Notices: rows on the Home screen (js/phone.js); only an unpaid bill shows everywhere ── */
+  #email-verify-bar, #trial-bar { display: none !important; }
+  .billing-alert-bar { gap: 8px !important; margin: 0 16px 10px; padding: 8px 12px !important; border: 0; border-radius: var(--card-r); font-size: 12.5px; }
+  .billing-alert-bar > span { flex: 1; min-width: 0; }
+  .billing-alert-bar .po-btn-primary { flex-shrink: 0; padding: 8px 12px; font-size: 12.5px; white-space: nowrap; }
+  #statusbar { display: none !important; }
+
+  /* ── Home ── */
+  .home-topbar, .home-subnav, .home-right-panel { display: none !important; }
+  #panel-home { background: var(--bg); }
+  .home-body { overflow-y: auto; flex-direction: column; }
+  .home-main { flex: none; width: 100%; overflow: visible; }
+  body.phone-home-root .home-body { display: none; }
+  body.phone-home-root #phone-home { display: block; flex: 1; min-height: 0; overflow-y: auto; padding: 4px 16px 36px; }
+  .phone-hello { margin-bottom: 12px; font-size: 14px; color: var(--text-muted); }
+  .phone-hero {
+    position: relative; overflow: hidden; padding: 20px; border-radius: 22px; color: #fff;
+    background: linear-gradient(140deg, var(--accent) 0%, var(--accent-dark) 100%);
+    box-shadow: 0 12px 28px color-mix(in srgb, var(--accent) 28%, transparent);
+  }
+  .phone-hero-label { font-size: 13.5px; font-weight: 500; opacity: .9; }
+  .phone-hero-value { margin-top: 4px; font-size: 34px; font-weight: 700; letter-spacing: -.03em; line-height: 1.15; font-variant-numeric: tabular-nums; }
+  .phone-hero-value small { margin-left: 6px; font-size: 15px; font-weight: 600; letter-spacing: 0; opacity: .85; }
+  .phone-hero-value.is-long { font-size: 27px; }
+  .phone-hours { display: flex; align-items: flex-end; gap: 3px; height: 44px; margin: 16px 0 14px; }
+  .phone-hours span { flex: 1; min-height: 4px; border-radius: 3px; background: rgba(255,255,255,.28); }
+  .phone-hours span.has-sales { background: #fff; }
+  .phone-hero-stats { display: flex; }
+  .phone-hero-stats div { flex: 1; min-width: 0; }
+  .phone-hero-stats b { display: block; font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .phone-hero-stats small { font-size: 12px; opacity: .85; }
+  .phone-notices { margin-top: 14px; }
+  .phone-quick { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px 8px; margin: 24px 0 4px; }
+  .phone-quick button {
+    display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 0; border: 0; background: none;
+    color: var(--text); font: inherit; font-size: 12px; font-weight: 500; cursor: pointer;
+  }
+  .phone-quick .phone-ico { width: 56px; height: 56px; border-radius: 18px; font-size: 21px; }
+  .phone-h { display: flex; align-items: center; justify-content: space-between; margin: 26px 0 10px; font-size: 17px; font-weight: 700; letter-spacing: -.01em; color: var(--text); }
+  .phone-h button { padding: 6px 0 6px 16px; border: 0; background: none; color: var(--accent); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+  .phone-empty { padding: 26px 20px; text-align: center; font-size: 14px; color: var(--text-muted); }
+  .phone-empty button { display: block; margin: 14px auto 0; height: 44px; padding: 0 22px; border: 0; border-radius: 14px; background: var(--accent); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+  .tds-chart-section, .tds-mid-row { grid-template-columns: minmax(0, 1fr) !important; }
+  .han-charts-row { flex-direction: column; }
+  .han-charts-row > * { flex: none; width: 100%; }
+  .tds-prf-row { min-width: 560px; }
+  .tds-prf-row, .tds-prf-row * { white-space: nowrap; }
+  :has(> .tds-prf-row) { overflow-x: auto; }
+  #home-view-flow { flex: none; height: 60dvh; }
+
+  /* ── Guided setup window ── */
+  #bwz-overlay .bwz-titlebar { padding: 0 12px; gap: 8px; }
+  #bwz-overlay:not(.bwz-intro) .bwz-titlebar-brand { display: none; }
+  #bwz-overlay .bwz-titlebar-end { width: auto; }
+  #bwz-overlay .bwz-steps { justify-content: flex-start; overflow: hidden; }
+  #bwz-overlay .bwz-step-connector { display: none; }
+  #bwz-overlay .bwz-step { flex-shrink: 0; }
+  #bwz-overlay .bwz-step:not(.active) { padding: 5px 3px; }
+  #bwz-overlay .bwz-pos-row { grid-template-columns: minmax(0, 1fr); }
+  #bwz-overlay .bwz-footer { flex-wrap: wrap; height: auto; gap: 8px; padding: 10px 14px; }
+  #bwz-overlay .bwz-footer button { white-space: nowrap; }
+  #bwz-overlay .bwz-footer-right { gap: 8px; margin-left: auto; }
+  #bwz-overlay .bwz-footer-right .bwz-btn-skip { padding: 0 6px; }
+  #bwz-overlay .bwz-footer .bwz-btn-skip i { display: none; }
+  #bwz-overlay .bwz-footer-dismiss { order: 9; flex: 1 1 100%; margin: 0; justify-content: space-between; }
+  #bwz-overlay .bwz-intro-panel button { white-space: nowrap; }
+  #bwz-overlay .bwz-intro-panel .bwz-start-opt { white-space: normal; }
+
+  .bwz-ps-method-row { flex-direction: column; grid-template-columns: minmax(0, 1fr); }
+  .bwz-ps-method-btn { width: 100%; }
+
+  /* ── Add Business window: numbers only, except the current step ── */
+  .bbwz-card, .bbwz-card.is-max {
+    width: calc(100vw - 16px); min-width: 0; max-width: none;
+    height: calc(100dvh - 16px); min-height: 0; max-height: none;
+  }
+  .bbwz-head-step { display: none; }
+  .bbwz-card > .bwz-track { padding: 12px 16px; }
+  .bbwz-card .bwz-track-step:not(.active) .bwz-track-lbl { display: none; }
+  .bbwz-card .bwz-track-line { margin: 0 8px; }
+  .bbwz-card > .bwz-panel { padding: 18px 16px; }
+
+  /* ── Users and roles: the list, then its details below ── */
+  .um-body, .psm-roles-body { flex-direction: column; overflow-y: auto; }
+  .um-list-col { width: 100% !important; min-width: 0 !important; flex: none; border-right: 0; border-bottom: 1px solid var(--border); overflow: visible; }
+  .um-detail-col { flex: none; overflow: visible; padding: 16px; }
+  .um-toolbar, .psm-roles-toolbar { flex-wrap: wrap; gap: 10px; }
+  .um-toolbar-right { width: 100%; }
+  .um-search { flex: 1; min-width: 0; }
+  .um-search input { width: 100%; }
+  .um-add-btn { white-space: nowrap; }
+
+  .qap-input-prefixed { padding-left: 46px !important; }
+
+  /* ── Restaurant guide window ── */
+  .rgd-brand, .rgd-step-conn { display: none; }
+  .rgd-steps { justify-content: flex-start; overflow: hidden; }
+  .rgd-step { flex-shrink: 0; }
+  .rgd-footer { flex-wrap: wrap; height: auto; gap: 8px; }
+  .rgd-footer button { white-space: nowrap; }
+  .rgd-footer-right { margin-left: auto; }
+  .rgd-footer-dismiss { order: 9; width: 100%; justify-content: space-between; }
+
+  /* ── POS setup window ── */
+  .psw-overlay { padding: 12px; }
+  .psw-card { max-width: 100%; max-height: calc(100dvh - 24px); }
+  .psw-header { padding: 16px; }
+  .psw-header > :last-child { min-width: 0; }
+  .psw-header-sub { white-space: normal; }
+  .psw-steps { padding: 12px 16px; }
+  .psw-body { padding: 16px; overflow-y: auto; min-height: 0; }
+  .psw-footer { flex-wrap: wrap; gap: 10px; padding: 12px 16px; }
+  .psw-footer-left, .psw-footer-right { width: 100%; justify-content: space-between; }
+  .psw-footer-right { order: -1; }
+  .psw-footer-right .psw-step-counter { margin-right: auto; }
+
+  /* ── POS: products fill the screen, the cart opens over them ── */
+  #pos-body { position: relative; flex-direction: column; background: var(--bg); }
+  #pos-tab-bar { height: 44px; margin: 0 16px 10px; border: 0; border-radius: 14px; background: var(--surface); }
+  #pos-tab-bar:not(:has(.pos-tab ~ .pos-tab)) { display: none; } /* one sale at a time: no tabs */
+  #product-grid-area { min-width: 0; min-height: 0; }
+  #product-search-bar, #service-search-bar, #rental-search-bar, #dynamic-search-bar {
+    height: 48px; margin: 0 16px 12px; padding: 0 14px; border: 0; border-radius: 14px; background: var(--surface); box-shadow: var(--card-shadow);
+  }
+  #product-search-bar { order: -1; }
+  #product-search-bar input, #service-search-bar input, #rental-search-bar input, #dynamic-search-bar input { height: 44px; padding: 0; border: 0; background: none; }
+  #product-search-bar .sb-icon-btn, #service-search-bar .sb-icon-btn, #rental-search-bar .sb-icon-btn, #dynamic-search-bar .sb-icon-btn, .cat-scroll-arrow { display: none !important; }
+  #pos-mode-bar { gap: 20px; padding: 0 16px; overflow-x: auto; scrollbar-width: none; border: 0; background: none; }
+  .pos-mode-btn { flex-shrink: 0; margin: 0; padding: 4px 0 8px; font-size: 15px; color: var(--text-muted); }
+  .pos-mode-btn.active { color: var(--text); border-bottom: 3px solid var(--accent); }
+  .pos-mode-btn i, .pos-mode-btn kbd { display: none; }
+  #category-filter-wrap { padding: 0; border: 0; background: none; }
+  #category-filter { gap: 8px; padding: 12px 16px; scrollbar-width: none; }
+  #category-filter::-webkit-scrollbar { display: none; }
+  .cat-chip, .cat-chip-recent, .cat-chip-discount, .cat-chip-campaign {
+    flex-shrink: 0; padding: 8px 14px; border: 0; background: var(--surface); color: var(--text-muted); font-size: 13px; font-weight: 600; box-shadow: var(--card-shadow);
+  }
+  #category-filter .cat-chip.active { background: var(--text); color: var(--surface); }
+  #product-grid, #service-grid, #rental-grid, #dynamic-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 2px 16px 20px; background: none; }
+  .product-card { gap: 4px; padding: 10px 10px 14px; border: 0; border-radius: 18px; box-shadow: var(--card-shadow); }
+  .product-card:hover { transform: none; }
+  .product-card:active { transform: scale(.97); }
+  .product-card.kbd-selected { box-shadow: var(--card-shadow); outline: 0; }
+  .product-card img, .product-card .p-icon { aspect-ratio: 4 / 3; margin-bottom: 6px; border-radius: 12px; }
+  .product-card .p-icon { background: color-mix(in srgb, var(--accent) 8%, var(--surface)); color: color-mix(in srgb, var(--accent) 55%, var(--surface)); font-size: 30px; }
+  .product-card .p-name { padding: 0 4px; font-size: 14.5px; font-weight: 600; }
+  .product-card .p-meta { padding: 0 4px; font-size: 12px; }
+  .product-card .p-price { padding: 4px 4px 0; font-size: 16px; color: var(--accent); }
+
+  #phone-cart-bar, #phone-order-bar {
+    display: flex; align-items: center; gap: 12px; flex-shrink: 0;
+    width: calc(100% - 32px); height: 54px; margin: 0 16px 30px; padding: 0 18px;
+    border: 0; border-radius: 18px; background: var(--accent); color: #fff;
+    font: inherit; font-size: 15.5px; font-weight: 700; cursor: pointer;
+    box-shadow: 0 8px 20px color-mix(in srgb, var(--accent) 35%, transparent);
+  }
+  :is(#phone-cart-bar, #phone-order-bar).is-empty { background: var(--surface); color: var(--text-muted); font-weight: 600; box-shadow: var(--card-shadow); }
+  :is(#phone-cart-bar, #phone-order-bar) .pcb-total { margin-left: auto; font-variant-numeric: tabular-nums; }
+
+  #cart-area { display: none; width: 100%; flex: 1; min-height: 0; border-left: 0; background: var(--bg); }
+  body.phone-cart-open #cart-area { display: flex; }
+  body.phone-cart-open #product-grid-area, body.phone-cart-open #pos-tab-bar { display: none; }
+  body.phone-cart-open:has(#panel-pos.active) #phone-tabbar { display: none; }
+  body.phone-cart-open #phone-cart-bar, body.phone-order-open #phone-order-bar { height: 48px; margin: 0; width: 100%; justify-content: center; border-radius: 0; background: var(--surface); color: var(--accent); box-shadow: none; padding-bottom: env(safe-area-inset-bottom); }
+  #cart-header { gap: 8px; padding: 0 16px 12px; border: 0; background: none; }
+  #cart-header .cart-icon-wrap, #cart-session-name { display: none; }
+  .cart-hdr-btn, .cart-hdr-btn + .cart-hdr-btn { flex: 1; width: auto; height: 42px; margin: 0; border: 0; border-radius: 13px; background: var(--surface); color: var(--text); font-size: 15px; box-shadow: var(--card-shadow); }
+  .cart-hdr-btn--danger, .cart-hdr-btn + .cart-hdr-btn--danger { color: #ef4444; }
+  #cart-items { padding: 2px 16px 12px; }
+  .cart-item, .cart-item--selected { gap: 10px; margin-bottom: 10px; padding: 12px 8px 12px 14px; border: 0; border-radius: var(--card-r); background: var(--surface); box-shadow: var(--card-shadow); }
+  .cart-item .ci-name { min-width: 0; font-size: 14.5px; color: var(--text); }
+  .cart-item .ci-price { min-width: 62px; font-size: 14.5px; color: var(--text); text-align: right; }
+  .ci-qty { display: flex; align-items: center; gap: 0; padding: 2px; border-radius: 11px; background: var(--surface2); }
+  .ci-qty-btn { width: 32px; height: 32px; border: 0; border-radius: 9px; background: var(--surface); color: var(--accent); font-size: 17px; font-weight: 700; }
+  .ci-qty-input { width: 34px; height: 32px; padding: 0; border: 0; background: none; font-weight: 700; text-align: center; }
+  .ci-remove { width: 30px; height: 36px; }
+  #cart-footer { padding: 16px 16px 10px; border: 0; border-radius: 22px 22px 0 0; box-shadow: 0 -6px 24px rgba(20,30,60,.07); }
+  .cart-totals .row { font-size: 14px; }
+  .cart-totals .row.total { font-size: 20px; }
+  #checkout-btn { height: 54px; border-radius: 16px; font-size: 16.5px; }
+  .cart-quick-create button { height: 38px; border: 0; border-radius: 12px; background: var(--surface2); font-size: 12.5px; }
+
+  /* ── Checkout: full screen, one scrolling column ── */
+  #checkout-modal { padding: 0; }
+  .co-modal { width: 100%; height: 100dvh; border: 0; border-radius: 0; }
+  .co-body { flex-direction: column; overflow-y: auto; }
+  .co-body > * { width: 100% !important; flex: none !important; overflow: visible !important; border-right: 0 !important; }
+  /* Each item: name and total on top; quantity, price and discount below. */
+  .co-mid-col-hdr { display: none; }
+  .co-mid .co-ir, .co-mid.co-has-tax .co-ir {
+    grid-template-columns: 30px auto auto minmax(0, 1fr) auto;
+    grid-template-areas: "icon name name name total" "icon qty price tax disc";
+    gap: 6px 8px;
+  }
+  .co-ir-icon { grid-area: icon; }
+  .co-ir-name { grid-area: name; }
+  .co-ir-total { grid-area: total; }
+  .co-ir-qty { grid-area: qty; }
+  .co-ir-qty::after { content: ' x'; }
+  .co-ir-price { grid-area: price; }
+  .co-ir-tax { grid-area: tax; }
+  .co-ir-disc { grid-area: disc; }
+
+  /* Same cards and blue as the rest of the phone app. */
+  .co-modal, .co-left, .co-mid, .co-right { background: var(--bg); }
+  .co-left, .co-right { padding: 14px 16px; }
+  .co-header { border-top: 0; border-bottom: 0; padding: 12px 16px; background: var(--bg); }
+  .co-header-icon, .co-header-sub { display: none; }
+  .co-header-title { font-size: 22px; letter-spacing: -.02em; }
+  .co-close { width: 40px; height: 40px; border: 0; border-radius: 50%; background: var(--surface); }
+  .co-panel-label, .co-mid-hdr { font-size: 13px; letter-spacing: 0; text-transform: none; color: var(--text); }
+  .co-panel-label > i, .co-mid-hdr > i, .co-mid-hdr .co-panel-label i { display: none; }
+  .co-sum-rows, .co-calc-rows { border: 0; border-radius: var(--card-r); background: var(--surface); box-shadow: var(--card-shadow); }
+  .co-sum-row:first-child { background: none; }
+  .co-disc-type-btn.active { background: var(--accent); }
+  .co-grand-total { border: 0; border-radius: var(--card-r); background: linear-gradient(140deg, var(--accent), var(--accent-dark)); }
+  .co-gt-label, .co-gt-amount, .co-gt-cur { color: #fff; }
+  .co-cust-trigger, .co-amount-input, .co-notes textarea { border-color: transparent; border-radius: 14px; background: var(--surface); box-shadow: var(--card-shadow); }
+  .co-cust-trigger { min-height: 48px; }
+  .co-cust-trig-icon { color: var(--accent); }
+  .co-cust-trigger:hover, .co-cust-trigger:focus, .co-cust-wrap.open .co-cust-trigger, .co-disc-input:focus,
+  .co-ir-disc-inp:focus, .co-amount-input:focus, .co-notes textarea:focus { border-color: var(--accent); }
+  .co-amount-input:focus, .co-notes textarea:focus { box-shadow: 0 0 0 3px var(--accent-light); }
+  .co-mid-hdr, .co-mid-ftr { border: 0; background: none; padding-left: 16px; padding-right: 16px; }
+  .co-items-list { flex: none; margin: 0 16px; border-radius: var(--card-r); background: var(--surface); box-shadow: var(--card-shadow); }
+  .co-ir:nth-child(even) { background: none; }
+  .co-pay-method { border-color: transparent; border-radius: 14px; background: var(--surface); box-shadow: var(--card-shadow); }
+  .co-pay-method.active { border-color: var(--accent); background: var(--accent-light); color: var(--accent); box-shadow: none; }
+  .co-pay-method { min-height: 46px; }
+  .co-numpad { grid-auto-rows: 48px; grid-template-rows: none; }
+  .co-amount-input { min-height: 50px; }
+  .co-key { height: 48px; border: 0; border-radius: 14px; background: var(--surface); box-shadow: var(--card-shadow); }
+  .co-key:active { background: var(--accent-light); }
+  .co-complete-btn, .co-complete-btn:hover:not(:disabled) { border-radius: 16px; background: var(--accent); box-shadow: 0 8px 20px color-mix(in srgb, var(--accent) 35%, transparent); }
+}
+
+@media (max-width: 640px) and (prefers-reduced-motion: reduce) {
+  #phone-more, #ribbon #ribbon-body { animation: none !important; }
+}
+
+@media (max-width: 350px) {
+  .co-pay-methods { grid-template-columns: repeat(2, 1fr); }
+}

@@ -100,6 +100,7 @@
         background:color-mix(in srgb,var(--muted) 16%,transparent);color:var(--muted);
         box-shadow:none;cursor:not-allowed;pointer-events:none;
     }
+    .plat-grid--phone .plat-option--web{order:-1;}
     .plat-os-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:8px;}
     .plat-os-link{
         display:flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap;
@@ -137,6 +138,7 @@
         background:var(--text);color:var(--card);border:none;cursor:pointer;font-family:inherit;
         transition:opacity .2s;
     }
+    .plat-payment-alert-link{flex-shrink:0;font-size:13px;font-weight:600;color:var(--text);text-decoration:underline;}
     .plat-payment-alert-btn:hover{opacity:.85;}
     .plat-payment-alert-amount{opacity:.7;font-weight:500;}
     @media(max-width:640px){
@@ -196,6 +198,9 @@
                         Your setup is saved — complete payment to activate your subscription.
                     @endif
                 </div>
+                @if($canSwitchPlan)
+                    <a href="{{ route('plan.choose') }}" class="plat-payment-alert-link">Choose another plan</a>
+                @endif
                 @if($pendingPayment)
                     <form method="post" action="{{ route('payment.checkout.resume', $pendingPayment) }}" class="plat-payment-alert-form">
                         @csrf
@@ -221,16 +226,18 @@
             <div class="plat-plan-pill"><i class="fa fa-crown" aria-hidden="true"></i> You're on the <strong>{{ $platPlanLabel }}</strong></div>
         @endif
 
-        <div class="plat-grid">
+        <div class="plat-grid{{ $isPhone ? ' plat-grid--phone' : '' }}">
             {{-- Desktop app — recommended --}}
-            <div class="plat-option plat-option--reco">
-                <span class="plat-reco-pill"><i class="fa fa-star" aria-hidden="true"></i> Recommended</span>
+            <div class="plat-option{{ $isPhone ? '' : ' plat-option--reco' }}">
+                @unless($isPhone)<span class="plat-reco-pill"><i class="fa fa-star" aria-hidden="true"></i> Recommended</span>@endunless
                 <div class="plat-media">
                     @if($src = $platImg('desktop'))<img src="{{ $src }}" alt="" class="plat-media-img" loading="lazy">@endif
                 </div>
                 <h3 class="plat-opt-title"><i class="fa fa-desktop" aria-hidden="true"></i> Desktop App</h3>
-                <p class="plat-opt-desc">Fastest performance with offline access — the best choice for daily use.</p>
-                @if($platAnyDesktopUrl)
+                <p class="plat-opt-desc">Fastest performance with offline access - the best choice for daily use.</p>
+                @if($isPhone)
+                    <span class="plat-btn plat-btn--disabled"><i class="fa fa-desktop" aria-hidden="true"></i> Sign in on a computer to download</span>
+                @elseif($platAnyDesktopUrl)
                     <a href="{{ $platMainUrl }}" class="plat-btn" id="platDesktopBtn" target="_blank" rel="noopener">
                         <i class="fa fa-download" aria-hidden="true"></i>
                         <span id="platDesktopBtnLabel">Download for {{ $platOs[$platMainOsKey]['label'] }}</span>
@@ -251,35 +258,33 @@
             </div>
 
             {{-- Web platform --}}
-            <div class="plat-option">
+            <div class="plat-option plat-option--web{{ $isPhone ? ' plat-option--reco' : '' }}">
+                @if($isPhone)<span class="plat-reco-pill"><i class="fa fa-star" aria-hidden="true"></i> Recommended</span>@endif
                 <div class="plat-media">
                     @if($src = $platImg('web'))<img src="{{ $src }}" alt="" class="plat-media-img" loading="lazy">@endif
                 </div>
                 <h3 class="plat-opt-title"><i class="fa fa-globe" aria-hidden="true"></i> Web App</h3>
-                <p class="plat-opt-desc">Use Zeebroo in your browser — nothing to install, works anywhere.</p>
-                <a href="{{ route('pos.web-app.launch') }}" class="plat-btn plat-btn--outline">
+                <p class="plat-opt-desc">Use Zeebroo in your browser - nothing to install, works anywhere.</p>
+                <a href="{{ route('pos.web-app.launch') }}" class="plat-btn{{ $isPhone ? '' : ' plat-btn--outline' }}">
                     <i class="fa fa-arrow-right" aria-hidden="true"></i> Continue to Dashboard
                 </a>
             </div>
 
-            {{-- Mobile app — store links not published yet, placeholders point to "#" --}}
-            <div class="plat-option">
+            {{-- Mobile app - not in the stores yet; add the store links here once it is --}}
+            <div class="plat-option plat-option--disabled">
+                <span class="plat-soon-pill"><i class="fa fa-clock" aria-hidden="true"></i> Coming Soon</span>
                 <div class="plat-media">
                     @if($src = $platImg('mobile'))<img src="{{ $src }}" alt="" class="plat-media-img" loading="lazy">@endif
                 </div>
                 <h3 class="plat-opt-title"><i class="fa fa-mobile-screen" aria-hidden="true"></i> Mobile App</h3>
                 <p class="plat-opt-desc">Manage your business on the go, for iOS and Android.</p>
-                <a href="#" class="plat-btn plat-btn--outline">
-                    <i class="fa fa-download" aria-hidden="true"></i> Download Mobile App
-                </a>
-                <div class="plat-os-row">
-                    <a href="#" class="plat-os-link"><i class="fa-brands fa-android" aria-hidden="true"></i> Android</a>
-                    <a href="#" class="plat-os-link"><i class="fa-brands fa-apple" aria-hidden="true"></i> iOS</a>
-                </div>
+                <span class="plat-btn plat-btn--disabled"><i class="fa fa-clock" aria-hidden="true"></i> Coming soon</span>
             </div>
 
             {{-- Zeebroo POS Lite — latest stable release from the admin panel --}}
-            @if($liteMainUrl)
+            @if($isPhone)
+                {{-- POS Lite runs on a computer only --}}
+            @elseif($liteMainUrl)
                 <div class="plat-option">
                     <div class="plat-media">
                         @if($src = $platImg('pos-lite'))<img src="{{ $src }}" alt="" class="plat-media-img" loading="lazy">@endif

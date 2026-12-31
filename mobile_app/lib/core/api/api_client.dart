@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 
 import '../auth/auth_storage.dart';
 import '../business/business_storage.dart';
+import '../plan/plan_state.dart';
 import 'api_cache.dart';
 import 'api_endpoints.dart';
 
@@ -53,6 +54,18 @@ class ApiClient {
             }
           }
           handler.next(options);
+        },
+        onError: (err, handler) async {
+          // 402: the business has no usable plan. Only for the business in use -
+          // not one being previewed, or an offline sale made in another one.
+          final body = err.response?.data;
+          if (err.response?.statusCode == 402 && body is Map && body['code'] is String) {
+            final current = (await BusinessStorage.getBusinessId())?.toString();
+            if (current != null && err.requestOptions.headers['X-Business-Id'] == current) {
+              PlanState.instance.reportLocked(body['code'] as String);
+            }
+          }
+          handler.next(err);
         },
       ),
     );

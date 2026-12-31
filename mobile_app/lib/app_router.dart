@@ -4,16 +4,18 @@ import 'package:provider/provider.dart';
 
 import 'core/auth/auth_state.dart';
 import 'core/business/business_state.dart';
+import 'core/plan/plan_state.dart';
 import 'features/auth/screens/login_screen.dart';
 import 'features/auth/screens/register_screen.dart';
 import 'features/business/screens/select_business_screen.dart';
 import 'features/home/screens/home_shell.dart';
+import 'features/plan/plan_locked_screen.dart';
 import 'features/splash/splash_screen.dart';
 
 GoRouter buildRouter(AuthState authState, BusinessState businessState) =>
     GoRouter(
       initialLocation: '/splash',
-      refreshListenable: Listenable.merge([authState, businessState]),
+      refreshListenable: Listenable.merge([authState, businessState, PlanState.instance]),
       redirect: (context, state) {
         final auth = context.read<AuthState>();
         final business = context.read<BusinessState>();
@@ -38,7 +40,13 @@ GoRouter buildRouter(AuthState authState, BusinessState businessState) =>
         if (!business.hasSelection) {
           return path == '/select-business' ? null : '/select-business';
         }
-        if (path == '/splash' || isAuthRoute) return '/home';
+        // No plan, trial over or unpaid: every other screen would only show errors.
+        if (PlanState.instance.isLocked) {
+          return path == '/plan-locked' ? null : '/plan-locked';
+        }
+        if (path == '/splash' || path == '/plan-locked' || isAuthRoute) {
+          return '/home';
+        }
         return null;
       },
       routes: [
@@ -48,6 +56,10 @@ GoRouter buildRouter(AuthState authState, BusinessState businessState) =>
         GoRoute(
           path: '/select-business',
           builder: (_, _) => const SelectBusinessScreen(),
+        ),
+        GoRoute(
+          path: '/plan-locked',
+          builder: (_, _) => const PlanLockedScreen(),
         ),
         GoRoute(path: '/home', builder: (_, _) => const HomeShell()),
       ],

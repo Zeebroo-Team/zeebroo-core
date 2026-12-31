@@ -32,7 +32,22 @@ class PlanController extends Controller
             'packages' => $this->plans->options('web'),
             'expired' => $business->trialHasExpired(),
             'noPackage' => $business->needsPackage(),
+            'unpaid' => $business->hasUnpaidFirstPlan(),
+            'trialOffer' => $this->plans->trialOffer($business, $request->user(), 'web'),
         ]);
+    }
+
+    /** Never paid for the first plan - try it free instead. */
+    public function startTrial(Request $request): RedirectResponse
+    {
+        $business = $this->ownedTrialBusiness($request);
+        if (! $business) {
+            return redirect()->route('plan.choose');
+        }
+
+        $this->plans->startTrial($business, $request->user(), 'web');
+
+        return redirect()->route('dashboard')->with('status', 'Your free trial has started.');
     }
 
     public function review(Request $request, Package $package): View|RedirectResponse

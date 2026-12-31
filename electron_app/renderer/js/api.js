@@ -78,6 +78,7 @@ const API = (() => {
     // Free trial → real plan (PosPlanApiController)
     planInfo:     ()          => request('GET', '/auth/plan'),
     planPreview:  (packageId) => request('GET', `/auth/plan/${packageId}/preview`),
+    planTrial:    ()          => request('POST', '/auth/plan/trial', { platform: 'desktop' }),
     planChange:   (packageId, body) => request('POST', `/auth/plan/${packageId}`, body),
     updateProfile:      (body) => request('PUT', '/auth/profile', body),
     updatePassword:     (body) => request('PUT', '/auth/password', body),

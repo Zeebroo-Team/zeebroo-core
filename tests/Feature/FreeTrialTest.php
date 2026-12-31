@@ -199,8 +199,9 @@ test('the trial is offered first, and never again once used', function () {
         ->and(fn () => trialStart($this))->toThrow(ValidationException::class);
 });
 
-test('the trial is hidden from the mobile and POS Lite apps', function () {
-    expect(Package::query()->visibleForPlatform('mobile')->pluck('id')->all())->not->toContain(1)
+test('the trial is offered on mobile but hidden from the POS Lite app', function () {
+    expect(Package::query()->visibleForPlatform('pos_lite')->pluck('id')->all())->not->toContain(1)
+        ->and(Package::query()->visibleForPlatform('mobile')->pluck('id')->all())->toContain(1)
         ->and(Package::query()->visibleForPlatform('desktop')->pluck('id')->all())->toContain(1);
 });
 
@@ -449,4 +450,100 @@ test('only the owner of a trial business may change its plan', function () {
 
     expect(app(PlanChangeService::class)->canChange($this->business->fresh(), User::find(2)))->toBeFalse()
         ->and(app(PlanChangeService::class)->canChange($this->business->fresh(), $this->owner))->toBeTrue();
+});
+
+/** Business 7 signed up on Silver (paid) and left Stripe Checkout without paying. */
+function unpaidSilver($test): Payment
+{
+    $test->business->forceFill(['package_id' => 2])->save();
+    $payment = app(PaymentProvisioningService::class)->createInitialPayment($test->business->fresh(), Package::find(2), $test->owner, 'web');
+    $payment->update(['payment_status' => Payment::STATUS_CANCELED, 'stripe_checkout_session_id' => 'cs_old']);
+
+    return $payment;
+}
+
+test('an owner who never paid the first plan can move to another one and is no longer locked', function () {
+    $old = unpaidSilver($this);
+    $this->travel(5)->days();
+    $plans = app(PlanChangeService::class);
+
+    expect($this->business->fresh()->overdueSubscriptionPayment())->not->toBeNull()
+        ->and($plans->canChange($this->business->fresh(), $this->owner))->toBeTrue()
+        ->and($plans->canChange($this->business->fresh(), User::find(2)))->toBeFalse();
+
+    $this->stripe->shouldReceive('expireSession')->once()->with('cs_old');
+    $plans->start($this->business->fresh(), Package::find(4), $this->owner->fresh(), [], 'web', 'https://ok', 'https://cancel');
+
+    $business = $this->business->fresh();
+    expect($business->package_id)->toBe(4)
+        ->and($business->overdueSubscriptionPayment())->toBeNull()
+        ->and($business->hasUnpaidFirstPlan())->toBeFalse()
+        ->and($old->fresh()->isSuperseded())->toBeTrue();
+
+    // If Stripe still confirms the old checkout, the business gets the plan it paid for.
+    $old->update(['payment_status' => Payment::STATUS_SUCCEEDED]);
+    $plans->applyPaid($old->fresh());
+    expect($this->business->fresh()->package_id)->toBe(2);
+});
+
+test('an unpaid first plan can be swapped once for a free trial of the same plan', function () {
+    unpaidSilver($this);
+    $this->travel(5)->days();
+    $this->stripe->shouldReceive('expireSession')->andThrow(new RuntimeException('already expired'));
+    $plans = app(PlanChangeService::class);
+
+    expect($plans->trialOffer($this->business->fresh(), User::find(2)))->toBeNull()
+        ->and($plans->trialOffer($this->business->fresh(), $this->owner->fresh())?->id)->toBe(1);
+
+    $plans->startTrial($this->business->fresh(), $this->owner->fresh());
+
+    $business = $this->business->fresh();
+    expect($business->isOnTrial())->toBeTrue()
+        ->and($business->trial_package_id)->toBe(2)
+        ->and($business->hasFeature('crm'))->toBeFalse()
+        ->and($business->overdueSubscriptionPayment())->toBeNull()
+        ->and(fn () => $plans->startTrial($business, $this->owner->fresh()))->toThrow(ValidationException::class);
+});
+
+test('no trial is offered to an owner who already used it', function () {
+    unpaidSilver($this);
+    $this->owner->forceFill(['trial_used_at' => now()])->save();
+
+    expect(app(PlanChangeService::class)->trialOffer($this->business->fresh(), $this->owner->fresh()))->toBeNull();
+});
+
+test('a business that has paid before must settle a failed renewal', function () {
+    unpaidSilver($this)->update(['payment_status' => Payment::STATUS_SUCCEEDED, 'stripe_subscription_id' => 'sub_1']);
+    Payment::create(['business_id' => 7, 'user_id' => 1, 'package_id' => 2, 'payment_type' => Payment::TYPE_SUBSCRIPTION,
+        'payment_status' => Payment::STATUS_FAILED, 'amount' => 2000, 'due_at' => now()->subDay()]);
+
+    expect(app(PlanChangeService::class)->canChange($this->business->fresh(), $this->owner))->toBeFalse();
+});
+
+test('opening the billing page does not put a deadline on an abandoned plan change', function () {
+    trialStart($this);
+    $change = Payment::create(['business_id' => 7, 'user_id' => 1, 'package_id' => 2, 'payment_type' => Payment::TYPE_SUBSCRIPTION,
+        'payment_status' => Payment::STATUS_CANCELED, 'amount' => 2000, 'metadata' => ['plan_change' => true]]);
+
+    $service = app(\Modules\Payment\Services\SubscriptionSummaryService::class);
+    (new ReflectionMethod($service, 'backfillMissingDueDate'))->invoke($service, Payment::query()->with('business')->get());
+
+    expect($change->fresh()->due_at)->toBeNull();
+});
+
+test('a business signed up in the mobile app without a plan can start the free trial there', function () {
+    $this->business->forceFill(['package_id' => null])->save();
+    $plans = app(PlanChangeService::class);
+
+    expect($plans->trialOffer($this->business->fresh(), $this->owner))->toBeNull()
+        ->and($plans->trialOffer($this->business->fresh(), User::find(2), 'mobile'))->toBeNull()
+        ->and($plans->trialOffer($this->business->fresh(), $this->owner, 'mobile')?->id)->toBe(1);
+
+    $plans->startTrial($this->business->fresh(), $this->owner->fresh(), 'mobile');
+
+    $business = $this->business->fresh();
+    expect($business->isOnTrial())->toBeTrue()
+        ->and($business->needsPackage())->toBeFalse()
+        ->and($business->hasFeature('crm'))->toBeTrue()
+        ->and($business->getSetting('business.features'))->toMatchArray(['crm' => true, 'point_of_sale' => true]);
 });
