@@ -21,9 +21,9 @@ window.HotelGuide = (() => {
   /** A part of a real page. */
   const screen = html => `<div class="hgd-screen" inert><div class="hgd-zoom">${html}</div></div>`;
   /** A real window. */
-  const macWin = (cls, icon, title, body, foot) => `<div class="hgd-screen is-window" inert><div class="hgd-zoom"><div class="mac-window rst-pow-window hbk-window ${cls}">
+  const macWin = (cls, icon, title, body, foot, ownBody = false) => `<div class="hgd-screen is-window" inert><div class="hgd-zoom"><div class="mac-window rst-pow-window hbk-window ${cls}">
       <div class="mac-titlebar"><div class="mac-title"><span class="mac-title-icon"><i class="fa ${icon}"></i></span><div class="mac-title-main">${title}</div></div><div class="mac-win-btns" style="margin-left:auto"><button type="button" class="mac-close-btn mac-zoom-btn"><i class="fa fa-expand"></i></button><button type="button" class="mac-close-btn"><i class="fa fa-xmark"></i></button></div></div>
-      <div class="mac-scroll">${body}</div><div class="po-aim-footer mac-footer">${foot}</div></div></div></div>`;
+      ${ownBody ? body : `<div class="mac-scroll">${body}</div>`}<div class="po-aim-footer mac-footer">${foot}</div></div></div></div>`;
   const ghost = text => `<button type="button" class="po-btn-ghost">${text}</button>`;
   const blue = text => `<button type="button" class="po-btn-primary">${text}</button>`;
   const btn = (icon, text = '', cls = '') => `<button type="button" class="htl-btn ${text ? cls : 'is-icon'}"><i class="fa ${icon}"></i>${text ? ` ${text}` : ''}</button>`;
@@ -35,6 +35,7 @@ window.HotelGuide = (() => {
   const tabs = list => `<div class="rst-status-tabs">${list.map(([text, n = ''], i) => `<button type="button" class="rst-status-tab${i ? '' : ' active'}">${text} <span class="rst-tab-cnt">${n}</span></button>`).join('')}`;
   const seg = list => `<div class="htl-seg">${list.map(([icon, text], i) => `<button type="button" class="htl-seg-btn${i ? '' : ' active'}">${icon ? `<i class="fa ${icon}"></i> ` : ''}${text}</button>`).join('')}</div>`;
   const table = (heads, rows, cls = 'hhk-table') => `<div class="hgd-pad"><div class="htl-rooms"><table class="htl-table ${cls}"><thead><tr>${heads.map(h => `<th${h[0] === '#' ? ' class="num"' : ''}>${h.replace('#', '')}</th>`).join('')}</tr></thead>${rows}</table></div></div>`;
+  const stepper = n => `<span class="hbk-stepper"><button type="button"${n ? '' : ' disabled'}><i class="fa fa-minus"></i></button><b>${n}</b><button type="button"><i class="fa fa-plus"></i></button></span>`;
   /** What the numbers in a picture mean. */
   const parts = list => `<div class="rgd-parts">${list.map(([title, text], i) => `<div class="rgd-part"><span class="rgd-part-num">${i + 1}</span><div><b>${title}</b><span>${text}</span></div></div>`).join('')}</div>`;
   /** One small line: what comes after what. */
@@ -52,7 +53,8 @@ window.HotelGuide = (() => {
   };
 
   const deskScreen = () => block('The parts of the screen', '', screen(`
-      <div class="fin-subnav">${[['fa-bell-concierge', 'Front Desk'], ['fa-table-cells', 'Calendar'], ['fa-calendar-check', 'Reservations'], ['fa-broom', 'Housekeeping'], ['fa-hand-holding', 'Guest Requests'], ['fa-taxi', 'Tours &amp; Taxi']].map(([icon, text], i) =>
+      <div class="fin-subnav">${[['fa-bell-concierge', 'Front Desk'], ['fa-table-cells', 'Calendar'], ['fa-calendar-check', 'Reservations'], ['fa-broom', 'Housekeeping'], ['fa-hand-holding', 'Guest Requests'], ['fa-taxi', 'Tours &amp; Taxi'],
+        ['fa-building', 'Agents &amp; Companies'], ['fa-bed', 'Rooms &amp; Rates'], ['fa-chart-column', 'Reports']].map(([icon, text], i) =>
         `<button type="button" class="fin-subnav-btn${i ? '' : ' active has-rb-count'}"><i class="fa ${icon}"></i> ${text}${i ? '' : '<span class="rb-btn-count">1</span>'}</button>`).join('')}${num(1)}</div>
       <div class="finance-toolbar htl-toolbar">${search('Search guest, room, phone, booking number...')}${num(2)}${create('fa-plus', 'Walk-in')}${num(3)}</div>
       ${tabs([['Arrivals', 1], ['Departures today'], ['In house', 1]])}${num(4)}</div>
@@ -68,12 +70,25 @@ window.HotelGuide = (() => {
   const dayPath = () => block('A guest, from start to end', '', path([
     ['fa-calendar-plus', 'Book'], ['fa-key', 'Check in'], ['fa-receipt', 'Add to the bill'], ['fa-right-from-bracket', 'Check out'], ['fa-broom', 'Clean']]));
 
+  // HotelNotificationService.php decides when an alert comes and who sees it
+  const bellAlerts = () => {
+    const list = [
+      ['fa-calendar-plus', 'New booking', 'Another person booked a room.', ['hotel_bookings']],
+      ['fa-user-clock', 'Late guest', 'Did not arrive, or should have left the day before.', ['hotel_bookings', 'hotel_front_desk']],
+      ['fa-taxi', 'Taxi or tour', 'A new one, 1 hour before it starts, no driver yet, or not marked as done.', ['hotel_tours']],
+    ].filter(([, , , perm]) => can(perm));
+    return list.length ? block('Alerts in the bell', 'A small message also pops up. Click it to open the booking.', chips(list)) : '';
+  };
+
   const setupPath = () => block('Do it in this order', 'You only need the blue ones to start.', path([
-    ['fa-layer-group', 'Room types', true], ['fa-bed', 'Rooms', true], ['fa-mug-saucer', 'Packages'], ['fa-calendar-days', 'Seasons'], ['fa-percent', 'Bill']]));
+    ['fa-layer-group', 'Room types', true], ['fa-bed', 'Rooms', true], ['fa-mug-saucer', 'Packages'], ['fa-calendar-days', 'Seasons'], ['fa-bell-concierge', 'Services & Items'], ['fa-percent', 'Bill']]));
 
   const priceExample = () => block('How the price is made', 'One night in December for 2 guests with breakfast.', `<div class="hgd-sum">
       ${row('Room type: Deluxe', `<s>${money(10000)}</s>`)}${row('Season: replaces the normal price', money(14000))}
       ${row(`Package: Bed & Breakfast, 2 x ${money(1500)}`, `+ ${money(3000)}`)}${row('Service charge (10%), when you set one', `+ ${money(1700)}`)}${row('The guest pays', money(18700), 'is-strong')}</div>`);
+
+  const extraGuestExample = () => block('When one more guest sleeps in the room', 'Example: 2 guests are in the price of a Deluxe room. You set the price of one more in Room Types.', `<div class="hgd-sum">
+      ${row('Deluxe, 1 night, 2 guests', money(10000))}${row('1 extra guest', `+ ${money(2000)}`)}${row('The guest pays', money(12000), 'is-strong')}</div>`);
 
   // roomRow() in hotel-rooms.js
   const roomsScreen = () => {
@@ -100,6 +115,60 @@ window.HotelGuide = (() => {
       `<span class="hbk-info">Total ${money(20000)}</span>${ghost('Back')}${blue('Continue')}`));
   };
 
+  // The window in index.html (#hpc-modal), with typeHtml(), paintExtras() and cardLine() in hotel-price-check.js
+  const priceCheck = () => {
+    const field = (label, value) => `<label class="mac-field">${label}<input type="text" class="po-field-input" value="${value}"></label>`;
+    const type = (name, free, price, rooms, guests) => `<div class="hbk-type"><div class="htl-info"><div class="hbk-type-name">${name}</div><small>${free} free · up to 2 guests each</small></div>
+      <div class="hbk-type-price">${money(price)}<small>2 nights, 1 room</small></div><div class="hbk-type-steps"><label>Rooms ${stepper(rooms)}</label>${rooms ? `<label>Guests ${stepper(guests)}</label>` : ''}</div></div>`;
+    const pack = (on, name, text) => `<button type="button" class="hbk-pack${on ? ' is-on' : ''}"><i class="fa ${on ? 'fa-circle-check' : 'fa-circle'}"></i><b>${name}</b><small>${text}</small></button>`;
+    const item = (name, small, qty) => `<div class="hpc-item${qty ? ' is-on' : ''}"><div class="htl-info"><b>${name}</b><small>${small}</small></div>${stepper(qty)}</div>`;
+    const line = (name, how, price) => `<div class="hpc-line"><div class="htl-info"><span>${name}</span><small>${how}</small></div><b>${money(price)}</b><span class="hpc-x"><i class="fa fa-xmark"></i></span></div>`;
+    const tours = hasMemberPerm('hotel_tours');
+    const taxi = tours ? 10000 : 0;
+    return block('A customer calls and asks for a price', 'Price Check shows the final price while you talk. Nothing is saved until you book.', macWin('hpc-window', 'fa-calculator', 'Price Check', `<div class="hpc-body">
+        <div class="hpc-left"><div class="hpc-top">${field('Arrival', day(7))}${field('Departure', day(9))}</div>
+          <div class="hbk-head">Rooms ${num(1)}</div><div class="hbk-group">${type('Deluxe', '3 of 5', 20000, 1, 2)}${type('Twin', '2 of 3', 16000, 0, 0)}</div>
+          <div class="hbk-head">Package</div><div class="hbk-packs">${pack(false, 'No package', 'Only the room')}${pack(true, 'Bed & Breakfast', `+ ${money(1500)} per person, per night`)}</div>
+          <div class="hbk-head">Services &amp; Items ${num(2)}</div><div class="hpc-items">${item('Laundry', `${money(500)} each`, 1)}${item('Extra bed', `${money(2000)} each`, 0)}</div>
+          ${tours ? `<div class="hbk-head">Tours &amp; Taxi</div><div class="hpc-items">${item('Airport taxi', `${money(10000)} per trip`, 1)}${item('City tour', `${money(15000)} per trip`, 0)}</div>` : ''}</div>
+        <aside class="hpc-card"><div class="hpc-card-head"><b>Direct guest</b><small>${day(7)} - ${day(9)} · 2 nights · 2 guests</small></div>
+          <div class="hpc-lines">${line('1 x Deluxe', `1 room x 2 nights x ${money(10000)}`, 20000)}${line('Bed & Breakfast', `2 guests x 2 nights x ${money(1500)}`, 6000)}${line('Laundry', `1 x ${money(500)}`, 500)}${tours ? line('Airport taxi', `1 trip x ${money(10000)}`, 10000) : ''}</div>
+          <div class="hpc-foot"><div class="hpc-off">${num(3)}<label>Discount</label><input type="text" class="po-field-input" value="10"><div class="htl-seg"><button type="button" class="htl-seg-btn active">%</button><button type="button" class="htl-seg-btn">Amount</button></div></div>
+            ${tours ? '<p class="hpc-off-note">Tours and taxis do not get this discount.</p>' : ''}<div class="hbk-sum-row"><span>Discount</span><b>- ${money(2650)}</b></div>
+            <div class="hpc-total"><span>Final price ${num(4)}</span><b>${money(23850 + taxi)}</b></div></div></aside></div>`,
+      `<span class="hbk-info">Nothing is saved until you book</span>${ghost('Clear')}${ghost('Close')}${blue('Book')}${num(5)}`, true)
+      + parts([
+        ['Rooms and package', 'What the customer wants, and for how many guests.'],
+        ['Services', tours ? 'Laundry, a taxi or a tour. Click + to add one.' : 'Laundry or an extra bed. Click + to add one.'],
+        ['Discount', 'Everyone can try one. To book with it you need permission and a reason.'],
+        ['Final price', 'Tell the customer this price.'],
+        ['Book', 'The customer wants it? Enter the guest and save.'],
+      ]));
+  };
+
+  // STEPS.view in hotel-bookings.js
+  const savedBooking = () => {
+    const link = (title, small) => `<button type="button" class="hbk-sum-row hbl-charge hbl-meal"><span class="htl-info"><span>${title}</span><small>${small}</small></span><i class="fa fa-chevron-right"></i></button>`;
+    const list = [
+      hasMemberPerm('hotel_tours') && ['fa-taxi', 'Add taxi or tour', 'Airport pickup, city tour', 'It is saved with this booking.'],
+      ['fa-globe', 'Booking source', 'Booking.com', 'Where the guest booked, and what is paid there.'],
+      ['fa-envelope', 'Messages to the guest', 'Email or WhatsApp', 'Send the confirmation or another message. The text is ready.'],
+      ['fa-id-card', 'Registration card', 'Print it for the guest to sign', 'Name, ID and stay on one A4 page.'],
+    ].filter(Boolean);
+    return block('What you can do in a saved booking', 'Click a booking in Reservations to open it. These rows are at the bottom.', `<div class="hgd-cols">
+      ${screen(`<div class="hgd-pad"><div class="hbk-group">${list.map(([, title, small]) => link(title, small)).join('')}</div></div>`)}
+      <div class="hgd-one">${chips(list.map(([icon, title, , text]) => [icon, title, text]))}</div></div>`);
+  };
+
+  // STEPS.rooms in hotel-import.js
+  const importRooms = () => {
+    const line = (name, n, type, how) => `<tr><td class="him-name">${two(name, n)}</td><td class="him-arrow"><i class="fa fa-arrow-right"></i></td><td><input type="text" class="po-field-input" value="${type}"></td><td class="him-how">${how}</td></tr>`;
+    return block('Many bookings from one file', 'Import CSV reads a CSV or Excel file. This is step 2.', path([['fa-file-arrow-up', 'Choose file'], ['fa-bed', 'Match rooms', true], ['fa-list-check', 'Check the list'], ['fa-check', 'Add bookings']])
+      + macWin('is-wide', 'fa-file-arrow-up', 'Match Rooms', `<p class="htl-hint">bookings.xlsx has 12 bookings. Choose your room type for each room name in the file.</p>
+        <table class="rst-pow-table him-rooms"><thead><tr><th>Room in the file</th><th></th><th>Your room type</th><th></th></tr></thead><tbody>${line('Deluxe', '8 bookings', 'Deluxe', 'Same name')}${line('Twin Room with View', '4 bookings', 'Twin', 'As last time')}</tbody></table>`,
+      ghost('Back') + blue('Continue')));
+  };
+
   // render() and typeRow() in hotel-calendar.js. Starts yesterday, like the real one.
   const calendarScreen = () => {
     const days = Array.from({ length: 10 }, (_, i) => i - 1);
@@ -114,6 +183,7 @@ window.HotelGuide = (() => {
         ['fa-hashtag', 'Number', 'Rooms free that night. Click it to book.'],
         ['fa-grip-lines', 'Coloured bar', 'A booking. Green is here now, blue is coming.'],
         ['fa-ban', 'Full', 'No room of that type is free.'],
+        ['fa-circle hgd-purple', 'Purple dot', 'That night has a special price.'],
       ]));
   };
 
@@ -158,6 +228,20 @@ window.HotelGuide = (() => {
         ['Bill', 'Add charges, discount, payment or print.'],
         ['New guest request', 'The guest wants laundry, a towel or an iron.'],
       ])}</div></div>`);
+
+  // The window in index.html (#rrs-modal), with cards() in restaurant-room-service.js
+  const roomService = () => {
+    if (!hasFeature('restaurant')) return '';
+    const card = (on, name, guest) => `<button type="button" class="rrm-card${on ? ' is-on' : ''}"><i class="fa ${on ? 'fa-circle-check' : 'fa-circle'}"></i><b>${name}</b><small>${guest}</small></button>`;
+    return block('Food in the room', 'A guest calls and wants food. This is done in the Restaurant POS, not in the Hotel tab.', `<div class="hgd-cols is-even">
+      ${macWin('rrs-window', 'fa-bell-concierge', 'Room Service', `<div class="rrm-cards">${card(true, 'Room 101', 'Nimal Perera')}${card(false, 'Room 203', 'Ruwan Silva')}</div>`, ghost('Cancel') + blue('Continue'))}
+      <div class="hgd-one">${parts([
+        ['Click Room Service', 'In the ribbon of the Restaurant POS.'],
+        ['Choose the room', 'Only guests who are checked in show here.'],
+        ['Send it to the kitchen', 'Add the food. The kitchen sees the room number.'],
+        ['Charge it to the room', 'In the payment window choose Room. The guest pays at check-out.'],
+      ])}</div></div>`);
+  };
 
   // STEPS.bill in hotel-bill.js
   const billScreen = () => {
@@ -278,6 +362,7 @@ window.HotelGuide = (() => {
     ['fa-calendar-check', 'Bookings', 'How many new, cancelled and missed bookings?'],
     ['fa-tag', 'Discounts', 'How much did we take off, and why?'],
     ['fa-taxi', 'Tours & Taxi', 'How much commission did we earn?'],
+    ['fa-globe', 'Booking Sources', 'Where did guests book, and what did the websites keep?'],
   ]));
 
   // ── Steps ─────────────────────────────────────────────────────────────────
@@ -286,7 +371,7 @@ window.HotelGuide = (() => {
     {
       label: 'Welcome', icon: 'fa-hotel', title: 'Welcome to your Hotel',
       lead: 'Book rooms, check guests in and out, make the bill and keep rooms clean, all in one place. This is only a guide - nothing here changes your data.',
-      mock: () => dayPath() + deskScreen(),
+      mock: () => dayPath() + deskScreen() + bellAlerts(),
       aside: {
         icon: 'fa-book-open', title: 'How to use this guide', lead: 'Each step is about one part of the hotel. Click a step at the top to jump to it.',
         points: [
@@ -300,7 +385,7 @@ window.HotelGuide = (() => {
     {
       label: 'Set up', icon: 'fa-sliders', perm: ['hotel_rooms'], group: 'Rates', title: 'Set up your hotel',
       lead: 'Do this once before the first booking. You can change everything later.',
-      mock: () => setupPath() + priceExample() + roomsScreen(),
+      mock: () => setupPath() + priceExample() + extraGuestExample() + roomsScreen(),
       items: [
         { id: 'rb-hotel-types', icon: 'fa-layer-group', name: 'Room Types', what: 'Kinds of rooms with the same price, such as Deluxe or Twin.',
           how: ['Click Room Types, then Add Room Type.', 'Enter the name, the number of guests and the price per night.', 'To charge for extra guests, enter how many guests are in the price and the price of one more. Leave it empty when they are free.', 'Click Save.'], next: 'You can choose this type when you add a room. All its rooms use this price.' },
@@ -334,7 +419,7 @@ window.HotelGuide = (() => {
     {
       label: 'Bookings', icon: 'fa-calendar-check', perm: ['hotel_bookings', 'hotel_rooms', 'hotel_companies'], group: 'Bookings', title: 'Take bookings',
       lead: 'Book a room for a later date, see free rooms and find a booking again.',
-      mock: () => bookingWindow() + calendarScreen() + websiteBooking() + websiteMoney() + companyPrices() + companyInvoice(),
+      mock: () => bookingWindow() + (can('hotel_bookings') ? priceCheck() + savedBooking() : '') + calendarScreen() + (can('hotel_bookings') ? importRooms() : '') + websiteBooking() + websiteMoney() + companyPrices() + companyInvoice(),
       items: [
         { id: 'rb-hotel-add-booking', perm: 'hotel_bookings', icon: 'fa-calendar-plus', name: 'New Booking', what: 'Books one or more rooms for a guest.',
           how: ['Choose the arrival and departure dates.', 'Choose the room type, how many rooms and the package. Choose the company too, if one sent the guest.', 'Enter the guest, where the guest booked and any advance payment. For a website, enter the price there and what is paid already.', 'Check everything and click Book.'], next: 'The rooms are held for the guest. You choose the room number at check-in. You can then send a confirmation by email or WhatsApp.' },
@@ -374,12 +459,12 @@ window.HotelGuide = (() => {
       lead: 'This is the screen to keep open during the day.',
       howtoTitle: 'Check a guest in and out',
       howto: [
-        { icon: 'fa-key', title: 'Check in', text: 'Find the guest under Arrivals and click Check in. Choose a clean room, then click Check in again.' },
+        { icon: 'fa-key', title: 'Check in', text: 'Find the guest under Arrivals and click Check in. Choose a clean room, print the registration card for the guest to sign, then click Check in again.' },
         { icon: 'fa-receipt', title: 'During the stay', text: 'Click the bill button on the card to add charges or take a payment.' },
         { icon: 'fa-right-from-bracket', title: 'Check out', text: 'Find the guest under Departures today or In house and click Check out. Enter what the guest pays now.' },
         { icon: 'fa-print', title: 'Print the bill', text: 'After check-out the print window opens. Print on A4 or a receipt printer, save a PDF or send it.' },
       ],
-      mock: () => inHouse() + requestList() + billScreen() + usdPayment(),
+      mock: () => inHouse() + requestList() + roomService() + billScreen() + usdPayment(),
       items: [
         { id: 'rb-hotel-desk', icon: 'fa-bell-concierge', name: 'Front Desk', what: 'Shows who arrives, who leaves today and who is in the hotel.',
           how: ['Click Arrivals, Departures today or In house.', 'Use the search to find a guest fast.', 'Click a card to see the whole booking.'], next: 'The numbers go down as you check guests in and out.' },

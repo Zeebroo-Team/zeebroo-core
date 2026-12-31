@@ -17,9 +17,16 @@
 .hgd-desk .htl-card { width: 300px; }
 .hgd-screen .htl-card { cursor: default; }
 .hgd-cols .hgd-zoom { min-width: 0; zoom: .86; }
-.hgd-cols .htl-card-acts { align-items: center; gap: 4px; }
+.hgd-cols .htl-card-acts { flex-wrap: wrap; align-items: center; gap: 6px 4px; }
+.hgd-screen .fin-subnav { flex-wrap: wrap; }
+.hgd-screen .him-rooms input.po-field-input { text-align: left; }
 .hgd-screen .mac-window { position: static; width: 100% !important; max-width: none; max-height: none; transform: none; animation: none; box-shadow: 0 0 0 1px var(--border); }
 .hgd-screen.is-window:has(.is-wide) .hgd-zoom { width: 680px; min-width: 0; margin: 0 auto; }
+/* Price Check: as high as what is in it, and the colours of the real window */
+.hgd-screen .mac-window.rst-pow-window.hpc-window { --mac-bg: #f5f5f7; height: auto; }
+body.dark .hgd-screen .mac-window.rst-pow-window.hpc-window { --mac-bg: #26262a; }
+.hgd-screen :is(.hbk-head, .hpc-total) .hgd-n { margin-left: 4px; vertical-align: middle; }
+.hgd-screen .rrm-cards { grid-template-columns: 1fr 1fr; }
 .hgd-screen .hbl-charge > i { font-size: 11px; color: var(--mac-muted); }
 
 /* Number in a picture, the same as in the notes under it */
@@ -48,10 +55,11 @@ body.dark .hgd-n, body.dark .rgd-many .rgd-part-num { background: #fff; color: #
 .rgd-many .rgd-block-title { margin-bottom: 8px; font-size: 13px; letter-spacing: 0; text-transform: none; color: var(--text); }
 .rgd-many .rgd-block-sub { margin: -5px 0 9px; font-size: 12.5px; }
 .rgd-many :is(.rgd-parts, .rgd-chips) { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 18px; }
-.rgd-many .hgd-one .rgd-parts { grid-template-columns: 1fr; }
+.rgd-many .hgd-one :is(.rgd-parts, .rgd-chips) { grid-template-columns: 1fr; }
 .rgd-many :is(.rgd-part, .rgd-chip) { gap: 8px; padding: 0; border: 0; background: none; }
 .rgd-many .rgd-part-num { width: 17px; height: 17px; margin-top: 1px; font-size: 10px; }
 .rgd-many .rgd-chip > i { font-size: 12px; }
+.rgd-many .rgd-chip > i.hgd-purple { color: #af52de; }
 .rgd-many :is(.rgd-part, .rgd-chip, .rgd-flow-step) > div > b { font-size: 12.5px; }
 .rgd-many :is(.rgd-part, .rgd-chip, .rgd-flow-step) > div > span { font-size: 12px; line-height: 1.4; }
 .rgd-many .rgd-flow { gap: 10px; }
