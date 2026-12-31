@@ -1,6 +1,6 @@
-/* Mail panel - macOS Mail look on a white body. Scoped to #panel-mail because
+/* Mail panel - macOS Mail look on a white body. Scoped to #panel-mail (and .tgd-mail, the pictures of js/mail-guide.js) because
    fin-* / finance-* / inv-* / svc-* classes are shared with other modules. */
-#panel-mail {
+:is(#panel-mail, .tgd-mail) {
   --mac-accent: #007aff;
   --mac-bg: #fff;
   --mac-line: rgba(0, 0, 0, .08);
@@ -13,7 +13,7 @@
   color: var(--mac-text);
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
 }
-body.dark #panel-mail {
+body.dark :is(#panel-mail, .tgd-mail) {
   --mac-accent: #0a84ff;
   --mac-bg: #1e1e1e;
   --mac-line: rgba(255, 255, 255, .09);
@@ -33,21 +33,21 @@ body.dark #panel-mail {
 }
 
 /* ── Subnav: segmented pills ─────────────────────────────────────────── */
-#panel-mail > .fin-subnav {
+:is(#panel-mail, .tgd-mail) > .fin-subnav {
   align-items: center; gap: 2px; padding: 10px 16px;
   background: var(--mac-bg); border-bottom: 1px solid var(--mac-line);
 }
-#panel-mail > .fin-subnav .fin-subnav-btn {
+:is(#panel-mail, .tgd-mail) > .fin-subnav .fin-subnav-btn {
   padding: 5px 14px; border: 0; border-radius: 7px;
   font-size: 13px; font-weight: 500; color: var(--mac-muted);
   transition: background .15s, color .15s;
 }
-#panel-mail > .fin-subnav .fin-subnav-btn:hover { background: var(--mac-fill); color: var(--mac-text); }
-#panel-mail > .fin-subnav .fin-subnav-btn.active { background: var(--mac-fill); color: var(--mac-text); font-weight: 600; }
-#panel-mail > .fin-subnav .fin-subnav-btn.active i { color: var(--mac-accent); }
+:is(#panel-mail, .tgd-mail) > .fin-subnav .fin-subnav-btn:hover { background: var(--mac-fill); color: var(--mac-text); }
+:is(#panel-mail, .tgd-mail) > .fin-subnav .fin-subnav-btn.active { background: var(--mac-fill); color: var(--mac-text); font-weight: 600; }
+:is(#panel-mail, .tgd-mail) > .fin-subnav .fin-subnav-btn.active i { color: var(--mac-accent); }
 
 /* ── Buttons ─────────────────────────────────────────────────────────── */
-#panel-mail .mail-mac-btn,
+:is(#panel-mail, .tgd-mail) .mail-mac-btn,
 #panel-mail .svc-form-btn--ghost {
   display: inline-flex; align-items: center; gap: 6px;
   height: 28px; padding: 0 12px; border: 0; border-radius: 7px;
@@ -56,11 +56,11 @@ body.dark #panel-mail {
   box-shadow: 0 0 0 .5px rgba(0, 0, 0, .18), 0 1px 2px rgba(0, 0, 0, .08);
   transition: filter .12s;
 }
-#panel-mail .mail-mac-btn i { color: var(--mac-muted); font-size: 12px; }
-#panel-mail .mail-mac-btn:hover,
+:is(#panel-mail, .tgd-mail) .mail-mac-btn i { color: var(--mac-muted); font-size: 12px; }
+:is(#panel-mail, .tgd-mail) .mail-mac-btn:hover,
 #panel-mail .svc-form-btn--ghost:hover { filter: brightness(.97); }
-#panel-mail .mail-mac-btn:active { filter: brightness(.92); }
-#panel-mail .mail-mac-btn--primary,
+:is(#panel-mail, .tgd-mail) .mail-mac-btn:active { filter: brightness(.92); }
+:is(#panel-mail, .tgd-mail) .mail-mac-btn--primary,
 #panel-mail .svc-form-btn--primary,
 #panel-mail .finance-create-btn {
   border: 0; border-radius: 7px; font-weight: 500;
@@ -68,103 +68,103 @@ body.dark #panel-mail {
   box-shadow: 0 0 0 .5px rgba(0, 0, 0, .12), 0 1px 2px rgba(0, 0, 0, .15);
   transition: filter .12s;
 }
-#panel-mail .mail-mac-btn--primary i { color: #fff; }
-#panel-mail .mail-mac-btn--primary:hover,
+:is(#panel-mail, .tgd-mail) .mail-mac-btn--primary i { color: #fff; }
+:is(#panel-mail, .tgd-mail) .mail-mac-btn--primary:hover,
 #panel-mail .svc-form-btn--primary:hover,
 #panel-mail .finance-create-btn:hover { filter: brightness(1.06); }
-#panel-mail .mail-mac-btn:disabled { opacity: .6; cursor: default; }
+:is(#panel-mail, .tgd-mail) .mail-mac-btn:disabled { opacity: .6; cursor: default; }
 
 /* ── Compose: Mail.app new-message window ────────────────────────────── */
 #panel-mail .mail-compose-scroll {
   flex: 1; display: flex; flex-direction: column; overflow-y: auto; padding: 24px 28px 28px;
 }
 /* The window card: rounded, hairline edge, soft drop shadow like a macOS window */
-#panel-mail .mail-compose-window {
+:is(#panel-mail, .tgd-mail) .mail-compose-window {
   flex: 1; display: flex; flex-direction: column; min-height: 420px;
   width: 100%; overflow: hidden;
   background: var(--mac-bg); border-radius: 12px;
   box-shadow: 0 0 0 .5px rgba(0, 0, 0, .16), 0 2px 6px rgba(0, 0, 0, .05), 0 14px 40px rgba(0, 0, 0, .10);
 }
-body.dark #panel-mail .mail-compose-window {
+body.dark :is(#panel-mail, .tgd-mail) .mail-compose-window {
   background: #2a2a2c;
   box-shadow: 0 0 0 .5px rgba(255, 255, 255, .12), 0 14px 40px rgba(0, 0, 0, .45);
 }
 /* Title bar */
-#panel-mail .mail-compose-toolbar {
+:is(#panel-mail, .tgd-mail) .mail-compose-toolbar {
   display: flex; align-items: center; gap: 8px; padding: 10px 16px;
   background: #f6f6f6; border-bottom: 1px solid var(--mac-line);
 }
-body.dark #panel-mail .mail-compose-toolbar { background: #323234; }
-#panel-mail .mail-compose-title {
+body.dark :is(#panel-mail, .tgd-mail) .mail-compose-toolbar { background: #323234; }
+:is(#panel-mail, .tgd-mail) .mail-compose-title {
   flex: 1; font-size: 15px; font-weight: 600; letter-spacing: -.01em; color: var(--mac-text);
 }
-#panel-mail .mail-compose-window > .svc-form-alert { margin: 12px 20px 0; border-radius: 8px; }
-#panel-mail .mail-compose-field {
+:is(#panel-mail, .tgd-mail) .mail-compose-window > .svc-form-alert { margin: 12px 20px 0; border-radius: 8px; }
+:is(#panel-mail, .tgd-mail) .mail-compose-field {
   display: flex; align-items: center; gap: 8px; margin: 0 20px;
   min-height: 40px; border-bottom: 1px solid var(--mac-line); cursor: text;
 }
-#panel-mail .mail-compose-label {
+:is(#panel-mail, .tgd-mail) .mail-compose-label {
   width: 72px; flex-shrink: 0; font-size: 13px; color: var(--mac-muted);
 }
-#panel-mail .mail-compose-field input,
-#panel-mail .mail-compose-field select {
+:is(#panel-mail, .tgd-mail) .mail-compose-field input,
+:is(#panel-mail, .tgd-mail) .mail-compose-field select {
   flex: 1; min-width: 0; height: 38px; padding: 0;
   border: 0; outline: 0; background: transparent;
   font-family: inherit; font-size: 13.5px; line-height: 1.4; color: var(--mac-text);
 }
-#panel-mail .mail-compose-field select { cursor: pointer; appearance: auto; }
-#panel-mail .mail-compose-field input::placeholder { color: color-mix(in srgb, var(--mac-muted) 70%, transparent); }
-#panel-mail .mail-compose-field:focus-within .mail-compose-label { color: var(--mac-accent); }
+:is(#panel-mail, .tgd-mail) .mail-compose-field select { cursor: pointer; appearance: auto; }
+:is(#panel-mail, .tgd-mail) .mail-compose-field input::placeholder { color: color-mix(in srgb, var(--mac-muted) 70%, transparent); }
+:is(#panel-mail, .tgd-mail) .mail-compose-field:focus-within .mail-compose-label { color: var(--mac-accent); }
 /* Template picker uses SearchSelect: keep the trigger flat like the other fields */
-#panel-mail .mail-compose-field--tmpl { cursor: default; }
-#panel-mail .mail-compose-field--tmpl .ss { flex: 1; min-width: 0; }
-#panel-mail .mail-compose-field--tmpl .ss-trigger {
+:is(#panel-mail, .tgd-mail) .mail-compose-field--tmpl { cursor: default; }
+:is(#panel-mail, .tgd-mail) .mail-compose-field--tmpl .ss { flex: 1; min-width: 0; }
+:is(#panel-mail, .tgd-mail) .mail-compose-field--tmpl .ss-trigger {
   height: 38px; padding: 0; border: 0; border-radius: 0;
   background: transparent; box-shadow: none; color: var(--mac-text);
 }
-#panel-mail .mail-compose-field--tmpl .ss-trigger:focus-visible,
-#panel-mail .mail-compose-field--tmpl .ss-trigger.is-open { box-shadow: none; }
-#panel-mail .mail-compose-field--tmpl .ss-trigger.is-placeholder .ss-value { color: var(--mac-text); }
-#panel-mail .mail-compose-body {
+:is(#panel-mail, .tgd-mail) .mail-compose-field--tmpl .ss-trigger:focus-visible,
+:is(#panel-mail, .tgd-mail) .mail-compose-field--tmpl .ss-trigger.is-open { box-shadow: none; }
+:is(#panel-mail, .tgd-mail) .mail-compose-field--tmpl .ss-trigger.is-placeholder .ss-value { color: var(--mac-text); }
+:is(#panel-mail, .tgd-mail) .mail-compose-body {
   flex: 1; min-height: 260px; width: 100%; box-sizing: border-box;
   padding: 16px 20px 24px; border: 0; outline: 0; resize: none; background: transparent;
   font-family: inherit; font-size: 14px; line-height: 1.6; color: var(--mac-text);
 }
-#panel-mail .mail-compose-body::placeholder { color: color-mix(in srgb, var(--mac-muted) 70%, transparent); }
+:is(#panel-mail, .tgd-mail) .mail-compose-body::placeholder { color: color-mix(in srgb, var(--mac-muted) 70%, transparent); }
 
 /* To: recipient chips + inline input + Contacts picker button */
-#panel-mail .mail-compose-field--to { align-items: flex-start; padding: 5px 0; }
-#panel-mail .mail-compose-field--to .mail-compose-label { line-height: 30px; }
-#panel-mail .mail-to-chips {
+:is(#panel-mail, .tgd-mail) .mail-compose-field--to { align-items: flex-start; padding: 5px 0; }
+:is(#panel-mail, .tgd-mail) .mail-compose-field--to .mail-compose-label { line-height: 30px; }
+:is(#panel-mail, .tgd-mail) .mail-to-chips {
   flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 5px;
   max-height: 120px; overflow-y: auto;
 }
-#panel-mail .mail-compose-field--to .mail-to-chips input { flex: 1; min-width: 200px; height: 30px; }
-#panel-mail .mail-to-chip {
+:is(#panel-mail, .tgd-mail) .mail-compose-field--to .mail-to-chips input { flex: 1; min-width: 200px; height: 30px; }
+:is(#panel-mail, .tgd-mail) .mail-to-chip {
   display: inline-flex; align-items: center; gap: 6px; max-width: 280px;
   padding: 3px 4px 3px 9px; border-radius: 14px; font-size: 12.5px; line-height: 20px;
   background: color-mix(in srgb, var(--mac-accent) 12%, transparent); color: var(--mac-text);
 }
-#panel-mail .mail-to-chip.is-invalid { background: rgba(229, 72, 77, .14); color: #c62f34; }
-#panel-mail .mail-to-chip > i { font-size: 10.5px; color: var(--mac-accent); }
-#panel-mail .mail-to-chip__text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#panel-mail .mail-to-chip__x {
+:is(#panel-mail, .tgd-mail) .mail-to-chip.is-invalid { background: rgba(229, 72, 77, .14); color: #c62f34; }
+:is(#panel-mail, .tgd-mail) .mail-to-chip > i { font-size: 10.5px; color: var(--mac-accent); }
+:is(#panel-mail, .tgd-mail) .mail-to-chip__text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:is(#panel-mail, .tgd-mail) .mail-to-chip__x {
   border: 0; background: transparent; cursor: pointer; padding: 0 5px;
   color: var(--mac-muted); border-radius: 10px; line-height: 18px;
 }
-#panel-mail .mail-to-chip__x:hover { color: #e5484d; background: rgba(229, 72, 77, .12); }
-#panel-mail .mail-to-count { font-size: 12px; color: var(--mac-muted); align-self: center; }
-#panel-mail .mail-to-pick-btn {
+:is(#panel-mail, .tgd-mail) .mail-to-chip__x:hover { color: #e5484d; background: rgba(229, 72, 77, .12); }
+:is(#panel-mail, .tgd-mail) .mail-to-count { font-size: 12px; color: var(--mac-muted); align-self: center; }
+:is(#panel-mail, .tgd-mail) .mail-to-pick-btn {
   flex-shrink: 0; margin-top: 2px; height: 26px; padding: 0 10px; cursor: pointer;
   border: 0; border-radius: 6px; font-size: 12.5px; font-family: inherit;
   background: var(--mac-fill); color: var(--mac-text);
 }
-#panel-mail .mail-to-pick-btn i { color: var(--mac-accent); margin-right: 3px; }
-#panel-mail .mail-to-pick-btn:hover { filter: brightness(.96); }
+:is(#panel-mail, .tgd-mail) .mail-to-pick-btn i { color: var(--mac-accent); margin-right: 3px; }
+:is(#panel-mail, .tgd-mail) .mail-to-pick-btn:hover { filter: brightness(.96); }
 
 /* Insert-variable chips row */
-#panel-mail .mail-compose-field--tokens { cursor: default; flex-wrap: wrap; padding: 6px 0; }
-#panel-mail .mail-compose-field--tokens .mail-token-chips { flex: 1; min-width: 0; }
+:is(#panel-mail, .tgd-mail) .mail-compose-field--tokens { cursor: default; flex-wrap: wrap; padding: 6px 0; }
+:is(#panel-mail, .tgd-mail) .mail-compose-field--tokens .mail-token-chips { flex: 1; min-width: 0; }
 #panel-mail .mail-compose-tokens-hint { font-size: 11.5px; color: var(--mac-muted); }
 
 /* Preview modal */
@@ -225,7 +225,7 @@ body.dark #panel-mail .mail-compose-toolbar { background: #323234; }
 #panel-mail .mail-recip-count { flex: 1; font-size: 12.5px; color: var(--mac-muted); }
 
 /* Attachments: chips row under the header fields + drag-and-drop overlay */
-#panel-mail .mail-compose-window { position: relative; }
+:is(#panel-mail, .tgd-mail) .mail-compose-window { position: relative; }
 #panel-mail .mail-compose-attachments {
   display: flex; flex-wrap: wrap; gap: 8px; margin: 0 20px; padding: 10px 0;
   border-bottom: 1px solid var(--mac-line);
@@ -251,7 +251,7 @@ body.dark #panel-mail .mail-compose-toolbar { background: #323234; }
   background: color-mix(in srgb, var(--mac-accent) 8%, var(--mac-bg));
   border: 2px dashed var(--mac-accent); border-radius: 12px; pointer-events: none;
 }
-#panel-mail .mail-compose-window.is-dragover .mail-compose-drop { display: flex; }
+:is(#panel-mail, .tgd-mail) .mail-compose-window.is-dragover .mail-compose-drop { display: flex; }
 
 /* ── Toolbars + search ───────────────────────────────────────────────── */
 #panel-mail .finance-toolbar {
@@ -263,16 +263,16 @@ body.dark #panel-mail .mail-compose-toolbar { background: #323234; }
 #panel-mail .finance-search-wrap input { background: transparent; border: 0; }
 
 /* ── Sent: thread list ───────────────────────────────────────────────── */
-#panel-mail .mail-thread-list { border: 0; border-radius: 0; }
-#panel-mail .mail-thread-item {
+:is(#panel-mail, .tgd-mail) .mail-thread-list { border: 0; border-radius: 0; }
+:is(#panel-mail, .tgd-mail) .mail-thread-item {
   border-bottom: 1px solid var(--mac-line); border-radius: 8px; padding: 10px 12px;
 }
-#panel-mail .mail-thread-item:hover { background: var(--mac-hover); }
-#panel-mail .mail-thread-item--unread { background: color-mix(in srgb, var(--mac-accent) 6%, transparent); }
-#panel-mail .mail-thread-avatar {
+:is(#panel-mail, .tgd-mail) .mail-thread-item:hover { background: var(--mac-hover); }
+:is(#panel-mail, .tgd-mail) .mail-thread-item--unread { background: color-mix(in srgb, var(--mac-accent) 6%, transparent); }
+:is(#panel-mail, .tgd-mail) .mail-thread-avatar {
   background: linear-gradient(180deg, #a5a5ab, #8e8e93); color: #fff; font-weight: 600;
 }
-#panel-mail .mail-thread-badge { background: color-mix(in srgb, var(--mac-accent) 14%, transparent); color: var(--mac-accent); }
+:is(#panel-mail, .tgd-mail) .mail-thread-badge { background: color-mix(in srgb, var(--mac-accent) 14%, transparent); color: var(--mac-accent); }
 
 /* ── Conversation ────────────────────────────────────────────────────── */
 #panel-mail .svc-detail-header { background: var(--mac-bg); border-bottom: 1px solid var(--mac-line); }
@@ -304,20 +304,20 @@ body.dark #panel-mail .chat-msg--in .chat-bubble { background: #3a3a3c; }
 #panel-mail .mail-conv-sidebar__title i { margin-right: 4px; }
 
 /* ── Tables (Filters / Scheduled) ────────────────────────────────────── */
-#panel-mail .inv-table-wrap { background: var(--mac-bg); }
-#panel-mail .inv-table th {
+:is(#panel-mail, .tgd-mail) .inv-table-wrap { background: var(--mac-bg); }
+:is(#panel-mail, .tgd-mail) .inv-table th {
   background: var(--mac-bg); color: var(--mac-muted);
   font-size: 11.5px; font-weight: 600; border-bottom: 1px solid var(--mac-line);
 }
-#panel-mail .inv-table { border-spacing: 0; }
-#panel-mail .inv-table th { padding: 8px 12px; }
+:is(#panel-mail, .tgd-mail) .inv-table { border-spacing: 0; }
+:is(#panel-mail, .tgd-mail) .inv-table th { padding: 8px 12px; }
 /* Same horizontal padding as th so cells line up under their headers */
-#panel-mail .inv-table td {
+:is(#panel-mail, .tgd-mail) .inv-table td {
   padding: 11px 12px; vertical-align: middle; font-size: 13px;
   border-bottom: 1px solid var(--mac-line);
 }
-#panel-mail .inv-table tbody tr:hover td { background: var(--mac-hover); }
-#panel-mail .inv-table td.svc-tbl-placeholder { padding: 28px 12px; text-align: center; color: var(--mac-muted); }
+:is(#panel-mail, .tgd-mail) .inv-table tbody tr:hover td { background: var(--mac-hover); }
+:is(#panel-mail, .tgd-mail) .inv-table td.svc-tbl-placeholder { padding: 28px 12px; text-align: center; color: var(--mac-muted); }
 
 /* Row icon action (Scheduled > Cancel) */
 #panel-mail .mail-cancel-sched {
@@ -388,69 +388,69 @@ body.dark #panel-mail .chat-msg--in .chat-bubble { background: #3a3a3c; }
 #panel-mail .mail-cat-chip__n { font-size: 11px; opacity: .65; }
 
 /* Template cards */
-#panel-mail .mail-tpl-grid {
+:is(#panel-mail, .tgd-mail) .mail-tpl-grid {
   display: grid; gap: 12px;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
 }
-#panel-mail .mail-tpl-card {
+:is(#panel-mail, .tgd-mail) .mail-tpl-card {
   display: flex; flex-direction: column; gap: 6px; min-width: 0;
   padding: 14px 14px 12px; border-radius: 12px; cursor: pointer;
   background: var(--mac-bg);
   box-shadow: 0 0 0 .5px rgba(0, 0, 0, .14), 0 1px 3px rgba(0, 0, 0, .05);
   transition: box-shadow .15s, transform .15s;
 }
-body.dark #panel-mail .mail-tpl-card { background: #2a2a2c; box-shadow: 0 0 0 .5px rgba(255, 255, 255, .12); }
-#panel-mail .mail-tpl-card:hover {
+body.dark :is(#panel-mail, .tgd-mail) .mail-tpl-card { background: #2a2a2c; box-shadow: 0 0 0 .5px rgba(255, 255, 255, .12); }
+:is(#panel-mail, .tgd-mail) .mail-tpl-card:hover {
   transform: translateY(-1px);
   box-shadow: 0 0 0 .5px rgba(0, 0, 0, .16), 0 6px 18px rgba(0, 0, 0, .09);
 }
-#panel-mail .mail-tpl-card__head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+:is(#panel-mail, .tgd-mail) .mail-tpl-card__head { display: flex; align-items: center; gap: 10px; min-width: 0; }
 /* All template icons share the blue theme tint (one calm color, not a rainbow) */
-#panel-mail .mail-tpl-card__icon {
+:is(#panel-mail, .tgd-mail) .mail-tpl-card__icon {
   flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center;
   width: 34px; height: 34px; border-radius: 9px; font-size: 15px;
   color: var(--mac-accent);
   background: color-mix(in srgb, var(--mac-accent) 12%, transparent);
 }
-#panel-mail .mail-tpl-card:hover .mail-tpl-card__icon { background: var(--mac-accent); color: #fff; }
-#panel-mail .mail-tpl-card__name {
+:is(#panel-mail, .tgd-mail) .mail-tpl-card:hover .mail-tpl-card__icon { background: var(--mac-accent); color: #fff; }
+:is(#panel-mail, .tgd-mail) .mail-tpl-card__name {
   font-size: 13.5px; font-weight: 600; color: var(--mac-text);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-#panel-mail .mail-tpl-card__cat { font-size: 11px; color: var(--mac-muted); }
-#panel-mail .mail-tpl-card__label {
+:is(#panel-mail, .tgd-mail) .mail-tpl-card__cat { font-size: 11px; color: var(--mac-muted); }
+:is(#panel-mail, .tgd-mail) .mail-tpl-card__label {
   margin-top: 4px; font-size: 10.5px; font-weight: 600; letter-spacing: .04em;
   text-transform: uppercase; color: var(--mac-muted);
 }
-#panel-mail .mail-tpl-card__subject {
+:is(#panel-mail, .tgd-mail) .mail-tpl-card__subject {
   font-size: 12.5px; font-weight: 500; line-height: 1.45; color: var(--mac-text);
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
-#panel-mail .mail-tpl-card__preview {
+:is(#panel-mail, .tgd-mail) .mail-tpl-card__preview {
   flex: 1; font-size: 12px; line-height: 1.55; color: var(--mac-muted);
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
 /* Inside cards keep fill-ins quiet: colored text only, no boxes */
-#panel-mail .mail-tpl-card .mail-tok,
-#panel-mail .mail-tpl-card .mail-fill { padding: 0; background: none; font-weight: 500; }
-#panel-mail .mail-tpl-card .mail-fill { color: var(--mac-text); border-bottom: 1px dashed rgba(255, 149, 0, .7); }
-#panel-mail .mail-tpl-card__actions {
+:is(#panel-mail, .tgd-mail) .mail-tpl-card .mail-tok,
+:is(#panel-mail, .tgd-mail) .mail-tpl-card .mail-fill { padding: 0; background: none; font-weight: 500; }
+:is(#panel-mail, .tgd-mail) .mail-tpl-card .mail-fill { color: var(--mac-text); border-bottom: 1px dashed rgba(255, 149, 0, .7); }
+:is(#panel-mail, .tgd-mail) .mail-tpl-card__actions {
   display: flex; gap: 6px; margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--mac-line);
 }
-#panel-mail .mail-tpl-card__actions .mail-mac-btn { height: 26px; padding: 0 10px; font-size: 12px; }
-#panel-mail .mail-tpl-card__del { margin-left: auto; }
-#panel-mail .mail-tpl-card__del:hover i { color: #ff3b30; }
+:is(#panel-mail, .tgd-mail) .mail-tpl-card__actions .mail-mac-btn { height: 26px; padding: 0 10px; font-size: 12px; }
+:is(#panel-mail, .tgd-mail) .mail-tpl-card__del { margin-left: auto; }
+:is(#panel-mail, .tgd-mail) .mail-tpl-card__del:hover i { color: #ff3b30; }
 
 /* Fill-in markers: {{token}} auto, [BRACKET] user replaces */
-#panel-mail .mail-tok {
+:is(#panel-mail, .tgd-mail) .mail-tok {
   padding: 0 4px; border-radius: 4px; font-weight: 500;
   background: color-mix(in srgb, var(--mac-accent) 12%, transparent); color: var(--mac-accent);
 }
-#panel-mail .mail-fill {
+:is(#panel-mail, .tgd-mail) .mail-fill {
   padding: 0 4px; border-radius: 4px; font-weight: 500;
   background: rgba(255, 149, 0, .14); color: #c26a00;
 }
-body.dark #panel-mail .mail-fill { color: #ffb340; }
+body.dark :is(#panel-mail, .tgd-mail) .mail-fill { color: #ffb340; }
 
 /* Editor modal */
 #panel-mail .mail-tmpl-preset-note {
@@ -459,20 +459,20 @@ body.dark #panel-mail .mail-fill { color: #ffb340; }
   background: color-mix(in srgb, var(--mac-accent) 9%, transparent); color: var(--mac-text);
 }
 #panel-mail .mail-tmpl-preset-note i { color: var(--mac-accent); margin-top: 2px; }
-#panel-mail .mail-token-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; flex-wrap: wrap; }
-#panel-mail .mail-token-bar__label { font-size: 12px; color: var(--mac-muted); }
-#panel-mail .mail-token-chips { display: flex; flex-wrap: wrap; gap: 5px; }
-#panel-mail .mail-token-chip {
+:is(#panel-mail, .tgd-mail) .mail-token-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; flex-wrap: wrap; }
+:is(#panel-mail, .tgd-mail) .mail-token-bar__label { font-size: 12px; color: var(--mac-muted); }
+:is(#panel-mail, .tgd-mail) .mail-token-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+:is(#panel-mail, .tgd-mail) .mail-token-chip {
   height: 22px; padding: 0 9px; border: 0; border-radius: 11px; cursor: pointer;
   font-family: inherit; font-size: 11.5px; font-weight: 500;
   background: color-mix(in srgb, var(--mac-accent) 12%, transparent); color: var(--mac-accent);
 }
-#panel-mail .mail-token-chip:hover { background: color-mix(in srgb, var(--mac-accent) 20%, transparent); }
+:is(#panel-mail, .tgd-mail) .mail-token-chip:hover { background: color-mix(in srgb, var(--mac-accent) 20%, transparent); }
 #panel-mail #mail-tmpl-body { font-family: inherit; font-size: 13.5px; line-height: 1.55; resize: vertical; }
 #panel-mail .mail-tmpl-hint { margin-top: 6px; font-size: 11.5px; color: var(--mac-muted); }
 
 /* ── Row icon buttons (filters, scheduled) ───────────────────────────── */
-#panel-mail .svc-act-btn {
+:is(#panel-mail, .tgd-mail) .svc-act-btn {
   -webkit-appearance: none; appearance: none;
   display: inline-flex; align-items: center; justify-content: center;
   width: 28px; height: 28px; padding: 0; margin: 0 1px;
@@ -480,35 +480,35 @@ body.dark #panel-mail .mail-fill { color: #ffb340; }
   color: var(--mac-muted); font-size: 12.5px; cursor: pointer;
   transition: background .15s, color .15s;
 }
-#panel-mail .svc-act-btn:hover:not(:disabled) { background: var(--mac-fill); color: var(--mac-text); }
-#panel-mail .svc-act-btn.is-danger { color: #ff3b30 !important; }
-#panel-mail .svc-act-btn.is-danger:hover:not(:disabled) { background: rgba(255, 59, 48, .12); }
-#panel-mail .svc-act-btn:disabled { opacity: .3; cursor: default; }
+:is(#panel-mail, .tgd-mail) .svc-act-btn:hover:not(:disabled) { background: var(--mac-fill); color: var(--mac-text); }
+:is(#panel-mail, .tgd-mail) .svc-act-btn.is-danger { color: #ff3b30 !important; }
+:is(#panel-mail, .tgd-mail) .svc-act-btn.is-danger:hover:not(:disabled) { background: rgba(255, 59, 48, .12); }
+:is(#panel-mail, .tgd-mail) .svc-act-btn:disabled { opacity: .3; cursor: default; }
 
 /* ── Filters table ───────────────────────────────────────────────────── */
 #panel-mail #mail-filters-tbody td { vertical-align: middle; }
-#panel-mail .mail-filter-field {
+:is(#panel-mail, .tgd-mail) .mail-filter-field {
   display: inline-block; padding: 2px 9px; border-radius: 999px;
   background: var(--mac-fill); font-size: 12px; font-weight: 600;
 }
-#panel-mail .mail-filter-value { font-family: ui-monospace, "SF Mono", Consolas, monospace; font-size: 12.5px; }
-#panel-mail .mail-filter-action { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
-#panel-mail .mail-filter-action i { color: var(--mac-accent); }
-#panel-mail .mail-filter-action.is-delete,
-#panel-mail .mail-filter-action.is-delete i { color: #ff3b30; }
+:is(#panel-mail, .tgd-mail) .mail-filter-value { font-family: ui-monospace, "SF Mono", Consolas, monospace; font-size: 12.5px; }
+:is(#panel-mail, .tgd-mail) .mail-filter-action { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+:is(#panel-mail, .tgd-mail) .mail-filter-action i { color: var(--mac-accent); }
+:is(#panel-mail, .tgd-mail) .mail-filter-action.is-delete,
+:is(#panel-mail, .tgd-mail) .mail-filter-action.is-delete i { color: #ff3b30; }
 #panel-mail #mail-scheduled-tbody td { vertical-align: middle; }
-#panel-mail .mail-sched-to { font-weight: 500; }
-#panel-mail .mail-sched-attach { color: var(--text-muted); font-size: 12px; white-space: nowrap; margin-left: 6px; }
-#panel-mail .mail-sched-when { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; }
-#panel-mail .mail-sched-when i { color: var(--mac-accent); }
-#panel-mail .mail-sched-eta {
+:is(#panel-mail, .tgd-mail) .mail-sched-to { font-weight: 500; }
+:is(#panel-mail, .tgd-mail) .mail-sched-attach { color: var(--text-muted); font-size: 12px; white-space: nowrap; margin-left: 6px; }
+:is(#panel-mail, .tgd-mail) .mail-sched-when { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; }
+:is(#panel-mail, .tgd-mail) .mail-sched-when i { color: var(--mac-accent); }
+:is(#panel-mail, .tgd-mail) .mail-sched-eta {
   display: inline-block; padding: 2px 9px; border-radius: 999px;
   background: var(--mac-fill); font-size: 12px; font-weight: 600; white-space: nowrap;
 }
-#panel-mail .mail-sched-eta.is-due { background: rgba(255, 149, 0, .15); color: #c46a00; }
-#panel-mail tr.is-off .mail-filter-field,
-#panel-mail tr.is-off .mail-filter-value,
-#panel-mail tr.is-off .mail-filter-action { opacity: .45; }
+:is(#panel-mail, .tgd-mail) .mail-sched-eta.is-due { background: rgba(255, 149, 0, .15); color: #c46a00; }
+:is(#panel-mail, .tgd-mail) tr.is-off .mail-filter-field,
+:is(#panel-mail, .tgd-mail) tr.is-off .mail-filter-value,
+:is(#panel-mail, .tgd-mail) tr.is-off .mail-filter-action { opacity: .45; }
 
 /* List footer: count + pagination (Sent, Filters, Scheduled) */
 #panel-mail .mail-pager {

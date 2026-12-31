@@ -36,10 +36,11 @@ final class PayrollComputationService
     }
 
     /**
-     * @param  array<string, mixed>  $inputs
+     * @param  array<string, mixed>  $inputs  typed in by hand (Adjust). They always win over attendance
+     * @param  array<string, mixed>  $attendance  this person's entry of PayrollAttendanceService::forCycle()
      * @return array{item: PayrollItem, errors: list<string>}
      */
-    public function computeEmployee(PayrollCycle $cycle, Employee $employee, array $inputs = []): array
+    public function computeEmployee(PayrollCycle $cycle, Employee $employee, array $inputs = [], array $attendance = []): array
     {
         $ruleSet = $cycle->ruleSet ?: $this->resolveRuleSetForCycle($cycle->business, $cycle);
         if (! $ruleSet) {
@@ -56,6 +57,9 @@ final class PayrollComputationService
         }
         /** Max attendance days credited for this cycle (scales down when joined mid-period). */
         $cycleStandardDays = $this->nominalWorkingDaysCapForCycle($cycle, $employee, $standardDaysSetting);
+        // Only what was typed in is saved as inputs, so the next Compute All can read attendance again
+        $manualInputs = $inputs;
+        $inputs = $this->withAttendance($inputs, $attendance, $cycleStandardDays, $ruleSet);
         $enteredAttendance = isset($inputs['attendance_days']) && $inputs['attendance_days'] !== null && $inputs['attendance_days'] !== '';
         $rawAttendance = (float) ($inputs['attendance_days'] ?? 0);
         $actualDaysRaw = $enteredAttendance ? $rawAttendance : $cycleStandardDays;
@@ -148,7 +152,7 @@ final class PayrollComputationService
         $net = round($gross - $deductions, 2);
 
         /** @var PayrollItem $item */
-        $item = DB::transaction(function () use ($cycle, $employee, $inputs, $components, $errors, $basic, $overtime, $gross, $deductions, $net, $reductionMeta): PayrollItem {
+        $item = DB::transaction(function () use ($cycle, $employee, $manualInputs, $attendance, $components, $errors, $basic, $overtime, $gross, $deductions, $net, $reductionMeta): PayrollItem {
             $item = PayrollItem::query()->firstOrNew([
                 'payroll_cycle_id' => $cycle->id,
                 'employee_id' => $employee->id,
@@ -161,10 +165,11 @@ final class PayrollComputationService
                 'gross_earnings' => $gross,
                 'total_deductions' => $deductions,
                 'net_pay' => $net,
-                'inputs_json' => $inputs,
+                'inputs_json' => $manualInputs,
                 'snapshot_json' => [
                     'errors' => $errors,
                     'reduction' => $reductionMeta,
+                    'attendance' => $attendance === [] ? null : $attendance,
                 ],
             ]);
             $item->save();
@@ -187,6 +192,50 @@ final class PayrollComputationService
         });
 
         return ['item' => $item, 'errors' => $errors];
+    }
+
+    /**
+     * Fills in the days and overtime that were not typed in. Days without pay lower the attendance days,
+     * unless a rule of the set takes them off itself: then they must not count twice.
+     *
+     * @param  array<string, mixed>  $inputs
+     * @param  array<string, mixed>  $attendance
+     * @return array<string, mixed>
+     */
+    private function withAttendance(array $inputs, array $attendance, float $standardDays, PayrollRuleSet $ruleSet): array
+    {
+        $typed = static fn (string $key): bool => isset($inputs[$key]) && $inputs[$key] !== '';
+        $options = $attendance['options'] ?? [];
+
+        if (! empty($options['overtime']) && ! $typed('overtime_hours')) {
+            $inputs['overtime_hours'] = (float) ($attendance['overtime_hours'] ?? 0);
+        }
+        if ($typed('attendance_days')) {
+            return $inputs;
+        }
+
+        $allMissed = false;
+        if ($typed('leave_without_pay_days')) {
+            $noPayDays = (float) $inputs['leave_without_pay_days'];
+        } elseif (! empty($options['days'])) {
+            $noPayDays = (float) ($attendance['no_pay_days'] ?? 0);
+            $allMissed = ! empty($attendance['all_days_missed']);
+            $inputs['leave_without_pay_days'] = $noPayDays;
+        } else {
+            return $inputs;
+        }
+
+        $ruleTakesThemOff = $ruleSet->loadMissing('rules')->rules
+            ->contains(static fn (PayrollRule $rule): bool => $rule->is_active
+                && str_contains((string) json_encode($rule->config_json), 'leave_without_pay_days'));
+
+        $inputs['attendance_days'] = match (true) {
+            $ruleTakesThemOff => $standardDays,
+            $allMissed => 0.0,
+            default => max(0.0, round($standardDays - $noPayDays, 4)),
+        };
+
+        return $inputs;
     }
 
     /**
@@ -344,10 +393,16 @@ final class PayrollComputationService
     }
 
     /**
+     * Computes everyone again. Values typed in with Adjust are kept.
+     *
+     * @param  array<int, array<string, mixed>>  $attendance  PayrollAttendanceService::forCycle(), empty = do not use attendance
      * @return array{computed: int, errors: list<string>}
      */
-    public function computeCycle(PayrollCycle $cycle): array
+    public function computeCycle(PayrollCycle $cycle, array $attendance = []): array
     {
+        $typedIn = PayrollItem::query()->where('payroll_cycle_id', $cycle->id)->get(['id', 'employee_id', 'inputs_json'])
+            ->mapWithKeys(static fn (PayrollItem $i): array => [$i->employee_id => is_array($i->inputs_json) ? $i->inputs_json : []]);
+
         $employees = $this->employeesQueryForCycle($cycle)->get();
         $eligibleIds = $employees->modelKeys();
 
@@ -360,7 +415,7 @@ final class PayrollComputationService
         $errorBag = [];
         $count = 0;
         foreach ($employees as $employee) {
-            $result = $this->computeEmployee($cycle, $employee);
+            $result = $this->computeEmployee($cycle, $employee, $typedIn->get($employee->id, []), $attendance[$employee->id] ?? []);
             foreach ($result['errors'] as $err) {
                 $errorBag[] = $employee->full_name.': '.$err;
             }

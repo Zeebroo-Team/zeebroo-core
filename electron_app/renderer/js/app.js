@@ -60252,12 +60252,51 @@ async function loadPayrollCycleDetail(cycleId) {
   renderPayrollEmployeesTab(c, c.items || []);
 }
 
+// Compute All first asks what to take from Attendance. Resolves the request body, or null on Cancel.
+let _pdComputeResolve = null;
+function _pdAskCompute() {
+  const used = (_currentPayrollCycle?.items || []).map(i => i.attendance?.options).find(Boolean);
+  $('#pd-compute-days').checked     = used ? !!used.days : true;
+  $('#pd-compute-overtime').checked = !!used?.overtime;
+  $('#pd-compute-sub').textContent  = _currentPayrollCycle?.name || '';
+  $('#payroll-compute-modal').style.display = 'flex';
+  setTimeout(() => $('#pd-compute-go').focus(), 30);
+  return new Promise(resolve => { _pdComputeResolve = resolve; });
+}
+function _pdCloseCompute(body) {
+  $('#payroll-compute-modal').style.display = 'none';
+  const resolve = _pdComputeResolve;
+  _pdComputeResolve = null;
+  resolve?.(body);
+}
+$('#pd-compute-go').addEventListener('click', () => _pdCloseCompute({
+  use_attendance_days:     $('#pd-compute-days').checked,
+  use_attendance_overtime: $('#pd-compute-overtime').checked,
+}));
+['#pd-compute-cancel', '#pd-compute-close'].forEach(id => $(id).addEventListener('click', () => _pdCloseCompute(null)));
+$('#payroll-compute-modal').addEventListener('click', e => { if (e.target === e.currentTarget) _pdCloseCompute(null); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && _pdComputeResolve) _pdCloseCompute(null); });
+
+// "2 days without pay · 3.5 h overtime · Adjusted" under a name in the Employees tab
+function _pdAttendanceNote(it) {
+  const a = it.attendance || {}, typed = it.inputs_json || {};
+  const has = key => typed[key] !== undefined && typed[key] !== null && typed[key] !== '';
+  const parts = [];
+  if (a.options?.days && a.no_pay_days > 0 && !has('attendance_days') && !has('leave_without_pay_days')) parts.push(`${a.no_pay_days} ${a.no_pay_days === 1 ? 'day' : 'days'} without pay`);
+  if (a.options?.overtime && a.overtime_hours > 0 && !has('overtime_hours')) parts.push(`${a.overtime_hours} h overtime`);
+  if (Object.keys(typed).some(has)) parts.push('Adjusted');
+  return parts.length ? `<div style="font-size:11px;color:#b45309;margin-top:2px">${escHtml(parts.join(' · '))}</div>` : '';
+}
+
 async function pdComputeCycle(cycleId, btn) {
+  if (_pdComputeResolve) return;
+  const body = await _pdAskCompute();
+  if (!body) return;
   const orig = btn.innerHTML;
   btn.disabled = true;
   btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Computing…';
 
-  const res = await API.computePayrollCycle(cycleId);
+  const res = await API.computePayrollCycle(cycleId, body);
   btn.disabled = false;
   btn.innerHTML = orig;
 
@@ -60271,7 +60310,7 @@ async function pdComputeCycle(cycleId, btn) {
 }
 
 async function pdFinalizeCycle(cycleId, btn) {
-  if (!confirm('Finalizing the cycle locks all payroll data permanently. Continue?')) return;
+  if (!await appConfirm({ minimal: true, title: 'Finalize this payroll?', message: 'All salaries are locked. You cannot change them after this.', confirmText: 'Finalize', cancelText: 'Cancel' })) return;
   const orig = btn.innerHTML;
   btn.disabled = true;
   btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Finalizing…';
@@ -60289,7 +60328,7 @@ async function pdFinalizeCycle(cycleId, btn) {
 }
 
 async function pdDeleteCycle(cycleId, btn) {
-  if (!confirm('Delete this payroll cycle? This cannot be undone.')) return;
+  if (!await appConfirm({ minimal: true, danger: true, title: 'Delete this payroll?', message: 'All salaries of this month are removed. This cannot be undone.', confirmText: 'Delete', cancelText: 'Cancel' })) return;
   const orig = btn.innerHTML;
   btn.disabled = true;
   btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i>';
@@ -60343,7 +60382,7 @@ function renderPayrollEmployeesTab(cycle, items) {
 
     return `<tr class="inv-row">
       <td>${statusBadge}</td>
-      <td><strong>${escHtml(it.employee_name || '—')}</strong><br><span style="font-size:11px;color:var(--text-muted);font-family:monospace">${escHtml(it.employee_code || '')}</span></td>
+      <td><strong>${escHtml(it.employee_name || '—')}</strong><br><span style="font-size:11px;color:var(--text-muted);font-family:monospace">${escHtml(it.employee_code || '')}</span>${_pdAttendanceNote(it)}</td>
       <td class="inv-price" style="color:var(--text)">${fmtP(escHtml(it.basic_salary_fmt))}</td>
       <td class="inv-price" style="color:var(--text)">${fmtP(escHtml(it.overtime_amount_fmt))}</td>
       <td class="inv-price" style="color:var(--text)">${fmtP(escHtml(it.gross_earnings_fmt))}</td>
@@ -60537,10 +60576,10 @@ function _pcAutoFill() {
   const year  = parseInt($('#pc-year').value, 10);
   const month = parseInt($('#pc-month').value, 10);
   if (year >= 2020 && year <= 2100 && month >= 1 && month <= 12) {
-    const start = new Date(year, month - 1, 1);
-    const end   = new Date(year, month, 0);
-    $('#pc-period-start').value = start.toISOString().slice(0, 10);
-    $('#pc-period-end').value   = end.toISOString().slice(0, 10);
+    // Not toISOString(): it is UTC, so east of London the month started and ended one day too early
+    const ym = `${year}-${String(month).padStart(2, '0')}`;
+    $('#pc-period-start').value = `${ym}-01`;
+    $('#pc-period-end').value   = `${ym}-${new Date(year, month, 0).getDate()}`;
     if (!$('#pc-name').value.trim()) {
       $('#pc-name').value = _PC_MONTHS[month] + ' ' + year + ' Payroll';
     }
@@ -60641,6 +60680,15 @@ function openPayrollRecomputeModal(cycleId, item) {
   $('#pr-lwp-days').value        = inputs.leave_without_pay_days ?? '';
   $('#pr-salary-advance').value  = inputs.salary_advance         ?? '';
   $('#pr-stamp-duty').value      = inputs.stamp_duty             ?? '';
+
+  // Empty fields show what is used now: from Attendance, or 0
+  const att = item.attendance || {};
+  $('#pr-overtime-hours').placeholder  = att.options?.overtime ? String(att.overtime_hours) : '0';
+  $('#pr-attendance-days').placeholder = item.paid_days != null ? String(item.paid_days) : '';
+  $('#pr-lwp-days').placeholder        = att.options?.days ? String(att.no_pay_days) : '0';
+  $('#pr-att-hint').textContent = att.options
+    ? 'Grey numbers come from Attendance. Type a number to use yours.'
+    : 'Enter the days worked, or the days without pay. You do not need both.';
 
   $('#payroll-recompute-alert').style.display = 'none';
   modal.style.display = 'flex';
@@ -93842,12 +93890,30 @@ window.MpInbox = MpInbox;
   // ── Helpers ────────────────────────────────────────────────────────────────
   const _fmtRs  = n => `Rs. ${(+n || 0).toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2})}`;
 
+  /** 'YYYY-MM-DD' plus n days. In UTC, so the time zone of the PC cannot change the day. */
+  function _ssAddDays(date, n) {
+    const d = new Date(date + 'T00:00:00Z');
+    d.setUTCDate(d.getUTCDate() + n);
+    return d.toISOString().slice(0, 10);
+  }
+
+  // Before 2026-12-31 the day columns started one day early on PCs east of UTC (Sri Lanka), and the
+  // attendance was saved under those dates. Such a sheet keeps its columns, so its days and pay do not change.
+  let _ssEarlyDates = false;
+
+  /** A sheet saved with the early columns has a mark for the day before its first date. */
+  function _ssHasEarlyDates(sheet) {
+    if (!sheet.date_from) return false;
+    const before = _ssAddDays(sheet.date_from, -1);
+    return (sheet.rows || []).some(r => (r.attendances || []).some(a => a.attendance_date === before));
+  }
+
   function _ssDatesInRange(from, to) {
     const dates = [];
     if (!from || !to) return dates;
-    const cur = new Date(from + 'T00:00:00');
-    const end = new Date(to   + 'T00:00:00');
-    while (cur <= end) { dates.push(cur.toISOString().slice(0, 10)); cur.setDate(cur.getDate() + 1); }
+    const shift = _ssEarlyDates ? -1 : 0;
+    const end   = _ssAddDays(to, shift);
+    for (let d = _ssAddDays(from, shift); d <= end; d = _ssAddDays(d, 1)) dates.push(d);
     return dates;
   }
 
@@ -93988,6 +94054,7 @@ window.MpInbox = MpInbox;
 
   function _ssOpenEditor(sheetData) {
     _ssCurrentSheet = sheetData;
+    _ssEarlyDates   = _ssHasEarlyDates(sheetData);
     // custom_dates (individual specific dates) takes priority over date_from/date_to range
     const cd = sheetData.custom_dates;
     _ssDateRange = (Array.isArray(cd) && cd.length > 0)

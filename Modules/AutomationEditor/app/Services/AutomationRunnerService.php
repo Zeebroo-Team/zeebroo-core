@@ -2,8 +2,11 @@
 
 namespace Modules\AutomationEditor\Services;
 
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Modules\AIBot\Services\GeminiGenerateContentClient;
+use Modules\AutomationEditor\Jobs\ResumeAutomationJob;
 use Modules\AutomationEditor\Mail\AutomationMail;
 use Modules\AutomationEditor\Models\AutomationFlow;
 use Modules\AutomationEditor\Models\AutomationRun;
@@ -19,6 +22,9 @@ use Modules\Product\Models\Product;
 class AutomationRunnerService
 {
     private ?int $currentFlowId = null;
+
+    /** Delay boxes reached in this part of the run, see startWaits(). */
+    private array $waits = [];
 
     public function __construct(
         private readonly BusinessMailerService $mailer,
@@ -77,15 +83,17 @@ class AutomationRunnerService
     private function run(AutomationFlow $flow, Business $business, array $payload): void
     {
         $this->currentFlowId = $flow->id;
+        $this->waits = [];
 
         $run = AutomationRun::create([
             'flow_id'         => $flow->id,
-            'status'          => 'running',
+            'status'          => AutomationRun::STATUS_RUNNING,
             'trigger_payload' => $payload,
             'result'          => null,
             'error_message'   => null,
         ]);
 
+        $log = [];
         try {
             $nodes = $this->extractNodes($flow);
 
@@ -93,15 +101,135 @@ class AutomationRunnerService
                 throw new \RuntimeException('Flow has no nodes.');
             }
 
-            $result = $this->executeFromTrigger($nodes, $payload, $business);
-
-            $run->update(['status' => 'success', 'result' => $result]);
-            $flow->increment('run_count');
-            $flow->update(['last_run_at' => now()]);
+            $this->executeFromTrigger($nodes, $payload, $business, $log);
         } catch (\Throwable $e) {
-            $run->update(['status' => 'failed', 'error_message' => $e->getMessage()]);
+            $this->waits = [];
+            $run->update(['status' => AutomationRun::STATUS_FAILED, 'result' => $this->cancelWaits($log), 'error_message' => $e->getMessage()]);
             throw $e;
         }
+
+        $run->update(['result' => $log] + $this->outcome($log));
+        $flow->increment('run_count');
+        $flow->update(['last_run_at' => now()]);
+
+        $this->startWaits($run);
+    }
+
+    /**
+     * Go on after a Delay box, called by ResumeAutomationJob. Uses the flow as it is saved now, so a text
+     * corrected during the wait is used. Stops when the flow was turned off or deleted, or the box is gone.
+     */
+    public function resume(int $runId, string $waitKey, array $payload, array $path = []): void
+    {
+        $step = $this->claimWait($runId, $waitKey);
+        if ($step === null) {
+            return; // already continued
+        }
+
+        $run      = AutomationRun::find($runId);
+        $flow     = $run?->flow;
+        $business = $flow ? Business::find($flow->business_id) : null;
+        $node     = $flow ? ($this->extractNodes($flow)[(string) $step['node_id']] ?? null) : null;
+
+        $reason = match (true) {
+            $flow === null, $business === null            => 'Stopped: the flow was deleted.',
+            ! $flow->is_active                            => 'Stopped: the flow was turned off during the wait.',
+            ($node['data']['type'] ?? '') !== 'delay'     => 'Stopped: this Delay box was removed from the flow.',
+            default                                       => null,
+        };
+        if ($reason !== null) {
+            $this->markStopped($runId, $waitKey, $reason, false);
+
+            return;
+        }
+
+        $this->currentFlowId = $flow->id;
+        $this->waits = [];
+        $log = [];
+        try {
+            $this->traverseNext($node, $this->extractNodes($flow), $payload, $business, $log, 'output_1', $path);
+        } catch (\Throwable $e) {
+            Log::error('AutomationRunner: flow failed after a delay', ['flow_id' => $flow->id, 'run_id' => $runId, 'error' => $e->getMessage()]);
+            $this->waits = [];
+            $log = $this->cancelWaits($log);
+        }
+
+        $run = $this->changeRun($runId, fn (array $saved) => [...$saved, ...$log]);
+        if ($run) {
+            $this->startWaits($run);
+        }
+    }
+
+    /** Ends one waiting delay: $failed says if this is an error or only a stop. */
+    public function markStopped(int $runId, string $waitKey, string $reason, bool $failed = true): void
+    {
+        $this->changeRun($runId, fn (array $log) => array_map(fn ($s) => ($s['key'] ?? null) !== $waitKey ? $s
+            : [...$s, 'state' => $failed ? 'failed' : 'stopped', 'note' => $reason], $log));
+    }
+
+    /** Marks the delay as done. Null when another worker did it first, so nothing is sent twice. */
+    private function claimWait(int $runId, string $waitKey): ?array
+    {
+        $claimed = null;
+        $this->changeRun($runId, function (array $log) use ($waitKey, &$claimed) {
+            foreach ($log as $i => $step) {
+                if (($step['key'] ?? null) === $waitKey && ($step['state'] ?? '') === 'waiting') {
+                    $claimed = $log[$i] = [...$step, 'state' => 'done', 'note' => 'Waited ' . $step['wait']];
+                }
+            }
+
+            return $log;
+        });
+
+        return $claimed;
+    }
+
+    /** Change the log of a run under a lock: two delays of one run can end at the same moment. */
+    private function changeRun(int $runId, callable $change): ?AutomationRun
+    {
+        return DB::transaction(function () use ($runId, $change) {
+            $run = AutomationRun::whereKey($runId)->lockForUpdate()->first();
+            if ($run) {
+                $log = $change($run->result ?? []);
+                $run->update(['result' => $log] + $this->outcome($log));
+            }
+
+            return $run;
+        });
+    }
+
+    /** Send the waiting parts to the queue. Only after the log is saved, resume() looks for the step there. */
+    private function startWaits(AutomationRun $run): void
+    {
+        $waits = $this->waits;
+        $this->waits = [];
+        foreach ($waits as $w) {
+            ResumeAutomationJob::dispatch($run->id, $w['key'], $w['payload'], $w['path'])->delay($w['until']);
+        }
+    }
+
+    private function cancelWaits(array $log): array
+    {
+        return array_map(fn ($s) => ($s['state'] ?? '') === 'waiting' ? [...$s, 'state' => 'stopped', 'note' => 'Stopped: another step failed.'] : $s, $log);
+    }
+
+    /** Status and error of a run, read from its steps. One failed step makes the run failed. */
+    private function outcome(array $log): array
+    {
+        $error = null;
+        foreach ($log as $s) {
+            if (($s['type'] ?? '') === 'action' && ($s['result']['success'] ?? true) === false) {
+                $error ??= $s['result']['error'] ?? null ?: 'A step did not work.';
+            } elseif (($s['state'] ?? '') === 'failed') {
+                $error ??= $s['note'];
+            }
+        }
+        $waiting = in_array('waiting', array_column($log, 'state'), true);
+
+        return [
+            'status'        => $waiting ? AutomationRun::STATUS_WAITING : ($error === null ? AutomationRun::STATUS_SUCCESS : AutomationRun::STATUS_FAILED),
+            'error_message' => $error,
+        ];
     }
 
     /**
@@ -114,7 +242,7 @@ class AutomationRunnerService
         return $fd['drawflow']['drawflow']['Home']['data'] ?? [];
     }
 
-    private function executeFromTrigger(array $nodes, array $payload, Business $business): array
+    private function executeFromTrigger(array $nodes, array $payload, Business $business, array &$log): void
     {
         $triggerNode = null;
         foreach ($nodes as $node) {
@@ -128,48 +256,65 @@ class AutomationRunnerService
             throw new \RuntimeException('No trigger node found in flow.');
         }
 
-        $log = [];
         $this->traverseNext($triggerNode, $nodes, $payload, $business, $log);
-        return $log;
     }
 
-    private function traverseNext(array $currentNode, array $nodes, array $payload, Business $business, array &$log, string $port = 'output_1'): void
+    private function traverseNext(array $currentNode, array $nodes, array $payload, Business $business, array &$log, string $port = 'output_1', array $path = []): void
     {
         $connections = $currentNode['outputs'][$port]['connections'] ?? [];
 
         foreach ($connections as $conn) {
             $nextId   = (string) $conn['node'];
             $nextNode = $nodes[$nextId] ?? null;
-            if ($nextNode) {
-                $this->executeNode($nextNode, $nodes, $payload, $business, $log);
+            // A line that goes back to an earlier box would run forever
+            if ($nextNode && ! in_array($nextId, $path, true)) {
+                $this->executeNode($nextNode, $nodes, $payload, $business, $log, [...$path, $nextId]);
             }
         }
     }
 
-    private function executeNode(array $node, array $nodes, array $payload, Business $business, array &$log): void
+    private function executeNode(array $node, array $nodes, array $payload, Business $business, array &$log, array $path): void
     {
         $type   = $node['data']['type']   ?? '';
         $config = $node['data']['config'] ?? [];
 
         if ($type === 'action') {
-            $res    = $this->executeAction($config, $payload, $business);
-            $log[]  = ['node_id' => $node['id'], 'type' => $type, 'action' => $config['action'] ?? $config['preset'] ?? '', 'result' => $res];
+            $step = ['node_id' => $node['id'], 'type' => $type, 'action' => $config['action'] ?? $config['preset'] ?? ''];
+            try {
+                $res = $this->executeAction($config, $payload, $business);
+            } catch (\Throwable $e) {
+                $log[] = $step + ['result' => ['success' => false, 'error' => $e->getMessage()]];
+                throw $e;
+            }
+            $log[] = $step + ['result' => $res];
 
             $nextPayload = $payload;
             if (!empty($res['success']) && array_key_exists('output', $res) && !empty($res['output_var'])) {
                 $nextPayload[$res['output_var']] = $res['output'];
             }
 
-            $this->traverseNext($node, $nodes, $nextPayload, $business, $log);
+            $this->traverseNext($node, $nodes, $nextPayload, $business, $log, 'output_1', $path);
         } elseif ($type === 'condition') {
             $passes = $this->evaluateCondition($config, $payload);
             $port   = $passes ? 'output_1' : 'output_2';
             $log[]  = ['node_id' => $node['id'], 'type' => $type, 'passed' => $passes];
-            $this->traverseNext($node, $nodes, $payload, $business, $log, $port);
+            $this->traverseNext($node, $nodes, $payload, $business, $log, $port, $path);
         } elseif ($type === 'delay') {
-            // MVP: delays are skipped (async scheduling not yet implemented)
-            $log[] = ['node_id' => $node['id'], 'type' => 'delay', 'note' => 'skipped (sync run)'];
-            $this->traverseNext($node, $nodes, $payload, $business, $log);
+            $amount = min((int) ($config['duration'] ?? 0), 1000);
+            $unit   = in_array($config['unit'] ?? '', ['hours', 'days'], true) ? $config['unit'] : 'minutes';
+
+            if ($amount < 1) {
+                $log[] = ['node_id' => $node['id'], 'type' => 'delay', 'state' => 'done', 'note' => 'No time was set, so it did not wait'];
+                $this->traverseNext($node, $nodes, $payload, $business, $log, 'output_1', $path);
+
+                return;
+            }
+
+            $wait  = $amount . ' ' . ($amount === 1 ? rtrim($unit, 's') : $unit);
+            $until = now()->add($unit, $amount);
+            $key   = (string) Str::uuid();
+            $log[] = ['node_id' => $node['id'], 'type' => 'delay', 'state' => 'waiting', 'key' => $key, 'wait' => $wait, 'until' => $until->toIso8601String(), 'note' => 'Waiting ' . $wait];
+            $this->waits[] = ['key' => $key, 'until' => $until, 'payload' => $payload, 'path' => $path];
         }
     }
 

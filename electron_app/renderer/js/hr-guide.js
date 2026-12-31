@@ -100,7 +100,7 @@
         <table class="inv-table"><thead><tr><th>Status</th><th>Employee</th>${['Basic', 'Overtime', 'Gross', 'Deductions', 'Net Pay'].map(t => `<th style="text-align:right">${t}</th>`).join('')}<th></th></tr></thead><tbody>${person('Nimal Perera', '0001', 52000, 4000, 4160)}${person('Kamala Silva', '0002', 30000, 0, 2400)}</tbody></table>`)
       + chips([['fa-coins', 'Gross', 'The salary with overtime and allowances.'], ['fa-arrow-trend-down', 'Deductions', 'EPF, tax and advances.'], ['fa-money-bill-wave', 'Net Pay', 'What the person really gets.']]));
   };
-  const noPay = () => block('A person missed 2 days', 'The salary does not go down by itself. Click Adjust and enter the days they worked in Attendance Days.', sum('', [
+  const noPay = () => block('A person missed 2 days', 'Turn on Days without pay in Compute All. The app does this for you.', sum('', [
     ['Basic salary for 26 days', money(52000)], [`2 days without pay x ${money(2000)}`, `- ${money(4000)}`], ['Basic salary for 24 days', money(48000)]]));
 
   // ── Steps ─────────────────────────────────────────────────────────────────
@@ -220,9 +220,11 @@
       mock: () => block('From start to end', 'You cannot change anything after Finalize.', path([['fa-plus', 'New Cycle'], ['fa-calculator', 'Compute All'], ['fa-rotate-right', 'Adjust'], ['fa-lock', 'Finalize', true], ['fa-money-bill-transfer', 'Record Payment']])) + cycle() + noPay(),
       items: [
         { id: 'rb-hr-payroll', icon: 'fa-plus', name: 'New Cycle', what: 'Start the payroll of one month.',
-          how: ['Click Payroll, then New Cycle.', 'Choose the year and the month.', 'Choose the rule set and save.', 'Open it and click Compute All.'], next: 'The app counts the salary of every person.' },
-        { icon: 'fa-rotate-right', name: 'Adjust', what: 'Overtime, missing days or an advance for one person.',
-          how: ['Open the Employees tab of the month.', 'Click Adjust next to the person.', 'Enter the overtime hours, the attendance days or the salary advance.', 'Click Recompute.'], next: 'Only this person changes.' },
+          how: ['Click Payroll, then New Cycle.', 'Choose the year and the month.', 'Choose the rule set and save.'], next: 'The new month is in the list.' },
+        { icon: 'fa-calculator', name: 'Compute All', what: 'Count the salary of every person.',
+          how: ['Open the month and click Compute All.', 'Days without pay takes absent days and unpaid leave off the salary.', 'Turn on Overtime if you pay the overtime hours in Attendance.', 'Click Compute All in the window.'], next: 'You see all salaries in the Employees tab.' },
+        { icon: 'fa-rotate-right', name: 'Adjust', what: 'Different days, overtime or an advance for one person.',
+          how: ['Open the Employees tab of the month.', 'Click Adjust next to the person.', 'Type only what is different, such as a salary advance.', 'Click Recompute.'], next: 'Only this person changes. Your numbers stay when you click Compute All again.' },
         { icon: 'fa-lock', name: 'Finalize', what: 'Lock the month.',
           how: ['Check every net pay first.', 'Open the Overview tab and click Finalize.'], next: 'Nobody can change this month any more.' },
         { icon: 'fa-money-bill-transfer', name: 'Record Payment', what: 'Record that you paid the salaries.',
@@ -233,8 +235,8 @@
       aside: {
         icon: 'fa-triangle-exclamation', title: 'Be careful', lead: 'Two things people often miss.',
         points: [
-          { icon: 'fa-clock', b: 'Attendance is separate', s: 'Missing days and overtime are not in the salary by themselves. Enter them with Adjust.' },
-          { icon: 'fa-calculator', b: 'Compute All again', s: 'It starts from zero and removes everything you entered with Adjust.' },
+          { icon: 'fa-user-xmark', b: 'Days with no record', s: 'They are not taken off the salary. Use Check missing in Attendance first.' },
+          { icon: 'fa-clock', b: 'Changed Attendance?', s: 'Click Compute All again before you finalize.' },
           { icon: 'fa-table-columns', b: 'Salary Sheet', s: 'All numbers of the month in one table.' },
         ],
         tip: 'You are ready! Need this again? Click the round ? button on the right of the HR tabs.',

@@ -474,7 +474,7 @@ const API = (() => {
     createPayrollCycle:   (body)          => request('POST',   '/hr/payroll/cycles', body),
     payrollCycle:         (id)            => request('GET',    `/hr/payroll/cycles/${id}`),
     deletePayrollCycle:   (id)            => request('DELETE', `/hr/payroll/cycles/${id}`),
-    computePayrollCycle:  (id)            => request('POST',   `/hr/payroll/cycles/${id}/compute`),
+    computePayrollCycle:  (id, body)      => request('POST',   `/hr/payroll/cycles/${id}/compute`, body),
     finalizePayrollCycle: (id)            => request('POST',   `/hr/payroll/cycles/${id}/finalize`),
     payrollPayment:       (id, body)      => request('POST',   `/hr/payroll/cycles/${id}/payment`, body),
     payrollSalarySheet:   (id)            => request('GET',    `/hr/payroll/cycles/${id}/salary-sheet`),

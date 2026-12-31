@@ -249,6 +249,8 @@ body.dark .mac-titlebar--traffic{background:linear-gradient(rgba(255,255,255,.04
 .mac-switch:checked{background:var(--mac-accent)}
 .mac-switch:checked::after{transform:translateX(13px)}
 .mac-switch-label{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:var(--mac-muted);cursor:pointer;flex-shrink:0}
+/* Payroll > Compute All */
+.pd-compute-window{width:460px;max-width:96vw}
 /* sidebar + detail split (Finder / System Settings) */
 .mac-split{flex:1;display:flex;min-height:0}
 .mac-sidebar{width:270px;flex-shrink:0;display:flex;flex-direction:column;gap:10px;padding:14px 10px;border-right:1px solid var(--mac-line);background:var(--mac-side)}
@@ -4697,6 +4699,15 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <div class="ribbon-group-label">Data</div>
         </div>
 
+        <div class="ribbon-group">
+          <div class="ribbon-group-content">
+            <button class="ribbon-btn-lg" id="rb-design-guide" data-rgd-open="design" title="How to use the Design tab, with pictures">
+              <i class="fa fa-circle-question"></i>Guide
+            </button>
+          </div>
+          <div class="ribbon-group-label">Help</div>
+        </div>
+
       </div><!-- /design page -->
 
       <!-- ── Restaurant page ── -->
@@ -4946,6 +4957,15 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <div class="ribbon-group-label">Actions</div>
         </div>
 
+        <div class="ribbon-group">
+          <div class="ribbon-group-content">
+            <button class="ribbon-btn-lg" id="rb-mail-guide" data-rgd-open="mail" title="How to use the Mail tab, with pictures">
+              <i class="fa fa-circle-question"></i>Guide
+            </button>
+          </div>
+          <div class="ribbon-group-label">Help</div>
+        </div>
+
       </div><!-- /mail page -->
 
       <!-- ── CRM page ── -->
@@ -5151,6 +5171,15 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <div class="ribbon-group-label">Actions</div>
         </div>
 
+        <div class="ribbon-group">
+          <div class="ribbon-group-content">
+            <button class="ribbon-btn-lg" id="rb-auto-guide" data-rgd-open="automations" title="How to use the Automations tab, with pictures">
+              <i class="fa fa-circle-question"></i>Guide
+            </button>
+          </div>
+          <div class="ribbon-group-label">Help</div>
+        </div>
+
       </div><!-- /automations page -->
 
       <!-- ── Projects page ── -->
@@ -5184,6 +5213,15 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             </button>
           </div>
           <div class="ribbon-group-label">Actions</div>
+        </div>
+
+        <div class="ribbon-group">
+          <div class="ribbon-group-content">
+            <button class="ribbon-btn-lg" id="rb-pm-guide" data-rgd-open="projects" title="How to use the Project Management tab, with pictures">
+              <i class="fa fa-circle-question"></i>Guide
+            </button>
+          </div>
+          <div class="ribbon-group-label">Help</div>
         </div>
 
       </div><!-- /projects page -->
@@ -5232,6 +5270,15 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             </button>
           </div>
           <div class="ribbon-group-label">Actions</div>
+        </div>
+
+        <div class="ribbon-group">
+          <div class="ribbon-group-content">
+            <button class="ribbon-btn-lg" id="rb-mp-guide" data-rgd-open="my-projects" title="How to use the My Projects tab, with pictures">
+              <i class="fa fa-circle-question"></i>Guide
+            </button>
+          </div>
+          <div class="ribbon-group-label">Help</div>
         </div>
 
       </div><!-- /my-projects page -->
@@ -5410,6 +5457,15 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <div class="ribbon-group-label">Actions</div>
         </div>
 
+        <div class="ribbon-group">
+          <div class="ribbon-group-content">
+            <button class="ribbon-btn-lg" id="rb-evt-guide" data-rgd-open="event-mgmt" title="How to use the Event tab, with pictures">
+              <i class="fa fa-circle-question"></i>Guide
+            </button>
+          </div>
+          <div class="ribbon-group-label">Help</div>
+        </div>
+
       </div><!-- /event-mgmt page -->
 
       <!-- ── E-Commerce page (fallback when ribbon.json is unavailable) ── -->
@@ -5467,6 +5523,15 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           </div>
           <div class="ribbon-group-label">Actions</div>
         </div>
+        <div class="ribbon-group">
+          <div class="ribbon-group-content">
+            <button class="ribbon-btn-lg" id="rb-ecom-guide" data-rgd-open="ecommerce" title="How to use the E-Commerce tab, with pictures">
+              <i class="fa fa-circle-question"></i>Guide
+            </button>
+          </div>
+          <div class="ribbon-group-label">Help</div>
+        </div>
+
       </div><!-- /ecommerce page -->
 
 
@@ -11894,6 +11959,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <button class="fin-subnav-btn"         data-ds="hire-designer"><i class="fa fa-user-tie"></i> Hire a Designer</button>
         <button class="fin-subnav-btn"         data-ds="custom"><i class="fa fa-paintbrush"></i> Custom</button>
         <button class="fin-subnav-btn"         data-ds="proposals"><i class="fa fa-file-contract"></i> Project Proposals</button>
+        <button class="rgd-launch" type="button" data-rgd-tab="design" title="Guide - how to use the Design tab" aria-label="Open the Design guide"><i class="fa fa-circle-question"></i></button>
       </div>
 
       <!-- ── Design Studio (Canva-style landing) view ── -->
@@ -13341,6 +13407,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <button class="fin-subnav-btn"         data-mail="templates"><i class="fa fa-file-lines"></i> Templates</button>
         <button class="fin-subnav-btn"         data-mail="filters"><i class="fa fa-filter"></i> Filters</button>
         <button class="fin-subnav-btn"         data-mail="scheduled"><i class="fa fa-clock"></i> Scheduled</button>
+        <button class="rgd-launch" type="button" data-rgd-tab="mail" title="Guide - how to use the Mail tab" aria-label="Open the Mail guide"><i class="fa fa-circle-question"></i></button>
       </div>
 
       <!-- ── Compose view ── -->
@@ -14503,6 +14570,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <i class="fa fa-magnifying-glass"></i>
           <input type="text" id="auto-search" placeholder="Search flows…" style="width:100%">
         </div>
+        <button class="rgd-launch" type="button" data-rgd-tab="automations" title="Guide - how to use the Automations tab" aria-label="Open the Automations guide"><i class="fa fa-circle-question"></i></button>
       </div>
 
       <div style="flex:1;overflow:auto;padding:16px">
@@ -14523,6 +14591,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
       <div class="fin-subnav">
         <button class="fin-subnav-btn active" data-pmsub="overview"><i class="fa fa-house"></i> Overview</button>
         <button class="fin-subnav-btn"         data-pmsub="projects"><i class="fa fa-folder-open"></i> Projects</button>
+        <button class="rgd-launch" type="button" data-rgd-tab="projects" title="Guide - how to use the Project Management tab" aria-label="Open the Project Management guide"><i class="fa fa-circle-question"></i></button>
       </div>
 
       <!-- ── Overview view ── -->
@@ -14724,6 +14793,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <button class="fin-subnav-btn"         data-mpsub="calendar"><i class="fa fa-calendar-days"></i> Calendar</button>
         <button class="fin-subnav-btn"         data-mpsub="inbox"><i class="fa fa-inbox"></i> Inbox <span class="mp-ib-badge" data-ib-unread style="display:none"></span></button>
         <button class="fin-subnav-btn"         data-mpsub="achievements"><i class="fa fa-trophy"></i> My Achievements</button>
+        <button class="rgd-launch" type="button" data-rgd-tab="my-projects" title="Guide - how to use the My Projects tab" aria-label="Open the My Projects guide"><i class="fa fa-circle-question"></i></button>
       </div>
 
       <!-- ── Overview view ── -->
@@ -15037,6 +15107,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <button class="fin-subnav-btn"         data-evtview="agencies"><i class="fa fa-building-user"></i> Agencies</button>
         <button class="fin-subnav-btn"         data-evtview="jobs"><i class="fa fa-briefcase"></i> Jobs</button>
         <button class="fin-subnav-btn"         data-evtview="salary"><i class="fa fa-table-cells"></i> Salary Sheets</button>
+        <button class="rgd-launch" type="button" data-rgd-tab="event-mgmt" title="Guide - how to use the Event tab" aria-label="Open the Event guide"><i class="fa fa-circle-question"></i></button>
       </div>
 
       <!-- ── Brands view ── -->
@@ -15366,6 +15437,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <span class="ecom-site-status" id="ecom-status-pill"><span class="ecom-site-dot"></span>Offline</span>
             <button class="ecom-site-visit" id="ecom-visit-btn" title="Open your store website"><i class="fa fa-globe"></i> View Website <i class="fa fa-arrow-up-right-from-square ecom-site-ext"></i></button>
           </div>
+          <button class="rgd-launch" type="button" data-rgd-tab="ecommerce" title="Guide - how to use the E-Commerce tab" aria-label="Open the E-Commerce guide"><i class="fa fa-circle-question"></i></button>
         </div>
       </div>
 
@@ -20060,6 +20132,35 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
   </div>
 </div>
 
+<!-- ── Payroll: Compute All (what to take from Attendance) ───────────── -->
+<div class="modal-overlay mac-overlay" id="payroll-compute-modal" style="display:none">
+  <div class="mac-window pd-compute-window">
+    <div class="mac-titlebar">
+      <div class="mac-title">
+        <span class="mac-title-icon"><i class="fa fa-calculator"></i></span>
+        <div style="min-width:0"><div class="mac-title-main">Compute payroll</div><div class="mac-title-sub" id="pd-compute-sub"></div></div>
+      </div>
+      <div class="mac-win-btns" style="margin-left:auto">
+        <button type="button" class="mac-close-btn" id="pd-compute-close" title="Close (Esc)"><i class="fa fa-xmark"></i></button>
+      </div>
+    </div>
+    <div class="mac-scroll" style="padding:16px 18px">
+      <div class="mac-section">
+        <div class="mac-section-title">Use from Attendance</div>
+        <div class="mac-group">
+          <label class="mac-row" style="cursor:pointer"><span class="mac-row-label">Days without pay<small>Take absent days and unpaid leave off the salary</small></span><input type="checkbox" class="mac-switch" id="pd-compute-days" role="switch"></label>
+          <label class="mac-row" style="cursor:pointer"><span class="mac-row-label">Overtime<small>Pay all overtime hours in Attendance</small></span><input type="checkbox" class="mac-switch" id="pd-compute-overtime" role="switch"></label>
+        </div>
+        <div class="crm-perms-muted" style="padding:4px">Numbers you entered with Adjust stay.</div>
+      </div>
+    </div>
+    <div class="po-aim-footer mac-footer">
+      <button type="button" class="po-btn-ghost" id="pd-compute-cancel">Cancel</button>
+      <button type="button" class="po-btn-primary" id="pd-compute-go"><i class="fa fa-calculator"></i> Compute All</button>
+    </div>
+  </div>
+</div>
+
 <!-- ── Payroll: Recompute Employee Modal ─────────────────────────────── -->
 <div class="modal-overlay" id="payroll-recompute-modal" style="display:none">
   <div class="modal bill-modal-inner" style="max-width:500px">
@@ -20104,6 +20205,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <label class="bf-label">Leave Without Pay Days</label>
             <input type="number" id="pr-lwp-days" class="bf-input" min="0" max="31" step="0.5" placeholder="0">
           </div>
+          <div id="pr-att-hint" style="font-size:12px;color:var(--text-muted)"></div>
         </div>
       </div>
 
@@ -29807,6 +29909,13 @@ def zeebroo_webhook():
 <script src="js/hr-guide.js"></script>
 <script src="js/services-guide.js"></script>
 <script src="js/crm-guide.js"></script>
+<script src="js/ecommerce-guide.js"></script>
+<script src="js/mail-guide.js"></script>
+<script src="js/automations-guide.js"></script>
+<script src="js/projects-guide.js"></script>
+<script src="js/my-projects-guide.js"></script>
+<script src="js/event-guide.js"></script>
+<script src="js/design-guide.js"></script>
 <script src="js/restaurant-guide.js"></script>
 
 
