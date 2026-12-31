@@ -69456,7 +69456,7 @@ async function submitDsCreate() {
         ? `<div class="mail-tmpl-empty"><i class="fa fa-magnifying-glass"></i><div>No saved templates match your search.</div></div>`
         : `<div class="mail-tmpl-empty"><i class="fa fa-file-lines"></i>
             <div>You have no saved templates yet. Start from the library below with <b>Edit a copy</b>, or write your own.</div>
-            <button class="mail-mac-btn mail-mac-btn--primary" id="mail-tmpl-empty-new"><i class="fa fa-plus"></i> Create Template</button></div>`;
+            <button class="mail-mac-btn mail-mac-btn--primary" id="mail-tmpl-empty-new" title="Save a text you send often"><i class="fa fa-plus"></i> Create Template</button></div>`;
       $('#mail-tmpl-empty-new')?.addEventListener('click', () => openMailTmplModal('new'));
       return;
     }
@@ -70046,13 +70046,15 @@ async function submitDsCreate() {
     return !!el && el.style.display !== 'none' && el.style.display !== '';
   }
 
+  // What each button is for, read once: the hover text gets the count as a second line
+  const _CRM_BADGE_HINTS = new Map(Object.values(_CRM_BADGE_BUTTONS).map(b => [b.id, document.getElementById(b.id)?.title || '']));
   function _crmSetRibbonBadge(btnId, count, title) {
     const btn = document.getElementById(btnId);
     if (!btn) return;
     let badge = btn.querySelector(':scope > .rb-btn-count');
     if (!count) {
       badge?.remove();
-      if (btn.classList.contains('has-rb-count')) btn.removeAttribute('title');
+      if (btn.classList.contains('has-rb-count')) btn.title = _CRM_BADGE_HINTS.get(btnId) || '';
       btn.classList.remove('has-rb-count');
       return;
     }
@@ -70063,7 +70065,7 @@ async function submitDsCreate() {
     }
     badge.textContent = count > 99 ? '99+' : String(count);
     btn.classList.add('has-rb-count');
-    btn.title = title;
+    btn.title = [_CRM_BADGE_HINTS.get(btnId), title].filter(Boolean).join('\n');
   }
 
   async function refreshCrmRibbonBadges() {
@@ -70250,11 +70252,13 @@ async function submitDsCreate() {
     if (!rb || rb.style.display === 'none' || rb.closest('.ribbon-group')?.style.display === 'none') return null;
     return rb;
   }
+  // The same hover text as the ribbon button, read once: later the ribbon can also show a count
+  const _CRM_GUIDE_HINTS = new Map([...$$('[data-crm-guide-rb]')].map(b => [b.dataset.crmGuideRb, _CRM_BADGE_HINTS.get(b.dataset.crmGuideRb) || document.getElementById(b.dataset.crmGuideRb)?.title || '']));
   function _crmGuideSyncLinks() {
     $$('[data-crm-guide-rb]').forEach(b => {
       const ok = !!_crmGuideRibbonBtn(b.dataset.crmGuideRb);
       b.disabled = !ok;
-      b.title = ok ? '' : "You don't have access to this";
+      b.title = ok ? _CRM_GUIDE_HINTS.get(b.dataset.crmGuideRb) || '' : "You don't have access to this";
     });
   }
   $('#crm-ov-guide')?.addEventListener('click', e => {
@@ -70274,7 +70278,7 @@ async function submitDsCreate() {
   function _crmRelationDeptChip(relation, full = false) {
     return relation.department?.name
       ? `<span class="crm-relation-dept" title="Visible to the ${escHtml(relation.department.name)} department"><i class="fa fa-sitemap"></i> ${escHtml(relation.department.name)} department${full ? ' pipeline' : ''}</span>`
-      : `<span class="crm-relation-dept crm-relation-dept--none" title="No department owns this pipeline — only admins and All Departments users see it"><i class="fa fa-sitemap"></i> No department${full ? ' pipeline' : ''}</span>`;
+      : `<span class="crm-relation-dept crm-relation-dept--none" title="No department owns this pipeline - only admins and All Departments users see it"><i class="fa fa-sitemap"></i> No department${full ? ' pipeline' : ''}</span>`;
   }
 
   // Corner badges for what waits on this user in the pipeline: unread CRM notifications
@@ -71528,7 +71532,7 @@ async function submitDsCreate() {
   // "Manual entry" form (see _openNewLeadModal), so the button only waits for the pipeline.
   function _updateNewLeadBtnState() {
     const btn = $('#crm-relation-new-lead-btn');
-    if (btn) { btn.disabled = !_crmPipeline; btn.title = ''; }
+    if (btn) { btn.disabled = !_crmPipeline; }
   }
 
   let _dragLeadId    = null;
@@ -71669,14 +71673,14 @@ async function submitDsCreate() {
     if (!max || !lead.stage_entered_at) return '';
     const days = Math.floor((Date.now() - Date.parse(lead.stage_entered_at)) / 86400000);
     if (days <= max) return '';
-    return `<span class="crm-lead-stuck" title="In “${escHtml(col.name)}” for ${days} days — the limit is ${max}"><i class="fa fa-stopwatch"></i>${days}d here</span>`;
+    return `<span class="crm-lead-stuck" title="In “${escHtml(col.name)}” for ${days} days - the limit is ${max}"><i class="fa fa-stopwatch"></i>${days}d here</span>`;
   }
 
   /** The rule-based suggestion, shown only when it differs from the manual score. */
   function _crmSuggestedHint(lead) {
     const s = lead.suggested_score;
     if (!s || s.score === lead.score) return '';
-    const title = `Suggested: ${s.label} (${s.points} pts)${s.reasons?.length ? ' — ' + s.reasons.join(', ') : ''}. Set the score in Edit Lead.`;
+    const title = `Suggested: ${s.label} (${s.points} pts)${s.reasons?.length ? ' - ' + s.reasons.join(', ') : ''}. Set the score in Edit Lead.`;
     return `<span class="crm-score-hint crm-score-hint--${escHtml(s.score)}" title="${escHtml(title)}"><i class="fa fa-wand-magic-sparkles"></i>${escHtml(s.label)}?</span>`;
   }
 
@@ -72172,7 +72176,7 @@ async function submitDsCreate() {
           + _crmFollowUpBadge(lead)
           + (closed ? '' : _crmStuckBadge(lead, col))
           + _crmPendingMoveBadge(lead)
-          + (col.locks_lead ? '<span class="crm-lead-stuck crm-lead-locked" title="Locked in this stage — only the head or an admin can edit or move it"><i class="fa fa-lock"></i>Locked</span>' : '')
+          + (col.locks_lead ? '<span class="crm-lead-stuck crm-lead-locked" title="Locked in this stage - only the head or an admin can edit or move it"><i class="fa fa-lock"></i>Locked</span>' : '')
           + _crmChecklistChip(lead, col)
           + _crmScoreBadge(lead.score)
           + (closed ? '' : _crmSuggestedHint(lead))
@@ -72209,9 +72213,9 @@ async function submitDsCreate() {
       const stateIcon = (col.is_won ? '<i class="fa fa-trophy crm-col-state" title="Won stage"></i>'
         : col.is_lost ? '<i class="fa fa-circle-xmark crm-col-state" title="Lost stage"></i>' : '')
         // A custom stage's rules, so the team sees them on the board
-        + (col.needs_approval ? '<i class="fa fa-shield-halved crm-col-state" title="Must be approved — the department head approves moves into this stage"></i>' : '')
-        + (col.locks_lead ? '<i class="fa fa-lock crm-col-state" title="Locked — only the head or an admin can edit or move leads here"></i>' : '')
-        + (col.no_skip ? '<i class="fa fa-arrow-right-to-bracket crm-col-state" title="No skipping — leads enter only from the stage before"></i>' : '')
+        + (col.needs_approval ? '<i class="fa fa-shield-halved crm-col-state" title="Must be approved - the department head approves moves into this stage"></i>' : '')
+        + (col.locks_lead ? '<i class="fa fa-lock crm-col-state" title="Locked - only the head or an admin can edit or move leads here"></i>' : '')
+        + (col.no_skip ? '<i class="fa fa-arrow-right-to-bracket crm-col-state" title="No skipping - leads enter only from the stage before"></i>' : '')
         + (col.exit_checklist?.length ? `<i class="fa fa-list-check crm-col-state" title="Checklist before leaving: ${escHtml(col.exit_checklist.join(', '))}"></i>` : '');
 
       return `<div class="crm-col${col.is_won ? ' crm-col--won' : ''}${col.is_lost ? ' crm-col--lost' : ''}" data-stage-id="${col.id}" style="--stage:${escHtml(col.color)}">
@@ -73058,24 +73062,24 @@ async function submitDsCreate() {
     // get its document afterwards.
     if (!stage.is_lost && lead.can?.close === true) {
       btns.push(stage.is_won
-        ? '<button class="po-btn-ghost" data-crm-lead-action="won" style="color:#10b981"><i class="fa fa-file-invoice"></i> Invoice / Order / Project…</button>'
-        : '<button class="po-btn-ghost" data-crm-lead-action="won" style="color:#10b981"><i class="fa fa-trophy"></i> Mark Won…</button>');
+        ? '<button class="po-btn-ghost" data-crm-lead-action="won" title="Create a document from this won lead" style="color:#10b981"><i class="fa fa-file-invoice"></i> Invoice / Order / Project…</button>'
+        : '<button class="po-btn-ghost" data-crm-lead-action="won" title="They bought from you" style="color:#10b981"><i class="fa fa-trophy"></i> Mark Won…</button>');
     }
     // Reopen: the head or an admin only, with a reason
     if (closed && lead.can?.reopen === true) {
-      btns.push('<button class="po-btn-ghost" data-crm-lead-action="reopen"><i class="fa fa-rotate-left"></i> Reopen…</button>');
+      btns.push('<button class="po-btn-ghost" data-crm-lead-action="reopen" title="Work on this lead again"><i class="fa fa-rotate-left"></i> Reopen…</button>');
     }
     if (_crmLeadCan(lead, 'move')) {
       const hasHold = (_crmPipeline?.stages || []).some(s => s.is_on_hold);
       if (stage.is_on_hold) {
         const from = (_crmPipeline?.stages || []).find(s => s.id === lead.on_hold_from_stage_id);
-        btns.push(`<button class="po-btn-ghost" data-crm-lead-action="resume"><i class="fa fa-play"></i> Resume${from ? ` (back to ${escHtml(from.name)})` : ''}</button>`);
+        btns.push(`<button class="po-btn-ghost" data-crm-lead-action="resume" title="They are ready. Go on with this lead"><i class="fa fa-play"></i> Resume${from ? ` (back to ${escHtml(from.name)})` : ''}</button>`);
       } else if (!closed && hasHold) {
-        btns.push('<button class="po-btn-ghost" data-crm-lead-action="hold"><i class="fa fa-pause"></i> Put on Hold</button>');
+        btns.push('<button class="po-btn-ghost" data-crm-lead-action="hold" title="Not now. Keep the lead for later"><i class="fa fa-pause"></i> Put on Hold</button>');
       }
     }
     // Lost: "Win / lose leads" (lead.can.close), separate from moving
-    if (!closed && lead.can?.close !== false) btns.push('<button class="po-btn-ghost" data-crm-lead-action="lost" style="color:#ef4444"><i class="fa fa-xmark"></i> Mark Lost</button>');
+    if (!closed && lead.can?.close !== false) btns.push('<button class="po-btn-ghost" data-crm-lead-action="lost" title="They said no. You can give the reason" style="color:#ef4444"><i class="fa fa-xmark"></i> Mark Lost</button>');
     return btns.length ? `<div style="display:flex;gap:8px;flex-wrap:wrap">${btns.join('')}</div>` : '';
   }
 
@@ -73559,7 +73563,7 @@ async function submitDsCreate() {
     return `<div class="crm-ws-assignees">
       <div class="crm-lead-view-section" style="margin:0">Working on it</div>
       ${_crmAssigneeChipsHtml(list, { empty: '<span class="crm-ws-muted">Nobody is assigned yet.</span>' })}
-      ${canAssign ? '<button type="button" class="po-btn-ghost crm-ws-assign-btn" data-ws-assign><i class="fa fa-user-pen"></i> Assign…</button>' : ''}
+      ${canAssign ? '<button type="button" class="po-btn-ghost crm-ws-assign-btn" data-ws-assign title="Choose who works on this lead"><i class="fa fa-user-pen"></i> Assign…</button>' : ''}
     </div>`;
   }
 
@@ -74095,8 +74099,8 @@ async function submitDsCreate() {
     const preview = f => f.is_image && _crmWsPreviews[`${_crmWs.leadId}:${f.id}`];
     // Images open in Quick Look; everything else downloads
     const open = f => f.is_image
-      ? `data-ws-quicklook="${f.id}" data-ws-file-name="${escHtml(f.name)}" title="Quick Look — ${escHtml(f.name)}"`
-      : `data-ws-file-download="${f.id}" data-ws-file-name="${escHtml(f.name)}" title="Download — ${escHtml(f.name)}"`;
+      ? `data-ws-quicklook="${f.id}" data-ws-file-name="${escHtml(f.name)}" title="Quick Look - ${escHtml(f.name)}"`
+      : `data-ws-file-download="${f.id}" data-ws-file-name="${escHtml(f.name)}" title="Download - ${escHtml(f.name)}"`;
     const acts = f => `${f.is_image ? `<button type="button" class="crm-fm-act" data-ws-quicklook="${f.id}" data-ws-file-name="${escHtml(f.name)}" title="Quick Look"><i class="fa fa-eye"></i></button>` : ''}
       <button type="button" class="crm-fm-act" data-ws-file-download="${f.id}" data-ws-file-name="${escHtml(f.name)}" title="Download"><i class="fa fa-arrow-down"></i></button>
       ${f.can_delete ? `<button type="button" class="crm-fm-act crm-fm-act--danger" data-ws-file-delete="${f.id}" title="Delete"><i class="fa fa-trash-can"></i></button>` : ''}`;
@@ -74244,7 +74248,7 @@ async function submitDsCreate() {
       <span class="crm-fm-spacer"></span>
       ${data.length ? `<div class="crm-fm-seg">${[['open', 'Open', open.length], ['done', 'Completed', done.length], ['all', 'All', data.length]]
         .map(([k, l, n]) => `<button type="button" class="${k === show ? 'active' : ''}" data-tk-show="${k}">${l}<small>${n}</small></button>`).join('')}</div>` : ''}
-      ${canWork ? '<button type="button" class="crm-fm-upload" data-ws-task-add><i class="fa fa-plus"></i> Add Task</button>' : ''}
+      ${canWork ? '<button type="button" class="crm-fm-upload" data-ws-task-add title="Add work to do for this lead"><i class="fa fa-plus"></i> Add Task</button>' : ''}
     </div>`;
 
     const rows = list => list.map(t => _crmTkRowHtml(t, !!meta.can_complete, !!meta.can_delete)).join('');
@@ -74315,7 +74319,7 @@ async function submitDsCreate() {
          ${f.lead.project_name ? `<span class="crm-fu-project">${escHtml(f.lead.project_name)}</span>` : ''}
          ${f.lead.phone ? `<span class="crm-fu-phone"><i class="fa fa-phone"></i> ${escHtml(f.lead.phone)}</span>` : ''}` : '';
     const actions = f.can_log
-      ? `<button type="button" class="po-btn-primary" data-fu-log="${f.id}"><i class="fa fa-pen-to-square"></i> Log</button>
+      ? `<button type="button" class="po-btn-primary" data-fu-log="${f.id}" title="Write down what happened"><i class="fa fa-pen-to-square"></i> Log</button>
          <button type="button" class="po-btn-ghost" data-fu-cancel="${f.id}" title="Cancel this follow-up"><i class="fa fa-xmark"></i></button>` : '';
     return `<div class="crm-fu-row crm-fu-row--${state}${f.is_overdue ? ' crm-fu-row--overdue' : ''}${f.status !== 'pending' ? ' crm-fu-row--closed' : ''}${logging ? ' crm-fu-row--logging' : ''}">
       <span class="crm-fu-ico"><i class="fa ${_CRM_FU_CHANNEL_ICONS[f.channel] || 'fa-phone'}"></i></span>
@@ -74371,7 +74375,7 @@ async function submitDsCreate() {
           ${f.notes ? `<div class="crm-fut-notes">${escHtml(f.notes)}</div>` : ''}
         </div>
         ${f.can_log && !logging ? `<div class="crm-fut-acts">
-          <button type="button" class="crm-qtx-btn crm-qtx-btn--primary" data-fu-log="${f.id}"><i class="fa fa-pen-to-square"></i> Log outcome</button>
+          <button type="button" class="crm-qtx-btn crm-qtx-btn--primary" data-fu-log="${f.id}" title="Write down what happened"><i class="fa fa-pen-to-square"></i> Log outcome</button>
           <button type="button" class="crm-fut-x" data-fu-cancel="${f.id}" title="Cancel this follow-up"><i class="fa fa-xmark"></i></button>
         </div>` : ''}
       </div>
@@ -74425,7 +74429,7 @@ async function submitDsCreate() {
     const head = `<div class="crm-qtl-head">
       <div class="crm-qtl-head-txt"><strong>Follow-ups</strong>
         <small>${allPending.length ? `${allPending.length} planned` : 'Nothing planned'}${allOverdue ? ` · <b class="crm-fut-red">${allOverdue} overdue</b>` : ''}${next ? ` · next ${escHtml(_crmFuRel(next).toLowerCase())}` : ''}${logged ? ` · ${logged} logged` : ''}</small></div>
-      ${meta.can_add ? '<button type="button" class="crm-fm-upload" data-ws-fu-add><i class="fa fa-calendar-plus"></i> Plan Follow-up</button>' : ''}
+      ${meta.can_add ? '<button type="button" class="crm-fm-upload" data-ws-fu-add title="Choose when to contact this lead again"><i class="fa fa-calendar-plus"></i> Plan Follow-up</button>' : ''}
     </div>`;
 
     const group = (title, list, cls = '') => list.length
@@ -75054,7 +75058,7 @@ async function submitDsCreate() {
     const head = `<div class="crm-qtl-head">
       <div class="crm-qtl-head-txt"><strong>Quotations</strong><small>${latest.length ? `${latest.length} ${latest.length === 1 ? 'quotation' : 'quotations'}${data.length > latest.length ? ` · ${data.length} versions` : ''}` : 'None yet'}${stockNote ? ` · ${stockNote}` : ''}</small></div>
       <span class="crm-fm-spacer"></span>
-      ${meta.can_create ? '<button type="button" class="crm-fm-upload" data-qt-new><i class="fa fa-plus"></i> New Quotation</button>' : ''}
+      ${meta.can_create ? '<button type="button" class="crm-fm-upload" data-qt-new title="Write down products and prices for this lead"><i class="fa fa-plus"></i> New Quotation</button>' : ''}
     </div>`;
     // The tiles double as filters
     const tile = (g, ic, label, value) => `<button type="button" class="crm-qtl-stat${filter === g ? ' active' : ''}" data-qtl-filter="${filter === g ? '' : g}" style="--ic:${ic[1]}" title="${filter === g ? 'Show all' : `Show only: ${label}`}">
@@ -75118,7 +75122,7 @@ async function submitDsCreate() {
 
     const empty = `<div class="crm-tk-empty"><span class="crm-tk-empty-ic crm-qtl-empty-ic"><i class="fa fa-file-invoice-dollar"></i></span><strong>No quotations yet</strong>
       <small>${meta.can_create ? 'Build a quotation from inventory — it goes for approval, then you can send it as a PDF.' : 'Quotations made for this lead will show up here.'}</small>
-      ${meta.can_create ? '<button type="button" class="crm-fm-upload" data-qt-new style="margin-top:8px"><i class="fa fa-plus"></i> New Quotation</button>' : ''}</div>`;
+      ${meta.can_create ? '<button type="button" class="crm-fm-upload" data-qt-new title="Write down products and prices for this lead" style="margin-top:8px"><i class="fa fa-plus"></i> New Quotation</button>' : ''}</div>`;
 
     const noMatch = `<div class="crm-tk-empty crm-tk-empty--sm"><strong>No matching quotations</strong><small>Nothing ${query ? `matches “${escHtml(s.q.trim())}”` : 'in this group'}.</small>
       <button type="button" class="crm-qtx-btn" data-qtl-filter="" data-qtl-clear style="margin-top:8px">Show all</button></div>`;
@@ -75377,7 +75381,7 @@ async function submitDsCreate() {
     if (_crmQtPriceLocked(l)) return '<span title="Standard price from the catalog"><i class="fa fa-lock"></i> Standard</span>';
     if (!_crmQtPriceChanged(l)) return '';
     const up = _crmQtNum(l.unit_price) > _crmQtNum(l.list_price);
-    return `<span class="crm-qt-std--changed" title="Standard price ${escHtml(_crmQtMoney(l.list_price))} — the approver will see this change">
+    return `<span class="crm-qt-std--changed" title="Standard price ${escHtml(_crmQtMoney(l.list_price))} - the approver will see this change">
         <i class="fa fa-arrow-${up ? 'up' : 'down'}"></i> Std ${escHtml(_crmQtMoney(l.list_price))}</span>
       <button type="button" class="crm-ws-link" data-qt-price-reset="${i}" title="Use the standard price"><i class="fa fa-rotate-left"></i></button>`;
   }
@@ -75694,7 +75698,7 @@ async function submitDsCreate() {
             <input id="crm-qt-product-search" type="search" autocomplete="off" placeholder="Add a product from inventory — search by name or SKU…">
             <div id="crm-qt-product-results" class="crm-lead-product-results crm-qt-results" style="display:none"></div>
           </div>
-          <button type="button" class="crm-qtx-btn" data-qt-add-custom><i class="fa fa-pen"></i> Custom Line</button>
+          <button type="button" class="crm-qtx-btn" data-qt-add-custom title="Add a line that is not in your products"><i class="fa fa-pen"></i> Custom Line</button>
         </div>
       </section>
 
@@ -76069,20 +76073,20 @@ async function submitDsCreate() {
     const btn = (cond, attr, icon, label, kind = '') => cond ? `<button type="button" class="crm-qtx-btn${kind ? ` crm-qtx-btn--${kind}` : ''}" ${attr}><i class="fa ${icon}"></i> ${label}</button>` : '';
     // Workflow steps on the left, document actions on the right (a macOS window toolbar)
     const steps = [
-      btn(can.submit && !s.submit && !noApproval, 'data-qt-submit-open', 'fa-paper-plane', 'Submit for approval', 'primary'),
-      btn(can.submit && noApproval, 'data-qt-issue', 'fa-circle-check', 'Issue quotation', 'primary'),
+      btn(can.submit && !s.submit && !noApproval, 'data-qt-submit-open title="Ask the head of the department for a yes"', 'fa-paper-plane', 'Submit for approval', 'primary'),
+      btn(can.submit && noApproval, 'data-qt-issue title="Finish it. No approval is needed"', 'fa-circle-check', 'Issue quotation', 'primary'),
       btn(can.approve, 'data-qt-act="approve"', 'fa-circle-check', 'Approve', 'primary'),
-      btn(can.return, 'data-qt-act="return"', 'fa-rotate-left', 'Return with comments', 'warn'),
+      btn(can.return, 'data-qt-act="return" title="Send it back to be changed"', 'fa-rotate-left', 'Return with comments', 'warn'),
       btn(can.reject, 'data-qt-act="reject"', 'fa-circle-xmark', 'Reject', 'danger'),
-      btn(can.send && !s.send, 'data-qt-send-open', 'fa-envelope', q.status === 'sent' ? 'Send again' : 'Send to customer', 'primary'),
-      btn(can.respond && !s.respond, 'data-qt-respond-open', 'fa-comments', 'Record customer response', 'primary'),
-      btn(can.approve_revision, 'data-qt-rev-act="approve"', 'fa-code-branch', 'Approve revision', 'primary'),
-      btn(can.reject_revision, 'data-qt-rev-act="reject"', 'fa-ban', 'Reject revision', 'danger'),
+      btn(can.send && !s.send, 'data-qt-send-open title="Email the quotation"', 'fa-envelope', q.status === 'sent' ? 'Send again' : 'Send to customer', 'primary'),
+      btn(can.respond && !s.respond, 'data-qt-respond-open title="Write down what the customer said"', 'fa-comments', 'Record customer response', 'primary'),
+      btn(can.approve_revision, 'data-qt-rev-act="approve" title="Allow a new version"', 'fa-code-branch', 'Approve revision', 'primary'),
+      btn(can.reject_revision, 'data-qt-rev-act="reject" title="Keep the quotation as it is"', 'fa-ban', 'Reject revision', 'danger'),
       btn(can.cancel_revision && !can.approve_revision, 'data-qt-rev-act="cancel"', 'fa-xmark', 'Cancel revision request'),
     ].join('');
     const tools = [
       btn(can.edit, 'data-qt-edit', 'fa-pen', 'Edit'),
-      btn(can.request_revision, 'data-qt-revise', 'fa-code-branch', q.revision_auto_approve ? 'New version' : 'Request revision'),
+      btn(can.request_revision, 'data-qt-revise title="Make a new version to change the prices"', 'fa-code-branch', q.revision_auto_approve ? 'New version' : 'Request revision'),
       btn((q.items || []).length > 0, 'data-qt-print', 'fa-print', 'Print'),
       btn((q.items || []).length > 0, 'data-qt-pdf', 'fa-file-pdf', 'Download PDF'),
     ].join('');
@@ -76184,7 +76188,7 @@ async function submitDsCreate() {
       q.expiry_date ? `<span><i class="fa fa-hourglass-end"></i> Valid until ${_crmQtDate(q.expiry_date)}</span>` : '',
       q.reference ? `<span><i class="fa fa-tag"></i> ${escHtml(q.reference)}</span>` : '',
       q.customer_name ? `<span><i class="fa fa-user"></i> ${escHtml(q.customer_name)}</span>` : '',
-      q.prepared_by?.name ? `<span title="Prepared by — printed on the quotation"><i class="fa fa-id-badge"></i> ${escHtml([q.prepared_by.name, q.prepared_by.designation, q.prepared_by.phone].filter(Boolean).join(' · '))}</span>` : '',
+      q.prepared_by?.name ? `<span title="Prepared by - printed on the quotation"><i class="fa fa-id-badge"></i> ${escHtml([q.prepared_by.name, q.prepared_by.designation, q.prepared_by.phone].filter(Boolean).join(' · '))}</span>` : '',
     ].join('');
 
     return `<div class="crm-qtx">
@@ -76784,9 +76788,9 @@ async function submitDsCreate() {
           <div class="crm-appr-fig">Status<b>${escHtml(q.status_label || '—')}</b></div>
           <div class="crm-appr-fig crm-appr-fig--total">Total<b>${_crmQtMoney(q.total)}</b></div>
           <div class="crm-appr-actions">
-            <button type="button" class="po-btn-ghost" data-appr-open="${q.id}" data-lead="${r.lead?.id}" data-project="${r.lead?.project_id}"><i class="fa fa-up-right-from-square"></i> Review</button>
-            <button type="button" class="po-btn-ghost" data-rev-reject="${r.id}" data-quotation="${q.id}" data-lead="${r.lead?.id}"><i class="fa fa-ban"></i> Reject</button>
-            <button type="button" class="po-btn-primary" data-rev-approve="${r.id}" data-quotation="${q.id}" data-lead="${r.lead?.id}"><i class="fa fa-code-branch"></i> Approve</button>
+            <button type="button" class="po-btn-ghost" data-appr-open="${q.id}" data-lead="${r.lead?.id}" data-project="${r.lead?.project_id}" title="Open the quotation first"><i class="fa fa-up-right-from-square"></i> Review</button>
+            <button type="button" class="po-btn-ghost" data-rev-reject="${r.id}" data-quotation="${q.id}" data-lead="${r.lead?.id}" title="Keep the quotation as it is"><i class="fa fa-ban"></i> Reject</button>
+            <button type="button" class="po-btn-primary" data-rev-approve="${r.id}" data-quotation="${q.id}" data-lead="${r.lead?.id}" title="Allow a new version"><i class="fa fa-code-branch"></i> Approve</button>
           </div>
         </div>
       </div>`;
@@ -76832,7 +76836,7 @@ async function submitDsCreate() {
           ${q.price_changes?.length ? `<div class="crm-appr-fig" title="${escHtml(q.price_changes.map(c => `${c.description}: ${_crmQtMoney(c.list_price)} → ${_crmQtMoney(c.unit_price)}`).join('\n'))}">Price changes<b class="crm-qt-stock--short">${q.price_changes.length}</b>from standard</div>` : ''}
           <div class="crm-appr-fig crm-appr-fig--total">Total<b class="${q.value?.over_limit ? 'crm-qt-stock--short' : ''}">${_crmQtMoney(q.total)}</b>${q.value?.limit != null ? `limit ${_crmQtMoney(q.value.limit)}` : ''}</div>
           <div class="crm-appr-actions">
-            <button type="button" class="po-btn-ghost" data-appr-open="${q.id}" data-lead="${q.lead?.id}" data-project="${q.lead?.project_id}"><i class="fa fa-up-right-from-square"></i> Review</button>
+            <button type="button" class="po-btn-ghost" data-appr-open="${q.id}" data-lead="${q.lead?.id}" data-project="${q.lead?.project_id}" title="See all prices first"><i class="fa fa-up-right-from-square"></i> Review</button>
             <button type="button" class="po-btn-primary" data-appr-approve="${q.id}" data-lead="${q.lead?.id}"><i class="fa fa-circle-check"></i> Approve</button>
           </div>
         </div>
@@ -77216,7 +77220,7 @@ async function submitDsCreate() {
     body.innerHTML = _crmDlvRows.map((t, i) => `
       <div class="crm-dlv-row${t.is_active ? '' : ' crm-dlv-row--off'}" data-dlv-id="${t.id}">
         <span class="crm-dlv-num">${i + 1}</span>
-        <input class="po-field-input crm-dlv-label" maxlength="255" data-dlv-label value="${escHtml(t.label)}"${can ? '' : ' readonly'} title="${can ? 'Click to edit — saved when you leave the box' : ''}">
+        <input class="po-field-input crm-dlv-label" maxlength="255" data-dlv-label value="${escHtml(t.label)}"${can ? '' : ' readonly'} title="${can ? 'Click to edit - saved when you leave the box' : ''}">
         <label class="crm-dlv-active" title="Inactive terms are hidden from the quotation editor"><input type="checkbox" data-dlv-active${t.is_active ? ' checked' : ''}${can ? '' : ' disabled'}> Active</label>
         ${can ? `<div class="crm-dlv-btns">
           <button type="button" class="po-btn-ghost" data-dlv-move="-1"${i === 0 ? ' disabled' : ''} title="Move up"><i class="fa fa-arrow-up"></i></button>
@@ -77568,13 +77572,13 @@ async function submitDsCreate() {
           <td class="num"><b>${u.counts.total}</b></td>
           ${cats.map(c => `<td class="num" style="${u.counts[c.key] ? `color:${c.color};font-weight:600` : 'color:var(--mac-muted)'}">${u.counts[c.key]}</td>`).join('')}
           <td class="num">${u.counts.conversion_rate}%</td>
-          ${canGrant ? `<td>${isFuture ? `<button type="button" class="po-btn-ghost" style="padding:2px 8px;font-size:11.5px" data-inq-exc-user="${u.user.id}" data-inq-exc-name="${escHtml(u.user.name)}"><i class="fa fa-plus"></i> Exception</button>` : ''}</td>` : ''}
+          ${canGrant ? `<td>${isFuture ? `<button type="button" class="po-btn-ghost" style="padding:2px 8px;font-size:11.5px" data-inq-exc-user="${u.user.id}" data-inq-exc-name="${escHtml(u.user.name)}" title="Allow more inquiries than the daily limit"><i class="fa fa-plus"></i> Exception</button>` : ''}</td>` : ''}
         </tr>
         ${_crmInq.excUser === u.user.id ? `<tr><td colspan="${cats.length + 5}">
           <div class="crm-inq-form" style="padding:6px 0">
             <label>Extra inquiries for ${escHtml(u.user.name)}<input type="number" min="1" max="200" value="2" class="po-field-input" id="crm-inq-exc-extra"></label>
             <label style="grid-column:span 2">Reason *<input type="text" maxlength="500" class="po-field-input" id="crm-inq-exc-reason" placeholder="e.g. Exhibition leads must be called today"></label>
-            <div style="display:flex;gap:6px"><button type="button" class="po-btn-primary" data-inq-exc-save="${u.user.id}"><i class="fa fa-check"></i> Grant</button><button type="button" class="po-btn-ghost" data-inq-exc-cancel><i class="fa fa-xmark"></i></button></div>
+            <div style="display:flex;gap:6px"><button type="button" class="po-btn-primary" data-inq-exc-save="${u.user.id}"><i class="fa fa-check"></i> Grant</button><button type="button" class="po-btn-ghost" data-inq-exc-cancel title="Cancel"><i class="fa fa-xmark"></i></button></div>
           </div></td></tr>` : ''}`).join('');
       return `<div class="crm-inq-card">
         <p class="crm-inq-h"><i class="fa fa-building"></i> ${escHtml(d.department.name)} <small>· ${d.totals.total} inquir${d.totals.total === 1 ? 'y' : 'ies'} · ${d.totals.conversion_rate}% to sale</small></p>
@@ -77587,7 +77591,7 @@ async function submitDsCreate() {
       <p class="crm-inq-h"><i class="fa fa-unlock-keyhole"></i> Exceptions to the daily limit <small>· ${escHtml(_crmInqFmtDay(_crmInq.date))}</small></p>
       <table class="crm-inq-table"><thead><tr><th>Staff</th><th class="num">Extra</th><th>Reason</th><th>Granted by</th>${canGrant ? '<th></th>' : ''}</tr></thead><tbody>
       ${_crmInq.exceptions.map(e => `<tr><td>${escHtml(e.user.name)}</td><td class="num">+${e.extra_allowed}</td><td>${escHtml(e.reason || '')}</td><td class="crm-inq-muted">${escHtml(e.granted_by?.name || '')}</td>
-        ${canGrant ? `<td><button type="button" class="po-btn-ghost" style="padding:2px 8px;font-size:11.5px" data-inq-exc-revoke="${e.id}"><i class="fa fa-trash"></i></button></td>` : ''}</tr>`).join('')}
+        ${canGrant ? `<td><button type="button" class="po-btn-ghost" style="padding:2px 8px;font-size:11.5px" data-inq-exc-revoke="${e.id}" title="Take this exception back"><i class="fa fa-trash"></i></button></td>` : ''}</tr>`).join('')}
       </tbody></table></div>` : '';
     $('#crm-inq-body').innerHTML = (team.length ? team.map(deptHtml).join('') : _crmWsPanelHtml('No departments to show.')) + exHtml
       + `<div class="crm-inq-muted"><i class="fa fa-circle-info"></i> Only heads of department assign inquiries, at most ${_crmInq.status.limit} per person per day. ${canGrant ? 'You can allow someone more for a day with <b>Exception</b>.' : 'An administrator can allow someone more for a day.'}</div>`;
@@ -77627,7 +77631,7 @@ async function submitDsCreate() {
         : `Made and emailed every day at <b>${escHtml(s.time)}</b>; heads can review it and add a note afterwards.`;
     body.innerHTML = `<div class="crm-inq-card">
       <p class="crm-inq-h"><i class="fa fa-envelope-open-text"></i> Daily inquiry status reports
-        ${meta.can_manage_reports ? `<button type="button" class="po-btn-ghost" data-inq-generate><i class="fa fa-wand-magic-sparkles"></i> Make today's report now</button>` : ''}</p>
+        ${meta.can_manage_reports ? `<button type="button" class="po-btn-ghost" data-inq-generate title="Do not wait for the daily time"><i class="fa fa-wand-magic-sparkles"></i> Make today's report now</button>` : ''}</p>
       <div class="crm-inq-muted">${how} Goes to: ${meta.recipients?.length ? escHtml(meta.recipients.join(', ')) : '<b>nobody yet</b>'}.${meta.can_edit_settings ? ` <button type="button" class="crm-inq-link" data-inq-goto-settings><i class="fa fa-pen"></i> Change</button>` : ''}</div>
       ${data.length ? `<table class="crm-inq-table"><thead><tr><th>Day</th><th>Department</th><th>Status</th><th class="num">Assigned</th><th class="num">Quotation</th><th class="num">Sale</th><th class="num">Pending</th><th>Reviewed</th><th>Sent</th><th></th></tr></thead><tbody>
         ${data.map(r => `<tr>
@@ -77668,7 +77672,7 @@ async function submitDsCreate() {
           <textarea class="po-field-input crm-inq-note" id="crm-inq-review-note" maxlength="5000" placeholder="Optional note for management — it is added to the email">${escHtml(r.review_note || '')}</textarea>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <button type="button" class="po-btn-ghost" data-inq-review="${r.id}"><i class="fa fa-floppy-disk"></i> Save review</button>
-            ${r.status !== 'sent' ? `<button type="button" class="po-btn-ghost" data-inq-refresh-report="${r.id}"><i class="fa fa-rotate"></i> Refresh figures</button>` : ''}
+            ${r.status !== 'sent' ? `<button type="button" class="po-btn-ghost" data-inq-refresh-report="${r.id}" title="Count the numbers again"><i class="fa fa-rotate"></i> Refresh figures</button>` : ''}
             <button type="button" class="po-btn-primary" data-inq-send="${r.id}"><i class="fa fa-paper-plane"></i> ${r.status === 'sent' ? 'Send again' : 'Mark reviewed & send to management'}</button>
           </div>`
           : `<div>${r.review_note ? escHtml(r.review_note).replace(/\n/g, '<br>') : '<span class="crm-inq-muted">No review note.</span>'}</div>`}
@@ -78100,7 +78104,7 @@ async function submitDsCreate() {
         ${attCount(k.unassigned_leads, 'Unassigned', 'warn', 'Open leads that nobody owns', 'fa-user-slash')}
         ${attCount(k.past_due_deals, 'Past-due deals', 'bad', 'Open deals past their expected close date', 'fa-hourglass-end')}
       </div>
-      ${att.follow_ups.length ? `<div class="crm-dash-att-head"><span>Oldest overdue follow-ups</span><button type="button" data-dash-followups>View all <i class="fa fa-arrow-right"></i></button></div>
+      ${att.follow_ups.length ? `<div class="crm-dash-att-head"><span>Oldest overdue follow-ups</span><button type="button" data-dash-followups title="Open the list of follow-ups">View all <i class="fa fa-arrow-right"></i></button></div>
         <ul class="crm-dash-att-list">${att.follow_ups.slice(0, 5).map(a => attRow(a, `${_crmDashPl(a.days_overdue, 'day')} late`, 'bad')).join('')}</ul>` : ''}
       ${att.uncontacted.length ? `<div class="crm-dash-att-head"><span>Assigned but not contacted yet</span></div>
         <ul class="crm-dash-att-list">${att.uncontacted.slice(0, 5).map(a => attRow(a, a.age_days ? `waiting ${_crmDashPl(a.age_days, 'day')}` : 'new today', a.age_days >= 2 ? 'bad' : 'warn')).join('')}</ul>` : ''}
@@ -79388,9 +79392,9 @@ async function submitDsCreate() {
         const table = _crmCustTable(['Number', 'Date', 'Status', 'Items', 'Total', 'Versions'], latest.map(q => `<tr>
           <td><strong>${escHtml(q.number)}</strong>${q.reference ? `<div class="crm-ws-muted">${escHtml(q.reference)}</div>` : ''}</td>
           <td>${date(q.date)}</td><td>${pill(q.status_label)}</td><td>${q.items_count}</td><td>${money(q.total)}</td>
-          <td>${q.versions > 1 ? `<button type="button" class="crm-ws-link" data-cust-qt-versions="${q.id}"><i class="fa fa-code-branch"></i> ${q.versions} versions</button>` : '<span class="crm-ws-muted">—</span>'}</td></tr>`), 'No quotations yet.');
+          <td>${q.versions > 1 ? `<button type="button" class="crm-ws-link" data-cust-qt-versions="${q.id}" title="See the older versions"><i class="fa fa-code-branch"></i> ${q.versions} versions</button>` : '<span class="crm-ws-muted">—</span>'}</td></tr>`), 'No quotations yet.');
         const history = !open ? '' : `<div class="crm-lead-view-section" style="display:flex;align-items:center;gap:8px">Version history
-            <button type="button" class="po-btn-ghost" data-cust-qt-versions-close style="margin-left:auto"><i class="fa fa-xmark"></i></button></div>
+            <button type="button" class="po-btn-ghost" data-cust-qt-versions-close title="Close" style="margin-left:auto"><i class="fa fa-xmark"></i></button></div>
           ${open.loading ? _crmWsPanelHtml('<i class="fa fa-spinner fa-spin"></i> Loading…') : open.error ? _crmWsPanelHtml(escHtml(open.error)) : _crmQtVersionsHtml(open.rows)}`;
         return table + history;
       },
@@ -79789,12 +79793,12 @@ async function submitDsCreate() {
 
     const status = form.is_published
       ? '<span class="cwa-badge cwa-badge--ok"><i class="fa fa-circle-check"></i> Published - accepting submissions</span>'
-      : `<span class="cwa-badge cwa-badge--warn"><i class="fa fa-circle-pause"></i> Not published - submissions are refused</span> <button type="button" class="cwa-btn cwa-btn--sm cwa-btn--primary" data-wa-act="publish" style="margin-left:8px"><i class="fa fa-upload"></i> Publish now</button>`;
+      : `<span class="cwa-badge cwa-badge--warn"><i class="fa fa-circle-pause"></i> Not published - submissions are refused</span> <button type="button" class="cwa-btn cwa-btn--sm cwa-btn--primary" data-wa-act="publish" title="Let people send the form" style="margin-left:8px"><i class="fa fa-upload"></i> Publish now</button>`;
 
     const info = `<div class="mac-group">
       <div class="cwa-urlrow"><span>Status</span><span>${status}</span></div>
-      <div class="cwa-urlrow"><span>Submit URL</span><code>${_cwaEsc(form.submit_url)}</code><button type="button" class="cwa-btn cwa-btn--sm" data-wa-copy-text="${_cwaEsc(form.submit_url)}"><i class="fa fa-copy"></i></button></div>
-      <div class="cwa-urlrow"><span>Form token</span><code>${_cwaEsc(form.token)}</code><button type="button" class="cwa-btn cwa-btn--sm" data-wa-copy-text="${_cwaEsc(form.token)}"><i class="fa fa-copy"></i></button></div>
+      <div class="cwa-urlrow"><span>Submit URL</span><code>${_cwaEsc(form.submit_url)}</code><button type="button" class="cwa-btn cwa-btn--sm" data-wa-copy-text="${_cwaEsc(form.submit_url)}" title="Copy the submit URL"><i class="fa fa-copy"></i></button></div>
+      <div class="cwa-urlrow"><span>Form token</span><code>${_cwaEsc(form.token)}</code><button type="button" class="cwa-btn cwa-btn--sm" data-wa-copy-text="${_cwaEsc(form.token)}" title="Copy the form token"><i class="fa fa-copy"></i></button></div>
       <div class="cwa-urlrow"><span>Hosted page</span><code>${_cwaEsc(form.public_url)}</code><button type="button" class="cwa-btn cwa-btn--sm" data-wa-copy-text="${_cwaEsc(form.public_url)}" title="No website? Share this link instead"><i class="fa fa-copy"></i></button></div>
     </div>`;
 
@@ -79975,7 +79979,7 @@ if ($status === 201 || $status === 200) {
         : (k.is_active ? '<span class="cwa-badge cwa-badge--ok">On</span>' : '<span class="cwa-badge cwa-badge--off">Off</span>');
       const scopeText = k.full_access ? '<span class="mac-pill">Full access</span>' : k.scopes.map(s => `<code class="cwa-inline">${_cwaEsc(s)}</code>`).join(' ');
       return `<tr><td><b>${_cwaEsc(k.name)}</b><small>Created ${_cwaEsc(k.created_at || '-')}</small></td><td><code class="cwa-inline">${_cwaEsc(k.token_prefix)}</code></td><td>${scopeText}</td><td>${_cwaEsc(k.last_used_at || 'Never')}${k.expires_at ? `<small>Expires ${_cwaEsc(k.expires_at)}</small>` : ''}</td><td>${state}</td>
-        <td style="text-align:right;white-space:nowrap"><button type="button" class="cwa-btn cwa-btn--sm" data-wa-key-toggle="${k.id}">${k.is_active ? 'Turn off' : 'Turn on'}</button> <button type="button" class="cwa-btn cwa-btn--sm cwa-btn--danger" data-wa-key-delete="${k.id}" data-name="${_cwaEsc(k.name)}"><i class="fa fa-trash"></i></button></td></tr>`;
+        <td style="text-align:right;white-space:nowrap"><button type="button" class="cwa-btn cwa-btn--sm" data-wa-key-toggle="${k.id}">${k.is_active ? 'Turn off' : 'Turn on'}</button> <button type="button" class="cwa-btn cwa-btn--sm cwa-btn--danger" data-wa-key-delete="${k.id}" data-name="${_cwaEsc(k.name)}" title="Delete this key"><i class="fa fa-trash"></i></button></td></tr>`;
     }).join('');
     return head + token
       + `<div class="mac-section"><div class="mac-section-title">New key</div><div class="mac-group"><div class="cwa-key-new">
@@ -81405,7 +81409,7 @@ else:
           <div class="mac-row mac-row--fields" data-org-member-new>
             ${_crmOrgUserCombo('user_id', null, { users: pickable, placeholder: 'Add someone from another department…', style: 'flex:1;min-width:150px' })}
             ${roleSelect('member')}
-            <button type="button" class="po-btn-primary" data-org-member-add><i class="fa fa-user-plus"></i> Add</button>
+            <button type="button" class="po-btn-primary" data-org-member-add title="Let this person work on the leads of this team"><i class="fa fa-user-plus"></i> Add</button>
           </div>
           <div class="mac-row mac-muted-row" style="font-size:12px">
             <div style="line-height:1.6">
@@ -81449,7 +81453,7 @@ else:
             <div class="mac-row-label mac-row-label--icon"><span class="mac-row-icon"><i class="fa fa-handshake"></i></span>
               <strong>${escHtml(p.name)}</strong>
               ${i === 0 ? '<span class="mac-pill" title="Intake and forwarded leads land here unless another pipeline is picked">Main</span>' : ''}</div>
-            <button type="button" class="po-btn-ghost" data-org-unlink="${p.id}"><i class="fa fa-link-slash"></i> Unlink</button>
+            <button type="button" class="po-btn-ghost" data-org-unlink="${p.id}" title="Take this pipeline away from the team"><i class="fa fa-link-slash"></i> Unlink</button>
           </div>`).join('') || '<div class="mac-row mac-muted-row">No pipeline linked.</div>'}
           <div class="mac-row">
             <div class="mac-row-label">Add a pipeline<small>Link an unlinked pipeline, or create a new one</small></div>
@@ -81458,7 +81462,7 @@ else:
                 <option value="">+ Create a new pipeline</option>
                 ${linkable.map(p => `<option value="${p.id}">${escHtml(p.name)}</option>`).join('')}
               </select>
-              <button type="button" class="po-btn-primary" data-org-link><i class="fa fa-plus"></i> Add</button>
+              <button type="button" class="po-btn-primary" data-org-link title="Give this pipeline to the team"><i class="fa fa-plus"></i> Add</button>
             </div>
           </div>
         </div>
@@ -81799,7 +81803,7 @@ else:
           <div class="mac-hero-name">${escHtml(d.name || '—')}</div>
           <div class="mac-hero-sub">${d.head ? 'Head: ' + escHtml(d.head) : 'No head assigned'}${d.co_head ? ' · Co-head: ' + escHtml(d.co_head) : ''}</div>
         </div>
-        <button type="button" class="po-btn-ghost" data-dept-org><i class="fa fa-sitemap"></i> Org Structure</button>
+        <button type="button" class="po-btn-ghost" data-dept-org title="Choose which leads this team gets"><i class="fa fa-sitemap"></i> Org Structure</button>
       </div>
 
       <div class="crm-dept-stats">
@@ -82153,8 +82157,8 @@ else:
         ${area('Notes', 'notes', 5000)}
         <div class="crm-org-row">
           ${can.edit ? '<button type="button" class="po-btn-primary" data-inbox-save><i class="fa fa-floppy-disk"></i> Save details</button>' : ''}
-          ${can.edit && !l.verified_at ? '<button type="button" class="po-btn-ghost" data-inbox-verify><i class="fa fa-circle-check"></i> Mark verified</button>' : ''}
-          ${can.review && l.needs_review ? '<button type="button" class="po-btn-ghost" data-inbox-review><i class="fa fa-flag-checkered"></i> Mark reviewed</button>' : ''}
+          ${can.edit && !l.verified_at ? '<button type="button" class="po-btn-ghost" data-inbox-verify title="You checked the phone or email"><i class="fa fa-circle-check"></i> Mark verified</button>' : ''}
+          ${can.review && l.needs_review ? '<button type="button" class="po-btn-ghost" data-inbox-review title="The flag is checked. Remove it"><i class="fa fa-flag-checkered"></i> Mark reviewed</button>' : ''}
         </div>
       </div>
 
@@ -82172,7 +82176,7 @@ else:
         </div>
         <label style="display:flex;flex-direction:column;gap:3px;font-size:11.5px;color:var(--text-muted,#6b7280)">Note for the department (optional)
           <textarea class="po-field-input" id="crm-inbox-note" rows="2" maxlength="2000"></textarea></label>
-        <div class="crm-org-row"><button type="button" class="po-btn-primary" data-inbox-forward><i class="fa fa-share"></i> Forward</button></div>`
+        <div class="crm-org-row"><button type="button" class="po-btn-primary" data-inbox-forward title="Send the lead to this team"><i class="fa fa-share"></i> Forward</button></div>`
         : '<span class="crm-perms-muted">No other department has a pipeline. Link pipelines in CRM → Org Structure.</span>'}
       </div>` : ''}
 
@@ -82182,7 +82186,7 @@ else:
           ${matches.leads.map(m => `<div class="crm-inbox-match">
             <span><strong>${escHtml(m.name)}</strong> #${m.id}<br>
               <span class="crm-perms-muted">${escHtml(m.project_name || '')} · ${escHtml(m.stage_name || '')}${m.is_open ? '' : ' (closed)'} · ${escHtml(m.phone || m.email || '')}</span></span>
-            ${can.review ? `<button type="button" class="po-btn-ghost" data-inbox-merge="${m.id}"><i class="fa fa-code-merge"></i> Merge into</button>` : ''}
+            ${can.review ? `<button type="button" class="po-btn-ghost" data-inbox-merge="${m.id}" title="Move everything to that lead and delete this one"><i class="fa fa-code-merge"></i> Merge into</button>` : ''}
           </div>`).join('')}
           ${matches.customers.map(c => `<div class="crm-inbox-match"><span><i class="fa fa-user-check"></i> Customer <strong>${escHtml(c.name)}</strong> · ${escHtml(c.phone || c.email || '')}</span></div>`).join('')}
         </div>
@@ -82364,7 +82368,7 @@ else:
           <td>${i.groups ? _crmImpGroupsLabel(i.groups) : escHtml(i.project?.name || '—')}</td>
           <td>${_crmImpStatus(i.status)}${i.error ? `<br><span class="crm-imp-warn">${escHtml(i.error)}</span>` : ''}</td>
           <td>${i.created_count}</td><td>${i.duplicate_count}</td><td>${i.skipped_count}</td><td>${i.failed_count}</td>
-          <td>${i.has_error_rows ? `<button type="button" class="po-btn-ghost" data-imp-errors="${i.id}"><i class="fa fa-download"></i> Errors</button>` : ''}</td>
+          <td>${i.has_error_rows ? `<button type="button" class="po-btn-ghost" data-imp-errors="${i.id}" title="Download the rows that failed"><i class="fa fa-download"></i> Errors</button>` : ''}</td>
         </tr>`).join('')}</tbody></table>`
       : '<span class="crm-perms-muted">No imports yet.</span>';
 
@@ -82375,7 +82379,7 @@ else:
           <span class="crm-perms-muted">Up to ${Number(o.max_rows).toLocaleString()} rows. Nothing is saved until you check the preview and confirm.</span></div>
         <div class="crm-org-row">
           <button type="button" class="po-btn-primary" data-imp-pick><i class="fa fa-folder-open"></i> Choose file…</button>
-          <button type="button" class="po-btn-ghost" data-imp-template><i class="fa fa-download"></i> Download template</button>
+          <button type="button" class="po-btn-ghost" data-imp-template title="A file with the right columns to fill in"><i class="fa fa-download"></i> Download template</button>
         </div>
       </div>
       <div class="crm-imp-help">
@@ -82447,7 +82451,7 @@ else:
     const relCtl = _crmImpLocked
       ? `<div class="mac-row-ctl">
           <input type="hidden" id="crm-imp-project" value="${_crmImpLocked.id}">
-          <div class="mac-locked" title="Opened from this relation — leads are imported here"><i class="fa fa-lock"></i>${escHtml(_crmImpLocked.name)}</div>
+          <div class="mac-locked" title="Opened from this relation - leads are imported here"><i class="fa fa-lock"></i>${escHtml(_crmImpLocked.name)}</div>
         </div>`
       : `<div class="mac-row-ctl mac-combo" id="crm-imp-rel">
           <input type="hidden" id="crm-imp-project" value="${escHtml(String(curPipeline ?? ''))}">
@@ -82889,7 +82893,7 @@ else:
       ${bundles}
       <div class="crm-inbox-tabs">${tabs.map(([k, label, n]) =>
         `<button type="button" class="crm-inbox-tab${k === _crmImpFilter ? ' active' : ''}" data-imp-filter="${k}">${label} (${n})</button>`).join('')}
-        ${_crmImpGroup ? `<button type="button" class="crm-inbox-tab" data-imp-group-all><i class="fa fa-xmark"></i> ${deptOf(byKey[_crmImpGroup])}</button>` : ''}</div>
+        ${_crmImpGroup ? `<button type="button" class="crm-inbox-tab" data-imp-group-all title="Show all departments again"><i class="fa fa-xmark"></i> ${deptOf(byKey[_crmImpGroup])}</button>` : ''}</div>
       <table class="crm-imp-table">
         <thead><tr><th>Row</th>${groups && !whole ? '<th>Department</th>' : ''}${withDivs ? '<th>Division</th>' : ''}<th>Name</th><th>Phone</th><th>Email</th><th>Status</th><th>Details</th></tr></thead>
         <tbody>${shown.map(r => `<tr>
@@ -83314,7 +83318,7 @@ else:
       box.innerHTML += '<div class="crm-stg-tpl-group">Your statuses</div>' + own.map(st => {
         const n = _stageListData.filter(s => s.custom_status_id === st.id).length;
         const pill = n ? `<span class="crm-stg-tpl-pill crm-stg-tpl-pill--used">In pipeline${n > 1 ? ` ×${n}` : ''}</span>` : '<span class="crm-stg-tpl-pill">Not added</span>';
-        return `<button type="button" class="crm-stg-tpl" data-stage-tpl="${st.key}" style="--stg:${st.color}" title="Add a ${escHtml(st.label)} stage — counts as ${escHtml(st.base_label)}">
+        return `<button type="button" class="crm-stg-tpl" data-stage-tpl="${st.key}" style="--stg:${st.color}" title="Add a ${escHtml(st.label)} stage - counts as ${escHtml(st.base_label)}">
           <span class="crm-stg-ico"><i class="fa ${st.icon}"></i></span>
           <span class="crm-stg-tpl-text"><b>${escHtml(st.label)} <span class="crm-stg-tpl-pill crm-stg-tpl-pill--own">Yours · ${escHtml(st.base_label)}</span>${pill}</b><small>${escHtml(st.description)}</small>${_crmStatusEffectsHtml(st)}</span>
           <i class="fa fa-plus crm-stg-tpl-add"></i>
@@ -83378,9 +83382,9 @@ else:
     list.innerHTML = _stageListData.map((s, idx) => {
       const st = _crmStatus(_crmStageStatusKey(s));
       const statusChip = st
-        ? `<span class="crm-stg-status" style="--stg:${st.color}" title="${st.custom ? `Your status “${escHtml(st.label)}” — counts as “${escHtml(st.base_label)}” in reports` : `Counts as “${escHtml(st.label)}” — ${escHtml(st.description)}`}"><i class="fa ${st.icon}"></i> ${escHtml(st.label)}</span>`
+        ? `<span class="crm-stg-status" style="--stg:${st.color}" title="${st.custom ? `Your status “${escHtml(st.label)}” - counts as “${escHtml(st.base_label)}” in reports` : `Counts as “${escHtml(st.label)}” - ${escHtml(st.description)}`}"><i class="fa ${st.icon}"></i> ${escHtml(st.label)}</span>`
         : '<span class="crm-stg-status crm-stg-status--none" title="Pick the standard status this stage counts as"><i class="fa fa-triangle-exclamation"></i> No status</span>';
-      const flags = (s.is_reserved ? '<span class="crm-stg-flag" title="Set automatically by the quotation workflow — leads cannot be moved here by hand"><i class="fa fa-lock"></i></span>' : '')
+      const flags = (s.is_reserved ? '<span class="crm-stg-flag" title="Set automatically by the quotation workflow - leads cannot be moved here by hand"><i class="fa fa-lock"></i></span>' : '')
         + (s.requires_reason ? '<span class="crm-stg-flag" title="Asks for a reason when a lead moves here"><i class="fa fa-comment-dots"></i></span>' : '')
         + _stageActionFlags({ ...(s.entry_rules || {}), needs_approval: s.needs_approval, locks_lead: s.locks_lead, no_skip: s.no_skip, exit_checklist: s.exit_checklist });
       const note = s.description
@@ -83395,14 +83399,14 @@ else:
       const mailBtn = (pipelineAutoActive || !hasFeature('mail')) ? '' : `<button class="crm-card-btn${s.has_mail_template ? ' crm-card-btn--mail-set' : ''}" data-mail-stage="${s.id}" title="${s.has_mail_template ? 'Send email to leads in this stage' : 'Set up a mail template for this stage'}" style="flex-shrink:0"><i class="fa fa-bolt"></i></button>`;
       // Behaviour settings — purple when a built-in behaviour is switched off or a rule was added
       const behaveSet = (s.behaviours || []).some(b => !b.on) || s.needs_approval || s.locks_lead || s.no_skip || s.exit_checklist?.length;
-      const behaveBtn = `<button class="crm-card-btn${behaveSet ? ' crm-card-btn--behave-set' : ''}" data-behave-stage="${s.id}" title="Stage behaviour — switch built-in behaviour on or off, add rules" style="flex-shrink:0"><i class="fa fa-gear"></i></button>`;
+      const behaveBtn = `<button class="crm-card-btn${behaveSet ? ' crm-card-btn--behave-set' : ''}" data-behave-stage="${s.id}" title="Stage behaviour - switch built-in behaviour on or off, add rules" style="flex-shrink:0"><i class="fa fa-gear"></i></button>`;
       // The pipeline's "New" stage is where leads land — it can't be ticked or deleted.
       const checked = _stageSelected.has(s.id);
       const check = s.is_protected
         ? `<input type="checkbox" class="crm-stage-check" disabled title="The New stage cannot be deleted">`
         : `<input type="checkbox" class="crm-stage-check" data-check-stage="${s.id}"${checked ? ' checked' : ''} title="Select for bulk delete">`;
       const delBtn = s.is_protected
-        ? `<button class="crm-card-btn" disabled title="The New stage cannot be deleted — new leads land here" style="flex-shrink:0"><i class="fa fa-lock"></i></button>`
+        ? `<button class="crm-card-btn" disabled title="The New stage cannot be deleted - new leads land here" style="flex-shrink:0"><i class="fa fa-lock"></i></button>`
         : `<button class="crm-card-btn" data-del-stage="${s.id}" title="Delete stage" style="flex-shrink:0;color:#ef4444"><i class="fa fa-trash"></i></button>`;
       return `<div class="crm-stage-row${checked ? ' crm-stage-row--selected' : ''}" draggable="true" data-stage-idx="${idx}" data-stage-id="${s.id}">
         <span class="crm-stage-handle"><i class="fa fa-grip-vertical"></i></span>
@@ -83538,7 +83542,7 @@ else:
           <span class="crm-stg-behave-text"><b>${escHtml(b.label)}</b><small>${escHtml(b.description)}</small></span>
           ${b.switchable
             ? `<label class="psm-switch" title="Switch on or off"><input type="checkbox" data-behave-key="${b.key}"${b.on ? ' checked' : ''}><span class="psm-switch-track"></span></label>`
-            : '<span class="crm-stg-behave-fixed" title="Part of what this status means — always on"><i class="fa fa-lock"></i> Always on</span>'}
+            : '<span class="crm-stg-behave-fixed" title="Part of what this status means - always on"><i class="fa fa-lock"></i> Always on</span>'}
         </div>`).join('')
       : `<span class="crm-stg-act-hint">No built-in behaviour — it just counts as “${escHtml(st?.base_label || st?.label || 'its status')}” in reports. Add rules below.</span>`;
 
@@ -87781,7 +87785,7 @@ const TeamProfile = (() => {
         <div class="pm-modal-hdr">
           <i class="fa fa-user-plus" style="color:var(--accent)"></i>
           <span class="pm-modal-title">Add Team Members</span>
-          <button class="pm-modal-close" data-close><i class="fa fa-xmark"></i></button>
+          <button class="pm-modal-close" data-close title="Close"><i class="fa fa-xmark"></i></button>
         </div>
         <div class="pm-modal-body">
           <div class="pm-modal-alert" id="pm-am-alert"></div>
@@ -87973,7 +87977,7 @@ const TeamProfile = (() => {
         <div class="pm-modal-hdr">
           <i class="fa fa-bolt" style="color:#f59e0b"></i>
           <span class="pm-modal-title">Stage Automation — ${esc(col.label)}</span>
-          <button class="pm-modal-close" data-close><i class="fa fa-xmark"></i></button>
+          <button class="pm-modal-close" data-close title="Close"><i class="fa fa-xmark"></i></button>
         </div>
         <div class="pm-modal-body">
           <div class="pm-modal-alert" id="pm-auto-alert"></div>
@@ -88030,7 +88034,7 @@ const TeamProfile = (() => {
         <div class="pm-modal-hdr">
           <i class="fa fa-table-columns" style="color:var(--accent)"></i>
           <span class="pm-modal-title">${isEdit ? 'Edit Stage' : 'Add Stage'}</span>
-          <button class="pm-modal-close" data-close><i class="fa fa-xmark"></i></button>
+          <button class="pm-modal-close" data-close title="Close"><i class="fa fa-xmark"></i></button>
         </div>
         <div class="pm-modal-body">
           <div class="pm-modal-alert" id="pm-ns-alert"></div>
@@ -88317,7 +88321,7 @@ const TeamProfile = (() => {
         <div class="pm-modal-hdr">
           <i class="fa fa-users" style="color:var(--accent)"></i>
           <span class="pm-modal-title">Assign — ${esc(t.title)}</span>
-          <button class="pm-modal-close" data-close><i class="fa fa-xmark"></i></button>
+          <button class="pm-modal-close" data-close title="Close"><i class="fa fa-xmark"></i></button>
         </div>
         <div class="pm-modal-body">
           ${pm.members.length > 5 ? '<input id="pm-as-search" class="pm-field-input" placeholder="Search members…">' : ''}
@@ -88920,7 +88924,7 @@ const TeamProfile = (() => {
         <div class="pm-modal-hdr">
           <i class="fa fa-flag" style="color:var(--accent)"></i>
           <span class="pm-modal-title">${isEdit ? 'Edit Milestone' : 'New Milestone'}</span>
-          <button class="pm-modal-close" data-close><i class="fa fa-xmark"></i></button>
+          <button class="pm-modal-close" data-close title="Close"><i class="fa fa-xmark"></i></button>
         </div>
         <div class="pm-modal-body">
           <div class="pm-modal-alert" id="pm-nm-alert"></div>
@@ -89116,7 +89120,7 @@ const TeamProfile = (() => {
         <div class="pm-modal-hdr">
           <i class="fa fa-folder-plus" style="color:var(--accent)"></i>
           <span class="pm-modal-title">${isEdit ? 'Edit Project' : 'New Project'}</span>
-          <button class="pm-modal-close" id="pm-np-close"><i class="fa fa-xmark"></i></button>
+          <button class="pm-modal-close" id="pm-np-close" title="Close"><i class="fa fa-xmark"></i></button>
         </div>
         <div class="pm-modal-body">
           <div class="pm-modal-alert" id="pm-np-alert"></div>
@@ -89302,7 +89306,7 @@ const TeamProfile = (() => {
         <div class="pm-modal-hdr">
           <i class="fa fa-plus-circle" style="color:var(--accent)"></i>
           <span class="pm-modal-title">New Task</span>
-          <button class="pm-modal-close" id="pm-nt-close"><i class="fa fa-xmark"></i></button>
+          <button class="pm-modal-close" id="pm-nt-close" title="Close"><i class="fa fa-xmark"></i></button>
         </div>
         <div class="pm-modal-body">
           <div class="pm-modal-alert" id="pm-nt-alert"></div>
@@ -90378,8 +90382,8 @@ const TeamProfile = (() => {
           <div class="mp-delreq-meta">${esc(r.project_name || '')}${r.milestone_name ? ` · <i class="fa fa-flag"></i> ${esc(r.milestone_name)}` : ''}${r.task_due_date ? ` · Due ${esc(r.task_due_date)}` : ''}</div>
           ${r.reason ? `<div class="mp-delreq-reason">"${esc(r.reason)}"</div>` : ''}
           <div class="mp-delreq-actions">
-            <button class="po-btn-ghost" data-delreq-reject="${r.id}"><i class="fa fa-xmark"></i> Reject</button>
-            <button class="po-btn-primary mp-delreq-approve" data-delreq-approve="${r.id}"><i class="fa fa-trash"></i> Approve &amp; delete</button>
+            <button class="po-btn-ghost" data-delreq-reject="${r.id}" title="Keep the task"><i class="fa fa-xmark"></i> Reject</button>
+            <button class="po-btn-primary mp-delreq-approve" data-delreq-approve="${r.id}" title="Delete the task, as asked"><i class="fa fa-trash"></i> Approve &amp; delete</button>
           </div>
         </div>`).join('')
       : `<div class="mpd-empty"><i class="fa fa-circle-check"></i> No delete requests are waiting for you.</div>`);
@@ -90998,7 +91002,7 @@ const TeamProfile = (() => {
   function _calTip(t) {
     const lines = [
       t.title,
-      `Project: ${t.project_name || '—'}`,
+      `Project: ${t.project_name || '-'}`,
       t.milestone_name ? `Milestone: ${t.milestone_name}` : '',
       `Stage: ${_statusMeta(t).label} · Status: ${PM_COMPLETION[pmCompletionOf(t)]} · Priority: ${t.priority}`,
       t.estimated_hours != null ? `Estimate: ${t.estimated_hours}h · Logged: ${_fmtMinutes(t.logged_minutes)}` : '',

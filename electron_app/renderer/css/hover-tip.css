@@ -1,4 +1,4 @@
-/* Hotel, Restaurant and Restaurant POS: hover texts (js/hover-tip.js) and the hover of the buttons, macOS look */
+/* Hover texts (js/hover-tip.js) and the hover of the buttons, macOS look. For the tabs in TABS there */
 .mac-tip {
   position: fixed; top: 0; left: 0; z-index: 100001; width: max-content; max-width: 260px; padding: 5px 10px;
   border-radius: 8px; pointer-events: none; opacity: 0; visibility: hidden;
@@ -9,6 +9,7 @@
   text-align: center; text-wrap: balance; overflow-wrap: anywhere; white-space: pre-line;
   transition: opacity .12s ease, visibility 0s .12s;
 }
+.mac-tip.is-list { max-width: 320px; text-align: left; text-wrap: wrap; } /* the details of a task */
 .mac-tip.is-on { opacity: 1; visibility: visible; transition: opacity .15s ease; }
 body.dark .mac-tip {
   background: rgba(50, 50, 54, .88); color: #f5f5f7;
@@ -17,15 +18,38 @@ body.dark .mac-tip {
 @media (prefers-reduced-motion: reduce) { .mac-tip, .mac-tip.is-on { transition: none; } }
 
 /* Ribbon buttons: the same soft grey as the sub-tabs, no outline */
-.ribbon-page:is([data-page="hotel"], [data-page="restaurant"], [data-page="rst-pos"]) :is(.ribbon-btn-lg, .ribbon-btn-sm) {
+.ribbon-page:is([data-page="hotel"], [data-page="restaurant"], [data-page="rst-pos"], [data-page="ecommerce"], [data-page="event-mgmt"], [data-page="projects"], [data-page="my-projects"], [data-page="mail"], [data-page="crm"]) :is(.ribbon-btn-lg, .ribbon-btn-sm) {
   --tip-fill: rgba(118, 118, 128, .12); --tip-press: rgba(118, 118, 128, .22);
   transition: background .15s ease;
 }
-body.dark .ribbon-page:is([data-page="hotel"], [data-page="restaurant"], [data-page="rst-pos"]) :is(.ribbon-btn-lg, .ribbon-btn-sm) { --tip-fill: rgba(118, 118, 128, .24); --tip-press: rgba(118, 118, 128, .36); }
-.ribbon-page:is([data-page="hotel"], [data-page="restaurant"], [data-page="rst-pos"]) .ribbon-btn-lg { border-radius: 10px; }
-.ribbon-page:is([data-page="hotel"], [data-page="restaurant"], [data-page="rst-pos"]) .ribbon-btn-sm { border-radius: 6px; }
-.ribbon-page:is([data-page="hotel"], [data-page="restaurant"], [data-page="rst-pos"]) :is(.ribbon-btn-lg, .ribbon-btn-sm):hover { background: var(--tip-fill); border-color: transparent; }
-.ribbon-page:is([data-page="hotel"], [data-page="restaurant"], [data-page="rst-pos"]) :is(.ribbon-btn-lg, .ribbon-btn-sm):active { background: var(--tip-press); }
+body.dark .ribbon-page:is([data-page="hotel"], [data-page="restaurant"], [data-page="rst-pos"], [data-page="ecommerce"], [data-page="event-mgmt"], [data-page="projects"], [data-page="my-projects"], [data-page="mail"], [data-page="crm"]) :is(.ribbon-btn-lg, .ribbon-btn-sm) { --tip-fill: rgba(118, 118, 128, .24); --tip-press: rgba(118, 118, 128, .36); }
+.ribbon-page:is([data-page="hotel"], [data-page="restaurant"], [data-page="rst-pos"], [data-page="ecommerce"], [data-page="event-mgmt"], [data-page="projects"], [data-page="my-projects"], [data-page="mail"], [data-page="crm"]) .ribbon-btn-lg { border-radius: 10px; }
+.ribbon-page:is([data-page="hotel"], [data-page="restaurant"], [data-page="rst-pos"], [data-page="ecommerce"], [data-page="event-mgmt"], [data-page="projects"], [data-page="my-projects"], [data-page="mail"], [data-page="crm"]) .ribbon-btn-sm { border-radius: 6px; }
+.ribbon-page:is([data-page="hotel"], [data-page="restaurant"], [data-page="rst-pos"], [data-page="ecommerce"], [data-page="event-mgmt"], [data-page="projects"], [data-page="my-projects"], [data-page="mail"], [data-page="crm"]) :is(.ribbon-btn-lg, .ribbon-btn-sm):hover { background: var(--tip-fill); border-color: transparent; }
+.ribbon-page:is([data-page="hotel"], [data-page="restaurant"], [data-page="rst-pos"], [data-page="ecommerce"], [data-page="event-mgmt"], [data-page="projects"], [data-page="my-projects"], [data-page="mail"], [data-page="crm"]) :is(.ribbon-btn-lg, .ribbon-btn-sm):active { background: var(--tip-press); }
 
 /* Status chips above the lists */
 :is(#panel-hotel, #panel-restaurant) :is(.rst-status-tab, .kds-filter-tab):not(.active):hover { border-color: var(--border); background: color-mix(in srgb, var(--text) 9%, var(--surface)); }
+
+/* Event and projects: plain buttons above the lists. The coloured ones keep their own colour */
+:is(#panel-event-mgmt, #panel-projects, #panel-my-projects) .svc-form-btn:not(.svc-form-btn--primary):hover { background: color-mix(in srgb, var(--text) 14%, var(--surface)); }
+:is(#panel-event-mgmt, #panel-projects, #pm-mine-view) > .fin-subnav .fin-subnav-btn { border-radius: 7px 7px 0 0; }
+:is(#panel-event-mgmt, #panel-projects, #pm-mine-view) > .fin-subnav .fin-subnav-btn:not(.active):hover { background: rgba(118, 118, 128, .12); color: var(--text); }
+body.dark :is(#panel-event-mgmt, #panel-projects, #pm-mine-view) > .fin-subnav .fin-subnav-btn:not(.active):hover { background: rgba(118, 118, 128, .24); }
+
+/* Projects: filters, switches and plain buttons, also in their windows */
+:is(#panel-projects, #panel-my-projects, .pm-modal-overlay) :is(.svc-chip, .mp-cal-mode, .pm-subtab):not(.active):hover,
+:is(#panel-projects, #panel-my-projects, .pm-modal-overlay) :is(.pm-welcome-secondary-btn, .pm-btn-secondary, .mp-cal-nav):hover {
+  border-color: var(--border); color: var(--text); background: color-mix(in srgb, var(--text) 9%, var(--surface));
+}
+
+/* CRM: what was still blue. Mail and the rest of CRM already have the grey */
+#panel-crm .svc-chip:not(.active):hover, #panel-crm .crm-builder-add-btn:hover, #panel-crm .crm-col-more:hover { border-color: var(--border); color: var(--text); background: color-mix(in srgb, var(--text) 9%, var(--surface)); }
+#panel-crm .svc-form-btn:not(.svc-form-btn--primary):hover { background: color-mix(in srgb, var(--text) 14%, var(--surface)); }
+#panel-crm #crm-dashboard-view .po-btn-ghost:hover { color: var(--text); background: color-mix(in srgb, var(--text) 9%, var(--surface)); box-shadow: inset 0 0 0 1px var(--mac-line); }
+#panel-crm #crm-dashboard-view .crm-dash-ranges button:not(.active):hover { color: var(--text); background: color-mix(in srgb, var(--text) 9%, transparent); }
+
+/* Tabs inside one project or one relation */
+:is(#panel-projects, #panel-crm) .inv-tab { border-radius: 7px 7px 0 0; }
+:is(#panel-projects, #panel-crm) .inv-tab:not(.active):hover { background: rgba(118, 118, 128, .12); color: var(--text); }
+body.dark :is(#panel-projects, #panel-crm) .inv-tab:not(.active):hover { background: rgba(118, 118, 128, .24); }

@@ -85,6 +85,7 @@ const Ecom = (() => {
     const pub = $('#ecom-hero-publish');
     if (pub) {
       pub.innerHTML = store?.is_published ? '<i class="fa fa-eye-slash"></i> Take Offline' : '<i class="fa fa-rocket"></i> Publish Store';
+      pub.title = store?.is_published ? 'Close the website for customers' : 'Open the website for customers';
       pub.classList.toggle('is-primary', !store?.is_published);
     }
     const icon = $('#ecom-hero-icon');
@@ -568,8 +569,8 @@ const Ecom = (() => {
     const pager = $('#ecom-msg-pager');
     pager.innerHTML = (meta.last_page || 1) > 1
       ? `<span>Page ${meta.current_page} of ${meta.last_page} · ${meta.total}</span>
-         <button class="svc-form-btn" data-mpg="-1" ${meta.current_page <= 1 ? 'disabled' : ''} style="padding:3px 9px"><i class="fa fa-chevron-left"></i></button>
-         <button class="svc-form-btn" data-mpg="1" ${meta.current_page >= meta.last_page ? 'disabled' : ''} style="padding:3px 9px"><i class="fa fa-chevron-right"></i></button>`
+         <button class="svc-form-btn" data-mpg="-1" title="Previous page" aria-label="Previous page" ${meta.current_page <= 1 ? 'disabled' : ''} style="padding:3px 9px"><i class="fa fa-chevron-left"></i></button>
+         <button class="svc-form-btn" data-mpg="1" title="Next page" aria-label="Next page" ${meta.current_page >= meta.last_page ? 'disabled' : ''} style="padding:3px 9px"><i class="fa fa-chevron-right"></i></button>`
       : '';
     pager.querySelectorAll('[data-mpg]').forEach(b => b.addEventListener('click', () => { s.msgPage += Number(b.dataset.mpg); loadMessages(); }));
     if (s.msgSel) {
@@ -651,9 +652,9 @@ const Ecom = (() => {
           ${extra.length ? `<div class="ecom-mr-group-list"><div class="ecom-mr-group-h">Other details</div><div class="ecom-mr-inset">
             ${extra.map(f => `<div class="ecom-mr-kv"><span>${esc(f.label)}</span><b>${esc(f.value || '-')}</b></div>`).join('')}</div></div>` : ''}
           <div class="ecom-mr-actions">
-            ${m.email ? '<button type="button" class="ecom-mac-btn primary" data-md="mail"><i class="fa fa-reply"></i> Reply</button>' : ''}
-            ${canWa ? `<button type="button" class="ecom-mac-btn" data-md="wa" data-wa="${esc(waNo)}"><i class="fa-brands fa-whatsapp" style="color:#25d366"></i> WhatsApp</button>` : ''}
-            ${m.phone ? '<button type="button" class="ecom-mac-btn" data-md="tel"><i class="fa fa-copy"></i> Copy phone</button>' : ''}
+            ${m.email ? '<button type="button" class="ecom-mac-btn primary" data-md="mail" title="Answer by email"><i class="fa fa-reply"></i> Reply</button>' : ''}
+            ${canWa ? `<button type="button" class="ecom-mac-btn" data-md="wa" title="Answer on WhatsApp" data-wa="${esc(waNo)}"><i class="fa-brands fa-whatsapp" style="color:#25d366"></i> WhatsApp</button>` : ''}
+            ${m.phone ? '<button type="button" class="ecom-mac-btn" data-md="tel" title="Copy the phone number"><i class="fa fa-copy"></i> Copy phone</button>' : ''}
           </div>
         </article>
       </div>`;
@@ -754,8 +755,8 @@ const Ecom = (() => {
     const pager = $('#ecom-ord-pager');
     pager.innerHTML = (meta.last_page || 1) > 1
       ? `<span>Page ${meta.current_page} of ${meta.last_page} · ${meta.total} orders</span>
-         <button class="svc-form-btn" data-pg="-1" ${meta.current_page <= 1 ? 'disabled' : ''} style="padding:3px 9px"><i class="fa fa-chevron-left"></i></button>
-         <button class="svc-form-btn" data-pg="1" ${meta.current_page >= meta.last_page ? 'disabled' : ''} style="padding:3px 9px"><i class="fa fa-chevron-right"></i></button>`
+         <button class="svc-form-btn" data-pg="-1" title="Previous page" aria-label="Previous page" ${meta.current_page <= 1 ? 'disabled' : ''} style="padding:3px 9px"><i class="fa fa-chevron-left"></i></button>
+         <button class="svc-form-btn" data-pg="1" title="Next page" aria-label="Next page" ${meta.current_page >= meta.last_page ? 'disabled' : ''} style="padding:3px 9px"><i class="fa fa-chevron-right"></i></button>`
       : (meta.total ? `<span>${meta.total} order${meta.total === 1 ? '' : 's'}</span>` : '');
     pager.querySelectorAll('[data-pg]').forEach(b => b.addEventListener('click', () => { s.ordPage += Number(b.dataset.pg); loadOrders(); }));
   }
@@ -1121,8 +1122,8 @@ const Ecom = (() => {
         <td class="ecom-num" style="font-size:12px;color:var(--text-muted)">${money(l.base_price)}</td>
         <td class="ecom-num" style="font-size:12px;font-weight:600">${money(l.price)}${l.compare_at_price ? `<div style="font-weight:400;color:var(--text-muted);text-decoration:line-through;font-size:11px">${money(l.compare_at_price)}</div>` : ''}</td>
         <td class="ecom-num" style="font-size:12px;${l.stock_quantity > 0 ? '' : 'color:#ef4444'}">${+l.stock_quantity}</td>
-        <td style="text-align:center"><label class="ecom-switch"><input type="checkbox" data-toggle="is_published" data-id="${l.id}" ${l.is_published ? 'checked' : ''}><span></span></label></td>
-        <td style="text-align:center"><label class="ecom-switch"><input type="checkbox" data-toggle="is_featured" data-id="${l.id}" ${l.is_featured ? 'checked' : ''}><span></span></label></td>
+        <td style="text-align:center"><label class="ecom-switch" title="Show this product on the website"><input type="checkbox" data-toggle="is_published" data-id="${l.id}" ${l.is_published ? 'checked' : ''}><span></span></label></td>
+        <td style="text-align:center"><label class="ecom-switch" title="Mark this product as featured"><input type="checkbox" data-toggle="is_featured" data-id="${l.id}" ${l.is_featured ? 'checked' : ''}><span></span></label></td>
         <td style="text-align:right;white-space:nowrap">
           <button class="crm-card-btn" data-edit="${l.id}" title="Edit"><i class="fa fa-pencil"></i></button>
           <button class="crm-card-btn" style="color:#ef4444" data-remove="${l.id}" title="Remove from website"><i class="fa fa-trash"></i></button>
@@ -2727,8 +2728,8 @@ const Ecom = (() => {
       </div>` : '';
     const seg = `${src}
       <div class="crm-rep-ranges bp-seg bp-page-device" role="group" aria-label="Preview on">
-        <button type="button" data-ecom-device="phone" class="${laptop ? '' : 'active'}"><i class="fa fa-mobile-screen"></i> Phone</button>
-        <button type="button" data-ecom-device="laptop" class="${laptop ? 'active' : ''}"><i class="fa fa-laptop"></i> Laptop</button>
+        <button type="button" data-ecom-device="phone" title="See it as on a phone" class="${laptop ? '' : 'active'}"><i class="fa fa-mobile-screen"></i> Phone</button>
+        <button type="button" data-ecom-device="laptop" title="See it as on a computer" class="${laptop ? 'active' : ''}"><i class="fa fa-laptop"></i> Laptop</button>
       </div>`;
     const box = '<div class="bp-live ecom-live-box" aria-label="Website preview"><div class="bp-live-skel"><i class="fa fa-spinner fa-spin"></i> Loading preview...</div></div>';
     const hint = custom
