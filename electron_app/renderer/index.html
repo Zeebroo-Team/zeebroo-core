@@ -3275,6 +3275,9 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 </style>
 <!-- Touch POS layout (body.touch-layout) - POS Settings > General > POS Layout -->
 <link rel="stylesheet" href="css/touch.css">
+<!-- Web app on a phone -->
+<link rel="stylesheet" href="css/phone.css">
+<link rel="stylesheet" href="css/phone-dialogs.css">
 <script src="js/react.min.js"></script>
 <script src="js/react-dom.min.js"></script>
 <script src="js/reactflow.umd.js"></script>
@@ -5361,6 +5364,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <p id="subscription-locked-text">Access to Zeebroo POS is on hold because your subscription payment wasn't settled in
           time. Pay now to restore full access.</p>
         <button class="po-btn-primary" id="subscription-locked-pay-btn"><i class="fa fa-credit-card"></i> Pay Now</button>
+        <button class="subscription-locked-switch" id="subscription-locked-switch-btn" style="display:none">Choose another plan</button>
         <p id="subscription-locked-contact" style="display:none">Contact your business owner to settle this payment.</p>
         <button class="subscription-locked-signout" id="subscription-locked-signout">Sign Out</button>
       </div>
@@ -6129,7 +6133,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
               <div class="row"><span>Discount</span><span id="cart-discount">0.00</span></div>
               <div class="row total"><span>Total</span><span id="cart-total">0.00</span></div>
             </div>
-            <button id="checkout-btn"><i class="fa fa-cash-register"></i>&nbsp; Checkout (F12)</button>
+            <button id="checkout-btn"><i class="fa fa-cash-register"></i>&nbsp; Checkout <span class="key-hint">(F12)</span></button>
             <div class="cart-quick-create">
               <button id="pos-to-invoice" title="Create invoice from cart"><i class="fa fa-file-invoice"></i> Invoice</button>
               <button id="pos-to-quote"   title="Create quotation from cart"><i class="fa fa-file-lines"></i> Quotation</button>
@@ -13128,7 +13132,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
               <div id="rst-pos-items">
                 <div id="rst-pos-empty">
                   <i class="fa fa-utensils"></i>
-                  <span>Tap items on the left to add</span>
+                  <span>Tap menu items to add them</span>
                 </div>
               </div>
             </div><!-- /#rst-pos-panel -->
@@ -28878,6 +28882,7 @@ def zeebroo_webhook():
 <script src="js/custom-forms.js"></script>
 <script src="js/touch-pos.js"></script>
 <script src="js/trial-plan.js"></script>
+<script src="js/phone.js"></script>
 <script src="js/rich-text.js"></script>
 <script src="js/ecommerce.js"></script>
 <script src="js/ribbon-customize.js"></script>

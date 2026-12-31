@@ -304,8 +304,12 @@ function normalizePosLayout(layout) {
   return layout === 'touch' ? 'touch' : 'default';
 }
 
+// The web app on a phone (css/phone.css, js/phone.js use the same width).
+const PHONE_SCREEN = window.matchMedia('(max-width: 640px)');
+
 function applyPosLayout(layout) {
-  const touch = normalizePosLayout(layout) === 'touch';
+  // The tile layout needs a till-sized screen; phones have their own (css/phone.css).
+  const touch = normalizePosLayout(layout) === 'touch' && !PHONE_SCREEN.matches;
   document.body.classList.toggle('touch-layout', touch);
   const toggle = document.getElementById('toggle-touch-layout');
   if (toggle) toggle.checked = touch;
@@ -648,7 +652,7 @@ function _syncSidebarActive(tabName) {
 }
 
 function _applyLayoutMode(mode) {
-  const isSidebar = mode === 'sidebar';
+  const isSidebar = mode === 'sidebar' && !PHONE_SCREEN.matches; // phones use the bottom bar (js/phone.js)
   $('#app-shell').classList.toggle('sidebar-mode', isSidebar);
   $('#ribbon').classList.toggle('sb-tools-open', !!state.config?.sidebar_tools_open);
   _sbApplyCollapsed(!!state.config?.sidebar_collapsed);
@@ -2965,7 +2969,7 @@ function _salRenderList() {
       return `<tr data-sal-id="${s.id}"${s.is_overdue ? ' class="sal-row-overdue" title="Credit payment overdue"' : ''}>
         <td class="td-ref"><i class="fa fa-receipt" style="margin-right:6px;opacity:.55"></i>${escHtml(s.sale_number || String(s.id))}${_salOfflineRefHtml(s)}</td>
         <td class="td-muted">${dt}</td>
-        <td class="td-muted">${escHtml(s.customer_name || '—')}</td>
+        <td class="td-muted td-cust${s.customer_name ? '' : ' is-empty'}">${escHtml(s.customer_name || '-')}</td>
         <td><span class="sal-channel-chip ${ch}">${chLbl}</span></td>
         <td class="td-muted">${_salPaymentCell(s, cur)}</td>
         <td><span class="bs-sales-badge ${cls}">${lbl}</span></td>
@@ -4064,7 +4068,7 @@ function _salHistRenderTable(data) {
       return `<tr data-sal-id="${s.id}"${s.is_overdue ? ' class="sal-row-overdue" title="Credit payment overdue"' : ''}>
         <td class="td-ref"><i class="fa fa-receipt" style="margin-right:6px;opacity:.55"></i>${escHtml(s.sale_number || String(s.id))}${_salOfflineRefHtml(s)}</td>
         <td class="td-muted">${dt}</td>
-        <td class="td-muted">${escHtml(s.customer_name || '—')}</td>
+        <td class="td-muted td-cust${s.customer_name ? '' : ' is-empty'}">${escHtml(s.customer_name || '-')}</td>
         <td><span class="sal-channel-chip ${ch}">${s.channel === 'online' ? 'Online' : 'POS'}</span></td>
         <td class="td-muted">${_salPaymentCell(s, cur)}</td>
         <td><span class="bs-sales-badge ${cls}">${cls === 'voided' ? 'Reverted' : 'Completed'}</span></td>
@@ -9337,6 +9341,7 @@ async function showApp() {
   _checkBillingAlert();
   // Free trial: "N days left" bar, or the plan picker once it expired (js/trial-plan.js)
   if (typeof window.trialPlanCheck === 'function') window.trialPlanCheck();
+  else window._trialPlanCheckMissed = true; // script still loading - it catches up itself
   // Remind new sign-ups to verify their email
   _checkEmailVerifyAlert();
   // Load business + branch switchers
@@ -13566,11 +13571,15 @@ async function _checkBillingAlert() {
 }
 
 // ── Subscription overdue — full lockout screen ──────────────────────────
-const _subscriptionLock = { paymentId: null };
+const _subscriptionLock = { paymentId: null, switchCheckedFor: null };
 
 function _subscriptionLockApply(data) {
   const overlay = $('#subscription-locked-overlay');
   const overdue = data?.overdue;
+  if (!overdue) {
+    _subscriptionLock.switchCheckedFor = null;
+    $('#subscription-locked-switch-btn').style.display = 'none';
+  }
 
   if (data?.subscription_ended && !overdue) {
     _subscriptionLock.paymentId = null;
@@ -13595,6 +13604,20 @@ function _subscriptionLockApply(data) {
   $('#subscription-locked-pay-btn').style.display = overdue.can_pay ? '' : 'none';
   $('#subscription-locked-contact').style.display = overdue.can_pay ? 'none' : '';
   overlay.style.display = 'flex';
+  _subscriptionLockCheckSwitch(overdue.payment_id);
+}
+
+// First plan never paid: the owner can pick another one instead of paying this
+// bill. Every blocked request (402) re-applies the lock, so ask once per bill.
+async function _subscriptionLockCheckSwitch(paymentId) {
+  if (!window.trialPlanCanSwitch || _subscriptionLock.switchCheckedFor === paymentId) return;
+  _subscriptionLock.switchCheckedFor = paymentId;
+  const btn = $('#subscription-locked-switch-btn');
+  btn.style.display = 'none';
+  const can = await window.trialPlanCanSwitch(); // null = could not check
+  if (_subscriptionLock.switchCheckedFor !== paymentId) return;
+  if (can === null) _subscriptionLock.switchCheckedFor = null;
+  btn.style.display = can ? '' : 'none';
 }
 
 async function _performSignOut() {
@@ -13611,6 +13634,7 @@ async function _performSignOut() {
 $('#subscription-locked-pay-btn').addEventListener('click', () => {
   openPaymentModal();
 });
+$('#subscription-locked-switch-btn').addEventListener('click', () => window.trialPlanOpen?.());
 $('#subscription-locked-signout').addEventListener('click', _performSignOut);
 
 // Reactive fallback: if the deadline passes mid-session, any gated endpoint
@@ -15346,6 +15370,7 @@ function loadHomeDashboard() {
 
   // Delay one frame so the panel flex layout resolves before we measure dimensions
   requestAnimationFrame(() => renderBusinessChart(bizName || 'Your Business'));
+  window.phoneHomeLoad?.(); // Home on a phone (js/phone.js)
   loadHomeKPIs();
   _homeRightPanelLoad();
   loadHomeOverviewStats();
@@ -42277,7 +42302,7 @@ function setPosQuoteMode(on, { silent = false } = {}) {
   const cb = $('#checkout-btn');
   if (cb) {
     if (_pqCheckoutHtml.cart === null) _pqCheckoutHtml.cart = cb.innerHTML;
-    cb.innerHTML = on ? '<i class="fa fa-file-signature"></i>&nbsp; Save Quotation (F12)' : _pqCheckoutHtml.cart;
+    cb.innerHTML = on ? '<i class="fa fa-file-signature"></i>&nbsp; Save Quotation <span class="key-hint">(F12)</span>' : _pqCheckoutHtml.cart;
     cb.classList.toggle('pq-on', on);
   }
 

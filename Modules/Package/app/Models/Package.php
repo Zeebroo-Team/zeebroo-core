@@ -52,13 +52,20 @@ class Package extends Model
      */
     public function scopeVisibleForPlatform(Builder $query, string $platform): Builder
     {
-        // The free trial is only offered on web + the main desktop app for now —
-        // the mobile and POS Lite apps don't handle trial expiry yet.
+        // The free trial is offered on web, the main desktop app and mobile -
+        // POS Lite doesn't handle trial expiry yet.
         return match ($platform) {
-            'mobile'   => $query->where('is_trial', false),
+            'mobile'   => $query,
             'pos_lite' => $query->where('is_mobile_only', false)->where('supports_pos_lite', true)->where('is_trial', false),
             default    => $query->where('is_mobile_only', false),
         };
+    }
+
+    /** The free-trial package offered on a platform, if there is one. */
+    public static function activeTrialFor(string $platform): ?self
+    {
+        return static::query()->where('is_active', true)->where('is_trial', true)
+            ->visibleForPlatform($platform)->orderBy('sort_order')->orderBy('id')->first();
     }
 
     /**

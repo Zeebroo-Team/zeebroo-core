@@ -12,7 +12,7 @@ use Modules\Package\Services\PlanChangeService;
 use Modules\Pos\Http\Controllers\Api\Concerns\ResolvesPosBusinessForApi;
 
 /**
- * Desktop counterpart of the web "Choose your plan" page (Modules\Package\Http\Controllers\PlanController):
+ * Desktop and mobile counterpart of the web "Choose your plan" page (Modules\Package\Http\Controllers\PlanController):
  * a trial business (or one with no package yet) picks its real package. Exempt from EnsureSubscriptionSettled
  * so it keeps working once the trial has expired.
  */
@@ -35,6 +35,11 @@ class PosPlanApiController extends Controller
                 'trial' => $this->trialPayload($business),
                 // No package, no trial: the desktop app locks behind the plan picker until one is chosen.
                 'needs_package' => $business->needsPackage(),
+                // First plan never paid: the owner may pick another one, or try it free (trial_offer).
+                'unpaid_plan' => $business->hasUnpaidFirstPlan(),
+                'trial_offer' => ($offer = $this->plans->trialOffer($business, $request->user(), $this->platform($request)))
+                    ? ['days' => $offer->trialDays(), 'plan' => $business->package?->name]
+                    : null,
                 'current_package' => $business->package ? [
                     'id' => $business->package->id,
                     'name' => $business->package->name,
@@ -123,6 +128,19 @@ class PosPlanApiController extends Controller
         ]);
     }
 
+    /** POST auth/plan/trial - start the free trial from index()'s trial_offer. */
+    public function startTrial(Request $request): JsonResponse
+    {
+        $business = $this->ownedTrialBusiness($request);
+        if ($business instanceof JsonResponse) {
+            return $business;
+        }
+
+        $payment = $this->plans->startTrial($business, $request->user(), $this->platform($request));
+
+        return response()->json(['data' => ['applied' => true, 'payment_id' => $payment->id, 'checkout_url' => null]]);
+    }
+
     private function ownedTrialBusiness(Request $request): Business|JsonResponse
     {
         $business = $this->resolveBusinessForApi($request);
@@ -131,7 +149,7 @@ class PosPlanApiController extends Controller
         }
 
         if (! $this->plans->canChange($business, $request->user())) {
-            return response()->json(['message' => 'Only the owner of a business on the free trial or without a plan can choose its plan here.'], 403);
+            return response()->json(['message' => 'Only the owner of a business on the free trial or without a paid plan can choose its plan here.'], 403);
         }
 
         return $business;
@@ -139,7 +157,7 @@ class PosPlanApiController extends Controller
 
     private function platform(Request $request): string
     {
-        return $request->input('platform') === 'pos_lite' ? 'pos_lite' : 'desktop';
+        return in_array($request->input('platform'), ['pos_lite', 'mobile'], true) ? $request->input('platform') : 'desktop';
     }
 
     /** @return array<string, mixed> */

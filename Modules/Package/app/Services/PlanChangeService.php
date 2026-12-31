@@ -36,17 +36,94 @@ class PlanChangeService
 
     /**
      * Only the owner uses this flow, and only while the business is (or was)
-     * on the free trial, or has no package at all yet (needsPackage()).
+     * on the free trial, has no package at all yet (needsPackage()), or never
+     * paid for the plan it signed up with (hasUnpaidFirstPlan()).
      */
     public function canChange(Business $business, User $user): bool
     {
         return $this->isChoosing($business) && (int) $business->user_id === (int) $user->id;
     }
 
-    /** The business is in the "choose your plan" state: on a trial, or without any package. */
+    /** The business is in the "choose your plan" state: on a trial, without any package, or its first plan was never paid. */
     public function isChoosing(Business $business): bool
     {
-        return $business->isOnTrial() || $business->needsPackage();
+        return $business->isOnTrial() || $business->needsPackage() || $business->hasUnpaidFirstPlan();
+    }
+
+    /**
+     * The free trial an owner with an unpaid first plan can switch to: same
+     * plan, same features, no card. In the mobile app also for a business that
+     * was signed up there without any plan (the trial package's own features).
+     * Null when the trial was already used or isn't offered.
+     */
+    public function trialOffer(Business $business, User $user, string $platform = 'desktop'): ?Package
+    {
+        if ((int) $business->user_id !== (int) $user->id || $user->trial_used_at !== null) {
+            return null;
+        }
+
+        $eligible = $business->needsPackage()
+            ? $platform === 'mobile'
+            : $business->hasUnpaidFirstPlan() && $this->options($platform)->contains('id', $business->package_id);
+
+        return $eligible ? Package::activeTrialFor($platform) : null;
+    }
+
+    /** Starts the free trial from trialOffer(). */
+    public function startTrial(Business $business, User $user, string $platform = 'desktop'): Payment
+    {
+        $trial = $this->trialOffer($business, $user, $platform);
+        if (! $trial) {
+            throw ValidationException::withMessages(['package_id' => ['The free trial is not available for this business.']]);
+        }
+
+        $payment = DB::transaction(function () use ($business, $user, $platform, $trial): Payment {
+            $chosen = $business->package;
+            $business->forceFill(['package_id' => $trial->id])->save();
+            $business->unsetRelation('package');
+
+            // Signed up without a plan: nothing was switched on yet.
+            if (! $chosen) {
+                $on = array_merge($trial->features ?? [], ['account_management']);
+                $business->setSetting('business.features', collect(config('features.list', []))
+                    ->map(fn ($label, $key) => in_array($key, $on, true))->all());
+            }
+
+            return $this->provisioning->createInitialPayment($business, $trial, $user, $platform, $chosen);
+        });
+        $this->supersedeUnpaid($business);
+
+        return $payment;
+    }
+
+    /**
+     * Drops the bills of a first plan that was never paid, so they stop asking
+     * for money or locking the business, and closes their Checkout pages.
+     */
+    private function supersedeUnpaid(Business $business): void
+    {
+        $unpaid = $business->payments()
+            ->where('payment_type', Payment::TYPE_SUBSCRIPTION)
+            ->whereIn('payment_status', [Payment::STATUS_PENDING, Payment::STATUS_FAILED, Payment::STATUS_CANCELED])
+            ->get()
+            ->reject(fn (Payment $p) => $p->isPlanChange());
+
+        foreach ($unpaid as $payment) {
+            $payment->update([
+                'payment_status' => Payment::STATUS_CANCELED,
+                'failure_reason' => 'Replaced by another plan before it was paid.',
+                'due_at' => null,
+                'metadata' => ['plan_change' => true, 'superseded' => true] + ($payment->metadata ?? []),
+            ]);
+
+            if ($payment->stripe_checkout_session_id) {
+                try {
+                    $this->stripe->expireSession($payment->stripe_checkout_session_id);
+                } catch (\Throwable) {
+                    // Already expired or completed - nothing left to close.
+                }
+            }
+        }
     }
 
     /** Packages the trial business may move to — never the trial package itself. */
@@ -209,6 +286,8 @@ class PlanChangeService
      */
     public function apply(Business $business, Package $target, array $keepMemberIds): void
     {
+        $neverPaid = $business->trial_ends_at === null && $business->package_id !== null;
+
         DB::transaction(function () use ($business, $target, $keepMemberIds): void {
             $business->forceFill([
                 'package_id' => $target->id,
@@ -229,6 +308,11 @@ class PlanChangeService
 
             $this->fitSeats($business, $target, $keepMemberIds);
         });
+
+        // Only a first plan that was never paid can be replaced outside a trial (canChange()).
+        if ($neverPaid) {
+            $this->supersedeUnpaid($business);
+        }
     }
 
     /**

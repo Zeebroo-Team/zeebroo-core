@@ -187,6 +187,7 @@
     return new Promise(resolve => {
       const wrap = document.getElementById('guide-char-wrap');
       if (!wrap || !el) { setTimeout(resolve, 100); return; }
+      wrap.classList.add('is-walking'); // visible on the POS too, until it is back home
 
       const r    = el.getBoundingClientRect();
       const charW = 96;
@@ -230,6 +231,7 @@
       wrap.style.top  = t + 'px';
       wrap.style.left = l + 'px';
       setTimeout(() => {
+        wrap.classList.remove('is-walking');
         wrap.style.transition = '';
         wrap.style.top = 'auto'; wrap.style.left   = 'auto';
         wrap.style.bottom = '24px'; wrap.style.right = '24px';
@@ -386,6 +388,7 @@
     } else {
       _closeBubble();
       wrap.style.display = 'none';
+      wrap.classList.remove('is-called', 'is-walking');
       _dismissed = true;
       toggleBtn?.classList.remove('guide-visible');
     }
@@ -1452,7 +1455,11 @@
     dismissBtn?.addEventListener('click', e => { e.stopPropagation(); _setGuideVisible(false); });
 
     toggleBtn?.addEventListener('click', () => {
-      if (_dismissed) { _setGuideVisible(true); } else { _setGuideVisible(false); }
+      // The POS keeps the guide hidden (css/ribbon.css) until it is called here
+      if (_dismissed || !wrap.offsetWidth) {
+        _setGuideVisible(true);
+        wrap.classList.toggle('is-called', !!document.querySelector('#panel-pos.active'));
+      } else { _setGuideVisible(false); }
     });
 
     _makeDraggable(wrap, imgWrap);

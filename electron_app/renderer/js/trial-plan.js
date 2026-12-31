@@ -5,12 +5,15 @@
  * (Modules/Package PlanController) via PosPlanApiController:
  *   GET  /auth/plan                     trial state + packages
  *   GET  /auth/plan/{id}/preview        features with data that get hidden, recommendations, seats
+ *   POST /auth/plan/trial               unpaid first plan: try that same plan free
  *   POST /auth/plan/{id}                switch now (free) or get a Stripe Checkout URL (paid)
  *
  * While the trial runs: a "N days left" bar. Once it expired: the plan picker
  * opens as a lock screen (every gated API call returns 402 trial_expired).
  */
 (function () {
+  const TRIAL_ID = -1; // picker id of the "try it free" card (not a package)
+
   const tp = {
     info: null,        // last /auth/plan payload
     locked: false,     // trial expired → overlay can't be closed
@@ -127,11 +130,14 @@
     }
     document.getElementById('trial-plan-close').style.display = tp.locked ? 'none' : '';
     const noPackage = !!tp.info?.needs_package;
+    const unpaid = !!tp.info?.unpaid_plan;
     document.getElementById('trial-plan-title').textContent = noPackage
       ? 'Choose a plan to get started'
+      : unpaid ? 'Choose another plan'
       : (tp.locked ? 'Your free trial has ended' : 'Choose your plan');
     document.getElementById('trial-plan-sub').textContent = noPackage
       ? 'Your business does not have a plan yet. Pick the plan that fits your business to unlock Zeebroo. Your data is safe - you continue right where you left off.'
+      : unpaid ? `The ${tp.info.current_package?.name || 'current'} plan has not been paid yet. Pick any plan to continue.`
       : tp.locked
         ? 'Choose a plan to keep using Zeebroo. Your data is safe - you continue right where you left off.'
         : 'Upgrade any time during your trial. You keep everything included in the plan you choose.';
@@ -141,7 +147,7 @@
       ? '<button class="trial-plan-link" data-tp="signout"><i class="fa fa-arrow-right-from-bracket"></i> Sign out</button>'
       : '<button class="trial-plan-link" data-tp="close">Cancel</button>';
 
-    const pkgs = tp.info?.can_change ? (tp.info.packages || []) : [];
+    const pkgs = tp.info?.can_change ? [...trialOfferCard(), ...(tp.info.packages || [])] : [];
     if (!pkgs.some(p => Number(p.id) === Number(tp.selected))) {
       const cur = tp.info?.current_package?.id;
       tp.selected = pkgs.some(p => Number(p.id) === Number(cur)) ? cur : null;
@@ -170,6 +176,18 @@
       ov.style.display = 'flex';
       ov.classList.add('mac-in');
     }
+  }
+
+  // First plan never paid: the same plan, free for the trial days.
+  function trialOfferCard() {
+    const offer = tp.info?.trial_offer;
+    if (!offer) return [];
+    return [{
+      id: TRIAL_ID,
+      name: `Try ${offer.plan} free`,
+      is_free: true,
+      description: `Everything in ${offer.plan} for ${offer.days} days. No card needed.`,
+    }];
   }
 
   function selectCard(id) {
@@ -226,7 +244,28 @@
   }
 
   // ── Step 2: review (warnings, recommendations, seats, confirm) ────────
+  function openTrialReview() {
+    const offer = tp.info.trial_offer;
+    const rows = [
+      ['Plan', offer.plan],
+      ['Length', `${offer.days} days`],
+      ['Card needed', 'No'],
+      ['After the trial', 'Choose a plan to keep going'],
+    ];
+    showStep(`<div class="tp-review"><div class="tp-review-hero">
+        <div class="tp-review-icon"><i class="fa fa-gift"></i></div>
+        <h3>Free trial</h3>
+        <div class="trial-plan-price">Free</div>
+      </div>
+      <div class="tp-group">${rows.map(([k, v]) => `<div class="tp-row"><span>${esc(k)}</span><span>${esc(v)}</span></div>`).join('')}</div>
+      <div id="tp-alert" class="alert alert-error" style="display:none;margin-top:12px"></div></div>`,
+      `<button class="trial-plan-link" data-tp="back"><i class="fa fa-chevron-left"></i> Back</button>
+       <button class="po-btn-primary" id="tp-submit" data-tp="submit" data-id="${TRIAL_ID}"><i class="fa fa-check"></i> Start free trial</button>`,
+      { dir: 1, narrow: true });
+  }
+
   async function openReview(packageId) {
+    if (packageId === TRIAL_ID) { openTrialReview(); return; }
     const res = await API.planPreview(packageId);
     if (res.status !== 200) {
       showStep(`<div class="trial-plan-box trial-plan-box--warn"><p>${esc(res.body?.message || 'Could not load this plan.')}</p></div>`,
@@ -327,7 +366,7 @@
     btn.disabled = true;
     btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Please wait…';
 
-    const res = await API.planChange(packageId, {
+    const res = packageId === TRIAL_ID ? await API.planTrial() : await API.planChange(packageId, {
       keep_member_ids: [...body().querySelectorAll('.tp-keep:checked')].map(b => Number(b.value)),
       confirm_text: document.getElementById('tp-confirm')?.value || '',
       platform: 'desktop',
@@ -472,7 +511,10 @@
     if (res.status !== 200 || !container?.isConnected) return;
     tp.info = res.body?.data || null;
     const trial = tp.info?.trial;
-    if (!trial?.active) return;
+    if (!trial?.active) {
+      if (tp.info?.unpaid_plan && tp.info.can_change) decorateUnpaid(container, closeBilling);
+      return;
+    }
 
     container.querySelector('.tp-billing')?.remove();
     const pkgName = tp.info.current_package?.name || 'Free trial';
@@ -500,7 +542,40 @@
     });
   }
 
+  // Billing window while the first plan is still unpaid: offer the other plans.
+  function decorateUnpaid(container, closeBilling) {
+    container.querySelector('.tp-billing')?.remove();
+    const offer = tp.info.trial_offer;
+    const box = document.createElement('div');
+    box.className = 'tp-billing';
+    box.innerHTML = `
+      <div class="tp-billing-info">
+        <i class="fa fa-gem"></i>
+        <div>
+          <div class="tp-billing-title">Not sure about <strong>${esc(tp.info.current_package?.name || 'this plan')}</strong>?</div>
+          <div class="tp-billing-sub">${offer ? `Try it free for ${Number(offer.days)} days, or pick another plan.` : 'You have not paid yet, so you can still pick another plan.'}</div>
+        </div>
+      </div>
+      <button class="po-btn-primary" data-tp-billing="change">Choose another plan</button>`;
+    container.prepend(box);
+    box.querySelector('[data-tp-billing="change"]').addEventListener('click', () => {
+      if (typeof closeBilling === 'function') closeBilling();
+      openPicker(false);
+    });
+  }
+
+  // Lock screen (app.js): may this user swap the unpaid plan for another one?
+  window.trialPlanCanSwitch = async () => {
+    const res = await API.planInfo();
+    if (res.status !== 200) return null;
+    tp.info = res.body?.data || null;
+    return !!(tp.info?.unpaid_plan && tp.info.can_change);
+  };
   window.trialPlanDecorateBilling = decorateBilling;
   window.trialPlanCheck = check;
   window.trialPlanOpen = () => openPicker(false);
+
+  // In a browser the app can open (and lock) before this script has loaded.
+  if (window._trialPlanCheckMissed) check();
+  if (_subscriptionLock.paymentId) _subscriptionLockCheckSwitch(_subscriptionLock.paymentId);
 })();

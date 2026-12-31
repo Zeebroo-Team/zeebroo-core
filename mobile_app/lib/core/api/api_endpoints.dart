@@ -27,6 +27,11 @@ class ApiEndpoints {
   static const String profile = '/v1/pos/auth/profile';
   static const String password = '/v1/pos/auth/password';
   static const String revoke = '/v1/pos/auth/revoke';
+  // Plan & free trial (send platform=mobile)
+  static const String plan = '/v1/pos/auth/plan';
+  static const String planTrial = '/v1/pos/auth/plan/trial';
+  static String planPreview(int id) => '/v1/pos/auth/plan/$id/preview';
+  static String planChange(int id) => '/v1/pos/auth/plan/$id';
   static const String accountDeletion = '/v1/pos/auth/account/deletion';
 
   // Billing & Payments (same endpoints as the desktop app's billing modal)

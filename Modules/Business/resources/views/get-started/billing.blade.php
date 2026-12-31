@@ -176,6 +176,9 @@
                         Access is locked until it's settled
                         @if($blOverdue['due_at']) — it was due {{ \Illuminate\Support\Carbon::parse($blOverdue['due_at'])->format('d M Y') }} @endif
                     </div>
+                    @if($canSwitchPlan)
+                        <a href="{{ route('plan.choose') }}" class="bl-btn bl-btn--line">Choose another plan</a>
+                    @endif
                     @if($blOverdue['can_pay'])
                         <form method="post" action="{{ route('payment.checkout.resume', ['payment' => $blOverdue['payment_id']]) }}">
                             @csrf
@@ -195,6 +198,9 @@
                             Ask your business owner to settle it.
                         @endif
                     </div>
+                    @if($canSwitchPlan)
+                        <a href="{{ route('plan.choose') }}" class="bl-btn bl-btn--line">Choose another plan</a>
+                    @endif
                     @if($blDue['can_pay'])
                         <form method="post" action="{{ route('payment.checkout.resume', ['payment' => $blDue['payment_id']]) }}">
                             @csrf

@@ -208,6 +208,12 @@ class StripeSubscriptionService
         return $this->client()->subscriptions->retrieve($subscriptionId);
     }
 
+    /** Closes an open Checkout page so it can no longer be paid. */
+    public function expireSession(string $sessionId): void
+    {
+        $this->client()->checkout->sessions->expire($sessionId);
+    }
+
     public function retrieveSession(string $sessionId): CheckoutSession
     {
         return $this->client()->checkout->sessions->retrieve($sessionId, [

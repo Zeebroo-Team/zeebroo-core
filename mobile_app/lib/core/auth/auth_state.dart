@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../api/api_client.dart';
 import '../api/api_endpoints.dart';
 import '../offline/offline_products.dart';
+import '../plan/plan_state.dart';
 import 'auth_storage.dart';
 
 enum AuthStatus { unknown, authenticated, unauthenticated }
@@ -63,8 +64,8 @@ class AuthState extends ChangeNotifier {
   // The mobile app has no feature/package picker: the industry (business
   // category) is the only choice the user makes. Whichever package is
   // flagged mobile-only on the server is looked up here and auto-attached —
-  // if none exists yet, registration proceeds without one (no payment step
-  // either way; see Modules/Payment/app/Services/PaymentProvisioningService).
+  // if none exists, the server starts the business on the free trial (no
+  // payment step either way; see Modules/Payment/app/Services/PaymentProvisioningService).
   Future<RegisteredBusiness> registerAndFinish({
     required String name,
     required String email,
@@ -177,6 +178,7 @@ class AuthState extends ChangeNotifier {
     await AuthStorage.clear();
     // Don't leave this account's saved catalog for the next user.
     await OfflineProducts.instance.onLogout().catchError((_) {});
+    PlanState.instance.reset(notify: false);
     _user = null;
     _status = AuthStatus.unauthenticated;
     notifyListeners();

@@ -1765,9 +1765,13 @@ body.dark .osm-brief-item.warn p { color: color-mix(in srgb, #f87171 55%, var(--
   overflow: hidden;
   position: relative;
   background: var(--bg);
+  /* The page takes the height the notice bars leave, so its bottom (e.g. Checkout) stays on screen */
+  display: flex;
+  flex-direction: column;
 }
+#content > .billing-alert-bar { flex-shrink: 0; }
 
-.content-panel        { display: none; width: 100%; height: 100%; overflow: auto; }
+.content-panel        { display: none; width: 100%; flex: 1; min-height: 0; overflow: auto; }
 .content-panel.active { display: flex; }
 #panel-finance.active { flex-direction: column; overflow: hidden; }
 #panel-finance { background: var(--surface); }
@@ -10386,6 +10390,11 @@ body.dark .email-verify-bar .billing-alert-dismiss { color: #bfdbfe; }
 .subscription-locked-card h2 { font-size: 17px; margin: 0 0 10px; color: var(--text); }
 .subscription-locked-card p { font-size: 13px; color: var(--text-muted); line-height: 1.6; margin: 0 0 18px; }
 .subscription-locked-card .po-btn-primary { width: 100%; justify-content: center; }
+.subscription-locked-switch {
+  width: 100%; margin-top: 10px; padding: 9px 14px; border-radius: 8px; cursor: pointer;
+  background: none; border: 1px solid var(--border); color: var(--text); font-size: 13px; font-weight: 600;
+}
+.subscription-locked-switch:hover { background: var(--hover, rgba(0,0,0,.04)); }
 .subscription-locked-signout {
   display: block; width: 100%; margin-top: 14px; background: none; border: none;
   color: var(--text-muted); font-size: 12px; cursor: pointer; text-decoration: underline;
@@ -20421,6 +20430,11 @@ body.dark .svc-req-num { background: color-mix(in srgb, var(--accent) 15%, trans
   -webkit-user-select: none;
   display: none; /* shown by guide.js after login */
 }
+/* On the POS it covers the Checkout buttons: stay away unless the user calls it
+   with the Guide button or it is walking through a how-to (js/guide.js) */
+body:has(#panel-pos.active) #guide-char-wrap:not(.is-called):not(.is-walking) { display: none !important; }
+body:has(#panel-pos.active):not(:has(#guide-char-wrap.is-called)) #guide-toggle-btn.guide-visible,
+body:has(#panel-pos.active):not(:has(#guide-char-wrap.is-called)) #guide-toggle-btn.guide-visible i { color: var(--text-muted); }
 
 /* ── Character image ── */
 #guide-char-img-wrap {
