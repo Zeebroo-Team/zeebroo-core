@@ -54877,9 +54877,9 @@ function _rstPosRenderCart() {
           <div class="rst-poi-row1">
             <span class="rst-poi-name">${escHtml(item.name)}${item.productId ? ' <span class="rpr-tag"><i class="fa fa-box"></i> Product</span>' : ''}</span>
             <div class="rst-poi-qty-ctrl">
-              <button class="rst-poi-qbtn minus" data-key="${escHtml(key)}">−</button>
+              <button class="rst-poi-qbtn minus" title="One less" data-key="${escHtml(key)}">−</button>
               <span class="rst-poi-qty">${item.qty}</span>
-              <button class="rst-poi-qbtn plus" data-key="${escHtml(key)}">+</button>
+              <button class="rst-poi-qbtn plus" title="One more" data-key="${escHtml(key)}">+</button>
             </div>
             <span class="rst-poi-price">${formatMoney(lineTotal, {currency: _rstPos.currency})}</span>
           </div>
@@ -54942,7 +54942,7 @@ function _rstPosRenderCart() {
     if (disc || canDisc) {
       rows.push(`<div class="rst-pos-charge-row rst-pos-disc-row">
           <span style="min-width:0">${disc ? escHtml(disc.label) : 'Discount'}
-            ${canDisc ? `<button type="button" class="rst-pos-sc-toggle" id="rst-pos-disc-btn">${disc ? 'Change' : 'Add'}</button>` : ''}
+            ${canDisc ? `<button type="button" class="rst-pos-sc-toggle" id="rst-pos-disc-btn" title="${disc ? 'Change or remove the discount' : 'Give a discount on this bill'}">${disc ? 'Change' : 'Add'}</button>` : ''}
             ${disc?.reason ? `<small class="rst-pos-disc-why" title="${escHtml(disc.reason)}">${escHtml(disc.reason)}${disc.by ? ` - ${escHtml(disc.by)}` : ''}</small>` : ''}
           </span>
           <span>${disc ? `-${money(off)}` : '-'}</span>
@@ -54951,7 +54951,7 @@ function _rstPosRenderCart() {
     if (est.pct > 0) {
       rows.push(`<div class="rst-pos-charge-row${cartNow.scWaived ? ' is-off' : ''}">
           <span>Service charge (${est.pct}%)
-            <button type="button" class="rst-pos-sc-toggle" id="rst-pos-sc-toggle">${cartNow.scWaived ? 'Add back' : 'Remove'}</button>
+            <button type="button" class="rst-pos-sc-toggle" id="rst-pos-sc-toggle" title="${cartNow.scWaived ? 'Put the service charge back on this bill' : 'No service charge on this bill'}">${cartNow.scWaived ? 'Add back' : 'Remove'}</button>
           </span>
           <span>${money(est.service)}</span>
         </div>`);
@@ -54971,7 +54971,9 @@ function _rstPosRenderCart() {
   if (submitBtn) {
     submitBtn.style.display = newEntries.length ? '' : 'none';
     // Only products or ready-made dishes: nothing goes to the kitchen, so do not say it does
-    submitBtn.querySelector('span').textContent = newEntries.length && newEntries.every(([, i]) => _rstPosSkipsKitchen(i)) ? 'Add to Order' : 'Send to Kitchen';
+    const noKitchen = newEntries.length && newEntries.every(([, i]) => _rstPosSkipsKitchen(i));
+    submitBtn.querySelector('span').textContent = noKitchen ? 'Add to Order' : 'Send to Kitchen';
+    submitBtn.title = noKitchen ? 'Save the new items on the order' : 'Save the new items and send them to the kitchen';
   }
 
   // Show Complete Order when all ordered items are ready/served and no new items are pending
@@ -56012,11 +56014,11 @@ function _rstKdsTicket(order) {
 
   let footerHtml = '';
   if (order.status === 'pending') {
-    footerHtml = `<button class="kds-btn kds-btn-start" data-id="${order.id}" data-next="preparing"><i class="fa fa-fire"></i> Start Preparing</button>`;
+    footerHtml = `<button class="kds-btn kds-btn-start" title="The kitchen starts cooking this order" data-id="${order.id}" data-next="preparing"><i class="fa fa-fire"></i> Start Preparing</button>`;
   } else if (order.status === 'preparing') {
-    footerHtml = `<button class="kds-btn kds-btn-ready" data-id="${order.id}" data-next="ready"><i class="fa fa-bell"></i> Mark Ready</button>`;
+    footerHtml = `<button class="kds-btn kds-btn-ready" title="The food is ready" data-id="${order.id}" data-next="ready"><i class="fa fa-bell"></i> Mark Ready</button>`;
   } else if (order.status === 'ready') {
-    footerHtml = `<button class="kds-btn kds-btn-served" data-id="${order.id}" data-next="served"><i class="fa fa-circle-check"></i> Served</button>`;
+    footerHtml = `<button class="kds-btn kds-btn-served" title="The food is with the customer" data-id="${order.id}" data-next="served"><i class="fa fa-circle-check"></i> Served</button>`;
   }
 
   el.innerHTML = `

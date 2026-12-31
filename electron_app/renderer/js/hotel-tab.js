@@ -80,13 +80,15 @@ window.HotelTab = (() => {
   };
   let alertSeq = 0;
   let alertsOf = null; // the business whose numbers are on screen
+  // The hover text of each button; what is waiting comes after it
+  const hints = new Map([...$$('#panel-hotel .fin-subnav-btn, .ribbon-page[data-page="hotel"] button')].map(b => [b, b.title]));
 
   function setCount(el, n, title) {
     if (!el) return;
     let badge = el.querySelector(':scope > .rb-btn-count');
     el.classList.toggle('has-rb-count', n > 0);
     if (!n) {
-      if (badge) { badge.remove(); el.removeAttribute('title'); }
+      if (badge) { badge.remove(); el.title = hints.get(el) || ''; }
       return;
     }
     if (!badge) {
@@ -95,7 +97,7 @@ window.HotelTab = (() => {
       el.appendChild(badge);
     }
     badge.textContent = n > 99 ? '99+' : n;
-    el.title = title;
+    el.title = [hints.get(el), title].filter(Boolean).join('\n');
   }
 
   function paintAlerts(data) {

@@ -107,7 +107,7 @@ window.RstReports = (() => {
 
   /** Overview: short lists that open the full page. */
   function panelsHtml(p) {
-    const card = (title, page, body, empty) => `<section class="rrp-card"><h4>${title}<button type="button" data-rrp-go="${page}">See all</button></h4>
+    const card = (title, page, body, empty) => `<section class="rrp-card"><h4>${title}<button type="button" data-rrp-go="${page}" title="Open the full report">See all</button></h4>
       ${body || `<p class="rrp-none">${empty}</p>`}</section>`;
     const most = Math.max(1, ...p.dishes.map(d => d.quantity));
     const list = rows => rows.length ? `<ul class="rrp-list">${rows.join('')}</ul>` : '';

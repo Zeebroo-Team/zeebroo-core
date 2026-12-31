@@ -81,15 +81,17 @@ window.HotelCalendar = (() => {
       const right = Math.min(st.days, end + .5);
       const tone = b.status === 'checked_in' ? 'now' : b.status === 'checked_out' || b.check_out < now ? 'past' : 'next';
       const text = `${b.guest.name}${names ? ` · ${names}` : ''}`;
+      const about = `${text}, ${plural(b.lines.reduce((n, l) => n + l.guests, 0), 'guest')}, ${niceDate(b.check_in)} to ${niceDate(b.check_out)}`;
       return `<button type="button" class="hcl-bar is-${tone}${start < 0 ? ' from-before' : ''}${end >= st.days ? ' goes-on' : ''}" data-booking="${b.id}"
-        style="--left:${left};--span:${right - left};--lane:${lane}" aria-label="${escAttr(`${text}, ${plural(b.lines.reduce((n, l) => n + l.guests, 0), 'guest')}, ${niceDate(b.check_in)} to ${niceDate(b.check_out)}`)}"><span>${escHtml(text)}</span></button>`;
+        style="--left:${left};--span:${right - left};--lane:${lane}" title="${escAttr(about)}" aria-label="${escAttr(about)}"><span>${escHtml(text)}</span></button>`;
     })).join('');
     const cells = dates.map((d, i) => {
       const free = type.free[i];
       const open = d >= now && free > 0;
       const special = d >= now ? type.special?.[i] ?? null : null;
-      const label = `${type.name}, ${niceDate(d)}: ${free > 0 ? `${free} free` : 'full'}${special !== null ? `, special price ${formatMoney(special)}` : ''}`;
-      return `<button type="button" class="hcl-cell${dayClass(d)}${free <= 0 ? ' is-full' : ''}${special !== null ? ' is-special' : ''}" data-type="${type.id}" data-date="${d}"${open ? '' : ' disabled'} aria-label="${escAttr(open ? `${label}. Click to book.` : label)}"><span>${free > 0 ? free : type.rooms ? 'Full' : '-'}</span></button>`;
+      const text = `${type.name}, ${niceDate(d)}: ${free > 0 ? `${free} free` : 'full'}${special !== null ? `, special price ${formatMoney(special)}` : ''}`;
+      const label = escAttr(open ? `${text}. Click to book.` : text);
+      return `<button type="button" class="hcl-cell${dayClass(d)}${free <= 0 ? ' is-full' : ''}${special !== null ? ' is-special' : ''}" data-type="${type.id}" data-date="${d}"${open ? '' : ' disabled'} title="${label}" aria-label="${label}"><span>${free > 0 ? free : type.rooms ? 'Full' : '-'}</span></button>`;
     }).join('');
     return `<div class="hcl-row"><div class="hcl-label"><b title="${escAttr(type.name)}">${escHtml(type.name)}</b><small>${plural(type.rooms, 'room')}</small></div>
       <div class="hcl-area" style="--lanes:${lanes.length}"><div class="hcl-cells">${cells}</div>${bars}</div></div>`;

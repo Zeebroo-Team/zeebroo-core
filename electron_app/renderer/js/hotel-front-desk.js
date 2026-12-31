@@ -63,11 +63,11 @@ window.HotelFrontDesk = (() => {
 
   function deskCard(b) {
     const inside = b.status === 'checked_in';
-    const btn = (act, icon, label) => `<button type="button" class="htl-btn" data-hfd="${act}"><i class="fa ${icon}"></i> ${label}</button>`;
+    const btn = (act, icon, label, hint) => `<button type="button" class="htl-btn" data-hfd="${act}" title="${hint}"><i class="fa ${icon}"></i> ${label}</button>`;
     const iconBtn = (act, icon, label) => `<button type="button" class="htl-btn is-icon" data-hfd="${act}" title="${label}" aria-label="${label}"><i class="fa ${icon}"></i></button>`;
     const acts = inside
-      ? btn('checkOut', 'fa-right-from-bracket', 'Check out') + iconBtn('move', 'fa-arrow-right-arrow-left', 'Change room') + iconBtn('guests', 'fa-user-plus', 'Change guests') + iconBtn('addRoom', 'fa-bed', 'Add room') + iconBtn('departure', 'fa-calendar-day', 'Change departure') + iconBtn('bill', 'fa-receipt', 'Bill') + iconBtn('request', 'fa-hand-holding', 'New guest request')
-      : btn('checkIn', 'fa-key', 'Check in');
+      ? btn('checkOut', 'fa-right-from-bracket', 'Check out', 'Take the last payment and close the stay') + iconBtn('move', 'fa-arrow-right-arrow-left', 'Change room') + iconBtn('guests', 'fa-user-plus', 'Change guests') + iconBtn('addRoom', 'fa-bed', 'Add room') + iconBtn('departure', 'fa-calendar-day', 'Change departure') + iconBtn('bill', 'fa-receipt', 'Bill') + iconBtn('request', 'fa-hand-holding', 'New guest request')
+      : btn('checkIn', 'fa-key', 'Check in', 'Choose the room and let the guest in');
     return cardHtml(b, [
       cardRow('Stay', `${niceDate(b.check_in, { day: 'numeric', month: 'short' })} - ${niceDate(b.check_out, { day: 'numeric', month: 'short' })} · ${plural(nightsBetween(b.check_in, b.check_out), 'night')}`),
       b.stays.length ? `<div class="htl-card-row"><span>${b.stays.length === 1 ? 'Room' : 'Rooms'}</span>${roomLabels(b)}</div>` : cardRow('Rooms', escHtml(roomsText(b)), true),

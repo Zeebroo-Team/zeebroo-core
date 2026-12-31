@@ -6,9 +6,9 @@
 window.RstReservations = (() => {
   // The one-click step from each status
   const NEXT = {
-    pending:   { to: 'confirmed', label: 'Confirm' },
-    confirmed: { to: 'seated',    label: 'Seat' },
-    seated:    { to: 'completed', label: 'Complete' },
+    pending:   { to: 'confirmed', label: 'Confirm', hint: 'Tell the system this booking is sure' },
+    confirmed: { to: 'seated',    label: 'Seat', hint: 'The guests are at the table' },
+    seated:    { to: 'completed', label: 'Complete', hint: 'The visit is over' },
   };
 
   /** Guests of an unconfirmed booking can arrive too. */
@@ -105,9 +105,9 @@ window.RstReservations = (() => {
       </div>
       <span class="rst-status-badge" style="background:${r.status_color}">${escHtml(r.status_label)}</span>
       <div class="rsv-acts">
-        ${next ? `<button type="button" class="rsv-btn primary" data-rsv-act="next">${next.label}</button>
-        ${late ? '<button type="button" class="rsv-btn" data-rsv-act="no_show">No-show</button>' : ''}
-        <button type="button" class="rsv-btn danger" data-rsv-act="cancel">Cancel</button>` : ''}
+        ${next ? `<button type="button" class="rsv-btn primary" data-rsv-act="next" title="${next.hint}">${next.label}</button>
+        ${late ? '<button type="button" class="rsv-btn" data-rsv-act="no_show" title="The guests did not come">No-show</button>' : ''}
+        <button type="button" class="rsv-btn danger" data-rsv-act="cancel" title="Cancel this reservation">Cancel</button>` : ''}
         <button type="button" class="rsv-btn icon" data-rsv-act="edit" title="Edit"><i class="fa fa-pen"></i></button>
         <button type="button" class="rsv-btn icon danger" data-rsv-act="delete" title="Delete"><i class="fa fa-trash"></i></button>
       </div>

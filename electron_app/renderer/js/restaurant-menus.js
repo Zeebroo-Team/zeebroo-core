@@ -103,7 +103,7 @@ window.RstMenus = (() => {
       </div>
       <span class="rmn-badge ${cls}">${label}</span>
       <div class="rsv-acts">${move}
-        <button type="button" class="rsv-btn" data-rmn-act="toggle">${m.is_active ? 'Turn off' : 'Turn on'}</button>
+        <button type="button" class="rsv-btn" data-rmn-act="toggle" title="${m.is_active ? 'Stop using this menu for now' : 'Use this menu again'}">${m.is_active ? 'Turn off' : 'Turn on'}</button>
         <button type="button" class="rsv-btn" data-rmn-act="design" title="Online page, QR code and printed menu">Design</button>
         <button type="button" class="rsv-btn icon" data-rmn-act="edit" title="Edit"><i class="fa fa-pen"></i></button>
         <button type="button" class="rsv-btn icon" data-rmn-act="copy" title="Duplicate"><i class="fa fa-copy"></i></button>

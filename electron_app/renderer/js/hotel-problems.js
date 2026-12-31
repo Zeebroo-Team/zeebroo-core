@@ -85,8 +85,8 @@ window.HotelProblems = (() => {
       <td class="hpb-note" data-label="Problem"><div>${escHtml(p.note)}</div></td>
       ${who('Reported by', p.reported_by, p.reported_at)}
       ${p.fixed_at ? `${who('Fixed by', p.fixed_by, p.fixed_at)}<td class="hpb-note${p.fix_note ? '' : ' is-none'}" data-label="What was done">${p.fix_note ? `<div>${escHtml(p.fix_note)}</div>` : none}</td>` : ''}
-      <td class="hhk-acts"><div>${p.fixed_at ? '<button type="button" class="htl-btn" data-hpb="reopen"><i class="fa fa-rotate-left"></i> Open again</button>'
-        : '<button type="button" class="htl-btn is-main" data-hpb="fix"><i class="fa fa-check"></i> Fixed</button>'}</div></td>
+      <td class="hhk-acts"><div>${p.fixed_at ? '<button type="button" class="htl-btn" data-hpb="reopen" title="It is not fixed after all"><i class="fa fa-rotate-left"></i> Open again</button>'
+        : '<button type="button" class="htl-btn is-main" data-hpb="fix" title="Mark this problem as fixed"><i class="fa fa-check"></i> Fixed</button>'}</div></td>
     </tr>`;
   }
 

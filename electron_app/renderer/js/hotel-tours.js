@@ -11,9 +11,9 @@ window.HotelTours = (() => {
   const KINDS = { taxi: ['Taxi', 'fa-taxi'], tour: ['Tour', 'fa-map-location-dot'], other: ['Other', 'fa-ticket'] };
   const PAY = { room: ['On the room bill', 'The hotel takes the money'], direct: ['To the provider', 'The guest pays the provider'] };
   const PARTS = {
-    bookings:  { add: 'Book for Guest', load: loadBookings },
-    services:  { add: 'Add Service',    load: loadServices },
-    companies: { add: 'Add Provider',   load: loadCompanies },
+    bookings:  { add: 'Book for Guest', load: loadBookings, hint: 'Book a taxi or tour for a guest' },
+    services:  { add: 'Add Service',    load: loadServices, hint: 'Add a taxi or tour you offer' },
+    companies: { add: 'Add Provider',   load: loadCompanies, hint: 'Add who drives or guides your guests' },
   };
   const DAY = { weekday: 'short', day: 'numeric', month: 'short' };
   const st = { part: 'bookings', view: 'booked', q: '', page: 1, companyPage: 1, rows: [], services: [], names: [], companies: [], seq: 0 };
@@ -157,6 +157,7 @@ window.HotelTours = (() => {
     $('#hto-search-wrap').style.display = $('#hto-tabs').style.display = bookings ? '' : 'none';
     $('#hto-add').style.display = PARTS[st.part].add ? '' : 'none';
     $('#hto-add-label').textContent = PARTS[st.part].add;
+    $('#hto-add').title = PARTS[st.part].hint;
   }
 
   function load() {

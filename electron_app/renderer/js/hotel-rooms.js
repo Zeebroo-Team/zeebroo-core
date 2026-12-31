@@ -6,12 +6,13 @@
 window.HotelRooms = (() => {
   const { errorOf, plural, today, niceDate, floorLabel, byFloor, twoLines: two } = window.HotelTab;
   const VIEWS = {
-    rooms:    { add: 'Add Room',      form: 'room' },
-    types:    { add: 'Add Room Type', form: 'type' },
-    seasons:  { add: 'Add Season',    form: 'season' },
-    packages: { add: 'Add Package',   form: 'package' },
-    extras:   { add: 'Add Item',      form: 'extra' },
+    rooms:    { add: 'Add Room',      form: 'room', hint: 'Add one room, such as 101' },
+    types:    { add: 'Add Room Type', form: 'type', hint: 'Add a kind of room with its price, such as Deluxe' },
+    seasons:  { add: 'Add Season',    form: 'season', hint: 'Set other room prices between two dates' },
+    packages: { add: 'Add Package',   form: 'package', hint: 'Add what comes with the room, such as breakfast' },
+    extras:   { add: 'Add Item',      form: 'extra', hint: 'Add something guests can ask for' },
   };
+  const CONDITION_HINTS = { clean: 'Ready for a guest', dirty: 'Needs cleaning', out_of_order: 'Cannot be used now, for example for repairs' };
   const FILTERS = {
     all:          () => true,
     vacant:       r => !r.is_occupied && r.condition !== 'out_of_order',
@@ -73,6 +74,7 @@ window.HotelRooms = (() => {
     $('#htl-status-tabs').style.display = view === 'rooms' ? '' : 'none';
     $('#panel-hotel .htl-legend[data-for="rooms"]').hidden = view !== 'rooms';
     $('#htl-add-label').textContent = VIEWS[view].add;
+    $('#htl-add').title = VIEWS[view].hint;
     if (st.loaded) render();
     _sbSync(); // lights the matching ribbon button
   }
@@ -151,7 +153,7 @@ window.HotelRooms = (() => {
     const none = '<span class="htl-none">-</span>';
     const choice = (condition, text) => {
       const on = r.condition === condition, blocked = condition === 'out_of_order' && r.is_occupied;
-      return `<button type="button" class="is-${condition}" data-htl-act="status" data-set="${condition}" aria-pressed="${on}"${blocked ? ' disabled title="A guest is in this room"' : ''}><i></i>${text}</button>`;
+      return `<button type="button" class="is-${condition}" data-htl-act="status" data-set="${condition}" aria-pressed="${on}"${blocked ? ' disabled' : ''} title="${blocked ? 'A guest is in this room' : CONDITION_HINTS[condition]}"><i></i>${text}</button>`;
     };
     return `<tr data-id="${r.id}">
       <td class="htl-col-room"><div><span class="htl-room-no" title="${name}">${escHtml(r.name)}</span>

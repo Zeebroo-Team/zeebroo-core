@@ -122,9 +122,9 @@ window.HotelRequests = (() => {
 
   /** What can be done with an open request: in the list, and at check-out (js/hotel-front-desk.js). */
   function buttonsHtml(r) {
-    const btn = (what, icon, text, main = false) => `<button type="button" class="htl-btn${main ? ' is-main' : ''}" data-hrq="${what}"><i class="fa ${icon}"></i> ${text}</button>`;
-    if (r.status === 'given') return btn('lost', 'fa-triangle-exclamation', 'Lost') + btn('finish', 'fa-rotate-left', 'Returned', true);
-    return btn('cancel', 'fa-xmark', 'Cancel') + (r.kind === 'lend' ? btn('give', 'fa-hand-holding', 'Given', true) : btn('finish', 'fa-check', 'Done', true));
+    const btn = (what, icon, text, hint, main = false) => `<button type="button" class="htl-btn${main ? ' is-main' : ''}" data-hrq="${what}" title="${hint}"><i class="fa ${icon}"></i> ${text}</button>`;
+    if (r.status === 'given') return btn('lost', 'fa-triangle-exclamation', 'Lost', 'The item is lost or damaged') + btn('finish', 'fa-rotate-left', 'Returned', 'The guest gave it back', true);
+    return btn('cancel', 'fa-xmark', 'Cancel', 'The guest does not need it any more') + (r.kind === 'lend' ? btn('give', 'fa-hand-holding', 'Given', 'The guest has the item now', true) : btn('finish', 'fa-check', 'Done', r.kind === 'paid' ? 'It is done. The price goes on the bill' : 'It is done', true));
   }
 
   function rowHtml(r) {

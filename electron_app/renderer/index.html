@@ -47,6 +47,7 @@
   <link rel="stylesheet" href="css/restaurant-subnav.css">
   <link rel="stylesheet" href="css/refresh-spin.css">
   <link rel="stylesheet" href="css/hotel-rooms.css">
+  <link rel="stylesheet" href="css/hover-tip.css">
   <link rel="stylesheet" href="css/hotel-pager.css">
   <link rel="stylesheet" href="css/hotel-bookings.css">
   <link rel="stylesheet" href="css/hotel-import.css">
@@ -4721,10 +4722,10 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 
         <div class="ribbon-group">
           <div class="ribbon-group-content">
-            <button class="ribbon-btn-lg" id="rb-rst-tables">
+            <button class="ribbon-btn-lg" id="rb-rst-tables" title="All tables: free, in use or booked">
               <i class="fa fa-table-cells-large"></i>Tables
             </button>
-            <button class="ribbon-btn-lg" id="rb-rst-reservations">
+            <button class="ribbon-btn-lg" id="rb-rst-reservations" title="Table bookings with the guest, time and number of people">
               <i class="fa fa-calendar-check"></i>Reservations
             </button>
           </div>
@@ -4736,17 +4737,17 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <button class="ribbon-btn-lg" id="rb-rst-menus" title="Menus - Breakfast, Lunch, Delivery: what is sold when, and at what price">
               <i class="fa fa-book-open"></i>Menus
             </button>
-            <button class="ribbon-btn-lg" id="rb-rst-menu-items">
+            <button class="ribbon-btn-lg" id="rb-rst-menu-items" title="Every dish and drink with its price, category and photo">
               <i class="fa fa-utensils"></i>Menu<br>Items
             </button>
             <div class="ribbon-small-stack">
               <button class="ribbon-btn-sm" id="rb-rst-menu-designer" title="Menu Designer - online menu page, QR code and printed menu">
                 <i class="fa fa-palette"></i> Menu Designer
               </button>
-              <button class="ribbon-btn-sm" id="rb-rst-menu-categories">
+              <button class="ribbon-btn-sm" id="rb-rst-menu-categories" title="Groups of your menu, such as Main, Drinks and Desserts">
                 <i class="fa fa-tags"></i> Categories
               </button>
-              <button class="ribbon-btn-sm" id="rb-rst-add-menu-item">
+              <button class="ribbon-btn-sm" id="rb-rst-add-menu-item" title="Add a new dish or drink">
                 <i class="fa fa-plus"></i> Add Item
               </button>
             </div>
@@ -4756,7 +4757,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 
         <div class="ribbon-group">
           <div class="ribbon-group-content">
-            <button class="ribbon-btn-lg" id="rb-rst-kitchen">
+            <button class="ribbon-btn-lg" id="rb-rst-kitchen" title="Open the kitchen screen in its own window">
               <i class="fa fa-fire-burner"></i>Kitchen<br>Display
             </button>
             <button class="ribbon-btn-lg" id="rb-rst-kitchen-settings" title="Kitchen Display Settings - monitor, look, station, timer colours and sound">
@@ -4789,11 +4790,11 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 
         <div class="ribbon-group">
           <div class="ribbon-group-content">
-            <button class="ribbon-btn-lg" id="rb-rst-billing">
+            <button class="ribbon-btn-lg" id="rb-rst-billing" title="Service charge and taxes on bills, and what the receipt shows">
               <i class="fa fa-percent"></i>Billing
             </button>
             <div class="ribbon-small-stack">
-              <button class="ribbon-btn-sm" id="rb-rst-kitchen-printers">
+              <button class="ribbon-btn-sm" id="rb-rst-kitchen-printers" title="Printers that print the orders in the kitchen">
                 <i class="fa fa-print"></i> Kitchen Printers
               </button>
               <button class="ribbon-btn-sm" id="rb-rst-receipt-printer" title="Bill printer, paper width and preview on this computer">
@@ -4835,16 +4836,16 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 
         <div class="ribbon-group">
           <div class="ribbon-group-content">
-            <button class="ribbon-btn-lg" id="rb-rst-pos-takeaway">
+            <button class="ribbon-btn-lg" id="rb-rst-pos-takeaway" title="Orders the customer picks up">
               <i class="fa fa-bag-shopping"></i>Takeaway
             </button>
-            <button class="ribbon-btn-lg" id="rb-rst-pos-delivery">
+            <button class="ribbon-btn-lg" id="rb-rst-pos-delivery" title="Orders brought to the customer">
               <i class="fa fa-motorcycle"></i>Delivery
             </button>
             <button class="ribbon-btn-lg" id="rb-rst-pos-room" title="Food for a hotel guest in the room">
               <i class="fa fa-bell-concierge"></i>Room Service
             </button>
-            <button class="ribbon-btn-lg" id="rb-rst-pos-tables">
+            <button class="ribbon-btn-lg" id="rb-rst-pos-tables" title="Open the first free table to take an order">
               <i class="fa fa-table-cells-large"></i>Tables
             </button>
             <button class="ribbon-btn-lg" id="rb-rst-pos-soldout" title="Mark dishes that ran out, or put them back on sale">
@@ -4868,11 +4869,11 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 
         <div class="ribbon-group">
           <div class="ribbon-group-content">
-            <button class="ribbon-btn-lg" id="rb-rst-pos-go-rst">
+            <button class="ribbon-btn-lg" id="rb-rst-pos-go-rst" title="Go to the Restaurant tab: orders, tables, menus and reports">
               <i class="fa fa-utensils"></i>Restaurant
             </button>
             <div class="ribbon-small-stack">
-              <button class="ribbon-btn-sm" id="rb-rst-pos-kds">
+              <button class="ribbon-btn-sm" id="rb-rst-pos-kds" title="Open the kitchen screen in its own window">
                 <i class="fa fa-fire-burner"></i> Kitchen Display
               </button>
               <button class="ribbon-btn-sm" id="rb-rst-pos-kds-settings" title="Kitchen Display Settings - monitor, look, station, timer colours and sound">
@@ -5293,19 +5294,19 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
       <div class="ribbon-page" data-page="hotel">
         <div class="ribbon-group">
           <div class="ribbon-group-content">
-            <button class="ribbon-btn-lg" id="rb-hotel-desk"><i class="fa fa-bell-concierge"></i>Front<br>Desk</button>
-            <button class="ribbon-btn-lg" id="rb-hotel-walkin"><i class="fa fa-person-walking-luggage"></i>Walk-in</button>
+            <button class="ribbon-btn-lg" id="rb-hotel-desk" title="Who arrives, who leaves today and who is in the hotel"><i class="fa fa-bell-concierge"></i>Front<br>Desk</button>
+            <button class="ribbon-btn-lg" id="rb-hotel-walkin" title="A guest without a booking who wants a room now"><i class="fa fa-person-walking-luggage"></i>Walk-in</button>
             <button class="ribbon-btn-lg" id="rb-hotel-requests" title="What guests in the rooms ask for, such as laundry, a towel or an iron"><i class="fa fa-hand-holding"></i>Guest<br>Requests</button>
           </div>
           <div class="ribbon-group-label">Front Desk</div>
         </div>
         <div class="ribbon-group">
           <div class="ribbon-group-content">
-            <button class="ribbon-btn-lg" id="rb-hotel-add-booking"><i class="fa fa-calendar-plus"></i>New<br>Booking</button>
+            <button class="ribbon-btn-lg" id="rb-hotel-add-booking" title="Book one or more rooms for a guest"><i class="fa fa-calendar-plus"></i>New<br>Booking</button>
             <button class="ribbon-btn-lg" id="rb-hotel-price" title="A customer asks for a price: rooms, package, services and tours in one place"><i class="fa fa-calculator"></i>Price<br>Check</button>
             <div class="ribbon-small-stack">
-              <button class="ribbon-btn-sm" id="rb-hotel-calendar"><i class="fa fa-table-cells"></i> Calendar</button>
-              <button class="ribbon-btn-sm" id="rb-hotel-bookings"><i class="fa fa-calendar-check"></i> Reservations</button>
+              <button class="ribbon-btn-sm" id="rb-hotel-calendar" title="Free rooms and bookings for 2 weeks or a month"><i class="fa fa-table-cells"></i> Calendar</button>
+              <button class="ribbon-btn-sm" id="rb-hotel-bookings" title="All bookings: current, upcoming, ended and cancelled"><i class="fa fa-calendar-check"></i> Reservations</button>
               <button class="ribbon-btn-sm" id="rb-hotel-import" title="Add many bookings from a CSV or Excel file"><i class="fa fa-file-arrow-up"></i> Import CSV</button>
             </div>
           </div>
@@ -5313,17 +5314,17 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         </div>
         <div class="ribbon-group">
           <div class="ribbon-group-content">
-            <button class="ribbon-btn-lg" id="rb-hotel-rooms"><i class="fa fa-bed"></i>Rooms</button>
+            <button class="ribbon-btn-lg" id="rb-hotel-rooms" title="All rooms, who is in them and if they are clean"><i class="fa fa-bed"></i>Rooms</button>
             <div class="ribbon-small-stack">
-              <button class="ribbon-btn-sm" id="rb-hotel-add-room"><i class="fa fa-plus"></i> Add Room</button>
-              <button class="ribbon-btn-sm" id="rb-hotel-cleaning"><i class="fa fa-broom"></i> Housekeeping</button>
+              <button class="ribbon-btn-sm" id="rb-hotel-add-room" title="Add one room, such as 101"><i class="fa fa-plus"></i> Add Room</button>
+              <button class="ribbon-btn-sm" id="rb-hotel-cleaning" title="Rooms to clean today, who cleans them and room problems"><i class="fa fa-broom"></i> Housekeeping</button>
             </div>
           </div>
           <div class="ribbon-group-label">Rooms</div>
         </div>
         <div class="ribbon-group">
           <div class="ribbon-group-content">
-            <button class="ribbon-btn-lg" id="rb-hotel-tours"><i class="fa fa-taxi"></i>Tours &amp;<br>Taxi</button>
+            <button class="ribbon-btn-lg" id="rb-hotel-tours" title="Taxis and tours for guests, and the companies that provide them"><i class="fa fa-taxi"></i>Tours &amp;<br>Taxi</button>
           </div>
           <div class="ribbon-group-label">Tours</div>
         </div>
@@ -5335,16 +5336,16 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         </div>
         <div class="ribbon-group">
           <div class="ribbon-group-content">
-            <button class="ribbon-btn-lg" id="rb-hotel-types"><i class="fa fa-layer-group"></i>Room<br>Types</button>
+            <button class="ribbon-btn-lg" id="rb-hotel-types" title="Kinds of rooms, such as Deluxe or Twin, with their price"><i class="fa fa-layer-group"></i>Room<br>Types</button>
             <div class="ribbon-small-stack">
-              <button class="ribbon-btn-sm" id="rb-hotel-seasons"><i class="fa fa-calendar-days"></i> Seasonal Rates</button>
+              <button class="ribbon-btn-sm" id="rb-hotel-seasons" title="Other room prices between two dates, such as December"><i class="fa fa-calendar-days"></i> Seasonal Rates</button>
               <button class="ribbon-btn-sm" id="rb-hotel-empty" title="Find nights with free rooms and set a special price"><i class="fa fa-tag"></i> Empty Nights</button>
-              <button class="ribbon-btn-sm" id="rb-hotel-packages"><i class="fa fa-mug-saucer"></i> Packages</button>
+              <button class="ribbon-btn-sm" id="rb-hotel-packages" title="What comes with the room, such as breakfast or half board"><i class="fa fa-mug-saucer"></i> Packages</button>
             </div>
             <div class="ribbon-small-stack">
               <button class="ribbon-btn-sm" id="rb-hotel-extras" title="What guests can ask for: laundry, towels, an iron"><i class="fa fa-bell-concierge"></i> Services &amp; Items</button>
-              <button class="ribbon-btn-sm" id="rb-hotel-billing"><i class="fa fa-percent"></i> Bill Settings</button>
-              <button class="ribbon-btn-sm" id="rb-hotel-messages"><i class="fa fa-envelope"></i> Message Settings</button>
+              <button class="ribbon-btn-sm" id="rb-hotel-billing" title="Service charge, tax and text on the bill"><i class="fa fa-percent"></i> Bill Settings</button>
+              <button class="ribbon-btn-sm" id="rb-hotel-messages" title="Texts of the messages to guests, check-in time and hotel rules"><i class="fa fa-envelope"></i> Message Settings</button>
             </div>
             <button class="ribbon-btn-lg" id="rb-hotel-currency" title="Rates to take payments in USD and EUR"><i class="fa fa-money-bill-transfer"></i>USD and<br>EUR</button>
           </div>
@@ -5352,7 +5353,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         </div>
         <div class="ribbon-group">
           <div class="ribbon-group-content">
-            <button class="ribbon-btn-lg" id="rb-hotel-reports"><i class="fa fa-chart-column"></i>Reports</button>
+            <button class="ribbon-btn-lg" id="rb-hotel-reports" title="Rooms sold, income, payments, bookings and discounts"><i class="fa fa-chart-column"></i>Reports</button>
           </div>
           <div class="ribbon-group-label">Reports</div>
         </div>
@@ -12970,15 +12971,15 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
       <div class="fin-subnav">
         <div class="rst-subnav-track" id="rst-subnav-track">
           <span class="rst-subnav-pill" id="rst-subnav-pill"></span>
-          <button class="fin-subnav-btn active" data-rst="orders"><i class="fa fa-list-check"></i> Orders</button>
-          <button class="fin-subnav-btn"        data-rst="tables"><i class="fa fa-table-cells-large"></i> Tables</button>
-          <button class="fin-subnav-btn"        data-rst="reservations"><i class="fa fa-calendar-check"></i> Reservations</button>
-          <button class="fin-subnav-btn"        data-rst="menus"><i class="fa fa-book-open"></i> Menus</button>
-          <button class="fin-subnav-btn"        data-rst="menu-items"><i class="fa fa-utensils"></i> Menu Items</button>
-          <button class="fin-subnav-btn"        data-rst="menu-categories"><i class="fa fa-tags"></i> Categories</button>
-          <button class="fin-subnav-btn"        data-rst="kitchen"><i class="fa fa-fire-burner"></i> Kitchen Display</button>
-          <button class="fin-subnav-btn"        data-rst="waste"><i class="fa fa-recycle"></i> Wastage</button>
-          <button class="fin-subnav-btn"        data-rst="reports"><i class="fa fa-chart-line"></i> Reports</button>
+          <button class="fin-subnav-btn active" data-rst="orders" title="Every order with its table, total and status"><i class="fa fa-list-check"></i> Orders</button>
+          <button class="fin-subnav-btn"        data-rst="tables" title="All tables: free, in use or booked"><i class="fa fa-table-cells-large"></i> Tables</button>
+          <button class="fin-subnav-btn"        data-rst="reservations" title="Table bookings with the guest, time and number of people"><i class="fa fa-calendar-check"></i> Reservations</button>
+          <button class="fin-subnav-btn"        data-rst="menus" title="Menus such as Breakfast or Lunch, with their hours and prices"><i class="fa fa-book-open"></i> Menus</button>
+          <button class="fin-subnav-btn"        data-rst="menu-items" title="Every dish and drink with its price, category and photo"><i class="fa fa-utensils"></i> Menu Items</button>
+          <button class="fin-subnav-btn"        data-rst="menu-categories" title="Groups of your menu, such as Main, Drinks and Desserts"><i class="fa fa-tags"></i> Categories</button>
+          <button class="fin-subnav-btn"        data-rst="kitchen" title="Orders for the kitchen"><i class="fa fa-fire-burner"></i> Kitchen Display</button>
+          <button class="fin-subnav-btn"        data-rst="waste" title="Everything thrown away, with the reason and its value"><i class="fa fa-recycle"></i> Wastage</button>
+          <button class="fin-subnav-btn"        data-rst="reports" title="Sales, best sellers, food cost and stock"><i class="fa fa-chart-line"></i> Reports</button>
         </div>
         <button class="rgd-launch" type="button" data-rgd-tab="restaurant" title="Guide - how to use the Restaurant tab" aria-label="Open the Restaurant guide"><i class="fa fa-circle-question"></i></button>
       </div>
@@ -12997,18 +12998,18 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <option value="delivery">Delivery</option>
             <option value="room_service" data-hotel-only>Room service</option>
           </select>
-          <button class="finance-create-btn" id="rst-new-order-btn">
+          <button class="finance-create-btn" id="rst-new-order-btn" title="Create an order with a simple form">
             <i class="fa fa-plus"></i> New Order
           </button>
         </div>
         <div class="rst-status-tabs" id="rst-status-tabs">
-          <button class="rst-status-tab active" data-status="all">All <span class="rst-tab-cnt" id="rst-cnt-all"></span></button>
-          <button class="rst-status-tab" data-status="pending">Pending <span class="rst-tab-cnt" id="rst-cnt-pending"></span></button>
-          <button class="rst-status-tab" data-status="preparing">Preparing <span class="rst-tab-cnt" id="rst-cnt-preparing"></span></button>
-          <button class="rst-status-tab" data-status="ready">Ready <span class="rst-tab-cnt" id="rst-cnt-ready"></span></button>
-          <button class="rst-status-tab" data-status="served">Served <span class="rst-tab-cnt" id="rst-cnt-served"></span></button>
-          <button class="rst-status-tab" data-status="paid">Paid <span class="rst-tab-cnt" id="rst-cnt-paid"></span></button>
-          <button class="rst-status-tab" data-status="cancelled">Cancelled <span class="rst-tab-cnt" id="rst-cnt-cancelled"></span></button>
+          <button class="rst-status-tab active" data-status="all" title="Every order">All <span class="rst-tab-cnt" id="rst-cnt-all"></span></button>
+          <button class="rst-status-tab" data-status="pending" title="Waiting for the kitchen to start">Pending <span class="rst-tab-cnt" id="rst-cnt-pending"></span></button>
+          <button class="rst-status-tab" data-status="preparing" title="The kitchen is cooking it">Preparing <span class="rst-tab-cnt" id="rst-cnt-preparing"></span></button>
+          <button class="rst-status-tab" data-status="ready" title="Ready to be picked up or taken to the table">Ready <span class="rst-tab-cnt" id="rst-cnt-ready"></span></button>
+          <button class="rst-status-tab" data-status="served" title="The food is with the customer. The bill is still open">Served <span class="rst-tab-cnt" id="rst-cnt-served"></span></button>
+          <button class="rst-status-tab" data-status="paid" title="Payment is taken and the order is closed">Paid <span class="rst-tab-cnt" id="rst-cnt-paid"></span></button>
+          <button class="rst-status-tab" data-status="cancelled" title="Orders that were stopped">Cancelled <span class="rst-tab-cnt" id="rst-cnt-cancelled"></span></button>
         </div>
         <div class="finance-cards-wrap">
           <div class="finance-cards-area" id="rst-orders-area">
@@ -13032,10 +13033,10 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <span class="rt-leg-dot" style="background:#9ca3af"></span><span>Inactive</span>
           </div>
           <div class="rt-toolbar-right">
-            <button class="rt-btn rt-btn-outline" id="rt-edit-btn"><i class="fa fa-pencil"></i> Edit Layout</button>
-            <button class="rt-btn rt-btn-danger"  id="rt-cancel-btn" style="display:none"><i class="fa fa-xmark"></i> Cancel</button>
-            <button class="rt-btn rt-btn-success" id="rt-save-btn"   style="display:none"><i class="fa fa-floppy-disk"></i> Save Layout</button>
-            <button class="rt-btn rt-btn-primary" id="rt-add-table-btn"><i class="fa fa-plus"></i> Add Table</button>
+            <button class="rt-btn rt-btn-outline" id="rt-edit-btn" title="Move the tables to match your restaurant"><i class="fa fa-pencil"></i> Edit Layout</button>
+            <button class="rt-btn rt-btn-danger"  id="rt-cancel-btn" title="Leave the layout as it was" style="display:none"><i class="fa fa-xmark"></i> Cancel</button>
+            <button class="rt-btn rt-btn-success" id="rt-save-btn" title="Keep the new places of the tables"   style="display:none"><i class="fa fa-floppy-disk"></i> Save Layout</button>
+            <button class="rt-btn rt-btn-primary" id="rt-add-table-btn" title="Add a table with its number of seats"><i class="fa fa-plus"></i> Add Table</button>
           </div>
         </div>
         <!-- Floor plan canvas -->
@@ -13063,18 +13064,18 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <option value="today">Today</option>
             <option value="all">All dates</option>
           </select>
-          <button class="finance-create-btn" id="rst-add-reservation-btn">
+          <button class="finance-create-btn" id="rst-add-reservation-btn" title="Book a table for a guest">
             <i class="fa fa-plus"></i> Add Reservation
           </button>
         </div>
         <div class="rst-status-tabs" id="rst-reservation-tabs">
-          <button class="rst-status-tab active" data-status="all">All <span class="rst-tab-cnt"></span></button>
-          <button class="rst-status-tab" data-status="pending">Pending <span class="rst-tab-cnt"></span></button>
-          <button class="rst-status-tab" data-status="confirmed">Confirmed <span class="rst-tab-cnt"></span></button>
-          <button class="rst-status-tab" data-status="seated">Seated <span class="rst-tab-cnt"></span></button>
-          <button class="rst-status-tab" data-status="completed">Completed <span class="rst-tab-cnt"></span></button>
-          <button class="rst-status-tab" data-status="cancelled">Cancelled <span class="rst-tab-cnt"></span></button>
-          <button class="rst-status-tab" data-status="no_show">No-show <span class="rst-tab-cnt"></span></button>
+          <button class="rst-status-tab active" data-status="all" title="Every reservation">All <span class="rst-tab-cnt"></span></button>
+          <button class="rst-status-tab" data-status="pending" title="Not confirmed yet">Pending <span class="rst-tab-cnt"></span></button>
+          <button class="rst-status-tab" data-status="confirmed" title="Confirmed, the guests have not come yet">Confirmed <span class="rst-tab-cnt"></span></button>
+          <button class="rst-status-tab" data-status="seated" title="The guests are at the table">Seated <span class="rst-tab-cnt"></span></button>
+          <button class="rst-status-tab" data-status="completed" title="The visit is over">Completed <span class="rst-tab-cnt"></span></button>
+          <button class="rst-status-tab" data-status="cancelled" title="Reservations that were cancelled">Cancelled <span class="rst-tab-cnt"></span></button>
+          <button class="rst-status-tab" data-status="no_show" title="Guests who did not come">No-show <span class="rst-tab-cnt"></span></button>
         </div>
         <div class="finance-cards-wrap">
           <div class="finance-cards-area" id="rst-reservations-area">
@@ -13106,7 +13107,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <select id="rwg-reason" class="rst-order-type-sel rwg-reason-sel" title="Reason">
             <option value="">All reasons</option>
           </select>
-          <button class="finance-create-btn" id="rwg-record">
+          <button class="finance-create-btn" id="rwg-record" title="Write down food that was thrown away">
             <i class="fa fa-plus"></i> Record Waste
           </button>
         </div>
@@ -13117,7 +13118,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <button class="rst-status-tab" data-period="30" role="radio" aria-checked="false">Last 30 days</button>
           <button class="rst-status-tab" data-period="month" role="radio" aria-checked="false">This month</button>
           <button class="rst-status-tab" data-period="last-month" role="radio" aria-checked="false">Last month</button>
-          <button class="rst-status-tab" data-period="custom" role="radio" aria-checked="false"><i class="fa fa-calendar-days"></i> Custom</button>
+          <button class="rst-status-tab" data-period="custom" title="Choose your own dates" role="radio" aria-checked="false"><i class="fa fa-calendar-days"></i> Custom</button>
           <span class="rwg-custom" id="rwg-custom" style="display:none">
             <input type="date" id="rwg-from" aria-label="From"> to <input type="date" id="rwg-to" aria-label="To">
           </span>
@@ -13133,13 +13134,13 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
       <div id="rst-reports-view" style="display:none;flex-direction:column;flex:1;overflow:hidden">
         <div class="finance-toolbar rrp-toolbar">
           <div class="rrp-pages" id="rrp-pages" role="tablist">
-            <button type="button" role="tab" data-rrp-page="overview" class="active">Overview</button>
-            <button type="button" role="tab" data-rrp-page="sales">Sales</button>
-            <button type="button" role="tab" data-rrp-page="payments">Payments</button>
-            <button type="button" role="tab" data-rrp-page="dishes">Best Sellers</button>
-            <button type="button" role="tab" data-rrp-page="food-cost">Food Cost</button>
-            <button type="button" role="tab" data-rrp-page="stock">Stock</button>
-            <button type="button" role="tab" data-rrp-page="wastage">Wastage</button>
+            <button type="button" role="tab" data-rrp-page="overview" title="The most important numbers in one place" class="active">Overview</button>
+            <button type="button" role="tab" data-rrp-page="sales" title="Sales by day, hour, order type, category or table">Sales</button>
+            <button type="button" role="tab" data-rrp-page="payments" title="Money taken by payment method">Payments</button>
+            <button type="button" role="tab" data-rrp-page="dishes" title="Dishes by number sold, sales or profit">Best Sellers</button>
+            <button type="button" role="tab" data-rrp-page="food-cost" title="What each plate costs to make, next to its price">Food Cost</button>
+            <button type="button" role="tab" data-rrp-page="stock" title="What each ingredient is worth, and how much was used">Stock</button>
+            <button type="button" role="tab" data-rrp-page="wastage" title="What was thrown away, its value and why">Wastage</button>
           </div>
           <select id="rrp-period" class="rst-order-type-sel" title="Dates">
             <option value="today">Today</option>
@@ -13160,7 +13161,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           </select>
           <span class="rrp-live" id="rrp-live" aria-live="off"></span>
           <div class="rrp-dl">
-            <button type="button" class="rsv-btn" id="rrp-download" aria-haspopup="menu" aria-expanded="false" disabled><i class="fa fa-download"></i> Download</button>
+            <button type="button" class="rsv-btn" id="rrp-download" title="Save this report as a PDF or a spreadsheet" aria-haspopup="menu" aria-expanded="false" disabled><i class="fa fa-download"></i> Download</button>
             <div class="rrp-dl-menu" id="rrp-dl-menu" role="menu" hidden>
               <button type="button" role="menuitem" data-rrp-format="pdf"><i class="fa fa-file-pdf"></i> PDF document</button>
               <button type="button" role="menuitem" data-rrp-format="csv"><i class="fa fa-file-csv"></i> Spreadsheet (CSV)</button>
@@ -13178,7 +13179,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <i class="fa fa-magnifying-glass"></i>
             <input type="text" id="rmn-search" placeholder="Search menus…">
           </div>
-          <button class="finance-create-btn" id="rmn-add">
+          <button class="finance-create-btn" id="rmn-add" title="Add a menu such as Breakfast or Lunch">
             <i class="fa fa-plus"></i> Add Menu
           </button>
         </div>
@@ -13200,11 +13201,11 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <option value="">All Categories</option>
           </select>
           <div class="rst-mi-status-tabs">
-            <button class="rst-mi-status-tab active" data-status="all">All</button>
-            <button class="rst-mi-status-tab" data-status="available">Available</button>
-            <button class="rst-mi-status-tab" data-status="unavailable">Unavailable</button>
+            <button class="rst-mi-status-tab active" data-status="all" title="Every dish and drink">All</button>
+            <button class="rst-mi-status-tab" data-status="available" title="Dishes that are on sale">Available</button>
+            <button class="rst-mi-status-tab" data-status="unavailable" title="Dishes that are not on sale">Unavailable</button>
           </div>
-          <button class="finance-create-btn" id="rst-mi-add-btn">
+          <button class="finance-create-btn" id="rst-mi-add-btn" title="Add a new dish or drink">
             <i class="fa fa-plus"></i> Add Item
           </button>
         </div>
@@ -13223,7 +13224,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <i class="fa fa-magnifying-glass"></i>
             <input type="text" id="rst-mc-search" placeholder="Search categories…">
           </div>
-          <button class="finance-create-btn" id="rst-mc-add-btn">
+          <button class="finance-create-btn" id="rst-mc-add-btn" title="Add a group such as Main or Drinks">
             <i class="fa fa-plus"></i> Add Category
           </button>
         </div>
@@ -13239,18 +13240,18 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <!-- toolbar -->
         <div class="kds-toolbar">
           <div class="kds-filter-tabs">
-            <button class="kds-filter-tab active" data-kds-status="open">
+            <button class="kds-filter-tab active" data-kds-status="open" title="Every order that is not served yet">
               <i class="fa fa-layer-group"></i> All Active
             </button>
-            <button class="kds-filter-tab" data-kds-status="pending">
+            <button class="kds-filter-tab" data-kds-status="pending" title="Waiting for the kitchen to start">
               <i class="fa fa-clock"></i> Pending
               <span class="kds-tab-cnt" id="kds-cnt-pending"></span>
             </button>
-            <button class="kds-filter-tab" data-kds-status="preparing">
+            <button class="kds-filter-tab" data-kds-status="preparing" title="The kitchen is cooking it">
               <i class="fa fa-fire"></i> Preparing
               <span class="kds-tab-cnt" id="kds-cnt-preparing"></span>
             </button>
-            <button class="kds-filter-tab" data-kds-status="ready">
+            <button class="kds-filter-tab" data-kds-status="ready" title="Ready to be picked up or taken to the table">
               <i class="fa fa-bell"></i> Ready
               <span class="kds-tab-cnt" id="kds-cnt-ready"></span>
             </button>
@@ -13298,8 +13299,8 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
               <input type="text" id="rst-pos-search" placeholder="Search menu items…" autocomplete="off">
               <!-- Menu dishes or Inventory products (js/restaurant-products.js) -->
               <div class="rpr-seg" role="tablist" aria-label="Show menu or products">
-                <button type="button" role="tab" data-rpr-side="menu" class="active" aria-selected="true"><i class="fa fa-utensils"></i> Menu</button>
-                <button type="button" role="tab" data-rpr-side="products" aria-selected="false"><i class="fa fa-box"></i> Products</button>
+                <button type="button" role="tab" data-rpr-side="menu" title="Dishes and drinks of the restaurant" class="active" aria-selected="true"><i class="fa fa-utensils"></i> Menu</button>
+                <button type="button" role="tab" data-rpr-side="products" title="Products from Inventory" aria-selected="false"><i class="fa fa-box"></i> Products</button>
               </div>
               <select id="rst-pos-menu" class="rmn-picker" title="Menu" aria-label="Menu" style="display:none"></select>
             </div>
@@ -13334,7 +13335,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <!-- Room service: the hotel room (js/restaurant-room-service.js) -->
             <div class="rst-pos-field-row" id="rst-pos-room-row" style="display:none">
               <span class="rst-pos-field-lbl"><i class="fa fa-bed"></i> Room</span>
-              <button type="button" id="rst-pos-room">Choose room</button>
+              <button type="button" id="rst-pos-room" title="Choose the room of the hotel guest">Choose room</button>
             </div>
             <!-- Customer / phone -->
             <div class="rst-pos-field-row">
@@ -13390,10 +13391,10 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
                 </div>
               </div>
               <div id="rst-pos-alert" class="co-alert mac-alert" style="display:none;margin-bottom:8px"></div>
-              <button id="rst-pos-submit"><i class="fa fa-paper-plane"></i> <span>Send to Kitchen</span></button>
+              <button id="rst-pos-submit" title="Save the new items on the order"><i class="fa fa-paper-plane"></i> <span>Send to Kitchen</span></button>
               <div class="rst-pos-pay-row">
                 <button id="rst-pos-bill-btn" style="display:none" title="See and print the bill before payment"><i class="fa fa-print"></i> Print Bill</button>
-                <button id="rst-pos-complete-btn" style="display:none"><i class="fa fa-cash-register"></i> Complete Order</button>
+                <button id="rst-pos-complete-btn" title="Take the payment and close the order" style="display:none"><i class="fa fa-cash-register"></i> Complete Order</button>
               </div>
             </div>
 
@@ -13763,15 +13764,15 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
       <div class="fin-subnav">
         <div class="htl-subnav-track" id="htl-subnav-track">
           <span class="htl-subnav-pill" id="htl-subnav-pill"></span>
-          <button class="fin-subnav-btn active" data-hotel="desk"><i class="fa fa-bell-concierge"></i> Front Desk</button>
-          <button class="fin-subnav-btn" data-hotel="calendar"><i class="fa fa-table-cells"></i> Calendar</button>
-          <button class="fin-subnav-btn" data-hotel="bookings"><i class="fa fa-calendar-check"></i> Reservations</button>
-          <button class="fin-subnav-btn" data-hotel="housekeeping"><i class="fa fa-broom"></i> Housekeeping</button>
-          <button class="fin-subnav-btn" data-hotel="requests"><i class="fa fa-hand-holding"></i> Guest Requests</button>
-          <button class="fin-subnav-btn" data-hotel="tours"><i class="fa fa-taxi"></i> Tours &amp; Taxi</button>
-          <button class="fin-subnav-btn" data-hotel="companies"><i class="fa fa-building"></i> Agents &amp; Companies</button>
-          <button class="fin-subnav-btn" data-hotel="rooms"><i class="fa fa-bed"></i> Rooms &amp; Rates</button>
-          <button class="fin-subnav-btn" data-hotel="reports"><i class="fa fa-chart-column"></i> Reports</button>
+          <button class="fin-subnav-btn active" data-hotel="desk" title="Who arrives, who leaves today and who is in the hotel"><i class="fa fa-bell-concierge"></i> Front Desk</button>
+          <button class="fin-subnav-btn" data-hotel="calendar" title="Free rooms and bookings for 2 weeks or a month"><i class="fa fa-table-cells"></i> Calendar</button>
+          <button class="fin-subnav-btn" data-hotel="bookings" title="All bookings: current, upcoming, ended and cancelled"><i class="fa fa-calendar-check"></i> Reservations</button>
+          <button class="fin-subnav-btn" data-hotel="housekeeping" title="Rooms to clean today, who cleans them and room problems"><i class="fa fa-broom"></i> Housekeeping</button>
+          <button class="fin-subnav-btn" data-hotel="requests" title="What guests in the rooms ask for, such as laundry, a towel or an iron"><i class="fa fa-hand-holding"></i> Guest Requests</button>
+          <button class="fin-subnav-btn" data-hotel="tours" title="Taxis and tours for guests, and the companies that provide them"><i class="fa fa-taxi"></i> Tours &amp; Taxi</button>
+          <button class="fin-subnav-btn" data-hotel="companies" title="Travel agents and companies: room prices, credit and monthly invoices"><i class="fa fa-building"></i> Agents &amp; Companies</button>
+          <button class="fin-subnav-btn" data-hotel="rooms" title="Rooms, room types, prices, packages and services"><i class="fa fa-bed"></i> Rooms &amp; Rates</button>
+          <button class="fin-subnav-btn" data-hotel="reports" title="Rooms sold, income, payments, bookings and discounts"><i class="fa fa-chart-column"></i> Reports</button>
         </div>
         <!-- What the status colours mean, for the open view -->
         <div class="htl-legend" data-for="desk" aria-label="Status colours"><span title="Arrives today"><i class="is-next"></i>Arrives today</span><span title="Not arrived"><i class="is-dirty"></i>Not arrived</span><span title="In house"><i class="is-ready"></i>In house</span><span title="Should have left"><i class="is-ooo"></i>Should have left</span></div>
@@ -13791,12 +13792,12 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <i class="fa fa-magnifying-glass"></i>
             <input type="text" id="hfd-search" placeholder="Search guest, room, phone, booking number...">
           </div>
-          <button class="finance-create-btn" id="hfd-walkin"><i class="fa fa-plus"></i> <span>Walk-in</span></button>
+          <button class="finance-create-btn" id="hfd-walkin" title="A guest without a booking who wants a room now"><i class="fa fa-plus"></i> <span>Walk-in</span></button>
         </div>
         <div class="rst-status-tabs" id="hfd-tabs">
-          <button class="rst-status-tab active" data-list="arrivals">Arrivals <span class="rst-tab-cnt"></span></button>
-          <button class="rst-status-tab" data-list="leaving">Departures today <span class="rst-tab-cnt"></span></button>
-          <button class="rst-status-tab" data-list="in_house">In house <span class="rst-tab-cnt"></span></button>
+          <button class="rst-status-tab active" data-list="arrivals" title="Guests to check in, also those who are late">Arrivals <span class="rst-tab-cnt"></span></button>
+          <button class="rst-status-tab" data-list="leaving" title="Guests who should check out today or are past their departure">Departures today <span class="rst-tab-cnt"></span></button>
+          <button class="rst-status-tab" data-list="in_house" title="All guests who are checked in">In house <span class="rst-tab-cnt"></span></button>
         </div>
         <div class="finance-cards-wrap">
           <div class="finance-cards-area" id="hfd-list"></div>
@@ -13808,15 +13809,15 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <div class="finance-toolbar htl-toolbar">
           <div class="hcl-nav">
             <button type="button" class="htl-btn is-icon" id="hcl-prev" title="Week before" aria-label="Week before"><i class="fa fa-chevron-left"></i></button>
-            <button type="button" class="htl-btn" id="hcl-today">Today</button>
+            <button type="button" class="htl-btn" id="hcl-today" title="Go back to today">Today</button>
             <button type="button" class="htl-btn is-icon" id="hcl-next" title="Week after" aria-label="Week after"><i class="fa fa-chevron-right"></i></button>
           </div>
           <div class="hcl-title" id="hcl-title" aria-live="polite"></div>
           <div class="htl-seg" id="hcl-days" role="group" aria-label="Days to show">
-            <button type="button" class="htl-seg-btn active" data-days="14" aria-pressed="true">2 weeks</button>
-            <button type="button" class="htl-seg-btn" data-days="31" aria-pressed="false">Month</button>
+            <button type="button" class="htl-seg-btn active" data-days="14" title="Show 2 weeks" aria-pressed="true">2 weeks</button>
+            <button type="button" class="htl-seg-btn" data-days="31" title="Show a month" aria-pressed="false">Month</button>
           </div>
-          <button class="finance-create-btn" id="hcl-add"><i class="fa fa-plus"></i> <span>New Booking</span></button>
+          <button class="finance-create-btn" id="hcl-add" title="Book one or more rooms for a guest"><i class="fa fa-plus"></i> <span>New Booking</span></button>
         </div>
         <div class="hcl-body" id="hcl-body"></div>
         <div class="finance-footer">
@@ -13832,14 +13833,14 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <input type="text" id="hbk-search" placeholder="Search guest, phone, booking number...">
           </div>
           <select id="hbk-source" class="hbk-source" aria-label="Booked from"></select>
-          <button class="finance-create-btn" id="hbk-add"><i class="fa fa-plus"></i> <span>New Booking</span></button>
+          <button class="finance-create-btn" id="hbk-add" title="Book one or more rooms for a guest"><i class="fa fa-plus"></i> <span>New Booking</span></button>
           <button class="inv-import-btn" id="hbk-import" title="Add many bookings from a CSV or Excel file"><i class="fa fa-file-arrow-up"></i> Import CSV</button>
         </div>
         <div class="rst-status-tabs" id="hbk-tabs">
-          <button class="rst-status-tab active" data-view="upcoming">Current and upcoming <span class="rst-tab-cnt"></span></button>
-          <button class="rst-status-tab" data-view="past">Ended <span class="rst-tab-cnt"></span></button>
-          <button class="rst-status-tab" data-view="cancelled">Cancelled <span class="rst-tab-cnt"></span></button>
-          <button class="rst-status-tab" data-view="all">All <span class="rst-tab-cnt"></span></button>
+          <button class="rst-status-tab active" data-view="upcoming" title="Guests in the hotel and bookings still to come">Current and upcoming <span class="rst-tab-cnt"></span></button>
+          <button class="rst-status-tab" data-view="past" title="Guests who checked out, and old bookings where nobody checked in">Ended <span class="rst-tab-cnt"></span></button>
+          <button class="rst-status-tab" data-view="cancelled" title="Cancelled bookings and guests who did not come">Cancelled <span class="rst-tab-cnt"></span></button>
+          <button class="rst-status-tab" data-view="all" title="Every booking">All <span class="rst-tab-cnt"></span></button>
         </div>
         <div class="finance-cards-wrap">
           <div class="finance-cards-area" id="hbk-list"></div>
@@ -13853,9 +13854,9 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
       <div id="hotel-housekeeping-view" style="display:none;flex-direction:column;flex:1;overflow:hidden">
         <div class="finance-toolbar htl-toolbar">
           <div class="htl-seg" id="hhk-seg" role="group" aria-label="Housekeeping">
-            <button type="button" class="htl-seg-btn active" data-part="cleaning" aria-pressed="true"><i class="fa fa-broom"></i> Cleaning</button>
-            <button type="button" class="htl-seg-btn" data-part="problems" aria-pressed="false"><i class="fa fa-screwdriver-wrench"></i> Problems <span id="hhk-problems"></span></button>
-            <button type="button" class="htl-seg-btn" data-part="history" aria-pressed="false"><i class="fa fa-clock-rotate-left"></i> History</button>
+            <button type="button" class="htl-seg-btn active" data-part="cleaning" title="Rooms to clean today" aria-pressed="true"><i class="fa fa-broom"></i> Cleaning</button>
+            <button type="button" class="htl-seg-btn" data-part="problems" title="Broken things in the rooms" aria-pressed="false"><i class="fa fa-screwdriver-wrench"></i> Problems <span id="hhk-problems"></span></button>
+            <button type="button" class="htl-seg-btn" data-part="history" title="Which rooms were cleaned, when and by whom" aria-pressed="false"><i class="fa fa-clock-rotate-left"></i> History</button>
           </div>
           <div class="finance-search-wrap" data-on="history" hidden>
             <i class="fa fa-magnifying-glass"></i>
@@ -13875,7 +13876,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <label class="hhk-daily" id="hhk-daily-wrap" title="Rooms of guests who stay another night are on the list each day" hidden>
             <input type="checkbox" class="mac-switch" id="hhk-daily" role="switch"> Clean occupied rooms every day
           </label>
-          <button type="button" class="finance-create-btn" id="hpb-report" data-on="cleaning problems"><i class="fa fa-screwdriver-wrench"></i> <span>Report Problem</span></button>
+          <button type="button" class="finance-create-btn" id="hpb-report" title="Report something broken in a room" data-on="cleaning problems"><i class="fa fa-screwdriver-wrench"></i> <span>Report Problem</span></button>
         </div>
         <div class="hhk-part" data-on="cleaning">
           <div class="rst-status-tabs" id="hhk-tabs"></div>
@@ -13887,8 +13888,8 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <!-- js/hotel-problems.js -->
         <div class="hhk-part" data-on="problems" hidden>
           <div class="rst-status-tabs" id="hpb-tabs">
-            <button type="button" class="rst-status-tab active" data-list="open">Open <span class="rst-tab-cnt"></span></button>
-            <button type="button" class="rst-status-tab" data-list="fixed">Fixed</button>
+            <button type="button" class="rst-status-tab active" data-list="open" title="Problems that are not fixed yet">Open <span class="rst-tab-cnt"></span></button>
+            <button type="button" class="rst-status-tab" data-list="fixed" title="Problems that are fixed">Fixed</button>
           </div>
           <div class="finance-cards-wrap">
             <div class="finance-cards-area" id="hpb-list"></div>
@@ -13898,8 +13899,8 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <!-- js/hotel-cleaning-history.js -->
         <div class="hhk-part" data-on="history" hidden>
           <div class="rst-status-tabs" id="hch-tabs">
-            <button type="button" class="rst-status-tab active" data-list="rows">Rooms cleaned <span class="rst-tab-cnt"></span></button>
-            <button type="button" class="rst-status-tab" data-list="cleaners">By cleaner <span class="rst-tab-cnt"></span></button>
+            <button type="button" class="rst-status-tab active" data-list="rows" title="Each cleaned room on its own line">Rooms cleaned <span class="rst-tab-cnt"></span></button>
+            <button type="button" class="rst-status-tab" data-list="cleaners" title="Totals and average time of each cleaner">By cleaner <span class="rst-tab-cnt"></span></button>
           </div>
           <div class="finance-cards-wrap">
             <div class="finance-cards-area" id="hch-list"></div>
@@ -13917,12 +13918,12 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <i class="fa fa-magnifying-glass"></i>
             <input type="text" id="hrq-search" maxlength="120" placeholder="Search room, guest, item...">
           </div>
-          <button type="button" class="finance-create-btn" id="hrq-new"><i class="fa fa-plus"></i> <span>New Request</span></button>
+          <button type="button" class="finance-create-btn" id="hrq-new" title="Write down what a guest asks for"><i class="fa fa-plus"></i> <span>New Request</span></button>
         </div>
         <div class="rst-status-tabs" id="hrq-tabs">
-          <button type="button" class="rst-status-tab active" data-list="waiting">Waiting <span class="rst-tab-cnt"></span></button>
-          <button type="button" class="rst-status-tab" data-list="given">With guest <span class="rst-tab-cnt"></span></button>
-          <button type="button" class="rst-status-tab" data-list="done">Done</button>
+          <button type="button" class="rst-status-tab active" data-list="waiting" title="Not done or given to the guest yet">Waiting <span class="rst-tab-cnt"></span></button>
+          <button type="button" class="rst-status-tab" data-list="given" title="Borrowed items the guest must give back">With guest <span class="rst-tab-cnt"></span></button>
+          <button type="button" class="rst-status-tab" data-list="done" title="Finished, lost and cancelled requests">Done</button>
         </div>
         <div class="finance-cards-wrap">
           <div class="finance-cards-area" id="hrq-list"></div>
@@ -13934,9 +13935,9 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
       <div id="hotel-tours-view" style="display:none;flex-direction:column;flex:1;overflow:hidden">
         <div class="finance-toolbar htl-toolbar">
           <div class="htl-seg" id="hto-seg" role="group" aria-label="Tours and taxis">
-            <button type="button" class="htl-seg-btn active" data-part="bookings" aria-pressed="true"><i class="fa fa-taxi"></i> Bookings</button>
-            <button type="button" class="htl-seg-btn" data-part="services" aria-pressed="false"><i class="fa fa-list"></i> Services</button>
-            <button type="button" class="htl-seg-btn" data-part="companies" aria-pressed="false"><i class="fa fa-handshake"></i> Service Providers</button>
+            <button type="button" class="htl-seg-btn active" data-part="bookings" title="Taxis and tours booked for guests" aria-pressed="true"><i class="fa fa-taxi"></i> Bookings</button>
+            <button type="button" class="htl-seg-btn" data-part="services" title="The taxis and tours you offer, with their price" aria-pressed="false"><i class="fa fa-list"></i> Services</button>
+            <button type="button" class="htl-seg-btn" data-part="companies" title="Who drives or guides your guests, and the money between you" aria-pressed="false"><i class="fa fa-handshake"></i> Service Providers</button>
           </div>
           <div class="finance-search-wrap" id="hto-search-wrap">
             <i class="fa fa-magnifying-glass"></i>
@@ -13945,9 +13946,9 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <button type="button" class="finance-create-btn" id="hto-add"><i class="fa fa-plus"></i> <span id="hto-add-label">Book for Guest</span></button>
         </div>
         <div class="rst-status-tabs" id="hto-tabs">
-          <button type="button" class="rst-status-tab active" data-view="booked">Booked <span class="rst-tab-cnt"></span></button>
-          <button type="button" class="rst-status-tab" data-view="done">Done <span class="rst-tab-cnt"></span></button>
-          <button type="button" class="rst-status-tab" data-view="cancelled">Cancelled <span class="rst-tab-cnt"></span></button>
+          <button type="button" class="rst-status-tab active" data-view="booked" title="Still to come or to be marked as done">Booked <span class="rst-tab-cnt"></span></button>
+          <button type="button" class="rst-status-tab" data-view="done" title="Tours and taxis that are done">Done <span class="rst-tab-cnt"></span></button>
+          <button type="button" class="rst-status-tab" data-view="cancelled" title="Tours and taxis that were cancelled">Cancelled <span class="rst-tab-cnt"></span></button>
         </div>
         <div class="finance-cards-wrap">
           <div class="finance-cards-area" id="hto-list"></div>
@@ -13961,15 +13962,15 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
       <div id="hotel-companies-view" style="display:none;flex-direction:column;flex:1;overflow:hidden">
         <div class="finance-toolbar htl-toolbar">
           <div class="htl-seg" id="hco-seg" role="group" aria-label="Agents and companies, invoices and websites">
-            <button type="button" class="htl-seg-btn active" data-hco-part="companies" aria-pressed="true"><i class="fa fa-building"></i> Agents &amp; Companies</button>
-            <button type="button" class="htl-seg-btn" data-hco-part="invoices" aria-pressed="false"><i class="fa fa-file-invoice"></i> Invoices</button>
-            <button type="button" class="htl-seg-btn" data-hco-part="websites" aria-pressed="false"><i class="fa fa-globe"></i> Websites</button>
+            <button type="button" class="htl-seg-btn active" data-hco-part="companies" title="Who sends you guests, with their room prices and credit" aria-pressed="true"><i class="fa fa-building"></i> Agents &amp; Companies</button>
+            <button type="button" class="htl-seg-btn" data-hco-part="invoices" title="Invoices to agents and companies" aria-pressed="false"><i class="fa fa-file-invoice"></i> Invoices</button>
+            <button type="button" class="htl-seg-btn" data-hco-part="websites" title="Money that booking websites owe you" aria-pressed="false"><i class="fa fa-globe"></i> Websites</button>
           </div>
           <div class="finance-search-wrap" data-part="invoices" style="display:none">
             <i class="fa fa-magnifying-glass"></i>
             <input type="text" id="hin-search" maxlength="120" placeholder="Search company, invoice, month...">
           </div>
-          <button type="button" class="finance-create-btn" id="hin-make" data-part="invoices" style="display:none"><i class="fa fa-plus"></i> <span>Make Invoice</span></button>
+          <button type="button" class="finance-create-btn" id="hin-make" title="Put the stays of one company on a monthly invoice" data-part="invoices" style="display:none"><i class="fa fa-plus"></i> <span>Make Invoice</span></button>
           <div class="finance-search-wrap" data-part="websites" style="display:none">
             <i class="fa fa-magnifying-glass"></i>
             <input type="text" id="hwp-search" maxlength="120" placeholder="Search website, guest, booking number...">
@@ -13978,14 +13979,14 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <i class="fa fa-magnifying-glass"></i>
             <input type="text" id="hco-search" maxlength="120" placeholder="Search name, contact, phone...">
           </div>
-          <button type="button" class="finance-create-btn" id="hco-add" data-part="companies"><i class="fa fa-plus"></i> <span>Add Agent or Company</span></button>
+          <button type="button" class="finance-create-btn" id="hco-add" title="Add a travel agent or company that sends you guests" data-part="companies"><i class="fa fa-plus"></i> <span>Add Agent or Company</span></button>
         </div>
         <div class="rst-status-tabs" id="hin-tabs" data-part="invoices" style="display:none">
-          <button type="button" class="rst-status-tab active" data-tab="all">All <span class="rst-tab-cnt"></span></button>
-          <button type="button" class="rst-status-tab" data-tab="open">To pay <span class="rst-tab-cnt"></span></button>
-          <button type="button" class="rst-status-tab" data-tab="overdue">Overdue <span class="rst-tab-cnt"></span></button>
-          <button type="button" class="rst-status-tab" data-tab="paid">Paid <span class="rst-tab-cnt"></span></button>
-          <button type="button" class="rst-status-tab" data-tab="cancelled">Cancelled <span class="rst-tab-cnt"></span></button>
+          <button type="button" class="rst-status-tab active" data-tab="all" title="Every invoice">All <span class="rst-tab-cnt"></span></button>
+          <button type="button" class="rst-status-tab" data-tab="open" title="Invoices that are not fully paid">To pay <span class="rst-tab-cnt"></span></button>
+          <button type="button" class="rst-status-tab" data-tab="overdue" title="Not fully paid, and the pay date has passed">Overdue <span class="rst-tab-cnt"></span></button>
+          <button type="button" class="rst-status-tab" data-tab="paid" title="Invoices that are fully paid">Paid <span class="rst-tab-cnt"></span></button>
+          <button type="button" class="rst-status-tab" data-tab="cancelled" title="Invoices that were cancelled">Cancelled <span class="rst-tab-cnt"></span></button>
         </div>
         <div class="finance-cards-wrap">
           <div class="finance-cards-area" id="hco-list" data-part="companies"></div>
@@ -13999,11 +14000,11 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
       <div id="hotel-rooms-view" style="display:none;flex-direction:column;flex:1;overflow:hidden">
         <div class="finance-toolbar htl-toolbar">
           <div class="htl-seg" id="htl-seg" role="group" aria-label="Rooms and rates">
-            <button type="button" class="htl-seg-btn active" data-htl-view="rooms" aria-pressed="true"><i class="fa fa-bed"></i> Rooms</button>
-            <button type="button" class="htl-seg-btn" data-htl-view="types" aria-pressed="false"><i class="fa fa-layer-group"></i> Room types</button>
-            <button type="button" class="htl-seg-btn" data-htl-view="seasons" aria-pressed="false"><i class="fa fa-calendar-days"></i> Seasonal rates</button>
-            <button type="button" class="htl-seg-btn" data-htl-view="packages" aria-pressed="false"><i class="fa fa-mug-saucer"></i> Packages</button>
-            <button type="button" class="htl-seg-btn" data-htl-view="extras" aria-pressed="false"><i class="fa fa-bell-concierge"></i> Services &amp; Items</button>
+            <button type="button" class="htl-seg-btn active" data-htl-view="rooms" title="All rooms, who is in them and if they are clean" aria-pressed="true"><i class="fa fa-bed"></i> Rooms</button>
+            <button type="button" class="htl-seg-btn" data-htl-view="types" title="Kinds of rooms, such as Deluxe or Twin, with their price" aria-pressed="false"><i class="fa fa-layer-group"></i> Room types</button>
+            <button type="button" class="htl-seg-btn" data-htl-view="seasons" title="Other room prices between two dates, such as December" aria-pressed="false"><i class="fa fa-calendar-days"></i> Seasonal rates</button>
+            <button type="button" class="htl-seg-btn" data-htl-view="packages" title="What comes with the room, such as breakfast or half board" aria-pressed="false"><i class="fa fa-mug-saucer"></i> Packages</button>
+            <button type="button" class="htl-seg-btn" data-htl-view="extras" title="What guests can ask for: laundry, towels, an iron" aria-pressed="false"><i class="fa fa-bell-concierge"></i> Services &amp; Items</button>
           </div>
           <div class="finance-search-wrap" id="htl-search-wrap">
             <i class="fa fa-magnifying-glass"></i>
@@ -14013,17 +14014,17 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <button type="button" class="htl-btn" id="htl-billing" title="Service charge, tax and text on the bill"><i class="fa fa-percent"></i> <span>Bill settings</span></button>
           <button type="button" class="htl-btn" id="htl-currency" title="Rates to take payments in USD and EUR"><i class="fa fa-money-bill-transfer"></i> <span>USD and EUR</span></button>
           <button type="button" class="htl-btn" id="htl-messages" title="Texts of the messages to guests, check-in time and hotel rules"><i class="fa fa-envelope"></i> <span>Message settings</span></button>
-          <button class="finance-create-btn" id="htl-add">
+          <button class="finance-create-btn" id="htl-add" title="Add one room, such as 101">
             <i class="fa fa-plus"></i> <span id="htl-add-label">Add Room</span>
           </button>
         </div>
         <div class="rst-status-tabs" id="htl-status-tabs">
-          <button class="rst-status-tab active" data-status="all">All <span class="rst-tab-cnt"></span></button>
-          <button class="rst-status-tab" data-status="vacant">Vacant <span class="rst-tab-cnt"></span></button>
-          <button class="rst-status-tab" data-status="occupied">Occupied <span class="rst-tab-cnt"></span></button>
-          <button class="rst-status-tab" data-status="clean">Clean <span class="rst-tab-cnt"></span></button>
-          <button class="rst-status-tab" data-status="dirty">Dirty <span class="rst-tab-cnt"></span></button>
-          <button class="rst-status-tab" data-status="out_of_order">Out of order <span class="rst-tab-cnt"></span></button>
+          <button class="rst-status-tab active" data-status="all" title="Every room">All <span class="rst-tab-cnt"></span></button>
+          <button class="rst-status-tab" data-status="vacant" title="Rooms without a guest that can be used">Vacant <span class="rst-tab-cnt"></span></button>
+          <button class="rst-status-tab" data-status="occupied" title="Rooms with a guest">Occupied <span class="rst-tab-cnt"></span></button>
+          <button class="rst-status-tab" data-status="clean" title="Rooms that are clean">Clean <span class="rst-tab-cnt"></span></button>
+          <button class="rst-status-tab" data-status="dirty" title="Rooms that need cleaning">Dirty <span class="rst-tab-cnt"></span></button>
+          <button class="rst-status-tab" data-status="out_of_order" title="Rooms that cannot be used now">Out of order <span class="rst-tab-cnt"></span></button>
         </div>
         <div class="finance-cards-wrap">
           <div class="finance-cards-area" id="htl-list"></div>
@@ -14035,15 +14036,15 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
       <div id="hotel-reports-view" style="display:none;flex-direction:column;flex:1;overflow:hidden">
         <div class="finance-toolbar rrp-toolbar">
           <div class="rrp-pages" id="hre-pages" role="tablist">
-            <button type="button" role="tab" data-hre-page="overview">Overview</button>
-            <button type="button" role="tab" data-hre-page="occupancy">Occupancy</button>
-            <button type="button" role="tab" data-hre-page="income">Income</button>
-            <button type="button" role="tab" data-hre-page="room-types">Room Types</button>
-            <button type="button" role="tab" data-hre-page="payments">Payments</button>
-            <button type="button" role="tab" data-hre-page="bookings">Bookings</button>
-            <button type="button" role="tab" data-hre-page="discounts">Discounts</button>
-            <button type="button" role="tab" data-hre-page="tours">Tours &amp; Taxi</button>
-            <button type="button" role="tab" data-hre-page="sources">Booking Sources</button>
+            <button type="button" role="tab" data-hre-page="overview" title="The most important numbers in one place">Overview</button>
+            <button type="button" role="tab" data-hre-page="occupancy" title="How full the hotel was">Occupancy</button>
+            <button type="button" role="tab" data-hre-page="income" title="Income from rooms, packages, charges, restaurant and tours">Income</button>
+            <button type="button" role="tab" data-hre-page="room-types" title="Nights sold and income of each room type">Room Types</button>
+            <button type="button" role="tab" data-hre-page="payments" title="Money received, given back and still to pay">Payments</button>
+            <button type="button" role="tab" data-hre-page="bookings" title="New bookings, cancelled bookings and no-shows">Bookings</button>
+            <button type="button" role="tab" data-hre-page="discounts" title="Discounts that were given">Discounts</button>
+            <button type="button" role="tab" data-hre-page="tours" title="Tours and taxis, and what you earned from them">Tours &amp; Taxi</button>
+            <button type="button" role="tab" data-hre-page="sources" title="Where your guests booked, and the commission">Booking Sources</button>
           </div>
           <select id="hre-period" class="rst-order-type-sel" title="Dates">
             <option value="today">Today</option>
@@ -14059,7 +14060,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           </span>
           <span class="rrp-live" id="hre-live"></span>
           <div class="rrp-dl" id="hre-dl">
-            <button type="button" class="rsv-btn" id="hre-download" aria-haspopup="menu" aria-expanded="false" disabled><i class="fa fa-download"></i> Download</button>
+            <button type="button" class="rsv-btn" id="hre-download" title="Save this report as a PDF or a spreadsheet" aria-haspopup="menu" aria-expanded="false" disabled><i class="fa fa-download"></i> Download</button>
             <div class="rrp-dl-menu" id="hre-dl-menu" role="menu" hidden>
               <button type="button" role="menuitem" data-hre-format="pdf"><i class="fa fa-file-pdf"></i> PDF document</button>
               <button type="button" role="menuitem" data-hre-format="csv"><i class="fa fa-file-csv"></i> Spreadsheet (CSV)</button>
@@ -29866,6 +29867,7 @@ def zeebroo_webhook():
 <script src="js/restaurant-waste.js"></script>
 <script src="js/date-time-popup.js"></script>
 <script src="js/hotel-tab.js"></script>
+<script src="js/hover-tip.js"></script>
 <script src="js/hotel-reports.js"></script>
 <script src="js/hotel-rooms.js"></script>
 <script src="js/hotel-problems.js"></script>

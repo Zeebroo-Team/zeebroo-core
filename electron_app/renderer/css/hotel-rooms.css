@@ -7,7 +7,7 @@
   height: 28px; padding: 0 12px; flex-shrink: 0; border: 1px solid var(--border); border-radius: 7px;
   background: var(--surface); color: var(--text); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer;
 }
-.htl-btn:hover { border-color: var(--accent); color: var(--accent); }
+.htl-btn:hover:where(:not(:disabled)) { background: color-mix(in srgb, var(--text) 6%, var(--surface)); }
 .htl-btn.is-icon { width: 28px; padding: 0; }
 .htl-btn:disabled { opacity: .6; cursor: default; }
 .mac-window.htl-window { width: 560px; }

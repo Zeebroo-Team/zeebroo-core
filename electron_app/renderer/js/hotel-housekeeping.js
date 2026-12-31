@@ -142,7 +142,7 @@ window.HotelHousekeeping = (() => {
     const none = '<span class="htl-none">-</span>';
     const problems = r.problems.join(', ');
     return `<tr class="${on ? 'is-on' : ''}${done ? ' is-done' : ''}" data-id="${r.id}">
-      ${withCheck ? `<td class="hhk-col-check">${done ? '' : `<button type="button" class="hhk-check" data-hhk="pick" aria-pressed="${on}" aria-label="Select room ${name}"><i class="fa ${on ? 'fa-circle-check' : 'fa-circle'}"></i></button>`}</td>` : ''}
+      ${withCheck ? `<td class="hhk-col-check">${done ? '' : `<button type="button" class="hhk-check" data-hhk="pick" title="Select this room" aria-pressed="${on}" aria-label="Select room ${name}"><i class="fa ${on ? 'fa-circle-check' : 'fa-circle'}"></i></button>`}</td>` : ''}
       <td class="htl-col-room"><div><span class="htl-room-no" title="${name}">${escHtml(r.name)}</span><span>${twoLines(r.type_name || 'No room type')}</span></div></td>
       <td class="htl-col-floor${floor ? '' : ' is-none'}" data-label="Floor">${floor ? `<span title="${escAttr(floor)}">${escHtml(floor)}</span>` : none}</td>
       <td class="hhk-col-status"><span class="htl-pill is-${tone}">${stage}</span></td>
@@ -150,9 +150,9 @@ window.HotelHousekeeping = (() => {
       <td class="hhk-col-who" data-label="${done ? 'Cleaned by' : 'Cleaner'}">${done ? (r.staff ? twoLines(r.staff) : none)
         : `<button type="button" class="hhk-who" data-hhk="who" title="${escAttr(r.staff || 'Choose cleaner')}"><span>${escHtml(r.staff || 'Choose')}</span> <i class="fa fa-chevron-right"></i></button>`}</td>
       <td class="hhk-col-time${time ? '' : ' is-none'}" data-label="Time"><div>${time ? twoLines(clock(time), done ? 'Finished' : 'Started') : none}</div></td>
-      <td class="hhk-acts"><div>${done ? '<button type="button" class="htl-btn" data-hhk="undo"><i class="fa fa-rotate-left"></i> Undo</button>'
-        : `${r.started_at ? '' : '<button type="button" class="htl-btn" data-hhk="start"><i class="fa fa-play"></i> Start cleaning</button>'}
-          <button type="button" class="htl-btn is-main" data-hhk="finish"><i class="fa fa-check"></i> Clean</button>`}
+      <td class="hhk-acts"><div>${done ? '<button type="button" class="htl-btn" data-hhk="undo" title="Put the room back on the list"><i class="fa fa-rotate-left"></i> Undo</button>'
+        : `${r.started_at ? '' : '<button type="button" class="htl-btn" data-hhk="start" title="Somebody is cleaning this room now"><i class="fa fa-play"></i> Start cleaning</button>'}
+          <button type="button" class="htl-btn is-main" data-hhk="finish" title="The room is clean now"><i class="fa fa-check"></i> Clean</button>`}
         <button type="button" class="htl-btn is-icon" data-hhk="problem" title="Report a problem" aria-label="Report a problem in room ${name}"><i class="fa fa-screwdriver-wrench"></i></button></div></td>
     </tr>`;
   }
@@ -162,7 +162,7 @@ window.HotelHousekeeping = (() => {
     const groups = GROUPS.map(g => {
       const mine = rooms.filter(r => r.group === g.key).sort(byFloor);
       return mine.length ? `<tbody><tr class="hhk-group"><th colspan="${withCheck ? 8 : 7}" scope="rowgroup"><div class="htl-floor-head">${g.title}<span>${[plural(mine.length, 'room'), g.text].filter(Boolean).join(' - ')}</span>
-        ${g.key === 'done' ? '' : `<button type="button" class="hhk-link" data-hhk="group" data-group="${g.key}">Select all</button>`}</div></th></tr>
+        ${g.key === 'done' ? '' : `<button type="button" class="hhk-link" data-hhk="group" title="Select all rooms in this group" data-group="${g.key}">Select all</button>`}</div></th></tr>
         ${mine.map(r => rowHtml(r, withCheck)).join('')}</tbody>` : '';
     }).join('');
     return `<div class="htl-rooms"><table class="htl-table hhk-table"><thead><tr>${withCheck ? '<th></th>' : ''}<th>Room</th><th>Floor</th><th>Status</th><th>Why</th><th>Cleaner</th><th>Time</th><th></th></tr></thead>${groups}</table></div>`;
@@ -182,8 +182,8 @@ window.HotelHousekeeping = (() => {
     const n = st.picked.size, left = st.rooms.filter(isOpen).length;
     $('#hhk-bar').classList.toggle('is-on', n > 0);
     $('#hhk-bar').innerHTML = n ? `<b>${plural(n, 'room')} selected</b>
-      <button type="button" class="htl-btn" data-hhk="clear">Clear</button>
-      <button type="button" class="htl-btn is-main" data-hhk="assign"><i class="fa fa-user"></i> Choose cleaner</button>`
+      <button type="button" class="htl-btn" data-hhk="clear" title="Select no rooms">Clear</button>
+      <button type="button" class="htl-btn is-main" data-hhk="assign" title="Choose who cleans the selected rooms"><i class="fa fa-user"></i> Choose cleaner</button>`
       : `<span>${left} to clean, ${st.rooms.length - left} done today</span>`;
   }
 
