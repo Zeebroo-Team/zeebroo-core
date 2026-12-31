@@ -43,6 +43,21 @@ it('makes the browser revalidate renderer assets so edits show up at once', func
         ->assertStatus(304);
 });
 
+it('gives every script and style an address that changes with the file', function () {
+    $html = $this->get('/pos-app')->getContent();
+    $dir = base_path('electron_app/renderer');
+
+    preg_match_all('~<(?:script|link)\b[^>]*\s(?:src|href)="((?:js|css)/[^"]+)"~', $html, $found);
+
+    expect(count($found[1]))->toBeGreaterThan(100);
+    foreach ($found[1] as $address) {
+        [$file, $version] = explode('?v=', $address) + [1 => null];
+        expect($version)->toBe((string) filemtime("$dir/$file"), $address);
+    }
+
+    $this->get('/pos-app/'.$found[1][0])->assertOk();
+});
+
 it('returns 404 for missing files, path traversal and disallowed types', function (string $path) {
     $this->get($path)->assertNotFound();
 })->with([
