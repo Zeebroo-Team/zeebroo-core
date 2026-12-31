@@ -12,10 +12,12 @@ const API = (() => {
     const b = window.crypto.getRandomValues(new Uint8Array(16)); // a browser without https has no randomUUID
     return Array.from(b, x => x.toString(16).padStart(2, '0')).join('');
   }
-  // The hotel's own actions, and the two the restaurant till does for a hotel guest. Other writes
+  // The hotel's own actions, the two the restaurant till does for a hotel guest, and paying a part
+  // of a split bill (it needs internet, so it is never queued). Other writes
   // of the till get their key in electron_app/offline.js.
   const isHotelWrite = (method, path, body) => method !== 'GET' && !HOTEL_READS.test(path) && (path.startsWith('/hotel/')
     || path === '/restaurant/orders/charge-to-room'
+    || path === '/restaurant/orders/pay-part'
     || (path === '/restaurant/orders' && body?.order_type === 'room_service'));
   async function sendHotelWrite(method, path, body) {
     const action = `${method} ${path} ${JSON.stringify(body)}`;

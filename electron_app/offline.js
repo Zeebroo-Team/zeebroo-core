@@ -96,6 +96,20 @@ const DETAIL_WARM_LISTS = [
   '/jobs/orders?q=&status=open&page=1',
 ];
 const DETAIL_WARM_MAX = 25;
+// Restaurant: only for businesses with the restaurant feature. The menu, tables and
+// open orders come with every refresh; the other screens every 30 minutes.
+const RST_LIVE_PATHS = [
+  '/restaurant/orders/bootstrap', '/restaurant/tables', '/restaurant/sold-out',
+  '/restaurant/orders?q=&status=all&page=1&type=all&per_page=100',
+  '/restaurant/orders?status=unpaid&type=dine_in&per_page=100',
+  '/restaurant/orders?status=unpaid&type=takeaway,delivery,room_service&per_page=100&page=1',
+  '/restaurant/orders?status=open&per_page=100&stations=1',
+];
+const RST_WARM_PATHS = [
+  '/restaurant/menu-items?q=&status=all&page=1&per_page=100', '/restaurant/menu-categories?q=', '/restaurant/menus',
+  '/restaurant/ingredients?q=', '/restaurant/settings', '/restaurant/kitchen-display', '/restaurant/delivery-services',
+  '/restaurant/outsource/items',
+];
 const DETAIL_WARM_MS  = 6 * 3600 * 1000;
 // CRM: fetched only for businesses that can read /crm/projects. Paths must match api.js exactly.
 const CRM_WARM_PATHS = [
@@ -992,16 +1006,24 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
       sales.hourly = Array.from({ length: 24 }, () => ({ count: 0, revenue: 0 }));
     }
     const round = v => Math.round(v * 100) / 100;
-    for (const e of s.outbox) {
-      const soldAt = new Date(e.sold_at);
-      if (e.voided || soldAt.toDateString() !== today) continue;
+    const made = [
+      ...s.outbox.filter(e => !e.voided).map(e => ({
+        e, soldAt: new Date(e.sold_at), total: Number(e.receipt?.total || 0), m: e.body?.payment_method || 'cash',
+        items: (e.body?.items || []).reduce((a, i) => a + Number(i.quantity || 0), 0),
+      })),
+      // Restaurant orders paid offline. A transfer or the delivery app is a card sale, as in OrderService::recordSale
+      ...s.writes.filter(w => RST_PAID.test(splitPath(w.path || '')[0])).map(w => ({
+        e: w, soldAt: new Date(w.created_at), total: Number(w.amount ?? w.body?.amount_tendered ?? 0),
+        m: ['transfer', 'app'].includes(w.body?.payment_method) ? 'card' : w.body?.payment_method || 'cash', items: Number(w.item_count || 0),
+      })),
+    ];
+    for (const { e, soldAt, total, m, items } of made) {
+      if (soldAt.toDateString() !== today) continue;
       // Already counted by the cached server numbers?
       if (e.status === 'synced' && new Date(e.synced_at).getTime() <= hit.at) continue;
-      const total = Number(e.receipt?.total || 0);
-      const m = e.body?.payment_method || 'cash';
       sales.count = (sales.count || 0) + 1;
       sales.revenue = round((sales.revenue || 0) + total);
-      sales.items_sold = (sales.items_sold || 0) + (e.body?.items || []).reduce((a, i) => a + Number(i.quantity || 0), 0);
+      sales.items_sold = (sales.items_sold || 0) + items;
       sales.by_method = sales.by_method || {};
       const bm = sales.by_method[m] || { count: 0, total: 0 };
       sales.by_method[m] = { count: bm.count + 1, total: round(bm.total + total) };
@@ -1993,6 +2015,11 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
     if (pathname === '/cash-drawer') return { status: 200, offline: true, body: { data: localCashDrawer(s) } };
     if (pathname === '/eod' && s.cache['/eod']) return localEod(s, s.cache['/eod']);
 
+    if (pathname === RST_ORDERS) return localRstOrders(s, params);
+    if (pathname === RST_ITEMS) return localRstMenuItems(s, params);
+    const rstMatch = pathname.match(/^\/restaurant\/orders\/(-?\d+)$/);
+    if (rstMatch) return localRstOrder(s, rstMatch[1]);
+
     if (pathname === JOBS) return localJobsList(s, params);
     const jobMatch = pathname.match(/^\/jobs\/orders\/(-?\d+)$/);
     if (jobMatch && !s.cache[p]) { const local = localJobDetail(s, jobMatch[1]); if (local) return local; }
@@ -2791,6 +2818,8 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
       const path = splitPath(w.path || '')[0];
       const b = w.body || {};
       if (path === JOBS && (b.advance_method || 'cash') === 'cash') extra += Number(b.advance_amount || 0);
+      // Restaurant orders paid in cash
+      else if (RST_PAID.test(path) && b.payment_method === 'cash') extra += Number(w.amount ?? b.amount_tendered ?? 0);
       else if (/^\/jobs\/orders\/-?\d+\/payments$/.test(path) && (b.payment_method || 'cash') === 'cash') extra += (b.type === 'refund' ? -1 : 1) * Number(b.amount || 0);
     }
     data.cash_sales = Math.round((Number(data.cash_sales || 0) + extra) * 100) / 100;
@@ -2991,6 +3020,7 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
 
   function applyGenericEffect(m, t, body, s, tempId) {
     const ok = (data, status = 200) => ({ status, offline: true, body: { message: SAVED_OFFLINE_MSG, data } });
+    if (t.collection === RST_ORDERS && t.id !== null) return ok(rstOrderEffect(m, t, body, s));
     const fields = primitiveFields(body);
     const now = new Date().toISOString();
     let touched = [];
@@ -3010,6 +3040,7 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
       const detail = { ...blankLike(cachedDetailSample(s, t.collection)), ...row, ...extras.detail };
       s.cache[detailKey] = { at: Date.now(), body: { data: detail } };
       saveCacheKeys([...touched, detailKey]);
+      if (t.collection === RST_ORDERS) rstSyncTable(s, detail.table?.id);
       return ok(JSON.parse(JSON.stringify(detail)), 201);
     }
 
@@ -3037,8 +3068,11 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
     const detail = s.cache[detailKey]?.body?.data;
     const status = t.rest[0] === 'status' && typeof body?.status === 'string' ? body.status
       : (m === 'POST' && t.rest.length === 1 ? ACTION_STATUS[t.rest[0]] : null);
+    // Restaurant → Menu Items: a dish switched on or off
+    const rstToggle = t.collection === RST_ITEMS && t.rest[0] === 'toggle';
     const change = r => {
       if (!t.rest.length) Object.assign(r, fields);
+      else if (rstToggle) r.is_available = !r.is_available;
       else if (status && t.collection === SVC_REQ) Object.assign(r, svcStatusView(status));
       else if (status) {
         r.status = status;
@@ -3052,7 +3086,7 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
         found.holder[found.key] = left;
       });
       if (s.cache[detailKey]) { delete s.cache[detailKey]; touched.push(detailKey); }
-    } else if (!t.rest.length || status) {
+    } else if (!t.rest.length || status || rstToggle) {
       touched = eachCachedList(s, t.collection, rows => {
         const r = rows.find(x => String(x.id) === String(t.id));
         if (!r) return false;
@@ -3086,24 +3120,6 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
         return ok(job.view || { id: t.id, ...fields });
       }
     }
-    // Dishes added to a restaurant order that is still waiting for the kitchen
-    if (t.collection === RST_ORDERS && t.id !== null && t.rest[0] === 'items' && t.rest.length === 1 && m === 'POST') {
-      const items = rstOfflineItems(body?.items, s);
-      const add = o => {
-        o.items = [...(o.items || []), ...items.map(i => ({ ...i }))];
-        const paid = Number(o.paid_amount) || 0;
-        const sums = rstOfflineTotals(o, s);
-        Object.assign(o, sums, { paid_amount: paid, balance: Math.round((sums.total - paid) * 100) / 100, parts_paid: o.parts_paid || 0, split_mode: o.split_mode || null });
-      };
-      touched = eachCachedList(s, t.collection, rows => {
-        const r = rows.find(x => String(x.id) === String(t.id));
-        if (!r) return false;
-        add(r);
-      });
-      if (detail && typeof detail === 'object') { add(detail); touched.push(detailKey); }
-      if (touched.length) saveCacheKeys(touched);
-      return ok({ items });
-    }
     if (touched.length) saveCacheKeys(touched);
     return ok(row || (detail && typeof detail === 'object' ? detail : { id: t.id, ...fields }));
   }
@@ -3112,6 +3128,204 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
   // opened, printed and paid before it uploads. The server works out the real
   // figures (OrderService::recalculate).
   const RST_ORDERS = '/restaurant/orders';
+  const RST_ITEMS  = '/restaurant/menu-items';
+  const RST_PAID   = /^\/restaurant\/orders\/-?\d+\/complete$/;
+  const RST_FLOW   = ['pending', 'preparing', 'ready', 'served'];
+  const RST_COLORS = { pending: '#f59e0b', preparing: '#3b82f6', ready: '#8b5cf6', served: '#22c55e', paid: '#6b7280', cancelled: '#ef4444' };
+  const rstOpen    = o => !['paid', 'cancelled'].includes(o.status);
+
+  // Does this order belong on this list? The same rules as OrderApiController::index.
+  function rstOnList(o, params) {
+    const status = params.get('status') || 'all';
+    if (status === 'open' ? !rstOpen(o) || o.status === 'served'
+      : status === 'unpaid' ? !rstOpen(o)
+      : status !== 'all' && o.status !== status) return false;
+    const type = params.get('type') || 'all';
+    if (type !== 'all' && !type.split(',').includes(o.order_type)) return false;
+    if (params.get('table_id') && String(o.table?.id) !== params.get('table_id')) return false;
+    const bill = params.get('bill');
+    return !bill || String(o.id) === bill || String(o.bill_order_id) === bill;
+  }
+
+  // Every order this PC knows, each in its newest copy. Reads the downloaded lists
+  // oldest first: an order missing from a later full list it should be on was paid,
+  // moved or cancelled on another till, so its old copy goes. Changes made here
+  // (offline_at) stand until a list from after their upload.
+  function rstKnownOrders(s) {
+    const known   = new Map();
+    const waiting = new Set(s.writes.filter(w => w.collection === RST_ORDERS && w.status === 'pending')
+      .map(w => parseTarget(w.method, splitPath(w.path)[0]).id).filter(id => id !== null));
+    const ours    = (o, at) => o.id < 0 || waiting.has(o.id) || (o.offline_at || 0) > at;
+    const put     = (o, at) => {
+      const have = known.get(o.id);
+      if (have?.offline_at && !(o.offline_at >= have.offline_at) && ours(have, at)) return;
+      known.set(o.id, o);
+    };
+    const copies = Object.entries(s.cache).filter(([k]) => k.startsWith(RST_ORDERS)).sort((a, b) => a[1].at - b[1].at);
+    let counts = null, countsAt = 0;
+    for (const [key, hit] of copies) {
+      const [pathname, params] = splitPath(key);
+      const data = hit.body?.data;
+      if (pathname === RST_ORDERS && Array.isArray(data)) {
+        const whole = !params.get('q') && Number(params.get('page') || 1) === 1 && (hit.body.meta?.last_page || 1) === 1;
+        if (whole) {
+          const here = new Set(data.map(o => o.id));
+          known.forEach((o, id) => { if (!here.has(id) && !ours(o, hit.at) && rstOnList(o, params)) known.delete(id); });
+        }
+        data.forEach(o => put(o, hit.at));
+        if (hit.body.status_counts) { counts = hit.body.status_counts; countsAt = hit.at; }
+      } else if (/^\/restaurant\/orders\/-?\d+$/.test(pathname) && data?.id) put(data, hit.at);
+    }
+    // The server's counts, plus what was done here since
+    counts = { ...(counts || {}) };
+    known.forEach(o => {
+      if (!o.offline_at || !ours(o, countsAt)) return;
+      if (o.offline_from) counts[o.offline_from] = Math.max(0, (counts[o.offline_from] || 0) - 1);
+      counts[o.status] = (counts[o.status] || 0) + 1;
+    });
+    return { orders: [...known.values()], counts };
+  }
+
+  // The order lists offline (Orders, tables, open bills, kitchen), whatever filter was picked.
+  function localRstOrders(s, params) {
+    const lists = Object.entries(s.cache).filter(([k]) => splitPath(k)[0] === RST_ORDERS).map(([, hit]) => hit);
+    const { orders, counts } = rstKnownOrders(s);
+    if (!lists.length && !orders.length) return null;
+    const words = String(params.get('q') || '').toLowerCase().trim();
+    let rows = orders.filter(o => rstOnList(o, params)
+      && (!words || [o.order_number, o.customer_name, o.room_name, o.customer_phone, o.delivery_address].some(v => String(v || '').toLowerCase().includes(words))));
+    const rank = o => (o.id > 0 ? o.id : 1e15 - o.id);
+    rows.sort((a, b) => new Date(b.created_at) - new Date(a.created_at) || rank(b) - rank(a));
+    const total   = rows.length;
+    const kitchen = params.get('stations') === '1';
+    const size    = kitchen ? Math.max(1, total) : Math.min(100, Math.max(1, Number(params.get('per_page')) || 25));
+    const last    = Math.max(1, Math.ceil(total / size));
+    const page    = kitchen ? 1 : Math.min(last, Math.max(1, Number(params.get('page')) || 1));
+    rows = JSON.parse(JSON.stringify(rows.slice((page - 1) * size, page * size)));
+    if (kitchen) rstTagStations(rows, s);
+    const newest = lists.reduce((a, h) => (!a || h.at > a.at ? h : a), null);
+    return {
+      status: 200, offline: true, cachedAt: newest?.at,
+      body: {
+        data: rows,
+        meta: { current_page: page, last_page: last, per_page: size, total, from: rows.length ? (page - 1) * size + 1 : null, to: rows.length ? (page - 1) * size + rows.length : null },
+        status_counts: counts, currency: newest?.body?.currency || rstSetup(s).currency || '',
+      },
+    };
+  }
+
+  // Which station makes each dish (OrderApiController::withStations)
+  function rstTagStations(rows, s) {
+    const { stations = [], categories = [] } = rstSetup(s);
+    if (!stations?.length) return;
+    const byDish = {};
+    categories.forEach(c => {
+      const station = stations.find(x => (x.category_ids || []).map(Number).includes(Number(c.id)));
+      if (station) (c.items || []).forEach(i => { byDish[i.id] = station.id; });
+    });
+    const tag = i => { i.station_id = byDish[i.menu_item_id] || i.station_id || stations[0].id; };
+    rows.forEach(o => (o.items || []).forEach(i => { tag(i); (i.combo_items || []).forEach(tag); }));
+  }
+
+  function localRstOrder(s, id) {
+    const order = rstKnownOrders(s).orders.find(o => String(o.id) === String(id));
+    return order ? { status: 200, offline: true, body: { data: JSON.parse(JSON.stringify(order)) } } : null;
+  }
+
+  // Menu Items offline: availability and category filters, as on the server
+  function localRstMenuItems(s, params) {
+    const status = params.get('status'), category = params.get('category');
+    params = new URLSearchParams(params);
+    params.delete('category');
+    params.set('status', 'all');
+    const res = localListFallback(s, RST_ITEMS, params);
+    if (!res || (!category && !['available', 'unavailable'].includes(status))) return res;
+    res.body.data = res.body.data.filter(i => (!category || (i.categories || []).some(c => String(c.id) === category))
+      && (status !== 'available' || i.is_available) && (status !== 'unavailable' || !i.is_available));
+    Object.assign(res.body.meta || {}, { total: res.body.data.length, current_page: 1, last_page: 1 });
+    return res;
+  }
+
+  // Occupied while an unpaid order is on it, free after the last one (TableStatusService)
+  function rstSyncTable(s, tableId) {
+    if (!tableId) return;
+    const busy = rstKnownOrders(s).orders.some(o => rstOpen(o) && o.table?.id === tableId);
+    const keys = [];
+    [[`${RST_ORDERS}/bootstrap`, d => d?.tables], ['/restaurant/tables', d => d]].forEach(([key, pickRows]) => {
+      const rows = pickRows(s.cache[key]?.body?.data);
+      const table = Array.isArray(rows) ? rows.find(x => x.id === tableId) : null;
+      if (!table) return;
+      if (busy) table.status = 'occupied';
+      else if (table.status === 'occupied') table.status = 'available';
+      keys.push(key);
+    });
+    if (keys.length) saveCacheKeys(keys);
+  }
+
+  // A change to an order while offline, made to every copy of it on this PC. Returns the answer's data.
+  function rstOrderEffect(m, t, body, s) {
+    const action = t.rest.join('/');
+    const added  = action === 'items' && m === 'POST' ? rstOfflineItems(body?.items, s) : null;
+    const status = !t.rest.length && m === 'DELETE' ? 'cancelled'
+      : action === 'complete' ? 'paid'
+      : action === 'status' ? body?.status : null;
+    const at     = Date.now();
+    const raise  = i => (i.status !== 'cancelled' && RST_FLOW.indexOf(i.status || 'pending') < RST_FLOW.indexOf(status) ? { ...i, status } : i);
+    const change = o => {
+      if (!o.offline_at && o.id > 0) o.offline_from = o.status;
+      o.offline_at = at;
+      if (added) o.items = [...(o.items || []), ...added.map(i => ({ ...i }))];
+      if (action === 'delivery') {
+        ['delivery_address', 'delivery_fee', 'rider_name', 'delivery_ref', 'customer_name', 'customer_phone']
+          .forEach(k => { if (body?.[k] !== undefined) o[k] = body[k]; });
+      }
+      if (action === 'charges') o.service_charge_waived = !!body?.service_charge_waived;
+      if (added || ['delivery', 'charges'].includes(action)) {
+        const paid = Number(o.paid_amount) || 0;
+        const discount = o.discount || (o.discount_type ? { type: o.discount_type, value: o.discount_value, reason: o.discount_reason } : null);
+        const sums = rstOfflineTotals({ ...o, discount }, s);
+        Object.assign(o, sums, { paid_amount: paid, balance: Math.round((sums.total - paid) * 100) / 100, parts_paid: o.parts_paid || 0, split_mode: o.split_mode || null });
+      }
+      if (status) {
+        o.status = status;
+        o.status_color = RST_COLORS[status] || o.status_color;
+        o.items = (o.items || []).map(i => (i.combo_items ? { ...raise(i), combo_items: i.combo_items.map(raise) } : raise(i)));
+        if (status === 'paid') Object.assign(o, { paid_amount: o.total, balance: 0 });
+      }
+    };
+    const touched = eachCachedList(s, RST_ORDERS, rows => {
+      const o = rows.find(x => String(x.id) === String(t.id));
+      if (!o) return false;
+      change(o);
+    });
+    const detailKey = `${RST_ORDERS}/${t.id}`;
+    if (s.cache[detailKey]?.body?.data) { change(s.cache[detailKey].body.data); touched.push(detailKey); }
+    if (touched.length) saveCacheKeys(touched);
+    const order = localRstOrder(s, t.id)?.body.data;
+    if (status) rstSyncTable(s, order?.table?.id);
+    return added ? { items: added, table: order?.table || null } : order || { id: t.id };
+  }
+
+  // The sale the server will make of a paid order: its total, and how many items are on it
+  // (the discount and each charge are lines of their own, see OrderService::complete).
+  function rstPaidFigures(order) {
+    if (!order) return {};
+    const dishes = (order.items || []).reduce((a, i) => a + Number(i.quantity || 0), 0);
+    return { amount: order.total, item_count: dishes + (order.discount_amount > 0 ? 1 : 0) + (order.charge_lines || []).length };
+  }
+
+  // What Sync history calls a restaurant change
+  function rstLabel(m, t, body, s) {
+    const order = t.id === null ? null : localRstOrder(s, t.id)?.body.data;
+    const table = order?.table || (rstSetup(s).tables || []).find(x => x.id === body?.table_id);
+    const where = [order?.order_number, table?.name || order?.type_label || { takeaway: 'Takeaway', delivery: 'Delivery' }[body?.order_type]].filter(Boolean).join(' - ');
+    const what  = t.create ? 'New restaurant order' : {
+      items: 'Dishes added to order', complete: 'Restaurant order paid', delivery: 'Order delivery details', charges: 'Order service charge',
+      status: body?.status === 'cancelled' ? 'Order cancelled' : `Order ${body?.status}`,
+    }[t.rest.join('/')] || genericLabel(m, t, body);
+    return where ? `${what}: ${where}` : what;
+  }
+
   const rstSetup = s => s.cache[`${RST_ORDERS}/bootstrap`]?.body?.data || {};
 
   function rstOfflineItems(lines, s) {
@@ -3188,6 +3402,7 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
       type_label: body.order_type === 'delivery' && body.delivery_service && body.delivery_service !== 'own' ? `Delivery - ${body.delivery_service_name}`
         : { dine_in: 'Dine In', takeaway: 'Takeaway', delivery: 'Delivery', room_service: 'Room Service' }[body.order_type] || '',
       table: table ? { id: table.id, name: table.name } : null, items,
+      offline_at: Date.now(), created_at: new Date().toISOString(),
     };
     return { row: { ...row, ...rstOfflineTotals({ ...body, items }, s) }, detail: {} };
   }
@@ -3240,7 +3455,10 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
     addWrite(s, {
       id: key, kind: 'generic', method: m, path: p, body,
       temp_id: tempId, collection: t.collection,
-      label: t.collection === JOBS && t.create ? `New job: ${body.offline_ref} · ${body.customer_name || body.title || ''}` : genericLabel(m, t, body),
+      // Restaurant payments: what the order came to, for the cash drawer and today's summary
+      ...(RST_PAID.test(splitPath(p)[0]) ? rstPaidFigures(localRstOrder(s, t.id)?.body.data) : {}),
+      label: t.collection === JOBS && t.create ? `New job: ${body.offline_ref} · ${body.customer_name || body.title || ''}`
+        : t.collection === RST_ORDERS ? rstLabel(m, t, body, s) : genericLabel(m, t, body),
     });
     const res = applyGenericEffect(m, t, body, s, tempId);
     // A new job is not ready to collect yet: keep it off the "ready" lists
@@ -4153,7 +4371,9 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
               item.error = 'Waiting for its sale or customer to upload first.';
               continue;
             } else {
-              const r = await upload(box, item, item.method, resolved.path, resolved.body, item.id);
+              // A restaurant payment counts on the day it was taken, not the day it uploads
+              const sendBody = RST_PAID.test(splitPath(item.path)[0]) ? { ...resolved.body, occurred_at: item.created_at } : resolved.body;
+              const r = await upload(box, item, item.method, resolved.path, sendBody, item.id);
               if (r.stop) return;
               if (r.res && item.kind === 'customer_create') mapCustomer(box, item.temp_id, r.res.body?.data?.id);
               if (r.res && item.kind === 'product_create') mapProduct(box, item.temp_id, r.res.body?.data?.id);
@@ -4377,7 +4597,8 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
       const pendingCollections = s.writes
         // Nor does a failed installment change: other tills' payments must keep coming in
         // (a plan sold here that failed still shows from its own copy until discarded).
-        .filter(w => w.kind === 'generic' && w.status !== 'synced' && !([CRM_SCOPE, INST].includes(w.collection) && w.status === 'failed'))
+        // The same for restaurant orders: the kitchen must keep seeing the other tills' orders.
+        .filter(w => w.kind === 'generic' && w.status !== 'synced' && !([CRM_SCOPE, INST, RST_ORDERS].includes(w.collection) && w.status === 'failed'))
         .map(w => w.collection);
       const under = (p, cols) => { const pn = splitPath(p)[0]; return cols.some(c => pn === c || pn.startsWith(`${c}/`)); };
       const refreshed = [...st.refreshCollections];
@@ -4414,7 +4635,9 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
 
       // Every other tab: its lists, the screens this PC opened, recent records in full.
       const hasCrm = !!s.cache['/crm/projects'];
-      const warmed = new Set([...WARM_PATHS, ...MODULE_WARM_PATHS, ...(hasCrm ? CRM_WARM_PATHS : [])]);
+      const features = s.cache['/online/features']?.body?.data;
+      const hasRst = Array.isArray(features) && features.includes('restaurant');
+      const warmed = new Set([...WARM_PATHS, ...MODULE_WARM_PATHS, ...(hasCrm ? CRM_WARM_PATHS : []), ...RST_LIVE_PATHS, ...RST_WARM_PATHS]);
       const learned = Object.entries(s.cache)
         .filter(([k, v]) => v.used && Date.now() - v.used < LEARNED_KEEP_MS && !warmed.has(k) && learnable(k))
         .sort((a, b) => b[1].used - a[1].used)
@@ -4428,6 +4651,10 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
           if (i % 10 === 9) { st.catalogProgress = { step, done: i + 1, total: paths.length }; emit(); }
         }
       };
+      if (hasRst) {
+        await runSteps('screens', RST_LIVE_PATHS, 0);
+        await runSteps('screens', RST_WARM_PATHS, MODULE_WARM_MS);
+      }
       await runSteps('screens', MODULE_WARM_PATHS, MODULE_WARM_MS);
       if (hasCrm) await runSteps('screens', [...CRM_WARM_PATHS, ...crmBoardPaths(s)], MODULE_WARM_MS);
       await runSteps('screens', learned, LEARNED_WARM_MS);
@@ -4595,7 +4822,10 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
     if (s && (pathname === FORMS || pathname.startsWith(`${FORMS}/`))) return formWrite(m, p, body || {}, s);
     // Room service: the server checks that the guest is still in the room
     const roomService = pathname === '/restaurant/orders' && body?.order_type === 'room_service';
-    if (s && !roomService && !ONLINE_ONLY_WRITES.test(pathname)) return genericWrite(m, p, body || {}, s);
+    // Part of a split bill: the server works out what is left. Not in ONLINE_ONLY_WRITES, which
+    // would also throw away parts an older version of the app still has waiting to upload.
+    const payPart = pathname === '/restaurant/orders/pay-part';
+    if (s && !roomService && !payPart && !ONLINE_ONLY_WRITES.test(pathname)) return genericWrite(m, p, body || {}, s);
 
     const res = await net(m, p, body, opts.idempotencyKey ? { idempotencyKey: opts.idempotencyKey } : {});
     if (isUnreachable(res.status)) {

@@ -525,7 +525,10 @@ class OrderService
         });
     }
 
-    /** Take payment for an order: creates the POS sale, settles it and frees the table. */
+    /**
+     * Take payment for an order: creates the POS sale, settles it and frees the table.
+     * $paidAt: when it was really paid, for a payment taken offline and uploaded later.
+     */
     public function complete(
         Order $order,
         Business $business,
@@ -533,8 +536,9 @@ class OrderService
         string $paymentMethod,
         ?float $amountTendered = null,
         ?int $creditAccountId = null,
+        ?\DateTimeInterface $paidAt = null,
     ): Sale {
-        return DB::transaction(function () use ($order, $business, $user, $paymentMethod, $amountTendered, $creditAccountId) {
+        return DB::transaction(function () use ($order, $business, $user, $paymentMethod, $amountTendered, $creditAccountId, $paidAt) {
             // Lock the order so two tills can't take payment for it at once.
             $order = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
 
@@ -557,7 +561,7 @@ class OrderService
 
             $sale = $this->recordSale(
                 $business, $user, $paymentMethod, $amountTendered, $creditAccountId,
-                round((float) $order->total, 2), 'Restaurant Order #' . $order->order_number, $lines,
+                round((float) $order->total, 2), 'Restaurant Order #' . $order->order_number, $lines, $paidAt,
             );
             $this->markPaid($order, $sale->id, $paymentMethod);
             // An unserved order's food cost is frozen in markPaid, so fill the costs in after it
@@ -631,7 +635,9 @@ class OrderService
         float $total,
         string $notes,
         array $lines,
+        ?\DateTimeInterface $soldAt = null,
     ): Sale {
+        $soldAt ??= now();
         $total    = round($total, 2);
         // Not cash in the drawer: a transfer, or money the delivery app pays out later
         $method   = in_array($paymentMethod, ['transfer', 'app'], true) ? Sale::PAYMENT_CARD : $paymentMethod;
@@ -650,9 +656,9 @@ class OrderService
             'amount_tendered'   => $tendered,
             'change_amount'     => max(0, round($tendered - $total, 2)),
             'notes'             => $notes,
-            'sold_at'           => now(),
+            'sold_at'           => $soldAt,
             'is_settled'        => true,
-            'settled_at'        => now(),
+            'settled_at'        => $soldAt,
         ]);
 
         foreach (array_values($lines) as $sort => $line) {

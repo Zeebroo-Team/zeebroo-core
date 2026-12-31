@@ -8,6 +8,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Modules\Business\Models\Business;
+use Modules\Pos\Http\Controllers\Api\Concerns\ResolvesOfflineTime;
 use Modules\Restaurant\Http\Controllers\Concerns\PagesLists;
 use Modules\Restaurant\Http\Controllers\Concerns\ResolvesRestaurantBusiness;
 use Modules\Restaurant\Models\MenuItem;
@@ -30,7 +31,7 @@ use Illuminate\Support\Collection;
 
 class OrderApiController extends Controller
 {
-    use PagesLists, ResolvesRestaurantBusiness;
+    use PagesLists, ResolvesOfflineTime, ResolvesRestaurantBusiness;
 
     public function __construct(
         private readonly OrderService $orders,
@@ -539,6 +540,8 @@ class OrderApiController extends Controller
         $data = $request->validate([
             'payment_method'    => ['required', 'string', 'in:cash,card,transfer,app'],
             'amount_tendered'   => ['nullable', 'numeric', 'min:0'],
+            // Paid offline and uploaded later: when it really happened
+            'occurred_at'       => ['nullable', 'date'],
         ]);
 
         $sale = $this->orders->complete(
@@ -547,6 +550,7 @@ class OrderApiController extends Controller
             $request->user(),
             $data['payment_method'],
             isset($data['amount_tendered']) ? (float) $data['amount_tendered'] : null,
+            paidAt: $this->offlineOccurredAt($request),
         );
 
         // The desktop prints the bill from this (receipt number, cashier, change).
