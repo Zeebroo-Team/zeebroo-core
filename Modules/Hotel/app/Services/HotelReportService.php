@@ -40,10 +40,11 @@ class HotelReportService
         'bookings'   => ['day' => 'By day', 'month' => 'By month', 'new' => 'New bookings', 'closed' => 'Cancelled and no-shows'],
         'discounts'  => ['list' => 'Discounts'],
         'tours'      => ['month' => 'By month', 'company' => 'By company', 'service' => 'By service', 'list' => 'All tours and taxis'],
+        'sources'    => ['source' => 'By source', 'month' => 'By month', 'list' => 'All bookings'],
     ];
 
     private const TITLES = ['overview' => 'Hotel Overview', 'occupancy' => 'Occupancy', 'income' => 'Hotel Income', 'room-types' => 'Room Types',
-        'payments' => 'Hotel Payments', 'bookings' => 'Hotel Bookings', 'discounts' => 'Hotel Discounts', 'tours' => 'Tours and Taxis'];
+        'payments' => 'Hotel Payments', 'bookings' => 'Hotel Bookings', 'discounts' => 'Hotel Discounts', 'tours' => 'Tours and Taxis', 'sources' => 'Booking Sources'];
 
     private const PARTS = ['rooms' => 'Rooms', 'packages' => 'Packages', 'charges' => 'Extra charges', 'restaurant' => 'Restaurant', 'tours' => 'Tour commission',
         'discount' => 'Discounts', 'service' => 'Service charge', 'tax' => 'Tax'];
@@ -54,7 +55,7 @@ class HotelReportService
     private const DAILY_MAX = 62;
 
     public function __construct(private readonly HotelAvailabilityService $availability, private readonly HotelActivityReportService $activity,
-        private readonly HotelTourReportService $tours) {}
+        private readonly HotelTourReportService $tours, private readonly HotelSourceReportService $sources) {}
 
     /** @return list<string> */
     public static function keys(): array
@@ -70,7 +71,7 @@ class HotelReportService
     {
         $views = self::VIEWS[$key];
         $view = isset($views[$view ?? '']) ? $view : array_key_first($views);
-        $data = in_array($key, ['payments', 'bookings', 'discounts', 'tours'], true) ? [] : $this->figures($business, $from, $to, $today);
+        $data = in_array($key, ['payments', 'bookings', 'discounts', 'tours', 'sources'], true) ? [] : $this->figures($business, $from, $to, $today);
 
         $body = match ($key) {
             'overview'   => $this->overview($business, $data, $from, $to, $today),
@@ -81,6 +82,7 @@ class HotelReportService
             'bookings'   => $this->activity->bookings($business, $from, $to, $view, $tz),
             'discounts'  => $this->activity->discounts($business, $from, $to, $tz),
             'tours'      => $this->tours->report($business, $from, $to, $view),
+            'sources'    => $this->sources->report($business, $from, $to, $view, $tz),
         };
 
         return $body + [
@@ -175,7 +177,7 @@ class HotelReportService
 
         return [
             'description' => 'Rooms and packages count on each night of the stay, extra charges and restaurant orders on the day they were added. Of tours and taxis only the commission counts. '
-                .self::SALES_NOTE.' Advances kept from cancelled bookings are in the Bookings report.',
+                .self::SALES_NOTE.' Money kept from cancelled bookings is in the Bookings report.',
             'columns' => [$this->nameCol($view), ...array_map(fn (string $k, string $label) => $this->col($k, $label, 'money'), array_keys(self::PARTS), self::PARTS), $this->col('total', 'Total', 'money')],
             'rows'    => $rows,
             'totals'  => array_intersect_key($sum, array_flip($keys)),

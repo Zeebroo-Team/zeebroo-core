@@ -144,7 +144,7 @@ class HotelMessageService
             'paid'           => $money(round($paid + $b->websitePart(), 2)),
             'balance'        => $closed ? '' : $money(round($b->guestPart() - $paid, 2)),
             'given_back'     => $closed ? $money(-1 * (float) $b->payments->where('amount', '<', 0)->sum('amount')) : '',
-            'kept'           => $closed ? $money($paid) : '',
+            'kept'           => $closed ? $money(round($paid + $b->websitePart(), 2)) : '',
             'check_in_time'  => $time($house['check_in_time']),
             'check_out_time' => $time($house['check_out_time']),
             'rules'          => (string) $house['rules'],

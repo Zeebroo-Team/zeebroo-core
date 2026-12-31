@@ -99,7 +99,7 @@ window.HotelBill = (() => {
           ${payments.length ? '<div class="hbk-head">Payments</div>' : ''}
           <div class="hbk-group">${payments.map(p => `<div class="hbk-sum-row hbl-charge"><div class="htl-info"><div>${p.amount < 0 ? 'Given back' : 'Paid'} (${METHODS[p.method] || 'Other'})</div>
             <small>${escHtml([p.note, p.by, when(p.at)].filter(Boolean).join(' · '))}</small></div><b>${p.amount < 0 ? '+' : '-'} ${escHtml(formatMoney(Math.abs(p.amount)))}</b></div>`).join('')}
-            ${closed ? row(b.sale_number ? 'Advance kept' : 'Paid', formatMoney(b.paid_total), 'is-strong') : row(due > 0 && b.sale_number ? 'On customer credit' : due < 0 ? 'To give back' : 'To pay', formatMoney(Math.abs(due)), 'is-strong')}</div>
+            ${closed ? row(b.sale_number && b.paid_total > 0 ? 'Advance kept' : 'Paid', formatMoney(b.paid_total), 'is-strong') : row(due > 0 && b.sale_number ? 'On customer credit' : due < 0 ? 'To give back' : 'To pay', formatMoney(Math.abs(due)), 'is-strong')}</div>
           ${open ? '' : `<p class="htl-hint">${closed ? 'This booking is closed' : 'The guest is checked out'}, so the bill cannot change.</p>`}
           ${b.bill_reopened ? '<p class="htl-hint">This bill was opened again. Make your changes, then click Finish bill to save it as a sale.</p>' : ''}</div></div>
           ${history.length ? `<details class="hbl-history"><summary>History</summary><div class="hbk-group">${history.map(h => `<div class="hbk-sum-row hbl-charge"><div class="htl-info"><div>${escHtml(h.text)}</div>

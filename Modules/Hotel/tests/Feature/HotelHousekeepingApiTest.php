@@ -59,6 +59,7 @@ beforeEach(function () {
         'Hotel/database/migrations/2026_12_31_110000_add_normal_total_to_hotel_booking_lines.php',
         'Hotel/database/migrations/2026_12_31_120000_create_hotel_invoices_tables.php',
         'Hotel/database/migrations/2026_12_31_130000_add_source_to_hotel_bookings.php',
+        'Hotel/database/migrations/2026_12_31_140000_create_hotel_website_payouts_tables.php',
         'Hotel/database/migrations/2026_12_30_220000_create_hotel_special_prices_table.php',
         'Hotel/database/migrations/2026_12_30_230000_create_hotel_tours_tables.php',
         'Hotel/database/migrations/2026_12_30_130000_create_hotel_stays_table.php',

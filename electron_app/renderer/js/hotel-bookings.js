@@ -130,7 +130,7 @@ window.HotelBookings = (() => {
       ${cell('Stay', 'hbk-col-stay', `${niceDate(b.check_in, short)} - ${niceDate(b.check_out, short)}`, plural(nightsBetween(b.check_in, b.check_out), 'night'))}
       ${cell('Rooms', 'hbk-col-rooms', roomsText(b), b.package_name)}
       ${cell('Total', 'num', formatMoney(b.bill_total))}
-      ${closed ? cell('Paid', 'num', formatMoney(b.paid_total), b.sale_number ? 'Advance kept' : 'Paid') : cell('To pay', 'num', formatMoney(balanceOf(b)))}
+      ${closed ? cell('Paid', 'num', formatMoney(b.paid_total + b.website_total), b.website_total > 0 ? 'Kept' : b.sale_number ? 'Advance kept' : 'Paid') : cell('To pay', 'num', formatMoney(balanceOf(b)))}
     </tr>`;
   }
 
@@ -310,11 +310,19 @@ window.HotelBookings = (() => {
       const b = w.booking;
       const card = (key, title, text) => `<button type="button" class="hbk-pack${w.advance === key ? ' is-on' : ''}" role="radio" aria-checked="${w.advance === key}" data-advance="${key}">
         <i class="fa ${w.advance === key ? 'fa-circle-check' : 'fa-circle'}"></i><b>${title}</b><small>${text}</small></button>`;
-      return `<div class="hbk-sum-top"><span class="htl-card-ico"><i class="fa fa-money-bill-wave"></i></span>
-          <div class="hbk-sum-name">${escHtml(b.guest.name)} has paid</div><div class="hbk-sum-price">${escHtml(formatMoney(b.paid_total))}</div></div>
+      const web = b.website_total > 0;
+      const site = (pays, title, text) => `<button type="button" class="hbk-pack${w.web_pays === pays ? ' is-on' : ''}" role="radio" aria-checked="${w.web_pays === pays}" data-web-pays="${pays ? 1 : ''}">
+        <i class="fa ${w.web_pays === pays ? 'fa-circle-check' : 'fa-circle'}"></i><b>${title}</b><small>${text}</small></button>`;
+      const website = !web ? '' : `<div class="hbk-head">Paid on ${escHtml(b.source.name)}: ${escHtml(formatMoney(b.website_total))}</div>
+        <div class="hbk-packs" role="radiogroup" aria-label="What happens to the money on the website">${site(false, 'Guest gets it back', 'The website returns it')}${site(true, 'Website pays the hotel', 'Counted as income today')}</div>
+        ${w.web_pays ? `<label class="mac-field hin-field"><span>Amount for the hotel, before commission <span class="mac-required">*</span></span><input type="number" class="po-field-input" id="hbk-web-kept" min="0" step="0.01" value="${escAttr(w.web_kept)}" data-wheel-blur></label>
+          <p class="htl-hint">For a no-show or a booking without refund. When the money arrives, mark it as received in Companies, under Websites.</p>` : `<p class="htl-hint">Close the booking on ${escHtml(b.source.name)} too.</p>`}`;
+      const top = `<div class="hbk-sum-top"><span class="htl-card-ico"><i class="fa fa-money-bill-wave"></i></span>
+          <div class="hbk-sum-name">${escHtml(b.guest.name)} has paid</div><div class="hbk-sum-price">${escHtml(formatMoney(b.paid_total + b.website_total))}</div></div>`;
+      if (b.paid_total <= 0) return top + website;
+      return `${top}${web ? `${website}<div class="hbk-head">Paid at the hotel: ${escHtml(formatMoney(b.paid_total))}</div>` : ''}
         <div class="hbk-packs" role="radiogroup" aria-label="What to do with the payment">${card('give_back', 'Give it back', 'Not counted as income')}${card('keep', 'Keep it', 'Counted as income today')}</div>
         ${w.advance === 'give_back' ? `<div class="mac-field"><label for="hbk-back-method">Given back by</label><select class="po-field-input" id="hbk-back-method">${Object.entries(METHODS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>` : ''}
-        ${b.website_total > 0 ? `<p class="htl-hint">${escHtml(websiteRefund(b))}</p>` : ''}
         <p class="htl-hint">To give back only a part, open the bill first and give that part back. Then cancel and keep the rest.</p>`;
     },
   };
@@ -338,11 +346,10 @@ window.HotelBookings = (() => {
 
   /** The part of the bill that the guest does not pay at the hotel: what a company pays, or what a website was paid. */
   const payerRow = (b, company = b.company) => (b.company_total > 0 ? line(`${company?.name || 'The company'} pays`, `- ${formatMoney(b.company_total)}`) : '')
-    + (b.website_total > 0 ? line(`Paid to ${b.source.name}`, `- ${formatMoney(b.website_total)}`) : '');
+    + (b.website_total > 0 ? line(['cancelled', 'no_show'].includes(b.status) ? `${b.source.name} still pays` : `Paid to ${b.source.name}`, `- ${formatMoney(b.website_total)}`) : '');
 
   // ── Booked from ─────────────────────────────────────────────────────────
   const sourceText = b => !b.source ? 'Direct' : [b.source.name, b.source.ref, b.website_total > 0 ? `${formatMoney(b.website_total)} paid there` : 'Guest pays at the hotel'].filter(Boolean).join(' · ');
-  const websiteRefund = b => `The guest paid ${formatMoney(b.website_total)} to ${b.source.name}. Cancel it there too. The website gives that money back, not the hotel.`;
   /** It changes the price, so it needs more than the front desk permission. A company has its own prices. */
   const canEditSource = () => hasMemberPerm('hotel_bookings') && !w.booking.company && (['confirmed', 'checked_in'].includes(w.booking.status) || w.booking.bill_reopened);
   const sourceFields = () => !hasMemberPerm('hotel_bookings') ? ''
@@ -588,14 +595,27 @@ window.HotelBookings = (() => {
     if (step) draw(step, 'htl-slide-back', message); else showError(message);
   }
 
+  /** The booking is closed with the money as chosen in HTML.money. */
+  function closeBooking(btn) {
+    const b = w.booking;
+    keepWebAmount();
+    const kept = w.web_pays && b.website_total > 0 ? Number(w.web_kept) : 0;
+    if (w.web_pays && b.website_total > 0 && !(kept > 0)) return showError('Enter the amount that the website pays.');
+    if (kept > b.website_total) return showError('The website cannot pay more than the guest paid there.');
+    const advance = b.paid_total > 0 ? { advance: w.advance, advance_method: $('#hbk-back-method')?.value ?? null, paid_total: b.paid_total } : {};
+    setStatus(w.closeAs, btn, { ...advance, website_kept: kept });
+  }
+  const keepWebAmount = () => { if ($('#hbk-web-kept')) w.web_kept = $('#hbk-web-kept').value; };
+
   async function setStatus(status, btn, money = null) {
     const b = w.booking;
-    if (status !== 'confirmed' && b.paid_total > 0 && !b.sale_number && !money) {
-      Object.assign(w, { closeAs: status, advance: 'give_back' });
+    if (status !== 'confirmed' && (b.paid_total > 0 || b.website_total > 0) && !b.sale_number && !money) {
+      // A website mostly pays for a guest who did not come, and returns the money of a cancelled booking
+      Object.assign(w, { closeAs: status, advance: 'give_back', web_pays: status === 'no_show', web_kept: b.website_total });
       return draw('money', 'htl-slide-next');
     }
     const ask = {
-      cancelled: [`Cancel the booking for ${b.guest.name}?`, b.website_total > 0 ? websiteRefund(b) : 'The rooms are free for other guests. You can still find the booking under Cancelled.', 'Cancel booking'],
+      cancelled: [`Cancel the booking for ${b.guest.name}?`, 'The rooms are free for other guests. You can still find the booking under Cancelled.', 'Cancel booking'],
       no_show:   [`${b.guest.name} did not come?`, 'The booking is closed and the rooms are free for other guests.', 'Did not come'],
     }[status];
     if (ask && !money && !await _rstAsk(...ask)) return;
@@ -729,7 +749,7 @@ window.HotelBookings = (() => {
     else if (act === 'check_in' || act === 'check_out') { close(); window.HotelFrontDesk[act === 'check_in' ? 'checkIn' : 'checkOut'](w.booking); }
     else if (act === 'bill') openBill(btn);
     else if (act === 'view') { resetGuest(); draw('view', 'htl-slide-back'); }
-    else if (act === 'close_booking') setStatus(w.closeAs, btn, { advance: w.advance, advance_method: $('#hbk-back-method')?.value ?? null, paid_total: w.booking.paid_total });
+    else if (act === 'close_booking') closeBooking(btn);
     else if (act === 'undo') undoCheckIn(btn);
     else if (act === 'edit') draw('dates', 'htl-slide-next');
     else if (act === 'back') { capture(); draw(STEPS[STEPS.indexOf(w.step) - 1], 'htl-slide-back'); }
@@ -740,7 +760,8 @@ window.HotelBookings = (() => {
   form.addEventListener('keydown', e => {
     if (e.key !== 'Enter' || e.target.tagName !== 'INPUT' || busy) return;
     e.preventDefault();
-    next($('#hbk-footer [data-hbk-act="next"]'));
+    if (w.step === 'money') closeBooking($('#hbk-footer [data-hbk-act="close_booking"]'));
+    else next($('#hbk-footer [data-hbk-act="next"]'));
   });
   form.addEventListener('change', e => {
     if (busy) return;
@@ -767,6 +788,7 @@ window.HotelBookings = (() => {
   });
   form.addEventListener('input', e => {
     if (e.target.id === 'hbk-name' && w.step === 'guest' && !w.guest.customer_id) searchGuests(e.target.value.trim());
+    if (e.target.id === 'hbk-web-kept') showError('');
     if (['hbk-adv', 'hbk-method', 'hbk-src-price', 'hbk-src-paid', 'hbk-src-name'].includes(e.target.id)) {
       capture();
       showError('');
@@ -800,9 +822,15 @@ window.HotelBookings = (() => {
       draw('rooms');
       form.querySelector('.hbk-pack.is-on')?.focus({ preventScroll: true });
     } else if (t('[data-advance]')) {
+      keepWebAmount();
       w.advance = t('[data-advance]').dataset.advance;
       macGlideSize(win, () => draw('money'));
-      form.querySelector('.hbk-pack.is-on')?.focus({ preventScroll: true });
+      form.querySelector('[data-advance].is-on')?.focus({ preventScroll: true });
+    } else if (t('[data-web-pays]')) {
+      keepWebAmount();
+      w.web_pays = !!t('[data-web-pays]').dataset.webPays;
+      macGlideSize(win, () => draw('money'));
+      form.querySelector('[data-web-pays].is-on')?.focus({ preventScroll: true });
     } else if (t('[data-guest]')) {
       capture();
       w.guest = { ...found[Number(t('[data-guest]').dataset.guest)] };

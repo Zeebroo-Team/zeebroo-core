@@ -13802,15 +13802,20 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
       <!-- ── Travel agents and companies view (js/hotel-companies.js) ── -->
       <div id="hotel-companies-view" style="display:none;flex-direction:column;flex:1;overflow:hidden">
         <div class="finance-toolbar htl-toolbar">
-          <div class="htl-seg" id="hco-seg" role="group" aria-label="Companies and invoices">
+          <div class="htl-seg" id="hco-seg" role="group" aria-label="Companies, invoices and websites">
             <button type="button" class="htl-seg-btn active" data-hco-part="companies" aria-pressed="true"><i class="fa fa-building"></i> Companies</button>
             <button type="button" class="htl-seg-btn" data-hco-part="invoices" aria-pressed="false"><i class="fa fa-file-invoice"></i> Invoices</button>
+            <button type="button" class="htl-seg-btn" data-hco-part="websites" aria-pressed="false"><i class="fa fa-globe"></i> Websites</button>
           </div>
           <div class="finance-search-wrap" data-part="invoices" style="display:none">
             <i class="fa fa-magnifying-glass"></i>
             <input type="text" id="hin-search" maxlength="120" placeholder="Search company, invoice, month...">
           </div>
           <button type="button" class="finance-create-btn" id="hin-make" data-part="invoices" style="display:none"><i class="fa fa-plus"></i> <span>Make Invoice</span></button>
+          <div class="finance-search-wrap" data-part="websites" style="display:none">
+            <i class="fa fa-magnifying-glass"></i>
+            <input type="text" id="hwp-search" maxlength="120" placeholder="Search website, guest, booking number...">
+          </div>
           <div class="finance-search-wrap" data-part="companies">
             <i class="fa fa-magnifying-glass"></i>
             <input type="text" id="hco-search" maxlength="120" placeholder="Search company, contact, phone...">
@@ -13827,8 +13832,9 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <div class="finance-cards-wrap">
           <div class="finance-cards-area" id="hco-list" data-part="companies"></div>
           <div class="finance-cards-area" id="hin-list" data-part="invoices" style="display:none"></div>
+          <div class="finance-cards-area" id="hwp-list" data-part="websites" style="display:none"></div>
         </div>
-        <div class="finance-footer rsv-footer"><span id="hco-count" data-part="companies"></span><span id="hin-count" data-part="invoices" style="display:none"></span></div>
+        <div class="finance-footer rsv-footer"><span id="hco-count" data-part="companies"></span><span id="hin-count" data-part="invoices" style="display:none"></span><span id="hwp-count" data-part="websites" style="display:none"></span></div>
       </div>
 
       <!-- ── Rooms & Rates view (js/hotel-rooms.js) ── -->
@@ -13878,6 +13884,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <button type="button" role="tab" data-hre-page="bookings">Bookings</button>
             <button type="button" role="tab" data-hre-page="discounts">Discounts</button>
             <button type="button" role="tab" data-hre-page="tours">Tours &amp; Taxi</button>
+            <button type="button" role="tab" data-hre-page="sources">Booking Sources</button>
           </div>
           <select id="hre-period" class="rst-order-type-sel" title="Dates">
             <option value="today">Today</option>
@@ -27838,6 +27845,26 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
   </div>
 </div>
 
+<!-- Website payment window: mark as received, view, undo (js/hotel-websites.js) -->
+<div id="hwp-modal" class="modal-overlay mac-overlay" style="display:none">
+  <div class="mac-window rst-pow-window hbk-window" id="hwp-window" role="dialog" aria-modal="true" aria-labelledby="hwp-title">
+    <div class="mac-titlebar">
+      <div class="mac-title">
+        <span class="mac-title-icon"><i class="fa fa-globe"></i></span>
+        <div style="min-width:0"><div class="mac-title-main" id="hwp-title">Website Payment</div></div>
+      </div>
+      <div class="mac-win-btns" style="margin-left:auto">
+        <button type="button" class="mac-close-btn" id="hwp-close" data-mac-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
+      </div>
+    </div>
+    <div class="mac-scroll">
+      <div id="hwp-form"></div>
+      <div id="hwp-err" class="co-alert mac-alert" role="alert" style="display:none"></div>
+    </div>
+    <div class="po-aim-footer mac-footer" id="hwp-footer"></div>
+  </div>
+</div>
+
 <!-- Guest bill window: bill, add charge, remove charge, discount (js/hotel-bill.js) -->
 <div id="hbl-modal" class="modal-overlay mac-overlay" style="display:none">
   <div class="mac-window rst-pow-window hbk-window is-view" id="hbl-window" role="dialog" aria-modal="true" aria-labelledby="hbl-title">
@@ -29537,6 +29564,7 @@ def zeebroo_webhook():
 <script src="js/hotel-tours.js"></script>
 <script src="js/hotel-companies.js"></script>
 <script src="js/hotel-invoices.js"></script>
+<script src="js/hotel-websites.js"></script>
 <script src="js/hotel-messages.js"></script>
 <script src="js/hotel-empty-nights.js"></script>
 <script src="js/hotel-front-desk.js"></script>

@@ -39,7 +39,7 @@ class HotelBooking extends Model
         'business_id', 'number', 'status', 'check_in', 'check_out', 'pos_customer_id', 'guest_name', 'guest_phone',
         'package_id', 'package_name', 'package_total', 'total', 'notes', 'vehicle_number', 'pos_sale_id', 'bill_reopened',
         'discount_type', 'discount_value', 'discount_reason', 'discount_by', 'service_percent', 'tax_lines', 'company_id', 'bill_to',
-        'source', 'source_name', 'source_ref', 'source_price', 'source_paid', 'own_package_total',
+        'source', 'source_name', 'source_ref', 'source_price', 'source_paid', 'source_kept', 'own_package_total',
     ];
 
     protected $casts = [
@@ -58,10 +58,11 @@ class HotelBooking extends Model
         'tax_lines'       => 'array',
         'source_price'    => 'decimal:2',
         'source_paid'     => 'decimal:2',
+        'source_kept'     => 'decimal:2',
         'own_package_total' => 'decimal:2',
     ];
 
-    protected $attributes = ['status' => 'confirmed', 'bill_reopened' => false, 'bill_to' => 'guest', 'source' => 'direct', 'source_paid' => 0];
+    protected $attributes = ['status' => 'confirmed', 'bill_reopened' => false, 'bill_to' => 'guest', 'source' => 'direct', 'source_paid' => 0, 'source_kept' => 0];
 
     public function lines(): HasMany
     {
@@ -191,10 +192,17 @@ class HotelBooking extends Model
         return $this->source === 'other' && $this->source_name ? $this->source_name : self::SOURCES[$this->source] ?? 'Other';
     }
 
-    /** What the guest paid to the website. Not on a closed booking: the website gives that money back, not the hotel. */
+    /**
+     * What the guest paid to the website, and the website owes the hotel. On a closed booking the
+     * website gives that money back, unless it still pays the hotel: source_kept.
+     */
     public function websitePart(): float
     {
-        return ! $this->fromWebsite() || in_array($this->status, ['cancelled', 'no_show'], true) ? 0.0 : min($this->bill()['total'], (float) $this->source_paid);
+        return match (true) {
+            ! $this->fromWebsite() => 0.0,
+            in_array($this->status, ['cancelled', 'no_show'], true) => (float) $this->source_kept,
+            default => min($this->bill()['total'], (float) $this->source_paid),
+        };
     }
 
     /** What the guest pays to the hotel: the bill without the company's part and what the website was paid. */

@@ -199,9 +199,10 @@ class HotelBookingService
 
     /**
      * Cancel, mark as no-show, or restore. A restored booking needs its rooms to be free again.
-     * Money that was paid is given back or kept when the booking is closed.
+     * Money that was paid is given back or kept when the booking is closed. Money paid to a website
+     * goes back to the guest from there, or the website still pays it to the hotel (website_kept).
      *
-     * @param array{status: string, advance?: ?string, advance_method?: ?string, paid_total?: float|string|null} $data
+     * @param array{status: string, advance?: ?string, advance_method?: ?string, paid_total?: float|string|null, website_kept?: float|string|null} $data
      */
     public function setStatus(Business $business, HotelBooking $booking, array $data, string $today, User $user): HotelBooking
     {
@@ -233,22 +234,41 @@ class HotelBookingService
             $paid = $booking->paid();
             if ($status === 'confirmed' && $booking->pos_sale_id) {
                 $this->payments->cancelSale($business, $booking, $user, 'Hotel booking restored');
-            } elseif ($status !== 'confirmed' && $paid > 0 && ! $booking->pos_sale_id) {
-                if (empty($data['advance'])) {
-                    $this->fail('advance', 'The guest has paid '.number_format($paid, 2).'. Choose if you give it back or keep it.');
-                }
-                $this->payments->ensureSamePaid($booking, $data['paid_total']);
-                $data['advance'] === 'keep'
-                    ? $this->payments->keepAdvance($business, $booking, $user)
-                    : $this->payments->record($business, $booking, $user, -$paid, $data['advance_method'], $status === 'no_show' ? 'Did not come' : 'Booking cancelled');
+            } elseif ($status !== 'confirmed' && ! $booking->pos_sale_id) {
+                $this->closeMoney($business, $booking, $data, $paid, $user);
             }
-            $booking->update(['status' => $status]);
+            $booking->update(['status' => $status] + ($status === 'confirmed' ? ['source_kept' => 0] : []));
             if ($status !== 'confirmed') {
                 $this->tours->cancelFor($booking, $status === 'no_show' ? 'The guest did not come' : 'Booking cancelled', mb_substr((string) $user->name, 0, 120) ?: null);
             }
 
             return $booking->load(HotelBooking::PARTS);
         });
+    }
+
+    /** What happens to the money of a booking that is closed. @param array<string, mixed> $data see setStatus() */
+    private function closeMoney(Business $business, HotelBooking $booking, array $data, float $paid, User $user): void
+    {
+        $noShow = $data['status'] === 'no_show';
+        $kept = round((float) ($data['website_kept'] ?? 0), 2);
+        if ($kept > $booking->websitePart()) {
+            $this->fail('website_kept', $booking->websitePart() > 0 ? 'The website cannot pay more than the guest paid there.' : 'The guest did not pay on a website.');
+        }
+        if ($paid > 0) {
+            if (empty($data['advance'])) {
+                $this->fail('advance', 'The guest has paid '.number_format($paid, 2).'. Choose if you give it back or keep it.');
+            }
+            $this->payments->ensureSamePaid($booking, $data['paid_total']);
+            if ($data['advance'] === 'give_back') {
+                $this->payments->record($business, $booking, $user, -$paid, $data['advance_method'], $noShow ? 'Did not come' : 'Booking cancelled');
+            }
+        }
+        if ($kept > 0) {
+            $booking->update(['source_kept' => $kept]);
+        }
+        if ($kept > 0 || $booking->paid() > 0) {
+            $this->payments->keepMoney($business, $booking, $user, $noShow ? 'guest did not come' : 'booking cancelled');
+        }
     }
 
     /** @param list<array{room_type_id: int, rooms: int, guests: int}> $wanted */

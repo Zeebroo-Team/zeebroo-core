@@ -14,6 +14,8 @@ use Modules\Hotel\Models\HotelBooking;
 use Modules\Hotel\Models\HotelInvoice;
 use Modules\Hotel\Models\HotelPayment;
 use Modules\Hotel\Models\HotelTourPayment;
+use Modules\Hotel\Models\HotelWebsitePayout;
+use Modules\Hotel\Models\HotelWebsitePayoutLine;
 use Modules\Pos\Models\Sale;
 use Modules\Pos\Models\SaleItem;
 use Modules\Pos\Services\CustomerCreditService;
@@ -124,12 +126,21 @@ class HotelPaymentService
         $booking->update(['bill_reopened' => false]);
     }
 
-    /** The guest did not come and the hotel keeps what was paid: it becomes income now. */
-    public function keepAdvance(Business $business, HotelBooking $booking, User $user): void
+    /** The guest does not come and the hotel keeps what was paid, here or on a website that still pays it: it becomes income now. */
+    public function keepMoney(Business $business, HotelBooking $booking, User $user, string $why): void
     {
         $paid = $booking->paid();
-        $this->sell($business, $booking, $user, [['Advance kept', 1, $paid, $paid]], $paid, 0, 0, 'Advance kept, hotel booking', $booking->pos_customer_id);
-        $booking->billEvents()->create(['text' => 'Advance kept: '.number_format($paid, 2), 'user_name' => $this->nameOf($user)]);
+        $website = (float) $booking->source_kept;
+        $lines = [];
+        if ($paid > 0) {
+            $lines[] = ['Advance kept', 1, $paid, $paid];
+            $booking->billEvents()->create(['text' => 'Advance kept: '.number_format($paid, 2), 'user_name' => $this->nameOf($user)]);
+        }
+        if ($website > 0) {
+            $lines[] = ["Paid on {$booking->sourceName()}, $why", 1, $website, $website];
+            $booking->billEvents()->create(['text' => "{$booking->sourceName()} still pays: ".number_format($website, 2), 'user_name' => $this->nameOf($user)]);
+        }
+        $this->sell($business, $booking, $user, $lines, round($paid + $website, 2), 0, 0, $paid > 0 ? 'Advance kept, hotel booking' : 'Hotel booking, '.$why.',', $booking->pos_customer_id);
     }
 
     /** Take the sale back. The payments stay on the booking. */
@@ -139,6 +150,10 @@ class HotelPaymentService
         $invoice = HotelInvoice::whereNull('cancelled_at')->whereHas('lines', fn ($q) => $q->where('booking_id', $booking->id))->first();
         if ($invoice) {
             $this->fail('status', "This stay is on invoice {$invoice->reference()}. Cancel the invoice first, then open the bill again.");
+        }
+        $payout = HotelWebsitePayoutLine::with('payout')->where('booking_id', $booking->id)->whereHas('payout', fn ($q) => $q->whereNull('cancelled_at'))->first()?->payout;
+        if ($payout) {
+            $this->fail('status', "The money from {$payout->source_name} is marked as received for this booking. Undo that first in Companies > Websites.");
         }
         if ($sale?->creditPayments()->exists()) {
             $this->fail('status', ($booking->companyPart() > 0 ? 'The company' : 'The guest').' has already paid part of the credit for this bill, so it cannot be opened again.');
@@ -195,10 +210,13 @@ class HotelPaymentService
                 ->selectRaw('b.pos_sale_id as sale, p.method, SUM(p.amount) as total')->get() as $row) {
                 $methods[(int) $row->sale][$row->method] = round((float) $row->total, 2);
             }
-            if (Schema::hasColumn('hotel_bookings', 'source_paid')) {
-                foreach (DB::table('hotel_bookings as b')->join('pos_sales as s', 's.id', '=', 'b.pos_sale_id')->where('b.business_id', $business->id)->where('b.status', 'checked_out')
-                    ->where('b.source_paid', '>', 0)->whereIn('s.id', $ids)->get(['s.id', 's.total', 'b.source_paid']) as $row) {
-                    $methods[(int) $row->id]['website'] = round(min((float) $row->total, (float) $row->source_paid), 2);
+            if (Schema::hasColumn('hotel_bookings', 'source_kept')) {
+                foreach (DB::table('hotel_bookings as b')->join('pos_sales as s', 's.id', '=', 'b.pos_sale_id')->where('b.business_id', $business->id)
+                    ->where('b.source_paid', '>', 0)->whereIn('s.id', $ids)->get(['s.id', 's.total', 'b.status', 'b.source_paid', 'b.source_kept']) as $row) {
+                    $website = round($row->status === 'checked_out' ? min((float) $row->total, (float) $row->source_paid) : (float) $row->source_kept, 2);
+                    if ($website > 0) {
+                        $methods[(int) $row->id]['website'] = $website;
+                    }
                 }
             }
         }
@@ -286,7 +304,7 @@ class HotelPaymentService
      * @param float $amount above zero: money in; below zero: money out
      * @param array<string, string> $meta what the money is for
      */
-    public function moveAccount(Business $business, User $user, HotelPayment|HotelTourPayment $payment, float $amount, array $meta, string $inSource, string $outSource): void
+    public function moveAccount(Business $business, User $user, HotelPayment|HotelTourPayment|HotelWebsitePayout $payment, float $amount, array $meta, string $inSource, string $outSource): void
     {
         $settings = $this->settings->forBusiness($business);
         $id = ! empty($settings['use_deposit_account']) ? $settings['default_deposit_account_id'] ?? null : null;

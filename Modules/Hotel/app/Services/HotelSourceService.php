@@ -79,7 +79,7 @@ class HotelSourceService
         $parts = [...$own, $package];
         if ($website) {
             // Free at the hotel: share by the number of rooms
-            $parts = $this->share((float) $booking->source_price, array_sum($parts) > 0 ? $parts : [...array_map(fn (array $l) => (float) $l['rooms'], $lines), 0.0]);
+            $parts = self::share((float) $booking->source_price, array_sum($parts) > 0 ? $parts : [...array_map(fn (array $l) => (float) $l['rooms'], $lines), 0.0]);
         }
         $booking->fill([
             'package_total'     => array_pop($parts),
@@ -117,7 +117,7 @@ class HotelSourceService
     }
 
     /** Share an amount by weight, in whole cents that add up to it. The desktop does the same: share() in hotel-source.js. @param list<float> $weights @return list<float> */
-    private function share(float $amount, array $weights): array
+    public static function share(float $amount, array $weights): array
     {
         $all = array_sum($weights);
         $seen = $given = 0.0;

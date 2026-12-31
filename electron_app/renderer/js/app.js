@@ -16504,6 +16504,7 @@ async function loadExpensesView() {
   }
   const sum = d.summary;
   const tours = d.tour_companies || null; // null while the Hotel feature is off
+  const websites = d.booking_websites || null; // the same, or when no booking website is used
 
   // ── KPI row ──
   const overdueColor = sum.overdue_count > 0 ? '#ef4444' : '#9ca3af';
@@ -16655,6 +16656,21 @@ async function loadExpensesView() {
           </div>` : ''}
       </div>`;
 
+  // ── Booking websites ──
+  const websitesHtml = !websites ? '' : `
+      <div class="exp-section-card">
+        <div class="tds-section-title"><i class="fa fa-globe"></i> Booking Website Commission This Month</div>
+        ${websites.websites.map(s => `
+          <div class="exp-pay-row">
+            <div class="exp-pay-icon" style="color:#0ea5e9"><i class="fa fa-globe"></i></div>
+            <div class="exp-pay-info">
+              <div class="exp-pay-title">${escHtml(s.name)}</div>
+              <div class="exp-pay-meta">${s.to_receive > 0 ? `Owes you ${formatMoney(s.to_receive, {currency: cur})}` : 'Nothing to receive'}</div>
+            </div>
+            <div class="exp-pay-amount">${formatMoney(s.month, {currency: cur})}</div>
+          </div>`).join('') || '<div class="tds-empty-hint">No commission this month</div>'}
+      </div>`;
+
   // ── Recent payments ──
   let paymentsHtml = '';
   if (d.recent_payments.length) {
@@ -16704,6 +16720,7 @@ async function loadExpensesView() {
         ${rentalsHtml}
         ${modsHtml}
         ${toursHtml}
+        ${websitesHtml}
         ${paymentsHtml}
       </div>
     </div>`;
@@ -66616,7 +66633,7 @@ async function submitDsCreate() {
       { key: 'hotel_front_desk', label: 'Front Desk', desc: 'Check guests in and out, take walk-in guests, change rooms and departure dates' },
       { key: 'hotel_housekeeping', label: 'Housekeeping', desc: 'See the rooms to clean today, start and finish cleaning, choose who cleans, and report problems. No guest names or prices' },
       { key: 'hotel_tours', label: 'Tours & Taxi', desc: 'See the tours and taxis booked for guests, book them, manage services and companies, and record payments. Shows the commission' },
-      { key: 'hotel_companies', label: 'Companies', desc: 'Add travel agents and companies with their room prices and credit limit, make their monthly invoices and take payments' },
+      { key: 'hotel_companies', label: 'Companies', desc: 'Add travel agents and companies with their room prices and credit limit, make their monthly invoices and take payments. Also the money from booking websites' },
       { key: 'hotel_discount', label: 'Give discounts', desc: 'Take a % or an amount off a hotel bill, with a reason' },
       { key: 'hotel_reopen_bill', label: 'Open closed bills', desc: 'Open a hotel bill again after check-out to correct a mistake. This cancels its sale' },
       { key: 'hotel_reports', label: 'Reports', desc: 'See hotel income, occupancy, payments, bookings, discounts and tour commission, and download the reports' },

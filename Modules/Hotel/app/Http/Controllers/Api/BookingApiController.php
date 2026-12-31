@@ -204,7 +204,8 @@ class BookingApiController extends HotelApiController
             'advance'        => ['nullable', Rule::in(['give_back', 'keep'])], // for a cancelled booking that has payments
             'advance_method' => ['nullable', 'required_if:advance,give_back', Rule::in(array_keys(HotelBooking::PAY_METHODS))],
             'paid_total'     => ['nullable', 'required_with:advance', 'numeric'], // what the user saw
-        ], [], ['advance_method' => 'payment method']);
+            'website_kept'   => ['nullable', 'numeric', 'decimal:0,2', 'min:0'], // the website still pays this to the hotel
+        ], [], ['advance_method' => 'payment method', 'website_kept' => 'amount from the website']);
 
         $today = $this->today($request);
 

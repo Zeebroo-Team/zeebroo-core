@@ -173,7 +173,7 @@ class HotelActivityReportService
                 $this->tile('New bookings', $sum['new'], 'int'),
                 $this->tile('Cancelled', $sum['cancelled'], 'int'),
                 $this->tile('No-shows', $sum['no_show'], 'int'),
-                $this->tile('Advances kept', $sum['kept'], 'money', 'from cancelled bookings and no-shows'),
+                $this->tile('Money kept', $sum['kept'], 'money', 'from cancelled bookings and no-shows'),
             ],
             'chart'       => null,
         ];
@@ -188,7 +188,7 @@ class HotelActivityReportService
             array_values(array_unique(array_map($group, $this->days($from, $to)))));
 
         return [
-            'columns' => [$this->nameCol($by), $this->col('new', 'New bookings', 'int'), $this->col('cancelled', 'Cancelled', 'int'), $this->col('no_show', 'No-shows', 'int'), $this->col('kept', 'Advances kept', 'money')],
+            'columns' => [$this->nameCol($by), $this->col('new', 'New bookings', 'int'), $this->col('cancelled', 'Cancelled', 'int'), $this->col('no_show', 'No-shows', 'int'), $this->col('kept', 'Money kept', 'money')],
             'rows'    => $rows,
             'chart'   => $this->chart('time', 'New bookings', $rows, 'new', 'int', $by),
         ];
@@ -210,7 +210,7 @@ class HotelActivityReportService
         $rows = $closed->map(fn (HotelBooking $b) => ['at' => $this->local($b->updated_at, $tz)->format('Y-m-d H:i:s')] + $this->stay($b) + ['kept' => $this->kept($b)])->all();
 
         return [
-            'columns' => [$this->col('at', 'Marked', 'datetime'), ...$this->stayCols(), $this->col('price', 'Price', 'money'), $this->col('kept', 'Advance kept', 'money')],
+            'columns' => [$this->col('at', 'Marked', 'datetime'), ...$this->stayCols(), $this->col('price', 'Price', 'money'), $this->col('kept', 'Money kept', 'money')],
             'rows'    => $rows,
             'totals'  => ['price' => round(array_sum(array_column($rows, 'price')), 2), 'kept' => $kept],
         ];
@@ -233,10 +233,10 @@ class HotelActivityReportService
         ];
     }
 
-    /** A closed booking has a sale only when the hotel kept the advance. */
+    /** A closed booking has a sale only when the hotel kept the advance, or a website still pays. */
     private function kept(HotelBooking $b): float
     {
-        return $b->pos_sale_id ? $b->paid() : 0.0;
+        return $b->pos_sale_id ? round($b->paid() + $b->websitePart(), 2) : 0.0;
     }
 
     // ── Discounts ───────────────────────────────────────────────────────────

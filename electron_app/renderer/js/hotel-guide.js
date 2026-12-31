@@ -126,6 +126,11 @@ window.HotelGuide = (() => {
       ${screen(way('Guest pays at the hotel', row('Total', money(20000)) + row('Paid to Booking.com', money(0)) + row('Guest pays you', money(20000), true)))}</div>`);
   };
 
+  // sumHtml() in hotel-websites.js
+  const websiteMoney = () => block('Money that a website owes you', 'The guest paid on the website. The website sends you the money later and keeps its commission.', path([
+      ['fa-right-from-bracket', 'Check the guest out'], ['fa-building-columns', 'The money is in your bank'], ['fa-globe', 'Companies, then Websites'], ['fa-check', 'Mark as received'],
+    ]) + `<div class="hgd-sum">${row('Guests paid on Booking.com', money(20000))}${row('You received in the bank', `- ${money(17000)}`)}${row('Website commission (15%)', money(3000), 'is-strong')}</div>`);
+
   // cardHtml() in hotel-companies.js
   const companyPrices = () => {
     const line = (label, value) => `<div class="htl-card-row"><span>${label}</span><b>${value}</b></div>`;
@@ -296,18 +301,18 @@ window.HotelGuide = (() => {
     {
       label: 'Bookings', icon: 'fa-calendar-check', perm: ['hotel_bookings', 'hotel_rooms', 'hotel_companies'], group: 'Bookings', title: 'Take bookings',
       lead: 'Book a room for a later date, see free rooms and find a booking again.',
-      mock: () => bookingWindow() + calendarScreen() + websiteBooking() + companyPrices() + companyInvoice(),
+      mock: () => bookingWindow() + calendarScreen() + websiteBooking() + websiteMoney() + companyPrices() + companyInvoice(),
       items: [
         { id: 'rb-hotel-add-booking', perm: 'hotel_bookings', icon: 'fa-calendar-plus', name: 'New Booking', what: 'Books one or more rooms for a guest.',
           how: ['Choose the arrival and departure dates.', 'Choose the room type, how many rooms and the package. Choose the company too, if one sent the guest.', 'Enter the guest, where the guest booked and any advance payment. For a website, enter the price there and what is paid already.', 'Check everything and click Book.'], next: 'The rooms are held for the guest. You choose the room number at check-in. You can then send a confirmation by email or WhatsApp.' },
         { id: 'rb-hotel-calendar', perm: 'hotel_bookings', icon: 'fa-table-cells', name: 'Calendar', what: 'Shows free rooms and bookings for 2 weeks or a month.',
           how: ['Use the arrows to move to other weeks. Today brings you back.', 'Click a free number to book that day.', 'Click a coloured bar to open the booking.'], next: 'The booking window opens with the date and room type filled in.' },
         { id: 'rb-hotel-bookings', perm: 'hotel_bookings', icon: 'fa-calendar-check', name: 'Reservations', what: 'The list of all bookings: current and upcoming, ended and cancelled.',
-          how: ['Search by guest, phone or booking number, or choose a source such as Booking.com.', 'Click a booking to open it.', 'Use Change to edit it, Cancel booking to cancel, or Did not come when the guest never arrived.'], next: 'When you cancel, the rooms are free again for other guests.' },
+          how: ['Search by guest, phone or booking number, or choose a source such as Booking.com.', 'Click a booking to open it.', 'Use Change to edit it, Cancel booking to cancel, or Did not come when the guest never arrived. If the guest paid on a website, choose if the website still pays you.'], next: 'When you cancel, the rooms are free again for other guests.' },
         { id: 'rb-hotel-empty', perm: 'hotel_rooms', icon: 'fa-tag', group: 'Rates', name: 'Empty Nights', what: 'Finds nights with free rooms and suggests a lower price to help you sell them.',
           how: ['Choose the next 14, 30 or 60 days.', 'Choose the empty nights and look at the suggested price.', 'Keep the price or type your own, then click Use this price.'], next: 'New bookings for those nights get the special price. Bookings you already have do not change.' },
-        { id: 'rb-hotel-companies', perm: 'hotel_companies', icon: 'fa-building', group: 'Companies', name: 'Companies', what: 'Travel agents and companies that send you guests, with their own room prices, credit and monthly invoices.',
-          how: ['Click Add Company and enter the name and contact.', 'Enter a discount or fixed prices, the credit limit and the days to pay. Click Save.', 'Choose the company in a new booking, above the rooms, and who pays.', 'After check-out, open Invoices and click Make Invoice.'], next: 'The room prices change by themselves. What the company has to pay stays on its credit until you save the payment on the invoice.' },
+        { id: 'rb-hotel-companies', perm: 'hotel_companies', icon: 'fa-building', group: 'Companies', name: 'Companies', what: 'Travel agents and companies that send you guests, with their own room prices, credit and monthly invoices. Also the money that booking websites owe you.',
+          how: ['Click Add Company and enter the name and contact.', 'Enter a discount or fixed prices, the credit limit and the days to pay. Click Save.', 'Choose the company in a new booking, above the rooms, and who pays.', 'After check-out, open Invoices and click Make Invoice.', 'When Booking.com or another website sends you money, open Websites and click Mark as received.'], next: 'The room prices change by themselves. What the company has to pay stays on its credit until you save the payment on the invoice.' },
       ],
       legend: { title: 'What the colours in Reservations mean', rows: [
         { color: '#4e8ef7', name: 'Confirmed', text: 'Booked. The guest comes later or today.' },
@@ -412,7 +417,7 @@ window.HotelGuide = (() => {
       lead: 'Pick a report, choose the dates and read the answer. You cannot break anything here.',
       mock: () => reportScreen() + reportList(),
       items: [
-        { id: 'rb-hotel-reports', icon: 'fa-chart-column', name: 'Reports', what: 'Rooms sold, income, payments, bookings, discounts and commission.',
+        { id: 'rb-hotel-reports', icon: 'fa-chart-column', name: 'Reports', what: 'Rooms sold, income, payments, bookings, discounts, commission and where your guests booked.',
           how: ['Click Reports and choose one on top.', 'Choose the dates.', 'Click Download to save it as PDF or CSV.'], next: 'The numbers update by themselves about every minute.' },
         { id: 'rb-hotel-refresh', icon: 'fa-arrows-rotate', group: 'Data', name: 'Refresh', what: 'Loads the open hotel page again.',
           how: ['Click Refresh when another person changed something and you do not see it yet.'], next: 'The page and the red numbers show the newest data.' },

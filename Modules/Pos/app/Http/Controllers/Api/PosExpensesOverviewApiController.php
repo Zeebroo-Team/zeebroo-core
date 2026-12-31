@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Schema;
 use Modules\Account\Models\Bill;
 use Modules\Account\Models\Rental;
 use Modules\Hotel\Services\HotelTourMoneyService;
+use Modules\Hotel\Services\HotelWebsitePayoutService;
 use Modules\Modification\Models\Modification;
 use Modules\Pos\Http\Controllers\Api\Concerns\ResolvesPosBusinessForApi;
 use Modules\Transaction\Models\LedgerTransaction;
@@ -20,7 +21,7 @@ class PosExpensesOverviewApiController extends Controller
 
     private const RECENT_LIMIT = 15;
 
-    public function show(Request $request, HotelTourMoneyService $tourMoney): JsonResponse
+    public function show(Request $request, HotelTourMoneyService $tourMoney, HotelWebsitePayoutService $websites): JsonResponse
     {
         $business = $this->businessOrAbort($request);
 
@@ -210,6 +211,7 @@ class PosExpensesOverviewApiController extends Controller
                 'rentals'            => $rentals,
                 'modifications'      => $modifications,
                 'tour_companies'     => $tours,
+                'booking_websites'   => $websites->expenses($business), // null when none is used
                 'recent_payments'    => $recentPayments,
             ],
         ]);

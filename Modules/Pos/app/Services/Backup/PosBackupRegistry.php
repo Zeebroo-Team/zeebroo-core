@@ -253,6 +253,8 @@ class PosBackupRegistry
                     ['table' => 'hotel_bill_events', 'parent' => ['booking_id', 'hotel_bookings']],
                     ['table' => 'hotel_invoices'],
                     ['table' => 'hotel_invoice_lines', 'parent' => ['invoice_id', 'hotel_invoices']],
+                    ['table' => 'hotel_website_payouts'],
+                    ['table' => 'hotel_website_payout_lines', 'parent' => ['payout_id', 'hotel_website_payouts']],
                     ['table' => 'hotel_messages'],
                     ['table' => 'hotel_tour_companies'],
                     ['table' => 'hotel_tour_services'],

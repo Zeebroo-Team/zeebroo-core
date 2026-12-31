@@ -814,6 +814,11 @@ const API = (() => {
     hotelInvoice:            (id, today) => request('GET',  `/hotel/invoices/${id}?today=${today}`),
     hotelMakeInvoice:        (body)      => request('POST', '/hotel/invoices', body),
     hotelInvoiceDo:          (id, what, body) => request('POST', `/hotel/invoices/${id}/${what}`, body), // payments | email | cancel
+    // Money from booking websites (js/hotel-websites.js)
+    hotelWebsites:           ()         => request('GET',  '/hotel/websites'),
+    hotelWebsitePayout:      (body)     => request('POST', '/hotel/websites/payouts', body),
+    hotelWebsitePayoutShow:  (id)       => request('GET',  `/hotel/websites/payouts/${id}`),
+    hotelUndoWebsitePayout:  (id, body) => request('POST', `/hotel/websites/payouts/${id}/undo`, body),
     // Empty nights (js/hotel-empty-nights.js). body: { room_type_id, from, to, days, today, price }
     hotelEmptyNights:        (days, today) => request('GET',  `/hotel/empty-nights?days=${days}&today=${today}`),
     hotelSetSpecialPrice:    (body) => request('POST', '/hotel/empty-nights', body),

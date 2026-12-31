@@ -31,7 +31,20 @@
 .hin-picks, .hin-stays { max-height: 330px; overflow-y: auto; }
 .hin-picks { padding: 2px; }
 .hin-field { display: flex; margin-bottom: 12px; }
+/* Websites (js/hotel-websites.js) */
+.hin-ready > .hwp-go { flex: none; font-weight: 600; color: var(--accent); }
+.hbk-pack.hwp-pick { padding-right: 150px; }
+.hbk-pack.hwp-pick small { white-space: normal; }
+#hwp-list .hin-ready { margin-bottom: 0; }
+.hwp-pick strong { position: absolute; top: 50%; right: 40px; transform: translateY(-50%); font-size: 13px; font-weight: 600; }
+.hbk-pack.hwp-pick i { top: 50%; transform: translateY(-50%); }
 @media (max-width: 700px) {
+  #hotel-companies-view .htl-toolbar { flex-wrap: wrap; }
+  #hotel-companies-view .finance-search-wrap { flex: 1 1 200px; }
+  .hin-ready > .hwp-go { display: none; }
+  #hwp-list { padding: 12px; }
+  #hwp-window { max-width: calc(100vw - 24px); }
+  #hwp-window .po-field-input { font-size: 16px; }
   .hbk-company { grid-template-columns: 1fr; }
   #hin-list { padding: 12px; }
   #hin-window { max-width: calc(100vw - 24px); }

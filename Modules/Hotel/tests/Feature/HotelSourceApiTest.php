@@ -219,3 +219,152 @@ it('does not let the front desk alone set a website price', function () {
     hsrBook(hsrSource())->assertForbidden();
     $this->putJson(HSR_API."/bookings/$id/source", ['source' => hsrSource()])->assertForbidden();
 });
+
+// ── Money that the websites owe ─────────────────────────────────────────────
+
+function hsrOut(float $paid, array $over = [], int $room = 1): int
+{
+    $id = hsrBook(hsrSource($paid, $over))->assertCreated()->json('data.id');
+    hsrDo($id, 'check-in', ['rooms' => [$room]])->assertOk();
+    hsrDo($id, 'check-out', ['total' => 250, 'website_total' => $paid, 'paid_total' => 0, 'paid_amount' => 250 - $paid, 'paid_method' => 'cash'])->assertOk();
+
+    return $id;
+}
+
+function hsrGot(array $ids, float $owed, float $amount, array $over = [])
+{
+    return test()->postJson(HSR_API.'/websites/payouts', $over + ['booking_ids' => $ids, 'owed' => $owed, 'amount' => $amount, 'method' => 'bank', 'paid_on' => '2026-12-30', 'today' => '2026-12-30']);
+}
+
+function hsrWaiting(): array
+{
+    return test()->getJson(HSR_API.'/websites')->assertOk()->json('data.waiting');
+}
+
+function hsrStatus(int $id, string $status, array $body = [])
+{
+    return test()->patchJson(HSR_API."/bookings/$id/status", $body + ['status' => $status, 'today' => '2026-12-30']);
+}
+
+it('lists what each website owes and saves what arrives with the commission', function () {
+    $a = hsrOut(250);
+    $b = hsrOut(100, ['ref' => null], 2);
+    $c = hsrOut(250, ['key' => 'agoda'], 3);
+    hsrBook(hsrSource(250), ['check_in' => '2027-02-01', 'check_out' => '2027-02-03'])->assertCreated(); // not finished yet
+    expect(array_map(fn ($w) => [$w['name'], $w['total'], count($w['bookings'])], hsrWaiting()))->toEqual([['Booking.com', 350, 2], ['Agoda', 250, 1]]);
+
+    hsrGot([$a, $b], 350, 351)->assertJsonValidationErrors('amount');
+    hsrGot([$a, $b], 250, 200)->assertJsonValidationErrors('owed');
+    hsrGot([$a, $c], 500, 400)->assertJsonValidationErrors('booking_ids');
+    hsrGot([$a, $b], 350, 300, ['method' => 'cash'])->assertJsonValidationErrors('method');
+    hsrGot([$a, $b], 350, 300, ['paid_on' => '2026-12-31'])->assertJsonValidationErrors('paid_on');
+    $sales = Sale::sum('total');
+    $drawer = hsrDrawer();
+    $p = hsrGot([$a, $b], 350, 299.99, ['note' => 'December'])->assertCreated()->json('data');
+    expect([$p['name'], $p['owed'], $p['amount'], $p['commission'], $p['bookings']])->toEqual(['Booking.com', 350, 299.99, 50.01, 2])
+        ->and(array_column($p['lines'], 'received'))->toEqual([214.28, 85.71])
+        ->and([Sale::sum('total'), hsrDrawer()])->toEqual([$sales, $drawer]) // the income was counted at check-out
+        ->and(array_column(hsrWaiting(), 'name'))->toBe(['Agoda']);
+    hsrGot([$a, $b], 350, 299.99)->assertJsonValidationErrors('owed'); // sent twice
+    $this->getJson(HSR_API."/bookings/$a/bill")->assertOk()->assertJsonPath('data.history.0.text', 'Received from Booking.com: 214.28, commission 35.72');
+
+    // The bill is locked until the payout is undone
+    hsrDo($a, 'bill/reopen', ['reason' => 'x'])->assertJsonValidationErrors('status');
+    $undo = fn () => $this->postJson(HSR_API."/websites/payouts/{$p['id']}/undo", ['reason' => 'Wrong amount']);
+    expect($undo()->assertOk()->json('data.undo_reason'))->toBe('Wrong amount')->and(hsrWaiting()[0]['total'])->toEqual(350);
+    $undo()->assertJsonValidationErrors('status');
+    hsrDo($a, 'bill/reopen', ['reason' => 'x'])->assertOk();
+    expect(hsrWaiting()[0]['total'])->toEqual(250) // 100 of Booking.com is now less than Agoda
+        ->and(hsrWaiting()[1]['total'])->toEqual(100);
+});
+
+it('moves the deposit account when money arrives and when that is undone', function () {
+    $this->mock(\Modules\Pos\Services\PosSettingsService::class, fn ($m) => $m->shouldReceive('forBusiness')->andReturn(['use_deposit_account' => true, 'default_deposit_account_id' => 1]));
+    DB::table('accounts')->insert(['id' => 1, 'business_id' => 3, 'name' => 'Bank', 'current_balance' => 0]);
+    $balance = fn () => (float) DB::table('accounts')->value('current_balance');
+    $id = hsrOut(250);
+    expect($balance())->toBe(0.0);
+    $p = hsrGot([$id], 250, 200)->assertCreated()->json('data.id');
+    expect($balance())->toBe(200.0);
+    $this->postJson(HSR_API."/websites/payouts/$p/undo", ['reason' => 'x'])->assertOk();
+    expect($balance())->toBe(0.0);
+});
+
+it('counts the money of a guest who did not come when the website still pays', function () {
+    $id = hsrBook(hsrSource(200), ['advance_amount' => 50, 'advance_method' => 'cash'])->assertCreated()->json('data.id');
+    hsrStatus($id, 'no_show', ['website_kept' => 201, 'advance' => 'keep', 'paid_total' => 50])->assertJsonValidationErrors('website_kept');
+    hsrStatus($id, 'no_show', ['website_kept' => 150])->assertJsonValidationErrors('advance');
+    hsrStatus($id, 'no_show', ['website_kept' => 150, 'advance' => 'give_back', 'advance_method' => 'cash', 'paid_total' => 50])->assertOk()
+        ->assertJsonPath('data.website_total', 150)->assertJsonPath('data.paid_total', 0);
+    $sale = Sale::sole();
+    expect([(float) $sale->total, $sale->netPaymentAmount(), hsrDrawer()])->toBe([150.0, 0.0, 0.0])
+        ->and(DB::table('pos_sale_items')->pluck('product_name')->all())->toBe(['Paid on Booking.com, guest did not come'])
+        ->and(HotelPaymentService::methodsOfSales(Business::find(3), [$sale->id]))->toEqual([$sale->id => ['cash' => 0.0, 'website' => 150.0]])
+        ->and(hsrWaiting()[0]['total'])->toEqual(150);
+
+    // Restoring takes the income back, but not while the money is marked as received
+    $p = hsrGot([$id], 150, 120)->assertCreated()->json('data.id');
+    hsrStatus($id, 'confirmed')->assertJsonValidationErrors('status');
+    $this->postJson(HSR_API."/websites/payouts/$p/undo", ['reason' => 'x'])->assertOk();
+    hsrStatus($id, 'confirmed')->assertOk()->assertJsonPath('data.website_total', 200);
+    expect(hsrWaiting())->toBe([])->and(Sale::where('status', Sale::STATUS_COMPLETED)->count())->toBe(0);
+    // The advance and the website together in one sale
+    hsrStatus($id, 'cancelled', ['website_kept' => 200])->assertOk();
+    expect((float) Sale::where('status', Sale::STATUS_COMPLETED)->sole()->total)->toBe(200.0);
+});
+
+it('keeps the advance and the money of the website in one sale', function () {
+    $id = hsrBook(hsrSource(200), ['advance_amount' => 50, 'advance_method' => 'cash'])->assertCreated()->json('data.id');
+    hsrStatus($id, 'cancelled', ['website_kept' => 200, 'advance' => 'keep', 'paid_total' => 50])->assertOk();
+    expect((float) Sale::sole()->total)->toBe(250.0)->and(DB::table('pos_sale_items')->count())->toBe(2)->and(hsrDrawer())->toBe(50.0);
+    $kept = $this->getJson(HSR_API.'/reports/bookings?from=2026-12-30&to=2026-12-30&today=2026-12-30')->assertOk()->json('data.totals.kept');
+    expect($kept)->toEqual(250);
+});
+
+it('reports income and commission by source', function () {
+    $a = hsrOut(250);
+    hsrOut(250, ['key' => 'agoda'], 2);
+    $d = hsrBook(null)->assertCreated()->json('data.id');
+    hsrDo($d, 'check-in', ['rooms' => [3]])->assertOk();
+    hsrDo($d, 'check-out', ['total' => 200, 'paid_total' => 0, 'paid_amount' => 200, 'paid_method' => 'cash'])->assertOk();
+    hsrGot([$a], 250, 212.5)->assertCreated();
+    $report = fn (string $view) => $this->getJson(HSR_API."/reports/sources?view=$view&from=2026-12-30&to=2026-12-30&today=2026-12-30")->assertOk()->json('data');
+    $rows = collect($report('source')['rows'])->keyBy('name');
+    expect($rows['Booking.com'])->toEqual(['name' => 'Booking.com', 'bookings' => 1, 'nights' => 2, 'income' => 250, 'commission' => 37.5, 'net' => 212.5, 'waiting' => 0])
+        ->and($rows['Agoda'])->toEqual(['name' => 'Agoda', 'bookings' => 1, 'nights' => 2, 'income' => 250, 'commission' => 0, 'net' => 250, 'waiting' => 250])
+        ->and($rows['Direct']['income'])->toEqual(200)
+        ->and($report('month')['totals'])->toEqual(['bookings' => 3, 'nights' => 6, 'income' => 700, 'commission' => 37.5, 'net' => 662.5, 'waiting' => 250])
+        ->and(count($report('list')['rows']))->toBe(3);
+});
+
+it('keeps website money to staff who may see it, and to its own hotel', function () {
+    $id = hsrOut(250);
+    $p = hsrGot([$id], 250, 200)->assertCreated()->json('data.id');
+    DB::table('hotel_website_payouts')->where('id', $p)->update(['business_id' => 4]);
+    $this->getJson(HSR_API."/websites/payouts/$p")->assertNotFound();
+    $this->postJson(HSR_API."/websites/payouts/$p/undo", ['reason' => 'x'])->assertNotFound();
+    DB::table('business_members')->insert(['user_id' => 7, 'business_id' => 3, 'role' => 'staff', 'permissions' => json_encode(['hotel_bookings']), 'status' => 'active']);
+    hsrActAs(7);
+    $this->getJson(HSR_API.'/websites')->assertForbidden();
+    hsrGot([$id], 250, 200)->assertForbidden();
+});
+
+it('shows the commission of the websites in expenses only while the hotel feature is on', function () {
+    Schema::create('packages', fn (Blueprint $t) => $t->id());
+    Schema::create('business_feature_overrides', function (Blueprint $t) {
+        $t->id();
+        $t->unsignedBigInteger('business_id');
+        $t->string('feature_key');
+        $t->boolean('enabled');
+        $t->timestamps();
+    });
+    $websites = fn () => $this->getJson('/api/v1/pos/expenses/overview')->assertOk()->json('data.booking_websites');
+    expect($websites())->toBeNull(); // no website is used
+    $a = hsrOut(250);
+    hsrOut(250, ['key' => 'agoda'], 2);
+    hsrGot([$a], 250, 200)->assertCreated();
+    expect($websites())->toEqual(['month' => 50, 'to_receive' => 250, 'websites' => [
+        ['name' => 'Agoda', 'month' => 0, 'to_receive' => 250], ['name' => 'Booking.com', 'month' => 50, 'to_receive' => 0]]]);
+    DB::table('business_feature_overrides')->insert(['business_id' => 3, 'feature_key' => 'hotel_management', 'enabled' => false]);
+    expect($websites())->toBeNull();
+});

@@ -15,6 +15,7 @@ use Modules\Hotel\Http\Controllers\Api\ReportApiController;
 use Modules\Hotel\Http\Controllers\Api\RoomApiController;
 use Modules\Hotel\Http\Controllers\Api\RoomProblemApiController;
 use Modules\Hotel\Http\Controllers\Api\TourApiController;
+use Modules\Hotel\Http\Controllers\Api\WebsitePayoutApiController;
 use Modules\Hotel\Services\HotelReportService;
 use Modules\Pos\Http\Middleware\EnsureFeatureInPlan;
 use Modules\Pos\Http\Middleware\EnsureSubscriptionSettled;
@@ -124,6 +125,12 @@ Route::middleware(['auth:sanctum', EnsureSubscriptionSettled::class, EnsureFeatu
         Route::post('/invoices/{invoice}/payments', [InvoiceApiController::class, 'pay'])->whereNumber('invoice')->name('invoices.pay');
         Route::post('/invoices/{invoice}/email',    [InvoiceApiController::class, 'email'])->whereNumber('invoice')->middleware('throttle:60,1')->name('invoices.email');
         Route::post('/invoices/{invoice}/cancel',   [InvoiceApiController::class, 'cancel'])->whereNumber('invoice')->name('invoices.cancel');
+
+        // Money from Booking.com and other websites
+        Route::get('/websites',                        [WebsitePayoutApiController::class, 'index'])->name('websites.index');
+        Route::post('/websites/payouts',               [WebsitePayoutApiController::class, 'store'])->name('websites.payouts.store');
+        Route::get('/websites/payouts/{payout}',       [WebsitePayoutApiController::class, 'show'])->whereNumber('payout')->name('websites.payouts.show');
+        Route::post('/websites/payouts/{payout}/undo', [WebsitePayoutApiController::class, 'undo'])->whereNumber('payout')->name('websites.payouts.undo');
 
         // Empty night filler: special prices for nights with free rooms
         Route::get('/empty-nights',          [EmptyNightApiController::class, 'index'])->name('empty-nights');

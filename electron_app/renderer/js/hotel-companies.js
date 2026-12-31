@@ -10,15 +10,16 @@ window.HotelCompanies = (() => {
   const form = $('#hco-form');
   let item = null; // the company in the window, null for a new one
   let busy = false;
-  let part = 'companies'; // or invoices: js/hotel-invoices.js
+  let part = 'companies'; // or a list of another file
+  const others = { invoices: () => window.HotelInvoices, websites: () => window.HotelWebsites };
 
   const r2 = v => Math.round((Number(v) + Number.EPSILON) * 100) / 100;
   const val = id => $(id).value.trim();
   const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
   // ── List ────────────────────────────────────────────────────────────────
-  /** Companies or their invoices, whichever is on screen. */
-  const load = () => part === 'invoices' ? window.HotelInvoices.load() : loadCompanies();
+  /** Companies, their invoices or the websites, whichever is on screen. */
+  const load = () => others[part] ? others[part]().load() : loadCompanies();
 
   function showPart(name) {
     part = name;
@@ -48,7 +49,7 @@ window.HotelCompanies = (() => {
     $('#hco-search').value = '';
     list.innerHTML = '';
     showPart('companies');
-    window.HotelInvoices.reset();
+    Object.values(others).forEach(other => other().reset());
   }
 
   const cardRow = (label, value) => `<div class="htl-card-row"><span>${escHtml(label)}</span><b>${escHtml(value)}</b></div>`;
