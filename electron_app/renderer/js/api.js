@@ -71,7 +71,7 @@ const API = (() => {
       window.dispatchEvent(new CustomEvent('api-hotel-read', { detail: { offline: !!res.offline, at: res.cachedAt || null } }));
     }
     // A hotel booking, room or cleaning changed: the red numbers on the hotel tabs may be different
-    if (method !== 'GET' && path.startsWith('/hotel/') && !HOTEL_READS.test(path) && res.status >= 200 && res.status < 300) {
+    if (method !== 'GET' && path.startsWith('/hotel/') && !HOTEL_READS.test(path) && !path.endsWith('/notice') && res.status >= 200 && res.status < 300) {
       window.dispatchEvent(new CustomEvent('api-hotel-changed'));
     }
     return res;
@@ -851,6 +851,7 @@ const API = (() => {
     hotelAvailability:   (params)   => request('GET',    `/hotel/availability?${new URLSearchParams(params)}`),
     hotelPriceItems:     ()         => request('GET',    '/hotel/price-items'), // services in the Price Check window (js/hotel-price-check.js)
     hotelCalendar: (from, days, today) => request('GET', `/hotel/calendar?from=${from}&days=${days}&today=${today}`),
+    hotelOverview:       (today)    => request('GET',    `/hotel/overview?today=${today}`),
     hotelFrontDesk:      (today)    => request('GET',    `/hotel/front-desk?today=${today}`),
     hotelDeskRooms:      (today)    => request('GET',    `/hotel/front-desk/rooms?today=${today}`),
     hotelCheckIn:        (id, body) => request('POST',   `/hotel/bookings/${id}/check-in`, body),
@@ -885,6 +886,7 @@ const API = (() => {
     hotelRequestDo: (id, what, body) => request('POST', `/hotel/requests/${id}/${what}`, body), // give | finish | lost | cancel
     hotelMessages:       (bookingId)       => request('GET',  `/hotel/bookings/${bookingId}/messages`),
     hotelSendMessage:    (bookingId, body) => request('POST', `/hotel/bookings/${bookingId}/messages`, body),
+    hotelNotice:         (bookingId, body) => request('POST', `/hotel/bookings/${bookingId}/notice`, body), // { to, subject, text }, js/hotel-guest-mail.js
     hotelMessageSettings:     ()           => request('GET',  '/hotel/message-settings'),
     hotelSaveMessageSettings: (body)       => request('PUT',  '/hotel/message-settings', body),
     hotelProblems:        (params) => request('GET', `/hotel/housekeeping/problems?${new URLSearchParams(params)}`),

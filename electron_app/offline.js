@@ -116,7 +116,7 @@ const DETAIL_WARM_MS  = 6 * 3600 * 1000;
 // rest every 30 minutes. The paths carry the date, so they are made when needed.
 const HOTEL_LIST = '&page=1&per_page=100';
 const hotelLivePaths = (today, yesterday) => [
-  `/hotel/front-desk?today=${today}`, `/hotel/front-desk/rooms?today=${today}`, '/hotel/rooms',
+  `/hotel/overview?today=${today}`, `/hotel/front-desk?today=${today}`, `/hotel/front-desk/rooms?today=${today}`, '/hotel/rooms',
   `/hotel/calendar?from=${yesterday}&days=62&today=${today}`,
   `/hotel/bookings?view=upcoming&q=&source=${HOTEL_LIST}&today=${today}`,
   `/hotel/housekeeping?today=${today}`, '/hotel/housekeeping/problems?page=1&per_page=20', '/hotel/requests?page=1&per_page=20&q=',

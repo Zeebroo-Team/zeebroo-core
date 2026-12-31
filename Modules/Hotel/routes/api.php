@@ -12,6 +12,7 @@ use Modules\Hotel\Http\Controllers\Api\GuestRequestApiController;
 use Modules\Hotel\Http\Controllers\Api\HousekeepingApiController;
 use Modules\Hotel\Http\Controllers\Api\InvoiceApiController;
 use Modules\Hotel\Http\Controllers\Api\MessageApiController;
+use Modules\Hotel\Http\Controllers\Api\OverviewApiController;
 use Modules\Hotel\Http\Controllers\Api\RateApiController;
 use Modules\Hotel\Http\Controllers\Api\ReportApiController;
 use Modules\Hotel\Http\Controllers\Api\RoomApiController;
@@ -33,6 +34,9 @@ Route::middleware(['auth:sanctum', EnsureSubscriptionSettled::class, EnsureFeatu
         Route::put('/rooms/{room}',    [RoomApiController::class, 'update'])->whereNumber('room')->name('rooms.update');
         Route::delete('/rooms/{room}', [RoomApiController::class, 'destroy'])->whereNumber('room')->name('rooms.destroy');
         Route::patch('/rooms/{room}/status', [RoomApiController::class, 'status'])->whereNumber('room')->name('rooms.status');
+
+        // The hotel right now
+        Route::get('/overview', OverviewApiController::class)->name('overview');
 
         // The red numbers on the tabs
         Route::get('/alerts', AlertApiController::class)->name('alerts');
@@ -107,6 +111,8 @@ Route::middleware(['auth:sanctum', EnsureSubscriptionSettled::class, EnsureFeatu
         // Messages to the guest, and their texts
         Route::get('/bookings/{booking}/messages',  [MessageApiController::class, 'index'])->whereNumber('booking')->name('bookings.messages');
         Route::post('/bookings/{booking}/messages', [MessageApiController::class, 'send'])->whereNumber('booking')->middleware('throttle:60,1')->name('bookings.messages.send');
+        // The same text to several guests in the hotel, one request for each; its own limit, a big hotel has many guests
+        Route::post('/bookings/{booking}/notice', [MessageApiController::class, 'notice'])->whereNumber('booking')->middleware('throttle:200,1,hotel-notice')->name('bookings.notice');
         Route::get('/message-settings', [MessageApiController::class, 'settings'])->name('message-settings');
         Route::put('/message-settings', [MessageApiController::class, 'saveSettings'])->name('message-settings.update');
 

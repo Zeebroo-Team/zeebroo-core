@@ -108,19 +108,22 @@ window.HotelBookings = (() => {
     return ['next', b.check_in === now ? 'Arrives today' : 'Confirmed'];
   }
 
-  /** Card of a booking with the given rows and buttons, for the front desk. */
-  function cardHtml(b, rows, acts = '') {
+  /** Two letters at most: 'Nimal Perera' is NP. */
+  const initials = name => (name.match(/[\p{L}\p{N}]+/gu) || ['?']).slice(0, 2).map(w => [...w][0]).join('').toUpperCase();
+
+  /** Card of a booking with the given content and buttons, for the front desk. */
+  function cardHtml(b, body, acts = '') {
     const [tone, words] = stage(b);
-    return `<div class="htl-card is-${tone}" data-id="${b.id}" role="button" tabindex="0">
+    return `<div class="htl-card hfd-card is-${tone}" data-id="${b.id}" role="button" tabindex="0">
       <div class="htl-card-top">
-        <span class="htl-card-ico"><i class="fa fa-calendar-check"></i></span>
+        <span class="htl-card-ico">${escHtml(initials(b.guest.name))}</span>
         <div class="htl-info">
           <div class="htl-card-name" title="${escAttr(b.guest.name)}">${escHtml(b.guest.name)}</div>
           <div class="htl-card-sub">${b.reference}${b.guest.phone ? ` · ${escHtml(b.guest.phone)}` : ''}</div>
         </div>
         <span class="hbk-stage is-${tone}">${words}</span>
       </div>
-      <div class="htl-card-group">${rows}</div>
+      ${body}
       ${acts ? `<div class="htl-card-acts">${acts}</div>` : ''}</div>`;
   }
 
@@ -1040,5 +1043,5 @@ window.HotelBookings = (() => {
     }
   });
 
-  return { load, reset, create, view, stage, balanceOf, METHODS, cardHtml, cardRow, roomsText, roomLabels, roomRow, stayRows, stayItems, addOnItems, BILL_TO, payerRow, priceStay, extraGuests, stepper, companyPart };
+  return { load, reset, create, view, stage, balanceOf, initials, METHODS, cardHtml, cardRow, roomsText, roomLabels, roomRow, stayRows, stayItems, addOnItems, BILL_TO, payerRow, priceStay, extraGuests, stepper, companyPart };
 })();

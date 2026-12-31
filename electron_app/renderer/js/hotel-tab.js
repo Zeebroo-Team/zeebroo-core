@@ -1,9 +1,10 @@
 'use strict';
 
-// Hotel tab: switches between Front Desk, Calendar, Reservations, Housekeeping, Guest Requests,
+// Hotel tab: switches between Overview, Front Desk, Calendar, Reservations, Housekeeping, Guest Requests,
 // Tours & Taxi, Companies, Rooms & Rates and Reports, and holds the small helpers they share. Load before the other hotel-*.js files.
 window.HotelTab = (() => {
-  const VIEWS = {
+  const VIEWS = { // perm: one of them is enough
+    overview: { perm: ['hotel_front_desk', 'hotel_bookings', 'hotel_housekeeping', 'hotel_rooms'], part: () => window.HotelOverview },
     desk:     { perm: 'hotel_front_desk', part: () => window.HotelFrontDesk },
     calendar: { perm: 'hotel_bookings', part: () => window.HotelCalendar },
     bookings: { perm: 'hotel_bookings', part: () => window.HotelBookings },
@@ -156,7 +157,7 @@ window.HotelTab = (() => {
   new ResizeObserver(() => movePill(true)).observe($('#htl-subnav-track').parentElement);
 
   // ── Views ───────────────────────────────────────────────────────────────
-  const allowed = v => hasMemberPerm(VIEWS[v].perm);
+  const allowed = v => [VIEWS[v].perm].flat().some(hasMemberPerm);
 
   /** Runs each time the Hotel tab opens. */
   function open() {

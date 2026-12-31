@@ -45,27 +45,52 @@ window.HotelGuide = (() => {
   // ── Pictures ──────────────────────────────────────────────────────────────
   // Front desk card: deskCard() in hotel-front-desk.js
   const guestCard = (tone, status, from, rooms, acts, toPay) => {
+    const week = { weekday: 'short', day: 'numeric', month: 'short' };
     const line = (label, value) => `<div class="htl-card-row"><span>${label}</span><b>${value}</b></div>`;
-    return `<div class="htl-card is-${tone}"><div class="htl-card-top"><span class="htl-card-ico"><i class="fa fa-calendar-check"></i></span>
+    return `<div class="htl-card hfd-card is-${tone}"><div class="htl-card-top"><span class="htl-card-ico">NP</span>
         <div class="htl-info"><div class="htl-card-name">Nimal Perera</div><div class="htl-card-sub">BK-0012 · 0771234567</div></div><span class="hbk-stage is-${tone}">${status}</span></div>
-      <div class="htl-card-group">${line('Stay', `${day(from)} - ${day(from + 2)} · 2 nights`)}${tone === 'ready' ? line('Room', `<em class="hbk-room-no"><i class="fa fa-bed"></i>${rooms}</em>`) : line('Rooms', rooms)}${line('Guests', '2')}${line('To pay', money(toPay))}</div>
+      <div class="hcl-tip-stay"><div><small>Arrives</small><b>${day(from, week)}</b></div><span>2 nights</span><div><small>Leaves</small><b>${day(from + 2, week)}</b></div></div>
+      <div class="hfd-facts">${tone === 'ready' ? line('Room', `<em class="hbk-room-no"><i class="fa fa-bed"></i>${rooms}</em>`) : line('Rooms', rooms)}${line('Guests', '2')}<div class="htl-card-row is-due"><span>To pay</span><b>${money(toPay)}</b></div></div>
       <div class="htl-card-acts">${acts}</div></div>`;
   };
 
   const deskScreen = () => block('The parts of the screen', '', screen(`
-      <div class="fin-subnav">${[['fa-bell-concierge', 'Front Desk'], ['fa-table-cells', 'Calendar'], ['fa-calendar-check', 'Reservations'], ['fa-broom', 'Housekeeping'], ['fa-hand-holding', 'Guest Requests'], ['fa-taxi', 'Tours &amp; Taxi'],
+      <div class="fin-subnav">${[['fa-gauge-high', 'Overview'], ['fa-bell-concierge', 'Front Desk'], ['fa-table-cells', 'Calendar'], ['fa-calendar-check', 'Reservations'], ['fa-broom', 'Housekeeping'], ['fa-hand-holding', 'Guest Requests'], ['fa-taxi', 'Tours &amp; Taxi'],
         ['fa-building', 'Agents &amp; Companies'], ['fa-bed', 'Rooms &amp; Rates'], ['fa-chart-column', 'Reports']].map(([icon, text], i) =>
-        `<button type="button" class="fin-subnav-btn${i ? '' : ' active has-rb-count'}"><i class="fa ${icon}"></i> ${text}${i ? '' : '<span class="rb-btn-count">1</span>'}</button>`).join('')}${num(1)}</div>
-      <div class="finance-toolbar htl-toolbar">${search('Search guest, room, phone, booking number...')}${num(2)}${create('fa-plus', 'Walk-in')}${num(3)}</div>
-      ${tabs([['Arrivals', 1], ['Departures today'], ['In house', 1]])}${num(4)}</div>
-      <div class="hgd-pad hgd-desk">${guestCard('next', 'Arrives today', 0, '1 x Deluxe', btn('fa-key', 'Check in'), 20000)}${num(5)}</div>`)
+        `<button type="button" class="fin-subnav-btn${i === 1 ? ' active has-rb-count' : ''}"><i class="fa ${icon}"></i> ${text}${i === 1 ? '<span class="rb-btn-count">1</span>' : ''}</button>`).join('')}${num(1)}</div>
+      <div class="finance-toolbar htl-toolbar">${tabs([['Arrivals', 1], ['Departures today'], ['In house', 1]]).replace('rst-status-tabs', 'rst-status-tabs hfd-tabs')}</div>${num(2)}${search('Search guest, room, phone, booking number...')}${num(3)}<span class="hgd-push"></span>${create('fa-plus', 'Walk-in')}${num(4)}</div>
+      <div class="hgd-pad hgd-desk hfd-page">${guestCard('next', 'Arrives today', 0, '1 x Deluxe', btn('fa-key', 'Check in', 'is-wide is-main'), 20000)}${num(5)}</div>`)
     + parts([
       ['Tabs', 'Each part of the hotel. A red number means work is waiting.'],
+      ['Lists', 'Who arrives, who leaves today, who is here now.'],
       ['Search', 'By guest, room, phone or booking number.'],
       ['Walk-in', 'For a guest without a booking.'],
-      ['Lists', 'Who arrives, who leaves today, who is here now.'],
       ['Guest card', 'The stay, what is left to pay and the next button.'],
     ]));
+
+  // drawing() in hotel-overview.js
+  const guestDrawing = () => {
+    const room = (id, name, floor, booking_id = null, condition = 'clean') => ({ id, name, floor, booking_id, condition, type_name: 'Deluxe' });
+    const guest = (booking_id, name, room_id, guests) => ({ booking_id, name, guests, rooms: [{ room_id, guests }] });
+    return block('Who is in the hotel', 'Overview, then click Guests in the hotel now. Lit rooms have guests.', screen(`<div class="hgd-pad">${window.HotelOverview.drawing(
+      [room(1, '101', '1', 1), room(2, '102', '1'), room(3, '103', '1', null, 'dirty'), room(4, '201', '2', 2), room(5, '202', '2', null, 'out_of_order'), room(6, '203', '2', 3)],
+      [guest(1, 'Nimal Perera', 1, 2), guest(2, 'Anna Schmidt', 4, 4), guest(3, 'Kamal Silva', 6, 1)], { chosen: new Set([1]) })}</div>`));
+  };
+
+  // writeHtml() in hotel-guest-mail.js
+  const guestEmail = () => {
+    const to = (name, room, email) => `<label class="htm-to"><span><b>${name}</b><small>Room ${room}</small></span><input type="email" class="po-field-input" placeholder="No email - add it here" value="${email}"></label>`;
+    return block('One email to all guests', 'Choose the guests, or click Select all, then Send email. Each guest gets a separate email.', macWin('', 'fa-users', 'Email to 3 guests',
+      `<div class="htm-cols"><section><div class="hbk-head">To ${num(1)}</div><div class="hbk-group">${to('Nimal Perera', '101', 'nimal@example.com')}${to('Anna Schmidt', '201', 'anna@example.com')}${to('Kamal Silva', '203', '')}</div></section>
+        <section class="htm-text"><label class="mac-field">Subject<input type="text" class="po-field-input" value="Pool closed tomorrow"></label>
+          <label class="mac-field"><span>Message ${num(2)}</span><textarea class="po-field-input" rows="5">Hello {name},\n\nThe pool is closed tomorrow from 8 AM to 11 AM.</textarea></label></section></div>`,
+      `<span class="hbk-info">1 guest without email will be skipped</span>${ghost('Back')}${blue('Send to 2 guests')}${num(3)}`)
+      + parts([
+        ['Who gets it', 'Add a missing email here. An empty one is skipped.'],
+        ['Message', '{name} and {room} are filled in for each guest.'],
+        ['Send', 'You see who got it. Click Send again for the ones that failed.'],
+      ]));
+  };
 
   const dayPath = () => block('A guest, from start to end', '', path([
     ['fa-calendar-plus', 'Book'], ['fa-key', 'Check in'], ['fa-receipt', 'Add to the bill'], ['fa-right-from-bracket', 'Check out'], ['fa-broom', 'Clean']]));
@@ -173,12 +198,12 @@ window.HotelGuide = (() => {
   const calendarScreen = () => {
     const days = Array.from({ length: 10 }, (_, i) => i - 1);
     const mark = n => `${n === 0 ? ' is-today' : ''}${/^S/.test(day(n, { weekday: 'short' })) ? ' is-weekend' : ''}`;
-    const bar = (tone, text, start, nights) => `<button type="button" class="hcl-bar is-${tone}" style="--left:${start + .5};--span:${nights};--lane:0"><span>${text}</span></button>`;
-    const line = (name, rooms, free, bars, lanes) => `<div class="hcl-row"><div class="hcl-label"><b>${name}</b><small>${rooms} rooms</small></div><div class="hcl-area" style="--lanes:${lanes}"><div class="hcl-cells">
+    const bar = (tone, ini, text, start, nights) => `<button type="button" class="hcl-bar is-${tone}" style="--left:${start + .5};--span:${nights};--lane:0"><i>${ini}</i><span>${text}</span><small>${nights} nights</small></button>`;
+    const line = (name, rooms, free, bars, lanes) => `<div class="hcl-row"><div class="hcl-label"><i class="fa fa-bed"></i><div><b>${name}</b><small>${rooms} rooms</small></div></div><div class="hcl-area" style="--lanes:${lanes}"><div class="hcl-cells">
       ${days.map((n, i) => `<button type="button" class="hcl-cell${mark(n)}${free[i] ? '' : ' is-full'}"${n < 0 || !free[i] ? ' disabled' : ''}><span>${free[i] || 'Full'}</span></button>`).join('')}</div>${bars}</div></div>`;
     return block('How to read the calendar', '', screen(`<div class="hcl-grid" style="--days:${days.length}">
         <div class="hcl-row hcl-head"><div class="hcl-label">Room type</div><div class="hcl-area"><div class="hcl-cells">${days.map(n => `<div class="hcl-day${mark(n)}"><small>${day(n, { weekday: 'short' })}</small><b>${day(n, { day: 'numeric' })}</b></div>`).join('')}</div></div></div>
-        ${line('Deluxe', 5, [4, 4, 3, 0, 0, 2, 3, 3, 3, 4], bar('now', 'Nimal Perera · 101', 0, 2) + bar('next', 'Ruwan Silva', 4, 3), 1)}${line('Twin', 3, [2, 2, 2, 2, 1, 1, 2, 2, 2, 3], '', 0)}</div>`)
+        ${line('Deluxe', 5, [4, 4, 3, 0, 0, 2, 3, 3, 3, 4], bar('now', 'NP', 'Nimal Perera · 101', 0, 2) + bar('next', 'RS', 'Ruwan Silva', 4, 3), 1)}${line('Twin', 3, [2, 2, 2, 2, 1, 1, 2, 2, 2, 3], '', 0)}</div>`)
       + chips([
         ['fa-hashtag', 'Number', 'Rooms free that night. Click it to book.'],
         ['fa-grip-lines', 'Coloured bar', 'A booking. Green is here now, blue is coming.'],
@@ -218,7 +243,7 @@ window.HotelGuide = (() => {
     ].map(([name, stays, ref, tone, text, total, left]) => `<tr><td>${two(name, stays)}</td><td>${two(ref)}</td><td>${pill(tone, text)}</td><td class="num">${money(total)}</td><td class="num">${money(left)}</td></tr>`).join('')}</tbody>`)));
 
   const inHouse = () => block('The buttons on a guest card', 'After check-in the card is under In house.', `<div class="hgd-cols">
-      ${screen(`<div class="hgd-pad">${guestCard('ready', 'In house', -1, '101', btn('fa-right-from-bracket', 'Check out') + num(1) + btn('fa-arrow-right-arrow-left') + num(2) + btn('fa-user-plus') + num(3) + btn('fa-bed') + num(4) + btn('fa-calendar-day') + num(5) + btn('fa-receipt') + num(6) + btn('fa-hand-holding') + num(7), 14485)}</div>`)}
+      ${screen(`<div class="hgd-pad">${guestCard('ready', 'In house', -1, '101', btn('fa-right-from-bracket', 'Check out', 'is-wide') + num(1) + btn('fa-arrow-right-arrow-left') + num(2) + btn('fa-user-plus') + num(3) + btn('fa-bed') + num(4) + btn('fa-calendar-day') + num(5) + btn('fa-receipt') + num(6) + btn('fa-hand-holding') + num(7), 14485)}</div>`)}
       <div class="hgd-one">${parts([
         ['Check out', 'Take the last payment and end the stay.'],
         ['Change room', 'Move the guest. Keep the price or charge the new room price.'],
@@ -464,8 +489,10 @@ window.HotelGuide = (() => {
         { icon: 'fa-right-from-bracket', title: 'Check out', text: 'Find the guest under Departures today or In house and click Check out. Enter what the guest pays now.' },
         { icon: 'fa-print', title: 'Print the bill', text: 'After check-out the print window opens. Print on A4 or a receipt printer, save a PDF or send it.' },
       ],
-      mock: () => inHouse() + requestList() + roomService() + billScreen() + usdPayment(),
+      mock: () => guestDrawing() + guestEmail() + inHouse() + requestList() + roomService() + billScreen() + usdPayment(),
       items: [
+        { id: 'rb-hotel-overview', icon: 'fa-gauge-high', group: 'Now', name: 'Overview', what: 'The hotel right now: guests, free rooms, who arrives, who leaves and what still has to be paid.',
+          how: ['Look at the numbers. Click one to open its list.', 'Click Guests in the hotel now to see the rooms and who is in them.', 'Click a lit room to see the name, phone and email. Click List to see all guests in a list.', 'To write to guests, choose them one by one or click Select all, then click Send email.'], next: 'Each guest gets a separate email. You find it again in the booking, under Messages.' },
         { id: 'rb-hotel-desk', icon: 'fa-bell-concierge', name: 'Front Desk', what: 'Shows who arrives, who leaves today and who is in the hotel.',
           how: ['Click Arrivals, Departures today or In house.', 'Use the search to find a guest fast.', 'Click a card to see the whole booking.'], next: 'The numbers go down as you check guests in and out.' },
         { id: 'rb-hotel-walkin', icon: 'fa-person-walking-luggage', name: 'Walk-in', what: 'For a guest who comes without a booking and wants a room now.',

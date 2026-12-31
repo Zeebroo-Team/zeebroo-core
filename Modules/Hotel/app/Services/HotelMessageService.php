@@ -17,6 +17,12 @@ use Modules\Pos\Services\PosSettingsService;
 /** Messages to guests about their booking: the texts, sending by email, and what was sent. */
 class HotelMessageService
 {
+    /** The kind of a text that staff wrote themselves, for guests in the hotel. */
+    public const NOTICE = 'notice';
+
+    /** Filled in for each guest. The desktop has the same list in hotel-guest-mail.js. */
+    private const NOTICE_WORDS = ['name', 'room'];
+
     private const KEY = 'hotel.messages';
 
     public function __construct(
@@ -102,10 +108,52 @@ class HotelMessageService
         if ($email) {
             $files = $data['kind'] === 'bill'
                 ? [['name' => 'Bill '.HotelBooking::reference($booking->number).'.pdf', 'mime' => 'application/pdf', 'data' => $this->pdf->make($business, $booking)]] : [];
-            $result = $this->mailer->send($business, new ComposedMail($data['subject'], nl2br(e($data['text'])), files: $files), $data['to']);
-            $error = $result['success'] ? null : ($result['error'] ?: 'The email could not be sent.');
+            $error = $this->email($business, $data, $files);
         }
 
+        return $this->writeDown($business, $booking, $data, $error, $by);
+    }
+
+    /**
+     * An own text to a guest who is in the hotel, by email.
+     *
+     * @param array{to: string, subject: string, text: string} $data
+     */
+    public function notice(Business $business, HotelBooking $booking, array $data, ?string $by): HotelMessage
+    {
+        if ($booking->status !== 'checked_in') {
+            throw ValidationException::withMessages(['to' => 'This guest is not in the hotel any more.']);
+        }
+        preg_match_all('/\{([a-z_]+)\}/i', $data['subject'].' '.$data['text'], $m);
+        if ($wrong = array_diff($m[1], self::NOTICE_WORDS)) {
+            throw ValidationException::withMessages(['text' => '{'.reset($wrong).'} is not a word that can be filled in. Use {name} or {room}.']);
+        }
+        $words = [
+            '{name}' => (string) ($booking->customer?->name ?? $booking->guest_name),
+            '{room}' => $booking->stays->whereNull('left_on')->pluck('room_name')->sort(SORT_NATURAL | SORT_FLAG_CASE)->join(', '),
+        ];
+        $data = [
+            'kind'    => self::NOTICE,
+            'channel' => 'email',
+            'to'      => $data['to'],
+            'subject' => mb_substr(preg_replace('/\s+/', ' ', strtr($data['subject'], $words)), 0, 200),
+            'text'    => strtr($data['text'], $words),
+        ];
+
+        return $this->writeDown($business, $booking, $data, $this->email($business, $data), $by);
+    }
+
+    /** @param list<array<string, string>> $files @return ?string why it was not sent */
+    private function email(Business $business, array $data, array $files = []): ?string
+    {
+        $result = $this->mailer->send($business, new ComposedMail($data['subject'], nl2br(e($data['text'])), files: $files), $data['to']);
+
+        return $result['success'] ? null : ($result['error'] ?: 'The email could not be sent.');
+    }
+
+    private function writeDown(Business $business, HotelBooking $booking, array $data, ?string $error, ?string $by): HotelMessage
+    {
+        $email = $data['channel'] === 'email';
         if (! $error) {
             $this->keepContact($booking, $email ? 'email' : 'phone', $data['to']);
         }

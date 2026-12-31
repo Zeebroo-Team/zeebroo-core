@@ -8,7 +8,6 @@
 .hrq-pick.is-on .hbk-stepper b { font-weight: 700; color: var(--mac-accent); }
 /* Front Desk (js/hotel-front-desk.js): room for one more button on a card, and the open requests at check-out */
 #hfd-list .htl-cards { grid-template-columns: repeat(auto-fill, minmax(min(310px, 100%), 1fr)); }
-#hfd-list .htl-card-acts { gap: 6px; }
 .hfd-warn i { margin-right: 4px; color: #ff9500; }
 .hbk-sum-row.hfd-request { align-items: center; }
 .hbk-sum-row.hfd-request .htl-info b { display: block; text-align: left; font-size: 13px; font-weight: 600; color: var(--mac-text); overflow-wrap: anywhere; }

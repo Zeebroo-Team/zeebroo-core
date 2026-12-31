@@ -5,7 +5,7 @@ namespace Modules\Hotel\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-/** A message about a booking that was sent to the guest, or could not be sent. */
+/** A message that was sent to the guest of a booking, or could not be sent. */
 class HotelMessage extends Model
 {
     protected $table = 'hotel_messages';

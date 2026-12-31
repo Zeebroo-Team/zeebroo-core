@@ -228,3 +228,40 @@ it('needs the front desk permission and lets it book walk-in guests only', funct
     hfdDo($id, 'check-out', ['total' => 200, 'paid_total' => 0])->assertNotFound();
     $this->postJson(HFD_API."/stays/$stay/move", ['room_id' => 2])->assertNotFound();
 });
+
+it('shows the hotel right now in the overview', function () {
+    foreach (['2026_12_31_170000_add_kind_to_hotel_charge_items', '2026_12_31_180000_create_hotel_guest_requests_table', '2026_12_30_190000_create_hotel_room_problems_table'] as $file) {
+        (require base_path("Modules/Hotel/database/migrations/$file.php"))->up();
+    }
+    $overview = fn () => $this->getJson(HFD_API.'/overview?today=2026-12-30')->assertOk()->json('data');
+    expect($overview()['guests'])->toBe(['people' => 0, 'bookings' => 0])->and($overview()['desk']['guests'])->toBe([]);
+
+    // Two doubles with 3 guests: nobody knows who sleeps where. The family room is its own booking.
+    $group = hfdBook(['lines' => [['room_type_id' => 1, 'rooms' => 2, 'guests' => 3]], 'total' => 400, 'guest' => ['name' => 'Nimal', 'phone' => '0771234567', 'email' => 'nimal@example.com']], 2);
+    $family = hfdBook(['lines' => [['room_type_id' => 2, 'rooms' => 1, 'guests' => 4]], 'total' => 400, 'guest' => ['name' => 'Kamal']]);
+    expect($overview()['moves'])->toMatchArray(['check_in' => 2, 'check_out' => 0, 'leaving' => []])
+        ->and(array_column($overview()['moves']['arriving'], 'name'))->toBe(['Kamal', 'Nimal'])
+        ->and($overview()['moves']['arriving'][1]['rooms'])->toBe('2 x Double');
+    hfdDo($group, 'check-in', ['rooms' => [1, 2]])->assertOk();
+
+    $data = $overview();
+    expect($data['rooms'])->toBe(['total' => 3, 'occupied' => 2, 'free' => 1, 'ready' => 1, 'out_of_order' => 0])
+        ->and($data['guests'])->toBe(['people' => 3, 'bookings' => 1])
+        ->and($data['moves']['leaving'][0]['rooms'])->toBe('Room 101, 102')
+        ->and((float) $data['desk']['to_pay'])->toBe(400.0)
+        ->and($data['desk']['guests'][0])->toMatchArray(['name' => 'Nimal', 'email' => 'nimal@example.com', 'phone' => '0771234567', 'guests' => 3,
+            'rooms' => [['room_id' => 1, 'name' => '101', 'guests' => null], ['room_id' => 2, 'name' => '102', 'guests' => null]]])
+        ->and(array_column($data['desk']['rooms'], 'booking_id'))->toBe([$group, $group, null]);
+
+    hfdDo($family, 'check-in', ['rooms' => [3]])->assertOk();
+    expect(collect($overview()['desk']['guests'])->firstWhere('name', 'Kamal')['rooms'][0]['guests'])->toBe(4);
+
+    // Staff only get the parts they may open: no names for cleaners
+    DB::table('business_members')->insert(['user_id' => 7, 'business_id' => 3, 'role' => 'staff', 'status' => 'active', 'permissions' => json_encode(['hotel_housekeeping'])]);
+    hfdActAs(7);
+    expect(array_keys($overview()))->toBe(['rooms', 'guests', 'housekeeping']);
+    DB::table('business_members')->where('user_id', 7)->update(['permissions' => json_encode(['hotel_bookings'])]);
+    expect(array_keys($overview()))->toBe(['rooms', 'guests', 'moves']);
+    DB::table('business_members')->where('user_id', 7)->update(['permissions' => json_encode(['hotel_reports'])]);
+    $this->getJson(HFD_API.'/overview')->assertForbidden();
+});

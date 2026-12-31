@@ -2,47 +2,89 @@
    js/hotel-calendar.js, js/hotel-bookings.js). Cards and buttons come from hotel-rooms.css. */
 
 /* ── Calendar ── */
-.hcl-nav { display: inline-flex; gap: 4px; }
-.hcl-title { min-width: 190px; font-size: 15px; font-weight: 700; color: var(--text); }
-.hcl-body { flex: 1; min-height: 0; overflow: auto; transition: opacity .15s; }
+/* The grid is a card on a grey page. It is as high as its rooms, and scrolls inside when there are many. */
+#panel-hotel > #hotel-calendar-view { background: var(--bg); }
+#hotel-calendar-view .finance-footer { margin-top: auto; }
+#hcl-add { margin-left: auto; }
+.hcl-nav { display: inline-flex; gap: 2px; padding: 3px; border-radius: 10px; background: color-mix(in srgb, var(--text) 6%, transparent); }
+.hcl-nav .htl-btn { height: 28px; border: 0; border-radius: 7px; background: transparent; }
+.hcl-nav .htl-btn:hover { background: var(--surface); box-shadow: 0 1px 3px rgba(15, 23, 42, .14); }
+.hcl-title { min-width: 190px; font-size: 17px; font-weight: 700; letter-spacing: -.2px; color: var(--text); }
+.hcl-body {
+  flex: 0 1 auto; min-height: 0; margin: 14px 16px; overflow: auto; border-radius: 14px; background: var(--surface); transition: opacity .15s;
+  box-shadow: 0 0 0 1px var(--border-light), 0 6px 20px rgba(15, 23, 42, .06);
+}
+body.dark .hcl-body { box-shadow: 0 0 0 1px var(--border-light), 0 6px 20px rgba(0, 0, 0, .25); }
 .hcl-body.is-loading { opacity: .5; }
-.hcl-grid { min-width: calc(150px + var(--days) * 38px); }
-.hcl-row { display: flex; border-bottom: 1px solid var(--border-light); }
+.hcl-grid { --line: color-mix(in srgb, var(--text) 7%, transparent); min-width: calc(180px + var(--days) * 40px); }
+.hcl-row { display: flex; border-bottom: 1px solid var(--line); }
+.hcl-row:last-child { border-bottom: 0; }
 .hcl-label {
-  position: sticky; left: 0; z-index: 3; width: 150px; flex-shrink: 0; padding: 9px 12px 9px 16px;
+  position: sticky; left: 0; z-index: 3; display: flex; align-items: flex-start; gap: 10px; width: 180px; flex-shrink: 0; padding: 12px;
   border-right: 1px solid var(--border-light); background: var(--surface); color: var(--text);
 }
-.hcl-label b { display: block; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.hcl-label small { font-size: 11.5px; color: var(--text-muted); }
-.hcl-area { position: relative; flex: 1; min-width: 0; min-height: calc(42px + var(--lanes, 0) * 30px); }
+.hcl-label > i { display: grid; place-items: center; flex-shrink: 0; width: 34px; height: 34px; border-radius: 10px; font-size: 13px; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.hcl-label > div { min-width: 0; }
+.hcl-label b { display: block; font-size: 13px; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hcl-label small { display: block; font-size: 11.5px; color: var(--text-muted); }
+.hcl-area { position: relative; flex: 1; min-width: 0; min-height: max(58px, calc(48px + var(--lanes, 0) * 36px)); }
 .hcl-cells { position: absolute; inset: 0; display: flex; }
-.hcl-day, .hcl-cell { flex: 1 1 0; min-width: 0; border: 0; border-right: 1px solid var(--border-light); background: none; font: inherit; }
-.hcl-head { position: sticky; top: 0; z-index: 5; background: var(--surface); }
-.hcl-head .hcl-label { z-index: 6; display: flex; align-items: center; font-size: 12px; color: var(--text-muted); }
-.hcl-day { display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--text); }
-.hcl-day small { font-size: 10.5px; color: var(--text-muted); }
-.hcl-day b { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 20px; font-size: 13px; }
-.hcl-day.is-today b { border-radius: 10px; background: var(--accent); color: #fff; }
-.hcl-cell { display: flex; justify-content: center; align-items: flex-start; padding: 9px 0 0; font-size: 12.5px; font-weight: 600; color: var(--accent); cursor: pointer; }
-.is-weekend { background: color-mix(in srgb, var(--text) 3%, transparent); }
-.hcl-cell:not(:disabled):hover, .hcl-cell:focus-visible { outline: none; background: color-mix(in srgb, var(--accent) 12%, transparent); }
-.hcl-cell:disabled { cursor: default; color: var(--text-light); }
-.hcl-cell.is-full { color: #dc2626; font-size: 11.5px; }
-body.dark .hcl-cell.is-full { color: #f87171; }
+.hcl-day, .hcl-cell { flex: 1 1 0; min-width: 0; border: 0; border-right: 1px solid var(--line); background: none; font: inherit; }
+:is(.hcl-day, .hcl-cell):last-child { border-right: 0; }
+.is-weekend { background: color-mix(in srgb, var(--text) 2.5%, transparent); }
+:is(.hcl-day, .hcl-cell).is-today { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+
+.hcl-head { position: sticky; top: 0; z-index: 5; border-bottom-color: var(--border-light); background: var(--surface); }
+.hcl-head .hcl-label { z-index: 6; align-items: center; font-size: 12px; font-weight: 600; color: var(--text-muted); }
+.hcl-head .hcl-area { min-height: 60px; }
+.hcl-day { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--text); }
+.hcl-day small { font-size: 11px; font-weight: 500; color: var(--text-muted); }
+.hcl-day b { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; height: 28px; font-size: 15px; font-weight: 600; }
+.hcl-day.is-today small { font-weight: 700; color: var(--accent); }
+.hcl-day.is-today b { border-radius: 50%; background: var(--accent); color: #fff; box-shadow: 0 2px 6px color-mix(in srgb, var(--accent) 45%, transparent); }
+
+/* Free rooms of a night: a small chip. The whole day around it can be clicked. */
+.hcl-cell { display: flex; justify-content: center; align-items: flex-start; padding: 11px 0 0; font-size: 12px; font-weight: 600; cursor: pointer; }
+.hcl-cell > span {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 28px; height: 22px; padding: 0 6px; border-radius: 11px;
+  color: color-mix(in srgb, var(--accent) 80%, var(--text)); background: color-mix(in srgb, var(--accent) 11%, transparent); transition: background .13s, color .13s;
+}
+.hcl-cell:focus-visible { outline: none; }
+.hcl-cell:not(:disabled):hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.hcl-cell:not(:disabled):is(:hover, :focus-visible) > span { background: var(--accent); color: #fff; }
+.hcl-cell:disabled { cursor: default; }
+.hcl-cell:disabled > span { background: none; color: var(--text-light); }
+.hcl-cell.is-full > span { font-size: 11px; color: #dc2626; background: rgba(220, 38, 38, .09); }
+body.dark .hcl-cell.is-full > span { color: #f87171; background: rgba(248, 113, 113, .14); }
+
+/* A booking: initials, name and, when there is space, the nights */
 .hcl-bar {
   --tone: var(--accent);
-  position: absolute; z-index: 1; top: calc(36px + var(--lane) * 30px); height: 25px; padding: 0 9px;
-  left: calc(var(--left) / var(--days) * 100% + 1px); width: calc(var(--span) / var(--days) * 100% - 3px);
-  border: 0; border-left: 3px solid var(--tone); border-radius: 6px; overflow: hidden; cursor: pointer;
-  background: color-mix(in srgb, var(--tone) 18%, var(--surface)); color: var(--text); font: inherit; font-size: 12px; font-weight: 600; text-align: left;
+  position: absolute; z-index: 1; top: calc(41px + var(--lane) * 36px); height: 30px; padding: 0 10px 0 4px;
+  left: calc(var(--left) / var(--days) * 100% + 2px); width: calc(var(--span) / var(--days) * 100% - 4px);
+  display: flex; align-items: center; gap: 7px; container-type: inline-size;
+  border: 0; border-radius: 9px; overflow: hidden; cursor: pointer;
+  background: color-mix(in srgb, var(--tone) 17%, var(--surface)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone) 30%, transparent);
+  color: var(--text); font: inherit; font-size: 12px; font-weight: 600; text-align: left; transition: background .13s, box-shadow .13s;
 }
-.hcl-bar span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.hcl-bar:hover, .hcl-bar:focus-visible { outline: none; background: color-mix(in srgb, var(--tone) 32%, var(--surface)); }
+.hcl-bar i {
+  display: grid; place-items: center; flex-shrink: 0; width: 22px; height: 22px; border-radius: 7px;
+  font-size: 9.5px; font-weight: 700; font-style: normal; color: #fff; background: color-mix(in srgb, var(--tone) 82%, #000);
+}
+.hcl-bar span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hcl-bar small { display: none; flex-shrink: 0; margin-left: auto; font-size: 11px; font-weight: 500; color: var(--text-muted); }
+.hcl-bar:is(:hover, :focus-visible) { outline: none; background: color-mix(in srgb, var(--tone) 28%, var(--surface)); box-shadow: inset 0 0 0 1.5px var(--tone); }
 /* In house is green, coming is blue, ended is grey */
 .hcl-bar.is-now  { --tone: #34c759; }
 .hcl-bar.is-past { --tone: #8e8e93; }
+.hcl-bar.is-past span { color: var(--text-muted); }
 .hcl-bar.from-before { border-top-left-radius: 0; border-bottom-left-radius: 0; }
 .hcl-bar.goes-on { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+@container (min-width: 190px) { .hcl-bar small { display: block; } }
+/* Month view: a short bar has space for the name only, one night for the initials only */
+@container (min-width: 36px) and (max-width: 72px) { .hcl-bar i { display: none; } .hcl-bar span { padding-left: 4px; } }
+@container (max-width: 35.9px) { .hcl-bar span { display: none; } }
+@media (prefers-reduced-motion: reduce) { .hcl-bar, .hcl-cell > span { transition: none; } }
 
 /* Overview while the mouse is on a booking or a free room number */
 .hcl-tip {
@@ -72,7 +114,37 @@ body.dark .hcl-cell.is-full { color: #f87171; }
 .hcl-tip-note { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin: 6px 0 0; padding-top: 7px; border-top: 1px solid var(--border-light); font-size: 11.5px; color: var(--text-muted); overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: reduce) { .hcl-tip { transition: none; } }
 
-/* ── Booking cards on the front desk ── */
+/* ── Front desk ── */
+/* The page is grey like the calendar, with the lists as one switch in the bar above */
+#hotel-desk-view .finance-cards-wrap, .hfd-page { background: var(--bg); }
+#hfd-walkin { margin-left: auto; }
+.hfd-tabs { gap: 2px; padding: 3px; border: 0; border-radius: 10px; background: color-mix(in srgb, var(--text) 6%, transparent); }
+:is(#hfd-tabs, .hfd-tabs) .rst-status-tab { height: 30px; padding: 0 14px; border: 0; border-radius: 8px; background: transparent; font-size: 13px; color: var(--text-muted); }
+:is(#hfd-tabs, .hfd-tabs) .rst-status-tab:not(.active):hover { background: color-mix(in srgb, var(--text) 6%, transparent); color: var(--text); }
+:is(#hfd-tabs, .hfd-tabs) .rst-status-tab.active { background: var(--surface); color: var(--accent); box-shadow: 0 1px 3px rgba(15, 23, 42, .14); }
+:is(#hfd-tabs, .hfd-tabs) .rst-tab-cnt { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; font-size: 11px; }
+:is(#hfd-tabs, .hfd-tabs) .active .rst-tab-cnt { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+
+/* Initials in the theme blue (the status label has the colour), the stay, what is left to pay, then the buttons */
+.hfd-card .htl-card-ico { border-radius: 12px; font-size: 14px; font-weight: 700; }
+.hfd-card .htl-info { flex: 1; min-width: 0; }
+.hfd-card .htl-card-name { font-size: 15.5px; }
+.hfd-card .hcl-tip-stay { margin: 14px 0 6px; padding: 9px 12px; border-radius: 10px; font-size: 13px; }
+.hfd-card .hcl-tip-stay small { display: block; font-size: 11px; color: var(--text-muted); }
+.hfd-card .hcl-tip-stay > span { padding: 2px 9px; border-radius: 10px; background: var(--surface); }
+.hfd-facts { margin-bottom: 12px; padding: 0 2px; }
+.hfd-facts .htl-card-row.is-due b { font-size: 14px; font-weight: 700; color: color-mix(in srgb, #ff9500 75%, var(--text)); }
+.hfd-facts .htl-card-row.is-paid b { color: color-mix(in srgb, #34c759 72%, var(--text)); }
+.hfd-card .htl-card-acts { flex-wrap: wrap; gap: 6px; }
+.hfd-card .htl-btn.is-icon { flex: 1; }
+.hfd-card .htl-btn.is-wide { flex: 1 0 100%; height: 34px; font-weight: 600; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.hfd-card .htl-btn.is-wide:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 20%, transparent); }
+.hfd-card .htl-btn.is-main { color: #fff; background: var(--accent); }
+.hfd-card .htl-btn.is-main:hover:not(:disabled) { color: #fff; background: color-mix(in srgb, var(--accent) 88%, #000); }
+.hgd-cols .hfd-card .htl-btn.is-wide { flex-basis: calc(100% - 40px); } /* guide: the number stays next to it */
+.hgd-cols .hfd-card .htl-btn.is-icon { flex: 0 0 30px; }
+
+/* ── Status and room labels ── */
 .hbk-stage { --tone: var(--accent); flex-shrink: 0; padding: 3px 9px; border-radius: 20px; font-size: 11.5px; font-weight: 600; color: color-mix(in srgb, var(--tone) 72%, var(--text)); background: color-mix(in srgb, var(--tone) 14%, transparent); }
 .hbk-stage.is-ready { --tone: #34c759; }
 .hbk-stage.is-ooo   { --tone: #ff3b30; }

@@ -42,6 +42,19 @@ class MessageApiController extends HotelApiController
         ]);
     }
 
+    /** An own text to one guest who is in the hotel. The app sends it to the chosen guests one by one. */
+    public function notice(Request $request, int $booking): JsonResponse
+    {
+        $business = $this->business($request, 'hotel_front_desk');
+        $data = $request->validate([
+            'to'      => ['required', 'string', 'email', 'max:191'],
+            'subject' => ['required', 'string', 'max:200', 'not_regex:/[\r\n]/'],
+            'text'    => ['required', 'string', 'max:5000'],
+        ], ['to.required' => 'Enter the email address.', 'to.email' => 'Check the email address.'], ['text' => 'message']);
+
+        return response()->json(['data' => ['result' => $this->format($this->messages->notice($business, $this->booking($business, $booking), $data, $this->by($request)))]]);
+    }
+
     public function settings(Request $request): JsonResponse
     {
         return $this->settingsAnswer($this->business($request, 'hotel_rooms'));
@@ -106,7 +119,7 @@ class MessageApiController extends HotelApiController
         return [
             'id'      => (int) $m->id,
             'kind'    => $m->kind,
-            'name'    => HotelMessageTexts::NAMES[$m->kind] ?? $m->kind,
+            'name'    => HotelMessageTexts::NAMES[$m->kind] ?? ($m->kind === HotelMessageService::NOTICE ? 'Message to guests' : $m->kind),
             'channel' => $m->channel,
             'to'      => $m->recipient,
             'subject' => $m->subject,

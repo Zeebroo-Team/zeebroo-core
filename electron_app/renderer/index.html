@@ -59,6 +59,7 @@
   <link rel="stylesheet" href="css/date-time-popup.css">
   <link rel="stylesheet" href="css/hotel-companies.css">
   <link rel="stylesheet" href="css/hotel-price-check.css">
+  <link rel="stylesheet" href="css/hotel-overview.css">
   <link rel="stylesheet" href="css/hotel-guide.css">
   <link rel="stylesheet" href="css/tab-guides.css">
   <link rel="stylesheet" href="css/menu-designer.css">
@@ -5292,6 +5293,12 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 
       <!-- ── Brand Management page ── -->
       <div class="ribbon-page" data-page="hotel">
+        <div class="ribbon-group">
+          <div class="ribbon-group-content">
+            <button class="ribbon-btn-lg" id="rb-hotel-overview" title="The hotel right now: guests, rooms, who arrives and who leaves"><i class="fa fa-gauge-high"></i>Overview</button>
+          </div>
+          <div class="ribbon-group-label">Now</div>
+        </div>
         <div class="ribbon-group">
           <div class="ribbon-group-content">
             <button class="ribbon-btn-lg" id="rb-hotel-desk" title="Who arrives, who leaves today and who is in the hotel"><i class="fa fa-bell-concierge"></i>Front<br>Desk</button>
@@ -13764,7 +13771,8 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
       <div class="fin-subnav">
         <div class="htl-subnav-track" id="htl-subnav-track">
           <span class="htl-subnav-pill" id="htl-subnav-pill"></span>
-          <button class="fin-subnav-btn active" data-hotel="desk" title="Who arrives, who leaves today and who is in the hotel"><i class="fa fa-bell-concierge"></i> Front Desk</button>
+          <button class="fin-subnav-btn active" data-hotel="overview" title="The hotel right now: guests, rooms, who arrives and who leaves"><i class="fa fa-gauge-high"></i> Overview</button>
+          <button class="fin-subnav-btn" data-hotel="desk" title="Who arrives, who leaves today and who is in the hotel"><i class="fa fa-bell-concierge"></i> Front Desk</button>
           <button class="fin-subnav-btn" data-hotel="calendar" title="Free rooms and bookings for 2 weeks or a month"><i class="fa fa-table-cells"></i> Calendar</button>
           <button class="fin-subnav-btn" data-hotel="bookings" title="All bookings: current, upcoming, ended and cancelled"><i class="fa fa-calendar-check"></i> Reservations</button>
           <button class="fin-subnav-btn" data-hotel="housekeeping" title="Rooms to clean today, who cleans them and room problems"><i class="fa fa-broom"></i> Housekeeping</button>
@@ -13785,19 +13793,24 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 
       <div class="htl-offline" id="htl-offline" role="status" hidden><i class="fa fa-plug-circle-xmark"></i><span></span></div>
 
+      <!-- ── Overview view (js/hotel-overview.js) ── -->
+      <div id="hotel-overview-view" style="display:none;flex-direction:column;flex:1;overflow:hidden">
+        <div id="htv-page"></div>
+      </div>
+
       <!-- ── Front Desk view (js/hotel-front-desk.js) ── -->
       <div id="hotel-desk-view" style="display:none;flex-direction:column;flex:1;overflow:hidden">
         <div class="finance-toolbar htl-toolbar">
+          <div class="rst-status-tabs hfd-tabs" id="hfd-tabs">
+            <button class="rst-status-tab active" data-list="arrivals" title="Guests to check in, also those who are late">Arrivals <span class="rst-tab-cnt"></span></button>
+            <button class="rst-status-tab" data-list="leaving" title="Guests who should check out today or are past their departure">Departures today <span class="rst-tab-cnt"></span></button>
+            <button class="rst-status-tab" data-list="in_house" title="All guests who are checked in">In house <span class="rst-tab-cnt"></span></button>
+          </div>
           <div class="finance-search-wrap">
             <i class="fa fa-magnifying-glass"></i>
             <input type="text" id="hfd-search" placeholder="Search guest, room, phone, booking number...">
           </div>
           <button class="finance-create-btn" id="hfd-walkin" title="A guest without a booking who wants a room now"><i class="fa fa-plus"></i> <span>Walk-in</span></button>
-        </div>
-        <div class="rst-status-tabs" id="hfd-tabs">
-          <button class="rst-status-tab active" data-list="arrivals" title="Guests to check in, also those who are late">Arrivals <span class="rst-tab-cnt"></span></button>
-          <button class="rst-status-tab" data-list="leaving" title="Guests who should check out today or are past their departure">Departures today <span class="rst-tab-cnt"></span></button>
-          <button class="rst-status-tab" data-list="in_house" title="All guests who are checked in">In house <span class="rst-tab-cnt"></span></button>
         </div>
         <div class="finance-cards-wrap">
           <div class="finance-cards-area" id="hfd-list"></div>
@@ -27934,6 +27947,39 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
   </div>
 </div>
 
+<!-- Guests in the hotel: the drawing with the rooms, or a list (js/hotel-overview.js) -->
+<div id="htv-modal" class="modal-overlay mac-overlay" style="display:none">
+  <div class="mac-window rst-pow-window hbk-window htv-window" id="htv-window" role="dialog" aria-modal="true" aria-labelledby="htv-title">
+    <div class="mac-titlebar">
+      <div class="mac-title">
+        <span class="mac-title-icon"><i class="fa fa-users"></i></span>
+        <div style="min-width:0"><div class="mac-title-main" id="htv-title">Guests in the Hotel</div></div>
+      </div>
+      <div class="mac-win-btns" style="margin-left:auto">
+        <button type="button" class="mac-close-btn mac-zoom-btn" data-mac-zoom title="Full screen"><i class="fa fa-expand"></i></button>
+        <button type="button" class="mac-close-btn" id="htv-close" data-mac-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
+      </div>
+    </div>
+    <div id="htv-form">
+      <div class="htv-tools">
+        <div class="htl-seg" role="group" aria-label="Show as">
+          <button type="button" class="htl-seg-btn active" data-view="rooms" aria-pressed="true" title="The hotel with its rooms and guests"><i class="fa fa-hotel"></i> Rooms</button>
+          <button type="button" class="htl-seg-btn" data-view="list" aria-pressed="false" title="Name, email, phone and room of every guest"><i class="fa fa-list"></i> List</button>
+        </div>
+        <button type="button" class="htl-btn" id="htv-all" title="Choose every guest that is shown, or none"></button>
+        <input type="text" class="po-field-input" id="htv-search" placeholder="Search name, phone, email or room..." aria-label="Search guests" autocomplete="off">
+      </div>
+      <div class="htv-body" id="htv-body"></div>
+    </div>
+    <!-- Email to the chosen guests (js/hotel-guest-mail.js) -->
+    <div class="mac-scroll" id="htv-mail-box" hidden>
+      <div id="htv-mail"></div>
+      <div id="htv-err" class="co-alert mac-alert" role="alert" style="display:none"></div>
+    </div>
+    <div class="po-aim-footer mac-footer" id="htv-footer"></div>
+  </div>
+</div>
+
 <!-- Front desk window: check-in, check-out, room change, departure (js/hotel-front-desk.js) -->
 <!-- Restaurant POS, Room Service: which room (js/restaurant-room-service.js) -->
 <div id="rrs-modal" class="modal-overlay mac-overlay" style="display:none">
@@ -29889,6 +29935,8 @@ def zeebroo_webhook():
 <script src="js/hotel-messages.js"></script>
 <script src="js/hotel-empty-nights.js"></script>
 <script src="js/hotel-front-desk.js"></script>
+<script src="js/hotel-guest-mail.js"></script>
+<script src="js/hotel-overview.js"></script>
 <script src="js/kitchen-print.js"></script>
 <script src="js/restaurant-receipt.js"></script>
 <script src="js/receipt-printer-window.js"></script>

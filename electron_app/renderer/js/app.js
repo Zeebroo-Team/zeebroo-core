@@ -390,7 +390,7 @@ const _sbToolViews = [
   ['.fin-subnav-btn[data-svc', { 'rb-svc-requests':'requests', 'rb-svc-catalog':'catalog', 'rb-svc-categories':'categories', 'rb-svc-jobs':'jobs', 'rb-svc-job-templates':'job-templates', 'rb-svc-job-statuses':'job-statuses' }],
   ['.fin-subnav-btn[data-ds', { 'rb-design-all':'all', 'rb-design-social-media':'social-media', 'rb-design-business-card':'business-card' }],
   ['.fin-subnav-btn[data-rst', { 'rb-rst-tables':'tables', 'rb-rst-reservations':'reservations', 'rb-rst-menus':'menus', 'rb-rst-menu-items':'menu-items', 'rb-rst-menu-categories':'menu-categories', 'rb-rst-reports':'reports', 'rb-rst-waste':'waste' }],
-  ['.fin-subnav-btn[data-hotel', { 'rb-hotel-desk':'desk', 'rb-hotel-calendar':'calendar', 'rb-hotel-bookings':'bookings', 'rb-hotel-cleaning':'housekeeping', 'rb-hotel-requests':'requests', 'rb-hotel-tours':'tours', 'rb-hotel-companies':'companies', 'rb-hotel-reports':'reports' }],
+  ['.fin-subnav-btn[data-hotel', { 'rb-hotel-overview':'overview', 'rb-hotel-desk':'desk', 'rb-hotel-calendar':'calendar', 'rb-hotel-bookings':'bookings', 'rb-hotel-cleaning':'housekeeping', 'rb-hotel-requests':'requests', 'rb-hotel-tours':'tours', 'rb-hotel-companies':'companies', 'rb-hotel-reports':'reports' }],
   ['#panel-hotel[data-view="rooms"] .htl-seg-btn[data-htl-view', { 'rb-hotel-rooms':'rooms', 'rb-hotel-types':'types', 'rb-hotel-seasons':'seasons', 'rb-hotel-packages':'packages', 'rb-hotel-extras':'extras' }],
   ['.fin-subnav-btn[data-mail', { 'rb-mail-compose':'compose', 'rb-mail-sent':'sent', 'rb-mail-templates':'templates', 'rb-mail-filters':'filters', 'rb-mail-scheduled':'scheduled' }],
   ['.fin-subnav-btn[data-crmsub', { 'rb-crm-dashboard':'dashboard', 'rb-crm-pipeline':'relation', 'rb-crm-contacts':'contacts', 'rb-crm-tasks':'tasks' }],
@@ -8596,6 +8596,8 @@ function applyFeatureVisibility() {
   grp('#rb-qt-new',         sal_qt_new);                             // Quotations
 
   // ── Hotel ribbon groups and tabs ──
+  const hotel_view = hotel_desk || hotel_bookings || hotel_clean || hotel_rooms; // the Overview
+  grp('#rb-hotel-overview', hotel_view);
   grp('#rb-hotel-desk',     hotel_desk);
   grp('#rb-hotel-bookings', hotel_bookings);
   grp('#rb-hotel-rooms',    hotel_rooms);
@@ -8605,7 +8607,7 @@ function applyFeatureVisibility() {
   grp('#rb-hotel-tours',    hotel_tours);
   grp('#rb-hotel-companies', hotel_firms);
   $$('#panel-hotel .fin-subnav-btn[data-hotel]').forEach(b => {
-    b.style.display = ({ desk: hotel_desk, requests: hotel_desk, rooms: hotel_rooms, housekeeping: hotel_clean, tours: hotel_tours, companies: hotel_firms, reports: hotel_reports }[b.dataset.hotel] ?? hotel_bookings) ? '' : 'none';
+    b.style.display = ({ overview: hotel_view, desk: hotel_desk, requests: hotel_desk, rooms: hotel_rooms, housekeeping: hotel_clean, tours: hotel_tours, companies: hotel_firms, reports: hotel_reports }[b.dataset.hotel] ?? hotel_bookings) ? '' : 'none';
   });
 
   // ── Services / Repair Jobs (permissions + Settings → General on/off switches) ──
@@ -44305,6 +44307,7 @@ const _osmSupport = [
     no: ['Splitting a bill', 'Discount on a sent order', 'Removing a sent dish', 'Moving or merging tables', 'Room service and charging to a room', 'Reservations', 'Marking a dish sold out',
       'Changing menus and the Menu Designer', 'Delivery services', 'Kitchen Display with separate stations', 'Wastage, expiry dates and stock counts', 'Outsource GRN and returns', 'Reports never opened online', 'New orders from other tills'] },
   { m: 'hotel', yes: [
+      'Overview - guests in the hotel, rooms and who comes next, as they were when last online',
       'Front Desk - see who arrives, who leaves and who is in the hotel',
       'Calendar - free rooms and bookings for the next 2 months, as they were when last online',
       'Reservations - the latest 100 of each list, with search, filters and booking details',

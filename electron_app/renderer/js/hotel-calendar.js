@@ -83,7 +83,7 @@ window.HotelCalendar = (() => {
       const text = `${b.guest.name}${names ? ` · ${names}` : ''}`;
       const about = `${text}, ${plural(b.lines.reduce((n, l) => n + l.guests, 0), 'guest')}, ${niceDate(b.check_in)} to ${niceDate(b.check_out)}`;
       return `<button type="button" class="hcl-bar is-${tone}${start < 0 ? ' from-before' : ''}${end >= st.days ? ' goes-on' : ''}" data-booking="${b.id}"
-        style="--left:${left};--span:${right - left};--lane:${lane}" title="${escAttr(about)}" aria-label="${escAttr(about)}"><span>${escHtml(text)}</span></button>`;
+        style="--left:${left};--span:${right - left};--lane:${lane}" title="${escAttr(about)}" aria-label="${escAttr(about)}"><i>${escHtml(window.HotelBookings.initials(b.guest.name))}</i><span>${escHtml(text)}</span><small>${plural(nightsBetween(b.check_in, b.check_out), 'night')}</small></button>`;
     })).join('');
     const cells = dates.map((d, i) => {
       const free = type.free[i];
@@ -93,7 +93,7 @@ window.HotelCalendar = (() => {
       const label = escAttr(open ? `${text}. Click to book.` : text);
       return `<button type="button" class="hcl-cell${dayClass(d)}${free <= 0 ? ' is-full' : ''}${special !== null ? ' is-special' : ''}" data-type="${type.id}" data-date="${d}"${open ? '' : ' disabled'} title="${label}" aria-label="${label}"><span>${free > 0 ? free : type.rooms ? 'Full' : '-'}</span></button>`;
     }).join('');
-    return `<div class="hcl-row"><div class="hcl-label"><b title="${escAttr(type.name)}">${escHtml(type.name)}</b><small>${plural(type.rooms, 'room')}</small></div>
+    return `<div class="hcl-row"><div class="hcl-label"><i class="fa fa-bed"></i><div><b title="${escAttr(type.name)}">${escHtml(type.name)}</b><small>${plural(type.rooms, 'room')}</small></div></div>
       <div class="hcl-area" style="--lanes:${lanes.length}"><div class="hcl-cells">${cells}</div>${bars}</div></div>`;
   }
 

@@ -216,3 +216,29 @@ it('checks who may send and who may change the texts', function () {
     hmsActAs(2);
     $this->withHeader('X-Business-Id', '4')->getJson(HMS_API."/bookings/$id/messages")->assertNotFound();
 });
+
+it('emails an own text to a guest who is in the hotel', function () {
+    Mail::fake();
+    $id = hmsBook(['name' => 'Nimal {room}']);
+    $send = fn (array $data = []) => $this->postJson(HMS_API."/bookings/$id/notice", $data + ['to' => 'nimal@example.com', 'subject' => 'Room {room}', 'text' => "Hello {name},\n<b>pool</b> closed"]);
+    $send()->assertJsonValidationErrors('to'); // not checked in yet
+    $this->postJson(HMS_API."/bookings/$id/check-in", ['rooms' => [1]])->assertOk();
+
+    $send(['to' => 'no'])->assertJsonValidationErrors('to');
+    $send(['subject' => "a\nBcc: x@y.z"])->assertJsonValidationErrors('subject');
+    $send(['text' => 'Pay {total}'])->assertJsonValidationErrors('text');
+    Mail::assertNothingSent();
+
+    $send()->assertOk()->assertJsonPath('data.result.status', 'sent')->assertJsonPath('data.result.subject', 'Room 101')
+        ->assertJsonPath('data.result.text', "Hello Nimal {room},\n<b>pool</b> closed"); // a name is never filled in again
+    Mail::assertSent(ComposedMail::class, fn (ComposedMail $m) => $m->hasTo('nimal@example.com') && str_contains($m->bodyHtml, '&lt;b&gt;pool'));
+    $this->getJson(HMS_API."/bookings/$id/messages")->assertJsonPath('data.history.0.name', 'Message to guests')->assertJsonPath('data.email', 'nimal@example.com');
+
+    hmsActAs(5); // housekeeping only
+    $send()->assertForbidden();
+    DB::table('business_members')->where('user_id', 5)->update(['permissions' => json_encode(['hotel_front_desk'])]);
+    $send()->assertOk();
+    hmsActAs(2);
+    $this->withHeader('X-Business-Id', '4');
+    $send()->assertNotFound();
+});
