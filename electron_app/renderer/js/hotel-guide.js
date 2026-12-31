@@ -377,7 +377,7 @@ window.HotelGuide = (() => {
         points: [
           { icon: 'fa-image', b: 'Pictures', s: 'They show an example. You cannot click them.' },
           { icon: 'fa-hand-pointer', b: 'Buttons', s: 'Click a button name in the guide to see how to use it.' },
-          { icon: 'fa-wifi', b: 'Internet', s: 'The Hotel tab needs an internet connection.' },
+          { icon: 'fa-wifi', b: 'Internet', s: 'Without it you can still look at bookings, rooms and bills. Changes need internet.' },
         ],
         tip: 'Open this guide again any time with the round ? button on the right of the tabs, or Guide in the ribbon.',
       },

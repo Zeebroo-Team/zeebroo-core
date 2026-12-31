@@ -20,7 +20,7 @@ window.HotelTab = (() => {
   // ── Shared helpers ──────────────────────────────────────────────────────
   const isOffline = res => res.offline || [0, 502, 503, 504].includes(res.status);
   const errorOf = (res, fallback) => isOffline(res)
-    ? 'The hotel needs an internet connection. Try again when you are back online.'
+    ? 'This needs an internet connection. Try again when you are back online.'
     : Object.values(res.body?.errors || {}).flat()[0] || res.body?.message || fallback;
   const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
@@ -121,6 +121,25 @@ window.HotelTab = (() => {
   }
   window.addEventListener('api-hotel-changed', refreshAlerts);
 
+  // ── Offline ─────────────────────────────────────────────────────────────
+  // Without internet the hotel can be looked at, not changed: say so, and how old the copy is.
+  const offlineBar = $('#htl-offline');
+  window.addEventListener('api-hotel-read', e => {
+    const { offline, at } = e.detail;
+    offlineBar.hidden = !offline;
+    if (!offline) return;
+    const when = at ? new Date(at) : null;
+    const time = when?.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    const day  = when && iso(when) !== today() ? `${niceDate(iso(when), { day: 'numeric', month: 'short' })}, ` : '';
+    offlineBar.querySelector('span').textContent = `You are offline. This is how it was${when ? ` at ${day}${time}` : ' when last online'} - you can look, but changes need internet.`;
+  });
+  /** The internet is back: replace the old copy on screen. */
+  function online() {
+    if (offlineBar.hidden) return;
+    offlineBar.hidden = true;
+    if ($('#panel-hotel').classList.contains('active')) refresh();
+  }
+
   // ── Highlight under the open tab ────────────────────────────────────────
   function movePill(instant = false) {
     const pill = $('#htl-subnav-pill');
@@ -181,5 +200,5 @@ window.HotelTab = (() => {
     window.HotelBookings.create();
   });
 
-  return { open, go, refresh, refreshAlerts, errorOf, plural, today, addDays, nightsBetween, niceDate, addOns, withAddOns, floorLabel, byFloor, twoLines, pickers };
+  return { open, go, refresh, online, refreshAlerts, errorOf, plural, today, addDays, nightsBetween, niceDate, addOns, withAddOns, floorLabel, byFloor, twoLines, pickers };
 })();

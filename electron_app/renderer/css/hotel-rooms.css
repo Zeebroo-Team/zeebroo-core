@@ -184,6 +184,11 @@ body.dark .htl-card { --fill: rgba(118, 118, 128, .24); box-shadow: 0 0 0 .5px r
 .htl-cond .is-dirty i:not(.fa) { background: #ff9500; }
 .htl-cond .is-out_of_order i:not(.fa) { background: #ff3b30; }
 
+/* Offline: the copy on this PC */
+#panel-hotel > .htl-offline { display: flex; flex-shrink: 0; align-items: center; gap: 8px; padding: 8px 20px; border-bottom: 1px solid color-mix(in srgb, #ff9500 30%, var(--surface)); font-size: 12.5px; color: var(--text); background: color-mix(in srgb, #ff9500 12%, var(--surface)); }
+#panel-hotel > .htl-offline[hidden] { display: none; }
+.htl-offline i { color: #ff9500; }
+
 /* Window forms */
 .htl-hint { margin: 0 0 14px; font-size: 12.5px; color: var(--mac-muted); }
 .htl-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: -6px; }

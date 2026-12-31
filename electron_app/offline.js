@@ -111,6 +111,25 @@ const RST_WARM_PATHS = [
   '/restaurant/outsource/items',
 ];
 const DETAIL_WARM_MS  = 6 * 3600 * 1000;
+// Hotel: only for businesses with the hotel feature, to look things up offline (changes
+// always need the server). Who is here and what is booked come with every refresh, the
+// rest every 30 minutes. The paths carry the date, so they are made when needed.
+const HOTEL_LIST = '&page=1&per_page=100';
+const hotelLivePaths = (today, yesterday) => [
+  `/hotel/front-desk?today=${today}`, `/hotel/front-desk/rooms?today=${today}`, '/hotel/rooms',
+  `/hotel/calendar?from=${yesterday}&days=62&today=${today}`,
+  `/hotel/bookings?view=upcoming&q=&source=${HOTEL_LIST}&today=${today}`,
+  `/hotel/housekeeping?today=${today}`, '/hotel/housekeeping/problems?page=1&per_page=20', '/hotel/requests?page=1&per_page=20&q=',
+  `/hotel/tours?view=booked&q=${HOTEL_LIST}`,
+];
+const hotelWarmPaths = today => [
+  ...['past', 'cancelled', 'all'].map(v => `/hotel/bookings?view=${v}&q=&source=${HOTEL_LIST}&today=${today}`),
+  ...['done', 'cancelled'].map(v => `/hotel/tours?view=${v}&q=${HOTEL_LIST}`),
+  `/hotel/rates?today=${today}`, '/hotel/tours/services', '/hotel/tours/companies', '/hotel/companies', '/hotel/message-settings',
+];
+const HOTEL_BILL_MAX = 40; // bills of the guests in the hotel
+// Free rooms and prices are only true at the moment they are asked: never from an old copy.
+const HOTEL_ASK_NOW = /^\/hotel\/(availability|empty-nights|price-items|alerts|bookings\/\d+\/(departure|guest-count|rooms)|stays\/\d+\/move)$/;
 // CRM: fetched only for businesses that can read /crm/projects. Paths must match api.js exactly.
 const CRM_WARM_PATHS = [
   '/crm/permissions/me', '/crm/contacts?q=', '/crm/tasks?filter=open', '/crm/tasks?filter=overdue', '/crm/tasks?filter=completed',
@@ -2015,6 +2034,7 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
     if (pathname === '/cash-drawer') return { status: 200, offline: true, body: { data: localCashDrawer(s) } };
     if (pathname === '/eod' && s.cache['/eod']) return localEod(s, s.cache['/eod']);
 
+    if (pathname.startsWith('/hotel/')) return localHotel(s, pathname, params);
     if (pathname === RST_ORDERS) return localRstOrders(s, params);
     if (pathname === RST_ITEMS) return localRstMenuItems(s, params);
     const rstMatch = pathname.match(/^\/restaurant\/orders\/(-?\d+)$/);
@@ -3122,6 +3142,104 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
     }
     if (touched.length) saveCacheKeys(touched);
     return ok(row || (detail && typeof detail === 'object' ? detail : { id: t.id, ...fields }));
+  }
+
+  // ── Hotel, to look things up offline ─────────────────────────────────
+  // The newest copy that answers the same question. The day it was asked does not
+  // count (the screen says how old it is), so the hotel stays readable after midnight.
+  function hotelCopy(s, pathname, params, test = null) {
+    const skip = ['today', 'per_page'];
+    const same = (a, b) => [...a].every(([k, v]) => skip.includes(k) || (b.get(k) ?? '') === v);
+    let best = null;
+    for (const [key, hit] of Object.entries(s.cache)) {
+      if (!key.startsWith(pathname) || (best && hit.at <= best.at)) continue;
+      const [kPath, kParams] = splitPath(key);
+      if (kPath === pathname && (test ? test(kParams, hit) : same(kParams, params) && same(params, kParams))) best = hit;
+    }
+    return best;
+  }
+
+  function localHotel(s, pathname, params) {
+    if (HOTEL_ASK_NOW.test(pathname)) return null;
+    const answer = (hit, body = hit.body) => ({ status: 200, offline: true, cachedAt: hit.at, body: JSON.parse(JSON.stringify(body)) });
+    if (pathname === '/hotel/bookings' || pathname === '/hotel/tours') return localHotelList(s, pathname, params, answer);
+    if (pathname === '/hotel/calendar') return localHotelCalendar(s, pathname, params, answer);
+    const hit = hotelCopy(s, pathname, params);
+    if (hit) return answer(hit);
+    // Guest Requests: the search is for the finished ones
+    if (pathname === '/hotel/requests' && params.get('q')) {
+      const all = hotelCopy(s, pathname, new URLSearchParams({ page: 1, q: '' }));
+      if (!all) return null;
+      const res = answer(all);
+      const d = res.body.data;
+      d.done = (d.done || []).filter(hasWords(params.get('q')));
+      if (d.done_meta) Object.assign(d.done_meta, { total: d.done.length, current_page: 1, last_page: 1 });
+      return res;
+    }
+    // One booking: from any list it is on
+    const id = pathname.match(/^\/hotel\/bookings\/(\d+)$/)?.[1];
+    if (!id) return null;
+    let found = null;
+    for (const [key, h] of Object.entries(s.cache)) {
+      if (!/^\/hotel\/(bookings|front-desk|calendar)\?/.test(key) || (found && h.at <= found.hit.at)) continue;
+      const d = h.body?.data;
+      const row = (Array.isArray(d) ? d : [...(d?.arrivals || []), ...(d?.in_house || []), ...(d?.bookings || [])]).find(b => String(b.id) === id);
+      if (row) found = { hit: h, row };
+    }
+    return found ? answer(found.hit, { data: found.row }) : null;
+  }
+
+  const hasWords = text => {
+    const words = String(text || '').toLowerCase().split(/\s+/).filter(Boolean);
+    return row => { const hay = rowText(row).toLowerCase(); return words.every(w => hay.includes(w)); };
+  };
+
+  // Reservations and Tours & Taxi: any search, source or page, from the downloaded list of that view
+  function localHotelList(s, pathname, params, answer) {
+    const wide = view => hotelCopy(s, pathname, params, (k, hit) => k.get('view') === view && !k.get('q') && !k.get('source')
+      && Number(k.get('page') || 1) === 1 && (Number(k.get('per_page')) === 100 || hit.body?.meta?.last_page === 1));
+    const q = params.get('q'), source = params.get('source');
+    const has  = hasWords(q);
+    // A booking is searched by what the server looks in: name, phone, number, website and company
+    const text = b => (pathname === '/hotel/bookings' ? [b.reference, b.guest?.name, b.guest?.phone, b.source?.name, b.source?.ref, b.company?.name] : b);
+    const keep = b => (!source || (b.source?.key || 'direct') === source) && has(text(b)); // no source: booked directly
+    const base = wide(params.get('view'));
+    const own  = hotelCopy(s, pathname, params);
+    // This very page was opened later than the download, e.g. after a new booking
+    if (own && (!base || own.at > base.at)) return answer(own);
+    if (!base) return null;
+    const rows = (base.body.data || []).filter(keep);
+    const size = Math.max(1, Number(params.get('per_page')) || 20);
+    const last = Math.max(1, Math.ceil(rows.length / size));
+    const page = Math.min(last, Math.max(1, Number(params.get('page')) || 1));
+    const counts = { ...(base.body.meta?.counts || {}) };
+    if (q || source) Object.keys(counts).forEach(v => { counts[v] = (wide(v)?.body.data || []).filter(keep).length; });
+    return answer(base, {
+      data: rows.slice((page - 1) * size, page * size),
+      meta: { ...base.body.meta, total: rows.length, current_page: page, last_page: last, per_page: size, counts },
+    });
+  }
+
+  // Any dates inside a downloaded calendar
+  function localHotelCalendar(s, pathname, params, answer) {
+    const utc  = d => Date.parse(`${d}T00:00:00Z`);
+    const from = params.get('from'), days = Number(params.get('days'));
+    const skip = k => Math.round((utc(from) - utc(k.get('from'))) / 864e5);
+    let start = 0;
+    const hit = hotelCopy(s, pathname, params, k => {
+      const n = skip(k);
+      if (!(n >= 0) || n + days > Number(k.get('days'))) return false;
+      start = n;
+      return true;
+    });
+    if (!hit) return null;
+    const to = new Date(utc(from) + days * 864e5).toISOString().slice(0, 10);
+    const d  = hit.body.data || {};
+    return answer(hit, { data: {
+      ...d,
+      types: (d.types || []).map(t => ({ ...t, free: t.free.slice(start, start + days), special: t.special.slice(start, start + days) })),
+      bookings: (d.bookings || []).filter(b => b.check_in < to && (b.check_out > from || b.status === 'checked_in')), // HotelBooking::staysBetween
+    } });
   }
 
   // Restaurant orders taken offline: dishes and totals, so the order can be
@@ -4637,6 +4755,7 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
       const hasCrm = !!s.cache['/crm/projects'];
       const features = s.cache['/online/features']?.body?.data;
       const hasRst = Array.isArray(features) && features.includes('restaurant');
+      const hasHotel = Array.isArray(features) && features.includes('hotel_management');
       const warmed = new Set([...WARM_PATHS, ...MODULE_WARM_PATHS, ...(hasCrm ? CRM_WARM_PATHS : []), ...RST_LIVE_PATHS, ...RST_WARM_PATHS]);
       const learned = Object.entries(s.cache)
         .filter(([k, v]) => v.used && Date.now() - v.used < LEARNED_KEEP_MS && !warmed.has(k) && learnable(k))
@@ -4654,6 +4773,19 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
       if (hasRst) {
         await runSteps('screens', RST_LIVE_PATHS, 0);
         await runSteps('screens', RST_WARM_PATHS, MODULE_WARM_MS);
+      }
+      if (hasHotel) {
+        const today = localYmd(new Date());
+        const yesterday = new Date();
+        yesterday.setDate(yesterday.getDate() - 1);
+        // The paths carry the date, so old days pile up: drop the ones older than 14 days
+        const old = Object.keys(s.cache).filter(k => k.startsWith('/hotel/') && s.cache[k].at < Date.now() - LEARNED_KEEP_MS);
+        old.forEach(k => { delete s.cache[k]; });
+        if (old.length) saveCacheKeys(old);
+        await runSteps('screens', hotelLivePaths(today, localYmd(yesterday)), 0);
+        await runSteps('screens', hotelWarmPaths(today), MODULE_WARM_MS);
+        const guests = s.cache[`/hotel/front-desk?today=${today}`]?.body?.data?.in_house || [];
+        await runSteps('records', guests.slice(0, HOTEL_BILL_MAX).map(b => `/hotel/bookings/${b.id}/bill?today=${today}`), MODULE_WARM_MS);
       }
       await runSteps('screens', MODULE_WARM_PATHS, MODULE_WARM_MS);
       if (hasCrm) await runSteps('screens', [...CRM_WARM_PATHS, ...crmBoardPaths(s)], MODULE_WARM_MS);
@@ -4703,6 +4835,8 @@ function createOffline({ userDataDir, getConfig, request, notify, backgroundGapM
     const pathname = splitPath(p)[0];
     if (/export|backup|download|pdf|generate-code|next-ref/i.test(pathname) || /\/-\d+(\/|$)/.test(pathname)) return false;
     if (/^\/(online\/bootstrap|online\/products|customers)$/.test(pathname) || pathname.startsWith('/online/products/sku/')) return false;
+    // The hotel has its own list above; only the reports somebody opened are added to it.
+    if (pathname.startsWith('/hotel/') && !pathname.startsWith('/hotel/reports/')) return false;
     // POS screens changed by offline sales / returns are refreshed by their own rules above.
     if (/^\/(sales\/\d+|product-rentals|gift-cards|coupons|cash-drawer|eod)(\/|$)/.test(pathname)) return false;
     return !USER_PATHS.includes(p);

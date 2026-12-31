@@ -66,6 +66,10 @@ const API = (() => {
     if (res.offline && method !== 'GET' && res.status >= 200 && res.status < 300 && path !== '/online/checkout') {
       window.dispatchEvent(new CustomEvent('api-saved-offline', { detail: res.body?.message }));
     }
+    // Offline the hotel shows the copy on this PC: js/hotel-tab.js says how old it is
+    if (method === 'GET' && path.startsWith('/hotel/') && !path.startsWith('/hotel/alerts') && res.status === 200) {
+      window.dispatchEvent(new CustomEvent('api-hotel-read', { detail: { offline: !!res.offline, at: res.cachedAt || null } }));
+    }
     // A hotel booking, room or cleaning changed: the red numbers on the hotel tabs may be different
     if (method !== 'GET' && path.startsWith('/hotel/') && !HOTEL_READS.test(path) && res.status >= 200 && res.status < 300) {
       window.dispatchEvent(new CustomEvent('api-hotel-changed'));

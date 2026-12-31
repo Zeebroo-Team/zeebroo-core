@@ -43882,6 +43882,7 @@ const _osmModules = [
   { key: 'hr',        name: 'HR',        icon: 'fa-user-tie',          color: '#db2777' },
   { key: 'services',  name: 'Services',  icon: 'fa-screwdriver-wrench', color: '#0d9488' },
   { key: 'restaurant', name: 'Restaurant', icon: 'fa-utensils',        color: '#f97316' },
+  { key: 'hotel',     name: 'Hotel',     icon: 'fa-hotel',             color: '#0d9488', viewOnly: true }, // nothing to upload
   { key: 'crm',       name: 'CRM',       icon: 'fa-handshake',         color: '#0a84ff' },
   { key: 'settings',  name: 'Settings',  icon: 'fa-sliders',           color: '#475569' },
   { key: 'other',     name: 'Other',     icon: 'fa-shapes',            color: '#64748b' },
@@ -44056,7 +44057,7 @@ function _osmRenderOverview() {
     </div>
     <div class="osm-section-title">By section <a data-osm-goto="history">View history <i class="fa fa-arrow-right"></i></a></div>
     <div class="osm-modules">
-      ${_osmModules.filter(m => m.key !== 'other' || counts.other).map(m => {
+      ${_osmModules.filter(m => !m.viewOnly && (m.key !== 'other' || counts.other)).map(m => {
         const c = counts[m.key] || {};
         const any = c.pending || c.failed || c.synced;
         return `<button class="osm-module" data-osm-goto="history" data-osm-module="${m.key}">
@@ -44126,7 +44127,7 @@ function _osmRowHtml(r) {
 function _osmRenderHistory() {
   const rows = _osm.rows;
   const byModule = m => rows.filter(r => m === 'all' || _osmModuleOf(r) === m);
-  $('#osm-module-chips').innerHTML = [{ key: 'all', name: 'All sections', icon: 'fa-layer-group' }, ..._osmModules]
+  $('#osm-module-chips').innerHTML = [{ key: 'all', name: 'All sections', icon: 'fa-layer-group' }, ..._osmModules.filter(m => !m.viewOnly)]
     .filter(m => m.key === 'all' || m.key !== 'other' || byModule('other').length)
     .map(m => `<button class="osm-chip ${_osm.module === m.key ? 'active' : ''}" data-osm-module-chip="${m.key}"><i class="fa ${m.icon}"></i> ${escHtml(m.name)} <span class="n">${byModule(m.key).length}</span></button>`).join('');
   const inModule = byModule(_osm.module);
@@ -44302,6 +44303,19 @@ const _osmSupport = [
     ],
     no: ['Splitting a bill', 'Discount on a sent order', 'Removing a sent dish', 'Moving or merging tables', 'Room service and charging to a room', 'Reservations', 'Marking a dish sold out',
       'Changing menus and the Menu Designer', 'Delivery services', 'Kitchen Display with separate stations', 'Wastage, expiry dates and stock counts', 'Outsource GRN and returns', 'Reports never opened online', 'New orders from other tills'] },
+  { m: 'hotel', yes: [
+      'Front Desk - see who arrives, who leaves and who is in the hotel',
+      'Calendar - free rooms and bookings for the next 2 months, as they were when last online',
+      'Reservations - the latest 100 of each list, with search, filters and booking details',
+      'See and print the bills of guests who are in the hotel (up to 40)',
+      'Housekeeping list and open room problems',
+      'Guest requests - waiting, given and recently finished',
+      'Tours and taxis, their services and providers',
+      'Rooms, room types, prices and packages',
+      'Agents and companies list',
+    ],
+    no: ['New or changed bookings, and Walk-in', 'Check-in and check-out', 'Price Check and checking free rooms', 'Payments, charges and discounts', 'Moving rooms, dates or guests', 'Room and cleaning status', 'Adding or finishing guest requests', 'Booking tours and taxis',
+      'Room and price changes', 'Company invoices and website payouts never opened online', 'Messages to guests', 'Importing bookings', 'Reports never opened online'] },
   { m: 'crm', yes: ['Relations, pipelines, contacts, tasks, follow-ups and the Marketing inbox list', 'New leads, editing leads, assignees and stage checklists', 'Moving leads between stages, hold, resume, won, lost and reopen', 'Follow-ups, tasks and lead messages', 'Full lead details for your 40 most recently updated leads, and any lead you opened'],
     no: ['Creating, sending or approving quotations', 'Forwarding, verifying and merging in the Marketing inbox', 'Importing leads, and attaching files', 'Setup: relations, stages, forms, permissions and org structure', 'CRM reports for dates never opened online'] },
   { m: 'settings', yes: ['Business, general, receipt, tax and invoice settings', 'Users, roles, branches, counters, cashiers', 'Mail and HR settings', 'Notifications'],
@@ -44413,6 +44427,8 @@ window.electronAPI.onOfflineStatus(s => {
   _renderOfflinePill();
   if ($('#offline-sync-modal').style.display === 'flex') _renderOfflinePanel();
   $$('#offline-sync-modal [data-busy]').forEach(_osmBusyLabel);
+
+  if (s.online && !prev.online) window.HotelTab?.online();
 
   // Going offline / online is silent on purpose — the user just keeps working;
   // the status pill is the only sign. Once uploads finish, quietly refresh the numbers.
