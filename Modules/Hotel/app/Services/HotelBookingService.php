@@ -4,12 +4,15 @@ namespace Modules\Hotel\Services;
 
 use App\Models\User;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\AutomationEditor\Services\AutomationRunnerService;
 use Modules\Business\Models\Business;
 use Modules\Hotel\Models\HotelBooking;
+use Modules\Hotel\Models\HotelBookingCharge;
 use Modules\Hotel\Models\HotelBookingLine;
+use Modules\Hotel\Models\HotelChargeItem;
 use Modules\Hotel\Models\HotelCompany;
 use Modules\Hotel\Models\HotelPackage;
 use Modules\Hotel\Models\HotelRoomType;
@@ -27,13 +30,14 @@ class HotelBookingService
         private readonly HotelTourDeskService $tours,
         private readonly HotelSourceService $sources,
         private readonly HotelCurrencyService $currencies,
+        private readonly HotelBillService $bills,
     ) {}
 
     /**
      * Save a booking. The rooms are checked and priced here again, because another PC may
      * have taken the last room or changed a price since the window was opened.
      *
-     * An advance, tours and taxis are taken with a new booking only; later they go on the bill.
+     * An advance, tours and taxis, services and a discount are taken with a new booking only; later they go on the bill.
      *
      * @param array<string, mixed> $data validated by BookingApiController
      */
@@ -111,10 +115,19 @@ class HotelBookingService
             if ($tours->isNotEmpty()) {
                 $booking->setRelation('roomTours', $tours->where('pay_by', 'room')->values());
             }
+            $charges = $booking->exists ? collect() : $this->charges($business, $data['charges'] ?? [], $today);
+            if ($charges->isNotEmpty()) {
+                $booking->setRelation('charges', $charges);
+            }
+            $discount = $booking->exists ? null : ($data['discount'] ?? null);
+            if ($discount) {
+                $this->bills->fillDiscount($booking, $discount, $by);
+            }
             // The full price with service charge and tax, for a booking not saved yet. The rates may have changed meanwhile
             $full = $booking->exists ? 0 : $booking->bill()['total'];
             if (! $booking->exists && isset($data['bill_total']) && abs($full - (float) $data['bill_total']) >= 0.05) {
-                $this->fail('total', 'The service charge or tax was changed while this window was open. Check the new total and continue.');
+                $this->fail('total', $charges->isEmpty() ? 'The service charge or tax was changed while this window was open. Check the new total and continue.'
+                    : 'The prices were changed while this window was open. Check the new total and continue.');
             }
             $payment = $booking->exists ? ['amount' => 0, 'foreign' => null] : $this->currencies->taken($business, (float) ($data['advance_amount'] ?? 0),
                 $data['advance_currency'] ?? null, $data['rate'] ?? null, $booking->guestPart(), 'advance_amount');
@@ -142,6 +155,10 @@ class HotelBookingService
             if ($sourceChanged) {
                 $this->sources->log($booking, $by);
             }
+            $charges->each(fn (HotelBookingCharge $charge) => $this->bills->saveCharge($booking, $charge, $by));
+            if ($discount) {
+                $this->bills->logDiscount($booking, $by);
+            }
             $tours->each(fn (HotelTour $tour) => $this->tours->add($booking, $tour, $by));
             if ($advance > 0) {
                 $this->payments->record($business, $booking, $user, $advance, $data['advance_method'], 'Advance', $payment['foreign']);
@@ -155,6 +172,26 @@ class HotelBookingService
         }
 
         return $booking;
+    }
+
+    /**
+     * Services from the hotel's list, at the price they have now.
+     *
+     * @param list<array{item_id: int, quantity: int}> $wanted
+     * @return Collection<int, HotelBookingCharge>
+     */
+    private function charges(Business $business, array $wanted, string $today): Collection
+    {
+        $items = HotelChargeItem::where('business_id', $business->id)->whereIn('id', array_column($wanted, 'item_id'))->get()->keyBy('id');
+
+        return collect($wanted)->map(function (array $c) use ($items, $today): HotelBookingCharge {
+            $item = $items->get($c['item_id']);
+            if (! $item || in_array($item->kind, ['free', 'lend'], true)) {
+                $this->fail('charges', 'One of the services was deleted or changed. Check the services and continue.');
+            }
+
+            return $this->bills->makeCharge(['name' => $item->name, 'price' => $item->price, 'quantity' => $c['quantity']], $today);
+        });
     }
 
     /**

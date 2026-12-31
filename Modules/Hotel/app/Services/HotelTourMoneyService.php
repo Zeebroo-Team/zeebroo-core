@@ -46,7 +46,7 @@ class HotelTourMoneyService
             'payments'   => $this->payments($business, true)->orderByDesc('paid_at')->orderByDesc('id')->limit($limit)->get()
                 ->map(fn (HotelTourPayment $p) => [
                     'id' => 'tour-'.$p->id, 'amount' => (float) $p->amount, 'date' => $p->paid_at->toDateString(),
-                    'title' => $names[$p->company_id] ?? 'Tour company', 'method' => HotelBooking::PAY_METHODS[$p->method] ?? $p->method,
+                    'title' => $names[$p->company_id] ?? 'Service provider', 'method' => HotelBooking::PAY_METHODS[$p->method] ?? $p->method,
                 ])->all(),
         ];
     }

@@ -12,6 +12,7 @@ use Modules\Business\Models\Business;
 use Modules\Hotel\Http\Controllers\Api\Concerns\FormatsBookings;
 use Modules\Hotel\Http\Controllers\Api\Concerns\ValidatesTours;
 use Modules\Hotel\Models\HotelBooking;
+use Modules\Hotel\Models\HotelChargeItem;
 use Modules\Hotel\Models\HotelCompany;
 use Modules\Hotel\Models\HotelPackage;
 use Modules\Hotel\Services\HotelAvailabilityService;
@@ -141,6 +142,7 @@ class BookingApiController extends HotelApiController
                 'normal_price' => round(array_sum(array_column($t['nights'], 'normal')), 2), // the same without a company or special price
                 'is_special'  => array_filter(array_column($t['nights'], 'special'), fn (?float $p) => $p !== null) !== [],
                 'is_company'  => reset($t['nights'])['company'] !== null, // the company has its own price for this type
+                'seasons'     => array_values(array_unique(array_filter(array_column($t['nights'], 'season')))), // whose prices the normal price has
             ], $types),
             'companies'  => $companies->map(fn (HotelCompany $c) => ['id' => (int) $c->id, 'name' => $c->name])->values(),
             'company_id' => $company ? (int) $company->id : null, // whose prices these are
@@ -150,6 +152,16 @@ class BookingApiController extends HotelApiController
                 ->map(fn (HotelPackage $p) => ['id' => (int) $p->id, 'name' => $p->name, 'price' => (float) $p->price,
                     'charge_per' => $p->charge_per, 'description' => $p->description]),
         ]]);
+    }
+
+    /** The services a guest pays for, to add to a price on the phone. Tours and taxis have their own endpoint and permission. */
+    public function priceItems(Request $request): JsonResponse
+    {
+        $business = $this->business($request, self::PERMISSION);
+
+        return response()->json(['data' => HotelChargeItem::where('business_id', $business->id)->orderBy('name')->get()
+            ->reject(fn (HotelChargeItem $i) => in_array($i->kind, ['free', 'lend'], true))->values() // nothing to charge
+            ->map(fn (HotelChargeItem $i) => ['id' => (int) $i->id, 'name' => $i->name, 'price' => (float) $i->price])]);
     }
 
     /** Saved customers that match what is typed as the guest. */
@@ -176,7 +188,18 @@ class BookingApiController extends HotelApiController
         $data = $this->validated($request, $business) + $request->validate([
             'tours'              => ['nullable', 'array', 'max:20'], // taxis and tours booked in the same call
             'tours.*.service_id' => ['required', 'integer'],
-        ] + $this->tourRules('tours.*.'), $this->tourMessages('tours.*.'), $this->tourNames('tours.*.'));
+            'charges'            => ['nullable', 'array', 'max:100'], // services from the hotel's list
+            'charges.*.item_id'  => ['required', 'integer', 'distinct'],
+            'charges.*.quantity' => ['required', 'integer', 'min:1', 'max:9999'],
+            'discount'           => ['nullable', 'array'],
+            'discount.type'      => ['required_with:discount', Rule::in(HotelBooking::DISCOUNT_TYPES)],
+            'discount.value'     => ['required_with:discount', 'numeric', 'decimal:0,2', 'min:0.01', 'max:99999999'],
+            'discount.reason'    => ['required_with:discount', 'string', 'max:200'],
+        ] + $this->tourRules('tours.*.'), $this->tourMessages('tours.*.'), $this->tourNames('tours.*.')
+            + ['discount.value' => 'discount', 'discount.reason' => 'reason for the discount']);
+        if (! empty($data['discount'])) {
+            $this->business($request, 'hotel_discount'); // the same as on the bill
+        }
         if (! empty($data['tours'])) {
             $this->business($request, 'hotel_tours');
         }

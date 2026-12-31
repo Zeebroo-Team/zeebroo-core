@@ -333,7 +333,7 @@ it('shows company money in expenses, finance and the cash drawer only while the 
     expect($data['tour_companies'])->toMatchArray(['paid_month' => 50, 'to_pay' => 52])
         ->and($data['tour_companies']['companies'])->toHaveCount(1)
         ->and($data['recent_payments'])->toHaveCount(2)
-        ->and($data['recent_payments'][0])->toMatchArray(['source_title' => 'City Cabs', 'source_label' => 'Tour company · Bank transfer', 'amount' => 20])
+        ->and($data['recent_payments'][0])->toMatchArray(['source_title' => 'City Cabs', 'source_label' => 'Service provider · Bank transfer', 'amount' => 20])
         ->and($drawer())->toMatchArray(['tour_cash' => ['paid' => 30.0, 'received' => 5.0], 'cash_sales' => -25.0]);
     expect($income())->toMatchArray(['month_total' => 105.0, 'tours' => ['total' => 5.0, 'count' => 1]])
         ->and($income()['year'])->toMatchArray(['total' => 12.0, 'tours' => ['total' => 12.0, 'count' => 2]]);
@@ -499,4 +499,46 @@ it('shows staff only the alerts of the parts they can open', function () {
         ->and($service->list($hotel, userId: 10)['unread_count'])->toBe(0);
     $service->clearAll($hotel, 8);
     expect($types(1))->toBe(['hotel_booking_new']); // the others keep theirs
+});
+
+it('books rooms, services, a taxi and a discount in one go', function () {
+    DB::table('hotel_charge_items')->insert([
+        ['id' => 1, 'business_id' => 3, 'name' => 'Laundry', 'price' => 10, 'kind' => 'paid'],
+        ['id' => 2, 'business_id' => 3, 'name' => 'Iron', 'price' => 40, 'kind' => 'lend'],
+        ['id' => 3, 'business_id' => 4, 'name' => 'Other hotel', 'price' => 10, 'kind' => 'paid'],
+    ]);
+    DB::table('hotel_tour_companies')->insert(['id' => 50, 'business_id' => 3, 'name' => 'Price Cabs', 'status' => 'approved']);
+    DB::table('hotel_tour_services')->insert(['id' => 50, 'business_id' => 3, 'company_id' => 50, 'name' => 'Airport', 'kind' => 'taxi', 'price' => 50, 'charge_per' => 'trip', 'commission_type' => 'percent', 'commission_value' => 10]);
+    $url = HTO_API.'/bookings';
+    $body = fn (array $over = []) => $over + [
+        'check_in' => '2027-01-10', 'check_out' => '2027-01-12', 'lines' => [['room_type_id' => 1, 'rooms' => 1, 'guests' => 2]], 'package_id' => null, 'total' => 200,
+        'guest' => ['name' => 'Caller', 'phone' => '0775'], 'charges' => [['item_id' => 1, 'quantity' => 2]],
+        'discount' => ['type' => 'percent', 'value' => 10, 'reason' => 'Asked on the phone'],
+        'tours' => [['service_id' => 50, 'service_date' => '2027-01-10', 'people' => 2, 'price' => 50, 'pay_by' => 'room']],
+        'bill_total' => 248, // (200 + 20) less 10%, and the taxi without a discount
+    ];
+    $before = [DB::table('hotel_bookings')->count(), DB::table('pos_customers')->count()];
+
+    // Nothing is saved when one part is wrong
+    $this->postJson($url, $body(['bill_total' => 230]))->assertJsonValidationErrors('total');
+    $this->postJson($url, $body(['charges' => [['item_id' => 2, 'quantity' => 1]]]))->assertJsonValidationErrors('charges');
+    $this->postJson($url, $body(['charges' => [['item_id' => 3, 'quantity' => 1]]]))->assertJsonValidationErrors('charges');
+    $this->postJson($url, $body(['discount' => ['type' => 'amount', 'value' => 221, 'reason' => 'x']]))->assertJsonValidationErrors('value');
+    $this->postJson($url, $body(['discount' => ['type' => 'percent', 'value' => 10]]))->assertJsonValidationErrors('discount.reason');
+    expect([DB::table('hotel_bookings')->count(), DB::table('pos_customers')->count()])->toBe($before)->and(DB::table('hotel_booking_charges')->count())->toBe(0);
+
+    // A discount needs its own permission; the same booking without it is fine
+    DB::table('business_members')->insert(['user_id' => 77, 'business_id' => 3, 'role' => 'staff', 'status' => 'active', 'permissions' => json_encode(['hotel_bookings', 'hotel_tours'])]);
+    $user = new User();
+    $user->id = 77;
+    $this->actingAs($user, 'sanctum')->postJson($url, $body())->assertForbidden();
+    expect(DB::table('hotel_bookings')->count())->toBe($before[0]);
+    $this->postJson($url, $body(['discount' => null, 'bill_total' => 270]))->assertCreated()->assertJsonPath('data.bill_total', 270);
+
+    DB::table('business_members')->where('user_id', 77)->update(['permissions' => json_encode(['hotel_bookings', 'hotel_tours', 'hotel_discount'])]);
+    $made = $this->postJson($url, $body())->assertCreated()->json('data');
+    expect($made)->toMatchArray(['bill_total' => 248, 'charges_total' => 20, 'tours_total' => 50])->and($made['discount']['amount'])->toEqual(22);
+    $bill = $this->getJson("$url/{$made['id']}/bill")->assertOk()->json('data');
+    expect($bill['booking']['bill_total'])->toEqual(248)
+        ->and(DB::table('hotel_bill_events')->where('booking_id', $made['id'])->orderBy('id')->pluck('text')->take(2)->all())->toBe(['Added Laundry: 20.00', 'Discount: 10%']);
 });

@@ -240,7 +240,7 @@ class TourApiController extends HotelApiController
             'notes'                => $text(500),
             'status'               => ['required', Rule::in(HotelTourCompany::STATUSES)],
         ], [
-            'name.unique' => 'You already have a company with this name.',
+            'name.unique' => 'You already have a service provider with this name.',
             'licence_expires_on.*' => 'Check the licence expiry date.', 'insurance_expires_on.*' => 'Check the insurance expiry date.',
         ], ['phone' => 'phone number', 'whatsapp' => 'WhatsApp number', 'insurance_number' => 'policy number']);
     }

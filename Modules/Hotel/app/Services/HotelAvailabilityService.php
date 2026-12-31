@@ -32,7 +32,7 @@ class HotelAvailabilityService
      * A company pays its own price instead of the season's or the one of the type, but gets the special price when that is lower.
      * A room that is out of order is left out tonight only: it may be repaired by the next stay.
      *
-     * @return list<array{type: HotelRoomType, rooms: int, nights: array<string, array{free: int, booked: int, price: float, normal: float, company: ?float, special: ?float}>}>
+     * @return list<array{type: HotelRoomType, rooms: int, nights: array<string, array{free: int, booked: int, price: float, normal: float, company: ?float, special: ?float, season: ?string}>}>
      */
     public function forDates(int $businessId, string $from, string $to, string $today, ?int $exceptBooking = null, ?HotelCompany $company = null): array
     {
@@ -52,7 +52,8 @@ class HotelAvailabilityService
             foreach ($nights as $night) {
                 $taken = $booked[$type->id][$night] ?? 0;
                 $season = $seasons->first(fn (HotelSeason $s) => $s->start_date->format('Y-m-d') <= $night && $s->end_date->format('Y-m-d') >= $night);
-                $normal = (float) ($season?->prices->firstWhere('room_type_id', $type->id) ?? $type)->price_per_night;
+                $seasonPrice = $season?->prices->firstWhere('room_type_id', $type->id);
+                $normal = (float) ($seasonPrice ?? $type)->price_per_night;
                 $agreed = $company?->priceOf((int) $type->id, $normal);
                 $special = $specials[$type->id.'|'.$night] ?? null;
                 $special = $special !== null && $special < ($agreed ?? $normal) ? $special : null; // never dearer than without it
@@ -63,6 +64,7 @@ class HotelAvailabilityService
                     'normal'  => $normal,
                     'company' => $agreed,
                     'special' => $special,
+                    'season'  => $seasonPrice ? $season->name : null, // whose price the normal price is
                 ];
             }
 

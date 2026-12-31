@@ -102,13 +102,14 @@
     const el = document.createElement('div');
     el.className = 'modal-overlay mac-overlay rso-overlay';
     el.innerHTML = `
-      <div class="mac-window rso-window" role="dialog" aria-modal="true" aria-labelledby="rso-title">
+      <div class="mac-window rso-window" role="dialog" aria-modal="true" aria-labelledby="rso-title" data-mac-glide>
         <div class="mac-titlebar">
           <div class="mac-title">
             <span class="mac-title-icon"><i class="fa fa-ban"></i></span>
             <div style="min-width:0"><div class="mac-title-main" id="rso-title">Sold out</div><div class="mac-title-sub" data-count></div></div>
           </div>
           <div class="mac-win-btns" style="margin-left:auto">
+            ${typeof macGlideSize === 'function' ? '<button type="button" class="mac-close-btn mac-zoom-btn" data-mac-zoom title="Full screen"><i class="fa fa-expand"></i></button>' : ''}
             <button type="button" class="mac-close-btn" data-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
           </div>
         </div>

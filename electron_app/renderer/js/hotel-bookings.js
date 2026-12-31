@@ -180,6 +180,19 @@ window.HotelBookings = (() => {
   /** The hotel's own price of the stay, with service charge and tax. */
   const ownFull = () => withAddOns(ownPrice().total, ratesOf());
 
+  /** Rooms, extra guests and package for n nights, with the prices of an offer. The Price Check window uses it too, so both say the same price. */
+  function priceStay(offer, wanted, packageId, n) {
+    const lines = wanted.map(l => {
+      const t = offer?.types.find(x => x.id === l.room_type_id), extra_per_night = l.charge_extra ? Math.round(extraGuests(t, l) * (t?.extra_guest_price || 0) * 100) / 100 : 0;
+      return { ...l, type_name: t?.name || '', extra_per_night, extra_guests: extraGuests(t, l), total: (t?.stay_price || 0) * l.rooms + extra_per_night * n,
+        normal_total: (t?.normal_price ?? NaN) * l.rooms + extra_per_night * n }; // NaN: an older server does not send it
+    });
+    const pack = offer?.packages.find(p => p.id === packageId);
+    const package_total = pack ? pack.price * sum(lines, pack.charge_per === 'person' ? 'guests' : 'rooms') * n : 0;
+    const total = Math.round((sum(lines, 'total') + package_total) * 100) / 100;
+    return { lines, package_name: pack?.name || null, package_per: pack?.charge_per, package_total, total };
+  }
+
   /** Rooms and package at the price of the hotel, or of the chosen company. */
   function ownPrice() {
     const b = w.booking;
@@ -188,15 +201,7 @@ window.HotelBookings = (() => {
       const package_total = b.source ? b.source.own_package_total : b.package_total;
       return { lines, package_name: b.package_name, package_per: b.package_per, package_total, total: b.source ? Math.round((sum(lines, 'total') + package_total) * 100) / 100 : b.total };
     }
-    const lines = chosen().map(l => {
-      const t = typeById(l.room_type_id), extra_per_night = l.charge_extra ? Math.round(extraGuests(t, l) * (t?.extra_guest_price || 0) * 100) / 100 : 0;
-      return { ...l, type_name: t?.name || '', extra_per_night, extra_guests: extraGuests(t, l), total: (t?.stay_price || 0) * l.rooms + extra_per_night * nights(),
-        normal_total: (t?.normal_price ?? NaN) * l.rooms + extra_per_night * nights() }; // NaN: an older server does not send it
-    });
-    const pack = w.offer?.packages.find(p => p.id === w.package_id);
-    const package_total = pack ? pack.price * sum(lines, pack.charge_per === 'person' ? 'guests' : 'rooms') * nights() : 0;
-    const total = Math.round((sum(lines, 'total') + package_total) * 100) / 100;
-    return { lines, package_name: pack?.name || null, package_per: pack?.charge_per, package_total, total };
+    return priceStay(w.offer, chosen(), w.package_id, nights());
   }
 
   /** Taxis and tours added to a new booking that go on the room bill. */
@@ -340,7 +345,7 @@ window.HotelBookings = (() => {
       const website = !web ? '' : `<div class="hbk-head">Paid on ${escHtml(b.source.name)}: ${escHtml(formatMoney(b.website_total))}</div>
         <div class="hbk-packs" role="radiogroup" aria-label="What happens to the money on the website">${site(false, 'Guest gets it back', 'The website returns it')}${site(true, 'Website pays the hotel', 'Counted as income today')}</div>
         ${w.web_pays ? `<label class="mac-field hin-field"><span>Amount for the hotel, before commission <span class="mac-required">*</span></span><input type="number" class="po-field-input" id="hbk-web-kept" min="0" step="0.01" value="${escAttr(w.web_kept)}" data-wheel-blur></label>
-          <p class="htl-hint">For a no-show or a booking without refund. When the money arrives, mark it as received in Companies, under Websites.</p>` : `<p class="htl-hint">Close the booking on ${escHtml(b.source.name)} too.</p>`}`;
+          <p class="htl-hint">For a no-show or a booking without refund. When the money arrives, mark it as received in Agents & Companies, under Websites.</p>` : `<p class="htl-hint">Close the booking on ${escHtml(b.source.name)} too.</p>`}`;
       const top = `<div class="hbk-sum-top"><span class="htl-card-ico"><i class="fa fa-money-bill-wave"></i></span>
           <div class="hbk-sum-name">${escHtml(b.guest.name)} has paid</div><div class="hbk-sum-price">${escHtml(formatMoney(b.paid_total + b.website_total))}</div></div>`;
       if (b.paid_total <= 0) return top + website;
@@ -357,12 +362,12 @@ window.HotelBookings = (() => {
 
   /** Added to a booking that is not saved yet. */
   const newToursHtml = () => !w.tours?.length ? '' : `<div class="hbk-head">Taxis and tours</div><div class="hbk-group">${w.tours.map(({ service, body }, i) => `<div class="hbk-sum-row hbl-charge">
-      <button type="button" class="hbl-meal hbk-tour" data-tour-edit="${i}" title="Change">${tourInfo(body, service.name, [body.pickup, body.pay_by === 'direct' && 'Paid to the company'])}</button>
+      <button type="button" class="hbl-meal hbk-tour" data-tour-edit="${i}" title="Change">${tourInfo(body, service.name, [body.pickup, body.pay_by === 'direct' && 'Paid to the provider'])}</button>
       <button type="button" class="htl-btn is-icon is-danger" data-tour-remove="${i}" title="Remove" aria-label="Remove ${escAttr(service.name)}"><i class="fa fa-trash"></i></button></div>`).join('')}</div>`;
 
   /** Of a saved booking; loaded after the window is open. */
   const bookedToursHtml = () => !w.booked?.length ? '' : `<div class="hbk-head">Taxis and tours</div><div class="hbk-group">${w.booked.map(t => `<button type="button" class="hbk-sum-row hbl-charge hbl-meal" data-booked-tour="${t.id}">
-      ${tourInfo(t, t.name, [t.pickup, t.pay_by === 'direct' && 'Paid to the company', window.HotelTours.stage(t)[1]])}<i class="fa fa-chevron-right"></i></button>`).join('')}</div>`;
+      ${tourInfo(t, t.name, [t.pickup, t.pay_by === 'direct' && 'Paid to the provider', window.HotelTours.stage(t)[1]])}<i class="fa fa-chevron-right"></i></button>`).join('')}</div>`;
 
   async function loadTours() {
     const mine = w;
@@ -1035,5 +1040,5 @@ window.HotelBookings = (() => {
     }
   });
 
-  return { load, reset, create, view, stage, balanceOf, METHODS, cardHtml, cardRow, roomsText, roomLabels, roomRow, stayRows, stayItems, addOnItems, BILL_TO, payerRow };
+  return { load, reset, create, view, stage, balanceOf, METHODS, cardHtml, cardRow, roomsText, roomLabels, roomRow, stayRows, stayItems, addOnItems, BILL_TO, payerRow, priceStay, extraGuests, stepper, companyPart };
 })();

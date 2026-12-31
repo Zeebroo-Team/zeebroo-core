@@ -179,7 +179,7 @@ class PosExpensesOverviewApiController extends Controller
                     'amount'       => $p['amount'],
                     'date'         => $p['date'],
                     'date_fmt'     => Carbon::parse($p['date'])->format('M j, Y'),
-                    'source_label' => 'Tour company · '.$p['method'],
+                    'source_label' => 'Service provider · '.$p['method'],
                     'source_title' => $p['title'],
                 ];
             }

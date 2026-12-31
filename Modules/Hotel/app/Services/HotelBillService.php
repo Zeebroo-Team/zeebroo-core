@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\Business\Models\Business;
 use Modules\Hotel\Models\HotelBooking;
+use Modules\Hotel\Models\HotelBookingCharge;
 
 /** Extra charges, the discount and payments on a guest's bill. Every change is kept in the bill history. */
 class HotelBillService
@@ -23,16 +24,32 @@ class HotelBillService
                 $stay = $booking->stays->firstWhere('id', (int) $data['stay_id'])
                     ?? $this->fail('stay_id', 'This room is not part of the booking any more. Choose another room.');
             }
-            $charge = $booking->charges()->create([
-                'name'       => $data['name'],
-                'price'      => $data['price'],
-                'quantity'   => $data['quantity'],
-                'total'      => round((float) $data['price'] * (float) $data['quantity'], 2),
-                'room_name'  => $stay?->room_name,
-                'charged_on' => $today,
-            ]);
-            $this->log($booking, "Added {$charge->name}: ".$this->money($charge->total), null, $by);
+            $this->saveCharge($booking, $this->makeCharge($data, $today, $stay?->room_name), $by);
         });
+    }
+
+    /**
+     * A charge that is not saved yet, for saveCharge(). A new booking needs its price before the booking itself is saved.
+     *
+     * @param array{name: string, price: float|string, quantity: float|string} $data
+     */
+    public function makeCharge(array $data, string $today, ?string $room = null): HotelBookingCharge
+    {
+        return new HotelBookingCharge([
+            'name'       => $data['name'],
+            'price'      => $data['price'],
+            'quantity'   => $data['quantity'],
+            'total'      => round((float) $data['price'] * (float) $data['quantity'], 2),
+            'room_name'  => $room,
+            'charged_on' => $today,
+        ]);
+    }
+
+    /** Call inside a transaction. */
+    public function saveCharge(HotelBooking $booking, HotelBookingCharge $charge, ?string $by): void
+    {
+        $booking->charges()->save($charge);
+        $this->log($booking, "Added {$charge->name}: ".$this->money($charge->total), null, $by);
     }
 
     public function removeCharge(Business $business, int $bookingId, int $chargeId, string $reason, ?string $by): HotelBooking
@@ -60,20 +77,37 @@ class HotelBillService
     public function setDiscount(Business $business, int $bookingId, array $data, ?string $by): HotelBooking
     {
         return $this->locked($business, $bookingId, function (HotelBooking $booking) use ($data, $by): void {
-            $value = round((float) $data['value'], 2);
-            $percent = $data['type'] === 'percent';
-            if ($percent && $value > 100) {
-                $this->fail('value', 'The discount cannot be more than 100%.');
-            }
-            if (! $percent && $value > $booking->bill()['subtotal']) {
-                $this->fail('value', 'The discount cannot be more than the bill.');
-            }
-            $booking->update(['discount_type' => $data['type'], 'discount_value' => $value, 'discount_reason' => $data['reason'], 'discount_by' => $by]);
-            if ($booking->fromWebsite() && (float) $booking->source_paid > $booking->bill()['total']) {
-                $this->fail('value', 'The guest paid '.$this->money($booking->source_paid)." to {$booking->sourceName()}, so the bill cannot be less than that.");
-            }
-            $this->log($booking, 'Discount: '.($percent ? rtrim(rtrim(number_format($value, 2), '0'), '.').'%' : $this->money($value)), $data['reason'], $by);
+            $this->fillDiscount($booking, $data, $by);
+            $booking->save();
+            $this->logDiscount($booking, $by);
         });
+    }
+
+    /**
+     * Check a discount and put it on the booking, without saving it. The charges must be on the booking already.
+     *
+     * @param array{type: string, value: float|string, reason: string} $data
+     */
+    public function fillDiscount(HotelBooking $booking, array $data, ?string $by): void
+    {
+        $value = round((float) $data['value'], 2);
+        $percent = $data['type'] === 'percent';
+        if ($percent && $value > 100) {
+            $this->fail('value', 'The discount cannot be more than 100%.');
+        }
+        if (! $percent && $value > $booking->bill()['subtotal']) {
+            $this->fail('value', 'The discount cannot be more than the bill.');
+        }
+        $booking->fill(['discount_type' => $data['type'], 'discount_value' => $value, 'discount_reason' => $data['reason'], 'discount_by' => $by]);
+        if ($booking->fromWebsite() && (float) $booking->source_paid > $booking->bill()['total']) {
+            $this->fail('value', 'The guest paid '.$this->money($booking->source_paid)." to {$booking->sourceName()}, so the bill cannot be less than that.");
+        }
+    }
+
+    public function logDiscount(HotelBooking $booking, ?string $by): void
+    {
+        $value = (float) $booking->discount_value;
+        $this->log($booking, 'Discount: '.($booking->discount_type === 'percent' ? rtrim(rtrim(number_format($value, 2), '0'), '.').'%' : $this->money($value)), $booking->discount_reason, $by);
     }
 
     public function removeDiscount(Business $business, int $bookingId, ?string $by): HotelBooking

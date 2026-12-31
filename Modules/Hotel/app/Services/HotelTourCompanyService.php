@@ -35,10 +35,10 @@ class HotelTourCompanyService
         DB::transaction(function () use ($company): void {
             Business::whereKey($company->business_id)->lockForUpdate()->first();
             if ($company->services()->exists()) {
-                $this->fail('company', 'This company has services on the list. Delete them or move them to another company first.');
+                $this->fail('company', 'This provider has services on the list. Delete them or move them to another provider first.');
             }
             if ($company->tours()->exists() || $company->payments()->exists()) {
-                $this->fail('company', 'This company has bookings or payments, so it stays for your records.');
+                $this->fail('company', 'This provider has bookings or payments, so it stays for your records.');
             }
             $company->delete();
         });

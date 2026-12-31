@@ -293,13 +293,14 @@ window.RstDelivery = (() => {
     el.className = 'modal-overlay mac-overlay';
     el.style.display = 'none';
     el.innerHTML = `
-      <div class="mac-window rss-window rds-window" role="dialog" aria-modal="true" aria-labelledby="rds-title" tabindex="-1">
+      <div class="mac-window rss-window rds-window" role="dialog" aria-modal="true" aria-labelledby="rds-title" tabindex="-1" data-mac-glide>
         <div class="mac-titlebar">
           <div class="mac-title">
             <span class="mac-title-icon"><i class="fa fa-motorcycle"></i></span>
             <div style="min-width:0"><div class="mac-title-main" id="rds-title"></div></div>
           </div>
           <div class="mac-win-btns" style="margin-left:auto">
+            <button type="button" class="mac-close-btn mac-zoom-btn" data-mac-zoom title="Full screen"><i class="fa fa-expand"></i></button>
             <button type="button" class="mac-close-btn" data-rds="close" data-mac-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
           </div>
         </div>

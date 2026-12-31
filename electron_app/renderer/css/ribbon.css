@@ -17247,6 +17247,7 @@ tr:hover .qt-tbl-cust-btn, .qt-tbl-cust-btn:focus-visible { opacity: 1; }
 
 /* Restaurant billing settings sheet */
 .mac-window.rss-window { width: 460px; max-width: 94vw; max-height: 86vh; display: flex; flex-direction: column; }
+@media (max-width: 700px) { :is(.rss-window, .rcx-window, .rso-window, .rwg-window, .rrs-window) .mac-zoom-btn { display: none; } } /* a phone has no space to grow */
 .rss-window .mac-title-icon { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); box-shadow: none; font-size: 13px; }
 .rss-body { padding: 16px 18px 10px; overflow-y: auto; }
 .rss-group-title { font-size: 12px; font-weight: 600; color: var(--mac-muted, var(--text-muted)); margin: 6px 4px 6px; }

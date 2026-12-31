@@ -139,7 +139,7 @@ body.dark .hcl-cell.is-full { color: #f87171; }
 #hbk-window { --mac-bg: #f5f5f7; }
 body.dark #hbk-window { --mac-bg: #26262a; }
 #hbk-window.is-zooming { backdrop-filter: none; -webkit-backdrop-filter: none; contain: layout; }
-@media (max-width: 700px) { #hbk-window .mac-zoom-btn { display: none; } } /* a phone has no space to grow */
+@media (max-width: 700px) { :is(.hbk-window, .htl-window) .mac-zoom-btn { display: none; } } /* a phone has no space to grow */
 /* Guest step: the guest on the left, the money on the right */
 .hbk-guest { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 0 28px; }
 .hbk-guest > .rst-pow-grid { align-content: start; }
@@ -218,6 +218,11 @@ body.dark .hbk-changed { color: #da8fff; }
    (booking: stay and money, guest details below; bill: what was sold, then totals and payments; message: who gets it, then the text;
    check-out: what is on the bill, then the payment) */
 .mac-window.hbk-window.is-booking { width: 860px; }
+/* Full screen: choice lists use the whole window, and only .mac-scroll scrolls */
+.hbk-window.mac-zoomed :is(.hto-picks, .hin-picks, .hin-stays) { max-height: none; }
+/* These have fields below them, so they grow but leave room for those */
+.hbk-window.mac-zoomed .hbl-items { max-height: max(232px, calc(100vh - 460px)); }
+.hbk-window.mac-zoomed .hco-prices { max-height: max(212px, calc(100vh - 520px)); }
 @media (min-width: 721px) {
   .is-booking .hbk-sum-top { flex-direction: row; gap: 12px; margin: 0 2px 14px; text-align: left; }
   .is-booking .hbk-sum-top .htl-card-ico { flex-shrink: 0; margin: 0; }

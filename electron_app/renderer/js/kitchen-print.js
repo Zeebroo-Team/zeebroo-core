@@ -354,6 +354,7 @@
           <div style="min-width:0"><div class="mac-title-main">Kitchen printers</div></div>
         </div>
         <div class="mac-win-btns" style="margin-left:auto">
+          <button type="button" class="mac-close-btn mac-zoom-btn" data-mac-zoom title="Full screen"><i class="fa fa-expand"></i></button>
           <button type="button" class="mac-close-btn" data-rkp-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
         </div>
       </div>
@@ -513,7 +514,7 @@
       document.body.appendChild(el);
     }
     document.body.appendChild(el); // in front of Kitchen Display Settings, which can open it
-    el.innerHTML = `<div class="mac-window rss-window rkp-window" tabindex="-1">${render()}</div>`;
+    el.innerHTML = `<div class="mac-window rss-window rkp-window" tabindex="-1" data-mac-glide>${render()}</div>`;
     renderBody(el);
     bind(el);
 

@@ -34,7 +34,7 @@ class HotelSourceReportService
 
         return $body + [
             'description' => 'Bookings count on the day the bill was closed at check-out. A cancelled booking or no-show counts when the hotel kept money or the website still pays. '
-                .'Of tours and taxis only the commission of the hotel is income. The commission of a website is known after you mark its money as received in Companies > Websites.',
+                .'Of tours and taxis only the commission of the hotel is income. The commission of a website is known after you mark its money as received in Agents & Companies > Websites.',
             'tiles' => [
                 $this->tile('Income', $sum['income'], 'money'),
                 $this->tile('Website commission', $sum['commission'], 'money'),

@@ -58,6 +58,7 @@
           <div style="min-width:0"><div class="mac-title-main">Restaurant billing</div></div>
         </div>
         <div class="mac-win-btns" style="margin-left:auto">
+          <button type="button" class="mac-close-btn mac-zoom-btn" data-mac-zoom title="Full screen"><i class="fa fa-expand"></i></button>
           <button type="button" class="mac-close-btn" data-rss-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
         </div>
       </div>
@@ -193,7 +194,7 @@
       });
     }
     document.body.appendChild(el);
-    el.innerHTML = `<div class="mac-window rss-window" tabindex="-1">${render(res.body?.data || {}, currency)}</div>`;
+    el.innerHTML = `<div class="mac-window rss-window" tabindex="-1" data-mac-glide>${render(res.body?.data || {}, currency)}</div>`;
     window.SearchSelect?.enhanceAll(el);
     el.querySelectorAll('[data-rss-close]').forEach(b => b.addEventListener('click', close));
     el.querySelector('#rss-save').addEventListener('click', () => save(el, currency));

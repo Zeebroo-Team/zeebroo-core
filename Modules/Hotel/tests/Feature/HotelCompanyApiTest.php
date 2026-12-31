@@ -105,7 +105,7 @@ it('adds, changes and deletes a company with its prices', function () {
 
 it('refuses wrong company details', function () {
     hcoAdd();
-    $this->postJson(HCO_API.'/companies', hcoBody())->assertJsonValidationErrors(['name' => 'already have a company']);
+    $this->postJson(HCO_API.'/companies', hcoBody())->assertJsonValidationErrors(['name' => 'already have an agent or company']);
     $this->postJson(HCO_API.'/companies', hcoBody(['name' => 'B', 'discount_percent' => 101]))->assertJsonValidationErrors('discount_percent');
     $this->postJson(HCO_API.'/companies', hcoBody(['name' => 'B', 'prices' => [['room_type_id' => 2, 'price_per_night' => 0]]]))->assertJsonValidationErrors('prices.0.price_per_night');
     // The room type of another hotel

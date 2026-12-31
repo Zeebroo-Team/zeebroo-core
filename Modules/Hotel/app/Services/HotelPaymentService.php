@@ -173,7 +173,7 @@ class HotelPaymentService
         }
         $payout = HotelWebsitePayoutLine::with('payout')->where('booking_id', $booking->id)->whereHas('payout', fn ($q) => $q->whereNull('cancelled_at'))->first()?->payout;
         if ($payout) {
-            $this->fail('status', "The money from {$payout->source_name} is marked as received for this booking. Undo that first in Companies > Websites.");
+            $this->fail('status', "The money from {$payout->source_name} is marked as received for this booking. Undo that first in Agents & Companies > Websites.");
         }
         if ($sale?->creditPayments()->exists()) {
             $this->fail('status', ($booking->companyPart() > 0 ? 'The company' : 'The guest').' has already paid part of the credit for this bill, so it cannot be opened again.');

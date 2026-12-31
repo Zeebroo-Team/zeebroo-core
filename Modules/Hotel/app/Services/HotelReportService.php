@@ -40,7 +40,7 @@ class HotelReportService
         'payments'   => ['method' => 'By method', 'day' => 'By day', 'list' => 'All payments', 'owed' => 'Still to pay'],
         'bookings'   => ['day' => 'By day', 'month' => 'By month', 'new' => 'New bookings', 'closed' => 'Cancelled and no-shows'],
         'discounts'  => ['list' => 'Discounts'],
-        'tours'      => ['month' => 'By month', 'company' => 'By company', 'service' => 'By service', 'list' => 'All tours and taxis'],
+        'tours'      => ['month' => 'By month', 'company' => 'By provider', 'service' => 'By service', 'list' => 'All tours and taxis'],
         'sources'    => ['source' => 'By source', 'month' => 'By month', 'list' => 'All bookings'],
     ];
 

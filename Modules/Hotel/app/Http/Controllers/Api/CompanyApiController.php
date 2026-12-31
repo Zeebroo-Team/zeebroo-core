@@ -84,7 +84,7 @@ class CompanyApiController extends HotelApiController
             'prices.*.room_type_id'     => ['required', 'integer', 'distinct', Rule::exists('hotel_room_types', 'id')->where('business_id', $business->id)],
             'prices.*.price_per_night'  => ['required', 'numeric', 'decimal:0,2', 'gt:0', 'max:9999999999'],
         ], [
-            'name.unique'                  => 'You already have a company with this name.',
+            'name.unique'                  => 'You already have an agent or company with this name.',
             'prices.*.room_type_id.exists' => 'One of the room types was deleted. Close this window and try again.',
         ], ['discount_percent' => 'discount', 'pay_days' => 'days to pay', 'prices.*.price_per_night' => 'price per night']);
     }

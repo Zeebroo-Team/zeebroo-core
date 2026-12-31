@@ -87,7 +87,8 @@ window.HotelEmptyNights = (() => {
     const s = STEPS[step];
     const change = () => {
       w.step = step;
-      win.className = `mac-window rst-pow-window hbk-window ${s.size}`;
+      const zoomed = win.classList.contains('mac-zoomed'); // full screen stays on from step to step
+      win.className = `mac-window rst-pow-window hbk-window ${s.size}${zoomed ? ' mac-zoomed' : ''}`;
       $('#hen-title').textContent = s.title;
       const box = $('#hen-form');
       box.className = '';

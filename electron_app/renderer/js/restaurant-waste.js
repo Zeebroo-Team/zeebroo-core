@@ -194,13 +194,14 @@ window.RstWaste = (() => {
     const el = document.createElement('div');
     el.className = 'modal-overlay mac-overlay';
     el.innerHTML = `
-      <div class="mac-window rwg-window" role="dialog" aria-modal="true" aria-labelledby="rwg-win-title">
+      <div class="mac-window rwg-window" role="dialog" aria-modal="true" aria-labelledby="rwg-win-title" data-mac-glide>
         <div class="mac-titlebar">
           <div class="mac-title">
             <span class="mac-title-icon"><i class="fa fa-recycle"></i></span>
             <div style="min-width:0"><div class="mac-title-main" id="rwg-win-title">Wastage details</div><div class="mac-title-sub">${escHtml(fmtWhen(e.at))}</div></div>
           </div>
           <div class="mac-win-btns" style="margin-left:auto">
+            <button type="button" class="mac-close-btn mac-zoom-btn" data-mac-zoom title="Full screen"><i class="fa fa-expand"></i></button>
             <button type="button" class="mac-close-btn" data-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
           </div>
         </div>

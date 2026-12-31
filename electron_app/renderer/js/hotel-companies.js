@@ -30,14 +30,14 @@ window.HotelCompanies = (() => {
 
   async function loadCompanies() {
     const seq = ++st.seq;
-    if (!st.loaded) list.innerHTML = '<div class="finance-loading"><i class="fa fa-spinner fa-spin"></i> Loading companies...</div>';
+    if (!st.loaded) list.innerHTML = '<div class="finance-loading"><i class="fa fa-spinner fa-spin"></i> Loading agents and companies...</div>';
     const res = await API.hotelCompanies().catch(() => ({ status: 0 }));
     if (seq !== st.seq) return;
     st.loaded = res.status === 200;
     if (!st.loaded) {
       Pager.paint($('#hco-pager'), null);
       list.innerHTML = `<div class="finance-empty"><div class="finance-empty-icon"><i class="fa fa-triangle-exclamation"></i></div>
-        <p>${escHtml(errorOf(res, 'Could not load the companies'))}</p><button type="button" class="htl-btn" data-retry>Try again</button></div>`;
+        <p>${escHtml(errorOf(res, 'Could not load the agents and companies'))}</p><button type="button" class="htl-btn" data-retry>Try again</button></div>`;
       return;
     }
     Object.assign(st, { rows: res.body.data.companies, types: res.body.data.types });
@@ -69,9 +69,9 @@ window.HotelCompanies = (() => {
     const found = st.rows.filter(c => !q || [c.name, c.contact_person, c.phone, c.email].some(v => String(v ?? '').toLowerCase().includes(q)));
     const { rows, meta } = Pager.slice(found, st.page);
     st.page = meta.current_page;
-    Pager.paint($('#hco-pager'), meta, ['company', 'companies']);
-    const [title, text] = q ? ['No companies found', 'Try another name or phone number.'] : ['No companies yet', 'Add the travel agents and companies that send you guests.'];
-    list.innerHTML = rows.length ? `<div class="htl-cards">${rows.map(cardHtml).join('')}</div>`
+    Pager.paint($('#hco-pager'), meta, ['agent or company', 'agents and companies']);
+    const [title, text] = q ? ['Nothing found', 'Try another name or phone number.'] : ['No agents or companies yet', 'Add the travel agents and companies that send you guests.'];
+    list.innerHTML = rows.length ? `<p class="htl-hint">Travel agents and offices that send guests to you. They pay you.</p><div class="htl-cards">${rows.map(cardHtml).join('')}</div>`
       : `<div class="finance-empty"><div class="finance-empty-icon"><i class="fa fa-building"></i></div><p>${title}</p><span>${text}</span></div>`;
   }
 
@@ -117,7 +117,7 @@ window.HotelCompanies = (() => {
   function openWin(company) {
     if (busy || !st.loaded) return;
     item = company;
-    $('#hco-title').textContent = item ? 'Edit Company' : 'Add Company';
+    $('#hco-title').textContent = item ? 'Edit Agent or Company' : 'Add Agent or Company';
     form.innerHTML = formHtml();
     window.HotelTab.pickers(form);
     showDiscount();
@@ -151,9 +151,9 @@ window.HotelCompanies = (() => {
     const done = _rstPoBtnBusy($('#hco-save'), 'Saving...');
     let res;
     try { res = await (item ? API.hotelUpdateCompany(item.id, body) : API.hotelCreateCompany(body)); } catch { res = { status: 0 }; } finally { busy = false; done(); }
-    if (res.status !== 200 && res.status !== 201) { showError(errorOf(res, 'Could not save the company. Try again.')); return; }
+    if (res.status !== 200 && res.status !== 201) { showError(errorOf(res, 'Could not save this. Try again.')); return; }
     close();
-    toast(item ? 'Company saved' : 'Company added', 'success');
+    toast(item ? `${KINDS[body.kind]} saved` : `${KINDS[body.kind]} added`, 'success');
     load();
   }
 
@@ -164,7 +164,7 @@ window.HotelCompanies = (() => {
     icon.className = 'fa fa-spinner fa-spin';
     let res;
     try { res = await API.hotelDeleteCompany(company.id); } catch { res = { status: 0 }; } finally { busy = false; icon.className = was; }
-    if (res.status === 200) load(); else toast(errorOf(res, 'Could not delete the company. Try again.'), 'error');
+    if (res.status === 200) load(); else toast(errorOf(res, 'Could not delete this. Try again.'), 'error');
   }
 
   // ── Wiring ──────────────────────────────────────────────────────────────

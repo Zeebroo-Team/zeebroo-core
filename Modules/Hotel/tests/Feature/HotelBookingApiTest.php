@@ -180,12 +180,28 @@ it('corrects the guest details without touching the stay, also after check-in', 
     $this->withHeader('X-Business-Id', '4')->putJson($url, ['guest' => ['name' => 'Nimal']])->assertNotFound();
 });
 
+it('lists the paid services for a price check', function () {
+    (require base_path('Modules/Hotel/database/migrations/2026_12_31_170000_add_kind_to_hotel_charge_items.php'))->up();
+    DB::table('hotel_charge_items')->insert([
+        ['id' => 1, 'business_id' => 3, 'name' => 'Laundry', 'price' => 5, 'kind' => 'paid'],
+        ['id' => 2, 'business_id' => 3, 'name' => 'Towel', 'price' => 0, 'kind' => 'free'],
+        ['id' => 3, 'business_id' => 3, 'name' => 'Iron', 'price' => 40, 'kind' => 'lend'],
+        ['id' => 4, 'business_id' => 4, 'name' => 'Other hotel', 'price' => 9, 'kind' => 'paid'],
+    ]);
+    $this->getJson(HBK_API.'/price-items')->assertOk()->assertExactJson(['data' => [['id' => 1, 'name' => 'Laundry', 'price' => 5]]]);
+
+    DB::table('business_members')->insert(['user_id' => 8, 'business_id' => 3, 'role' => 'staff', 'status' => 'active', 'permissions' => json_encode(['hotel_rooms'])]);
+    hbkActAs(8);
+    $this->getJson(HBK_API.'/price-items')->assertForbidden();
+});
+
 it('prices each night by its season and adds the package', function () {
     DB::table('hotel_seasons')->insert(['id' => 1, 'business_id' => 3, 'name' => 'Peak', 'start_date' => '2027-01-11', 'end_date' => '2027-01-20']);
     DB::table('hotel_season_prices')->insert(['season_id' => 1, 'room_type_id' => 1, 'price_per_night' => 150]);
 
     $free = $this->getJson(HBK_API.'/availability?check_in=2027-01-10&check_out=2027-01-12')->assertOk()->json('data.types');
-    expect(array_column($free, 'stay_price', 'id'))->toEqual([1 => 250, 2 => 400])->and(array_column($free, 'free', 'id'))->toBe([1 => 2, 2 => 1]);
+    expect(array_column($free, 'stay_price', 'id'))->toEqual([1 => 250, 2 => 400])->and(array_column($free, 'free', 'id'))->toBe([1 => 2, 2 => 1])
+        ->and(array_column($free, 'seasons', 'id'))->toBe([1 => ['Peak'], 2 => []]);
 
     // 2 rooms x 250 + 3 people x 10 x 2 nights
     $data = ['lines' => hbkLines(2, 3), 'package_id' => 1];

@@ -9,11 +9,11 @@ window.HotelTours = (() => {
   const { errorOf, plural, today, niceDate, twoLines } = window.HotelTab;
   const { METHODS } = window.HotelBookings;
   const KINDS = { taxi: ['Taxi', 'fa-taxi'], tour: ['Tour', 'fa-map-location-dot'], other: ['Other', 'fa-ticket'] };
-  const PAY = { room: ['On the room bill', 'The hotel takes the money'], direct: ['To the company', 'The guest pays the company'] };
+  const PAY = { room: ['On the room bill', 'The hotel takes the money'], direct: ['To the provider', 'The guest pays the provider'] };
   const PARTS = {
     bookings:  { add: 'Book for Guest', load: loadBookings },
     services:  { add: 'Add Service',    load: loadServices },
-    companies: { add: 'Add Company',    load: loadCompanies },
+    companies: { add: 'Add Provider',   load: loadCompanies },
   };
   const DAY = { weekday: 'short', day: 'numeric', month: 'short' };
   const st = { part: 'bookings', view: 'booked', q: '', page: 1, companyPage: 1, rows: [], services: [], names: [], companies: [], seq: 0 };
@@ -33,7 +33,7 @@ window.HotelTours = (() => {
   const whenOf = t => [niceDate(t.service_date, DAY), timeText(t.service_time)].filter(Boolean).join(', ');
   const placeOf = b => b.rooms ? `Room ${b.rooms}` : `Arrives ${niceDate(b.check_in, { day: 'numeric', month: 'short' })}`;
   const ruleText = s => s.commission_type === 'percent' ? `${r2(s.commission_value)}%` : `${formatMoney(s.commission_value)}${s.charge_per === 'person' ? ' per person' : ''}`;
-  const balanceText = b => b > 0 ? 'You owe the company' : b < 0 ? 'The company owes you' : 'Nothing to pay';
+  const balanceText = b => b > 0 ? 'You owe the provider' : b < 0 ? 'The provider owes you' : 'Nothing to pay';
   /** The server works it out the same way: HotelTour::workOutCommission(). */
   const commissionOf = (s, price, people) => r2(Math.min(price, s.commission_type === 'percent' ? price * s.commission_value / 100 : s.commission_value * (s.charge_per === 'person' ? people : 1)));
 
@@ -58,13 +58,13 @@ window.HotelTours = (() => {
   /** What to tell the staff before a guest goes on this date. Only a warning: they can still book. */
   function warnings(s, date) {
     const out = [];
-    if (s.status === 'blocked') out.push([true, 'This company is blocked.']);
-    if (s.status === 'unchecked') out.push([false, 'This company is not checked yet.']);
+    if (s.status === 'blocked') out.push([true, 'This provider is blocked.']);
+    if (s.status === 'unchecked') out.push([false, 'This provider is not checked yet.']);
     PAPERS.forEach(name => {
       const until = s[`${name}_expires_on`];
-      if (!until) out.push([false, `No ${name} expiry date is saved for this company.`]);
-      else if (until < today()) out.push([true, `The company's ${name} expired on ${niceDate(until)}.`]);
-      else if (until < date) out.push([true, `The company's ${name} expires on ${niceDate(until)}, before this trip.`]);
+      if (!until) out.push([false, `No ${name} expiry date is saved for this provider.`]);
+      else if (until < today()) out.push([true, `The provider's ${name} expired on ${niceDate(until)}.`]);
+      else if (until < date) out.push([true, `The provider's ${name} expires on ${niceDate(until)}, before this trip.`]);
     });
     return out;
   }
@@ -96,7 +96,7 @@ window.HotelTours = (() => {
     });
     Pager.paint($('#hto-pager'), body.meta, ['booking', 'bookings']);
     if (!st.rows.length) {
-      const [title, text] = st.q ? ['Nothing found', 'Try another guest, room, service or company.']
+      const [title, text] = st.q ? ['Nothing found', 'Try another guest, room, service or provider.']
         : st.view === 'booked' ? ['No tours or taxis booked', 'Click Book for Guest to book one.'] : ['Nothing here yet', 'Tours and taxis appear here when there are any.'];
       list.innerHTML = emptyHtml('fa-taxi', title, text);
       return;
@@ -131,7 +131,7 @@ window.HotelTours = (() => {
     Object.assign(st, { services: body.data.services, names: body.data.companies });
     Pager.paint($('#hto-pager'), Pager.all(st.services.length), ['service', 'services'], { fixed: true });
     list.innerHTML = st.services.length ? `<div class="htl-cards">${st.services.map(s => cardHtml(s.id, iconOf(s.kind), s.name, s.company,
-      cardRow('Guest price', `${formatMoney(s.price)}${s.charge_per === 'person' ? ' per person' : ''}`) + cardRow('Commission', ruleText(s)) + (s.safety.status === 'blocked' ? cardPill('Company', safetyLabel(s.safety)) : ''), deleteBtn(s.name))).join('')}</div>`
+      cardRow('Guest price', `${formatMoney(s.price)}${s.charge_per === 'person' ? ' per person' : ''}`) + cardRow('Commission', ruleText(s)) + (s.safety.status === 'blocked' ? cardPill('Provider', safetyLabel(s.safety)) : ''), deleteBtn(s.name))).join('')}</div>`
       : emptyHtml('fa-taxi', 'No services yet', 'Add what you book for guests, such as an airport taxi or a city tour.');
   }
 
@@ -145,10 +145,10 @@ window.HotelTours = (() => {
   function renderCompanies() {
     const { rows, meta } = Pager.slice(st.companies, st.companyPage);
     st.companyPage = meta.current_page;
-    Pager.paint($('#hto-pager'), meta, ['company', 'companies']);
-    list.innerHTML = rows.length ? `<div class="htl-cards">${rows.map(c => cardHtml(c.id, 'fa-building', c.name, c.phone || 'No phone number',
+    Pager.paint($('#hto-pager'), meta, ['provider', 'providers']);
+    list.innerHTML = rows.length ? `<p class="htl-hint">Businesses that serve your guests, like taxis and tours. You pay them.</p><div class="htl-cards">${rows.map(c => cardHtml(c.id, 'fa-handshake', c.name, c.phone || 'No phone number',
       cardPill('Safety', safetyLabel(c)) + cardRow('Services', String(c.services)) + cardRow(balanceText(c.balance), formatMoney(Math.abs(c.balance))), deleteBtn(c.name))).join('')}</div>`
-      : emptyHtml('fa-building', 'No companies yet', 'Click Add Company to add who drives or guides your guests.');
+      : emptyHtml('fa-handshake', 'No service providers yet', 'Click Add Provider to add who drives or guides your guests.');
   }
 
   function paintPart() {
@@ -227,7 +227,7 @@ window.HotelTours = (() => {
           <div><div class="hbk-head">How the guest pays</div><div class="hbk-packs" role="radiogroup" aria-label="How the guest pays">${Object.entries(PAY).map(([k, [name, text]]) => `<button type="button" class="hbk-pack${k === d.pay_by ? ' is-on' : ''}" role="radio" aria-checked="${k === d.pay_by}" data-pay="${k}">
               <i class="fa ${k === d.pay_by ? 'fa-circle-check' : 'fa-circle'}"></i><b>${name}</b><small title="${text}">${text}</small></button>`).join('')}</div>
             <div class="rst-pow-grid hms-fields">${field(req('People'), 'hto-people', 'type="number" min="1" max="500" step="1" data-wheel-blur', d.people)}${field(req('Price for all'), 'hto-price', money, d.price)}</div>
-            <div class="hbk-group">${row(`Commission (${ruleText(s)})`, '', 'hto-com')}${row('For the company', '', 'hto-rest')}</div>
+            <div class="hbk-group">${row(`Commission (${ruleText(s)})`, '', 'hto-com')}${row('For the provider', '', 'hto-rest')}</div>
             <p class="htl-hint" id="hto-pay-note"></p></div></div>`;
       },
       live: () => {
@@ -235,7 +235,7 @@ window.HotelTours = (() => {
         host.form.querySelector('.hto-com b').textContent = formatMoney(com);
         host.form.querySelector('.hto-rest b').textContent = formatMoney(r2(price - com));
         $('#hto-warn').innerHTML = warnHtml(warnings(w.service.safety, val('#hto-date') || today()));
-        $('#hto-pay-note').textContent = w.draft.pay_by === 'room' ? 'Added to the guest\'s bill, without service charge, tax or discount.' : 'Not on the guest\'s bill. The company owes you the commission.';
+        $('#hto-pay-note').textContent = w.draft.pay_by === 'room' ? 'Added to the guest\'s bill, without service charge, tax or discount.' : 'Not on the guest\'s bill. The provider owes you the commission.';
       },
       footer: () => (w.tour ? btn('to-view', 'Back') : btn('to-service', 'Back')) + main('save', w.embed?.saveText || (w.tour ? 'Save' : 'Book')),
     },
@@ -247,7 +247,7 @@ window.HotelTours = (() => {
         return `${top(iconOf(t.kind), t.name, formatMoney(t.price), t.company)}
           <div class="hbk-cols"><div><div class="hbk-group">${row('Status', stage(t)[1])}${rowIf('Reason', t.cancel_reason)}${row('Guest', t.booking.name)}${rowIf('Phone', t.booking.phone)}${row(t.booking.rooms ? 'Room' : 'Booking', t.booking.rooms || t.booking.reference)}</div>
           <div class="hbk-group">${row('Paid', PAY[t.pay_by][0])}${row('Commission', formatMoney(t.commission))}${rowIf('Booked by', t.by)}</div></div>
-          <div class="hbk-group">${row('When', whenOf(t))}${row('People', String(t.people))}${rowIf('Pickup', t.pickup)}${rowIf('Driver', t.driver)}${rowIf('Driver phone', t.driver_phone)}${rowIf('Vehicle', t.vehicle_number)}${rowIf('Company phone', t.company_phone)}${rowIf('Emergency phone', t.safety.emergency_phone)}${rowIf('Notes', t.notes)}</div></div>`;
+          <div class="hbk-group">${row('When', whenOf(t))}${row('People', String(t.people))}${rowIf('Pickup', t.pickup)}${rowIf('Driver', t.driver)}${rowIf('Driver phone', t.driver_phone)}${rowIf('Vehicle', t.vehicle_number)}${rowIf('Provider phone', t.company_phone)}${rowIf('Emergency phone', t.safety.emergency_phone)}${rowIf('Notes', t.notes)}</div></div>`;
       },
       footer: () => w.tour.status === 'cancelled' ? main('close', 'Close')
         : w.tour.status === 'done' ? btn('undo', 'Not done') + main('close', 'Close')
@@ -258,8 +258,8 @@ window.HotelTours = (() => {
       title: () => 'Cancel Booking', size: 'is-booking', focus: '#hto-reason',
       html: () => `${top(iconOf(w.tour.kind), w.tour.name, formatMoney(w.tour.price), `${w.tour.booking.name} · ${whenOf(w.tour)}`)}
         <label class="mac-field">${req('Reason')}<input type="text" class="po-field-input" id="hto-reason" maxlength="200"></label>
-        <div class="htl-chips hbl-chips">${['Guest changed plans', 'Company cancelled', 'Bad weather', 'Entered by mistake'].map(r => `<button type="button" class="htl-chip" data-reason="${r}">${r}</button>`).join('')}</div>
-        <p class="htl-hint">${w.tour.pay_by === 'room' ? 'It is taken off the guest\'s bill. ' : ''}Tell the company yourself.</p>`,
+        <div class="htl-chips hbl-chips">${['Guest changed plans', 'Provider cancelled', 'Bad weather', 'Entered by mistake'].map(r => `<button type="button" class="htl-chip" data-reason="${r}">${r}</button>`).join('')}</div>
+        <p class="htl-hint">${w.tour.pay_by === 'room' ? 'It is taken off the guest\'s bill. ' : ''}Tell the provider yourself.</p>`,
       footer: () => btn('to-view', 'Back') + main('save-cancel', 'Cancel booking'),
     },
 
@@ -269,7 +269,7 @@ window.HotelTours = (() => {
         const s = w.item || { kind: 'taxi', charge_per: 'trip', commission_type: 'percent' };
         return `<div class="hbk-cols"><div class="rst-pow-grid hms-fields">${field(req('Name'), 'hto-s-name', 'type="text" maxlength="80" placeholder="e.g. Airport taxi"', s.name, true)}
           ${select('Type', 'hto-s-kind', Object.fromEntries(Object.entries(KINDS).map(([k, [name]]) => [k, name])), s.kind)}
-          ${field(req('Company'), 'hto-s-company', 'type="text" maxlength="100" list="hto-s-names" autocomplete="off" placeholder="Choose or type a new one"', s.company)}<datalist id="hto-s-names">${st.names.map(n => `<option value="${escAttr(n)}">`).join('')}</datalist></div>
+          ${field(req('Service provider'), 'hto-s-company', 'type="text" maxlength="100" list="hto-s-names" autocomplete="off" placeholder="Choose or type a new one"', s.company)}<datalist id="hto-s-names">${st.names.map(n => `<option value="${escAttr(n)}">`).join('')}</datalist></div>
           <div class="rst-pow-grid hms-fields">${field(req('Guest price'), 'hto-s-price', money, s.price)}${select('Price is for', 'hto-s-per', { trip: 'The whole trip', person: 'Each person' }, s.charge_per)}
           ${field(req('Commission'), 'hto-s-com', money, s.commission_value)}${select('Commission is', 'hto-s-type', { percent: 'Percent of the price', amount: 'Fixed amount' }, s.commission_type)}</div></div>
           ${w.item ? '<p class="htl-hint">What is already booked keeps its price and commission.</p>' : ''}`;
@@ -281,24 +281,24 @@ window.HotelTours = (() => {
       title: () => w.company.name, size: 'is-booking',
       html: () => {
         const c = w.company, day = d => d ? niceDate(d) : 'Not added';
-        const head = `${top('fa-building', c.name, formatMoney(Math.abs(c.balance)), balanceText(c.balance))}${segment('side', { details: 'Details', money: 'Balance and payments' }, w.side, 'Company')}`;
+        const head = `${top('fa-handshake', c.name, formatMoney(Math.abs(c.balance)), balanceText(c.balance))}${segment('side', { details: 'Details', money: 'Balance and payments' }, w.side, 'Service provider')}`;
         if (w.side === 'details') {
           return `${head}${warnHtml(warnings(c, today()))}
             <div class="hbk-cols"><div><div class="hbk-head">Contact</div><div class="hbk-group">${row('Phone', c.phone || 'Not added')}${row('Emergency phone', c.emergency_phone || 'Not added')}${rowIf('Contact person', c.contact_person)}${rowIf('WhatsApp', c.whatsapp)}${rowIf('Email', c.email)}${rowIf('Address', c.address)}${rowIf('Bank details', c.bank_details)}</div></div>
             <div><div class="hbk-head">Safety</div><div class="hbk-group">${row('Status', STATUSES[c.status])}${rowIf('Business registration', c.registration_number)}${rowIf('Tourism licence', c.licence_number)}${row('Licence expires', day(c.licence_expires_on))}${rowIf('Insurance company', c.insurance_company)}${rowIf('Policy number', c.insurance_number)}${row('Insurance expires', day(c.insurance_expires_on))}${rowIf('Notes', c.notes)}</div></div></div>`;
         }
         return `${head}
-          <div class="hbk-cols"><div><div class="hbk-head">Balance</div><div class="hbk-group">${row('Company\'s part of room bills', formatMoney(c.to_pay))}${row('Paid to the company', `- ${formatMoney(c.paid)}`)}${row('Commission from guests who paid the company', `- ${formatMoney(c.to_get)}`)}${row('Commission received', formatMoney(c.received))}
+          <div class="hbk-cols"><div><div class="hbk-head">Balance</div><div class="hbk-group">${row('Provider\'s part of room bills', formatMoney(c.to_pay))}${row('Paid to the provider', `- ${formatMoney(c.paid)}`)}${row('Commission from guests who paid the provider', `- ${formatMoney(c.to_get)}`)}${row('Commission received', formatMoney(c.received))}
             ${row(balanceText(c.balance), formatMoney(Math.abs(c.balance)), 'is-strong')}</div>
           <p class="htl-hint">Only tours and taxis marked as done count.</p></div>
-          <div><div class="hbk-head">Payments</div>${c.payments.length ? `<div class="hbk-group">${c.payments.map(p => `<div class="hbk-sum-row hbl-charge"><div class="htl-info"><div>${p.amount > 0 ? 'Paid to the company' : 'Commission received'} (${METHODS[p.method] || 'Other'})</div>
+          <div><div class="hbk-head">Payments</div>${c.payments.length ? `<div class="hbk-group">${c.payments.map(p => `<div class="hbk-sum-row hbl-charge"><div class="htl-info"><div>${p.amount > 0 ? 'Paid to the provider' : 'Commission received'} (${METHODS[p.method] || 'Other'})</div>
             <small>${escHtml([p.note, p.by, p.at && new Date(p.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })].filter(Boolean).join(' · '))}</small></div><b>${escHtml(formatMoney(Math.abs(p.amount)))}</b></div>`).join('')}</div>${c.payments_meta.last_page > 1 ? `<div class="htl-pager" id="hto-payments-pager">${Pager.html(c.payments_meta, ['payment', 'payments'], { fixed: true })}</div>` : ''}` : '<p class="htl-hint">No payments yet.</p>'}</div></div>`;
       },
       footer: () => btn('to-company-form', 'Edit') + btn('close', 'Close') + main('to-pay', 'Record payment'),
     },
 
     company_form: {
-      title: () => w.company ? 'Edit Company' : 'Add Company', size: 'is-booking', focus: '#hto-c-name',
+      title: () => w.company ? 'Edit Provider' : 'Add Provider', size: 'is-booking', focus: '#hto-c-name',
       html: () => {
         const c = w.company || { status: 'unchecked' };
         const text = (label, key, max, full = false, type = 'text') => field(label, `hto-c-${key}`, `type="${type}" maxlength="${max}" data-company="${key}"`, c[key], full);
@@ -314,7 +314,7 @@ window.HotelTours = (() => {
             ${text('Insurance company', 'insurance_company', 100, true)}
             ${text('Policy number', 'insurance_number', 60)}${date('Insurance expires on', 'insurance_expires_on')}
             ${text('Notes', 'notes', 500, true)}</div></div></div>
-          <p class="htl-hint">A blocked company cannot be booked for guests. What is already booked stays.</p>`;
+          <p class="htl-hint">A blocked provider cannot be booked for guests. What is already booked stays.</p>`;
       },
       footer: () => (w.company ? btn('to-company', 'Back') : btn('close', 'Cancel')) + main('save-company', 'Save'),
     },
@@ -323,8 +323,8 @@ window.HotelTours = (() => {
       title: () => 'Record Payment', size: 'is-booking', focus: '#hto-p-amount',
       html: () => {
         const c = w.company, owed = w.direction === 'paid' ? c.balance : -c.balance;
-        return `<div class="hbk-cols"><div>${segment('direction', { paid: 'Pay company', received: 'Get commission' }, w.direction, 'Payment')}
-          <div class="hbk-group">${row('Company', c.name)}${row(balanceText(c.balance), formatMoney(Math.abs(c.balance)), 'is-strong')}</div></div>
+        return `<div class="hbk-cols"><div>${segment('direction', { paid: 'Pay provider', received: 'Get commission' }, w.direction, 'Payment')}
+          <div class="hbk-group">${row('Provider', c.name)}${row(balanceText(c.balance), formatMoney(Math.abs(c.balance)), 'is-strong')}</div></div>
           <div><div class="rst-pow-grid">${field(req('Amount'), 'hto-p-amount', money, owed > 0 ? owed.toFixed(2) : '')}${select('Paid by', 'hto-p-method', METHODS, 'cash')}
           ${field('Note', 'hto-p-note', 'type="text" maxlength="200" placeholder="Optional"', '', true)}</div>
           <p class="htl-hint">Cash ${w.direction === 'paid' ? 'comes out of' : 'goes into'} today's cash drawer.</p></div></div>`;
@@ -531,7 +531,7 @@ window.HotelTours = (() => {
   async function saveService(button) {
     const body = { name: val('#hto-s-name'), kind: val('#hto-s-kind'), company: val('#hto-s-company'), price: val('#hto-s-price'), charge_per: val('#hto-s-per'), commission_value: val('#hto-s-com'), commission_type: val('#hto-s-type') };
     const percent = body.commission_type === 'percent', com = Number(body.commission_value), price = Number(body.price);
-    const problem = !body.name ? 'Enter a name for the service.' : !body.company ? 'Enter the company.' : body.price === '' || !(price >= 0) ? 'Enter the guest price.'
+    const problem = !body.name ? 'Enter a name for the service.' : !body.company ? 'Enter the service provider.' : body.price === '' || !(price >= 0) ? 'Enter the guest price.'
       : body.commission_value === '' || !(com >= 0) ? 'Enter the commission. Use 0 when there is none.' : percent && com > 100 ? 'The commission cannot be more than 100%.' : !percent && com > price ? 'The commission cannot be more than the price.' : '';
     if (problem) return showError(problem);
     Object.assign(body, { price, commission_value: com });
@@ -566,7 +566,7 @@ window.HotelTours = (() => {
     if ([...$$('#hto-form input[type="date"]')].some(el => el.validity.badInput)) return showError('Check the expiry dates.');
     const data = await send(button, 'Saving...', () => w.company ? API.hotelTourCompanyUpdate(w.company.id, body) : API.hotelTourCompanyCreate(body));
     if (!data) return;
-    if (w.company) { Object.assign(w, { company: data, side: 'details' }); back('company'); } else { close(); toast('Company added', 'success'); }
+    if (w.company) { Object.assign(w, { company: data, side: 'details' }); back('company'); } else { close(); toast('Provider added', 'success'); }
     load();
   }
 
@@ -669,5 +669,8 @@ window.HotelTours = (() => {
   });
   $('#rb-hotel-tours')?.addEventListener('click', () => window.HotelTab.go('tours'));
 
-  return { load, reset, ready, pickIn, bookFor, openTour, whenOf, stage };
+  /** What to know about a tour company on the day of the trip, as HTML; '' when all is fine. */
+  const warn = (safety, date) => warnHtml(warnings(safety, date));
+
+  return { load, reset, ready, warn, pickIn, bookFor, openTour, whenOf, stage };
 })();

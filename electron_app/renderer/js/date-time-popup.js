@@ -10,7 +10,7 @@
   if (!/Chrome\//.test(navigator.userAgent) || /Android/.test(navigator.userAgent)) return;
   document.documentElement.classList.add('has-dtp'); // hides the browser's own button
 
-  const FIELDS = ['hbk', 'hfd', 'hto', 'hms', 'htl', 'hwp'].flatMap(id => ['date', 'time'].map(t => `#${id}-modal input[type="${t}"]`)).join(',');
+  const FIELDS = ['hbk', 'hfd', 'hto', 'hms', 'htl', 'hwp', 'hpc'].flatMap(id => ['date', 'time'].map(t => `#${id}-modal input[type="${t}"]`)).join(',');
   const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   const ICON_WIDTH = 34;

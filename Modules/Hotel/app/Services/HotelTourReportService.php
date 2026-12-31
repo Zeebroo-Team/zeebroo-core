@@ -29,18 +29,18 @@ class HotelTourReportService
         $body = match ($view) {
             'month'   => $this->table($view, 'Month', $tours->groupBy(fn (HotelTour $t) => $t->service_date->format('Y-m'))->sortKeys()
                 ->map(fn (Collection $own, string $month) => ['name' => $month] + $this->sum($own))->values()->all(), $sum),
-            'company' => $this->table($view, 'Company', $companies, $sum),
+            'company' => $this->table($view, 'Service provider', $companies, $sum),
             'service' => $this->table($view, 'Service', $this->by($tours, fn (HotelTour $t) => $t->name), $sum),
             'list'    => $this->list($tours, $sum),
         };
 
         return $body + [
-            'description' => 'Only tours and taxis that are done count, on the day of the service. The commission is what the hotel keeps; the rest of the price belongs to the company.',
+            'description' => 'Only tours and taxis that are done count, on the day of the service. The commission is what the hotel keeps; the rest of the price belongs to the service provider.',
             'tiles'       => [
                 $this->tile('Commission', $sum['commission'], 'money'),
                 $this->tile('Tours and taxis', $sum['count'], 'int'),
-                $this->tile('Guests paid', $sum['price'], 'money', 'to the hotel or the company'),
-                $this->tile('Best company', $companies[0]['name'] ?? null, 'text'),
+                $this->tile('Guests paid', $sum['price'], 'money', 'to the hotel or the provider'),
+                $this->tile('Best provider', $companies[0]['name'] ?? null, 'text'),
             ],
         ];
     }
@@ -49,7 +49,7 @@ class HotelTourReportService
     {
         return [
             'columns' => [$this->nameCol($view, $label), $this->col('count', 'Bookings', 'int'), $this->col('price', 'Guest price', 'money'),
-                $this->col('company_part', 'For the company', 'money'), $this->col('commission', 'Commission', 'money')],
+                $this->col('company_part', 'For the provider', 'money'), $this->col('commission', 'Commission', 'money')],
             'rows'    => $rows,
             'totals'  => $sum,
             'chart'   => $view === 'month' ? $this->chart('time', 'Commission', $rows, 'commission', 'money', 'month') : $this->chart('group', 'Commission', $rows, 'commission', 'money'),
@@ -59,12 +59,12 @@ class HotelTourReportService
     private function list(Collection $tours, array $sum): array
     {
         return [
-            'columns' => [$this->col('day', 'Day', 'date'), $this->col('name', 'Service'), $this->col('company', 'Company'), $this->col('booking', 'Booking'), $this->col('guest', 'Guest'),
+            'columns' => [$this->col('day', 'Day', 'date'), $this->col('name', 'Service'), $this->col('company', 'Provider'), $this->col('booking', 'Booking'), $this->col('guest', 'Guest'),
                 $this->col('paid', 'Paid'), $this->col('price', 'Guest price', 'money'), $this->col('commission', 'Commission', 'money')],
             'rows'    => $tours->map(fn (HotelTour $t) => [
                 'day' => $t->service_date->format('Y-m-d'), 'name' => $t->name, 'company' => $t->company->name,
                 'booking' => HotelBooking::reference($t->booking->number), 'guest' => (string) ($t->booking->customer?->name ?? $t->booking->guest_name),
-                'paid' => $t->pay_by === 'room' ? 'On the room bill' : 'To the company', 'price' => (float) $t->price, 'commission' => (float) $t->commission,
+                'paid' => $t->pay_by === 'room' ? 'On the room bill' : 'To the provider', 'price' => (float) $t->price, 'commission' => (float) $t->commission,
             ])->values()->all(),
             'totals'  => ['price' => $sum['price'], 'commission' => $sum['commission']],
             'chart'   => null,

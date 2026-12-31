@@ -22,7 +22,7 @@ window.HotelGuide = (() => {
   const screen = html => `<div class="hgd-screen" inert><div class="hgd-zoom">${html}</div></div>`;
   /** A real window. */
   const macWin = (cls, icon, title, body, foot) => `<div class="hgd-screen is-window" inert><div class="hgd-zoom"><div class="mac-window rst-pow-window hbk-window ${cls}">
-      <div class="mac-titlebar"><div class="mac-title"><span class="mac-title-icon"><i class="fa ${icon}"></i></span><div class="mac-title-main">${title}</div></div><div class="mac-win-btns" style="margin-left:auto"><button type="button" class="mac-close-btn"><i class="fa fa-xmark"></i></button></div></div>
+      <div class="mac-titlebar"><div class="mac-title"><span class="mac-title-icon"><i class="fa ${icon}"></i></span><div class="mac-title-main">${title}</div></div><div class="mac-win-btns" style="margin-left:auto"><button type="button" class="mac-close-btn mac-zoom-btn"><i class="fa fa-expand"></i></button><button type="button" class="mac-close-btn"><i class="fa fa-xmark"></i></button></div></div>
       <div class="mac-scroll">${body}</div><div class="po-aim-footer mac-footer">${foot}</div></div></div></div>`;
   const ghost = text => `<button type="button" class="po-btn-ghost">${text}</button>`;
   const blue = text => `<button type="button" class="po-btn-primary">${text}</button>`;
@@ -128,14 +128,14 @@ window.HotelGuide = (() => {
 
   // sumHtml() in hotel-websites.js
   const websiteMoney = () => block('Money that a website owes you', 'The guest paid on the website. The website sends you the money later and keeps its commission.', path([
-      ['fa-right-from-bracket', 'Check the guest out'], ['fa-building-columns', 'The money is in your bank'], ['fa-globe', 'Companies, then Websites'], ['fa-check', 'Mark as received'],
+      ['fa-right-from-bracket', 'Check the guest out'], ['fa-building-columns', 'The money is in your bank'], ['fa-globe', 'Agents & Companies, then Websites'], ['fa-check', 'Mark as received'],
     ]) + `<div class="hgd-sum">${row('Guests paid on Booking.com', money(20000))}${row('You received in the bank', `- ${money(17000)}`)}${row('Website commission (15%)', money(3000), 'is-strong')}</div>`);
 
   // cardHtml() in hotel-companies.js
   const companyPrices = () => {
     const line = (label, value) => `<div class="htl-card-row"><span>${label}</span><b>${value}</b></div>`;
     const card = (name, sub, rows) => `<div class="htl-card"><div class="htl-card-top"><span class="htl-card-ico"><i class="fa fa-building"></i></span><div class="htl-info"><div class="htl-card-name">${name}</div><div class="htl-card-sub">${sub}</div></div></div><div class="htl-card-group">${rows}</div></div>`;
-    return block('Special prices for companies', `Example: a Deluxe room costs ${money(10000)} for one night.`, `<div class="hgd-cols is-even">
+    return block('Special prices for agents and companies', `Example: a Deluxe room costs ${money(10000)} for one night.`, `<div class="hgd-cols is-even">
       ${screen(`<div class="hgd-pad">${card('Lanka Travels', 'Travel agent', line('Discount', '10%') + line('Deluxe', money(9000)))}</div>`)}
       ${screen(`<div class="hgd-pad">${card('ABC Holdings', 'Company', line('Fixed prices', '1 room type') + line('Deluxe', money(8500)))}</div>`)}</div>`);
   };
@@ -231,8 +231,8 @@ window.HotelGuide = (() => {
   const tourMoney = () => {
     const way = (title, lines) => `<div class="hgd-sum"><div class="hgd-sum-title">${title}</div>${lines.map(([label, n]) => row(label, money(n))).join('')}</div>`;
     return block('Two ways the guest can pay', `Example: a taxi for ${money(10000)} with 10% commission.`, `<div class="hgd-cols is-even">
-      ${way('On the room bill', [['Guest pays the hotel', 10000], ['Hotel keeps', 1000], ['Hotel owes the company', 9000]])}
-      ${way('To the company', [['Guest pays the company', 10000], ['Company keeps', 9000], ['Company owes the hotel', 1000]])}</div>`);
+      ${way('On the room bill', [['Guest pays the hotel', 10000], ['Hotel keeps', 1000], ['Hotel owes the provider', 9000]])}
+      ${way('To the provider', [['Guest pays the provider', 10000], ['Provider keeps', 9000], ['Provider owes the hotel', 1000]])}</div>`);
   };
 
   // loadBookings() in hotel-tours.js
@@ -241,13 +241,13 @@ window.HotelGuide = (() => {
     const line = (name, room, service, company, when, time, tone, status, pickup, paid, price, com) => `<tr><td class="htl-col-room hbk-col-guest"><div><span>${two(name, room)}</span></div></td><td><div>${two(service, company)}</div></td><td class="hbk-col-stay"><div>${two(when, time)}</div></td>
       <td class="hhk-col-status">${pill(tone, status)}</td><td class="hbk-col-rooms"><div>${two(pickup)}</div></td><td><div>${two(paid)}</div></td><td class="num"><div>${two(money(price))}</div></td><td class="num"><div>${two(money(com))}</div></td></tr>`;
     return block('The list of bookings', 'Orange means nobody marked it as done. Click the row, then Mark as done.', screen(
-      `<div class="finance-toolbar htl-toolbar">${seg([['fa-taxi', 'Bookings'], ['fa-list', 'Services'], ['fa-building', 'Companies']])}<span class="hgd-push">${create('fa-plus', 'Book for Guest')}</span></div>`
+      `<div class="finance-toolbar htl-toolbar">${seg([['fa-taxi', 'Bookings'], ['fa-list', 'Services'], ['fa-handshake', 'Service Providers']])}<span class="hgd-push">${create('fa-plus', 'Book for Guest')}</span></div>`
       + table(['Guest', 'Service', 'When', 'Status', 'Pickup', 'Paid', '#Price', '#Commission'], `<tbody>${line('Nimal Perera', 'Room 101', 'Airport taxi', 'City Cabs', day(0, long), '4:00 PM', 'next', 'Today', 'Hotel lobby', 'On the room bill', 10000, 1000)}
-        ${line('Ruwan Silva', 'Room 203', 'City tour', 'Lanka Tours', day(-1, long), '9:00 AM', 'dirty', 'Not marked done', 'Hotel lobby', 'To the company', 15000, 1500)}</tbody>`, 'hhk-table hbk-table')));
+        ${line('Ruwan Silva', 'Room 203', 'City tour', 'Lanka Tours', day(-1, long), '9:00 AM', 'dirty', 'Not marked done', 'Hotel lobby', 'To the provider', 15000, 1500)}</tbody>`, 'hhk-table hbk-table')));
   };
 
-  const tourSafety = () => block('Is the company safe for your guests?', 'Set a status for each company under Companies.', chips([
-    ['fa-circle-check', 'Approved', 'You checked the company.'],
+  const tourSafety = () => block('Is the provider safe for your guests?', 'Set a status for each one under Service Providers.', chips([
+    ['fa-circle-check', 'Approved', 'You checked the provider.'],
     ['fa-circle-question', 'Not checked', 'You can book, but check it first.'],
     ['fa-ban', 'Blocked', 'Nobody can make a new booking.'],
   ]));
@@ -338,6 +338,8 @@ window.HotelGuide = (() => {
       items: [
         { id: 'rb-hotel-add-booking', perm: 'hotel_bookings', icon: 'fa-calendar-plus', name: 'New Booking', what: 'Books one or more rooms for a guest.',
           how: ['Choose the arrival and departure dates.', 'Choose the room type, how many rooms and the package. Choose the company too, if one sent the guest.', 'Enter the guest, where the guest booked and any advance payment. For a website, enter the price there and what is paid already.', 'Check everything and click Book.'], next: 'The rooms are held for the guest. You choose the room number at check-in. You can then send a confirmation by email or WhatsApp.' },
+        { id: 'rb-hotel-price', perm: 'hotel_bookings', icon: 'fa-calculator', name: 'Price Check', what: 'For a customer who calls and asks for a price. You can book from the same window.',
+          how: ['Choose the dates. For a travel agent, choose the company under Price for.', 'Choose the rooms, guests and package on the left.', 'Add services, a taxi or a tour, and a discount if you give one.', 'Tell the customer the final price on the right.', 'The customer wants it? Click Book, enter the guest and click Save booking.'], next: 'The rooms, package, services, taxi and discount are saved together. No booking? Click Clear for the next caller, nothing is saved.' },
         { id: 'rb-hotel-import', perm: 'hotel_bookings', icon: 'fa-file-arrow-up', name: 'Import CSV', what: 'Adds many bookings at once from a CSV or Excel file.',
           how: ['Click Import CSV, then Download sample. Fill it in, one row for each booking.', 'Choose your file.', 'Match each room name in the file to your room type. The app remembers it for the next file.', 'Check the list, then click Add bookings.'], next: 'Rows with a problem are not added. Download them, correct them and upload them again.' },
         { id: 'rb-hotel-calendar', perm: 'hotel_bookings', icon: 'fa-table-cells', name: 'Calendar', what: 'Shows free rooms and bookings for 2 weeks or a month.',
@@ -346,8 +348,8 @@ window.HotelGuide = (() => {
           how: ['Search by guest, phone or booking number, or choose a source such as Booking.com.', 'Click a booking to open it.', 'Use Change to edit it, Cancel booking to cancel, or Did not come when the guest never arrived. If the guest paid on a website, choose if the website still pays you.', 'With more than 20 bookings, use the page numbers at the bottom. Show changes how many are on a page.'], next: 'When you cancel, the rooms are free again for other guests.' },
         { id: 'rb-hotel-empty', perm: 'hotel_rooms', icon: 'fa-tag', group: 'Rates', name: 'Empty Nights', what: 'Finds nights with free rooms and suggests a lower price to help you sell them.',
           how: ['Choose the next 14, 30 or 60 days.', 'Choose the empty nights and look at the suggested price.', 'Keep the price or type your own, then click Use this price.'], next: 'New bookings for those nights get the special price. Bookings you already have do not change.' },
-        { id: 'rb-hotel-companies', perm: 'hotel_companies', icon: 'fa-building', group: 'Companies', name: 'Companies', what: 'Travel agents and companies that send you guests, with their own room prices, credit and monthly invoices. Also the money that booking websites owe you.',
-          how: ['Click Add Company and enter the name and contact.', 'Enter a discount or fixed prices, the credit limit and the days to pay. Click Save.', 'Choose the company in a new booking, above the rooms, and who pays.', 'After check-out, open Invoices and click Make Invoice.', 'When Booking.com or another website sends you money, open Websites and click Mark as received.'], next: 'The room prices change by themselves. What the company has to pay stays on its credit until you save the payment on the invoice.' },
+        { id: 'rb-hotel-companies', perm: 'hotel_companies', icon: 'fa-building', group: 'Agents', name: 'Agents & Companies', what: 'Travel agents and companies that send you guests, with their own room prices, credit and monthly invoices. Also the money that booking websites owe you.',
+          how: ['Click Add Agent or Company and enter the name and contact.', 'Enter a discount or fixed prices, the credit limit and the days to pay. Click Save.', 'Choose the company in a new booking, above the rooms, and who pays.', 'After check-out, open Invoices and click Make Invoice.', 'When Booking.com or another website sends you money, open Websites and click Mark as received.'], next: 'The room prices change by themselves. What the company has to pay stays on its credit until you save the payment on the invoice.' },
       ],
       legend: { title: 'What the colours in Reservations mean', rows: [
         { color: '#4e8ef7', name: 'Confirmed', text: 'Booked. The guest comes later or today.' },
@@ -427,18 +429,18 @@ window.HotelGuide = (() => {
     },
     {
       label: 'Tours', icon: 'fa-taxi', perm: ['hotel_tours'], group: 'Tours', title: 'Tours & Taxi',
-      lead: 'Book a taxi or a tour from another company for your guest, and earn a commission.',
+      lead: 'Book a taxi or a tour from an outside provider for your guest, and earn a commission.',
       howtoTitle: 'Book a taxi for a guest',
       howto: [
-        { icon: 'fa-list', title: 'Add the service (once)', text: 'Under Services, click Add Service. Enter the company, the guest price and your commission.' },
+        { icon: 'fa-list', title: 'Add the service (once)', text: 'Under Services, click Add Service. Enter the service provider, the guest price and your commission.' },
         { icon: 'fa-user', title: 'Choose the guest', text: 'Under Bookings, click Book for Guest. No room booked yet? Click New hotel booking there.' },
         { icon: 'fa-clock', title: 'Enter the details', text: 'Date, time, pickup place, driver and how the guest pays. Then click Book.' },
         { icon: 'fa-check', title: 'Mark as done', text: 'After the trip, open it and click Mark as done. Only then your commission counts.' },
       ],
       mock: () => tourMoney() + tourList() + tourSafety(),
       items: [
-        { id: 'rb-hotel-tours', icon: 'fa-taxi', name: 'Tours & Taxi', what: 'Has three parts: Bookings, Services and Companies.',
-          how: ['Bookings: what you booked for guests.', 'Services: what you offer, such as an airport taxi.', 'Companies: who drives, their papers and who owes money.'], next: 'Open a company and click Record payment when you pay it or get your commission.' },
+        { id: 'rb-hotel-tours', icon: 'fa-taxi', name: 'Tours & Taxi', what: 'Has three parts: Bookings, Services and Service Providers.',
+          how: ['Bookings: what you booked for guests.', 'Services: what you offer, such as an airport taxi.', 'Service Providers: who drives, their papers and who owes money.'], next: 'Open a provider and click Record payment when you pay it or get your commission.' },
       ],
       aside: {
         icon: 'fa-lightbulb', title: 'Good to know', lead: 'The app keeps count of who owes money.',
@@ -446,7 +448,7 @@ window.HotelGuide = (() => {
           { icon: 'fa-calendar-plus', b: 'Together with a room', s: 'On the last step of New Booking, or in a saved booking, click Add taxi or tour.' },
           { icon: 'fa-bell', b: 'Alerts in the bell', s: 'About 1 hour before a trip, when it has no driver, and when it is not marked as done.' },
           { icon: 'fa-receipt', b: 'No extra tax', s: 'Tours on the room bill get no service charge, tax or discount.' },
-          { icon: 'fa-phone', b: 'Call the company yourself', s: 'The app does not send a message to the driver or the company.' },
+          { icon: 'fa-phone', b: 'Call the provider yourself', s: 'The app does not send a message to the driver or the provider.' },
           { icon: 'fa-triangle-exclamation', b: 'Old papers', s: 'You get a warning when a licence or insurance has expired.' },
         ],
         tip: 'Write down the driver name, phone and vehicle number, so you can help the guest if something goes wrong.',

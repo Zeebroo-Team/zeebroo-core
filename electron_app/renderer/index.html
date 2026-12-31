@@ -57,6 +57,7 @@
   <link rel="stylesheet" href="css/hotel-tours.css">
   <link rel="stylesheet" href="css/date-time-popup.css">
   <link rel="stylesheet" href="css/hotel-companies.css">
+  <link rel="stylesheet" href="css/hotel-price-check.css">
   <link rel="stylesheet" href="css/hotel-guide.css">
   <link rel="stylesheet" href="css/menu-designer.css">
   <link rel="stylesheet" href="css/mail.css">
@@ -185,7 +186,7 @@ body.dark .mac-window{--mac-accent:#0a84ff;--mac-bg:rgba(34,34,38,.95);--mac-pan
 .mac-hud.show{opacity:1;transform:translate(-50%,0) scale(1)}
 .mac-hud i{width:20px;height:20px;flex-shrink:0;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:10.5px;color:#fff;background:#34c759}
 .mac-hud span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.mac-window.mac-zoomed{width:calc(100vw - 24px)!important;height:calc(100vh - 24px)!important;max-width:none!important}
+.mac-window.mac-zoomed{width:calc(100vw - 24px)!important;height:calc(100vh - 24px)!important;max-width:none!important;max-height:none!important}
 .mac-titlebar{display:flex;align-items:center;gap:16px;height:54px;padding:0 18px;flex-shrink:0;border-bottom:1px solid var(--mac-line);user-select:none}
 .mac-win-btns{display:flex;gap:6px;flex-shrink:0}
 .mac-zoom-btn:hover{background:rgba(0,122,255,.14)!important;color:var(--mac-accent)!important}
@@ -5184,6 +5185,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <div class="ribbon-group">
           <div class="ribbon-group-content">
             <button class="ribbon-btn-lg" id="rb-hotel-add-booking"><i class="fa fa-calendar-plus"></i>New<br>Booking</button>
+            <button class="ribbon-btn-lg" id="rb-hotel-price" title="A customer asks for a price: rooms, package, services and tours in one place"><i class="fa fa-calculator"></i>Price<br>Check</button>
             <div class="ribbon-small-stack">
               <button class="ribbon-btn-sm" id="rb-hotel-calendar"><i class="fa fa-table-cells"></i> Calendar</button>
               <button class="ribbon-btn-sm" id="rb-hotel-bookings"><i class="fa fa-calendar-check"></i> Reservations</button>
@@ -5210,9 +5212,9 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         </div>
         <div class="ribbon-group">
           <div class="ribbon-group-content">
-            <button class="ribbon-btn-lg" id="rb-hotel-companies" title="Travel agents and companies: room prices, credit and monthly invoices"><i class="fa fa-building"></i>Companies</button>
+            <button class="ribbon-btn-lg" id="rb-hotel-companies" title="Travel agents and companies: room prices, credit and monthly invoices"><i class="fa fa-building"></i>Agents &amp;<br>Companies</button>
           </div>
-          <div class="ribbon-group-label">Companies</div>
+          <div class="ribbon-group-label">Agents</div>
         </div>
         <div class="ribbon-group">
           <div class="ribbon-group-content">
@@ -5227,9 +5229,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
               <button class="ribbon-btn-sm" id="rb-hotel-billing"><i class="fa fa-percent"></i> Bill Settings</button>
               <button class="ribbon-btn-sm" id="rb-hotel-messages"><i class="fa fa-envelope"></i> Message Settings</button>
             </div>
-            <div class="ribbon-small-stack">
-              <button class="ribbon-btn-sm" id="rb-hotel-currency" title="Rates to take payments in USD and EUR"><i class="fa fa-money-bill-transfer"></i> USD and EUR</button>
-            </div>
+            <button class="ribbon-btn-lg" id="rb-hotel-currency" title="Rates to take payments in USD and EUR"><i class="fa fa-money-bill-transfer"></i>USD and<br>EUR</button>
           </div>
           <div class="ribbon-group-label">Rates</div>
         </div>
@@ -13626,7 +13626,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <button class="fin-subnav-btn" data-hotel="housekeeping"><i class="fa fa-broom"></i> Housekeeping</button>
           <button class="fin-subnav-btn" data-hotel="requests"><i class="fa fa-hand-holding"></i> Guest Requests</button>
           <button class="fin-subnav-btn" data-hotel="tours"><i class="fa fa-taxi"></i> Tours &amp; Taxi</button>
-          <button class="fin-subnav-btn" data-hotel="companies"><i class="fa fa-building"></i> Companies</button>
+          <button class="fin-subnav-btn" data-hotel="companies"><i class="fa fa-building"></i> Agents &amp; Companies</button>
           <button class="fin-subnav-btn" data-hotel="rooms"><i class="fa fa-bed"></i> Rooms &amp; Rates</button>
           <button class="fin-subnav-btn" data-hotel="reports"><i class="fa fa-chart-column"></i> Reports</button>
         </div>
@@ -13791,11 +13791,11 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <div class="htl-seg" id="hto-seg" role="group" aria-label="Tours and taxis">
             <button type="button" class="htl-seg-btn active" data-part="bookings" aria-pressed="true"><i class="fa fa-taxi"></i> Bookings</button>
             <button type="button" class="htl-seg-btn" data-part="services" aria-pressed="false"><i class="fa fa-list"></i> Services</button>
-            <button type="button" class="htl-seg-btn" data-part="companies" aria-pressed="false"><i class="fa fa-building"></i> Companies</button>
+            <button type="button" class="htl-seg-btn" data-part="companies" aria-pressed="false"><i class="fa fa-handshake"></i> Service Providers</button>
           </div>
           <div class="finance-search-wrap" id="hto-search-wrap">
             <i class="fa fa-magnifying-glass"></i>
-            <input type="text" id="hto-search" maxlength="120" placeholder="Search guest, room, service, company...">
+            <input type="text" id="hto-search" maxlength="120" placeholder="Search guest, room, service, provider...">
           </div>
           <button type="button" class="finance-create-btn" id="hto-add"><i class="fa fa-plus"></i> <span id="hto-add-label">Book for Guest</span></button>
         </div>
@@ -13815,8 +13815,8 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
       <!-- ── Travel agents and companies view (js/hotel-companies.js) ── -->
       <div id="hotel-companies-view" style="display:none;flex-direction:column;flex:1;overflow:hidden">
         <div class="finance-toolbar htl-toolbar">
-          <div class="htl-seg" id="hco-seg" role="group" aria-label="Companies, invoices and websites">
-            <button type="button" class="htl-seg-btn active" data-hco-part="companies" aria-pressed="true"><i class="fa fa-building"></i> Companies</button>
+          <div class="htl-seg" id="hco-seg" role="group" aria-label="Agents and companies, invoices and websites">
+            <button type="button" class="htl-seg-btn active" data-hco-part="companies" aria-pressed="true"><i class="fa fa-building"></i> Agents &amp; Companies</button>
             <button type="button" class="htl-seg-btn" data-hco-part="invoices" aria-pressed="false"><i class="fa fa-file-invoice"></i> Invoices</button>
             <button type="button" class="htl-seg-btn" data-hco-part="websites" aria-pressed="false"><i class="fa fa-globe"></i> Websites</button>
           </div>
@@ -13831,9 +13831,9 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           </div>
           <div class="finance-search-wrap" data-part="companies">
             <i class="fa fa-magnifying-glass"></i>
-            <input type="text" id="hco-search" maxlength="120" placeholder="Search company, contact, phone...">
+            <input type="text" id="hco-search" maxlength="120" placeholder="Search name, contact, phone...">
           </div>
-          <button type="button" class="finance-create-btn" id="hco-add" data-part="companies"><i class="fa fa-plus"></i> <span>Add Company</span></button>
+          <button type="button" class="finance-create-btn" id="hco-add" data-part="companies"><i class="fa fa-plus"></i> <span>Add Agent or Company</span></button>
         </div>
         <div class="rst-status-tabs" id="hin-tabs" data-part="invoices" style="display:none">
           <button type="button" class="rst-status-tab active" data-tab="all">All <span class="rst-tab-cnt"></span></button>
@@ -27670,15 +27670,76 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
   </div>
 </div>
 
+<!-- Price Check window: rooms, package, services and tours with the final price, then the guest to book it (js/hotel-price-check.js) -->
+<div id="hpc-modal" class="modal-overlay mac-overlay" style="display:none">
+  <div class="mac-window rst-pow-window hpc-window" id="hpc-window" role="dialog" aria-modal="true" aria-labelledby="hpc-title" data-mac-glide>
+    <div class="mac-titlebar">
+      <div class="mac-title">
+        <span class="mac-title-icon"><i class="fa fa-calculator"></i></span>
+        <div style="min-width:0"><div class="mac-title-main" id="hpc-title">Price Check</div></div>
+      </div>
+      <div class="mac-win-btns" style="margin-left:auto">
+        <button type="button" class="mac-close-btn mac-zoom-btn" data-mac-zoom title="Full screen"><i class="fa fa-expand"></i></button>
+        <button type="button" class="mac-close-btn" id="hpc-close" data-mac-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
+      </div>
+    </div>
+    <div class="hpc-body" id="hpc-body">
+      <div class="hpc-left" id="hpc-left">
+        <div id="hpc-choose">
+        <div class="hpc-top">
+          <label class="mac-field">Arrival<input type="date" class="po-field-input" id="hpc-in"></label>
+          <label class="mac-field">Departure<input type="date" class="po-field-input" id="hpc-out"></label>
+          <div id="hpc-firm"></div>
+        </div>
+        <div class="htl-chips" id="hpc-nights"></div>
+        <p class="hpc-notice" id="hpc-notice" role="status" style="display:none"></p>
+        <div id="hpc-rooms"></div>
+        <div id="hpc-extras"></div>
+        </div>
+        <div id="hpc-guest" style="display:none"></div>
+      </div>
+      <aside class="hpc-card" id="hpc-card" aria-label="Price">
+        <div class="hpc-card-head"><b id="hpc-for"></b><small id="hpc-stay"></small></div>
+        <div class="hpc-lines" id="hpc-lines"></div>
+        <div class="hpc-foot">
+          <div class="hpc-off">
+            <label for="hpc-off">Discount</label>
+            <input type="number" class="po-field-input" id="hpc-off" min="0" step="0.01" placeholder="0" data-wheel-blur>
+            <div class="htl-seg" role="group" aria-label="Discount type">
+              <button type="button" class="htl-seg-btn" data-off="percent">%</button>
+              <button type="button" class="htl-seg-btn" data-off="amount">Amount</button>
+            </div>
+          </div>
+          <p class="hpc-off-note" id="hpc-off-note" role="status"></p>
+          <div id="hpc-sums"></div>
+          <div class="hpc-total"><span>Final price</span><b id="hpc-total" aria-live="polite">-</b></div>
+          <div class="hpc-foreign" id="hpc-foreign"></div>
+          <div id="hpc-payer"></div>
+        </div>
+      </aside>
+    </div>
+    <div id="hpc-err" class="co-alert mac-alert hpc-err" role="alert" style="display:none"></div>
+    <div class="po-aim-footer mac-footer">
+      <span class="hbk-info" id="hpc-info"></span>
+      <button type="button" class="po-btn-ghost" id="hpc-clear" data-hpc-step="choose">Clear</button>
+      <button type="button" class="po-btn-ghost" id="hpc-done" data-hpc-step="choose">Close</button>
+      <button type="button" class="po-btn-primary" id="hpc-book" data-hpc-step="choose">Book</button>
+      <button type="button" class="po-btn-ghost" id="hpc-back" data-hpc-step="guest">Back</button>
+      <button type="button" class="po-btn-primary" id="hpc-save" data-hpc-step="guest">Save booking</button>
+    </div>
+  </div>
+</div>
+
 <!-- Import bookings window: file, match rooms, check, done (js/hotel-import.js) -->
 <div id="him-modal" class="modal-overlay mac-overlay" style="display:none">
-  <div class="mac-window rst-pow-window hbk-window" id="him-window" role="dialog" aria-modal="true" aria-labelledby="him-title">
+  <div class="mac-window rst-pow-window hbk-window" id="him-window" role="dialog" aria-modal="true" aria-labelledby="him-title" data-mac-glide>
     <div class="mac-titlebar">
       <div class="mac-title">
         <span class="mac-title-icon"><i class="fa fa-file-arrow-up"></i></span>
         <div style="min-width:0"><div class="mac-title-main" id="him-title">Import Bookings</div></div>
       </div>
       <div class="mac-win-btns" style="margin-left:auto">
+        <button type="button" class="mac-close-btn mac-zoom-btn" data-mac-zoom title="Full screen"><i class="fa fa-expand"></i></button>
         <button type="button" class="mac-close-btn" id="him-close" data-mac-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
       </div>
     </div>
@@ -27694,13 +27755,14 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 <!-- Front desk window: check-in, check-out, room change, departure (js/hotel-front-desk.js) -->
 <!-- Restaurant POS, Room Service: which room (js/restaurant-room-service.js) -->
 <div id="rrs-modal" class="modal-overlay mac-overlay" style="display:none">
-  <div class="mac-window rst-pow-window rrs-window" role="dialog" aria-modal="true" aria-labelledby="rrs-title">
+  <div class="mac-window rst-pow-window rrs-window" role="dialog" aria-modal="true" aria-labelledby="rrs-title" data-mac-glide>
     <div class="mac-titlebar">
       <div class="mac-title">
         <span class="mac-title-icon"><i class="fa fa-bell-concierge"></i></span>
         <div style="min-width:0"><div class="mac-title-main" id="rrs-title">Room Service</div></div>
       </div>
       <div class="mac-win-btns" style="margin-left:auto">
+        <button type="button" class="mac-close-btn mac-zoom-btn" data-mac-zoom title="Full screen"><i class="fa fa-expand"></i></button>
         <button type="button" class="mac-close-btn" id="rrs-close" data-mac-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
       </div>
     </div>
@@ -27713,13 +27775,14 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 </div>
 
 <div id="hfd-modal" class="modal-overlay mac-overlay" style="display:none">
-  <div class="mac-window rst-pow-window hbk-window is-narrow" id="hfd-window" role="dialog" aria-modal="true" aria-labelledby="hfd-title">
+  <div class="mac-window rst-pow-window hbk-window is-narrow" id="hfd-window" role="dialog" aria-modal="true" aria-labelledby="hfd-title" data-mac-glide>
     <div class="mac-titlebar">
       <div class="mac-title">
         <span class="mac-title-icon"><i class="fa fa-bell-concierge"></i></span>
         <div style="min-width:0"><div class="mac-title-main" id="hfd-title">Check In</div></div>
       </div>
       <div class="mac-win-btns" style="margin-left:auto">
+        <button type="button" class="mac-close-btn mac-zoom-btn" data-mac-zoom title="Full screen"><i class="fa fa-expand"></i></button>
         <button type="button" class="mac-close-btn" id="hfd-close" data-mac-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
       </div>
     </div>
@@ -27738,13 +27801,14 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 
 <!-- Housekeeping window: who cleans the room (js/hotel-housekeeping.js) -->
 <div id="hhk-modal" class="modal-overlay mac-overlay" style="display:none">
-  <div class="mac-window rst-pow-window hbk-window is-narrow" id="hhk-window" role="dialog" aria-modal="true" aria-labelledby="hhk-title">
+  <div class="mac-window rst-pow-window hbk-window is-narrow" id="hhk-window" role="dialog" aria-modal="true" aria-labelledby="hhk-title" data-mac-glide>
     <div class="mac-titlebar">
       <div class="mac-title">
         <span class="mac-title-icon"><i class="fa fa-broom"></i></span>
         <div style="min-width:0"><div class="mac-title-main" id="hhk-title">Cleaner</div></div>
       </div>
       <div class="mac-win-btns" style="margin-left:auto">
+        <button type="button" class="mac-close-btn mac-zoom-btn" data-mac-zoom title="Full screen"><i class="fa fa-expand"></i></button>
         <button type="button" class="mac-close-btn" id="hhk-close" data-mac-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
       </div>
     </div>
@@ -27762,13 +27826,14 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 
 <!-- Room problem window: choose room, report, fixed (js/hotel-problems.js) -->
 <div id="hpb-modal" class="modal-overlay mac-overlay" style="display:none">
-  <div class="mac-window rst-pow-window hbk-window is-narrow" id="hpb-window" role="dialog" aria-modal="true" aria-labelledby="hpb-title">
+  <div class="mac-window rst-pow-window hbk-window is-narrow" id="hpb-window" role="dialog" aria-modal="true" aria-labelledby="hpb-title" data-mac-glide>
     <div class="mac-titlebar">
       <div class="mac-title">
         <span class="mac-title-icon"><i class="fa fa-screwdriver-wrench"></i></span>
         <div style="min-width:0"><div class="mac-title-main" id="hpb-title">Report a Problem</div></div>
       </div>
       <div class="mac-win-btns" style="margin-left:auto">
+        <button type="button" class="mac-close-btn mac-zoom-btn" data-mac-zoom title="Full screen"><i class="fa fa-expand"></i></button>
         <button type="button" class="mac-close-btn" id="hpb-close" data-mac-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
       </div>
     </div>
@@ -27782,13 +27847,14 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 
 <!-- Guest request window: choose room, choose items, add to bill (js/hotel-requests.js) -->
 <div id="hrq-modal" class="modal-overlay mac-overlay" style="display:none">
-  <div class="mac-window rst-pow-window hbk-window is-narrow" id="hrq-window" role="dialog" aria-modal="true" aria-labelledby="hrq-title">
+  <div class="mac-window rst-pow-window hbk-window is-narrow" id="hrq-window" role="dialog" aria-modal="true" aria-labelledby="hrq-title" data-mac-glide>
     <div class="mac-titlebar">
       <div class="mac-title">
         <span class="mac-title-icon"><i class="fa fa-hand-holding"></i></span>
         <div style="min-width:0"><div class="mac-title-main" id="hrq-title">New Request</div></div>
       </div>
       <div class="mac-win-btns" style="margin-left:auto">
+        <button type="button" class="mac-close-btn mac-zoom-btn" data-mac-zoom title="Full screen"><i class="fa fa-expand"></i></button>
         <button type="button" class="mac-close-btn" id="hrq-close" data-mac-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
       </div>
     </div>
@@ -27802,13 +27868,14 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 
 <!-- Messages to the guest: write, sent, settings (js/hotel-messages.js) -->
 <div id="hms-modal" class="modal-overlay mac-overlay" style="display:none">
-  <div class="mac-window rst-pow-window hbk-window is-view" id="hms-window" role="dialog" aria-modal="true" aria-labelledby="hms-title">
+  <div class="mac-window rst-pow-window hbk-window is-view" id="hms-window" role="dialog" aria-modal="true" aria-labelledby="hms-title" data-mac-glide>
     <div class="mac-titlebar">
       <div class="mac-title">
         <span class="mac-title-icon"><i class="fa fa-envelope"></i></span>
         <div style="min-width:0"><div class="mac-title-main" id="hms-title">Message</div></div>
       </div>
       <div class="mac-win-btns" style="margin-left:auto">
+        <button type="button" class="mac-close-btn mac-zoom-btn" data-mac-zoom title="Full screen"><i class="fa fa-expand"></i></button>
         <button type="button" class="mac-close-btn" id="hms-close" data-mac-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
       </div>
     </div>
@@ -27822,13 +27889,14 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 
 <!-- Empty nights window: list, special price, settings (js/hotel-empty-nights.js) -->
 <div id="hen-modal" class="modal-overlay mac-overlay" style="display:none">
-  <div class="mac-window rst-pow-window hbk-window is-wide" id="hen-window" role="dialog" aria-modal="true" aria-labelledby="hen-title">
+  <div class="mac-window rst-pow-window hbk-window is-wide" id="hen-window" role="dialog" aria-modal="true" aria-labelledby="hen-title" data-mac-glide>
     <div class="mac-titlebar">
       <div class="mac-title">
         <span class="mac-title-icon"><i class="fa fa-tag"></i></span>
         <div style="min-width:0"><div class="mac-title-main" id="hen-title">Empty Nights</div></div>
       </div>
       <div class="mac-win-btns" style="margin-left:auto">
+        <button type="button" class="mac-close-btn mac-zoom-btn" data-mac-zoom title="Full screen"><i class="fa fa-expand"></i></button>
         <button type="button" class="mac-close-btn" id="hen-close" data-mac-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
       </div>
     </div>
@@ -27842,13 +27910,14 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 
 <!-- Tours and taxis window: book, view, service, company, payment (js/hotel-tours.js) -->
 <div id="hto-modal" class="modal-overlay mac-overlay" style="display:none">
-  <div class="mac-window rst-pow-window hbk-window" id="hto-window" role="dialog" aria-modal="true" aria-labelledby="hto-title">
+  <div class="mac-window rst-pow-window hbk-window" id="hto-window" role="dialog" aria-modal="true" aria-labelledby="hto-title" data-mac-glide>
     <div class="mac-titlebar">
       <div class="mac-title">
         <span class="mac-title-icon"><i class="fa fa-taxi"></i></span>
         <div style="min-width:0"><div class="mac-title-main" id="hto-title">Tours &amp; Taxi</div></div>
       </div>
       <div class="mac-win-btns" style="margin-left:auto">
+        <button type="button" class="mac-close-btn mac-zoom-btn" data-mac-zoom title="Full screen"><i class="fa fa-expand"></i></button>
         <button type="button" class="mac-close-btn" id="hto-close" data-mac-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
       </div>
     </div>
@@ -27862,13 +27931,14 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 
 <!-- Travel agent or company window (js/hotel-companies.js) -->
 <div id="hco-modal" class="modal-overlay mac-overlay" style="display:none">
-  <div class="mac-window rst-pow-window hbk-window is-booking" id="hco-window" role="dialog" aria-modal="true" aria-labelledby="hco-title">
+  <div class="mac-window rst-pow-window hbk-window is-booking" id="hco-window" role="dialog" aria-modal="true" aria-labelledby="hco-title" data-mac-glide>
     <div class="mac-titlebar">
       <div class="mac-title">
         <span class="mac-title-icon"><i class="fa fa-building"></i></span>
-        <div style="min-width:0"><div class="mac-title-main" id="hco-title">Company</div></div>
+        <div style="min-width:0"><div class="mac-title-main" id="hco-title">Agent or Company</div></div>
       </div>
       <div class="mac-win-btns" style="margin-left:auto">
+        <button type="button" class="mac-close-btn mac-zoom-btn" data-mac-zoom title="Full screen"><i class="fa fa-expand"></i></button>
         <button type="button" class="mac-close-btn" id="hco-close" data-mac-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
       </div>
     </div>
@@ -27885,13 +27955,14 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 
 <!-- Company invoice window: make, view, payment, email, cancel (js/hotel-invoices.js) -->
 <div id="hin-modal" class="modal-overlay mac-overlay" style="display:none">
-  <div class="mac-window rst-pow-window hbk-window" id="hin-window" role="dialog" aria-modal="true" aria-labelledby="hin-title">
+  <div class="mac-window rst-pow-window hbk-window" id="hin-window" role="dialog" aria-modal="true" aria-labelledby="hin-title" data-mac-glide>
     <div class="mac-titlebar">
       <div class="mac-title">
         <span class="mac-title-icon"><i class="fa fa-file-invoice"></i></span>
         <div style="min-width:0"><div class="mac-title-main" id="hin-title">Invoice</div></div>
       </div>
       <div class="mac-win-btns" style="margin-left:auto">
+        <button type="button" class="mac-close-btn mac-zoom-btn" data-mac-zoom title="Full screen"><i class="fa fa-expand"></i></button>
         <button type="button" class="mac-close-btn" id="hin-close" data-mac-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
       </div>
     </div>
@@ -27905,13 +27976,14 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 
 <!-- Website payment window: mark as received, view, undo (js/hotel-websites.js) -->
 <div id="hwp-modal" class="modal-overlay mac-overlay" style="display:none">
-  <div class="mac-window rst-pow-window hbk-window" id="hwp-window" role="dialog" aria-modal="true" aria-labelledby="hwp-title">
+  <div class="mac-window rst-pow-window hbk-window" id="hwp-window" role="dialog" aria-modal="true" aria-labelledby="hwp-title" data-mac-glide>
     <div class="mac-titlebar">
       <div class="mac-title">
         <span class="mac-title-icon"><i class="fa fa-globe"></i></span>
         <div style="min-width:0"><div class="mac-title-main" id="hwp-title">Website Payment</div></div>
       </div>
       <div class="mac-win-btns" style="margin-left:auto">
+        <button type="button" class="mac-close-btn mac-zoom-btn" data-mac-zoom title="Full screen"><i class="fa fa-expand"></i></button>
         <button type="button" class="mac-close-btn" id="hwp-close" data-mac-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
       </div>
     </div>
@@ -27925,13 +27997,14 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 
 <!-- Guest bill window: bill, add charge, remove charge, discount (js/hotel-bill.js) -->
 <div id="hbl-modal" class="modal-overlay mac-overlay" style="display:none">
-  <div class="mac-window rst-pow-window hbk-window is-view" id="hbl-window" role="dialog" aria-modal="true" aria-labelledby="hbl-title">
+  <div class="mac-window rst-pow-window hbk-window is-view" id="hbl-window" role="dialog" aria-modal="true" aria-labelledby="hbl-title" data-mac-glide>
     <div class="mac-titlebar">
       <div class="mac-title">
         <span class="mac-title-icon"><i class="fa fa-receipt"></i></span>
         <div style="min-width:0"><div class="mac-title-main" id="hbl-title">Bill</div></div>
       </div>
       <div class="mac-win-btns" style="margin-left:auto">
+        <button type="button" class="mac-close-btn mac-zoom-btn" data-mac-zoom title="Full screen"><i class="fa fa-expand"></i></button>
         <button type="button" class="mac-close-btn" id="hbl-close" data-mac-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
       </div>
     </div>
@@ -27945,13 +28018,14 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 
 <!-- Hotel window: room, room type, season, package or service and item form (js/hotel-rooms.js) -->
 <div id="htl-modal" class="modal-overlay mac-overlay" style="display:none">
-  <div class="mac-window rst-pow-window htl-window" id="htl-window" role="dialog" aria-modal="true" aria-labelledby="htl-title">
+  <div class="mac-window rst-pow-window htl-window" id="htl-window" role="dialog" aria-modal="true" aria-labelledby="htl-title" data-mac-glide>
     <div class="mac-titlebar">
       <div class="mac-title">
         <span class="mac-title-icon"><i class="fa fa-bed" id="htl-title-icon"></i></span>
         <div style="min-width:0"><div class="mac-title-main" id="htl-title">Add Room</div></div>
       </div>
       <div class="mac-win-btns" style="margin-left:auto">
+        <button type="button" class="mac-close-btn mac-zoom-btn" data-mac-zoom title="Full screen"><i class="fa fa-expand"></i></button>
         <button type="button" class="mac-close-btn" id="htl-close" data-mac-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
       </div>
     </div>
@@ -29621,6 +29695,7 @@ def zeebroo_webhook():
 <script src="js/hotel-source.js"></script>
 <script src="js/hotel-currency.js"></script>
 <script src="js/hotel-bookings.js"></script>
+<script src="js/hotel-price-check.js"></script>
 <script src="js/hotel-import.js"></script>
 <script src="js/hotel-print.js"></script>
 <script src="js/hotel-bill.js"></script>

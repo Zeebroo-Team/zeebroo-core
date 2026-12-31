@@ -843,6 +843,7 @@ const API = (() => {
     hotelUpdateGuest:    (id, body) => request('PUT',    `/hotel/bookings/${id}/guest`, body),
     hotelBookingStatus:  (id, body) => request('PATCH',  `/hotel/bookings/${id}/status`, body),
     hotelAvailability:   (params)   => request('GET',    `/hotel/availability?${new URLSearchParams(params)}`),
+    hotelPriceItems:     ()         => request('GET',    '/hotel/price-items'), // services in the Price Check window (js/hotel-price-check.js)
     hotelCalendar: (from, days, today) => request('GET', `/hotel/calendar?from=${from}&days=${days}&today=${today}`),
     hotelFrontDesk:      (today)    => request('GET',    `/hotel/front-desk?today=${today}`),
     hotelDeskRooms:      (today)    => request('GET',    `/hotel/front-desk/rooms?today=${today}`),

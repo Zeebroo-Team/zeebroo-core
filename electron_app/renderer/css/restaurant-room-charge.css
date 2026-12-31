@@ -20,6 +20,7 @@
 /* Room Service orders (js/restaurant-room-service.js) */
 .mac-window.rst-pow-window.rrs-window { width: 520px; }
 .rrs-window .rrm-cards { max-height: 50vh; }
+.rrs-window.mac-zoomed .rrm-cards { max-height: none; } /* full screen: .mac-scroll scrolls */
 #rst-pos-room {
   flex: 1; min-width: 0; padding: 5px 8px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface2); color: var(--text);
   font: inherit; font-size: 13px; font-weight: 600; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer;

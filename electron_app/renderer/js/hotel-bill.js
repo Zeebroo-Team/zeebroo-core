@@ -214,7 +214,7 @@ window.HotelBill = (() => {
         const card = (key, text) => `<button type="button" class="hbk-pack${w.payer === key ? ' is-on' : ''}" role="radio" aria-checked="${w.payer === key}" data-bill-to="${key}">
           <i class="fa ${w.payer === key ? 'fa-circle-check' : 'fa-circle'}"></i><b>${escHtml(payerText(key, b))}</b><small>${text}</small></button>`;
         return `<div class="hbk-packs hin-picks" role="radiogroup" aria-label="Who pays">${card('guest', 'At check-out')}${card('stay', 'The guest pays the extras')}${card('all', 'Rooms and all extras')}</div>
-          <p class="htl-hint">The part of the company goes on its credit at check-out. You can then put it on an invoice in Companies.</p>`;
+          <p class="htl-hint">The part of the company goes on its credit at check-out. You can then put it on an invoice in Agents & Companies.</p>`;
       },
       footer: () => btn('back', 'Back') + btn('save', 'Save', 'po-btn-primary'),
       check: () => '',
@@ -295,7 +295,8 @@ window.HotelBill = (() => {
     if (w.show && !w.bill.booking.bill_currencies?.[w.show]) w.show = ''; // the rate was removed meanwhile
     const change = () => {
       w.step = step;
-      win.className = `mac-window rst-pow-window hbk-window ${s.size || ''}`;
+      const zoomed = win.classList.contains('mac-zoomed'); // full screen stays on from step to step
+      win.className = `mac-window rst-pow-window hbk-window ${s.size || ''}${zoomed ? ' mac-zoomed' : ''}`;
       $('#hbl-title').textContent = s.title();
       const box = $('#hbl-form');
       box.className = '';

@@ -40,6 +40,7 @@ Route::middleware(['auth:sanctum', EnsureSubscriptionSettled::class, EnsureFeatu
         // Reservations and calendar
         Route::get('/calendar',     [BookingApiController::class, 'calendar'])->name('calendar');
         Route::get('/availability', [BookingApiController::class, 'availability'])->name('availability');
+        Route::get('/price-items',  [BookingApiController::class, 'priceItems'])->name('price-items'); // Price Check window
         Route::get('/guests',       [BookingApiController::class, 'guests'])->name('guests');
         Route::get('/bookings',           [BookingApiController::class, 'index'])->name('bookings.index');
         Route::post('/bookings',          [BookingApiController::class, 'store'])->name('bookings.store');

@@ -4290,7 +4290,7 @@ async function _eodLoad() {
         <p class="eod-stat__value">${fmt(tour.received)}</p>
       </div>
       <div class="eod-stat eod-stat--warn">
-        <p class="eod-stat__label">Paid to Tour Companies</p>
+        <p class="eod-stat__label">Paid to Service Providers</p>
         <p class="eod-stat__value">${fmt(tour.paid)}</p>
       </div>` : ''}
       <div class="eod-stat eod-stat--warn">
@@ -16577,7 +16577,7 @@ async function loadExpensesView() {
         <div class="exp-kpi-icon" style="background:rgba(14,165,233,.12);color:#0ea5e9"><i class="fa fa-taxi"></i></div>
         <div class="exp-kpi-body">
           <div class="exp-kpi-val">${formatMoney(tours.paid_month, {currency: cur})}</div>
-          <div class="exp-kpi-lbl">Tour Companies, Paid This Month</div>
+          <div class="exp-kpi-lbl">Service Providers, Paid This Month</div>
         </div>
       </div>` : ''}
     </div>`;
@@ -16667,10 +16667,10 @@ async function loadExpensesView() {
   // ── Tour companies ──
   const toursHtml = !tours ? '' : `
       <div class="exp-section-card">
-        <div class="tds-section-title"><i class="fa fa-taxi"></i> Tour Companies</div>
+        <div class="tds-section-title"><i class="fa fa-taxi"></i> Service Providers</div>
         ${tours.companies.map(c => `
           <div class="exp-pay-row">
-            <div class="exp-pay-icon" style="color:#0ea5e9"><i class="fa fa-building"></i></div>
+            <div class="exp-pay-icon" style="color:#0ea5e9"><i class="fa fa-handshake"></i></div>
             <div class="exp-pay-info">
               <div class="exp-pay-title">${escHtml(c.name)}</div>
               <div class="exp-pay-meta">${c.to_pay > 0 ? `${formatMoney(c.to_pay, {currency: cur})} still to pay` : 'Nothing to pay'}</div>
@@ -46778,7 +46778,7 @@ function renderFinanceFlowMindMap(d, items, pf) {
         value: `${_ffcMoney(incP.invoices)} paid`,
         meta: `${escHtml(inc.invoices.open_fmt)} open (${inc.invoices.open_count})${inc.invoices.overdue_count ? ` · <span class="mm-overdue-badge">${inc.invoices.overdue_count} overdue</span>` : ''}` },
       ...(incP.tours ? [{ key: 'tour', icon: 'fa-taxi', label: 'Tour Commission', goto: 'hotel:tours', title: 'Open Tours & Taxi', share: _ffcPct(incP.tours.total, incP.total),
-        value: _ffcMoney(incP.tours.total), meta: incP.tours.count ? `${incP.tours.count} payment${incP.tours.count === 1 ? '' : 's'} from tour companies` : 'None received yet' }] : []),
+        value: _ffcMoney(incP.tours.total), meta: incP.tours.count ? `${incP.tours.count} payment${incP.tours.count === 1 ? '' : 's'} from service providers` : 'None received yet' }] : []),
       { key: 'quo', icon: 'fa-file-pen', label: 'Quotations', goto: 'sales:quotations', share: 0, pending: true,
         value: `${inc.quotations.open_count} open`,
         meta: `Worth ${escHtml(inc.quotations.open_fmt)} · Win rate ${inc.quotations.win_rate === null ? '-' : inc.quotations.win_rate + '%'}` },
@@ -66708,8 +66708,8 @@ async function submitDsCreate() {
       { key: 'hotel_bookings', label: 'Reservations', desc: 'See the booking calendar, and add, change and cancel hotel bookings' },
       { key: 'hotel_front_desk', label: 'Front Desk', desc: 'Check guests in and out, take walk-in guests, change rooms and departure dates, and write down guest requests' },
       { key: 'hotel_housekeeping', label: 'Housekeeping', desc: 'See the rooms to clean today, start and finish cleaning, choose who cleans, and report problems. No guest names or prices' },
-      { key: 'hotel_tours', label: 'Tours & Taxi', desc: 'See the tours and taxis booked for guests, book them, manage services and companies, and record payments. Shows the commission' },
-      { key: 'hotel_companies', label: 'Companies', desc: 'Add travel agents and companies with their room prices and credit limit, make their monthly invoices and take payments. Also the money from booking websites' },
+      { key: 'hotel_tours', label: 'Tours & Taxi', desc: 'See the tours and taxis booked for guests, book them, manage services and service providers, and record payments. Shows the commission' },
+      { key: 'hotel_companies', label: 'Agents & Companies', desc: 'Add travel agents and companies with their room prices and credit limit, make their monthly invoices and take payments. Also the money from booking websites' },
       { key: 'hotel_discount', label: 'Give discounts', desc: 'Take a % or an amount off a hotel bill, with a reason' },
       { key: 'hotel_reopen_bill', label: 'Open closed bills', desc: 'Open a hotel bill again after check-out to correct a mistake. This cancels its sale' },
       { key: 'hotel_reports', label: 'Reports', desc: 'See hotel income, occupancy, payments, bookings, discounts and tour commission, and download the reports' },
