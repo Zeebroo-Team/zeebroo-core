@@ -79,7 +79,7 @@ class PosWebAppService
      */
     public function renderHtml(string $path, string $baseUrl, string $shimUrl, string $apiBaseUrl, ?string $logoutUrl = null, ?string $csrfToken = null, ?string $loginUrl = null): string
     {
-        $html = (string) file_get_contents($path);
+        $html = $this->versionAssets((string) file_get_contents($path), dirname($path));
 
         // logout-url + csrf let "Sign Out" in the app end the website session too.
         $logoutAttrs = $logoutUrl !== null && $csrfToken !== null
@@ -111,6 +111,28 @@ class PosWebAppService
         }
 
         return $out;
+    }
+
+    /**
+     * Add ?v=<file time> to the page's own scripts and styles.
+     *
+     * Our no-cache header is not enough: a proxy in front of the site can replace
+     * it (Cloudflare sends max-age=14400), and a browser then runs yesterday's
+     * app.js with today's page. A new address is never answered from such a copy.
+     */
+    private function versionAssets(string $html, string $dir): string
+    {
+        $out = preg_replace_callback(
+            '~(<(?:script|link)\b[^>]*?\s(?:src|href)=")([^":?#]+\.(?:js|css))(")~i',
+            function (array $m) use ($dir): string {
+                $file = $dir.DIRECTORY_SEPARATOR.$m[2];
+
+                return is_file($file) ? $m[1].$m[2].'?v='.filemtime($file).$m[3] : $m[0];
+            },
+            $html,
+        );
+
+        return is_string($out) ? $out : $html;
     }
 
     /** Version of the desktop app these files belong to (electron_app/package.json). */
