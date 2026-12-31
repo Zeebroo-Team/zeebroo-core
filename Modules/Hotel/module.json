@@ -1,0 +1,11 @@
+{
+    "name": "Hotel",
+    "alias": "hotel",
+    "description": "Hotel management: rooms, room types, rates, reservations and front desk.",
+    "keywords": [],
+    "priority": 0,
+    "providers": [
+        "Modules\\Hotel\\Providers\\HotelServiceProvider"
+    ],
+    "files": []
+}

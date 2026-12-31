@@ -10,7 +10,7 @@ use Modules\Business\Models\Business;
 /** A named set of dishes, such as Breakfast or Delivery, with its own hours, order types and prices. */
 class Menu extends Model
 {
-    public const ORDER_TYPES = ['dine_in', 'takeaway', 'delivery'];
+    public const ORDER_TYPES = ['dine_in', 'takeaway', 'delivery', 'room_service'];
 
     protected $table = 'restaurant_menus';
 

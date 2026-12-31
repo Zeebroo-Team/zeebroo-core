@@ -1557,6 +1557,7 @@ class SalesTabReportService
             'qty'      => rtrim(rtrim(number_format((float) $value, 3), '0'), '.'),
             'pct'      => $value . '%',
             'date'     => Carbon::parse($value)->format('M j, Y'),
+            'month'    => Carbon::parse($value . '-01')->format('F Y'),
             'datetime' => Carbon::parse($value)->format('M j, Y g:i A'),
             default    => (string) $value,
         };

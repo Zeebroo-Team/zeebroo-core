@@ -1405,6 +1405,7 @@ function _inspHtml(type, config, preset, nodeId) {
     return `
       <div class="ae-field"><label>Duration</label><input type="number" id="fi-d-dur" value="${esc(config?.duration||'5')}" min="1"></div>
       <div class="ae-field"><label>Unit</label><select id="fi-d-unit">${units}</select></div>
+      <div class="ae-field ae-field-hint"><i class="fa fa-circle-info"></i><span>The flow waits here, then goes on with the next box. If you turn the flow off during the wait, the rest is not done.</span></div>
     `;
   }
   return '';
@@ -1783,10 +1784,17 @@ async function _openRunLog() {
   }
 }
 
+// Runs saved before the server checked every step can say success with a failed step inside.
+const _stepFailed = s => (s.type === 'action' && s.result?.success === false) || s.state === 'failed';
+function _runStatus(run) {
+  const failed = Array.isArray(run.result) && run.result.some(_stepFailed);
+  return run.status === 'success' && failed ? 'failed' : run.status;
+}
+
 function _renderRunLog(runs, body) {
   const total = runs.length;
-  const ok    = runs.filter(r => r.status === 'success').length;
-  const fail  = runs.filter(r => r.status === 'failed').length;
+  const ok    = runs.filter(r => _runStatus(r) === 'success').length;
+  const fail  = runs.filter(r => _runStatus(r) === 'failed').length;
   $q('#ae-runlog-stat-total').textContent = total;
   $q('#ae-runlog-stat-ok').textContent    = ok;
   $q('#ae-runlog-stat-fail').textContent  = fail;
@@ -1814,15 +1822,17 @@ function _renderRunLog(runs, body) {
 }
 
 function _runRowHtml(run) {
-  const badgeClass = { success:'ae-run-badge--success', failed:'ae-run-badge--failed' }[run.status] ?? 'ae-run-badge--running';
-  const badgeIcon  = { success:'fa-check', failed:'fa-xmark' }[run.status] ?? 'fa-spinner fa-spin';
-  const event      = run.trigger_payload?.event ?? '—';
+  const status     = _runStatus(run);
+  const badgeClass = { success:'ae-run-badge--success', failed:'ae-run-badge--failed' }[status] ?? 'ae-run-badge--running';
+  const badgeIcon  = { success:'fa-check', failed:'fa-xmark', waiting:'fa-clock' }[status] ?? 'fa-spinner fa-spin';
+  const event      = run.trigger_payload?.event ?? '-';
+  const error      = run.error || (status === 'failed' ? run.result?.find(_stepFailed)?.result?.error || 'A step did not work.' : '');
   const time       = _relTime(run.created_at);
-  const errHtml    = run.error ? `<div class="ae-run-error"><i class="fa fa-triangle-exclamation"></i> ${esc(run.error)}</div>` : '';
+  const errHtml    = error ? `<div class="ae-run-error"><i class="fa fa-triangle-exclamation"></i> ${esc(error)}</div>` : '';
   return `
     <div class="ae-run-row">
       <div class="ae-run-summary">
-        <div class="ae-run-badge ${badgeClass}"><i class="fa ${badgeIcon}"></i></div>
+        <div class="ae-run-badge ${badgeClass}" title="${{ success:'Worked', failed:'A step failed', waiting:'Waiting' }[status] || 'Running'}"><i class="fa ${badgeIcon}"></i></div>
         <div class="ae-run-event">${esc(event)}</div>
         <div class="ae-run-time">${esc(time)}</div>
         <i class="fa fa-chevron-down ae-run-chevron"></i>
@@ -1879,11 +1889,14 @@ function _stepHtml(step) {
     </div>`;
   }
   if (step.type === 'delay') {
+    const until = step.state === 'waiting' && step.until
+      ? ` - goes on ${new Date(step.until).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}` : '';
+    const ico = step.state === 'failed' ? 'ae-step-ico--err' : step.state === 'done' ? 'ae-step-ico--ok' : 'ae-step-ico--skip';
     return `<div class="ae-step">
-      <div class="ae-step-ico ae-step-ico--skip"><i class="fa fa-clock"></i></div>
+      <div class="ae-step-ico ${ico}"><i class="fa fa-clock"></i></div>
       <div class="ae-step-body">
         <div class="ae-step-label">Delay</div>
-        <div class="ae-step-detail">${esc(step.note || 'skipped')}</div>
+        <div class="ae-step-detail">${esc((step.note === 'skipped (sync run)' ? 'Did not wait (old version)' : step.note || 'skipped') + until)}</div>
       </div>
     </div>`;
   }

@@ -33,13 +33,14 @@
     const el = document.createElement('div');
     el.className = 'modal-overlay mac-overlay';
     el.innerHTML = `
-      <div class="mac-window rcx-window ${cls}" role="dialog" aria-modal="true" aria-labelledby="rsk-title">
+      <div class="mac-window rcx-window ${cls}" role="dialog" aria-modal="true" aria-labelledby="rsk-title" data-mac-glide>
         <div class="mac-titlebar">
           <div class="mac-title">
             <span class="mac-title-icon"><i class="fa ${icon}"></i></span>
             <div style="min-width:0"><div class="mac-title-main" id="rsk-title">${escHtml(title)}</div><div class="mac-title-sub">${escHtml(sub)}</div></div>
           </div>
           <div class="mac-win-btns" style="margin-left:auto">
+            <button type="button" class="mac-close-btn mac-zoom-btn" data-mac-zoom title="Full screen"><i class="fa fa-expand"></i></button>
             <button type="button" class="mac-close-btn" data-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
           </div>
         </div>
@@ -183,7 +184,7 @@
           <div><span>Value</span><b data-value>-</b></div>
           <div><span>Left in stock</span><b data-left>-</b></div>
         </div>
-        <div class="co-alert rri-error" role="alert" style="display:none"></div>`;
+        <div class="co-alert rri-error mac-alert" role="alert" style="display:none"></div>`;
       redraw();
     }
 
@@ -369,7 +370,7 @@
         : '<div class="rso-empty"><i class="fa fa-circle-check"></i> Everything you counted matches the system.</div>'}
         <label class="rsk-note">Note (optional)<input type="text" class="rst-pos-input" data-notes maxlength="500" value="${escHtml(draft.notes)}" placeholder="For example: freezer only"></label>
         <p class="rsk-hint">Your stock changes to these numbers. Orders served since you typed them are still taken off.</p>
-        <div class="co-alert rri-error" role="alert" style="display:none"></div>`;
+        <div class="co-alert rri-error mac-alert" role="alert" style="display:none"></div>`;
       footer();
     }
 

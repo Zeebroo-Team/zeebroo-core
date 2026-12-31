@@ -29,6 +29,7 @@ class EnsureFeatureInPlan
         'automations' => 'automation_editor',
         'automation-notifications' => 'automation_editor',
         'developers' => 'developers',
+        'hotel' => 'hotel_management',
     ];
 
     public function handle(Request $request, Closure $next, ?string $feature = null)

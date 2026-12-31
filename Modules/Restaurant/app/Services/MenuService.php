@@ -19,7 +19,7 @@ class MenuService
             ->get();
     }
 
-    public function itemsForBusiness(Business $business, string $search = '', string $status = 'all', ?int $categoryId = null): LengthAwarePaginator
+    public function itemsForBusiness(Business $business, string $search = '', string $status = 'all', ?int $categoryId = null, int $perPage = 25, ?int $page = null): LengthAwarePaginator
     {
         $query = MenuItem::where('business_id', $business->id)
             ->with(['categories', 'imageFile']);
@@ -38,7 +38,7 @@ class MenuService
             $query->whereHas('categories', fn ($q) => $q->where('restaurant_menu_categories.id', $categoryId));
         }
 
-        return $query->orderBy('sort_order')->orderBy('name')->paginate(25);
+        return $query->orderBy('sort_order')->orderBy('name')->orderBy('id')->paginate($perPage, ['*'], 'page', $page);
     }
 
     public function hasItems(Business $business): bool

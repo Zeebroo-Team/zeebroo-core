@@ -8,6 +8,7 @@
     ['dine_in',  'Dine in',  'fa-table-cells-large'],
     ['takeaway', 'Takeaway', 'fa-bag-shopping'],
     ['delivery', 'Delivery', 'fa-motorcycle'],
+    ['room_service', 'Room service', 'fa-bell-concierge'],
   ];
   const COPY_MODES = [
     ['ask',    'Ask each time'],
@@ -57,15 +58,16 @@
           <div style="min-width:0"><div class="mac-title-main">Restaurant billing</div></div>
         </div>
         <div class="mac-win-btns" style="margin-left:auto">
+          <button type="button" class="mac-close-btn mac-zoom-btn" data-mac-zoom title="Full screen"><i class="fa fa-expand"></i></button>
           <button type="button" class="mac-close-btn" data-rss-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
         </div>
       </div>
       <div class="mac-scroll rss-body">
-        <div class="rss-alert" id="rss-alert" style="display:none"></div>
+        <div class="rss-alert mac-alert" id="rss-alert" style="display:none"></div>
 
         <div class="rss-group-title">Service charge</div>
         <div class="rss-group">
-          ${TYPES.map(([key, label, icon]) => `
+          ${TYPES.filter(([key]) => key !== 'room_service' || hasFeature('hotel_management')).map(([key, label, icon]) => `
             <label class="rss-row">
               <span class="rss-row-lbl"><i class="fa ${icon}"></i> ${label}</span>
               <span class="rss-pct">
@@ -192,7 +194,8 @@
       });
     }
     document.body.appendChild(el);
-    el.innerHTML = `<div class="mac-window rss-window" tabindex="-1">${render(res.body?.data || {}, currency)}</div>`;
+    el.innerHTML = `<div class="mac-window rss-window" tabindex="-1" data-mac-glide>${render(res.body?.data || {}, currency)}</div>`;
+    window.SearchSelect?.enhanceAll(el);
     el.querySelectorAll('[data-rss-close]').forEach(b => b.addEventListener('click', close));
     el.querySelector('#rss-save').addEventListener('click', () => save(el, currency));
 

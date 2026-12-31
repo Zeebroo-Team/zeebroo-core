@@ -294,6 +294,7 @@ class PosCustomerApiController extends Controller
         if ((int) $customer->business_id !== (int) $business->id) abort(403);
         $this->abortUnlessPerm($request, $business, 'pos_customers');
 
+        \Modules\Hotel\Services\HotelCompanyService::ensureNotCompany($customer);
         $customer->delete();
 
         return response()->json(['message' => 'Customer deleted.']);
@@ -393,6 +394,7 @@ class PosCustomerApiController extends Controller
             'email'                => [!empty($settings['customer_require_email']) ? 'required' : 'nullable', 'email', 'max:255'],
             'address'              => [!empty($settings['customer_require_address']) ? 'required' : 'nullable', 'string', 'max:500'],
             'industry'             => ['nullable', 'string', 'max:120'],
+            'id_number'            => ['nullable', 'string', 'max:60'],
             'notes'                => ['nullable', 'string', 'max:1000'],
             'customer_type'       => ['nullable', 'string', 'in:retail,wholesale'],
             'credit_limit'         => ['nullable', 'numeric', 'min:0', 'max:9999999999'],
@@ -413,6 +415,7 @@ class PosCustomerApiController extends Controller
             'email'                => $c->email,
             'address'              => $c->address,
             'industry'             => $c->industry,
+            'id_number'            => $c->id_number,
             'notes'                => $c->notes,
             'customer_type'        => $c->customer_type ?? 'retail',
             'customer_category_id' => $c->customer_category_id,

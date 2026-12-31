@@ -220,7 +220,7 @@
     }
     const type = _rstPosBaseTab(tab);
     const num = c.orders?.length ? c.orders[c.orders.length - 1].order_number : null;
-    return `${type === 'delivery' ? 'Delivery' : 'Takeaway'}${num ? ` - ${num}` : ''}`;
+    return `${{ delivery: 'Delivery', room_service: 'Room Service' }[type] || 'Takeaway'}${num ? ` - ${num}` : ''}`;
   }
 
   const EMPTY_CART = { items: [], count: 0, subtotal: 0, discount: 0, total: 0, customer: null };

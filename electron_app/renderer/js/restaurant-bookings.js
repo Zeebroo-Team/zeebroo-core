@@ -83,8 +83,8 @@
     if (!b) { el.innerHTML = ''; el._html = ''; return; }
     const html = `<i class="fa fa-calendar-check"></i>
       <span class="rbk-text"><b>Reserved ${escHtml(time(b))}</b><small>${escHtml(b.customer_name)}, ${guests(b)}</small></span>
-      ${isLate(b) ? '<button type="button" class="rsv-btn" data-rbk="no_show">No-show</button>' : ''}
-      <button type="button" class="rsv-btn primary" data-rbk="seat">Seat</button>`;
+      ${isLate(b) ? '<button type="button" class="rsv-btn" data-rbk="no_show" title="The guests did not come">No-show</button>' : ''}
+      <button type="button" class="rsv-btn primary" data-rbk="seat" title="The guests are here">Seat</button>`;
     if (el._html !== html) { el._html = html; el.innerHTML = html; }
   }
 

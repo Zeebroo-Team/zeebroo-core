@@ -99,6 +99,7 @@ window.RstOutsource = (() => {
       </div>
       <div class="rst-mi-opt-empty" id="ros-mi-off"><i class="fa fa-truck-ramp-box"></i>
         <p>Turn this on for food you do not cook yourself. You add its stock with <strong>Outsource GRN</strong>.</p></div>`;
+    window.SearchSelect?.enhance(box.querySelector('#ros-mi-supplier'), { search: true, searchText: 'Search suppliers...', emptyText: 'No suppliers found' });
     box.addEventListener('change', e => {
       // Ready-made food normally goes straight to the customer
       if (e.target.id === 'ros-mi-on' && e.target.checked) $('#ros-mi-kitchen').checked = false;
@@ -317,6 +318,8 @@ window.RstOutsource = (() => {
       `<div class="ros-total ros-list-sum" data-sum></div>
        <button type="button" class="po-btn-ghost" data-close>Close</button>
        <button type="button" class="po-btn-primary" data-new><i class="fa fa-plus"></i> New GRN</button>`, dir);
+    window.SearchSelect?.enhance(view.querySelector('[data-by-supplier]'), { search: true, searchText: 'Search suppliers...', emptyText: 'No suppliers found' });
+    window.SearchSelect?.enhanceAll(view);
     const $in = sel => view.querySelector(sel);
     const sum = W.el.querySelector('[data-sum]');
     let timer = null;
@@ -351,7 +354,7 @@ window.RstOutsource = (() => {
               <td class="r">${g.outstanding > 0 ? escHtml(money(g.outstanding)) : '-'}</td>
               <td class="r">${statusBadges(g)}</td></tr>`;
           }).join('')}</tbody></table>
-          ${meta.page < meta.pages ? '<div class="ros-more"><button type="button" class="po-btn-ghost" data-more>Show more</button></div>' : ''}`;
+          ${meta.count > 20 ? `<div class="htl-pager ros-pages">${HotelPager.html({ total: meta.count, current_page: meta.page, last_page: meta.pages, per_page: meta.per_page || list.length }, ['GRN', 'GRNs'])}</div>` : ''}`;
       sum.innerHTML = `<span>${meta.count} GRN${meta.count === 1 ? '' : 's'}</span><span>Total <b>${escHtml(money(meta.total))}</b></span><span>To pay <b>${escHtml(money(meta.outstanding))}</b></span>`;
     }
 
@@ -364,7 +367,7 @@ window.RstOutsource = (() => {
         return;
       }
       if (!W.list) $in('[data-list]').innerHTML = '<div class="rso-empty"><i class="fa fa-spinner fa-spin"></i> Loading GRNs...</div>';
-      const res = await API.rstOutsourceGrns({ q: f.q, payment: f.payment, supplier_id: f.supplier_id, ...days, page });
+      const res = await API.rstOutsourceGrns({ q: f.q, payment: f.payment, supplier_id: f.supplier_id, ...days, page, per_page: HotelPager.size() });
       if (W !== mine || seq !== W.seq || !view.isConnected) return;
       if (res.status !== 200 || !res.body?.meta) {
         W.list = null;
@@ -372,7 +375,7 @@ window.RstOutsource = (() => {
         sum.innerHTML = '';
         return;
       }
-      W.list = page > 1 ? [...(W.list || []), ...res.body.data] : res.body.data;
+      W.list = res.body.data;
       W.meta = res.body.meta;
       draw();
     }
@@ -406,21 +409,21 @@ window.RstOutsource = (() => {
       if (view.isConnected && W?.list) draw(); // it could not be opened
     };
     view.addEventListener('click', e => {
-      const pay = e.target.closest('[data-pay]'), more = e.target.closest('[data-more]'), row = e.target.closest('tr[data-id]');
+      const pay = e.target.closest('[data-pay]'), row = e.target.closest('tr[data-id]');
       if (pay) { f.payment = pay.dataset.pay; controls(); load(); }
-      else if (more) { _rstPoBtnBusy(more, 'Loading'); load(W.meta.page + 1); }
       else if (row) openRow(row);
     });
     view.addEventListener('keydown', e => {
       const row = e.key === 'Enter' && e.target.closest('tr[data-id]');
       if (row) openRow(row);
     });
+    HotelPager.mount($in('[data-list]'), load, $in('[data-list]'));
     W.el.querySelector('[data-new]').addEventListener('click', e => showForm(e.currentTarget));
 
     W.fillSuppliers();
     controls();
     if (W.list) draw(); // what was shown before, until the fresh list is here
-    load();
+    load(W.list ? W.meta.page : 1);
   }
 
   async function showGrn(id, dir) {
@@ -512,7 +515,7 @@ window.RstOutsource = (() => {
     el.querySelector('[data-back]').addEventListener('click', async () => { if (await mayLeave() && W === mine) showList(-1); });
 
     body.innerHTML = `
-      <div class="rss-alert" role="alert" data-alert style="display:none"></div>
+      <div class="rss-alert mac-alert" role="alert" data-alert style="display:none"></div>
       <div class="ros-form">
         <div class="ros-form-main">
           <div class="rss-group-title">What did the supplier bring?</div>
@@ -736,6 +739,7 @@ window.RstOutsource = (() => {
     });
 
     window.SearchSelect?.enhance(q('[data-supplier]'), { placeholder: 'No supplier', search: true, searchText: 'Search suppliers...', emptyText: 'No suppliers found' });
+    window.SearchSelect?.enhanceAll(body);
     drawLines();
     payment();
     loadAccounts();
@@ -768,7 +772,7 @@ window.RstOutsource = (() => {
     }
 
     body.innerHTML = `
-      <div class="rss-alert" role="alert" data-alert style="display:none"></div>
+      <div class="rss-alert mac-alert" role="alert" data-alert style="display:none"></div>
       <table class="ros-table">
         <thead><tr><th>${escHtml(grn.grn_number)}</th><th class="r">Received</th><th class="r">Can return</th><th class="r">Return</th></tr></thead>
         <tbody>${rows.map(r => `<tr data-id="${r.id}">

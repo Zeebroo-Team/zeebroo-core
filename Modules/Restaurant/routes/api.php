@@ -14,12 +14,14 @@ use Modules\Restaurant\Http\Controllers\Api\OutsourceApiController;
 use Modules\Restaurant\Http\Controllers\Api\ReservationApiController;
 use Modules\Restaurant\Http\Controllers\Api\RestaurantReportApiController;
 use Modules\Restaurant\Http\Controllers\Api\RestaurantSettingsApiController;
+use Modules\Restaurant\Http\Controllers\Api\RoomChargeApiController;
 use Modules\Restaurant\Http\Controllers\Api\SoldOutApiController;
 use Modules\Restaurant\Http\Controllers\Api\StockCountApiController;
 use Modules\Restaurant\Http\Controllers\Api\TableApiController;
 use Modules\Restaurant\Http\Controllers\Api\WasteApiController;
 use Modules\Restaurant\Http\Middleware\RequireRestaurantPermission;
 use Modules\Restaurant\Services\RestaurantReportService;
+use Modules\Pos\Http\Middleware\EnsureFeatureInPlan;
 use Modules\Pos\Http\Middleware\PosIdempotency;
 
 // Staff need one of these permissions (owners, admins and cashier logins always pass).
@@ -49,6 +51,10 @@ Route::middleware(['api', 'auth:sanctum', PosIdempotency::class])->prefix('resta
     Route::get('/orders',                                        [OrderApiController::class, 'index'])          ->middleware($see)->name('api.restaurant.orders.index');
     Route::post('/orders',                                       [OrderApiController::class, 'store'])          ->middleware($take)->name('api.restaurant.orders.store');
     Route::post('/orders/pay-part',                              [OrderApiController::class, 'payPart'])        ->middleware($pos)->name('api.restaurant.orders.pay-part');
+    // Charge a bill to a hotel room: only for a package with Hotel Management
+    $hotel = EnsureFeatureInPlan::class . ':hotel_management';
+    Route::get('/rooms',                                         [RoomChargeApiController::class, 'rooms'])     ->middleware([$pos, $hotel])->name('api.restaurant.rooms');
+    Route::post('/orders/charge-to-room',                        [RoomChargeApiController::class, 'charge'])    ->middleware([$pos, $hotel])->name('api.restaurant.orders.charge-to-room');
     Route::post('/orders/discount',                              [OrderApiController::class, 'discount'])       ->middleware($discount)->name('api.restaurant.orders.discount');
     Route::get('/orders/{order}',                                [OrderApiController::class, 'show'])           ->middleware($see)->name('api.restaurant.orders.show');
     Route::patch('/orders/{order}/status',                       [OrderApiController::class, 'transition'])     ->middleware($see)->name('api.restaurant.orders.transition');

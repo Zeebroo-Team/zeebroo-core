@@ -1144,6 +1144,8 @@ body.dark .ribbon-btn-lg:hover  { background: rgba(78,142,247,.15); border-color
   min-width: 120px;
   align-self: stretch;
 }
+/* All its buttons are hidden (permissions, ribbon customise): leave no gap */
+.ribbon-small-stack:not(:has(> button:not([style*="display: none"]))) { display: none; }
 
 .ribbon-btn-sm {
   display: flex;
@@ -9456,6 +9458,20 @@ body.dark .han-icon-amber  { color: #fbbf24; }
   background: #fef2f2; color: #dc2626; border: 1px solid rgba(220,38,38,.25);
 }
 
+/* Error message in a macOS window: a panel with a red mark, like the grouped lists.
+   The class is doubled so it wins over the older alert class on the same element. */
+.mac-alert.mac-alert {
+  display: flex; align-items: center; gap: 10px; padding: 10px 14px; border: 0; border-radius: 10px;
+  background: var(--mac-panel, var(--surface)); color: var(--mac-text, var(--text)); font-size: 13px; font-weight: 500; line-height: 1.4;
+  box-shadow: 0 0 0 .5px var(--mac-line, var(--border)), 0 1px 2px rgba(0,0,0,.04);
+}
+/* The same without the panel, for one line in a footer */
+.mac-alert-line.mac-alert-line { display: flex; align-items: center; gap: 8px; text-align: left; font-size: 13px; font-weight: 500; line-height: 1.3; color: var(--mac-text, var(--text)); }
+.mac-alert::before, .mac-alert-line:not(:empty)::before {
+  content: "!"; flex: 0 0 18px; height: 18px; border-radius: 50%; background: #ff3b30; color: #fff;
+  font-size: 12px; font-weight: 700; line-height: 18px; text-align: center;
+}
+
 /* Checkout top-of-modal alert bar */
 .co-alert-bar {
   width: 100%;
@@ -17240,6 +17256,7 @@ tr:hover .qt-tbl-cust-btn, .qt-tbl-cust-btn:focus-visible { opacity: 1; }
 
 /* Restaurant billing settings sheet */
 .mac-window.rss-window { width: 460px; max-width: 94vw; max-height: 86vh; display: flex; flex-direction: column; }
+@media (max-width: 700px) { :is(.rss-window, .rcx-window, .rso-window, .rwg-window, .rrs-window) .mac-zoom-btn { display: none; } } /* a phone has no space to grow */
 .rss-window .mac-title-icon { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); box-shadow: none; font-size: 13px; }
 .rss-body { padding: 16px 18px 10px; overflow-y: auto; }
 .rss-group-title { font-size: 12px; font-weight: 600; color: var(--mac-muted, var(--text-muted)); margin: 6px 4px 6px; }
@@ -17967,12 +17984,6 @@ textarea.rt-form-input { resize: vertical; }
 .rst-mi-toggle-btn:hover { background: var(--surface3); }
 .rst-mi-empty { text-align: center; color: var(--text-muted); padding: 60px 20px; grid-column: 1/-1; }
 .rst-mi-empty i { font-size: 36px; display: block; margin-bottom: 10px; opacity: .35; }
-.rst-mi-page-btn {
-  padding: 4px 10px; border-radius: 6px; border: 1.5px solid var(--border);
-  background: var(--surface); color: var(--text); font-size: 11px; cursor: pointer;
-}
-.rst-mi-page-btn:disabled { opacity: .4; cursor: default; }
-.rst-mi-page-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
 
 /* ── Menu Item modal: main shell ── */
 .rst-mi-modal-inner {

@@ -7,6 +7,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Modules\Business\Models\Business;
+use Modules\Restaurant\Http\Controllers\Concerns\PagesLists;
 use Modules\Restaurant\Http\Controllers\Concerns\ResolvesRestaurantBusiness;
 use Modules\Restaurant\Models\Reservation;
 use Modules\Restaurant\Models\RestaurantTable;
@@ -15,7 +16,7 @@ use Modules\Restaurant\Services\TableStatusService;
 
 class ReservationApiController extends Controller
 {
-    use ResolvesRestaurantBusiness;
+    use PagesLists, ResolvesRestaurantBusiness;
 
     public function __construct(private readonly ReservationService $reservations, private readonly TableStatusService $tables) {}
 
@@ -38,17 +39,18 @@ class ReservationApiController extends Controller
             'today'  => ['nullable', 'date_format:Y-m-d'],
         ]);
 
-        $result = $this->reservations->search($business, $filters);
-        $page   = $result['page'];
+        $counts = [];
+        $page   = $this->pageOf($request, 30, function (int $size, ?int $page) use ($business, $filters, &$counts) {
+            $result = $this->reservations->search($business, $filters, $size, $page);
+            $counts = $result['status_counts'];
+
+            return $result['page'];
+        });
 
         return response()->json([
             'data'          => collect($page->items())->map(fn (Reservation $r) => $this->format($r))->values(),
-            'meta'          => [
-                'current_page' => $page->currentPage(),
-                'last_page'    => $page->lastPage(),
-                'total'        => $page->total(),
-            ],
-            'status_counts' => (object) $result['status_counts'],
+            'meta'          => $this->pageMeta($page),
+            'status_counts' => (object) $counts,
         ]);
     }
 

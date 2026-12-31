@@ -6,15 +6,15 @@
 window.RstReservations = (() => {
   // The one-click step from each status
   const NEXT = {
-    pending:   { to: 'confirmed', label: 'Confirm' },
-    confirmed: { to: 'seated',    label: 'Seat' },
-    seated:    { to: 'completed', label: 'Complete' },
+    pending:   { to: 'confirmed', label: 'Confirm', hint: 'Tell the system this booking is sure' },
+    confirmed: { to: 'seated',    label: 'Seat', hint: 'The guests are at the table' },
+    seated:    { to: 'completed', label: 'Complete', hint: 'The visit is over' },
   };
 
   /** Guests of an unconfirmed booking can arrive too. */
   const nextOf = r => (r.status === 'pending' && window.RstBookings.isSoon(r) ? NEXT.confirmed : NEXT[r.status]);
 
-  const st = { q: '', status: 'all', range: 'upcoming', page: 1, last: 1, rows: [], seq: 0, timer: null };
+  const st = { q: '', status: 'all', range: 'upcoming', page: 1, rows: [], seq: 0, timer: null };
   let editing = null;   // the reservation in the window, null for a new one
   let saving  = false;
   let opening = false;
@@ -42,7 +42,7 @@ window.RstReservations = (() => {
     st.page = page;
     if (!st.rows.length) area.innerHTML = '<div class="finance-loading"><i class="fa fa-spinner fa-spin"></i> Loading…</div>';
 
-    const res = await API.rstReservations({ q: st.q, status: st.status, range: st.range, page, today: isoDate(new Date()) });
+    const res = await API.rstReservations({ q: st.q, status: st.status, range: st.range, page, per_page: HotelPager.size(), today: isoDate(new Date()) });
     if (seq !== st.seq) return; // a newer search or filter is on its way
 
     if (res.status !== 200) {
@@ -50,17 +50,15 @@ window.RstReservations = (() => {
       area.innerHTML = `<div class="finance-empty"><div class="finance-empty-icon"><i class="fa fa-triangle-exclamation"></i></div>
         <p>${escHtml(errorOf(res, 'Could not load reservations'))}</p>
         <button type="button" class="rsv-btn" data-rsv-act="retry">Try again</button></div>`;
-      $('#rst-reservations-footer').textContent = '';
-      $('#rst-reservations-pager').style.display = 'none';
+      HotelPager.paint($('#rst-reservations-pager'), null);
       return;
     }
 
     const { data = [], meta = {}, status_counts: counts = {} } = res.body;
-    st.last = meta.last_page || 1;
-    // The last row of the last page was deleted or moved to another status
-    if (!data.length && page > st.last) return load(st.last);
+    const pages = HotelPager.read(meta, data.length);
+    st.page = pages.current_page; // the page before, when the last one became empty
     st.rows = data;
-    render(meta, counts);
+    render(pages, counts);
   }
 
   function render(meta, counts) {
@@ -70,12 +68,7 @@ window.RstReservations = (() => {
       b.querySelector('.rst-tab-cnt').textContent = (b.dataset.status === 'all' ? all : counts[b.dataset.status]) || '';
     });
 
-    const total = meta.total || 0;
-    $('#rst-reservations-footer').textContent = total
-      ? `${total} reservation${total === 1 ? '' : 's'}${st.last > 1 ? ` · Page ${meta.current_page} of ${st.last}` : ''}` : '';
-    $('#rst-reservations-pager').style.display = st.last > 1 ? '' : 'none';
-    $('#rst-reservations-pager [data-rsv-page="-1"]').disabled = st.page <= 1;
-    $('#rst-reservations-pager [data-rsv-page="1"]').disabled  = st.page >= st.last;
+    HotelPager.paint($('#rst-reservations-pager'), st.rows.length ? meta : null, ['reservation', 'reservations']);
 
     $('#rst-reservations-area').innerHTML = st.rows.length ? st.rows.map(rowHtml).join('') : emptyHtml();
   }
@@ -112,9 +105,9 @@ window.RstReservations = (() => {
       </div>
       <span class="rst-status-badge" style="background:${r.status_color}">${escHtml(r.status_label)}</span>
       <div class="rsv-acts">
-        ${next ? `<button type="button" class="rsv-btn primary" data-rsv-act="next">${next.label}</button>
-        ${late ? '<button type="button" class="rsv-btn" data-rsv-act="no_show">No-show</button>' : ''}
-        <button type="button" class="rsv-btn danger" data-rsv-act="cancel">Cancel</button>` : ''}
+        ${next ? `<button type="button" class="rsv-btn primary" data-rsv-act="next" title="${next.hint}">${next.label}</button>
+        ${late ? '<button type="button" class="rsv-btn" data-rsv-act="no_show" title="The guests did not come">No-show</button>' : ''}
+        <button type="button" class="rsv-btn danger" data-rsv-act="cancel" title="Cancel this reservation">Cancel</button>` : ''}
         <button type="button" class="rsv-btn icon" data-rsv-act="edit" title="Edit"><i class="fa fa-pen"></i></button>
         <button type="button" class="rsv-btn icon danger" data-rsv-act="delete" title="Delete"><i class="fa fa-trash"></i></button>
       </div>
@@ -266,15 +259,13 @@ window.RstReservations = (() => {
     clearTimeout(st.timer);
     st.timer = setTimeout(() => { st.q = e.target.value.trim(); load(); }, 300);
   });
+  ['#rst-reservation-range', '#rsv-status'].forEach(id => window.SearchSelect?.enhance($(id), { search: false }));
   $('#rst-reservation-range').addEventListener('change', e => { st.range = e.target.value; load(); });
   $('#rst-reservation-tabs').addEventListener('click', e => {
     const tab = e.target.closest('[data-status]');
     if (tab) { st.status = tab.dataset.status; load(); }
   });
-  $('#rst-reservations-pager').addEventListener('click', e => {
-    const btn = e.target.closest('[data-rsv-page]');
-    if (btn) load(st.page + Number(btn.dataset.rsvPage));
-  });
+  HotelPager.mount($('#rst-reservations-pager'), load, $('#rst-reservations-area'));
   $('#rst-reservations-area').addEventListener('click', e => {
     const btn = e.target.closest('[data-rsv-act]');
     if (btn?.dataset.rsvAct === 'retry') { load(st.page); return; }

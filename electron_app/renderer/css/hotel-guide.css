@@ -1,0 +1,120 @@
+/* Hotel guide (js/hotel-guide.js). The window itself is restaurant-guide.css, and the screens in the
+   pictures get their look from the css of the real hotel pages. Here is only what puts them in the guide. */
+
+/* A real page or window, smaller */
+.hgd-screen { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); cursor: default; }
+.hgd-screen.is-window { border: 0; background: none; padding: 1px; }
+.hgd-zoom { zoom: .74; min-width: 860px; }
+/* Full screen: as big as the real one */
+@media (min-width: 1360px) { .rgd-zoomed .hgd-zoom { zoom: 1; } }
+.hgd-screen + .rgd-parts, .hgd-screen + .rgd-chips { margin-top: 12px; }
+.hgd-pad { padding: 14px 16px; }
+.hgd-push { margin-left: auto; }
+.hgd-screen :is(.finance-toolbar, .rst-status-tabs) { flex-wrap: nowrap; }
+.hgd-screen .fin-subnav-btn > .rb-btn-count { min-width: 17px; height: 17px; padding: 0 5px; border-radius: 9px; font-size: 10.5px; box-shadow: none; animation: none; }
+.hgd-screen .rrp-body { overflow: visible; }
+.hgd-desk { display: flex; align-items: flex-start; gap: 10px; }
+.hgd-desk .htl-card { width: 300px; }
+.hgd-screen .htl-card { cursor: default; }
+.hgd-cols .hgd-zoom { min-width: 0; zoom: .86; }
+.hgd-cols .htl-card-acts { flex-wrap: wrap; align-items: center; gap: 6px 4px; }
+.hgd-screen .fin-subnav { flex-wrap: wrap; }
+.hgd-screen .him-rooms input.po-field-input { text-align: left; }
+.hgd-screen .mac-window { position: static; width: 100% !important; max-width: none; max-height: none; transform: none; animation: none; box-shadow: 0 0 0 1px var(--border); }
+.hgd-screen.is-window:has(.is-wide) .hgd-zoom { width: 680px; min-width: 0; margin: 0 auto; }
+/* Price Check: as high as what is in it, and the colours of the real window */
+.hgd-screen .mac-window.rst-pow-window.hpc-window { --mac-bg: #f5f5f7; height: auto; }
+body.dark .hgd-screen .mac-window.rst-pow-window.hpc-window { --mac-bg: #26262a; }
+.hgd-screen :is(.hbk-head, .hpc-total) .hgd-n { margin-left: 4px; vertical-align: middle; }
+.hgd-screen .rrm-cards { grid-template-columns: 1fr 1fr; }
+.hgd-screen .hbl-charge > i { font-size: 11px; color: var(--mac-muted); }
+
+/* Number in a picture, the same as in the notes under it */
+.hgd-n { width: 21px; height: 21px; border-radius: 50%; flex-shrink: 0; align-self: center; display: inline-flex; align-items: center; justify-content: center; background: #1f2433; color: #fff; font-size: 12px; font-weight: 700; }
+.hgd-desk .hgd-n { align-self: flex-start; }
+.rgd-many .rgd-part-num { background: #1f2433; }
+body.dark .hgd-n, body.dark .rgd-many .rgd-part-num { background: #fff; color: #1f2433 !important; }
+
+/* One line: first this, then that */
+.hgd-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 11px; font-weight: 600; color: var(--text); }
+.hgd-steps li { position: relative; display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px 3px 4px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); }
+.hgd-steps li > i { width: 18px; height: 18px; display: grid; place-items: center; border-radius: 5px; font-size: 9px; background: var(--accent-light); color: var(--accent); }
+.hgd-steps li:not(:last-child)::after { content: '\f054'; position: absolute; left: 100%; top: 50%; width: 20px; text-align: center; transform: translateY(-50%); font: 900 7px "Font Awesome 6 Free"; color: var(--text-light); }
+.hgd-steps li.is-must { border-color: var(--accent); color: var(--accent); }
+.hgd-steps + .hgd-screen { margin-top: 12px; }
+
+/* Smaller and without boxes, so the pictures stand out */
+.rgd-many .rgd-panel { padding: 24px 32px; }
+.rgd-many .rgd-head { gap: 13px; margin-bottom: 18px; }
+.rgd-many .rgd-head-icon { width: 38px; height: 38px; border-radius: 10px; font-size: 16px; }
+.rgd-many .rgd-head h2 { margin-bottom: 2px; font-size: 18px; }
+.rgd-many .rgd-head p { font-size: 13px; line-height: 1.5; }
+.rgd-many .rgd-block { margin-top: 24px; }
+.rgd-many .rgd-block:first-of-type { margin-top: 0; }
+.rgd-many .rgd-head + .rgd-block { margin-top: 0; }
+.rgd-many .rgd-block-title { margin-bottom: 8px; font-size: 13px; letter-spacing: 0; text-transform: none; color: var(--text); }
+.rgd-many .rgd-block-sub { margin: -5px 0 9px; font-size: 12.5px; }
+.rgd-many :is(.rgd-parts, .rgd-chips) { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 18px; }
+.rgd-many .hgd-one :is(.rgd-parts, .rgd-chips) { grid-template-columns: 1fr; }
+.rgd-many :is(.rgd-part, .rgd-chip) { gap: 8px; padding: 0; border: 0; background: none; }
+.rgd-many .rgd-part-num { width: 17px; height: 17px; margin-top: 1px; font-size: 10px; }
+.rgd-many .rgd-chip > i { font-size: 12px; }
+.rgd-many .rgd-chip > i.hgd-purple { color: #af52de; }
+.rgd-many :is(.rgd-part, .rgd-chip, .rgd-flow-step) > div > b { font-size: 12.5px; }
+.rgd-many :is(.rgd-part, .rgd-chip, .rgd-flow-step) > div > span { font-size: 12px; line-height: 1.4; }
+.rgd-many .rgd-flow { gap: 10px; }
+.rgd-many .rgd-flow-step { gap: 10px; padding: 0; border: 0; background: none; }
+.rgd-many .rgd-flow-num { width: 18px; height: 18px; font-size: 10px; }
+.rgd-many .rgd-legend-row { padding: 6px 12px; font-size: 12.5px; }
+
+/* Label and value rows of an example */
+.hgd-sum { padding: 2px 12px; border: 1px solid var(--border-light); border-radius: 10px; font-size: 12.5px; }
+.hgd-sum-title { padding: 7px 0 3px; font-weight: 700; color: var(--text); }
+.hgd-row { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; color: var(--text-muted); }
+.hgd-row + .hgd-row { border-top: 1px solid var(--border-light); }
+.hgd-row > b { font-weight: 600; white-space: nowrap; color: var(--text); }
+.hgd-row.is-strong > * { font-weight: 700; color: var(--text); }
+.hgd-row s { font-weight: 400; color: var(--text-muted); }
+.hgd-cols { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 20px; align-items: center; }
+.hgd-cols.is-even { grid-template-columns: 1fr 1fr; gap: 14px; align-items: stretch; }
+
+/* Red numbers */
+.hgd-badges { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 18px; }
+.hgd-badges > div { display: flex; gap: 12px; padding-top: 4px; }
+.hgd-badge { position: relative; flex-shrink: 0; width: 25px; font-size: 18px; color: var(--accent); }
+.hgd-badge em { position: absolute; top: -6px; right: -4px; min-width: 14px; padding: 0 3px; border-radius: 7px; background: #dc2626; color: #fff; font-size: 9.5px; line-height: 14px; font-style: normal; font-weight: 700; text-align: center; }
+.hgd-badges b { display: block; font-size: 12.5px; color: var(--text); }
+.hgd-badges > div > div > span { font-size: 12px; line-height: 1.4; color: var(--text-muted); }
+
+/* Buttons that open to show how to use them */
+details.rgd-item { padding: 0; }
+details.rgd-item > summary { display: flex; align-items: center; gap: 11px; margin: 0; padding: 8px 12px; border-radius: 12px; list-style: none; cursor: pointer; }
+details.rgd-item > summary::-webkit-details-marker { display: none; }
+details.rgd-item > summary:hover { background: var(--surface2); }
+details.rgd-item > summary:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(78,142,247,.3); }
+details.rgd-item .rgd-item-titles { flex: 1; min-width: 0; }
+.hgd-what { font-size: 12px; line-height: 1.4; color: var(--text-muted); }
+.hgd-more { flex-shrink: 0; color: var(--text-muted); font-size: 12px; transition: transform .2s; }
+details.rgd-item[open] .hgd-more { transform: rotate(90deg); }
+.hgd-open { padding: 2px 14px 12px 53px; }
+.rgd-many .rgd-items { gap: 6px; }
+.rgd-many .rgd-item-icon { width: 30px; height: 30px; border-radius: 8px; font-size: 14px; }
+.rgd-many .rgd-item-name { font-size: 13px; }
+.hgd-open .rgd-item-path { margin-bottom: 10px; }
+.hgd-items-title { margin-top: 26px; }
+
+/* Seven step names in the title bar */
+#rgd-overlay.rgd-many .rgd-brand, #rgd-overlay.rgd-many .rgd-titlebar-end { min-width: 0; }
+#rgd-overlay.rgd-many .rgd-step { gap: 6px; padding-right: 8px; }
+#rgd-overlay.rgd-many .rgd-step-conn { flex-basis: 6px; margin: 0 1px; }
+
+/* The ? button is pinned to the right end of the tab row, so it stays in one place on every tab */
+#panel-hotel .fin-subnav { position: relative; align-items: center; padding-right: 54px; }
+#panel-hotel .fin-subnav .rgd-launch { position: absolute; top: 9px; right: 14px; margin: 0; }
+
+@media (max-width: 900px) {
+  .hgd-cols, .hgd-cols.is-even, .hgd-badges, .rgd-many :is(.rgd-parts, .rgd-chips) { grid-template-columns: 1fr; }
+  .rgd-many .rgd-panel { padding: 18px 16px; }
+  .hgd-open { padding-left: 14px; }
+}
+.hgd-steps + .hgd-sum { margin-top: 12px; }

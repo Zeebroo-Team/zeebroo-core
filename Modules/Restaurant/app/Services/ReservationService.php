@@ -39,7 +39,7 @@ class ReservationService
      *
      * @return array{page: LengthAwarePaginator, status_counts: array<string, int>}
      */
-    public function search(Business $business, array $filters): array
+    public function search(Business $business, array $filters, int $perPage = 30, ?int $pageNo = null): array
     {
         $q      = trim((string) ($filters['q'] ?? ''));
         $status = $filters['status'] ?? 'all';
@@ -74,7 +74,7 @@ class ReservationService
         $page = $query->with('table')
             ->orderBy('reserved_at', $range === 'all' ? 'desc' : 'asc')
             ->orderBy('id')
-            ->paginate(30);
+            ->paginate($perPage, ['*'], 'page', $pageNo);
 
         return ['page' => $page, 'status_counts' => $counts];
     }

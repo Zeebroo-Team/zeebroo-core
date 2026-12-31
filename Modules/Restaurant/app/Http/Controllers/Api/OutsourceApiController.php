@@ -11,6 +11,7 @@ use Modules\Business\Models\Business;
 use Modules\Purchase\Models\GoodsReceiveNote;
 use Modules\Purchase\Models\Supplier;
 use Modules\Purchase\Services\GrnPaymentSettlementService;
+use Modules\Restaurant\Http\Controllers\Concerns\PagesLists;
 use Modules\Restaurant\Http\Controllers\Concerns\ResolvesRestaurantBusiness;
 use Modules\Restaurant\Models\MenuItem;
 use Modules\Restaurant\Models\OutsourceBatch;
@@ -20,7 +21,7 @@ use Modules\Restaurant\Services\OutsourceStockService;
 /** Outsourced dishes (bought ready made): their stock, GRNs, returns and waste. */
 class OutsourceApiController extends Controller
 {
-    use ResolvesRestaurantBusiness;
+    use PagesLists, ResolvesRestaurantBusiness;
 
     private const GRNS_PER_PAGE = 50;
 
@@ -100,8 +101,12 @@ class OutsourceApiController extends Controller
                 default   => true,
             })->values();
 
-        $page = (int) ($f['page'] ?? 1);
-        $rows = $all->forPage($page, self::GRNS_PER_PAGE)->values()->load(['supplier', 'items']);
+        $sent  = $this->sentPageSize($request);
+        $size  = $sent ?? self::GRNS_PER_PAGE;
+        $pages = max(1, (int) ceil($all->count() / $size));
+        // An older app adds page after page to its list, so it must not get the last one again
+        $page  = $sent ? min((int) ($f['page'] ?? 1), $pages) : (int) ($f['page'] ?? 1);
+        $rows  = $all->forPage($page, $size)->values()->load(['supplier', 'items']);
 
         return response()->json([
             'data' => $rows->map(fn (GoodsReceiveNote $g) => [
@@ -120,7 +125,8 @@ class OutsourceApiController extends Controller
                 'total'       => round($all->reject(fn ($g) => $g->approval_status === 'rejected')->sum(fn ($g) => (float) $g->total), 2),
                 'outstanding' => round($all->sum($due), 2),
                 'page'        => $page,
-                'pages'       => max(1, (int) ceil($all->count() / self::GRNS_PER_PAGE)),
+                'pages'       => $pages,
+                'per_page'    => $size,
             ],
         ]);
     }

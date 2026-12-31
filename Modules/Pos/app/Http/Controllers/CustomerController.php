@@ -98,6 +98,7 @@ class CustomerController extends Controller
         if ($business instanceof RedirectResponse) return $business;
         abort_unless((int) $customer->business_id === (int) $business->id, 403);
 
+        \Modules\Hotel\Services\HotelCompanyService::ensureNotCompany($customer);
         $customer->delete();
 
         return redirect()->route('pos.customers.index')->with('status', 'Customer deleted.');

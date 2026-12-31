@@ -19,6 +19,7 @@
     "Documentation": true,
     "Service": true,
     "Restaurant": true,
+    "Hotel": true,
     "CRM": true,
     "Mail": true,
     "Developers": true,

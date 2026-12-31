@@ -27,7 +27,9 @@ class PosCashDrawerService
 
         // Cash advances taken for repair jobs, less any advance handed back in cash.
         $jobCash   = app(\Modules\Service\Services\JobOrderService::class)->cashForDate($business, $date);
-        $cashSales = round($cashSales + $jobCash, 2);
+        // The same for hotel guests: payments count on their own day, the check-out sale adds nothing
+        $hotelCash = \Modules\Hotel\Services\HotelPaymentService::cashForDate($business, $date);
+        $cashSales = round($cashSales + $jobCash + $hotelCash, 2);
 
         $withdrawals = PosCashWithdrawal::where('business_id', $business->id)
             ->whereDate('register_date', $date)
@@ -47,6 +49,13 @@ class PosCashDrawerService
             'opening_float'     => $openingFloat,
             'cash_sales'        => round($cashSales, 2),
             'job_cash'          => $jobCash,
+            'hotel_cash'        => $hotelCash,
+            // USD and EUR notes from hotel guests: not in cash_sales or balance, counted on their own
+            'foreign_cash'      => \Modules\Hotel\Services\HotelPaymentService::foreignCashForDate($business, $date),
+            // Own cash given as change for those notes: taken off cash_sales already
+            'foreign_change'    => \Modules\Hotel\Services\HotelPaymentService::changeForDate($business, $date),
+            // Already inside cash_sales; null when there is nothing to show on its own line
+            'tour_cash'         => app(\Modules\Hotel\Services\HotelTourMoneyService::class)->cash($business, $date),
             'total_withdrawals' => round($totalWithdrawals, 2),
             'balance'           => $balance,
             'withdrawals'       => $withdrawals->map(fn ($w) => [

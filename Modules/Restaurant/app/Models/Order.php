@@ -22,6 +22,8 @@ class Order extends Model
         'payment_method',
         'order_number',
         'order_type',
+        'hotel_stay_id',
+        'room_name',
         'status',
         'customer_name',
         'customer_phone',
@@ -51,6 +53,7 @@ class Order extends Model
     ];
 
     protected $casts = [
+        'hotel_stay_id'   => 'integer',
         'subtotal'        => 'decimal:2',
         'discount_amount' => 'decimal:2',
         'discount_value'  => 'decimal:2',
@@ -70,6 +73,12 @@ class Order extends Model
     public const STATUS_SERVED    = 'served';
     public const STATUS_PAID      = 'paid';
     public const STATUS_CANCELLED = 'cancelled';
+
+    /** Food brought to a hotel guest's room. hotel_stay_id and room_name say which one. */
+    public const ROOM_SERVICE = 'room_service';
+
+    /** payment_method of an order that is on a hotel guest's bill: closed, but without a sale. */
+    public const PAID_TO_ROOM = 'room';
 
     public function business(): BelongsTo
     {
@@ -153,8 +162,15 @@ class Order extends Model
             'dine_in'  => 'Dine In',
             'takeaway' => 'Takeaway',
             'delivery' => $this->isAppDelivery() ? 'Delivery - ' . $this->delivery_service_name : 'Delivery',
+            self::ROOM_SERVICE => 'Room Service' . ($this->room_name ? ' - ' . self::roomLabel($this->room_name) : ''),
             default    => ucfirst($this->order_type),
         };
+    }
+
+    /** "Room 101", also when the hotel named the room "Room 101" itself. */
+    public static function roomLabel(string $name): string
+    {
+        return preg_match('/^room\b/i', $name) ? $name : "Room {$name}";
     }
 
     public function canTransitionTo(string $status): bool

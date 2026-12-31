@@ -7,6 +7,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Modules\Business\Models\Business;
+use Modules\Restaurant\Http\Controllers\Concerns\PagesLists;
 use Modules\Restaurant\Http\Controllers\Concerns\ResolvesRestaurantBusiness;
 use Modules\Restaurant\Models\Ingredient;
 use Modules\Restaurant\Models\MenuItem;
@@ -18,7 +19,7 @@ use Modules\Restaurant\Services\OutsourceStockService;
 
 class MenuItemApiController extends Controller
 {
-    use ResolvesRestaurantBusiness;
+    use PagesLists, ResolvesRestaurantBusiness;
 
     public function __construct(
         private readonly MenuService $menu,
@@ -45,16 +46,11 @@ class MenuItemApiController extends Controller
         $status = (string) $request->query('status', 'all');
         $catId  = $request->query('category') ? (int) $request->query('category') : null;
 
-        $paginator = $this->menu->itemsForBusiness($business, $q, $status, $catId);
+        $paginator = $this->pageOf($request, 25, fn (int $size, ?int $page) => $this->menu->itemsForBusiness($business, $q, $status, $catId, $size, $page));
 
         return response()->json([
             'data' => collect($paginator->items())->map(fn ($i) => $this->format($i)),
-            'meta' => [
-                'current_page' => $paginator->currentPage(),
-                'last_page'    => $paginator->lastPage(),
-                'total'        => $paginator->total(),
-                'per_page'     => $paginator->perPage(),
-            ],
+            'meta' => $this->pageMeta($paginator),
         ]);
     }
 

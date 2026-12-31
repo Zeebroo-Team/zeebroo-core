@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Schema;
 use Modules\HRManagement\Models\PayrollCycle;
 use Modules\HRManagement\Models\PayrollItem;
 use Modules\HRManagement\Models\PayrollRuleSet;
+use Modules\HRManagement\Services\PayrollAttendanceService;
 use Modules\HRManagement\Services\PayrollComputationService;
 use Modules\HRManagement\Services\PayrollCyclePaymentService;
 use Modules\HRManagement\Services\PayrollSalarySheetPresentationService;
@@ -26,6 +27,7 @@ class PosHrPayrollCycleApiController extends Controller
 
     public function __construct(
         private readonly PayrollComputationService $computationService,
+        private readonly PayrollAttendanceService $attendanceService,
         private readonly PayrollCyclePaymentService $paymentService,
         private readonly PayrollSalarySheetPresentationService $salarySheetService,
     ) {}
@@ -159,7 +161,12 @@ class PosHrPayrollCycleApiController extends Controller
             return response()->json(['message' => 'Cannot recompute a finalized cycle.'], 422);
         }
 
-        $result = $this->computationService->computeCycle($cycle);
+        // Older app builds send neither, so their salaries do not change by themselves
+        $attendance = $this->attendanceService->forCycle($cycle, [
+            'days'     => $request->boolean('use_attendance_days'),
+            'overtime' => $request->boolean('use_attendance_overtime'),
+        ]);
+        $result = $this->computationService->computeCycle($cycle, $attendance);
 
         $cycle->refresh()->load(['ruleSet', 'items.employee', 'items.components']);
 
@@ -293,6 +300,8 @@ class PosHrPayrollCycleApiController extends Controller
             'net_pay'              => (float) $i->net_pay,
             'net_pay_fmt'          => number_format((float) $i->net_pay, 2, '.', ','),
             'inputs_json'          => $i->inputs_json ?? [],
+            'attendance'           => $i->snapshot_json['attendance'] ?? null,
+            'paid_days'            => $i->snapshot_json['reduction']['actual_days'] ?? null,
             'has_errors'           => $i->status === 'error',
             'errors'               => $i->snapshot_json['errors'] ?? [],
         ];

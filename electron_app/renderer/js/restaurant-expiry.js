@@ -54,7 +54,7 @@ window.RstExpiry = (() => {
     const undated = Math.max(0, Math.round((ing.quantity - list.reduce((a, b) => a + b.quantity, 0)) * 1000) / 1000);
 
     const win = shell('ros-window rex-window', 'fa-calendar-day', `${ing.name} - expiry dates`, `
-      <div class="rss-alert" role="alert" data-alert style="display:none"></div>
+      <div class="rss-alert mac-alert" role="alert" data-alert style="display:none"></div>
       ${list.length ? `<div class="rss-group-title">In stock, first to expire first</div>
       <div class="rss-group">${list.map(b => `
         <div class="rss-row" data-batch="${b.id}">

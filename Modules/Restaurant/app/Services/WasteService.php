@@ -36,12 +36,12 @@ class WasteService
     /** Movements of one order event are made in one transaction: seconds apart at most. */
     private const SAME_EVENT_SECONDS = 10;
 
-    private const TYPES = ['dine_in' => 'Dine in', 'takeaway' => 'Takeaway', 'delivery' => 'Delivery'];
+    private const TYPES = ['dine_in' => 'Dine in', 'takeaway' => 'Takeaway', 'delivery' => 'Delivery', 'room_service' => 'Room service'];
 
     public function __construct(private readonly RestaurantReportService $reports) {}
 
     /**
-     * @param  array{from: string, to: string, tz?: ?string, source?: ?string, reason?: ?string, q?: ?string, page?: ?int}  $f  validated
+     * @param  array{from: string, to: string, tz?: ?string, source?: ?string, reason?: ?string, q?: ?string, page?: ?int, per_page?: ?int}  $f  validated
      */
     public function list(Business $business, array $f): array
     {
@@ -63,12 +63,13 @@ class WasteService
             ->values();
 
         $page  = max(1, (int) ($f['page'] ?? 1));
-        $pages = max(1, (int) ceil($list->count() / self::PER_PAGE));
+        $size  = (int) ($f['per_page'] ?? self::PER_PAGE);
+        $pages = max(1, (int) ceil($list->count() / $size));
         $page  = min($page, $pages);
 
         return [
-            'data'    => $list->forPage($page, self::PER_PAGE)->map(fn (array $e) => collect($e)->except(['search', 'ingredients', 'lines', 'type', 'row'])->all())->values()->all(),
-            'meta'    => ['page' => $page, 'pages' => $pages, 'total' => $list->count(), 'per_page' => self::PER_PAGE],
+            'data'    => $list->forPage($page, $size)->map(fn (array $e) => collect($e)->except(['search', 'ingredients', 'lines', 'type', 'row'])->all())->values()->all(),
+            'meta'    => ['page' => $page, 'pages' => $pages, 'total' => $list->count(), 'per_page' => $size],
             'tiles'   => $this->tiles($list),
             'reasons' => $reasons,
             'sources' => self::SOURCES,

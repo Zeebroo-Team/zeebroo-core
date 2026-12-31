@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\Business\Models\Business;
 use Modules\Developers\Support\BusinessEvent;
+use Modules\Hotel\Services\HotelRestaurantService;
 use Modules\Pos\Models\Sale;
 use Modules\Pos\Models\SaleItem;
 use Modules\Pos\Services\SalePaymentSettlementService;
@@ -58,6 +59,7 @@ class OrderService
             // Lock the business row so two tills can't take the same order number.
             Business::whereKey($business->id)->lockForUpdate()->first();
 
+            $room  = $this->roomFields($business, $data);
             $order = Order::create([
                 'business_id'     => $business->id,
                 'table_id'        => $data['table_id'] ?? null,
@@ -66,6 +68,7 @@ class OrderService
                 'order_type'      => $data['order_type'],
                 'customer_name'   => $data['customer_name'] ?? null,
                 'customer_phone'  => $data['customer_phone'] ?? null,
+                ...$room,
                 ...$this->deliveryFields($data['order_type'], $data),
                 ...$this->serviceFields($business, $data),
                 ...$this->settings->snapshotFor($business, $data['order_type']),
@@ -123,6 +126,7 @@ class OrderService
 
         $linked = Order::where('business_id', $business->id)
             ->where('order_type', $data['order_type'])
+            ->when($data['order_type'] === Order::ROOM_SERVICE, fn ($q) => $q->where('hotel_stay_id', (int) ($data['stay_id'] ?? 0)))
             ->find((int) $data['bill_order_id']);
         if (! $linked) {
             return null;
@@ -521,7 +525,10 @@ class OrderService
         });
     }
 
-    /** Take payment for an order: creates the POS sale, settles it and frees the table. */
+    /**
+     * Take payment for an order: creates the POS sale, settles it and frees the table.
+     * $paidAt: when it was really paid, for a payment taken offline and uploaded later.
+     */
     public function complete(
         Order $order,
         Business $business,
@@ -529,21 +536,13 @@ class OrderService
         string $paymentMethod,
         ?float $amountTendered = null,
         ?int $creditAccountId = null,
+        ?\DateTimeInterface $paidAt = null,
     ): Sale {
-        return DB::transaction(function () use ($order, $business, $user, $paymentMethod, $amountTendered, $creditAccountId) {
+        return DB::transaction(function () use ($order, $business, $user, $paymentMethod, $amountTendered, $creditAccountId, $paidAt) {
             // Lock the order so two tills can't take payment for it at once.
             $order = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
 
-            if ($order->status === Order::STATUS_PAID || $order->sale_id) {
-                throw ValidationException::withMessages(['order' => "Order {$order->order_number} is already paid."]);
-            }
-            if ($order->status === Order::STATUS_CANCELLED) {
-                throw ValidationException::withMessages(['order' => "Order {$order->order_number} was cancelled."]);
-            }
-            $this->assertMethodFits($order, $paymentMethod);
-            if ($order->payments()->exists()) {
-                throw ValidationException::withMessages(['order' => "Part of order {$order->order_number} is already paid. Pay the rest as a split."]);
-            }
+            $this->assertCanPay($order, $paymentMethod);
 
             $order->load('items');
             $lines = [];
@@ -562,7 +561,7 @@ class OrderService
 
             $sale = $this->recordSale(
                 $business, $user, $paymentMethod, $amountTendered, $creditAccountId,
-                round((float) $order->total, 2), 'Restaurant Order #' . $order->order_number, $lines,
+                round((float) $order->total, 2), 'Restaurant Order #' . $order->order_number, $lines, $paidAt,
             );
             $this->markPaid($order, $sale->id, $paymentMethod);
             // An unserved order's food cost is frozen in markPaid, so fill the costs in after it
@@ -570,6 +569,53 @@ class OrderService
 
             return $sale;
         });
+    }
+
+    /** The whole order can be paid this way now. Lock the order first. */
+    public function assertCanPay(Order $order, string $paymentMethod): void
+    {
+        if ($order->status === Order::STATUS_PAID || $order->sale_id) {
+            throw ValidationException::withMessages(['order' => "Order {$order->order_number} is already paid."]);
+        }
+        if ($order->status === Order::STATUS_CANCELLED) {
+            throw ValidationException::withMessages(['order' => "Order {$order->order_number} was cancelled."]);
+        }
+        $this->assertMethodFits($order, $paymentMethod);
+        if ($order->payments()->exists()) {
+            throw ValidationException::withMessages(['order' => "Part of order {$order->order_number} is already paid. Pay the rest as a split."]);
+        }
+    }
+
+    /**
+     * Close an order that a hotel guest pays at check-out: no sale and no money now.
+     * Call inside a transaction, after assertCanPay.
+     *
+     * @return ?float what the food cost, or null when no cost is known
+     */
+    public function closeToRoom(Order $order): ?float
+    {
+        $this->markPaid($order, null, Order::PAID_TO_ROOM);
+        $costs = $order->items()->whereNull('combo_parent_id')->with(['menuItem.ingredients', 'comboItems'])->get()
+            ->map(fn (OrderItem $i) => ($unit = $this->unitCost($i)) === null ? null : $unit * (int) $i->quantity)
+            ->filter(fn (?float $c) => $c !== null);
+
+        return $costs->isEmpty() ? null : round($costs->sum(), 2);
+    }
+
+    /**
+     * The order was charged to the wrong room: it is unpaid again. Its ingredients stay out of
+     * stock, so it is a served order. It goes back to its table only when no new guests are there.
+     */
+    public function reopenFromRoom(Order $order, \DateTimeInterface $closedAt): void
+    {
+        $tables = app(TableStatusService::class);
+        $table  = $order->table_id && $tables->canTakeBack((int) $order->table_id, $closedAt) ? (int) $order->table_id : null;
+        $order->update(['status' => Order::STATUS_SERVED, 'payment_method' => null, 'table_id' => $table]);
+        $this->raiseItems($order, Order::STATUS_SERVED);
+        if ($table) {
+            $tables->occupy($table);
+        }
+        $this->fireOrder('restaurant.order.status', $order);
     }
 
     /**
@@ -589,7 +635,9 @@ class OrderService
         float $total,
         string $notes,
         array $lines,
+        ?\DateTimeInterface $soldAt = null,
     ): Sale {
+        $soldAt ??= now();
         $total    = round($total, 2);
         // Not cash in the drawer: a transfer, or money the delivery app pays out later
         $method   = in_array($paymentMethod, ['transfer', 'app'], true) ? Sale::PAYMENT_CARD : $paymentMethod;
@@ -608,9 +656,9 @@ class OrderService
             'amount_tendered'   => $tendered,
             'change_amount'     => max(0, round($tendered - $total, 2)),
             'notes'             => $notes,
-            'sold_at'           => now(),
+            'sold_at'           => $soldAt,
             'is_settled'        => true,
-            'settled_at'        => now(),
+            'settled_at'        => $soldAt,
         ]);
 
         foreach (array_values($lines) as $sort => $line) {
@@ -692,8 +740,9 @@ class OrderService
     /**
      * The bill is settled: use up the ingredients if not yet served, close the order, free the table.
      * $paymentMethod stays null for a split bill, where each part keeps its own.
+     * $saleId is null for an order that goes on a hotel bill.
      */
-    public function markPaid(Order $order, int $saleId, ?string $paymentMethod = null): void
+    public function markPaid(Order $order, ?int $saleId, ?string $paymentMethod = null): void
     {
         // Ingredients come off when the order is served; an order paid
         // straight from an earlier status still has to use them up.
@@ -1034,6 +1083,24 @@ class OrderService
         ];
     }
 
+    /**
+     * The hotel room a room service order goes to. The guest must be in it now. Call after the
+     * business is locked: a check-out locks it too, so the guest cannot leave in between.
+     */
+    private function roomFields(Business $business, array $data): array
+    {
+        if ($data['order_type'] !== Order::ROOM_SERVICE) {
+            return [];
+        }
+        $stay = app(HotelRestaurantService::class)->guestIn($business, (int) ($data['stay_id'] ?? 0));
+
+        return [
+            'hotel_stay_id' => $stay->id,
+            'room_name'     => $stay->room_name,
+            'customer_name' => trim((string) ($data['customer_name'] ?? '')) ?: $stay->guestName(),
+        ];
+    }
+
     /** Who delivers it and which prices it is sold at. A till that sends no service is an older one: nothing is changed. */
     private function serviceFields(Business $business, array $data): array
     {
@@ -1057,6 +1124,9 @@ class OrderService
     {
         if ($paymentMethod === 'app' && ! $order->isAppDelivery()) {
             throw ValidationException::withMessages(['payment_method' => "Order {$order->order_number} was not sent through a delivery app. Choose another payment method."]);
+        }
+        if ($paymentMethod === Order::PAID_TO_ROOM && $order->order_type === 'delivery') {
+            throw ValidationException::withMessages(['order' => 'A delivery order cannot be charged to a room.']);
         }
     }
 
@@ -1090,6 +1160,7 @@ class OrderService
                     'price_type'     => $order->price_type ?? 'retail',
                     'status'         => $order->status,
                     'table'          => $order->table?->name,
+                    'room'           => $order->room_name,
                     'customer_name'  => $order->customer_name,
                     'customer_phone' => $order->customer_phone,
                     'sale_id'        => $order->sale_id,

@@ -127,7 +127,7 @@
               <div><span>Discount</span><span data-off>-</span></div>
               <div class="rdc-total"><span>New total</span><span data-total></span></div>
             </div>
-            <div class="co-alert rri-error" role="alert" style="display:none"></div>
+            <div class="co-alert rri-error mac-alert" role="alert" style="display:none"></div>
           </div>
           <div class="po-aim-footer mac-footer">
             ${now ? '<button type="button" class="po-btn-ghost rdc-remove" data-remove>Remove discount</button>' : ''}

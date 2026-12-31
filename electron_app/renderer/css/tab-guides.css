@@ -1,0 +1,135 @@
+/* Guides of the other tabs (js/guide-parts.js, js/sales-guide.js, ...). The window is restaurant-guide.css, the
+   text parts are hotel-guide.css, and the pictures get their look from the css of the real pages. */
+.tgd-screen { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); cursor: default; }
+.tgd-screen + :is(.rgd-parts, .rgd-chips), .hgd-steps + .tgd-screen { margin-top: 12px; }
+.tgd-screen + .tgd-screen { margin-top: 12px; }
+.tgd-screen .fin-subnav { flex-wrap: wrap; align-items: center; }
+.tgd-screen .finance-toolbar { flex-wrap: nowrap; }
+.tgd-screen .sal-content-card { overflow: visible; }
+.tgd-screen .sal-tbl th { position: static; }
+.tgd-screen :is(.sal-tbl, .qt-tbl) tr { cursor: default; }
+.tgd-screen .qt-stats { margin-bottom: 12px; }
+.tgd-screen .hgd-n { flex-shrink: 0; margin: 0 4px; vertical-align: middle; }
+.tgd-pad { padding: 14px 16px; }
+.rgd-chip > i.tgd-warn { color: #b45309; }
+.tgd-paths { display: grid; gap: 10px; }
+.tgd-paths > div { display: grid; grid-template-columns: 90px 1fr; align-items: center; gap: 10px; font-size: 12.5px; }
+.tgd-acts { display: flex; gap: 6px; white-space: nowrap; }
+
+/* A real window, as wide as the space it has */
+.tgd-screen.is-window { border: 0; background: none; padding: 1px; }
+.tgd-screen.is-window .hgd-zoom { width: 780px; min-width: 0; margin: 0 auto; }
+.tgd-screen :is(.psw-card, .eod-modal) { width: 100% !important; max-width: none; max-height: none; box-shadow: 0 0 0 1px var(--border); animation: none; }
+.tgd-screen .psw-panel { animation: none; }
+
+/* Columns and stacks inside a picture */
+.tgd-two, .tgd-three { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.tgd-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tgd-stack { display: flex; flex-direction: column; gap: 10px; }
+.tgd-screen > .hgd-zoom > .tgd-three > .hrp-section { height: 100%; border-bottom: 0; }
+.tgd-screen :is(.inv-subnav, .home-subnav) { flex-wrap: wrap; overflow: visible; }
+.tgd-screen :is(.po-table, .inv-table, .audit-lines-table) th { position: static; }
+.tgd-screen :is(.po-row, .inv-row) { cursor: default; }
+.tgd-screen :is(.lm-card, .bill-card, .hog-card) { cursor: default; margin: 0; }
+.tgd-screen .bill-progress-bar { animation: none; }
+.tgd-screen .pm-stat-tile-label .hgd-n { margin: 0 0 0 4px; }
+
+/* Barcode labels */
+.tgd-labels { display: flex; gap: 14px; }
+.tgd-label { display: flex; flex-direction: column; align-items: center; gap: 3px; width: 190px; padding: 10px; border: 1px solid #d1d5db; border-radius: 6px; background: #fff; color: #111; font-size: 12px; }
+.tgd-label i { width: 150px; height: 42px; background: repeating-linear-gradient(90deg, #111 0 2px, #fff 2px 4px, #111 4px 5px, #fff 5px 8px, #111 8px 11px, #fff 11px 13px); }
+.tgd-label span { font-size: 11px; letter-spacing: 2px; }
+
+/* Money map */
+.tgd-flow { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 10px; font-size: 12.5px; }
+.tgd-flow > div { display: grid; gap: 6px; }
+.tgd-flow > i { color: var(--text-muted); font-size: 11px; }
+.tgd-flow :is(span, b) { padding: 6px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); text-align: center; }
+.tgd-flow .is-main { border-color: var(--accent); color: var(--accent); }
+
+/* The ? button at the right end of the tabs */
+:is(#panel-sales, #panel-finance, #panel-hr, #panel-services, #panel-crm, #panel-mail, #panel-projects, #pm-mine-view, #panel-event-mgmt, #panel-design) > .fin-subnav, #inv-subnav { align-items: center; }
+:is(#panel-sales, #panel-finance, #panel-hr, #panel-services, #panel-crm, #panel-mail, #panel-projects, #pm-mine-view, #panel-event-mgmt, #panel-design) > .fin-subnav .rgd-launch, #inv-subnav .rgd-launch { flex-shrink: 0; margin: 0 2px 0 auto; }
+.home-subnav-right .rgd-launch { margin: 0; }
+
+/* CRM pictures: the colours the CRM page sets on #panel-crm, and columns that share the width */
+.tgd-crm { --mac-line: var(--border); --mac-text: var(--text); --mac-muted: var(--text-muted); --mac-fill: rgba(118, 118, 128, .12); --mac-hover: transparent; --mac-accent: var(--accent); }
+.tgd-screen .crm-col { flex: 1 1 0; min-width: 0; max-height: none; }
+.tgd-screen .crm-card { cursor: default; }
+.tgd-screen .att-kpis { margin-bottom: 12px; }
+.tgd-crm .crm-fm-row { grid-template-columns: 34px minmax(0, 1fr) 170px 120px; }
+.tgd-inbox { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 18px; }
+
+/* Mail and E-Commerce pictures: colours the real pages set on their panel */
+.tgd-store, .tgd-screen .ed { --ecom-fill: rgba(118, 118, 128, .12); --ecom-line: var(--border); --ecom-mtext: var(--text); --ecom-mmuted: var(--text-muted); }
+.tgd-screen .ed { padding: 14px 16px; }
+.tgd-screen .ecom-mail { grid-template-columns: 300px minmax(0, 1fr); }
+.tgd-screen .ecom-mr-paper { animation: none; }
+.tgd-screen .mail-compose-window { min-height: 0 !important; }
+.tgd-screen .mail-compose-body { min-height: 0 !important; flex: none; }
+.tgd-screen .mail-compose-label { width: 84px; }
+.tgd-screen .mail-compose-field--to, .tgd-screen .mail-compose-field--tokens { cursor: default; }
+.tgd-sub, .tgd-was { font-size: 11px; font-weight: 400; color: var(--text-muted); }
+.tgd-was { text-decoration: line-through; }
+.tgd-note { display: grid; gap: 4px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); font-size: 12.5px; overflow-wrap: anywhere; }
+.tgd-note span { color: var(--text-muted); }
+
+/* A very small website */
+.tgd-screen .tgd-shops { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tgd-shop { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding-bottom: 8px; background: #f3f4f6; }
+.tgd-shop > i { grid-column: 1 / -1; height: 14px; background: var(--c); }
+.tgd-shop > b { grid-column: 1 / -1; height: 38px; margin: 0 8px; border-radius: 5px; background: color-mix(in srgb, var(--c) 28%, #fff); }
+.tgd-shop > span { height: 34px; border-radius: 4px; background: #fff; box-shadow: inset 0 -9px 0 color-mix(in srgb, var(--c) 45%, #fff); }
+.tgd-shop > span:nth-of-type(1) { margin-left: 8px; }
+.tgd-shop > span:nth-of-type(3) { margin-right: 8px; }
+
+/* Automations: the boxes and the editor (automation.html is its own window) */
+.tgd-nodes { display: flex; align-items: center; justify-content: center; gap: 12px; }
+.tgd-node { width: 190px; flex-shrink: 0; border: 1.5px solid var(--border); border-radius: 10px; background: var(--surface); overflow: hidden; }
+.tgd-node > div { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: color-mix(in srgb, var(--k) 10%, transparent); }
+.tgd-node > div > i { width: 26px; height: 26px; border-radius: 6px; display: grid; place-items: center; flex-shrink: 0; font-size: 12px; background: color-mix(in srgb, var(--k) 22%, transparent); color: var(--k); }
+.tgd-node p { margin: 0; padding: 7px 10px 9px; font-size: 11.5px; }
+.tgd-node.is-trigger { --k: #ea580c; }
+.tgd-node.is-condition { --k: #0284c7; }
+.tgd-node.is-action { --k: #16a34a; }
+.tgd-node.is-delay { --k: #7c3aed; }
+:is(.tgd-node, .tgd-pal, .tgd-run) :is(b, small) { display: block; }
+:is(.tgd-node, .tgd-pal, .tgd-run) b { font-size: 12.5px; }
+:is(.tgd-node, .tgd-pal, .tgd-run) small { font-size: 11px; color: var(--text-muted); }
+.tgd-arrow { color: var(--text-muted); }
+.tgd-yes, .tgd-no { width: 34px; padding: 2px 0; border-radius: 999px; font-size: 11.5px; font-weight: 700; text-align: center; color: #fff; background: #16a34a; }
+.tgd-no { background: #dc2626; }
+.tgd-stack > .tgd-nodes { justify-content: flex-start; }
+.tgd-editor { display: grid; grid-template-columns: 170px minmax(0, 1fr) 190px; }
+.tgd-editor > div { padding: 12px; }
+.tgd-editor > div:first-child { border-right: 1px solid var(--border); }
+.tgd-editor > div:last-child { border-left: 1px solid var(--border); }
+.tgd-canvas { background: radial-gradient(var(--border) 1px, transparent 1px) 0 0 / 16px 16px; }
+.tgd-pal { display: flex; align-items: center; gap: 9px; padding: 7px 4px; }
+.tgd-pal > i { width: 18px; text-align: center; }
+.tgd-run { display: flex; align-items: center; gap: 10px; }
+.tgd-run > i { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0; font-size: 11px; color: #fff; }
+.tgd-screen .auto-card { cursor: default; }
+
+.auto-search-bar .rgd-launch { flex-shrink: 0; margin-left: auto; }
+.ecom-subnav-right .rgd-launch { margin: 0; }
+.tgd-screen th.ecom-num { text-align: right; }
+.tgd-editor .po-field-input { padding-left: 8px; text-indent: 0; }
+.tgd-editor .po-btn-primary { justify-content: center; }
+
+/* Design: page sizes and the editor (editor.html is its own window) */
+.tgd-sizes { display: flex; justify-content: space-around; align-items: flex-end; gap: 12px; padding: 16px; text-align: center; font-size: 12px; }
+.tgd-sizes > div { display: grid; justify-items: center; gap: 3px; }
+.tgd-sizes i { margin-bottom: 5px; border: 1.5px solid var(--accent); border-radius: 3px; background: color-mix(in srgb, var(--accent) 8%, var(--surface)); }
+.tgd-sizes span { font-size: 11px; color: var(--text-muted); }
+.tgd-dsbar { display: flex; align-items: center; justify-content: space-between; padding: 9px 14px; border-bottom: 1px solid var(--border); font-size: 12.5px; }
+.tgd-dsbar > span { display: flex; align-items: center; gap: 10px; }
+.tgd-dsbar > span > i { color: var(--text-muted); }
+.tgd-ds { display: grid; grid-template-columns: 150px minmax(0, 1fr); }
+.tgd-ds > div:first-child { padding: 12px; border-right: 1px solid var(--border); }
+.tgd-ds .tgd-canvas { display: grid; place-items: center; padding: 14px; }
+.tgd-poster { display: grid; place-content: center; justify-items: center; gap: 2px; width: 160px; height: 160px; border-radius: 4px; color: #fff; background: linear-gradient(135deg, #ec4899, #f97316); box-shadow: 0 4px 14px rgba(0, 0, 0, .18); }
+.tgd-poster b { font-size: 28px; line-height: 1.1; }
+.tgd-poster small, .tgd-poster span { font-size: 12px; }
+.tgd-screen :is(.ds-card, .pm-project-card, .pm-task-card, .dst-shortcut) { cursor: default; }
+.tgd-screen .pm-kanban-col { flex: 1 1 0; min-width: 0; }

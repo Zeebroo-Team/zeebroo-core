@@ -55,6 +55,7 @@
       return app ? `${app.toUpperCase()}${order.delivery_ref ? ` ${order.delivery_ref}` : ''}` : 'DELIVERY';
     }
     if (order.order_type === 'takeaway') return 'TAKEAWAY';
+    if (order.order_type === 'room_service') return `ROOM SERVICE - ${window.RstRoomService.nameOf(order.room_name || '')}`;
     return order.table?.name ? `Table: ${order.table.name}` : 'Dine in';
   }
 
@@ -224,6 +225,7 @@
       el.querySelector('[data-close]').addEventListener('click', close);
       // Each station starts on its kitchen printer (Kitchen Printers), else the Windows default.
       const sels  = [...el.querySelectorAll('[data-job-printer]')];
+      window.SearchSelect?.enhanceAll(el);
       const ready = Promise.all(sels.map(s => {
         const j = jobs[+s.dataset.jobPrinter];
         return window.rstFillPrinterSelect
@@ -341,6 +343,7 @@
 
   function renderBody(el) {
     el.querySelector('#rkp-stations').innerHTML = sheet.stations.map(stationHtml).join('');
+    window.SearchSelect?.enhanceAll(el.querySelector('#rkp-stations'));
   }
 
   function render() {
@@ -351,11 +354,12 @@
           <div style="min-width:0"><div class="mac-title-main">Kitchen printers</div></div>
         </div>
         <div class="mac-win-btns" style="margin-left:auto">
+          <button type="button" class="mac-close-btn mac-zoom-btn" data-mac-zoom title="Full screen"><i class="fa fa-expand"></i></button>
           <button type="button" class="mac-close-btn" data-rkp-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
         </div>
       </div>
       <div class="mac-scroll rss-body">
-        <div class="rss-alert" id="rkp-alert" style="display:none"></div>
+        <div class="rss-alert mac-alert" id="rkp-alert" style="display:none"></div>
         ${hasPrinting() ? '' : '<div class="rss-alert">Printing works in the desktop app only.</div>'}
         <div id="rkp-stations"></div>
         <button type="button" class="rkp-add" id="rkp-add"><i class="fa fa-plus"></i> Add station</button>
@@ -510,7 +514,7 @@
       document.body.appendChild(el);
     }
     document.body.appendChild(el); // in front of Kitchen Display Settings, which can open it
-    el.innerHTML = `<div class="mac-window rss-window rkp-window" tabindex="-1">${render()}</div>`;
+    el.innerHTML = `<div class="mac-window rss-window rkp-window" tabindex="-1" data-mac-glide>${render()}</div>`;
     renderBody(el);
     bind(el);
 

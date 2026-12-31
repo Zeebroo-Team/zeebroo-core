@@ -1,0 +1,101 @@
+/* Hotel > Housekeeping (js/hotel-housekeeping.js). The table is the one of hotel-rooms.css.
+   Reservations uses .hhk-table too, for the group headings and the phone cards. */
+.htl-pill.is-dirty { --tone: #ff9500; }
+.htl-pill.is-cleaning { --tone: var(--accent); }
+.hhk-table tr.is-on, .hhk-table tbody tr.is-on:hover { background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
+.hhk-table tbody tr.is-done { cursor: default; }
+/* Group heading inside the table: Clean first, To clean, Daily clean, Done today */
+.hhk-table .hhk-group, .hhk-table .hhk-group:hover { background: none; cursor: default; }
+.hhk-table .hhk-group th { padding: 14px 14px 8px; border-top: 1px solid var(--border-light); background: none; }
+.hhk-group .htl-floor-head { margin: 0; white-space: nowrap; }
+.hhk-group .htl-floor-head span { overflow: hidden; text-overflow: ellipsis; }
+.hhk-table .hhk-col-check { width: 1%; padding-right: 0; }
+.hhk-col-why { max-width: 260px; }
+.hhk-col-who { max-width: 180px; }
+.hhk-col-time { white-space: nowrap; }
+.hhk-table td small.hhk-problem { color: #ff3b30; }
+.hhk-problem i { font-size: 10px; }
+.hhk-check { padding: 8px; margin: -8px; border: 0; background: none; font-size: 19px; line-height: 1; color: color-mix(in srgb, var(--text) 18%, transparent); cursor: pointer; }
+.hhk-check[aria-pressed="true"] { color: var(--accent); }
+.hhk-who, .hhk-link { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
+.hhk-who { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 8px 0; }
+.hhk-who span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hhk-who i { font-size: 10px; }
+.hhk-link { flex-shrink: 0; margin-left: auto; font-size: 12px; }
+.hhk-check:focus-visible, .hhk-who:focus-visible, .hhk-link:focus-visible { outline: 2px solid var(--accent); border-radius: 6px; }
+.hhk-acts { width: 1%; }
+.hhk-acts > div { display: flex; justify-content: flex-end; gap: 8px; }
+.hhk-acts .htl-btn { height: 32px; white-space: nowrap; }
+.hhk-acts .htl-btn.is-icon { width: 32px; }
+:is(.hhk-acts, .hhk-bar) .htl-btn.is-main { border-color: var(--accent); background: var(--accent); color: #fff; }
+:is(.hhk-acts, .hhk-bar) .htl-btn.is-main:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, #000); color: #fff; }
+.hhk-daily { --mac-accent: var(--accent); display: inline-flex; align-items: center; gap: 9px; font-size: 12.5px; font-weight: 600; color: var(--text); cursor: pointer; }
+#hotel-housekeeping-view [hidden] { display: none !important; }
+.hhk-part { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden; }
+#hhk-problems { display: inline-flex; align-items: center; justify-content: center; min-width: 17px; height: 17px; padding: 0 5px; border-radius: 9px; background: #ff3b30; color: #fff; font-size: 10.5px; font-weight: 700; }
+#hhk-problems:empty { display: none; }
+#hpb-report { margin-left: auto; }
+.hhk-bar { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.hhk-bar b { margin-right: auto; font-size: 13px; color: var(--text); }
+.hhk-bar .htl-btn { height: 30px; }
+#hhk-names { margin-top: 14px; }
+
+/* Problems */
+.hpb-note { min-width: 180px; line-height: 1.4; overflow-wrap: anywhere; }
+.hpb-note > div { white-space: pre-line; }
+.hpb-col-who { max-width: 180px; }
+.hpb-more { margin: 14px 2px 0; font-size: 12px; color: var(--text-muted); }
+.hpb-packs { margin-top: 14px; }
+.hbk-head + .hpb-packs { margin-top: 0; }
+.hpb-ideas { margin: 8px 0 16px; }
+.hpb-switch { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding-top: 11px; padding-bottom: 11px; cursor: pointer; }
+.hpb-switch b { display: block; font-size: 13px; font-weight: 500; }
+.hpb-switch small { font-size: 11.5px; color: var(--mac-muted); }
+.hpb-switch:has(:disabled) { cursor: default; }
+.hpb-switch :disabled { opacity: .5; cursor: default; }
+
+/* History */
+.htl-table.hch-table { min-width: 720px; }
+.hch-table tbody tr { cursor: default; }
+.hch-table td { white-space: nowrap; }
+.hch-table td b { max-width: 180px; }
+.hch-table .num b { max-width: none; }
+.hch-name { font-size: 13px; }
+
+/* Phones: each row is a card, with buttons for a thumb */
+@media (max-width: 700px) {
+  #panel-hotel[data-view="housekeeping"] .htl-legend[data-for] { display: none; } /* the rows say it in words */
+  .htl-rooms:has(.hhk-table) { border: 0; border-radius: 0; background: none; overflow: visible; }
+  .htl-table.hhk-table { display: block; min-width: 0; font-size: 14px; }
+  .hhk-table thead, .hhk-table td.is-none[data-label] { display: none; }
+  .hhk-table tbody { display: block; }
+  .hhk-table tbody + tbody { margin-top: 18px; }
+  .hhk-table tr[data-id] { display: flex; flex-wrap: wrap; align-items: center; margin-bottom: 12px; padding: 12px 14px; border: 1px solid var(--border-light); border-radius: 14px; }
+  .hhk-table tr.is-on { border-color: var(--accent); }
+  .hhk-table .hhk-group, .hhk-table .hhk-group th { display: block; padding: 0; border: 0; }
+  .hhk-table .hhk-group { margin-bottom: 8px; }
+  .hhk-table td { padding: 0; border: 0; }
+  .hhk-table td[data-label] { display: flex; align-items: center; justify-content: space-between; gap: 14px; order: 3; flex: 0 0 100%; min-width: 0; max-width: none; min-height: 42px; padding: 6px 0; border-top: 1px solid var(--border-light); text-align: right; white-space: normal; }
+  .hhk-table td[data-label]::before { content: attr(data-label); flex-shrink: 0; color: var(--text-muted); }
+  .hhk-table td[data-label] > * { min-width: 0; }
+  .hhk-table td[data-label] :is(b, small) { white-space: normal; overflow-wrap: anywhere; }
+  .hhk-table .htl-col-room { flex: 1; order: 1; min-width: 0; }
+  .hhk-table .hhk-col-status { order: 2; margin-bottom: 0; }
+  .hhk-table .hhk-col-check { flex: 0 0 36px; width: auto; }
+  .hhk-table .hhk-col-check:empty { display: none; }
+  .hhk-table .htl-col-room > div { padding-bottom: 8px; }
+  .hhk-table .hhk-acts { order: 4; flex: 0 0 100%; padding-top: 8px; }
+  .hhk-acts .htl-btn { flex: 1; height: 46px; padding: 0 6px; font-size: 14px; }
+  .hhk-acts .htl-btn.is-icon { flex: 0 0 46px; width: 46px; }
+  .hhk-link { padding: 6px 0; font-size: 13px; }
+  #hhk-tabs .rst-status-tab { padding: 8px 14px; font-size: 13px; }
+  .hhk-bar .htl-btn { height: 40px; }
+  #hhk-list, #hpb-list, #hch-list { padding: 12px; }
+  #hhk-seg { flex: 1 0 100%; }
+  #hhk-seg .htl-seg-btn { flex: 1; justify-content: center; padding: 9px 6px; }
+  #hpb-report { flex: 1; justify-content: center; height: 40px; }
+  #hhk-window, #hpb-window { max-width: calc(100vw - 24px); }
+  :is(#hhk-window, #hpb-window) .hbk-pack { min-height: 46px; }
+  #hpb-window .htl-chip { padding: 8px 13px; font-size: 13px; }
+  #hhk-name, #hpb-window .po-field-input { font-size: 16px; } /* smaller text makes an iPhone zoom in */
+}

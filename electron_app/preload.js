@@ -27,7 +27,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   setConfig: (patch)  => ipcRenderer.invoke('config-set', patch),
 
   // API
-  apiRequest:      (method, path, body) => ipcRenderer.invoke('api-request', { method, path, body }),
+  apiRequest:      (method, path, body, opts) => ipcRenderer.invoke('api-request', { method, path, body, idempotencyKey: opts?.idempotencyKey }),
   downloadFile:    (path, suggestedFilename) => ipcRenderer.invoke('api-download-file', { path, suggestedFilename }),
   fetchDataUrl:    (path)               => ipcRenderer.invoke('api-fetch-data-url', { path }),
   printReceipt:    ()                   => ipcRenderer.invoke('print-receipt'),

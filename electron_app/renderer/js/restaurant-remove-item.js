@@ -142,7 +142,7 @@
                 </span>
               </div>` : ''}
             <div data-why>${started ? whyHtml() : ''}</div>
-            <div class="co-alert rri-error" role="alert" style="display:none"></div>
+            <div class="co-alert rri-error mac-alert" role="alert" style="display:none"></div>
           </div>
           <div class="po-aim-footer mac-footer">
             <button type="button" class="po-btn-ghost" data-keep>Keep it</button>
