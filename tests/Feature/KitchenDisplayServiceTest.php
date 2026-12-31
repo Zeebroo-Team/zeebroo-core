@@ -66,7 +66,7 @@ it('cleans bad values and keeps red after yellow', function () {
         ->and($s['tickets']['size'])->toBe('medium')
         ->and($s['tickets']['sort'])->toBe('oldest')
         ->and($s['tickets']['show_customer'])->toBeFalse()
-        ->and($s['orders'])->toBe(['types' => ['dine_in', 'takeaway', 'delivery'], 'show_ready' => false])
+        ->and($s['orders'])->toBe(['types' => ['dine_in', 'takeaway', 'delivery', 'room_service'], 'show_ready' => false])
         ->and($s['timer'])->toBe(['enabled' => true, 'warn' => 20, 'urgent' => 21])
         ->and($s['refresh'])->toBe(5)
         ->and($svc->forBusiness($biz->fresh()))->toEqual($s);
