@@ -8733,7 +8733,7 @@ function applyFeatureVisibility() {
     const _hgF = $('#rb-home-expenses')?.closest('.ribbon-group');
     if (_hgF) _hgF.style.display = (mp('home_btn_expenses') || mp('home_btn_profit') || (bf('human_resources') && mp('home_btn_payroll'))) ? '' : 'none';
     const _hgT = $('#rb-home-settings')?.closest('.ribbon-group');
-    if (_hgT) _hgT.style.display = ''; // Refresh is always available, so the Tools group never hides
+    if (_hgT) _hgT.style.display = (mp('home_btn_settings') || mp('home_btn_help')) ? '' : 'none';
   }
 
   // ── Home KPI pills ──────────────────────────────────────────────────────────
@@ -8873,7 +8873,8 @@ function applyFeatureVisibility() {
     if (salGrps[2]) salGrps[2].style.display = mp('sal_btn_returns') ? '' : 'none';
     if (salGrps[3]) salGrps[3].style.display = (bf('point_of_sale') && mp('sal_btn_eod')) ? '' : 'none';
     if (salGrps[4]) salGrps[4].style.display = (mp('sal_btn_qt_new')||mp('sal_btn_qt_refresh')) ? '' : 'none';
-    if (salGrps[5]) salGrps[5].style.display = mp('sal_tab_orders') ? '' : 'none'; }
+    const _sgData = $('#rb-sal-refresh')?.closest('.ribbon-group'); // Refresh sits last, after Guide
+    if (_sgData) _sgData.style.display = mp('sal_btn_refresh') ? '' : 'none'; }
   // ── Sales panel: sub-nav tab gating with fallback ──
   { const _salTabPerms = { transactions: mp('sal_tab_transactions'), history: mp('sal_tab_history'), credits: mp('sal_tab_transactions'), quotes: mp('sal_tab_quotes'), invoices: mp('sal_tab_invoices'), orders: mp('sal_tab_orders'), subscriptions: mp('sal_tab_subscriptions'), rentals: mp('sal_tab_rentals'), reverts: mp('sal_tab_transactions'), cheques: mp('sal_tab_transactions'), installments: mp('sal_tab_transactions') };
     $$('.sal-view-btn').forEach(b => { b.style.display = _salTabPerms[b.dataset.salView] ? '' : 'none'; });
