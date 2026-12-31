@@ -1,5 +1,5 @@
 /* ══════════════════════════════════════════════════════════════════════════
-   Restaurant POS: the open (unpaid) takeaway and delivery orders.
+   Restaurant POS: the open (unpaid) takeaway, delivery and room service orders.
 
    Each open bill has its own cart in _rstPos.carts under 'takeaway:<bill>' or
    'delivery:<bill>', where <bill> is the id of its first order. Dishes added
@@ -16,7 +16,7 @@
 
   const OPEN    = ['pending', 'preparing', 'ready', 'served'];
   const STATUS  = { pending: 'Pending', preparing: 'Preparing', ready: 'Ready', served: 'Served' };
-  const LABEL   = { takeaway: 'Takeaway', delivery: 'Delivery' };
+  const LABEL   = { takeaway: 'Takeaway', delivery: 'Delivery', room_service: 'Room Service' };
   const FIELDS  = { custName: 'customer_name', custPhone: 'customer_phone', delAddress: 'delivery_address', delRider: 'rider_name', delRef: 'delivery_ref' };
   const MAX_PAGES = 5; // of 100 orders
 
@@ -174,7 +174,7 @@
 
     // No longer on the server's list: paid or cancelled on another screen
     if (!offline && complete) {
-      [...billKeys('takeaway'), ...billKeys('delivery')].forEach(key => {
+      Object.keys(LABEL).flatMap(billKeys).forEach(key => {
         if (bills.has(key)) return;
         if (linesOf(_rstPos.carts[key], 'ordered').some(i => i.orderId < 0)) return; // not uploaded yet
         closeBill(key, true);
@@ -215,6 +215,7 @@
     const fee    = orders.find(o => Number(o.delivery_fee) > 0);
     c.feeOrderId = (fee || first).id;
     window.RstDelivery.fromOrder(c, first, first.order_type === 'delivery');
+    Object.assign(c, { stayId: first.stay_id || null, roomName: first.room_name || '' }); // the hotel can move the guest
     const server = { delFee: fee ? String(Number(fee.delivery_fee)) : '' };
     Object.entries(FIELDS).forEach(([f, col]) => { server[f] = String((fee || first)[col] || ''); });
     Object.entries(server).forEach(([f, value]) => {
@@ -225,7 +226,7 @@
   }
 
   const signature = c => JSON.stringify([
-    linesOf(c, 'ordered'), c.scWaived, c.paidAmount, c.orders.map(o => [o.discount_amount, o.discount_label, o.discount_type]), c.custName, c.custPhone, c.delAddress, c.delFee, c.delRider, c.delRef, c.service, c.priceType,
+    linesOf(c, 'ordered'), c.scWaived, c.paidAmount, c.orders.map(o => [o.discount_amount, o.discount_label, o.discount_type]), c.custName, c.custPhone, c.delAddress, c.delFee, c.delRider, c.delRef, c.service, c.priceType, c.roomName,
   ]);
 
   /** The details in this cart are now on the server. */
@@ -254,7 +255,7 @@
         // The bill was paid on another till a moment ago: these dishes are on a bill of their own
         target = Object.assign(_rstPosNewCart(), {
           custName: c.custName, custPhone: c.custPhone, delAddress: c.delAddress, delRider: c.delRider, delRef: c.delRef,
-          service: c.service, serviceName: c.serviceName, priceType: c.priceType,
+          service: c.service, serviceName: c.serviceName, priceType: c.priceType, stayId: c.stayId, roomName: c.roomName,
           delFee: Number(order.delivery_fee) > 0 ? String(order.delivery_fee) : '', feeOrderId: order.id, scWaived: c.scWaived, orders: [order],
         });
         Object.entries(c.cart).forEach(([k, i]) => { if (i.status === 'new' || i.orderId === order.id) target.cart[k] = i; });
@@ -383,7 +384,7 @@
         <strong class="roo-total">${escHtml(money(Math.max(0, total - c.paidAmount)))}</strong>
       </span>
       <span class="roo-line roo-sub">
-        <span class="roo-cust">${escHtml(c.custName || c.custPhone || 'No name')}</span>
+        <span class="roo-cust">${escHtml([c.roomName && window.RstRoomService.nameOf(c.roomName), c.custName || c.custPhone || (c.roomName ? '' : 'No name')].filter(Boolean).join(' · '))}</span>
         <span>${escHtml(_rstTimeAgo(c.orders[c.orders.length - 1]?.created_at))}</span>
       </span>
       ${type === 'delivery' && c.delAddress ? `<span class="roo-line roo-sub"><span class="roo-cust">${escHtml(c.delAddress)}</span></span>` : ''}
@@ -402,6 +403,7 @@
     const pane = $('#rst-pos-cart');
     const list = $('#roo-list');
     if (!pane || !list) return;
+    window.RstRoomService.draw();
 
     const type = isCounter(tab) ? _rstPosBaseTab(tab) : null;
     const bill = billId(tab);
@@ -491,13 +493,18 @@
     }
   }
 
+  function compose(tab) {
+    _rstPosSwitchTab(tab, { compose: true });
+    window.RstRoomService.start();
+  }
+
   $('#roo-list')?.addEventListener('click', e => {
     const row = e.target.closest('[data-key]');
     if (row) _rstPosSwitchTab(row.dataset.key);
-    else if (e.target.closest('[data-new]')) _rstPosSwitchTab(_rstPos.activeTab, { compose: true });
+    else if (e.target.closest('[data-new]')) compose(_rstPos.activeTab);
   });
   $('#roo-back')?.addEventListener('click', () => _rstPosSwitchTab(_rstPosBaseTab(_rstPos.activeTab)));
-  $('#roo-new')?.addEventListener('click', () => _rstPosSwitchTab(_rstPosBaseTab(_rstPos.activeTab), { compose: true }));
+  $('#roo-new')?.addEventListener('click', () => compose(_rstPosBaseTab(_rstPos.activeTab)));
 
   window.RstOpenOrders = {
     load, loadTable, tick, render, itemRemoved, ordersChanged, refresh, hold, opened, beforeAdd, summary, billId, sent, closeBill, markSaved, takePayment,

@@ -11,6 +11,7 @@ $obFeatures = [
     ['key' => 'point_of_sale',        'label' => 'Point of Sale',         'icon' => 'fa-cash-register',      'desc' => 'Counter sales, receipts, daily float and cashier shifts', 'requires' => ['product_management','stock_management']],
     ['key' => 'sales_management',     'label' => 'Sales Management',      'icon' => 'fa-receipt',            'desc' => 'Invoices, quotations, sales orders and returns'],
     ['key' => 'service_management',   'label' => 'Service Management',    'icon' => 'fa-screwdriver-wrench', 'desc' => 'Service catalog, requests and delivery management'],
+    ['key' => 'hotel_management',     'label' => 'Hotel Management',      'icon' => 'fa-hotel',              'desc' => 'Hotel rooms, prices per night and room status'],
     ['key' => 'social_media_campaign','label' => 'Social Media Campaign', 'icon' => 'fa-bullhorn',           'desc' => 'Design, schedule and track marketing campaigns'],
     ['key' => 'automation_editor',    'label' => 'Automation Editor',    'icon' => 'fa-robot',              'desc' => 'Build trigger-based workflows and automated email sequences'],
     ['key' => 'developers',           'label' => 'Developers',           'icon' => 'fa-code',               'desc' => 'API access, webhooks and developer tools for integrations'],

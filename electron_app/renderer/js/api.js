@@ -1,8 +1,48 @@
 'use strict';
 
 const API = (() => {
+  // Hotel actions run once, even when the same one is sent twice (Modules\Pos\Http\Middleware\PosIdempotency).
+  // A double click shares one key. When the answer got lost, the key is kept, so trying again gets
+  // the first answer back instead of a second payment.
+  const HOTEL_RETRY_MS = 5 * 60 * 1000;
+  const HOTEL_READS = /^\/hotel\/booking-import\/(read|check)$/; // a POST because of the file, but nothing is saved
+  const hotelKeys = new Map(); // action => { key, at }
+  function newKey() {
+    if (window.crypto?.randomUUID) return window.crypto.randomUUID();
+    const b = window.crypto.getRandomValues(new Uint8Array(16)); // a browser without https has no randomUUID
+    return Array.from(b, x => x.toString(16).padStart(2, '0')).join('');
+  }
+  // The hotel's own actions, the two the restaurant till does for a hotel guest, and paying a part
+  // of a split bill (it needs internet, so it is never queued). Other writes
+  // of the till get their key in electron_app/offline.js.
+  const isHotelWrite = (method, path, body) => method !== 'GET' && !HOTEL_READS.test(path) && (path.startsWith('/hotel/')
+    || path === '/restaurant/orders/charge-to-room'
+    || path === '/restaurant/orders/pay-part'
+    || (path === '/restaurant/orders' && body?.order_type === 'room_service'));
+  async function sendHotelWrite(method, path, body) {
+    const action = `${method} ${path} ${JSON.stringify(body)}`;
+    const known = hotelKeys.get(action);
+    const entry = known && Date.now() - known.at < HOTEL_RETRY_MS ? known : { key: newKey(), at: Date.now() };
+    hotelKeys.set(action, entry);
+    const lost = () => hotelKeys.set(action, { key: entry.key, at: Date.now() });
+    let res;
+    try {
+      res = await window.electronAPI.apiRequest(method, path, body, { idempotencyKey: entry.key });
+    } catch (err) {
+      lost();
+      throw err;
+    }
+    if (!res.status || res.status >= 500) lost();
+    // Something was saved, so the same action after it is a new one (start, undo, start again)
+    else if (res.status < 300) hotelKeys.clear();
+    else if (hotelKeys.get(action)?.key === entry.key) hotelKeys.delete(action);
+    return res;
+  }
+
   async function request(method, path, body = null) {
-    const res = await window.electronAPI.apiRequest(method, path, body);
+    const sent = isHotelWrite(method, path, body) ? sendHotelWrite(method, path, body) : window.electronAPI.apiRequest(method, path, body);
+    if (method === 'GET') window.RefreshSpin?.track(sent); // spins the clicked Refresh button
+    const res = await sent;
     if (res.status === 401) {
       window.dispatchEvent(new CustomEvent('api-unauthorized'));
     }
@@ -25,6 +65,14 @@ const API = (() => {
     // Offline mode kept a change on this PC (checkout shows its own message)
     if (res.offline && method !== 'GET' && res.status >= 200 && res.status < 300 && path !== '/online/checkout') {
       window.dispatchEvent(new CustomEvent('api-saved-offline', { detail: res.body?.message }));
+    }
+    // Offline the hotel shows the copy on this PC: js/hotel-tab.js says how old it is
+    if (method === 'GET' && path.startsWith('/hotel/') && !path.startsWith('/hotel/alerts') && res.status === 200) {
+      window.dispatchEvent(new CustomEvent('api-hotel-read', { detail: { offline: !!res.offline, at: res.cachedAt || null } }));
+    }
+    // A hotel booking, room or cleaning changed: the red numbers on the hotel tabs may be different
+    if (method !== 'GET' && path.startsWith('/hotel/') && !HOTEL_READS.test(path) && !path.endsWith('/notice') && res.status >= 200 && res.status < 300) {
+      window.dispatchEvent(new CustomEvent('api-hotel-changed'));
     }
     return res;
   }
@@ -313,6 +361,8 @@ const API = (() => {
       const p = new URLSearchParams();
       if (params?.status) p.set('status', params.status);
       if (params?.limit)  p.set('limit',  String(params.limit));
+      if (params?.types)  p.set('types',  params.types.join(','));
+      p.set('tz', Intl.DateTimeFormat().resolvedOptions().timeZone || ''); // hotel alerts come at an hour of the day
       return request('GET', `/notifications?${p.toString()}`);
     },
     notificationMarkRead:      (id)   => request('POST', `/notifications/${id}/read`, {}),
@@ -431,7 +481,7 @@ const API = (() => {
     createPayrollCycle:   (body)          => request('POST',   '/hr/payroll/cycles', body),
     payrollCycle:         (id)            => request('GET',    `/hr/payroll/cycles/${id}`),
     deletePayrollCycle:   (id)            => request('DELETE', `/hr/payroll/cycles/${id}`),
-    computePayrollCycle:  (id)            => request('POST',   `/hr/payroll/cycles/${id}/compute`),
+    computePayrollCycle:  (id, body)      => request('POST',   `/hr/payroll/cycles/${id}/compute`, body),
     finalizePayrollCycle: (id)            => request('POST',   `/hr/payroll/cycles/${id}/finalize`),
     payrollPayment:       (id, body)      => request('POST',   `/hr/payroll/cycles/${id}/payment`, body),
     payrollSalarySheet:   (id)            => request('GET',    `/hr/payroll/cycles/${id}/salary-sheet`),
@@ -600,7 +650,7 @@ const API = (() => {
     // Restaurant Orders
     rstBootstrap:      ()                 => request('GET',   '/restaurant/orders/bootstrap'),
     rstItemStatuses:   (qs)              => request('GET',   `/restaurant/orders/item-statuses?${qs}`),
-    rstOrders:         (q, status, page, type) => request('GET', `/restaurant/orders?q=${encodeURIComponent(q||'')}&status=${status||'all'}&page=${page||1}&type=${type||'all'}`),
+    rstOrders:         (q, status, page, type, per) => request('GET', `/restaurant/orders?q=${encodeURIComponent(q||'')}&status=${status||'all'}&page=${page||1}&type=${type||'all'}${_qsExtra({ per_page: per })}`),
     rstUpdateDelivery: (id, body)         => request('PATCH', `/restaurant/orders/${id}/delivery`, body),
     rstBillDiscount:   (orderIds, body)   => request('POST',  '/restaurant/orders/discount', { order_ids: orderIds, ...body }),
     rstOrderCharges:   (id, waived)       => request('PATCH', `/restaurant/orders/${id}/charges`, { service_charge_waived: !!waived }),
@@ -611,7 +661,7 @@ const API = (() => {
     rstSaveDeliveryServices: (body)       => request('PUT',   '/restaurant/delivery-services', body),
     // Outsourced items (js/restaurant-outsource.js): their stock, GRNs, returns and waste
     rstOutsourceItems:      ()          => request('GET',   '/restaurant/outsource/items'),
-    rstOutsourceGrns:       (f = {})    => request('GET',   `/restaurant/outsource/grns?page=${f.page || 1}${_qsExtra({ q: f.q, payment: f.payment, supplier_id: f.supplier_id, from: f.from, to: f.to })}`),
+    rstOutsourceGrns:       (f = {})    => request('GET',   `/restaurant/outsource/grns?page=${f.page || 1}${_qsExtra({ q: f.q, payment: f.payment, supplier_id: f.supplier_id, from: f.from, to: f.to, per_page: f.per_page })}`),
     rstOutsourceGrn:        (body)      => request('POST',  '/restaurant/outsource/grns', body),
     rstOutsourceReturnable: (grnId)     => request('GET',   `/restaurant/outsource/grns/${grnId}/returnable`),
     rstOutsourceReturn:     (grnId, body) => request('POST', `/restaurant/outsource/grns/${grnId}/return`, body),
@@ -621,8 +671,8 @@ const API = (() => {
     rstKitchenDisplayUpdate: (body)       => request('PUT',   '/restaurant/kitchen-display', body),
     rstOrder:          (id)               => request('GET',   `/restaurant/orders/${id}`),
     rstTableOrders:    (tableId)          => request('GET',   `/restaurant/orders?table_id=${tableId}&status=unpaid`),
-    // Every unpaid takeaway and delivery order, and the orders of one of those bills
-    rstOpenOrders:     (page)             => request('GET',   `/restaurant/orders?status=unpaid&type=takeaway,delivery&per_page=100&page=${page||1}`),
+    // Every unpaid takeaway, delivery and room service order, and the orders of one of those bills
+    rstOpenOrders:     (page)             => request('GET',   `/restaurant/orders?status=unpaid&type=takeaway,delivery,room_service&per_page=100&page=${page||1}`),
     rstBillOrders:     (billId)           => request('GET',   `/restaurant/orders?bill=${billId}&status=unpaid&per_page=100`),
     rstCreateOrder:    (body)             => request('POST',  '/restaurant/orders', body),
     rstOrderStatus:    (id, status, extra) => request('PATCH', `/restaurant/orders/${id}/status`, { status, ...extra }),
@@ -637,10 +687,15 @@ const API = (() => {
     // Split bill: pay one part (mode 'amount' with amount, or 'items' with [{order_item_id, quantity}])
     rstPayPart:        (body)             => request('POST',   '/restaurant/orders/pay-part', body),
 
+    // Charge a whole bill to a hotel room. body: { order_ids, stay_id, total, today }
+    rstRooms:          ()                 => request('GET',    '/restaurant/rooms'),
+    rstChargeToRoom:   (body)             => request('POST',   '/restaurant/orders/charge-to-room', body),
+
     // Restaurant Menu Items
-    rstMenuItems:       (q, status, catId, page) => {
+    rstMenuItems:       (q, status, catId, page, per) => {
       const p = new URLSearchParams({ q: q||'', status: status||'all', page: page||1 });
       if (catId) p.set('category', catId);
+      if (per) p.set('per_page', per);
       return request('GET', `/restaurant/menu-items?${p}`);
     },
     rstCreateMenuItem:  (body)      => request('POST',   '/restaurant/menu-items', body),
@@ -688,12 +743,12 @@ const API = (() => {
     rstSaveStockCount:          (body)      => request('POST',   '/restaurant/stock-counts', body),
     rstIngredientExpiry:        (id, body)  => request('PUT',    `/restaurant/ingredients/${id}/expiry`, body),
     rstIngredientExpiryWaste:   (id, batch) => request('POST',   `/restaurant/ingredients/${id}/expiry/${batch}/waste`, {}),
-    rstIngredientTransactions:  (id)        => request('GET',    `/restaurant/ingredients/${id}/transactions`),
-    rstWasteList:               (f = {})    => request('GET',    `/restaurant/waste?from=${f.from}&to=${f.to}${_qsExtra({ tz: f.tz, source: f.source, reason: f.reason, q: f.q, page: f.page })}`),
+    rstIngredientTransactions:  (id, page, per) => request('GET', `/restaurant/ingredients/${id}/transactions?page=${page||1}${_qsExtra({ per_page: per })}`),
+    rstWasteList:               (f = {})    => request('GET',    `/restaurant/waste?from=${f.from}&to=${f.to}${_qsExtra({ tz: f.tz, source: f.source, reason: f.reason, q: f.q, page: f.page, per_page: f.per_page })}`),
     rstWasteEntry:              (id, tz)    => request('GET',    `/restaurant/waste/${id}${tz ? `?tz=${encodeURIComponent(tz)}` : ''}`),
 
     // Ingredient Purchase Orders
-    rstPoList:       (status, page, q) => request('GET', `/restaurant/purchase-orders?status=${status||'all'}&page=${page||1}&q=${encodeURIComponent(q||'')}`),
+    rstPoList:       (status, page, q, per) => request('GET', `/restaurant/purchase-orders?status=${status||'all'}&page=${page||1}&q=${encodeURIComponent(q||'')}${_qsExtra({ per_page: per })}`),
     rstPoShow:       (id)           => request('GET',    `/restaurant/purchase-orders/${id}`),
     rstPoCreate:     (body)         => request('POST',   '/restaurant/purchase-orders', body),
     rstPoUpdate:     (id, body)     => request('PUT',    `/restaurant/purchase-orders/${id}`, body),
@@ -717,12 +772,136 @@ const API = (() => {
     rstReportTarget:        (target)    => request('PUT',    '/restaurant/reports/food-cost-target', { target }),
 
     // Restaurant Reservations (js/restaurant-reservations.js)
-    rstReservations:        (f = {})    => request('GET',    `/restaurant/reservations?page=${f.page || 1}${_qsExtra({ q: f.q, status: f.status, range: f.range, today: f.today })}`),
+    rstReservations:        (f = {})    => request('GET',    `/restaurant/reservations?page=${f.page || 1}${_qsExtra({ q: f.q, status: f.status, range: f.range, today: f.today, per_page: f.per_page })}`),
     rstCreateReservation:   (body)      => request('POST',   '/restaurant/reservations', body),
     rstUpdateReservation:   (id, body)  => request('PUT',    `/restaurant/reservations/${id}`, body),
     rstTableBoard:          (today)     => request('GET',    `/restaurant/reservations/board?today=${today}`),
     rstReservationStatus:   (id, status, opts = {}) => request('PATCH', `/restaurant/reservations/${id}/status`, { status, ...opts }),
     rstDeleteReservation:   (id)        => request('DELETE', `/restaurant/reservations/${id}`),
+
+    hotelAlerts:     (today)    => request('GET',    `/hotel/alerts?today=${today}`), // red numbers on the tabs (js/hotel-tab.js)
+    // The guest page behind the QR code in a room (js/hotel-guest-page.js)
+    hotelGuestNews:      ()     => request('GET',  '/hotel/alerts/guest'), // what guests just sent
+    hotelGuestPage:      ()     => request('GET',  '/hotel/guest-page'),
+    hotelSaveGuestPage:  (body) => request('PUT',  '/hotel/guest-page', body),
+    hotelRoomCodes:      (rooms) => request('POST', '/hotel/guest-page/codes', { rooms }), // the address behind each QR code
+    hotelNewRoomCode:    (roomId) => request('POST', `/hotel/guest-page/rooms/${roomId}/new-qr`, {}),
+    hotelNewGuestCode:   (stayId) => request('POST', `/hotel/stays/${stayId}/guest-code`, {}),
+    // Hotel rooms (js/hotel-rooms.js)
+    hotelRooms:      ()         => request('GET',    '/hotel/rooms'),
+    hotelCreateRoom: (body)     => request('POST',   '/hotel/rooms', body),
+    hotelUpdateRoom: (id, body) => request('PUT',    `/hotel/rooms/${id}`, body),
+    hotelDeleteRoom: (id)       => request('DELETE', `/hotel/rooms/${id}`),
+    hotelRoomStatus: (id, body) => request('PATCH',  `/hotel/rooms/${id}/status`, body),
+    hotelRates:      (today)    => request('GET',    `/hotel/rates?today=${today}`),
+    hotelCreateRoomType: (body)     => request('POST',   '/hotel/room-types', body),
+    hotelUpdateRoomType: (id, body) => request('PUT',    `/hotel/room-types/${id}`, body),
+    hotelDeleteRoomType: (id)       => request('DELETE', `/hotel/room-types/${id}`),
+    hotelCreateSeason:   (body)     => request('POST',   '/hotel/seasons', body),
+    hotelUpdateSeason:   (id, body) => request('PUT',    `/hotel/seasons/${id}`, body),
+    hotelDeleteSeason:   (id)       => request('DELETE', `/hotel/seasons/${id}`),
+    hotelCreatePackage:  (body)     => request('POST',   '/hotel/packages', body),
+    hotelUpdatePackage:  (id, body) => request('PUT',    `/hotel/packages/${id}`, body),
+    hotelDeletePackage:  (id)       => request('DELETE', `/hotel/packages/${id}`),
+    hotelCreateExtra:    (body)     => request('POST',   '/hotel/charge-items', body),
+    hotelUpdateExtra:    (id, body) => request('PUT',    `/hotel/charge-items/${id}`, body),
+    hotelDeleteExtra:    (id)       => request('DELETE', `/hotel/charge-items/${id}`),
+    // Tour and taxi desk (js/hotel-tours.js)
+    hotelTours:              (params)   => request('GET',    `/hotel/tours?${new URLSearchParams(params)}`),
+    hotelTourGuests:         (q)        => request('GET',    `/hotel/tours/guests?q=${encodeURIComponent(q)}`),
+    hotelToursOf:            (bookingId) => request('GET',   `/hotel/tours/booking/${bookingId}`), // booked and done, of one guest
+    hotelTourCreate:         (body)     => request('POST',   '/hotel/tours', body),
+    hotelTourUpdate:         (id, body) => request('PUT',    `/hotel/tours/${id}`, body),
+    hotelTourStatus:         (id, body) => request('POST',   `/hotel/tours/${id}/status`, body),
+    hotelTourServices:       ()         => request('GET',    '/hotel/tours/services'),
+    hotelTourServiceCreate:  (body)     => request('POST',   '/hotel/tours/services', body),
+    hotelTourServiceUpdate:  (id, body) => request('PUT',    `/hotel/tours/services/${id}`, body),
+    hotelTourServiceDelete:  (id)       => request('DELETE', `/hotel/tours/services/${id}`),
+    hotelTourCompanies:      ()         => request('GET',    '/hotel/tours/companies'),
+    hotelTourCompany:        (id)       => request('GET',    `/hotel/tours/companies/${id}`),
+    hotelTourCompanyCreate:  (body)     => request('POST',   '/hotel/tours/companies', body),
+    hotelTourCompanyUpdate:  (id, body) => request('PUT',    `/hotel/tours/companies/${id}`, body),
+    hotelTourCompanyDelete:  (id)       => request('DELETE', `/hotel/tours/companies/${id}`),
+    hotelTourPayments:       (id, params) => request('GET',  `/hotel/tours/companies/${id}/payments?${new URLSearchParams(params)}`),
+    hotelTourPay:            (id, body) => request('POST',   `/hotel/tours/companies/${id}/payments`, body),
+    // Travel agents and companies (js/hotel-companies.js)
+    hotelCompanies:          ()         => request('GET',    '/hotel/companies'),
+    hotelCreateCompany:      (body)     => request('POST',   '/hotel/companies', body),
+    hotelUpdateCompany:      (id, body) => request('PUT',    `/hotel/companies/${id}`, body),
+    hotelDeleteCompany:      (id)       => request('DELETE', `/hotel/companies/${id}`),
+    // Their monthly invoices (js/hotel-invoices.js)
+    hotelInvoices:           (params)    => request('GET',  `/hotel/invoices?${new URLSearchParams(params)}`),
+    hotelInvoice:            (id, today) => request('GET',  `/hotel/invoices/${id}?today=${today}`),
+    hotelMakeInvoice:        (body)      => request('POST', '/hotel/invoices', body),
+    hotelInvoiceDo:          (id, what, body) => request('POST', `/hotel/invoices/${id}/${what}`, body), // payments | email | cancel
+    // Money from booking websites (js/hotel-websites.js)
+    hotelWebsites:           (params)   => request('GET',  `/hotel/websites?${new URLSearchParams(params)}`),
+    hotelWebsitePayout:      (body)     => request('POST', '/hotel/websites/payouts', body),
+    hotelWebsitePayoutShow:  (id)       => request('GET',  `/hotel/websites/payouts/${id}`),
+    hotelUndoWebsitePayout:  (id, body) => request('POST', `/hotel/websites/payouts/${id}/undo`, body),
+    // Empty nights (js/hotel-empty-nights.js). body: { room_type_id, from, to, days, today, price }
+    hotelEmptyNights:        (days, today) => request('GET',  `/hotel/empty-nights?days=${days}&today=${today}`),
+    hotelSetSpecialPrice:    (body) => request('POST', '/hotel/empty-nights', body),
+    hotelRemoveSpecialPrice: (body) => request('POST', '/hotel/empty-nights/remove', body),
+    hotelSaveEmptyNightSettings: (body) => request('PUT', '/hotel/empty-nights/settings', body),
+    hotelSaveBilling:    (body)     => request('PUT',    '/hotel/billing', body),
+    hotelSaveCurrencies: (body)     => request('PUT',    '/hotel/currencies', body),
+    hotelBookings:       (params)   => request('GET',    `/hotel/bookings?${new URLSearchParams(params)}`),
+    hotelCreateBooking:  (body)     => request('POST',   '/hotel/bookings', body),
+    // Bookings from a file (js/hotel-import.js)
+    hotelImportRead:     (body)     => request('POST',   '/hotel/booking-import/read', body), // { name, content: base64 }
+    hotelImportCheck:    (body)     => request('POST',   '/hotel/booking-import/check', body), // { rows, rooms, date_order, today }
+    hotelImportSave:     (body)     => request('POST',   '/hotel/booking-import', body), // the same, 25 rows at most
+    hotelBooking:        (id, today) => request('GET',   `/hotel/bookings/${id}?today=${today}`),
+    hotelUpdateBooking:  (id, body) => request('PUT',    `/hotel/bookings/${id}`, body),
+    hotelUpdateGuest:    (id, body) => request('PUT',    `/hotel/bookings/${id}/guest`, body),
+    hotelBookingStatus:  (id, body) => request('PATCH',  `/hotel/bookings/${id}/status`, body),
+    hotelAvailability:   (params)   => request('GET',    `/hotel/availability?${new URLSearchParams(params)}`),
+    hotelPriceItems:     ()         => request('GET',    '/hotel/price-items'), // services in the Price Check window (js/hotel-price-check.js)
+    hotelCalendar: (from, days, today) => request('GET', `/hotel/calendar?from=${from}&days=${days}&today=${today}`),
+    hotelOverview:       (today)    => request('GET',    `/hotel/overview?today=${today}`),
+    hotelFrontDesk:      (today)    => request('GET',    `/hotel/front-desk?today=${today}`),
+    hotelDeskRooms:      (today)    => request('GET',    `/hotel/front-desk/rooms?today=${today}`),
+    hotelCheckIn:        (id, body) => request('POST',   `/hotel/bookings/${id}/check-in`, body),
+    hotelUndoCheckIn:    (id, body) => request('POST',   `/hotel/bookings/${id}/undo-check-in`, body),
+    hotelCheckOut:       (id, body) => request('POST',   `/hotel/bookings/${id}/check-out`, body),
+    hotelQuoteDeparture: (id, date, today) => request('GET', `/hotel/bookings/${id}/departure?check_out=${date}&today=${today}`),
+    hotelChangeDeparture: (id, body) => request('PUT',   `/hotel/bookings/${id}/departure`, body),
+    hotelQuoteGuests:    (id, guests, charge, today) => request('GET', `/hotel/bookings/${id}/guest-count?${new URLSearchParams([...Object.entries(guests).map(([line, n]) => [`guests[${line}]`, n]), ['charge', charge ? 1 : 0], ['today', today]])}`), // guests: { booking line id: number }
+    hotelChangeGuests:   (id, body) => request('PUT',    `/hotel/bookings/${id}/guest-count`, body),
+    hotelQuoteRoom:      (id, params) => request('GET',  `/hotel/bookings/${id}/rooms?${new URLSearchParams(params)}`), // one more room during the stay
+    hotelAddRoom:        (id, body) => request('POST',   `/hotel/bookings/${id}/rooms`, body),
+    hotelQuoteMove:      (stayId, room, today) => request('GET', `/hotel/stays/${stayId}/move?room_id=${room}&today=${today}`),
+    hotelMoveStay:       (stayId, body) => request('POST', `/hotel/stays/${stayId}/move`, body),
+    hotelBill:           (id, today) => request('GET',   `/hotel/bookings/${id}/bill?today=${today}`),
+    hotelAddCharge:      (id, body) => request('POST',   `/hotel/bookings/${id}/charges`, body),
+    hotelRemoveCharge:   (id, chargeId, body) => request('POST', `/hotel/bookings/${id}/charges/${chargeId}/remove`, body),
+    hotelRemoveMeal:     (id, billId, body) => request('POST', `/hotel/bookings/${id}/restaurant-bills/${billId}/remove`, body),
+    hotelSetDiscount:    (id, body) => request('PUT',    `/hotel/bookings/${id}/discount`, body),
+    hotelBillTo:         (id, body) => request('PUT',    `/hotel/bookings/${id}/bill-to`, body), // { bill_to: guest | stay | all }
+    hotelBillDo:         (id, what, body) => request('POST', `/hotel/bookings/${id}/bill/${what}`, body), // payments | give-back | reopen | close
+    hotelSetSource:      (id, body) => request('PUT',    `/hotel/bookings/${id}/source`, body),
+    hotelRemoveDiscount: (id, today) => request('DELETE', `/hotel/bookings/${id}/discount?today=${today}`),
+    hotelReport: (report, params) => request('GET', `/hotel/reports/${report}?${new URLSearchParams(params)}`),
+    hotelReportFilePath: (report, format, params) => `/hotel/reports/${report}/${format}?${new URLSearchParams(params)}`,
+    hotelHousekeeping:         (today) => request('GET',  `/hotel/housekeeping?today=${today}`),
+    hotelHousekeepingAssign:   (body)  => request('POST', '/hotel/housekeeping/assign', body),
+    hotelHousekeepingSettings: (body)  => request('PUT',  '/hotel/housekeeping/settings', body),
+    hotelHousekeepingDo: (roomId, what, body) => request('POST', `/hotel/housekeeping/${roomId}/${what}`, body), // start | finish | undo
+    // Guest requests (js/hotel-requests.js)
+    hotelRequests:        (params) => request('GET', `/hotel/requests?${new URLSearchParams(params)}`), // page, per_page and q are for the finished ones
+    hotelRequestAdd:      (body) => request('POST', '/hotel/requests', body), // { stay_id, items: [{ item_id, quantity }], note }
+    hotelRequestDo: (id, what, body) => request('POST', `/hotel/requests/${id}/${what}`, body), // accept | give | finish | lost | cancel
+    hotelMessages:       (bookingId)       => request('GET',  `/hotel/bookings/${bookingId}/messages`),
+    hotelSendMessage:    (bookingId, body) => request('POST', `/hotel/bookings/${bookingId}/messages`, body),
+    hotelNotice:         (bookingId, body) => request('POST', `/hotel/bookings/${bookingId}/notice`, body), // { to, subject, text }, js/hotel-guest-mail.js
+    hotelMessageSettings:     ()           => request('GET',  '/hotel/message-settings'),
+    hotelSaveMessageSettings: (body)       => request('PUT',  '/hotel/message-settings', body),
+    hotelProblems:        (params) => request('GET', `/hotel/housekeeping/problems?${new URLSearchParams(params)}`),
+    hotelProblemReport:   (body) => request('POST', '/hotel/housekeeping/problems', body),
+    hotelProblemDo: (id, what, body) => request('POST', `/hotel/housekeeping/problems/${id}/${what}`, body), // fix | reopen
+    hotelCleaningHistory: (params) => request('GET', `/hotel/housekeeping/history?${new URLSearchParams(params)}`),
+    hotelGuests:         (q)        => request('GET',    `/hotel/guests?q=${encodeURIComponent(q)}`),
 
     // User Management
     memberMe:    ()                  => request('GET',    '/me'),

@@ -74,6 +74,21 @@ class PosNotification extends Model
 
     public const TYPE_INGREDIENT_CHECK = 'ingredient_check';
 
+    /** Hotel: see HotelNotificationService. */
+    public const TYPE_HOTEL_BOOKING_NEW = 'hotel_booking_new';
+
+    public const TYPE_HOTEL_ARRIVAL_LATE = 'hotel_arrival_late';
+
+    public const TYPE_HOTEL_CHECKOUT_LATE = 'hotel_checkout_late';
+
+    public const TYPE_HOTEL_TOUR_NEW = 'hotel_tour_new';
+
+    public const TYPE_HOTEL_TOUR_SOON = 'hotel_tour_soon';
+
+    public const TYPE_HOTEL_TOUR_NO_DRIVER = 'hotel_tour_no_driver';
+
+    public const TYPE_HOTEL_TOUR_NOT_DONE = 'hotel_tour_not_done';
+
     protected $table = 'pos_notifications';
 
     protected $fillable = [

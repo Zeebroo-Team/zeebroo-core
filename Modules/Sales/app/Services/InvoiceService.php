@@ -15,6 +15,7 @@ use Modules\Product\Models\ProductStockLayer;
 use Modules\Product\Services\ProductSerialService;
 use Modules\Sales\Models\Invoice;
 use Modules\Sales\Models\InvoiceItem;
+use Modules\Sales\Models\SalesOrder;
 
 class InvoiceService
 {
@@ -180,10 +181,12 @@ class InvoiceService
         }
 
         return DB::transaction(function () use ($invoice, $data, $items) {
-            // Stock was already taken out when this invoice was paid, so editing a
-            // paid invoice must only move stock by the change in quantities.
-            $wasPaid   = $invoice->status === Invoice::STATUS_PAID;
-            $oldQtyMap = $wasPaid ? $this->productQuantities($invoice) : [];
+            // Stock was already taken out when this invoice was paid, or when the sales
+            // order it came from was confirmed, so editing it must only move stock by
+            // the change in quantities.
+            $wasPaid    = $invoice->status === Invoice::STATUS_PAID;
+            $stockTaken = $wasPaid || $this->stockTakenBySalesOrder($invoice);
+            $oldQtyMap  = $stockTaken ? $this->productQuantities($invoice) : [];
 
             if (filled($data['invoice_number'] ?? '')) {
                 $invoice->invoice_number = trim($data['invoice_number']);
@@ -202,14 +205,25 @@ class InvoiceService
             $this->syncItems($invoice, $items);
             $this->recalculateTotals($invoice, $data);
 
-            if ($wasPaid) {
+            if ($stockTaken) {
                 $this->applyStockDelta($oldQtyMap, $this->productQuantities($invoice->fresh()));
+            }
+            if ($wasPaid) {
                 // Serials added to / taken off a paid invoice
                 $this->serials()->syncInvoice($invoice);
             }
 
             return $invoice->fresh();
         });
+    }
+
+    /**
+     * SalesOrderService::confirm() takes the stock out and links the invoice it makes,
+     * so an invoice linked to a sales order must not take the same stock again.
+     */
+    private function stockTakenBySalesOrder(Invoice $invoice): bool
+    {
+        return SalesOrder::query()->where('invoice_id', $invoice->id)->exists();
     }
 
     /**
@@ -287,6 +301,7 @@ class InvoiceService
             $invoice->update(['status' => Invoice::STATUS_PAID]);
 
             $invoice->load('items.product');
+            $stockTaken = $this->stockTakenBySalesOrder($invoice);
 
             foreach ($invoice->items as $item) {
                 if (!$item->product_id || !$item->product) {
@@ -298,7 +313,9 @@ class InvoiceService
                     continue;
                 }
 
-                $this->stockConsumption->consumeFifo($item->product, $qty);
+                if (!$stockTaken) {
+                    $this->stockConsumption->consumeFifo($item->product, $qty);
+                }
 
                 if ($business && $item->product->is_subscription) {
                     $this->subscriptions->createForInvoiceLine(

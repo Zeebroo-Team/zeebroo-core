@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Modules\Restaurant\Http\Controllers\Concerns\PagesLists;
 use Modules\Restaurant\Http\Controllers\Concerns\ResolvesRestaurantBusiness;
 use Modules\Restaurant\Models\Ingredient;
 use Modules\Restaurant\Models\IngredientBatch;
@@ -15,7 +16,7 @@ use Modules\Restaurant\Services\IngredientStockService;
 
 class IngredientApiController extends Controller
 {
-    use ResolvesRestaurantBusiness;
+    use PagesLists, ResolvesRestaurantBusiness;
 
     public function __construct(
         private readonly IngredientStockService $stockService,
@@ -204,9 +205,8 @@ class IngredientApiController extends Controller
             return response()->json(['error' => 'Not found'], 404);
         }
 
-        $transactions = StockTransaction::where('ingredient_id', $ingredient->id)
-            ->latest()->latest('id')
-            ->paginate(30)
+        $query = StockTransaction::where('ingredient_id', $ingredient->id)->latest()->latest('id');
+        $transactions = $this->pageOf($request, 30, fn (int $size, ?int $page) => $query->paginate($size, ['*'], 'page', $page))
             ->through(fn (StockTransaction $t) => $t->toArray() + ['type_label' => $t->typeLabel()]);
 
         return response()->json($transactions);

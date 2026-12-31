@@ -20,9 +20,10 @@ final class LeadImportReader
     public const EXTENSIONS = ['csv', 'txt', 'tsv', 'xlsx', 'xls'];
 
     /**
+     * @param string $what what the rows are, for the messages
      * @return array{headers: list<string>, rows: array<int, list<string>>} rows keyed by their line number in the file
      */
-    public function read(string $path, string $extension): array
+    public function read(string $path, string $extension, string $what = 'leads'): array
     {
         $table = in_array(strtolower($extension), ['xlsx', 'xls'], true)
             ? $this->readSpreadsheet($path)
@@ -30,7 +31,7 @@ final class LeadImportReader
 
         $headerRow = array_shift($table);
         if ($headerRow === null || $this->isBlank($headerRow)) {
-            throw ValidationException::withMessages(['file' => 'The file is empty — the first row must hold the column names.']);
+            throw ValidationException::withMessages(['file' => 'The file is empty - the first row must hold the column names.']);
         }
 
         $headers = [];
@@ -54,7 +55,7 @@ final class LeadImportReader
         }
 
         if ($rows === []) {
-            throw ValidationException::withMessages(['file' => 'The file has a header row but no leads.']);
+            throw ValidationException::withMessages(['file' => "The file has a header row but no {$what}."]);
         }
 
         return ['headers' => $headers, 'rows' => $rows];

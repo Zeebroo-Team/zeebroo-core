@@ -1,0 +1,30 @@
+/* Hotel > Guest Requests (js/hotel-requests.js). The table and phone cards are the ones of hotel-rooms.css and hotel-housekeeping.css. */
+.hrq-item { max-width: 280px; }
+.htl-table td small.hrq-note { white-space: pre-line; overflow-wrap: anywhere; }
+.hrq-find { margin-bottom: 14px; }
+.hbk-sum-row.hrq-pick { align-items: center; }
+.hbk-sum-row.hrq-pick .htl-info b { display: block; text-align: left; font-size: 13px; font-weight: 500; color: var(--mac-text); overflow-wrap: anywhere; }
+.hrq-pick small { font-size: 11.5px; color: var(--mac-muted); }
+.hrq-pick.is-on .hbk-stepper b { font-weight: 700; color: var(--mac-accent); }
+/* Front Desk (js/hotel-front-desk.js): room for one more button on a card, and the open requests at check-out */
+#hfd-list .htl-cards { grid-template-columns: repeat(auto-fill, minmax(min(310px, 100%), 1fr)); }
+.hfd-warn i { margin-right: 4px; color: #ff9500; }
+.hbk-sum-row.hfd-request { align-items: center; }
+.hbk-sum-row.hfd-request .htl-info b { display: block; text-align: left; font-size: 13px; font-weight: 600; color: var(--mac-text); overflow-wrap: anywhere; }
+.hfd-request small { font-size: 11.5px; color: var(--mac-muted); }
+.hfd-request .hhk-acts { width: auto; flex-shrink: 0; }
+/* Kind of item, in the Services & Items form (js/hotel-rooms.js) */
+.hrq-kinds { grid-template-columns: repeat(3, 1fr); }
+
+@media (max-width: 700px) {
+  .hbk-sum-row.hfd-request { flex-wrap: wrap; }
+  .hfd-request .htl-info, .hfd-request .hhk-acts { flex: 1 0 100%; }
+  #hrq-list { padding: 12px; }
+  .hrq-item { max-width: none; }
+  #hrq-new { flex: 1; justify-content: center; height: 40px; }
+  #hrq-window { max-width: calc(100vw - 24px); }
+  #hrq-window .hbk-pack { min-height: 46px; }
+  #hrq-window .hbk-stepper button { width: 42px; height: 38px; }
+  #hrq-window .po-field-input { font-size: 16px; } /* smaller text makes an iPhone zoom in */
+  .hrq-kinds { grid-template-columns: 1fr; }
+}

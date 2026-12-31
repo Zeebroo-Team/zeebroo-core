@@ -6,7 +6,7 @@
 // A business with no menus sells every dish all day, as before.
 window.RstMenus = (() => {
   const DAYS  = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']; // day number = index + 1
-  const TYPES = { dine_in: 'Dine in', takeaway: 'Takeaway', delivery: 'Delivery' };
+  const TYPES = { dine_in: 'Dine in', takeaway: 'Takeaway', delivery: 'Delivery', room_service: 'Room service' };
 
   const st = { rows: [], q: '', seq: 0, busy: false };
   // The window: the menu being edited (null = new), all dishes, and the picked ones in menu order
@@ -96,14 +96,14 @@ window.RstMenus = (() => {
         <div class="rsv-meta">
           <span><i class="fa fa-calendar"></i>${daysText(m.days)}</span>
           <span><i class="fa fa-clock"></i>${hoursText(m)}</span>
-          <span><i class="fa fa-receipt"></i>${m.order_types.map(t => TYPES[t]).join(', ')}</span>
+          <span><i class="fa fa-receipt"></i>${m.order_types.filter(t => t !== 'room_service' || hasFeature('hotel_management')).map(t => TYPES[t]).join(', ')}</span>
           <span><i class="fa fa-utensils"></i>${m.items.length} item${m.items.length === 1 ? '' : 's'}</span>
         </div>
         ${m.description ? `<div class="rsv-notes" title="${escAttr(m.description)}">${escHtml(m.description)}</div>` : ''}
       </div>
       <span class="rmn-badge ${cls}">${label}</span>
       <div class="rsv-acts">${move}
-        <button type="button" class="rsv-btn" data-rmn-act="toggle">${m.is_active ? 'Turn off' : 'Turn on'}</button>
+        <button type="button" class="rsv-btn" data-rmn-act="toggle" title="${m.is_active ? 'Stop using this menu for now' : 'Use this menu again'}">${m.is_active ? 'Turn off' : 'Turn on'}</button>
         <button type="button" class="rsv-btn" data-rmn-act="design" title="Online page, QR code and printed menu">Design</button>
         <button type="button" class="rsv-btn icon" data-rmn-act="edit" title="Edit"><i class="fa fa-pen"></i></button>
         <button type="button" class="rsv-btn icon" data-rmn-act="copy" title="Duplicate"><i class="fa fa-copy"></i></button>
@@ -476,6 +476,7 @@ window.RstMenus = (() => {
   list.addEventListener('pointerup', endDrag);
   list.addEventListener('pointercancel', endDrag);
 
+  window.SearchSelect?.enhance($('#rst-pos-menu'), { search: true, searchText: 'Search menus…', emptyText: 'No menus found', minWidth: 320 });
   $('#rst-pos-menu').addEventListener('change', e => choose(e.target.value));
   $('#rst-pos-grid').addEventListener('click', e => {
     const btn = e.target.closest('[data-rmn-pick]');

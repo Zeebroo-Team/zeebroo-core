@@ -37,6 +37,7 @@ class RestaurantSettingsApiController extends Controller
             'service_charge.dine_in'  => ['nullable', 'numeric', 'min:0', 'max:100'],
             'service_charge.takeaway' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'service_charge.delivery' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'service_charge.room_service' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'tax_rule_ids'            => ['sometimes', 'array'],
             'tax_rule_ids.*'          => ['string', 'max:36'],
             'stations'                => ['sometimes', 'array', 'max:' . RestaurantSettingsService::MAX_STATIONS],

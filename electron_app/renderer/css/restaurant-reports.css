@@ -8,6 +8,7 @@
 .rrp-pages button:hover { color: var(--text); }
 .rrp-pages button.active { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
 .rrp-custom { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-muted); }
+.rrp-custom[hidden] { display: none; }
 .rrp-custom input {
   padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px;
   background: var(--surface); color: var(--text); font: inherit; font-size: 12.5px;
@@ -44,6 +45,9 @@ body.dark .rrp-custom input { color-scheme: dark; }
 .rrp-tile { padding: 12px 14px; border: 1px solid var(--border-light); border-radius: 12px; background: var(--surface); min-width: 0; }
 .rrp-tile span, .rrp-tile small { display: block; font-size: 12px; color: var(--text-muted); }
 .rrp-tile small { font-size: 11px; }
+.rrp-tile small i { margin-right: 4px; font-size: 9px; }
+.rrp-tile small i.up { color: #16a34a; }
+.rrp-tile small i.down { color: #dc2626; }
 .rrp-tile b { display: block; margin: 3px 0 2px; font-size: 20px; font-weight: 700; color: var(--text); overflow-wrap: anywhere; }
 .rrp-tile.bad b i { margin-right: 6px; font-size: 14px; color: #dc2626; }
 .rrp-note { margin-bottom: 0; font-size: 12px; line-height: 1.5; color: var(--text-muted); }

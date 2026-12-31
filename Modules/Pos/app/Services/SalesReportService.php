@@ -7,6 +7,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Modules\Business\Models\Business;
+use Modules\Hotel\Services\HotelPaymentService;
 use Modules\Pos\Models\Sale;
 
 /**
@@ -63,8 +64,9 @@ class SalesReportService
 
         $posTotal     = (float) $posCompleted->sum('total');
         $posDiscounts = (float) $posCompleted->sum(fn ($s) => $this->saleDiscount($s));
+        // is_settled is about the deposit account, not the customer: unpaid credit sales have it too
         $creditOpen   = (float) $posCompleted
-            ->filter(fn ($s) => $s->payment_method === Sale::PAYMENT_CREDIT && ! $s->is_settled)
+            ->filter(fn ($s) => $s->payment_method === Sale::PAYMENT_CREDIT)
             ->sum(fn ($s) => max(0, (float) $s->total - (float) $s->amount_paid));
 
         // Per-sale fan-out: trend, payment mix, branch, cashier, counter, channel, heatmap, customers.
@@ -80,6 +82,8 @@ class SalesReportService
         $discountedCount = 0;
         $walkinCount     = 0;
         $largestSale     = 0.0;
+
+        $hotelPaid = HotelPaymentService::methodsOfSales($business, $posCompleted->filter(fn ($s) => (float) ($s->job_advance_amount ?? 0) > 0)->pluck('id')->all());
 
         foreach ($posCompleted as $s) {
             $amt  = (float) $s->total;
@@ -110,7 +114,10 @@ class SalesReportService
             // A repair job's advance, paid when the job was taken in
             $advance = min($amt - $gift, (float) ($s->job_advance_amount ?? 0));
             if ($advance > 0) {
-                $this->bump($byPayment, 'job_advance', $advance);
+                // A hotel bill shows how the guest paid it
+                foreach ($hotelPaid[$s->id] ?? null ?: ['' => $advance] as $method => $part) {
+                    $this->bump($byPayment, $method === '' ? 'job_advance' : 'hotel_'.$method, $part);
+                }
             }
             $rest = $amt - $gift - $advance;
             if ($rest > 0 || ($gift <= 0 && $advance <= 0)) {
@@ -620,7 +627,7 @@ class SalesReportService
             $rows[$k]['pos_count']++;
             $rows[$k]['pos_total'] += $amt;
             $rows[$k]['discounts'] += $this->saleDiscount($s);
-            if ($s->payment_method === Sale::PAYMENT_CREDIT && ! $s->is_settled) {
+            if ($s->payment_method === Sale::PAYMENT_CREDIT) {
                 $rows[$k]['credit_due'] += max(0, $amt - (float) $s->amount_paid);
             }
             $pay = (string) $s->payment_method;
@@ -1237,6 +1244,11 @@ class SalesReportService
         $labels = Sale::paymentMethodLabels() + [
             'gift_card'     => 'Gift card',
             'job_advance'   => 'Job advance',
+            'hotel_cash'    => 'Hotel - cash',
+            'hotel_card'    => 'Hotel - card',
+            'hotel_bank'    => 'Hotel - bank transfer',
+            'hotel_website' => 'Hotel - booking website',
+            'hotel_other'   => 'Hotel - other',
             'bank_transfer' => 'Bank transfer',
             'cheque'        => 'Cheque',
             'invoice'       => 'Invoice (unspecified)',

@@ -7,6 +7,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Modules\HRManagement\Models\PayrollCycle;
 use Modules\HRManagement\Models\PayrollItem;
+use Modules\HRManagement\Services\PayrollAttendanceService;
 use Modules\HRManagement\Services\PayrollComputationService;
 use Modules\Pos\Http\Controllers\Api\Concerns\ResolvesPosBusinessForApi;
 
@@ -14,7 +15,10 @@ class PosHrPayrollItemApiController extends Controller
 {
     use ResolvesPosBusinessForApi;
 
-    public function __construct(private readonly PayrollComputationService $computationService) {}
+    public function __construct(
+        private readonly PayrollComputationService $computationService,
+        private readonly PayrollAttendanceService $attendanceService,
+    ) {}
 
     public function recompute(Request $request, PayrollCycle $cycle, PayrollItem $item): JsonResponse
     {
@@ -52,7 +56,7 @@ class PosHrPayrollItemApiController extends Controller
             return response()->json(['message' => 'Employee not found on this item.'], 422);
         }
 
-        $result = $this->computationService->computeEmployee($cycle, $employee, $inputs);
+        $result = $this->computationService->computeEmployee($cycle, $employee, $inputs, $this->attendanceService->forItem($cycle, $item));
 
         $updatedItem = $result['item'];
         $updatedItem->load(['employee', 'components']);
@@ -82,6 +86,8 @@ class PosHrPayrollItemApiController extends Controller
             'net_pay'              => (float) $i->net_pay,
             'net_pay_fmt'          => number_format((float) $i->net_pay, 2, '.', ','),
             'inputs_json'          => $i->inputs_json ?? [],
+            'attendance'           => $i->snapshot_json['attendance'] ?? null,
+            'paid_days'            => $i->snapshot_json['reduction']['actual_days'] ?? null,
             'has_errors'           => $i->status === 'error',
             'errors'               => $i->snapshot_json['errors'] ?? [],
         ];

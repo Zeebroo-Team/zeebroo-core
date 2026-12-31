@@ -2202,6 +2202,10 @@
             'A dedicated restaurant workflow with table management, order tickets, a live kitchen display, and menu management for dine-in and takeaway service.',
             'Point of Sale and Restaurant cover the same checkout role, so only one of the two can be enabled at a time.',
         ]],
+        ['key' => 'hotel_management', 'category' => 'sales', 'name' => 'Hotel Management', 'img' => asset('features/Hotel Desk Management.webp'), 'color' => '#b45309', 'desc' => 'Hotel rooms, prices & room status', 'long' => [
+            'Keep every room of your hotel in one list, with its type, floor, number of guests and price per night.',
+            'See which rooms are available, occupied, being cleaned or under maintenance. Manage them from the Hotel tab in the desktop app.',
+        ]],
         ['key' => 'mail', 'category' => 'communication', 'name' => 'Mail', 'img' => asset('features/mail.png'), 'color' => '#06b6d4', 'desc' => 'Business inbox, templates & scheduled sending', 'long' => [
             'A shared business inbox with reusable templates and scheduled sending, so your team can email customers without leaving the app.',
             'Templates keep tone and formatting consistent, and scheduled sends let you queue a campaign or reminder ahead of time.',

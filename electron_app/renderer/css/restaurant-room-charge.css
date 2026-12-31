@@ -1,0 +1,32 @@
+/* Restaurant payment window: charge the bill to a hotel room (js/restaurant-room-charge.js) */
+#rst-pay-room { flex-basis: 100%; }
+.rrm-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; max-height: 44vh; padding: 2px; overflow-y: auto; }
+.rrm-card {
+  position: relative; min-width: 0; min-height: 56px; padding: 10px 34px 10px 12px; border: 0; border-radius: 10px;
+  background: var(--surface2); color: var(--text); font: inherit; text-align: left; cursor: pointer; box-shadow: 0 0 0 1px var(--border);
+}
+.rrm-card b, .rrm-card small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rrm-card b { font-size: 14px; }
+.rrm-card small { margin-top: 1px; font-size: 12px; color: var(--text-muted); }
+.rrm-card i { position: absolute; top: 12px; right: 11px; font-size: 16px; color: var(--border); }
+.rrm-card.is-on, .rrm-card:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--accent); }
+.rrm-card.is-on i { color: var(--accent); }
+.rrm-find { width: 100%; margin-bottom: 10px; padding: 9px 12px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface2); color: var(--text); font: inherit; font-size: 13px; }
+.rrm-find:focus { outline: none; border-color: var(--accent); }
+.rrm-note { margin: 10px 0 0; font-size: 12.5px; color: var(--text-muted); text-align: center; }
+.rrm-cards > .rrm-note { grid-column: 1 / -1; }
+.rrm-again { display: block; margin: 10px auto 0; padding: 7px 16px; }
+
+/* Room Service orders (js/restaurant-room-service.js) */
+.mac-window.rst-pow-window.rrs-window { width: 520px; }
+.rrs-window .rrm-cards { max-height: 50vh; }
+.rrs-window.mac-zoomed .rrm-cards { max-height: none; } /* full screen: .mac-scroll scrolls */
+#rst-pos-room {
+  flex: 1; min-width: 0; padding: 5px 8px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface2); color: var(--text);
+  font: inherit; font-size: 13px; font-weight: 600; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer;
+}
+#rst-pos-room.is-empty { border-color: var(--accent); color: var(--accent); }
+#rst-pos-room:focus-visible { outline: none; border-color: var(--accent); }
+#rst-pos-room:disabled { border-color: transparent; background: transparent; cursor: default; opacity: 1; }
+.rst-tbl-dot.room_service { background: #14b8a6; }
+.rst-pos-hdr-badge.room_service, .kds-type-badge.room_service { background: rgba(20,184,166,.14); color: #0d9488; }

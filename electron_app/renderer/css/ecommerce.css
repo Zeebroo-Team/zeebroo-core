@@ -32,8 +32,7 @@ body.dark .ecom-pill.live { color: #6ee7b7; border-color: #065f46; background: r
 .ecom-site-visit { display: inline-flex; align-items: center; gap: 7px; padding: 0 14px; border: 0; background: transparent; color: var(--text); font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; transition: background .15s, color .15s; }
 .ecom-site-visit .fa-globe { color: var(--accent); font-size: 13px; }
 .ecom-site-ext { font-size: 10px; opacity: .5; transition: transform .15s, opacity .15s; }
-.ecom-site-visit:hover { background: var(--accent); color: #fff; }
-.ecom-site-visit:hover .fa-globe { color: #fff; }
+.ecom-site-visit:hover { background: color-mix(in srgb, var(--text) 9%, var(--surface)); }
 .ecom-site-visit:hover .ecom-site-ext { opacity: 1; transform: translate(1px, -1px); }
 .ecom-site-visit:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 body.dark .ecom-site-chip { box-shadow: none; }
@@ -413,6 +412,7 @@ body.dark .ecom-st-refunded   { background: rgba(239,68,68,.16); color: #fca5a5;
 /* Status filter chips */
 .ecom-chips { display: flex; gap: 6px; flex-wrap: wrap; }
 .ecom-chip { border: 1px solid var(--border); background: var(--surface); color: var(--text-muted); border-radius: 999px; font-size: 11px; font-weight: 600; padding: 4px 10px; cursor: pointer; }
+.ecom-chip:hover:where(:not(.active)) { background: color-mix(in srgb, var(--text) 9%, var(--surface)); }
 .ecom-chip.active { background: var(--accent); border-color: var(--accent); color: #fff; }
 
 /* Product rows */
@@ -777,7 +777,7 @@ body.dark .ecom-gw-pill.test { color: #fbbf24; }
 .ecom-gw-chip { border: 1px solid var(--border-light); background: var(--surface); color: var(--text); border-radius: 999px; padding: 5px 11px; font-size: 12px; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
 .ecom-gw-chip i { font-size: 11px; color: var(--text-muted); }
 .ecom-gw-chip span { font-size: 11px; color: var(--text-muted); }
-.ecom-gw-chip:hover { border-color: var(--accent); }
+.ecom-gw-chip:hover:where(:not(.on)) { background: color-mix(in srgb, var(--text) 9%, var(--surface)); }
 .ecom-gw-chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
 .ecom-gw-chip.on i, .ecom-gw-chip.on span { color: rgba(255,255,255,.85); }
 .ecom-gw-search { position: relative; width: 220px; }

@@ -57,7 +57,7 @@ class RestaurantReportApiController extends Controller
         $filters  = $request->validate([
             'from' => ['required', 'date_format:Y-m-d'],
             'to'   => ['required', 'date_format:Y-m-d', 'after_or_equal:from'],
-            'type' => ['nullable', 'in:dine_in,takeaway,delivery'],
+            'type' => ['nullable', 'in:dine_in,takeaway,delivery,room_service'],
             'view' => ['nullable', 'string', 'max:20', 'regex:/^[a-z_]+$/'],
             'tz'   => ['nullable', 'string', 'max:64'],
         ]);

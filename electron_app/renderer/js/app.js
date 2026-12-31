@@ -367,6 +367,7 @@ const _sbSubNavs = {
   restaurant:{ tabs:'#panel-restaurant > .fin-subnav .fin-subnav-btn[data-rst]', extras:[
     { btn:'#rb-rst-suppliers', icon:'fa-building-user', label:'Suppliers' },
   ] },
+  hotel:     { tabs:'#panel-hotel .fin-subnav-btn[data-hotel]' },
   mail:      { tabs:'#panel-mail .fin-subnav-btn[data-mail]' },
   crm:       { tabs:'#panel-crm .fin-subnav-btn[data-crmsub]:not([style*="display:none"])', extras:[
     { btn:'#rb-crm-contacts', icon:'fa-address-book',   label:'Contacts', isActive:_sbTabActive('[data-crmsub="contacts"]') },
@@ -393,6 +394,8 @@ const _sbToolViews = [
   ['.fin-subnav-btn[data-svc', { 'rb-svc-requests':'requests', 'rb-svc-catalog':'catalog', 'rb-svc-categories':'categories', 'rb-svc-jobs':'jobs', 'rb-svc-job-templates':'job-templates', 'rb-svc-job-statuses':'job-statuses' }],
   ['.fin-subnav-btn[data-ds', { 'rb-design-all':'all', 'rb-design-social-media':'social-media', 'rb-design-business-card':'business-card' }],
   ['.fin-subnav-btn[data-rst', { 'rb-rst-tables':'tables', 'rb-rst-reservations':'reservations', 'rb-rst-menus':'menus', 'rb-rst-menu-items':'menu-items', 'rb-rst-menu-categories':'menu-categories', 'rb-rst-reports':'reports', 'rb-rst-waste':'waste' }],
+  ['.fin-subnav-btn[data-hotel', { 'rb-hotel-overview':'overview', 'rb-hotel-desk':'desk', 'rb-hotel-calendar':'calendar', 'rb-hotel-bookings':'bookings', 'rb-hotel-cleaning':'housekeeping', 'rb-hotel-requests':'requests', 'rb-hotel-tours':'tours', 'rb-hotel-companies':'companies', 'rb-hotel-reports':'reports' }],
+  ['#panel-hotel[data-view="rooms"] .htl-seg-btn[data-htl-view', { 'rb-hotel-rooms':'rooms', 'rb-hotel-types':'types', 'rb-hotel-seasons':'seasons', 'rb-hotel-packages':'packages', 'rb-hotel-extras':'extras' }],
   ['.fin-subnav-btn[data-mail', { 'rb-mail-compose':'compose', 'rb-mail-sent':'sent', 'rb-mail-templates':'templates', 'rb-mail-filters':'filters', 'rb-mail-scheduled':'scheduled' }],
   ['.fin-subnav-btn[data-crmsub', { 'rb-crm-dashboard':'dashboard', 'rb-crm-pipeline':'relation', 'rb-crm-contacts':'contacts', 'rb-crm-tasks':'tasks' }],
   ['.fin-subnav-btn[data-pmsub', { 'rb-pm-all-projects':'projects' }],
@@ -792,7 +795,7 @@ function activateTab(tabName) {
   $$('.ribbon-tab').forEach(t => t.classList.toggle('active', t.dataset.tab === tabName));
   $$('.ribbon-page').forEach(p => p.classList.toggle('active', p.dataset.page === tabName));
 
-  const panelMap = { home: 'panel-home', pos: 'panel-pos', sales: 'panel-sales', inventory: 'panel-inventory', finance: 'panel-finance', hr: 'panel-hr', services: 'panel-services', design: 'panel-design', restaurant: 'panel-restaurant', 'rst-pos': 'panel-rst-pos', mail: 'panel-mail', crm: 'panel-crm', automations: 'panel-automations', projects: 'panel-projects', 'my-projects': 'panel-my-projects', 'event-mgmt': 'panel-event-mgmt', ecommerce: 'panel-ecommerce' };
+  const panelMap = { home: 'panel-home', pos: 'panel-pos', sales: 'panel-sales', inventory: 'panel-inventory', finance: 'panel-finance', hr: 'panel-hr', services: 'panel-services', design: 'panel-design', restaurant: 'panel-restaurant', 'rst-pos': 'panel-rst-pos', hotel: 'panel-hotel', mail: 'panel-mail', crm: 'panel-crm', automations: 'panel-automations', projects: 'panel-projects', 'my-projects': 'panel-my-projects', 'event-mgmt': 'panel-event-mgmt', ecommerce: 'panel-ecommerce' };
   $$('.content-panel').forEach(p => p.classList.remove('active'));
   const target = $('#' + (panelMap[tabName] || 'panel-pos'));
   if (target) target.classList.add('active');
@@ -812,8 +815,9 @@ function activateTab(tabName) {
   if (tabName === 'design')     { _dsAllData = []; switchDesignView('studio'); }
   if (tabName === 'restaurant') { switchRstView(_rstFirstView()); }
   if (tabName === 'rst-pos')    { rstPosInit(); }
-  // First visit: open the read-only how-to guide (js/restaurant-guide.js)
-  if (tabName === 'restaurant' || tabName === 'rst-pos') window.rstGuideMaybeOpen?.(tabName);
+  // First visit: open the read-only how-to guide (js/restaurant-guide.js), if this tab has one
+  window.rstGuideMaybeOpen?.(tabName);
+  if (tabName === 'hotel')      { window.HotelTab?.open(); }
   if (tabName === 'mail')      { switchMailView('compose'); }
   if (tabName === 'crm')        { switchCrmView('overview'); }
   if (tabName === 'automations'){ loadAutomations(); }
@@ -3119,7 +3123,7 @@ async function _salSelectSale(id) {
   // Repair job advance, paid when the job was taken in
   const jobAdvAmt = parseFloat(sale.job_advance_amount || 0);
   if (jobAdvAmt > 0.005) {
-    totalsHTML += `<div class="sal-total-row"><span class="label">Job advance</span><span>-${formatMoney(jobAdvAmt, {currency: cur})}</span></div>`;
+    totalsHTML += `<div class="sal-total-row"><span class="label">Advance paid</span><span>-${formatMoney(jobAdvAmt, {currency: cur})}</span></div>`;
   }
   const isCreditSale = sale.payment_method === 'credit';
   if (isCreditSale) {
@@ -4273,15 +4277,26 @@ async function _eodLoad() {
   // ── Cash drawer ───────────────────────────────────────────────────────────
   if (dontSettle && dr) {
     html += `<p class="eod-section-lbl" style="margin-top:4px"><i class="fa fa-cash-register"></i> Cash Drawer</p>`;
-    html += `<div class="eod-summary-bar eod-summary-bar--4">
+    // Tour company cash is inside cash_sales; shown on its own lines when the hotel is on
+    const tour = dr.tour_cash && (dr.tour_cash.paid > 0 || dr.tour_cash.received > 0) ? dr.tour_cash : null;
+    const cashSales = Number(dr.cash_sales || 0) + (tour ? tour.paid - tour.received : 0);
+    html += `<div class="eod-summary-bar ${tour ? '' : 'eod-summary-bar--4'}">
       <div class="eod-stat">
         <p class="eod-stat__label">Opening Float</p>
         <p class="eod-stat__value">${dr.opening_float !== null ? fmt(dr.opening_float) : '—'}</p>
       </div>
       <div class="eod-stat">
         <p class="eod-stat__label">Cash Sales</p>
-        <p class="eod-stat__value">${fmt(dr.cash_sales)}</p>
+        <p class="eod-stat__value">${fmt(cashSales)}</p>
       </div>
+      ${tour ? `<div class="eod-stat">
+        <p class="eod-stat__label">Commission Received</p>
+        <p class="eod-stat__value">${fmt(tour.received)}</p>
+      </div>
+      <div class="eod-stat eod-stat--warn">
+        <p class="eod-stat__label">Paid to Service Providers</p>
+        <p class="eod-stat__value">${fmt(tour.paid)}</p>
+      </div>` : ''}
       <div class="eod-stat eod-stat--warn">
         <p class="eod-stat__label">Withdrawals</p>
         <p class="eod-stat__value">${fmt(dr.total_withdrawals)}</p>
@@ -4291,6 +4306,21 @@ async function _eodLoad() {
         <p class="eod-stat__value">${dr.balance !== null ? fmt(dr.balance) : '—'}</p>
       </div>
     </div>`;
+
+    // USD and EUR notes from hotel guests lie in the drawer too, but are not in the balance
+    if (dr.foreign_cash?.length) {
+      html += `<div class="eod-tbl-wrap"><table class="eod-tbl">
+        <thead><tr><th>Count separately (not in the cash balance)</th><th style="text-align:right">Notes from today</th><th style="text-align:right">Worth</th></tr></thead>
+        <tbody>${dr.foreign_cash.map(f => `<tr>
+          <td>${escHtml(f.currency)} from hotel guests</td>
+          <td style="text-align:right;font-weight:700">${escHtml(formatMoney(f.amount, { currency: f.currency }))}</td>
+          <td style="text-align:right;color:var(--text-muted)">${fmt(f.value)}</td>
+        </tr>`).join('')}${dr.foreign_change > 0 ? `<tr>
+          <td>Change given for these notes (already taken off the cash balance)</td><td></td>
+          <td style="text-align:right;font-weight:700">- ${fmt(dr.foreign_change)}</td>
+        </tr>` : ''}</tbody>
+      </table></div>`;
+    }
 
     if (dr.withdrawals?.length) {
       html += `<div class="eod-tbl-wrap"><table class="eod-tbl">
@@ -7699,7 +7729,7 @@ const _obStepSubs = {
   5: 'Which features do you get?',
 };
 
-// Keep in sync with config/features.php 'list' (17 keys). `required` features are
+// Keep in sync with config/features.php 'list' (18 keys). `required` features are
 // always on server-side, so they show as included regardless of the package.
 const _obFeatureDefs = [
   { key: 'account_management',    img: 'img/features/accounting.jpeg',                name: 'Account Management',   desc: 'Financial accounts & bank management', color: '#22c55e', required: true },
@@ -7712,6 +7742,7 @@ const _obFeatureDefs = [
   { key: 'service_management',    img: 'img/features/service-management.svg',         name: 'Services',             desc: 'Manage appointments & service jobs',   color: '#10b981' },
   { key: 'social_media_campaign', img: 'img/features/social-media-campaign.png',      name: 'Social Campaigns',     desc: 'Create and schedule ad creatives',     color: '#ec4899' },
   { key: 'restaurant',            img: 'img/features/returnt management.jpeg',        name: 'Restaurant',           desc: 'Restaurant POS, orders, menu & kitchen display', color: '#f97316' },
+  { key: 'hotel_management',      img: 'img/features/Hotel Desk Management.webp',        name: 'Hotel Management',     desc: 'Hotel rooms, prices & room status',    color: '#b45309' },
   { key: 'mail',                  img: 'img/features/mail.png',                       name: 'Mail',                 desc: 'Business inbox, templates & scheduled sending', color: '#06b6d4' },
   { key: 'crm',                   img: 'img/features/CRM.jpeg',                        name: 'CRM',                  desc: 'Leads pipeline, contacts & follow-up tasks',    color: '#7c3aed' },
   { key: 'project_management',   img: 'img/features/Project Management.jpeg',         name: 'Projects',             desc: 'Projects, tasks, milestones & kanban boards',  color: '#0284c7' },
@@ -8446,6 +8477,16 @@ function applyFeatureVisibility() {
   // rst_ingredients is left out: Ingredients live in the Inventory tab now
   const rst_any         = rst_pos || rst_orders || rst_floor || rst_menu || rst_kitchen || rst_reports;
 
+  // ── Hotel ──
+  const hotel_rooms    = bf('hotel_management') && mp('hotel_rooms');
+  const hotel_bookings = bf('hotel_management') && mp('hotel_bookings');
+  const hotel_desk     = bf('hotel_management') && mp('hotel_front_desk');
+  const hotel_reports  = bf('hotel_management') && mp('hotel_reports');
+  const hotel_clean    = bf('hotel_management') && mp('hotel_housekeeping');
+  const hotel_tours    = bf('hotel_management') && mp('hotel_tours');
+  const hotel_firms    = bf('hotel_management') && mp('hotel_companies');
+  const hotel_any      = hotel_firms || hotel_rooms || hotel_bookings || hotel_desk || hotel_clean || hotel_tours || hotel_reports;
+
   // ── Mail ──
   const mail_inbox     = bf('mail') && mp('mail_inbox');
   const mail_compose   = bf('mail') && mp('mail_compose');
@@ -8500,6 +8541,7 @@ function applyFeatureVisibility() {
     design:     design_all,
     restaurant: rst_any,
     'rst-pos':  rst_pos,
+    hotel:      hotel_any,
     services:   svc_any,
     mail:       mail_any,
     crm:        crm_any,
@@ -8557,6 +8599,21 @@ function applyFeatureVisibility() {
   grp('#rb-eod-open',       sal_eod);                                // Settlement
   grp('#rb-qt-new',         sal_qt_new);                             // Quotations
 
+  // ── Hotel ribbon groups and tabs ──
+  const hotel_view = hotel_desk || hotel_bookings || hotel_clean || hotel_rooms; // the Overview
+  grp('#rb-hotel-overview', hotel_view);
+  grp('#rb-hotel-desk',     hotel_desk);
+  grp('#rb-hotel-bookings', hotel_bookings);
+  grp('#rb-hotel-rooms',    hotel_rooms);
+  grp('#rb-hotel-types',    hotel_rooms);
+  grp('#rb-hotel-reports',  hotel_reports);
+  grp('#rb-hotel-cleaning', hotel_clean);
+  grp('#rb-hotel-tours',    hotel_tours);
+  grp('#rb-hotel-companies', hotel_firms);
+  $$('#panel-hotel .fin-subnav-btn[data-hotel]').forEach(b => {
+    b.style.display = ({ overview: hotel_view, desk: hotel_desk, requests: hotel_desk, rooms: hotel_rooms, housekeeping: hotel_clean, tours: hotel_tours, companies: hotel_firms, reports: hotel_reports }[b.dataset.hotel] ?? hotel_bookings) ? '' : 'none';
+  });
+
   // ── Services / Repair Jobs (permissions + Settings → General on/off switches) ──
   state._svcPerms = { svc_requests, svc_catalog, svc_categories, pos_checkout };
   _applyServiceAreas();
@@ -8564,6 +8621,8 @@ function applyFeatureVisibility() {
   // ── If currently on a hidden tab, go home (or the first tab still allowed) ──
   if (!home_any  && _activeTab() === 'home')     activateTab('home');
   if (!svc_any  && _activeTab() === 'services') activateTab('home');
+  if (!hotel_any && _activeTab() === 'hotel') activateTab('home');
+  window.HotelTab?.refreshAlerts(); // another business, feature or permission
   if (!mail_any && _activeTab() === 'mail')     activateTab('home');
   if (!crm_any   && _activeTab() === 'crm')        activateTab('home');
   if (!evt_enabled && _activeTab() === 'event-mgmt') activateTab('home');
@@ -8680,7 +8739,7 @@ function applyFeatureVisibility() {
     const _hgF = $('#rb-home-expenses')?.closest('.ribbon-group');
     if (_hgF) _hgF.style.display = (mp('home_btn_expenses') || mp('home_btn_profit') || (bf('human_resources') && mp('home_btn_payroll'))) ? '' : 'none';
     const _hgT = $('#rb-home-settings')?.closest('.ribbon-group');
-    if (_hgT) _hgT.style.display = ''; // Refresh is always available, so the Tools group never hides
+    if (_hgT) _hgT.style.display = (mp('home_btn_settings') || mp('home_btn_help')) ? '' : 'none';
   }
 
   // ── Home KPI pills ──────────────────────────────────────────────────────────
@@ -8820,7 +8879,8 @@ function applyFeatureVisibility() {
     if (salGrps[2]) salGrps[2].style.display = mp('sal_btn_returns') ? '' : 'none';
     if (salGrps[3]) salGrps[3].style.display = (bf('point_of_sale') && mp('sal_btn_eod')) ? '' : 'none';
     if (salGrps[4]) salGrps[4].style.display = (mp('sal_btn_qt_new')||mp('sal_btn_qt_refresh')) ? '' : 'none';
-    if (salGrps[5]) salGrps[5].style.display = mp('sal_tab_orders') ? '' : 'none'; }
+    const _sgData = $('#rb-sal-refresh')?.closest('.ribbon-group'); // Refresh sits last, after Guide
+    if (_sgData) _sgData.style.display = mp('sal_btn_refresh') ? '' : 'none'; }
   // ── Sales panel: sub-nav tab gating with fallback ──
   { const _salTabPerms = { transactions: mp('sal_tab_transactions'), history: mp('sal_tab_history'), credits: mp('sal_tab_transactions'), quotes: mp('sal_tab_quotes'), invoices: mp('sal_tab_invoices'), orders: mp('sal_tab_orders'), subscriptions: mp('sal_tab_subscriptions'), rentals: mp('sal_tab_rentals'), reverts: mp('sal_tab_transactions'), cheques: mp('sal_tab_transactions'), installments: mp('sal_tab_transactions') };
     $$('.sal-view-btn').forEach(b => { b.style.display = _salTabPerms[b.dataset.salView] ? '' : 'none'; });
@@ -8981,6 +9041,8 @@ function applyFeatureVisibility() {
   grp('#rb-rst-pos-go-rst',   rst_pos);   // Navigate group
   btn('#rb-rst-pos-takeaway', rst_pos);
   btn('#rb-rst-pos-tables',   rst_pos);
+  btn('#rb-rst-pos-room',     rst_pos && bf('hotel_management'));
+  $$('[data-hotel-only]').forEach(el => { el.style.display = bf('hotel_management') ? '' : 'none'; }); // Room service in lists of order types
   btn('#rb-rst-pos-soldout',  rst_pos);
   btn('#rb-rst-pos-go-rst',   rst_pos);
   btn('#rb-rst-pos-kds',      rst_kitchen);
@@ -12118,6 +12180,14 @@ const _notifIconMap = {
   task_delete_decided:            { icon: 'fa-trash-can',             cls: 'info'    },
   webhook_disabled:               { icon: 'fa-plug-circle-xmark',     cls: 'danger'  },
   loan_deduction_skipped:         { icon: 'fa-wallet',                cls: 'danger'  },
+  // Hotel (hotel-alerts.js)
+  hotel_booking_new:              { icon: 'fa-calendar-check',        cls: 'info'    },
+  hotel_arrival_late:             { icon: 'fa-user-clock',            cls: 'warning' },
+  hotel_checkout_late:            { icon: 'fa-person-walking-luggage', cls: 'danger' },
+  hotel_tour_new:                 { icon: 'fa-taxi',                  cls: 'info'    },
+  hotel_tour_soon:                { icon: 'fa-taxi',                  cls: 'warning' },
+  hotel_tour_no_driver:           { icon: 'fa-user-xmark',            cls: 'warning' },
+  hotel_tour_not_done:            { icon: 'fa-clipboard-question',    cls: 'warning' },
   // CRM (CrmNotifier) — each opens the lead
   crm_lead_new:                   { icon: 'fa-inbox',                 cls: 'info'    },
   crm_lead_forwarded:             { icon: 'fa-share',                 cls: 'info'    },
@@ -12136,7 +12206,9 @@ const _notifIconMap = {
 
 function _notifTimeAgo(dateStr) {
   if (!dateStr) return '';
-  const then = new Date(String(dateStr).replace(' ', 'T'));
+  // The bell gets "2026-12-31 08:00:00" in UTC; other lists send the timezone with it
+  const at = String(dateStr).replace(' ', 'T');
+  const then = new Date(/(Z|[+-]\d\d:?\d\d)$/.test(at) ? at : `${at}Z`);
   if (isNaN(then.getTime())) return '';
   const mins = Math.floor((Date.now() - then.getTime()) / 60000);
   if (mins < 1)  return 'just now';
@@ -12190,11 +12262,13 @@ function _notifPopSkippedLoan(n) {
 }
 
 async function refreshNotifBadge() {
+  window.HotelTab?.refreshAlerts(); // the hotel's red numbers ride the same 60s poll
   const res = await API.notifications({ limit: 1 });
   if (res.status !== 200) return;
   _notif.unread = res.body?.unread_count ?? 0;
   _notifApplyBadge();
   _notifPopSkippedLoan(res.body?.data?.[0]);
+  window.HotelAlerts?.check();
   // The CRM ribbon counters ride the same 60s poll
   window.refreshCrmRibbonBadges?.();
 }
@@ -12259,6 +12333,7 @@ function _notifNavigate(n) {
     case 'ingredient_expiring':
     case 'ingredient_check':
       _rstIngr.soonOnly = true;
+      _rstIngr.page = 1;
       $('#rst-ingr-search').value = '';
       activateTab('inventory');
       switchInvView('ingredients');
@@ -12336,6 +12411,7 @@ function _notifNavigate(n) {
       else window.switchMpView?.('tasks', { refresh: true });
       break;
     default:
+      if (String(n.type).startsWith('hotel_')) { window.HotelAlerts?.open(n); break; }
       // CRM daily inquiry report ready / sent: open it in Daily Inquiries
       if (n.type === 'crm_inquiry_report') {
         if (_activeTab() !== 'crm') activateTab('crm');
@@ -14836,6 +14912,14 @@ const _featDefs = [
       'Servers fire orders straight to the kitchen display, tables show their status at a glance, and the menu (with modifiers and combos) stays in sync with what the kitchen can actually make.',
       'Note: Restaurant and Point of Sale cover the same checkout role, so only one of the two can be installed at a time.',
     ], icon: 'fa-utensils',           color: '#f97316', price: 'Free' },
+  { key: 'hotel_management',     category: 'sales',         name: 'Hotel Management',      img: 'img/features/Hotel Desk Management.webp', desc: 'Hotel rooms, prices & room status', longDesc: [
+      'See every room of your hotel by floor, with its type, number of guests and price for tonight.',
+      'See at a glance which rooms are vacant, occupied, dirty or out of order, and set room types, seasonal rates and packages from the Hotel tab.',
+      'Take bookings for one room or a group, see free rooms on a calendar, and never book the same room twice.',
+      'Check guests in and out at the front desk, take walk-in guests, move a guest to another room or extend a stay.',
+      'Add extra charges such as laundry or minibar to the guest\'s bill, and give a discount with a reason.',
+      'Works alongside Point of Sale or Restaurant, so you can keep selling at the counter or serving meals in the same business.',
+    ], icon: 'fa-hotel',              color: '#b45309', price: 'Free' },
   { key: 'mail',                 category: 'communication', name: 'Mail',                  img: 'img/features/mail.png', desc: 'Business inbox, templates & scheduled sending', longDesc: [
       'A shared business inbox with reusable templates and scheduled sending, so your team can email customers — receipts, follow-ups, promotions — without leaving the app.',
       'Templates keep tone and formatting consistent across the team, and scheduled sends let you queue a campaign or reminder ahead of time instead of sending everything manually.',
@@ -16475,6 +16559,8 @@ async function loadExpensesView() {
     return;
   }
   const sum = d.summary;
+  const tours = d.tour_companies || null; // null while the Hotel feature is off
+  const websites = d.booking_websites || null; // the same, or when no booking website is used
 
   // ── KPI row ──
   const overdueColor = sum.overdue_count > 0 ? '#ef4444' : '#9ca3af';
@@ -16515,6 +16601,13 @@ async function loadExpensesView() {
           <div class="exp-kpi-lbl">Modifications</div>
         </div>
       </div>
+      ${tours ? `<div class="exp-kpi-card">
+        <div class="exp-kpi-icon" style="background:rgba(14,165,233,.12);color:#0ea5e9"><i class="fa fa-taxi"></i></div>
+        <div class="exp-kpi-body">
+          <div class="exp-kpi-val">${formatMoney(tours.paid_month, {currency: cur})}</div>
+          <div class="exp-kpi-lbl">Service Providers, Paid This Month</div>
+        </div>
+      </div>` : ''}
     </div>`;
 
   try {
@@ -16599,6 +16692,41 @@ async function loadExpensesView() {
       </div>`;
   }
 
+  // ── Tour companies ──
+  const toursHtml = !tours ? '' : `
+      <div class="exp-section-card">
+        <div class="tds-section-title"><i class="fa fa-taxi"></i> Service Providers</div>
+        ${tours.companies.map(c => `
+          <div class="exp-pay-row">
+            <div class="exp-pay-icon" style="color:#0ea5e9"><i class="fa fa-handshake"></i></div>
+            <div class="exp-pay-info">
+              <div class="exp-pay-title">${escHtml(c.name)}</div>
+              <div class="exp-pay-meta">${c.to_pay > 0 ? `${formatMoney(c.to_pay, {currency: cur})} still to pay` : 'Nothing to pay'}</div>
+            </div>
+            <div class="exp-pay-amount">${formatMoney(c.paid_month, {currency: cur})}</div>
+          </div>`).join('') || '<div class="tds-empty-hint">Nothing paid this month and nothing to pay</div>'}
+        ${tours.to_pay > 0 ? `
+          <div class="exp-simple-row">
+            <div class="exp-simple-name"><b>Still to pay</b></div>
+            <div class="exp-simple-amount">${formatMoney(tours.to_pay, {currency: cur})}</div>
+          </div>` : ''}
+      </div>`;
+
+  // ── Booking websites ──
+  const websitesHtml = !websites ? '' : `
+      <div class="exp-section-card">
+        <div class="tds-section-title"><i class="fa fa-globe"></i> Booking Website Commission This Month</div>
+        ${websites.websites.map(s => `
+          <div class="exp-pay-row">
+            <div class="exp-pay-icon" style="color:#0ea5e9"><i class="fa fa-globe"></i></div>
+            <div class="exp-pay-info">
+              <div class="exp-pay-title">${escHtml(s.name)}</div>
+              <div class="exp-pay-meta">${s.to_receive > 0 ? `Owes you ${formatMoney(s.to_receive, {currency: cur})}` : 'Nothing to receive'}</div>
+            </div>
+            <div class="exp-pay-amount">${formatMoney(s.month, {currency: cur})}</div>
+          </div>`).join('') || '<div class="tds-empty-hint">No commission this month</div>'}
+      </div>`;
+
   // ── Recent payments ──
   let paymentsHtml = '';
   if (d.recent_payments.length) {
@@ -16647,6 +16775,8 @@ async function loadExpensesView() {
       <div class="exp-col-side">
         ${rentalsHtml}
         ${modsHtml}
+        ${toursHtml}
+        ${websitesHtml}
         ${paymentsHtml}
       </div>
     </div>`;
@@ -19428,7 +19558,13 @@ async function _poPrint(po) {
 
 async function _poAction(id, action) {
   const labels = { place: 'Place Order', receive: 'Receive Goods', cancel: 'Cancel PO' };
-  if (action === 'cancel' && !confirm(`Cancel this purchase order?`)) return;
+  if (action === 'cancel') {
+    const ok = await appConfirm({
+      minimal: true, danger: true, title: 'Cancel this purchase order?',
+      message: 'You will not be able to receive goods for it.', confirmText: 'Cancel PO', cancelText: 'Keep it',
+    });
+    if (!ok) return;
+  }
 
   // Receive goods opens the GRN creation modal instead of auto-receiving
   if (action === 'receive') {
@@ -21954,10 +22090,14 @@ async function _auditSaveCounts() {
 }
 
 async function _auditFinalize(id) {
-  if (!confirm('Finalize this audit? Stock quantities will be updated to match counted values. This cannot be undone.')) return;
+  const ok = await appConfirm({
+    minimal: true, title: 'Finalize this audit?',
+    message: 'Your stock will change to the numbers you counted. This cannot be undone.', confirmText: 'Finalize', cancelText: 'Cancel',
+  });
+  if (!ok) return;
   const res = await API.finalizeAudit(id);
   if (res.status === 200) {
-    toast('Audit finalized — stock updated', 'success');
+    toast('Audit finalized - stock updated', 'success');
     _audit.activeAudit = res.body?.data ?? res.body;
     _auditRenderDetail(_audit.activeAudit);
     _auditLoad();
@@ -32451,6 +32591,7 @@ async function _cmSelectCustomer(id) {
     { label: 'Email',    val: c.email },
     { label: 'Address',  val: c.address },
     { label: 'Industry', val: c.industry },
+    ...(c.id_number ? [{ label: 'ID / Passport', val: c.id_number }] : []),
     { label: 'Notes',    val: c.notes },
     { label: 'Credit Limit', val: _cmCreditLimitHtml(c), raw: true },
   ];
@@ -32976,6 +33117,7 @@ function _cmShowForm(show, customer = null) {
     _cmRenderPwHint(customer);
     $('#cm-f-address').value = customer?.address ?? '';
     $('#cm-f-industry').value = customer?.industry ?? '';
+    $('#cm-f-id-number').value = customer?.id_number ?? '';
     $('#cm-f-notes').value   = customer?.notes   ?? '';
     const custType = customer?.customer_type ?? 'retail';
     const typeRadio = $(`input[name="cm-customer-type"][value="${custType}"]`);
@@ -32995,6 +33137,7 @@ async function _cmSave() {
   const password      = $('#cm-f-password')?.value || '';
   const address       = $('#cm-f-address').value.trim() || null;
   const industry      = $('#cm-f-industry').value.trim() || null;
+  const id_number     = $('#cm-f-id-number').value.trim() || null;
   const notes         = $('#cm-f-notes').value.trim() || null;
   const customer_type = $('input[name="cm-customer-type"]:checked')?.value || 'retail';
   const customer_category_id = $('#cm-f-category')?.value || null;
@@ -33022,7 +33165,7 @@ async function _cmSave() {
     }
   }
 
-  const payload = { name, phone, email, address, industry, notes, customer_type, customer_category_id, credit_limit };
+  const payload = { name, phone, email, address, industry, id_number, notes, customer_type, customer_category_id, credit_limit };
   if (password) payload.password = password;
   let res;
   if (_cm.editingId) {
@@ -33140,7 +33283,7 @@ $('#cm-category-filter')?.addEventListener('change', e => {
   _cmLoadList();
 });
 
-['#cm-f-name','#cm-f-phone','#cm-f-email','#cm-f-password','#cm-f-address','#cm-f-industry','#cm-f-notes','#cm-f-credit-limit'].forEach(sel => {
+['#cm-f-name','#cm-f-phone','#cm-f-email','#cm-f-password','#cm-f-address','#cm-f-industry','#cm-f-id-number','#cm-f-notes','#cm-f-credit-limit'].forEach(sel => {
   $(sel)?.addEventListener('keydown', e => { if (e.key === 'Enter' && sel !== '#cm-f-notes') _cmSave(); if (e.key === 'Escape') $('#cm-form-cancel')?.click(); });
 });
 
@@ -43766,6 +43909,8 @@ const _osmModules = [
   { key: 'finance',   name: 'Finance',   icon: 'fa-sack-dollar',       color: '#16a34a' },
   { key: 'hr',        name: 'HR',        icon: 'fa-user-tie',          color: '#db2777' },
   { key: 'services',  name: 'Services',  icon: 'fa-screwdriver-wrench', color: '#0d9488' },
+  { key: 'restaurant', name: 'Restaurant', icon: 'fa-utensils',        color: '#f97316' },
+  { key: 'hotel',     name: 'Hotel',     icon: 'fa-hotel',             color: '#0d9488', viewOnly: true }, // nothing to upload
   { key: 'crm',       name: 'CRM',       icon: 'fa-handshake',         color: '#0a84ff' },
   { key: 'settings',  name: 'Settings',  icon: 'fa-sliders',           color: '#475569' },
   { key: 'other',     name: 'Other',     icon: 'fa-shapes',            color: '#64748b' },
@@ -43788,6 +43933,7 @@ function _osmModuleOf(r) {
     ['finance',   /^\/(expenses|loans|rentals|properties|budgets)(\/|$)/],
     ['hr',        /^\/hr(\/|$)/],
     ['services',  /^\/(service|jobs)(\/|$)/],
+    ['restaurant', /^\/restaurant(\/|$)/],
     ['crm',       /^\/crm(\/|$)/],
   ];
   return (rules.find(([, re]) => re.test(p)) || ['other'])[0];
@@ -43939,7 +44085,7 @@ function _osmRenderOverview() {
     </div>
     <div class="osm-section-title">By section <a data-osm-goto="history">View history <i class="fa fa-arrow-right"></i></a></div>
     <div class="osm-modules">
-      ${_osmModules.filter(m => m.key !== 'other' || counts.other).map(m => {
+      ${_osmModules.filter(m => !m.viewOnly && (m.key !== 'other' || counts.other)).map(m => {
         const c = counts[m.key] || {};
         const any = c.pending || c.failed || c.synced;
         return `<button class="osm-module" data-osm-goto="history" data-osm-module="${m.key}">
@@ -44009,7 +44155,7 @@ function _osmRowHtml(r) {
 function _osmRenderHistory() {
   const rows = _osm.rows;
   const byModule = m => rows.filter(r => m === 'all' || _osmModuleOf(r) === m);
-  $('#osm-module-chips').innerHTML = [{ key: 'all', name: 'All sections', icon: 'fa-layer-group' }, ..._osmModules]
+  $('#osm-module-chips').innerHTML = [{ key: 'all', name: 'All sections', icon: 'fa-layer-group' }, ..._osmModules.filter(m => !m.viewOnly)]
     .filter(m => m.key === 'all' || m.key !== 'other' || byModule('other').length)
     .map(m => `<button class="osm-chip ${_osm.module === m.key ? 'active' : ''}" data-osm-module-chip="${m.key}"><i class="fa ${m.icon}"></i> ${escHtml(m.name)} <span class="n">${byModule(m.key).length}</span></button>`).join('');
   const inModule = byModule(_osm.module);
@@ -44170,6 +44316,35 @@ const _osmSupport = [
       'Job types and job statuses',
     ],
     no: [] },
+  { m: 'restaurant', yes: [
+      'Take dine in, takeaway and delivery orders, with options, combos and notes',
+      'Add dishes to an order that is still pending',
+      'Give a discount before the order is sent',
+      'Take full payment and print the bill (the order and receipt numbers come after the upload)',
+      'Paid orders count in the cash drawer and today\'s summary, and keep the date they were paid',
+      'Orders list - search, filters and order details',
+      'Move an order along (preparing, ready, served) or cancel it',
+      'Kitchen tickets, and orders taken on this PC on its Kitchen Display',
+      'Tables show occupied or free from the orders on this PC',
+      'See dishes, categories, menus and ingredients',
+      'Switch a dish on or off (the POS menu changes after the upload)',
+    ],
+    no: ['Splitting a bill', 'Discount on a sent order', 'Removing a sent dish', 'Moving or merging tables', 'Room service and charging to a room', 'Reservations', 'Marking a dish sold out',
+      'Changing menus and the Menu Designer', 'Delivery services', 'Kitchen Display with separate stations', 'Wastage, expiry dates and stock counts', 'Outsource GRN and returns', 'Reports never opened online', 'New orders from other tills'] },
+  { m: 'hotel', yes: [
+      'Overview - guests in the hotel, rooms and who comes next, as they were when last online',
+      'Front Desk - see who arrives, who leaves and who is in the hotel',
+      'Calendar - free rooms and bookings for the next 2 months, as they were when last online',
+      'Reservations - the latest 100 of each list, with search, filters and booking details',
+      'See and print the bills of guests who are in the hotel (up to 40)',
+      'Housekeeping list and open room problems',
+      'Guest requests - waiting, given and recently finished',
+      'Tours and taxis, their services and providers',
+      'Rooms, room types, prices and packages',
+      'Agents and companies list',
+    ],
+    no: ['New or changed bookings, and Walk-in', 'Check-in and check-out', 'Price Check and checking free rooms', 'Payments, charges and discounts', 'Moving rooms, dates or guests', 'Room and cleaning status', 'Adding or finishing guest requests', 'Booking tours and taxis',
+      'Room and price changes', 'Company invoices and website payouts never opened online', 'Messages to guests', 'Importing bookings', 'Reports never opened online'] },
   { m: 'crm', yes: ['Relations, pipelines, contacts, tasks, follow-ups and the Marketing inbox list', 'New leads, editing leads, assignees and stage checklists', 'Moving leads between stages, hold, resume, won, lost and reopen', 'Follow-ups, tasks and lead messages', 'Full lead details for your 40 most recently updated leads, and any lead you opened'],
     no: ['Creating, sending or approving quotations', 'Forwarding, verifying and merging in the Marketing inbox', 'Importing leads, and attaching files', 'Setup: relations, stages, forms, permissions and org structure', 'CRM reports for dates never opened online'] },
   { m: 'settings', yes: ['Business, general, receipt, tax and invoice settings', 'Users, roles, branches, counters, cashiers', 'Mail and HR settings', 'Notifications'],
@@ -44281,6 +44456,8 @@ window.electronAPI.onOfflineStatus(s => {
   _renderOfflinePill();
   if ($('#offline-sync-modal').style.display === 'flex') _renderOfflinePanel();
   $$('#offline-sync-modal [data-busy]').forEach(_osmBusyLabel);
+
+  if (s.online && !prev.online) window.HotelTab?.online();
 
   // Going offline / online is silent on purpose — the user just keeps working;
   // the status pill is the only sign. Once uploads finish, quietly refresh the numbers.
@@ -44888,6 +45065,7 @@ $('#rb-rst-receipt-printer')?.addEventListener('click', () => { window.openRecei
 // Restaurant POS ribbon page
 $('#rb-rst-pos-takeaway')?.addEventListener('click', () => { activateTab('rst-pos'); _rstPosSwitchTab('takeaway'); });
 $('#rb-rst-pos-delivery')?.addEventListener('click', () => { activateTab('rst-pos'); _rstPosSwitchTab('delivery'); });
+$('#rb-rst-pos-room')?.addEventListener('click', () => { activateTab('rst-pos'); _rstPosSwitchTab('room_service'); window.RstRoomService.start(); });
 // Jump to the first table (dine-in), or to adding tables when there are none.
 $('#rb-rst-pos-tables')?.addEventListener('click',   () => {
   activateTab('rst-pos');
@@ -44934,6 +45112,15 @@ $('#rb-loans').addEventListener('click',      () => { activateTab('finance'); sw
 $('#rb-rentals').addEventListener('click',    () => { activateTab('finance'); switchFinView('rentals'); });
 $('#rb-properties').addEventListener('click', () => { activateTab('finance'); switchFinView('properties'); });
 $('#rb-fin-sales')?.addEventListener('click', () => openSalesReport());
+// Profit Analytics is Home > Profit; without that tab, Sales Reports shows the gross profit
+$('#rb-fin-profit')?.addEventListener('click', () => {
+  const homeTab   = $('.ribbon-tab[data-tab="home"]');
+  const profitTab = $('#panel-home .home-tab-btn[data-home-view="profit"]');
+  const hidden = el => !el || el.style.display === 'none';
+  if (hidden(homeTab) || hidden(profitTab)) { openSalesReport(); return; }
+  activateTab('home');
+  switchHomeView('profit');
+});
 // Reload whichever Finance sub-view is active (falls back to the overview)
 $('#rb-fin-refresh')?.addEventListener('click', () => {
   activateTab('finance');
@@ -46251,6 +46438,7 @@ function _ffcBind(root) {
     if (!node) return;
     const [section, sub] = (node.dataset.mmGoto || '').split(':');
     if (FFC_FIN_VIEWS.includes(section)) { switchFinView(section); return; }
+    if (section === 'hotel') { $('#rb-hotel-tours')?.click(); return; }
     if (section === 'sales') {
       if (sub === 'credits') { activateTab('sales'); _salSwitchView('credits'); }
       else openSalesReport({ source: sub });
@@ -46494,6 +46682,7 @@ function _ffcIncome(d) {
     pos:      year ? inc.year.pos_total : inc.pos.total,
     posCount: year ? inc.year.pos_count : inc.pos.count,
     invoices: year ? inc.year.invoices_paid : inc.invoices.paid,
+    tours:    (year ? inc.year.tours : inc.tours) || null, // null while the Hotel feature is off
   };
 }
 
@@ -46557,10 +46746,11 @@ function _ffcSummaryHtml(d, pf) {
   const year = _ffcState.period === 'year';
   const costs = (Number(s.total_monthly) || 0) * pf;
   const left  = inc ? inc.total - costs : null;
+  const incOf = inc?.tours ? 'POS sales + paid invoices + tour commission' : 'POS sales + paid invoices';
 
   const tiles = [
     inc && { cls: 'inc', icon: 'fa-arrow-trend-up', label: year ? 'Income this year' : 'Income this month',
-      value: _ffcMoney(inc.total), sub: year ? 'POS sales + paid invoices since 1 Jan' : 'POS sales + paid invoices' },
+      value: _ffcMoney(inc.total), sub: year ? `${incOf} since 1 Jan` : incOf },
     { cls: 'exp', icon: 'fa-arrow-trend-down', label: year ? 'Costs this year' : 'Monthly costs', value: _ffcMoney(costs),
       sub: year ? `${pf} month${pf === 1 ? '' : 's'} of recurring costs` : `${(s.recurring_count || 0) + (s.loans_count || 0) + (s.rentals_count || 0)} recurring items` },
     inc && { cls: left >= 0 ? 'net' : 'neg', icon: 'fa-scale-balanced', label: year ? 'Left this year' : 'Left this month',
@@ -46668,6 +46858,8 @@ function renderFinanceFlowMindMap(d, items, pf) {
       { key: 'inv', icon: 'fa-file-invoice', label: 'Invoices', goto: 'sales:invoices', share: _ffcPct(incP.invoices, incP.total),
         value: `${_ffcMoney(incP.invoices)} paid`,
         meta: `${escHtml(inc.invoices.open_fmt)} open (${inc.invoices.open_count})${inc.invoices.overdue_count ? ` · <span class="mm-overdue-badge">${inc.invoices.overdue_count} overdue</span>` : ''}` },
+      ...(incP.tours ? [{ key: 'tour', icon: 'fa-taxi', label: 'Tour Commission', goto: 'hotel:tours', title: 'Open Tours & Taxi', share: _ffcPct(incP.tours.total, incP.total),
+        value: _ffcMoney(incP.tours.total), meta: incP.tours.count ? `${incP.tours.count} payment${incP.tours.count === 1 ? '' : 's'} from service providers` : 'None received yet' }] : []),
       { key: 'quo', icon: 'fa-file-pen', label: 'Quotations', goto: 'sales:quotations', share: 0, pending: true,
         value: `${inc.quotations.open_count} open`,
         meta: `Worth ${escHtml(inc.quotations.open_fmt)} · Win rate ${inc.quotations.win_rate === null ? '-' : inc.quotations.win_rate + '%'}` },
@@ -46685,7 +46877,7 @@ function renderFinanceFlowMindMap(d, items, pf) {
 
   const incNodesHtml = incNodes.map(n => `
     <div class="mm-node mm-node-inc${incP ? '' : ' mm-node-dim'}"
-         data-ffc-share="${n.share || 0}"${n.pending ? ' data-ffc-pending="1"' : ''}${incP ? ` data-mm-goto="${n.goto}" title="Open Sales Reports"` : ''}>
+         data-ffc-share="${n.share || 0}"${n.pending ? ' data-ffc-pending="1"' : ''}${incP ? ` data-mm-goto="${n.goto}" title="${escAttr(n.title || 'Open Sales Reports')}"` : ''}>
       <div class="mm-node-body">
         <div class="mm-node-label">${escHtml(n.label)}</div>
         ${n.value ? `<div class="mm-node-value">${escHtml(n.value)}</div>` : ''}
@@ -46858,6 +47050,7 @@ function _ffcFlowHtml(d, items, pf, root) {
   const sources = inc ? [
     { key: 'pos', label: 'POS Sales', value: inc.pos,      color: '#22c55e', goto: 'sales:pos' },
     { key: 'inv', label: 'Invoices',  value: inc.invoices, color: '#16a34a', goto: 'sales:invoices' },
+    { key: 'tour', label: 'Tour Commission', value: inc.tours?.total || 0, color: '#0ea5e9', goto: 'hotel:tours' },
   ].filter(n => n.value > 0) : [];
   const incTotal = sources.reduce((t, n) => t + n.value, 0);
 
@@ -53069,8 +53262,15 @@ $('#bg-spending-area').addEventListener('click', async e => {
   const delBtn = e.target.closest('.bgs-entry-del[data-actual-id]');
   if (delBtn) {
     if (!_currentBudget) return;
-    if (!confirm('Remove this manual spend entry?')) return;
-    const res = await API.deleteBudgetActual(_currentBudget.id, delBtn.dataset.actualId);
+    // Keep the ids: another budget can be opened while the dialog waits
+    const budgetId = _currentBudget.id;
+    const actualId = delBtn.dataset.actualId;
+    const ok = await appConfirm({
+      minimal: true, danger: true, title: 'Remove this entry?',
+      message: 'The amount will be taken off this budget\'s spending.', confirmText: 'Remove', cancelText: 'Cancel',
+    });
+    if (!ok) return;
+    const res = await API.deleteBudgetActual(budgetId, actualId);
     if (res.status === 200) {
       toast('Entry removed', 'success');
       await loadBudgetSpending();
@@ -53406,14 +53606,20 @@ async function rstLoadOrders(search, status, page) {
   if (!area) return;
   area.innerHTML = '<div class="finance-loading"><i class="fa fa-spinner fa-spin"></i> Loading…</div>';
 
-  const res = await API.rstOrders(_rst.search, _rst.status, _rst.page, $('#rst-order-type')?.value || 'all');
+  const seq = _rst.seq = (_rst.seq || 0) + 1;
+  const res = await API.rstOrders(_rst.search, _rst.status, _rst.page, $('#rst-order-type')?.value || 'all', HotelPager.size());
+  if (seq !== _rst.seq) return; // another page or filter was picked meanwhile
+  const foot = $('#rst-orders-footer');
   if (res.status !== 200) {
+    HotelPager.paint(foot, null);
     area.innerHTML = '<div class="finance-empty"><div class="finance-empty-icon"><i class="fa fa-triangle-exclamation"></i></div><p>Failed to load orders</p></div>';
     return;
   }
 
   const { data: orders = [], meta = {}, status_counts = {}, currency = '' } = res.body;
   _rst.currency = currency;
+  const pages = HotelPager.read(meta, orders.length);
+  _rst.page = pages.current_page;
 
   // Update status tab counts
   const total = Object.values(status_counts).reduce((s, c) => s + c, 0);
@@ -53425,7 +53631,7 @@ async function rstLoadOrders(search, status, page) {
 
   if (!orders.length) {
     area.innerHTML = '<div class="finance-empty"><div class="finance-empty-icon"><i class="fa fa-list-check"></i></div><p>No orders found</p></div>';
-    $('#rst-orders-footer').textContent = '';
+    HotelPager.paint(foot, null);
     return;
   }
 
@@ -53453,9 +53659,9 @@ async function rstLoadOrders(search, status, page) {
     area.appendChild(row);
   });
 
-  const foot = $('#rst-orders-footer');
-  if (foot) foot.textContent = `${meta.total || orders.length} order${meta.total !== 1 ? 's' : ''} · Page ${meta.current_page || 1} of ${meta.last_page || 1}`;
+  HotelPager.paint(foot, pages, ['order', 'orders']);
 }
+if ($('#rst-orders-footer')) HotelPager.mount($('#rst-orders-footer'), page => rstLoadOrders(undefined, undefined, page), $('#rst-orders-area'));
 
 // ── Order Detail Modal ────────────────────────────────────────────────────────
 
@@ -53959,6 +54165,7 @@ $('#rst-om-submit')?.addEventListener('click', async () => {
 
 $('#rst-new-order-btn')?.addEventListener('click', rstOpenCreateModal);
 
+window.SearchSelect?.enhance($('#rst-order-type'), { search: false });
 $('#rst-order-type')?.addEventListener('change', () => rstLoadOrders(_rst.search, _rst.status, 1));
 
 $('#rst-order-search')?.addEventListener('input', function () {
@@ -53986,7 +54193,7 @@ const _rstPos = {
   searchTimer:  null,
   pollTimer:    null,       // interval for per-item kitchen-status polling
   currency:     '',
-  // tableId (number), 'takeaway' / 'delivery' (the new order being typed), or
+  // tableId (number), 'takeaway' / 'delivery' / 'room_service' (the new order being typed), or
   // 'takeaway:12' / 'delivery:12' (an order already sent: 12 is its bill, see js/restaurant-open-orders.js)
   activeTab:    'takeaway',
   carts:        {},         // tabKey → { cart:{key→item}, custName, custPhone }
@@ -53995,8 +54202,8 @@ const _rstPos = {
 
 function _rstPosTabKey(tab) { return String(tab); }
 
-// Takeaway and Delivery hold many orders each; every other tab is a table id.
-function _rstPosIsTableTab(tab) { return !/^(takeaway|delivery)(:|$)/.test(String(tab)); }
+// Takeaway, Delivery and Room Service hold many orders each; every other tab is a table id.
+function _rstPosIsTableTab(tab) { return !/^(takeaway|delivery|room_service)(:|$)/.test(String(tab)); }
 
 // The tab in the bar an open order belongs to: 'takeaway:12' → 'takeaway'.
 function _rstPosBaseTab(tab) { return _rstPosIsTableTab(tab) ? tab : String(tab).split(':')[0]; }
@@ -54008,8 +54215,10 @@ function _rstPosNewCart() {
   // orders: the bill's orders as last loaded. closed: its orders already paid by a split part.
   // saved: customer and delivery details as the server has them.
   // service: Own Delivery, Uber Eats... ('' = the default one). priceType: 'wholesale' or ''.
+  // stayId, roomName, roomGuest: the hotel room of a room service order (js/restaurant-room-service.js).
   return {
     cart: {}, custName: '', custPhone: '', delAddress: '', delFee: '', delRider: '', delRef: '', service: '', serviceName: '', priceType: '', feeOrderId: null, scWaived: false, paidAmount: 0,
+    stayId: null, roomName: '', roomGuest: '',
     orders: [], closed: {}, saved: {},
   };
 }
@@ -54256,9 +54465,10 @@ function _rstPosRenderTabBar() {
   // Keep the highlight: it may still be sliding while the tabs are redrawn
   [...scroll.children].forEach(el => { if (el.id !== 'rst-tbl-pill') el.remove(); });
 
-  ['takeaway', 'delivery'].forEach(key => {
+  const counters = { takeaway: 'Takeaway', delivery: 'Delivery', ...(hasFeature('hotel_management') ? { room_service: 'Room Service' } : {}) };
+  Object.entries(counters).forEach(([key, name]) => {
     const { count, partPaid } = window.RstOpenOrders.summary(key); // orders, not dishes
-    scroll.appendChild(_rstPosTabEl(key, key, key === 'takeaway' ? 'Takeaway' : 'Delivery', count > 0 ? String(count) : '', partPaid));
+    scroll.appendChild(_rstPosTabEl(key, key, name, count > 0 ? String(count) : '', partPaid));
   });
 
   const sep = document.createElement('span');
@@ -54307,7 +54517,7 @@ function _rstPosTabEl(tabId, dotClass, label, badge, partPaid = false, reserved 
     escHtml(label) +
     (badge ? ` <span class="rst-tbl-cnt">${escHtml(badge)}</span>` : '') +
     (partPaid ? ' <span class="rst-tbl-part">Part paid</span>' : '');
-  el.addEventListener('click', () => _rstPosSwitchTab(tabId));
+  el.addEventListener('click', () => { _rstPosSwitchTab(tabId); window.RstRoomService.start(); });
   return el;
 }
 
@@ -54592,7 +54802,12 @@ function _rstPosPickOptions(item) {
   });
 }
 
-// ── Cart render — two sections: Sent to Kitchen + New Items ───────────────────
+/** Does an unsent cart line skip the kitchen? (Inventory product, or outsourced dishes that go straight out) */
+function _rstPosSkipsKitchen(i) {
+  return !!i.productId || (i.comboPicks || [{ menu_item_id: i.id }]).every(p => window.RstOutsource.skips(p.menu_item_id));
+}
+
+// ── Cart render — sections: Sent to Kitchen, Added to Order (no kitchen), New Items ──
 function _rstPosRenderCart() {
   const itemsEl  = $('#rst-pos-items');
   const footerEl = $('#rst-pos-footer');
@@ -54621,10 +54836,16 @@ function _rstPosRenderCart() {
   let total = 0;
 
   // ── Ordered items ────────────────────────────────────────────────────────────
-  if (orderedEntries.length) {
+  // Products and ready-made dishes never go to the kitchen: they get their own heading
+  const noCook = ([, i]) => !!(i.productId || i.noKitchen);
+  [
+    ['fa-fire', 'Sent to Kitchen', orderedEntries.filter(e => !noCook(e))],
+    ['fa-box',  'Added to Order',  orderedEntries.filter(noCook)],
+  ].forEach(([hdrIcon, hdrText, entries]) => {
+    if (!entries.length) return;
     const hdr = document.createElement('div');
     hdr.className = 'rst-pos-sect-hdr';
-    hdr.innerHTML = `<i class="fa fa-fire" style="color:var(--accent)"></i> Sent to Kitchen <span class="rst-pos-sect-cnt">${orderedEntries.length}</span>`;
+    hdr.innerHTML = `<i class="fa ${hdrIcon}" style="color:var(--accent)"></i> ${hdrText} <span class="rst-pos-sect-cnt">${entries.length}</span>`;
     itemsEl.appendChild(hdr);
 
     const BADGE = {
@@ -54634,7 +54855,7 @@ function _rstPosRenderCart() {
       served:    ['fa-circle-check', 'Served',    'served'],
     };
 
-    orderedEntries.forEach(([key, item]) => {
+    entries.forEach(([key, item]) => {
       const lineTotal = item.price * item.qty;
       total += lineTotal;
       // An Inventory product never goes to the kitchen
@@ -54663,7 +54884,7 @@ function _rstPosRenderCart() {
       });
       itemsEl.appendChild(row);
     });
-  }
+  });
 
   // ── New items ────────────────────────────────────────────────────────────────
   if (newEntries.length) {
@@ -54684,9 +54905,9 @@ function _rstPosRenderCart() {
           <div class="rst-poi-row1">
             <span class="rst-poi-name">${escHtml(item.name)}${item.productId ? ' <span class="rpr-tag"><i class="fa fa-box"></i> Product</span>' : ''}</span>
             <div class="rst-poi-qty-ctrl">
-              <button class="rst-poi-qbtn minus" data-key="${escHtml(key)}">−</button>
+              <button class="rst-poi-qbtn minus" title="One less" data-key="${escHtml(key)}">−</button>
               <span class="rst-poi-qty">${item.qty}</span>
-              <button class="rst-poi-qbtn plus" data-key="${escHtml(key)}">+</button>
+              <button class="rst-poi-qbtn plus" title="One more" data-key="${escHtml(key)}">+</button>
             </div>
             <span class="rst-poi-price">${formatMoney(lineTotal, {currency: _rstPos.currency})}</span>
           </div>
@@ -54749,7 +54970,7 @@ function _rstPosRenderCart() {
     if (disc || canDisc) {
       rows.push(`<div class="rst-pos-charge-row rst-pos-disc-row">
           <span style="min-width:0">${disc ? escHtml(disc.label) : 'Discount'}
-            ${canDisc ? `<button type="button" class="rst-pos-sc-toggle" id="rst-pos-disc-btn">${disc ? 'Change' : 'Add'}</button>` : ''}
+            ${canDisc ? `<button type="button" class="rst-pos-sc-toggle" id="rst-pos-disc-btn" title="${disc ? 'Change or remove the discount' : 'Give a discount on this bill'}">${disc ? 'Change' : 'Add'}</button>` : ''}
             ${disc?.reason ? `<small class="rst-pos-disc-why" title="${escHtml(disc.reason)}">${escHtml(disc.reason)}${disc.by ? ` - ${escHtml(disc.by)}` : ''}</small>` : ''}
           </span>
           <span>${disc ? `-${money(off)}` : '-'}</span>
@@ -54758,7 +54979,7 @@ function _rstPosRenderCart() {
     if (est.pct > 0) {
       rows.push(`<div class="rst-pos-charge-row${cartNow.scWaived ? ' is-off' : ''}">
           <span>Service charge (${est.pct}%)
-            <button type="button" class="rst-pos-sc-toggle" id="rst-pos-sc-toggle">${cartNow.scWaived ? 'Add back' : 'Remove'}</button>
+            <button type="button" class="rst-pos-sc-toggle" id="rst-pos-sc-toggle" title="${cartNow.scWaived ? 'Put the service charge back on this bill' : 'No service charge on this bill'}">${cartNow.scWaived ? 'Add back' : 'Remove'}</button>
           </span>
           <span>${money(est.service)}</span>
         </div>`);
@@ -54775,7 +54996,13 @@ function _rstPosRenderCart() {
 
   // Show Send button only when new items exist
   const submitBtn = $('#rst-pos-submit');
-  if (submitBtn) submitBtn.style.display = newEntries.length ? '' : 'none';
+  if (submitBtn) {
+    submitBtn.style.display = newEntries.length ? '' : 'none';
+    // Only products or ready-made dishes: nothing goes to the kitchen, so do not say it does
+    const noKitchen = newEntries.length && newEntries.every(([, i]) => _rstPosSkipsKitchen(i));
+    submitBtn.querySelector('span').textContent = noKitchen ? 'Add to Order' : 'Send to Kitchen';
+    submitBtn.title = noKitchen ? 'Save the new items on the order' : 'Save the new items and send them to the kitchen';
+  }
 
   // Show Complete Order when all ordered items are ready/served and no new items are pending
   const completeBtn = $('#rst-pos-complete-btn');
@@ -54996,12 +55223,13 @@ $('#rst-pos-submit')?.addEventListener('click', async () => {
   if (alertEl) alertEl.style.display = 'none';
 
   const cartObj = _rstPosGetCart();
-  const { cart, custName, custPhone } = cartObj;
+  const { cart, custPhone } = cartObj;
   const newEntries = Object.entries(cart).filter(([, i]) => i.status === 'new');
   if (!newEntries.length) {
     if (alertEl) { alertEl.textContent = 'Add at least one item first.'; alertEl.style.display = ''; }
     return;
   }
+  if (_rstPosOrderType(_rstPos.activeTab) === 'room_service' && !cartObj.stayId && !(await window.RstRoomService.pick())) return;
   btn.disabled = true; // one question at a time
   const sendIt = await _rstSoldOutOk(newEntries.map(([, i]) => i));
   btn.disabled = false;
@@ -55039,7 +55267,7 @@ $('#rst-pos-submit')?.addEventListener('click', async () => {
     ...(i.productId ? { product_id: i.productId } : {}),
   }));
   // Inventory products and outsourced dishes that skip the kitchen
-  const nothingToCook = newEntries.every(([, i]) => i.productId || (i.comboPicks || [{ menu_item_id: i.id }]).every(p => window.RstOutsource.skips(p.menu_item_id)));
+  const nothingToCook = newEntries.every(([, i]) => _rstPosSkipsKitchen(i));
 
   // Only add to existing order while it's still pending.
   // If the kitchen has already started preparing (or beyond), create a NEW order
@@ -55058,8 +55286,9 @@ $('#rst-pos-submit')?.addEventListener('click', async () => {
       table_id:       tableId,
       // Extra dishes for an open takeaway or delivery: its own kitchen ticket, the same bill
       bill_order_id:  window.RstOpenOrders.billId(tab),
-      customer_name:  custName || null,
+      customer_name:  cartObj.custName || null, // the room may have just filled it in
       customer_phone: custPhone || null,
+      ...(orderType === 'room_service' ? { stay_id: cartObj.stayId } : {}),
       service_charge_waived: !!cartObj.scWaived,
       items:          itemsPayload,
       ...window.RstDelivery.orderFields(cartObj, isDelivery),
@@ -55086,7 +55315,8 @@ $('#rst-pos-submit')?.addEventListener('click', async () => {
     if (tableId && res.body?.data && !cartObj.orders.some(o => o.id === res.body.data.id)) cartObj.orders.unshift(res.body.data);
   }
   if (!ok) {
-    if (alertEl) { alertEl.textContent = res.body?.message || 'Failed to send to kitchen.'; alertEl.style.display = ''; }
+    if (alertEl) { alertEl.textContent = res.body?.message || (nothingToCook ? 'Could not add to the order.' : 'Failed to send to kitchen.'); alertEl.style.display = ''; }
+    if (res.body?.errors?.stay_id && !window.RstOpenOrders.billId(tab)) window.RstRoomService.forget(cartObj);
     return;
   }
 
@@ -55146,7 +55376,7 @@ $('#rst-pos-submit')?.addEventListener('click', async () => {
     // Order slip for the customer: the order number and what was just ordered
     window.rstReceiptOrderSlip?.(ticketOrder, ticketItems, {
       added: !!canAddToExisting,
-      cust:  { custName, custPhone, delAddress: cartObj.delAddress },
+      cust:  { custName: cartObj.custName, custPhone, delAddress: cartObj.delAddress },
     });
   }
 });
@@ -55157,7 +55387,7 @@ async function _rstPosReprintSlip() {
   if (_rstPosSlipBusy) return;
   const cartObj  = _rstPosGetCart();
   const orderIds = [...new Set(Object.values(cartObj.cart).filter(i => i.status === 'ordered').map(i => i.orderId).filter(Boolean))];
-  if (!orderIds.length) { toast('Nothing has been sent to the kitchen on this tab yet.', 'info'); return; }
+  if (!orderIds.length) { toast('Nothing has been added to the order on this tab yet.', 'info'); return; }
   _rstPosSlipBusy = true;
   try {
     const orders = [];
@@ -55178,7 +55408,7 @@ async function _rstPosReprintTickets() {
   if (_rstPosReprintBusy) return;
   const items    = Object.values(_rstPosGetCart().cart).filter(i => i.status === 'ordered');
   const orderIds = [...new Set(items.map(i => i.orderId).filter(Boolean))];
-  if (!orderIds.length) { toast('Nothing has been sent to the kitchen on this tab yet.', 'info'); return; }
+  if (!orderIds.length) { toast('Nothing has been added to the order on this tab yet.', 'info'); return; }
   _rstPosReprintBusy = true;
   try {
     for (const id of orderIds) {
@@ -55312,6 +55542,8 @@ function _rstPosOpenPayment(orderIds, items, orders, { tabKey, cust, onPaid = nu
   $('#rst-pay-app').style.display = app ? '' : 'none';
   $('#rst-pay-app span').textContent = `Paid by ${app}`;
   if (app) _rstPay.method = 'app';
+  // Room service goes to the guest's room, which is chosen already
+  if (window.RstRoom.reset(orders) && _rstPay.mode === 'all') _rstPay.method = 'room';
   $$('#rst-pay-modal .rst-pay-method-btn').forEach(b => b.classList.toggle('active', b.dataset.method === _rstPay.method));
   const cashSection = $('#rst-pay-cash-section');
   if (cashSection) cashSection.style.display = _rstPay.method === 'cash' ? '' : 'none';
@@ -55407,6 +55639,7 @@ function _rstPayRender() {
   if (confirmBtn && !confirmBtn.disabled) {
     confirmBtn.innerHTML = `<i class="fa fa-check"></i> ${_rstPay.mode === 'all' && !bill.paid ? 'Confirm Payment' : `Pay ${escHtml(money(due))}`}`;
   }
+  window.RstRoom.sync(); // charge to a hotel room
 }
 
 $('#rst-pay-modes')?.addEventListener('click', e => {
@@ -55488,9 +55721,11 @@ $$('.rst-pay-method-btn').forEach(btn => {
   btn?.addEventListener('click', () => {
     $$('.rst-pay-method-btn').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
+    const room = [_rstPay.method, btn.dataset.method].includes('room');
     _rstPay.method = btn.dataset.method;
     const cashSection = $('#rst-pay-cash-section');
     if (cashSection) cashSection.style.display = _rstPay.method === 'cash' ? '' : 'none';
+    if (room) _rstPayRender(); // the list of rooms and the button text
   });
 });
 
@@ -55505,6 +55740,7 @@ $('#rst-pay-confirm')?.addEventListener('click', async () => {
   if (!orderIds.length) return;
   const bill = _rstPayBill();
 
+  if (method === 'room') { await window.RstRoom.charge(bill); return; }
   if (_rstPay.mode !== 'all' || bill.paid > 0) { await _rstPayPart(bill); return; }
 
   const amountTendered = method === 'cash' ? (parseFloat(input) || total) : total;
@@ -55729,7 +55965,7 @@ async function rstKdsInit() {
 
 async function _rstKdsFetch() {
   const btn = $('#kds-refresh-btn');
-  if (btn) { btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i>'; btn.disabled = true; }
+  if (btn) { btn.innerHTML = '<i class="fa fa-rotate-right fa-spin"></i>'; btn.disabled = true; }
 
   const res = await API.rstKdsOrders();
 
@@ -55787,9 +56023,10 @@ function _rstKdsTicket(order) {
   el.dataset.createdAt = order.created_at || '';
 
   const typeLabel = order.order_type === 'dine_in' ? 'Dine In'
-    : order.order_type === 'takeaway' ? 'Takeaway' : (window.RstDelivery.appOf([order]) || 'Delivery');
+    : order.order_type === 'takeaway' ? 'Takeaway' : order.order_type === 'room_service' ? 'Room Service' : (window.RstDelivery.appOf([order]) || 'Delivery');
 
   const metaHtml =
+    (order.room_name ? `<div class="kds-ticket-meta"><i class="fa fa-bed"></i> ${escHtml(window.RstRoomService.nameOf(order.room_name))}</div>` : '') +
     (order.table ? `<div class="kds-ticket-meta"><i class="fa fa-table-cells-large"></i> ${escHtml(order.table.name)}</div>` : '') +
     (order.customer_name ? `<div class="kds-ticket-meta"><i class="fa fa-user"></i> ${escHtml(order.customer_name)}</div>` : '');
 
@@ -55805,11 +56042,11 @@ function _rstKdsTicket(order) {
 
   let footerHtml = '';
   if (order.status === 'pending') {
-    footerHtml = `<button class="kds-btn kds-btn-start" data-id="${order.id}" data-next="preparing"><i class="fa fa-fire"></i> Start Preparing</button>`;
+    footerHtml = `<button class="kds-btn kds-btn-start" title="The kitchen starts cooking this order" data-id="${order.id}" data-next="preparing"><i class="fa fa-fire"></i> Start Preparing</button>`;
   } else if (order.status === 'preparing') {
-    footerHtml = `<button class="kds-btn kds-btn-ready" data-id="${order.id}" data-next="ready"><i class="fa fa-bell"></i> Mark Ready</button>`;
+    footerHtml = `<button class="kds-btn kds-btn-ready" title="The food is ready" data-id="${order.id}" data-next="ready"><i class="fa fa-bell"></i> Mark Ready</button>`;
   } else if (order.status === 'ready') {
-    footerHtml = `<button class="kds-btn kds-btn-served" data-id="${order.id}" data-next="served"><i class="fa fa-circle-check"></i> Served</button>`;
+    footerHtml = `<button class="kds-btn kds-btn-served" title="The food is with the customer" data-id="${order.id}" data-next="served"><i class="fa fa-circle-check"></i> Served</button>`;
   }
 
   el.innerHTML = `
@@ -56251,10 +56488,17 @@ async function rstMiLoad(q, status, catId, page) {
   _rstMi.catId  = catId  ?? _rstMi.catId;
   _rstMi.page   = page   ?? _rstMi.page;
 
-  const res = await API.rstMenuItems(_rstMi.q, _rstMi.status, _rstMi.catId || null, _rstMi.page);
-  if (res.status !== 200) { toast('Failed to load menu items', 'error'); return; }
+  const seq = _rstMi.seq = (_rstMi.seq || 0) + 1;
+  const res = await API.rstMenuItems(_rstMi.q, _rstMi.status, _rstMi.catId || null, _rstMi.page, HotelPager.size());
+  if (seq !== _rstMi.seq) return; // another page or filter was picked meanwhile
+  if (res.status !== 200) {
+    _rstMi.page = _rstMi.meta.current_page || 1; // still the page on screen
+    toast('Failed to load menu items', 'error');
+    return;
+  }
   _rstMi.items = res.body?.data || [];
-  _rstMi.meta  = res.body?.meta || {};
+  _rstMi.meta  = HotelPager.read(res.body?.meta, _rstMi.items.length);
+  _rstMi.page  = _rstMi.meta.current_page;
   _rstMiRender();
 }
 
@@ -56273,8 +56517,7 @@ function _rstMiRender() {
       <i class="fa fa-utensils"></i>
       <p>No menu items found.</p>
     </div>`;
-    $('#rst-mi-footer').textContent = '';
-    $('#rst-mi-pagination').innerHTML = '';
+    HotelPager.paint($('#rst-mi-footer'), null);
     return;
   }
 
@@ -56334,31 +56577,12 @@ function _rstMiRender() {
     });
   });
 
-  // Footer + pagination
-  const meta = _rstMi.meta;
-  const avail = items.filter(i => i.is_available).length;
-  $('#rst-mi-footer').textContent = `${meta.total ?? items.length} item${(meta.total ?? items.length) !== 1 ? 's' : ''} · ${avail} available`;
-
-  _rstMiRenderPagination(meta.current_page || 1, meta.last_page || 1);
+  // How many are available is only known when every item is here
+  const extra = _rstMi.meta.last_page === 1 ? `${items.filter(i => i.is_available).length} available` : '';
+  HotelPager.paint($('#rst-mi-footer'), _rstMi.meta, ['item', 'items'], { extra });
 }
 
-function _rstMiRenderPagination(cur, last) {
-  const pg = $('#rst-mi-pagination');
-  if (last <= 1) { pg.innerHTML = ''; return; }
-  let html = `<button class="rst-mi-page-btn" ${cur <= 1 ? 'disabled' : ''} data-page="${cur - 1}"><i class="fa fa-chevron-left"></i></button>`;
-  for (let p = 1; p <= last; p++) {
-    if (last <= 7 || p === 1 || p === last || Math.abs(p - cur) <= 1) {
-      html += `<button class="rst-mi-page-btn ${p === cur ? 'active' : ''}" data-page="${p}">${p}</button>`;
-    } else if (Math.abs(p - cur) === 2) {
-      html += `<span style="padding:4px 2px;color:var(--text-muted)">…</span>`;
-    }
-  }
-  html += `<button class="rst-mi-page-btn" ${cur >= last ? 'disabled' : ''} data-page="${cur + 1}"><i class="fa fa-chevron-right"></i></button>`;
-  pg.innerHTML = html;
-  pg.querySelectorAll('.rst-mi-page-btn:not(:disabled)').forEach(b => {
-    b.addEventListener('click', () => rstMiLoad(null, null, null, +b.dataset.page));
-  });
-}
+if ($('#rst-mi-footer')) HotelPager.mount($('#rst-mi-footer'), page => rstMiLoad(null, null, null, page), $('#rst-mi-grid'));
 
 // ── Category filter select ───────────────────────────────────────────────────
 async function _rstMiPopulateCatFilter() {
@@ -56369,6 +56593,7 @@ async function _rstMiPopulateCatFilter() {
     _rstMi.cats.map(c => `<option value="${c.id}" ${String(c.id) === cur ? 'selected' : ''}>${escHtml(c.name)}</option>`).join('');
 }
 
+window.SearchSelect?.enhance($('#rst-mi-cat-filter'), { searchText: 'Search categories...', emptyText: 'No categories found' });
 $('#rst-mi-cat-filter')?.addEventListener('change', function () {
   _rstMi.catId = this.value;
   _rstMi.page  = 1;
@@ -56451,6 +56676,7 @@ function _rstMiOptRender() {
       </div>
     </div>`).join('');
 
+  window.SearchSelect?.enhanceAll(list);
   const g = el => _rstMiOpt.groups[+el.dataset.gi];
   list.querySelectorAll('.rst-mi-opt-gname').forEach(inp => inp.addEventListener('input', () => { g(inp).name = inp.value; }));
   list.querySelectorAll('.rst-mi-opt-req').forEach(inp => inp.addEventListener('change', () => { g(inp).min = inp.checked ? 1 : 0; }));
@@ -56943,7 +57169,7 @@ $('#rst-mc-edit-del')?.addEventListener('click', async () => {
 // Restaurant — Ingredients
 // ══════════════════════════════════════════════════════════════════════════════
 
-const _rstIngr = { items: [], searchTimer: null, soonOnly: false };
+const _rstIngr = { items: [], page: 1, searchTimer: null, soonOnly: false };
 
 async function rstIngrLoad(q = '') {
   const res = await API.rstIngredients(q);
@@ -56966,10 +57192,12 @@ function _rstIngrRender() {
     tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;padding:32px;color:var(--text-muted)">
       <i class="fa fa-boxes-stacked" style="font-size:24px;display:block;margin-bottom:8px;opacity:.4"></i>${_rstIngr.soonOnly ? 'Nothing expires soon' : 'No ingredients found'}
     </td></tr>`;
-    $('#rst-ingr-footer').textContent = '';
+    HotelPager.paint($('#rst-ingr-footer'), null);
     return;
   }
-  tbody.innerHTML = items.map(i => {
+  const { rows, meta } = HotelPager.slice(items, _rstIngr.page); // the server sends every ingredient
+  _rstIngr.page = meta.current_page;
+  tbody.innerHTML = rows.map(i => {
     const qtyClass = i.is_low_stock ? 'rst-ingr-qty rst-ingr-qty-low' : 'rst-ingr-qty rst-ingr-qty-ok';
     const badge = i.low_stock_threshold != null
       ? (i.is_low_stock
@@ -57014,18 +57242,21 @@ function _rstIngrRender() {
   });
 
   const low = items.filter(i => i.is_low_stock).length;
-  $('#rst-ingr-footer').textContent = `${items.length} ingredient${items.length !== 1 ? 's' : ''}${low ? ` · ${low} low stock` : ''}`;
+  HotelPager.paint($('#rst-ingr-footer'), meta, ['ingredient', 'ingredients'], { extra: low ? `${low} low stock` : '' });
 }
+if ($('#rst-ingr-footer')) HotelPager.mount($('#rst-ingr-footer'), page => { _rstIngr.page = page; _rstIngrRender(); }, $('#rst-ingr-table'));
 
 // Search
 $('#rst-ingr-search')?.addEventListener('input', function () {
   clearTimeout(_rstIngr.searchTimer);
-  _rstIngr.searchTimer = setTimeout(() => rstIngrLoad(this.value.trim()), 320);
+  _rstIngr.searchTimer = setTimeout(() => { _rstIngr.page = 1; rstIngrLoad(this.value.trim()); }, 320);
 });
 
 const _rstIngrReload = () => rstIngrLoad($('#rst-ingr-search').value.trim());
-$('#rst-ingr-soon-btn')?.addEventListener('click', () => { _rstIngr.soonOnly = !_rstIngr.soonOnly; _rstIngrRender(); });
+$('#rst-ingr-soon-btn')?.addEventListener('click', () => { _rstIngr.soonOnly = !_rstIngr.soonOnly; _rstIngr.page = 1; _rstIngrRender(); });
 $('#rst-ingr-count-btn')?.addEventListener('click', () => window.RstStock.count(_rstIngrReload));
+
+['#rst-ingr-add-unit', '#rst-ingr-edit-unit', '#rst-po-status-sel', '#rst-grn-payment'].forEach(id => window.SearchSelect?.enhance($(id), { searchText: 'Search units...' }));
 
 // ── Add Ingredient ───────────────────────────────────────────────────────────
 $('#rst-ingr-add-btn')?.addEventListener('click', () => {
@@ -57164,17 +57395,30 @@ $('#rst-ingr-stockin-save')?.addEventListener('click', async () => {
 });
 
 // ── Transaction History ───────────────────────────────────────────────────────
-async function _rstIngrOpenTxn(ing) {
+const _rstIngrTxn = { ing: null, seq: 0 };
+
+function _rstIngrOpenTxn(ing) {
+  _rstIngrTxn.ing = ing;
   $('#rst-ingr-txn-subhdr').textContent = `${ing.name} · ${ing.quantity} ${ing.unit} in stock`;
   $('#rst-ingr-txn-tbody').innerHTML = `<tr><td colspan="5" style="text-align:center;padding:24px;color:var(--text-muted)">Loading…</td></tr>`;
+  HotelPager.paint($('#rst-ingr-txn-pager'), null);
   $('#rst-ingr-txn-modal').style.display = 'flex';
+  _rstIngrLoadTxn(1);
+}
 
-  const res = await API.rstIngredientTransactions(ing.id);
+async function _rstIngrLoadTxn(page) {
+  const { ing } = _rstIngrTxn;
+  const seq = ++_rstIngrTxn.seq;
+  const res = await API.rstIngredientTransactions(ing.id, page, HotelPager.size());
+  if (seq !== _rstIngrTxn.seq) return; // another page or ingredient was opened meanwhile
+  const pager = $('#rst-ingr-txn-pager');
   if (res.status !== 200) {
+    HotelPager.paint(pager, null);
     $('#rst-ingr-txn-tbody').innerHTML = `<tr><td colspan="5" style="text-align:center;padding:24px;color:#dc2626">Failed to load.</td></tr>`;
     return;
   }
   const rows = res.body?.data || [];
+  HotelPager.paint(pager, rows.length ? HotelPager.read(res.body, rows.length) : null, ['entry', 'entries']);
   if (!rows.length) {
     $('#rst-ingr-txn-tbody').innerHTML = `<tr><td colspan="5" style="text-align:center;padding:24px;color:var(--text-muted)">No transactions yet.</td></tr>`;
     return;
@@ -57195,6 +57439,7 @@ async function _rstIngrOpenTxn(ing) {
     </tr>`;
   }).join('');
 }
+if ($('#rst-ingr-txn-pager')) HotelPager.mount($('#rst-ingr-txn-pager'), _rstIngrLoadTxn, $('#rst-ingr-txn-table'));
 $('#rst-ingr-txn-close')?.addEventListener('click', () => { $('#rst-ingr-txn-modal').style.display = 'none'; });
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -57203,6 +57448,9 @@ $('#rst-ingr-txn-close')?.addEventListener('click', () => { $('#rst-ingr-txn-mod
 
 const _rstPo = {
   list:          [],
+  meta:          null,   // pages of the list, null when it is empty
+  page:          1,
+  seq:           0,
   status:        'all',
   searchTimer:   null,
   activePo:      null,   // currently shown PO detail
@@ -57215,19 +57463,26 @@ const _rstPo = {
 // ── Load list ─────────────────────────────────────────────────────────────────
 async function rstPoLoad(status, page) {
   _rstPo.status   = status ?? _rstPo.status;
+  _rstPo.page     = page   ?? _rstPo.page;
   // Opened from Inventory now, so the Restaurant tab may not have set its currency yet
   _rstPo.currency = _rst.currency || _rstPos.currency || state.currency || '';
 
   const tbody = $('#rst-po-tbody');
   if (tbody) tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;padding:24px;color:var(--text-muted)"><i class="fa fa-spinner fa-spin"></i> Loading…</td></tr>`;
 
-  const res = await API.rstPoList(_rstPo.status, page || 1, ($('#rst-po-search')?.value || '').trim());
+  const seq = ++_rstPo.seq;
+  const res = await API.rstPoList(_rstPo.status, _rstPo.page, ($('#rst-po-search')?.value || '').trim(), HotelPager.size());
+  if (seq !== _rstPo.seq) return; // another page or filter was picked meanwhile
   if (res.status !== 200) {
+    _rstPo.list = [];
+    HotelPager.paint($('#rst-po-footer'), null);
     if (tbody) tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;padding:24px;color:#dc2626">Failed to load</td></tr>`;
     return;
   }
 
   _rstPo.list = res.body?.data || [];
+  _rstPo.meta = HotelPager.read(res.body?.meta, _rstPo.list.length);
+  _rstPo.page = _rstPo.meta.current_page;
   _rstPoRenderList();
 
   // Highlight active status tab
@@ -57243,7 +57498,7 @@ function _rstPoRenderList() {
     if (tbody)  tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;padding:40px;color:var(--text-muted)">
       <i class="fa fa-file-invoice" style="font-size:24px;display:block;margin-bottom:8px;opacity:.3"></i>No purchase orders found
     </td></tr>`;
-    if (footer) footer.textContent = '0 records';
+    if (footer) HotelPager.paint(footer, null);
     return;
   }
 
@@ -57264,8 +57519,9 @@ function _rstPoRenderList() {
     });
   }
 
-  if (footer) footer.textContent = `${_rstPo.list.length} record${_rstPo.list.length !== 1 ? 's' : ''}`;
+  if (footer) HotelPager.paint(footer, _rstPo.meta, ['order', 'orders']);
 }
+if ($('#rst-po-footer')) HotelPager.mount($('#rst-po-footer'), page => rstPoLoad(undefined, page), $('#rst-po-tbody').closest('table'));
 
 // ── Detail panel ──────────────────────────────────────────────────────────────
 async function _rstPoSelectPo(id) {
@@ -57418,7 +57674,10 @@ async function _rstPoAction(action, po) {
 // Run `change` (add a row, toggle full screen...) and glide the window from its
 // current size to the new one. Inline !important sizes are used because
 // .mac-zoomed sets its own size with !important, which would win otherwise.
-function macGlideSize(win, change) {
+// zoom: the full-screen button. A longer glide with a soft start and a soft stop, like macOS.
+function macGlideSize(win, change, zoom = false) {
+  const ms = zoom ? 500 : 360;
+  const move = `${ms}ms cubic-bezier(${zoom ? '.4,0,.1,1' : '.2,.8,.2,1'})`;
   const from = { w: win.offsetWidth, h: win.offsetHeight }; // mid-glide this is the size on screen
   win._glideEnd?.();
   if (!from.w || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { change(); return; }
@@ -57444,20 +57703,29 @@ function macGlideSize(win, change) {
   win.style.setProperty('max-height', 'none', 'important');
   size(from);
   void win.offsetWidth;
-  win.style.transition = 'width .36s cubic-bezier(.2,.8,.2,1), height .36s cubic-bezier(.2,.8,.2,1)';
-  size(to);
+  if (zoom) win.classList.add('is-zooming');
+  const go = () => {
+    win.style.transition = `width ${move}, height ${move}`;
+    size(to);
+    timer = setTimeout(end, ms + 30);
+  };
 
+  let timer, frame;
   const end = () => {
     clearTimeout(timer);
+    cancelAnimationFrame(frame);
     win._glideEnd = null;
     win.style.transition = 'none';
     ['width', 'height', 'max-width', 'max-height'].forEach(p => win.style.removeProperty(p));
-    win.classList.remove('is-gliding');
+    win.classList.remove('is-gliding', 'is-zooming');
     void win.offsetWidth;
     win.style.transition = '';
   };
-  const timer = setTimeout(end, 390);
   win._glideEnd = end;
+  if (!zoom) { go(); return; }
+  // The first frame of the new layout is slow to draw. Move only after it, or the start of the glide is skipped.
+  timer = setTimeout(end, 1000); // no frames come while the app is minimised
+  frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => { clearTimeout(timer); go(); }); });
 }
 
 function _rstPoWinShow(overlay) {
@@ -57669,7 +57937,7 @@ $('#rst-po-modal-save')?.addEventListener('click', async () => {
   const po = res.body?.data;
   _rstPo.activePo = po;
   _rstPoRenderDetail(po);
-  rstPoLoad(_rstPo.status);
+  rstPoLoad(_rstPo.status, id ? undefined : 1); // a new one is on the first page
 });
 
 // ── Receive Goods (GRN) modal ─────────────────────────────────────────────────
@@ -60048,12 +60316,51 @@ async function loadPayrollCycleDetail(cycleId) {
   renderPayrollEmployeesTab(c, c.items || []);
 }
 
+// Compute All first asks what to take from Attendance. Resolves the request body, or null on Cancel.
+let _pdComputeResolve = null;
+function _pdAskCompute() {
+  const used = (_currentPayrollCycle?.items || []).map(i => i.attendance?.options).find(Boolean);
+  $('#pd-compute-days').checked     = used ? !!used.days : true;
+  $('#pd-compute-overtime').checked = !!used?.overtime;
+  $('#pd-compute-sub').textContent  = _currentPayrollCycle?.name || '';
+  $('#payroll-compute-modal').style.display = 'flex';
+  setTimeout(() => $('#pd-compute-go').focus(), 30);
+  return new Promise(resolve => { _pdComputeResolve = resolve; });
+}
+function _pdCloseCompute(body) {
+  $('#payroll-compute-modal').style.display = 'none';
+  const resolve = _pdComputeResolve;
+  _pdComputeResolve = null;
+  resolve?.(body);
+}
+$('#pd-compute-go').addEventListener('click', () => _pdCloseCompute({
+  use_attendance_days:     $('#pd-compute-days').checked,
+  use_attendance_overtime: $('#pd-compute-overtime').checked,
+}));
+['#pd-compute-cancel', '#pd-compute-close'].forEach(id => $(id).addEventListener('click', () => _pdCloseCompute(null)));
+$('#payroll-compute-modal').addEventListener('click', e => { if (e.target === e.currentTarget) _pdCloseCompute(null); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && _pdComputeResolve) _pdCloseCompute(null); });
+
+// "2 days without pay · 3.5 h overtime · Adjusted" under a name in the Employees tab
+function _pdAttendanceNote(it) {
+  const a = it.attendance || {}, typed = it.inputs_json || {};
+  const has = key => typed[key] !== undefined && typed[key] !== null && typed[key] !== '';
+  const parts = [];
+  if (a.options?.days && a.no_pay_days > 0 && !has('attendance_days') && !has('leave_without_pay_days')) parts.push(`${a.no_pay_days} ${a.no_pay_days === 1 ? 'day' : 'days'} without pay`);
+  if (a.options?.overtime && a.overtime_hours > 0 && !has('overtime_hours')) parts.push(`${a.overtime_hours} h overtime`);
+  if (Object.keys(typed).some(has)) parts.push('Adjusted');
+  return parts.length ? `<div style="font-size:11px;color:#b45309;margin-top:2px">${escHtml(parts.join(' · '))}</div>` : '';
+}
+
 async function pdComputeCycle(cycleId, btn) {
+  if (_pdComputeResolve) return;
+  const body = await _pdAskCompute();
+  if (!body) return;
   const orig = btn.innerHTML;
   btn.disabled = true;
   btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Computing…';
 
-  const res = await API.computePayrollCycle(cycleId);
+  const res = await API.computePayrollCycle(cycleId, body);
   btn.disabled = false;
   btn.innerHTML = orig;
 
@@ -60067,7 +60374,7 @@ async function pdComputeCycle(cycleId, btn) {
 }
 
 async function pdFinalizeCycle(cycleId, btn) {
-  if (!confirm('Finalizing the cycle locks all payroll data permanently. Continue?')) return;
+  if (!await appConfirm({ minimal: true, title: 'Finalize this payroll?', message: 'All salaries are locked. You cannot change them after this.', confirmText: 'Finalize', cancelText: 'Cancel' })) return;
   const orig = btn.innerHTML;
   btn.disabled = true;
   btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Finalizing…';
@@ -60085,7 +60392,7 @@ async function pdFinalizeCycle(cycleId, btn) {
 }
 
 async function pdDeleteCycle(cycleId, btn) {
-  if (!confirm('Delete this payroll cycle? This cannot be undone.')) return;
+  if (!await appConfirm({ minimal: true, danger: true, title: 'Delete this payroll?', message: 'All salaries of this month are removed. This cannot be undone.', confirmText: 'Delete', cancelText: 'Cancel' })) return;
   const orig = btn.innerHTML;
   btn.disabled = true;
   btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i>';
@@ -60139,7 +60446,7 @@ function renderPayrollEmployeesTab(cycle, items) {
 
     return `<tr class="inv-row">
       <td>${statusBadge}</td>
-      <td><strong>${escHtml(it.employee_name || '—')}</strong><br><span style="font-size:11px;color:var(--text-muted);font-family:monospace">${escHtml(it.employee_code || '')}</span></td>
+      <td><strong>${escHtml(it.employee_name || '—')}</strong><br><span style="font-size:11px;color:var(--text-muted);font-family:monospace">${escHtml(it.employee_code || '')}</span>${_pdAttendanceNote(it)}</td>
       <td class="inv-price" style="color:var(--text)">${fmtP(escHtml(it.basic_salary_fmt))}</td>
       <td class="inv-price" style="color:var(--text)">${fmtP(escHtml(it.overtime_amount_fmt))}</td>
       <td class="inv-price" style="color:var(--text)">${fmtP(escHtml(it.gross_earnings_fmt))}</td>
@@ -60333,10 +60640,10 @@ function _pcAutoFill() {
   const year  = parseInt($('#pc-year').value, 10);
   const month = parseInt($('#pc-month').value, 10);
   if (year >= 2020 && year <= 2100 && month >= 1 && month <= 12) {
-    const start = new Date(year, month - 1, 1);
-    const end   = new Date(year, month, 0);
-    $('#pc-period-start').value = start.toISOString().slice(0, 10);
-    $('#pc-period-end').value   = end.toISOString().slice(0, 10);
+    // Not toISOString(): it is UTC, so east of London the month started and ended one day too early
+    const ym = `${year}-${String(month).padStart(2, '0')}`;
+    $('#pc-period-start').value = `${ym}-01`;
+    $('#pc-period-end').value   = `${ym}-${new Date(year, month, 0).getDate()}`;
     if (!$('#pc-name').value.trim()) {
       $('#pc-name').value = _PC_MONTHS[month] + ' ' + year + ' Payroll';
     }
@@ -60437,6 +60744,15 @@ function openPayrollRecomputeModal(cycleId, item) {
   $('#pr-lwp-days').value        = inputs.leave_without_pay_days ?? '';
   $('#pr-salary-advance').value  = inputs.salary_advance         ?? '';
   $('#pr-stamp-duty').value      = inputs.stamp_duty             ?? '';
+
+  // Empty fields show what is used now: from Attendance, or 0
+  const att = item.attendance || {};
+  $('#pr-overtime-hours').placeholder  = att.options?.overtime ? String(att.overtime_hours) : '0';
+  $('#pr-attendance-days').placeholder = item.paid_days != null ? String(item.paid_days) : '';
+  $('#pr-lwp-days').placeholder        = att.options?.days ? String(att.no_pay_days) : '0';
+  $('#pr-att-hint').textContent = att.options
+    ? 'Grey numbers come from Attendance. Type a number to use yours.'
+    : 'Enter the days worked, or the days without pay. You do not need both.';
 
   $('#payroll-recompute-alert').style.display = 'none';
   modal.style.display = 'flex';
@@ -66525,6 +66841,17 @@ async function submitDsCreate() {
       { key: 'rst_discount',    label: 'Give discounts',      desc: 'Take a % or an amount off a restaurant bill, with a reason' },
       { key: 'rst_reports',     label: 'Reports',             desc: 'See restaurant sales, payments, food cost, profit and stock reports' },
     ]},
+    { key: 'hotel', label: 'Hotel', icon: 'fa-hotel', color: '#b45309', items: [
+      { key: 'hotel_rooms', label: 'Rooms & Rates', desc: 'Manage hotel rooms, room status, room types, seasonal rates and packages' },
+      { key: 'hotel_bookings', label: 'Reservations', desc: 'See the booking calendar, and add, change and cancel hotel bookings' },
+      { key: 'hotel_front_desk', label: 'Front Desk', desc: 'Check guests in and out, take walk-in guests, change rooms and departure dates, and write down guest requests' },
+      { key: 'hotel_housekeeping', label: 'Housekeeping', desc: 'See the rooms to clean today, start and finish cleaning, choose who cleans, and report problems. No guest names or prices' },
+      { key: 'hotel_tours', label: 'Tours & Taxi', desc: 'See the tours and taxis booked for guests, book them, manage services and service providers, and record payments. Shows the commission' },
+      { key: 'hotel_companies', label: 'Agents & Companies', desc: 'Add travel agents and companies with their room prices and credit limit, make their monthly invoices and take payments. Also the money from booking websites' },
+      { key: 'hotel_discount', label: 'Give discounts', desc: 'Take a % or an amount off a hotel bill, with a reason' },
+      { key: 'hotel_reopen_bill', label: 'Open closed bills', desc: 'Open a hotel bill again after check-out to correct a mistake. This cancels its sale' },
+      { key: 'hotel_reports', label: 'Reports', desc: 'See hotel income, occupancy, payments, bookings, discounts and tour commission, and download the reports' },
+    ]},
     { key: 'mail', label: 'Mail', icon: 'fa-envelope', color: '#0ea5e9', items: [
       { key: 'mail_inbox',     label: 'Inbox & Conversations', desc: 'Read, reply to and manage incoming email conversations' },
       { key: 'mail_compose',   label: 'Compose & Send',        desc: 'Write and send new emails to customers and contacts' },
@@ -66568,6 +66895,7 @@ async function submitDsCreate() {
     { key: 'hr',         label: 'HR',         icon: 'fa-people-group',       groups: ['hr'] },
     { key: 'services',   label: 'Services',   icon: 'fa-screwdriver-wrench', groups: ['services'] },
     { key: 'restaurant', label: 'Restaurant', icon: 'fa-utensils',           groups: ['restaurant'] },
+    { key: 'hotel',      label: 'Hotel',      icon: 'fa-hotel',              groups: ['hotel'] },
     { key: 'mail',       label: 'Mail',       icon: 'fa-envelope',           groups: ['mail'] },
     { key: 'crm',        label: 'CRM',        icon: 'fa-handshake',          groups: ['crm'] },
     { key: 'design',     label: 'Design',     icon: 'fa-palette',            groups: ['design'] },
@@ -69156,7 +69484,7 @@ async function submitDsCreate() {
         ? `<div class="mail-tmpl-empty"><i class="fa fa-magnifying-glass"></i><div>No saved templates match your search.</div></div>`
         : `<div class="mail-tmpl-empty"><i class="fa fa-file-lines"></i>
             <div>You have no saved templates yet. Start from the library below with <b>Edit a copy</b>, or write your own.</div>
-            <button class="mail-mac-btn mail-mac-btn--primary" id="mail-tmpl-empty-new"><i class="fa fa-plus"></i> Create Template</button></div>`;
+            <button class="mail-mac-btn mail-mac-btn--primary" id="mail-tmpl-empty-new" title="Save a text you send often"><i class="fa fa-plus"></i> Create Template</button></div>`;
       $('#mail-tmpl-empty-new')?.addEventListener('click', () => openMailTmplModal('new'));
       return;
     }
@@ -69649,11 +69977,11 @@ async function submitDsCreate() {
     activateTab('mail');
     const btn  = $('#rb-mail-refresh');
     const icon = btn.querySelector('i');
-    icon.className = 'fa fa-spinner fa-spin';
+    icon.classList.add('fa-spin');
     btn.disabled   = true;
     if (_mailView === 'conv') await loadMailConversation();
     else                      await switchMailView(_mailView || 'compose');
-    icon.className = 'fa fa-rotate';
+    icon.classList.remove('fa-spin');
     btn.disabled   = false;
   });
 
@@ -69746,13 +70074,15 @@ async function submitDsCreate() {
     return !!el && el.style.display !== 'none' && el.style.display !== '';
   }
 
+  // What each button is for, read once: the hover text gets the count as a second line
+  const _CRM_BADGE_HINTS = new Map(Object.values(_CRM_BADGE_BUTTONS).map(b => [b.id, document.getElementById(b.id)?.title || '']));
   function _crmSetRibbonBadge(btnId, count, title) {
     const btn = document.getElementById(btnId);
     if (!btn) return;
     let badge = btn.querySelector(':scope > .rb-btn-count');
     if (!count) {
       badge?.remove();
-      if (btn.classList.contains('has-rb-count')) btn.removeAttribute('title');
+      if (btn.classList.contains('has-rb-count')) btn.title = _CRM_BADGE_HINTS.get(btnId) || '';
       btn.classList.remove('has-rb-count');
       return;
     }
@@ -69763,7 +70093,7 @@ async function submitDsCreate() {
     }
     badge.textContent = count > 99 ? '99+' : String(count);
     btn.classList.add('has-rb-count');
-    btn.title = title;
+    btn.title = [_CRM_BADGE_HINTS.get(btnId), title].filter(Boolean).join('\n');
   }
 
   async function refreshCrmRibbonBadges() {
@@ -69950,11 +70280,13 @@ async function submitDsCreate() {
     if (!rb || rb.style.display === 'none' || rb.closest('.ribbon-group')?.style.display === 'none') return null;
     return rb;
   }
+  // The same hover text as the ribbon button, read once: later the ribbon can also show a count
+  const _CRM_GUIDE_HINTS = new Map([...$$('[data-crm-guide-rb]')].map(b => [b.dataset.crmGuideRb, _CRM_BADGE_HINTS.get(b.dataset.crmGuideRb) || document.getElementById(b.dataset.crmGuideRb)?.title || '']));
   function _crmGuideSyncLinks() {
     $$('[data-crm-guide-rb]').forEach(b => {
       const ok = !!_crmGuideRibbonBtn(b.dataset.crmGuideRb);
       b.disabled = !ok;
-      b.title = ok ? '' : "You don't have access to this";
+      b.title = ok ? _CRM_GUIDE_HINTS.get(b.dataset.crmGuideRb) || '' : "You don't have access to this";
     });
   }
   $('#crm-ov-guide')?.addEventListener('click', e => {
@@ -69974,7 +70306,7 @@ async function submitDsCreate() {
   function _crmRelationDeptChip(relation, full = false) {
     return relation.department?.name
       ? `<span class="crm-relation-dept" title="Visible to the ${escHtml(relation.department.name)} department"><i class="fa fa-sitemap"></i> ${escHtml(relation.department.name)} department${full ? ' pipeline' : ''}</span>`
-      : `<span class="crm-relation-dept crm-relation-dept--none" title="No department owns this pipeline — only admins and All Departments users see it"><i class="fa fa-sitemap"></i> No department${full ? ' pipeline' : ''}</span>`;
+      : `<span class="crm-relation-dept crm-relation-dept--none" title="No department owns this pipeline - only admins and All Departments users see it"><i class="fa fa-sitemap"></i> No department${full ? ' pipeline' : ''}</span>`;
   }
 
   // Corner badges for what waits on this user in the pipeline: unread CRM notifications
@@ -71228,7 +71560,7 @@ async function submitDsCreate() {
   // "Manual entry" form (see _openNewLeadModal), so the button only waits for the pipeline.
   function _updateNewLeadBtnState() {
     const btn = $('#crm-relation-new-lead-btn');
-    if (btn) { btn.disabled = !_crmPipeline; btn.title = ''; }
+    if (btn) { btn.disabled = !_crmPipeline; }
   }
 
   let _dragLeadId    = null;
@@ -71369,14 +71701,14 @@ async function submitDsCreate() {
     if (!max || !lead.stage_entered_at) return '';
     const days = Math.floor((Date.now() - Date.parse(lead.stage_entered_at)) / 86400000);
     if (days <= max) return '';
-    return `<span class="crm-lead-stuck" title="In “${escHtml(col.name)}” for ${days} days — the limit is ${max}"><i class="fa fa-stopwatch"></i>${days}d here</span>`;
+    return `<span class="crm-lead-stuck" title="In “${escHtml(col.name)}” for ${days} days - the limit is ${max}"><i class="fa fa-stopwatch"></i>${days}d here</span>`;
   }
 
   /** The rule-based suggestion, shown only when it differs from the manual score. */
   function _crmSuggestedHint(lead) {
     const s = lead.suggested_score;
     if (!s || s.score === lead.score) return '';
-    const title = `Suggested: ${s.label} (${s.points} pts)${s.reasons?.length ? ' — ' + s.reasons.join(', ') : ''}. Set the score in Edit Lead.`;
+    const title = `Suggested: ${s.label} (${s.points} pts)${s.reasons?.length ? ' - ' + s.reasons.join(', ') : ''}. Set the score in Edit Lead.`;
     return `<span class="crm-score-hint crm-score-hint--${escHtml(s.score)}" title="${escHtml(title)}"><i class="fa fa-wand-magic-sparkles"></i>${escHtml(s.label)}?</span>`;
   }
 
@@ -71872,7 +72204,7 @@ async function submitDsCreate() {
           + _crmFollowUpBadge(lead)
           + (closed ? '' : _crmStuckBadge(lead, col))
           + _crmPendingMoveBadge(lead)
-          + (col.locks_lead ? '<span class="crm-lead-stuck crm-lead-locked" title="Locked in this stage — only the head or an admin can edit or move it"><i class="fa fa-lock"></i>Locked</span>' : '')
+          + (col.locks_lead ? '<span class="crm-lead-stuck crm-lead-locked" title="Locked in this stage - only the head or an admin can edit or move it"><i class="fa fa-lock"></i>Locked</span>' : '')
           + _crmChecklistChip(lead, col)
           + _crmScoreBadge(lead.score)
           + (closed ? '' : _crmSuggestedHint(lead))
@@ -71909,9 +72241,9 @@ async function submitDsCreate() {
       const stateIcon = (col.is_won ? '<i class="fa fa-trophy crm-col-state" title="Won stage"></i>'
         : col.is_lost ? '<i class="fa fa-circle-xmark crm-col-state" title="Lost stage"></i>' : '')
         // A custom stage's rules, so the team sees them on the board
-        + (col.needs_approval ? '<i class="fa fa-shield-halved crm-col-state" title="Must be approved — the department head approves moves into this stage"></i>' : '')
-        + (col.locks_lead ? '<i class="fa fa-lock crm-col-state" title="Locked — only the head or an admin can edit or move leads here"></i>' : '')
-        + (col.no_skip ? '<i class="fa fa-arrow-right-to-bracket crm-col-state" title="No skipping — leads enter only from the stage before"></i>' : '')
+        + (col.needs_approval ? '<i class="fa fa-shield-halved crm-col-state" title="Must be approved - the department head approves moves into this stage"></i>' : '')
+        + (col.locks_lead ? '<i class="fa fa-lock crm-col-state" title="Locked - only the head or an admin can edit or move leads here"></i>' : '')
+        + (col.no_skip ? '<i class="fa fa-arrow-right-to-bracket crm-col-state" title="No skipping - leads enter only from the stage before"></i>' : '')
         + (col.exit_checklist?.length ? `<i class="fa fa-list-check crm-col-state" title="Checklist before leaving: ${escHtml(col.exit_checklist.join(', '))}"></i>` : '');
 
       return `<div class="crm-col${col.is_won ? ' crm-col--won' : ''}${col.is_lost ? ' crm-col--lost' : ''}" data-stage-id="${col.id}" style="--stage:${escHtml(col.color)}">
@@ -72758,24 +73090,24 @@ async function submitDsCreate() {
     // get its document afterwards.
     if (!stage.is_lost && lead.can?.close === true) {
       btns.push(stage.is_won
-        ? '<button class="po-btn-ghost" data-crm-lead-action="won" style="color:#10b981"><i class="fa fa-file-invoice"></i> Invoice / Order / Project…</button>'
-        : '<button class="po-btn-ghost" data-crm-lead-action="won" style="color:#10b981"><i class="fa fa-trophy"></i> Mark Won…</button>');
+        ? '<button class="po-btn-ghost" data-crm-lead-action="won" title="Create a document from this won lead" style="color:#10b981"><i class="fa fa-file-invoice"></i> Invoice / Order / Project…</button>'
+        : '<button class="po-btn-ghost" data-crm-lead-action="won" title="They bought from you" style="color:#10b981"><i class="fa fa-trophy"></i> Mark Won…</button>');
     }
     // Reopen: the head or an admin only, with a reason
     if (closed && lead.can?.reopen === true) {
-      btns.push('<button class="po-btn-ghost" data-crm-lead-action="reopen"><i class="fa fa-rotate-left"></i> Reopen…</button>');
+      btns.push('<button class="po-btn-ghost" data-crm-lead-action="reopen" title="Work on this lead again"><i class="fa fa-rotate-left"></i> Reopen…</button>');
     }
     if (_crmLeadCan(lead, 'move')) {
       const hasHold = (_crmPipeline?.stages || []).some(s => s.is_on_hold);
       if (stage.is_on_hold) {
         const from = (_crmPipeline?.stages || []).find(s => s.id === lead.on_hold_from_stage_id);
-        btns.push(`<button class="po-btn-ghost" data-crm-lead-action="resume"><i class="fa fa-play"></i> Resume${from ? ` (back to ${escHtml(from.name)})` : ''}</button>`);
+        btns.push(`<button class="po-btn-ghost" data-crm-lead-action="resume" title="They are ready. Go on with this lead"><i class="fa fa-play"></i> Resume${from ? ` (back to ${escHtml(from.name)})` : ''}</button>`);
       } else if (!closed && hasHold) {
-        btns.push('<button class="po-btn-ghost" data-crm-lead-action="hold"><i class="fa fa-pause"></i> Put on Hold</button>');
+        btns.push('<button class="po-btn-ghost" data-crm-lead-action="hold" title="Not now. Keep the lead for later"><i class="fa fa-pause"></i> Put on Hold</button>');
       }
     }
     // Lost: "Win / lose leads" (lead.can.close), separate from moving
-    if (!closed && lead.can?.close !== false) btns.push('<button class="po-btn-ghost" data-crm-lead-action="lost" style="color:#ef4444"><i class="fa fa-xmark"></i> Mark Lost</button>');
+    if (!closed && lead.can?.close !== false) btns.push('<button class="po-btn-ghost" data-crm-lead-action="lost" title="They said no. You can give the reason" style="color:#ef4444"><i class="fa fa-xmark"></i> Mark Lost</button>');
     return btns.length ? `<div style="display:flex;gap:8px;flex-wrap:wrap">${btns.join('')}</div>` : '';
   }
 
@@ -73259,7 +73591,7 @@ async function submitDsCreate() {
     return `<div class="crm-ws-assignees">
       <div class="crm-lead-view-section" style="margin:0">Working on it</div>
       ${_crmAssigneeChipsHtml(list, { empty: '<span class="crm-ws-muted">Nobody is assigned yet.</span>' })}
-      ${canAssign ? '<button type="button" class="po-btn-ghost crm-ws-assign-btn" data-ws-assign><i class="fa fa-user-pen"></i> Assign…</button>' : ''}
+      ${canAssign ? '<button type="button" class="po-btn-ghost crm-ws-assign-btn" data-ws-assign title="Choose who works on this lead"><i class="fa fa-user-pen"></i> Assign…</button>' : ''}
     </div>`;
   }
 
@@ -73795,8 +74127,8 @@ async function submitDsCreate() {
     const preview = f => f.is_image && _crmWsPreviews[`${_crmWs.leadId}:${f.id}`];
     // Images open in Quick Look; everything else downloads
     const open = f => f.is_image
-      ? `data-ws-quicklook="${f.id}" data-ws-file-name="${escHtml(f.name)}" title="Quick Look — ${escHtml(f.name)}"`
-      : `data-ws-file-download="${f.id}" data-ws-file-name="${escHtml(f.name)}" title="Download — ${escHtml(f.name)}"`;
+      ? `data-ws-quicklook="${f.id}" data-ws-file-name="${escHtml(f.name)}" title="Quick Look - ${escHtml(f.name)}"`
+      : `data-ws-file-download="${f.id}" data-ws-file-name="${escHtml(f.name)}" title="Download - ${escHtml(f.name)}"`;
     const acts = f => `${f.is_image ? `<button type="button" class="crm-fm-act" data-ws-quicklook="${f.id}" data-ws-file-name="${escHtml(f.name)}" title="Quick Look"><i class="fa fa-eye"></i></button>` : ''}
       <button type="button" class="crm-fm-act" data-ws-file-download="${f.id}" data-ws-file-name="${escHtml(f.name)}" title="Download"><i class="fa fa-arrow-down"></i></button>
       ${f.can_delete ? `<button type="button" class="crm-fm-act crm-fm-act--danger" data-ws-file-delete="${f.id}" title="Delete"><i class="fa fa-trash-can"></i></button>` : ''}`;
@@ -73944,7 +74276,7 @@ async function submitDsCreate() {
       <span class="crm-fm-spacer"></span>
       ${data.length ? `<div class="crm-fm-seg">${[['open', 'Open', open.length], ['done', 'Completed', done.length], ['all', 'All', data.length]]
         .map(([k, l, n]) => `<button type="button" class="${k === show ? 'active' : ''}" data-tk-show="${k}">${l}<small>${n}</small></button>`).join('')}</div>` : ''}
-      ${canWork ? '<button type="button" class="crm-fm-upload" data-ws-task-add><i class="fa fa-plus"></i> Add Task</button>' : ''}
+      ${canWork ? '<button type="button" class="crm-fm-upload" data-ws-task-add title="Add work to do for this lead"><i class="fa fa-plus"></i> Add Task</button>' : ''}
     </div>`;
 
     const rows = list => list.map(t => _crmTkRowHtml(t, !!meta.can_complete, !!meta.can_delete)).join('');
@@ -74015,7 +74347,7 @@ async function submitDsCreate() {
          ${f.lead.project_name ? `<span class="crm-fu-project">${escHtml(f.lead.project_name)}</span>` : ''}
          ${f.lead.phone ? `<span class="crm-fu-phone"><i class="fa fa-phone"></i> ${escHtml(f.lead.phone)}</span>` : ''}` : '';
     const actions = f.can_log
-      ? `<button type="button" class="po-btn-primary" data-fu-log="${f.id}"><i class="fa fa-pen-to-square"></i> Log</button>
+      ? `<button type="button" class="po-btn-primary" data-fu-log="${f.id}" title="Write down what happened"><i class="fa fa-pen-to-square"></i> Log</button>
          <button type="button" class="po-btn-ghost" data-fu-cancel="${f.id}" title="Cancel this follow-up"><i class="fa fa-xmark"></i></button>` : '';
     return `<div class="crm-fu-row crm-fu-row--${state}${f.is_overdue ? ' crm-fu-row--overdue' : ''}${f.status !== 'pending' ? ' crm-fu-row--closed' : ''}${logging ? ' crm-fu-row--logging' : ''}">
       <span class="crm-fu-ico"><i class="fa ${_CRM_FU_CHANNEL_ICONS[f.channel] || 'fa-phone'}"></i></span>
@@ -74071,7 +74403,7 @@ async function submitDsCreate() {
           ${f.notes ? `<div class="crm-fut-notes">${escHtml(f.notes)}</div>` : ''}
         </div>
         ${f.can_log && !logging ? `<div class="crm-fut-acts">
-          <button type="button" class="crm-qtx-btn crm-qtx-btn--primary" data-fu-log="${f.id}"><i class="fa fa-pen-to-square"></i> Log outcome</button>
+          <button type="button" class="crm-qtx-btn crm-qtx-btn--primary" data-fu-log="${f.id}" title="Write down what happened"><i class="fa fa-pen-to-square"></i> Log outcome</button>
           <button type="button" class="crm-fut-x" data-fu-cancel="${f.id}" title="Cancel this follow-up"><i class="fa fa-xmark"></i></button>
         </div>` : ''}
       </div>
@@ -74125,7 +74457,7 @@ async function submitDsCreate() {
     const head = `<div class="crm-qtl-head">
       <div class="crm-qtl-head-txt"><strong>Follow-ups</strong>
         <small>${allPending.length ? `${allPending.length} planned` : 'Nothing planned'}${allOverdue ? ` · <b class="crm-fut-red">${allOverdue} overdue</b>` : ''}${next ? ` · next ${escHtml(_crmFuRel(next).toLowerCase())}` : ''}${logged ? ` · ${logged} logged` : ''}</small></div>
-      ${meta.can_add ? '<button type="button" class="crm-fm-upload" data-ws-fu-add><i class="fa fa-calendar-plus"></i> Plan Follow-up</button>' : ''}
+      ${meta.can_add ? '<button type="button" class="crm-fm-upload" data-ws-fu-add title="Choose when to contact this lead again"><i class="fa fa-calendar-plus"></i> Plan Follow-up</button>' : ''}
     </div>`;
 
     const group = (title, list, cls = '') => list.length
@@ -74754,7 +75086,7 @@ async function submitDsCreate() {
     const head = `<div class="crm-qtl-head">
       <div class="crm-qtl-head-txt"><strong>Quotations</strong><small>${latest.length ? `${latest.length} ${latest.length === 1 ? 'quotation' : 'quotations'}${data.length > latest.length ? ` · ${data.length} versions` : ''}` : 'None yet'}${stockNote ? ` · ${stockNote}` : ''}</small></div>
       <span class="crm-fm-spacer"></span>
-      ${meta.can_create ? '<button type="button" class="crm-fm-upload" data-qt-new><i class="fa fa-plus"></i> New Quotation</button>' : ''}
+      ${meta.can_create ? '<button type="button" class="crm-fm-upload" data-qt-new title="Write down products and prices for this lead"><i class="fa fa-plus"></i> New Quotation</button>' : ''}
     </div>`;
     // The tiles double as filters
     const tile = (g, ic, label, value) => `<button type="button" class="crm-qtl-stat${filter === g ? ' active' : ''}" data-qtl-filter="${filter === g ? '' : g}" style="--ic:${ic[1]}" title="${filter === g ? 'Show all' : `Show only: ${label}`}">
@@ -74818,7 +75150,7 @@ async function submitDsCreate() {
 
     const empty = `<div class="crm-tk-empty"><span class="crm-tk-empty-ic crm-qtl-empty-ic"><i class="fa fa-file-invoice-dollar"></i></span><strong>No quotations yet</strong>
       <small>${meta.can_create ? 'Build a quotation from inventory — it goes for approval, then you can send it as a PDF.' : 'Quotations made for this lead will show up here.'}</small>
-      ${meta.can_create ? '<button type="button" class="crm-fm-upload" data-qt-new style="margin-top:8px"><i class="fa fa-plus"></i> New Quotation</button>' : ''}</div>`;
+      ${meta.can_create ? '<button type="button" class="crm-fm-upload" data-qt-new title="Write down products and prices for this lead" style="margin-top:8px"><i class="fa fa-plus"></i> New Quotation</button>' : ''}</div>`;
 
     const noMatch = `<div class="crm-tk-empty crm-tk-empty--sm"><strong>No matching quotations</strong><small>Nothing ${query ? `matches “${escHtml(s.q.trim())}”` : 'in this group'}.</small>
       <button type="button" class="crm-qtx-btn" data-qtl-filter="" data-qtl-clear style="margin-top:8px">Show all</button></div>`;
@@ -75077,7 +75409,7 @@ async function submitDsCreate() {
     if (_crmQtPriceLocked(l)) return '<span title="Standard price from the catalog"><i class="fa fa-lock"></i> Standard</span>';
     if (!_crmQtPriceChanged(l)) return '';
     const up = _crmQtNum(l.unit_price) > _crmQtNum(l.list_price);
-    return `<span class="crm-qt-std--changed" title="Standard price ${escHtml(_crmQtMoney(l.list_price))} — the approver will see this change">
+    return `<span class="crm-qt-std--changed" title="Standard price ${escHtml(_crmQtMoney(l.list_price))} - the approver will see this change">
         <i class="fa fa-arrow-${up ? 'up' : 'down'}"></i> Std ${escHtml(_crmQtMoney(l.list_price))}</span>
       <button type="button" class="crm-ws-link" data-qt-price-reset="${i}" title="Use the standard price"><i class="fa fa-rotate-left"></i></button>`;
   }
@@ -75394,7 +75726,7 @@ async function submitDsCreate() {
             <input id="crm-qt-product-search" type="search" autocomplete="off" placeholder="Add a product from inventory — search by name or SKU…">
             <div id="crm-qt-product-results" class="crm-lead-product-results crm-qt-results" style="display:none"></div>
           </div>
-          <button type="button" class="crm-qtx-btn" data-qt-add-custom><i class="fa fa-pen"></i> Custom Line</button>
+          <button type="button" class="crm-qtx-btn" data-qt-add-custom title="Add a line that is not in your products"><i class="fa fa-pen"></i> Custom Line</button>
         </div>
       </section>
 
@@ -75769,20 +76101,20 @@ async function submitDsCreate() {
     const btn = (cond, attr, icon, label, kind = '') => cond ? `<button type="button" class="crm-qtx-btn${kind ? ` crm-qtx-btn--${kind}` : ''}" ${attr}><i class="fa ${icon}"></i> ${label}</button>` : '';
     // Workflow steps on the left, document actions on the right (a macOS window toolbar)
     const steps = [
-      btn(can.submit && !s.submit && !noApproval, 'data-qt-submit-open', 'fa-paper-plane', 'Submit for approval', 'primary'),
-      btn(can.submit && noApproval, 'data-qt-issue', 'fa-circle-check', 'Issue quotation', 'primary'),
+      btn(can.submit && !s.submit && !noApproval, 'data-qt-submit-open title="Ask the head of the department for a yes"', 'fa-paper-plane', 'Submit for approval', 'primary'),
+      btn(can.submit && noApproval, 'data-qt-issue title="Finish it. No approval is needed"', 'fa-circle-check', 'Issue quotation', 'primary'),
       btn(can.approve, 'data-qt-act="approve"', 'fa-circle-check', 'Approve', 'primary'),
-      btn(can.return, 'data-qt-act="return"', 'fa-rotate-left', 'Return with comments', 'warn'),
+      btn(can.return, 'data-qt-act="return" title="Send it back to be changed"', 'fa-rotate-left', 'Return with comments', 'warn'),
       btn(can.reject, 'data-qt-act="reject"', 'fa-circle-xmark', 'Reject', 'danger'),
-      btn(can.send && !s.send, 'data-qt-send-open', 'fa-envelope', q.status === 'sent' ? 'Send again' : 'Send to customer', 'primary'),
-      btn(can.respond && !s.respond, 'data-qt-respond-open', 'fa-comments', 'Record customer response', 'primary'),
-      btn(can.approve_revision, 'data-qt-rev-act="approve"', 'fa-code-branch', 'Approve revision', 'primary'),
-      btn(can.reject_revision, 'data-qt-rev-act="reject"', 'fa-ban', 'Reject revision', 'danger'),
+      btn(can.send && !s.send, 'data-qt-send-open title="Email the quotation"', 'fa-envelope', q.status === 'sent' ? 'Send again' : 'Send to customer', 'primary'),
+      btn(can.respond && !s.respond, 'data-qt-respond-open title="Write down what the customer said"', 'fa-comments', 'Record customer response', 'primary'),
+      btn(can.approve_revision, 'data-qt-rev-act="approve" title="Allow a new version"', 'fa-code-branch', 'Approve revision', 'primary'),
+      btn(can.reject_revision, 'data-qt-rev-act="reject" title="Keep the quotation as it is"', 'fa-ban', 'Reject revision', 'danger'),
       btn(can.cancel_revision && !can.approve_revision, 'data-qt-rev-act="cancel"', 'fa-xmark', 'Cancel revision request'),
     ].join('');
     const tools = [
       btn(can.edit, 'data-qt-edit', 'fa-pen', 'Edit'),
-      btn(can.request_revision, 'data-qt-revise', 'fa-code-branch', q.revision_auto_approve ? 'New version' : 'Request revision'),
+      btn(can.request_revision, 'data-qt-revise title="Make a new version to change the prices"', 'fa-code-branch', q.revision_auto_approve ? 'New version' : 'Request revision'),
       btn((q.items || []).length > 0, 'data-qt-print', 'fa-print', 'Print'),
       btn((q.items || []).length > 0, 'data-qt-pdf', 'fa-file-pdf', 'Download PDF'),
     ].join('');
@@ -75884,7 +76216,7 @@ async function submitDsCreate() {
       q.expiry_date ? `<span><i class="fa fa-hourglass-end"></i> Valid until ${_crmQtDate(q.expiry_date)}</span>` : '',
       q.reference ? `<span><i class="fa fa-tag"></i> ${escHtml(q.reference)}</span>` : '',
       q.customer_name ? `<span><i class="fa fa-user"></i> ${escHtml(q.customer_name)}</span>` : '',
-      q.prepared_by?.name ? `<span title="Prepared by — printed on the quotation"><i class="fa fa-id-badge"></i> ${escHtml([q.prepared_by.name, q.prepared_by.designation, q.prepared_by.phone].filter(Boolean).join(' · '))}</span>` : '',
+      q.prepared_by?.name ? `<span title="Prepared by - printed on the quotation"><i class="fa fa-id-badge"></i> ${escHtml([q.prepared_by.name, q.prepared_by.designation, q.prepared_by.phone].filter(Boolean).join(' · '))}</span>` : '',
     ].join('');
 
     return `<div class="crm-qtx">
@@ -76484,9 +76816,9 @@ async function submitDsCreate() {
           <div class="crm-appr-fig">Status<b>${escHtml(q.status_label || '—')}</b></div>
           <div class="crm-appr-fig crm-appr-fig--total">Total<b>${_crmQtMoney(q.total)}</b></div>
           <div class="crm-appr-actions">
-            <button type="button" class="po-btn-ghost" data-appr-open="${q.id}" data-lead="${r.lead?.id}" data-project="${r.lead?.project_id}"><i class="fa fa-up-right-from-square"></i> Review</button>
-            <button type="button" class="po-btn-ghost" data-rev-reject="${r.id}" data-quotation="${q.id}" data-lead="${r.lead?.id}"><i class="fa fa-ban"></i> Reject</button>
-            <button type="button" class="po-btn-primary" data-rev-approve="${r.id}" data-quotation="${q.id}" data-lead="${r.lead?.id}"><i class="fa fa-code-branch"></i> Approve</button>
+            <button type="button" class="po-btn-ghost" data-appr-open="${q.id}" data-lead="${r.lead?.id}" data-project="${r.lead?.project_id}" title="Open the quotation first"><i class="fa fa-up-right-from-square"></i> Review</button>
+            <button type="button" class="po-btn-ghost" data-rev-reject="${r.id}" data-quotation="${q.id}" data-lead="${r.lead?.id}" title="Keep the quotation as it is"><i class="fa fa-ban"></i> Reject</button>
+            <button type="button" class="po-btn-primary" data-rev-approve="${r.id}" data-quotation="${q.id}" data-lead="${r.lead?.id}" title="Allow a new version"><i class="fa fa-code-branch"></i> Approve</button>
           </div>
         </div>
       </div>`;
@@ -76532,7 +76864,7 @@ async function submitDsCreate() {
           ${q.price_changes?.length ? `<div class="crm-appr-fig" title="${escHtml(q.price_changes.map(c => `${c.description}: ${_crmQtMoney(c.list_price)} → ${_crmQtMoney(c.unit_price)}`).join('\n'))}">Price changes<b class="crm-qt-stock--short">${q.price_changes.length}</b>from standard</div>` : ''}
           <div class="crm-appr-fig crm-appr-fig--total">Total<b class="${q.value?.over_limit ? 'crm-qt-stock--short' : ''}">${_crmQtMoney(q.total)}</b>${q.value?.limit != null ? `limit ${_crmQtMoney(q.value.limit)}` : ''}</div>
           <div class="crm-appr-actions">
-            <button type="button" class="po-btn-ghost" data-appr-open="${q.id}" data-lead="${q.lead?.id}" data-project="${q.lead?.project_id}"><i class="fa fa-up-right-from-square"></i> Review</button>
+            <button type="button" class="po-btn-ghost" data-appr-open="${q.id}" data-lead="${q.lead?.id}" data-project="${q.lead?.project_id}" title="See all prices first"><i class="fa fa-up-right-from-square"></i> Review</button>
             <button type="button" class="po-btn-primary" data-appr-approve="${q.id}" data-lead="${q.lead?.id}"><i class="fa fa-circle-check"></i> Approve</button>
           </div>
         </div>
@@ -76916,7 +77248,7 @@ async function submitDsCreate() {
     body.innerHTML = _crmDlvRows.map((t, i) => `
       <div class="crm-dlv-row${t.is_active ? '' : ' crm-dlv-row--off'}" data-dlv-id="${t.id}">
         <span class="crm-dlv-num">${i + 1}</span>
-        <input class="po-field-input crm-dlv-label" maxlength="255" data-dlv-label value="${escHtml(t.label)}"${can ? '' : ' readonly'} title="${can ? 'Click to edit — saved when you leave the box' : ''}">
+        <input class="po-field-input crm-dlv-label" maxlength="255" data-dlv-label value="${escHtml(t.label)}"${can ? '' : ' readonly'} title="${can ? 'Click to edit - saved when you leave the box' : ''}">
         <label class="crm-dlv-active" title="Inactive terms are hidden from the quotation editor"><input type="checkbox" data-dlv-active${t.is_active ? ' checked' : ''}${can ? '' : ' disabled'}> Active</label>
         ${can ? `<div class="crm-dlv-btns">
           <button type="button" class="po-btn-ghost" data-dlv-move="-1"${i === 0 ? ' disabled' : ''} title="Move up"><i class="fa fa-arrow-up"></i></button>
@@ -77268,13 +77600,13 @@ async function submitDsCreate() {
           <td class="num"><b>${u.counts.total}</b></td>
           ${cats.map(c => `<td class="num" style="${u.counts[c.key] ? `color:${c.color};font-weight:600` : 'color:var(--mac-muted)'}">${u.counts[c.key]}</td>`).join('')}
           <td class="num">${u.counts.conversion_rate}%</td>
-          ${canGrant ? `<td>${isFuture ? `<button type="button" class="po-btn-ghost" style="padding:2px 8px;font-size:11.5px" data-inq-exc-user="${u.user.id}" data-inq-exc-name="${escHtml(u.user.name)}"><i class="fa fa-plus"></i> Exception</button>` : ''}</td>` : ''}
+          ${canGrant ? `<td>${isFuture ? `<button type="button" class="po-btn-ghost" style="padding:2px 8px;font-size:11.5px" data-inq-exc-user="${u.user.id}" data-inq-exc-name="${escHtml(u.user.name)}" title="Allow more inquiries than the daily limit"><i class="fa fa-plus"></i> Exception</button>` : ''}</td>` : ''}
         </tr>
         ${_crmInq.excUser === u.user.id ? `<tr><td colspan="${cats.length + 5}">
           <div class="crm-inq-form" style="padding:6px 0">
             <label>Extra inquiries for ${escHtml(u.user.name)}<input type="number" min="1" max="200" value="2" class="po-field-input" id="crm-inq-exc-extra"></label>
             <label style="grid-column:span 2">Reason *<input type="text" maxlength="500" class="po-field-input" id="crm-inq-exc-reason" placeholder="e.g. Exhibition leads must be called today"></label>
-            <div style="display:flex;gap:6px"><button type="button" class="po-btn-primary" data-inq-exc-save="${u.user.id}"><i class="fa fa-check"></i> Grant</button><button type="button" class="po-btn-ghost" data-inq-exc-cancel><i class="fa fa-xmark"></i></button></div>
+            <div style="display:flex;gap:6px"><button type="button" class="po-btn-primary" data-inq-exc-save="${u.user.id}"><i class="fa fa-check"></i> Grant</button><button type="button" class="po-btn-ghost" data-inq-exc-cancel title="Cancel"><i class="fa fa-xmark"></i></button></div>
           </div></td></tr>` : ''}`).join('');
       return `<div class="crm-inq-card">
         <p class="crm-inq-h"><i class="fa fa-building"></i> ${escHtml(d.department.name)} <small>· ${d.totals.total} inquir${d.totals.total === 1 ? 'y' : 'ies'} · ${d.totals.conversion_rate}% to sale</small></p>
@@ -77287,7 +77619,7 @@ async function submitDsCreate() {
       <p class="crm-inq-h"><i class="fa fa-unlock-keyhole"></i> Exceptions to the daily limit <small>· ${escHtml(_crmInqFmtDay(_crmInq.date))}</small></p>
       <table class="crm-inq-table"><thead><tr><th>Staff</th><th class="num">Extra</th><th>Reason</th><th>Granted by</th>${canGrant ? '<th></th>' : ''}</tr></thead><tbody>
       ${_crmInq.exceptions.map(e => `<tr><td>${escHtml(e.user.name)}</td><td class="num">+${e.extra_allowed}</td><td>${escHtml(e.reason || '')}</td><td class="crm-inq-muted">${escHtml(e.granted_by?.name || '')}</td>
-        ${canGrant ? `<td><button type="button" class="po-btn-ghost" style="padding:2px 8px;font-size:11.5px" data-inq-exc-revoke="${e.id}"><i class="fa fa-trash"></i></button></td>` : ''}</tr>`).join('')}
+        ${canGrant ? `<td><button type="button" class="po-btn-ghost" style="padding:2px 8px;font-size:11.5px" data-inq-exc-revoke="${e.id}" title="Take this exception back"><i class="fa fa-trash"></i></button></td>` : ''}</tr>`).join('')}
       </tbody></table></div>` : '';
     $('#crm-inq-body').innerHTML = (team.length ? team.map(deptHtml).join('') : _crmWsPanelHtml('No departments to show.')) + exHtml
       + `<div class="crm-inq-muted"><i class="fa fa-circle-info"></i> Only heads of department assign inquiries, at most ${_crmInq.status.limit} per person per day. ${canGrant ? 'You can allow someone more for a day with <b>Exception</b>.' : 'An administrator can allow someone more for a day.'}</div>`;
@@ -77327,7 +77659,7 @@ async function submitDsCreate() {
         : `Made and emailed every day at <b>${escHtml(s.time)}</b>; heads can review it and add a note afterwards.`;
     body.innerHTML = `<div class="crm-inq-card">
       <p class="crm-inq-h"><i class="fa fa-envelope-open-text"></i> Daily inquiry status reports
-        ${meta.can_manage_reports ? `<button type="button" class="po-btn-ghost" data-inq-generate><i class="fa fa-wand-magic-sparkles"></i> Make today's report now</button>` : ''}</p>
+        ${meta.can_manage_reports ? `<button type="button" class="po-btn-ghost" data-inq-generate title="Do not wait for the daily time"><i class="fa fa-wand-magic-sparkles"></i> Make today's report now</button>` : ''}</p>
       <div class="crm-inq-muted">${how} Goes to: ${meta.recipients?.length ? escHtml(meta.recipients.join(', ')) : '<b>nobody yet</b>'}.${meta.can_edit_settings ? ` <button type="button" class="crm-inq-link" data-inq-goto-settings><i class="fa fa-pen"></i> Change</button>` : ''}</div>
       ${data.length ? `<table class="crm-inq-table"><thead><tr><th>Day</th><th>Department</th><th>Status</th><th class="num">Assigned</th><th class="num">Quotation</th><th class="num">Sale</th><th class="num">Pending</th><th>Reviewed</th><th>Sent</th><th></th></tr></thead><tbody>
         ${data.map(r => `<tr>
@@ -77368,7 +77700,7 @@ async function submitDsCreate() {
           <textarea class="po-field-input crm-inq-note" id="crm-inq-review-note" maxlength="5000" placeholder="Optional note for management — it is added to the email">${escHtml(r.review_note || '')}</textarea>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <button type="button" class="po-btn-ghost" data-inq-review="${r.id}"><i class="fa fa-floppy-disk"></i> Save review</button>
-            ${r.status !== 'sent' ? `<button type="button" class="po-btn-ghost" data-inq-refresh-report="${r.id}"><i class="fa fa-rotate"></i> Refresh figures</button>` : ''}
+            ${r.status !== 'sent' ? `<button type="button" class="po-btn-ghost" data-inq-refresh-report="${r.id}" title="Count the numbers again"><i class="fa fa-rotate"></i> Refresh figures</button>` : ''}
             <button type="button" class="po-btn-primary" data-inq-send="${r.id}"><i class="fa fa-paper-plane"></i> ${r.status === 'sent' ? 'Send again' : 'Mark reviewed & send to management'}</button>
           </div>`
           : `<div>${r.review_note ? escHtml(r.review_note).replace(/\n/g, '<br>') : '<span class="crm-inq-muted">No review note.</span>'}</div>`}
@@ -77800,7 +78132,7 @@ async function submitDsCreate() {
         ${attCount(k.unassigned_leads, 'Unassigned', 'warn', 'Open leads that nobody owns', 'fa-user-slash')}
         ${attCount(k.past_due_deals, 'Past-due deals', 'bad', 'Open deals past their expected close date', 'fa-hourglass-end')}
       </div>
-      ${att.follow_ups.length ? `<div class="crm-dash-att-head"><span>Oldest overdue follow-ups</span><button type="button" data-dash-followups>View all <i class="fa fa-arrow-right"></i></button></div>
+      ${att.follow_ups.length ? `<div class="crm-dash-att-head"><span>Oldest overdue follow-ups</span><button type="button" data-dash-followups title="Open the list of follow-ups">View all <i class="fa fa-arrow-right"></i></button></div>
         <ul class="crm-dash-att-list">${att.follow_ups.slice(0, 5).map(a => attRow(a, `${_crmDashPl(a.days_overdue, 'day')} late`, 'bad')).join('')}</ul>` : ''}
       ${att.uncontacted.length ? `<div class="crm-dash-att-head"><span>Assigned but not contacted yet</span></div>
         <ul class="crm-dash-att-list">${att.uncontacted.slice(0, 5).map(a => attRow(a, a.age_days ? `waiting ${_crmDashPl(a.age_days, 'day')}` : 'new today', a.age_days >= 2 ? 'bad' : 'warn')).join('')}</ul>` : ''}
@@ -79088,9 +79420,9 @@ async function submitDsCreate() {
         const table = _crmCustTable(['Number', 'Date', 'Status', 'Items', 'Total', 'Versions'], latest.map(q => `<tr>
           <td><strong>${escHtml(q.number)}</strong>${q.reference ? `<div class="crm-ws-muted">${escHtml(q.reference)}</div>` : ''}</td>
           <td>${date(q.date)}</td><td>${pill(q.status_label)}</td><td>${q.items_count}</td><td>${money(q.total)}</td>
-          <td>${q.versions > 1 ? `<button type="button" class="crm-ws-link" data-cust-qt-versions="${q.id}"><i class="fa fa-code-branch"></i> ${q.versions} versions</button>` : '<span class="crm-ws-muted">—</span>'}</td></tr>`), 'No quotations yet.');
+          <td>${q.versions > 1 ? `<button type="button" class="crm-ws-link" data-cust-qt-versions="${q.id}" title="See the older versions"><i class="fa fa-code-branch"></i> ${q.versions} versions</button>` : '<span class="crm-ws-muted">—</span>'}</td></tr>`), 'No quotations yet.');
         const history = !open ? '' : `<div class="crm-lead-view-section" style="display:flex;align-items:center;gap:8px">Version history
-            <button type="button" class="po-btn-ghost" data-cust-qt-versions-close style="margin-left:auto"><i class="fa fa-xmark"></i></button></div>
+            <button type="button" class="po-btn-ghost" data-cust-qt-versions-close title="Close" style="margin-left:auto"><i class="fa fa-xmark"></i></button></div>
           ${open.loading ? _crmWsPanelHtml('<i class="fa fa-spinner fa-spin"></i> Loading…') : open.error ? _crmWsPanelHtml(escHtml(open.error)) : _crmQtVersionsHtml(open.rows)}`;
         return table + history;
       },
@@ -79489,12 +79821,12 @@ async function submitDsCreate() {
 
     const status = form.is_published
       ? '<span class="cwa-badge cwa-badge--ok"><i class="fa fa-circle-check"></i> Published - accepting submissions</span>'
-      : `<span class="cwa-badge cwa-badge--warn"><i class="fa fa-circle-pause"></i> Not published - submissions are refused</span> <button type="button" class="cwa-btn cwa-btn--sm cwa-btn--primary" data-wa-act="publish" style="margin-left:8px"><i class="fa fa-upload"></i> Publish now</button>`;
+      : `<span class="cwa-badge cwa-badge--warn"><i class="fa fa-circle-pause"></i> Not published - submissions are refused</span> <button type="button" class="cwa-btn cwa-btn--sm cwa-btn--primary" data-wa-act="publish" title="Let people send the form" style="margin-left:8px"><i class="fa fa-upload"></i> Publish now</button>`;
 
     const info = `<div class="mac-group">
       <div class="cwa-urlrow"><span>Status</span><span>${status}</span></div>
-      <div class="cwa-urlrow"><span>Submit URL</span><code>${_cwaEsc(form.submit_url)}</code><button type="button" class="cwa-btn cwa-btn--sm" data-wa-copy-text="${_cwaEsc(form.submit_url)}"><i class="fa fa-copy"></i></button></div>
-      <div class="cwa-urlrow"><span>Form token</span><code>${_cwaEsc(form.token)}</code><button type="button" class="cwa-btn cwa-btn--sm" data-wa-copy-text="${_cwaEsc(form.token)}"><i class="fa fa-copy"></i></button></div>
+      <div class="cwa-urlrow"><span>Submit URL</span><code>${_cwaEsc(form.submit_url)}</code><button type="button" class="cwa-btn cwa-btn--sm" data-wa-copy-text="${_cwaEsc(form.submit_url)}" title="Copy the submit URL"><i class="fa fa-copy"></i></button></div>
+      <div class="cwa-urlrow"><span>Form token</span><code>${_cwaEsc(form.token)}</code><button type="button" class="cwa-btn cwa-btn--sm" data-wa-copy-text="${_cwaEsc(form.token)}" title="Copy the form token"><i class="fa fa-copy"></i></button></div>
       <div class="cwa-urlrow"><span>Hosted page</span><code>${_cwaEsc(form.public_url)}</code><button type="button" class="cwa-btn cwa-btn--sm" data-wa-copy-text="${_cwaEsc(form.public_url)}" title="No website? Share this link instead"><i class="fa fa-copy"></i></button></div>
     </div>`;
 
@@ -79675,7 +80007,7 @@ if ($status === 201 || $status === 200) {
         : (k.is_active ? '<span class="cwa-badge cwa-badge--ok">On</span>' : '<span class="cwa-badge cwa-badge--off">Off</span>');
       const scopeText = k.full_access ? '<span class="mac-pill">Full access</span>' : k.scopes.map(s => `<code class="cwa-inline">${_cwaEsc(s)}</code>`).join(' ');
       return `<tr><td><b>${_cwaEsc(k.name)}</b><small>Created ${_cwaEsc(k.created_at || '-')}</small></td><td><code class="cwa-inline">${_cwaEsc(k.token_prefix)}</code></td><td>${scopeText}</td><td>${_cwaEsc(k.last_used_at || 'Never')}${k.expires_at ? `<small>Expires ${_cwaEsc(k.expires_at)}</small>` : ''}</td><td>${state}</td>
-        <td style="text-align:right;white-space:nowrap"><button type="button" class="cwa-btn cwa-btn--sm" data-wa-key-toggle="${k.id}">${k.is_active ? 'Turn off' : 'Turn on'}</button> <button type="button" class="cwa-btn cwa-btn--sm cwa-btn--danger" data-wa-key-delete="${k.id}" data-name="${_cwaEsc(k.name)}"><i class="fa fa-trash"></i></button></td></tr>`;
+        <td style="text-align:right;white-space:nowrap"><button type="button" class="cwa-btn cwa-btn--sm" data-wa-key-toggle="${k.id}">${k.is_active ? 'Turn off' : 'Turn on'}</button> <button type="button" class="cwa-btn cwa-btn--sm cwa-btn--danger" data-wa-key-delete="${k.id}" data-name="${_cwaEsc(k.name)}" title="Delete this key"><i class="fa fa-trash"></i></button></td></tr>`;
     }).join('');
     return head + token
       + `<div class="mac-section"><div class="mac-section-title">New key</div><div class="mac-group"><div class="cwa-key-new">
@@ -80836,7 +81168,7 @@ else:
 
   function _macToggleZoom(win) {
     // Auto-height windows opt in to the glide with data-mac-glide (CSS cannot transition from height:auto)
-    if (win.hasAttribute('data-mac-glide')) macGlideSize(win, () => win.classList.toggle('mac-zoomed'));
+    if (win.hasAttribute('data-mac-glide')) macGlideSize(win, () => win.classList.toggle('mac-zoomed'), true);
     else win.classList.toggle('mac-zoomed');
     const zoomed = win.classList.contains('mac-zoomed');
     const btn = win.querySelector('[data-mac-zoom]');
@@ -81105,7 +81437,7 @@ else:
           <div class="mac-row mac-row--fields" data-org-member-new>
             ${_crmOrgUserCombo('user_id', null, { users: pickable, placeholder: 'Add someone from another department…', style: 'flex:1;min-width:150px' })}
             ${roleSelect('member')}
-            <button type="button" class="po-btn-primary" data-org-member-add><i class="fa fa-user-plus"></i> Add</button>
+            <button type="button" class="po-btn-primary" data-org-member-add title="Let this person work on the leads of this team"><i class="fa fa-user-plus"></i> Add</button>
           </div>
           <div class="mac-row mac-muted-row" style="font-size:12px">
             <div style="line-height:1.6">
@@ -81149,7 +81481,7 @@ else:
             <div class="mac-row-label mac-row-label--icon"><span class="mac-row-icon"><i class="fa fa-handshake"></i></span>
               <strong>${escHtml(p.name)}</strong>
               ${i === 0 ? '<span class="mac-pill" title="Intake and forwarded leads land here unless another pipeline is picked">Main</span>' : ''}</div>
-            <button type="button" class="po-btn-ghost" data-org-unlink="${p.id}"><i class="fa fa-link-slash"></i> Unlink</button>
+            <button type="button" class="po-btn-ghost" data-org-unlink="${p.id}" title="Take this pipeline away from the team"><i class="fa fa-link-slash"></i> Unlink</button>
           </div>`).join('') || '<div class="mac-row mac-muted-row">No pipeline linked.</div>'}
           <div class="mac-row">
             <div class="mac-row-label">Add a pipeline<small>Link an unlinked pipeline, or create a new one</small></div>
@@ -81158,7 +81490,7 @@ else:
                 <option value="">+ Create a new pipeline</option>
                 ${linkable.map(p => `<option value="${p.id}">${escHtml(p.name)}</option>`).join('')}
               </select>
-              <button type="button" class="po-btn-primary" data-org-link><i class="fa fa-plus"></i> Add</button>
+              <button type="button" class="po-btn-primary" data-org-link title="Give this pipeline to the team"><i class="fa fa-plus"></i> Add</button>
             </div>
           </div>
         </div>
@@ -81499,7 +81831,7 @@ else:
           <div class="mac-hero-name">${escHtml(d.name || '—')}</div>
           <div class="mac-hero-sub">${d.head ? 'Head: ' + escHtml(d.head) : 'No head assigned'}${d.co_head ? ' · Co-head: ' + escHtml(d.co_head) : ''}</div>
         </div>
-        <button type="button" class="po-btn-ghost" data-dept-org><i class="fa fa-sitemap"></i> Org Structure</button>
+        <button type="button" class="po-btn-ghost" data-dept-org title="Choose which leads this team gets"><i class="fa fa-sitemap"></i> Org Structure</button>
       </div>
 
       <div class="crm-dept-stats">
@@ -81853,8 +82185,8 @@ else:
         ${area('Notes', 'notes', 5000)}
         <div class="crm-org-row">
           ${can.edit ? '<button type="button" class="po-btn-primary" data-inbox-save><i class="fa fa-floppy-disk"></i> Save details</button>' : ''}
-          ${can.edit && !l.verified_at ? '<button type="button" class="po-btn-ghost" data-inbox-verify><i class="fa fa-circle-check"></i> Mark verified</button>' : ''}
-          ${can.review && l.needs_review ? '<button type="button" class="po-btn-ghost" data-inbox-review><i class="fa fa-flag-checkered"></i> Mark reviewed</button>' : ''}
+          ${can.edit && !l.verified_at ? '<button type="button" class="po-btn-ghost" data-inbox-verify title="You checked the phone or email"><i class="fa fa-circle-check"></i> Mark verified</button>' : ''}
+          ${can.review && l.needs_review ? '<button type="button" class="po-btn-ghost" data-inbox-review title="The flag is checked. Remove it"><i class="fa fa-flag-checkered"></i> Mark reviewed</button>' : ''}
         </div>
       </div>
 
@@ -81872,7 +82204,7 @@ else:
         </div>
         <label style="display:flex;flex-direction:column;gap:3px;font-size:11.5px;color:var(--text-muted,#6b7280)">Note for the department (optional)
           <textarea class="po-field-input" id="crm-inbox-note" rows="2" maxlength="2000"></textarea></label>
-        <div class="crm-org-row"><button type="button" class="po-btn-primary" data-inbox-forward><i class="fa fa-share"></i> Forward</button></div>`
+        <div class="crm-org-row"><button type="button" class="po-btn-primary" data-inbox-forward title="Send the lead to this team"><i class="fa fa-share"></i> Forward</button></div>`
         : '<span class="crm-perms-muted">No other department has a pipeline. Link pipelines in CRM → Org Structure.</span>'}
       </div>` : ''}
 
@@ -81882,7 +82214,7 @@ else:
           ${matches.leads.map(m => `<div class="crm-inbox-match">
             <span><strong>${escHtml(m.name)}</strong> #${m.id}<br>
               <span class="crm-perms-muted">${escHtml(m.project_name || '')} · ${escHtml(m.stage_name || '')}${m.is_open ? '' : ' (closed)'} · ${escHtml(m.phone || m.email || '')}</span></span>
-            ${can.review ? `<button type="button" class="po-btn-ghost" data-inbox-merge="${m.id}"><i class="fa fa-code-merge"></i> Merge into</button>` : ''}
+            ${can.review ? `<button type="button" class="po-btn-ghost" data-inbox-merge="${m.id}" title="Move everything to that lead and delete this one"><i class="fa fa-code-merge"></i> Merge into</button>` : ''}
           </div>`).join('')}
           ${matches.customers.map(c => `<div class="crm-inbox-match"><span><i class="fa fa-user-check"></i> Customer <strong>${escHtml(c.name)}</strong> · ${escHtml(c.phone || c.email || '')}</span></div>`).join('')}
         </div>
@@ -82064,7 +82396,7 @@ else:
           <td>${i.groups ? _crmImpGroupsLabel(i.groups) : escHtml(i.project?.name || '—')}</td>
           <td>${_crmImpStatus(i.status)}${i.error ? `<br><span class="crm-imp-warn">${escHtml(i.error)}</span>` : ''}</td>
           <td>${i.created_count}</td><td>${i.duplicate_count}</td><td>${i.skipped_count}</td><td>${i.failed_count}</td>
-          <td>${i.has_error_rows ? `<button type="button" class="po-btn-ghost" data-imp-errors="${i.id}"><i class="fa fa-download"></i> Errors</button>` : ''}</td>
+          <td>${i.has_error_rows ? `<button type="button" class="po-btn-ghost" data-imp-errors="${i.id}" title="Download the rows that failed"><i class="fa fa-download"></i> Errors</button>` : ''}</td>
         </tr>`).join('')}</tbody></table>`
       : '<span class="crm-perms-muted">No imports yet.</span>';
 
@@ -82075,7 +82407,7 @@ else:
           <span class="crm-perms-muted">Up to ${Number(o.max_rows).toLocaleString()} rows. Nothing is saved until you check the preview and confirm.</span></div>
         <div class="crm-org-row">
           <button type="button" class="po-btn-primary" data-imp-pick><i class="fa fa-folder-open"></i> Choose file…</button>
-          <button type="button" class="po-btn-ghost" data-imp-template><i class="fa fa-download"></i> Download template</button>
+          <button type="button" class="po-btn-ghost" data-imp-template title="A file with the right columns to fill in"><i class="fa fa-download"></i> Download template</button>
         </div>
       </div>
       <div class="crm-imp-help">
@@ -82147,7 +82479,7 @@ else:
     const relCtl = _crmImpLocked
       ? `<div class="mac-row-ctl">
           <input type="hidden" id="crm-imp-project" value="${_crmImpLocked.id}">
-          <div class="mac-locked" title="Opened from this relation — leads are imported here"><i class="fa fa-lock"></i>${escHtml(_crmImpLocked.name)}</div>
+          <div class="mac-locked" title="Opened from this relation - leads are imported here"><i class="fa fa-lock"></i>${escHtml(_crmImpLocked.name)}</div>
         </div>`
       : `<div class="mac-row-ctl mac-combo" id="crm-imp-rel">
           <input type="hidden" id="crm-imp-project" value="${escHtml(String(curPipeline ?? ''))}">
@@ -82589,7 +82921,7 @@ else:
       ${bundles}
       <div class="crm-inbox-tabs">${tabs.map(([k, label, n]) =>
         `<button type="button" class="crm-inbox-tab${k === _crmImpFilter ? ' active' : ''}" data-imp-filter="${k}">${label} (${n})</button>`).join('')}
-        ${_crmImpGroup ? `<button type="button" class="crm-inbox-tab" data-imp-group-all><i class="fa fa-xmark"></i> ${deptOf(byKey[_crmImpGroup])}</button>` : ''}</div>
+        ${_crmImpGroup ? `<button type="button" class="crm-inbox-tab" data-imp-group-all title="Show all departments again"><i class="fa fa-xmark"></i> ${deptOf(byKey[_crmImpGroup])}</button>` : ''}</div>
       <table class="crm-imp-table">
         <thead><tr><th>Row</th>${groups && !whole ? '<th>Department</th>' : ''}${withDivs ? '<th>Division</th>' : ''}<th>Name</th><th>Phone</th><th>Email</th><th>Status</th><th>Details</th></tr></thead>
         <tbody>${shown.map(r => `<tr>
@@ -83014,7 +83346,7 @@ else:
       box.innerHTML += '<div class="crm-stg-tpl-group">Your statuses</div>' + own.map(st => {
         const n = _stageListData.filter(s => s.custom_status_id === st.id).length;
         const pill = n ? `<span class="crm-stg-tpl-pill crm-stg-tpl-pill--used">In pipeline${n > 1 ? ` ×${n}` : ''}</span>` : '<span class="crm-stg-tpl-pill">Not added</span>';
-        return `<button type="button" class="crm-stg-tpl" data-stage-tpl="${st.key}" style="--stg:${st.color}" title="Add a ${escHtml(st.label)} stage — counts as ${escHtml(st.base_label)}">
+        return `<button type="button" class="crm-stg-tpl" data-stage-tpl="${st.key}" style="--stg:${st.color}" title="Add a ${escHtml(st.label)} stage - counts as ${escHtml(st.base_label)}">
           <span class="crm-stg-ico"><i class="fa ${st.icon}"></i></span>
           <span class="crm-stg-tpl-text"><b>${escHtml(st.label)} <span class="crm-stg-tpl-pill crm-stg-tpl-pill--own">Yours · ${escHtml(st.base_label)}</span>${pill}</b><small>${escHtml(st.description)}</small>${_crmStatusEffectsHtml(st)}</span>
           <i class="fa fa-plus crm-stg-tpl-add"></i>
@@ -83078,9 +83410,9 @@ else:
     list.innerHTML = _stageListData.map((s, idx) => {
       const st = _crmStatus(_crmStageStatusKey(s));
       const statusChip = st
-        ? `<span class="crm-stg-status" style="--stg:${st.color}" title="${st.custom ? `Your status “${escHtml(st.label)}” — counts as “${escHtml(st.base_label)}” in reports` : `Counts as “${escHtml(st.label)}” — ${escHtml(st.description)}`}"><i class="fa ${st.icon}"></i> ${escHtml(st.label)}</span>`
+        ? `<span class="crm-stg-status" style="--stg:${st.color}" title="${st.custom ? `Your status “${escHtml(st.label)}” - counts as “${escHtml(st.base_label)}” in reports` : `Counts as “${escHtml(st.label)}” - ${escHtml(st.description)}`}"><i class="fa ${st.icon}"></i> ${escHtml(st.label)}</span>`
         : '<span class="crm-stg-status crm-stg-status--none" title="Pick the standard status this stage counts as"><i class="fa fa-triangle-exclamation"></i> No status</span>';
-      const flags = (s.is_reserved ? '<span class="crm-stg-flag" title="Set automatically by the quotation workflow — leads cannot be moved here by hand"><i class="fa fa-lock"></i></span>' : '')
+      const flags = (s.is_reserved ? '<span class="crm-stg-flag" title="Set automatically by the quotation workflow - leads cannot be moved here by hand"><i class="fa fa-lock"></i></span>' : '')
         + (s.requires_reason ? '<span class="crm-stg-flag" title="Asks for a reason when a lead moves here"><i class="fa fa-comment-dots"></i></span>' : '')
         + _stageActionFlags({ ...(s.entry_rules || {}), needs_approval: s.needs_approval, locks_lead: s.locks_lead, no_skip: s.no_skip, exit_checklist: s.exit_checklist });
       const note = s.description
@@ -83095,14 +83427,14 @@ else:
       const mailBtn = (pipelineAutoActive || !hasFeature('mail')) ? '' : `<button class="crm-card-btn${s.has_mail_template ? ' crm-card-btn--mail-set' : ''}" data-mail-stage="${s.id}" title="${s.has_mail_template ? 'Send email to leads in this stage' : 'Set up a mail template for this stage'}" style="flex-shrink:0"><i class="fa fa-bolt"></i></button>`;
       // Behaviour settings — purple when a built-in behaviour is switched off or a rule was added
       const behaveSet = (s.behaviours || []).some(b => !b.on) || s.needs_approval || s.locks_lead || s.no_skip || s.exit_checklist?.length;
-      const behaveBtn = `<button class="crm-card-btn${behaveSet ? ' crm-card-btn--behave-set' : ''}" data-behave-stage="${s.id}" title="Stage behaviour — switch built-in behaviour on or off, add rules" style="flex-shrink:0"><i class="fa fa-gear"></i></button>`;
+      const behaveBtn = `<button class="crm-card-btn${behaveSet ? ' crm-card-btn--behave-set' : ''}" data-behave-stage="${s.id}" title="Stage behaviour - switch built-in behaviour on or off, add rules" style="flex-shrink:0"><i class="fa fa-gear"></i></button>`;
       // The pipeline's "New" stage is where leads land — it can't be ticked or deleted.
       const checked = _stageSelected.has(s.id);
       const check = s.is_protected
         ? `<input type="checkbox" class="crm-stage-check" disabled title="The New stage cannot be deleted">`
         : `<input type="checkbox" class="crm-stage-check" data-check-stage="${s.id}"${checked ? ' checked' : ''} title="Select for bulk delete">`;
       const delBtn = s.is_protected
-        ? `<button class="crm-card-btn" disabled title="The New stage cannot be deleted — new leads land here" style="flex-shrink:0"><i class="fa fa-lock"></i></button>`
+        ? `<button class="crm-card-btn" disabled title="The New stage cannot be deleted - new leads land here" style="flex-shrink:0"><i class="fa fa-lock"></i></button>`
         : `<button class="crm-card-btn" data-del-stage="${s.id}" title="Delete stage" style="flex-shrink:0;color:#ef4444"><i class="fa fa-trash"></i></button>`;
       return `<div class="crm-stage-row${checked ? ' crm-stage-row--selected' : ''}" draggable="true" data-stage-idx="${idx}" data-stage-id="${s.id}">
         <span class="crm-stage-handle"><i class="fa fa-grip-vertical"></i></span>
@@ -83238,7 +83570,7 @@ else:
           <span class="crm-stg-behave-text"><b>${escHtml(b.label)}</b><small>${escHtml(b.description)}</small></span>
           ${b.switchable
             ? `<label class="psm-switch" title="Switch on or off"><input type="checkbox" data-behave-key="${b.key}"${b.on ? ' checked' : ''}><span class="psm-switch-track"></span></label>`
-            : '<span class="crm-stg-behave-fixed" title="Part of what this status means — always on"><i class="fa fa-lock"></i> Always on</span>'}
+            : '<span class="crm-stg-behave-fixed" title="Part of what this status means - always on"><i class="fa fa-lock"></i> Always on</span>'}
         </div>`).join('')
       : `<span class="crm-stg-act-hint">No built-in behaviour — it just counts as “${escHtml(st?.base_label || st?.label || 'its status')}” in reports. Add rules below.</span>`;
 
@@ -87481,7 +87813,7 @@ const TeamProfile = (() => {
         <div class="pm-modal-hdr">
           <i class="fa fa-user-plus" style="color:var(--accent)"></i>
           <span class="pm-modal-title">Add Team Members</span>
-          <button class="pm-modal-close" data-close><i class="fa fa-xmark"></i></button>
+          <button class="pm-modal-close" data-close title="Close"><i class="fa fa-xmark"></i></button>
         </div>
         <div class="pm-modal-body">
           <div class="pm-modal-alert" id="pm-am-alert"></div>
@@ -87673,7 +88005,7 @@ const TeamProfile = (() => {
         <div class="pm-modal-hdr">
           <i class="fa fa-bolt" style="color:#f59e0b"></i>
           <span class="pm-modal-title">Stage Automation — ${esc(col.label)}</span>
-          <button class="pm-modal-close" data-close><i class="fa fa-xmark"></i></button>
+          <button class="pm-modal-close" data-close title="Close"><i class="fa fa-xmark"></i></button>
         </div>
         <div class="pm-modal-body">
           <div class="pm-modal-alert" id="pm-auto-alert"></div>
@@ -87730,7 +88062,7 @@ const TeamProfile = (() => {
         <div class="pm-modal-hdr">
           <i class="fa fa-table-columns" style="color:var(--accent)"></i>
           <span class="pm-modal-title">${isEdit ? 'Edit Stage' : 'Add Stage'}</span>
-          <button class="pm-modal-close" data-close><i class="fa fa-xmark"></i></button>
+          <button class="pm-modal-close" data-close title="Close"><i class="fa fa-xmark"></i></button>
         </div>
         <div class="pm-modal-body">
           <div class="pm-modal-alert" id="pm-ns-alert"></div>
@@ -88017,7 +88349,7 @@ const TeamProfile = (() => {
         <div class="pm-modal-hdr">
           <i class="fa fa-users" style="color:var(--accent)"></i>
           <span class="pm-modal-title">Assign — ${esc(t.title)}</span>
-          <button class="pm-modal-close" data-close><i class="fa fa-xmark"></i></button>
+          <button class="pm-modal-close" data-close title="Close"><i class="fa fa-xmark"></i></button>
         </div>
         <div class="pm-modal-body">
           ${pm.members.length > 5 ? '<input id="pm-as-search" class="pm-field-input" placeholder="Search members…">' : ''}
@@ -88620,7 +88952,7 @@ const TeamProfile = (() => {
         <div class="pm-modal-hdr">
           <i class="fa fa-flag" style="color:var(--accent)"></i>
           <span class="pm-modal-title">${isEdit ? 'Edit Milestone' : 'New Milestone'}</span>
-          <button class="pm-modal-close" data-close><i class="fa fa-xmark"></i></button>
+          <button class="pm-modal-close" data-close title="Close"><i class="fa fa-xmark"></i></button>
         </div>
         <div class="pm-modal-body">
           <div class="pm-modal-alert" id="pm-nm-alert"></div>
@@ -88816,7 +89148,7 @@ const TeamProfile = (() => {
         <div class="pm-modal-hdr">
           <i class="fa fa-folder-plus" style="color:var(--accent)"></i>
           <span class="pm-modal-title">${isEdit ? 'Edit Project' : 'New Project'}</span>
-          <button class="pm-modal-close" id="pm-np-close"><i class="fa fa-xmark"></i></button>
+          <button class="pm-modal-close" id="pm-np-close" title="Close"><i class="fa fa-xmark"></i></button>
         </div>
         <div class="pm-modal-body">
           <div class="pm-modal-alert" id="pm-np-alert"></div>
@@ -89002,7 +89334,7 @@ const TeamProfile = (() => {
         <div class="pm-modal-hdr">
           <i class="fa fa-plus-circle" style="color:var(--accent)"></i>
           <span class="pm-modal-title">New Task</span>
-          <button class="pm-modal-close" id="pm-nt-close"><i class="fa fa-xmark"></i></button>
+          <button class="pm-modal-close" id="pm-nt-close" title="Close"><i class="fa fa-xmark"></i></button>
         </div>
         <div class="pm-modal-body">
           <div class="pm-modal-alert" id="pm-nt-alert"></div>
@@ -90078,8 +90410,8 @@ const TeamProfile = (() => {
           <div class="mp-delreq-meta">${esc(r.project_name || '')}${r.milestone_name ? ` · <i class="fa fa-flag"></i> ${esc(r.milestone_name)}` : ''}${r.task_due_date ? ` · Due ${esc(r.task_due_date)}` : ''}</div>
           ${r.reason ? `<div class="mp-delreq-reason">"${esc(r.reason)}"</div>` : ''}
           <div class="mp-delreq-actions">
-            <button class="po-btn-ghost" data-delreq-reject="${r.id}"><i class="fa fa-xmark"></i> Reject</button>
-            <button class="po-btn-primary mp-delreq-approve" data-delreq-approve="${r.id}"><i class="fa fa-trash"></i> Approve &amp; delete</button>
+            <button class="po-btn-ghost" data-delreq-reject="${r.id}" title="Keep the task"><i class="fa fa-xmark"></i> Reject</button>
+            <button class="po-btn-primary mp-delreq-approve" data-delreq-approve="${r.id}" title="Delete the task, as asked"><i class="fa fa-trash"></i> Approve &amp; delete</button>
           </div>
         </div>`).join('')
       : `<div class="mpd-empty"><i class="fa fa-circle-check"></i> No delete requests are waiting for you.</div>`);
@@ -90698,7 +91030,7 @@ const TeamProfile = (() => {
   function _calTip(t) {
     const lines = [
       t.title,
-      `Project: ${t.project_name || '—'}`,
+      `Project: ${t.project_name || '-'}`,
       t.milestone_name ? `Milestone: ${t.milestone_name}` : '',
       `Stage: ${_statusMeta(t).label} · Status: ${PM_COMPLETION[pmCompletionOf(t)]} · Priority: ${t.priority}`,
       t.estimated_hours != null ? `Estimate: ${t.estimated_hours}h · Logged: ${_fmtMinutes(t.logged_minutes)}` : '',
@@ -93626,12 +93958,30 @@ window.MpInbox = MpInbox;
   // ── Helpers ────────────────────────────────────────────────────────────────
   const _fmtRs  = n => `Rs. ${(+n || 0).toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2})}`;
 
+  /** 'YYYY-MM-DD' plus n days. In UTC, so the time zone of the PC cannot change the day. */
+  function _ssAddDays(date, n) {
+    const d = new Date(date + 'T00:00:00Z');
+    d.setUTCDate(d.getUTCDate() + n);
+    return d.toISOString().slice(0, 10);
+  }
+
+  // Before 2026-12-31 the day columns started one day early on PCs east of UTC (Sri Lanka), and the
+  // attendance was saved under those dates. Such a sheet keeps its columns, so its days and pay do not change.
+  let _ssEarlyDates = false;
+
+  /** A sheet saved with the early columns has a mark for the day before its first date. */
+  function _ssHasEarlyDates(sheet) {
+    if (!sheet.date_from) return false;
+    const before = _ssAddDays(sheet.date_from, -1);
+    return (sheet.rows || []).some(r => (r.attendances || []).some(a => a.attendance_date === before));
+  }
+
   function _ssDatesInRange(from, to) {
     const dates = [];
     if (!from || !to) return dates;
-    const cur = new Date(from + 'T00:00:00');
-    const end = new Date(to   + 'T00:00:00');
-    while (cur <= end) { dates.push(cur.toISOString().slice(0, 10)); cur.setDate(cur.getDate() + 1); }
+    const shift = _ssEarlyDates ? -1 : 0;
+    const end   = _ssAddDays(to, shift);
+    for (let d = _ssAddDays(from, shift); d <= end; d = _ssAddDays(d, 1)) dates.push(d);
     return dates;
   }
 
@@ -93772,6 +94122,7 @@ window.MpInbox = MpInbox;
 
   function _ssOpenEditor(sheetData) {
     _ssCurrentSheet = sheetData;
+    _ssEarlyDates   = _ssHasEarlyDates(sheetData);
     // custom_dates (individual specific dates) takes priority over date_from/date_to range
     const cd = sheetData.custom_dates;
     _ssDateRange = (Array.isArray(cd) && cd.length > 0)

@@ -49,6 +49,7 @@ body.dark :is(.ros-badge, .ros-left).is-none { color: #f87171; }
 .ros-search { width: 100%; box-sizing: border-box; margin-bottom: 10px; }
 .ros-search input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; box-shadow: none; background: transparent; color: var(--mac-text); font: inherit; font-size: 14px; }
 .ros-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; max-height: 196px; margin-bottom: 14px; padding: 2px; overflow-y: auto; }
+.mac-zoomed .ros-picks { max-height: max(196px, 38vh); } /* full screen: more items, with room left for the GRN lines below */
 .ros-picks .ros-hint { grid-column: 1 / -1; }
 .ros-pick {
   display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; min-height: 56px; padding: 8px 12px; box-sizing: border-box;
@@ -109,7 +110,7 @@ body.dark :is(.ros-badge, .ros-left).is-none { color: #f87171; }
 .ros-grns tbody tr:hover, .ros-grns tbody tr:focus-visible { outline: none; background: color-mix(in srgb, var(--accent) 7%, transparent); }
 .ros-grns tr.is-loading { opacity: .6; }
 .ros-items { max-width: 380px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ros-more { text-align: center; }
+.ros-pages { margin-top: 12px; }
 .ros-list-sum { gap: 16px; align-self: center; }
 .ros-list-sum b { color: var(--mac-text); font-variant-numeric: tabular-nums; }
 .ros-val { min-width: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; }

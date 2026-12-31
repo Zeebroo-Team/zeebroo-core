@@ -29,7 +29,7 @@ class RestaurantReportService
     public const KEY_TARGET     = 'restaurant.food_cost_target';
     public const DEFAULT_TARGET = 35.0;
 
-    private const TYPES = ['dine_in' => 'Dine in', 'takeaway' => 'Takeaway', 'delivery' => 'Delivery'];
+    private const TYPES = ['dine_in' => 'Dine in', 'takeaway' => 'Takeaway', 'delivery' => 'Delivery', 'room_service' => 'Room service'];
 
     /** The first view of each report is its default. */
     private const VIEWS = [
@@ -431,7 +431,8 @@ class RestaurantReportService
         }
 
         return [
-            'description' => 'Every payment taken in this period, including parts of split bills that are not fully paid yet.',
+            'description' => 'Every payment taken in this period, including parts of split bills that are not fully paid yet.'
+                . (in_array(Order::PAID_TO_ROOM, array_column($entries, 0), true) ? ' Room: charged to a hotel room, the guest pays at check-out.' : ''),
             'columns' => [
                 $this->col('name', $byDay ? 'Day' : 'Payment method', $byDay ? 'date' : 'text'),
                 $this->col('payments', 'Payments', 'int'), $this->col('amount', 'Amount', 'money'), $this->col('share', 'Share', 'pct'),

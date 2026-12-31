@@ -8,6 +8,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Modules\Business\Models\Business;
+use Modules\Restaurant\Http\Controllers\Concerns\PagesLists;
 use Modules\Restaurant\Http\Controllers\Concerns\ResolvesRestaurantBusiness;
 use Modules\Restaurant\Services\OutsourceStockService;
 use Modules\Restaurant\Services\WasteService;
@@ -15,7 +16,7 @@ use Modules\Restaurant\Services\WasteService;
 /** Restaurant > Wastage (desktop): the list of everything thrown away, and one entry in full. */
 class WasteApiController extends Controller
 {
-    use ResolvesRestaurantBusiness;
+    use PagesLists, ResolvesRestaurantBusiness;
 
     private const MAX_DAYS = 366;
 
@@ -40,6 +41,7 @@ class WasteApiController extends Controller
             'q'      => ['nullable', 'string', 'max:100'],
             'page'   => ['nullable', 'integer', 'min:1'],
         ]);
+        $filters['per_page'] = $this->sentPageSize($request);
 
         if (CarbonImmutable::parse($filters['from'])->diffInDays(CarbonImmutable::parse($filters['to'])) >= self::MAX_DAYS) {
             throw ValidationException::withMessages(['to' => 'Pick a period of one year or less.']);

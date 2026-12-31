@@ -52,6 +52,7 @@
           <div style="min-width:0"><div class="mac-title-main">Receipt printer</div></div>
         </div>
         <div class="mac-win-btns" style="margin-left:auto">
+          <button type="button" class="mac-close-btn mac-zoom-btn" data-mac-zoom title="Full screen"><i class="fa fa-expand"></i></button>
           <button type="button" class="mac-close-btn" data-rpw-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
         </div>
       </div>
@@ -149,7 +150,7 @@
       const btn = e.currentTarget;
       if (btn.disabled || !hasPrinting()) return;
       btn.disabled = true;
-      btn.querySelector('i').className = 'fa fa-spinner fa-spin';
+      btn.querySelector('i').className = 'fa fa-rotate fa-spin';
       const sel = el.querySelector('#rpw-name');
       const printers = await window.electronAPI.getPrinters().catch(() => []);
       sel.innerHTML = _rpwPrinterOptions(printers, sel.value);
@@ -219,7 +220,8 @@
       el.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); _rpwClose(); } });
     }
     document.body.appendChild(el); // in front of whatever opened it
-    el.innerHTML = `<div class="mac-window rss-window rpw-window" tabindex="-1">${_rpwRender(cfg || {}, printers || [])}</div>`;
+    el.innerHTML = `<div class="mac-window rss-window rpw-window" tabindex="-1" data-mac-glide>${_rpwRender(cfg || {}, printers || [])}</div>`;
+    window.SearchSelect?.enhanceAll(el);
     _rpwBind(el);
 
     el.classList.remove('mac-out');

@@ -3,7 +3,8 @@
 // existing code can keep reading/writing .value, replacing .innerHTML and
 // listening for 'change'. The custom trigger + popover mirror it.
 //
-//   SearchSelect.enhance(selectEl, { placeholder, search: 'auto' | true | false, searchText, emptyText })
+//   SearchSelect.enhance(selectEl, { placeholder, search: 'auto' | true | false, searchText, emptyText, minWidth })
+//   SearchSelect.enhanceAll(root)
 //   SearchSelect.closeAll()
 (function () {
   const VALUE = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
@@ -59,6 +60,7 @@
     });
     new MutationObserver(refresh).observe(sel, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] });
     sel.addEventListener('change', refresh);
+    sel.addEventListener('focus', () => btn.focus({ preventScroll: true })); // a click on a <label> around the select lands here
 
     btn.addEventListener('click', () => (inst.pop ? close() : open()));
     btn.addEventListener('keydown', e => {
@@ -115,9 +117,11 @@
         let html = '';
         let shown = 0;
         const addOpt = (o, idx) => {
+          if (o.style.display === 'none') return ''; // hidden in the native list too, e.g. an option of a feature that is off
           const text = o.textContent.trim();
-          if (q && !text.toLowerCase().includes(q) && !o.value.toLowerCase().includes(q)) return '';
-          shown++;
+          const keep = 'keep' in o.dataset; // <option data-keep>: stays in the list while searching, e.g. "+ New..."
+          if (q && !keep && !text.toLowerCase().includes(q) && !o.value.toLowerCase().includes(q)) return '';
+          if (!q || !keep) shown++;
           const cls = ['ss-item'];
           if (o.selected) cls.push('is-selected');
           if (o.disabled) cls.push('is-disabled');
@@ -176,7 +180,7 @@
       function position() {
         const r = btn.getBoundingClientRect();
         const vh = window.innerHeight, vw = window.innerWidth;
-        const width = Math.max(r.width, 240);
+        const width = Math.max(r.width, opts.minWidth || 240);
         const below = vh - r.bottom - 12;
         const above = r.top - 12;
         const openUp = below < 240 && above > below;
@@ -248,6 +252,8 @@
 
   window.SearchSelect = {
     enhance,
+    /** Every <select> in a window. A long list also gets a search box. */
+    enhanceAll(root) { root?.querySelectorAll('select').forEach(el => enhance(el, { searchText: 'Search...' })); },
     closeAll() { current?.close(false); },
     isOpen() { return !!current; },
   };

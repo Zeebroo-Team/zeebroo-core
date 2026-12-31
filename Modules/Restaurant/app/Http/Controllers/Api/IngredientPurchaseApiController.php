@@ -9,6 +9,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Modules\Business\Models\Business;
 use Modules\Purchase\Models\Supplier;
+use Modules\Restaurant\Http\Controllers\Concerns\PagesLists;
 use Modules\Restaurant\Http\Controllers\Concerns\ResolvesRestaurantBusiness;
 use Modules\Restaurant\Models\Ingredient;
 use Modules\Restaurant\Models\IngredientPurchaseOrder;
@@ -16,7 +17,7 @@ use Modules\Restaurant\Services\IngredientPurchaseService;
 
 class IngredientPurchaseApiController extends Controller
 {
-    use ResolvesRestaurantBusiness;
+    use PagesLists, ResolvesRestaurantBusiness;
 
     public function __construct(private readonly IngredientPurchaseService $service) {}
 
@@ -32,8 +33,6 @@ class IngredientPurchaseApiController extends Controller
         if ($business instanceof JsonResponse) return $business;
 
         $status = (string) $request->query('status', 'all');
-        $page   = max(1, (int) $request->query('page', 1));
-        $perPage = 25;
 
         $query = IngredientPurchaseOrder::where('business_id', $business->id)
             ->with(['supplier'])
@@ -54,15 +53,11 @@ class IngredientPurchaseApiController extends Controller
         }
 
         $query->orderByDesc('purchase_date')->orderByDesc('id');
-        $paginated = $query->paginate($perPage, ['*'], 'page', $page);
+        $paginated = $this->pageOf($request, 25, fn (int $size, ?int $page) => $query->paginate($size, ['*'], 'page', $page));
 
         return response()->json([
             'data' => $paginated->map(fn ($po) => $this->formatPoSummary($po))->values(),
-            'meta' => [
-                'current_page' => $paginated->currentPage(),
-                'last_page'    => $paginated->lastPage(),
-                'total'        => $paginated->total(),
-            ],
+            'meta' => $this->pageMeta($paginated),
         ]);
     }
 

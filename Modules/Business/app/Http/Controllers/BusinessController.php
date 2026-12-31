@@ -36,6 +36,7 @@ class BusinessController extends Controller
         'bill_management',
         'developers',
         'ecommerce',
+        'hotel_management',
         'human_resources',
         'mail',
         'point_of_sale',

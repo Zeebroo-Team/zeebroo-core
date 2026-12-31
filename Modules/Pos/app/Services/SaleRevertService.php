@@ -56,6 +56,8 @@ class SaleRevertService
             throw ValidationException::withMessages(['notes' => 'Describe why this bill is being reverted.']);
         }
 
+        \Modules\Hotel\Services\HotelPaymentService::ensureNotHotelSale($sale);
+
         $revert = DB::transaction(function () use ($sale, $business, $user, $reason, $notes, $revertedAt): SaleRevert {
             // Lock the sale so two cashiers can't revert the same bill at once
             $sale = Sale::query()->whereKey($sale->id)->lockForUpdate()->firstOrFail();

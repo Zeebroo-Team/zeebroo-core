@@ -28,7 +28,7 @@ const REPEAT_SOUND_MS   = 10000;
 const DEFAULT_SETTINGS = {
   theme:   { style: 'dark', accent: '#f59e0b', font_scale: 100 },
   tickets: { size: 'medium', sort: 'newest', show_type: true, show_table: true, show_customer: true, show_notes: true, show_totals: false },
-  orders:  { types: ['dine_in', 'takeaway', 'delivery'], show_ready: true },
+  orders:  { types: ['dine_in', 'takeaway', 'delivery', 'room_service'], show_ready: true },
   timer:   { enabled: true, warn: 8, urgent: 15 },
   refresh: 30,
 };
@@ -123,7 +123,7 @@ async function kdsFetch({ manual = false } = {}) {
   if (kds.fetching) return;
   kds.fetching = true;
   const btn = $('btn-refresh');
-  if (manual) { btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i>'; btn.disabled = true; }
+  if (manual) { btn.innerHTML = '<i class="fa fa-rotate-right fa-spin"></i>'; btn.disabled = true; }
 
   const changes = kds.changes;
   const res = await api('GET', '/restaurant/orders?status=open&per_page=100&stations=1');
@@ -311,9 +311,12 @@ function kdsTicket(order) {
 
   const typeLabel = order.order_type === 'dine_in' ? 'Dine In'
     : order.order_type === 'takeaway' ? 'Takeaway'
+    : order.order_type === 'room_service' ? 'Room Service'
     : (order.delivery_service && order.delivery_service !== 'own' && order.delivery_service_name) || 'Delivery';
 
   const metaHtml =
+    // Always shown: without it nobody knows where the food goes
+    (order.room_name ? `<div class="kds-meta"><i class="fa fa-bed"></i> ${esc(/^room\b/i.test(order.room_name) ? order.room_name : `Room ${order.room_name}`)}</div>` : '') +
     (show.show_table && order.table ? `<div class="kds-meta"><i class="fa fa-table-cells-large"></i> ${esc(order.table.name)}</div>` : '') +
     (show.show_customer && order.customer_name ? `<div class="kds-meta"><i class="fa fa-user"></i> ${esc(order.customer_name)}</div>` : '') +
     (show.show_notes && order.notes ? `<div class="kds-meta kds-meta-note"><i class="fa fa-note-sticky"></i> ${esc(order.notes)}</div>` : '');

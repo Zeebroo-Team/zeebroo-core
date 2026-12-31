@@ -7,6 +7,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class AutomationRun extends Model
 {
+    public const STATUS_RUNNING = 'running';
+    public const STATUS_WAITING = 'waiting'; // a Delay box is waiting
+    public const STATUS_SUCCESS = 'success';
+    public const STATUS_FAILED  = 'failed';
+
     protected $table = 'automation_runs';
 
     protected $fillable = [

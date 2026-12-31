@@ -1,0 +1,44 @@
+/* Hotel: bookings from a CSV or Excel file (js/hotel-import.js). The window parts are the ones of hotel-bookings.css. */
+.mac-window.hbk-window.him-list { width: 1000px; }
+#him-window.is-busy #him-form { pointer-events: none; opacity: .6; }
+.mac-window .mac-footer .him-left { margin-right: auto; }
+
+.him-drop {
+  display: flex; flex-direction: column; align-items: center; gap: 5px; width: 100%; margin-bottom: 14px; padding: 34px 20px;
+  border: 1.5px dashed var(--mac-line); border-radius: 12px; background: var(--mac-panel); color: var(--mac-text); font: inherit; cursor: pointer;
+}
+.him-drop i { margin-bottom: 6px; font-size: 28px; color: var(--mac-accent); }
+.him-drop b { font-size: 13.5px; font-weight: 600; }
+.him-drop small { font-size: 12px; color: var(--mac-muted); }
+.him-drop:hover, .him-drop:focus-visible, .him-drop.is-over { outline: none; border-color: var(--mac-accent); }
+.him-drop.is-over { background: color-mix(in srgb, var(--mac-accent) 10%, transparent); }
+
+.him-rooms, .him-table { table-layout: fixed; }
+.him-rooms td b, .him-table td b { display: block; font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
+.him-rooms td small, .him-table td small { display: block; font-size: 11.5px; color: var(--mac-muted); overflow-wrap: anywhere; }
+.him-rooms .him-arrow { width: 30px; color: var(--mac-muted); font-size: 11px; }
+.him-rooms th:nth-child(2) { width: 30px; }
+.him-rooms th:nth-child(3) { width: 220px; }
+.him-rooms th:nth-child(4) { width: 130px; }
+.him-how { font-size: 12px; color: var(--mac-muted); }
+.him-how .hbk-link { text-align: left; }
+
+.him-filters { margin-bottom: 8px; }
+.him-table td { vertical-align: top; padding: 9px 6px; }
+.him-table th:nth-child(1) { width: 44px; }
+.him-table th:nth-child(3) { width: 200px; }
+.him-table th:nth-child(4) { width: 185px; }
+.him-table th:nth-child(5) { width: 140px; }
+.him-table th:nth-child(6) { width: 235px; padding-left: 18px; }
+.him-table .him-status { padding-left: 18px; }
+.him-line { color: var(--mac-muted); }
+.him-status small { margin-top: 5px; }
+.him-accept { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12.5px; cursor: pointer; }
+.him-rest span { max-width: 45%; overflow-wrap: anywhere; }
+
+@media (max-width: 720px) {
+  .him-table, .him-table tbody, .him-table tr, .him-table td, .him-rooms, .him-rooms tbody, .him-rooms tr, .him-rooms td { display: block; width: auto; }
+  .him-table thead, .him-rooms thead, .him-rooms .him-arrow { display: none; }
+  .him-table tr, .him-rooms tr { padding: 8px 0; border-bottom: 1px solid var(--mac-line); }
+  .him-table td, .him-table .him-status, .him-rooms td { padding: 3px 0; border: 0; text-align: left; }
+}

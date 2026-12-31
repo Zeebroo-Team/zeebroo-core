@@ -748,14 +748,14 @@ function _escposBuffer(receipt, paperWidth, margins = {}, logo = null) {
       line();
       for (const [label, amount, bold] of receipt.ticketTotals) {
         if (bold) boldOn();
-        rowLR(String(label) + ':', typeof amount === 'number' ? tMoney(amount) : String(amount ?? ''));
+        rowLR(String(label) + (amount === '' ? '' : ':'), typeof amount === 'number' ? tMoney(amount) : String(amount ?? ''));
         if (bold) boldOff();
       }
     }
     if (receipt.barcode) { feed(1); barcode(receipt.barcode); }
     feed(1);
     alignC(); boldOn();
-    println(ctr(String(receipt.footer || '')));
+    for (const l of String(receipt.footer || '').split('\n')) println(ctr(l));
     boldOff();
     feed(3);
     feedMm(mg.bottom);
@@ -1569,9 +1569,9 @@ function getOffline() {
 app.whenReady().then(() => getOffline().start());
 app.on('before-quit', () => offline?.stop());
 
-ipcMain.handle('api-request', async (_e, { method, path: p, body }) => {
+ipcMain.handle('api-request', async (_e, { method, path: p, body, idempotencyKey }) => {
   try {
-    return await getOffline().handle(method, p, body);
+    return await getOffline().handle(method, p, body, { idempotencyKey });
   } catch (err) {
     return { status: 0, body: { message: err.message } };
   }

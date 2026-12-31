@@ -12,6 +12,7 @@
     { "id": "design",      "label": "Design",          "icon": "fa-palette",            "hasSub": false },
     { "id": "restaurant",  "label": "Restaurant",      "icon": "fa-utensils",           "hasSub": true  },
     { "id": "rst-pos",     "label": "Restaurant POS",  "icon": "fa-cash-register",      "hasSub": false },
+    { "id": "hotel",       "label": "Hotel",           "icon": "fa-hotel",              "hasSub": true  },
     { "id": "mail",        "label": "Mail",            "icon": "fa-envelope",           "hasSub": true  },
     { "id": "crm",         "label": "CRM",             "icon": "fa-handshake",          "hasSub": true  },
     { "id": "automations", "label": "Automations",     "icon": "fa-bolt",               "hasSub": false },
@@ -424,8 +425,10 @@
           "label": "Settings",
           "items": [
             { "type": "lg", "id": "rb-rst-billing",       "icon": "fa-percent",            "label": "Billing" },
-            { "type": "lg", "id": "rb-rst-kitchen-printers", "icon": "fa-print",           "label": "Kitchen\nPrinters" },
-            { "type": "lg", "id": "rb-rst-delivery",      "icon": "fa-motorcycle",         "label": "Delivery\nServices", "title": "Food delivery services - own delivery, Uber Eats, PickMe Food and more" }
+            { "type": "stack", "items": [
+              { "type": "sm", "id": "rb-rst-kitchen-printers", "icon": "fa-print",           "label": "Kitchen Printers" },
+              { "type": "sm", "id": "rb-rst-delivery",      "icon": "fa-motorcycle",         "label": "Delivery Services", "title": "Food delivery services - own delivery, Uber Eats, PickMe Food and more" }
+            ]}
           ]
         },
         {
@@ -451,6 +454,7 @@
           "items": [
             { "type": "lg", "id": "rb-rst-pos-takeaway",  "icon": "fa-bag-shopping",       "label": "Takeaway" },
             { "type": "lg", "id": "rb-rst-pos-delivery",  "icon": "fa-motorcycle",         "label": "Delivery" },
+            { "type": "lg", "id": "rb-rst-pos-room",      "icon": "fa-bell-concierge",     "label": "Room Service" },
             { "type": "lg", "id": "rb-rst-pos-tables",    "icon": "fa-table-cells",        "label": "Tables" }
           ]
         },
@@ -465,8 +469,10 @@
           "label": "Navigate",
           "items": [
             { "type": "lg", "id": "rb-rst-pos-go-rst",    "icon": "fa-utensils",           "label": "Restaurant" },
-            { "type": "lg", "id": "rb-rst-pos-kds",       "icon": "fa-kitchen-set",        "label": "Kitchen\nDisplay" },
-            { "type": "lg", "id": "rb-rst-pos-kds-settings", "icon": "fa-sliders",            "label": "Display\nSettings" }
+            { "type": "stack", "items": [
+              { "type": "sm", "id": "rb-rst-pos-kds",       "icon": "fa-kitchen-set",        "label": "Kitchen Display" },
+              { "type": "sm", "id": "rb-rst-pos-kds-settings", "icon": "fa-sliders",            "label": "Display Settings" }
+            ]}
           ]
         },
         {
@@ -485,6 +491,67 @@
           "label": "Data",
           "items": [
             { "type": "lg", "id": "rb-rst-pos-refresh",   "icon": "fa-arrows-rotate",      "label": "Refresh", "title": "Reload menu items, tables and open orders" }
+          ]
+        }
+      ]
+    },
+
+    {
+      "tab": "hotel",
+      "groups": [
+        {
+          "label": "Front Desk",
+          "items": [
+            { "type": "lg", "id": "rb-hotel-desk",        "icon": "fa-bell-concierge",     "label": "Front\nDesk" },
+            { "type": "lg", "id": "rb-hotel-walkin",      "icon": "fa-person-walking-luggage", "label": "Walk-in" }
+          ]
+        },
+        {
+          "label": "Bookings",
+          "items": [
+            { "type": "lg", "id": "rb-hotel-add-booking", "icon": "fa-calendar-plus",      "label": "New\nBooking" },
+            { "type": "stack", "items": [
+              { "type": "sm", "id": "rb-hotel-calendar",    "icon": "fa-table-cells",        "label": "Calendar" },
+              { "type": "sm", "id": "rb-hotel-bookings",    "icon": "fa-calendar-check",     "label": "Reservations" }
+            ]}
+          ]
+        },
+        {
+          "label": "Rooms",
+          "items": [
+            { "type": "lg", "id": "rb-hotel-rooms",       "icon": "fa-bed",                "label": "Rooms" },
+            { "type": "stack", "items": [
+              { "type": "sm", "id": "rb-hotel-add-room",    "icon": "fa-plus",               "label": "Add Room" },
+              { "type": "sm", "id": "rb-hotel-cleaning",    "icon": "fa-broom",              "label": "Housekeeping" }
+            ]}
+          ]
+        },
+        {
+          "label": "Tours",
+          "items": [
+            { "type": "lg", "id": "rb-hotel-tours",       "icon": "fa-taxi",               "label": "Tours &\nTaxi" }
+          ]
+        },
+        {
+          "label": "Rates",
+          "items": [
+            { "type": "lg", "id": "rb-hotel-types",       "icon": "fa-layer-group",        "label": "Room\nTypes" },
+            { "type": "stack", "items": [
+              { "type": "sm", "id": "rb-hotel-seasons",     "icon": "fa-calendar-days",      "label": "Seasonal Rates" },
+              { "type": "sm", "id": "rb-hotel-empty",       "icon": "fa-tag",                "label": "Empty Nights" },
+              { "type": "sm", "id": "rb-hotel-packages",    "icon": "fa-mug-saucer",         "label": "Packages" }
+            ]},
+            { "type": "stack", "items": [
+              { "type": "sm", "id": "rb-hotel-extras",      "icon": "fa-bell-concierge",     "label": "Extra Charges" },
+              { "type": "sm", "id": "rb-hotel-billing",     "icon": "fa-percent",            "label": "Bill Settings" },
+              { "type": "sm", "id": "rb-hotel-messages",    "icon": "fa-envelope",           "label": "Message Settings" }
+            ]}
+          ]
+        },
+        {
+          "label": "Reports",
+          "items": [
+            { "type": "lg", "id": "rb-hotel-reports",     "icon": "fa-chart-column",       "label": "Reports" }
           ]
         }
       ]

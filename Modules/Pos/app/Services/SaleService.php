@@ -850,6 +850,8 @@ class SaleService
             ]);
         }
 
+        \Modules\Hotel\Services\HotelPaymentService::ensureNotHotelSale($sale);
+
         $sale = DB::transaction(function () use ($sale) {
             $sale->load(['items.product', 'items.serviceItem.products']);
 

@@ -90,13 +90,14 @@
       const el = document.createElement('div');
       el.className = 'modal-overlay mac-overlay';
       el.innerHTML = `
-        <div class="mac-window rcx-window rtm-window" role="dialog" aria-modal="true" aria-labelledby="rtm-title">
+        <div class="mac-window rcx-window rtm-window" role="dialog" aria-modal="true" aria-labelledby="rtm-title" data-mac-glide>
           <div class="mac-titlebar">
             <div class="mac-title">
               <span class="mac-title-icon"><i class="fa fa-right-left"></i></span>
               <div style="min-width:0"><div class="mac-title-main" id="rtm-title">Move ${escHtml(from.name)}</div></div>
             </div>
             <div class="mac-win-btns" style="margin-left:auto">
+              <button type="button" class="mac-close-btn mac-zoom-btn" data-mac-zoom title="Full screen"><i class="fa fa-expand"></i></button>
               <button type="button" class="mac-close-btn" data-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
             </div>
           </div>
@@ -130,7 +131,7 @@
         const booked = t && window.RstBookings.label(t);
         go.disabled    = !t;
         go.textContent = !t ? 'Move' : t.taken ? `Merge with ${t.name}` : `Move to ${t.name}`;
-        note.classList.toggle('is-error', !!error);
+        note.classList.toggle('mac-alert-line', !!error);
         note.textContent = error || (!t ? ''
           : t.taken ? `${from.name} and ${t.name} pay one bill${bills[t.id] ? ` of ${money(bills[from.id].due + bills[t.id].due)}` : ''}. This cannot be undone.`
           : booked ? `${t.name} is reserved: ${booked}.` : '');

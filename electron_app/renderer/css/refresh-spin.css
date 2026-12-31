@@ -1,0 +1,5 @@
+/* The icon of a Refresh / Reload button turns while its data loads (js/refresh-spin.js) */
+.is-refreshing { pointer-events: none; } /* no second click while loading */
+.is-refreshing > i { display: inline-block; animation: refresh-spin 1s linear infinite; }
+@keyframes refresh-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .is-refreshing > i { animation: none; opacity: .5; } }

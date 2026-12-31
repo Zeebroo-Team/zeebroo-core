@@ -38,7 +38,7 @@ beforeEach(function () {
 it('charges 10% service on dine-in only until the business sets its own rates', function () {
     $s = app(RestaurantSettingsService::class)->get(Business::findOrFail(3));
 
-    expect($s['service_charge'])->toBe(['dine_in' => 10.0, 'takeaway' => 0.0, 'delivery' => 0.0])
+    expect($s['service_charge'])->toBe(['dine_in' => 10.0, 'takeaway' => 0.0, 'delivery' => 0.0, 'room_service' => 0.0])
         ->and($s['tax_rule_ids'])->toBe([])
         ->and(array_column($s['tax_rules'], 'id'))->toBe(['vat', 'bag']);
 });
@@ -52,7 +52,7 @@ it('saves rates within 0-100 and keeps only tax rules that exist', function () {
         'tax_rule_ids'   => ['vat', 'deleted-rule'],
     ]);
 
-    expect($s['service_charge'])->toBe(['dine_in' => 12.5, 'takeaway' => 100.0, 'delivery' => 0.0])
+    expect($s['service_charge'])->toBe(['dine_in' => 12.5, 'takeaway' => 100.0, 'delivery' => 0.0, 'room_service' => 0.0])
         ->and($s['tax_rule_ids'])->toBe(['vat']);
 
     expect($svc->snapshotFor($biz, 'dine_in'))->toBe([

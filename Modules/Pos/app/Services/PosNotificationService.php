@@ -11,6 +11,8 @@ use Modules\Account\Services\InvestmentService;
 use Modules\Account\Services\LoanService;
 use Modules\Account\Services\RentalService;
 use Modules\Business\Models\Business;
+use Modules\Business\Models\BusinessMember;
+use Modules\Hotel\Services\HotelNotificationService;
 use Modules\Payment\Models\Payment;
 use Modules\Pos\Models\PosNotification;
 use Modules\Pos\Models\Sale;
@@ -48,8 +50,11 @@ class PosNotificationService
     ) {
     }
 
-    public function syncForBusiness(Business $business): void
+    /** @param string|null $tz timezone of the PC that asks; hotel alerts come at an hour of the day */
+    public function syncForBusiness(Business $business, ?string $tz = null): void
     {
+        app(HotelNotificationService::class)->sync($business, $tz); // has its own, shorter wait
+
         Cache::remember("pos_notif_synced_{$business->id}", self::SYNC_THROTTLE_SECONDS, function () use ($business) {
             $this->syncStockNotifications($business);
             $this->syncFinanceOverdueNotifications($business);
@@ -66,11 +71,13 @@ class PosNotificationService
 
     /**
      * @param string[]|null $types only these types (null = all)
+     * @param string[]|null $hidden types this person may not see (null = look it up)
      * @return array{data: array<int, array<string, mixed>>, unread_count: int}
      */
-    public function list(Business $business, ?string $status = null, int $limit = 50, ?int $userId = null, ?array $types = null): array
+    public function list(Business $business, ?string $status = null, int $limit = 50, ?int $userId = null, ?array $types = null, ?array $hidden = null): array
     {
-        $query = $this->visible($business, $userId, $types)
+        $hidden ??= $this->hiddenTypes($business, $userId);
+        $query = $this->visible($business, $userId, $types, $hidden)
             ->notDismissed()
             ->orderByDesc('created_at');
 
@@ -81,10 +88,10 @@ class PosNotificationService
         }
 
         $notifications = $query->limit($limit)->get();
-        $unreadCount = $this->visible($business, $userId, $types)->notDismissed()->unread()->count();
+        $unreadCount = $this->visible($business, $userId, $types, $hidden)->notDismissed()->unread()->count();
 
         return [
-            'data' => $notifications->map(fn (PosNotification $n) => $this->format($n))->all(),
+            'data' => $notifications->map(fn (PosNotification $n) => $this->format($n) + ['mine' => $userId !== null && (int) ($n->payload['user_id'] ?? 0) === $userId])->all(), // mine: made by this user
             'unread_count' => $unreadCount,
         ];
     }
@@ -104,9 +111,9 @@ class PosNotificationService
     }
 
     /** @param string[]|null $types only these types (null = all) */
-    public function markAllRead(Business $business, ?int $userId = null, ?array $types = null): int
+    public function markAllRead(Business $business, ?int $userId = null, ?array $types = null, ?array $hidden = null): int
     {
-        return $this->visible($business, $userId, $types)
+        return $this->visible($business, $userId, $types, $hidden ?? $this->hiddenTypes($business, $userId))
             ->whereNull('read_at')
             ->update(['read_at' => now()]);
     }
@@ -124,9 +131,9 @@ class PosNotificationService
     }
 
     /** @param string[]|null $types only these types (null = all) */
-    public function clearAll(Business $business, ?int $userId = null, ?array $types = null): int
+    public function clearAll(Business $business, ?int $userId = null, ?array $types = null, ?array $hidden = null): int
     {
-        return $this->visible($business, $userId, $types)->delete();
+        return $this->visible($business, $userId, $types, $hidden ?? $this->hiddenTypes($business, $userId))->delete();
     }
 
     /** @return array<string, mixed> */
@@ -972,13 +979,48 @@ class PosNotificationService
      * null means every type.
      *
      * @param string[]|null $types
+     * @param string[] $hidden
      */
-    private function visible(Business $business, ?int $userId, ?array $types = null)
+    private function visible(Business $business, ?int $userId, ?array $types = null, array $hidden = [])
     {
         return PosNotification::query()
             ->where('business_id', $business->id)
             ->visibleTo($userId)
-            ->when($types !== null, fn ($q) => $q->whereIn('type', $types));
+            ->when($types !== null, fn ($q) => $q->whereIn('type', $types))
+            ->when($hidden !== [], fn ($q) => $q->whereNotIn('type', $hidden));
+    }
+
+    /** Types that need a permission this user does not have. The owner sees everything. @return string[] */
+    private function hiddenTypes(Business $business, ?int $userId): array
+    {
+        if ($userId === null || $userId === (int) $business->user_id) {
+            return [];
+        }
+        $member = BusinessMember::where('business_id', $business->id)->where('user_id', $userId)->where('status', 'active')->first();
+
+        return $member ? $this->hiddenFrom($member) : [];
+    }
+
+    /** @return string[] */
+    public function hiddenFrom(?BusinessMember $member): array
+    {
+        return $member ? HotelNotificationService::hiddenTypes(fn (string $p) => $member->hasPermission($p)) : [];
+    }
+
+    /**
+     * Alerts of one kind, one per record.
+     *
+     * @param list<array{id: int, title: string, message: string, payload: array<string, mixed>}> $alerts
+     * @param bool $only these are all of them: the others of this kind are over and go away
+     */
+    public function putAlerts(Business $business, string $type, string $referenceType, array $alerts, bool $only = false): void
+    {
+        foreach ($alerts as $a) {
+            $this->upsert($business, null, $type, $referenceType, $a['id'], mb_substr($a['title'], 0, 255), $a['message'], $a['payload']);
+        }
+        if ($only) {
+            $this->prune($business->id, $type, $referenceType, array_column($alerts, 'id'));
+        }
     }
 
     /**

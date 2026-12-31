@@ -43,6 +43,8 @@ class SaleReturnService
             ]);
         }
 
+        \Modules\Hotel\Services\HotelPaymentService::ensureNotHotelSale($sale);
+
         $sale->load(['items.product', 'returns.items']);
 
         // Build a map of already-returned quantities per sale item

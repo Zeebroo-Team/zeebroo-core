@@ -42,6 +42,17 @@ class TableStatusService
         RestaurantTable::whereKey($tableId)->update(['status' => RestaurantTable::STATUS_AVAILABLE]);
     }
 
+    /** An order closed at $closedAt can return to its table: the table is free, or has only orders of the same guests. */
+    public function canTakeBack(int $tableId, \DateTimeInterface $closedAt): bool
+    {
+        $unpaid = Order::where('table_id', $tableId)->whereNotIn('status', OrderService::CLOSED_STATUSES);
+        if ((clone $unpaid)->where('created_at', '>', $closedAt)->exists()) {
+            return false;
+        }
+
+        return $unpaid->exists() || RestaurantTable::whereKey($tableId)->value('status') === RestaurantTable::STATUS_AVAILABLE;
+    }
+
     /** Seated guests changed tables: their booking goes with them. */
     public function moveSeated(int $fromId, int $toId): void
     {

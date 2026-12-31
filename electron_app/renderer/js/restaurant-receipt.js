@@ -108,6 +108,7 @@
   //  kind 'order': printed at Send to Kitchen, not paid yet (the customer takes
   //                it to the table or keeps it to collect the order)
   //  kind 'paid':  printed after the whole bill is paid
+  //  kind 'room':  the bill went to a hotel room, the guest signs it (roomSlipData)
   function slipData(orders, cust, { kind = 'paid', items = null, total = 0, method = '', added = false } = {}) {
     const list = live(orders);
     const d    = details(list, cust);
@@ -136,6 +137,27 @@
     };
   }
 
+  /**
+   * The slip a hotel guest signs. A dish has its price here, because the guest agrees to it.
+   *   dishes: [{ name, qty, total }], sums: [[label, amount]], at: when it was charged
+   */
+  function roomSlipData({ room, guest, orderNumbers, place = [], dishes, sums, total, by, at = null, copy = false }) {
+    return {
+      kind:       'room',
+      title:      copy ? 'ROOM CHARGE - COPY' : 'ROOM CHARGE',
+      number:     room,
+      customer:   guest,
+      rows:       [[orderNumbers.length > 1 ? 'Orders' : 'Order No.', orderNumbers.join(', ')], place, ['Charged by', by]].filter(r => r[1]),
+      date:       at ? new Date(at).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : nowStr(),
+      lines:      dishes.map(d => ({ qty: d.qty, name: d.name, amount: r2(d.total) })),
+      sums,
+      total:      r2(total),
+      totalLabel: 'Total',
+      status:     'Not paid. The guest pays at check-out.',
+      footer:     'Added to your hotel bill.',
+    };
+  }
+
   function slipInner(c) {
     const s = state.receiptSettings || {};
     const bizName = s.show_business_name !== false ? (state._bizName || '') : '';
@@ -143,6 +165,7 @@
       ? s.receipt_address_line.split('\n').map(l => `<div class="rcpt-biz-sub">${esc(l)}</div>`).join('') : '';
     const logoGap   = _rcptLogoGap(s);
     const logoScale = _rcptLogoSize(s) / 100;
+    const amountRow = (l, v) => `<div class="rcpt-total-row"><span>${esc(l)}</span><span style="white-space:nowrap;padding-left:8px">${esc(money(v))}</span></div>`;
     const meta = (l, v) => `<div class="rcpt-meta"><span>${esc(l)}</span><span style="white-space:pre-line">${esc(v)}</span></div>`;
     return `
       ${s.receipt_logo_url ? `<div class="rcpt-logo-wrap" style="margin-bottom:${logoGap}mm;--rcpt-logo-scale:${logoScale}"><img class="rcpt-logo-img" src="${esc(s.receipt_logo_url)}" alt=""></div>` : ''}
@@ -150,30 +173,53 @@
       ${addr}
       <hr class="rcpt-divider">
       <div class="rcpt-doc-title">${esc(c.title)}</div>
-      <div class="rcpt-doc-title" style="font-weight:600;letter-spacing:0">Order No.</div>
+      ${c.kind === 'room' ? '' : '<div class="rcpt-doc-title" style="font-weight:600;letter-spacing:0">Order No.</div>'}
       <div class="rcpt-big-number">${esc(c.number)}</div>
       <hr class="rcpt-divider">
-      ${meta(c.placeLabel, c.place)}
-      ${meta('Date', nowStr())}
-      ${c.customer ? meta('Customer', c.customer) : ''}
+      ${c.rows ? c.rows.map(([l, v]) => meta(l, v)).join('') : meta(c.placeLabel, c.place)}
+      ${meta('Date', c.date || nowStr())}
+      ${c.customer ? meta(c.kind === 'room' ? 'Guest' : 'Customer', c.customer) : ''}
       ${c.phone ? meta('Phone', c.phone) : ''}
       ${c.address ? meta('Deliver to', c.address) : ''}
       <hr class="rcpt-divider">
-      ${c.lines.map(l => meta(l.name, `x${l.qty}`) + (l.notes ? `<div class="rcpt-meta" style="font-style:italic"><span>${esc(l.notes)}</span></div>` : '')).join('')}
-      <hr class="rcpt-divider">
+      ${c.lines.map(l => (l.amount == null ? meta(l.name, `x${l.qty}`) : amountRow(`${l.qty} x ${l.name}`, l.amount)) + (l.notes ? `<div class="rcpt-meta" style="font-style:italic"><span>${esc(l.notes)}</span></div>` : '')).join('')}
+      ${c.lines.length ? '<hr class="rcpt-divider">' : ''}
       <div class="rcpt-totals">
+        ${(c.sums || []).map(([l, v]) => amountRow(l, v)).join('')}
         ${c.total > 0 ? `<div class="rcpt-total-row grand"><span>${esc(c.totalLabel)}</span><span>${formatMoney(c.total)}</span></div>` : ''}
         <div class="rcpt-total-row"><span>${esc(c.status)}</span><span></span></div>
       </div>
+      ${c.kind === 'room' ? '<div style="margin:15mm 3mm 0;padding-top:1mm;border-top:1px solid #000;text-align:center;font-size:8.5pt">Guest signature</div>' : ''}
       <div class="rcpt-thank" style="font-size:8.5pt;font-weight:600">${esc(c.footer)}</div>`;
   }
 
   const slipHtml = c => `<div class="rcpt-paper" data-lang="en">${slipInner(c)}</div>`;
 
-  function slipEscpos(c) {
+  const money = v => v < 0 ? `- ${formatMoney(-v)}` : formatMoney(v);
+
+  /** A dish and its price on lines of a fixed width: a long name continues below, so the guest can read all of it. */
+  function priceLines(text, amount, width) {
+    const price = money(amount), out = [];
+    let left = text;
+    const room = width - price.length - 1;
+    while (left.length > room) {
+      const at = left.lastIndexOf(' ', room);
+      out.push(left.slice(0, at > 4 ? at : room));
+      left = `  ${left.slice(at > 4 ? at : room).trim()}`;
+    }
+    out.push(left);
+    out[0] = out[0].padEnd(width - price.length) + price;
+    return out;
+  }
+
+  function slipEscpos(c, paperWidth = 80) {
     const s = state.receiptSettings || {};
+    // Letters on a line between the margins, the same as _escposBuffer in main.js
+    const mg    = _rcptMargins();
+    const width = Math.max(20, (paperWidth === 58 ? 32 : 48) - Math.round(mg.left / 1.5) - Math.round(mg.right / 1.5));
+    const sign  = c.kind === 'room' ? `\n\n\n${'_'.repeat(28)}\nGuest signature\n\n` : '';
     const lines = [];
-    c.lines.forEach(l => { lines.push(`${l.qty} x ${l.name}`); if (l.notes) lines.push(`   ${l.notes}`); });
+    c.lines.forEach(l => { if (l.amount != null) { lines.push(...priceLines(`${l.qty} x ${l.name}`, l.amount, width)); return; } lines.push(`${l.qty} x ${l.name}`); if (l.notes) lines.push(`   ${l.notes}`); });
     return {
       businessName: s.show_business_name !== false ? (state._bizName || '') : '',
       logoUrl:  s.receipt_logo_url || '',
@@ -181,23 +227,24 @@
       logoSize: _rcptLogoSize(s),
       address:  s.show_business_address ? (s.receipt_address_line || '') : '',
       header:   '',
-      footer:   c.footer,
+      footer:   sign + c.footer,
       currency: state.currency || '',
       currencyPosition: currencyPosition(),
       title:       c.title,
       bigNumber:   c.number,
-      numberLabel: 'Order No.:',
-      saleNumber:  c.number,
-      date:        nowStr(),
+      numberLabel: c.rows ? `${c.rows[0][0]}:` : 'Order No.:',
+      saleNumber:  c.rows ? c.rows[0][1] : c.number,
+      date:        c.date || nowStr(),
       customer:    c.customer,
       extraRows: [
-        [c.placeLabel, c.place],
+        ...(c.rows ? c.rows.slice(1) : [[c.placeLabel, c.place]]),
         ...(c.phone ? [['Phone', c.phone]] : []),
         ...(c.address ? [['Deliver to', c.address]] : []),
       ],
       ticket: true,
       ticketLines: lines,
-      ticketTotals: [...(c.total > 0 ? [[c.totalLabel, c.total, true]] : []), ['Status', c.status]],
+      ticketTotals: [...(c.sums || []).map(([l, v]) => [l, money(v)]), ...(c.total > 0 ? [[c.totalLabel, c.total, true]] : []),
+        ['Status', c.kind === 'room' ? 'Pay at check-out' : c.status]],
     };
   }
 
@@ -224,7 +271,7 @@
         return res;
       }
       if (cfg?.name && cfg.mode !== 'html' && !_isVirtualPrinter(cfg.name)) {
-        res = await api.printReceiptEscpos({ receipt: slipEscpos(c), name: cfg.name, paperWidth, margins });
+        res = await api.printReceiptEscpos({ receipt: slipEscpos(c, paperWidth), name: cfg.name, paperWidth, margins });
       } else if (cfg?.name) {
         res = await api.printReceiptThermal({ html, name: cfg.name, silent: !_isVirtualPrinter(cfg.name) && (pick !== null || silent || cfg.silent !== false), paperWidth, margins });
       } else if (silent) {
@@ -438,11 +485,11 @@
       el.id = 'rst-slip-modal';
       el.className = 'modal-overlay';
       el.addEventListener('mousedown', e => { if (e.target === el) el.style.display = 'none'; });
-      document.body.appendChild(el);
     }
+    document.body.appendChild(el); // on top of the window that opened it
     el.innerHTML = `<div class="rcpt-shell">
       <div class="rcpt-toolbar">
-        <span class="rcpt-toolbar-title"><i class="fa fa-ticket"></i> ${c.kind === 'paid' ? 'Customer copy' : 'Order slip'} · ${esc(c.number)}</span>
+        <span class="rcpt-toolbar-title"><i class="fa fa-ticket"></i> ${{ paid: 'Customer copy', room: 'Room charge' }[c.kind] || 'Order slip'} · ${esc(c.number)}</span>
         <div class="rcpt-toolbar-actions">
           <button class="rcpt-btn-print" data-print><i class="fa fa-print"></i> Print</button>
           <button class="rcpt-btn-close" data-close><i class="fa fa-xmark"></i> Close</button>
@@ -457,13 +504,14 @@
     _rcptApplyMarginVars(el.querySelector('.rcpt-paper'));
     el.querySelector('[data-close]').addEventListener('click', () => { el.style.display = 'none'; });
     const sel = el.querySelector('[data-printer]');
+    window.SearchSelect?.enhanceAll(el);
     const btn = el.querySelector('[data-print]');
     // Start on the printer used last time here, else the receipt printer from Settings - Printer.
     let saved = null;
     try { saved = localStorage.getItem(SLIP_PRINTER_KEY); } catch (_) {}
     const ready = fillPrinterSelect(sel, saved || cfg?.name || '').then(() => { if (saved === '') sel.value = ''; });
     const opts = printOptions(el.querySelector('.rcpt-printer-bar'), {
-      copiesKey:  'rst.slipCopies',
+      copiesKey:  c.kind === 'room' ? 'rst.roomSlipCopies' : 'rst.slipCopies', // a hotel often wants two of these
       paperEls:   () => [el.querySelector('.rcpt-paper')],
       onPaper:    w => { cfg = { ...(cfg || {}), paperWidth: w }; },
       onSettings: () => { el.style.display = 'none'; },
@@ -551,6 +599,31 @@
     if (await wantsSlip(c)) await showSlip(c);
   }
 
+  /** The bill was charged to a hotel room: the slip the guest signs. charge: { room, guest, by } */
+  async function roomSlip(orders, charge) {
+    const list = live(orders);
+    const d    = details(list);
+    const off  = sum(list, 'discount_amount');
+    await showSlip(roomSlipData({
+      ...charge,
+      orderNumbers: d.orderNumbers,
+      place:  [d.placeLabel, d.place],
+      dishes: orderItems(list).map(i => ({ name: i.product_name, qty: i.quantity, total: i.line_total })),
+      sums:   [...(off > 0 ? [['Discount', -off]] : []), ...chargeLines(list).map(l => [l.label, l.amount])],
+      total:  sum(list, 'total'),
+    }));
+  }
+
+  /** The same slip again, from the hotel bill. meal: a restaurant order as BillApiController sends it. */
+  const roomSlipCopy = (meal, guest) => showSlip(roomSlipData({
+    room: window.RstRoom.nameOf(meal), guest, by: meal.by, at: meal.charged_at, copy: true,
+    orderNumbers: [meal.order_number],
+    place:  ['Table', meal.table],
+    dishes: meal.dishes.map(d => ({ name: d.name, qty: d.quantity, total: d.total })),
+    sums:   [...(meal.discount > 0 ? [['Discount', -meal.discount]] : []), ...meal.charges.map(c => [c.name, c.amount])],
+    total:  meal.amount,
+  }));
+
   /** Reprint the order slip of a tab's orders (all their dishes), no question asked. */
   function reprintSlip(orders, cust = {}) {
     const list = live(orders);
@@ -593,6 +666,8 @@
   window.rstReceiptPreviewBill  = previewBill;
   window.rstReceiptOrderSlip    = orderSlip;
   window.rstReceiptReprintSlip  = reprintSlip;
+  window.rstReceiptRoomSlip     = roomSlip;
+  window.rstReceiptRoomSlipCopy = roomSlipCopy;
   window.rstFillPrinterSelect   = fillPrinterSelect;
   window.rstPrintOptions        = printOptions;
 })();

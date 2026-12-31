@@ -1,6 +1,6 @@
 {{-- Sales → Report as a PDF (SalesReportExportService::pdf). dompdf: tables and inline styles only. --}}
 @php
-    $isRight = fn (array $column) => ! in_array($column['type'], ['text', 'date', 'datetime'], true);
+    $isRight = fn (array $column) => ! in_array($column['type'], ['text', 'date', 'month', 'datetime'], true);
     // The list goes on a bigger page as columns grow (SalesReportExportService::paper): the
     // text grows with the page so it reads the same size once the page is fitted to a screen
     $n = $detail ? 0 : count($columns);
@@ -32,7 +32,7 @@
     table.data { width: 100%; border-collapse: collapse; margin-top: 12px; }
     table.data th { background: #f1f5f9; text-align: left; font-weight: bold; }
     table.data th, table.data td { padding: {{ $wide ? '3px 3px' : '4px 5px' }}; border-bottom: 1px solid #e2e8f0; vertical-align: top; }
-    td.r, th.r { text-align: right; }
+    td.r, table.data th.r, table.lines th.r { text-align: right; }
     tr.total td { font-weight: bold; border-top: 2px solid #cbd5e1; background: #f8fafc; }
 
     /* In detail: one block per record */
@@ -75,6 +75,7 @@
                     <td class="{{ $tile['tone'] ?? '' }}">
                         <b>{{ $cell(['type' => $tile['type']], $tile['value']) }}</b>
                         {{ $tile['label'] }}@if (! empty($tile['sub']))<br><span class="muted">{{ $tile['sub'] }}</span>@endif
+                        @if (isset($tile['before']))<br><span class="muted">Before: {{ $cell(['type' => $tile['type']], $tile['before']) }}</span>@endif
                     </td>
                 @endforeach
             </tr>

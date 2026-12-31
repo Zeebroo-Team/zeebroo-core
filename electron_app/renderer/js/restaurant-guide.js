@@ -1,6 +1,6 @@
 /* ══════════════════════════════════════════════════════════════════════════
    Restaurant guides - a read-only "user manual" window for the Restaurant
-   and Restaurant POS tabs. Same look as the Setup wizard (#bwz-overlay):
+   and Restaurant POS tabs, and for the Hotel tab (js/hotel-guide.js). Same look as the Setup wizard (#bwz-overlay):
    title bar with steps, explanation on the left, tips on the right, footer.
 
    Nothing in here changes data or opens other screens. It only explains.
@@ -88,7 +88,7 @@
             {
               icon: 'fa-list-check', name: 'Orders', group: 'Orders view',
               what: 'Shows the list of every order, newest first, with the order number, type, table, total and status.',
-              how: ['Click Orders in the bar below the ribbon.', 'Type in the search box to find an order by its number.', 'Use the type list and the status chips (Pending, Paid, ...) to filter.', 'Click an order to see its items. Use Start Preparing, Mark Ready and Mark Served to move it along.', 'To stop an order, click Cancel. An ORDER CANCELLED ticket prints in the kitchen.'],
+              how: ['Click Orders in the bar below the ribbon.', 'Type in the search box to find an order by its number.', 'Use the type list and the status chips (Pending, Paid, ...) to filter.', 'With more than 20 orders, use the page numbers at the bottom. Show changes how many are on a page.', 'Click an order to see its items. Use Start Preparing, Mark Ready and Mark Served to move it along.', 'To stop an order, click Cancel. An ORDER CANCELLED ticket prints in the kitchen.'],
               next: 'The Orders list opens. The number on each chip shows how many orders have that status.',
             },
           ],
@@ -451,6 +451,12 @@
               next: 'Your own delivery fee is added to the total and shown on the bill.',
             },
             {
+              id: 'rb-rst-pos-room', icon: 'fa-bell-concierge', name: 'Room Service',
+              what: 'Food for a hotel guest in the room. Shown when you also use Hotel Management.',
+              how: ['Click Room Service and choose the room. Only rooms with a guest checked in are listed.', 'Add the items and press Send to Kitchen. The kitchen sees the room.', 'Open the order and press Complete Order. The room is chosen already, so just confirm.', 'Give the printed slip to the person who takes the food. The guest signs it.'],
+              next: 'The guest pays at check-out. Check-out waits until every room service order is charged, paid or cancelled.',
+            },
+            {
               id: 'rb-rst-pos-tables', icon: 'fa-table-cells-large', name: 'Tables',
               what: 'Jumps to the first free table so you can start a dine in order.',
               how: ['Click Tables.', 'To pick a different table, click it in the bar at the top.', 'To take something off the bill, click Add next to Discount, pick % or an amount and the reason. You need the Give discounts permission and internet.', 'Guests change tables, or two tables want one bill: click the two arrows at the top of the order and choose the other table. Needs internet.'],
@@ -589,6 +595,11 @@
     },
   };
 
+  // Hotel tab: its text and pictures are in js/hotel-guide.js
+  if (window.HotelGuide) GUIDES.hotel = window.HotelGuide;
+  // Other tabs (js/sales-guide.js, ...), registered with GuideParts.add()
+  Object.assign(GUIDES, window.GuideParts?.guides);
+
   // ── State + storage ───────────────────────────────────────────────────────
   const _rgd = { tab: null, step: 0, open: false, el: null };
 
@@ -679,6 +690,7 @@
 
   function _rgdRenderSteps() {
     const steps = GUIDES[_rgd.tab].steps;
+    _rgd.el.classList.toggle('rgd-many', steps.length > 5 || !!steps[0]?.fold);
     _rgd.el.querySelector('#rgd-steps').innerHTML = steps.map((s, i) => {
       const cls = i === _rgd.step ? 'active' : (i < _rgd.step ? 'done' : '');
       const conn = i < steps.length - 1 ? `<span class="rgd-step-conn${i < _rgd.step ? ' filled' : ''}"></span>` : '';
@@ -688,8 +700,22 @@
     }).join('');
   }
 
-  function _rgdItemCard(it, groupLabel) {
+  function _rgdItemCard(it, groupLabel, fold, open) {
     const how = (it.how || []).map(h => `<li>${_rgdEsc(h)}</li>`).join('');
+    // Hotel: one line per button, click it to see how to use it
+    if (fold) return `
+      <details class="rgd-item"${open ? ' open' : ''}>
+        <summary>
+          <div class="rgd-item-icon"><i class="fa ${_rgdIcon(it.id, it.icon)}"></i></div>
+          <div class="rgd-item-titles"><div class="rgd-item-name">${_rgdEsc(it.name)}</div><div class="hgd-what">${_rgdEsc(it.what)}</div></div>
+          <i class="fa fa-chevron-right hgd-more"></i>
+        </summary>
+        <div class="hgd-open">
+          ${it.id ? `<div class="rgd-item-path">Ribbon <i class="fa fa-chevron-right"></i> ${_rgdEsc(groupLabel)}</div>` : ''}
+          <div class="rgd-sec"><div class="rgd-sec-title"><i class="fa fa-list-ol"></i> How to use it</div><ol>${how}</ol></div>
+          <div class="rgd-next-box"><i class="fa fa-circle-arrow-right"></i><div><b>What happens next</b><span>${_rgdEsc(it.next)}</span></div></div>
+        </div>
+      </details>`;
     return `
       <div class="rgd-item">
         <div class="rgd-item-head">
@@ -716,7 +742,9 @@
   function _rgdLegend(lg) {
     if (!lg) return '';
     let rows = '';
-    if (lg.type === 'status') {
+    if (lg.rows) {
+      rows = lg.rows.map(s => `<div class="rgd-legend-row"><span class="rgd-dot" style="background:${s.color}"></span><b>${_rgdEsc(s.name)}</b><span>${_rgdEsc(s.text)}</span></div>`).join('');
+    } else if (lg.type === 'status') {
       rows = STATUS_LEGEND.map(s => `<div class="rgd-legend-row"><span class="rgd-status rgd-status--${s.cls}">${_rgdEsc(s.name.toUpperCase())}</span><span>${_rgdEsc(s.text)}</span></div>`).join('');
     } else {
       rows = TABLE_LEGEND.map(s => `<div class="rgd-legend-row"><span class="rgd-dot" style="background:${s.color}"></span><b>${_rgdEsc(s.name)}</b><span>${_rgdEsc(s.text)}</span></div>`).join('');
@@ -799,8 +827,10 @@
     if (step.flow)   html += _rgdFlow(step.flow, 'A normal day in 5 steps');
     if (step.tabs)   html += _rgdRstTabs();
     if (step.screen) html += _rgdPosScreen();
-    if (step.howto)  html += _rgdFlow(step.howto, 'Do this');
-    if (step.items)  html += `<div class="rgd-items">${step.items.map(it => _rgdItemCard(it, it.group || step.group)).join('')}</div>`;
+    if (step.howto)  html += _rgdFlow(step.howto, step.howtoTitle || 'Do this');
+    if (step.mock)   html += step.mock();
+    if (step.fold && step.items) html += '<div class="rgd-block-title hgd-items-title">The buttons - click one to see how to use it</div>';
+    if (step.items)  html += `<div class="rgd-items">${step.items.map((it, i) => _rgdItemCard(it, it.group || step.group, step.fold, i === 0)).join('')}</div>`;
     if (step.payment) html += _rgdPayment();
     if (step.legend) html += _rgdLegend(step.legend);
     html += '</div>';
@@ -975,16 +1005,26 @@
       if (localStorage.getItem(_rgdKey(tab))) return;
       if (sessionStorage.getItem(_rgdSessionKey(tab))) return;
     } catch (_) { return; }
-    setTimeout(() => {
+    const look = (tries = 0) => {
       if (_rgd.open) return;
       // Stay on the tab the user is still on
       const active = document.querySelector('.ribbon-tab.active');
       if (!active || active.dataset.tab !== tab) return;
+      // Right after sign-in the plan and permissions are still loading, and the guide follows them
+      const shell = document.getElementById('app-shell');
+      if (shell?.classList.contains('features-loading')) { if (tries < 60) setTimeout(() => look(tries + 1), 1000); return; }
+      if (shell?.classList.contains('cashier-mode')) return;
+      // Home is open at sign-in: let the setup wizard and the plan picker come first
+      if (tab === 'home' && !settled) { settled = true; setTimeout(() => look(tries), 2500); return; }
       // Do not cover the Setup wizard or the sign-in screen
       const bwz = document.getElementById('bwz-overlay');
       if (bwz && bwz.style.display !== 'none') return;
+      // Do not cover a window that is open already, such as Walk-in or Add New Sale
+      if (!['restaurant', 'rst-pos'].includes(tab) && [...document.querySelectorAll('.modal-overlay, .mac-overlay, .psw-overlay')].some(m => m.offsetWidth)) return;
       rstGuideOpen(tab);
-    }, 450);
+    };
+    let settled = false;
+    setTimeout(look, 450);
   }
 
   // Guide buttons: ribbon Guide + the round ? on each tab bar (delegated, so
@@ -992,7 +1032,7 @@
   document.addEventListener('click', e => {
     const launch = e.target.closest('.rgd-launch');
     if (launch) { rstGuideOpen(launch.dataset.rgdTab, { fromEl: launch }); return; }
-    const tab = e.target.closest('#rb-rst-guide') ? 'restaurant' : e.target.closest('#rb-rst-pos-guide') ? 'rst-pos' : null;
+    const tab = e.target.closest('#rb-rst-guide') ? 'restaurant' : e.target.closest('#rb-rst-pos-guide') ? 'rst-pos' : e.target.closest('#rb-hotel-guide') ? 'hotel' : e.target.closest('[data-rgd-open]')?.dataset.rgdOpen;
     if (tab) rstGuideOpen(tab, { fromEl: _rgdLauncher(tab) });
   });
 
