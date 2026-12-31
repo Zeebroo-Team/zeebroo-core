@@ -3,9 +3,10 @@
 // Hotel > Companies: travel agents and companies that send guests, with their own room prices.
 // The company of a booking is chosen in hotel-bookings.js. Server side: Modules/Hotel CompanyApiController.
 window.HotelCompanies = (() => {
+  const Pager = window.HotelPager;
   const { errorOf } = window.HotelTab;
   const KINDS = { agent: 'Travel agent', company: 'Company' };
-  const st = { rows: [], types: [], q: '', loaded: false, seq: 0 };
+  const st = { rows: [], types: [], q: '', page: 1, loaded: false, seq: 0 };
   const list = $('#hco-list');
   const form = $('#hco-form');
   let item = null; // the company in the window, null for a new one
@@ -34,7 +35,7 @@ window.HotelCompanies = (() => {
     if (seq !== st.seq) return;
     st.loaded = res.status === 200;
     if (!st.loaded) {
-      $('#hco-count').textContent = '';
+      Pager.paint($('#hco-pager'), null);
       list.innerHTML = `<div class="finance-empty"><div class="finance-empty-icon"><i class="fa fa-triangle-exclamation"></i></div>
         <p>${escHtml(errorOf(res, 'Could not load the companies'))}</p><button type="button" class="htl-btn" data-retry>Try again</button></div>`;
       return;
@@ -44,7 +45,7 @@ window.HotelCompanies = (() => {
   }
 
   function reset() {
-    Object.assign(st, { rows: [], types: [], q: '', loaded: false });
+    Object.assign(st, { rows: [], types: [], q: '', page: 1, loaded: false });
     st.seq++;
     $('#hco-search').value = '';
     list.innerHTML = '';
@@ -65,8 +66,10 @@ window.HotelCompanies = (() => {
 
   function render() {
     const q = st.q.toLowerCase();
-    const rows = st.rows.filter(c => !q || [c.name, c.contact_person, c.phone, c.email].some(v => String(v ?? '').toLowerCase().includes(q)));
-    $('#hco-count').textContent = rows.length ? count(rows.length, 'company', 'companies') : '';
+    const found = st.rows.filter(c => !q || [c.name, c.contact_person, c.phone, c.email].some(v => String(v ?? '').toLowerCase().includes(q)));
+    const { rows, meta } = Pager.slice(found, st.page);
+    st.page = meta.current_page;
+    Pager.paint($('#hco-pager'), meta, ['company', 'companies']);
     const [title, text] = q ? ['No companies found', 'Try another name or phone number.'] : ['No companies yet', 'Add the travel agents and companies that send you guests.'];
     list.innerHTML = rows.length ? `<div class="htl-cards">${rows.map(cardHtml).join('')}</div>`
       : `<div class="finance-empty"><div class="finance-empty-icon"><i class="fa fa-building"></i></div><p>${title}</p><span>${text}</span></div>`;
@@ -167,7 +170,8 @@ window.HotelCompanies = (() => {
   // ── Wiring ──────────────────────────────────────────────────────────────
   const rowOf = el => st.rows.find(c => c.id === Number(el.closest('[data-id]')?.dataset.id));
   $('#hco-seg').addEventListener('click', e => { const b = e.target.closest('[data-hco-part]'); if (b && b.dataset.hcoPart !== part) { showPart(b.dataset.hcoPart); load(); } });
-  $('#hco-search').addEventListener('input', e => { st.q = e.target.value.trim(); if (st.loaded) render(); });
+  $('#hco-search').addEventListener('input', e => { st.q = e.target.value.trim(); st.page = 1; if (st.loaded) render(); });
+  Pager.mount($('#hco-pager'), page => { st.page = page; render(); }, list);
   $('#hco-add').addEventListener('click', () => openWin(null));
   list.addEventListener('click', e => {
     if (e.target.closest('[data-retry]')) { load(); return; }

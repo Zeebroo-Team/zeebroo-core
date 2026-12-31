@@ -128,7 +128,7 @@ window.HotelBill = (() => {
           <label class="mac-field">${req('Price')}<input type="number" class="po-field-input" id="hbl-price" min="0" step="0.01" placeholder="0.00" data-wheel-blur></label>
           <label class="mac-field">${req('Quantity')}<input type="number" class="po-field-input" id="hbl-qty" min="0.01" step="any" value="1" data-wheel-blur></label>
           ${b.stays.length > 1 ? `<div class="mac-field rst-pow-full"><label for="hbl-stay">For</label><select class="po-field-input" id="hbl-stay"><option value="">The whole booking</option>${b.stays.map(s => `<option value="${s.id}">Room ${escHtml(s.room_name)}</option>`).join('')}</select></div>` : ''}</div>
-          ${items.length ? '' : '<p class="htl-hint">Add charges you use often in Rooms &amp; Rates, Extra charges. You can then pick them here.</p>'}`;
+          ${items.length ? '' : '<p class="htl-hint">Add charges you use often in Rooms &amp; Rates, Services &amp; Items. You can then pick them here.</p>'}`;
       },
       live: () => {
         const name = val('#hbl-name').toLowerCase();

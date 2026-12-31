@@ -5,6 +5,7 @@ const API = (() => {
   // A double click shares one key. When the answer got lost, the key is kept, so trying again gets
   // the first answer back instead of a second payment.
   const HOTEL_RETRY_MS = 5 * 60 * 1000;
+  const HOTEL_READS = /^\/hotel\/booking-import\/(read|check)$/; // a POST because of the file, but nothing is saved
   const hotelKeys = new Map(); // action => { key, at }
   function newKey() {
     if (window.crypto?.randomUUID) return window.crypto.randomUUID();
@@ -13,7 +14,7 @@ const API = (() => {
   }
   // The hotel's own actions, and the two the restaurant till does for a hotel guest. Other writes
   // of the till get their key in electron_app/offline.js.
-  const isHotelWrite = (method, path, body) => method !== 'GET' && (path.startsWith('/hotel/')
+  const isHotelWrite = (method, path, body) => method !== 'GET' && !HOTEL_READS.test(path) && (path.startsWith('/hotel/')
     || path === '/restaurant/orders/charge-to-room'
     || (path === '/restaurant/orders' && body?.order_type === 'room_service'));
   async function sendHotelWrite(method, path, body) {
@@ -64,7 +65,7 @@ const API = (() => {
       window.dispatchEvent(new CustomEvent('api-saved-offline', { detail: res.body?.message }));
     }
     // A hotel booking, room or cleaning changed: the red numbers on the hotel tabs may be different
-    if (method !== 'GET' && path.startsWith('/hotel/') && res.status >= 200 && res.status < 300) {
+    if (method !== 'GET' && path.startsWith('/hotel/') && !HOTEL_READS.test(path) && res.status >= 200 && res.status < 300) {
       window.dispatchEvent(new CustomEvent('api-hotel-changed'));
     }
     return res;
@@ -803,6 +804,7 @@ const API = (() => {
     hotelTourCompanyCreate:  (body)     => request('POST',   '/hotel/tours/companies', body),
     hotelTourCompanyUpdate:  (id, body) => request('PUT',    `/hotel/tours/companies/${id}`, body),
     hotelTourCompanyDelete:  (id)       => request('DELETE', `/hotel/tours/companies/${id}`),
+    hotelTourPayments:       (id, params) => request('GET',  `/hotel/tours/companies/${id}/payments?${new URLSearchParams(params)}`),
     hotelTourPay:            (id, body) => request('POST',   `/hotel/tours/companies/${id}/payments`, body),
     // Travel agents and companies (js/hotel-companies.js)
     hotelCompanies:          ()         => request('GET',    '/hotel/companies'),
@@ -810,12 +812,12 @@ const API = (() => {
     hotelUpdateCompany:      (id, body) => request('PUT',    `/hotel/companies/${id}`, body),
     hotelDeleteCompany:      (id)       => request('DELETE', `/hotel/companies/${id}`),
     // Their monthly invoices (js/hotel-invoices.js)
-    hotelInvoices:           (today)     => request('GET',  `/hotel/invoices?today=${today}`),
+    hotelInvoices:           (params)    => request('GET',  `/hotel/invoices?${new URLSearchParams(params)}`),
     hotelInvoice:            (id, today) => request('GET',  `/hotel/invoices/${id}?today=${today}`),
     hotelMakeInvoice:        (body)      => request('POST', '/hotel/invoices', body),
     hotelInvoiceDo:          (id, what, body) => request('POST', `/hotel/invoices/${id}/${what}`, body), // payments | email | cancel
     // Money from booking websites (js/hotel-websites.js)
-    hotelWebsites:           ()         => request('GET',  '/hotel/websites'),
+    hotelWebsites:           (params)   => request('GET',  `/hotel/websites?${new URLSearchParams(params)}`),
     hotelWebsitePayout:      (body)     => request('POST', '/hotel/websites/payouts', body),
     hotelWebsitePayoutShow:  (id)       => request('GET',  `/hotel/websites/payouts/${id}`),
     hotelUndoWebsitePayout:  (id, body) => request('POST', `/hotel/websites/payouts/${id}/undo`, body),
@@ -828,6 +830,10 @@ const API = (() => {
     hotelSaveCurrencies: (body)     => request('PUT',    '/hotel/currencies', body),
     hotelBookings:       (params)   => request('GET',    `/hotel/bookings?${new URLSearchParams(params)}`),
     hotelCreateBooking:  (body)     => request('POST',   '/hotel/bookings', body),
+    // Bookings from a file (js/hotel-import.js)
+    hotelImportRead:     (body)     => request('POST',   '/hotel/booking-import/read', body), // { name, content: base64 }
+    hotelImportCheck:    (body)     => request('POST',   '/hotel/booking-import/check', body), // { rows, rooms, date_order, today }
+    hotelImportSave:     (body)     => request('POST',   '/hotel/booking-import', body), // the same, 25 rows at most
     hotelUpdateBooking:  (id, body) => request('PUT',    `/hotel/bookings/${id}`, body),
     hotelUpdateGuest:    (id, body) => request('PUT',    `/hotel/bookings/${id}/guest`, body),
     hotelBookingStatus:  (id, body) => request('PATCH',  `/hotel/bookings/${id}/status`, body),
@@ -856,11 +862,15 @@ const API = (() => {
     hotelHousekeepingAssign:   (body)  => request('POST', '/hotel/housekeeping/assign', body),
     hotelHousekeepingSettings: (body)  => request('PUT',  '/hotel/housekeeping/settings', body),
     hotelHousekeepingDo: (roomId, what, body) => request('POST', `/hotel/housekeeping/${roomId}/${what}`, body), // start | finish | undo
+    // Guest requests (js/hotel-requests.js)
+    hotelRequests:        ()     => request('GET',  '/hotel/requests'),
+    hotelRequestAdd:      (body) => request('POST', '/hotel/requests', body), // { stay_id, items: [{ item_id, quantity }], note }
+    hotelRequestDo: (id, what, body) => request('POST', `/hotel/requests/${id}/${what}`, body), // give | finish | cancel
     hotelMessages:       (bookingId)       => request('GET',  `/hotel/bookings/${bookingId}/messages`),
     hotelSendMessage:    (bookingId, body) => request('POST', `/hotel/bookings/${bookingId}/messages`, body),
     hotelMessageSettings:     ()           => request('GET',  '/hotel/message-settings'),
     hotelSaveMessageSettings: (body)       => request('PUT',  '/hotel/message-settings', body),
-    hotelProblems:        ()     => request('GET',  '/hotel/housekeeping/problems'),
+    hotelProblems:        (params) => request('GET', `/hotel/housekeeping/problems?${new URLSearchParams(params)}`),
     hotelProblemReport:   (body) => request('POST', '/hotel/housekeeping/problems', body),
     hotelProblemDo: (id, what, body) => request('POST', `/hotel/housekeeping/problems/${id}/${what}`, body), // fix | reopen
     hotelCleaningHistory: (params) => request('GET', `/hotel/housekeeping/history?${new URLSearchParams(params)}`),

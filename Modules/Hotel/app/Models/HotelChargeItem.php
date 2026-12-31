@@ -4,12 +4,15 @@ namespace Modules\Hotel\Models;
 
 use Illuminate\Database\Eloquent\Model;
 
-/** An extra on the price list, such as laundry. */
+/** Something a guest can ask for, such as laundry, a towel or an iron. */
 class HotelChargeItem extends Model
 {
+    /** Paid goes on the bill, free does not, and lend must come back. Only paid has a price. */
+    public const KINDS = ['paid', 'free', 'lend'];
+
     protected $table = 'hotel_charge_items';
 
-    protected $fillable = ['business_id', 'name', 'price'];
+    protected $fillable = ['business_id', 'name', 'price', 'kind'];
 
     protected $casts = ['price' => 'decimal:2'];
 }

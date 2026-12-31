@@ -37,12 +37,12 @@ class TourApiController extends HotelApiController
         });
         $order = $view === 'booked' ? 'asc' : 'desc';
         // Without a time first in the day
-        $page = $base()->where('status', $view)->with('company', 'booking.customer', 'booking.stays', 'booking.lines')
-            ->orderBy('service_date', $order)->orderBy('service_time', $order)->orderBy('id', $order)->paginate(50);
+        $page = $this->pageOf($base()->where('status', $view)->with('company', 'booking.customer', 'booking.stays', 'booking.lines')
+            ->orderBy('service_date', $order)->orderBy('service_time', $order)->orderBy('id', $order), $request);
 
         return response()->json([
             'data' => $page->getCollection()->map($this->format(...))->values(),
-            'meta' => ['total' => $page->total(), 'current_page' => $page->currentPage(), 'last_page' => $page->lastPage(),
+            'meta' => $this->pageMeta($page) + [
                 'counts' => array_combine(self::VIEWS, array_map(fn (string $v) => $base()->where('status', $v)->count(), self::VIEWS))],
         ]);
     }
@@ -133,6 +133,14 @@ class TourApiController extends HotelApiController
     public function company(Request $request, int $company): JsonResponse
     {
         return $this->companyAnswer($this->staff($request), $company);
+    }
+
+    /** All payments of one company, page by page, the newest first. */
+    public function payments(Request $request, int $company): JsonResponse
+    {
+        $page = $this->pageOf(HotelTourCompany::where('business_id', $this->staff($request)->id)->findOrFail($company)->payments()->latest('id'), $request);
+
+        return response()->json(['data' => $page->getCollection()->map($this->formatPayment(...))->values(), 'meta' => $this->pageMeta($page)]);
     }
 
     public function storeCompany(Request $request): JsonResponse
@@ -276,12 +284,18 @@ class TourApiController extends HotelApiController
     private function companyAnswer(Business $business, int $id, int $code = 200): JsonResponse
     {
         $company = HotelTourCompany::withCount('services')->where('business_id', $business->id)->findOrFail($id);
+        $payments = $company->payments()->latest('id')->paginate(20, ['*'], 'page', 1); // the other pages: payments()
 
         return response()->json(['data' => $this->formatCompany($company, $this->companies->balances($business, $id)) + [
-            'payments' => $company->payments()->latest('id')->limit(20)->get()->map(fn (HotelTourPayment $p) => [
-                'amount' => (float) $p->amount, 'method' => $p->method, 'note' => $p->note, 'by' => $p->user_name, 'at' => $p->paid_at?->toIso8601String(),
-            ]),
+            'payments'      => $payments->getCollection()->map($this->formatPayment(...))->values(),
+            'payments_meta' => $this->pageMeta($payments),
         ]], $code);
+    }
+
+    /** @return array<string, mixed> */
+    private function formatPayment(HotelTourPayment $p): array
+    {
+        return ['amount' => (float) $p->amount, 'method' => $p->method, 'note' => $p->note, 'by' => $p->user_name, 'at' => $p->paid_at?->toIso8601String()];
     }
 
     /** @return array<string, mixed> */

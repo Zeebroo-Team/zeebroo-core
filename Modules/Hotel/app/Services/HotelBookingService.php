@@ -83,26 +83,10 @@ class HotelBookingService
                 $this->availability->ensureFree($wanted->map(fn (array $l) => (int) $l['rooms'])->all(), $types,
                     fn (string $night, int $typeId, int $rooms) => $rooms <= ($had[$typeId] ?? 0) && in_array($night, $held, true));
 
-                $lines = [];
-                foreach ($wanted as $typeId => $line) {
-                    $type = $types[$typeId]['type'];
-                    if ($line['guests'] < $line['rooms'] || $line['guests'] > $line['rooms'] * $type->max_guests) {
-                        $this->fail('lines', sprintf('%s: enter from %d to %d guests for %d %s.', $type->name, $line['rooms'],
-                            $line['rooms'] * $type->max_guests, $line['rooms'], $line['rooms'] == 1 ? 'room' : 'rooms'));
-                    }
-                    $lines[] = [
-                        'room_type_id' => $typeId,
-                        'type_name'    => $type->name,
-                        'rooms'        => $line['rooms'],
-                        'guests'       => $line['guests'],
-                        'total'        => round(array_sum(array_column($types[$typeId]['nights'], 'price')) * $line['rooms'], 2),
-                        'normal_total' => round(array_sum(array_column($types[$typeId]['nights'], 'normal')) * $line['rooms'], 2),
-                    ];
-                }
+                $lines = $this->priceLines($wanted->all(), $types);
 
                 $package = empty($data['package_id']) ? null : HotelPackage::where('business_id', $business->id)->findOrFail($data['package_id']);
-                $units = $package?->charge_per === 'person' ? array_sum(array_column($lines, 'guests')) : array_sum(array_column($lines, 'rooms'));
-                $packageTotal = round((float) $package?->price * $units * count($this->availability->nights($data['check_in'], $data['check_out'])), 2);
+                $packageTotal = $this->packageTotal($package, $lines, count($this->availability->nights($data['check_in'], $data['check_out'])));
                 $booking->fill([
                     'check_in'      => $data['check_in'],
                     'check_out'     => $data['check_out'],
@@ -161,6 +145,43 @@ class HotelBookingService
         }
 
         return $booking;
+    }
+
+    /**
+     * The room lines at the hotel's own price, with the number of guests checked. Also used by the import.
+     *
+     * @param array<int, array<string, mixed>> $wanted rooms and guests per room type id
+     * @param array<int, array<string, mixed>> $types from HotelAvailabilityService::byType(), with the nights of the stay
+     * @return list<array<string, mixed>>
+     */
+    public function priceLines(array $wanted, array $types): array
+    {
+        $lines = [];
+        foreach ($wanted as $typeId => $line) {
+            $type = $types[$typeId]['type'];
+            if ($line['guests'] < $line['rooms'] || $line['guests'] > $line['rooms'] * $type->max_guests) {
+                $this->fail('lines', sprintf('%s: enter from %d to %d guests for %d %s.', $type->name, $line['rooms'],
+                    $line['rooms'] * $type->max_guests, $line['rooms'], $line['rooms'] == 1 ? 'room' : 'rooms'));
+            }
+            $lines[] = [
+                'room_type_id' => $typeId,
+                'type_name'    => $type->name,
+                'rooms'        => $line['rooms'],
+                'guests'       => $line['guests'],
+                'total'        => round(array_sum(array_column($types[$typeId]['nights'], 'price')) * $line['rooms'], 2),
+                'normal_total' => round(array_sum(array_column($types[$typeId]['nights'], 'normal')) * $line['rooms'], 2),
+            ];
+        }
+
+        return $lines;
+    }
+
+    /** @param list<array<string, mixed>> $lines from priceLines() */
+    public function packageTotal(?HotelPackage $package, array $lines, int $nights): float
+    {
+        $units = array_sum(array_column($lines, $package?->charge_per === 'person' ? 'guests' : 'rooms'));
+
+        return round((float) $package?->price * $units * $nights, 2);
     }
 
     /**

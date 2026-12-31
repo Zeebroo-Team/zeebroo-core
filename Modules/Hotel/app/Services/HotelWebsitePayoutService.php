@@ -40,11 +40,23 @@ class HotelWebsitePayoutService
             ])->sortByDesc('total')->values()->all();
     }
 
-    /** @return list<array<string, mixed>> the newest first */
-    public function list(Business $business): array
+    /** The newest first. Found by website, date (30 Dec 2026) or note, as they are on the screen. */
+    public function list(Business $business, string $q = ''): Builder
     {
-        return HotelWebsitePayout::withCount('lines')->where('business_id', $business->id)->orderByDesc('paid_at')->orderByDesc('id')->get()
-            ->map(fn (HotelWebsitePayout $p) => $this->row($p))->all();
+        $own = HotelWebsitePayout::where('business_id', $business->id);
+        $ids = $q === '' ? null : (clone $own)->get(['id', 'source_name', 'paid_at', 'note'])->filter(function (HotelWebsitePayout $p) use ($q): bool {
+            $date = $p->paid_at->format('j M Y');
+
+            return mb_stripos("$p->source_name $date ".str_replace('Sep', 'Sept', $date)." $p->note", $q) !== false; // the app writes Sept
+        })->modelKeys();
+
+        return $own->withCount('lines')->when($ids !== null, fn (Builder $w) => $w->whereIn('id', $ids))->orderByDesc('paid_at')->orderByDesc('id');
+    }
+
+    /** @param Collection<int, HotelWebsitePayout> $payouts @return list<array<string, mixed>> */
+    public function rows(Collection $payouts): array
+    {
+        return $payouts->map(fn (HotelWebsitePayout $p) => $this->row($p))->values()->all();
     }
 
     /** @return array<string, mixed> */

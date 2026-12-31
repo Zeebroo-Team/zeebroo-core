@@ -71,6 +71,8 @@ beforeEach(function () {
         'Hotel/database/migrations/2026_12_30_170000_create_hotel_restaurant_bills_table.php',
         'Hotel/database/migrations/2026_12_30_180000_create_hotel_cleanings_table.php',
         'Hotel/database/migrations/2026_12_30_190000_create_hotel_room_problems_table.php',
+        'Hotel/database/migrations/2026_12_31_170000_add_kind_to_hotel_charge_items.php',
+        'Hotel/database/migrations/2026_12_31_180000_create_hotel_guest_requests_table.php',
     ] as $file) {
         (require base_path("Modules/$file"))->up();
     }
@@ -294,7 +296,7 @@ it('counts what is waiting, for the red numbers on the tabs', function () {
         ['business_id' => 3, 'room_id' => 1, 'room_name' => '101', 'note' => 'Tap leaks', 'fixed_at' => null], ['business_id' => 3, 'room_id' => 1, 'room_name' => '101', 'note' => 'Lamp', 'fixed_at' => '2026-12-29 10:00:00'],
         ['business_id' => 4, 'room_id' => 9, 'room_name' => '1', 'note' => 'Door', 'fixed_at' => null],
     ]);
-    expect($alerts())->toBe(['desk' => ['check_in' => 2, 'check_out' => 2], 'bookings' => ['late' => 2], 'housekeeping' => ['to_clean' => 2, 'problems' => 1]]);
+    expect($alerts())->toBe(['desk' => ['check_in' => 2, 'check_out' => 2], 'bookings' => ['late' => 2], 'housekeeping' => ['to_clean' => 2, 'problems' => 1], 'requests' => ['waiting' => 0]]);
     expect($this->getJson(HHK_API.'/front-desk')->json('data.arrivals'))->toHaveCount(2);
 
     hhkDo(2, 'finish')->assertOk();
@@ -304,4 +306,18 @@ it('counts what is waiting, for the red numbers on the tabs', function () {
     expect($alerts())->toBe(['housekeeping' => ['to_clean' => 1, 'problems' => 1]]);
     DB::table('business_members')->where('user_id', 5)->update(['permissions' => json_encode(['hotel_rooms'])]);
     $this->getJson(HHK_API.'/alerts')->assertForbidden();
+});
+
+it('shows fixed problems page by page', function () {
+    foreach (range(1, 121) as $n) {
+        DB::table('hotel_room_problems')->insert(['business_id' => 3, 'room_id' => 1, 'room_name' => '101', 'note' => "Problem $n", 'fixed_at' => now()->subMinutes(200 - $n)]);
+    }
+    $url = HHK_API.'/housekeeping/problems';
+    $last = $this->getJson("$url?per_page=20&page=7")->assertOk()->json('data');
+    expect(array_column($last['fixed'], 'note'))->toBe(['Problem 1'])->and($last['fixed_meta'])->toBe(['total' => 121, 'current_page' => 7, 'last_page' => 7, 'per_page' => 20]);
+
+    // Open again: page 7 is gone, so the answer is page 6
+    $after = $this->postJson("$url/{$last['fixed'][0]['id']}/reopen", ['per_page' => 20, 'page' => 7])->assertOk()->json('data');
+    expect($after['fixed_meta']['current_page'])->toBe(6)->and($after['fixed'])->toHaveCount(20)->and($after['open'])->toHaveCount(1);
+    expect($this->getJson($url)->json('data.fixed'))->toHaveCount(100); // an older app
 });

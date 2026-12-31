@@ -199,6 +199,7 @@ class BillApiController extends HotelApiController
             ]),
             'printed' => $this->settings->printed($business), // extra lines on the printed bill
             'items'   => HotelChargeItem::where('business_id', $booking->business_id)->orderBy('name')->get()
+                ->reject(fn (HotelChargeItem $i) => in_array($i->kind, ['free', 'lend'], true))->values() // nothing to charge
                 ->map(fn (HotelChargeItem $i) => ['id' => (int) $i->id, 'name' => $i->name, 'price' => (float) $i->price]),
         ]]);
     }

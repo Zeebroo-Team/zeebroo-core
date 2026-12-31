@@ -10,14 +10,14 @@ use Modules\Hotel\Models\HotelRoom;
 use Modules\Hotel\Models\HotelRoomProblem;
 use Modules\Hotel\Services\HotelRoomProblemService;
 
-/** Hotel > Housekeeping > Problems. Every answer is the whole list. No guest names. */
+/** Hotel > Housekeeping > Problems. Every answer has all open problems and one page of the fixed ones. No guest names. */
 class RoomProblemApiController extends HotelApiController
 {
     public function __construct(private readonly HotelRoomProblemService $problems) {}
 
     public function index(Request $request): JsonResponse
     {
-        return $this->answer($this->cleaner($request));
+        return $this->answer($request, $this->cleaner($request));
     }
 
     public function store(Request $request): JsonResponse
@@ -30,7 +30,7 @@ class RoomProblemApiController extends HotelApiController
         ], [], ['note' => 'problem']);
         $this->problems->report($business, (int) $data['room_id'], $data['note'], (bool) ($data['out_of_order'] ?? false), $this->today($request), $this->by($request));
 
-        return $this->answer($business);
+        return $this->answer($request, $business);
     }
 
     public function fix(Request $request, int $problem): JsonResponse
@@ -42,7 +42,7 @@ class RoomProblemApiController extends HotelApiController
         ]);
         $this->problems->fix($business, $problem, $data['condition'] ?? null, $data['fix_note'] ?? null, $this->today($request), $this->by($request));
 
-        return $this->answer($business);
+        return $this->answer($request, $business);
     }
 
     public function reopen(Request $request, int $problem): JsonResponse
@@ -50,7 +50,7 @@ class RoomProblemApiController extends HotelApiController
         $business = $this->cleaner($request);
         $this->problems->reopen($business, $problem);
 
-        return $this->answer($business);
+        return $this->answer($request, $business);
     }
 
     private function cleaner(Request $request): Business
@@ -58,13 +58,16 @@ class RoomProblemApiController extends HotelApiController
         return $this->business($request, 'hotel_housekeeping');
     }
 
-    private function answer(Business $business): JsonResponse
+    private function answer(Request $request, Business $business): JsonResponse
     {
+        $fixed = $this->problems->fixed($business);
+        $page = $this->perPage($request) ? $this->pageOf($fixed, $request) : null;
         $rooms = HotelRoom::with('activeStay')->where('business_id', $business->id)->get()->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE);
 
         return response()->json(['data' => [
             'open'  => $this->problems->open($business)->map($this->format(...))->values(),
-            'fixed' => $this->problems->fixed($business)->map($this->format(...))->values(),
+            'fixed' => ($page?->getCollection() ?? $fixed->limit(HotelRoomProblemService::FIXED_SHOWN)->get())->map($this->format(...))->values(),
+            'fixed_meta' => $page ? $this->pageMeta($page) : null,
             'rooms' => $rooms->map(fn (HotelRoom $r) => [
                 'id'              => (int) $r->id,
                 'name'            => $r->name,

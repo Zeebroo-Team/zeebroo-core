@@ -73,15 +73,12 @@ class BookingApiController extends HotelApiController
             ->when($data['q'] ?? null, fn (Builder $q, string $text) => $this->search($q, $text));
 
         $order = $view === 'upcoming' ? 'asc' : 'desc';
-        $page = $views[$view]($base())->with(HotelBooking::PARTS)->orderBy('check_in', $order)->orderBy('id', $order)->paginate(50);
+        $page = $this->pageOf($views[$view]($base())->with(HotelBooking::PARTS)->orderBy('check_in', $order)->orderBy('id', $order), $request);
 
         return response()->json([
             'data' => $page->getCollection()->map(fn (HotelBooking $b) => $this->format($b, $today))->values(),
-            'meta' => [
-                'total'        => $page->total(),
-                'current_page' => $page->currentPage(),
-                'last_page'    => $page->lastPage(),
-                'counts'       => array_map(fn (\Closure $only) => $only($base())->count(), $views),
+            'meta' => $this->pageMeta($page) + [
+                'counts' => array_map(fn (\Closure $only) => $only($base())->count(), $views),
             ],
         ]);
     }

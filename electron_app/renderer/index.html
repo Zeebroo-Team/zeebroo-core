@@ -47,8 +47,11 @@
   <link rel="stylesheet" href="css/restaurant-subnav.css">
   <link rel="stylesheet" href="css/refresh-spin.css">
   <link rel="stylesheet" href="css/hotel-rooms.css">
+  <link rel="stylesheet" href="css/hotel-pager.css">
   <link rel="stylesheet" href="css/hotel-bookings.css">
+  <link rel="stylesheet" href="css/hotel-import.css">
   <link rel="stylesheet" href="css/hotel-housekeeping.css">
+  <link rel="stylesheet" href="css/hotel-requests.css">
   <link rel="stylesheet" href="css/hotel-messages.css">
   <link rel="stylesheet" href="css/hotel-empty-nights.css">
   <link rel="stylesheet" href="css/hotel-tours.css">
@@ -5173,6 +5176,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <div class="ribbon-group-content">
             <button class="ribbon-btn-lg" id="rb-hotel-desk"><i class="fa fa-bell-concierge"></i>Front<br>Desk</button>
             <button class="ribbon-btn-lg" id="rb-hotel-walkin"><i class="fa fa-person-walking-luggage"></i>Walk-in</button>
+            <button class="ribbon-btn-lg" id="rb-hotel-requests" title="What guests in the rooms ask for, such as laundry, a towel or an iron"><i class="fa fa-hand-holding"></i>Guest<br>Requests</button>
           </div>
           <div class="ribbon-group-label">Front Desk</div>
         </div>
@@ -5182,6 +5186,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <div class="ribbon-small-stack">
               <button class="ribbon-btn-sm" id="rb-hotel-calendar"><i class="fa fa-table-cells"></i> Calendar</button>
               <button class="ribbon-btn-sm" id="rb-hotel-bookings"><i class="fa fa-calendar-check"></i> Reservations</button>
+              <button class="ribbon-btn-sm" id="rb-hotel-import" title="Add many bookings from a CSV or Excel file"><i class="fa fa-file-arrow-up"></i> Import CSV</button>
             </div>
           </div>
           <div class="ribbon-group-label">Bookings</div>
@@ -5217,7 +5222,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
               <button class="ribbon-btn-sm" id="rb-hotel-packages"><i class="fa fa-mug-saucer"></i> Packages</button>
             </div>
             <div class="ribbon-small-stack">
-              <button class="ribbon-btn-sm" id="rb-hotel-extras"><i class="fa fa-bell-concierge"></i> Extra Charges</button>
+              <button class="ribbon-btn-sm" id="rb-hotel-extras" title="What guests can ask for: laundry, towels, an iron"><i class="fa fa-bell-concierge"></i> Services &amp; Items</button>
               <button class="ribbon-btn-sm" id="rb-hotel-billing"><i class="fa fa-percent"></i> Bill Settings</button>
               <button class="ribbon-btn-sm" id="rb-hotel-messages"><i class="fa fa-envelope"></i> Message Settings</button>
             </div>
@@ -13625,6 +13630,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <button class="fin-subnav-btn" data-hotel="calendar"><i class="fa fa-table-cells"></i> Calendar</button>
           <button class="fin-subnav-btn" data-hotel="bookings"><i class="fa fa-calendar-check"></i> Reservations</button>
           <button class="fin-subnav-btn" data-hotel="housekeeping"><i class="fa fa-broom"></i> Housekeeping</button>
+          <button class="fin-subnav-btn" data-hotel="requests"><i class="fa fa-hand-holding"></i> Guest Requests</button>
           <button class="fin-subnav-btn" data-hotel="tours"><i class="fa fa-taxi"></i> Tours &amp; Taxi</button>
           <button class="fin-subnav-btn" data-hotel="companies"><i class="fa fa-building"></i> Companies</button>
           <button class="fin-subnav-btn" data-hotel="rooms"><i class="fa fa-bed"></i> Rooms &amp; Rates</button>
@@ -13688,6 +13694,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           </div>
           <select id="hbk-source" class="hbk-source" aria-label="Booked from"></select>
           <button class="finance-create-btn" id="hbk-add"><i class="fa fa-plus"></i> <span>New Booking</span></button>
+          <button class="inv-import-btn" id="hbk-import" title="Add many bookings from a CSV or Excel file"><i class="fa fa-file-arrow-up"></i> Import CSV</button>
         </div>
         <div class="rst-status-tabs" id="hbk-tabs">
           <button class="rst-status-tab active" data-view="upcoming">Current and upcoming <span class="rst-tab-cnt"></span></button>
@@ -13699,11 +13706,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <div class="finance-cards-area" id="hbk-list"></div>
         </div>
         <div class="finance-footer rsv-footer">
-          <span id="hbk-count"></span>
-          <span class="rsv-pager" id="hbk-pager" style="display:none">
-            <button type="button" data-step="-1" title="Previous page"><i class="fa fa-chevron-left"></i></button>
-            <button type="button" data-step="1" title="Next page"><i class="fa fa-chevron-right"></i></button>
-          </span>
+          <div class="htl-pager" id="hbk-pager"></div>
         </div>
       </div>
 
@@ -13751,6 +13754,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <div class="finance-cards-wrap">
             <div class="finance-cards-area" id="hpb-list"></div>
           </div>
+          <div class="finance-footer rsv-footer"><div class="htl-pager" id="hpb-pager"></div></div>
         </div>
         <!-- js/hotel-cleaning-history.js -->
         <div class="hhk-part" data-on="history" hidden>
@@ -13762,12 +13766,27 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <div class="finance-cards-area" id="hch-list"></div>
           </div>
           <div class="finance-footer rsv-footer">
-            <span id="hch-count"></span>
-            <span class="rsv-pager" id="hch-pager" style="display:none">
-              <button type="button" data-step="-1" title="Previous page"><i class="fa fa-chevron-left"></i></button>
-              <button type="button" data-step="1" title="Next page"><i class="fa fa-chevron-right"></i></button>
-            </span>
+            <div class="htl-pager" id="hch-pager"></div>
           </div>
+        </div>
+      </div>
+
+      <!-- ── Guest Requests view (js/hotel-requests.js) ── -->
+      <div id="hotel-requests-view" style="display:none;flex-direction:column;flex:1;overflow:hidden">
+        <div class="finance-toolbar htl-toolbar">
+          <div class="finance-search-wrap">
+            <i class="fa fa-magnifying-glass"></i>
+            <input type="text" id="hrq-search" placeholder="Search room, guest, item...">
+          </div>
+          <button type="button" class="finance-create-btn" id="hrq-new"><i class="fa fa-plus"></i> <span>New Request</span></button>
+        </div>
+        <div class="rst-status-tabs" id="hrq-tabs">
+          <button type="button" class="rst-status-tab active" data-list="waiting">Waiting <span class="rst-tab-cnt"></span></button>
+          <button type="button" class="rst-status-tab" data-list="given">With guest <span class="rst-tab-cnt"></span></button>
+          <button type="button" class="rst-status-tab" data-list="done">Done</button>
+        </div>
+        <div class="finance-cards-wrap">
+          <div class="finance-cards-area" id="hrq-list"></div>
         </div>
       </div>
 
@@ -13794,11 +13813,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <div class="finance-cards-area" id="hto-list"></div>
         </div>
         <div class="finance-footer rsv-footer">
-          <span id="hto-count"></span>
-          <span class="rsv-pager" id="hto-pager" style="display:none">
-            <button type="button" data-step="-1" title="Previous page"><i class="fa fa-chevron-left"></i></button>
-            <button type="button" data-step="1" title="Next page"><i class="fa fa-chevron-right"></i></button>
-          </span>
+          <div class="htl-pager" id="hto-pager"></div>
         </div>
       </div>
 
@@ -13837,7 +13852,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <div class="finance-cards-area" id="hin-list" data-part="invoices" style="display:none"></div>
           <div class="finance-cards-area" id="hwp-list" data-part="websites" style="display:none"></div>
         </div>
-        <div class="finance-footer rsv-footer"><span id="hco-count" data-part="companies"></span><span id="hin-count" data-part="invoices" style="display:none"></span><span id="hwp-count" data-part="websites" style="display:none"></span></div>
+        <div class="finance-footer rsv-footer"><div class="htl-pager" id="hco-pager" data-part="companies"></div><div class="htl-pager" id="hin-pager" data-part="invoices" style="display:none"></div><div class="htl-pager" id="hwp-pager" data-part="websites" style="display:none"></div></div>
       </div>
 
       <!-- ── Rooms & Rates view (js/hotel-rooms.js) ── -->
@@ -13848,7 +13863,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <button type="button" class="htl-seg-btn" data-htl-view="types" aria-pressed="false"><i class="fa fa-layer-group"></i> Room types</button>
             <button type="button" class="htl-seg-btn" data-htl-view="seasons" aria-pressed="false"><i class="fa fa-calendar-days"></i> Seasonal rates</button>
             <button type="button" class="htl-seg-btn" data-htl-view="packages" aria-pressed="false"><i class="fa fa-mug-saucer"></i> Packages</button>
-            <button type="button" class="htl-seg-btn" data-htl-view="extras" aria-pressed="false"><i class="fa fa-bell-concierge"></i> Extra charges</button>
+            <button type="button" class="htl-seg-btn" data-htl-view="extras" aria-pressed="false"><i class="fa fa-bell-concierge"></i> Services &amp; Items</button>
           </div>
           <div class="finance-search-wrap" id="htl-search-wrap">
             <i class="fa fa-magnifying-glass"></i>
@@ -27658,6 +27673,27 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
   </div>
 </div>
 
+<!-- Import bookings window: file, match rooms, check, done (js/hotel-import.js) -->
+<div id="him-modal" class="modal-overlay mac-overlay" style="display:none">
+  <div class="mac-window rst-pow-window hbk-window" id="him-window" role="dialog" aria-modal="true" aria-labelledby="him-title">
+    <div class="mac-titlebar">
+      <div class="mac-title">
+        <span class="mac-title-icon"><i class="fa fa-file-arrow-up"></i></span>
+        <div style="min-width:0"><div class="mac-title-main" id="him-title">Import Bookings</div></div>
+      </div>
+      <div class="mac-win-btns" style="margin-left:auto">
+        <button type="button" class="mac-close-btn" id="him-close" data-mac-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
+      </div>
+    </div>
+    <div class="mac-scroll">
+      <div id="him-form"></div>
+      <div id="him-err" class="co-alert mac-alert" role="alert" style="display:none"></div>
+    </div>
+    <div class="po-aim-footer mac-footer" id="him-footer"></div>
+    <input type="file" id="him-file" accept=".csv,.txt,.tsv,.xlsx,.xls" hidden>
+  </div>
+</div>
+
 <!-- Front desk window: check-in, check-out, room change, departure (js/hotel-front-desk.js) -->
 <!-- Restaurant POS, Room Service: which room (js/restaurant-room-service.js) -->
 <div id="rrs-modal" class="modal-overlay mac-overlay" style="display:none">
@@ -27744,6 +27780,26 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
       <div id="hpb-err" class="co-alert mac-alert" role="alert" style="display:none"></div>
     </div>
     <div class="po-aim-footer mac-footer" id="hpb-footer"></div>
+  </div>
+</div>
+
+<!-- Guest request window: choose room, choose items, add to bill (js/hotel-requests.js) -->
+<div id="hrq-modal" class="modal-overlay mac-overlay" style="display:none">
+  <div class="mac-window rst-pow-window hbk-window is-narrow" id="hrq-window" role="dialog" aria-modal="true" aria-labelledby="hrq-title">
+    <div class="mac-titlebar">
+      <div class="mac-title">
+        <span class="mac-title-icon"><i class="fa fa-hand-holding"></i></span>
+        <div style="min-width:0"><div class="mac-title-main" id="hrq-title">New Request</div></div>
+      </div>
+      <div class="mac-win-btns" style="margin-left:auto">
+        <button type="button" class="mac-close-btn" id="hrq-close" data-mac-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
+      </div>
+    </div>
+    <div class="mac-scroll">
+      <div id="hrq-form"></div>
+      <div id="hrq-err" class="co-alert mac-alert" role="alert" style="display:none"></div>
+    </div>
+    <div class="po-aim-footer mac-footer" id="hrq-footer"></div>
   </div>
 </div>
 
@@ -27890,7 +27946,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
   </div>
 </div>
 
-<!-- Hotel window: room, room type, season, package or extra charge form (js/hotel-rooms.js) -->
+<!-- Hotel window: room, room type, season, package or service and item form (js/hotel-rooms.js) -->
 <div id="htl-modal" class="modal-overlay mac-overlay" style="display:none">
   <div class="mac-window rst-pow-window htl-window" id="htl-window" role="dialog" aria-modal="true" aria-labelledby="htl-title">
     <div class="mac-titlebar">
@@ -29555,16 +29611,19 @@ def zeebroo_webhook():
 <script src="js/restaurant-expiry.js"></script>
 <script src="js/restaurant-reports.js"></script>
 <script src="js/restaurant-waste.js"></script>
+<script src="js/hotel-pager.js"></script>
 <script src="js/hotel-tab.js"></script>
 <script src="js/hotel-reports.js"></script>
 <script src="js/hotel-rooms.js"></script>
 <script src="js/hotel-problems.js"></script>
 <script src="js/hotel-cleaning-history.js"></script>
 <script src="js/hotel-housekeeping.js"></script>
+<script src="js/hotel-requests.js"></script>
 <script src="js/hotel-calendar.js"></script>
 <script src="js/hotel-source.js"></script>
 <script src="js/hotel-currency.js"></script>
 <script src="js/hotel-bookings.js"></script>
+<script src="js/hotel-import.js"></script>
 <script src="js/hotel-print.js"></script>
 <script src="js/hotel-bill.js"></script>
 <script src="js/hotel-tours.js"></script>

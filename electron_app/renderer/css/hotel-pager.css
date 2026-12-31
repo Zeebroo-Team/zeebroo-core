@@ -1,0 +1,19 @@
+/* Page bar under the hotel lists (js/hotel-pager.js) */
+.htl-pager { flex: 1; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; min-height: 26px; font-size: 12.5px; color: var(--text-muted); }
+.htl-pager-count { margin-right: auto; }
+.htl-pager-size { display: inline-flex; align-items: center; gap: 6px; }
+.htl-pager-size select { height: 26px; padding: 0 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); font: inherit; }
+.htl-pager-nav { display: inline-flex; align-items: center; gap: 4px; }
+.htl-pager-nav button {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 26px; padding: 0 7px;
+  border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); font: inherit; cursor: pointer;
+}
+.htl-pager-nav button i { font-size: 10px; }
+.htl-pager-nav button:hover:not(:disabled):not(.is-on) { border-color: var(--accent); color: var(--accent); }
+.htl-pager-nav button.is-on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; cursor: default; }
+.htl-pager-nav button:disabled { opacity: .4; cursor: default; }
+.htl-pager-nav button:focus-visible, .htl-pager-size select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.rrp-body > .htl-pager { flex: none; }
+@media (max-width: 700px) {
+  .htl-pager-nav button { min-width: 34px; height: 34px; }
+}

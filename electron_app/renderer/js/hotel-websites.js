@@ -3,15 +3,17 @@
 // Hotel > Companies > Websites: what Booking.com and other websites owe for guests who paid there, and the money that arrived.
 // Server side: Modules/Hotel WebsitePayoutApiController. Load after hotel-bookings.js and hotel-companies.js, which switches to this list.
 window.HotelWebsites = (() => {
+  const Pager = window.HotelPager;
   const { errorOf, plural, today, niceDate, twoLines } = window.HotelTab;
   const { cash: _cash, ...METHODS } = window.HotelBookings.METHODS; // websites do not pay in cash
   const SHORT = { day: 'numeric', month: 'short' };
-  const st = { waiting: [], rows: [], q: '', loaded: false, seq: 0 };
+  const st = { waiting: [], rows: [], q: '', page: 1, meta: null, loaded: false, seq: 0 };
   const list = $('#hwp-list');
   const win = $('#hwp-window');
   const form = $('#hwp-form');
   let w = null; // { step, site, off, payout }. off: ids of bookings that are not ticked
   let busy = false;
+  let typing = null;
 
   const r2 = v => Math.round((v + Number.EPSILON) * 100) / 100;
   const val = id => $(id)?.value.trim() ?? '';
@@ -24,22 +26,24 @@ window.HotelWebsites = (() => {
   async function load() {
     const seq = ++st.seq;
     if (!st.loaded) list.innerHTML = '<div class="finance-loading"><i class="fa fa-spinner fa-spin"></i> Loading websites...</div>';
-    const res = await API.hotelWebsites().catch(() => ({ status: 0 }));
+    const res = await API.hotelWebsites({ q: st.q, page: st.page, per_page: Pager.size() }).catch(() => ({ status: 0 }));
     if (seq !== st.seq) return;
     st.loaded = res.status === 200;
     if (!st.loaded) {
-      $('#hwp-count').textContent = '';
+      Pager.paint($('#hwp-pager'), null);
       list.innerHTML = `<div class="finance-empty"><div class="finance-empty-icon"><i class="fa fa-triangle-exclamation"></i></div>
         <p>${escHtml(errorOf(res, 'Could not load the websites'))}</p><button type="button" class="htl-btn" data-retry>Try again</button></div>`;
       return;
     }
-    Object.assign(st, { waiting: res.body.data.waiting, rows: res.body.data.payouts });
+    const { waiting, payouts, meta } = res.body.data;
+    Object.assign(st, { waiting, rows: payouts, meta, page: meta.current_page });
     render();
   }
 
   function reset() {
-    Object.assign(st, { waiting: [], rows: [], q: '', loaded: false });
+    Object.assign(st, { waiting: [], rows: [], q: '', page: 1, meta: null, loaded: false });
     st.seq++;
+    clearTimeout(typing);
     $('#hwp-search').value = '';
     list.innerHTML = '';
   }
@@ -56,9 +60,9 @@ window.HotelWebsites = (() => {
     const q = st.q.toLowerCase();
     const hit = (...texts) => !q || texts.join(' ').toLowerCase().includes(q);
     const sites = st.waiting.filter(s => hit(s.name, ...s.bookings.flatMap(b => [b.guest, b.reference, b.ref ?? ''])));
-    const rows = st.rows.filter(p => hit(p.name, niceDate(p.paid_on), p.note ?? ''));
+    const { rows } = st; // searched by the server
     const owed = r2(sites.reduce((n, s) => n + s.total, 0));
-    $('#hwp-count').textContent = [owed > 0 && `${formatMoney(owed)} to receive`, rows.length && plural(rows.length, 'payment')].filter(Boolean).join(' · ');
+    Pager.paint($('#hwp-pager'), st.meta, ['payment', 'payments'], { extra: owed > 0 ? `${formatMoney(owed)} to receive` : '' });
     const cards = sites.map(s => `<button type="button" class="hin-ready" data-site="${escAttr(s.key)}"><i class="fa fa-globe"></i><span><b>${escHtml(s.name)} owes you ${escHtml(formatMoney(s.total))}</b>
       <small>${plural(s.bookings.length, 'booking')}</small></span><span class="hwp-go">Mark as received</span><i class="fa fa-chevron-right"></i></button>`).join('');
     const [title, text] = q ? ['Nothing found', 'Try another website, guest or booking number.']
@@ -228,7 +232,8 @@ window.HotelWebsites = (() => {
   }
 
   // ── Wiring ──────────────────────────────────────────────────────────────
-  $('#hwp-search').addEventListener('input', e => { st.q = e.target.value.trim(); if (st.loaded) render(); });
+  $('#hwp-search').addEventListener('input', e => { clearTimeout(typing); typing = setTimeout(() => { Object.assign(st, { q: e.target.value.trim(), page: 1 }); load(); }, 250); });
+  Pager.mount($('#hwp-pager'), page => { st.page = page; load(); }, list);
   const act = e => {
     const site = e.target.closest('[data-site]');
     if (e.target.closest('[data-retry]')) load();

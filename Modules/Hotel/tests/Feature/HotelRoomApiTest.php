@@ -39,6 +39,7 @@ beforeEach(function () {
     htlStaysMigration()->up();
     (require base_path('Modules/Hotel/database/migrations/2026_12_30_180000_create_hotel_cleanings_table.php'))->up();
     (require base_path('Modules/Hotel/database/migrations/2026_12_30_140000_create_hotel_bill_tables.php'))->up();
+    (require base_path('Modules/Hotel/database/migrations/2026_12_31_170000_add_kind_to_hotel_charge_items.php'))->up();
     hotelPosTables();
     (require base_path('Modules/Hotel/database/migrations/2026_12_30_150000_create_hotel_payments_table.php'))->up();
     (require base_path('Modules/Hotel/database/migrations/2026_12_30_160000_add_service_charge_and_tax_to_hotel_bookings.php'))->up();
@@ -216,7 +217,15 @@ it('keeps a price list of extra charges', function () {
     $this->postJson(HTL_API.'/charge-items', ['name' => 'Laundry', 'price' => 600])->assertJsonValidationErrors('name');
     $this->postJson(HTL_API.'/charge-items', ['name' => 'Minibar', 'price' => -1])->assertJsonValidationErrors('price');
     $this->putJson(HTL_API."/charge-items/$id", ['name' => 'Laundry', 'price' => 650])->assertOk();
-    expect($this->getJson(HTL_API.'/rates')->json('data.extras'))->toEqual([['id' => $id, 'name' => 'Laundry', 'price' => 650]]);
+    expect($this->getJson(HTL_API.'/rates')->json('data.extras'))->toEqual([['id' => $id, 'name' => 'Laundry', 'kind' => 'paid', 'price' => 650]]);
+
+    // A towel is free and an iron comes back: neither has a price
+    $iron = $this->postJson(HTL_API.'/charge-items', ['name' => 'Iron', 'kind' => 'lend', 'price' => 99])->assertCreated()->json('data');
+    expect([$iron['kind'], $iron['price']])->toEqual(['lend', 0]);
+    $this->postJson(HTL_API.'/charge-items', ['name' => 'Towel', 'kind' => 'free'])->assertCreated();
+    $this->postJson(HTL_API.'/charge-items', ['name' => 'Soap', 'kind' => 'gift', 'price' => 1])->assertJsonValidationErrors('kind');
+    $this->postJson(HTL_API.'/charge-items', ['name' => 'Soap', 'kind' => 'paid'])->assertJsonValidationErrors('price');
+    $this->putJson(HTL_API."/charge-items/{$iron['id']}", ['name' => 'Steam iron', 'price' => 5])->assertOk()->assertJsonPath('data.kind', 'lend'); // an older app
 
     $this->withHeader('X-Business-Id', '4');
     htlActAs(2);

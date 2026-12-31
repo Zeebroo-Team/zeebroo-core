@@ -3,17 +3,18 @@
 // Hotel > Companies > Invoices: one invoice per company and month with every stay the company pays, and its payments.
 // Server side: Modules/Hotel InvoiceApiController. Load after hotel-print.js and hotel-companies.js, which switches to this list.
 window.HotelInvoices = (() => {
+  const Pager = window.HotelPager;
   const { errorOf, plural, today, niceDate, twoLines } = window.HotelTab;
   const { METHODS } = window.HotelBookings;
   const SHORT = { day: 'numeric', month: 'short' };
   const STATUS = { unpaid: ['next', 'Unpaid'], part: ['dirty', 'Part paid'], overdue: ['ooo', 'Overdue'], paid: ['ready', 'Paid'], cancelled: ['past', 'Cancelled'] };
-  const TABS = { all: () => true, open: i => i.left > 0, overdue: i => i.status === 'overdue', paid: i => i.status === 'paid', cancelled: i => i.status === 'cancelled' };
-  const st = { rows: [], ready: [], tab: 'all', q: '', loaded: false, seq: 0 };
+  const st = { rows: [], ready: [], tab: 'all', q: '', page: 1, meta: null, loaded: false, seq: 0 };
   const list = $('#hin-list');
   const win = $('#hin-window');
   const form = $('#hin-form');
   let w = null; // { step, invoice, pick }
   let busy = false;
+  let typing = null;
 
   const val = id => $(id)?.value.trim() ?? '';
   const monthName = m => niceDate(`${m}-01`, { month: 'long', year: 'numeric' });
@@ -26,22 +27,24 @@ window.HotelInvoices = (() => {
   async function load() {
     const seq = ++st.seq;
     if (!st.loaded) list.innerHTML = '<div class="finance-loading"><i class="fa fa-spinner fa-spin"></i> Loading invoices...</div>';
-    const res = await API.hotelInvoices(today()).catch(() => ({ status: 0 }));
+    const res = await API.hotelInvoices({ tab: st.tab, q: st.q, page: st.page, per_page: Pager.size(), today: today() }).catch(() => ({ status: 0 }));
     if (seq !== st.seq) return;
     st.loaded = res.status === 200;
     if (!st.loaded) {
-      $('#hin-count').textContent = '';
+      Pager.paint($('#hin-pager'), null);
       list.innerHTML = `<div class="finance-empty"><div class="finance-empty-icon"><i class="fa fa-triangle-exclamation"></i></div>
         <p>${escHtml(errorOf(res, 'Could not load the invoices'))}</p><button type="button" class="htl-btn" data-retry>Try again</button></div>`;
       return;
     }
-    Object.assign(st, { rows: res.body.data.invoices, ready: res.body.data.ready });
+    const { invoices, ready, meta } = res.body.data;
+    Object.assign(st, { rows: invoices, ready, meta, page: meta.current_page });
     render();
   }
 
   function reset() {
-    Object.assign(st, { rows: [], ready: [], tab: 'all', q: '', loaded: false });
+    Object.assign(st, { rows: [], ready: [], tab: 'all', q: '', page: 1, meta: null, loaded: false });
     st.seq++;
+    clearTimeout(typing);
     $('#hin-search').value = '';
     list.innerHTML = '';
   }
@@ -57,21 +60,18 @@ window.HotelInvoices = (() => {
   }
 
   function render() {
-    const q = st.q.toLowerCase();
-    const found = st.rows.filter(i => !q || `${i.company} ${i.reference} ${monthName(i.month)}`.toLowerCase().includes(q));
-    const rows = found.filter(TABS[st.tab]);
+    const { rows, meta } = st;
     $$('#hin-tabs [data-tab]').forEach(t => {
       const on = t.dataset.tab === st.tab;
       t.classList.toggle('active', on);
       t.setAttribute('aria-pressed', on);
-      t.querySelector('.rst-tab-cnt').textContent = found.filter(TABS[t.dataset.tab]).length || '';
+      t.querySelector('.rst-tab-cnt').textContent = meta.counts[t.dataset.tab] || '';
     });
-    const left = rows.reduce((n, i) => n + i.left, 0);
-    $('#hin-count').textContent = rows.length ? `${plural(rows.length, 'invoice')}${left > 0 ? ` · ${formatMoney(left)} to pay` : ''}` : '';
+    Pager.paint($('#hin-pager'), meta, ['invoice', 'invoices'], { extra: meta.left > 0 ? `${formatMoney(meta.left)} to pay` : '' });
     const waiting = st.ready.reduce((n, r) => n + r.stays.length, 0);
     const note = waiting ? `<button type="button" class="hin-ready" data-make><i class="fa fa-file-invoice"></i><span><b>${plural(waiting, 'stay')} not on an invoice yet</b>
       <small>${escHtml(formatMoney(st.ready.reduce((n, r) => n + r.total, 0)))} from ${escHtml([...new Set(st.ready.map(r => r.company))].join(', '))}</small></span><i class="fa fa-chevron-right"></i></button>` : '';
-    const [title, text] = q || st.tab !== 'all' ? ['No invoices found', 'Try another search or tab.']
+    const [title, text] = st.q || st.tab !== 'all' ? ['No invoices found', 'Try another search or tab.']
       : ['No invoices yet', 'When a company pays a booking, check the guest out. The stay can then go on an invoice.'];
     list.innerHTML = note + (rows.length ? `<div class="htl-rooms"><table class="htl-table hhk-table hbk-table"><thead><tr>${['Company', 'Invoice', 'Status', 'Month', 'Pay before', '#Total', '#To pay']
       .map(h => `<th${h[0] === '#' ? ' class="num"' : ''}>${h.replace('#', '')}</th>`).join('')}</tr></thead><tbody>${rows.map(rowHtml).join('')}</tbody></table></div>`
@@ -244,8 +244,9 @@ window.HotelInvoices = (() => {
   }
 
   // ── Wiring ──────────────────────────────────────────────────────────────
-  $('#hin-search').addEventListener('input', e => { st.q = e.target.value.trim(); if (st.loaded) render(); });
-  $('#hin-tabs').addEventListener('click', e => { const t = e.target.closest('[data-tab]'); if (t) { st.tab = t.dataset.tab; if (st.loaded) render(); } });
+  $('#hin-search').addEventListener('input', e => { clearTimeout(typing); typing = setTimeout(() => { Object.assign(st, { q: e.target.value.trim(), page: 1 }); load(); }, 250); });
+  Pager.mount($('#hin-pager'), page => { st.page = page; load(); }, list);
+  $('#hin-tabs').addEventListener('click', e => { const t = e.target.closest('[data-tab]'); if (t) { Object.assign(st, { tab: t.dataset.tab, page: 1 }); load(); } });
   $('#hin-make').addEventListener('click', make);
   const act = e => {
     if (e.target.closest('[data-retry]')) load();

@@ -25,6 +25,8 @@ use Modules\Pos\Services\CustomerCreditService;
  */
 class HotelInvoiceService
 {
+    public const TABS = ['all', 'open', 'overdue', 'paid', 'cancelled'];
+
     public function __construct(
         private readonly CustomerCreditService $credit,
         private readonly HotelBillPdfService $pdf,
@@ -32,15 +34,61 @@ class HotelInvoiceService
         private readonly HotelSettingsService $settings,
     ) {}
 
-    /** Everything not paid yet, and the other invoices of the last two years. */
+    /** For an older app, which does not know about pages: everything not paid yet, and the other invoices of the last two years. */
     public function list(Business $business, string $today): array
     {
-        $owes = fn (Builder $q) => $q->whereNull('cancelled_at')->whereHas('lines.booking.sale', fn (Builder $s) => $s
-            ->where('payment_method', Sale::PAYMENT_CREDIT)->whereColumn('amount_paid', '<', 'total'));
+        return $this->rows(HotelInvoice::with(['company', 'lines.booking.sale'])->where('business_id', $business->id)
+            ->where(fn (Builder $q) => $q->whereDate('issued_on', '>=', CarbonImmutable::parse($today)->subYears(2)->format('Y-m-d'))->orWhere($this->owes(...)))
+            ->orderByDesc('number')->get(), $today);
+    }
 
-        return HotelInvoice::with(['company', 'lines.booking.sale'])->where('business_id', $business->id)
-            ->where(fn (Builder $q) => $q->whereDate('issued_on', '>=', CarbonImmutable::parse($today)->subYears(2)->format('Y-m-d'))->orWhere($owes))
-            ->orderByDesc('number')->get()->map(fn (HotelInvoice $i) => $this->row($i, $today))->all();
+    /**
+     * The invoices of one tab, the newest first, with the number on each tab and what is left to pay on the open one.
+     *
+     * @return array{query: Builder, counts: array<string, int>, left: float}
+     */
+    public function search(Business $business, string $tab, string $q, string $today): array
+    {
+        $ids = $q === '' ? null : $this->matching($business, $q);
+        $base = fn (): Builder => HotelInvoice::with(['company', 'lines.booking.sale'])->where('business_id', $business->id)->when($ids !== null, fn (Builder $w) => $w->whereIn('id', $ids));
+        // Paid or not comes from the sales of the stays, not from the invoice
+        $open = $base()->where($this->owes(...))->get()->filter(fn (HotelInvoice $i) => $i->left() > 0);
+        $overdue = $open->filter(fn (HotelInvoice $i) => $i->status($today) === 'overdue');
+        $tabs = [
+            'all'       => fn (Builder $w) => $w,
+            'open'      => fn (Builder $w) => $w->whereIn('id', $open->modelKeys()),
+            'overdue'   => fn (Builder $w) => $w->whereIn('id', $overdue->modelKeys()),
+            'paid'      => fn (Builder $w) => $w->whereNull('cancelled_at')->whereNotIn('id', $open->modelKeys()),
+            'cancelled' => fn (Builder $w) => $w->whereNotNull('cancelled_at'),
+        ];
+        $owing = match ($tab) { 'all', 'open' => $open, 'overdue' => $overdue, default => $open->take(0) };
+
+        return [
+            'query'  => $tabs[$tab]($base())->orderByDesc('number'),
+            'counts' => array_map(fn (\Closure $only) => $only($base())->count(), $tabs),
+            'left'   => round((float) $owing->sum(fn (HotelInvoice $i) => $i->left()), 2),
+        ];
+    }
+
+    /** @param iterable<HotelInvoice> $invoices @return list<array<string, mixed>> */
+    public function rows(iterable $invoices, string $today): array
+    {
+        return collect($invoices)->map(fn (HotelInvoice $i) => $this->row($i, $today))->values()->all();
+    }
+
+    private function owes(Builder $q): void
+    {
+        $q->whereNull('cancelled_at')->whereHas('lines.booking.sale', fn (Builder $s) => $s
+            ->where('payment_method', Sale::PAYMENT_CREDIT)->whereColumn('amount_paid', '<', 'total'));
+    }
+
+    /** By company, invoice number (INV-0012) or month (December 2026), as they are on the screen. @return list<int> */
+    private function matching(Business $business, string $q): array
+    {
+        $names = HotelCompany::where('business_id', $business->id)->pluck('name', 'id');
+
+        return HotelInvoice::where('business_id', $business->id)->get(['id', 'company_id', 'number', 'month'])
+            ->filter(fn (HotelInvoice $i) => mb_stripos(($names[$i->company_id] ?? '').' '.$i->reference().' '.$this->monthName($i->month), $q) !== false)->modelKeys();
     }
 
     /**

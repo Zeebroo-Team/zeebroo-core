@@ -5,10 +5,11 @@
 window.HotelReports = (() => {
   const { fmt, fmtTime, fmtDay, tilesHtml, chartHtml, barHtml, tableHtml, nextSort, moveTip } = window.RstReports.parts;
   const { today, addDays, errorOf, plural } = window.HotelTab;
+  const Pager = window.HotelPager;
   const LIVE_MS = 60000;
   const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
 
-  const st = { page: 'overview', views: {}, period: 'month', from: '', to: '', data: null, shown: '', seq: 0, sort: null, timer: null, loading: false, stale: false, saving: false };
+  const st = { page: 'overview', views: {}, period: 'month', from: '', to: '', data: null, shown: '', seq: 0, sort: null, tablePage: 1, timer: null, loading: false, stale: false, saving: false };
   const body = $('#hre-body');
 
   /** Worked out each time, so "Today" moves on at midnight. */
@@ -58,9 +59,12 @@ window.HotelReports = (() => {
     const d = st.data;
     const views = d.views.length > 1 ? `<div class="rrp-views" role="tablist">${d.views.map(v =>
       `<button type="button" role="tab" aria-selected="${v.key === d.view}" class="rst-status-tab${v.key === d.view ? ' active' : ''}" data-hre-view="${escAttr(v.key)}">${escHtml(v.label)}</button>`).join('')}</div>` : '';
+    const { meta } = Pager.slice(d.rows, st.tablePage); // the totals and the downloads always have every row
+    st.tablePage = meta.current_page;
     body.innerHTML = views + tilesHtml(d) + `<p class="rrp-note"><i class="fa fa-circle-info"></i>${escHtml(d.description)}</p>`
       + chartHtml(d.chart) + (d.panels ? panelsHtml(d.panels) : '')
-      + tableHtml(d, st.sort, emptyText(d));
+      + tableHtml(d, st.sort, emptyText(d), rows => Pager.slice(rows, st.tablePage).rows)
+      + (meta.total > 20 ? `<div class="htl-pager" id="hre-pager">${Pager.html(meta, ['row', 'rows'])}</div>` : '');
     $('#hre-tip').hidden = true;
   }
 
@@ -141,14 +145,14 @@ window.HotelReports = (() => {
   function reset() {
     st.seq++;
     clearInterval(st.timer);
-    Object.assign(st, { data: null, shown: '', sort: null, loading: false });
+    Object.assign(st, { data: null, shown: '', sort: null, tablePage: 1, loading: false });
     body.innerHTML = '';
     body.classList.remove('is-loading');
     paintStatus();
   }
 
   function setPage(page) {
-    Object.assign(st, { page, sort: null, data: null });
+    Object.assign(st, { page, sort: null, tablePage: 1, data: null });
     paintDownload();
     load();
     body.scrollTop = 0;
@@ -195,21 +199,28 @@ window.HotelReports = (() => {
   $('#hre-period').addEventListener('change', e => {
     if (e.target.value === 'custom') Object.assign(st, range()); // start from the dates on screen
     st.period = e.target.value;
+    st.tablePage = 1;
     load();
   });
   ['from', 'to'].forEach(k => $(`#hre-${k}`).addEventListener('change', e => {
     if (!e.target.value) { e.target.value = st[k]; return; }
     st[k] = e.target.value;
+    st.tablePage = 1;
     load();
   }));
   body.addEventListener('click', e => {
     const view = e.target.closest('[data-hre-view]');
-    if (view) { st.views[st.page] = view.dataset.hreView; st.sort = null; load(); return; }
+    if (view) { st.views[st.page] = view.dataset.hreView; st.sort = null; st.tablePage = 1; load(); return; }
     const go = e.target.closest('[data-hre-go]');
     if (go) { setPage(go.dataset.hreGo); return; }
     if (e.target.closest('[data-hre-retry]')) { load(); return; }
     const sort = e.target.closest('[data-rrp-sort]');
-    if (sort) { st.sort = nextSort(st.data, st.sort, sort.dataset.rrpSort); render(); }
+    if (sort) { st.sort = nextSort(st.data, st.sort, sort.dataset.rrpSort); st.tablePage = 1; render(); }
+  });
+  Pager.mount(body, page => {
+    st.tablePage = page;
+    render();
+    $('#hre-pager .is-on')?.focus({ preventScroll: true });
   });
   body.addEventListener('mousemove', e => moveTip(e, $('#hre-tip')));
   ['mouseleave', 'scroll'].forEach(type => body.addEventListener(type, () => { $('#hre-tip').hidden = true; }));

@@ -2,7 +2,6 @@
 
 namespace Modules\Hotel\Services;
 
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Modules\Business\Models\Business;
 use Modules\Hotel\Models\HotelCleaning;
@@ -13,9 +12,10 @@ class HotelCleaningHistoryService
     /** Longer than this, somebody forgot to click Clean: not counted in the average time. */
     private const MAX_MINUTES = 240;
 
-    public function page(Business $business, string $from, string $to, string $q): LengthAwarePaginator
+    /** The newest first. */
+    public function list(Business $business, string $from, string $to, string $q): Builder
     {
-        return $this->query($business, $from, $to, $q)->orderByDesc('day')->orderByDesc('done_at')->orderByDesc('id')->paginate(50);
+        return $this->query($business, $from, $to, $q)->orderByDesc('day')->orderByDesc('done_at')->orderByDesc('id');
     }
 
     /** @return list<array{name: string|null, rooms: int, dirty: int, daily: int, minutes: int|null}> most rooms first */

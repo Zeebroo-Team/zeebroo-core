@@ -3,31 +3,30 @@
 // Hotel > Reservations: the list of bookings and the booking window (dates, rooms, guest,
 // confirm), also used by the calendar. Server side: Modules/Hotel BookingApiController.
 window.HotelBookings = (() => {
+  const Pager = window.HotelPager;
   const Source = window.HotelSource;
   const Currency = window.HotelCurrency;
   const { errorOf, plural, today, addDays, nightsBetween, niceDate, addOns, withAddOns, twoLines } = window.HotelTab;
   const METHODS = { cash: 'Cash', card: 'Card', bank: 'Bank transfer', other: 'Other' };
   const DAY = { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' };
-  const st = { view: 'upcoming', q: '', source: '', page: 1, last: 1, rows: [], loaded: false, seq: 0 };
+  const st = { view: 'upcoming', q: '', source: '', page: 1, rows: [], loaded: false, seq: 0 };
 
   // ── List ────────────────────────────────────────────────────────────────
   async function load() {
     const seq = ++st.seq;
     const list = $('#hbk-list');
     if (!st.loaded) list.innerHTML = '<div class="finance-loading"><i class="fa fa-spinner fa-spin"></i> Loading reservations...</div>';
-    const res = await API.hotelBookings({ view: st.view, q: st.q, source: st.source, page: st.page, today: today() });
+    const res = await API.hotelBookings({ view: st.view, q: st.q, source: st.source, page: st.page, per_page: Pager.size(), today: today() });
     if (seq !== st.seq) return; // a newer search is on its way
     if (res.status !== 200) {
       st.loaded = false;
-      $('#hbk-pager').style.display = 'none';
-      $('#hbk-count').textContent = '';
+      Pager.paint($('#hbk-pager'), null);
       list.innerHTML = `<div class="finance-empty"><div class="finance-empty-icon"><i class="fa fa-triangle-exclamation"></i></div>
         <p>${escHtml(errorOf(res, 'Could not load reservations'))}</p><button type="button" class="htl-btn" data-hbk-retry>Try again</button></div>`;
       return;
     }
     const { data, meta } = res.body;
-    st.last = meta.last_page;
-    if (!data.length && st.page > st.last) { st.page = st.last; load(); return; } // the last page became empty
+    st.page = meta.current_page; // the page before it when the last one became empty
     st.rows = data;
     st.loaded = true;
     render(meta);
@@ -44,10 +43,7 @@ window.HotelBookings = (() => {
       b.classList.toggle('active', b.dataset.view === st.view);
       b.querySelector('.rst-tab-cnt').textContent = meta.counts[b.dataset.view] || '';
     });
-    $('#hbk-count').textContent = meta.total ? `${plural(meta.total, 'reservation')}${st.last > 1 ? ` · Page ${st.page} of ${st.last}` : ''}` : '';
-    $('#hbk-pager').style.display = st.last > 1 ? '' : 'none';
-    $('#hbk-pager [data-step="-1"]').disabled = st.page <= 1;
-    $('#hbk-pager [data-step="1"]').disabled = st.page >= st.last;
+    Pager.paint($('#hbk-pager'), meta, ['reservation', 'reservations']);
 
     if (!st.rows.length) {
       const [title, text] = st.q || st.source ? ['No reservations found', st.source ? 'Try another name, or show all sources.' : 'Try another name, phone or booking number.']
@@ -747,10 +743,7 @@ window.HotelBookings = (() => {
     const b = e.target.closest('[data-view]');
     if (b) { st.view = b.dataset.view; st.page = 1; load(); }
   });
-  $('#hbk-pager').addEventListener('click', e => {
-    const b = e.target.closest('[data-step]');
-    if (b) { st.page += Number(b.dataset.step); load(); }
-  });
+  Pager.mount($('#hbk-pager'), page => { st.page = page; load(); }, $('#hbk-list'));
   $('#hbk-add').addEventListener('click', () => create());
   const openRow = e => {
     if (e.target.closest('[data-hbk-retry]')) { load(); return; }

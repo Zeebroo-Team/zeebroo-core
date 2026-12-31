@@ -16,7 +16,7 @@ use Modules\Hotel\Services\HotelCurrencyService;
 use Modules\Hotel\Services\HotelRateService;
 use Modules\Hotel\Services\HotelSettingsService;
 
-/** Room types, seasonal rates, packages and the price list of extra charges. */
+/** Room types, seasonal rates, packages, and the services and items guests can ask for. */
 class RateApiController extends HotelApiController
 {
     public function __construct(private readonly HotelRateService $rates, private readonly HotelSettingsService $settings, private readonly HotelCurrencyService $currencies) {}
@@ -145,7 +145,7 @@ class RateApiController extends HotelApiController
         return response()->json(['success' => true]);
     }
 
-    // ── Extra charges ───────────────────────────────────────────────────────
+    // ── Services and items ──────────────────────────────────────────────────
     public function storeItem(Request $request): JsonResponse
     {
         $business = $this->business($request);
@@ -222,11 +222,15 @@ class RateApiController extends HotelApiController
     /** @return array<string, mixed> */
     private function validatedItem(Request $request, Business $business, ?HotelChargeItem $item = null): array
     {
-        return $request->validate([
+        $data = $request->validate([
             'name' => ['required', 'string', 'max:80',
                 Rule::unique('hotel_charge_items', 'name')->where('business_id', $business->id)->ignore($item?->id)],
-            'price' => ['required', 'numeric', 'min:0', 'max:99999999'],
-        ], ['name.unique' => 'You already have an extra charge with this name.']);
+            'kind'  => ['nullable', Rule::in(HotelChargeItem::KINDS)], // an older app does not send it
+            'price' => [Rule::requiredIf(($request->input('kind') ?? $item?->kind ?? 'paid') === 'paid'), 'nullable', 'numeric', 'min:0', 'max:99999999'],
+        ], ['name.unique' => 'You already have a service or item with this name.']);
+        $kind = $data['kind'] ?? $item?->kind ?? 'paid';
+
+        return ['name' => $data['name'], 'kind' => $kind, 'price' => $kind === 'paid' ? $data['price'] : 0];
     }
 
     // ── Answers ─────────────────────────────────────────────────────────────
@@ -272,6 +276,6 @@ class RateApiController extends HotelApiController
     /** @return array<string, mixed> */
     private function formatItem(HotelChargeItem $i): array
     {
-        return ['id' => (int) $i->id, 'name' => $i->name, 'price' => (float) $i->price];
+        return ['id' => (int) $i->id, 'name' => $i->name, 'kind' => $i->kind, 'price' => (float) $i->price];
     }
 }

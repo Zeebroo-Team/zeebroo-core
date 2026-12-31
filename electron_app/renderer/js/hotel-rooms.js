@@ -1,7 +1,7 @@
 'use strict';
 
 // Hotel > Rooms & Rates: a list of rooms, room types, seasonal rates, packages and the
-// price list of extra charges. The bill settings (service charge, tax) and the USD and EUR rates open from here too.
+// services and items guests can ask for. The bill settings (service charge, tax) and the USD and EUR rates open from here too.
 // Server side: Modules/Hotel RoomApiController + RateApiController. Changes need the internet.
 window.HotelRooms = (() => {
   const { errorOf, plural, today, niceDate, floorLabel, byFloor, twoLines: two } = window.HotelTab;
@@ -10,7 +10,7 @@ window.HotelRooms = (() => {
     types:    { add: 'Add Room Type', form: 'type' },
     seasons:  { add: 'Add Season',    form: 'season' },
     packages: { add: 'Add Package',   form: 'package' },
-    extras:   { add: 'Add Charge',    form: 'extra' },
+    extras:   { add: 'Add Item',      form: 'extra' },
   };
   const FILTERS = {
     all:          () => true,
@@ -97,7 +97,7 @@ window.HotelRooms = (() => {
       types:    ['room type', 'fa-layer-group', 'No room types yet', 'A room type sets the price and guest limit for its rooms, such as Deluxe or Sea View.', typeCard],
       seasons:  ['season', 'fa-calendar-days', 'No seasonal rates yet', 'Add a season to change prices between two dates, such as December or Easter.', seasonCard],
       packages: ['package', 'fa-mug-saucer', 'No packages yet', 'Add what guests can take with the room, such as Bed & Breakfast or Half Board.', packageCard],
-      extras:   ['extra charge', 'fa-bell-concierge', 'No extra charges yet', 'Add what guests can pay for during the stay, such as laundry or airport pickup. You then pick it on the bill.', extraCard],
+      extras:   ['item', 'fa-bell-concierge', 'No services or items yet', 'Add what guests can ask for, such as laundry, a towel or an iron. You then pick it in Guest Requests.', extraCard],
     }[st.view];
     $('#htl-footer').textContent = rows.length ? plural(rows.length, word) : '';
     list.innerHTML = rows.length ? `<div class="htl-cards">${rows.map(row).join('')}</div>` : emptyHtml(icon, title, escHtml(text));
@@ -187,7 +187,13 @@ window.HotelRooms = (() => {
     cardRow('Extra charge', `<b>${p.price > 0 ? `+ ${escHtml(formatMoney(p.price))}` : 'None'}</b>`)
     + cardText('Includes', p.description));
 
-  const extraCard = x => cardHtml(x, 'extra', 'fa-bell-concierge', 'Added to the bill during the stay', cardRow('Price', `<b>${x.price > 0 ? escHtml(formatMoney(x.price)) : 'Free'}</b>`));
+  const KINDS = {
+    paid: { icon: 'fa-bell-concierge', name: 'Paid service', small: 'Goes on the bill', card: 'Goes on the bill when it is done', ideas: ['Laundry', 'Minibar', 'Airport pickup', 'Extra bed', 'Late check-out'] },
+    free: { icon: 'fa-gift', name: 'Free item', small: 'The guest keeps it', card: 'Free for the guest', ideas: ['Towel', 'Soap', 'Water', 'Pillow', 'Blanket'] },
+    lend: { icon: 'fa-hand-holding', name: 'Borrowed item', small: 'Must come back', card: 'Free, the guest gives it back', ideas: ['Iron', 'Hair dryer', 'Adapter', 'Umbrella'] },
+  };
+  const kindOf = x => KINDS[x.kind] || KINDS.paid;
+  const extraCard = x => cardHtml(x, 'extra', kindOf(x).icon, kindOf(x).card, cardRow('Price', `<b>${x.price > 0 ? escHtml(formatMoney(x.price)) : 'Free'}</b>`));
 
   // ── Card actions ────────────────────────────────────────────────────────
   async function setStatus(room, btn) {
@@ -305,15 +311,22 @@ window.HotelRooms = (() => {
       check: b => !b.name ? 'Enter a name for the package.' : b.price === null || b.price < 0 ? 'Enter the extra price. Use 0 when it is free.' : '',
     },
     extra: {
-      title: 'Extra Charge', icon: 'fa-bell-concierge',
+      title: 'Service or Item', icon: 'fa-bell-concierge',
       create: b => API.hotelCreateExtra(b), update: (id, b) => API.hotelUpdateExtra(id, b), remove: id => API.hotelDeleteExtra(id),
-      html: d => `<div class="rst-pow-grid">
-        ${nameField('Name', d.name, 80, 'e.g. Laundry')}
-        ${d.id ? '' : chips(['Laundry', 'Minibar', 'Airport pickup', 'Extra bed', 'Late check-out'].filter(n => !st.extras.some(x => x.name.toLowerCase() === n.toLowerCase())))}
-        ${priceField('Price', d.price)}</div>
-        ${d.id ? '<p class="htl-hint">Bills that already have this charge keep their price.</p>' : ''}`,
-      read: () => ({ name: val('htl-f-name'), price: num('htl-f-price') }),
-      check: b => !b.name ? 'Enter a name for the charge.' : b.price === null || b.price < 0 ? 'Enter the price. Use 0 when it is free.' : '',
+      html: d => {
+        const kind = d.kind || 'paid';
+        return `<div class="hbk-packs hrq-kinds" role="group" aria-label="Kind">${Object.entries(KINDS).map(([key, k]) => `<button type="button" class="hbk-pack${key === kind ? ' is-on' : ''}" aria-pressed="${key === kind}" data-kind="${key}">
+          <i class="fa ${key === kind ? 'fa-circle-check' : 'fa-circle'}"></i><b>${k.name}</b><small>${k.small}</small></button>`).join('')}</div>
+        <div class="rst-pow-grid hrq-item-grid">${nameField('Name', d.name, 80, `e.g. ${KINDS[kind].ideas[0]}`)}
+        ${win.item ? '' : chips(KINDS[kind].ideas.filter(n => !st.extras.some(x => x.name.toLowerCase() === n.toLowerCase())))}
+        ${kind === 'paid' ? priceField('Price', d.price) : ''}</div>
+        ${win.item ? '<p class="htl-hint">Bills and requests you already have do not change.</p>' : ''}`;
+      },
+      read: () => {
+        const kind = $('#htl-form [data-kind].is-on').dataset.kind;
+        return { name: val('htl-f-name'), kind, price: kind === 'paid' ? num('htl-f-price') : 0 };
+      },
+      check: b => !b.name ? 'Enter a name.' : b.price === null || b.price < 0 ? 'Enter the price. Use 0 when it is free.' : '',
     },
     billing: {
       title: 'Bill Settings', icon: 'fa-percent', narrow: true, focus: '#htl-f-service',
@@ -462,12 +475,20 @@ window.HotelRooms = (() => {
   $('#htl-modal').addEventListener('mousedown', e => { if (e.target.id === 'htl-modal') closeWindow(); });
   $('#htl-form').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); save(); } });
   $('#htl-form').addEventListener('click', e => {
+    const kind = e.target.closest('[data-kind]')?.dataset.kind;
+    if (kind) { // the price field comes and goes, what was typed stays
+      const now = FORMS.extra.read();
+      macGlideSize($('#htl-window'), () => { $('#htl-form').innerHTML = FORMS.extra.html({ ...now, kind, price: now.kind === 'paid' ? now.price : null }); });
+      $(`#htl-form [data-kind="${kind}"]`).focus({ preventScroll: true });
+      showError('');
+      return;
+    }
     const name = e.target.closest('[data-htl-chip]')?.dataset.htlChip;
     if (!name) return;
     $('#htl-f-name').value = name;
     if (win.kind === 'type') $('#htl-f-guests').value = TYPE_IDEAS[name];
     if (name === 'Room only') $('#htl-f-price').value = 0;
-    $('#htl-f-price').focus();
+    $('#htl-f-price')?.focus();
   });
   $('#htl-form').addEventListener('change', e => {
     if (e.target.id !== 'htl-f-type' || e.target.value !== 'new') return;

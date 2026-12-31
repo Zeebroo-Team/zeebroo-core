@@ -140,8 +140,8 @@ window.RstReports = (() => {
     });
   }
 
-  /** by: { key, dir } or null; empty: [title, hint] for a report without rows. */
-  function tableHtml(d, by, empty) {
+  /** by: { key, dir } or null; empty: [title, hint] for a report without rows; page(rows): the sorted rows to show, all without it. */
+  function tableHtml(d, by, empty, page = rows => rows) {
     if (!d.rows.length) {
       const [title, hint] = empty;
       return `<section class="rrp-card"><div class="rrp-empty"><i class="fa fa-chart-column"></i><b>${title}</b><span>${hint}</span></div></section>`;
@@ -151,7 +151,7 @@ window.RstReports = (() => {
       const on = by?.key === c.key;
       return `<th${cls(c)} aria-sort="${on ? (by.dir === 'asc' ? 'ascending' : 'descending') : 'none'}"><button type="button" data-rrp-sort="${escAttr(c.key)}">${escHtml(c.label)}<i class="fa ${on ? (by.dir === 'asc' ? 'fa-arrow-up' : 'fa-arrow-down') : 'fa-sort'}"></i></button></th>`;
     }).join('');
-    const body = sortedRows(d, by).map(r => `<tr>${d.columns.map(c => `<td${cls(c)}>${c.key === 'status' ? statusPill(r.status) : escHtml(fmt(c.type, r[c.key]))}</td>`).join('')}</tr>`).join('');
+    const body = page(sortedRows(d, by)).map(r => `<tr>${d.columns.map(c => `<td${cls(c)}>${c.key === 'status' ? statusPill(r.status) : escHtml(fmt(c.type, r[c.key]))}</td>`).join('')}</tr>`).join('');
     const foot = d.columns.map((c, i) => `<td${cls(c)}>${i === 0 ? 'Total' : (d.totals[c.key] != null ? escHtml(fmt(c.type, d.totals[c.key])) : '')}</td>`).join('');
     return `<section class="rrp-card rrp-table-card"><table class="rrp-table"><thead><tr>${head}</tr></thead><tbody>${body}</tbody><tfoot><tr>${foot}</tr></tfoot></table></section>`;
   }

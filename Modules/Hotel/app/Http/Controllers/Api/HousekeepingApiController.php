@@ -79,7 +79,7 @@ class HousekeepingApiController extends HotelApiController
             throw ValidationException::withMessages(['from' => 'Choose a year or less.']);
         }
         $args = [$business, $data['from'], $data['to'], $data['q'] ?? ''];
-        $page = $history->page(...$args);
+        $page = $this->pageOf($history->list(...$args), $request);
 
         return response()->json([
             'data' => $page->getCollection()->map(fn (HotelCleaning $c) => [
@@ -93,11 +93,8 @@ class HousekeepingApiController extends HotelApiController
                 'minutes'    => $history->minutes($c),
                 'done_by'    => $c->done_by,
             ])->values(),
-            'meta' => [
-                'total'        => $page->total(),
-                'current_page' => $page->currentPage(),
-                'last_page'    => $page->lastPage(),
-                'cleaners'     => $history->byCleaner(...$args),
+            'meta' => $this->pageMeta($page) + [
+                'cleaners' => $history->byCleaner(...$args),
             ],
         ]);
     }

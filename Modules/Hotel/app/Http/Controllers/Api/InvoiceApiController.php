@@ -20,8 +20,23 @@ class InvoiceApiController extends HotelApiController
     public function index(Request $request): JsonResponse
     {
         $business = $this->business($request, self::PERMISSION);
+        $today = $this->today($request);
+        $ready = $this->invoices->ready($business);
+        if (! $this->perPage($request)) {
+            return response()->json(['data' => ['invoices' => $this->invoices->list($business, $today), 'ready' => $ready]]);
+        }
+        $data = $request->validate([
+            'tab' => ['nullable', Rule::in(HotelInvoiceService::TABS)],
+            'q'   => ['nullable', 'string', 'max:120'],
+        ]);
+        ['query' => $query, 'counts' => $counts, 'left' => $left] = $this->invoices->search($business, $data['tab'] ?? 'all', $data['q'] ?? '', $today);
+        $page = $this->pageOf($query, $request);
 
-        return response()->json(['data' => ['invoices' => $this->invoices->list($business, $this->today($request)), 'ready' => $this->invoices->ready($business)]]);
+        return response()->json(['data' => [
+            'invoices' => $this->invoices->rows($page->getCollection(), $today),
+            'ready'    => $ready,
+            'meta'     => $this->pageMeta($page) + ['counts' => $counts, 'left' => $left],
+        ]]);
     }
 
     public function show(Request $request, int $invoice): JsonResponse

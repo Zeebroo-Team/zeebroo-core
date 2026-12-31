@@ -1,9 +1,11 @@
 'use strict';
 
 // Hotel > Housekeeping > Problems: what is broken in the rooms, and the window to report and fix it.
-// Server side: Modules/Hotel RoomProblemApiController. Every answer is the whole list.
+// Server side: Modules/Hotel RoomProblemApiController. Every answer has
+// all open problems and one page of the fixed ones.
 // js/hotel-housekeeping.js switches between the parts and refreshes the open one.
 window.HotelProblems = (() => {
+  const Pager = window.HotelPager;
   const { errorOf, today, floorLabel, twoLines } = window.HotelTab;
   const IDEAS = ['Tap leaks', 'No hot water', 'Light does not work', 'Air conditioner does not work', 'TV does not work', 'Something is missing'];
   const AFTER = [
@@ -12,17 +14,19 @@ window.HotelProblems = (() => {
     ['out_of_order', 'Still out of order', 'Nobody can check in'],
   ];
 
-  const st = { open: [], fixed: [], rooms: [], list: 'open', loaded: false, shown: '', seq: 0 };
+  const st = { open: [], fixed: [], fixed_meta: null, rooms: [], list: 'open', page: 1, loaded: false, shown: '', seq: 0 };
   let busy = false;
   let w = null; // the window: { step, room, picked, q, note, block, problem, after, own }
 
   const when = iso => iso ? new Date(iso).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '-';
 
+  const paging = () => ({ page: st.page, per_page: Pager.size() }); // of the fixed ones
+
   // ── Loading ─────────────────────────────────────────────────────────────
   async function load(quiet = false) {
     const seq = ++st.seq;
     if (!quiet && !st.loaded) $('#hpb-list').innerHTML = '<div class="finance-loading"><i class="fa fa-spinner fa-spin"></i> Loading...</div>';
-    const res = await API.hotelProblems().catch(() => ({ status: 0 }));
+    const res = await API.hotelProblems(paging()).catch(() => ({ status: 0 }));
     if (seq !== st.seq) return true;
     if (res.status === 200 && res.body?.data) { show(res.body.data); return true; }
     if (quiet) return false; // keep the last list on screen
@@ -35,7 +39,7 @@ window.HotelProblems = (() => {
 
   function show(data) {
     st.seq++;
-    Object.assign(st, data, { loaded: true });
+    Object.assign(st, data, { loaded: true, page: data.fixed_meta.current_page });
     window.HotelHousekeeping.countProblems(st.open.length);
     const key = JSON.stringify(data);
     if (key === st.shown) return;
@@ -44,7 +48,7 @@ window.HotelProblems = (() => {
   }
 
   function clear() {
-    Object.assign(st, { open: [], fixed: [], rooms: [], loaded: false, shown: '' });
+    Object.assign(st, { open: [], fixed: [], fixed_meta: null, rooms: [], loaded: false, shown: '' });
     $('#hpb-list').innerHTML = '';
     paintTabs();
   }
@@ -52,6 +56,7 @@ window.HotelProblems = (() => {
   function reset() {
     st.seq++;
     st.list = 'open';
+    st.page = 1;
     clear();
     if (w && !busy) close();
   }
@@ -64,6 +69,8 @@ window.HotelProblems = (() => {
       b.setAttribute('aria-pressed', String(on));
     });
     $('#hpb-tabs [data-list="open"] .rst-tab-cnt').textContent = st.open.length || '';
+    const fixed = st.list === 'fixed';
+    Pager.paint($('#hpb-pager'), !st.loaded ? null : fixed ? st.fixed_meta : Pager.all(st.open.length), fixed ? ['fixed problem', 'fixed problems'] : ['open problem', 'open problems'], { fixed: !fixed });
   }
 
   /** One line per problem. The fixed list also shows who fixed it and what was done. */
@@ -87,8 +94,7 @@ window.HotelProblems = (() => {
     paintTabs();
     const rows = st[st.list];
     const heads = ['Room', 'Floor', 'Status', 'Problem', 'Reported by', ...(st.list === 'fixed' ? ['Fixed by', 'What was done'] : []), ''];
-    $('#hpb-list').innerHTML = rows.length ? `<div class="htl-rooms"><table class="htl-table hhk-table"><thead><tr>${heads.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(rowHtml).join('')}</tbody></table></div>
-      ${st.list === 'fixed' && rows.length >= 100 ? '<p class="hpb-more">Only the last 100 are shown.</p>' : ''}`
+    $('#hpb-list').innerHTML = rows.length ? `<div class="htl-rooms"><table class="htl-table hhk-table"><thead><tr>${heads.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(rowHtml).join('')}</tbody></table></div>`
       : `<div class="finance-empty"><div class="finance-empty-icon"><i class="fa fa-screwdriver-wrench"></i></div>
         ${st.list === 'open' ? '<p>No open problems</p><span>Click Report Problem when something in a room is broken.</span>' : '<p>Nothing fixed yet</p><span>Fixed problems show here.</span>'}</div>`;
   }
@@ -220,10 +226,10 @@ window.HotelProblems = (() => {
     else if (what === 'report') {
       const { room } = w, note = w.note.trim(), block = w.block && !room.is_occupied && !room.is_out_of_order;
       if (!note) { showError('Write what is wrong.'); $('#hpb-note').focus(); return; }
-      send(btn, () => API.hotelProblemReport({ room_id: room.id, note, out_of_order: block, today: today() }), `Problem reported for room ${room.name}`);
+      send(btn, () => API.hotelProblemReport({ room_id: room.id, note, out_of_order: block, today: today(), ...paging() }), `Problem reported for room ${room.name}`);
     } else if (what === 'fix') {
       const { problem } = w;
-      send(btn, () => API.hotelProblemDo(problem.id, 'fix', { condition: problem.is_out_of_order ? w.after : null, fix_note: w.note.trim() || null, today: today() }), `Room ${problem.room_name}: problem fixed`);
+      send(btn, () => API.hotelProblemDo(problem.id, 'fix', { condition: problem.is_out_of_order ? w.after : null, fix_note: w.note.trim() || null, today: today(), ...paging() }), `Room ${problem.room_name}: problem fixed`);
     }
   }
 
@@ -233,7 +239,7 @@ window.HotelProblems = (() => {
     btn.disabled = true;
     btn.querySelector('i').className = 'fa fa-spinner fa-spin';
     let res;
-    try { res = await API.hotelProblemDo(problem.id, 'reopen', {}); } catch { res = { status: 0 }; } finally { busy = false; }
+    try { res = await API.hotelProblemDo(problem.id, 'reopen', paging()); } catch { res = { status: 0 }; } finally { busy = false; }
     if (res.status !== 200) { toast(errorOf(res, 'Could not save. Try again.'), 'error'); render(); return; }
     toast(`Room ${problem.room_name}: problem is open again`, 'success');
     st.shown = '';
@@ -247,6 +253,7 @@ window.HotelProblems = (() => {
     st.list = tab.dataset.list;
     if (st.loaded) render(); else paintTabs();
   });
+  Pager.mount($('#hpb-pager'), page => { st.page = page; load(); }, $('#hpb-list'));
   $('#hpb-list').addEventListener('click', e => {
     const btn = e.target.closest('[data-hpb]');
     if (!btn) return;

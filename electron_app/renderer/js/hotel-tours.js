@@ -4,6 +4,7 @@
 // with what they and the hotel owe each other. One window for all of it.
 // Server side: Modules/Hotel TourApiController. Load after hotel-bookings.js.
 window.HotelTours = (() => {
+  const Pager = window.HotelPager;
   const { errorOf, plural, today, niceDate, twoLines } = window.HotelTab;
   const { METHODS } = window.HotelBookings;
   const KINDS = { taxi: ['Taxi', 'fa-taxi'], tour: ['Tour', 'fa-map-location-dot'], other: ['Other', 'fa-ticket'] };
@@ -14,7 +15,7 @@ window.HotelTours = (() => {
     companies: { add: 'Add Company',    load: loadCompanies },
   };
   const DAY = { weekday: 'short', day: 'numeric', month: 'short' };
-  const st = { part: 'bookings', view: 'booked', q: '', page: 1, last: 1, rows: [], services: [], names: [], companies: [], seq: 0 };
+  const st = { part: 'bookings', view: 'booked', q: '', page: 1, companyPage: 1, rows: [], services: [], names: [], companies: [], seq: 0 };
   const win = $('#hto-window');
   const list = $('#hto-list');
   let w = null; // the open window: { step, tour, booking, service, guests, draft, item, company, side, direction }
@@ -74,27 +75,22 @@ window.HotelTours = (() => {
     const res = await task().catch(() => ({ status: 0 }));
     if (seq !== st.seq) return null;
     if (res.status === 200) return res.body;
-    $('#hto-count').textContent = '';
-    $('#hto-pager').style.display = 'none';
+    Pager.paint($('#hto-pager'), null);
     list.innerHTML = `<div class="finance-empty"><div class="finance-empty-icon"><i class="fa fa-triangle-exclamation"></i></div>
       <p>${escHtml(errorOf(res, 'Could not load this list'))}</p><button type="button" class="htl-btn" data-retry>Try again</button></div>`;
     return null;
   }
 
   async function loadBookings() {
-    const body = await fetchList(() => API.hotelTours({ view: st.view, q: st.q, page: st.page }));
+    const body = await fetchList(() => API.hotelTours({ view: st.view, q: st.q, page: st.page, per_page: Pager.size() }));
     if (!body) return;
-    st.last = body.meta.last_page;
-    if (!body.data.length && st.page > st.last) { st.page = st.last; loadBookings(); return; }
+    st.page = body.meta.current_page;
     st.rows = body.data;
     $$('#hto-tabs .rst-status-tab').forEach(b => {
       b.classList.toggle('active', b.dataset.view === st.view);
       b.querySelector('.rst-tab-cnt').textContent = body.meta.counts[b.dataset.view] || '';
     });
-    $('#hto-count').textContent = body.meta.total ? `${plural(body.meta.total, 'booking')}${st.last > 1 ? ` · Page ${st.page} of ${st.last}` : ''}` : '';
-    $('#hto-pager').style.display = st.last > 1 ? '' : 'none';
-    $('#hto-pager [data-step="-1"]').disabled = st.page <= 1;
-    $('#hto-pager [data-step="1"]').disabled = st.page >= st.last;
+    Pager.paint($('#hto-pager'), body.meta, ['booking', 'bookings']);
     if (!st.rows.length) {
       const [title, text] = st.q ? ['Nothing found', 'Try another guest, room, service or company.']
         : st.view === 'booked' ? ['No tours or taxis booked', 'Click Book for Guest to book one.'] : ['Nothing here yet', 'Tours and taxis appear here when there are any.'];
@@ -129,7 +125,7 @@ window.HotelTours = (() => {
     const body = await fetchList(() => API.hotelTourServices());
     if (!body) return;
     Object.assign(st, { services: body.data.services, names: body.data.companies });
-    $('#hto-count').textContent = st.services.length ? plural(st.services.length, 'service') : '';
+    Pager.paint($('#hto-pager'), Pager.all(st.services.length), ['service', 'services'], { fixed: true });
     list.innerHTML = st.services.length ? `<div class="htl-cards">${st.services.map(s => cardHtml(s.id, iconOf(s.kind), s.name, s.company,
       cardRow('Guest price', `${formatMoney(s.price)}${s.charge_per === 'person' ? ' per person' : ''}`) + cardRow('Commission', ruleText(s)) + (s.safety.status === 'blocked' ? cardPill('Company', safetyLabel(s.safety)) : ''), deleteBtn(s.name))).join('')}</div>`
       : emptyHtml('fa-taxi', 'No services yet', 'Add what you book for guests, such as an airport taxi or a city tour.');
@@ -139,8 +135,14 @@ window.HotelTours = (() => {
     const body = await fetchList(() => API.hotelTourCompanies());
     if (!body) return;
     st.companies = body.data;
-    $('#hto-count').textContent = st.companies.length ? plural(st.companies.length, 'company').replace('companys', 'companies') : '';
-    list.innerHTML = st.companies.length ? `<div class="htl-cards">${st.companies.map(c => cardHtml(c.id, 'fa-building', c.name, c.phone || 'No phone number',
+    renderCompanies();
+  }
+
+  function renderCompanies() {
+    const { rows, meta } = Pager.slice(st.companies, st.companyPage);
+    st.companyPage = meta.current_page;
+    Pager.paint($('#hto-pager'), meta, ['company', 'companies']);
+    list.innerHTML = rows.length ? `<div class="htl-cards">${rows.map(c => cardHtml(c.id, 'fa-building', c.name, c.phone || 'No phone number',
       cardPill('Safety', safetyLabel(c)) + cardRow('Services', String(c.services)) + cardRow(balanceText(c.balance), formatMoney(Math.abs(c.balance))), deleteBtn(c.name))).join('')}</div>`
       : emptyHtml('fa-building', 'No companies yet', 'Click Add Company to add who drives or guides your guests.');
   }
@@ -149,7 +151,6 @@ window.HotelTours = (() => {
     $$('#hto-seg [data-part]').forEach(b => { b.classList.toggle('active', b.dataset.part === st.part); b.setAttribute('aria-pressed', b.dataset.part === st.part); });
     const bookings = st.part === 'bookings';
     $('#hto-search-wrap').style.display = $('#hto-tabs').style.display = bookings ? '' : 'none';
-    $('#hto-pager').style.display = 'none';
     $('#hto-add').style.display = PARTS[st.part].add ? '' : 'none';
     $('#hto-add-label').textContent = PARTS[st.part].add;
   }
@@ -161,14 +162,13 @@ window.HotelTours = (() => {
   }
 
   function show(part) {
-    if (part !== st.part) list.innerHTML = '';
+    if (part !== st.part) { list.innerHTML = ''; Pager.paint($('#hto-pager'), null); }
     st.part = part;
-    $('#hto-count').textContent = '';
     load();
   }
 
   function reset() {
-    Object.assign(st, { part: 'bookings', view: 'booked', q: '', page: 1, rows: [], services: [], names: [], companies: [] });
+    Object.assign(st, { part: 'bookings', view: 'booked', q: '', page: 1, companyPage: 1, rows: [], services: [], names: [], companies: [] });
     st.seq++;
     $('#hto-search').value = '';
     list.innerHTML = '';
@@ -287,8 +287,8 @@ window.HotelTours = (() => {
           <div class="hbk-cols"><div><div class="hbk-head">Balance</div><div class="hbk-group">${row('Company\'s part of room bills', formatMoney(c.to_pay))}${row('Paid to the company', `- ${formatMoney(c.paid)}`)}${row('Commission from guests who paid the company', `- ${formatMoney(c.to_get)}`)}${row('Commission received', formatMoney(c.received))}
             ${row(balanceText(c.balance), formatMoney(Math.abs(c.balance)), 'is-strong')}</div>
           <p class="htl-hint">Only tours and taxis marked as done count.</p></div>
-          <div><div class="hbk-head">Last payments</div>${c.payments.length ? `<div class="hbk-group">${c.payments.map(p => `<div class="hbk-sum-row hbl-charge"><div class="htl-info"><div>${p.amount > 0 ? 'Paid to the company' : 'Commission received'} (${METHODS[p.method] || 'Other'})</div>
-            <small>${escHtml([p.note, p.by, p.at && new Date(p.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })].filter(Boolean).join(' · '))}</small></div><b>${escHtml(formatMoney(Math.abs(p.amount)))}</b></div>`).join('')}</div>` : '<p class="htl-hint">No payments yet.</p>'}</div></div>`;
+          <div><div class="hbk-head">Payments</div>${c.payments.length ? `<div class="hbk-group">${c.payments.map(p => `<div class="hbk-sum-row hbl-charge"><div class="htl-info"><div>${p.amount > 0 ? 'Paid to the company' : 'Commission received'} (${METHODS[p.method] || 'Other'})</div>
+            <small>${escHtml([p.note, p.by, p.at && new Date(p.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })].filter(Boolean).join(' · '))}</small></div><b>${escHtml(formatMoney(Math.abs(p.amount)))}</b></div>`).join('')}</div>${c.payments_meta.last_page > 1 ? `<div class="htl-pager" id="hto-payments-pager">${Pager.html(c.payments_meta, ['payment', 'payments'], { fixed: true })}</div>` : ''}` : '<p class="htl-hint">No payments yet.</p>'}</div></div>`;
       },
       footer: () => btn('to-company-form', 'Edit') + btn('close', 'Close') + main('to-pay', 'Record payment'),
     },
@@ -484,6 +484,19 @@ window.HotelTours = (() => {
     if (data) openWin({ company: data, side: 'details' }, 'company');
   }
 
+  /** Another page of the payments in the window. */
+  async function pagePayments(page) {
+    const { company } = w;
+    if (busy || !company?.payments_meta) return;
+    busy = true;
+    const res = await API.hotelTourPayments(company.id, { page, per_page: company.payments_meta.per_page }).catch(() => ({ status: 0 }));
+    busy = false;
+    if (res.status !== 200) return showError(errorOf(res, 'Could not load the payments. Try again.'));
+    Object.assign(company, { payments: res.body.data, payments_meta: res.body.meta });
+    draw('company');
+    $('#hto-payments-pager .is-on')?.focus({ preventScroll: true });
+  }
+
   async function saveCompany(button) {
     const body = { status: val('#hto-c-status') };
     $$('#hto-form [data-company]').forEach(el => { body[el.dataset.company] = el.value.trim() || null; });
@@ -527,7 +540,9 @@ window.HotelTours = (() => {
   // ── Wiring ──────────────────────────────────────────────────────────────
   $('#hto-seg').addEventListener('click', e => { const b = e.target.closest('[data-part]'); if (b) show(b.dataset.part); });
   $('#hto-tabs').addEventListener('click', e => { const b = e.target.closest('[data-view]'); if (b) { Object.assign(st, { view: b.dataset.view, page: 1 }); load(); } });
-  $('#hto-pager').addEventListener('click', e => { const b = e.target.closest('[data-step]'); if (b) { st.page += Number(b.dataset.step); load(); } });
+  Pager.mount($('#hto-pager'), page => {
+    if (st.part === 'companies') { st.companyPage = page; renderCompanies(); } else { st.page = page; load(); }
+  }, list);
   let searchTimer = null;
   $('#hto-search').addEventListener('input', e => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { Object.assign(st, { q: e.target.value.trim(), page: 1 }); load(); }, 250); });
   $('#hto-add').addEventListener('click', async e => {
@@ -565,6 +580,7 @@ window.HotelTours = (() => {
     $('#hto-footer .po-btn-primary').disabled = false;
   }
   const form = $('#hto-form');
+  Pager.mount(form, pagePayments);
   form.addEventListener('click', e => {
     if (busy) return;
     const hit = key => e.target.closest(`[data-${key}]`);

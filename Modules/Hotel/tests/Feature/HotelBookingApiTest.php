@@ -296,3 +296,9 @@ it('keeps hotels apart and needs its own permission', function () {
     $this->putJson(HBK_API."/bookings/$id", hbk())->assertNotFound();
     $this->patchJson(HBK_API."/bookings/$id/status", ['status' => 'cancelled'])->assertNotFound();
 });
+
+it('gives as many bookings on a page as the app asks for', function () {
+    $get = fn (string $query) => $this->getJson(HBK_API."/bookings?view=all$query")->assertOk()->json('meta.per_page');
+    expect($get(''))->toBe(50)->and($get('&per_page=20'))->toBe(20)->and($get('&per_page=100'))->toBe(100);
+    $this->getJson(HBK_API.'/bookings?per_page=7')->assertJsonValidationErrors('per_page');
+});

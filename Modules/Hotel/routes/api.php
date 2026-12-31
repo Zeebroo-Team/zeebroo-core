@@ -4,9 +4,11 @@ use Illuminate\Support\Facades\Route;
 use Modules\Hotel\Http\Controllers\Api\AlertApiController;
 use Modules\Hotel\Http\Controllers\Api\BillApiController;
 use Modules\Hotel\Http\Controllers\Api\BookingApiController;
+use Modules\Hotel\Http\Controllers\Api\BookingImportApiController;
 use Modules\Hotel\Http\Controllers\Api\CompanyApiController;
 use Modules\Hotel\Http\Controllers\Api\EmptyNightApiController;
 use Modules\Hotel\Http\Controllers\Api\FrontDeskApiController;
+use Modules\Hotel\Http\Controllers\Api\GuestRequestApiController;
 use Modules\Hotel\Http\Controllers\Api\HousekeepingApiController;
 use Modules\Hotel\Http\Controllers\Api\InvoiceApiController;
 use Modules\Hotel\Http\Controllers\Api\MessageApiController;
@@ -46,6 +48,11 @@ Route::middleware(['auth:sanctum', EnsureSubscriptionSettled::class, EnsureFeatu
         Route::put('/bookings/{booking}/guest', [BookingApiController::class, 'guest'])->whereNumber('booking')->name('bookings.guest');
         Route::patch('/bookings/{booking}/status', [BookingApiController::class, 'status'])->whereNumber('booking')->name('bookings.status');
 
+        // Bookings from a CSV or Excel file
+        Route::post('/booking-import/read',  [BookingImportApiController::class, 'read'])->name('booking-import.read');
+        Route::post('/booking-import/check', [BookingImportApiController::class, 'check'])->name('booking-import.check');
+        Route::post('/booking-import',       [BookingImportApiController::class, 'store'])->name('booking-import.store');
+
         // Front desk
         Route::get('/front-desk',       [FrontDeskApiController::class, 'index'])->name('front-desk');
         Route::get('/front-desk/rooms', [FrontDeskApiController::class, 'rooms'])->name('front-desk.rooms');
@@ -67,6 +74,13 @@ Route::middleware(['auth:sanctum', EnsureSubscriptionSettled::class, EnsureFeatu
         Route::post('/housekeeping/problems/{problem}/reopen', [RoomProblemApiController::class, 'reopen'])->whereNumber('problem')->name('housekeeping.problems.reopen');
         foreach (['start', 'finish', 'undo'] as $action) {
             Route::post("/housekeeping/{room}/$action", [HousekeepingApiController::class, $action])->whereNumber('room')->name("housekeeping.$action");
+        }
+
+        // What guests in the rooms ask for
+        Route::get('/requests',  [GuestRequestApiController::class, 'index'])->name('requests.index');
+        Route::post('/requests', [GuestRequestApiController::class, 'store'])->name('requests.store');
+        foreach (['give', 'finish', 'cancel'] as $action) {
+            Route::post("/requests/{guestRequest}/$action", [GuestRequestApiController::class, $action])->whereNumber('guestRequest')->name("requests.$action");
         }
 
         // The guest's bill
@@ -109,6 +123,7 @@ Route::middleware(['auth:sanctum', EnsureSubscriptionSettled::class, EnsureFeatu
             Route::get('/companies/{company}', 'company')->whereNumber('company')->name('companies.show');
             Route::put('/companies/{company}', 'updateCompany')->whereNumber('company')->name('companies.update');
             Route::delete('/companies/{company}', 'destroyCompany')->whereNumber('company')->name('companies.destroy');
+            Route::get('/companies/{company}/payments', 'payments')->whereNumber('company')->name('companies.payments');
             Route::post('/companies/{company}/payments', 'pay')->whereNumber('company')->name('companies.pay');
         });
 
@@ -138,7 +153,7 @@ Route::middleware(['auth:sanctum', EnsureSubscriptionSettled::class, EnsureFeatu
         Route::post('/empty-nights/remove',  [EmptyNightApiController::class, 'remove'])->name('empty-nights.remove');
         Route::put('/empty-nights/settings', [EmptyNightApiController::class, 'saveSettings'])->name('empty-nights.settings');
 
-        // Room types, seasonal rates, packages, the price list of extra charges and the bill settings
+        // Room types, seasonal rates, packages, the services and items guests can ask for, and the bill settings
         Route::get('/rates', [RateApiController::class, 'index'])->name('rates.index');
         Route::put('/billing', [RateApiController::class, 'updateBilling'])->name('billing.update');
         Route::put('/currencies', [RateApiController::class, 'updateCurrencies'])->name('currencies.update');

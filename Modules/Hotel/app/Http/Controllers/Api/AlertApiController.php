@@ -9,7 +9,7 @@ use Modules\Hotel\Services\HotelAlertService;
 /** The red numbers on the hotel tabs. Staff only get the parts they may open. */
 class AlertApiController extends HotelApiController
 {
-    private const PARTS = ['desk' => 'hotel_front_desk', 'bookings' => 'hotel_bookings', 'housekeeping' => 'hotel_housekeeping'];
+    private const PARTS = ['desk' => 'hotel_front_desk', 'bookings' => 'hotel_bookings', 'housekeeping' => 'hotel_housekeeping', 'requests' => 'hotel_front_desk'];
 
     public function __invoke(Request $request, HotelAlertService $alerts): JsonResponse
     {

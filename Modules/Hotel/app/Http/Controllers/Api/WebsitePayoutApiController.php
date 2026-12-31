@@ -19,7 +19,14 @@ class WebsitePayoutApiController extends HotelApiController
     {
         $business = $this->business($request, self::PERMISSION);
 
-        return response()->json(['data' => ['waiting' => $this->payouts->waiting($business), 'payouts' => $this->payouts->list($business)]]);
+        $waiting = $this->payouts->waiting($business);
+        if (! $this->perPage($request)) { // an older app
+            return response()->json(['data' => ['waiting' => $waiting, 'payouts' => $this->payouts->rows($this->payouts->list($business)->get())]]);
+        }
+        $q = $request->validate(['q' => ['nullable', 'string', 'max:120']])['q'] ?? '';
+        $page = $this->pageOf($this->payouts->list($business, $q), $request);
+
+        return response()->json(['data' => ['waiting' => $waiting, 'payouts' => $this->payouts->rows($page->getCollection()), 'meta' => $this->pageMeta($page)]]);
     }
 
     public function show(Request $request, int $payout): JsonResponse

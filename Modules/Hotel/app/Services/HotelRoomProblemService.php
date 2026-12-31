@@ -2,6 +2,7 @@
 
 namespace Modules\Hotel\Services;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -12,7 +13,7 @@ use Modules\Hotel\Models\HotelRoomProblem;
 /** Broken things in rooms. A problem does not block a room; marking the room out of order does. */
 class HotelRoomProblemService
 {
-    /** Fixed problems on the list; older ones stay in the database. */
+    /** Fixed problems for an older app, which does not know about pages. */
     public const FIXED_SHOWN = 100;
 
     public function __construct(private readonly HotelRoomService $rooms) {}
@@ -23,11 +24,11 @@ class HotelRoomProblemService
         return HotelRoomProblem::with('room')->where('business_id', $business->id)->whereNull('fixed_at')->orderBy('id')->get();
     }
 
-    /** @return Collection<int, HotelRoomProblem> */
-    public function fixed(Business $business): Collection
+    /** The last fixed one is first. */
+    public function fixed(Business $business): Builder
     {
         return HotelRoomProblem::with('room')->where('business_id', $business->id)->whereNotNull('fixed_at')
-            ->orderByDesc('fixed_at')->orderByDesc('id')->limit(self::FIXED_SHOWN)->get();
+            ->orderByDesc('fixed_at')->orderByDesc('id');
     }
 
     public function report(Business $business, int $roomId, string $note, bool $outOfOrder, string $today, ?string $by): void

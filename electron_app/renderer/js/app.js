@@ -390,7 +390,7 @@ const _sbToolViews = [
   ['.fin-subnav-btn[data-svc', { 'rb-svc-requests':'requests', 'rb-svc-catalog':'catalog', 'rb-svc-categories':'categories', 'rb-svc-jobs':'jobs', 'rb-svc-job-templates':'job-templates', 'rb-svc-job-statuses':'job-statuses' }],
   ['.fin-subnav-btn[data-ds', { 'rb-design-all':'all', 'rb-design-social-media':'social-media', 'rb-design-business-card':'business-card' }],
   ['.fin-subnav-btn[data-rst', { 'rb-rst-tables':'tables', 'rb-rst-reservations':'reservations', 'rb-rst-menus':'menus', 'rb-rst-menu-items':'menu-items', 'rb-rst-menu-categories':'menu-categories', 'rb-rst-reports':'reports', 'rb-rst-waste':'waste' }],
-  ['.fin-subnav-btn[data-hotel', { 'rb-hotel-desk':'desk', 'rb-hotel-calendar':'calendar', 'rb-hotel-bookings':'bookings', 'rb-hotel-cleaning':'housekeeping', 'rb-hotel-tours':'tours', 'rb-hotel-companies':'companies', 'rb-hotel-reports':'reports' }],
+  ['.fin-subnav-btn[data-hotel', { 'rb-hotel-desk':'desk', 'rb-hotel-calendar':'calendar', 'rb-hotel-bookings':'bookings', 'rb-hotel-cleaning':'housekeeping', 'rb-hotel-requests':'requests', 'rb-hotel-tours':'tours', 'rb-hotel-companies':'companies', 'rb-hotel-reports':'reports' }],
   ['#panel-hotel[data-view="rooms"] .htl-seg-btn[data-htl-view', { 'rb-hotel-rooms':'rooms', 'rb-hotel-types':'types', 'rb-hotel-seasons':'seasons', 'rb-hotel-packages':'packages', 'rb-hotel-extras':'extras' }],
   ['.fin-subnav-btn[data-mail', { 'rb-mail-compose':'compose', 'rb-mail-sent':'sent', 'rb-mail-templates':'templates', 'rb-mail-filters':'filters', 'rb-mail-scheduled':'scheduled' }],
   ['.fin-subnav-btn[data-crmsub', { 'rb-crm-dashboard':'dashboard', 'rb-crm-pipeline':'relation', 'rb-crm-contacts':'contacts', 'rb-crm-tasks':'tasks' }],
@@ -8605,7 +8605,7 @@ function applyFeatureVisibility() {
   grp('#rb-hotel-tours',    hotel_tours);
   grp('#rb-hotel-companies', hotel_firms);
   $$('#panel-hotel .fin-subnav-btn[data-hotel]').forEach(b => {
-    b.style.display = ({ desk: hotel_desk, rooms: hotel_rooms, housekeeping: hotel_clean, tours: hotel_tours, companies: hotel_firms, reports: hotel_reports }[b.dataset.hotel] ?? hotel_bookings) ? '' : 'none';
+    b.style.display = ({ desk: hotel_desk, requests: hotel_desk, rooms: hotel_rooms, housekeeping: hotel_clean, tours: hotel_tours, companies: hotel_firms, reports: hotel_reports }[b.dataset.hotel] ?? hotel_bookings) ? '' : 'none';
   });
 
   // ── Services / Repair Jobs (permissions + Settings → General on/off switches) ──
@@ -66660,7 +66660,7 @@ async function submitDsCreate() {
     { key: 'hotel', label: 'Hotel', icon: 'fa-hotel', color: '#b45309', items: [
       { key: 'hotel_rooms', label: 'Rooms & Rates', desc: 'Manage hotel rooms, room status, room types, seasonal rates and packages' },
       { key: 'hotel_bookings', label: 'Reservations', desc: 'See the booking calendar, and add, change and cancel hotel bookings' },
-      { key: 'hotel_front_desk', label: 'Front Desk', desc: 'Check guests in and out, take walk-in guests, change rooms and departure dates' },
+      { key: 'hotel_front_desk', label: 'Front Desk', desc: 'Check guests in and out, take walk-in guests, change rooms and departure dates, and write down guest requests' },
       { key: 'hotel_housekeeping', label: 'Housekeeping', desc: 'See the rooms to clean today, start and finish cleaning, choose who cleans, and report problems. No guest names or prices' },
       { key: 'hotel_tours', label: 'Tours & Taxi', desc: 'See the tours and taxis booked for guests, book them, manage services and companies, and record payments. Shows the commission' },
       { key: 'hotel_companies', label: 'Companies', desc: 'Add travel agents and companies with their room prices and credit limit, make their monthly invoices and take payments. Also the money from booking websites' },

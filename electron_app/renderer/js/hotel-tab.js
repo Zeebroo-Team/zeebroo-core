@@ -1,6 +1,6 @@
 'use strict';
 
-// Hotel tab: switches between Front Desk, Calendar, Reservations, Housekeeping,
+// Hotel tab: switches between Front Desk, Calendar, Reservations, Housekeeping, Guest Requests,
 // Tours & Taxi, Companies, Rooms & Rates and Reports, and holds the small helpers they share. Load before the other hotel-*.js files.
 window.HotelTab = (() => {
   const VIEWS = {
@@ -8,6 +8,7 @@ window.HotelTab = (() => {
     calendar: { perm: 'hotel_bookings', part: () => window.HotelCalendar },
     bookings: { perm: 'hotel_bookings', part: () => window.HotelBookings },
     housekeeping: { perm: 'hotel_housekeeping', part: () => window.HotelHousekeeping },
+    requests: { perm: 'hotel_front_desk', part: () => window.HotelRequests },
     tours:    { perm: 'hotel_tours',    part: () => window.HotelTours },
     companies: { perm: 'hotel_companies', part: () => window.HotelCompanies },
     rooms:    { perm: 'hotel_rooms',    part: () => window.HotelRooms },
@@ -75,6 +76,7 @@ window.HotelTab = (() => {
     desk:         { btn: '#rb-hotel-desk',     words: a => [[a.check_in, 'to check in'], [a.check_out, 'to check out']] },
     bookings:     { btn: '#rb-hotel-bookings', words: a => [[a.late, a.late === 1 ? 'guest has not arrived' : 'guests have not arrived']] },
     housekeeping: { btn: '#rb-hotel-cleaning', words: a => [[a.to_clean, a.to_clean === 1 ? 'room to clean' : 'rooms to clean'], [a.problems, a.problems === 1 ? 'open problem' : 'open problems']] },
+    requests:     { btn: '#rb-hotel-requests', words: a => [[a.waiting, a.waiting === 1 ? 'guest request is waiting' : 'guest requests are waiting']] },
   };
   let alertSeq = 0;
   let alertsOf = null; // the business whose numbers are on screen
@@ -171,6 +173,7 @@ window.HotelTab = (() => {
   $('#rb-hotel-calendar')?.addEventListener('click', () => go('calendar'));
   $('#rb-hotel-bookings')?.addEventListener('click', () => go('bookings'));
   $('#rb-hotel-cleaning')?.addEventListener('click', () => go('housekeeping'));
+  $('#rb-hotel-requests')?.addEventListener('click', () => go('requests'));
   $('#rb-hotel-reports')?.addEventListener('click', () => go('reports'));
   $('#rb-hotel-refresh')?.addEventListener('click', refresh);
   $('#rb-hotel-add-booking')?.addEventListener('click', () => {

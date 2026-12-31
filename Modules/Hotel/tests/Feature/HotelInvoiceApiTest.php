@@ -319,3 +319,36 @@ it('needs the companies permission and stays inside the hotel', function () {
     hinActAs(2);
     $this->withHeader('X-Business-Id', '4')->getJson(HIN_API."/invoices/$id")->assertNotFound();
 });
+
+it('shows invoices page by page, with the numbers of every tab', function () {
+    hinOwed();
+    $open = hinMake(200)->assertCreated()->json('data.id');
+    // 45 older ones without a stay count as paid; the last two are cancelled
+    foreach (range(1, 45) as $n) {
+        DB::table('hotel_invoices')->insert(['business_id' => 3, 'company_id' => 2, 'number' => 100 + $n, 'month' => '2023-03', 'issued_on' => '2023-04-01', 'due_on' => '2023-05-01',
+            'total' => 10, 'cancelled_at' => $n > 43 ? now() : null]);
+    }
+    DB::table('hotel_invoices')->insert(['business_id' => 4, 'company_id' => 9, 'number' => 1, 'month' => '2026-12', 'issued_on' => '2026-12-30', 'due_on' => '2027-01-30', 'total' => 10]);
+    $get = fn (string $query) => $this->getJson(HIN_API."/invoices?per_page=20&$query")->assertOk()->json('data');
+
+    $first = $get('page=1');
+    expect($first['invoices'])->toHaveCount(20)->and($first['invoices'][0]['reference'])->toBe('INV-0145')
+        ->and($first['meta'])->toEqual(['total' => 46, 'current_page' => 1, 'last_page' => 3, 'per_page' => 20, 'left' => 200,
+            'counts' => ['all' => 46, 'open' => 1, 'overdue' => 0, 'paid' => 43, 'cancelled' => 2]]);
+    expect($get('page=3')['invoices'])->toHaveCount(6)
+        ->and($get('page=9')['meta']['current_page'])->toBe(3) // the last page became empty
+        ->and(array_column($get('tab=open')['invoices'], 'id'))->toBe([$open])
+        ->and($get('tab=paid')['meta'])->toMatchArray(['total' => 43, 'left' => 0]);
+
+    // The search looks in every page
+    expect($get('q=lanka')['meta']['counts'])->toBe(['all' => 1, 'open' => 1, 'overdue' => 0, 'paid' => 0, 'cancelled' => 0])
+        ->and($get('q=march+2023')['meta']['total'])->toBe(45)->and($get('q=inv-0144')['meta']['total'])->toBe(1)->and($get('q=nothing')['invoices'])->toBe([]);
+    $this->travelTo('2027-03-01 08:00:00');
+    expect($get('tab=overdue')['meta'])->toMatchArray(['total' => 1, 'left' => 200]);
+
+    // An older app still gets the short list without pages
+    $old = $this->getJson(HIN_API.'/invoices')->assertOk()->json('data');
+    expect($old['invoices'])->toHaveCount(1)->and($old)->not->toHaveKey('meta');
+    $this->getJson(HIN_API.'/invoices?per_page=5000')->assertJsonValidationErrors('per_page');
+    $this->getJson(HIN_API.'/invoices?per_page=20&tab=x')->assertJsonValidationErrors('tab');
+});

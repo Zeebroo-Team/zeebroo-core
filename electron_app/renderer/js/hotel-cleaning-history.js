@@ -3,7 +3,8 @@
 // Hotel > Housekeeping > History: every finished cleaning, and the totals per cleaner. Needs the
 // hotel_rooms permission. Server side: Modules/Hotel HousekeepingApiController::history.
 window.HotelCleaningHistory = (() => {
-  const { errorOf, plural, today, addDays, niceDate } = window.HotelTab;
+  const Pager = window.HotelPager;
+  const { errorOf, today, addDays, niceDate } = window.HotelTab;
   const st = { list: 'rows', period: '7', from: '', to: '', q: '', page: 1, rows: [], meta: null, seq: 0, typing: null };
 
   const clock = iso => iso ? new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '-';
@@ -37,7 +38,7 @@ window.HotelCleaningHistory = (() => {
       return message('fa-calendar-xmark', 'Check the dates', 'The first date is after the last date.');
     }
     if (!quiet && !st.meta) $('#hch-list').innerHTML = '<div class="finance-loading"><i class="fa fa-spinner fa-spin"></i> Loading...</div>';
-    const res = await API.hotelCleaningHistory({ ...dates, q: st.q, page: st.page }).catch(() => ({ status: 0 }));
+    const res = await API.hotelCleaningHistory({ ...dates, q: st.q, page: st.page, per_page: Pager.size() }).catch(() => ({ status: 0 }));
     if (seq !== st.seq) return;
     if (res.status !== 200 || !res.body?.meta) {
       if (quiet && st.meta) return;
@@ -47,6 +48,7 @@ window.HotelCleaningHistory = (() => {
     }
     st.rows = res.body.data;
     st.meta = res.body.meta;
+    st.page = st.meta.current_page;
     render();
   }
 
@@ -69,10 +71,8 @@ window.HotelCleaningHistory = (() => {
     });
     $('#hch-tabs [data-list="rows"] .rst-tab-cnt').textContent = st.meta?.total || '';
     $('#hch-tabs [data-list="cleaners"] .rst-tab-cnt').textContent = st.meta?.cleaners.length || '';
-    $('#hch-count').textContent = st.meta ? `${plural(st.meta.total, 'room')} cleaned` : '';
-    $('#hch-pager').style.display = st.list === 'rows' && st.meta?.last_page > 1 ? '' : 'none';
-    $('#hch-pager [data-step="-1"]').disabled = st.page <= 1;
-    $('#hch-pager [data-step="1"]').disabled = st.page >= (st.meta?.last_page || 1);
+    const rows = st.list === 'rows'; // the totals per cleaner have no pages
+    Pager.paint($('#hch-pager'), st.meta && !rows ? Pager.all(st.meta.total) : st.meta, ['room cleaned', 'rooms cleaned'], { fixed: !rows });
   }
 
   function render() {
@@ -110,10 +110,7 @@ window.HotelCleaningHistory = (() => {
     clearTimeout(st.typing);
     st.typing = setTimeout(() => { st.q = e.target.value.trim(); first(); }, 300);
   });
-  $('#hch-pager').addEventListener('click', e => {
-    const b = e.target.closest('[data-step]');
-    if (b) { st.page += Number(b.dataset.step); load(); }
-  });
+  Pager.mount($('#hch-pager'), page => { st.page = page; load(); }, $('#hch-list'));
   $('#hch-list').addEventListener('click', e => {
     if (e.target.closest('[data-hch-retry]')) { load(); return; }
     const name = e.target.closest('[data-name]')?.dataset.name;

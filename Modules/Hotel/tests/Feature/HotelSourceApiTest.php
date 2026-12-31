@@ -368,3 +368,18 @@ it('shows the commission of the websites in expenses only while the hotel featur
     DB::table('business_feature_overrides')->insert(['business_id' => 3, 'feature_key' => 'hotel_management', 'enabled' => false]);
     expect($websites())->toBeNull();
 });
+
+it('shows the payments of websites page by page', function () {
+    foreach (range(1, 25) as $n) {
+        DB::table('hotel_website_payouts')->insert(['business_id' => 3, 'source' => 'agoda', 'source_name' => $n === 1 ? 'Vrbo' : 'Agoda', 'owed' => 100, 'amount' => 90, 'method' => 'bank',
+            'paid_at' => sprintf('2026-09-%02d 00:00:00', $n), 'note' => $n === 2 ? 'late' : null]);
+    }
+    DB::table('hotel_website_payouts')->insert(['business_id' => 4, 'source' => 'agoda', 'source_name' => 'Agoda', 'owed' => 1, 'amount' => 1, 'method' => 'bank', 'paid_at' => '2026-09-30 00:00:00']);
+    $get = fn (string $query) => $this->getJson(HSR_API."/websites?per_page=20&$query")->assertOk()->json('data');
+
+    expect($get('page=1')['payouts'][0]['paid_on'])->toBe('2026-09-25')
+        ->and($get('page=2')['payouts'])->toHaveCount(5)
+        ->and($get('page=2')['meta'])->toBe(['total' => 25, 'current_page' => 2, 'last_page' => 2, 'per_page' => 20])
+        ->and($get('q=vrbo')['meta']['total'])->toBe(1)->and($get('q=late')['meta']['total'])->toBe(1)->and($get('q=25+sept+2026')['meta']['total'])->toBe(1);
+    expect($this->getJson(HSR_API.'/websites')->json('data.payouts'))->toHaveCount(25);
+});

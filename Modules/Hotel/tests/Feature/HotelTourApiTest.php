@@ -341,3 +341,16 @@ it('shows company money in expenses, finance and the cash drawer only while the 
         ->and($drawer())->toMatchArray(['tour_cash' => null, 'cash_sales' => -25.0])
         ->and($income())->toMatchArray(['tours' => null, 'month_total' => 100.0]);
 });
+
+it('shows the payments of a company page by page', function () {
+    $company = DB::table('hotel_tour_companies')->insertGetId(['business_id' => 3, 'name' => 'City Cabs', 'phone' => '077', 'status' => 'approved']);
+    $other = DB::table('hotel_tour_companies')->insertGetId(['business_id' => 4, 'name' => 'Not mine', 'phone' => '077', 'status' => 'approved']);
+    foreach (range(1, 23) as $n) {
+        DB::table('hotel_tour_payments')->insert(['business_id' => 3, 'company_id' => $company, 'amount' => $n, 'method' => 'cash', 'paid_at' => now()]);
+    }
+    $meta = ['total' => 23, 'current_page' => 1, 'last_page' => 2, 'per_page' => 20];
+    expect($this->getJson(HTO_API."/tours/companies/$company")->assertOk()->json('data'))->payments->toHaveCount(20)->payments_meta->toBe($meta);
+    $second = $this->getJson(HTO_API."/tours/companies/$company/payments?per_page=20&page=2")->assertOk();
+    expect(array_column($second->json('data'), 'amount'))->toEqual([3, 2, 1])->and($second->json('meta.current_page'))->toBe(2);
+    $this->getJson(HTO_API."/tours/companies/$other/payments?per_page=20")->assertNotFound();
+});

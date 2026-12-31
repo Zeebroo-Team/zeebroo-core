@@ -360,7 +360,7 @@ class BusinessMember extends Model
                 'items' => [
                     ['key' => 'hotel_rooms', 'label' => 'Rooms & Rates', 'desc' => 'Manage hotel rooms, room status, room types, seasonal rates and packages'],
                     ['key' => 'hotel_bookings', 'label' => 'Reservations', 'desc' => 'See the booking calendar, and add, change and cancel hotel bookings'],
-                    ['key' => 'hotel_front_desk', 'label' => 'Front Desk', 'desc' => 'Check guests in and out, take walk-in guests, change rooms and departure dates'],
+                    ['key' => 'hotel_front_desk', 'label' => 'Front Desk', 'desc' => 'Check guests in and out, take walk-in guests, change rooms and departure dates, and write down guest requests'],
                     ['key' => 'hotel_housekeeping', 'label' => 'Housekeeping', 'desc' => 'See the rooms to clean today, start and finish cleaning, choose who cleans, and report problems. No guest names or prices'],
                     ['key' => 'hotel_tours', 'label' => 'Tours & Taxi', 'desc' => 'See the tours and taxis booked for guests, book them, manage services and companies, and record payments. Shows the commission'],
                     ['key' => 'hotel_companies', 'label' => 'Companies', 'desc' => 'Add travel agents and companies with their room prices and credit limit, make their monthly invoices and take payments. Also the money from booking websites'],

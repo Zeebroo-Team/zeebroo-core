@@ -52,7 +52,7 @@ window.HotelGuide = (() => {
   };
 
   const deskScreen = () => block('The parts of the screen', '', screen(`
-      <div class="fin-subnav">${[['fa-bell-concierge', 'Front Desk'], ['fa-table-cells', 'Calendar'], ['fa-calendar-check', 'Reservations'], ['fa-broom', 'Housekeeping'], ['fa-taxi', 'Tours &amp; Taxi']].map(([icon, text], i) =>
+      <div class="fin-subnav">${[['fa-bell-concierge', 'Front Desk'], ['fa-table-cells', 'Calendar'], ['fa-calendar-check', 'Reservations'], ['fa-broom', 'Housekeeping'], ['fa-hand-holding', 'Guest Requests'], ['fa-taxi', 'Tours &amp; Taxi']].map(([icon, text], i) =>
         `<button type="button" class="fin-subnav-btn${i ? '' : ' active has-rb-count'}"><i class="fa ${icon}"></i> ${text}${i ? '' : '<span class="rb-btn-count">1</span>'}</button>`).join('')}${num(1)}</div>
       <div class="finance-toolbar htl-toolbar">${search('Search guest, room, phone, booking number...')}${num(2)}${create('fa-plus', 'Walk-in')}${num(3)}</div>
       ${tabs([['Arrivals', 1], ['Departures today'], ['In house', 1]])}${num(4)}</div>
@@ -208,10 +208,21 @@ window.HotelGuide = (() => {
         <tbody>${group('Daily clean', 'The guest stays another night')}${line('101', 'cleaning', 'Being cleaned', 'Guest stays another night', 'Sunil', '9:30 AM')}</tbody>`)));
   };
 
+  // rowHtml() in hotel-requests.js
+  const requestList = () => {
+    const line = (no, guest, item, note, price, small, act) => `<tr><td class="htl-col-room"><div><span class="htl-room-no">${no}</span><span>${two(guest, 'Floor 1')}</span></div></td><td class="hhk-col-status">${pill('dirty', 'Waiting')}</td>
+      <td class="hrq-item"><div>${two(item, note)}</div></td><td><div>${two(price, small)}</div></td><td class="hpb-col-who"><div>${two(`${day(0)}, 9:30 AM`, 'Kamala')}</div></td><td class="hhk-acts"><div>${btn('fa-xmark', 'Cancel')}${act}</div></td></tr>`;
+    return block('When a guest calls from the room', 'Laundry goes on the bill, a towel is free, and an iron must come back.', screen(
+      `<div class="finance-toolbar htl-toolbar">${search('Search room, guest, item...')}${create('fa-plus', 'New Request')}</div>${tabs([['Waiting', 3], ['With guest'], ['Done']])}</div>`
+      + table(['Room', 'Status', 'Item', 'Price', 'Asked', ''], `<tbody>${line('101', 'Nimal Perera', 'Laundry', 'Before 6 PM', money(500), 'Goes on the bill when done', btn('fa-check', 'Done', 'is-main'))}
+        ${line('101', 'Nimal Perera', 'Towel x 2', '', 'Free', '', btn('fa-check', 'Done', 'is-main'))}${line('102', 'Ruwan Silva', 'Iron', '', 'Free', 'To give back', btn('fa-hand-holding', 'Given', 'is-main'))}</tbody>`)));
+  };
+
   const badges = () => block('What the red numbers mean', 'Work that is waiting. The number goes away when it is done.', `<div class="hgd-badges">${[
     ['fa-bell-concierge', 'Front Desk', 'Guests to check in or out.', 'hotel_front_desk'],
     ['fa-calendar-check', 'Reservations', 'Guests who have not arrived.', 'hotel_bookings'],
     ['fa-broom', 'Housekeeping', 'Rooms to clean and open problems.', 'hotel_housekeeping'],
+    ['fa-hand-holding', 'Guest Requests', 'Requests that nobody has done yet.', 'hotel_front_desk'],
   ].filter(([, , , perm]) => hasMemberPerm(perm)).map(([icon, name, text]) => `<div><span class="hgd-badge"><i class="fa ${icon}"></i><em>2</em></span><div><b>${name}</b><span>${text}</span></div></div>`).join('')}</div>`);
 
   const tourMoney = () => {
@@ -298,8 +309,8 @@ window.HotelGuide = (() => {
           how: ['Click Packages, then Add Package.', 'Enter the extra price per night. Use 0 when it is free.', 'Choose if the price is for each person or the whole room.'], next: 'You can choose the package when you make a booking.' },
         { id: 'rb-hotel-seasons', icon: 'fa-calendar-days', name: 'Seasonal Rates', what: 'Other room prices between two dates, such as December.',
           how: ['Click Seasonal Rates, then Add Season.', 'Choose the first and last night.', 'Enter the season price for each room type. Leave it empty to keep the normal price.'], next: 'New bookings on those nights use the season price. Old bookings keep their price.' },
-        { id: 'rb-hotel-extras', icon: 'fa-bell-concierge', name: 'Extra Charges', what: 'A price list for things guests buy during the stay, such as laundry or minibar.',
-          how: ['Click Extra Charges, then Add Charge.', 'Enter the name and the price.', 'Click Save.'], next: 'Pick it from the list when you click Add charge on a guest\'s bill.' },
+        { id: 'rb-hotel-extras', icon: 'fa-bell-concierge', name: 'Services & Items', what: 'What guests can ask for, such as laundry, a towel or an iron.',
+          how: ['Click Services & Items, then Add Item.', 'Choose the kind: a paid service, a free item, or a borrowed item that must come back.', 'Enter the name, and the price of a paid service.', 'Click Save.'], next: 'Pick it in Guest Requests. A paid service is also in the list of Add charge on a guest\'s bill.' },
         { id: 'rb-hotel-billing', icon: 'fa-percent', name: 'Bill Settings', what: 'Service charge, taxes and the text printed on the bill.',
           how: ['Click Bill Settings.', 'Enter the service charge and tick the taxes to add.', 'Add your tax number and a thank you text if you want.'], next: 'New bookings use these settings. Bookings you already have keep their price.' },
         { id: 'rb-hotel-currency', icon: 'fa-money-bill-transfer', name: 'USD and EUR', what: 'Take payments in USD or EUR, and print the bill in it.',
@@ -324,6 +335,8 @@ window.HotelGuide = (() => {
       items: [
         { id: 'rb-hotel-add-booking', perm: 'hotel_bookings', icon: 'fa-calendar-plus', name: 'New Booking', what: 'Books one or more rooms for a guest.',
           how: ['Choose the arrival and departure dates.', 'Choose the room type, how many rooms and the package. Choose the company too, if one sent the guest.', 'Enter the guest, where the guest booked and any advance payment. For a website, enter the price there and what is paid already.', 'Check everything and click Book.'], next: 'The rooms are held for the guest. You choose the room number at check-in. You can then send a confirmation by email or WhatsApp.' },
+        { id: 'rb-hotel-import', perm: 'hotel_bookings', icon: 'fa-file-arrow-up', name: 'Import CSV', what: 'Adds many bookings at once from a CSV or Excel file.',
+          how: ['Click Import CSV, then Download sample. Fill it in, one row for each booking.', 'Choose your file.', 'Match each room name in the file to your room type. The app remembers it for the next file.', 'Check the list, then click Add bookings.'], next: 'Rows with a problem are not added. Download them, correct them and upload them again.' },
         { id: 'rb-hotel-calendar', perm: 'hotel_bookings', icon: 'fa-table-cells', name: 'Calendar', what: 'Shows free rooms and bookings for 2 weeks or a month.',
           how: ['Use the arrows to move to other weeks. Today brings you back.', 'Click a free number to book that day.', 'Click a coloured bar to open the booking.'], next: 'The booking window opens with the date and room type filled in.' },
         { id: 'rb-hotel-bookings', perm: 'hotel_bookings', icon: 'fa-calendar-check', name: 'Reservations', what: 'The list of all bookings: current and upcoming, ended and cancelled.',
@@ -360,12 +373,14 @@ window.HotelGuide = (() => {
         { icon: 'fa-right-from-bracket', title: 'Check out', text: 'Find the guest under Departures today or In house and click Check out. Enter what the guest pays now.' },
         { icon: 'fa-print', title: 'Print the bill', text: 'After check-out the print window opens. Print on A4 or a receipt printer, save a PDF or send it.' },
       ],
-      mock: () => inHouse() + billScreen() + usdPayment(),
+      mock: () => inHouse() + requestList() + billScreen() + usdPayment(),
       items: [
         { id: 'rb-hotel-desk', icon: 'fa-bell-concierge', name: 'Front Desk', what: 'Shows who arrives, who leaves today and who is in the hotel.',
           how: ['Click Arrivals, Departures today or In house.', 'Use the search to find a guest fast.', 'Click a card to see the whole booking.'], next: 'The numbers go down as you check guests in and out.' },
         { id: 'rb-hotel-walkin', icon: 'fa-person-walking-luggage', name: 'Walk-in', what: 'For a guest who comes without a booking and wants a room now.',
           how: ['Click Walk-in and choose the departure date.', 'Choose the room and enter the guest.', 'Click Book and choose room.', 'Choose a clean room and click Check in.'], next: 'The guest is checked in and shows under In house.' },
+        { id: 'rb-hotel-requests', icon: 'fa-hand-holding', name: 'Guest Requests', what: 'For a guest in a room who calls for laundry, a towel, an iron or something else.',
+          how: ['Click Guest Requests, then New Request.', 'Choose the room, then click + next to each item the guest wants.', 'Click Done when it is finished. For an iron, click Given, and Returned when it is back.'], next: 'A paid service goes on the guest\'s bill when you click Done. Free and borrowed items are not charged.' },
       ],
       legend: { title: 'What the colours mean', rows: [
         { color: '#4e8ef7', name: 'Arrives today', text: 'Get the room ready and wait for the guest.' },
