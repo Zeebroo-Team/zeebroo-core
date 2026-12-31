@@ -825,6 +825,7 @@ const API = (() => {
     hotelRemoveSpecialPrice: (body) => request('POST', '/hotel/empty-nights/remove', body),
     hotelSaveEmptyNightSettings: (body) => request('PUT', '/hotel/empty-nights/settings', body),
     hotelSaveBilling:    (body)     => request('PUT',    '/hotel/billing', body),
+    hotelSaveCurrencies: (body)     => request('PUT',    '/hotel/currencies', body),
     hotelBookings:       (params)   => request('GET',    `/hotel/bookings?${new URLSearchParams(params)}`),
     hotelCreateBooking:  (body)     => request('POST',   '/hotel/bookings', body),
     hotelUpdateBooking:  (id, body) => request('PUT',    `/hotel/bookings/${id}`, body),

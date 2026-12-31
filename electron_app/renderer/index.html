@@ -5221,6 +5221,9 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
               <button class="ribbon-btn-sm" id="rb-hotel-billing"><i class="fa fa-percent"></i> Bill Settings</button>
               <button class="ribbon-btn-sm" id="rb-hotel-messages"><i class="fa fa-envelope"></i> Message Settings</button>
             </div>
+            <div class="ribbon-small-stack">
+              <button class="ribbon-btn-sm" id="rb-hotel-currency" title="Rates to take payments in USD and EUR"><i class="fa fa-money-bill-transfer"></i> USD and EUR</button>
+            </div>
           </div>
           <div class="ribbon-group-label">Rates</div>
         </div>
@@ -13246,7 +13249,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
                 </div>
               </div>
               <div id="rst-pos-alert" class="co-alert mac-alert" style="display:none;margin-bottom:8px"></div>
-              <button id="rst-pos-submit"><i class="fa fa-paper-plane"></i> Send to Kitchen</button>
+              <button id="rst-pos-submit"><i class="fa fa-paper-plane"></i> <span>Send to Kitchen</span></button>
               <div class="rst-pos-pay-row">
                 <button id="rst-pos-bill-btn" style="display:none" title="See and print the bill before payment"><i class="fa fa-print"></i> Print Bill</button>
                 <button id="rst-pos-complete-btn" style="display:none"><i class="fa fa-cash-register"></i> Complete Order</button>
@@ -13851,9 +13854,10 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <i class="fa fa-magnifying-glass"></i>
             <input type="text" id="htl-search" placeholder="Search room, type, floor...">
           </div>
-          <button type="button" class="htl-btn" id="htl-empty" title="Find nights with free rooms and set a special price"><i class="fa fa-tag"></i> Empty nights</button>
-          <button type="button" class="htl-btn" id="htl-billing" title="Service charge, tax and text on the bill"><i class="fa fa-percent"></i> Bill settings</button>
-          <button type="button" class="htl-btn" id="htl-messages" title="Texts of the messages to guests, check-in time and hotel rules"><i class="fa fa-envelope"></i> Message settings</button>
+          <button type="button" class="htl-btn" id="htl-empty" title="Find nights with free rooms and set a special price"><i class="fa fa-tag"></i> <span>Empty nights</span></button>
+          <button type="button" class="htl-btn" id="htl-billing" title="Service charge, tax and text on the bill"><i class="fa fa-percent"></i> <span>Bill settings</span></button>
+          <button type="button" class="htl-btn" id="htl-currency" title="Rates to take payments in USD and EUR"><i class="fa fa-money-bill-transfer"></i> <span>USD and EUR</span></button>
+          <button type="button" class="htl-btn" id="htl-messages" title="Texts of the messages to guests, check-in time and hotel rules"><i class="fa fa-envelope"></i> <span>Message settings</span></button>
           <button class="finance-create-btn" id="htl-add">
             <i class="fa fa-plus"></i> <span id="htl-add-label">Add Room</span>
           </button>
@@ -27641,6 +27645,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <span class="mac-title-icon"><i class="fa fa-calendar-check"></i></span>
         <div style="min-width:0"><div class="mac-title-main" id="hbk-title">New Booking</div></div>
       </div>
+      <div class="hbk-title-room" id="hbk-title-room"></div>
       <div class="mac-win-btns" style="margin-left:auto">
         <button type="button" class="mac-close-btn" id="hbk-close" data-mac-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
       </div>
@@ -29558,6 +29563,7 @@ def zeebroo_webhook():
 <script src="js/hotel-housekeeping.js"></script>
 <script src="js/hotel-calendar.js"></script>
 <script src="js/hotel-source.js"></script>
+<script src="js/hotel-currency.js"></script>
 <script src="js/hotel-bookings.js"></script>
 <script src="js/hotel-print.js"></script>
 <script src="js/hotel-bill.js"></script>

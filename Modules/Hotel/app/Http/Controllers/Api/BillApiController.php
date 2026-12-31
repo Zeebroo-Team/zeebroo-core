@@ -14,6 +14,7 @@ use Modules\Hotel\Models\HotelChargeItem;
 use Modules\Hotel\Models\HotelPayment;
 use Modules\Hotel\Models\HotelTour;
 use Modules\Hotel\Services\HotelBillService;
+use Modules\Hotel\Services\HotelCurrencyService;
 use Modules\Hotel\Services\HotelRestaurantService;
 use Modules\Hotel\Services\HotelSettingsService;
 
@@ -22,7 +23,7 @@ class BillApiController extends HotelApiController
 {
     use FormatsBookings;
 
-    public function __construct(private readonly HotelBillService $bills, private readonly HotelSettingsService $settings, private readonly HotelRestaurantService $restaurant) {}
+    public function __construct(private readonly HotelBillService $bills, private readonly HotelSettingsService $settings, private readonly HotelRestaurantService $restaurant, private readonly HotelCurrencyService $currencies) {}
 
     public function show(Request $request, int $booking): JsonResponse
     {
@@ -131,6 +132,8 @@ class BillApiController extends HotelApiController
         return $request->validate([
             'amount'     => ['required', 'numeric', 'decimal:0,2', 'min:0.01'],
             'method'     => ['required', Rule::in(array_keys(HotelBooking::PAY_METHODS))],
+            'currency'   => ['nullable', Rule::in(HotelCurrencyService::CODES)], // of the amount; empty: own currency
+            'rate'       => ['nullable', 'numeric'], // what the user saw
             'note'       => [$note, 'string', 'max:200'],
             'paid_total' => ['required', 'numeric'], // what the user saw
         ], ['note.required' => 'Enter a reason.'], ['method' => 'payment method']);
@@ -151,8 +154,13 @@ class BillApiController extends HotelApiController
 
     private function answer(Request $request, HotelBooking $booking): JsonResponse
     {
+        $business = $this->businessOrAbort($request);
+
         return response()->json(['data' => [
-            'booking' => $this->format($booking, $this->today($request)),
+            'booking' => $this->format($booking, $this->today($request)) + [
+                'currencies'      => (object) $this->currencies->rates($business), // to pay in, at today's rate
+                'bill_currencies' => (object) $this->currencies->billRates($business, $booking), // to show the bill in
+            ],
             'open'    => $booking->billIsOpen(),
             'charges' => $booking->charges->sortBy('id')->map(fn (HotelBookingCharge $c) => [
                 'id'         => (int) $c->id,
@@ -175,6 +183,7 @@ class BillApiController extends HotelApiController
             'payments' => $booking->payments->sortBy('id')->map(fn (HotelPayment $p) => [
                 'amount' => (float) $p->amount,
                 'method' => $p->method,
+                'foreign' => $p->currency ? ['currency' => $p->currency, 'amount' => (float) $p->foreign_amount, 'rate' => (float) $p->rate] : null,
                 'note'   => $p->note,
                 'by'     => $p->user_name,
                 'at'     => $p->paid_at?->toIso8601String(),
@@ -185,7 +194,7 @@ class BillApiController extends HotelApiController
                 'by'     => $e->user_name,
                 'at'     => $e->created_at?->toIso8601String(),
             ]),
-            'printed' => $this->settings->printed($this->businessOrAbort($request)), // extra lines on the printed bill
+            'printed' => $this->settings->printed($business), // extra lines on the printed bill
             'items'   => HotelChargeItem::where('business_id', $booking->business_id)->orderBy('name')->get()
                 ->map(fn (HotelChargeItem $i) => ['id' => (int) $i->id, 'name' => $i->name, 'price' => (float) $i->price]),
         ]]);

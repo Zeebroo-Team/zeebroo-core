@@ -24,6 +24,7 @@ class HotelBookingService
         private readonly HotelSettingsService $settings,
         private readonly HotelTourDeskService $tours,
         private readonly HotelSourceService $sources,
+        private readonly HotelCurrencyService $currencies,
     ) {}
 
     /**
@@ -122,7 +123,9 @@ class HotelBookingService
             if (! $booking->exists && isset($data['bill_total']) && abs($full - (float) $data['bill_total']) >= 0.05) {
                 $this->fail('total', 'The service charge or tax was changed while this window was open. Check the new total and continue.');
             }
-            $advance = $booking->exists ? 0 : round((float) ($data['advance_amount'] ?? 0), 2);
+            $payment = $booking->exists ? ['amount' => 0, 'foreign' => null] : $this->currencies->taken($business, (float) ($data['advance_amount'] ?? 0),
+                $data['advance_currency'] ?? null, $data['rate'] ?? null, $booking->guestPart(), 'advance_amount');
+            $advance = $payment['amount'];
             if ($advance > 0 && $advance > $booking->guestPart()) {
                 $this->fail('advance_amount', $booking->websitePart() > 0 ? 'The advance cannot be more than what the guest still has to pay. The rest is paid on the website.'
                     : ($booking->bill_to === 'guest' ? 'The advance cannot be more than the total.' : 'The advance cannot be more than what the guest pays. The company pays the rest.'));
@@ -146,7 +149,7 @@ class HotelBookingService
                 $this->sources->log($booking, mb_substr((string) $user->name, 0, 120) ?: null);
             }
             if ($advance > 0) {
-                $this->payments->record($business, $booking, $user, $advance, $data['advance_method'], 'Advance');
+                $this->payments->record($business, $booking, $user, $advance, $data['advance_method'], 'Advance', $payment['foreign']);
             }
 
             return $booking->load(HotelBooking::PARTS);
@@ -260,7 +263,7 @@ class HotelBookingService
             }
             $this->payments->ensureSamePaid($booking, $data['paid_total']);
             if ($data['advance'] === 'give_back') {
-                $this->payments->record($business, $booking, $user, -$paid, $data['advance_method'], $noShow ? 'Did not come' : 'Booking cancelled');
+                $this->payments->refund($business, $booking, $user, $paid, $data['advance_method'], $noShow ? 'Did not come' : 'Booking cancelled', $data['advance_currency'] ?? null);
             }
         }
         if ($kept > 0) {

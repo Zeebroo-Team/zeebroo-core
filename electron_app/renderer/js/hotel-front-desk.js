@@ -5,7 +5,7 @@
 // Server side: Modules/Hotel FrontDeskApiController.
 window.HotelFrontDesk = (() => {
   const { errorOf, plural, today, addDays, nightsBetween, niceDate } = window.HotelTab;
-  const { stage, balanceOf, cardHtml, cardRow, roomsText, payerRow } = window.HotelBookings;
+  const { stage, balanceOf, cardHtml, cardRow, roomsText, roomLabels, roomRow, payerRow } = window.HotelBookings;
   const { settle } = window.HotelBill;
   const DAY = { weekday: 'short', day: 'numeric', month: 'short' };
   const st = { list: 'arrivals', q: '', arrivals: [], in_house: [], loaded: false, seq: 0 };
@@ -70,7 +70,7 @@ window.HotelFrontDesk = (() => {
       : btn('checkIn', 'fa-key', 'Check in');
     return cardHtml(b, [
       cardRow('Stay', `${niceDate(b.check_in, { day: 'numeric', month: 'short' })} - ${niceDate(b.check_out, { day: 'numeric', month: 'short' })} · ${plural(nightsBetween(b.check_in, b.check_out), 'night')}`),
-      cardRow('Rooms', escHtml(roomsText(b)), true),
+      b.stays.length ? `<div class="htl-card-row"><span>${b.stays.length === 1 ? 'Room' : 'Rooms'}</span>${roomLabels(b)}</div>` : cardRow('Rooms', escHtml(roomsText(b)), true),
       cardRow('Guests', String(b.lines.reduce((n, l) => n + l.guests, 0))),
       cardRow('To pay', escHtml(formatMoney(balanceOf(b)))),
     ].join(''), acts);
@@ -108,7 +108,7 @@ window.HotelFrontDesk = (() => {
       html: () => {
         const b = w.booking, due = balanceOf(b), early = nightsBetween(today(), b.check_out);
         return `${top('fa-right-from-bracket', formatMoney(Math.abs(due)))}
-          <div class="hbk-cols"><div class="hbk-group">${line(b.stays.length === 1 ? 'Room' : 'Rooms', roomsText(b))}${line('Rooms and package', formatMoney(b.total))}
+          <div class="hbk-cols"><div class="hbk-group">${roomRow(b)}${line('Rooms and package', formatMoney(b.total))}
             ${b.charges_total ? line('Extra charges', formatMoney(b.charges_total)) : ''}${b.discount ? line('Discount', `- ${formatMoney(b.discount.amount)}`) : ''}
             ${b.add_ons.map(a => line(a.name, formatMoney(a.amount))).join('')}${b.restaurant_total ? line('Restaurant', formatMoney(b.restaurant_total)) : ''}${b.tours_total ? line('Tours and taxis', formatMoney(b.tours_total)) : ''}</div>
           <div><div class="hbk-group">${b.company_total > 0 || b.website_total > 0 ? line('Total', formatMoney(b.bill_total)) + payerRow(b) : ''}${b.paid_total ? line('Paid', `- ${formatMoney(b.paid_total)}`) : ''}${line(due < 0 ? 'To give back' : 'To pay', formatMoney(Math.abs(due)), true)}</div>
@@ -218,6 +218,10 @@ window.HotelFrontDesk = (() => {
     const done = _rstPoBtnBusy($('#hfd-save'), 'Saving...');
     let res;
     try { res = await job.send(); } finally { busy = false; done(); }
+    if (res.body?.errors?.rate) { // show the bill with the new rate
+      const fresh = await API.hotelBill(w.booking.id, today());
+      if (fresh.status === 200) { w.booking = fresh.body.data.booking; draw(); }
+    }
     if (res.status !== 200) return showError(errorOf(res, 'Could not save. Try again.'));
     close();
     toast(job.done(res.body.data), 'success');

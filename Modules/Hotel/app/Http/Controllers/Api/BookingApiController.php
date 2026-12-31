@@ -15,6 +15,7 @@ use Modules\Hotel\Models\HotelCompany;
 use Modules\Hotel\Models\HotelPackage;
 use Modules\Hotel\Services\HotelAvailabilityService;
 use Modules\Hotel\Services\HotelBookingService;
+use Modules\Hotel\Services\HotelCurrencyService;
 use Modules\Hotel\Services\HotelSettingsService;
 use Modules\Pos\Models\Customer;
 
@@ -45,6 +46,7 @@ class BookingApiController extends HotelApiController
         private readonly HotelBookingService $bookings,
         private readonly HotelAvailabilityService $availability,
         private readonly HotelSettingsService $settings,
+        private readonly HotelCurrencyService $currencies,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -140,6 +142,7 @@ class BookingApiController extends HotelApiController
             'companies'  => $companies->map(fn (HotelCompany $c) => ['id' => (int) $c->id, 'name' => $c->name])->values(),
             'company_id' => $company ? (int) $company->id : null, // whose prices these are
             'rates'    => $this->settings->rates($business), // what a new booking is charged on top
+            'currencies' => (object) $this->currencies->rates($business), // for an advance in USD or EUR
             'packages' => HotelPackage::where('business_id', $business->id)->orderBy('price')->orderBy('name')->get()
                 ->map(fn (HotelPackage $p) => ['id' => (int) $p->id, 'name' => $p->name, 'price' => (float) $p->price,
                     'charge_per' => $p->charge_per, 'description' => $p->description]),
@@ -203,6 +206,7 @@ class BookingApiController extends HotelApiController
             'status'         => ['required', Rule::in(HotelBooking::STATUSES)],
             'advance'        => ['nullable', Rule::in(['give_back', 'keep'])], // for a cancelled booking that has payments
             'advance_method' => ['nullable', 'required_if:advance,give_back', Rule::in(array_keys(HotelBooking::PAY_METHODS))],
+            'advance_currency' => ['nullable', Rule::in(HotelCurrencyService::CODES)], // to give back in
             'paid_total'     => ['nullable', 'required_with:advance', 'numeric'], // what the user saw
             'website_kept'   => ['nullable', 'numeric', 'decimal:0,2', 'min:0'], // the website still pays this to the hotel
         ], [], ['advance_method' => 'payment method', 'website_kept' => 'amount from the website']);
@@ -252,6 +256,8 @@ class BookingApiController extends HotelApiController
             'bill_total'           => ['nullable', 'numeric', 'min:0'], // the same with service charge and tax, for a new booking
             'guest.customer_id'    => ['nullable', 'integer', Rule::exists('pos_customers', 'id')->where('business_id', $business->id)],
             'advance_amount'       => ['nullable', 'numeric', 'min:0'],
+            'advance_currency'     => ['nullable', Rule::in(HotelCurrencyService::CODES)], // of the advance; empty: own currency
+            'rate'                 => ['nullable', 'numeric'], // what the user saw
             'advance_method'       => ['nullable', Rule::requiredIf((float) $request->input('advance_amount') > 0), Rule::in(array_keys(HotelBooking::PAY_METHODS))],
         ], $this->dateMessages() + self::GUEST_MESSAGES + self::SOURCE_MESSAGES + [
             'lines.required'           => 'Choose at least one room.',

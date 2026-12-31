@@ -11,7 +11,7 @@ use Modules\Hotel\Models\HotelBooking;
 /** Extra charges, the discount and payments on a guest's bill. Every change is kept in the bill history. */
 class HotelBillService
 {
-    public function __construct(private readonly HotelPaymentService $payments, private readonly HotelRestaurantService $restaurant, private readonly HotelSourceService $sources) {}
+    public function __construct(private readonly HotelPaymentService $payments, private readonly HotelRestaurantService $restaurant, private readonly HotelSourceService $sources, private readonly HotelCurrencyService $currencies) {}
 
     /** @param array{name: string, price: float|string, quantity: float|string, stay_id?: ?int} $data */
     public function addCharge(Business $business, int $bookingId, array $data, string $today, ?string $by): HotelBooking
@@ -112,27 +112,30 @@ class HotelBillService
         return $this->locked($business, $bookingId, fn (HotelBooking $booking) => $this->sources->update($booking, $source, $by));
     }
 
-    /** @param array{amount: float|string, method: string, note?: ?string, paid_total: float|string} $data */
+    /** @param array{amount: float|string, method: string, currency?: ?string, rate?: float|string|null, note?: ?string, paid_total: float|string} $data the amount is in that currency */
     public function pay(Business $business, int $bookingId, array $data, User $user): HotelBooking
     {
         return $this->locked($business, $bookingId, function (HotelBooking $booking) use ($business, $data, $user): void {
             $this->payments->ensureSamePaid($booking, $data['paid_total']);
-            if ((float) $data['amount'] > round($booking->guestPart() - $booking->paid(), 2)) {
+            $due = round($booking->guestPart() - $booking->paid(), 2);
+            $payment = $this->currencies->taken($business, (float) $data['amount'], $data['currency'] ?? null, $data['rate'] ?? null, $due);
+            if ($payment['amount'] > $due) {
                 $this->fail('amount', 'The payment cannot be more than what is left to pay.');
             }
-            $this->payments->record($business, $booking, $user, (float) $data['amount'], $data['method'], $data['note'] ?? null);
+            $this->payments->record($business, $booking, $user, $payment['amount'], $data['method'], $data['note'] ?? null, $payment['foreign']);
         });
     }
 
-    /** @param array{amount: float|string, method: string, note: string, paid_total: float|string} $data */
+    /** @param array{amount: float|string, method: string, currency?: ?string, note: string, paid_total: float|string} $data */
     public function giveBack(Business $business, int $bookingId, array $data, User $user): HotelBooking
     {
         return $this->locked($business, $bookingId, function (HotelBooking $booking) use ($business, $data, $user): void {
             $this->payments->ensureSamePaid($booking, $data['paid_total']);
-            if ((float) $data['amount'] > $booking->paid()) {
+            $payment = $this->currencies->givenBack($booking, (float) $data['amount'], $data['currency'] ?? null);
+            if ($payment['amount'] > $booking->paid()) {
                 $this->fail('amount', 'You cannot give back more than the guest has paid.');
             }
-            $this->payments->record($business, $booking, $user, -(float) $data['amount'], $data['method'], $data['note']);
+            $this->payments->record($business, $booking, $user, -$payment['amount'], $data['method'], $data['note'], $payment['foreign']);
         });
     }
 

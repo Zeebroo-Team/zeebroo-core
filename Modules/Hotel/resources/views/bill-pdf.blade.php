@@ -83,7 +83,7 @@
     @if ($company > 0)<tr><td class="muted">{{ $b->company->name }} pays</td><td class="n">- {{ $money($company) }}</td></tr>@endif
     @if ($b->websitePart() > 0)<tr><td class="muted">Paid to {{ $b->sourceName() }}</td><td class="n">- {{ $money($b->websitePart()) }}</td></tr>@endif
     @foreach ($b->payments->sortBy('id') as $p)
-        <tr><td class="muted">{{ $p->amount < 0 ? 'Given back' : 'Paid' }}, {{ \Modules\Hotel\Models\HotelBooking::PAY_METHODS[$p->method] ?? 'Other' }}</td><td class="n">{{ $p->amount < 0 ? '+' : '-' }} {{ $money(abs((float) $p->amount)) }}</td></tr>
+        <tr><td class="muted">{{ $p->amount < 0 ? 'Given back' : 'Paid' }}, {{ \Modules\Hotel\Models\HotelBooking::PAY_METHODS[$p->method] ?? 'Other' }}{{ $p->currency ? ', '.$p->foreignText() : '' }}</td><td class="n">{{ $p->amount < 0 ? '+' : '-' }} {{ $money(abs((float) $p->amount)) }}</td></tr>
     @endforeach
     <tr class="last"><td>{{ $due > 0 ? 'On customer credit' : ($due < 0 ? 'To give back' : 'To pay') }}</td><td class="n">{{ $money(abs($due)) }}</td></tr>
 </table>

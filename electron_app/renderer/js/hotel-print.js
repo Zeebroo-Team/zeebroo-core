@@ -6,6 +6,7 @@
 window.HotelPrint = (() => {
   const { plural, nightsBetween, niceDate, today, errorOf } = window.HotelTab;
   const { balanceOf, METHODS, roomsText } = window.HotelBookings;
+  const Currency = window.HotelCurrency;
   const SHORT = { day: 'numeric', month: 'short' };
   const DEFAULT_NOTE = 'Thank you for staying with us.';
 
@@ -14,10 +15,13 @@ window.HotelPrint = (() => {
   const guestsOf = b => b.lines.reduce((n, l) => n + l.guests, 0);
 
   /** Everything that is on the bill, once for both papers. dishes: every dish of a restaurant order, or only its total. */
-  function content({ booking: b, charges, restaurant, tours, payments, open, printed }, { dishes = true } = {}) {
+  function content({ booking: b, charges, restaurant, tours, payments, open, printed }, { dishes = true, currency = '' } = {}) {
+    const rates = b.bill_currencies;
+    const money = v => Currency.show(v, currency, rates), less = v => `- ${money(v)}`;
     const nights = plural(nightsBetween(b.check_in, b.check_out), 'night');
     const due = balanceOf(b);
     return {
+      money, rate: currency ? Currency.rateText(currency, rates) : '', // on a bill in USD or EUR
       title: open ? 'GUEST BILL - NOT FINAL' : 'GUEST BILL',
       facts: [
         ['Booking', b.reference], ['Bill number', b.sale_number], ['Printed', new Date().toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })],
@@ -33,20 +37,20 @@ window.HotelPrint = (() => {
         ...tours.map(t => ({ name: t.name, note: niceDate(t.service_date, SHORT), qty: 1, total: t.price })),
       ],
       sums: [
-        ...(b.discount || b.add_ons.length || b.restaurant_total || b.tours_total ? [['Subtotal', formatMoney(b.total + b.charges_total)]] : []),
-        ...(b.discount ? [[`Discount${b.discount.type === 'percent' ? ` (${qty(b.discount.value)}%)` : ''}`, minus(b.discount.amount)]] : []),
-        ...b.add_ons.map(a => [a.name, formatMoney(a.amount)]),
-        ...(restaurant.length ? [['Restaurant', formatMoney(b.restaurant_total)]] : []),
-        ...(tours.length ? [['Tours and taxis', formatMoney(b.tours_total)]] : []),
+        ...(b.discount || b.add_ons.length || b.restaurant_total || b.tours_total ? [['Subtotal', money(b.total + b.charges_total)]] : []),
+        ...(b.discount ? [[`Discount${b.discount.type === 'percent' ? ` (${qty(b.discount.value)}%)` : ''}`, less(b.discount.amount)]] : []),
+        ...b.add_ons.map(a => [a.name, money(a.amount)]),
+        ...(restaurant.length ? [['Restaurant', money(b.restaurant_total)]] : []),
+        ...(tours.length ? [['Tours and taxis', money(b.tours_total)]] : []),
       ],
       meals: restaurant.map(r => ({
-        name: r.name, note: [r.table, r.room_name && `Room ${r.room_name}`, niceDate(r.charged_on, SHORT)].filter(Boolean).join(', '), total: formatMoney(r.amount),
-        dishes: dishes ? r.dishes.map(d => ({ name: d.name, qty: d.quantity, total: formatMoney(d.total) })) : [],
-        sums: [...(r.discount ? [['Discount', minus(r.discount)]] : []), ...r.charges.map(x => [x.name, formatMoney(x.amount)])],
+        name: r.name, note: [r.table, r.room_name && `Room ${r.room_name}`, niceDate(r.charged_on, SHORT)].filter(Boolean).join(', '), total: money(r.amount),
+        dishes: dishes ? r.dishes.map(d => ({ name: d.name, qty: d.quantity, total: money(d.total) })) : [],
+        sums: [...(r.discount ? [['Discount', less(r.discount)]] : []), ...r.charges.map(x => [x.name, money(x.amount)])],
       })),
-      total: formatMoney(b.bill_total),
-      payments: [...(b.company_total > 0 ? [[`${b.company.name} pays`, minus(b.company_total)]] : []), ...(b.website_total > 0 ? [[`Paid to ${b.source.name}`, minus(b.website_total)]] : []), ...payments.map(p => [`${p.amount < 0 ? 'Given back' : 'Paid'}, ${p.at ? `${niceDateOf(p.at)}, ` : ''}${METHODS[p.method] || 'Other'}`, p.amount < 0 ? `+ ${formatMoney(-p.amount)}` : minus(p.amount)])],
-      balance: [due > 0 && b.sale_number ? 'On customer credit' : due < 0 ? 'To give back' : 'To pay', formatMoney(Math.abs(due))],
+      total: money(b.bill_total),
+      payments: [...(b.company_total > 0 ? [[`${b.company.name} pays`, less(b.company_total)]] : []), ...(b.website_total > 0 ? [[`Paid to ${b.source.name}`, less(b.website_total)]] : []), ...payments.map(p => [`${p.amount < 0 ? 'Given back' : 'Paid'}, ${p.at ? `${niceDateOf(p.at)}, ` : ''}${METHODS[p.method] || 'Other'}${p.foreign ? `, ${Currency.paidText(p.foreign)}` : ''}`, p.amount < 0 ? `+ ${money(-p.amount)}` : less(p.amount)])],
+      balance: [due > 0 && b.sale_number ? 'On customer credit' : due < 0 ? 'To give back' : 'To pay', money(Math.abs(due))],
       taxNumber: printed?.tax_number || '',
       note: printed?.note || DEFAULT_NOTE,
     };
@@ -125,9 +129,9 @@ ${body}</div></body></html>`;
     };
     const table = (title, rows) => `<table><thead><tr><th>${title}</th><th class="n">Quantity</th><th class="n">Amount</th></tr></thead><tbody>${rows}</tbody></table>`;
     return sheet(b, {
-      title: c.title, facts: [...c.facts, ['Tax number', c.taxNumber]], label: 'Bill',
+      title: c.title, facts: [...c.facts, ['Tax number', c.taxNumber], ['Rate', c.rate]], label: 'Bill',
       body: `<div class="cols">${factsHtml('Guest', c.guest, `<p class="name">${escHtml(b.guest.name)}</p>`)}${factsHtml('Stay', c.stay)}</div>
-${table('Description', c.items.map(i => `<tr><td>${escHtml(i.name)}${i.note ? `<small>${escHtml(i.note)}</small>` : ''}</td><td class="n">${qty(i.qty)}</td><td class="n">${escHtml(formatMoney(i.total))}</td></tr>`).join(''))}${c.meals.length ? table('Restaurant', c.meals.map(meal).join('')) : ''}
+${table('Description', c.items.map(i => `<tr><td>${escHtml(i.name)}${i.note ? `<small>${escHtml(i.note)}</small>` : ''}</td><td class="n">${qty(i.qty)}</td><td class="n">${escHtml(c.money(i.total))}</td></tr>`).join(''))}${c.meals.length ? table('Restaurant', c.meals.map(meal).join('')) : ''}
 <div class="sums">${c.sums.map(r => sum(r)).join('')}${sum(['Total', c.total], 'big')}${c.payments.map(r => sum(r)).join('')}${sum(c.balance, 'last')}</div>
 <div class="sign"><div>Guest signature</div><div>For the hotel</div></div>
 <footer>${escHtml(c.note)}</footer>`,
@@ -198,8 +202,8 @@ ${table('Description', c.items.map(i => `<tr><td>${escHtml(i.name)}${i.note ? `<
     const { printDoc, meta, rcptHead, escposBase } = window.InstallmentSale._;
     const c = content(bill, options), b = bill.booking;
     const cfg = await window.electronAPI.getPrinterConfig().catch(() => null);
-    const facts = filled([['Tax No.', c.taxNumber], ['Bill No.', b.sale_number], ...c.stay, ['Phone', b.guest.phone]]);
-    const items = c.items.map(i => [i.qty === 1 ? i.name : `${qty(i.qty)} x ${i.name}`, formatMoney(i.total)]);
+    const facts = filled([['Tax No.', c.taxNumber], ['Bill No.', b.sale_number], ...c.stay, ['Phone', b.guest.phone], ['Rate', c.rate]]);
+    const items = c.items.map(i => [i.qty === 1 ? i.name : `${qty(i.qty)} x ${i.name}`, c.money(i.total)]);
     // Dishes one by one: the name of the order, what is in it, its total. Without dishes: one row
     const meals = c.meals.flatMap(m => m.dishes.length
       ? [[m.name, ''], ...m.dishes.map(d => [`  ${d.qty} x ${d.name}`, d.total]), ...m.sums.map(([k, v]) => [`  ${k}`, v]), ['  Order total', m.total]]

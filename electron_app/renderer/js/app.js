@@ -4303,6 +4303,18 @@ async function _eodLoad() {
       </div>
     </div>`;
 
+    // USD and EUR notes from hotel guests lie in the drawer too, but are not in the balance
+    if (dr.foreign_cash?.length) {
+      html += `<div class="eod-tbl-wrap"><table class="eod-tbl">
+        <thead><tr><th>Count separately (not in the cash balance)</th><th style="text-align:right">Notes from today</th><th style="text-align:right">Worth</th></tr></thead>
+        <tbody>${dr.foreign_cash.map(f => `<tr>
+          <td>${escHtml(f.currency)} from hotel guests</td>
+          <td style="text-align:right;font-weight:700">${escHtml(formatMoney(f.amount, { currency: f.currency }))}</td>
+          <td style="text-align:right;color:var(--text-muted)">${fmt(f.value)}</td>
+        </tr>`).join('')}</tbody>
+      </table></div>`;
+    }
+
     if (dr.withdrawals?.length) {
       html += `<div class="eod-tbl-wrap"><table class="eod-tbl">
         <thead><tr><th>Time</th><th>Note</th><th style="text-align:right">Withdrawn</th></tr></thead>
@@ -54680,7 +54692,12 @@ function _rstPosPickOptions(item) {
   });
 }
 
-// ── Cart render — two sections: Sent to Kitchen + New Items ───────────────────
+/** Does an unsent cart line skip the kitchen? (Inventory product, or outsourced dishes that go straight out) */
+function _rstPosSkipsKitchen(i) {
+  return !!i.productId || (i.comboPicks || [{ menu_item_id: i.id }]).every(p => window.RstOutsource.skips(p.menu_item_id));
+}
+
+// ── Cart render — sections: Sent to Kitchen, Added to Order (no kitchen), New Items ──
 function _rstPosRenderCart() {
   const itemsEl  = $('#rst-pos-items');
   const footerEl = $('#rst-pos-footer');
@@ -54709,10 +54726,16 @@ function _rstPosRenderCart() {
   let total = 0;
 
   // ── Ordered items ────────────────────────────────────────────────────────────
-  if (orderedEntries.length) {
+  // Products and ready-made dishes never go to the kitchen: they get their own heading
+  const noCook = ([, i]) => !!(i.productId || i.noKitchen);
+  [
+    ['fa-fire', 'Sent to Kitchen', orderedEntries.filter(e => !noCook(e))],
+    ['fa-box',  'Added to Order',  orderedEntries.filter(noCook)],
+  ].forEach(([hdrIcon, hdrText, entries]) => {
+    if (!entries.length) return;
     const hdr = document.createElement('div');
     hdr.className = 'rst-pos-sect-hdr';
-    hdr.innerHTML = `<i class="fa fa-fire" style="color:var(--accent)"></i> Sent to Kitchen <span class="rst-pos-sect-cnt">${orderedEntries.length}</span>`;
+    hdr.innerHTML = `<i class="fa ${hdrIcon}" style="color:var(--accent)"></i> ${hdrText} <span class="rst-pos-sect-cnt">${entries.length}</span>`;
     itemsEl.appendChild(hdr);
 
     const BADGE = {
@@ -54722,7 +54745,7 @@ function _rstPosRenderCart() {
       served:    ['fa-circle-check', 'Served',    'served'],
     };
 
-    orderedEntries.forEach(([key, item]) => {
+    entries.forEach(([key, item]) => {
       const lineTotal = item.price * item.qty;
       total += lineTotal;
       // An Inventory product never goes to the kitchen
@@ -54751,7 +54774,7 @@ function _rstPosRenderCart() {
       });
       itemsEl.appendChild(row);
     });
-  }
+  });
 
   // ── New items ────────────────────────────────────────────────────────────────
   if (newEntries.length) {
@@ -54863,7 +54886,11 @@ function _rstPosRenderCart() {
 
   // Show Send button only when new items exist
   const submitBtn = $('#rst-pos-submit');
-  if (submitBtn) submitBtn.style.display = newEntries.length ? '' : 'none';
+  if (submitBtn) {
+    submitBtn.style.display = newEntries.length ? '' : 'none';
+    // Only products or ready-made dishes: nothing goes to the kitchen, so do not say it does
+    submitBtn.querySelector('span').textContent = newEntries.length && newEntries.every(([, i]) => _rstPosSkipsKitchen(i)) ? 'Add to Order' : 'Send to Kitchen';
+  }
 
   // Show Complete Order when all ordered items are ready/served and no new items are pending
   const completeBtn = $('#rst-pos-complete-btn');
@@ -55128,7 +55155,7 @@ $('#rst-pos-submit')?.addEventListener('click', async () => {
     ...(i.productId ? { product_id: i.productId } : {}),
   }));
   // Inventory products and outsourced dishes that skip the kitchen
-  const nothingToCook = newEntries.every(([, i]) => i.productId || (i.comboPicks || [{ menu_item_id: i.id }]).every(p => window.RstOutsource.skips(p.menu_item_id)));
+  const nothingToCook = newEntries.every(([, i]) => _rstPosSkipsKitchen(i));
 
   // Only add to existing order while it's still pending.
   // If the kitchen has already started preparing (or beyond), create a NEW order
@@ -55176,7 +55203,7 @@ $('#rst-pos-submit')?.addEventListener('click', async () => {
     if (tableId && res.body?.data && !cartObj.orders.some(o => o.id === res.body.data.id)) cartObj.orders.unshift(res.body.data);
   }
   if (!ok) {
-    if (alertEl) { alertEl.textContent = res.body?.message || 'Failed to send to kitchen.'; alertEl.style.display = ''; }
+    if (alertEl) { alertEl.textContent = res.body?.message || (nothingToCook ? 'Could not add to the order.' : 'Failed to send to kitchen.'); alertEl.style.display = ''; }
     if (res.body?.errors?.stay_id && !window.RstOpenOrders.billId(tab)) window.RstRoomService.forget(cartObj);
     return;
   }
@@ -55248,7 +55275,7 @@ async function _rstPosReprintSlip() {
   if (_rstPosSlipBusy) return;
   const cartObj  = _rstPosGetCart();
   const orderIds = [...new Set(Object.values(cartObj.cart).filter(i => i.status === 'ordered').map(i => i.orderId).filter(Boolean))];
-  if (!orderIds.length) { toast('Nothing has been sent to the kitchen on this tab yet.', 'info'); return; }
+  if (!orderIds.length) { toast('Nothing has been added to the order on this tab yet.', 'info'); return; }
   _rstPosSlipBusy = true;
   try {
     const orders = [];
@@ -55269,7 +55296,7 @@ async function _rstPosReprintTickets() {
   if (_rstPosReprintBusy) return;
   const items    = Object.values(_rstPosGetCart().cart).filter(i => i.status === 'ordered');
   const orderIds = [...new Set(items.map(i => i.orderId).filter(Boolean))];
-  if (!orderIds.length) { toast('Nothing has been sent to the kitchen on this tab yet.', 'info'); return; }
+  if (!orderIds.length) { toast('Nothing has been added to the order on this tab yet.', 'info'); return; }
   _rstPosReprintBusy = true;
   try {
     for (const id of orderIds) {

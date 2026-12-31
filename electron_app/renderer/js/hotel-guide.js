@@ -47,7 +47,7 @@ window.HotelGuide = (() => {
     const line = (label, value) => `<div class="htl-card-row"><span>${label}</span><b>${value}</b></div>`;
     return `<div class="htl-card is-${tone}"><div class="htl-card-top"><span class="htl-card-ico"><i class="fa fa-calendar-check"></i></span>
         <div class="htl-info"><div class="htl-card-name">Nimal Perera</div><div class="htl-card-sub">BK-0012 · 0771234567</div></div><span class="hbk-stage is-${tone}">${status}</span></div>
-      <div class="htl-card-group">${line('Stay', `${day(from)} - ${day(from + 2)} · 2 nights`)}${line('Rooms', rooms)}${line('Guests', '2')}${line('To pay', money(toPay))}</div>
+      <div class="htl-card-group">${line('Stay', `${day(from)} - ${day(from + 2)} · 2 nights`)}${tone === 'ready' ? line('Room', `<em class="hbk-room-no"><i class="fa fa-bed"></i>${rooms}</em>`) : line('Rooms', rooms)}${line('Guests', '2')}${line('To pay', money(toPay))}</div>
       <div class="htl-card-acts">${acts}</div></div>`;
   };
 
@@ -175,6 +175,22 @@ window.HotelGuide = (() => {
       ]));
   };
 
+  // STEPS.pay in hotel-bill.js with HotelCurrency.html()
+  const usdPayment = () => {
+    const line = (label, value, cls = '') => `<div class="hbk-sum-row ${cls}"><span>${label}</span><b>${value}</b></div>`;
+    const usd = n => formatMoney(n, { currency: 'USD' });
+    return block('Payment in USD or EUR', 'First enter the rate in Rooms & Rates, under USD and EUR. Then the buttons show.', `<div class="hgd-cols">
+      ${macWin('is-narrow', 'fa-receipt', 'Payment', `<div class="hbk-group">${line('Total', money(24485))}${line('Paid', money(10000))}${line('To pay', money(14485), 'is-strong')}</div>
+        <div class="hcu"><div class="htl-seg hbl-seg">${[HotelCurrency.own(), 'USD', 'EUR'].map(c => `<button type="button" class="htl-seg-btn${c === 'USD' ? ' active' : ''}">${escHtml(c)}</button>`).join('')}</div><p class="htl-hint hcu-note">${HotelCurrency.rateText('USD', { USD: 300 })}. This is ${money(14485)}.</p></div>
+        <div class="rst-pow-grid"><label class="mac-field">Amount<input type="text" class="po-field-input" value="48.28"></label><label class="mac-field">Paid by<input type="text" class="po-field-input" value="Cash"></label></div>`, ghost('Back') + blue('Take payment'))}
+      <div class="hgd-one">${parts([
+        ['Choose the currency', 'The amount changes by itself.'],
+        ['Give money back', 'It uses the rate the guest paid with.'],
+        ['Print the bill', `Choose USD to print it like ${usd(81.62)}.`],
+        ['Close the day', 'USD and EUR notes are on their own lines.'],
+      ])}</div></div>`);
+  };
+
   const cleanPath = () => block('From dirty to ready', 'After check-out the room goes on the list by itself.', path([
     ['fa-right-from-bracket', 'Guest leaves'], ['fa-play', 'Start cleaning'], ['fa-check', 'Clean']]));
 
@@ -285,6 +301,8 @@ window.HotelGuide = (() => {
           how: ['Click Extra Charges, then Add Charge.', 'Enter the name and the price.', 'Click Save.'], next: 'Pick it from the list when you click Add charge on a guest\'s bill.' },
         { id: 'rb-hotel-billing', icon: 'fa-percent', name: 'Bill Settings', what: 'Service charge, taxes and the text printed on the bill.',
           how: ['Click Bill Settings.', 'Enter the service charge and tick the taxes to add.', 'Add your tax number and a thank you text if you want.'], next: 'New bookings use these settings. Bookings you already have keep their price.' },
+        { id: 'rb-hotel-currency', icon: 'fa-money-bill-transfer', name: 'USD and EUR', what: 'Take payments in USD or EUR, and print the bill in it.',
+          how: ['Click USD and EUR.', 'Enter what 1 USD and 1 EUR cost today. Leave one empty when you do not use it.', 'Click Save. Change it when the rate changes.'], next: 'Payment, Advance and Check out show buttons to choose the currency. Old payments keep their rate.' },
         { id: 'rb-hotel-messages', icon: 'fa-envelope', name: 'Message Settings', what: 'Texts for the emails and WhatsApp messages to guests, check-in times and hotel rules.',
           how: ['Click Message Settings.', 'Set the check-in and check-out times and write the hotel rules.', 'Change the message texts if you want.'], next: 'The texts are filled in for you when you send a message from a booking.' },
       ],
@@ -341,7 +359,7 @@ window.HotelGuide = (() => {
         { icon: 'fa-right-from-bracket', title: 'Check out', text: 'Find the guest under Departures today or In house and click Check out. Enter what the guest pays now.' },
         { icon: 'fa-print', title: 'Print the bill', text: 'After check-out the print window opens. Print on A4 or a receipt printer, save a PDF or send it.' },
       ],
-      mock: () => inHouse() + billScreen(),
+      mock: () => inHouse() + billScreen() + usdPayment(),
       items: [
         { id: 'rb-hotel-desk', icon: 'fa-bell-concierge', name: 'Front Desk', what: 'Shows who arrives, who leaves today and who is in the hotel.',
           how: ['Click Arrivals, Departures today or In house.', 'Use the search to find a guest fast.', 'Click a card to see the whole booking.'], next: 'The numbers go down as you check guests in and out.' },

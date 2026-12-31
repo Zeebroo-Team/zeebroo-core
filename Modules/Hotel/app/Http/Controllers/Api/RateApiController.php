@@ -12,13 +12,14 @@ use Modules\Hotel\Models\HotelRoomType;
 use Modules\Hotel\Models\HotelSeason;
 use Modules\Hotel\Models\HotelSeasonPrice;
 use Modules\Hotel\Models\HotelSpecialPrice;
+use Modules\Hotel\Services\HotelCurrencyService;
 use Modules\Hotel\Services\HotelRateService;
 use Modules\Hotel\Services\HotelSettingsService;
 
 /** Room types, seasonal rates, packages and the price list of extra charges. */
 class RateApiController extends HotelApiController
 {
-    public function __construct(private readonly HotelRateService $rates, private readonly HotelSettingsService $settings) {}
+    public function __construct(private readonly HotelRateService $rates, private readonly HotelSettingsService $settings, private readonly HotelCurrencyService $currencies) {}
 
     public function index(Request $request): JsonResponse
     {
@@ -31,6 +32,7 @@ class RateApiController extends HotelApiController
             'packages' => HotelPackage::where('business_id', $id)->orderBy('price')->orderBy('name')->get()->map($this->formatPackage(...)),
             'extras'   => HotelChargeItem::where('business_id', $id)->orderBy('name')->get()->map($this->formatItem(...)),
             'billing'  => $this->settings->get($business),
+            'currency' => $this->formatCurrency($business),
             // Special prices of tonight (empty night filler)
             'tonight'  => HotelSpecialPrice::where('business_id', $id)->where('night', $this->today($request))->get()
                 ->map(fn (HotelSpecialPrice $p) => ['room_type_id' => $p->room_type_id, 'price' => (float) $p->price]),
@@ -50,6 +52,23 @@ class RateApiController extends HotelApiController
         ], [], ['service_percent' => 'service charge']));
 
         return response()->json(['data' => $this->settings->get($business)]);
+    }
+
+    /** Today's price of 1 USD and 1 EUR. An empty one is switched off. */
+    public function updateCurrencies(Request $request): JsonResponse
+    {
+        $business = $this->business($request);
+        $rule = ['nullable', 'numeric', 'decimal:0,4', 'gt:0', 'max:99999999'];
+        $this->currencies->save($business, $request->validate(['rates' => ['required', 'array'], 'rates.USD' => $rule, 'rates.EUR' => $rule],
+            [], ['rates.USD' => 'USD rate', 'rates.EUR' => 'EUR rate'])['rates']);
+
+        return response()->json(['data' => $this->formatCurrency($business)]);
+    }
+
+    /** @return array{codes: list<string>, rates: object} */
+    private function formatCurrency(Business $business): array
+    {
+        return ['codes' => $this->currencies->codes($business), 'rates' => (object) $this->currencies->rates($business)];
     }
 
     // ── Room types ──────────────────────────────────────────────────────────

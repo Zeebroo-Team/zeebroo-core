@@ -141,6 +141,7 @@ Route::middleware(['auth:sanctum', EnsureSubscriptionSettled::class, EnsureFeatu
         // Room types, seasonal rates, packages, the price list of extra charges and the bill settings
         Route::get('/rates', [RateApiController::class, 'index'])->name('rates.index');
         Route::put('/billing', [RateApiController::class, 'updateBilling'])->name('billing.update');
+        Route::put('/currencies', [RateApiController::class, 'updateCurrencies'])->name('currencies.update');
         foreach (['room-types' => 'Type', 'seasons' => 'Season', 'packages' => 'Package', 'charge-items' => 'Item'] as $path => $kind) {
             $param = strtolower($kind);
             Route::post("/$path",             [RateApiController::class, "store$kind"])->name("$path.store");

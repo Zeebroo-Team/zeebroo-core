@@ -31,7 +31,7 @@ class HotelActivityReportService
             ->orderBy('paid_at')->orderBy('id')->get()
             ->map(fn (HotelPayment $p) => [
                 'at' => $this->local($p->paid_at, $tz), 'booking_id' => $p->booking_id, 'amount' => (float) $p->amount,
-                'method' => isset(HotelBooking::PAY_METHODS[$p->method]) ? $p->method : 'other', 'note' => $p->note, 'by' => $p->user_name,
+                'method' => isset(HotelBooking::PAY_METHODS[$p->method]) ? $p->method : 'other', 'note' => $p->note, 'by' => $p->user_name, 'foreign' => $p->foreignText(),
             ]);
         $owed = $this->owed($business);
         $sum = $this->money($payments);
@@ -91,12 +91,13 @@ class HotelActivityReportService
     private function paymentList(Collection $payments): array
     {
         $bookings = HotelBooking::with('customer')->findMany($payments->pluck('booking_id')->unique())->keyBy('id');
+        $foreign = $payments->contains(fn (array $p) => $p['foreign'] !== ''); // USD or EUR
 
         return [
             'columns' => [$this->col('at', 'Time', 'datetime'), $this->col('booking', 'Booking'), $this->col('guest', 'Guest'), $this->col('method', 'Method'),
-                $this->col('note', 'Note'), $this->col('by', 'Taken by'), $this->col('amount', 'Amount', 'money')],
+                ...($foreign ? [$this->col('foreign', 'Paid in')] : []), $this->col('note', 'Note'), $this->col('by', 'Taken by'), $this->col('amount', 'Amount', 'money')],
             'rows'    => $payments->map(fn (array $p) => ['at' => $p['at']->format('Y-m-d H:i:s'), 'method' => HotelBooking::PAY_METHODS[$p['method']]]
-                + $this->who($bookings[$p['booking_id']]) + $p)->map(fn (array $r) => array_diff_key($r, ['booking_id' => 0]))->all(),
+                + $this->who($bookings[$p['booking_id']]) + $p)->map(fn (array $r) => array_diff_key($r, ['booking_id' => 0] + ($foreign ? [] : ['foreign' => 0])))->all(),
             'totals'  => ['amount' => $this->money($payments)['net']],
         ];
     }

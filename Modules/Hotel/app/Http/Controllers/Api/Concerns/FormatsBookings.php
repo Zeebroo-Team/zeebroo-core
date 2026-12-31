@@ -7,6 +7,7 @@ use Illuminate\Validation\Rule;
 use Modules\Hotel\Models\HotelBooking;
 use Modules\Hotel\Models\HotelBookingLine;
 use Modules\Hotel\Models\HotelStay;
+use Modules\Hotel\Services\HotelCurrencyService;
 use Modules\Pos\Models\Customer;
 
 /** Reservations and Front Desk send bookings in the same shape. */
@@ -68,6 +69,7 @@ trait FormatsBookings
             'website_total'  => $b->websitePart(), // paid to Booking.com or another website
             'guest_total'    => $b->guestPart(),
             'paid_total'     => $b->paid(),
+            'foreign_paid'   => $b->foreignPaid(), // the part of it paid in USD or EUR
             'sale_number'    => $b->sale?->sale_number,
             'bill_reopened'  => $b->bill_reopened,
             'notes'          => $b->notes,
@@ -115,6 +117,8 @@ trait FormatsBookings
             'paid_total'  => ['required', 'numeric'],
             'paid_amount' => ['nullable', 'numeric', 'decimal:0,2', 'min:0'],
             'paid_method' => ['nullable', Rule::requiredIf((float) $request->input('paid_amount') > 0), Rule::in(array_keys(HotelBooking::PAY_METHODS))],
+            'paid_currency' => ['nullable', Rule::in(HotelCurrencyService::CODES)], // of paid_amount, or to give back in
+            'rate'        => ['nullable', 'numeric'], // what the user saw
             'credit'      => ['nullable', 'boolean'], // leave the rest as customer credit
         ], [], ['paid_amount' => 'payment', 'paid_method' => 'payment method']);
     }

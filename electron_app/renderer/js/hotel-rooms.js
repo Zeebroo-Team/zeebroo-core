@@ -1,7 +1,7 @@
 'use strict';
 
 // Hotel > Rooms & Rates: a list of rooms, room types, seasonal rates, packages and the
-// price list of extra charges. The bill settings (service charge, tax) open from here too.
+// price list of extra charges. The bill settings (service charge, tax) and the USD and EUR rates open from here too.
 // Server side: Modules/Hotel RoomApiController + RateApiController. Changes need the internet.
 window.HotelRooms = (() => {
   const { errorOf, plural, today, niceDate, floorLabel, byFloor, twoLines: two } = window.HotelTab;
@@ -21,7 +21,7 @@ window.HotelRooms = (() => {
     out_of_order: r => r.condition === 'out_of_order',
   };
 
-  const st = { view: 'rooms', rooms: [], types: [], seasons: [], packages: [], extras: [], tonight: [], billing: null, q: '', status: 'all', loaded: false, seq: 0 };
+  const st = { view: 'rooms', rooms: [], types: [], seasons: [], packages: [], extras: [], tonight: [], billing: null, currency: null, q: '', status: 'all', loaded: false, seq: 0 };
   // The open window: which form, the item being edited, and the room form to go back to
   const win = { kind: null, item: null, back: null, saving: false };
 
@@ -58,7 +58,7 @@ window.HotelRooms = (() => {
   }
 
   function clear() {
-    Object.assign(st, { rooms: [], types: [], seasons: [], packages: [], extras: [], tonight: [], billing: null, loaded: false });
+    Object.assign(st, { rooms: [], types: [], seasons: [], packages: [], extras: [], tonight: [], billing: null, currency: null, loaded: false });
     renderCounts();
     $('#htl-footer').textContent = '';
   }
@@ -332,6 +332,18 @@ window.HotelRooms = (() => {
       check: b => b.service_percent >= 0 && b.service_percent <= 100 ? '' : 'The service charge must be from 0 to 100%.',
       done: 'Bill settings saved',
     },
+    currency: {
+      title: 'USD and EUR', icon: 'fa-money-bill-transfer', narrow: true, focus: '#htl-form [data-rate]',
+      update: (_, b) => API.hotelSaveCurrencies(b),
+      html: d => `<div class="rss-group-title">Rate today</div>
+        <div class="rss-group">${d.codes.map(c => `<label class="rss-row"><span class="rss-row-lbl">1 ${c} =</span>
+          <span class="rss-pct hcu-rate"><input type="number" data-rate="${c}" min="0" step="any" placeholder="Not used" value="${escAttr(d.rates[c] ?? '')}" data-wheel-blur><span>${escHtml(window.HotelCurrency.own())}</span></span></label>`).join('')}</div>
+        <p class="htl-hint">Guests can then pay in this currency, and you can show and print the bill in it. Leave a rate empty to stop using it.</p>
+        <p class="htl-hint">Payments already taken keep their rate. Room prices and reports stay in ${escHtml(window.HotelCurrency.own().replace('Own', 'your own'))}.</p>`,
+      read: () => ({ rates: Object.fromEntries([...$$('#htl-form [data-rate]')].map(i => [i.dataset.rate, i.value.trim() === '' && i.validity.valid ? null : Number(i.value)])) }),
+      check: b => Object.values(b.rates).some(v => v !== null && !(v > 0)) ? 'A rate must be above zero. Leave it empty when you do not use it.' : '',
+      done: 'Rates saved',
+    },
   };
 
   function showError(msg) {
@@ -347,7 +359,7 @@ window.HotelRooms = (() => {
     const form = FORMS[kind];
     const draw = () => {
       $('#htl-window').classList.toggle('is-narrow', !!form.narrow);
-      $('#htl-title').textContent = kind === 'billing' ? form.title : `${item ? 'Edit' : 'Add'} ${form.title}`;
+      $('#htl-title').textContent = !form.create ? form.title : `${item ? 'Edit' : 'Add'} ${form.title}`;
       $('#htl-title-icon').className = `fa ${form.icon}`;
       $('#htl-back').style.display = win.back && !win.back.first ? '' : 'none';
       $('#htl-save').textContent = win.back ? 'Continue' : 'Save';
@@ -441,6 +453,7 @@ window.HotelRooms = (() => {
     else if (!e.target.closest('.htl-cond')) openWindow(VIEWS[st.view].form, item);
   });
   $('#htl-billing').addEventListener('click', () => { if (st.billing) openWindow('billing', st.billing); });
+  $('#htl-currency').addEventListener('click', () => { if (st.currency) openWindow('currency', st.currency); });
   $('#htl-add').addEventListener('click', () => openWindow(VIEWS[st.view].form));
   $('#htl-close').addEventListener('click', closeWindow);
   $('#htl-cancel').addEventListener('click', closeWindow);
@@ -474,6 +487,12 @@ window.HotelRooms = (() => {
     window.HotelTab.go('rooms');
     if (!st.loaded) await load();
     if (st.billing) openWindow('billing', st.billing);
+  });
+
+  $('#rb-hotel-currency')?.addEventListener('click', async () => {
+    window.HotelTab.go('rooms');
+    if (!st.loaded) await load();
+    if (st.currency) openWindow('currency', st.currency);
   });
 
   return { load, reset: clear };

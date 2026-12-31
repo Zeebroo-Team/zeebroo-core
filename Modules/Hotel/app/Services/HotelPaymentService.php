@@ -37,22 +37,38 @@ class HotelPaymentService
         private readonly PosSettingsService $settings,
         private readonly CustomerCreditService $credit,
         private readonly HotelCompanyService $companies,
+        private readonly HotelCurrencyService $currencies,
     ) {}
 
-    /** Take a payment, or give money back when the amount is below zero. */
-    public function record(Business $business, HotelBooking $booking, User $user, float $amount, string $method, ?string $note = null): void
+    /**
+     * Take a payment, or give money back when the amount is below zero.
+     *
+     * @param array{currency: string, foreign_amount: float, rate: float}|null $foreign when it is in USD or EUR
+     */
+    public function record(Business $business, HotelBooking $booking, User $user, float $amount, string $method, ?string $note = null, ?array $foreign = null): void
     {
         $amount = round($amount, 2);
+        if ($foreign && $amount < 0) {
+            $foreign['foreign_amount'] = -$foreign['foreign_amount'];
+        }
         $payment = $booking->payments()->create([
             'amount' => $amount, 'method' => $method, 'note' => $note, 'user_name' => $this->nameOf($user), 'paid_at' => now(),
-        ]);
+        ] + ($foreign ?? []));
         $booking->billEvents()->create([
-            'text'      => ($amount < 0 ? 'Given back: ' : 'Paid: ').number_format(abs($amount), 2).' ('.HotelBooking::PAY_METHODS[$method].')',
+            'text'      => ($amount < 0 ? 'Given back: ' : 'Paid: ').number_format(abs($amount), 2).' ('.HotelBooking::PAY_METHODS[$method].($foreign ? ', '.$payment->foreignText() : '').')',
             'reason'    => $note,
             'user_name' => $this->nameOf($user),
         ]);
         $booking->load('payments');
         $this->postToAccount($business, $booking, $user, $payment);
+    }
+
+    /** Give back an amount in own currency: in USD or EUR as far as the guest paid in it, and the rest in own currency. */
+    public function refund(Business $business, HotelBooking $booking, User $user, float $amount, string $method, ?string $note, ?string $currency): void
+    {
+        foreach ($this->currencies->split($booking, $amount, $currency) as $part) {
+            $this->record($business, $booking, $user, -$part['amount'], $method, $note, $part['foreign']);
+        }
     }
 
     /**
@@ -61,7 +77,7 @@ class HotelPaymentService
      * company's part goes on the credit of the company; the guest then pays their own part in full,
      * because one sale can be owed by one customer only.
      *
-     * @param array{total: float|string, company_total?: float|string|null, website_total?: float|string|null, paid_total: float|string, paid_amount?: float|string|null, paid_method?: ?string, credit?: ?bool} $data
+     * @param array{total: float|string, company_total?: float|string|null, website_total?: float|string|null, paid_total: float|string, paid_amount?: float|string|null, paid_method?: ?string, paid_currency?: ?string, rate?: float|string|null, credit?: ?bool} $data paid_amount is in paid_currency
      */
     public function settle(Business $business, HotelBooking $booking, User $user, array $data): void
     {
@@ -77,13 +93,15 @@ class HotelPaymentService
         $this->ensureSamePaid($booking, $data['paid_total']);
 
         $due = round($guest - $booking->paid(), 2);
-        $amount = round((float) ($data['paid_amount'] ?? 0), 2);
+        $currency = $data['paid_currency'] ?? null;
+        $payment = $this->currencies->taken($business, (float) ($data['paid_amount'] ?? 0), $due < 0 ? null : $currency, $data['rate'] ?? null, $due, 'paid_amount');
+        $amount = $payment['amount'];
         if ($due < 0) {
-            $this->record($business, $booking, $user, $due, $data['paid_method'] ?? $this->fail('paid_method', 'Choose how you give the money back.'), 'Paid more than '.($company > 0 ? 'the guest has to pay' : 'the bill'));
+            $this->refund($business, $booking, $user, -$due, $data['paid_method'] ?? $this->fail('paid_method', 'Choose how you give the money back.'), 'Paid more than '.($company > 0 ? 'the guest has to pay' : 'the bill'), $currency);
         } elseif ($amount > $due) {
             $this->fail('paid_amount', 'The payment cannot be more than what is left to pay.');
         } elseif ($amount > 0) {
-            $this->record($business, $booking, $user, $amount, $data['paid_method'], 'Check-out');
+            $this->record($business, $booking, $user, $amount, $data['paid_method'], 'Check-out', $payment['foreign']);
         }
 
         $unpaid = max(0, round($guest - $booking->paid(), 2));
@@ -174,14 +192,15 @@ class HotelPaymentService
 
     // ── For the POS ─────────────────────────────────────────────────────────
 
-    /** Net cash taken for hotel bookings and from companies on a day, less what tour companies got in cash, for the cash drawer. */
+    /** Net cash in own currency taken for hotel bookings and from companies on a day, less what tour companies got in cash, for the cash drawer. */
     public static function cashForDate(Business $business, string $date): float
     {
         if (! self::installed()) {
             return 0.0;
         }
 
-        $guests = (float) self::payments($business)->where('p.method', 'cash')->where('p.is_old', false)->whereDate('p.paid_at', $date)->sum('p.amount');
+        $guests = (float) self::payments($business)->where('p.method', 'cash')->where('p.is_old', false)->whereDate('p.paid_at', $date)
+            ->when(self::hasCurrency(), fn (Builder $q) => $q->whereNull('p.currency'))->sum('p.amount');
         $companies = Schema::hasTable('hotel_tour_payments')
             ? (float) DB::table('hotel_tour_payments')->where('business_id', $business->id)->where('method', 'cash')->whereDate('paid_at', $date)->sum('amount') : 0.0;
 
@@ -191,6 +210,23 @@ class HotelPaymentService
                 ->where('b.bill_to', '!=', 'guest')->where('c.payment_method', 'cash')->whereDate('c.paid_at', $date)->sum('c.amount') : 0.0;
 
         return round($guests + $invoices - $companies, 2);
+    }
+
+    /**
+     * USD and EUR notes taken on a day, less those given back. They lie in the drawer next to
+     * the own money, so they are counted on their own.
+     *
+     * @return list<array{currency: string, amount: float, value: float}> value: in own currency
+     */
+    public static function foreignCashForDate(Business $business, string $date): array
+    {
+        if (! self::installed() || ! self::hasCurrency()) {
+            return [];
+        }
+
+        return self::payments($business)->where('p.method', 'cash')->whereNotNull('p.currency')->whereDate('p.paid_at', $date)
+            ->groupBy('p.currency')->orderByDesc('p.currency')->selectRaw('p.currency, SUM(p.foreign_amount) as amount, SUM(p.amount) as value')->get()
+            ->map(fn ($r) => ['currency' => $r->currency, 'amount' => round((float) $r->amount, 2), 'value' => round((float) $r->value, 2)])->all();
     }
 
     /**
@@ -236,6 +272,12 @@ class HotelPaymentService
     private static function installed(): bool
     {
         return Schema::hasTable('hotel_payments');
+    }
+
+    /** The POS asks too, maybe before the migration was run. */
+    private static function hasCurrency(): bool
+    {
+        return Schema::hasColumn('hotel_payments', 'currency');
     }
 
     private static function payments(Business $business): Builder

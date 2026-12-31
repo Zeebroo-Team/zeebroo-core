@@ -124,6 +124,31 @@ class HotelBooking extends Model
         return round((float) $this->payments->sum('amount'), 2);
     }
 
+    /**
+     * What the guest paid in USD or EUR, less what was given back in it, and its worth in own
+     * currency. Never worth more than all that is paid: some may have been given back in own currency.
+     *
+     * @return list<array{currency: string, amount: float, value: float, rate: float}>
+     */
+    public function foreignPaid(): array
+    {
+        $paid = $this->paid();
+
+        return $this->payments->filter(fn (HotelPayment $p) => $p->currency !== null)->groupBy('currency')->map(function ($own, string $currency) use ($paid): ?array {
+            $amount = round((float) $own->sum('foreign_amount'), 2);
+            $value = round((float) $own->sum('amount'), 2);
+            if ($amount <= 0 || $value <= 0 || $paid <= 0) {
+                return null;
+            }
+            // The rate of the payment; with several rates, what the money cost on average
+            $rates = $own->where('amount', '>', 0)->pluck('rate')->unique();
+            $rate = $rates->count() === 1 ? (float) $rates->first() : round($value / $amount, 6);
+
+            return $value <= $paid ? compact('currency', 'amount', 'value', 'rate')
+                : ['currency' => $currency, 'amount' => min($amount, round($paid / $rate, 2)), 'value' => $paid, 'rate' => $rate];
+        })->filter()->values()->all();
+    }
+
     /** The bill can change until check-out, and again after it is reopened. */
     public function billIsOpen(): bool
     {

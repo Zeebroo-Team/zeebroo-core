@@ -8,7 +8,8 @@ use Modules\Transaction\Models\LedgerTransaction;
 
 /**
  * Money taken for a booking, or given back (below zero). Not a sale: the income is
- * counted once, on the sale made at check-out.
+ * counted once, on the sale made at check-out. A payment in USD or EUR has that amount and the
+ * rate too; `amount` is always in the hotel's own currency.
  */
 class HotelPayment extends Model
 {
@@ -16,14 +17,28 @@ class HotelPayment extends Model
 
     protected $table = 'hotel_payments';
 
-    protected $fillable = ['booking_id', 'amount', 'method', 'note', 'user_name', 'is_old', 'paid_at'];
+    protected $fillable = ['booking_id', 'amount', 'method', 'note', 'user_name', 'is_old', 'paid_at', 'currency', 'foreign_amount', 'rate'];
 
     protected $casts = [
         'booking_id' => 'integer',
         'amount'     => 'decimal:2',
+        'foreign_amount' => 'decimal:2',
+        'rate'       => 'decimal:6',
         'is_old'     => 'boolean',
         'paid_at'    => 'datetime',
     ];
+
+    /** For lists: 100.00 USD at 300.00. Empty for own currency. */
+    public function foreignText(): string
+    {
+        return $this->currency ? number_format(abs((float) $this->foreign_amount), 2)." $this->currency at ".self::rateText((float) $this->rate) : '';
+    }
+
+    /** At least 2 decimals, and more when the rate has them. */
+    public static function rateText(float $rate): string
+    {
+        return number_format($rate, max(2, strlen(rtrim(substr(strrchr(number_format($rate, 4, '.', ''), '.'), 1), '0'))));
+    }
 
     public function ledgerTransactions(): MorphMany
     {

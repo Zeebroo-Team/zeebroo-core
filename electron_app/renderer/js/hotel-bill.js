@@ -6,9 +6,10 @@
 window.HotelBill = (() => {
   const { errorOf, plural, today, nightsBetween, niceDate } = window.HotelTab;
   const { balanceOf, METHODS, roomsText, roomLine, BILL_TO, payerRow } = window.HotelBookings;
+  const Currency = window.HotelCurrency;
   const SHORT = { day: 'numeric', month: 'short' };
   const win = $('#hbl-window');
-  let w = null;    // { bill, step, onClose, charge, meal, type, paper, dishes, left }
+  let w = null;    // { bill, step, onClose, charge, meal, type, paper, dishes, show, left }
   let busy = false;
 
   const r2 = v => Math.round((Number(v) || 0) * 100) / 100;
@@ -37,11 +38,12 @@ window.HotelBill = (() => {
     html: (b, id) => {
       const due = balanceOf(b);
       const note = '<p class="hbl-credit" data-settle="credit" role="status"></p>';
-      return due > 0 ? `<div class="rst-pow-grid"><label class="mac-field">Paid now<input type="number" class="po-field-input" data-settle="paid" min="0" step="0.01" value="${due.toFixed(2)}" data-wheel-blur></label>
+      return due > 0 ? `${Currency.html({ field: '[data-settle="paid"]', due, rates: b.currencies })}<div class="rst-pow-grid"><label class="mac-field">Paid now<input type="number" class="po-field-input" data-settle="paid" min="0" step="0.01" value="${due.toFixed(2)}" data-wheel-blur></label>
           <div class="mac-field"><label for="${id}">Paid by</label><select class="po-field-input" id="${id}" data-settle="method">${methodOptions}</select></div></div>${note}`
-        : due < 0 ? `<div class="mac-field hfd-date"><label for="${id}">Given back by</label><select class="po-field-input" id="${id}" data-settle="method">${methodOptions}</select></div>${b.company_total > 0 ? note : ''}` : b.company_total > 0 ? note : '';
+        : due < 0 ? `<div class="mac-field hfd-date"><label for="${id}">Given back by</label><select class="po-field-input" id="${id}" data-settle="method">${methodOptions}</select></div>${Currency.html({ refund: -due, held: b.foreign_paid || [] })}${b.company_total > 0 ? note : ''}` : b.company_total > 0 ? note : '';
     },
-    paid: root => Number(root.querySelector('[data-settle="paid"]')?.value) || 0,
+    typed: root => Currency.read(root, '[data-settle="paid"]'),
+    paid: root => settle.typed(root).value, // in own currency
     /** Says what stays unpaid and where it goes, before anything is saved. */
     live: (root, b) => {
       const note = root.querySelector('[data-settle="credit"]');
@@ -58,8 +60,8 @@ window.HotelBill = (() => {
       : settle.paid(root) > Math.max(0, balanceOf(b)) ? 'The payment cannot be more than what is left to pay.'
       : b.company_total > 0 && r2(balanceOf(b) - settle.paid(root)) > 0 ? 'The guest has to pay this part in full now. Only the company pays later.' : '',
     body: (root, b) => {
-      const paid = settle.paid(root), due = balanceOf(b);
-      return { today: today(), total: b.bill_total, company_total: b.company_total ?? 0, website_total: b.website_total ?? 0, paid_total: b.paid_total, paid_amount: paid, credit: !(b.company_total > 0) && r2(due - paid) > 0,
+      const typed = settle.typed(root), paid = typed.value, due = balanceOf(b);
+      return { today: today(), total: b.bill_total, company_total: b.company_total ?? 0, website_total: b.website_total ?? 0, paid_total: b.paid_total, paid_amount: typed.amount, paid_currency: typed.currency, rate: typed.rate, credit: !(b.company_total > 0) && r2(due - paid) > 0,
         paid_method: paid || due < 0 ? root.querySelector('[data-settle="method"]').value : null };
     },
   };
@@ -76,30 +78,30 @@ window.HotelBill = (() => {
         const nights = plural(nightsBetween(b.check_in, b.check_out), 'night');
         const due = balanceOf(b), closed = ['cancelled', 'no_show'].includes(b.status);
         const rooms = b.stays.length ? `${b.stays.length === 1 ? 'Room' : 'Rooms'} ${roomsText(b)} · ` : '';
-        return `${top('fa-receipt', b.guest.name, formatMoney(b.bill_total), `${rooms}${niceDate(b.check_in, SHORT)} - ${niceDate(b.check_out, SHORT)}${b.source ? ` · ${b.source.name}` : ''}${b.sale_number ? ` · ${b.sale_number}` : ''}`)}
-          <div class="hbk-cols"><div><div class="hbk-group">${b.lines.map(l => roomLine(l, `, ${nights}`)).join('')}
-            ${b.package_name ? row(b.package_name, formatMoney(b.package_total)) : ''}</div>
+        return `${top('fa-receipt', b.guest.name, shown(b.bill_total), `${rooms}${niceDate(b.check_in, SHORT)} - ${niceDate(b.check_out, SHORT)}${b.source ? ` · ${b.source.name}` : ''}${b.sale_number ? ` · ${b.sale_number}` : ''}`)}${Currency.viewHtml(w.show, b.bill_currencies)}
+          <div class="hbk-cols"><div><div class="hbk-group">${b.lines.map(l => roomLine(l, `, ${nights}`, shown)).join('')}
+            ${b.package_name ? row(b.package_name, shown(b.package_total)) : ''}</div>
           <div class="hbk-head">Extra charges</div>
           <div class="hbk-group">${charges.map(c => `<div class="hbk-sum-row hbl-charge"><div class="htl-info"><div>${escHtml(c.name)}</div>
-            <small>${escHtml([c.quantity === 1 ? '' : `${c.quantity} x ${formatMoney(c.price)}`, c.room_name ? `Room ${c.room_name}` : '', niceDate(c.charged_on, SHORT)].filter(Boolean).join(' · '))}</small></div>
-            <b>${escHtml(formatMoney(c.total))}</b>${open ? `<button type="button" class="hbl-remove" data-remove="${c.id}" title="Remove" aria-label="Remove ${escAttr(c.name)}"><i class="fa fa-circle-minus"></i></button>` : ''}</div>`).join('')
+            <small>${escHtml([c.quantity === 1 ? '' : `${c.quantity} x ${shown(c.price)}`, c.room_name ? `Room ${c.room_name}` : '', niceDate(c.charged_on, SHORT)].filter(Boolean).join(' · '))}</small></div>
+            <b>${escHtml(shown(c.total))}</b>${open ? `<button type="button" class="hbl-remove" data-remove="${c.id}" title="Remove" aria-label="Remove ${escAttr(c.name)}"><i class="fa fa-circle-minus"></i></button>` : ''}</div>`).join('')
             || '<div class="hbk-sum-row"><span>None yet</span></div>'}</div>
           ${restaurant.length ? `<div class="hbk-head">Restaurant</div><div class="hbk-group">${restaurant.map(r => `<button type="button" class="hbk-sum-row hbl-charge hbl-meal" data-meal="${r.id}"><span class="htl-info"><span>${escHtml(r.name)}</span>
-            <small>${escHtml(mealInfo(r))}</small></span><b>${escHtml(formatMoney(r.amount))}</b><i class="fa fa-chevron-right"></i></button>`).join('')}</div>` : ''}
+            <small>${escHtml(mealInfo(r))}</small></span><b>${escHtml(shown(r.amount))}</b><i class="fa fa-chevron-right"></i></button>`).join('')}</div>` : ''}
           ${tours.length ? `<div class="hbk-head">Tours and taxis</div><div class="hbk-group">${tours.map(t => `<div class="hbk-sum-row hbl-charge"><div class="htl-info"><div>${escHtml(t.name)}</div>
-            <small>${escHtml(tourInfo(t))}</small></div><b>${escHtml(formatMoney(t.price))}</b></div>`).join('')}</div>${open ? '<p class="htl-hint">Change or cancel these in Tours &amp; Taxi.</p>' : ''}` : ''}</div>
-          <div><div class="hbk-group">${charges.length || b.discount || b.add_ons.length || restaurant.length || tours.length ? row('Subtotal', formatMoney(subtotal())) : ''}
-            ${b.discount ? row(`Discount${b.discount.type === 'percent' ? ` (${pct(b.discount.value)})` : ''} · ${b.discount.reason}`, `- ${formatMoney(b.discount.amount)}`) : ''}
-            ${b.add_ons.map(a => row(a.name, formatMoney(a.amount))).join('')}
-            ${restaurant.length ? row('Restaurant', formatMoney(b.restaurant_total)) : ''}
-            ${tours.length ? row('Tours and taxis', formatMoney(b.tours_total)) : ''}
-            ${row('Total', formatMoney(b.bill_total), 'is-strong')}${payerRow(b)}
+            <small>${escHtml(tourInfo(t))}</small></div><b>${escHtml(shown(t.price))}</b></div>`).join('')}</div>${open ? '<p class="htl-hint">Change or cancel these in Tours &amp; Taxi.</p>' : ''}` : ''}</div>
+          <div><div class="hbk-group">${charges.length || b.discount || b.add_ons.length || restaurant.length || tours.length ? row('Subtotal', shown(subtotal())) : ''}
+            ${b.discount ? row(`Discount${b.discount.type === 'percent' ? ` (${pct(b.discount.value)})` : ''} · ${b.discount.reason}`, `- ${shown(b.discount.amount)}`) : ''}
+            ${b.add_ons.map(a => row(a.name, shown(a.amount))).join('')}
+            ${restaurant.length ? row('Restaurant', shown(b.restaurant_total)) : ''}
+            ${tours.length ? row('Tours and taxis', shown(b.tours_total)) : ''}
+            ${row('Total', shown(b.bill_total), 'is-strong')}${payerRow(b, b.company, shown)}
             </div>
           ${b.company && open ? `<div class="hbk-group"><button type="button" class="hbk-sum-row hbl-charge hbl-meal" data-payer><span class="htl-info"><span>Who pays</span><small>${escHtml(payerText(b.bill_to, b))}</small></span><i class="fa fa-chevron-right"></i></button></div>` : ''}
           ${payments.length ? '<div class="hbk-head">Payments</div>' : ''}
           <div class="hbk-group">${payments.map(p => `<div class="hbk-sum-row hbl-charge"><div class="htl-info"><div>${p.amount < 0 ? 'Given back' : 'Paid'} (${METHODS[p.method] || 'Other'})</div>
-            <small>${escHtml([p.note, p.by, when(p.at)].filter(Boolean).join(' · '))}</small></div><b>${p.amount < 0 ? '+' : '-'} ${escHtml(formatMoney(Math.abs(p.amount)))}</b></div>`).join('')}
-            ${closed ? row(b.sale_number && b.paid_total > 0 ? 'Advance kept' : 'Paid', formatMoney(b.paid_total), 'is-strong') : row(due > 0 && b.sale_number ? 'On customer credit' : due < 0 ? 'To give back' : 'To pay', formatMoney(Math.abs(due)), 'is-strong')}</div>
+            <small>${escHtml([Currency.paidText(p.foreign), p.note, p.by, when(p.at)].filter(Boolean).join(' · '))}</small></div><b>${p.amount < 0 ? '+' : '-'} ${escHtml(shown(Math.abs(p.amount)))}</b></div>`).join('')}
+            ${closed ? row(b.sale_number && b.paid_total > 0 ? 'Advance kept' : 'Paid', shown(b.paid_total), 'is-strong') : row(due > 0 && b.sale_number ? 'On customer credit' : due < 0 ? 'To give back' : 'To pay', shown(Math.abs(due)), 'is-strong')}</div>
           ${open ? '' : `<p class="htl-hint">${closed ? 'This booking is closed' : 'The guest is checked out'}, so the bill cannot change.</p>`}
           ${b.bill_reopened ? '<p class="htl-hint">This bill was opened again. Make your changes, then click Finish bill to save it as a sale.</p>' : ''}</div></div>
           ${history.length ? `<details class="hbl-history"><summary>History</summary><div class="hbk-group">${history.map(h => `<div class="hbk-sum-row hbl-charge"><div class="htl-info"><div>${escHtml(h.text)}</div>
@@ -228,15 +230,17 @@ window.HotelBill = (() => {
         const take = w.type === 'take';
         return `${b.paid_total > 0 ? `<div class="htl-seg hbl-seg" role="group" aria-label="Payment">${[['take', 'Take payment'], ['back', 'Give back']].map(([k, v]) => `<button type="button" class="htl-seg-btn${k === w.type ? ' active' : ''}" aria-pressed="${k === w.type}" data-type="${k}">${v}</button>`).join('')}</div>` : ''}
           <div class="hbk-group">${row('Total', formatMoney(b.bill_total))}${payerRow(b)}${row('Paid', formatMoney(b.paid_total))}${row(balanceOf(b) < 0 ? 'To give back' : 'To pay', formatMoney(Math.abs(balanceOf(b))), 'is-strong')}</div>
+          ${Currency.html(take ? { field: '#hbl-amount', due: limit(), rates: b.currencies } : { field: '#hbl-amount', tooMuch: Math.max(0, -balanceOf(b)), held: b.foreign_paid || [] })}
           <div class="rst-pow-grid"><label class="mac-field">${req('Amount')}<input type="number" class="po-field-input" id="hbl-amount" min="0" step="0.01" value="${limit() > 0 && (take || balanceOf(b) < 0) ? Math.min(limit(), Math.abs(balanceOf(b))).toFixed(2) : ''}" placeholder="0.00" data-wheel-blur></label>
             <div class="mac-field"><label for="hbl-method">${take ? 'Paid by' : 'Given back by'}</label><select class="po-field-input" id="hbl-method">${methodOptions}</select></div></div>
           ${take ? '<label class="mac-field hfd-date">Note<input type="text" class="po-field-input" id="hbl-reason" maxlength="200" placeholder="Optional"></label>' : reasonHtml('', ['Paid too much', 'Entered by mistake', 'Complaint'])}`;
       },
       footer: () => btn('back', 'Back') + btn('save', w.type === 'take' ? 'Take payment' : 'Give back', 'po-btn-primary'),
-      check: () => !(val('#hbl-amount') > 0) ? 'Enter the amount.' : val('#hbl-amount') > limit() ? (w.type === 'take' ? 'The payment cannot be more than what is left to pay.' : 'You cannot give back more than the guest has paid.')
+      check: () => !(val('#hbl-amount') > 0) ? 'Enter the amount.' : typedPay().most !== null && typedPay().amount > typedPay().most ? `The guest has paid ${formatMoney(typedPay().most, { currency: typedPay().currency })}. You cannot give back more than that.`
+        : typedPay().value > limit() ? (w.type === 'take' ? 'The payment cannot be more than what is left to pay.' : 'You cannot give back more than the guest has paid.')
         : w.type === 'back' && !val('#hbl-reason') ? 'Enter a reason.' : '',
       send: b => API.hotelBillDo(b.id, w.type === 'take' ? 'payments' : 'give-back',
-        { amount: Number(val('#hbl-amount')), method: val('#hbl-method'), note: val('#hbl-reason') || null, paid_total: b.paid_total, today: today() }),
+        { amount: typedPay().amount, currency: typedPay().currency, rate: typedPay().rate, method: val('#hbl-method'), note: val('#hbl-reason') || null, paid_total: b.paid_total, today: today() }),
       done: () => w.type === 'take' ? 'Payment saved' : 'Money given back',
     },
 
@@ -268,7 +272,7 @@ window.HotelBill = (() => {
       title: () => 'Print Bill', size: 'is-narrow',
       html: () => {
         const { booking: b, open, restaurant } = w.bill;
-        return `${top('fa-print', b.guest.name, formatMoney(b.bill_total), b.sale_number || b.reference)}
+        return `${top('fa-print', b.guest.name, shown(b.bill_total), b.sale_number || b.reference)}${Currency.viewHtml(w.show, b.bill_currencies)}
           <div class="hbk-packs" role="radiogroup" aria-label="Paper">${[['a4', 'A4 page', 'Print, PDF or share'], ['receipt', 'Receipt', 'Receipt printer']].map(([k, name, text]) => `<button type="button" class="hbk-pack${k === w.paper ? ' is-on' : ''}" role="radio" aria-checked="${k === w.paper}" data-paper="${k}">
             <i class="fa ${k === w.paper ? 'fa-circle-check' : 'fa-circle'}"></i><b>${name}</b><small>${text}</small></button>`).join('')}</div>
           ${restaurant.length ? `<div class="hbk-head">Restaurant orders</div><div class="htl-seg hbl-seg" role="group" aria-label="Restaurant orders">${[[true, 'Every dish'], [false, 'Only the total']].map(([on, text]) => `<button type="button" class="htl-seg-btn${on === w.dishes ? ' active' : ''}" aria-pressed="${on === w.dishes}" data-dishes="${on}">${text}</button>`).join('')}</div>` : ''}
@@ -277,6 +281,9 @@ window.HotelBill = (() => {
       footer: () => (w.left ? btn('close', 'Not now') : btn('back', 'Back')) + (w.paper === 'a4' ? btn('pdf', 'Save PDF') : '') + (!w.bill.open && w.bill.booking.status === 'checked_out' ? btn('message', 'Send') : '') + btn('do_print', 'Print', 'po-btn-primary'),
     },
   };
+  const typedPay = () => ({ most: null, ...Currency.read($('#hbl-form'), '#hbl-amount') });
+  /** Bill amounts in the currency that was chosen to look at. */
+  const shown = v => Currency.show(v, w.show, w.bill.booking.bill_currencies);
   /** The most that can be taken, or given back. */
   const limit = () => w.type === 'take' ? Math.max(0, balanceOf(w.bill.booking)) : w.bill.booking.paid_total;
   const btn = (act, text, cls = 'po-btn-ghost') => `<button type="button" class="${cls}" data-hbl-act="${act}">${text}</button>`;
@@ -285,6 +292,7 @@ window.HotelBill = (() => {
 
   function draw(step, slide = '') {
     const s = STEPS[step];
+    if (w.show && !w.bill.booking.bill_currencies?.[w.show]) w.show = ''; // the rate was removed meanwhile
     const change = () => {
       w.step = step;
       win.className = `mac-window rst-pow-window hbk-window ${s.size || ''}`;
@@ -317,7 +325,7 @@ window.HotelBill = (() => {
     const restore = _rstPoBtnBusy(button, 'Saving...');
     let res;
     try { res = await task(); } finally { busy = false; restore(); }
-    if (res.body?.errors?.paid_total || res.body?.errors?.total) { // changed on another PC, or this payment was saved before the connection dropped
+    if (res.body?.errors?.paid_total || res.body?.errors?.total || res.body?.errors?.rate) { // changed on another PC, or this payment was saved before the connection dropped
       const fresh = await API.hotelBill(w.bill.booking.id, today());
       if (fresh.status === 200) {
         w.bill = fresh.body.data;
@@ -347,7 +355,7 @@ window.HotelBill = (() => {
     try {
       if (as !== 'pdf') { try { localStorage.setItem(PAPER_KEY, as); } catch (_) {} }
       if (w.bill.restaurant.length) { try { localStorage.setItem(DISHES_KEY, w.dishes ? '1' : '0'); } catch (_) {} }
-      await window.HotelPrint[as](w.bill, { dishes: w.dishes });
+      await window.HotelPrint[as](w.bill, { dishes: w.dishes, currency: w.show });
     } catch (err) {
       showError(`Could not ${as === 'pdf' ? 'save' : 'print'} the bill. ${err?.message || 'Try again.'}`);
     } finally { busy = false; restore(); }
@@ -384,7 +392,7 @@ window.HotelBill = (() => {
       if (icon) icon.className = was;
     }
     if (res.status !== 200) { toast(errorOf(res, 'Could not load the bill'), 'error'); return false; }
-    w = { bill: res.body.data, step: 'bill', onClose, charge: null, meal: null, type: 'percent', paper: lastPaper(), dishes: lastDishes(), left: toPrint };
+    w = { bill: res.body.data, step: 'bill', onClose, charge: null, meal: null, type: 'percent', paper: lastPaper(), dishes: lastDishes(), show: '', left: toPrint };
     draw(toPrint ? 'print' : 'bill');
     _rstPoWinShow($('#hbl-modal'));
     return true;
@@ -442,6 +450,11 @@ window.HotelBill = (() => {
       const item = w.bill.items.find(i => i.id === Number(hit('item')));
       $('#hbl-name').value = item.name;
       $('#hbl-price').value = item.price;
+    } else if (hit('show') !== undefined && hit('show') !== null) {
+      w.show = hit('show');
+      draw(w.step);
+      form.querySelector('[data-show].active').focus({ preventScroll: true });
+      return;
     } else if (hit('paper')) {
       w.paper = hit('paper');
       draw('print');

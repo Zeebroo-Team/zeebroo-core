@@ -50,6 +50,8 @@ class PosCashDrawerService
             'cash_sales'        => round($cashSales, 2),
             'job_cash'          => $jobCash,
             'hotel_cash'        => $hotelCash,
+            // USD and EUR notes from hotel guests: not in cash_sales or balance, counted on their own
+            'foreign_cash'      => \Modules\Hotel\Services\HotelPaymentService::foreignCashForDate($business, $date),
             // Already inside cash_sales; null when there is nothing to show on its own line
             'tour_cash'         => app(\Modules\Hotel\Services\HotelTourMoneyService::class)->cash($business, $date),
             'total_withdrawals' => round($totalWithdrawals, 2),
