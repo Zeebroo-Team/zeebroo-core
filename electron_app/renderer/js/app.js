@@ -12314,6 +12314,7 @@ function _notifNavigate(n) {
     case 'ingredient_expiring':
     case 'ingredient_check':
       _rstIngr.soonOnly = true;
+      _rstIngr.page = 1;
       $('#rst-ingr-search').value = '';
       activateTab('inventory');
       switchInvView('ingredients');
@@ -53505,14 +53506,20 @@ async function rstLoadOrders(search, status, page) {
   if (!area) return;
   area.innerHTML = '<div class="finance-loading"><i class="fa fa-spinner fa-spin"></i> Loading…</div>';
 
-  const res = await API.rstOrders(_rst.search, _rst.status, _rst.page, $('#rst-order-type')?.value || 'all');
+  const seq = _rst.seq = (_rst.seq || 0) + 1;
+  const res = await API.rstOrders(_rst.search, _rst.status, _rst.page, $('#rst-order-type')?.value || 'all', HotelPager.size());
+  if (seq !== _rst.seq) return; // another page or filter was picked meanwhile
+  const foot = $('#rst-orders-footer');
   if (res.status !== 200) {
+    HotelPager.paint(foot, null);
     area.innerHTML = '<div class="finance-empty"><div class="finance-empty-icon"><i class="fa fa-triangle-exclamation"></i></div><p>Failed to load orders</p></div>';
     return;
   }
 
   const { data: orders = [], meta = {}, status_counts = {}, currency = '' } = res.body;
   _rst.currency = currency;
+  const pages = HotelPager.read(meta, orders.length);
+  _rst.page = pages.current_page;
 
   // Update status tab counts
   const total = Object.values(status_counts).reduce((s, c) => s + c, 0);
@@ -53524,7 +53531,7 @@ async function rstLoadOrders(search, status, page) {
 
   if (!orders.length) {
     area.innerHTML = '<div class="finance-empty"><div class="finance-empty-icon"><i class="fa fa-list-check"></i></div><p>No orders found</p></div>';
-    $('#rst-orders-footer').textContent = '';
+    HotelPager.paint(foot, null);
     return;
   }
 
@@ -53552,9 +53559,9 @@ async function rstLoadOrders(search, status, page) {
     area.appendChild(row);
   });
 
-  const foot = $('#rst-orders-footer');
-  if (foot) foot.textContent = `${meta.total || orders.length} order${meta.total !== 1 ? 's' : ''} · Page ${meta.current_page || 1} of ${meta.last_page || 1}`;
+  HotelPager.paint(foot, pages, ['order', 'orders']);
 }
+if ($('#rst-orders-footer')) HotelPager.mount($('#rst-orders-footer'), page => rstLoadOrders(undefined, undefined, page), $('#rst-orders-area'));
 
 // ── Order Detail Modal ────────────────────────────────────────────────────────
 
@@ -56379,10 +56386,17 @@ async function rstMiLoad(q, status, catId, page) {
   _rstMi.catId  = catId  ?? _rstMi.catId;
   _rstMi.page   = page   ?? _rstMi.page;
 
-  const res = await API.rstMenuItems(_rstMi.q, _rstMi.status, _rstMi.catId || null, _rstMi.page);
-  if (res.status !== 200) { toast('Failed to load menu items', 'error'); return; }
+  const seq = _rstMi.seq = (_rstMi.seq || 0) + 1;
+  const res = await API.rstMenuItems(_rstMi.q, _rstMi.status, _rstMi.catId || null, _rstMi.page, HotelPager.size());
+  if (seq !== _rstMi.seq) return; // another page or filter was picked meanwhile
+  if (res.status !== 200) {
+    _rstMi.page = _rstMi.meta.current_page || 1; // still the page on screen
+    toast('Failed to load menu items', 'error');
+    return;
+  }
   _rstMi.items = res.body?.data || [];
-  _rstMi.meta  = res.body?.meta || {};
+  _rstMi.meta  = HotelPager.read(res.body?.meta, _rstMi.items.length);
+  _rstMi.page  = _rstMi.meta.current_page;
   _rstMiRender();
 }
 
@@ -56401,8 +56415,7 @@ function _rstMiRender() {
       <i class="fa fa-utensils"></i>
       <p>No menu items found.</p>
     </div>`;
-    $('#rst-mi-footer').textContent = '';
-    $('#rst-mi-pagination').innerHTML = '';
+    HotelPager.paint($('#rst-mi-footer'), null);
     return;
   }
 
@@ -56462,31 +56475,12 @@ function _rstMiRender() {
     });
   });
 
-  // Footer + pagination
-  const meta = _rstMi.meta;
-  const avail = items.filter(i => i.is_available).length;
-  $('#rst-mi-footer').textContent = `${meta.total ?? items.length} item${(meta.total ?? items.length) !== 1 ? 's' : ''} · ${avail} available`;
-
-  _rstMiRenderPagination(meta.current_page || 1, meta.last_page || 1);
+  // How many are available is only known when every item is here
+  const extra = _rstMi.meta.last_page === 1 ? `${items.filter(i => i.is_available).length} available` : '';
+  HotelPager.paint($('#rst-mi-footer'), _rstMi.meta, ['item', 'items'], { extra });
 }
 
-function _rstMiRenderPagination(cur, last) {
-  const pg = $('#rst-mi-pagination');
-  if (last <= 1) { pg.innerHTML = ''; return; }
-  let html = `<button class="rst-mi-page-btn" ${cur <= 1 ? 'disabled' : ''} data-page="${cur - 1}"><i class="fa fa-chevron-left"></i></button>`;
-  for (let p = 1; p <= last; p++) {
-    if (last <= 7 || p === 1 || p === last || Math.abs(p - cur) <= 1) {
-      html += `<button class="rst-mi-page-btn ${p === cur ? 'active' : ''}" data-page="${p}">${p}</button>`;
-    } else if (Math.abs(p - cur) === 2) {
-      html += `<span style="padding:4px 2px;color:var(--text-muted)">…</span>`;
-    }
-  }
-  html += `<button class="rst-mi-page-btn" ${cur >= last ? 'disabled' : ''} data-page="${cur + 1}"><i class="fa fa-chevron-right"></i></button>`;
-  pg.innerHTML = html;
-  pg.querySelectorAll('.rst-mi-page-btn:not(:disabled)').forEach(b => {
-    b.addEventListener('click', () => rstMiLoad(null, null, null, +b.dataset.page));
-  });
-}
+if ($('#rst-mi-footer')) HotelPager.mount($('#rst-mi-footer'), page => rstMiLoad(null, null, null, page), $('#rst-mi-grid'));
 
 // ── Category filter select ───────────────────────────────────────────────────
 async function _rstMiPopulateCatFilter() {
@@ -57073,7 +57067,7 @@ $('#rst-mc-edit-del')?.addEventListener('click', async () => {
 // Restaurant — Ingredients
 // ══════════════════════════════════════════════════════════════════════════════
 
-const _rstIngr = { items: [], searchTimer: null, soonOnly: false };
+const _rstIngr = { items: [], page: 1, searchTimer: null, soonOnly: false };
 
 async function rstIngrLoad(q = '') {
   const res = await API.rstIngredients(q);
@@ -57096,10 +57090,12 @@ function _rstIngrRender() {
     tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;padding:32px;color:var(--text-muted)">
       <i class="fa fa-boxes-stacked" style="font-size:24px;display:block;margin-bottom:8px;opacity:.4"></i>${_rstIngr.soonOnly ? 'Nothing expires soon' : 'No ingredients found'}
     </td></tr>`;
-    $('#rst-ingr-footer').textContent = '';
+    HotelPager.paint($('#rst-ingr-footer'), null);
     return;
   }
-  tbody.innerHTML = items.map(i => {
+  const { rows, meta } = HotelPager.slice(items, _rstIngr.page); // the server sends every ingredient
+  _rstIngr.page = meta.current_page;
+  tbody.innerHTML = rows.map(i => {
     const qtyClass = i.is_low_stock ? 'rst-ingr-qty rst-ingr-qty-low' : 'rst-ingr-qty rst-ingr-qty-ok';
     const badge = i.low_stock_threshold != null
       ? (i.is_low_stock
@@ -57144,17 +57140,18 @@ function _rstIngrRender() {
   });
 
   const low = items.filter(i => i.is_low_stock).length;
-  $('#rst-ingr-footer').textContent = `${items.length} ingredient${items.length !== 1 ? 's' : ''}${low ? ` · ${low} low stock` : ''}`;
+  HotelPager.paint($('#rst-ingr-footer'), meta, ['ingredient', 'ingredients'], { extra: low ? `${low} low stock` : '' });
 }
+if ($('#rst-ingr-footer')) HotelPager.mount($('#rst-ingr-footer'), page => { _rstIngr.page = page; _rstIngrRender(); }, $('#rst-ingr-table'));
 
 // Search
 $('#rst-ingr-search')?.addEventListener('input', function () {
   clearTimeout(_rstIngr.searchTimer);
-  _rstIngr.searchTimer = setTimeout(() => rstIngrLoad(this.value.trim()), 320);
+  _rstIngr.searchTimer = setTimeout(() => { _rstIngr.page = 1; rstIngrLoad(this.value.trim()); }, 320);
 });
 
 const _rstIngrReload = () => rstIngrLoad($('#rst-ingr-search').value.trim());
-$('#rst-ingr-soon-btn')?.addEventListener('click', () => { _rstIngr.soonOnly = !_rstIngr.soonOnly; _rstIngrRender(); });
+$('#rst-ingr-soon-btn')?.addEventListener('click', () => { _rstIngr.soonOnly = !_rstIngr.soonOnly; _rstIngr.page = 1; _rstIngrRender(); });
 $('#rst-ingr-count-btn')?.addEventListener('click', () => window.RstStock.count(_rstIngrReload));
 
 ['#rst-ingr-add-unit', '#rst-ingr-edit-unit', '#rst-po-status-sel', '#rst-grn-payment'].forEach(id => window.SearchSelect?.enhance($(id), { searchText: 'Search units...' }));
@@ -57296,17 +57293,30 @@ $('#rst-ingr-stockin-save')?.addEventListener('click', async () => {
 });
 
 // ── Transaction History ───────────────────────────────────────────────────────
-async function _rstIngrOpenTxn(ing) {
+const _rstIngrTxn = { ing: null, seq: 0 };
+
+function _rstIngrOpenTxn(ing) {
+  _rstIngrTxn.ing = ing;
   $('#rst-ingr-txn-subhdr').textContent = `${ing.name} · ${ing.quantity} ${ing.unit} in stock`;
   $('#rst-ingr-txn-tbody').innerHTML = `<tr><td colspan="5" style="text-align:center;padding:24px;color:var(--text-muted)">Loading…</td></tr>`;
+  HotelPager.paint($('#rst-ingr-txn-pager'), null);
   $('#rst-ingr-txn-modal').style.display = 'flex';
+  _rstIngrLoadTxn(1);
+}
 
-  const res = await API.rstIngredientTransactions(ing.id);
+async function _rstIngrLoadTxn(page) {
+  const { ing } = _rstIngrTxn;
+  const seq = ++_rstIngrTxn.seq;
+  const res = await API.rstIngredientTransactions(ing.id, page, HotelPager.size());
+  if (seq !== _rstIngrTxn.seq) return; // another page or ingredient was opened meanwhile
+  const pager = $('#rst-ingr-txn-pager');
   if (res.status !== 200) {
+    HotelPager.paint(pager, null);
     $('#rst-ingr-txn-tbody').innerHTML = `<tr><td colspan="5" style="text-align:center;padding:24px;color:#dc2626">Failed to load.</td></tr>`;
     return;
   }
   const rows = res.body?.data || [];
+  HotelPager.paint(pager, rows.length ? HotelPager.read(res.body, rows.length) : null, ['entry', 'entries']);
   if (!rows.length) {
     $('#rst-ingr-txn-tbody').innerHTML = `<tr><td colspan="5" style="text-align:center;padding:24px;color:var(--text-muted)">No transactions yet.</td></tr>`;
     return;
@@ -57327,6 +57337,7 @@ async function _rstIngrOpenTxn(ing) {
     </tr>`;
   }).join('');
 }
+if ($('#rst-ingr-txn-pager')) HotelPager.mount($('#rst-ingr-txn-pager'), _rstIngrLoadTxn, $('#rst-ingr-txn-table'));
 $('#rst-ingr-txn-close')?.addEventListener('click', () => { $('#rst-ingr-txn-modal').style.display = 'none'; });
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -57335,6 +57346,9 @@ $('#rst-ingr-txn-close')?.addEventListener('click', () => { $('#rst-ingr-txn-mod
 
 const _rstPo = {
   list:          [],
+  meta:          null,   // pages of the list, null when it is empty
+  page:          1,
+  seq:           0,
   status:        'all',
   searchTimer:   null,
   activePo:      null,   // currently shown PO detail
@@ -57347,19 +57361,26 @@ const _rstPo = {
 // ── Load list ─────────────────────────────────────────────────────────────────
 async function rstPoLoad(status, page) {
   _rstPo.status   = status ?? _rstPo.status;
+  _rstPo.page     = page   ?? _rstPo.page;
   // Opened from Inventory now, so the Restaurant tab may not have set its currency yet
   _rstPo.currency = _rst.currency || _rstPos.currency || state.currency || '';
 
   const tbody = $('#rst-po-tbody');
   if (tbody) tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;padding:24px;color:var(--text-muted)"><i class="fa fa-spinner fa-spin"></i> Loading…</td></tr>`;
 
-  const res = await API.rstPoList(_rstPo.status, page || 1, ($('#rst-po-search')?.value || '').trim());
+  const seq = ++_rstPo.seq;
+  const res = await API.rstPoList(_rstPo.status, _rstPo.page, ($('#rst-po-search')?.value || '').trim(), HotelPager.size());
+  if (seq !== _rstPo.seq) return; // another page or filter was picked meanwhile
   if (res.status !== 200) {
+    _rstPo.list = [];
+    HotelPager.paint($('#rst-po-footer'), null);
     if (tbody) tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;padding:24px;color:#dc2626">Failed to load</td></tr>`;
     return;
   }
 
   _rstPo.list = res.body?.data || [];
+  _rstPo.meta = HotelPager.read(res.body?.meta, _rstPo.list.length);
+  _rstPo.page = _rstPo.meta.current_page;
   _rstPoRenderList();
 
   // Highlight active status tab
@@ -57375,7 +57396,7 @@ function _rstPoRenderList() {
     if (tbody)  tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;padding:40px;color:var(--text-muted)">
       <i class="fa fa-file-invoice" style="font-size:24px;display:block;margin-bottom:8px;opacity:.3"></i>No purchase orders found
     </td></tr>`;
-    if (footer) footer.textContent = '0 records';
+    if (footer) HotelPager.paint(footer, null);
     return;
   }
 
@@ -57396,8 +57417,9 @@ function _rstPoRenderList() {
     });
   }
 
-  if (footer) footer.textContent = `${_rstPo.list.length} record${_rstPo.list.length !== 1 ? 's' : ''}`;
+  if (footer) HotelPager.paint(footer, _rstPo.meta, ['order', 'orders']);
 }
+if ($('#rst-po-footer')) HotelPager.mount($('#rst-po-footer'), page => rstPoLoad(undefined, page), $('#rst-po-tbody').closest('table'));
 
 // ── Detail panel ──────────────────────────────────────────────────────────────
 async function _rstPoSelectPo(id) {
@@ -57801,7 +57823,7 @@ $('#rst-po-modal-save')?.addEventListener('click', async () => {
   const po = res.body?.data;
   _rstPo.activePo = po;
   _rstPoRenderDetail(po);
-  rstPoLoad(_rstPo.status);
+  rstPoLoad(_rstPo.status, id ? undefined : 1); // a new one is on the first page
 });
 
 // ── Receive Goods (GRN) modal ─────────────────────────────────────────────────

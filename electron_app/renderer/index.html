@@ -7894,7 +7894,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
                 </tbody>
               </table>
             </div>
-            <div class="finance-footer"><span id="rst-po-footer"></span></div>
+            <div class="finance-footer"><div class="htl-pager" id="rst-po-footer"></div></div>
           </div>
 
           <!-- Right: detail -->
@@ -7990,7 +7990,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             </tbody>
           </table>
         </div>
-        <div class="finance-footer"><span id="rst-ingr-footer"></span></div>
+        <div class="finance-footer"><div class="htl-pager" id="rst-ingr-footer"></div></div>
       </div>
 
 
@@ -12875,7 +12875,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             </div>
           </div>
         </div>
-        <div class="finance-footer"><span id="rst-orders-footer"></span></div>
+        <div class="finance-footer"><div class="htl-pager" id="rst-orders-footer"></div></div>
       </div>
 
       <!-- ── Tables (Floor) view ── -->
@@ -12942,11 +12942,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           </div>
         </div>
         <div class="finance-footer rsv-footer">
-          <span id="rst-reservations-footer"></span>
-          <span class="rsv-pager" id="rst-reservations-pager" style="display:none">
-            <button type="button" data-rsv-page="-1" title="Previous page"><i class="fa fa-chevron-left"></i></button>
-            <button type="button" data-rsv-page="1" title="Next page"><i class="fa fa-chevron-right"></i></button>
-          </span>
+          <div class="htl-pager" id="rst-reservations-pager"></div>
         </div>
       </div>
 
@@ -12987,7 +12983,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <div class="rwg-tiles" id="rwg-tiles"></div>
           <div class="finance-cards-area" id="rwg-list"></div>
         </div>
-        <div class="finance-footer rwg-footer" id="rwg-footer"></div>
+        <div class="finance-footer"><div class="htl-pager" id="rwg-footer"></div></div>
       </div>
 
       <!-- ── Reports view (js/restaurant-reports.js) ── -->
@@ -13074,10 +13070,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <div id="rst-mi-grid" class="rst-mi-grid"></div>
         </div>
         <!-- Pagination + footer -->
-        <div class="finance-footer" style="display:flex;justify-content:space-between;align-items:center">
-          <span id="rst-mi-footer"></span>
-          <div id="rst-mi-pagination" style="display:flex;gap:6px"></div>
-        </div>
+        <div class="finance-footer"><div class="htl-pager" id="rst-mi-footer"></div></div>
       </div>
 
       <!-- ── Menu Categories view ── -->
@@ -13637,11 +13630,11 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <button class="fin-subnav-btn" data-hotel="reports"><i class="fa fa-chart-column"></i> Reports</button>
         </div>
         <!-- What the status colours mean, for the open view -->
-        <div class="htl-legend" data-for="desk" aria-label="Status colours"><span><i class="is-next"></i>Arrives today</span><span><i class="is-dirty"></i>Not arrived</span><span><i class="is-ready"></i>In house</span><span><i class="is-ooo"></i>Should have left</span></div>
-        <div class="htl-legend" data-for="calendar" aria-label="Status colours"><span><i class="is-ready"></i>In house</span><span><i class="is-next"></i>Coming</span><span><i class="is-past"></i>Ended</span><span><i class="is-ooo"></i>Full</span><span><i class="is-special"></i>Special price</span></div>
-        <div class="htl-legend" data-for="bookings" aria-label="Status colours"><span><i class="is-next"></i>Confirmed</span><span><i class="is-dirty"></i>Not arrived</span><span><i class="is-ready"></i>In house</span><span><i class="is-ooo"></i>Should have left</span><span><i class="is-past"></i>Ended</span><span><i class="is-ooo"></i>Cancelled</span></div>
-        <div class="htl-legend" data-for="housekeeping" aria-label="Status colours"><span><i class="is-dirty"></i>To clean</span><span><i class="is-next"></i>Being cleaned</span><span><i class="is-ready"></i>Clean</span></div>
-        <div class="htl-legend" data-for="rooms" aria-label="Status colours"><span><i class="is-ready"></i>Vacant, clean</span><span><i class="is-next"></i>Occupied</span><span><i class="is-dirty"></i>Dirty</span><span><i class="is-ooo"></i>Out of order</span></div>
+        <div class="htl-legend" data-for="desk" aria-label="Status colours"><span title="Arrives today"><i class="is-next"></i>Arrives today</span><span title="Not arrived"><i class="is-dirty"></i>Not arrived</span><span title="In house"><i class="is-ready"></i>In house</span><span title="Should have left"><i class="is-ooo"></i>Should have left</span></div>
+        <div class="htl-legend" data-for="calendar" aria-label="Status colours"><span title="In house"><i class="is-ready"></i>In house</span><span title="Coming"><i class="is-next"></i>Coming</span><span title="Ended"><i class="is-past"></i>Ended</span><span title="Full"><i class="is-ooo"></i>Full</span><span title="Special price"><i class="is-special"></i>Special price</span></div>
+        <div class="htl-legend" data-for="bookings" aria-label="Status colours"><span title="Confirmed"><i class="is-next"></i>Confirmed</span><span title="Not arrived"><i class="is-dirty"></i>Not arrived</span><span title="In house"><i class="is-ready"></i>In house</span><span title="Should have left"><i class="is-ooo"></i>Should have left</span><span title="Ended"><i class="is-past"></i>Ended</span><span title="Cancelled"><i class="is-called-off"></i>Cancelled</span></div>
+        <div class="htl-legend" data-for="housekeeping" aria-label="Status colours"><span title="To clean"><i class="is-dirty"></i>To clean</span><span title="Being cleaned"><i class="is-next"></i>Being cleaned</span><span title="Clean"><i class="is-ready"></i>Clean</span></div>
+        <div class="htl-legend" data-for="rooms" aria-label="Status colours"><span title="Vacant, clean"><i class="is-ready"></i>Vacant, clean</span><span title="Occupied"><i class="is-next"></i>Occupied</span><span title="Dirty"><i class="is-dirty"></i>Dirty</span><span title="Out of order"><i class="is-ooo"></i>Out of order</span></div>
         <button class="rgd-launch" type="button" data-rgd-tab="hotel" title="Guide - how to use the Hotel tab" aria-label="Open the Hotel guide"><i class="fa fa-circle-question"></i></button>
       </div>
 
@@ -27589,6 +27582,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <tbody id="rst-ingr-txn-tbody"></tbody>
       </table>
     </div>
+    <div class="rst-ingr-txn-foot"><div class="htl-pager" id="rst-ingr-txn-pager"></div></div>
   </div>
 </div>
 
@@ -29587,6 +29581,7 @@ def zeebroo_webhook():
 <script src="js/refresh-spin.js"></script>
 <script src="js/api.js"></script>
 <script src="js/search-select.js"></script>
+<script src="js/hotel-pager.js"></script>
 <script src="js/app.js"></script>
 <script src="js/variants.js"></script>
 <script src="js/installments.js"></script>
@@ -29612,7 +29607,6 @@ def zeebroo_webhook():
 <script src="js/restaurant-expiry.js"></script>
 <script src="js/restaurant-reports.js"></script>
 <script src="js/restaurant-waste.js"></script>
-<script src="js/hotel-pager.js"></script>
 <script src="js/hotel-tab.js"></script>
 <script src="js/hotel-reports.js"></script>
 <script src="js/hotel-rooms.js"></script>

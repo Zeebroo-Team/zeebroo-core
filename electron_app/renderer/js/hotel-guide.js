@@ -353,6 +353,7 @@ window.HotelGuide = (() => {
         { color: '#34c759', name: 'In house', text: 'The guest is staying in the hotel now.' },
         { color: '#ff3b30', name: 'Should have left', text: 'The departure date is over, but there is no check-out yet.' },
         { color: '#8e8e93', name: 'Ended', text: 'The guest checked out or did not come.' },
+        { color: '#af52de', name: 'Cancelled', text: 'The booking was cancelled. The rooms are free for other guests.' },
       ] },
       aside: {
         icon: 'fa-lightbulb', title: 'Good to know', lead: 'You cannot sell the same room twice.',

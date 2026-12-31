@@ -109,7 +109,7 @@ body.dark :is(.ros-badge, .ros-left).is-none { color: #f87171; }
 .ros-grns tbody tr:hover, .ros-grns tbody tr:focus-visible { outline: none; background: color-mix(in srgb, var(--accent) 7%, transparent); }
 .ros-grns tr.is-loading { opacity: .6; }
 .ros-items { max-width: 380px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ros-more { text-align: center; }
+.ros-pages { margin-top: 12px; }
 .ros-list-sum { gap: 16px; align-self: center; }
 .ros-list-sum b { color: var(--mac-text); font-variant-numeric: tabular-nums; }
 .ros-val { min-width: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; }

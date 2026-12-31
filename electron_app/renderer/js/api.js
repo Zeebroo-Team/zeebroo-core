@@ -641,7 +641,7 @@ const API = (() => {
     // Restaurant Orders
     rstBootstrap:      ()                 => request('GET',   '/restaurant/orders/bootstrap'),
     rstItemStatuses:   (qs)              => request('GET',   `/restaurant/orders/item-statuses?${qs}`),
-    rstOrders:         (q, status, page, type) => request('GET', `/restaurant/orders?q=${encodeURIComponent(q||'')}&status=${status||'all'}&page=${page||1}&type=${type||'all'}`),
+    rstOrders:         (q, status, page, type, per) => request('GET', `/restaurant/orders?q=${encodeURIComponent(q||'')}&status=${status||'all'}&page=${page||1}&type=${type||'all'}${_qsExtra({ per_page: per })}`),
     rstUpdateDelivery: (id, body)         => request('PATCH', `/restaurant/orders/${id}/delivery`, body),
     rstBillDiscount:   (orderIds, body)   => request('POST',  '/restaurant/orders/discount', { order_ids: orderIds, ...body }),
     rstOrderCharges:   (id, waived)       => request('PATCH', `/restaurant/orders/${id}/charges`, { service_charge_waived: !!waived }),
@@ -652,7 +652,7 @@ const API = (() => {
     rstSaveDeliveryServices: (body)       => request('PUT',   '/restaurant/delivery-services', body),
     // Outsourced items (js/restaurant-outsource.js): their stock, GRNs, returns and waste
     rstOutsourceItems:      ()          => request('GET',   '/restaurant/outsource/items'),
-    rstOutsourceGrns:       (f = {})    => request('GET',   `/restaurant/outsource/grns?page=${f.page || 1}${_qsExtra({ q: f.q, payment: f.payment, supplier_id: f.supplier_id, from: f.from, to: f.to })}`),
+    rstOutsourceGrns:       (f = {})    => request('GET',   `/restaurant/outsource/grns?page=${f.page || 1}${_qsExtra({ q: f.q, payment: f.payment, supplier_id: f.supplier_id, from: f.from, to: f.to, per_page: f.per_page })}`),
     rstOutsourceGrn:        (body)      => request('POST',  '/restaurant/outsource/grns', body),
     rstOutsourceReturnable: (grnId)     => request('GET',   `/restaurant/outsource/grns/${grnId}/returnable`),
     rstOutsourceReturn:     (grnId, body) => request('POST', `/restaurant/outsource/grns/${grnId}/return`, body),
@@ -683,9 +683,10 @@ const API = (() => {
     rstChargeToRoom:   (body)             => request('POST',   '/restaurant/orders/charge-to-room', body),
 
     // Restaurant Menu Items
-    rstMenuItems:       (q, status, catId, page) => {
+    rstMenuItems:       (q, status, catId, page, per) => {
       const p = new URLSearchParams({ q: q||'', status: status||'all', page: page||1 });
       if (catId) p.set('category', catId);
+      if (per) p.set('per_page', per);
       return request('GET', `/restaurant/menu-items?${p}`);
     },
     rstCreateMenuItem:  (body)      => request('POST',   '/restaurant/menu-items', body),
@@ -733,12 +734,12 @@ const API = (() => {
     rstSaveStockCount:          (body)      => request('POST',   '/restaurant/stock-counts', body),
     rstIngredientExpiry:        (id, body)  => request('PUT',    `/restaurant/ingredients/${id}/expiry`, body),
     rstIngredientExpiryWaste:   (id, batch) => request('POST',   `/restaurant/ingredients/${id}/expiry/${batch}/waste`, {}),
-    rstIngredientTransactions:  (id)        => request('GET',    `/restaurant/ingredients/${id}/transactions`),
-    rstWasteList:               (f = {})    => request('GET',    `/restaurant/waste?from=${f.from}&to=${f.to}${_qsExtra({ tz: f.tz, source: f.source, reason: f.reason, q: f.q, page: f.page })}`),
+    rstIngredientTransactions:  (id, page, per) => request('GET', `/restaurant/ingredients/${id}/transactions?page=${page||1}${_qsExtra({ per_page: per })}`),
+    rstWasteList:               (f = {})    => request('GET',    `/restaurant/waste?from=${f.from}&to=${f.to}${_qsExtra({ tz: f.tz, source: f.source, reason: f.reason, q: f.q, page: f.page, per_page: f.per_page })}`),
     rstWasteEntry:              (id, tz)    => request('GET',    `/restaurant/waste/${id}${tz ? `?tz=${encodeURIComponent(tz)}` : ''}`),
 
     // Ingredient Purchase Orders
-    rstPoList:       (status, page, q) => request('GET', `/restaurant/purchase-orders?status=${status||'all'}&page=${page||1}&q=${encodeURIComponent(q||'')}`),
+    rstPoList:       (status, page, q, per) => request('GET', `/restaurant/purchase-orders?status=${status||'all'}&page=${page||1}&q=${encodeURIComponent(q||'')}${_qsExtra({ per_page: per })}`),
     rstPoShow:       (id)           => request('GET',    `/restaurant/purchase-orders/${id}`),
     rstPoCreate:     (body)         => request('POST',   '/restaurant/purchase-orders', body),
     rstPoUpdate:     (id, body)     => request('PUT',    `/restaurant/purchase-orders/${id}`, body),
@@ -762,7 +763,7 @@ const API = (() => {
     rstReportTarget:        (target)    => request('PUT',    '/restaurant/reports/food-cost-target', { target }),
 
     // Restaurant Reservations (js/restaurant-reservations.js)
-    rstReservations:        (f = {})    => request('GET',    `/restaurant/reservations?page=${f.page || 1}${_qsExtra({ q: f.q, status: f.status, range: f.range, today: f.today })}`),
+    rstReservations:        (f = {})    => request('GET',    `/restaurant/reservations?page=${f.page || 1}${_qsExtra({ q: f.q, status: f.status, range: f.range, today: f.today, per_page: f.per_page })}`),
     rstCreateReservation:   (body)      => request('POST',   '/restaurant/reservations', body),
     rstUpdateReservation:   (id, body)  => request('PUT',    `/restaurant/reservations/${id}`, body),
     rstTableBoard:          (today)     => request('GET',    `/restaurant/reservations/board?today=${today}`),

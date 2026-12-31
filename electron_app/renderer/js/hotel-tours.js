@@ -111,7 +111,7 @@ window.HotelTours = (() => {
 
   function stage(t) {
     if (t.status === 'done') return ['ready', 'Done'];
-    if (t.status === 'cancelled') return ['ooo', 'Cancelled'];
+    if (t.status === 'cancelled') return ['called-off', 'Cancelled'];
     return t.service_date < today() ? ['dirty', 'Not marked done'] : ['next', t.service_date === today() ? 'Today' : 'Booked'];
   }
 

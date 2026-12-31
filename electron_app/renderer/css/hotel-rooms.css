@@ -23,15 +23,15 @@ body.dark :is(#panel-hotel, .hgd-screen) .fin-subnav {
   --htl-fill: rgba(118, 118, 128, .24); --htl-muted: #98989d; --htl-text: #f5f5f7; --htl-blue: #0a84ff;
   border-bottom-color: rgba(255, 255, 255, .09);
 }
-#panel-hotel .fin-subnav { flex-wrap: wrap; }
+#panel-hotel .fin-subnav { flex-wrap: nowrap; }
 .htl-subnav-track { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; min-width: 0; }
 :is(#panel-hotel, .hgd-screen) .fin-subnav-btn {
-  position: relative; z-index: 1; margin: 0; padding: 5px 10px; border: 0; border-radius: 7px;
+  position: relative; z-index: 1; margin: 0; padding: 5px 8px; border: 0; border-radius: 7px; /* 8px: room for the colours on the same line */
   font-family: inherit; font-size: 13px; font-weight: 500; color: var(--htl-muted); white-space: nowrap;
   transition: background .2s, color .2s, transform .25s cubic-bezier(.34, 1.4, .5, 1);
 }
+@media (max-width: 1600px) { #panel-hotel .fin-subnav-btn { padding: 5px 6px; font-size: 12.5px; } } /* laptops: tabs and colours on one line */
 body.touch-layout #panel-hotel .fin-subnav-btn { padding: 8px 18px; font-size: 14px; }
-body.touch-layout #panel-hotel .htl-legend { padding-inline: 18px; }
 :is(#panel-hotel, .hgd-screen) .fin-subnav-btn:hover { background: var(--htl-fill); color: var(--htl-text); }
 :is(#panel-hotel, .hgd-screen) .fin-subnav-btn:active { transform: scale(.95); transition-duration: .08s; }
 :is(#panel-hotel, .hgd-screen) .fin-subnav-btn.active { background: var(--htl-fill); color: var(--htl-text); font-weight: 600; }
@@ -45,20 +45,29 @@ body.touch-layout #panel-hotel .htl-legend { padding-inline: 18px; }
 .htl-subnav-pill.no-anim { transition: none; }
 @media (prefers-reduced-motion: reduce) { .htl-subnav-pill, :is(#panel-hotel, .hgd-screen) .fin-subnav-btn { transition: none; } }
 
-/* Status colours, on their own line under the sub-tabs (nine tabs leave no room beside them); only the one of the open view shows */
-.htl-legend { display: none; flex: 0 0 100%; flex-wrap: wrap; align-items: center; gap: 4px 16px; padding: 8px 10px 0; font-size: 12px; font-weight: 600; color: var(--text-muted); }
+/* Status colours, on the same line as the sub-tabs; only the one of the open view shows.
+   It takes the space the tabs leave. Too little for the words: only the dots show, with the words as a tooltip. */
+.htl-legend { display: none; flex: 1 1 0; min-width: 0; overflow: hidden; container-type: inline-size; align-items: center; justify-content: flex-end; gap: 8px; padding-left: 8px; font-size: 11px; font-weight: 600; color: var(--text-muted); }
 #panel-hotel[data-view="desk"] .htl-legend[data-for="desk"],
 #panel-hotel[data-view="calendar"] .htl-legend[data-for="calendar"],
 #panel-hotel[data-view="bookings"] .htl-legend[data-for="bookings"],
 #panel-hotel[data-view="housekeeping"] .htl-legend[data-for="housekeeping"],
 #panel-hotel[data-view="rooms"] .htl-legend[data-for="rooms"] { display: flex; }
 .htl-legend[hidden] { display: none !important; }
-.htl-legend span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
-.htl-legend i { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); }
+.htl-legend span { display: inline-flex; flex-shrink: 0; align-items: center; gap: 4px; white-space: nowrap; }
+.htl-legend i { flex-shrink: 0; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
 .htl-legend i.is-ready { background: #34c759; }
 .htl-legend i.is-dirty { background: #ff9500; }
 .htl-legend i.is-ooo   { background: #ff3b30; }
 .htl-legend i.is-past  { background: #8e8e93; }
+.htl-legend i.is-called-off { background: #af52de; }
+/* Each width is what the words of that view need */
+@container (max-width: 435px) { .htl-legend[data-for="bookings"] span { font-size: 0; gap: 0; } }
+@container (max-width: 330px) { .htl-legend[data-for="desk"] span { font-size: 0; gap: 0; } }
+@container (max-width: 296px) { .htl-legend[data-for="calendar"] span { font-size: 0; gap: 0; } }
+@container (max-width: 280px) { .htl-legend[data-for="rooms"] span { font-size: 0; gap: 0; } }
+@container (max-width: 200px) { .htl-legend[data-for="housekeeping"] span { font-size: 0; gap: 0; } }
+@container (max-width: 90px) { .htl-legend span { display: none; } }
 
 /* Red numbers on the tabs (HotelTab.refreshAlerts) */
 #panel-hotel .fin-subnav-btn > .rb-btn-count { min-width: 17px; height: 17px; padding: 0 5px; border-radius: 9px; font-size: 10.5px; box-shadow: none; }
@@ -162,6 +171,7 @@ body.dark .htl-card { --fill: rgba(118, 118, 128, .24); box-shadow: 0 0 0 .5px r
 .htl-pill::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--tone); }
 .htl-pill.is-occupied { --tone: var(--accent); }
 .htl-pill.is-ooo { --tone: #ff3b30; }
+.htl-pill.is-called-off { --tone: #af52de; }
 /* Clean / Dirty / Out of order switch; the chosen one is raised and shows its colour */
 .htl-cond { display: inline-flex; gap: 2px; padding: 3px; border-radius: 9px; background: color-mix(in srgb, var(--text) 6%, var(--surface)); cursor: default; }
 .htl-cond button { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px; border: 0; border-radius: 7px; background: transparent; color: var(--text-muted); font: inherit; font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer; }

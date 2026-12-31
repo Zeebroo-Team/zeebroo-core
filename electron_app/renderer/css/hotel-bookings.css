@@ -50,6 +50,7 @@ body.dark .hcl-cell.is-full { color: #f87171; }
 .hbk-stage.is-ooo   { --tone: #ff3b30; }
 .hbk-stage.is-dirty { --tone: #ff9500; }
 .hbk-stage.is-past  { --tone: #8e8e93; }
+.hbk-stage.is-called-off { --tone: #af52de; }
 /* Room number of a guest who is checked in: on the front desk card and in the booking window */
 .hbk-room-nos { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; min-width: 0; }
 .htl-card-row > .hbk-room-nos { flex-shrink: 1; padding: 5px 0; }

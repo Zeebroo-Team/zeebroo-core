@@ -61,12 +61,15 @@ window.RstWaste = (() => {
     const r = range();
     const area = $v('#rwg-list');
     if (!area) return;
+    const noPages = () => HotelPager.paint($v('#rwg-footer'), null);
     if (st.period === 'custom' && (!r.from || !r.to)) {
       area.innerHTML = '<div class="placeholder-panel"><i class="fa fa-calendar-days"></i><p>Pick the first and last day</p></div>';
+      noPages();
       return;
     }
     if (r.from > r.to) {
       area.innerHTML = '<div class="placeholder-panel"><i class="fa fa-calendar-days"></i><p>The first day is after the last day</p></div>';
+      noPages();
       return;
     }
 
@@ -74,7 +77,7 @@ window.RstWaste = (() => {
     if (!area.children.length || area.querySelector('.placeholder-panel')) {
       area.innerHTML = '<div class="finance-loading"><i class="fa fa-spinner fa-spin"></i> Loading wastage...</div>';
     }
-    const res = await API.rstWasteList({ ...r, tz: TZ, source: st.source, reason: st.reason, q: st.q, page: st.page });
+    const res = await API.rstWasteList({ ...r, tz: TZ, source: st.source, reason: st.reason, q: st.q, page: st.page, per_page: HotelPager.size() });
     if (seq !== st.seq) return; // a newer filter was picked meanwhile
 
     if (res.status !== 200) {
@@ -83,7 +86,7 @@ window.RstWaste = (() => {
         : Object.values(res.body?.errors || {}).flat()[0] || 'Could not load wastage.';
       area.innerHTML = `<div class="placeholder-panel"><i class="fa fa-${isOffline(res) ? 'wifi' : 'circle-exclamation'}"></i><p>${escHtml(msg)}</p></div>`;
       $v('#rwg-tiles').innerHTML = '';
-      $v('#rwg-footer').textContent = '';
+      noPages();
       return;
     }
     render(res.body);
@@ -124,11 +127,8 @@ window.RstWaste = (() => {
     }
 
     const m = d.meta;
-    $v('#rwg-footer').innerHTML = `<span>${m.total} entr${m.total === 1 ? 'y' : 'ies'} · Page ${m.page} of ${m.pages}</span>${m.pages > 1 ? `
-      <span class="rwg-pager">
-        <button type="button" class="rwg-page" data-page="${m.page - 1}" ${m.page <= 1 ? 'disabled' : ''} aria-label="Previous page"><i class="fa fa-chevron-left"></i></button>
-        <button type="button" class="rwg-page" data-page="${m.page + 1}" ${m.page >= m.pages ? 'disabled' : ''} aria-label="Next page"><i class="fa fa-chevron-right"></i></button>
-      </span>` : ''}`;
+    st.page = m.page; // the page before, when the last one became empty
+    HotelPager.paint($v('#rwg-footer'), d.data.length ? { total: m.total, current_page: m.page, last_page: m.pages, per_page: m.per_page } : null, ['entry', 'entries']);
   }
 
   /** The reasons used in this period. One picked stays in the list even when nothing has it now. */
@@ -285,10 +285,7 @@ window.RstWaste = (() => {
       const row = e.target.closest('.rwg-row');
       if (row) openEntry(row);
     });
-    $v('#rwg-footer').addEventListener('click', e => {
-      const b = e.target.closest('[data-page]');
-      if (b && !b.disabled) { load(Number(b.dataset.page)); $v('.finance-cards-wrap').scrollTop = 0; }
-    });
+    HotelPager.mount($v('#rwg-footer'), load, $v('#rwg-list'));
   }
 
   function open() {

@@ -8,6 +8,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Modules\Business\Models\Business;
+use Modules\Restaurant\Http\Controllers\Concerns\PagesLists;
 use Modules\Restaurant\Http\Controllers\Concerns\ResolvesRestaurantBusiness;
 use Modules\Restaurant\Models\MenuItem;
 use Modules\Restaurant\Models\Order;
@@ -29,7 +30,7 @@ use Illuminate\Support\Collection;
 
 class OrderApiController extends Controller
 {
-    use ResolvesRestaurantBusiness;
+    use PagesLists, ResolvesRestaurantBusiness;
 
     public function __construct(
         private readonly OrderService $orders,
@@ -143,7 +144,6 @@ class OrderApiController extends Controller
 
         $status = (string) $request->query('status', 'all');
         $search = (string) $request->query('q', '');
-        $page   = max(1, (int) $request->query('page', 1));
 
         $query = Order::where('business_id', $business->id)->with(['table', 'items', 'payments']);
 
@@ -182,8 +182,17 @@ class OrderApiController extends Controller
             });
         }
 
-        $perPage   = min(100, max(1, (int) $request->query('per_page', 25)));
-        $paginated = $query->latest()->latest('id')->paginate($perPage, ['*'], 'page', $page);
+        $query->latest()->latest('id');
+        if ($status === 'open' && $request->boolean('stations')) {
+            // The kitchen screens: every open order at once, or the oldest tickets would be missing.
+            $paginated = $query->paginate(max(1, (clone $query)->count()), ['*'], 'page', 1);
+        } else {
+            $perPage   = min(100, max(1, (int) $request->query('per_page', 25)));
+            $paginated = $query->paginate($perPage);
+            if ($request->has('per_page') && $paginated->isEmpty() && $paginated->currentPage() > 1) {
+                $paginated = $query->paginate($perPage, ['*'], 'page', $paginated->lastPage());
+            }
+        }
 
         $statusCounts = Order::where('business_id', $business->id)
             ->selectRaw('status, count(*) as cnt')
@@ -198,11 +207,7 @@ class OrderApiController extends Controller
 
         return response()->json([
             'data'          => $orders,
-            'meta'          => [
-                'current_page' => $paginated->currentPage(),
-                'last_page'    => $paginated->lastPage(),
-                'total'        => $paginated->total(),
-            ],
+            'meta'          => $this->pageMeta($paginated),
             'status_counts' => $statusCounts,
             'currency'      => (string) (get_settings('business.currency', '', $business) ?: ''),
         ]);

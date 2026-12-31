@@ -1,8 +1,8 @@
 'use strict';
 
-// The page bar under the hotel lists: "1-20 of 57 reservations", rows per page and page numbers.
+// The page bar under the hotel and restaurant lists: "1-20 of 57 reservations", rows per page and page numbers.
 // Styles: css/hotel-pager.css. The server gives { total, current_page, last_page, per_page }, see
-// HotelApiController::pageMeta. Load before the other hotel-*.js files.
+// HotelApiController::pageMeta and PagesLists::pageMeta in Restaurant. Load before app.js.
 window.HotelPager = (() => {
   const SIZES = [20, 50, 100]; // the server accepts only these
   const KEY = 'hotel.perPage';
@@ -60,8 +60,14 @@ window.HotelPager = (() => {
     return { rows: rows.slice((at - 1) * size, at * size), meta: { total: rows.length, current_page: at, last_page: last, per_page: size } };
   }
 
+  /** The meta of an answer with this many rows. One kept on this PC by an older app has no per_page. */
+  function read(meta, count) {
+    const { total = count, current_page: page = 1, last_page: last = 1, per_page: per } = meta || {};
+    return { total, current_page: page, last_page: last, per_page: per || (page < last ? count : Math.ceil(total / last)) || size };
+  }
+
   /** A list without pages: only the count. */
   const all = total => ({ total, current_page: 1, last_page: 1, per_page: total });
 
-  return { html, paint, mount, slice, all, size: () => size };
+  return { html, paint, mount, slice, read, all, size: () => size };
 })();

@@ -11,7 +11,7 @@ window.RstReports = (() => {
 
   const st = {
     page: 'overview', views: {}, period: 'today', from: '', to: '', type: '',
-    data: null, shown: '', loadedAt: 0, seq: 0, sort: null, timer: null, loading: false, stale: false,
+    data: null, shown: '', loadedAt: 0, seq: 0, sort: null, tablePage: 1, timer: null, loading: false, stale: false,
   };
 
   // ── Dates ───────────────────────────────────────────────────────────────
@@ -183,9 +183,12 @@ window.RstReports = (() => {
     const views = d.views.length > 1 ? `<div class="rrp-views" role="tablist">${d.views.map(v =>
       `<button type="button" role="tab" aria-selected="${v.key === d.view}" class="rst-status-tab${v.key === d.view ? ' active' : ''}" data-rrp-view="${escAttr(v.key)}">${escHtml(v.label)}</button>`).join('')}
       ${d.target != null ? `<label class="rrp-target">Flag dishes above <input type="number" id="rrp-target" min="1" max="100" step="1" value="${escAttr(String(d.target))}"> % food cost</label>` : ''}</div>` : '';
+    const { meta } = HotelPager.slice(d.rows, st.tablePage); // the totals and the downloads always have every row
+    st.tablePage = meta.current_page;
     $('#rrp-body').innerHTML = views + tilesHtml(d)
       + (d.description ? `<p class="rrp-note"><i class="fa fa-circle-info"></i>${escHtml(d.description)}</p>` : '')
-      + chartHtml(d.chart) + (d.panels ? panelsHtml(d.panels) : '') + tableHtml(d, st.sort, emptyText());
+      + chartHtml(d.chart) + (d.panels ? panelsHtml(d.panels) : '') + tableHtml(d, st.sort, emptyText(), rows => HotelPager.slice(rows, st.tablePage).rows)
+      + (meta.total > 20 ? `<div class="htl-pager" id="rrp-pager">${HotelPager.html(meta, ['row', 'rows'])}</div>` : '');
     hideTip();
   }
 
@@ -285,6 +288,7 @@ window.RstReports = (() => {
   function setPage(page) {
     st.page = page;
     st.sort = null;
+    st.tablePage = 1;
     st.data = null;
     load();
     $('#rrp-body').scrollTop = 0;
@@ -350,28 +354,36 @@ window.RstReports = (() => {
     // Custom starts from the dates on screen
     if (e.target.value === 'custom') Object.assign(st, range());
     st.period = e.target.value;
+    st.tablePage = 1;
     load();
   });
   ['from', 'to'].forEach(k => $(`#rrp-${k}`).addEventListener('change', e => {
     if (!e.target.value) { e.target.value = st[k]; return; }
     st[k] = e.target.value;
+    st.tablePage = 1;
     load();
   }));
   window.SearchSelect?.enhance($('#rrp-type'), { search: false });
-  $('#rrp-type').addEventListener('change', e => { st.type = e.target.value; load(); });
+  $('#rrp-type').addEventListener('change', e => { st.type = e.target.value; st.tablePage = 1; load(); });
 
   const body = $('#rrp-body');
   body.addEventListener('click', e => {
     const view = e.target.closest('[data-rrp-view]');
-    if (view) { st.views[st.page] = view.dataset.rrpView; st.sort = null; load(); return; }
+    if (view) { st.views[st.page] = view.dataset.rrpView; st.sort = null; st.tablePage = 1; load(); return; }
     const go = e.target.closest('[data-rrp-go]');
     if (go) { setPage(go.dataset.rrpGo); return; }
     if (e.target.closest('[data-rrp-retry]')) { load(); return; }
     const sort = e.target.closest('[data-rrp-sort]');
     if (sort) {
       st.sort = nextSort(st.data, st.sort, sort.dataset.rrpSort);
+      st.tablePage = 1;
       render();
     }
+  });
+  HotelPager.mount(body, page => {
+    st.tablePage = page;
+    render();
+    $('#rrp-pager .is-on')?.focus({ preventScroll: true });
   });
   body.addEventListener('change', e => { if (e.target.id === 'rrp-target') saveTarget(e.target); });
   body.addEventListener('keydown', e => { if (e.target.id === 'rrp-target' && e.key === 'Enter') e.target.blur(); });

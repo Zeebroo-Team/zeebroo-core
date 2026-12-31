@@ -17974,12 +17974,6 @@ textarea.rt-form-input { resize: vertical; }
 .rst-mi-toggle-btn:hover { background: var(--surface3); }
 .rst-mi-empty { text-align: center; color: var(--text-muted); padding: 60px 20px; grid-column: 1/-1; }
 .rst-mi-empty i { font-size: 36px; display: block; margin-bottom: 10px; opacity: .35; }
-.rst-mi-page-btn {
-  padding: 4px 10px; border-radius: 6px; border: 1.5px solid var(--border);
-  background: var(--surface); color: var(--text); font-size: 11px; cursor: pointer;
-}
-.rst-mi-page-btn:disabled { opacity: .4; cursor: default; }
-.rst-mi-page-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
 
 /* ── Menu Item modal: main shell ── */
 .rst-mi-modal-inner {

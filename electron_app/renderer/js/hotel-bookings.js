@@ -100,7 +100,7 @@ window.HotelBookings = (() => {
   /** [colour, words] for where the booking is now. */
   function stage(b) {
     const now = today();
-    if (b.status === 'cancelled') return ['ooo', 'Cancelled'];
+    if (b.status === 'cancelled') return ['called-off', 'Cancelled']; // not is-cancelled: restaurant-waste.css styles that class everywhere
     if (b.status === 'no_show') return ['past', 'Did not come'];
     if (b.status === 'checked_out') return ['past', 'Checked out'];
     if (b.status === 'checked_in') return b.check_out < now ? ['ooo', 'Should have left'] : ['ready', b.check_out === now ? 'Leaves today' : 'In house'];

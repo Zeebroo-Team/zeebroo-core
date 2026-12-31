@@ -26,11 +26,5 @@
 .rsv-btn.icon { width: 28px; padding: 0; }
 .rsv-btn:disabled { opacity: .6; cursor: default; }
 .rsv-footer { display: flex; align-items: center; justify-content: space-between; min-height: 32px; }
-.rsv-pager { display: inline-flex; gap: 4px; }
-.rsv-pager button {
-  width: 26px; height: 22px; border: 1px solid var(--border); border-radius: 6px;
-  background: var(--surface); color: var(--text); font-size: 10px; cursor: pointer;
-}
-.rsv-pager button:disabled { opacity: .4; cursor: default; }
 .mac-window.rsv-window { width: 600px; }
 body.dark .rsv-window input[type="datetime-local"] { color-scheme: dark; }
