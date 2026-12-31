@@ -230,7 +230,7 @@ class RateApiController extends HotelApiController
         ], ['name.unique' => 'You already have a service or item with this name.']);
         $kind = $data['kind'] ?? $item?->kind ?? 'paid';
 
-        return ['name' => $data['name'], 'kind' => $kind, 'price' => $kind === 'paid' ? $data['price'] : 0];
+        return ['name' => $data['name'], 'kind' => $kind, 'price' => $kind === 'free' ? 0 : ($data['price'] ?? 0)];
     }
 
     // ── Answers ─────────────────────────────────────────────────────────────

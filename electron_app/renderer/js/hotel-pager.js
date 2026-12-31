@@ -18,13 +18,14 @@ window.HotelPager = (() => {
   /** words: [one, many]. extra: text after the count. fixed: no choice of rows per page. */
   function html(meta, words, { extra = '', fixed = false } = {}) {
     const { total, current_page: page, last_page: last, per_page: per } = meta;
-    const range = last > 1 ? `${(page - 1) * per + 1}-${Math.min(total, page * per)} of ` : '';
+    const from = (page - 1) * per + 1, to = Math.min(total, page * per);
+    const range = last > 1 ? `${from === to ? from : `${from}-${to}`} of ` : '';
     const text = [total ? `${range}${total} ${words[total === 1 ? 0 : 1]}` : '', extra].filter(Boolean).join(' · ');
     const step = (to, name, icon) => `<button type="button" data-page="${to}" title="${name}" aria-label="${name}"${to < 1 || to > last ? ' disabled' : ''}><i class="fa ${icon}"></i></button>`;
     return `<span class="htl-pager-count">${escHtml(text)}</span>
-      ${!fixed && total > SIZES[0] ? `<label class="htl-pager-size">Show <select data-page-size>${SIZES.map(n => `<option value="${n}"${n === size ? ' selected' : ''}>${n}</option>`).join('')}</select></label>` : ''}
       ${last > 1 ? `<nav class="htl-pager-nav" aria-label="Pages">${step(page - 1, 'Previous page', 'fa-chevron-left')}${numbers(page, last).map(n => n === null ? '<span>...</span>'
-        : `<button type="button" data-page="${n}"${n === page ? ' class="is-on" aria-current="page"' : ''} aria-label="Page ${n}">${n}</button>`).join('')}${step(page + 1, 'Next page', 'fa-chevron-right')}</nav>` : ''}`;
+        : `<button type="button" data-page="${n}"${n === page ? ' class="is-on" aria-current="page"' : ''} aria-label="Page ${n}">${n}</button>`).join('')}${step(page + 1, 'Next page', 'fa-chevron-right')}</nav>` : ''}
+      ${!fixed && total > SIZES[0] ? `<label class="htl-pager-size">Show <select data-page-size>${SIZES.map(n => `<option value="${n}"${n === size ? ' selected' : ''}>${n}</option>`).join('')}</select></label>` : ''}`;
   }
 
   /** Draw the bar. Without meta it is empty. */

@@ -26,11 +26,12 @@ body.dark :is(#panel-hotel, .hgd-screen) .fin-subnav {
 #panel-hotel .fin-subnav { flex-wrap: wrap; }
 .htl-subnav-track { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; min-width: 0; }
 :is(#panel-hotel, .hgd-screen) .fin-subnav-btn {
-  position: relative; z-index: 1; margin: 0; padding: 5px 10px; border: 0; border-radius: 7px; /* 10px: room for the colours on the same line */
+  position: relative; z-index: 1; margin: 0; padding: 5px 10px; border: 0; border-radius: 7px;
   font-family: inherit; font-size: 13px; font-weight: 500; color: var(--htl-muted); white-space: nowrap;
   transition: background .2s, color .2s, transform .25s cubic-bezier(.34, 1.4, .5, 1);
 }
 body.touch-layout #panel-hotel .fin-subnav-btn { padding: 8px 18px; font-size: 14px; }
+body.touch-layout #panel-hotel .htl-legend { padding-inline: 18px; }
 :is(#panel-hotel, .hgd-screen) .fin-subnav-btn:hover { background: var(--htl-fill); color: var(--htl-text); }
 :is(#panel-hotel, .hgd-screen) .fin-subnav-btn:active { transform: scale(.95); transition-duration: .08s; }
 :is(#panel-hotel, .hgd-screen) .fin-subnav-btn.active { background: var(--htl-fill); color: var(--htl-text); font-weight: 600; }
@@ -44,8 +45,8 @@ body.touch-layout #panel-hotel .fin-subnav-btn { padding: 8px 18px; font-size: 1
 .htl-subnav-pill.no-anim { transition: none; }
 @media (prefers-reduced-motion: reduce) { .htl-subnav-pill, :is(#panel-hotel, .hgd-screen) .fin-subnav-btn { transition: none; } }
 
-/* Status colours, on the right of the sub-tabs; only the one of the open view shows */
-.htl-legend { display: none; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-left: auto; padding: 6px 0 6px 12px; font-size: 12px; font-weight: 600; color: var(--text-muted); }
+/* Status colours, on their own line under the sub-tabs (nine tabs leave no room beside them); only the one of the open view shows */
+.htl-legend { display: none; flex: 0 0 100%; flex-wrap: wrap; align-items: center; gap: 4px 16px; padding: 8px 10px 0; font-size: 12px; font-weight: 600; color: var(--text-muted); }
 #panel-hotel[data-view="desk"] .htl-legend[data-for="desk"],
 #panel-hotel[data-view="calendar"] .htl-legend[data-for="calendar"],
 #panel-hotel[data-view="bookings"] .htl-legend[data-for="bookings"],

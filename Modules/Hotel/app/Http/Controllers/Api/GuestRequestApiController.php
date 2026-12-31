@@ -10,14 +10,14 @@ use Modules\Hotel\Models\HotelGuestRequest;
 use Modules\Hotel\Models\HotelStay;
 use Modules\Hotel\Services\HotelGuestRequestService;
 
-/** Hotel > Guest Requests. Every answer is the whole list. */
+/** Hotel > Guest Requests. Every answer has all open requests and one page of the finished ones. */
 class GuestRequestApiController extends HotelApiController
 {
     public function __construct(private readonly HotelGuestRequestService $requests) {}
 
     public function index(Request $request): JsonResponse
     {
-        return $this->answer($this->staff($request));
+        return $this->answer($request, $this->staff($request));
     }
 
     public function store(Request $request): JsonResponse
@@ -32,7 +32,7 @@ class GuestRequestApiController extends HotelApiController
         ], ['items.required' => 'Choose what the guest wants.'], ['stay_id' => 'room', 'items.*.quantity' => 'quantity']);
         $this->requests->ask($business, (int) $data['stay_id'], $data['items'], $data['note'] ?? null, $this->by($request));
 
-        return $this->answer($business);
+        return $this->answer($request, $business);
     }
 
     public function give(Request $request, int $guestRequest): JsonResponse
@@ -40,7 +40,7 @@ class GuestRequestApiController extends HotelApiController
         $business = $this->staff($request);
         $this->requests->give($business, $guestRequest, $this->by($request));
 
-        return $this->answer($business);
+        return $this->answer($request, $business);
     }
 
     public function finish(Request $request, int $guestRequest): JsonResponse
@@ -52,7 +52,19 @@ class GuestRequestApiController extends HotelApiController
         ]);
         $this->requests->finish($business, $guestRequest, $data, $this->today($request), $this->by($request));
 
-        return $this->answer($business);
+        return $this->answer($request, $business);
+    }
+
+    public function lost(Request $request, int $guestRequest): JsonResponse
+    {
+        $business = $this->staff($request);
+        $data = $request->validate([
+            'price'    => ['required', 'numeric', 'decimal:0,2', 'min:0', 'max:99999999'],
+            'quantity' => ['required', 'integer', 'min:1', 'max:999'],
+        ]);
+        $this->requests->lose($business, $guestRequest, (float) $data['price'], (int) $data['quantity'], $this->today($request), $this->by($request));
+
+        return $this->answer($request, $business);
     }
 
     public function cancel(Request $request, int $guestRequest): JsonResponse
@@ -60,7 +72,7 @@ class GuestRequestApiController extends HotelApiController
         $business = $this->staff($request);
         $this->requests->cancel($business, $guestRequest, $this->by($request));
 
-        return $this->answer($business);
+        return $this->answer($request, $business);
     }
 
     private function staff(Request $request): Business
@@ -68,14 +80,19 @@ class GuestRequestApiController extends HotelApiController
         return $this->business($request, 'hotel_front_desk');
     }
 
-    private function answer(Business $business): JsonResponse
+    private function answer(Request $request, Business $business): JsonResponse
     {
+        $page = $this->perPage($request) ? $this->pageOf($this->requests->closed($business, mb_substr(trim((string) $request->input('q')), 0, 120)), $request) : null;
+        $done = $page?->getCollection() ?? $this->requests->closed($business)->limit(HotelGuestRequestService::DONE_SHOWN)->get();
+
         return response()->json(['data' => [
             'waiting' => $this->requests->open($business, 'waiting')->map($this->format(...))->values(),
             'given'   => $this->requests->open($business, 'given')->map($this->format(...))->values(),
-            'done'    => $this->requests->closed($business)->map($this->format(...))->values(),
+            'done'    => $done->map($this->format(...))->values(),
+            'done_meta' => $page ? $this->pageMeta($page) : null,
             'rooms'   => $this->requests->stays($business)->map(fn (HotelStay $s) => [
                 'stay_id' => (int) $s->id,
+                'booking_id' => $s->booking_id,
                 'name'    => $s->room_name,
                 'floor'   => $s->room?->floor,
                 'guest'   => $s->guestName(),
@@ -90,6 +107,7 @@ class GuestRequestApiController extends HotelApiController
     {
         return [
             'id'         => (int) $r->id,
+            'booking_id' => $r->booking_id,
             'room_name'  => $r->roomName(),
             'floor'      => $r->stay?->room?->floor,
             'guest'      => (string) ($r->booking->customer?->name ?? $r->booking->guest_name),

@@ -246,3 +246,68 @@ it('checks what is asked, and keeps hotels and staff apart', function () {
     DB::table('business_members')->update(['permissions' => json_encode(['hotel_front_desk'])]);
     $this->getJson(HGR_API.'/requests')->assertOk();
 });
+
+it('charges a borrowed item that is lost, only when the guest pays for it', function () {
+    DB::table('hotel_charge_items')->where('id', 3)->update(['price' => 5000]);
+    $id = hgrStay();
+    $iron = hgrAsk($id, [3 => 3])->json('data.waiting.0');
+    expect($iron['price'])->toEqual(5000)->and($iron['booking_id'])->toBe($id);
+    hgrAct($iron['id'], 'lost', ['price' => 5000, 'quantity' => 1])->assertJsonValidationErrors('request'); // not given yet
+    hgrAct($iron['id'], 'give')->assertOk();
+    expect(hgrBill($id)['charges'])->toBe([]);
+    hgrAct($iron['id'], 'lost', ['quantity' => 1])->assertJsonValidationErrors('price');
+    hgrAct($iron['id'], 'lost', ['price' => 5000, 'quantity' => 4])->assertJsonValidationErrors('quantity');
+    $list = hgrAct($iron['id'], 'lost', ['price' => 4000, 'quantity' => 2])->assertOk()->json('data');
+    expect($list['given'])->toBe([])->and($list['done'][0])->toMatchArray(['status' => 'lost', 'charged' => 8000])
+        ->and(hgrBill($id)['charges'][0])->toMatchArray(['name' => 'Iron (lost or damaged)', 'quantity' => 2, 'total' => 8000, 'room_name' => '101']);
+    hgrAct($iron['id'], 'lost', ['price' => 1, 'quantity' => 1])->assertJsonValidationErrors('request');
+    hgrAct($iron['id'], 'finish')->assertJsonValidationErrors('request');
+
+    $free = hgrAsk($id, [3 => 1])->json('data.waiting.0.id');
+    hgrAct($free, 'give')->assertOk();
+    hgrAct($free, 'lost', ['price' => 0, 'quantity' => 1])->assertOk();
+    expect(hgrBill($id)['charges'])->toHaveCount(1);
+});
+
+it('does not let a request be missed at check-out', function () {
+    $id = hgrStay();
+    [$iron, $towel] = hgrAsk($id, [3 => 1, 2 => 1])->json('data.waiting');
+    hgrAct($iron['id'], 'give')->assertOk();
+    $pay = ['total' => 200, 'paid_total' => 0, 'paid_amount' => 200, 'paid_method' => 'cash'];
+    hgrDo($id, 'check-out', $pay + ['open_requests' => []])->assertJsonValidationErrors('requests');
+    hgrDo($id, 'check-out', $pay + ['open_requests' => [$towel['id']]])->assertJsonValidationErrors('requests');
+    expect(DB::table('hotel_bookings')->value('status'))->toBe('checked_in');
+    hgrDo($id, 'check-out', $pay + ['open_requests' => [$iron['id'], $towel['id']]])->assertOk(); // seen, and checked out anyway
+
+    // The bill is closed: only without a charge
+    hgrAct($iron['id'], 'lost', ['price' => 50, 'quantity' => 1])->assertJsonValidationErrors('status');
+    hgrAct($iron['id'], 'lost', ['price' => 0, 'quantity' => 1])->assertOk();
+});
+
+it('checks out as before for an older app', function () {
+    $id = hgrStay();
+    hgrAsk($id, [2 => 1])->assertOk();
+    hgrDo($id, 'check-out', ['total' => 200, 'paid_total' => 0, 'paid_amount' => 200, 'paid_method' => 'cash'])->assertOk();
+});
+
+it('shows finished requests page by page, and searches all of them', function () {
+    $id = hgrStay();
+    foreach (range(1, 121) as $n) {
+        DB::table('hotel_guest_requests')->insert(['business_id' => 3, 'booking_id' => $id, 'room_name' => $n === 1 ? '305' : '101', 'name' => $n === 2 ? 'Wool blanket' : 'Towel', 'kind' => 'free',
+            'note' => $n === 3 ? 'pool' : null, 'status' => 'done', 'closed_at' => now()->subMinutes(200 - $n)]);
+    }
+    $get = fn (string $query) => $this->getJson(HGR_API."/requests?per_page=20&$query")->assertOk()->json('data');
+    $last = $get('page=7');
+    expect(array_column($last['done'], 'room_name'))->toBe(['305'])->and($last['done_meta'])->toBe(['total' => 121, 'current_page' => 7, 'last_page' => 7, 'per_page' => 20])
+        ->and($get('page=9')['done_meta']['current_page'])->toBe(7);
+    foreach (['305' => 1, 'wool' => 1, 'POOL' => 1, 'nimal' => 121, 'nothing' => 0] as $q => $found) {
+        expect($get("q=$q")['done_meta']['total'])->toBe($found);
+    }
+
+    // The answer to a click keeps the page, and the search does not touch the open ones
+    $towel = hgrAsk($id, [2 => 1], ['per_page' => 20, 'page' => 2, 'q' => 'pool'])->assertOk()->json('data');
+    expect($towel['waiting'])->toHaveCount(1)->and($towel['done_meta']['total'])->toBe(1);
+    $after = hgrAct($towel['waiting'][0]['id'], 'finish', ['per_page' => 20, 'page' => 2])->assertOk()->json('data');
+    expect($after['done_meta'])->toMatchArray(['total' => 122, 'current_page' => 2]);
+    expect($this->getJson(HGR_API.'/requests')->json('data.done'))->toHaveCount(100); // an older app
+});

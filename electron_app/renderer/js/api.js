@@ -863,9 +863,9 @@ const API = (() => {
     hotelHousekeepingSettings: (body)  => request('PUT',  '/hotel/housekeeping/settings', body),
     hotelHousekeepingDo: (roomId, what, body) => request('POST', `/hotel/housekeeping/${roomId}/${what}`, body), // start | finish | undo
     // Guest requests (js/hotel-requests.js)
-    hotelRequests:        ()     => request('GET',  '/hotel/requests'),
+    hotelRequests:        (params) => request('GET', `/hotel/requests?${new URLSearchParams(params)}`), // page, per_page and q are for the finished ones
     hotelRequestAdd:      (body) => request('POST', '/hotel/requests', body), // { stay_id, items: [{ item_id, quantity }], note }
-    hotelRequestDo: (id, what, body) => request('POST', `/hotel/requests/${id}/${what}`, body), // give | finish | cancel
+    hotelRequestDo: (id, what, body) => request('POST', `/hotel/requests/${id}/${what}`, body), // give | finish | lost | cancel
     hotelMessages:       (bookingId)       => request('GET',  `/hotel/bookings/${bookingId}/messages`),
     hotelSendMessage:    (bookingId, body) => request('POST', `/hotel/bookings/${bookingId}/messages`, body),
     hotelMessageSettings:     ()           => request('GET',  '/hotel/message-settings'),

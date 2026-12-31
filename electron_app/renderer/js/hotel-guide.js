@@ -148,12 +148,13 @@ window.HotelGuide = (() => {
     ].map(([name, stays, ref, tone, text, total, left]) => `<tr><td>${two(name, stays)}</td><td>${two(ref)}</td><td>${pill(tone, text)}</td><td class="num">${money(total)}</td><td class="num">${money(left)}</td></tr>`).join('')}</tbody>`)));
 
   const inHouse = () => block('The buttons on a guest card', 'After check-in the card is under In house.', `<div class="hgd-cols">
-      ${screen(`<div class="hgd-pad">${guestCard('ready', 'In house', -1, '101', btn('fa-right-from-bracket', 'Check out') + num(1) + btn('fa-arrow-right-arrow-left') + num(2) + btn('fa-calendar-day') + num(3) + btn('fa-receipt') + num(4), 14485)}</div>`)}
+      ${screen(`<div class="hgd-pad">${guestCard('ready', 'In house', -1, '101', btn('fa-right-from-bracket', 'Check out') + num(1) + btn('fa-arrow-right-arrow-left') + num(2) + btn('fa-calendar-day') + num(3) + btn('fa-receipt') + num(4) + btn('fa-hand-holding') + num(5), 14485)}</div>`)}
       <div class="hgd-one">${parts([
         ['Check out', 'Take the last payment and end the stay.'],
         ['Change room', 'Move the guest. The price stays as booked.'],
         ['Change departure', 'Stay longer or leave earlier.'],
         ['Bill', 'Add charges, discount, payment or print.'],
+        ['New guest request', 'The guest wants laundry, a towel or an iron.'],
       ])}</div></div>`);
 
   // STEPS.bill in hotel-bill.js
@@ -310,7 +311,7 @@ window.HotelGuide = (() => {
         { id: 'rb-hotel-seasons', icon: 'fa-calendar-days', name: 'Seasonal Rates', what: 'Other room prices between two dates, such as December.',
           how: ['Click Seasonal Rates, then Add Season.', 'Choose the first and last night.', 'Enter the season price for each room type. Leave it empty to keep the normal price.'], next: 'New bookings on those nights use the season price. Old bookings keep their price.' },
         { id: 'rb-hotel-extras', icon: 'fa-bell-concierge', name: 'Services & Items', what: 'What guests can ask for, such as laundry, a towel or an iron.',
-          how: ['Click Services & Items, then Add Item.', 'Choose the kind: a paid service, a free item, or a borrowed item that must come back.', 'Enter the name, and the price of a paid service.', 'Click Save.'], next: 'Pick it in Guest Requests. A paid service is also in the list of Add charge on a guest\'s bill.' },
+          how: ['Click Services & Items, then Add Item.', 'Choose the kind: a paid service, a free item, or a borrowed item that must come back.', 'Enter the name and the price. For a borrowed item it is the price if it is lost.', 'Click Save.'], next: 'Pick it in Guest Requests. A paid service is also in the list of Add charge on a guest\'s bill.' },
         { id: 'rb-hotel-billing', icon: 'fa-percent', name: 'Bill Settings', what: 'Service charge, taxes and the text printed on the bill.',
           how: ['Click Bill Settings.', 'Enter the service charge and tick the taxes to add.', 'Add your tax number and a thank you text if you want.'], next: 'New bookings use these settings. Bookings you already have keep their price.' },
         { id: 'rb-hotel-currency', icon: 'fa-money-bill-transfer', name: 'USD and EUR', what: 'Take payments in USD or EUR, and print the bill in it.',
@@ -340,7 +341,7 @@ window.HotelGuide = (() => {
         { id: 'rb-hotel-calendar', perm: 'hotel_bookings', icon: 'fa-table-cells', name: 'Calendar', what: 'Shows free rooms and bookings for 2 weeks or a month.',
           how: ['Use the arrows to move to other weeks. Today brings you back.', 'Click a free number to book that day.', 'Click a coloured bar to open the booking.'], next: 'The booking window opens with the date and room type filled in.' },
         { id: 'rb-hotel-bookings', perm: 'hotel_bookings', icon: 'fa-calendar-check', name: 'Reservations', what: 'The list of all bookings: current and upcoming, ended and cancelled.',
-          how: ['Search by guest, phone or booking number, or choose a source such as Booking.com.', 'Click a booking to open it.', 'Use Change to edit it, Cancel booking to cancel, or Did not come when the guest never arrived. If the guest paid on a website, choose if the website still pays you.'], next: 'When you cancel, the rooms are free again for other guests.' },
+          how: ['Search by guest, phone or booking number, or choose a source such as Booking.com.', 'Click a booking to open it.', 'Use Change to edit it, Cancel booking to cancel, or Did not come when the guest never arrived. If the guest paid on a website, choose if the website still pays you.', 'With more than 20 bookings, use the page numbers at the bottom. Show changes how many are on a page.'], next: 'When you cancel, the rooms are free again for other guests.' },
         { id: 'rb-hotel-empty', perm: 'hotel_rooms', icon: 'fa-tag', group: 'Rates', name: 'Empty Nights', what: 'Finds nights with free rooms and suggests a lower price to help you sell them.',
           how: ['Choose the next 14, 30 or 60 days.', 'Choose the empty nights and look at the suggested price.', 'Keep the price or type your own, then click Use this price.'], next: 'New bookings for those nights get the special price. Bookings you already have do not change.' },
         { id: 'rb-hotel-companies', perm: 'hotel_companies', icon: 'fa-building', group: 'Companies', name: 'Companies', what: 'Travel agents and companies that send you guests, with their own room prices, credit and monthly invoices. Also the money that booking websites owe you.',
@@ -380,7 +381,7 @@ window.HotelGuide = (() => {
         { id: 'rb-hotel-walkin', icon: 'fa-person-walking-luggage', name: 'Walk-in', what: 'For a guest who comes without a booking and wants a room now.',
           how: ['Click Walk-in and choose the departure date.', 'Choose the room and enter the guest.', 'Click Book and choose room.', 'Choose a clean room and click Check in.'], next: 'The guest is checked in and shows under In house.' },
         { id: 'rb-hotel-requests', icon: 'fa-hand-holding', name: 'Guest Requests', what: 'For a guest in a room who calls for laundry, a towel, an iron or something else.',
-          how: ['Click Guest Requests, then New Request.', 'Choose the room, then click + next to each item the guest wants.', 'Click Done when it is finished. For an iron, click Given, and Returned when it is back.'], next: 'A paid service goes on the guest\'s bill when you click Done. Free and borrowed items are not charged.' },
+          how: ['Click Guest Requests, then New Request.', 'Choose the room, then click + next to each item the guest wants.', 'Click Done when it is finished. For an iron, click Given, and Returned when it is back. If it does not come back, click Lost.'], next: 'A paid service goes on the guest\'s bill when you click Done. Free and borrowed items are not charged. Check out shows what is still open.' },
       ],
       legend: { title: 'What the colours mean', rows: [
         { color: '#4e8ef7', name: 'Arrives today', text: 'Get the room ready and wait for the guest.' },

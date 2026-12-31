@@ -5,7 +5,7 @@ namespace Modules\Hotel\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-/** One item a guest asked for: waiting, given (only what must come back), done or cancelled. */
+/** One item a guest asked for: waiting, given (only what must come back), done, lost or cancelled. */
 class HotelGuestRequest extends Model
 {
     protected $table = 'hotel_guest_requests';

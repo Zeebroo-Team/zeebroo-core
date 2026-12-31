@@ -219,10 +219,11 @@ it('keeps a price list of extra charges', function () {
     $this->putJson(HTL_API."/charge-items/$id", ['name' => 'Laundry', 'price' => 650])->assertOk();
     expect($this->getJson(HTL_API.'/rates')->json('data.extras'))->toEqual([['id' => $id, 'name' => 'Laundry', 'kind' => 'paid', 'price' => 650]]);
 
-    // A towel is free and an iron comes back: neither has a price
+    // A towel is free. The price of an iron is what a lost one costs, and it can be left out
     $iron = $this->postJson(HTL_API.'/charge-items', ['name' => 'Iron', 'kind' => 'lend', 'price' => 99])->assertCreated()->json('data');
-    expect([$iron['kind'], $iron['price']])->toEqual(['lend', 0]);
-    $this->postJson(HTL_API.'/charge-items', ['name' => 'Towel', 'kind' => 'free'])->assertCreated();
+    expect([$iron['kind'], $iron['price']])->toEqual(['lend', 99]);
+    $this->postJson(HTL_API.'/charge-items', ['name' => 'Adapter', 'kind' => 'lend'])->assertCreated()->assertJsonPath('data.price', 0);
+    $this->postJson(HTL_API.'/charge-items', ['name' => 'Towel', 'kind' => 'free', 'price' => 5])->assertCreated()->assertJsonPath('data.price', 0);
     $this->postJson(HTL_API.'/charge-items', ['name' => 'Soap', 'kind' => 'gift', 'price' => 1])->assertJsonValidationErrors('kind');
     $this->postJson(HTL_API.'/charge-items', ['name' => 'Soap', 'kind' => 'paid'])->assertJsonValidationErrors('price');
     $this->putJson(HTL_API."/charge-items/{$iron['id']}", ['name' => 'Steam iron', 'price' => 5])->assertOk()->assertJsonPath('data.kind', 'lend'); // an older app

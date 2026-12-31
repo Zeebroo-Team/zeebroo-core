@@ -9,6 +9,7 @@ use Illuminate\Validation\ValidationException;
 use Modules\Business\Models\Business;
 use Modules\Hotel\Models\HotelBooking;
 use Modules\Hotel\Models\HotelBookingLine;
+use Modules\Hotel\Models\HotelGuestRequest;
 use Modules\Hotel\Models\HotelPackage;
 use Modules\Hotel\Models\HotelRoom;
 use Modules\Hotel\Models\HotelStay;
@@ -73,6 +74,7 @@ class HotelFrontDeskService
     {
         return $this->locked($business, $bookingId, 'checked_in', function (HotelBooking $booking) use ($business, $data, $user, $today): void {
             $this->restaurant->ensureNothingOpen($booking);
+            $this->ensureRequestsSeen($booking, $data['open_requests'] ?? null);
             $this->payments->settle($business, $booking, $user, $data);
             HotelRoom::whereIn('id', $booking->stays->pluck('room_id')->filter())->update(['condition' => 'dirty']);
             $booking->stays()->update(['left_on' => $today]);
@@ -198,6 +200,14 @@ class HotelFrontDeskService
 
             return $booking->load(HotelBooking::PARTS);
         });
+    }
+
+    /** Open guest requests do not stop a check-out, but nobody may miss one that came in on another PC. @param list<int>|null $seen */
+    private function ensureRequestsSeen(HotelBooking $booking, ?array $seen): void
+    {
+        if ($seen !== null && HotelGuestRequest::where('booking_id', $booking->id)->whereIn('status', ['waiting', 'given'])->whereNotIn('id', $seen)->exists()) {
+            $this->fail('requests', 'A guest request was added while this window was open. Look at it, then check out.');
+        }
     }
 
     private function ensureReady(HotelRoom $room): void

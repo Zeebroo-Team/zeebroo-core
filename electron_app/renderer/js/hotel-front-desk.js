@@ -66,7 +66,7 @@ window.HotelFrontDesk = (() => {
     const btn = (act, icon, label) => `<button type="button" class="htl-btn" data-hfd="${act}"><i class="fa ${icon}"></i> ${label}</button>`;
     const iconBtn = (act, icon, label) => `<button type="button" class="htl-btn is-icon" data-hfd="${act}" title="${label}" aria-label="${label}"><i class="fa ${icon}"></i></button>`;
     const acts = inside
-      ? btn('checkOut', 'fa-right-from-bracket', 'Check out') + iconBtn('move', 'fa-arrow-right-arrow-left', 'Change room') + iconBtn('departure', 'fa-calendar-day', 'Change departure') + iconBtn('bill', 'fa-receipt', 'Bill')
+      ? btn('checkOut', 'fa-right-from-bracket', 'Check out') + iconBtn('move', 'fa-arrow-right-arrow-left', 'Change room') + iconBtn('departure', 'fa-calendar-day', 'Change departure') + iconBtn('bill', 'fa-receipt', 'Bill') + iconBtn('request', 'fa-hand-holding', 'New guest request')
       : btn('checkIn', 'fa-key', 'Check in');
     return cardHtml(b, [
       cardRow('Stay', `${niceDate(b.check_in, { day: 'numeric', month: 'short' })} - ${niceDate(b.check_out, { day: 'numeric', month: 'short' })} · ${plural(nightsBetween(b.check_in, b.check_out), 'night')}`),
@@ -77,7 +77,7 @@ window.HotelFrontDesk = (() => {
   }
 
   // ── Window: one shell for the four jobs ─────────────────────────────────
-  let w = null; // { job, booking, rooms, picked, stay, date, quote }
+  let w = null; // { job, booking, rooms, picked, stay, date, quote, requests }
   let busy = false;
   const line = (label, value, strong) => `<div class="hbk-sum-row${strong ? ' is-strong' : ''}"><span>${escHtml(label)}</span><b>${escHtml(value)}</b></div>`;
   const top = (icon, big) => `<div class="hbk-sum-top"><span class="htl-card-ico"><i class="fa ${icon}"></i></span>
@@ -94,6 +94,35 @@ window.HotelFrontDesk = (() => {
   const vacant = typeId => w.rooms.filter(r => r.room_type_id === typeId && !r.is_occupied && r.condition !== 'out_of_order')
     .sort((a, b) => (a.condition === 'dirty') - (b.condition === 'dirty')); // ready rooms first
 
+  /** What the guest still waits for or has to give back. Nothing can be charged after check-out. */
+  function requestsHtml() {
+    if (!w.requests) return '<p class="htl-hint">Could not check the guest requests. Look in Guest Requests before the guest leaves.</p>';
+    return w.requests.length ? `<div class="hbk-head hfd-warn"><i class="fa fa-triangle-exclamation"></i> Finish these before the guest leaves</div>
+      <div class="hbk-group">${w.requests.map(r => `<div class="hbk-sum-row hfd-request" data-request="${r.id}"><div class="htl-info"><b>${escHtml(window.HotelRequests.label(r))}</b>
+        <small>Room ${escHtml(r.room_name)} - ${r.status === 'given' ? 'the guest still has it' : r.kind === 'paid' ? 'not done, not on the bill' : 'the guest is waiting for it'}</small></div>
+        <div class="hhk-acts"><div>${window.HotelRequests.buttonsHtml(r)}</div></div></div>`).join('')}</div>` : '';
+  }
+
+  async function doRequest(what, r, btn) {
+    const mine = w;
+    if (window.HotelRequests.needsWindow(what, r)) { // it changes the bill, so check-out opens again with the new total
+      close();
+      window.HotelRequests.run(what, r, btn, () => { load(); openJob('checkOut', mine.booking); });
+      return;
+    }
+    busy = true;
+    try { await window.HotelRequests.run(what, r, btn); } finally { busy = false; }
+    await reloadRequests(mine);
+  }
+
+  /** Only this part is drawn again, so a typed payment stays. */
+  async function reloadRequests(mine) {
+    const rows = await window.HotelRequests.openOf(mine.booking.id);
+    if (w !== mine) return;
+    w.requests = rows ?? w.requests;
+    $('#hfd-requests').innerHTML = requestsHtml();
+  }
+
   const JOBS = {
     checkIn: {
       title: 'Check In', save: 'Check in', done: b => `${b.guest.name} is checked in`, needsRooms: true,
@@ -107,7 +136,7 @@ window.HotelFrontDesk = (() => {
       title: 'Check Out', wide: true, save: 'Check out', done: b => `${b.guest.name} is checked out`,
       html: () => {
         const b = w.booking, due = balanceOf(b), early = nightsBetween(today(), b.check_out);
-        return `${top('fa-right-from-bracket', formatMoney(Math.abs(due)))}
+        return `${top('fa-right-from-bracket', formatMoney(Math.abs(due)))}<div id="hfd-requests">${requestsHtml()}</div>
           <div class="hbk-cols"><div class="hbk-group">${roomRow(b)}${line('Rooms and package', formatMoney(b.total))}
             ${b.charges_total ? line('Extra charges', formatMoney(b.charges_total)) : ''}${b.discount ? line('Discount', `- ${formatMoney(b.discount.amount)}`) : ''}
             ${b.add_ons.map(a => line(a.name, formatMoney(a.amount))).join('')}${b.restaurant_total ? line('Restaurant', formatMoney(b.restaurant_total)) : ''}${b.tours_total ? line('Tours and taxis', formatMoney(b.tours_total)) : ''}</div>
@@ -118,7 +147,9 @@ window.HotelFrontDesk = (() => {
       },
       live: () => settle.live($('#hfd-form'), w.booking),
       check: () => settle.check($('#hfd-form'), w.booking),
-      send: () => API.hotelCheckOut(w.booking.id, settle.body($('#hfd-form'), w.booking)),
+      confirm: () => !w.requests?.length || _rstAsk('Check out with open requests?',
+        `Still open: ${w.requests.map(window.HotelRequests.label).join(', ')}. After check-out nothing can go on the bill.`, 'Check out anyway'),
+      send: () => API.hotelCheckOut(w.booking.id, { ...settle.body($('#hfd-form'), w.booking), ...(w.requests ? { open_requests: w.requests.map(r => r.id) } : {}) }),
     },
     move: {
       title: 'Change Room', save: 'Move guest', done: () => 'The guest is in the new room', needsRooms: true,
@@ -180,16 +211,17 @@ window.HotelFrontDesk = (() => {
     const was = icon?.className;
     if (icon) icon.className = 'fa fa-spinner fa-spin';
     try {
-      const next = { job, booking, rooms: [], picked: [], stay: booking.stays[0], date: booking.check_out, quote: null };
+      const next = { job, booking, rooms: [], picked: [], stay: booking.stays[0], date: booking.check_out, quote: null, requests: [] };
       if (JOBS[job].needsRooms) {
         const res = await API.hotelDeskRooms(today());
         if (res.status !== 200) { toast(errorOf(res, 'Could not load the rooms'), 'error'); return; }
         next.rooms = res.body.data;
       }
       if (job === 'checkOut') { // charges may have been added on another PC
-        const res = await API.hotelBill(booking.id, today());
+        const [res, requests] = await Promise.all([API.hotelBill(booking.id, today()), window.HotelRequests.openOf(booking.id)]);
         if (res.status !== 200) { toast(errorOf(res, 'Could not load the bill'), 'error'); return; }
         next.booking = res.body.data.booking;
+        next.requests = requests;
       }
       w = next;
       if (job === 'checkIn') w.picked = suggest();
@@ -214,6 +246,8 @@ window.HotelFrontDesk = (() => {
     const problem = job.check();
     showError(problem);
     if (problem) return;
+    if (job.confirm && !await job.confirm()) return;
+    if (busy) return;
     busy = true;
     const done = _rstPoBtnBusy($('#hfd-save'), 'Saving...');
     let res;
@@ -222,6 +256,7 @@ window.HotelFrontDesk = (() => {
       const fresh = await API.hotelBill(w.booking.id, today());
       if (fresh.status === 200) { w.booking = fresh.body.data.booking; draw(); }
     }
+    if (res.body?.errors?.requests) await reloadRequests(w); // added on another PC
     if (res.status !== 200) return showError(errorOf(res, 'Could not save. Try again.'));
     close();
     toast(job.done(res.body.data), 'success');
@@ -290,7 +325,8 @@ window.HotelFrontDesk = (() => {
     const id = Number(e.target.closest('[data-id]')?.dataset.id);
     const booking = [...st.arrivals, ...st.in_house].find(b => b.id === id);
     if (!booking) return;
-    if (btn?.dataset.hfd === 'bill') window.HotelBill.open(booking, { btn });
+    if (btn?.dataset.hfd === 'request') window.HotelRequests.create(btn, booking.id);
+    else if (btn?.dataset.hfd === 'bill') window.HotelBill.open(booking, { btn });
     else if (btn) openJob(btn.dataset.hfd, booking, btn); else window.HotelBookings.view(booking);
   };
   $('#hfd-list').addEventListener('click', onCard);
@@ -319,7 +355,10 @@ window.HotelFrontDesk = (() => {
   $('#hfd-form').addEventListener('click', e => {
     if (busy) return;
     const t = sel => e.target.closest(sel);
-    if (t('[data-room]')) pick(Number(t('[data-room]').dataset.room));
+    if (t('[data-hrq]')) {
+      const request = w.requests.find(r => r.id === Number(t('[data-request]').dataset.request));
+      if (request) doRequest(t('[data-hrq]').dataset.hrq, request, t('[data-hrq]'));
+    } else if (t('[data-room]')) pick(Number(t('[data-room]').dataset.room));
     else if (t('[data-stay]')) { w.stay = w.booking.stays.find(s => s.id === Number(t('[data-stay]').dataset.stay)); redraw(`[data-stay="${w.stay.id}"]`); }
     else if (t('[data-more]')) setDate(addDays(w.booking.check_out < today() ? today() : w.booking.check_out, Number(t('[data-more]').dataset.more)));
   });

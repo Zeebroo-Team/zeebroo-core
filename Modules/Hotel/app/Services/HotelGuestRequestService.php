@@ -2,6 +2,7 @@
 
 namespace Modules\Hotel\Services;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -13,7 +14,7 @@ use Modules\Hotel\Models\HotelStay;
 /** What guests in the rooms ask for. A paid service goes on the bill when it is done, never before. */
 class HotelGuestRequestService
 {
-    /** Finished requests on the list; older ones stay in the database. */
+    /** Finished requests for an older app, which does not know about pages. */
     public const DONE_SHOWN = 100;
 
     public function __construct(private readonly HotelBillService $bills) {}
@@ -24,11 +25,17 @@ class HotelGuestRequestService
         return $this->query($business)->where('status', $status)->orderBy('id')->get();
     }
 
-    /** Done and cancelled. @return Collection<int, HotelGuestRequest> */
-    public function closed(Business $business): Collection
+    /** Done, lost and cancelled, the last one first. Found by room, guest, item or note. */
+    public function closed(Business $business, string $q = ''): Builder
     {
-        return $this->query($business)->whereIn('status', ['done', 'cancelled'])
-            ->orderByDesc('closed_at')->orderByDesc('id')->limit(self::DONE_SHOWN)->get();
+        return $this->query($business)->whereIn('status', ['done', 'lost', 'cancelled'])
+            ->when($q !== '', function (Builder $all) use ($q): void {
+                $like = '%'.addcslashes($q, '%_\\').'%';
+                $all->where(fn (Builder $w) => $w->where('room_name', 'like', $like)->orWhere('name', 'like', $like)->orWhere('note', 'like', $like)
+                    ->orWhereHas('booking', fn (Builder $b) => $b->where(fn (Builder $g) => $g->where('guest_name', 'like', $like)
+                        ->orWhereHas('customer', fn (Builder $c) => $c->where('name', 'like', $like)))));
+            })
+            ->orderByDesc('closed_at')->orderByDesc('id');
     }
 
     /** Rooms with a guest in them now. @return Collection<int, HotelStay> */
@@ -57,7 +64,7 @@ class HotelGuestRequestService
                 $item = $known->get((int) $line['item_id']) ?? $this->fail('items', 'One of the items was deleted. Close this window and try again.');
                 HotelGuestRequest::create([
                     'business_id' => $business->id, 'booking_id' => $stay->booking_id, 'stay_id' => $stay->id, 'room_name' => $stay->room_name,
-                    'name' => $item->name, 'kind' => $item->kind, 'price' => $item->kind === 'paid' ? $item->price : 0,
+                    'name' => $item->name, 'kind' => $item->kind, 'price' => $item->kind === 'free' ? 0 : $item->price,
                     'quantity' => $line['quantity'], 'note' => $note, 'status' => 'waiting', 'asked_by' => $by,
                 ]);
             }
@@ -90,17 +97,39 @@ class HotelGuestRequestService
             if ($request->kind === 'paid') {
                 $request->price = $data['price'] ?? $request->price;
                 $request->quantity = $data['quantity'] ?? $request->quantity;
-                $total = round((float) $request->price * $request->quantity, 2);
-                if ($total > 0) {
-                    // Refused when the bill is closed: then nothing is saved here either
-                    $this->bills->addCharge($business, $request->booking_id, [
-                        'name' => $request->name, 'price' => $request->price, 'quantity' => $request->quantity, 'stay_id' => $request->stay_id,
-                    ], $today, $by);
-                }
-                $request->charged = $total;
+                $this->charge($business, $request, $request->name, (float) $request->price, $request->quantity, $today, $by);
             }
             $this->close($request, 'done', $by);
         });
+    }
+
+    /**
+     * A borrowed item does not come back, or comes back broken. The guest pays for it, or not: price 0.
+     *
+     * @param int $quantity how many are lost; the others came back
+     */
+    public function lose(Business $business, int $id, float $price, int $quantity, string $today, ?string $by): void
+    {
+        $this->locked($business, function () use ($business, $id, $price, $quantity, $today, $by): void {
+            $request = $this->find($business, $id);
+            $this->ensure($request, 'given');
+            if ($quantity > $request->quantity) {
+                $this->fail('quantity', "The guest has only {$request->quantity} of these.");
+            }
+            $end = ' (lost or damaged)';
+            $this->charge($business, $request, mb_substr($request->name, 0, 80 - mb_strlen($end)).$end, $price, $quantity, $today, $by);
+            $this->close($request, 'lost', $by);
+        });
+    }
+
+    /** Refused when the bill is closed: then nothing is saved on the request either. */
+    private function charge(Business $business, HotelGuestRequest $request, string $name, float $price, int $quantity, string $today, ?string $by): void
+    {
+        $total = round($price * $quantity, 2);
+        if ($total > 0) {
+            $this->bills->addCharge($business, $request->booking_id, ['name' => $name, 'price' => $price, 'quantity' => $quantity, 'stay_id' => $request->stay_id], $today, $by);
+        }
+        $request->charged = $total;
     }
 
     public function cancel(Business $business, int $id, ?string $by): void
@@ -118,7 +147,7 @@ class HotelGuestRequestService
         $request->fill(['status' => $status, 'room_name' => $room, 'closed_at' => now(), 'closed_by' => $by])->save();
     }
 
-    private function query(Business $business)
+    private function query(Business $business): Builder
     {
         return HotelGuestRequest::with(['booking.customer', 'stay.room'])->where('business_id', $business->id);
     }
@@ -135,6 +164,7 @@ class HotelGuestRequestService
                 'waiting'   => 'This item was not given to the guest yet.',
                 'given'     => 'The guest has this item already.',
                 'cancelled' => 'This request was cancelled already.',
+                'lost'      => 'This item is marked as lost or damaged already.',
                 default     => 'This request is done already.',
             });
         }

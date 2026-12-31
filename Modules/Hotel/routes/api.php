@@ -79,7 +79,7 @@ Route::middleware(['auth:sanctum', EnsureSubscriptionSettled::class, EnsureFeatu
         // What guests in the rooms ask for
         Route::get('/requests',  [GuestRequestApiController::class, 'index'])->name('requests.index');
         Route::post('/requests', [GuestRequestApiController::class, 'store'])->name('requests.store');
-        foreach (['give', 'finish', 'cancel'] as $action) {
+        foreach (['give', 'finish', 'lost', 'cancel'] as $action) {
             Route::post("/requests/{guestRequest}/$action", [GuestRequestApiController::class, $action])->whereNumber('guestRequest')->name("requests.$action");
         }
 

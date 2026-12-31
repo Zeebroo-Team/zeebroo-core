@@ -193,7 +193,7 @@ window.HotelRooms = (() => {
     lend: { icon: 'fa-hand-holding', name: 'Borrowed item', small: 'Must come back', card: 'Free, the guest gives it back', ideas: ['Iron', 'Hair dryer', 'Adapter', 'Umbrella'] },
   };
   const kindOf = x => KINDS[x.kind] || KINDS.paid;
-  const extraCard = x => cardHtml(x, 'extra', kindOf(x).icon, kindOf(x).card, cardRow('Price', `<b>${x.price > 0 ? escHtml(formatMoney(x.price)) : 'Free'}</b>`));
+  const extraCard = x => cardHtml(x, 'extra', kindOf(x).icon, kindOf(x).card, cardRow(x.kind === 'lend' ? 'If lost or damaged' : 'Price', `<b>${x.price > 0 ? escHtml(formatMoney(x.price)) : x.kind === 'lend' ? 'No price set' : 'Free'}</b>`));
 
   // ── Card actions ────────────────────────────────────────────────────────
   async function setStatus(room, btn) {
@@ -319,12 +319,13 @@ window.HotelRooms = (() => {
           <i class="fa ${key === kind ? 'fa-circle-check' : 'fa-circle'}"></i><b>${k.name}</b><small>${k.small}</small></button>`).join('')}</div>
         <div class="rst-pow-grid hrq-item-grid">${nameField('Name', d.name, 80, `e.g. ${KINDS[kind].ideas[0]}`)}
         ${win.item ? '' : chips(KINDS[kind].ideas.filter(n => !st.extras.some(x => x.name.toLowerCase() === n.toLowerCase())))}
-        ${kind === 'paid' ? priceField('Price', d.price) : ''}</div>
+        ${kind === 'paid' ? priceField('Price', d.price) : kind === 'lend' ? `<label class="mac-field rst-pow-full">Price if lost or damaged (optional)
+          <input type="number" class="po-field-input" id="htl-f-price" min="0" step="0.01" placeholder="0.00" value="${escAttr(d.price || '')}" data-wheel-blur></label>` : ''}</div>
         ${win.item ? '<p class="htl-hint">Bills and requests you already have do not change.</p>' : ''}`;
       },
       read: () => {
         const kind = $('#htl-form [data-kind].is-on').dataset.kind;
-        return { name: val('htl-f-name'), kind, price: kind === 'paid' ? num('htl-f-price') : 0 };
+        return { name: val('htl-f-name'), kind, price: kind === 'paid' ? num('htl-f-price') : kind === 'lend' ? num('htl-f-price') ?? 0 : 0 };
       },
       check: b => !b.name ? 'Enter a name.' : b.price === null || b.price < 0 ? 'Enter the price. Use 0 when it is free.' : '',
     },

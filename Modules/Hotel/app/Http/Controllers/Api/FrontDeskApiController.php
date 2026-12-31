@@ -74,7 +74,10 @@ class FrontDeskApiController extends HotelApiController
     public function checkOut(Request $request, int $booking): JsonResponse
     {
         $business = $this->desk($request);
-        $data = $this->validatedSettlement($request);
+        $data = $this->validatedSettlement($request) + $request->validate([
+            'open_requests'   => ['nullable', 'array'], // the guest requests the user saw; an older app does not send them
+            'open_requests.*' => ['integer'],
+        ]);
 
         return $this->answer($request, $this->desk->checkOut($business, $booking, $data, $this->user($request, $business), $this->today($request)));
     }
