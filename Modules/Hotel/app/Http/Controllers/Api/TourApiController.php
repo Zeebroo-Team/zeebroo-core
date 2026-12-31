@@ -7,20 +7,24 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Modules\Business\Models\Business;
+use Modules\Hotel\Http\Controllers\Api\Concerns\ValidatesTours;
 use Modules\Hotel\Models\HotelBooking;
 use Modules\Hotel\Models\HotelTour;
 use Modules\Hotel\Models\HotelTourCompany;
 use Modules\Hotel\Models\HotelTourPayment;
 use Modules\Hotel\Models\HotelTourService;
+use Modules\Hotel\Services\HotelNotificationService;
 use Modules\Hotel\Services\HotelTourCompanyService;
 use Modules\Hotel\Services\HotelTourDeskService;
 
 /** Tour and taxi desk: bookings for guests, the list of services, and the companies with their balance. */
 class TourApiController extends HotelApiController
 {
+    use ValidatesTours;
+
     private const VIEWS = ['booked', 'done', 'cancelled'];
 
-    public function __construct(private readonly HotelTourDeskService $desk, private readonly HotelTourCompanyService $companies) {}
+    public function __construct(private readonly HotelTourDeskService $desk, private readonly HotelTourCompanyService $companies, private readonly HotelNotificationService $alerts) {}
 
     // ── Bookings for guests ─────────────────────────────────────────────────
     public function index(Request $request): JsonResponse
@@ -47,6 +51,16 @@ class TourApiController extends HotelApiController
         ]);
     }
 
+    /** What is booked or done for one guest, the first trip first. */
+    public function forBooking(Request $request, int $booking): JsonResponse
+    {
+        $id = HotelBooking::where('business_id', $this->staff($request)->id)->findOrFail($booking)->id;
+        $tours = HotelTour::with('company', 'booking.customer', 'booking.stays', 'booking.lines')->where('booking_id', $id)->where('status', '!=', 'cancelled')
+            ->orderBy('service_date')->orderBy('service_time')->orderBy('id')->get();
+
+        return response()->json(['data' => $tours->map($this->format(...))]);
+    }
+
     /** Guests in the hotel and coming ones, whose bill is still open. */
     public function guests(Request $request): JsonResponse
     {
@@ -63,16 +77,19 @@ class TourApiController extends HotelApiController
     public function store(Request $request): JsonResponse
     {
         $business = $this->staff($request);
-        $data = $request->validate(['booking_id' => ['required', 'integer'], 'service_id' => ['required', 'integer']] + $this->detailRules(), $this->messages(), $this->names());
+        $data = $request->validate(['booking_id' => ['required', 'integer'], 'service_id' => ['required', 'integer']] + $this->tourRules(), $this->tourMessages(), $this->tourNames());
 
-        return $this->answer($this->desk->book($business, $data, $this->by($request)), 201);
+        $tour = $this->desk->book($business, $data, $this->by($request));
+        $this->alerts->toursMade($business, collect([$tour]), $request->user()?->id);
+
+        return $this->answer($tour, 201);
     }
 
     public function update(Request $request, int $tour): JsonResponse
     {
         $business = $this->staff($request);
 
-        return $this->answer($this->desk->change($business, $tour, $request->validate($this->detailRules(), $this->messages(), $this->names()), $this->by($request)));
+        return $this->answer($this->desk->change($business, $tour, $request->validate($this->tourRules(), $this->tourMessages(), $this->tourNames()), $this->by($request)));
     }
 
     public function status(Request $request, int $tour): JsonResponse
@@ -183,32 +200,6 @@ class TourApiController extends HotelApiController
     }
 
     // ── Checks ──────────────────────────────────────────────────────────────
-    private function detailRules(): array
-    {
-        return [
-            'service_date' => ['required', 'date_format:Y-m-d', 'after:-1 year', 'before:+2 years'],
-            'service_time' => ['nullable', 'date_format:H:i'],
-            'people'       => ['required', 'integer', 'min:1', 'max:500'],
-            'pickup'       => ['nullable', 'string', 'max:150'],
-            'driver'       => ['nullable', 'string', 'max:200'],
-            'driver_phone' => ['nullable', 'string', 'max:40'],
-            'vehicle_number' => ['nullable', 'string', 'max:40'],
-            'notes'        => ['nullable', 'string', 'max:500'],
-            'price'        => ['required', 'numeric', 'decimal:0,2', 'min:0', 'max:999999999'],
-            'pay_by'       => ['required', Rule::in(HotelTour::PAY_BY)],
-        ];
-    }
-
-    private function messages(): array
-    {
-        return ['service_date.*' => 'Check the date.', 'service_time.*' => 'Check the time.'];
-    }
-
-    private function names(): array
-    {
-        return ['people' => 'number of people', 'pickup' => 'pickup place', 'driver' => 'driver name', 'driver_phone' => 'driver phone', 'vehicle_number' => 'vehicle number', 'pay_by' => 'way to pay'];
-    }
-
     /** @return array<string, mixed> */
     private function validatedService(Request $request): array
     {

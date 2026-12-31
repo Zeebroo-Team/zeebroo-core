@@ -117,6 +117,7 @@ Route::middleware(['auth:sanctum', EnsureSubscriptionSettled::class, EnsureFeatu
             Route::get('/', 'index')->name('index');
             Route::post('/', 'store')->name('store');
             Route::get('/guests', 'guests')->name('guests');
+            Route::get('/booking/{booking}', 'forBooking')->whereNumber('booking')->name('booking');
             Route::put('/{tour}', 'update')->whereNumber('tour')->name('update');
             Route::post('/{tour}/status', 'status')->whereNumber('tour')->name('status');
             Route::get('/services', 'services')->name('services');

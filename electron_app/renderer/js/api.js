@@ -354,6 +354,8 @@ const API = (() => {
       const p = new URLSearchParams();
       if (params?.status) p.set('status', params.status);
       if (params?.limit)  p.set('limit',  String(params.limit));
+      if (params?.types)  p.set('types',  params.types.join(','));
+      p.set('tz', Intl.DateTimeFormat().resolvedOptions().timeZone || ''); // hotel alerts come at an hour of the day
       return request('GET', `/notifications?${p.toString()}`);
     },
     notificationMarkRead:      (id)   => request('POST', `/notifications/${id}/read`, {}),
@@ -793,6 +795,7 @@ const API = (() => {
     // Tour and taxi desk (js/hotel-tours.js)
     hotelTours:              (params)   => request('GET',    `/hotel/tours?${new URLSearchParams(params)}`),
     hotelTourGuests:         (q)        => request('GET',    `/hotel/tours/guests?q=${encodeURIComponent(q)}`),
+    hotelToursOf:            (bookingId) => request('GET',   `/hotel/tours/booking/${bookingId}`), // booked and done, of one guest
     hotelTourCreate:         (body)     => request('POST',   '/hotel/tours', body),
     hotelTourUpdate:         (id, body) => request('PUT',    `/hotel/tours/${id}`, body),
     hotelTourStatus:         (id, body) => request('POST',   `/hotel/tours/${id}/status`, body),
@@ -835,6 +838,7 @@ const API = (() => {
     hotelImportRead:     (body)     => request('POST',   '/hotel/booking-import/read', body), // { name, content: base64 }
     hotelImportCheck:    (body)     => request('POST',   '/hotel/booking-import/check', body), // { rows, rooms, date_order, today }
     hotelImportSave:     (body)     => request('POST',   '/hotel/booking-import', body), // the same, 25 rows at most
+    hotelBooking:        (id, today) => request('GET',   `/hotel/bookings/${id}?today=${today}`),
     hotelUpdateBooking:  (id, body) => request('PUT',    `/hotel/bookings/${id}`, body),
     hotelUpdateGuest:    (id, body) => request('PUT',    `/hotel/bookings/${id}/guest`, body),
     hotelBookingStatus:  (id, body) => request('PATCH',  `/hotel/bookings/${id}/status`, body),

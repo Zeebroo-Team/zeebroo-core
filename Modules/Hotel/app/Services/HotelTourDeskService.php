@@ -27,20 +27,39 @@ class HotelTourDeskService
             if (! $booking->billIsOpen()) {
                 $this->fail('booking_id', 'This guest has left or the booking was cancelled. Choose another guest.');
             }
-            $service = HotelTourService::with('company')->where('business_id', $business->id)->find($data['service_id'])
-                ?? $this->fail('service_id', 'This service was deleted. Go back and choose another one.');
-            if ($service->company->status === 'blocked') {
-                $this->fail('service_id', "{$service->company->name} is blocked, so it cannot be booked for guests. Choose another service.");
-            }
 
-            $tour = new HotelTour(Arr::only($data, self::DETAILS) + $service->only(['name', 'kind', 'charge_per', 'commission_type', 'commission_value', 'company_id'])
-                + ['business_id' => $business->id, 'booking_id' => $booking->id, 'service_id' => $service->id, 'user_name' => $by]);
-            $tour->commission = $tour->workOutCommission();
-            $tour->save();
-            $this->log($booking, $tour, 0, $by);
-
-            return $tour;
+            return $this->add($booking, $this->make($business, $data, $by), $by);
         });
+    }
+
+    /**
+     * A tour that is not saved yet, for add(). A new room booking needs its price before the booking itself is saved.
+     *
+     * @param array<string, mixed> $data service_id and the details
+     */
+    public function make(Business $business, array $data, ?string $by): HotelTour
+    {
+        $service = HotelTourService::with('company')->where('business_id', $business->id)->find($data['service_id'])
+            ?? $this->fail('service_id', 'This service was deleted. Go back and choose another one.');
+        if ($service->company->status === 'blocked') {
+            $this->fail('service_id', "{$service->company->name} is blocked, so it cannot be booked for guests. Choose another service.");
+        }
+
+        $tour = new HotelTour(Arr::only($data, self::DETAILS) + $service->only(['name', 'kind', 'charge_per', 'commission_type', 'commission_value', 'company_id'])
+            + ['business_id' => $business->id, 'service_id' => $service->id, 'user_name' => $by]);
+        $tour->commission = $tour->workOutCommission();
+
+        return $tour;
+    }
+
+    /** Save a tour from make() on a booking. Call inside a transaction. */
+    public function add(HotelBooking $booking, HotelTour $tour, ?string $by): HotelTour
+    {
+        $tour->booking()->associate($booking);
+        $tour->save();
+        $this->log($booking, $tour, 0, $by);
+
+        return $tour;
     }
 
     /** The guest and the service stay: for another one, cancel this and book again. */

@@ -10,12 +10,14 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Modules\Business\Models\Business;
 use Modules\Hotel\Http\Controllers\Api\Concerns\FormatsBookings;
+use Modules\Hotel\Http\Controllers\Api\Concerns\ValidatesTours;
 use Modules\Hotel\Models\HotelBooking;
 use Modules\Hotel\Models\HotelCompany;
 use Modules\Hotel\Models\HotelPackage;
 use Modules\Hotel\Services\HotelAvailabilityService;
 use Modules\Hotel\Services\HotelBookingService;
 use Modules\Hotel\Services\HotelCurrencyService;
+use Modules\Hotel\Services\HotelNotificationService;
 use Modules\Hotel\Services\HotelSettingsService;
 use Modules\Pos\Models\Customer;
 
@@ -23,6 +25,7 @@ use Modules\Pos\Models\Customer;
 class BookingApiController extends HotelApiController
 {
     use FormatsBookings;
+    use ValidatesTours;
 
     private const PERMISSION = 'hotel_bookings';
 
@@ -47,6 +50,7 @@ class BookingApiController extends HotelApiController
         private readonly HotelAvailabilityService $availability,
         private readonly HotelSettingsService $settings,
         private readonly HotelCurrencyService $currencies,
+        private readonly HotelNotificationService $alerts,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -169,12 +173,21 @@ class BookingApiController extends HotelApiController
     {
         $business = $this->business($request, ...self::DESK);
         $today = $this->today($request);
-        $data = $this->validated($request, $business);
+        $data = $this->validated($request, $business) + $request->validate([
+            'tours'              => ['nullable', 'array', 'max:20'], // taxis and tours booked in the same call
+            'tours.*.service_id' => ['required', 'integer'],
+        ] + $this->tourRules('tours.*.'), $this->tourMessages('tours.*.'), $this->tourNames('tours.*.'));
+        if (! empty($data['tours'])) {
+            $this->business($request, 'hotel_tours');
+        }
         if ($data['check_in'] !== $today || ($data['source']['key'] ?? 'direct') !== 'direct') {
             $this->business($request, self::PERMISSION); // the front desk alone books walk-in guests only
         }
 
-        return response()->json(['data' => $this->format($this->bookings->save($business, $data, $today, $this->user($request, $business)), $today)], 201);
+        $booking = $this->bookings->save($business, $data, $today, $this->user($request, $business));
+        $this->alerts->bookingMade($business, $booking, $request->user()?->id);
+
+        return response()->json(['data' => $this->format($booking, $today)], 201);
     }
 
     public function update(Request $request, int $booking): JsonResponse
@@ -253,7 +266,7 @@ class BookingApiController extends HotelApiController
             'company_id'           => ['nullable', 'integer'], // checked in the service: a booking may keep one that is not used any more
             'bill_to'              => ['nullable', Rule::in(HotelBooking::BILL_TO)],
             'total'                => ['required', 'numeric', 'min:0'], // what the user saw, compared with the server's own total
-            'bill_total'           => ['nullable', 'numeric', 'min:0'], // the same with service charge and tax, for a new booking
+            'bill_total'           => ['nullable', 'numeric', 'min:0'], // the same with service charge, tax and the tours on the bill, for a new booking
             'guest.customer_id'    => ['nullable', 'integer', Rule::exists('pos_customers', 'id')->where('business_id', $business->id)],
             'advance_amount'       => ['nullable', 'numeric', 'min:0'],
             'advance_currency'     => ['nullable', Rule::in(HotelCurrencyService::CODES)], // of the advance; empty: own currency

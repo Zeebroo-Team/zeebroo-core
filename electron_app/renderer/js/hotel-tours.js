@@ -1,7 +1,8 @@
 'use strict';
 
 // Hotel > Tours & Taxi: outside services booked for guests, the list of services, and the companies
-// with what they and the hotel owe each other. One window for all of it.
+// with what they and the hotel owe each other. One window for all of it. The booking window shows
+// the steps to book a taxi inside itself: pickIn().
 // Server side: Modules/Hotel TourApiController. Load after hotel-bookings.js.
 window.HotelTours = (() => {
   const Pager = window.HotelPager;
@@ -16,9 +17,12 @@ window.HotelTours = (() => {
   };
   const DAY = { weekday: 'short', day: 'numeric', month: 'short' };
   const st = { part: 'bookings', view: 'booked', q: '', page: 1, companyPage: 1, rows: [], services: [], names: [], companies: [], seq: 0 };
-  const win = $('#hto-window');
+  /** The window that the steps are drawn in: this one, or the booking window. */
+  const hostOf = (id, act) => ({ win: $(`#${id}-window`), title: $(`#${id}-title`), form: $(`#${id}-form`), footer: $(`#${id}-footer`), err: $(`#${id}-err`) });
+  const OWN = hostOf('hto'), BOOKING = hostOf('hbk');
+  let host = OWN;
   const list = $('#hto-list');
-  let w = null; // the open window: { step, tour, booking, service, guests, draft, item, company, side, direction }
+  let w = null; // the open window: { step, tour, booking, service, guests, draft, item, company, side, direction, onClose, embed: see pickIn() }
   let busy = false;
   let guestTimer = null, guestSeq = 0;
 
@@ -200,17 +204,17 @@ window.HotelTours = (() => {
       title: () => 'Choose the Guest', size: 'is-booking', focus: '#hto-guest-q',
       html: () => `<label class="mac-field">Search<input type="text" class="po-field-input" id="hto-guest-q" maxlength="120" autocomplete="off" placeholder="Guest, room, phone or booking number" value="${escAttr(w.q)}"></label>
         <div class="hen-gaps hto-picks" id="hto-guests" role="radiogroup" aria-label="Guests">${guestsHtml()}</div>`,
-      footer: () => btn('close', 'Cancel') + main('to-service', 'Continue', !w.booking),
+      footer: () => (hasMemberPerm('hotel_bookings') ? btn('new-booking', 'New hotel booking', 'po-btn-ghost hen-left') : '') + btn('close', 'Cancel') + main('to-service', 'Continue', !w.booking),
     },
 
     service: {
       title: () => 'Choose the Service', size: 'is-booking',
       html: () => `<div class="hen-gaps hto-picks" role="radiogroup" aria-label="Services">${st.services.map(s => pick('service', s.id, s.id === w.service?.id, s.name, s.safety.status === 'blocked' ? `${s.company} · Blocked` : s.company, formatMoney(s.price), s.charge_per === 'person' ? 'per person' : 'per trip', s.safety.status === 'blocked')).join('')}</div>`,
-      footer: () => btn('to-guest', 'Back') + main('to-details', 'Continue', !w.service),
+      footer: () => btn(w.embed ? 'leave' : 'to-guest', 'Back') + main('to-details', 'Continue', !w.service),
     },
 
     details: {
-      title: () => w.tour ? 'Edit Booking' : 'Book for Guest', size: 'is-booking',
+      title: () => w.embed ? 'Taxi or Tour' : w.tour ? 'Edit Booking' : 'Book for Guest', size: 'is-booking',
       html: () => {
         const d = w.draft, s = w.service;
         return `${top(iconOf(s.kind), s.name, '', `${w.booking.name} · ${placeOf(w.booking)} · ${s.company}`)}
@@ -228,12 +232,12 @@ window.HotelTours = (() => {
       },
       live: () => {
         const price = Number(val('#hto-price')) || 0, com = commissionOf(w.service, price, Number(val('#hto-people')) || 1);
-        $('#hto-form .hto-com b').textContent = formatMoney(com);
-        $('#hto-form .hto-rest b').textContent = formatMoney(r2(price - com));
+        host.form.querySelector('.hto-com b').textContent = formatMoney(com);
+        host.form.querySelector('.hto-rest b').textContent = formatMoney(r2(price - com));
         $('#hto-warn').innerHTML = warnHtml(warnings(w.service.safety, val('#hto-date') || today()));
         $('#hto-pay-note').textContent = w.draft.pay_by === 'room' ? 'Added to the guest\'s bill, without service charge, tax or discount.' : 'Not on the guest\'s bill. The company owes you the commission.';
       },
-      footer: () => (w.tour ? btn('to-view', 'Back') : btn('to-service', 'Back')) + main('save', w.tour ? 'Save' : 'Book'),
+      footer: () => (w.tour ? btn('to-view', 'Back') : btn('to-service', 'Back')) + main('save', w.embed?.saveText || (w.tour ? 'Save' : 'Book')),
     },
 
     view: {
@@ -333,32 +337,35 @@ window.HotelTours = (() => {
     const s = STEPS[step];
     const change = () => {
       w.step = step;
-      win.className = `mac-window rst-pow-window hbk-window ${s.size || ''}`;
-      $('#hto-title').textContent = s.title();
-      const box = $('#hto-form');
+      const zoomed = host.win.classList.contains('mac-zoomed'); // the booking window can be full screen
+      host.win.className = `mac-window rst-pow-window hbk-window hto-host ${s.size || ''}${zoomed ? ' mac-zoomed' : ''}`;
+      host.title.textContent = s.title();
+      const box = host.form;
       box.className = '';
       box.innerHTML = s.html();
       window.HotelTab.pickers(box);
       void box.offsetWidth; // restart the slide
       box.className = slide;
-      $('#hto-footer').innerHTML = s.footer();
+      host.footer.innerHTML = s.footer();
       s.live?.();
       showError('');
     };
-    if (slide) { macGlideSize(win, change); win.querySelector('.mac-scroll').scrollTop = 0; } else change();
+    if (slide) { macGlideSize(host.win, change); host.win.querySelector('.mac-scroll').scrollTop = 0; } else change();
     if (s.focus) setTimeout(() => $(s.focus)?.focus({ preventScroll: true }), 60);
   }
   const next = step => draw(step, 'htl-slide-next');
   const back = step => draw(step, 'htl-slide-back');
 
   function showError(msg) {
-    const el = $('#hto-err');
+    const el = host.err;
     el.textContent = msg || '';
     el.style.display = msg ? '' : 'none';
     if (msg) el.scrollIntoView({ block: 'nearest' });
   }
 
   function openWin(data, step) {
+    if (BOOKING.win.classList.contains('hto-host')) BOOKING.form.innerHTML = ''; // closed in the middle of a step: its fields have the same ids
+    host = OWN;
     w = data;
     draw(step);
     _rstPoWinShow($('#hto-modal'));
@@ -369,6 +376,54 @@ window.HotelTours = (() => {
     clearTimeout(guestTimer);
     guestSeq++;
     _rstPoWinHide($('#hto-modal'));
+    const done = w.onClose;
+    w.onClose = null;
+    done?.();
+  }
+
+  /**
+   * Choose and fill in a taxi or tour inside the booking window.
+   *
+   * @param {object} o guest: { name, guests, check_in, rooms }, item: { service, draft } to change one,
+   *   saveText, onSave(item, body, button): resolves '' or what is wrong, onLeave(): Back from the first step
+   */
+  function pickIn({ guest, item = null, saveText, onSave, onLeave }) {
+    OWN.form.innerHTML = ''; // its fields have the same ids
+    host = BOOKING;
+    w = { booking: guest, service: item && (st.services.find(s => s.id === item.service.id) || null), draft: item ? { ...item.draft } : null, tour: null, embed: { saveText, onSave, onLeave } };
+    next(w.service && item ? 'details' : 'service');
+  }
+
+  /** The services to choose from. The answer of the server. */
+  async function fetchServices() {
+    const res = await API.hotelTourServices();
+    if (res.status === 200) Object.assign(st, { services: res.body.data.services, names: res.body.data.companies });
+    return res;
+  }
+
+  /** The same for the booking window: '' or what is wrong. */
+  async function ready() {
+    const res = await fetchServices().catch(() => ({ status: 0 }));
+    return res.status !== 200 ? errorOf(res, 'Could not load the services. Try again.')
+      : st.services.length ? '' : 'There are no services yet. Add one first in Tours & Taxi, under Services.';
+  }
+
+  /** The tour window with this guest chosen already. */
+  async function bookFor(guest, onClose) {
+    const problem = await ready();
+    if (problem) { toast(problem, 'error'); onClose?.(); return; }
+    openWin({ q: guest.reference, guests: [guest], booking: guest, service: null, tour: null, draft: null, onClose }, 'service');
+  }
+
+  /** One that is booked already, from the booking window. */
+  const openTour = (tour, onClose) => openWin({ tour, onClose }, 'view');
+
+  /** No room booked yet: book it first, then come back here with that guest. */
+  function newBooking() {
+    if (busy) return;
+    w.onClose = null;
+    close();
+    setTimeout(() => window.HotelBookings.create({ thenTour: true }), 200);
   }
 
   /** Run a request with a spinner in the clicked button and the window locked. The data, or null when it failed. */
@@ -392,10 +447,8 @@ window.HotelTours = (() => {
   // ── Booking for a guest ─────────────────────────────────────────────────
   async function create(button) {
     const data = await send(button, 'Loading...', async () => {
-      const [services, guests] = await Promise.all([API.hotelTourServices(), API.hotelTourGuests('')]);
-      if (services.status !== 200) return services;
-      Object.assign(st, { services: services.body.data.services, names: services.body.data.companies });
-      return guests;
+      const [services, guests] = await Promise.all([fetchServices(), API.hotelTourGuests('')]);
+      return services.status !== 200 ? services : guests;
     }, msg => toast(msg, 'error'));
     if (!data) return;
     if (!st.services.length) {
@@ -451,6 +504,14 @@ window.HotelTours = (() => {
     if (!Number.isInteger(people) || people < 1) return showError('Enter the number of people.');
     if (price === '' || !(Number(price) >= 0)) return showError('Enter the price. Use 0 when it is free.');
     const body = { service_date, service_time, people, pickup, driver, driver_phone, vehicle_number, notes, price: Number(price), pay_by };
+    if (w.embed) {
+      const { embed, service, draft } = w;
+      busy = true;
+      let problem;
+      try { problem = await embed.onSave({ service, draft: { ...draft } }, { ...body, service_id: service.id }, button); } catch { problem = 'Could not do this. Try again.'; } finally { busy = false; }
+      if (problem) showError(problem);
+      return;
+    }
     const data = await send(button, 'Saving...', () => w.tour ? API.hotelTourUpdate(w.tour.id, body) : API.hotelTourCreate({ ...body, booking_id: w.booking.id, service_id: w.service.id }));
     if (!data) return;
     if (w.tour) { w.tour = data; back('view'); } else { close(); st.view = 'booked'; toast('Booked', 'success'); }
@@ -526,7 +587,7 @@ window.HotelTours = (() => {
   }
 
   const ACTS = {
-    close, edit, save: saveTour, 'to-details': toDetails,
+    close, edit, save: saveTour, 'new-booking': newBooking, leave: () => w.embed.onLeave(), 'to-details': toDetails,
     'to-guest': () => back('guest'), 'to-view': () => back('view'), 'to-company': () => back('company'),
     'to-service': () => { const from = w.step; capture(); from === 'guest' ? next('service') : back('service'); },
     'to-cancel': () => next('cancel'), 'to-company-form': () => next('company_form'),
@@ -567,7 +628,6 @@ window.HotelTours = (() => {
   list.addEventListener('keydown', e => { if (['Enter', ' '].includes(e.key) && e.target.matches('[data-id]')) { e.preventDefault(); openRow(e.target); } });
   $('#hto-close').addEventListener('click', close);
   $('#hto-modal').addEventListener('mousedown', e => { if (e.target.id === 'hto-modal' && ['view', 'company'].includes(w.step)) close(); }); // else something typed would be lost
-  $('#hto-footer').addEventListener('click', e => act(e.target.closest('[data-act]')));
 
   /** Move the check mark without a new list, so a double click still works. */
   function mark(button) {
@@ -577,31 +637,37 @@ window.HotelTours = (() => {
       b.setAttribute('aria-checked', on);
       b.querySelector('i').className = `fa ${on ? 'fa-circle-check' : 'fa-circle'}`;
     });
-    $('#hto-footer .po-btn-primary').disabled = false;
+    host.footer.querySelector('.po-btn-primary').disabled = false;
   }
-  const form = $('#hto-form');
-  Pager.mount(form, pagePayments);
-  form.addEventListener('click', e => {
-    if (busy) return;
-    const hit = key => e.target.closest(`[data-${key}]`);
-    if (hit('guest')) { w.booking = w.guests.find(b => b.id === Number(hit('guest').dataset.guest)); mark(hit('guest')); }
-    else if (hit('service')) { w.service = st.services.find(s => s.id === Number(hit('service').dataset.service)); mark(hit('service')); }
-    else if (hit('pay')) { w.draft.pay_by = hit('pay').dataset.pay; mark(hit('pay')); STEPS.details.live(); }
-    else if (hit('reason')) $('#hto-reason').value = hit('reason').dataset.reason;
-    else if (hit('side')) { w.side = hit('side').dataset.side; draw('company'); }
-    else if (hit('direction')) { w.direction = hit('direction').dataset.direction; draw('pay'); }
+  Pager.mount(OWN.form, pagePayments);
+  [OWN, BOOKING].forEach(h => {
+    const { form, footer } = h;
+    // The booking window has its own steps too: those are not ours
+    const ours = () => h === host && h.win.classList.contains('hto-host');
+    footer.addEventListener('click', e => act(e.target.closest('[data-act]')));
+    form.addEventListener('click', e => {
+      if (busy || !ours()) return;
+      const hit = key => e.target.closest(`[data-${key}]`);
+      if (hit('guest')) { w.booking = w.guests.find(b => b.id === Number(hit('guest').dataset.guest)); mark(hit('guest')); }
+      else if (hit('service')) { w.service = st.services.find(s => s.id === Number(hit('service').dataset.service)); mark(hit('service')); }
+      else if (hit('pay')) { w.draft.pay_by = hit('pay').dataset.pay; mark(hit('pay')); STEPS.details.live(); }
+      else if (hit('reason')) $('#hto-reason').value = hit('reason').dataset.reason;
+      else if (hit('side')) { w.side = hit('side').dataset.side; draw('company'); }
+      else if (hit('direction')) { w.direction = hit('direction').dataset.direction; draw('pay'); }
+    });
+    form.addEventListener('dblclick', e => { if (ours() && e.target.closest('[data-guest], [data-service]')) act(footer.querySelector('.po-btn-primary')); });
+    form.addEventListener('input', e => {
+      if (!ours()) return;
+      showError('');
+      if (e.target.id === 'hto-guest-q') { searchGuests(); return; }
+      if (e.target.id === 'hto-price') w.draft.typed = true;
+      // More people cost more, until a price is typed by hand
+      if (e.target.id === 'hto-people' && w.service.charge_per === 'person' && !w.draft.typed) $('#hto-price').value = r2(w.draft.unit * (Number(e.target.value) || 1));
+      STEPS[w.step].live?.();
+    });
+    form.addEventListener('keydown', e => { if (ours() && e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); act(footer.querySelector('.po-btn-primary')); } });
   });
-  form.addEventListener('dblclick', e => { if (e.target.closest('[data-guest], [data-service]')) act($('#hto-footer .po-btn-primary')); });
-  form.addEventListener('input', e => {
-    showError('');
-    if (e.target.id === 'hto-guest-q') { searchGuests(); return; }
-    if (e.target.id === 'hto-price') w.draft.typed = true;
-    // More people cost more, until a price is typed by hand
-    if (e.target.id === 'hto-people' && w.service.charge_per === 'person' && !w.draft.typed) $('#hto-price').value = r2(w.draft.unit * (Number(e.target.value) || 1));
-    STEPS[w.step].live?.();
-  });
-  form.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); act($('#hto-footer .po-btn-primary')); } });
   $('#rb-hotel-tours')?.addEventListener('click', () => window.HotelTab.go('tours'));
 
-  return { load, reset };
+  return { load, reset, ready, pickIn, bookFor, openTour, whenOf, stage };
 })();

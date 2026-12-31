@@ -29,10 +29,10 @@
 body.dark .hgd-n, body.dark .rgd-many .rgd-part-num { background: #fff; color: #1f2433 !important; }
 
 /* One line: first this, then that */
-.hgd-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 24px; font-size: 12.5px; font-weight: 600; color: var(--text); }
-.hgd-steps li { position: relative; display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px 6px 6px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); }
-.hgd-steps li > i { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 6px; font-size: 11px; background: var(--accent-light); color: var(--accent); }
-.hgd-steps li:not(:last-child)::after { content: '\f054'; position: absolute; left: 100%; top: 50%; width: 26px; text-align: center; transform: translateY(-50%); font: 900 9px "Font Awesome 6 Free"; color: var(--text-light); }
+.hgd-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 11px; font-weight: 600; color: var(--text); }
+.hgd-steps li { position: relative; display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px 3px 4px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); }
+.hgd-steps li > i { width: 18px; height: 18px; display: grid; place-items: center; border-radius: 5px; font-size: 9px; background: var(--accent-light); color: var(--accent); }
+.hgd-steps li:not(:last-child)::after { content: '\f054'; position: absolute; left: 100%; top: 50%; width: 20px; text-align: center; transform: translateY(-50%); font: 900 7px "Font Awesome 6 Free"; color: var(--text-light); }
 .hgd-steps li.is-must { border-color: var(--accent); color: var(--accent); }
 .hgd-steps + .hgd-screen { margin-top: 12px; }
 

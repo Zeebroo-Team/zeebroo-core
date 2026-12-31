@@ -2,14 +2,17 @@
 
 use App\Models\User;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Modules\Business\Models\Business;
 use Modules\Hotel\Models\HotelBooking;
 use Modules\Hotel\Services\HotelBillPdfService;
+use Modules\Hotel\Services\HotelNotificationService;
 use Modules\Hotel\Services\HotelPaymentService;
 use Modules\Pos\Http\Middleware\EnsureFeatureInPlan;
 use Modules\Pos\Http\Middleware\EnsureSubscriptionSettled;
+use Modules\Pos\Services\PosNotificationService;
 
 require_once __DIR__.'/../Support/pos_tables.php';
 
@@ -353,4 +356,147 @@ it('shows the payments of a company page by page', function () {
     $second = $this->getJson(HTO_API."/tours/companies/$company/payments?per_page=20&page=2")->assertOk();
     expect(array_column($second->json('data'), 'amount'))->toEqual([3, 2, 1])->and($second->json('meta.current_page'))->toBe(2);
     $this->getJson(HTO_API."/tours/companies/$other/payments?per_page=20")->assertNotFound();
+});
+
+function htoNewBooking(array $tours, array $over = [])
+{
+    return test()->postJson(HTO_API.'/bookings', $over + ['check_in' => '2026-12-30', 'check_out' => '2026-12-31', 'lines' => [['room_type_id' => 1, 'rooms' => 1, 'guests' => 2]],
+        'package_id' => null, 'total' => 100, 'guest' => ['name' => 'Ruwan', 'phone' => '0772'], 'advance_amount' => 0, 'advance_method' => null, 'notes' => null, 'tours' => $tours]);
+}
+
+it('books a room and its taxis in one call', function () {
+    $service = htoService();
+    $tour = fn (array $over = []) => htoDetails($over) + ['service_id' => $service];
+    $booking = htoNewBooking([$tour(), $tour(['service_date' => '2026-12-31', 'pay_by' => 'direct', 'price' => 70])], ['bill_total' => 150, 'advance_amount' => 140, 'advance_method' => 'cash'])
+        ->assertCreated()->assertJsonPath('data.tours_total', 50)->assertJsonPath('data.bill_total', 150)->assertJsonPath('data.guest_total', 150)->assertJsonPath('data.paid_total', 140)->json('data.id');
+
+    $list = $this->getJson(HTO_URL."/booking/$booking")->assertOk()->json('data');
+    expect(array_column($list, 'pay_by'))->toBe(['room', 'direct'])->and($list[0]['commission'])->toEqual(5)->and($list[0]['booking']['id'])->toBe($booking)
+        ->and(DB::table('hotel_bill_events')->where('booking_id', $booking)->where('text', 'like', 'Added Airport taxi%')->count())->toBe(1);
+
+    htoStatus($list[1]['id'], 'cancelled', 'Changed plans')->assertOk();
+    expect($this->getJson(HTO_URL."/booking/$booking")->json('data'))->toHaveCount(1);
+});
+
+it('saves nothing when a taxi of a new booking cannot be booked', function () {
+    $service = htoService();
+    $tour = htoDetails() + ['service_id' => $service];
+    htoNewBooking([['service_id' => 999] + $tour])->assertUnprocessable()->assertJsonValidationErrors('service_id');
+    htoNewBooking([['people' => 0] + $tour])->assertUnprocessable()->assertJsonValidationErrors('tours.0.people');
+    htoNewBooking([['service_date' => 'x'] + $tour])->assertUnprocessable()->assertJsonPath('errors', ['tours.0.service_date' => ['Check the date.']]);
+    htoNewBooking([$tour], ['bill_total' => 100])->assertUnprocessable()->assertJsonValidationErrors('total');
+    htoNewBooking([$tour], ['advance_amount' => 151, 'advance_method' => 'cash'])->assertUnprocessable()->assertJsonValidationErrors('advance_amount');
+    DB::table('hotel_tour_companies')->update(['status' => 'blocked']);
+    htoNewBooking([$tour])->assertUnprocessable()->assertJsonValidationErrors('service_id');
+    expect(DB::table('hotel_bookings')->count())->toBe(0)->and(DB::table('hotel_tours')->count())->toBe(0)->and(DB::table('pos_customers')->count())->toBe(0);
+});
+
+it('needs the tours permission to book a taxi with a room', function () {
+    $tour = htoDetails() + ['service_id' => htoService()];
+    DB::table('business_members')->insert(['user_id' => 8, 'business_id' => 3, 'role' => 'staff', 'status' => 'active', 'permissions' => json_encode(['hotel_bookings'])]);
+    htoActAs(8);
+    htoNewBooking([$tour])->assertForbidden();
+    $id = htoNewBooking([])->assertCreated()->json('data.id');
+    $this->getJson(HTO_URL."/booking/$id")->assertForbidden();
+    $this->withHeader('X-Business-Id', '4');
+    htoActAs(2);
+    $this->getJson(HTO_URL."/booking/$id")->assertNotFound();
+});
+
+// ── Alerts in the bell ──────────────────────────────────────────────────────
+function htoAlertTables(): void
+{
+    foreach (glob(base_path('Modules/Pos/database/migrations/*_pos_notifications_table.php')) as $file) {
+        (require $file)->up();
+    }
+    Schema::create('automation_flows', function (Blueprint $t) {
+        $t->id();
+        $t->unsignedBigInteger('business_id');
+        $t->string('trigger_type');
+        $t->boolean('is_active');
+    });
+    // The plan of the business is not part of these tests
+    Schema::table('businesses', fn (Blueprint $t) => $t->boolean('has_unlimited_access')->default(true));
+}
+
+/** What the alert sync finds now, by type. Colombo is 5:30 ahead of the server. */
+function htoAlerts(?string $tz = 'Asia/Colombo'): array
+{
+    Cache::forget('hotel_notif_synced_3');
+    app(HotelNotificationService::class)->sync(Business::findOrFail(3), $tz);
+
+    return DB::table('pos_notifications')->where('business_id', 3)->whereNull('dismissed_at')->orderBy('id')->get()->groupBy('type')->map(fn ($g) => $g->pluck('title')->all())->all();
+}
+
+it('tells about new bookings right away, and who made them', function () {
+    htoAlertTables();
+    $service = htoService();
+    $booking = htoNewBooking([htoDetails() + ['service_id' => $service]])->assertCreated()->json('data.id');
+    htoBook($booking, $service, ['pickup' => 'Airport'])->assertCreated();
+
+    $list = app(PosNotificationService::class)->list(Business::findOrFail(3), userId: 1)['data'];
+    $room = collect($list)->firstWhere('type', 'hotel_booking_new');
+    $tours = collect($list)->where('type', 'hotel_tour_new');
+    expect($list)->toHaveCount(3)->and($room['message'])->toContain('Ruwan', '30 Dec - 31 Dec', '1 x Double', 'BK-')->and($room['payload']['booking_id'])->toBe($booking)
+        ->and($room['mine'])->toBeTrue()->and($tours)->toHaveCount(2)->and($tours->pluck('message')->join('|'))->toContain('Pickup: Airport', '2:30 PM');
+});
+
+it('warns about a trip in the hour before it, by the clock of the hotel', function () {
+    htoAlertTables();
+    $id = htoBook(htoGuest(), htoService(), ['service_time' => '14:30', 'driver' => 'Sunil'])->json('data.id');
+    $soon = fn (?string $tz = 'Asia/Colombo') => htoAlerts($tz)['hotel_tour_soon'] ?? [];
+
+    $this->travelTo('2026-12-30 07:55:00'); // 13:25 in Colombo
+    expect($soon())->toBe([]);
+    $this->travelTo('2026-12-30 08:05:00'); // 13:35
+    expect($soon(null))->toBe([])->and($soon())->toBe(['Airport taxi at 2:30 PM'])->and($soon())->toHaveCount(1);
+    DB::table('pos_notifications')->where('type', 'hotel_tour_soon')->update(['dismissed_at' => now()]);
+    expect($soon())->toBe([]); // dismissed stays away
+    $this->putJson(HTO_URL."/$id", htoDetails(['service_time' => '14:20', 'driver' => 'Sunil']))->assertOk();
+    expect($soon())->toBe(['Airport taxi at 2:20 PM']); // another time is news
+    htoStatus($id, 'done')->assertOk();
+    expect($soon())->toBe([]);
+});
+
+it('warns about a missing driver and a trip that is not marked as done', function () {
+    htoAlertTables();
+    $service = htoService();
+    $id = htoBook(htoGuest(), $service, ['service_date' => '2027-01-01'])->json('data.id');
+    expect(htoAlerts())->not->toHaveKey('hotel_tour_no_driver');
+    $this->travelTo('2026-12-31 06:00:00');
+    expect(htoAlerts()['hotel_tour_no_driver'])->toBe(['No driver for Airport taxi']);
+    $this->putJson(HTO_URL."/$id", htoDetails(['service_date' => '2027-01-01', 'driver_phone' => '077']))->assertOk();
+    expect(htoAlerts())->not->toHaveKey('hotel_tour_no_driver');
+    $this->travelTo('2027-01-02 06:00:00');
+    expect(htoAlerts()['hotel_tour_not_done'])->toBe(['Airport taxi is not marked as done']);
+    htoStatus($id, 'done')->assertOk();
+    expect(htoAlerts())->not->toHaveKey('hotel_tour_not_done');
+});
+
+it('warns about guests who are late to arrive or to leave', function () {
+    htoAlertTables();
+    $late = htoGuest(false);
+    DB::table('hotel_bookings')->where('id', $late)->update(['check_out' => '2027-01-02']);
+    expect(htoAlerts())->not->toHaveKeys(['hotel_arrival_late', 'hotel_checkout_late']);
+    $this->travelTo('2026-12-30 19:00:00'); // 31 Dec in Colombo already
+    expect(htoAlerts()['hotel_arrival_late'])->toBe(['Nimal has not arrived']);
+    DB::table('hotel_bookings')->where('id', $late)->update(['status' => 'checked_in', 'check_out' => '2026-12-30']);
+    expect(htoAlerts())->not->toHaveKey('hotel_arrival_late')->toHaveKey('hotel_checkout_late', ['Nimal should have left']);
+    DB::table('hotel_bookings')->where('id', $late)->update(['status' => 'checked_out']);
+    expect(htoAlerts())->not->toHaveKey('hotel_checkout_late');
+});
+
+it('shows staff only the alerts of the parts they can open', function () {
+    htoAlertTables();
+    htoNewBooking([htoDetails() + ['service_id' => htoService()]])->assertCreated();
+    foreach ([8 => ['hotel_tours'], 9 => ['hotel_bookings'], 10 => ['pos_sales']] as $user => $permissions) {
+        DB::table('business_members')->insert(['user_id' => $user, 'business_id' => 3, 'role' => 'staff', 'status' => 'active', 'permissions' => json_encode($permissions)]);
+    }
+    $service = app(PosNotificationService::class);
+    $hotel = Business::findOrFail(3);
+    $types = fn (int $user) => array_column($service->list($hotel, userId: $user)['data'], 'type');
+    expect($types(8))->toBe(['hotel_tour_new'])->and($types(9))->toBe(['hotel_booking_new'])->and($types(10))->toBe([])->and($types(1))->toHaveCount(2)
+        ->and($service->list($hotel, userId: 10)['unread_count'])->toBe(0);
+    $service->clearAll($hotel, 8);
+    expect($types(1))->toBe(['hotel_booking_new']); // the others keep theirs
 });

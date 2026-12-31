@@ -5,6 +5,7 @@ namespace Modules\Pos\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Modules\Business\Models\Business;
 use Modules\Pos\Http\Controllers\Api\Concerns\ResolvesPosBusinessForApi;
 use Modules\Pos\Services\PosNotificationService;
 
@@ -17,12 +18,12 @@ class PosNotificationApiController extends Controller
     public function index(Request $request): JsonResponse
     {
         $business = $this->businessOrAbort($request);
-        $this->service->syncForBusiness($business);
+        $this->service->syncForBusiness($business, is_string($tz = $request->query('tz')) ? $tz : null);
 
         $status = (string) $request->query('status', 'all');
         $limit = max(1, min(200, (int) $request->query('limit', 50)));
 
-        return response()->json($this->service->list($business, $status, $limit, $request->user()?->id, $this->types($request)));
+        return response()->json($this->service->list($business, $status, $limit, $request->user()?->id, $this->types($request), $this->hidden($request, $business)));
     }
 
     public function markRead(Request $request, int $id): JsonResponse
@@ -44,7 +45,7 @@ class PosNotificationApiController extends Controller
     public function markAllRead(Request $request): JsonResponse
     {
         $business = $this->businessOrAbort($request);
-        $this->service->markAllRead($business, $request->user()?->id, $this->types($request));
+        $this->service->markAllRead($business, $request->user()?->id, $this->types($request), $this->hidden($request, $business));
 
         return response()->json(['message' => 'All notifications marked as read.']);
     }
@@ -60,7 +61,7 @@ class PosNotificationApiController extends Controller
     public function clearAll(Request $request): JsonResponse
     {
         $business = $this->businessOrAbort($request);
-        $this->service->clearAll($business, $request->user()?->id, $this->types($request));
+        $this->service->clearAll($business, $request->user()?->id, $this->types($request), $this->hidden($request, $business));
 
         return response()->json(['message' => 'All notifications cleared.']);
     }
@@ -83,6 +84,12 @@ class PosNotificationApiController extends Controller
         $this->service->updateSettings($business, $validated);
 
         return response()->json(['data' => $this->service->getSettings($business)]);
+    }
+
+    /** Alert types this staff member has no permission for. @return string[] */
+    private function hidden(Request $request, Business $business): array
+    {
+        return $this->service->hiddenFrom($this->resolveMember($request, $business));
     }
 
     /**

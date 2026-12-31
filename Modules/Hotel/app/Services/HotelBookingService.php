@@ -13,6 +13,7 @@ use Modules\Hotel\Models\HotelBookingLine;
 use Modules\Hotel\Models\HotelCompany;
 use Modules\Hotel\Models\HotelPackage;
 use Modules\Hotel\Models\HotelRoomType;
+use Modules\Hotel\Models\HotelTour;
 use Modules\Pos\Models\Customer;
 
 class HotelBookingService
@@ -32,7 +33,7 @@ class HotelBookingService
      * Save a booking. The rooms are checked and priced here again, because another PC may
      * have taken the last room or changed a price since the window was opened.
      *
-     * An advance is taken with a new booking only; later payments go on the bill.
+     * An advance, tours and taxis are taken with a new booking only; later they go on the bill.
      *
      * @param array<string, mixed> $data validated by BookingApiController
      */
@@ -104,6 +105,12 @@ class HotelBookingService
             if (abs((float) $booking->total - (float) $data['total']) >= 0.01) {
                 $this->fail('total', 'The prices were changed while this window was open. Check the new total and continue.');
             }
+            $by = mb_substr((string) $user->name, 0, 120) ?: null;
+            // On the bill before they are saved, so the total and the advance are checked with them
+            $tours = $booking->exists ? collect() : collect($data['tours'] ?? [])->map(fn (array $t) => $this->tours->make($business, $t, $by));
+            if ($tours->isNotEmpty()) {
+                $booking->setRelation('roomTours', $tours->where('pay_by', 'room')->values());
+            }
             // The full price with service charge and tax, for a booking not saved yet. The rates may have changed meanwhile
             $full = $booking->exists ? 0 : $booking->bill()['total'];
             if (! $booking->exists && isset($data['bill_total']) && abs($full - (float) $data['bill_total']) >= 0.05) {
@@ -133,8 +140,9 @@ class HotelBookingService
                 $booking->lines()->createMany($lines);
             }
             if ($sourceChanged) {
-                $this->sources->log($booking, mb_substr((string) $user->name, 0, 120) ?: null);
+                $this->sources->log($booking, $by);
             }
+            $tours->each(fn (HotelTour $tour) => $this->tours->add($booking, $tour, $by));
             if ($advance > 0) {
                 $this->payments->record($business, $booking, $user, $advance, $data['advance_method'], 'Advance', $payment['foreign']);
             }

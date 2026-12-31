@@ -199,6 +199,9 @@ window.HotelBookings = (() => {
     return { lines, package_name: pack?.name || null, package_per: pack?.charge_per, package_total, total };
   }
 
+  /** Taxis and tours added to a new booking that go on the room bill. */
+  const toursTotal = () => (w.tours || []).reduce((n, t) => n + (t.body.pay_by === 'room' ? t.body.price : 0), 0);
+
   /** wholeBill() and who pays which part of it. */
   function priceWithBill() {
     const p = wholeBill();
@@ -212,7 +215,7 @@ window.HotelBookings = (() => {
   /** price() with service charge and tax, and the extra charges and discount that are on the bill already. */
   function wholeBill() {
     const p = price(), b = w.booking, web = Source.isWeb(w.src);
-    if (!b) { const { add_ons, sum: bill_total } = Source.sums(p, 0, ratesOf(), web); return { ...p, add_ons, bill_total }; }
+    if (!b) { const { add_ons, sum: bill_total } = Source.sums(p, 0, ratesOf(), web); const tours_total = toursTotal(); return { ...p, add_ons, tours_total, bill_total: Math.round((bill_total + tours_total) * 100) / 100 }; }
     const { charges_total, discount, add_ons, bill_total, restaurant_total, tours_total } = b;
     if (stayUnchanged() && !web && !b.source) return { ...p, charges_total, discount, add_ons, bill_total, restaurant_total, tours_total };
     const subtotal = p.total + charges_total;
@@ -316,13 +319,13 @@ window.HotelBookings = (() => {
         ${guestFields()}</div>
         <p class="htl-hint">The name, contact and ID details are also changed in Customers and on other bookings of this guest.</p>`,
 
-    confirm: () => summaryHtml({ ...w, ...priceWithBill(), rates: ratesOf(), company: companyOf(), paid_total: w.booking ? w.booking.paid_total : w.advance_amount, reference: w.booking?.reference, status: 'confirmed' }),
+    confirm: () => summaryHtml({ ...w, ...priceWithBill(), rates: ratesOf(), company: companyOf(), paid_total: w.booking ? w.booking.paid_total : w.advance_amount, reference: w.booking?.reference, status: 'confirmed' }) + newToursHtml(),
     view: () => {
       const link = (key, title, small) => `<button type="button" class="hbk-sum-row hbl-charge hbl-meal" data-hbk-open="${key}"><span class="htl-info"><span>${title}</span><small id="hbk-${key}-note">${small}</small></span><i class="fa fa-chevron-right"></i></button>`;
       const edit = canEditGuest();
       const { guest: g, vehicle_number, notes } = w.booking;
       const empty = ![g.phone, g.email, g.id_number, g.nationality, g.birth_date, g.address, vehicle_number, notes].some(Boolean);
-      return `${summaryHtml(w.booking, edit)}<div class="hbk-group">${edit && empty ? link('guest', 'Add guest details', 'Phone, email, ID and address') : ''}${canEditSource() ? link('source', 'Booking source', escHtml(sourceText(w.booking))) : ''}${link('messages', 'Messages to the guest', w.messages ? escHtml(window.HotelMessages.lastText(w.messages.history)) : 'Email or WhatsApp')}
+      return `${summaryHtml(w.booking, edit)}<div id="hbk-tours">${bookedToursHtml()}</div><div class="hbk-group">${canAddTour(w.booking) ? link('tour', 'Add taxi or tour', 'Airport pickup, city tour') : ''}${edit && empty ? link('guest', 'Add guest details', 'Phone, email, ID and address') : ''}${canEditSource() ? link('source', 'Booking source', escHtml(sourceText(w.booking))) : ''}${link('messages', 'Messages to the guest', w.messages ? escHtml(window.HotelMessages.lastText(w.messages.history)) : 'Email or WhatsApp')}
         ${['confirmed', 'checked_in'].includes(w.booking.status) ? link('card', 'Registration card', 'Print it for the guest to sign') : ''}</div>`;
     },
 
@@ -347,6 +350,95 @@ window.HotelBookings = (() => {
         <p class="htl-hint">To give back only a part, open the bill first and give that part back. Then cancel and keep the rest.</p>`;
     },
   };
+
+  // ── Taxis and tours (the steps to fill one in are in hotel-tours.js) ─────
+  const canAddTour = b => hasMemberPerm('hotel_tours') && (['confirmed', 'checked_in'].includes(b.status) || b.bill_reopened);
+  const tourInfo = (t, name, small) => `<span class="htl-info"><span>${escHtml(name)}</span><small>${escHtml([window.HotelTours.whenOf(t), ...small].filter(Boolean).join(' · '))}</small></span><b>${escHtml(formatMoney(t.price))}</b>`;
+
+  /** Added to a booking that is not saved yet. */
+  const newToursHtml = () => !w.tours?.length ? '' : `<div class="hbk-head">Taxis and tours</div><div class="hbk-group">${w.tours.map(({ service, body }, i) => `<div class="hbk-sum-row hbl-charge">
+      <button type="button" class="hbl-meal hbk-tour" data-tour-edit="${i}" title="Change">${tourInfo(body, service.name, [body.pickup, body.pay_by === 'direct' && 'Paid to the company'])}</button>
+      <button type="button" class="htl-btn is-icon is-danger" data-tour-remove="${i}" title="Remove" aria-label="Remove ${escAttr(service.name)}"><i class="fa fa-trash"></i></button></div>`).join('')}</div>`;
+
+  /** Of a saved booking; loaded after the window is open. */
+  const bookedToursHtml = () => !w.booked?.length ? '' : `<div class="hbk-head">Taxis and tours</div><div class="hbk-group">${w.booked.map(t => `<button type="button" class="hbk-sum-row hbl-charge hbl-meal" data-booked-tour="${t.id}">
+      ${tourInfo(t, t.name, [t.pickup, t.pay_by === 'direct' && 'Paid to the company', window.HotelTours.stage(t)[1]])}<i class="fa fa-chevron-right"></i></button>`).join('')}</div>`;
+
+  async function loadTours() {
+    const mine = w;
+    if (!hasMemberPerm('hotel_tours')) return;
+    const res = await API.hotelToursOf(w.booking.id).catch(() => ({ status: 0 }));
+    if (res.status !== 200 || w !== mine) return;
+    w.booked = res.body.data;
+    if (w.step === 'view' && $('#hbk-tours') && (w.booked.length || $('#hbk-tours').innerHTML)) macGlideSize(win, () => { $('#hbk-tours').innerHTML = bookedToursHtml(); });
+  }
+
+  /** The guest as the tour desk shows one: TourApiController::guest(). */
+  const tourGuest = b => ({ id: b.id, reference: b.reference, name: b.guest.name, phone: b.guest.phone, rooms: (b.stays || []).map(s => s.room_name).join(', '),
+    guests: sum(b.lines, 'guests'), status: b.status, check_in: b.check_in, check_out: b.check_out });
+
+  /** Choose a taxi or tour in this window. index: change one that was added already. */
+  async function pickTour(btn, index = null) {
+    const b = w.booking, from = w.step;
+    const problem = await (btn.dataset.hbkAct ? working(btn, 'Loading...', window.HotelTours.ready) : spinning(btn, window.HotelTours.ready));
+    if (problem) return showError(problem);
+    w.step = 'tour';
+    window.HotelTours.pickIn({
+      guest: b ? tourGuest(b) : { name: w.guest.name, guests: sum(chosen(), 'guests'), check_in: w.check_in, rooms: '' },
+      item: index === null ? null : w.tours[index],
+      saveText: b ? 'Book' : index === null ? 'Add to booking' : 'Save',
+      onLeave: () => draw(from, 'htl-slide-back'),
+      onSave: b ? bookTour : async (item, body) => {
+        w.tours.splice(index ?? w.tours.length, 1, { ...item, body, stay: [w.check_in, w.check_out] });
+        draw('confirm', 'htl-slide-back');
+        return '';
+      },
+    });
+  }
+
+  /** On a saved booking it is booked right away. */
+  async function bookTour(item, body, btn) {
+    const res = await working(btn, 'Saving...', () => API.hotelTourCreate({ ...body, booking_id: w.booking.id }));
+    if (res.status !== 201) return errorOf(res, 'Could not book this. Try again.');
+    await working(btn, 'Saving...', async () => { w.booking = await fresh(w.booking); });
+    draw('view', 'htl-slide-back');
+    toast(`${item.service.name} is booked`, 'success');
+    loadTours();
+    window.HotelTab.refresh();
+    return '';
+  }
+
+  /** The booking as it is now on the server, or as it was when that fails. */
+  async function fresh(b) {
+    const res = await API.hotelBooking(b.id, today()).catch(() => ({ status: 0 }));
+    return res.status === 200 ? res.body.data : b;
+  }
+
+  /** One that is booked takes the place of this window, and comes back to it with the changes. */
+  function openTour(id) {
+    const b = w.booking;
+    window.HotelTours.openTour(w.booked.find(t => t.id === id), async () => {
+      const now = await fresh(b);
+      window.HotelTab.refresh();
+      setTimeout(() => view(now), 200);
+    });
+    close();
+  }
+
+  function removeTour(index) {
+    w.tours.splice(index, 1);
+    if (priceWithBill().guest_total <= 0) noAdvance();
+    macGlideSize(win, () => draw('confirm'));
+  }
+
+  /** Other dates for the stay: a pickup on the arrival day or the departure day moves with it. */
+  function moveTours() {
+    (w.tours || []).forEach(t => {
+      const day = t.body.service_date === t.stay[0] ? w.check_in : t.body.service_date === t.stay[1] ? w.check_out : t.body.service_date;
+      t.body.service_date = t.draft.service_date = day;
+      t.stay = [w.check_in, w.check_out];
+    });
+  }
 
   const advanceCurrency = () => {
     const box = Currency.html({ field: '#hbk-adv', due: priceWithBill().guest_total, rates: w.offer?.currencies }, w.advance_currency || '', w.advance_typed);
@@ -400,7 +492,7 @@ window.HotelBookings = (() => {
 
   /** Service charge and taxes, with the amount they are taken from. A website price has them inside, so there they have no calculation. */
   function addOnItems(b, money = formatMoney) {
-    const base = Math.round((b.total + b.charges_total - (b.discount?.amount || 0)) * 100) / 100;
+    const base = Math.round((b.total + (b.charges_total || 0) - (b.discount?.amount || 0)) * 100) / 100;
     const service = b.rates?.service_percent > 0 ? b.add_ons[0]?.amount || 0 : 0;
     return b.add_ons.map((a, i) => {
       const percent = a.name.match(/\(([\d.]+)%\)$/)?.[1];
@@ -511,6 +603,7 @@ window.HotelBookings = (() => {
       if (w.step === 'dates') info = plural(nights(), 'night');
       if (w.step === 'rooms' && chosen().length) info = `Total ${formatMoney(priceWithBill().bill_total)}`;
       buttons = (i ? btn('back', 'Back') : btn('close', 'Cancel'))
+        + (w.step === 'confirm' && !w.booking && hasMemberPerm('hotel_tours') && w.tours.length < 20 ? btn('tour', 'Add taxi or tour') : '')
         + btn('next', w.step === 'confirm' ? (w.booking ? 'Save changes' : w.walkIn ? 'Book and choose room' : 'Book') : 'Continue', 'po-btn-primary');
     }
     $('#hbk-footer').innerHTML = `<span class="hbk-info" aria-live="polite">${escHtml(info)}</span>${buttons}`;
@@ -584,6 +677,14 @@ window.HotelBookings = (() => {
     try { return await task(); } finally { busy = false; done(); }
   }
 
+  /** The same for a row of the window, with the spinner in its icon. */
+  async function spinning(row, task) {
+    const icon = row.querySelector('i'), was = icon?.className;
+    busy = true;
+    if (icon) icon.className = 'fa fa-spinner fa-spin';
+    try { return await task(); } finally { busy = false; if (icon) icon.className = was; }
+  }
+
   async function next(btn) {
     capture();
     showError('');
@@ -593,7 +694,9 @@ window.HotelBookings = (() => {
       if (n > 365) return showError('A stay can be 365 nights at most.');
       if (w.check_in < today() && w.check_in !== w.booking?.check_in) return showError('The arrival date has passed. Choose today or a later date.');
       const problem = await working(btn, 'Checking...', loadOffer);
-      return problem ? showError(problem) : draw('rooms', 'htl-slide-next');
+      if (problem) return showError(problem);
+      moveTours();
+      return draw('rooms', 'htl-slide-next');
     }
     if (w.step === 'rooms') {
       if (!chosen().length) return showError('Choose at least one room.');
@@ -650,7 +753,7 @@ window.HotelBookings = (() => {
   async function save(btn) {
     const body = {
       today: today(), check_in: w.check_in, check_out: w.check_out, lines: stayUnchanged() ? chosen().map(({ charge_extra, ...l }) => l) : chosen(), package_id: w.package_id, company_id: w.company_id, bill_to: w.company_id ? w.bill_to : 'guest', source: Source.body(w.src, ownFull()), total: price().total,
-      ...(w.booking ? {} : { bill_total: priceWithBill().bill_total }),
+      ...(w.booking ? {} : { bill_total: priceWithBill().bill_total, tours: w.tours.map(t => t.body) }),
       guest: w.guest, advance_amount: w.advance_typed || 0, advance_method: w.advance_amount ? w.advance_method : null,
       ...(w.advance_amount && w.advance_currency ? { advance_currency: w.advance_currency, rate: w.advance_rate, given: w.advance_given, change: w.advance_change } : {}), notes: w.notes, vehicle_number: w.vehicle_number,
     };
@@ -666,6 +769,7 @@ window.HotelBookings = (() => {
       toast(w.booking ? `${b.reference} is saved` : `${b.reference} is booked for ${b.guest.name}`, 'success');
       window.HotelTab.refresh();
       if (w.walkIn) window.HotelFrontDesk.checkIn(b); // the booking is safe already if this is closed
+      else if (w.thenTour && !w.tours.length) window.HotelTours.bookFor(tourGuest(b), () => setTimeout(() => window.HotelMessages.offer(b), 200));
       else if (!w.booking) window.HotelMessages.offer(b);
       return;
     }
@@ -749,10 +853,10 @@ window.HotelBookings = (() => {
   // ── Opening and closing ─────────────────────────────────────────────────
   const isOpen = () => { const m = $('#hbk-modal'); return m.style.display !== 'none' && !m.classList.contains('mac-out'); };
 
-  /** A new booking. The calendar passes the clicked date and room type; walkIn goes on to check-in. */
-  function create({ check_in = today(), type = null, walkIn = false } = {}) {
+  /** A new booking. The calendar passes the clicked date and room type; walkIn goes on to check-in, thenTour to a taxi or tour. */
+  function create({ check_in = today(), type = null, walkIn = false, thenTour = false } = {}) {
     if (busy || isOpen()) return;
-    w = { booking: null, walkIn, check_in, check_out: addDays(check_in, 1), rooms: {}, want: type, package_id: null, company_id: null, bill_to: 'guest', src: Source.blank(), offer: null,
+    w = { booking: null, walkIn, thenTour, tours: [], check_in, check_out: addDays(check_in, 1), rooms: {}, want: type, package_id: null, company_id: null, bill_to: 'guest', src: Source.blank(), offer: null,
       guest: { ...NO_GUEST }, advance_amount: 0, advance_method: 'cash', notes: null, vehicle_number: null };
     draw('dates');
     _rstPoWinShow($('#hbk-modal'));
@@ -766,6 +870,7 @@ window.HotelBookings = (() => {
     draw('view');
     _rstPoWinShow($('#hbk-modal'));
     loadMessages();
+    loadTours();
   }
 
   function close() {
@@ -825,6 +930,7 @@ window.HotelBookings = (() => {
     else if (act === 'next') next(btn);
     else if (act === 'check_in' || act === 'check_out') { close(); window.HotelFrontDesk[act === 'check_in' ? 'checkIn' : 'checkOut'](w.booking); }
     else if (act === 'bill') openBill(btn);
+    else if (act === 'tour') pickTour(btn);
     else if (act === 'view') { resetGuest(); draw('view', 'htl-slide-back'); }
     else if (act === 'close_booking') closeBooking(btn);
     else if (act === 'undo') undoCheckIn(btn);
@@ -835,7 +941,7 @@ window.HotelBookings = (() => {
 
   const form = $('#hbk-form');
   form.addEventListener('keydown', e => {
-    if (e.key !== 'Enter' || e.target.tagName !== 'INPUT' || busy) return;
+    if (e.key !== 'Enter' || e.target.tagName !== 'INPUT' || busy || w.step === 'tour') return; // a taxi or tour: hotel-tours.js
     e.preventDefault();
     if (w.step === 'money') closeBooking($('#hbk-footer [data-hbk-act="close_booking"]'));
     else next($('#hbk-footer [data-hbk-act="next"]'));
@@ -873,10 +979,14 @@ window.HotelBookings = (() => {
     }
   });
   form.addEventListener('click', e => {
-    if (busy) return;
+    if (busy || w.step === 'tour') return;
     const t = sel => e.target.closest(sel);
     if (t('[data-hbk-open="guest"]')) { resetGuest(); draw('details', 'htl-slide-next'); }
     else if (t('[data-hbk-open="source"]')) { resetGuest(); draw('source', 'htl-slide-next'); }
+    else if (t('[data-hbk-open="tour"]')) pickTour(t('[data-hbk-open]'));
+    else if (t('[data-booked-tour]')) openTour(Number(t('[data-booked-tour]').dataset.bookedTour));
+    else if (t('[data-tour-edit]')) pickTour(t('[data-tour-edit]'), Number(t('[data-tour-edit]').dataset.tourEdit));
+    else if (t('[data-tour-remove]')) removeTour(Number(t('[data-tour-remove]').dataset.tourRemove));
     else if (t('[data-hbk-open]')) (t('[data-hbk-open]').dataset.hbkOpen === 'card' ? printCard : openMessages)(t('[data-hbk-open]'));
     else if (t('[data-nights]')) {
       w.check_out = addDays(w.check_in, Number(t('[data-nights]').dataset.nights));

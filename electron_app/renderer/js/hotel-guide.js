@@ -431,7 +431,7 @@ window.HotelGuide = (() => {
       howtoTitle: 'Book a taxi for a guest',
       howto: [
         { icon: 'fa-list', title: 'Add the service (once)', text: 'Under Services, click Add Service. Enter the company, the guest price and your commission.' },
-        { icon: 'fa-user', title: 'Choose the guest', text: 'Under Bookings, click Book for Guest. Only guests with a booking are in the list.' },
+        { icon: 'fa-user', title: 'Choose the guest', text: 'Under Bookings, click Book for Guest. No room booked yet? Click New hotel booking there.' },
         { icon: 'fa-clock', title: 'Enter the details', text: 'Date, time, pickup place, driver and how the guest pays. Then click Book.' },
         { icon: 'fa-check', title: 'Mark as done', text: 'After the trip, open it and click Mark as done. Only then your commission counts.' },
       ],
@@ -443,6 +443,8 @@ window.HotelGuide = (() => {
       aside: {
         icon: 'fa-lightbulb', title: 'Good to know', lead: 'The app keeps count of who owes money.',
         points: [
+          { icon: 'fa-calendar-plus', b: 'Together with a room', s: 'On the last step of New Booking, or in a saved booking, click Add taxi or tour.' },
+          { icon: 'fa-bell', b: 'Alerts in the bell', s: 'About 1 hour before a trip, when it has no driver, and when it is not marked as done.' },
           { icon: 'fa-receipt', b: 'No extra tax', s: 'Tours on the room bill get no service charge, tax or discount.' },
           { icon: 'fa-phone', b: 'Call the company yourself', s: 'The app does not send a message to the driver or the company.' },
           { icon: 'fa-triangle-exclamation', b: 'Old papers', s: 'You get a warning when a licence or insurance has expired.' },

@@ -12172,6 +12172,14 @@ const _notifIconMap = {
   task_delete_decided:            { icon: 'fa-trash-can',             cls: 'info'    },
   webhook_disabled:               { icon: 'fa-plug-circle-xmark',     cls: 'danger'  },
   loan_deduction_skipped:         { icon: 'fa-wallet',                cls: 'danger'  },
+  // Hotel (hotel-alerts.js)
+  hotel_booking_new:              { icon: 'fa-calendar-check',        cls: 'info'    },
+  hotel_arrival_late:             { icon: 'fa-user-clock',            cls: 'warning' },
+  hotel_checkout_late:            { icon: 'fa-person-walking-luggage', cls: 'danger' },
+  hotel_tour_new:                 { icon: 'fa-taxi',                  cls: 'info'    },
+  hotel_tour_soon:                { icon: 'fa-taxi',                  cls: 'warning' },
+  hotel_tour_no_driver:           { icon: 'fa-user-xmark',            cls: 'warning' },
+  hotel_tour_not_done:            { icon: 'fa-clipboard-question',    cls: 'warning' },
   // CRM (CrmNotifier) — each opens the lead
   crm_lead_new:                   { icon: 'fa-inbox',                 cls: 'info'    },
   crm_lead_forwarded:             { icon: 'fa-share',                 cls: 'info'    },
@@ -12190,7 +12198,9 @@ const _notifIconMap = {
 
 function _notifTimeAgo(dateStr) {
   if (!dateStr) return '';
-  const then = new Date(String(dateStr).replace(' ', 'T'));
+  // The bell gets "2026-12-31 08:00:00" in UTC; other lists send the timezone with it
+  const at = String(dateStr).replace(' ', 'T');
+  const then = new Date(/(Z|[+-]\d\d:?\d\d)$/.test(at) ? at : `${at}Z`);
   if (isNaN(then.getTime())) return '';
   const mins = Math.floor((Date.now() - then.getTime()) / 60000);
   if (mins < 1)  return 'just now';
@@ -12250,6 +12260,7 @@ async function refreshNotifBadge() {
   _notif.unread = res.body?.unread_count ?? 0;
   _notifApplyBadge();
   _notifPopSkippedLoan(res.body?.data?.[0]);
+  window.HotelAlerts?.check();
   // The CRM ribbon counters ride the same 60s poll
   window.refreshCrmRibbonBadges?.();
 }
@@ -12392,6 +12403,7 @@ function _notifNavigate(n) {
       else window.switchMpView?.('tasks', { refresh: true });
       break;
     default:
+      if (String(n.type).startsWith('hotel_')) { window.HotelAlerts?.open(n); break; }
       // CRM daily inquiry report ready / sent: open it in Daily Inquiries
       if (n.type === 'crm_inquiry_report') {
         if (_activeTab() !== 'crm') activateTab('crm');
