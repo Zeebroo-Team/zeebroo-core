@@ -227,4 +227,6 @@ body.dark .hbk-pack.is-dirty small { color: #ffb340; }
 .rst-pow-full > .hcu .hcu-note { margin-bottom: 0; }
 .mac-field + .hcu { margin-top: 14px; }
 .hcu-view { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 12px; margin: -4px 0 14px; font-size: 12.5px; color: var(--mac-muted); }
+.hcu-given .mac-field { margin: 12px 0; }
+.hcu-given .hbl-credit { font-weight: 600; font-size: 13.5px; }
 .hcu-rate input { width: 110px; }

@@ -17,6 +17,9 @@ class HotelCurrencyService
 {
     public const CODES = ['USD', 'EUR'];
 
+    /** The biggest note. Nobody gives a whole note more than needed, so more than that is a typing mistake. */
+    private const BIGGEST_NOTE = ['USD' => 100, 'EUR' => 500];
+
     private const KEY = 'hotel.currencies';
 
     /** Today's rates. @return array<string, float> code => own currency for 1 */
@@ -91,6 +94,41 @@ class HotelCurrencyService
         }
 
         return ['amount' => $own, 'foreign' => ['currency' => $currency, 'foreign_amount' => $amount, 'rate' => $rate]];
+    }
+
+    /**
+     * The guest hands over more USD or EUR cash than they pay, and gets change in own currency.
+     *
+     * @param array{amount: float, foreign: ?array<string, mixed>} $payment from taken()
+     * @param array{given?: float|string|null, change?: float|string|null} $data what the guest hands over, and the change on the user's screen
+     * @return array{amount: float, foreign: ?array<string, mixed>} the same payment, with what the cash drawer needs
+     */
+    public function withChange(array $payment, array $data, ?string $method): array
+    {
+        $given = round((float) ($data['given'] ?? 0), 2);
+        if ($given <= 0) {
+            return $payment;
+        }
+        $foreign = $payment['foreign'];
+        if (! $foreign || $method !== 'cash') {
+            $this->fail('given', 'Change is only for a cash payment in USD or EUR.');
+        }
+        $more = round($given - $foreign['foreign_amount'], 2);
+        if ($more < 0) {
+            $this->fail('given', 'The guest gives less than the amount. Check both amounts.');
+        }
+        if ($more >= self::BIGGEST_NOTE[$foreign['currency']]) {
+            $this->fail('given', 'The guest gives too much for this amount. Check both amounts.');
+        }
+        $change = $more > 0 ? max(0, round($given * $foreign['rate'] - $payment['amount'], 2)) : 0.0;
+        if (abs($change - (float) ($data['change'] ?? 0)) >= 0.01) {
+            $this->fail('given', 'The change is not right any more. Close this window and try again.');
+        }
+        if ($change > 0) {
+            $payment['foreign'] += ['foreign_given' => $given, 'change_amount' => $change];
+        }
+
+        return $payment;
     }
 
     /**

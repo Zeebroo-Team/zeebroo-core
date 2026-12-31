@@ -39,7 +39,7 @@ window.HotelBill = (() => {
       const due = balanceOf(b);
       const note = '<p class="hbl-credit" data-settle="credit" role="status"></p>';
       return due > 0 ? `${Currency.html({ field: '[data-settle="paid"]', due, rates: b.currencies })}<div class="rst-pow-grid"><label class="mac-field">Paid now<input type="number" class="po-field-input" data-settle="paid" min="0" step="0.01" value="${due.toFixed(2)}" data-wheel-blur></label>
-          <div class="mac-field"><label for="${id}">Paid by</label><select class="po-field-input" id="${id}" data-settle="method">${methodOptions}</select></div></div>${note}`
+          <div class="mac-field"><label for="${id}">Paid by</label><select class="po-field-input" id="${id}" data-settle="method">${methodOptions}</select></div></div>${Currency.givenHtml('[data-settle="method"]')}${note}`
         : due < 0 ? `<div class="mac-field hfd-date"><label for="${id}">Given back by</label><select class="po-field-input" id="${id}" data-settle="method">${methodOptions}</select></div>${Currency.html({ refund: -due, held: b.foreign_paid || [] })}${b.company_total > 0 ? note : ''}` : b.company_total > 0 ? note : '';
     },
     typed: root => Currency.read(root, '[data-settle="paid"]'),
@@ -57,11 +57,12 @@ window.HotelBill = (() => {
       note.style.display = left > 0 ? '' : 'none';
     },
     check: (root, b) => settle.paid(root) < 0 ? 'The payment cannot be below zero.'
-      : settle.paid(root) > Math.max(0, balanceOf(b)) ? 'The payment cannot be more than what is left to pay.'
+      : settle.paid(root) > Math.max(0, balanceOf(b)) ? `The payment cannot be more than what is left to pay.${Currency.noteHint(settle.typed(root))}`
+      : settle.typed(root).givenProblem ? settle.typed(root).givenProblem
       : b.company_total > 0 && r2(balanceOf(b) - settle.paid(root)) > 0 ? 'The guest has to pay this part in full now. Only the company pays later.' : '',
     body: (root, b) => {
       const typed = settle.typed(root), paid = typed.value, due = balanceOf(b);
-      return { today: today(), total: b.bill_total, company_total: b.company_total ?? 0, website_total: b.website_total ?? 0, paid_total: b.paid_total, paid_amount: typed.amount, paid_currency: typed.currency, rate: typed.rate, credit: !(b.company_total > 0) && r2(due - paid) > 0,
+      return { today: today(), total: b.bill_total, company_total: b.company_total ?? 0, website_total: b.website_total ?? 0, paid_total: b.paid_total, paid_amount: typed.amount, paid_currency: typed.currency, rate: typed.rate, given: typed.given, change: typed.change, credit: !(b.company_total > 0) && r2(due - paid) > 0,
         paid_method: paid || due < 0 ? root.querySelector('[data-settle="method"]').value : null };
     },
   };
@@ -100,7 +101,7 @@ window.HotelBill = (() => {
           ${b.company && open ? `<div class="hbk-group"><button type="button" class="hbk-sum-row hbl-charge hbl-meal" data-payer><span class="htl-info"><span>Who pays</span><small>${escHtml(payerText(b.bill_to, b))}</small></span><i class="fa fa-chevron-right"></i></button></div>` : ''}
           ${payments.length ? '<div class="hbk-head">Payments</div>' : ''}
           <div class="hbk-group">${payments.map(p => `<div class="hbk-sum-row hbl-charge"><div class="htl-info"><div>${p.amount < 0 ? 'Given back' : 'Paid'} (${METHODS[p.method] || 'Other'})</div>
-            <small>${escHtml([Currency.paidText(p.foreign), p.note, p.by, when(p.at)].filter(Boolean).join(' · '))}</small></div><b>${p.amount < 0 ? '+' : '-'} ${escHtml(shown(Math.abs(p.amount)))}</b></div>`).join('')}
+            <small>${escHtml([Currency.paidText(p.foreign), Currency.changeText(p.foreign), p.note, p.by, when(p.at)].filter(Boolean).join(' · '))}</small></div><b>${p.amount < 0 ? '+' : '-'} ${escHtml(shown(Math.abs(p.amount)))}</b></div>`).join('')}
             ${closed ? row(b.sale_number && b.paid_total > 0 ? 'Advance kept' : 'Paid', shown(b.paid_total), 'is-strong') : row(due > 0 && b.sale_number ? 'On customer credit' : due < 0 ? 'To give back' : 'To pay', shown(Math.abs(due)), 'is-strong')}</div>
           ${open ? '' : `<p class="htl-hint">${closed ? 'This booking is closed' : 'The guest is checked out'}, so the bill cannot change.</p>`}
           ${b.bill_reopened ? '<p class="htl-hint">This bill was opened again. Make your changes, then click Finish bill to save it as a sale.</p>' : ''}</div></div>
@@ -232,15 +233,16 @@ window.HotelBill = (() => {
           <div class="hbk-group">${row('Total', formatMoney(b.bill_total))}${payerRow(b)}${row('Paid', formatMoney(b.paid_total))}${row(balanceOf(b) < 0 ? 'To give back' : 'To pay', formatMoney(Math.abs(balanceOf(b))), 'is-strong')}</div>
           ${Currency.html(take ? { field: '#hbl-amount', due: limit(), rates: b.currencies } : { field: '#hbl-amount', tooMuch: Math.max(0, -balanceOf(b)), held: b.foreign_paid || [] })}
           <div class="rst-pow-grid"><label class="mac-field">${req('Amount')}<input type="number" class="po-field-input" id="hbl-amount" min="0" step="0.01" value="${limit() > 0 && (take || balanceOf(b) < 0) ? Math.min(limit(), Math.abs(balanceOf(b))).toFixed(2) : ''}" placeholder="0.00" data-wheel-blur></label>
-            <div class="mac-field"><label for="hbl-method">${take ? 'Paid by' : 'Given back by'}</label><select class="po-field-input" id="hbl-method">${methodOptions}</select></div></div>
+            <div class="mac-field"><label for="hbl-method">${take ? 'Paid by' : 'Given back by'}</label><select class="po-field-input" id="hbl-method">${methodOptions}</select></div></div>${take ? Currency.givenHtml('#hbl-method') : ''}
           ${take ? '<label class="mac-field hfd-date">Note<input type="text" class="po-field-input" id="hbl-reason" maxlength="200" placeholder="Optional"></label>' : reasonHtml('', ['Paid too much', 'Entered by mistake', 'Complaint'])}`;
       },
       footer: () => btn('back', 'Back') + btn('save', w.type === 'take' ? 'Take payment' : 'Give back', 'po-btn-primary'),
       check: () => !(val('#hbl-amount') > 0) ? 'Enter the amount.' : typedPay().most !== null && typedPay().amount > typedPay().most ? `The guest has paid ${formatMoney(typedPay().most, { currency: typedPay().currency })}. You cannot give back more than that.`
-        : typedPay().value > limit() ? (w.type === 'take' ? 'The payment cannot be more than what is left to pay.' : 'You cannot give back more than the guest has paid.')
+        : typedPay().value > limit() ? (w.type === 'take' ? `The payment cannot be more than what is left to pay.${Currency.noteHint(typedPay())}` : 'You cannot give back more than the guest has paid.')
+        : typedPay().givenProblem ? typedPay().givenProblem
         : w.type === 'back' && !val('#hbl-reason') ? 'Enter a reason.' : '',
       send: b => API.hotelBillDo(b.id, w.type === 'take' ? 'payments' : 'give-back',
-        { amount: typedPay().amount, currency: typedPay().currency, rate: typedPay().rate, method: val('#hbl-method'), note: val('#hbl-reason') || null, paid_total: b.paid_total, today: today() }),
+        { amount: typedPay().amount, currency: typedPay().currency, rate: typedPay().rate, given: typedPay().given, change: typedPay().change, method: val('#hbl-method'), note: val('#hbl-reason') || null, paid_total: b.paid_total, today: today() }),
       done: () => w.type === 'take' ? 'Payment saved' : 'Money given back',
     },
 

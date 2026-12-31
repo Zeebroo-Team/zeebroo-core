@@ -285,8 +285,9 @@ class FinanceFlowService
             $row = DB::table('pos_sales')->where('business_id', $business->id)
                 ->where('status', Sale::STATUS_COMPLETED)
                 ->where('payment_method', Sale::PAYMENT_CREDIT)
-                ->where(fn ($q) => $q->where('is_settled', false)->orWhereNull('is_settled'))
-                ->selectRaw('COUNT(*) as cnt, COALESCE(SUM(CASE WHEN total > COALESCE(amount_paid, 0) THEN total - COALESCE(amount_paid, 0) ELSE 0 END), 0) as owed')
+                // Same rule as Customers. Not is_settled: unpaid credit sales have it too
+                ->whereRaw('total - COALESCE(amount_paid, 0) > 0.005')
+                ->selectRaw('COUNT(*) as cnt, COALESCE(SUM(total - COALESCE(amount_paid, 0)), 0) as owed')
                 ->first();
             $credit      = (float) $row->owed;
             $creditCount = (int) $row->cnt;

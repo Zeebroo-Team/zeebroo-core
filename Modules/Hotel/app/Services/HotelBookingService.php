@@ -126,6 +126,7 @@ class HotelBookingService
             $payment = $booking->exists ? ['amount' => 0, 'foreign' => null] : $this->currencies->taken($business, (float) ($data['advance_amount'] ?? 0),
                 $data['advance_currency'] ?? null, $data['rate'] ?? null, $booking->guestPart(), 'advance_amount');
             $advance = $payment['amount'];
+            $payment = $this->currencies->withChange($payment, $booking->exists ? [] : $data, $data['advance_method'] ?? null);
             if ($advance > 0 && $advance > $booking->guestPart()) {
                 $this->fail('advance_amount', $booking->websitePart() > 0 ? 'The advance cannot be more than what the guest still has to pay. The rest is paid on the website.'
                     : ($booking->bill_to === 'guest' ? 'The advance cannot be more than the total.' : 'The advance cannot be more than what the guest pays. The company pays the rest.'));

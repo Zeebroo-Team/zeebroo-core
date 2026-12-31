@@ -134,6 +134,8 @@ class BillApiController extends HotelApiController
             'method'     => ['required', Rule::in(array_keys(HotelBooking::PAY_METHODS))],
             'currency'   => ['nullable', Rule::in(HotelCurrencyService::CODES)], // of the amount; empty: own currency
             'rate'       => ['nullable', 'numeric'], // what the user saw
+            'given'      => ['nullable', 'numeric', 'decimal:0,2', 'min:0'], // USD or EUR the guest hands over, when it is more
+            'change'     => ['nullable', 'numeric', 'min:0'], // what the user saw
             'note'       => [$note, 'string', 'max:200'],
             'paid_total' => ['required', 'numeric'], // what the user saw
         ], ['note.required' => 'Enter a reason.'], ['method' => 'payment method']);
@@ -183,7 +185,8 @@ class BillApiController extends HotelApiController
             'payments' => $booking->payments->sortBy('id')->map(fn (HotelPayment $p) => [
                 'amount' => (float) $p->amount,
                 'method' => $p->method,
-                'foreign' => $p->currency ? ['currency' => $p->currency, 'amount' => (float) $p->foreign_amount, 'rate' => (float) $p->rate] : null,
+                'foreign' => $p->currency ? ['currency' => $p->currency, 'amount' => (float) $p->foreign_amount, 'rate' => (float) $p->rate,
+                    'given' => $p->change_amount > 0 ? (float) $p->foreign_given : null, 'change' => (float) $p->change_amount] : null,
                 'note'   => $p->note,
                 'by'     => $p->user_name,
                 'at'     => $p->paid_at?->toIso8601String(),

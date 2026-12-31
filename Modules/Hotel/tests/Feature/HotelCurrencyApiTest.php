@@ -141,7 +141,7 @@ it('keeps the rates for people who can change prices', function () {
 it('takes a payment in USD and keeps the amount, the rate and its worth', function () {
     hcuRates();
     $id = hcuStay();
-    hcuPay($id, 40, 0)->assertOk()->assertJsonPath('data.booking.paid_total', 11980)->assertJsonPath('data.payments.0.foreign', ['currency' => 'USD', 'amount' => 40, 'rate' => 299.5])
+    hcuPay($id, 40, 0)->assertOk()->assertJsonPath('data.booking.paid_total', 11980)->assertJsonPath('data.payments.0.foreign', ['currency' => 'USD', 'amount' => 40, 'rate' => 299.5, 'given' => null, 'change' => 0])
         ->assertJsonPath('data.booking.foreign_paid', [['currency' => 'USD', 'amount' => 40, 'value' => 11980, 'rate' => 299.5]])
         ->assertJsonPath('data.history.0.text', 'Paid: 11,980.00 (Cash, 40.00 USD at 299.50)');
     // 18,020 left is 60.17 USD, worth 18,020.92: it pays all that is left, not more
@@ -275,6 +275,73 @@ it('works with a company that pays the rooms and a guest who paid on a website',
 
 it('works in the cash drawer before the migration was run', function () {
     hcuPay(hcuStay(), 500, 0, null, null)->assertOk();
+    Schema::table('hotel_payments', fn (Blueprint $t) => $t->dropColumn(['foreign_given', 'change_amount']));
+    expect(hcuDrawer()['cash_sales'])->toBe(500.0)->and(hcuDrawer()['foreign_change'])->toBe(0.0);
     Schema::table('hotel_payments', fn (Blueprint $t) => $t->dropColumn(['currency', 'foreign_amount', 'rate']));
     expect(hcuDrawer()['cash_sales'])->toBe(500.0)->and(hcuDrawer()['foreign_cash'])->toBe([]);
+});
+
+/** 18,000 is left, which is 60 USD at 300. The guest hands over $given. */
+function hcuGive(int $id, float $given, ?float $change, array $over = [])
+{
+    return hcuDo($id, 'bill/payments', $over + ['amount' => 60, 'currency' => 'USD', 'rate' => 300, 'method' => 'cash', 'paid_total' => 12000, 'given' => $given, 'change' => $change]);
+}
+
+it('gives change in own currency for a bigger note', function () {
+    hcuRates(300);
+    $id = hcuStay();
+    hcuPay($id, 12000, 0, null, null)->assertOk();
+    hcuGive($id, 100, 12000)->assertOk()->assertJsonPath('data.booking.paid_total', 30000)->assertJsonPath('data.booking.guest_total', 30000)
+        ->assertJsonPath('data.payments.1.amount', 18000)->assertJsonPath('data.payments.1.foreign', ['currency' => 'USD', 'amount' => 60, 'rate' => 300, 'given' => 100, 'change' => 12000])
+        ->assertJsonPath('data.history.0.text', 'Paid: 18,000.00 (Cash, 60.00 USD at 300.00): 100.00 USD given, 12,000.00 change')
+        // Only 60 USD was paid, so only 60 USD can go back
+        ->assertJsonPath('data.booking.foreign_paid', [['currency' => 'USD', 'amount' => 60, 'value' => 18000, 'rate' => 300]]);
+
+    // 12,000 came in and went out again as change
+    expect(hcuDrawer())->toMatchArray(['cash_sales' => 0.0, 'foreign_change' => 12000.0, 'foreign_cash' => [['currency' => 'USD', 'amount' => 100.0, 'value' => 30000.0]]]);
+
+    hcuDo($id, 'check-out', ['total' => 30000, 'paid_total' => 30000])->assertOk();
+    $sale = DB::table('pos_sales')->first();
+    expect((float) $sale->total)->toBe(30000.0)->and((float) $sale->amount_paid)->toBe(30000.0)->and(hcuDrawer()['cash_sales'])->toBe(0.0);
+});
+
+it('refuses wrong change and typing mistakes, and saves nothing then', function () {
+    hcuRates(300);
+    $id = hcuStay();
+    hcuPay($id, 12000, 0, null, null)->assertOk();
+    hcuGive($id, 100, 11000)->assertJsonValidationErrors(['given' => 'change is not right']);
+    hcuGive($id, 100, null)->assertJsonValidationErrors('given');
+    hcuGive($id, 50, 0)->assertJsonValidationErrors(['given' => 'less than the amount']);
+    hcuGive($id, 160, 30000)->assertJsonValidationErrors(['given' => 'too much']);
+    hcuGive($id, 18000, 5382000)->assertJsonValidationErrors('given'); // rupees typed as USD
+    hcuGive($id, 100, 12000, ['method' => 'card'])->assertJsonValidationErrors(['given' => 'cash payment']);
+    hcuGive($id, 100, 12000, ['currency' => null, 'amount' => 18000])->assertJsonValidationErrors('given');
+    hcuGive($id, 100, 12000, ['amount' => 100])->assertJsonValidationErrors('amount');
+    expect(hcuRows($id))->toHaveCount(1)->and(hcuDrawer()['cash_sales'])->toBe(12000.0);
+    hcuGive($id, 60, 0)->assertOk()->assertJsonPath('data.payments.1.foreign.given', null); // the exact amount
+});
+
+it('sends the same payment twice only once', function () {
+    hcuRates(300);
+    $id = hcuStay();
+    hcuPay($id, 12000, 0, null, null)->assertOk();
+    hcuGive($id, 100, 12000, ['amount' => 50, 'change' => 15000])->assertOk();
+    hcuGive($id, 100, 12000, ['amount' => 50, 'change' => 15000])->assertJsonValidationErrors('paid_total');
+    expect(hcuDrawer()['foreign_change'])->toBe(15000.0);
+});
+
+it('gives change at check-out, for an advance, and with a rate that does not divide evenly', function () {
+    hcuRates(); // 299.5: 30,000 is 100.17 USD
+    $out = ['total' => 30000, 'paid_total' => 0, 'paid_amount' => 100.17, 'paid_method' => 'cash', 'paid_currency' => 'USD', 'rate' => 299.5, 'given' => 120];
+    hcuDo($id = hcuStay(), 'check-out', $out + ['change' => 5939.08])->assertJsonValidationErrors('given');
+    hcuDo($id, 'check-out', $out + ['change' => 5940])->assertOk()->assertJsonPath('data.paid_total', 30000); // 120 x 299.5 = 35,940
+    hcuDo($two = hcuStay([], 2), 'check-out', ['paid_amount' => 0, 'credit' => true, 'change' => 0] + $out)->assertJsonValidationErrors('given'); // notes, but nothing paid
+    expect(HotelBooking::find($two)->status)->toBe('checked_in');
+
+    $id = $this->postJson(HCU_API.'/bookings', hcuBody(['advance_amount' => 40, 'advance_method' => 'cash', 'advance_currency' => 'USD', 'rate' => 299.5, 'given' => 50, 'change' => 2995]))->assertCreated()->assertJsonPath('data.paid_total', 11980)->json('data.id');
+    expect(hcuDrawer())->toMatchArray(['foreign_change' => 8935.0, 'cash_sales' => -8935.0]);
+
+    // Cancelled: the 40 USD that were paid go back, and 10 USD stay for the change
+    $this->patchJson(HCU_API."/bookings/$id/status", ['status' => 'cancelled', 'advance' => 'give_back', 'advance_method' => 'cash', 'advance_currency' => 'USD', 'paid_total' => 11980])->assertOk()->assertJsonPath('data.paid_total', 0);
+    expect(hcuDrawer()['foreign_cash'])->toBe([['currency' => 'USD', 'amount' => 130.0, 'value' => 38935.0]])->and(hcuDrawer()['cash_sales'])->toBe(-8935.0);
 });

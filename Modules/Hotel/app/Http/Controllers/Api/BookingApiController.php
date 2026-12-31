@@ -258,6 +258,8 @@ class BookingApiController extends HotelApiController
             'advance_amount'       => ['nullable', 'numeric', 'min:0'],
             'advance_currency'     => ['nullable', Rule::in(HotelCurrencyService::CODES)], // of the advance; empty: own currency
             'rate'                 => ['nullable', 'numeric'], // what the user saw
+            'given'      => ['nullable', 'numeric', 'decimal:0,2', 'min:0'], // USD or EUR the guest hands over, when it is more
+            'change'     => ['nullable', 'numeric', 'min:0'], // what the user saw
             'advance_method'       => ['nullable', Rule::requiredIf((float) $request->input('advance_amount') > 0), Rule::in(array_keys(HotelBooking::PAY_METHODS))],
         ], $this->dateMessages() + self::GUEST_MESSAGES + self::SOURCE_MESSAGES + [
             'lines.required'           => 'Choose at least one room.',

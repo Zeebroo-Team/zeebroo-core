@@ -119,6 +119,8 @@ trait FormatsBookings
             'paid_method' => ['nullable', Rule::requiredIf((float) $request->input('paid_amount') > 0), Rule::in(array_keys(HotelBooking::PAY_METHODS))],
             'paid_currency' => ['nullable', Rule::in(HotelCurrencyService::CODES)], // of paid_amount, or to give back in
             'rate'        => ['nullable', 'numeric'], // what the user saw
+            'given'      => ['nullable', 'numeric', 'decimal:0,2', 'min:0'], // USD or EUR the guest hands over, when it is more
+            'change'     => ['nullable', 'numeric', 'min:0'], // what the user saw
             'credit'      => ['nullable', 'boolean'], // leave the rest as customer credit
         ], [], ['paid_amount' => 'payment', 'paid_method' => 'payment method']);
     }

@@ -282,6 +282,33 @@ it('keeps the company in Customers and names it in the report', function () {
     expect($owed[0]['state'])->toBe('Company credit')->and($owed[0]['left'])->toEqual(200);
 });
 
+it('counts unpaid credit in Finance and the Sales Report until it is paid', function () {
+    Schema::drop('pos_sale_returns'); // no returns in this report
+    $finance = fn () => (new ReflectionMethod(\Modules\Pos\Services\FinanceFlowService::class, 'income'))
+        ->invoke(app(\Modules\Pos\Services\FinanceFlowService::class), Business::find(3), ['total' => 0]);
+    $day = \Illuminate\Support\Carbon::today();
+    $filter = ['from' => $day, 'to' => $day->copy()->endOfDay(), 'branch' => null, 'counter' => null, 'group_by' => null, 'txn_source' => null, 'txn_status' => null, 'q' => null, 'page' => 1, 'per_page' => 10];
+    $report = fn () => app(\Modules\Pos\Services\SalesReportService::class)->build(Business::find(3), $filter)['summary'];
+    $check = function (float $owed, int $count, float $income) use ($finance, $report) {
+        expect($finance()['credits'])->toMatchArray(['owed' => $owed, 'count' => $count])->and($finance()['to_collect'])->toBe($owed)
+            ->and($finance()['year']['pos_total'])->toBe($income)->and($report()['credit_outstanding'])->toBe($owed);
+    };
+
+    hinOwed();
+    $check(200.0, 1, 200.0);
+    $id = hinMake(200)->json('data.id');
+    $check(200.0, 1, 200.0);
+    hinPay($id, 50, 200)->assertOk();
+    $check(150.0, 1, 200.0);
+    hinPay($id, 150, 150)->assertOk();
+    $check(0.0, 0, 200.0);
+
+    // An ordinary credit sale of the POS, a cancelled one and one of another business
+    $sale = ['business_id' => 3, 'user_id' => 1, 'status' => 'completed', 'payment_method' => 'credit', 'channel' => 'retail', 'total' => 80, 'amount_paid' => 30, 'is_settled' => 1, 'sold_at' => now()];
+    DB::table('pos_sales')->insert([$sale, ['status' => 'void'] + $sale, ['business_id' => 4] + $sale]);
+    $check(50.0, 1, 280.0);
+});
+
 it('needs the companies permission and stays inside the hotel', function () {
     hinOwed();
     $id = hinMake(200)->json('data.id');

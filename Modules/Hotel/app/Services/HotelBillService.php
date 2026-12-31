@@ -122,6 +122,7 @@ class HotelBillService
             if ($payment['amount'] > $due) {
                 $this->fail('amount', 'The payment cannot be more than what is left to pay.');
             }
+            $payment = $this->currencies->withChange($payment, $data, $data['method']);
             $this->payments->record($business, $booking, $user, $payment['amount'], $data['method'], $data['note'] ?? null, $payment['foreign']);
         });
     }

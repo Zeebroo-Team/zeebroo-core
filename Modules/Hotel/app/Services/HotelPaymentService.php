@@ -55,7 +55,8 @@ class HotelPaymentService
             'amount' => $amount, 'method' => $method, 'note' => $note, 'user_name' => $this->nameOf($user), 'paid_at' => now(),
         ] + ($foreign ?? []));
         $booking->billEvents()->create([
-            'text'      => ($amount < 0 ? 'Given back: ' : 'Paid: ').number_format(abs($amount), 2).' ('.HotelBooking::PAY_METHODS[$method].($foreign ? ', '.$payment->foreignText() : '').')',
+            'text'      => ($amount < 0 ? 'Given back: ' : 'Paid: ').number_format(abs($amount), 2).' ('.HotelBooking::PAY_METHODS[$method].($foreign ? ', '.$payment->foreignText() : '').')'
+                .(($change = $payment->changeText()) !== '' ? ": $change" : ''),
             'reason'    => $note,
             'user_name' => $this->nameOf($user),
         ]);
@@ -100,7 +101,8 @@ class HotelPaymentService
             $this->refund($business, $booking, $user, -$due, $data['paid_method'] ?? $this->fail('paid_method', 'Choose how you give the money back.'), 'Paid more than '.($company > 0 ? 'the guest has to pay' : 'the bill'), $currency);
         } elseif ($amount > $due) {
             $this->fail('paid_amount', 'The payment cannot be more than what is left to pay.');
-        } elseif ($amount > 0) {
+        } elseif ($amount > 0 || ! empty($data['given'])) {
+            $payment = $this->currencies->withChange($payment, $data, $data['paid_method'] ?? null);
             $this->record($business, $booking, $user, $amount, $data['paid_method'], 'Check-out', $payment['foreign']);
         }
 
@@ -209,7 +211,7 @@ class HotelPaymentService
             ? (float) DB::table('pos_credit_payments as c')->join('hotel_bookings as b', 'b.pos_sale_id', '=', 'c.pos_sale_id')->where('b.business_id', $business->id)
                 ->where('b.bill_to', '!=', 'guest')->where('c.payment_method', 'cash')->whereDate('c.paid_at', $date)->sum('c.amount') : 0.0;
 
-        return round($guests + $invoices - $companies, 2);
+        return round($guests + $invoices - $companies - self::changeForDate($business, $date), 2);
     }
 
     /**
@@ -224,8 +226,11 @@ class HotelPaymentService
             return [];
         }
 
+        // The notes that came in, also when the guest got change
+        [$notes, $value] = self::hasChange() ? ['COALESCE(p.foreign_given, p.foreign_amount)', 'p.amount + COALESCE(p.change_amount, 0)'] : ['p.foreign_amount', 'p.amount'];
+
         return self::payments($business)->where('p.method', 'cash')->whereNotNull('p.currency')->whereDate('p.paid_at', $date)
-            ->groupBy('p.currency')->orderByDesc('p.currency')->selectRaw('p.currency, SUM(p.foreign_amount) as amount, SUM(p.amount) as value')->get()
+            ->groupBy('p.currency')->orderByDesc('p.currency')->selectRaw("p.currency, SUM($notes) as amount, SUM($value) as value")->get()
             ->map(fn ($r) => ['currency' => $r->currency, 'amount' => round((float) $r->amount, 2), 'value' => round((float) $r->value, 2)])->all();
     }
 
@@ -272,6 +277,18 @@ class HotelPaymentService
     private static function installed(): bool
     {
         return Schema::hasTable('hotel_payments');
+    }
+
+    /** Own cash given as change to guests who paid with USD or EUR notes. */
+    public static function changeForDate(Business $business, string $date): float
+    {
+        return self::installed() && self::hasChange()
+            ? round((float) self::payments($business)->where('p.method', 'cash')->whereDate('p.paid_at', $date)->sum('p.change_amount'), 2) : 0.0;
+    }
+
+    private static function hasChange(): bool
+    {
+        return Schema::hasColumn('hotel_payments', 'change_amount');
     }
 
     /** The POS asks too, maybe before the migration was run. */

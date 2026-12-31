@@ -64,8 +64,9 @@ class SalesReportService
 
         $posTotal     = (float) $posCompleted->sum('total');
         $posDiscounts = (float) $posCompleted->sum(fn ($s) => $this->saleDiscount($s));
+        // is_settled is about the deposit account, not the customer: unpaid credit sales have it too
         $creditOpen   = (float) $posCompleted
-            ->filter(fn ($s) => $s->payment_method === Sale::PAYMENT_CREDIT && ! $s->is_settled)
+            ->filter(fn ($s) => $s->payment_method === Sale::PAYMENT_CREDIT)
             ->sum(fn ($s) => max(0, (float) $s->total - (float) $s->amount_paid));
 
         // Per-sale fan-out: trend, payment mix, branch, cashier, counter, channel, heatmap, customers.
@@ -626,7 +627,7 @@ class SalesReportService
             $rows[$k]['pos_count']++;
             $rows[$k]['pos_total'] += $amt;
             $rows[$k]['discounts'] += $this->saleDiscount($s);
-            if ($s->payment_method === Sale::PAYMENT_CREDIT && ! $s->is_settled) {
+            if ($s->payment_method === Sale::PAYMENT_CREDIT) {
                 $rows[$k]['credit_due'] += max(0, $amt - (float) $s->amount_paid);
             }
             $pay = (string) $s->payment_method;

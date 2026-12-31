@@ -12,6 +12,9 @@ window.HotelCurrency = (() => {
   const amount = (v, currency) => formatMoney(v, currency ? { currency } : {});
   /** 40.00 USD at 299.50 */
   const paidText = p => p ? `${amount(Math.abs(p.amount), p.currency)} at ${rateNo(p.rate)}` : '';
+  /** 100.00 USD given, 12000.00 LKR change */
+  const changeText = p => p?.change > 0 ? `${amount(p.given, p.currency)} given, ${formatMoney(p.change)} change` : '';
+  const BIGGEST_NOTE = { USD: 100, EUR: 500 }; // a whole note more than needed is a typing mistake
   const rateText = (currency, rates) => `1 ${currency} = ${amount(1, '').replace('1.00', rateNo(rates[currency]))}`;
   /** An amount of the bill, shown in another currency. */
   const show = (v, currency, rates) => currency ? amount(r2(v / rates[currency]), currency) : formatMoney(v);
@@ -61,24 +64,53 @@ window.HotelCurrency = (() => {
   }
 
   /**
+   * For a guest who hands over a bigger note: shows for USD and EUR cash only, and says how much
+   * change to give. Put it after the amount. method: selector of the payment method.
+   */
+  const givenHtml = (method, value = '') => `<div class="hcu-given" data-hcu-given="${escAttr(method)}" style="display:none">
+      <label class="mac-field"><span></span><input type="number" class="po-field-input" data-given min="0" step="0.01" placeholder="Only if it is more than the amount" value="${escAttr(value || '')}" data-wheel-blur></label>
+      <p class="hbl-credit" role="status" style="display:none"></p></div>`;
+
+  /** The notes and the change. Empty while the field is hidden. */
+  function givenIn(root, o, typed) {
+    const none = { given: null, change: null, givenProblem: '', canChange: false };
+    const box = root.querySelector('[data-hcu-given]');
+    if (!box || !o.on || o.held || root.querySelector(box.dataset.hcuGiven)?.value !== 'cash') return none;
+    const given = r2(box.querySelector('[data-given]').value);
+    if (!given) return { ...none, canChange: true };
+    const more = r2(given - typed);
+    const givenProblem = given < 0 || more < 0 ? 'The guest gives less than the amount. Check both amounts.' : !(typed > 0) ? 'Enter the amount that the guest pays.'
+      : more >= BIGGEST_NOTE[o.on] ? 'The guest gives too much for this amount. Check both amounts.' : '';
+    return { given, change: givenProblem || !more ? 0 : Math.max(0, r2(given * o.rates[o.on] - worth(o, o.on, typed))), givenProblem, canChange: true };
+  }
+
+  /**
    * What is typed and chosen. amount: as typed, value: in own currency.
    * due: when it changed since the buttons were drawn.
    */
   function read(root, field = '', due = null) {
     const el = root.querySelector('[data-hcu]');
     const typed = Number(field && root.querySelector(field)?.value) || 0; // no field: all of an amount goes back
-    if (!el) return { currency: null, rate: null, amount: typed, value: typed, text: '' };
+    if (!el) return { currency: null, rate: null, amount: typed, value: typed, text: '', given: null, change: null, givenProblem: '', canChange: false };
     const o = JSON.parse(el.dataset.hcu);
     if (due !== null && due !== o.due) { o.due = due; el.dataset.hcu = JSON.stringify(o); }
     const rate = !o.on ? null : o.held ? heldIn(o, o.on).rate : o.rates[o.on];
     return { currency: o.on || null, rate, amount: typed, value: worth(o, o.on, typed), text: o.on ? paidText({ amount: typed, currency: o.on, rate }) : '',
-      most: o.held && o.on ? heldIn(o, o.on).amount : null };
+      ...givenIn(root, o, typed), most: o.held && o.on ? heldIn(o, o.on).amount : null };
   }
 
   const refresh = el => {
     const o = JSON.parse(el.dataset.hcu);
     const root = el.closest('.mac-window');
-    el.querySelector('.hcu-note').textContent = note(o, o.on, Number(o.field && root.querySelector(o.field)?.value) || 0);
+    const typed = Number(o.field && root.querySelector(o.field)?.value) || 0;
+    el.querySelector('.hcu-note').textContent = note(o, o.on, typed);
+    const box = root.querySelector('[data-hcu-given]');
+    if (!box) return;
+    const { canChange, change } = givenIn(root, o, typed), line = box.querySelector('p');
+    box.style.display = canChange ? '' : 'none';
+    box.querySelector('label span').textContent = `${o.on} the guest gives`;
+    line.textContent = change > 0 ? `Give ${formatMoney(change)} change` : '';
+    line.style.display = change > 0 ? '' : 'none';
   };
 
   document.addEventListener('click', e => {
@@ -93,6 +125,8 @@ window.HotelCurrency = (() => {
       input.value = (to ? inForeign(o, to, value) : value).toFixed(2);
     }
     el.dataset.hcu = JSON.stringify({ ...o, on: to });
+    const given = el.closest('.mac-window').querySelector('[data-given]');
+    if (given) given.value = ''; // other notes
     el.querySelectorAll('[data-cur]').forEach(b => { b.classList.toggle('active', b === btn); b.setAttribute('aria-pressed', b === btn); });
     (input || el).dispatchEvent(new Event('input', { bubbles: true })); // the window shows the new sums
     refresh(el);
@@ -102,9 +136,15 @@ window.HotelCurrency = (() => {
     if (el) refresh(el);
   });
 
+  /** After a window was drawn with a currency chosen already. */
+  const ready = root => { const el = root.querySelector('[data-hcu]'); if (el) refresh(el); };
+
+  /** Added to a message that the amount is too high: the bigger note has its own field. */
+  const noteHint = paid => paid.canChange ? ` If the guest gives a bigger note, enter it under "${paid.currency} the guest gives".` : '';
+
   /** Buttons to show a bill in another currency. */
   const viewHtml = (currency, rates) => !Object.keys(rates || {}).length ? '' : `<div class="hcu-view"><div class="htl-seg" role="group" aria-label="Show the bill in">${['', ...Object.keys(rates)].map(c =>
     `<button type="button" class="htl-seg-btn${c === currency ? ' active' : ''}" aria-pressed="${c === currency}" data-show="${c}">${escHtml(c || own())}</button>`).join('')}</div>${currency ? `<span>${escHtml(rateText(currency, rates))}</span>` : ''}</div>`;
 
-  return { html, read, show, viewHtml, rateText, paidText, own };
+  return { html, givenHtml, ready, noteHint, changeText, read, show, viewHtml, rateText, paidText, own };
 })();

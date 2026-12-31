@@ -17,13 +17,15 @@ class HotelPayment extends Model
 
     protected $table = 'hotel_payments';
 
-    protected $fillable = ['booking_id', 'amount', 'method', 'note', 'user_name', 'is_old', 'paid_at', 'currency', 'foreign_amount', 'rate'];
+    protected $fillable = ['booking_id', 'amount', 'method', 'note', 'user_name', 'is_old', 'paid_at', 'currency', 'foreign_amount', 'rate', 'foreign_given', 'change_amount'];
 
     protected $casts = [
         'booking_id' => 'integer',
         'amount'     => 'decimal:2',
         'foreign_amount' => 'decimal:2',
         'rate'       => 'decimal:6',
+        'foreign_given' => 'decimal:2',
+        'change_amount' => 'decimal:2',
         'is_old'     => 'boolean',
         'paid_at'    => 'datetime',
     ];
@@ -32,6 +34,12 @@ class HotelPayment extends Model
     public function foreignText(): string
     {
         return $this->currency ? number_format(abs((float) $this->foreign_amount), 2)." $this->currency at ".self::rateText((float) $this->rate) : '';
+    }
+
+    /** 100.00 USD given, 12,000.00 change. Empty when the guest paid the exact amount. */
+    public function changeText(): string
+    {
+        return $this->change_amount > 0 ? number_format((float) $this->foreign_given, 2)." $this->currency given, ".number_format((float) $this->change_amount, 2).' change' : '';
     }
 
     /** At least 2 decimals, and more when the rate has them. */

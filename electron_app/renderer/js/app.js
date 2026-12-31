@@ -4311,7 +4311,10 @@ async function _eodLoad() {
           <td>${escHtml(f.currency)} from hotel guests</td>
           <td style="text-align:right;font-weight:700">${escHtml(formatMoney(f.amount, { currency: f.currency }))}</td>
           <td style="text-align:right;color:var(--text-muted)">${fmt(f.value)}</td>
-        </tr>`).join('')}</tbody>
+        </tr>`).join('')}${dr.foreign_change > 0 ? `<tr>
+          <td>Change given for these notes (already taken off the cash balance)</td><td></td>
+          <td style="text-align:right;font-weight:700">- ${fmt(dr.foreign_change)}</td>
+        </tr>` : ''}</tbody>
       </table></div>`;
     }
 

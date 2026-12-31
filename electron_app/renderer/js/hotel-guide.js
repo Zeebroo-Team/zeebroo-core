@@ -185,6 +185,7 @@ window.HotelGuide = (() => {
         <div class="rst-pow-grid"><label class="mac-field">Amount<input type="text" class="po-field-input" value="48.28"></label><label class="mac-field">Paid by<input type="text" class="po-field-input" value="Cash"></label></div>`, ghost('Back') + blue('Take payment'))}
       <div class="hgd-one">${parts([
         ['Choose the currency', 'The amount changes by itself.'],
+        ['A bigger note?', 'Enter what the guest gives. You see the change.'],
         ['Give money back', 'It uses the rate the guest paid with.'],
         ['Print the bill', `Choose USD to print it like ${usd(81.62)}.`],
         ['Close the day', 'USD and EUR notes are on their own lines.'],
