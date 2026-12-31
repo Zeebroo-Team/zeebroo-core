@@ -512,7 +512,7 @@ window.RstOutsource = (() => {
     el.querySelector('[data-back]').addEventListener('click', async () => { if (await mayLeave() && W === mine) showList(-1); });
 
     body.innerHTML = `
-      <div class="rss-alert" role="alert" data-alert style="display:none"></div>
+      <div class="rss-alert mac-alert" role="alert" data-alert style="display:none"></div>
       <div class="ros-form">
         <div class="ros-form-main">
           <div class="rss-group-title">What did the supplier bring?</div>
@@ -768,7 +768,7 @@ window.RstOutsource = (() => {
     }
 
     body.innerHTML = `
-      <div class="rss-alert" role="alert" data-alert style="display:none"></div>
+      <div class="rss-alert mac-alert" role="alert" data-alert style="display:none"></div>
       <table class="ros-table">
         <thead><tr><th>${escHtml(grn.grn_number)}</th><th class="r">Received</th><th class="r">Can return</th><th class="r">Return</th></tr></thead>
         <tbody>${rows.map(r => `<tr data-id="${r.id}">

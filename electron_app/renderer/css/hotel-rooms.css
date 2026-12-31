@@ -15,7 +15,8 @@
 
 /* Status colours, on the right of the sub-tabs; only the one of the open view shows */
 #panel-hotel .fin-subnav { flex-wrap: wrap; }
-.htl-legend { display: none; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin-left: auto; padding: 6px 16px; font-size: 12px; font-weight: 600; color: var(--text-muted); }
+body:not(.touch-layout) #panel-hotel .fin-subnav-btn { padding-inline: 10px; } /* room for the colours on the same line */
+.htl-legend { display: none; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-left: auto; padding: 6px 0 6px 12px; font-size: 12px; font-weight: 600; color: var(--text-muted); }
 #panel-hotel[data-view="desk"] .htl-legend[data-for="desk"],
 #panel-hotel[data-view="calendar"] .htl-legend[data-for="calendar"],
 #panel-hotel[data-view="bookings"] .htl-legend[data-for="bookings"],

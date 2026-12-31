@@ -39,7 +39,7 @@ beforeEach(function () {
         'Pos/database/migrations/2026_11_05_100000_add_normalized_phone_to_pos_customers_table.php',
         'CRM/database/migrations/2026_11_02_100000_create_crm_settings_table.php',
         'CRM/database/migrations/2026_11_05_100400_add_quotation_stock_check_to_crm_settings_table.php',
-        ...array_map(fn ($f) => 'Hotel/database/migrations/'.basename($f), glob(base_path('Modules/Hotel/database/migrations/2026_12_30_*.php'))),
+        ...array_map(fn ($f) => 'Hotel/database/migrations/'.basename($f), glob(base_path('Modules/Hotel/database/migrations/2026_12_3*.php'))),
     ] as $file) {
         (require base_path("Modules/$file"))->up();
     }

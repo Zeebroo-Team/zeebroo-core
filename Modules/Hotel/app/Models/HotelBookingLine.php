@@ -10,12 +10,13 @@ class HotelBookingLine extends Model
 
     protected $table = 'hotel_booking_lines';
 
-    protected $fillable = ['booking_id', 'room_type_id', 'type_name', 'rooms', 'guests', 'total'];
+    protected $fillable = ['booking_id', 'room_type_id', 'type_name', 'rooms', 'guests', 'total', 'normal_total'];
 
     protected $casts = [
         'room_type_id' => 'integer',
         'rooms'        => 'integer',
         'guests'       => 'integer',
         'total'        => 'decimal:2',
+        'normal_total' => 'decimal:2',
     ];
 }

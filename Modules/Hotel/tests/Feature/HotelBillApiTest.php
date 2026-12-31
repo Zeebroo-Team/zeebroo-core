@@ -40,6 +40,8 @@ beforeEach(function () {
         'CRM/database/migrations/2026_11_02_100000_create_crm_settings_table.php',
         'CRM/database/migrations/2026_11_05_100400_add_quotation_stock_check_to_crm_settings_table.php',
         'Hotel/database/migrations/2026_12_30_120000_create_hotel_bookings_tables.php',
+        'Hotel/database/migrations/2026_12_31_100000_create_hotel_companies_tables.php',
+        'Hotel/database/migrations/2026_12_31_110000_add_normal_total_to_hotel_booking_lines.php',
         'Hotel/database/migrations/2026_12_30_220000_create_hotel_special_prices_table.php',
         'Hotel/database/migrations/2026_12_30_230000_create_hotel_tours_tables.php',
         'Hotel/database/migrations/2026_12_30_130000_create_hotel_stays_table.php',

@@ -390,7 +390,7 @@ const _sbToolViews = [
   ['.fin-subnav-btn[data-svc', { 'rb-svc-requests':'requests', 'rb-svc-catalog':'catalog', 'rb-svc-categories':'categories', 'rb-svc-jobs':'jobs', 'rb-svc-job-templates':'job-templates', 'rb-svc-job-statuses':'job-statuses' }],
   ['.fin-subnav-btn[data-ds', { 'rb-design-all':'all', 'rb-design-social-media':'social-media', 'rb-design-business-card':'business-card' }],
   ['.fin-subnav-btn[data-rst', { 'rb-rst-tables':'tables', 'rb-rst-reservations':'reservations', 'rb-rst-menus':'menus', 'rb-rst-menu-items':'menu-items', 'rb-rst-menu-categories':'menu-categories', 'rb-rst-reports':'reports', 'rb-rst-waste':'waste' }],
-  ['.fin-subnav-btn[data-hotel', { 'rb-hotel-desk':'desk', 'rb-hotel-calendar':'calendar', 'rb-hotel-bookings':'bookings', 'rb-hotel-cleaning':'housekeeping', 'rb-hotel-tours':'tours', 'rb-hotel-reports':'reports' }],
+  ['.fin-subnav-btn[data-hotel', { 'rb-hotel-desk':'desk', 'rb-hotel-calendar':'calendar', 'rb-hotel-bookings':'bookings', 'rb-hotel-cleaning':'housekeeping', 'rb-hotel-tours':'tours', 'rb-hotel-companies':'companies', 'rb-hotel-reports':'reports' }],
   ['#panel-hotel[data-view="rooms"] .htl-seg-btn[data-htl-view', { 'rb-hotel-rooms':'rooms', 'rb-hotel-types':'types', 'rb-hotel-seasons':'seasons', 'rb-hotel-packages':'packages', 'rb-hotel-extras':'extras' }],
   ['.fin-subnav-btn[data-mail', { 'rb-mail-compose':'compose', 'rb-mail-sent':'sent', 'rb-mail-templates':'templates', 'rb-mail-filters':'filters', 'rb-mail-scheduled':'scheduled' }],
   ['.fin-subnav-btn[data-crmsub', { 'rb-crm-dashboard':'dashboard', 'rb-crm-pipeline':'relation', 'rb-crm-contacts':'contacts', 'rb-crm-tasks':'tasks' }],
@@ -8465,7 +8465,8 @@ function applyFeatureVisibility() {
   const hotel_reports  = bf('hotel_management') && mp('hotel_reports');
   const hotel_clean    = bf('hotel_management') && mp('hotel_housekeeping');
   const hotel_tours    = bf('hotel_management') && mp('hotel_tours');
-  const hotel_any      = hotel_rooms || hotel_bookings || hotel_desk || hotel_clean || hotel_tours || hotel_reports;
+  const hotel_firms    = bf('hotel_management') && mp('hotel_companies');
+  const hotel_any      = hotel_firms || hotel_rooms || hotel_bookings || hotel_desk || hotel_clean || hotel_tours || hotel_reports;
 
   // ── Mail ──
   const mail_inbox     = bf('mail') && mp('mail_inbox');
@@ -8587,8 +8588,9 @@ function applyFeatureVisibility() {
   grp('#rb-hotel-reports',  hotel_reports);
   grp('#rb-hotel-cleaning', hotel_clean);
   grp('#rb-hotel-tours',    hotel_tours);
+  grp('#rb-hotel-companies', hotel_firms);
   $$('#panel-hotel .fin-subnav-btn[data-hotel]').forEach(b => {
-    b.style.display = ({ desk: hotel_desk, rooms: hotel_rooms, housekeeping: hotel_clean, tours: hotel_tours, reports: hotel_reports }[b.dataset.hotel] ?? hotel_bookings) ? '' : 'none';
+    b.style.display = ({ desk: hotel_desk, rooms: hotel_rooms, housekeeping: hotel_clean, tours: hotel_tours, companies: hotel_firms, reports: hotel_reports }[b.dataset.hotel] ?? hotel_bookings) ? '' : 'none';
   });
 
   // ── Services / Repair Jobs (permissions + Settings → General on/off switches) ──
@@ -66609,6 +66611,7 @@ async function submitDsCreate() {
       { key: 'hotel_front_desk', label: 'Front Desk', desc: 'Check guests in and out, take walk-in guests, change rooms and departure dates' },
       { key: 'hotel_housekeeping', label: 'Housekeeping', desc: 'See the rooms to clean today, start and finish cleaning, choose who cleans, and report problems. No guest names or prices' },
       { key: 'hotel_tours', label: 'Tours & Taxi', desc: 'See the tours and taxis booked for guests, book them, manage services and companies, and record payments. Shows the commission' },
+      { key: 'hotel_companies', label: 'Companies', desc: 'Add travel agents and companies, and set their room prices, credit limit and days to pay' },
       { key: 'hotel_discount', label: 'Give discounts', desc: 'Take a % or an amount off a hotel bill, with a reason' },
       { key: 'hotel_reopen_bill', label: 'Open closed bills', desc: 'Open a hotel bill again after check-out to correct a mistake. This cancels its sale' },
       { key: 'hotel_reports', label: 'Reports', desc: 'See hotel income, occupancy, payments, bookings, discounts and tour commission, and download the reports' },

@@ -62,7 +62,7 @@
         </div>
       </div>
       <div class="mac-scroll rss-body">
-        <div class="rss-alert" id="rss-alert" style="display:none"></div>
+        <div class="rss-alert mac-alert" id="rss-alert" style="display:none"></div>
 
         <div class="rss-group-title">Service charge</div>
         <div class="rss-group">

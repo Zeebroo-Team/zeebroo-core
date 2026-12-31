@@ -116,8 +116,9 @@
         let shown = 0;
         const addOpt = (o, idx) => {
           const text = o.textContent.trim();
-          if (q && !text.toLowerCase().includes(q) && !o.value.toLowerCase().includes(q)) return '';
-          shown++;
+          const keep = 'keep' in o.dataset; // <option data-keep>: stays in the list while searching, e.g. "+ New..."
+          if (q && !keep && !text.toLowerCase().includes(q) && !o.value.toLowerCase().includes(q)) return '';
+          if (!q || !keep) shown++;
           const cls = ['ss-item'];
           if (o.selected) cls.push('is-selected');
           if (o.disabled) cls.push('is-disabled');

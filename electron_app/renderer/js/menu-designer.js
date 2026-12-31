@@ -304,7 +304,7 @@ window.MenuDesigner = (() => {
 
     const sections = { template: secTemplate, background: secBackground, colors: secColors, header: secHeader, items: secItems, publish: secPublish, qr: secQr, print: secPrint };
     const scroll = content.scrollTop;
-    content.innerHTML = `<div class="svc-form-alert" id="mds-alert" style="display:none"></div>${sections[C.tab]()}${pager()}`;
+    content.innerHTML = `<div class="svc-form-alert mac-alert" id="mds-alert" style="display:none"></div>${sections[C.tab]()}${pager()}`;
     content.scrollTop = scroll;
     bind(content);
     win().querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => goTo(b.dataset.go)));

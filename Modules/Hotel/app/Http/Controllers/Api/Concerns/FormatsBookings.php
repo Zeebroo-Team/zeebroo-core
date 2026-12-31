@@ -27,12 +27,14 @@ trait FormatsBookings
             'guest'          => $b->customer ? $this->formatGuest($b->customer)
                 : ['customer_id' => null, 'name' => $b->guest_name, 'phone' => $b->guest_phone, 'email' => null, 'id_number' => null,
                     'nationality' => null, 'birth_date' => null, 'address' => null],
+            'company'        => $b->company ? ['id' => (int) $b->company->id, 'name' => $b->company->name] : null,
             'lines'          => $b->lines->map(fn (HotelBookingLine $l) => [
                 'room_type_id' => $l->room_type_id,
                 'type_name'    => $l->type_name,
                 'rooms'        => $l->rooms,
                 'guests'       => $l->guests,
                 'total'        => (float) $l->total,
+                'normal_total' => $l->normal_total === null ? null : (float) $l->normal_total, // without a company or special price
             ])->values(),
             'stays'          => $b->stays->map(fn (HotelStay $s) => [
                 'id'           => (int) $s->id,

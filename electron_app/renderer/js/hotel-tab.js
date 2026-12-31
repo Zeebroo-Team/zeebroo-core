@@ -1,7 +1,7 @@
 'use strict';
 
 // Hotel tab: switches between Front Desk, Calendar, Reservations, Housekeeping,
-// Tours & Taxi, Rooms & Rates and Reports, and holds the small helpers they share. Load before the other hotel-*.js files.
+// Tours & Taxi, Companies, Rooms & Rates and Reports, and holds the small helpers they share. Load before the other hotel-*.js files.
 window.HotelTab = (() => {
   const VIEWS = {
     desk:     { perm: 'hotel_front_desk', part: () => window.HotelFrontDesk },
@@ -9,6 +9,7 @@ window.HotelTab = (() => {
     bookings: { perm: 'hotel_bookings', part: () => window.HotelBookings },
     housekeeping: { perm: 'hotel_housekeeping', part: () => window.HotelHousekeeping },
     tours:    { perm: 'hotel_tours',    part: () => window.HotelTours },
+    companies: { perm: 'hotel_companies', part: () => window.HotelCompanies },
     rooms:    { perm: 'hotel_rooms',    part: () => window.HotelRooms },
     reports:  { perm: 'hotel_reports',  part: () => window.HotelReports },
   };

@@ -183,7 +183,7 @@
           <div><span>Value</span><b data-value>-</b></div>
           <div><span>Left in stock</span><b data-left>-</b></div>
         </div>
-        <div class="co-alert rri-error" role="alert" style="display:none"></div>`;
+        <div class="co-alert rri-error mac-alert" role="alert" style="display:none"></div>`;
       redraw();
     }
 
@@ -369,7 +369,7 @@
         : '<div class="rso-empty"><i class="fa fa-circle-check"></i> Everything you counted matches the system.</div>'}
         <label class="rsk-note">Note (optional)<input type="text" class="rst-pos-input" data-notes maxlength="500" value="${escHtml(draft.notes)}" placeholder="For example: freezer only"></label>
         <p class="rsk-hint">Your stock changes to these numbers. Orders served since you typed them are still taken off.</p>
-        <div class="co-alert rri-error" role="alert" style="display:none"></div>`;
+        <div class="co-alert rri-error mac-alert" role="alert" style="display:none"></div>`;
       footer();
     }
 

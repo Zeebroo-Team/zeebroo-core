@@ -10,6 +10,7 @@ use Modules\AutomationEditor\Services\AutomationRunnerService;
 use Modules\Business\Models\Business;
 use Modules\Hotel\Models\HotelBooking;
 use Modules\Hotel\Models\HotelBookingLine;
+use Modules\Hotel\Models\HotelCompany;
 use Modules\Hotel\Models\HotelPackage;
 use Modules\Pos\Models\Customer;
 
@@ -49,7 +50,14 @@ class HotelBookingService
             $wanted = collect($data['lines'])->keyBy('room_type_id');
             $datesSame = $booking->exists && $booking->check_in->format('Y-m-d') === $data['check_in']
                 && $booking->check_out->format('Y-m-d') === $data['check_out'];
-            $staySame = $datesSame && (int) $booking->package_id === (int) ($data['package_id'] ?? 0)
+            // An older app does not send the company, so the booking keeps it
+            $companyId = array_key_exists('company_id', $data) ? ((int) $data['company_id'] ?: null) : $booking->company_id;
+            $companySame = $companyId === $booking->company_id;
+            $company = $companyId ? HotelCompany::with('prices')->where('business_id', $business->id)->find($companyId) : null;
+            if ($companyId && (! $company || (! $companySame && ! $company->is_active))) {
+                $this->fail('company_id', 'This company was removed or is not used any more. Choose another one.');
+            }
+            $staySame = $datesSame && $companySame && (int) $booking->package_id === (int) ($data['package_id'] ?? 0)
                 && $this->sameLines($booking, $data['lines']);
 
             // An unchanged stay keeps the price it was booked at
@@ -57,7 +65,7 @@ class HotelBookingService
                 if ($data['check_in'] < $today && ! ($booking->exists && $booking->check_in->format('Y-m-d') === $data['check_in'])) {
                     $this->fail('check_in', 'The arrival date has passed. Choose today or a later date.');
                 }
-                $types = $this->availability->byType($business->id, $data['check_in'], $data['check_out'], $today, $booking->id);
+                $types = $this->availability->byType($business->id, $data['check_in'], $data['check_out'], $today, $booking->id, $company);
                 // Rooms it already holds are not checked again, so it can be shortened even when the hotel is full
                 $had = $booking->exists ? $booking->lines->pluck('rooms', 'room_type_id') : collect();
                 $held = $booking->exists
@@ -78,6 +86,7 @@ class HotelBookingService
                         'rooms'        => $line['rooms'],
                         'guests'       => $line['guests'],
                         'total'        => round(array_sum(array_column($types[$typeId]['nights'], 'price')) * $line['rooms'], 2),
+                        'normal_total' => round(array_sum(array_column($types[$typeId]['nights'], 'normal')) * $line['rooms'], 2),
                     ];
                 }
 
@@ -87,6 +96,7 @@ class HotelBookingService
                 $booking->fill([
                     'check_in'      => $data['check_in'],
                     'check_out'     => $data['check_out'],
+                    'company_id'    => $company?->id,
                     'package_id'    => $package?->id,
                     'package_name'  => $package?->name,
                     'package_total' => $packageTotal,

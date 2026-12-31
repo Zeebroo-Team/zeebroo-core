@@ -22,14 +22,14 @@ class HotelBooking extends Model
     public const DISCOUNT_TYPES = ['percent', 'amount'];
 
     /** What the booking and bill windows show. */
-    public const PARTS = ['lines', 'customer', 'stays', 'charges', 'restaurantBills', 'roomTours', 'payments', 'sale'];
+    public const PARTS = ['lines', 'customer', 'stays', 'charges', 'restaurantBills', 'roomTours', 'payments', 'sale', 'company'];
 
     protected $table = 'hotel_bookings';
 
     protected $fillable = [
         'business_id', 'number', 'status', 'check_in', 'check_out', 'pos_customer_id', 'guest_name', 'guest_phone',
         'package_id', 'package_name', 'package_total', 'total', 'notes', 'vehicle_number', 'pos_sale_id', 'bill_reopened',
-        'discount_type', 'discount_value', 'discount_reason', 'discount_by', 'service_percent', 'tax_lines',
+        'discount_type', 'discount_value', 'discount_reason', 'discount_by', 'service_percent', 'tax_lines', 'company_id',
     ];
 
     protected $casts = [
@@ -38,6 +38,7 @@ class HotelBooking extends Model
         'check_out'       => 'date:Y-m-d',
         'pos_customer_id' => 'integer',
         'package_id'      => 'integer',
+        'company_id'      => 'integer',
         'package_total'   => 'decimal:2',
         'total'           => 'decimal:2',
         'pos_sale_id'     => 'integer',
@@ -164,6 +165,12 @@ class HotelBooking extends Model
         }
 
         return array_values(array_filter($lines, fn (array $l) => $l['amount'] > 0));
+    }
+
+    /** The travel agent or company that sent the guest. */
+    public function company(): BelongsTo
+    {
+        return $this->belongsTo(HotelCompany::class, 'company_id');
     }
 
     public function customer(): BelongsTo

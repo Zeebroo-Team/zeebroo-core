@@ -114,7 +114,7 @@ window.HotelBookings = (() => {
     const cell = (label, name, main, small) => `<td class="${name}" data-label="${label}"><div>${twoLines(main, small)}</div></td>`;
     return `<tr data-id="${b.id}" tabindex="0">
       <td class="htl-col-room hbk-col-guest"><div><span>${twoLines(b.guest.name, b.guest.phone)}</span></div></td>
-      ${cell('Booking', 'hbk-col-ref', b.reference)}
+      ${cell('Booking', 'hbk-col-ref', b.reference, b.company?.name)}
       <td class="hhk-col-status"><span class="htl-pill is-${tone}">${words}</span></td>
       ${cell('Stay', 'hbk-col-stay', `${niceDate(b.check_in, short)} - ${niceDate(b.check_out, short)}`, plural(nightsBetween(b.check_in, b.check_out), 'night'))}
       ${cell('Rooms', 'hbk-col-rooms', roomsText(b), b.package_name)}
@@ -135,10 +135,10 @@ window.HotelBookings = (() => {
   const chosen = () => Object.entries(w.rooms).filter(([, l]) => l.rooms > 0).map(([id, l]) => ({ room_type_id: Number(id), rooms: l.rooms, guests: l.guests }));
   const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
 
-  /** True while dates, rooms and package are as they were booked: the agreed price stays. */
+  /** True while dates, company, rooms and package are as they were booked: the agreed price stays. */
   function stayUnchanged() {
     const b = w.booking;
-    if (!b || b.check_in !== w.check_in || b.check_out !== w.check_out || (b.package_id ?? null) !== w.package_id) return false;
+    if (!b || b.check_in !== w.check_in || b.check_out !== w.check_out || (b.package_id ?? null) !== w.package_id || (b.company?.id ?? null) !== w.company_id) return false;
     const key = lines => lines.map(l => `${l.room_type_id}:${l.rooms}:${l.guests}`).sort().join();
     return key(b.lines) === key(chosen());
   }
@@ -146,7 +146,8 @@ window.HotelBookings = (() => {
   /** Room lines, package and total to show and to send. */
   function price() {
     if (stayUnchanged()) return { lines: w.booking.lines, package_name: w.booking.package_name, package_total: w.booking.package_total, total: w.booking.total };
-    const lines = chosen().map(l => ({ ...l, type_name: typeById(l.room_type_id)?.name || '', total: (typeById(l.room_type_id)?.stay_price || 0) * l.rooms }));
+    const lines = chosen().map(l => ({ ...l, type_name: typeById(l.room_type_id)?.name || '', total: (typeById(l.room_type_id)?.stay_price || 0) * l.rooms,
+      normal_total: (typeById(l.room_type_id)?.normal_price ?? NaN) * l.rooms })); // NaN: an older server does not send it
     const pack = w.offer?.packages.find(p => p.id === w.package_id);
     const package_total = pack ? pack.price * sum(lines, pack.charge_per === 'person' ? 'guests' : 'rooms') * nights() : 0;
     const total = Math.round((sum(lines, 'total') + package_total) * 100) / 100;
@@ -173,6 +174,9 @@ window.HotelBookings = (() => {
     const held = inside ? b.lines.find(l => l.room_type_id === type.id)?.rooms || 0 : 0;
     return Math.max(type.free, held);
   }
+
+  /** The company whose prices are used, or null. */
+  const companyOf = () => w.offer?.companies?.find(c => c.id === w.company_id) || null;
 
   const req = label => `<span>${label} <span class="mac-required">*</span></span>`;
   const stepper = (id, what, value, min, max, label) => `<span class="hbk-stepper" role="group" aria-label="${escAttr(label)}">
@@ -205,13 +209,16 @@ window.HotelBookings = (() => {
       if (!w.offer.types.length) return '<p class="htl-hint">No rooms yet. Add your rooms in Rooms &amp; Rates first.</p>';
       const none = { id: null, name: 'No package', price: 0, description: 'Only the room' };
       const packs = w.offer.packages;
-      return `<div class="hbk-group">${w.offer.types.map(t => {
+      const firms = w.offer.companies || [];
+      return `${firms.length ? `<div class="mac-field hbk-company"><label for="hbk-company">Company or travel agent</label><select class="po-field-input" id="hbk-company">
+        <option value="">None - normal prices</option>${firms.map(c => `<option value="${c.id}"${c.id === w.company_id ? ' selected' : ''}>${escHtml(c.name)}</option>`).join('')}</select></div>` : ''}
+      <div class="hbk-group">${w.offer.types.map(t => {
         const l = w.rooms[t.id] || { rooms: 0, guests: 0 };
         const max = maxRooms(t);
         return `<div class="hbk-type${max ? '' : ' is-full'}">
           <div class="htl-info"><div class="hbk-type-name">${escHtml(t.name)}</div>
             <small>${max ? `${t.free} of ${t.rooms} free` : t.rooms ? 'Full on these dates' : 'No rooms of this type'} · up to ${plural(t.max_guests, 'guest')} each</small></div>
-          <div class="hbk-type-price">${escHtml(formatMoney(t.stay_price))}<small>${plural(nights(), 'night')}, 1 room</small>${t.is_special ? '<small class="hbk-special">Special price</small>' : ''}</div>
+          <div class="hbk-type-price">${escHtml(formatMoney(t.stay_price))}<small>${plural(nights(), 'night')}, 1 room</small>${t.is_special || t.is_company ? `<small class="hbk-special">${t.is_special ? 'Special price' : 'Company price'}</small>` : ''}</div>
           <div class="hbk-type-steps">
             <label>Rooms ${stepper(t.id, 'rooms', l.rooms, 0, max, `${t.name}: rooms`)}</label>
             ${l.rooms ? `<label>Guests ${stepper(t.id, 'guests', l.guests, l.rooms, l.rooms * t.max_guests, `${t.name}: guests in all rooms`)}</label>` : ''}
@@ -247,7 +254,7 @@ window.HotelBookings = (() => {
         ${guestFields()}</div>
         <p class="htl-hint">The name, contact and ID details are also changed in Customers and on other bookings of this guest.</p>`,
 
-    confirm: () => summaryHtml({ ...w, ...priceWithBill(), paid_total: w.booking ? w.booking.paid_total : w.advance_amount, reference: w.booking?.reference, status: 'confirmed' }),
+    confirm: () => summaryHtml({ ...w, ...priceWithBill(), company: companyOf(), paid_total: w.booking ? w.booking.paid_total : w.advance_amount, reference: w.booking?.reference, status: 'confirmed' }),
     view: () => {
       const link = (key, title, small) => `<button type="button" class="hbk-sum-row hbl-charge hbl-meal" data-hbk-open="${key}"><span class="htl-info"><span>${title}</span><small id="hbk-${key}-note">${small}</small></span><i class="fa fa-chevron-right"></i></button>`;
       const edit = canEditGuest();
@@ -272,8 +279,14 @@ window.HotelBookings = (() => {
 
   const line = (label, value, strong) => value ? `<div class="hbk-sum-row${strong ? ' is-strong' : ''}"><span>${escHtml(label)}</span><b>${escHtml(value)}</b></div>` : '';
 
+  /** A room row. The normal price is shown too when a company or special price changed it. */
+  const roomLine = (l, after = '') => {
+    const changed = l.normal_total != null && Math.abs(l.normal_total - l.total) >= 0.01;
+    return `<div class="hbk-sum-row"><span>${escHtml(`${l.rooms} x ${l.type_name}${after}`)}${changed ? `<small class="hbk-changed">Normal price ${escHtml(formatMoney(l.normal_total))}</small>` : ''}</span><b>${escHtml(formatMoney(l.total))}</b></div>`;
+  };
+
   /** What the stay costs, row by row. */
-  const costRows = b => `${b.lines.map(l => line(`${l.rooms} x ${l.type_name}`, formatMoney(l.total))).join('')}
+  const costRows = b => `${b.lines.map(l => roomLine(l)).join('')}
         ${b.package_name ? line(b.package_name, formatMoney(b.package_total)) : ''}
         ${b.charges_total ? line('Extra charges', formatMoney(b.charges_total)) : ''}
         ${b.discount ? line('Discount', `- ${formatMoney(b.discount.amount)}`) : ''}
@@ -303,7 +316,7 @@ window.HotelBookings = (() => {
         ${b.reference ? `<span class="hbk-stage is-${tone}">${words}</span>` : ''}</div>
       <div class="hbk-cols"><div class="hbk-group">${line('Arrival', niceDate(b.check_in, DAY))}${line('Departure', niceDate(b.check_out, DAY))}
         ${line('Nights', String(nightsBetween(b.check_in, b.check_out)))}${line('Guests', String(sum(b.lines, 'guests')))}
-        ${b.stays?.length ? line(b.stays.length === 1 ? 'Room' : 'Rooms', roomsText(b)) : ''}${line('Bill number', b.sale_number)}</div>
+        ${b.stays?.length ? line(b.stays.length === 1 ? 'Room' : 'Rooms', roomsText(b)) : ''}${line('Company', b.company?.name)}${line('Bill number', b.sale_number)}</div>
       <div class="hbk-group">${costRows(b)}
         ${b.paid_total ? line(b.booking === null ? `Advance (${METHODS[b.advance_method]})` : b.sale_number && closed ? 'Advance kept' : 'Paid', `- ${formatMoney(b.paid_total)}`) : ''}
         ${closed ? '' : line(balanceOf(b) < 0 ? 'To give back' : 'To pay', formatMoney(Math.abs(balanceOf(b))), true)}</div></div>
@@ -322,6 +335,7 @@ window.HotelBookings = (() => {
       const box = $('#hbk-form');
       box.className = '';
       box.innerHTML = HTML[step]();
+      window.SearchSelect?.enhance($('#hbk-company'), { search: true, searchText: 'Search companies...', emptyText: 'No companies found' });
       void box.offsetWidth; // restart the slide
       box.className = slide;
       drawFooter();
@@ -384,9 +398,10 @@ window.HotelBookings = (() => {
   /** Free rooms and prices for the chosen dates. Returns an error message, or ''. */
   async function loadOffer() {
     const mine = w;
-    const res = await API.hotelAvailability({ check_in: w.check_in, check_out: w.check_out, today: today(), ...(w.booking ? { except: w.booking.id } : {}) });
+    const res = await API.hotelAvailability({ check_in: w.check_in, check_out: w.check_out, today: today(), company_id: w.company_id ?? '', ...(w.booking ? { except: w.booking.id } : {}) });
     if (res.status !== 200) return errorOf(res, 'Could not load the free rooms. Try again.');
     mine.offer = res.body.data;
+    mine.company_id = mine.offer.company_id ?? null; // null when it was removed meanwhile
     if (mine.want) { // the room type clicked in the calendar
       mine.rooms[mine.want] = { rooms: 1, guests: Math.min(2, typeById(mine.want)?.max_guests || 1) };
       mine.want = null;
@@ -399,6 +414,21 @@ window.HotelBookings = (() => {
     }));
     if (!stayUnchanged() && !mine.offer.packages.some(p => p.id === mine.package_id)) mine.package_id = null;
     return '';
+  }
+
+  /** Another company has other prices. */
+  async function changeCompany(select) {
+    const before = w.company_id;
+    w.company_id = Number(select.value) || null;
+    showError('');
+    busy = true;
+    select.disabled = true;
+    $('#hbk-footer .po-btn-primary').disabled = true; // the prices on screen are the old ones
+    let problem;
+    try { problem = await loadOffer(); } catch { problem = 'Could not load the prices. Try again.'; } finally { busy = false; }
+    if (problem) w.company_id = before;
+    draw('rooms', '', problem);
+    $('#hbk-company-ss')?.focus({ preventScroll: true });
   }
 
   /** Run a request with a spinner in the clicked button and the window locked. */
@@ -451,14 +481,14 @@ window.HotelBookings = (() => {
 
   async function save(btn) {
     const body = {
-      today: today(), check_in: w.check_in, check_out: w.check_out, lines: chosen(), package_id: w.package_id, total: price().total,
+      today: today(), check_in: w.check_in, check_out: w.check_out, lines: chosen(), package_id: w.package_id, company_id: w.company_id, total: price().total,
       ...(w.booking ? {} : { bill_total: priceWithBill().bill_total }),
       guest: w.guest, advance_amount: w.advance_amount, advance_method: w.advance_amount ? w.advance_method : null, notes: w.notes, vehicle_number: w.vehicle_number,
     };
     const res = await working(btn, 'Saving...', async () => {
       const r = await (w.booking ? API.hotelUpdateBooking(w.booking.id, body) : API.hotelCreateBooking(body));
       // Someone took a room or changed a price: show the rooms again as they are now
-      if (r.status === 422 && (r.body?.errors?.lines || r.body?.errors?.total)) await loadOffer();
+      if (r.status === 422 && (r.body?.errors?.lines || r.body?.errors?.total || r.body?.errors?.company_id)) await loadOffer();
       return r;
     });
     if (res.status === 200 || res.status === 201) {
@@ -472,7 +502,7 @@ window.HotelBookings = (() => {
     }
     const message = errorOf(res, 'Could not save the booking. Try again.');
     const field = Object.keys(res.body?.errors || {})[0] || '';
-    const step = /^(lines|total|package)/.test(field) ? 'rooms' : /^check_/.test(field) ? 'dates' : /^(guest|advance|notes)/.test(field) ? 'guest' : '';
+    const step = /^(lines|total|package|company)/.test(field) ? 'rooms' : /^check_/.test(field) ? 'dates' : /^(guest|advance|notes)/.test(field) ? 'guest' : '';
     if (step) draw(step, 'htl-slide-back', message); else showError(message);
   }
 
@@ -540,7 +570,7 @@ window.HotelBookings = (() => {
   /** A new booking. The calendar passes the clicked date and room type; walkIn goes on to check-in. */
   function create({ check_in = today(), type = null, walkIn = false } = {}) {
     if (busy || isOpen()) return;
-    w = { booking: null, walkIn, check_in, check_out: addDays(check_in, 1), rooms: {}, want: type, package_id: null, offer: null,
+    w = { booking: null, walkIn, check_in, check_out: addDays(check_in, 1), rooms: {}, want: type, package_id: null, company_id: null, offer: null,
       guest: { ...NO_GUEST }, advance_amount: 0, advance_method: 'cash', notes: null, vehicle_number: null };
     draw('dates');
     _rstPoWinShow($('#hbk-modal'));
@@ -548,7 +578,7 @@ window.HotelBookings = (() => {
 
   function view(booking) {
     if (!booking || busy || isOpen()) return;
-    w = { booking, check_in: booking.check_in, check_out: booking.check_out, package_id: booking.package_id ?? null, offer: null, want: null,
+    w = { booking, check_in: booking.check_in, check_out: booking.check_out, package_id: booking.package_id ?? null, company_id: booking.company?.id ?? null, offer: null, want: null,
       rooms: Object.fromEntries(booking.lines.map(l => [l.room_type_id, { rooms: l.rooms, guests: l.guests }])),
       guest: { ...booking.guest }, advance_amount: 0, advance_method: 'cash', notes: booking.notes, vehicle_number: booking.vehicle_number ?? null };
     draw('view');
@@ -628,7 +658,9 @@ window.HotelBookings = (() => {
     next($('#hbk-footer [data-hbk-act="next"]'));
   });
   form.addEventListener('change', e => {
-    if (busy || !e.target.value) return;
+    if (busy) return;
+    if (e.target.id === 'hbk-company') { changeCompany(e.target); return; }
+    if (!e.target.value) return;
     if (e.target.id === 'hbk-in') {
       const n = Math.max(1, nights());
       w.check_in = e.target.value;
@@ -688,5 +720,5 @@ window.HotelBookings = (() => {
     }
   });
 
-  return { load, reset, create, view, stage, balanceOf, METHODS, cardHtml, cardRow, roomsText };
+  return { load, reset, create, view, stage, balanceOf, METHODS, cardHtml, cardRow, roomsText, roomLine };
 })();

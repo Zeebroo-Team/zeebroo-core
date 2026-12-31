@@ -11,6 +11,7 @@ use Illuminate\Validation\ValidationException;
 use Modules\Business\Models\Business;
 use Modules\Hotel\Http\Controllers\Api\Concerns\FormatsBookings;
 use Modules\Hotel\Models\HotelBooking;
+use Modules\Hotel\Models\HotelCompany;
 use Modules\Hotel\Models\HotelPackage;
 use Modules\Hotel\Services\HotelAvailabilityService;
 use Modules\Hotel\Services\HotelBookingService;
@@ -111,10 +112,16 @@ class BookingApiController extends HotelApiController
     public function availability(Request $request): JsonResponse
     {
         $business = $this->business($request, ...self::DESK);
-        $data = $request->validate($this->dateRules() + ['except' => ['nullable', 'integer']], $this->dateMessages(), $this->dateNames());
+        $data = $request->validate($this->dateRules() + ['except' => ['nullable', 'integer'], 'company_id' => ['nullable', 'integer']], $this->dateMessages(), $this->dateNames());
         $this->checkLength($data);
-        $types = $this->availability->forDates($business->id, $data['check_in'], $data['check_out'], $this->today($request),
-            isset($data['except']) ? (int) $data['except'] : null);
+        $except = isset($data['except']) ? (int) $data['except'] : null;
+        $current = $except ? HotelBooking::where('business_id', $business->id)->whereKey($except)->value('company_id') : null;
+        // The ones to choose from. A booking may keep a company that is not used any more
+        $companies = HotelCompany::with('prices')->where('business_id', $business->id)
+            ->where(fn (Builder $q) => $q->where('is_active', true)->when($current, fn (Builder $o) => $o->orWhere('id', $current)))->orderBy('name')->get();
+        // An older app does not send the company: the booking keeps its own
+        $company = $companies->firstWhere('id', (int) (array_key_exists('company_id', $data) ? $data['company_id'] : $current));
+        $types = $this->availability->forDates($business->id, $data['check_in'], $data['check_out'], $this->today($request), $except, $company);
 
         return response()->json(['data' => [
             'types' => array_map(fn (array $t) => [
@@ -124,8 +131,12 @@ class BookingApiController extends HotelApiController
                 'rooms'       => $t['rooms'],
                 'free'        => max(0, min(array_column($t['nights'], 'free'))),
                 'stay_price'  => round(array_sum(array_column($t['nights'], 'price')), 2), // one room, all nights
+                'normal_price' => round(array_sum(array_column($t['nights'], 'normal')), 2), // the same without a company or special price
                 'is_special'  => array_filter(array_column($t['nights'], 'special'), fn (?float $p) => $p !== null) !== [],
+                'is_company'  => reset($t['nights'])['company'] !== null, // the company has its own price for this type
             ], $types),
+            'companies'  => $companies->map(fn (HotelCompany $c) => ['id' => (int) $c->id, 'name' => $c->name])->values(),
+            'company_id' => $company ? (int) $company->id : null, // whose prices these are
             'rates'    => $this->settings->rates($business), // what a new booking is charged on top
             'packages' => HotelPackage::where('business_id', $business->id)->orderBy('price')->orderBy('name')->get()
                 ->map(fn (HotelPackage $p) => ['id' => (int) $p->id, 'name' => $p->name, 'price' => (float) $p->price,
@@ -209,13 +220,14 @@ class BookingApiController extends HotelApiController
         return '%'.addcslashes($text, '%_\\').'%';
     }
 
-    /** By guest name, phone or booking number ("BK-0012", "12"). */
+    /** By guest name, phone, company or booking number ("BK-0012", "12"). */
     private function search(Builder $query, string $text): Builder
     {
         $like = $this->like($text);
 
         return $query->where(function (Builder $w) use ($text, $like): void {
-            $w->where('guest_name', 'like', $like)->orWhere('guest_phone', 'like', $like);
+            $w->where('guest_name', 'like', $like)->orWhere('guest_phone', 'like', $like)
+                ->orWhereHas('company', fn (Builder $c) => $c->where('name', 'like', $like));
             if (preg_match('/^(?:bk-?)?0*(\d{1,9})$/i', trim($text), $m)) {
                 $w->orWhere('number', (int) $m[1]);
             }
@@ -231,6 +243,7 @@ class BookingApiController extends HotelApiController
             'lines.*.rooms'        => ['required', 'integer', 'min:1', 'max:1000'],
             'lines.*.guests'       => ['required', 'integer', 'min:1', 'max:10000'],
             'package_id'           => ['nullable', 'integer', Rule::exists('hotel_packages', 'id')->where('business_id', $business->id)],
+            'company_id'           => ['nullable', 'integer'], // checked in the service: a booking may keep one that is not used any more
             'total'                => ['required', 'numeric', 'min:0'], // what the user saw, compared with the server's own total
             'bill_total'           => ['nullable', 'numeric', 'min:0'], // the same with service charge and tax, for a new booking
             'guest.customer_id'    => ['nullable', 'integer', Rule::exists('pos_customers', 'id')->where('business_id', $business->id)],

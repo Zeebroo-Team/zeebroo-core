@@ -38,7 +38,7 @@ beforeEach(function () {
     hotelPosTables();
     Schema::drop('restaurant_orders');
     Schema::disableForeignKeyConstraints();
-    foreach (['Hotel/database/migrations/2026_12_30_*', 'Pos/database/migrations/2026_06_02_100000_create_pos_customers_table',
+    foreach (['Hotel/database/migrations/2026_12_3*', 'Pos/database/migrations/2026_06_02_100000_create_pos_customers_table',
         'Pos/database/migrations/2026_12_30_115000_*', 'Pos/database/migrations/2026_11_05_100000_*', 'CRM/database/migrations/2026_11_02_100000_*',
         'CRM/database/migrations/2026_11_05_100400_*', 'Restaurant/database/migrations/2026_06_*', 'Restaurant/database/migrations/2026_12_*'] as $pattern) {
         foreach (glob(base_path("Modules/$pattern.php")) ?: glob(base_path("Modules/$pattern")) as $file) {

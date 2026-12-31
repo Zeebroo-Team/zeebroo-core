@@ -52,6 +52,7 @@
   <link rel="stylesheet" href="css/hotel-messages.css">
   <link rel="stylesheet" href="css/hotel-empty-nights.css">
   <link rel="stylesheet" href="css/hotel-tours.css">
+  <link rel="stylesheet" href="css/hotel-companies.css">
   <link rel="stylesheet" href="css/hotel-guide.css">
   <link rel="stylesheet" href="css/menu-designer.css">
   <link rel="stylesheet" href="css/mail.css">
@@ -5192,6 +5193,12 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <button class="ribbon-btn-lg" id="rb-hotel-tours"><i class="fa fa-taxi"></i>Tours &amp;<br>Taxi</button>
           </div>
           <div class="ribbon-group-label">Tours</div>
+        </div>
+        <div class="ribbon-group">
+          <div class="ribbon-group-content">
+            <button class="ribbon-btn-lg" id="rb-hotel-companies" title="Travel agents and companies with their own room prices"><i class="fa fa-building"></i>Companies</button>
+          </div>
+          <div class="ribbon-group-label">Companies</div>
         </div>
         <div class="ribbon-group">
           <div class="ribbon-group-content">
@@ -13226,7 +13233,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
                   <strong><span id="rst-pos-currency"></span>&nbsp;<span id="rst-pos-total">0.00</span></strong>
                 </div>
               </div>
-              <div id="rst-pos-alert" class="co-alert" style="display:none;margin-bottom:8px"></div>
+              <div id="rst-pos-alert" class="co-alert mac-alert" style="display:none;margin-bottom:8px"></div>
               <button id="rst-pos-submit"><i class="fa fa-paper-plane"></i> Send to Kitchen</button>
               <div class="rst-pos-pay-row">
                 <button id="rst-pos-bill-btn" style="display:none" title="See and print the bill before payment"><i class="fa fa-print"></i> Print Bill</button>
@@ -13602,6 +13609,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <button class="fin-subnav-btn" data-hotel="bookings"><i class="fa fa-calendar-check"></i> Reservations</button>
         <button class="fin-subnav-btn" data-hotel="housekeeping"><i class="fa fa-broom"></i> Housekeeping</button>
         <button class="fin-subnav-btn" data-hotel="tours"><i class="fa fa-taxi"></i> Tours &amp; Taxi</button>
+        <button class="fin-subnav-btn" data-hotel="companies"><i class="fa fa-building"></i> Companies</button>
         <button class="fin-subnav-btn" data-hotel="rooms"><i class="fa fa-bed"></i> Rooms &amp; Rates</button>
         <button class="fin-subnav-btn" data-hotel="reports"><i class="fa fa-chart-column"></i> Reports</button>
         <!-- What the status colours mean, for the open view -->
@@ -13773,6 +13781,21 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <button type="button" data-step="1" title="Next page"><i class="fa fa-chevron-right"></i></button>
           </span>
         </div>
+      </div>
+
+      <!-- ── Travel agents and companies view (js/hotel-companies.js) ── -->
+      <div id="hotel-companies-view" style="display:none;flex-direction:column;flex:1;overflow:hidden">
+        <div class="finance-toolbar htl-toolbar">
+          <div class="finance-search-wrap">
+            <i class="fa fa-magnifying-glass"></i>
+            <input type="text" id="hco-search" maxlength="120" placeholder="Search company, contact, phone...">
+          </div>
+          <button type="button" class="finance-create-btn" id="hco-add"><i class="fa fa-plus"></i> <span>Add Company</span></button>
+        </div>
+        <div class="finance-cards-wrap">
+          <div class="finance-cards-area" id="hco-list"></div>
+        </div>
+        <div class="finance-footer rsv-footer"><span id="hco-count"></span></div>
       </div>
 
       <!-- ── Rooms & Rates view (js/hotel-rooms.js) ── -->
@@ -27090,7 +27113,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
     <div class="po-aim-footer mac-footer">
       <div class="rom-total">Total <strong><span id="rst-om-currency"></span> <span id="rst-om-total">0.00</span></strong></div>
       <div class="rom-gap"></div>
-      <div id="rst-om-alert" class="rom-err" role="alert" style="display:none"></div>
+      <div id="rst-om-alert" class="rom-err mac-alert-line" role="alert" style="display:none"></div>
       <button type="button" class="po-btn-ghost" id="rst-om-cancel">Cancel</button>
       <button type="button" class="po-btn-primary" id="rst-om-submit"><i class="fa fa-check"></i> Place Order</button>
     </div>
@@ -27116,7 +27139,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         </div>
       </div>
       <div class="rst-od-actions" id="rst-od-actions"></div>
-      <div id="rst-od-alert" class="co-alert" style="display:none;margin-top:8px"></div>
+      <div id="rst-od-alert" class="co-alert mac-alert" style="display:none;margin-top:8px"></div>
     </div>
   </div>
 </div>
@@ -27177,7 +27200,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           </div>
         </div>
 
-        <div id="rst-mi-err" class="co-alert" style="display:none"></div>
+        <div id="rst-mi-err" class="co-alert mac-alert" style="display:none"></div>
       </div>
 
       <!-- Right column with tabs -->
@@ -27296,7 +27319,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <input type="checkbox" id="rst-mc-add-active" checked style="width:16px;height:16px;accent-color:var(--accent)">
         <label for="rst-mc-add-active" style="font-size:13px;cursor:pointer">Active (visible in menus)</label>
       </div>
-      <div id="rst-mc-add-err" class="co-alert" style="display:none;margin-top:4px"></div>
+      <div id="rst-mc-add-err" class="co-alert mac-alert" style="display:none;margin-top:4px"></div>
     </div>
     <div class="rt-modal-footer">
       <div style="flex:1"></div>
@@ -27327,7 +27350,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <input type="checkbox" id="rst-mc-edit-active" style="width:16px;height:16px;accent-color:var(--accent)">
         <label for="rst-mc-edit-active" style="font-size:13px;cursor:pointer">Active (visible in menus)</label>
       </div>
-      <div id="rst-mc-edit-err" class="co-alert" style="display:none;margin-top:4px"></div>
+      <div id="rst-mc-edit-err" class="co-alert mac-alert" style="display:none;margin-top:4px"></div>
     </div>
     <div class="rt-modal-footer">
       <button class="rt-btn rt-btn-danger" id="rst-mc-edit-del"><i class="fa fa-trash"></i> Delete</button>
@@ -27384,7 +27407,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <span class="rcb-switch-text"><strong>Move to Wastage when expired</strong><small>Off: you get a notification and the stock stays</small></span>
         <input type="checkbox" id="rst-ingr-add-autowaste" class="rcb-toggle" role="switch">
       </label>
-      <div id="rst-ingr-add-err" class="co-alert" style="display:none;margin-top:4px"></div>
+      <div id="rst-ingr-add-err" class="co-alert mac-alert" style="display:none;margin-top:4px"></div>
     </div>
     <div class="rt-modal-footer">
       <div style="flex:1"></div>
@@ -27437,7 +27460,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <span class="rcb-switch-text"><strong>Move to Wastage when expired</strong><small>Off: you get a notification and the stock stays</small></span>
         <input type="checkbox" id="rst-ingr-edit-autowaste" class="rcb-toggle" role="switch">
       </label>
-      <div id="rst-ingr-edit-err" class="co-alert" style="display:none;margin-top:4px"></div>
+      <div id="rst-ingr-edit-err" class="co-alert mac-alert" style="display:none;margin-top:4px"></div>
     </div>
     <div class="rt-modal-footer">
       <button class="rt-btn rt-btn-danger" id="rst-ingr-edit-del"><i class="fa fa-trash"></i> Delete</button>
@@ -27472,7 +27495,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <label class="rt-form-lbl">Notes (optional)</label>
         <textarea class="rt-form-input" id="rst-ingr-stockin-notes" rows="2" placeholder="Delivery reference, supplier, etc."></textarea>
       </div>
-      <div id="rst-ingr-stockin-err" class="co-alert" style="display:none;margin-top:4px"></div>
+      <div id="rst-ingr-stockin-err" class="co-alert mac-alert" style="display:none;margin-top:4px"></div>
     </div>
     <div class="rt-modal-footer">
       <div style="flex:1"></div>
@@ -27561,7 +27584,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <textarea class="po-field-input" id="rsv-notes" rows="2" maxlength="1000" placeholder="Birthday, high chair, window seat…"></textarea>
         </label>
       </div>
-      <div id="rsv-err" class="co-alert" style="display:none"></div>
+      <div id="rsv-err" class="co-alert mac-alert" style="display:none"></div>
     </div>
     <div class="po-aim-footer mac-footer">
       <button type="button" class="po-btn-ghost" id="rsv-cancel">Cancel</button>
@@ -27584,7 +27607,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
     </div>
     <div class="mac-scroll">
       <div id="hbk-form"></div>
-      <div id="hbk-err" class="co-alert" role="alert" style="display:none"></div>
+      <div id="hbk-err" class="co-alert mac-alert" role="alert" style="display:none"></div>
     </div>
     <div class="po-aim-footer mac-footer" id="hbk-footer"></div>
   </div>
@@ -27624,7 +27647,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
     </div>
     <div class="mac-scroll">
       <div id="hfd-form"></div>
-      <div id="hfd-err" class="co-alert" role="alert" style="display:none"></div>
+      <div id="hfd-err" class="co-alert mac-alert" role="alert" style="display:none"></div>
     </div>
     <div class="po-aim-footer mac-footer">
       <button type="button" class="po-btn-ghost" id="hfd-bill" style="display:none">Bill</button>
@@ -27650,7 +27673,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
     <div class="mac-scroll">
       <input type="text" class="po-field-input" id="hhk-name" maxlength="120" autocomplete="off" placeholder="Search or type a name..." aria-label="Search or type a name">
       <div class="hbk-packs" id="hhk-names"></div>
-      <div id="hhk-err" class="co-alert" role="alert" style="display:none"></div>
+      <div id="hhk-err" class="co-alert mac-alert" role="alert" style="display:none"></div>
     </div>
     <div class="po-aim-footer mac-footer">
       <button type="button" class="po-btn-ghost" id="hhk-cancel">Cancel</button>
@@ -27673,7 +27696,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
     </div>
     <div class="mac-scroll">
       <div id="hpb-form"></div>
-      <div id="hpb-err" class="co-alert" role="alert" style="display:none"></div>
+      <div id="hpb-err" class="co-alert mac-alert" role="alert" style="display:none"></div>
     </div>
     <div class="po-aim-footer mac-footer" id="hpb-footer"></div>
   </div>
@@ -27693,7 +27716,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
     </div>
     <div class="mac-scroll">
       <div id="hms-form"></div>
-      <div id="hms-err" class="co-alert" role="alert" style="display:none"></div>
+      <div id="hms-err" class="co-alert mac-alert" role="alert" style="display:none"></div>
     </div>
     <div class="po-aim-footer mac-footer" id="hms-footer"></div>
   </div>
@@ -27713,7 +27736,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
     </div>
     <div class="mac-scroll">
       <div id="hen-form"></div>
-      <div id="hen-err" class="co-alert" role="alert" style="display:none"></div>
+      <div id="hen-err" class="co-alert mac-alert" role="alert" style="display:none"></div>
     </div>
     <div class="po-aim-footer mac-footer" id="hen-footer"></div>
   </div>
@@ -27733,9 +27756,32 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
     </div>
     <div class="mac-scroll">
       <div id="hto-form"></div>
-      <div id="hto-err" class="co-alert" role="alert" style="display:none"></div>
+      <div id="hto-err" class="co-alert mac-alert" role="alert" style="display:none"></div>
     </div>
     <div class="po-aim-footer mac-footer" id="hto-footer"></div>
+  </div>
+</div>
+
+<!-- Travel agent or company window (js/hotel-companies.js) -->
+<div id="hco-modal" class="modal-overlay mac-overlay" style="display:none">
+  <div class="mac-window rst-pow-window hbk-window is-booking" id="hco-window" role="dialog" aria-modal="true" aria-labelledby="hco-title">
+    <div class="mac-titlebar">
+      <div class="mac-title">
+        <span class="mac-title-icon"><i class="fa fa-building"></i></span>
+        <div style="min-width:0"><div class="mac-title-main" id="hco-title">Company</div></div>
+      </div>
+      <div class="mac-win-btns" style="margin-left:auto">
+        <button type="button" class="mac-close-btn" id="hco-close" data-mac-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
+      </div>
+    </div>
+    <div class="mac-scroll">
+      <div id="hco-form"></div>
+      <div id="hco-err" class="co-alert mac-alert" role="alert" style="display:none"></div>
+    </div>
+    <div class="po-aim-footer mac-footer">
+      <button type="button" class="po-btn-ghost" id="hco-cancel">Cancel</button>
+      <button type="button" class="po-btn-primary" id="hco-save">Save</button>
+    </div>
   </div>
 </div>
 
@@ -27753,7 +27799,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
     </div>
     <div class="mac-scroll">
       <div id="hbl-form"></div>
-      <div id="hbl-err" class="co-alert" role="alert" style="display:none"></div>
+      <div id="hbl-err" class="co-alert mac-alert" role="alert" style="display:none"></div>
     </div>
     <div class="po-aim-footer mac-footer" id="hbl-footer"></div>
   </div>
@@ -27773,7 +27819,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
     </div>
     <div class="mac-scroll">
       <div id="htl-form"></div>
-      <div id="htl-err" class="co-alert" role="alert" style="display:none"></div>
+      <div id="htl-err" class="co-alert mac-alert" role="alert" style="display:none"></div>
     </div>
     <div class="po-aim-footer mac-footer">
       <button type="button" class="po-btn-ghost" id="htl-back" style="display:none">Back</button>
@@ -27839,7 +27885,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
       </div>
     </div>
     <div class="po-aim-footer mac-footer">
-      <div id="rmn-err" class="rmn-err" role="alert"></div>
+      <div id="rmn-err" class="rmn-err mac-alert-line" role="alert"></div>
       <button type="button" class="po-btn-ghost" id="rmn-cancel">Cancel</button>
       <button type="button" class="po-btn-primary" id="rmn-save"><i class="fa fa-floppy-disk"></i> Save</button>
     </div>
@@ -27946,7 +27992,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <tbody id="rst-po-lines-tbody"></tbody>
       </table>
       <button type="button" class="po-btn-ghost" id="rst-po-add-line"><i class="fa fa-plus"></i> Add Line</button>
-      <div id="rst-po-modal-err" class="co-alert" style="display:none;margin-top:12px"></div>
+      <div id="rst-po-modal-err" class="co-alert mac-alert" style="display:none;margin-top:12px"></div>
     </div>
     <div class="po-aim-footer mac-footer">
       <button type="button" class="po-btn-ghost" id="rst-po-modal-cancel">Cancel</button>
@@ -28004,7 +28050,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         </thead>
         <tbody id="rst-grn-lines-tbody"></tbody>
       </table>
-      <div id="rst-grn-modal-err" class="co-alert" style="display:none;margin-top:12px"></div>
+      <div id="rst-grn-modal-err" class="co-alert mac-alert" style="display:none;margin-top:12px"></div>
     </div>
     <div class="po-aim-footer mac-footer">
       <button type="button" class="po-btn-ghost" id="rst-grn-modal-cancel">Cancel</button>
@@ -28033,7 +28079,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <label class="rt-form-lbl">Notes (optional)</label>
         <textarea class="rt-form-input" id="rt-add-notes" rows="2" placeholder="Window seat, outdoor, etc."></textarea>
       </div>
-      <div id="rt-add-err" class="co-alert" style="display:none;margin-top:8px"></div>
+      <div id="rt-add-err" class="co-alert mac-alert" style="display:none;margin-top:8px"></div>
     </div>
     <div class="rt-modal-footer">
       <div style="flex:1"></div>
@@ -28073,7 +28119,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <label class="rt-form-lbl">Notes (optional)</label>
         <textarea class="rt-form-input" id="rt-edit-notes" rows="2"></textarea>
       </div>
-      <div id="rt-edit-err" class="co-alert" style="display:none;margin-top:8px"></div>
+      <div id="rt-edit-err" class="co-alert mac-alert" style="display:none;margin-top:8px"></div>
     </div>
     <div class="rt-modal-footer">
       <button class="rt-btn rt-btn-danger" id="rt-edit-del-btn"><i class="fa fa-trash"></i> Delete</button>
@@ -29435,6 +29481,7 @@ def zeebroo_webhook():
 <script src="js/hotel-print.js"></script>
 <script src="js/hotel-bill.js"></script>
 <script src="js/hotel-tours.js"></script>
+<script src="js/hotel-companies.js"></script>
 <script src="js/hotel-messages.js"></script>
 <script src="js/hotel-empty-nights.js"></script>
 <script src="js/hotel-front-desk.js"></script>

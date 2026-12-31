@@ -4,6 +4,7 @@ use Illuminate\Support\Facades\Route;
 use Modules\Hotel\Http\Controllers\Api\AlertApiController;
 use Modules\Hotel\Http\Controllers\Api\BillApiController;
 use Modules\Hotel\Http\Controllers\Api\BookingApiController;
+use Modules\Hotel\Http\Controllers\Api\CompanyApiController;
 use Modules\Hotel\Http\Controllers\Api\EmptyNightApiController;
 use Modules\Hotel\Http\Controllers\Api\FrontDeskApiController;
 use Modules\Hotel\Http\Controllers\Api\HousekeepingApiController;
@@ -19,7 +20,7 @@ use Modules\Pos\Http\Middleware\EnsureSubscriptionSettled;
 use Modules\Pos\Http\Middleware\PosIdempotency;
 
 // EnsureFeatureInPlan: only packages that include Hotel Management can use it.
-// Staff also need the hotel_rooms, hotel_bookings, hotel_front_desk, hotel_housekeeping, hotel_tours or hotel_reports permission (checked in the controllers).
+// Staff also need the hotel_rooms, hotel_bookings, hotel_front_desk, hotel_housekeeping, hotel_tours, hotel_companies or hotel_reports permission (checked in the controllers).
 // PosIdempotency: the same action sent twice (Idempotency-Key header, see electron_app/renderer/js/api.js) runs once.
 Route::middleware(['auth:sanctum', EnsureSubscriptionSettled::class, EnsureFeatureInPlan::class, PosIdempotency::class])
     ->prefix('hotel')->name('hotel.')->group(function (): void {
@@ -105,6 +106,12 @@ Route::middleware(['auth:sanctum', EnsureSubscriptionSettled::class, EnsureFeatu
             Route::delete('/companies/{company}', 'destroyCompany')->whereNumber('company')->name('companies.destroy');
             Route::post('/companies/{company}/payments', 'pay')->whereNumber('company')->name('companies.pay');
         });
+
+        // Travel agents and companies with their own room prices
+        Route::get('/companies',              [CompanyApiController::class, 'index'])->name('companies.index');
+        Route::post('/companies',             [CompanyApiController::class, 'store'])->name('companies.store');
+        Route::put('/companies/{company}',    [CompanyApiController::class, 'update'])->whereNumber('company')->name('companies.update');
+        Route::delete('/companies/{company}', [CompanyApiController::class, 'destroy'])->whereNumber('company')->name('companies.destroy');
 
         // Empty night filler: special prices for nights with free rooms
         Route::get('/empty-nights',          [EmptyNightApiController::class, 'index'])->name('empty-nights');

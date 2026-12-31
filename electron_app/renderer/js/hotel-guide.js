@@ -117,6 +117,15 @@ window.HotelGuide = (() => {
       ]));
   };
 
+  // cardHtml() in hotel-companies.js
+  const companyPrices = () => {
+    const line = (label, value) => `<div class="htl-card-row"><span>${label}</span><b>${value}</b></div>`;
+    const card = (name, sub, rows) => `<div class="htl-card"><div class="htl-card-top"><span class="htl-card-ico"><i class="fa fa-building"></i></span><div class="htl-info"><div class="htl-card-name">${name}</div><div class="htl-card-sub">${sub}</div></div></div><div class="htl-card-group">${rows}</div></div>`;
+    return block('Special prices for companies', `Example: a Deluxe room costs ${money(10000)} for one night.`, `<div class="hgd-cols is-even">
+      ${screen(`<div class="hgd-pad">${card('Lanka Travels', 'Travel agent', line('Discount', '10%') + line('Deluxe', money(9000)))}</div>`)}
+      ${screen(`<div class="hgd-pad">${card('ABC Holdings', 'Company', line('Fixed prices', '1 room type') + line('Deluxe', money(8500)))}</div>`)}</div>`);
+  };
+
   const inHouse = () => block('The buttons on a guest card', 'After check-in the card is under In house.', `<div class="hgd-cols">
       ${screen(`<div class="hgd-pad">${guestCard('ready', 'In house', -1, '101', btn('fa-right-from-bracket', 'Check out') + num(1) + btn('fa-arrow-right-arrow-left') + num(2) + btn('fa-calendar-day') + num(3) + btn('fa-receipt') + num(4), 14485)}</div>`)}
       <div class="hgd-one">${parts([
@@ -269,18 +278,20 @@ window.HotelGuide = (() => {
       },
     },
     {
-      label: 'Bookings', icon: 'fa-calendar-check', perm: ['hotel_bookings', 'hotel_rooms'], group: 'Bookings', title: 'Take bookings',
+      label: 'Bookings', icon: 'fa-calendar-check', perm: ['hotel_bookings', 'hotel_rooms', 'hotel_companies'], group: 'Bookings', title: 'Take bookings',
       lead: 'Book a room for a later date, see free rooms and find a booking again.',
-      mock: () => bookingWindow() + calendarScreen(),
+      mock: () => bookingWindow() + calendarScreen() + companyPrices(),
       items: [
         { id: 'rb-hotel-add-booking', perm: 'hotel_bookings', icon: 'fa-calendar-plus', name: 'New Booking', what: 'Books one or more rooms for a guest.',
-          how: ['Choose the arrival and departure dates.', 'Choose the room type, how many rooms and the package.', 'Enter the guest and any advance payment.', 'Check everything and click Book.'], next: 'The rooms are held for the guest. You choose the room number at check-in. You can then send a confirmation by email or WhatsApp.' },
+          how: ['Choose the arrival and departure dates.', 'Choose the room type, how many rooms and the package. Choose the company too, if one sent the guest.', 'Enter the guest and any advance payment.', 'Check everything and click Book.'], next: 'The rooms are held for the guest. You choose the room number at check-in. You can then send a confirmation by email or WhatsApp.' },
         { id: 'rb-hotel-calendar', perm: 'hotel_bookings', icon: 'fa-table-cells', name: 'Calendar', what: 'Shows free rooms and bookings for 2 weeks or a month.',
           how: ['Use the arrows to move to other weeks. Today brings you back.', 'Click a free number to book that day.', 'Click a coloured bar to open the booking.'], next: 'The booking window opens with the date and room type filled in.' },
         { id: 'rb-hotel-bookings', perm: 'hotel_bookings', icon: 'fa-calendar-check', name: 'Reservations', what: 'The list of all bookings: current and upcoming, ended and cancelled.',
           how: ['Search by guest, phone or booking number.', 'Click a booking to open it.', 'Use Change to edit it, Cancel booking to cancel, or Did not come when the guest never arrived.'], next: 'When you cancel, the rooms are free again for other guests.' },
         { id: 'rb-hotel-empty', perm: 'hotel_rooms', icon: 'fa-tag', group: 'Rates', name: 'Empty Nights', what: 'Finds nights with free rooms and suggests a lower price to help you sell them.',
           how: ['Choose the next 14, 30 or 60 days.', 'Choose the empty nights and look at the suggested price.', 'Keep the price or type your own, then click Use this price.'], next: 'New bookings for those nights get the special price. Bookings you already have do not change.' },
+        { id: 'rb-hotel-companies', perm: 'hotel_companies', icon: 'fa-building', group: 'Companies', name: 'Companies', what: 'Travel agents and companies that send you guests and pay their own room prices.',
+          how: ['Click Add Company and enter the name and contact.', 'Enter a discount for all rooms, or a fixed price for a room type.', 'Click Save.'], next: 'Choose the company in a new booking, above the rooms. The room prices change by themselves.' },
       ],
       legend: { title: 'What the colours in Reservations mean', rows: [
         { color: '#4e8ef7', name: 'Confirmed', text: 'Booked. The guest comes later or today.' },

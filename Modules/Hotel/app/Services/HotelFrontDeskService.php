@@ -110,17 +110,17 @@ class HotelFrontDeskService
             $new = $this->departure($business, $booking, $date, $today);
             $this->ensureSameTotal($new['total'], $total);
             foreach ($booking->lines as $line) {
-                $line->update(['total' => $new['lines'][$line->id]]);
+                $line->update(['total' => $new['lines'][$line->id], 'normal_total' => $new['normal'][$line->id]]);
             }
             $booking->update(['check_out' => $date, 'package_total' => $new['package_total'], 'total' => $new['total']]);
         });
     }
 
     /**
-     * Added nights cost today's prices of the booked room types; the nights already agreed keep
+     * Added nights cost today's prices of the booked room types, or what the company of the booking pays; the nights already agreed keep
      * their price. A shorter stay takes off the average price of the nights that are dropped.
      *
-     * @return array{lines: array<int, float>, package_total: float, total: float}
+     * @return array{lines: array<int, float>, normal: array<int, ?float>, package_total: float, total: float}
      */
     private function departure(Business $business, HotelBooking $booking, string $date, string $today): array
     {
@@ -140,11 +140,13 @@ class HotelFrontDeskService
         $packageTotal = (float) $booking->package_total;
 
         if ($date > $old) {
-            $types = $this->availability->byType($business->id, $old, $date, $today, $booking->id);
+            $types = $this->availability->byType($business->id, $old, $date, $today, $booking->id, $booking->company);
             // Nights before today have been slept in already
             $this->availability->ensureFree($booking->stays->countBy('room_type_id')->all(), $types, fn (string $night) => $night < $today);
-            $lines = $booking->lines->mapWithKeys(fn (HotelBookingLine $l) => [$l->id => round((float) $l->total
-                + array_sum(array_column($types[$l->room_type_id]['nights'] ?? [], 'price')) * $l->rooms, 2)])->all();
+            $added = fn (HotelBookingLine $l, string $key): float => array_sum(array_column($types[$l->room_type_id]['nights'] ?? [], $key)) * $l->rooms;
+            $lines = $booking->lines->mapWithKeys(fn (HotelBookingLine $l) => [$l->id => round((float) $l->total + $added($l, 'price'), 2)])->all();
+            $normal = $booking->lines->mapWithKeys(fn (HotelBookingLine $l) => [$l->id => $l->normal_total === null ? null
+                : round((float) $l->normal_total + $added($l, 'normal'), 2)])->all();
             $package = $booking->package_id ? HotelPackage::find($booking->package_id) : null;
             $perNight = $package
                 ? (float) $package->price * $booking->lines->sum($package->charge_per === 'person' ? 'guests' : 'rooms')
@@ -152,10 +154,12 @@ class HotelFrontDeskService
             $packageTotal = round($packageTotal + $perNight * ($nights - $oldNights), 2);
         } else {
             $lines = $booking->lines->mapWithKeys(fn (HotelBookingLine $l) => [$l->id => round((float) $l->total * $nights / $oldNights, 2)])->all();
+            $normal = $booking->lines->mapWithKeys(fn (HotelBookingLine $l) => [$l->id => $l->normal_total === null ? null
+                : round((float) $l->normal_total * $nights / $oldNights, 2)])->all();
             $packageTotal = round($packageTotal * $nights / $oldNights, 2);
         }
 
-        return ['lines' => $lines, 'package_total' => $packageTotal, 'total' => round(array_sum($lines) + $packageTotal, 2)];
+        return ['lines' => $lines, 'normal' => $normal, 'package_total' => $packageTotal, 'total' => round(array_sum($lines) + $packageTotal, 2)];
     }
 
     /** Run a change on a booking in the given status, one at a time per hotel. */

@@ -130,7 +130,7 @@
         const booked = t && window.RstBookings.label(t);
         go.disabled    = !t;
         go.textContent = !t ? 'Move' : t.taken ? `Merge with ${t.name}` : `Move to ${t.name}`;
-        note.classList.toggle('is-error', !!error);
+        note.classList.toggle('mac-alert-line', !!error);
         note.textContent = error || (!t ? ''
           : t.taken ? `${from.name} and ${t.name} pay one bill${bills[t.id] ? ` of ${money(bills[from.id].due + bills[t.id].due)}` : ''}. This cannot be undone.`
           : booked ? `${t.name} is reserved: ${booked}.` : '');

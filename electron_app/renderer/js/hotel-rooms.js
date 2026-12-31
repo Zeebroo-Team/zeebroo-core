@@ -242,12 +242,12 @@ window.HotelRooms = (() => {
         ${nameField('Room number or name', d.name, 60, 'e.g. 101', false)}
         <label class="mac-field">Floor
           <input type="text" class="po-field-input" id="htl-f-floor" maxlength="30" placeholder="e.g. 1 or Ground" value="${escAttr(d.floor ?? '')}"></label>
-        <label class="mac-field rst-pow-full">${req('Room type')}
+        <div class="mac-field rst-pow-full"><label for="htl-f-type">${req('Room type')}</label>
           <select class="po-field-input" id="htl-f-type">
             ${d.room_type_id ? '' : '<option value="">Choose a room type</option>'}
             ${st.types.map(t => `<option value="${t.id}"${t.id === d.room_type_id ? ' selected' : ''}>${escHtml(`${t.name} - ${plural(t.max_guests, 'guest')} - ${formatMoney(t.price_per_night)}`)}</option>`).join('')}
-            <option value="new">+ New room type...</option>
-          </select></label>
+            <option value="new" data-keep>+ New room type...</option>
+          </select></div>
         ${textField('Notes', d.notes, 'Sea view, balcony, air conditioning...')}</div>`,
       read: () => ({ name: val('htl-f-name'), floor: val('htl-f-floor') || null, room_type_id: Number(val('htl-f-type')) || null, notes: val('htl-f-text') || null }),
       check: b => !b.name ? 'Enter the room number or name.' : !b.room_type_id ? 'Choose a room type.' : '',
@@ -353,6 +353,7 @@ window.HotelRooms = (() => {
       $('#htl-save').textContent = win.back ? 'Continue' : 'Save';
       const box = $('#htl-form');
       box.innerHTML = form.html(values);
+      window.SearchSelect?.enhance($('#htl-f-type'), { search: true, searchText: 'Search room types...', emptyText: 'No room types found' });
       box.className = '';
       void box.offsetWidth; // restart the slide
       box.className = slide;

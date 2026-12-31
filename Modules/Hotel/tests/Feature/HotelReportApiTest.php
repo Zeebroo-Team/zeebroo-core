@@ -33,7 +33,7 @@ beforeEach(function () {
     hotelPosTables();
     Schema::disableForeignKeyConstraints();
     $files = ['Pos/database/migrations/2026_06_02_100000_create_pos_customers_table.php',
-        ...array_map(fn ($f) => 'Hotel/database/migrations/'.basename($f), glob(base_path('Modules/Hotel/database/migrations/2026_12_30_*.php')))];
+        ...array_map(fn ($f) => 'Hotel/database/migrations/'.basename($f), glob(base_path('Modules/Hotel/database/migrations/2026_12_3*.php')))];
     foreach ($files as $file) {
         (require base_path("Modules/$file"))->up();
     }

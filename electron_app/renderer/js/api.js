@@ -804,6 +804,11 @@ const API = (() => {
     hotelTourCompanyUpdate:  (id, body) => request('PUT',    `/hotel/tours/companies/${id}`, body),
     hotelTourCompanyDelete:  (id)       => request('DELETE', `/hotel/tours/companies/${id}`),
     hotelTourPay:            (id, body) => request('POST',   `/hotel/tours/companies/${id}/payments`, body),
+    // Travel agents and companies (js/hotel-companies.js)
+    hotelCompanies:          ()         => request('GET',    '/hotel/companies'),
+    hotelCreateCompany:      (body)     => request('POST',   '/hotel/companies', body),
+    hotelUpdateCompany:      (id, body) => request('PUT',    `/hotel/companies/${id}`, body),
+    hotelDeleteCompany:      (id)       => request('DELETE', `/hotel/companies/${id}`),
     // Empty nights (js/hotel-empty-nights.js). body: { room_type_id, from, to, days, today, price }
     hotelEmptyNights:        (days, today) => request('GET',  `/hotel/empty-nights?days=${days}&today=${today}`),
     hotelSetSpecialPrice:    (body) => request('POST', '/hotel/empty-nights', body),

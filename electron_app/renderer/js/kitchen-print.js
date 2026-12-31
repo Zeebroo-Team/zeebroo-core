@@ -356,7 +356,7 @@
         </div>
       </div>
       <div class="mac-scroll rss-body">
-        <div class="rss-alert" id="rkp-alert" style="display:none"></div>
+        <div class="rss-alert mac-alert" id="rkp-alert" style="display:none"></div>
         ${hasPrinting() ? '' : '<div class="rss-alert">Printing works in the desktop app only.</div>'}
         <div id="rkp-stations"></div>
         <button type="button" class="rkp-add" id="rkp-add"><i class="fa fa-plus"></i> Add station</button>

@@ -320,7 +320,7 @@ window.RstDelivery = (() => {
     const win = overlay().querySelector('.mac-window');
     const paint = () => {
       $('#rds-title').textContent = !w.edit ? 'Food delivery services' : w.edit.isNew ? 'Add delivery service' : 'Edit delivery service';
-      $('#rds-body').innerHTML = `<div class="rss-alert" id="rds-alert" role="alert" style="display:none"></div>${w.edit ? editHtml() : listHtml()}`;
+      $('#rds-body').innerHTML = `<div class="rss-alert mac-alert" id="rds-alert" role="alert" style="display:none"></div>${w.edit ? editHtml() : listHtml()}`;
       $('#rds-foot').innerHTML = w.edit
         ? `<button type="button" class="po-btn-ghost" data-rds="back">Back</button>
            <button type="button" class="po-btn-primary" data-rds="apply">${w.edit.isNew ? 'Add' : 'Done'}</button>`

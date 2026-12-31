@@ -242,6 +242,8 @@ class PosBackupRegistry
                     ['table' => 'hotel_special_prices'],
                     ['table' => 'hotel_packages'],
                     ['table' => 'hotel_charge_items'],
+                    ['table' => 'hotel_companies'],
+                    ['table' => 'hotel_company_prices', 'parent' => ['company_id', 'hotel_companies']],
                     ['table' => 'hotel_bookings'],
                     ['table' => 'hotel_booking_lines', 'parent' => ['booking_id', 'hotel_bookings']],
                     ['table' => 'hotel_stays', 'parent' => ['booking_id', 'hotel_bookings']],

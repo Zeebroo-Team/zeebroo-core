@@ -1,0 +1,20 @@
+/* Hotel > Companies (js/hotel-companies.js). Lists and window parts are the ones of the other hotel-*.css files. */
+.hbk-company { margin-bottom: 14px; }
+/* Company and room type pickers with a search box (js/search-select.js) */
+:is(.hbk-company, .htl-window) .ss-trigger { height: 30px; min-height: 30px; padding: 0 10px; border: 0; border-radius: 6px; font-size: 13px; color: var(--mac-text); background: var(--mac-ctl); box-shadow: 0 0 0 .5px rgba(0,0,0,.14), 0 1px 1.5px rgba(0,0,0,.1); }
+:is(.hbk-company, .htl-window) .ss-trigger:is(:focus-visible, .is-open) { box-shadow: 0 0 0 3px rgba(0,122,255,.38); }
+.hbk-company .ss-trigger.is-placeholder .ss-value { color: inherit; }
+@media (max-width: 700px) { .ss-pop .ss-input { font-size: 16px; } } /* smaller text makes an iPhone zoom in */
+.hco-prices { max-height: 212px; overflow-y: auto; }
+.hco-price { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 7px 0; font-size: 13px; }
+.hco-price + .hco-price { border-top: 1px solid var(--mac-line); }
+.hco-price > span { min-width: 0; overflow-wrap: anywhere; }
+.hco-price small { display: block; font-size: 11.5px; color: var(--mac-muted); }
+.mac-window .hco-price .po-field-input { flex-shrink: 0; width: 140px; text-align: right; }
+#hotel-companies-view .htl-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (min-width: 721px) { #hco-add { margin-left: auto; } }
+@media (max-width: 700px) {
+  #hco-list { padding: 12px; }
+  #hco-window { max-width: calc(100vw - 24px); }
+  #hco-window .po-field-input { font-size: 16px; } /* smaller text makes an iPhone zoom in */
+}

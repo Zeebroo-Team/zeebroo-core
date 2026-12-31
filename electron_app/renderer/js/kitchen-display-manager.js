@@ -387,7 +387,7 @@
 
     const sections = { monitor: secMonitor, station: secStation, theme: secTheme, tickets: secTickets, orders: secOrders, timer: secTimer, sound: secSound };
     const scroll = content.scrollTop;
-    content.innerHTML = `<div class="svc-form-alert" id="kdm-alert" style="display:none"></div>${sections[C.tab]()}${pager()}`;
+    content.innerHTML = `<div class="svc-form-alert mac-alert" id="kdm-alert" style="display:none"></div>${sections[C.tab]()}${pager()}`;
     content.scrollTop = scroll;
     bind(content);
     win().querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => goTo(b.dataset.go)));

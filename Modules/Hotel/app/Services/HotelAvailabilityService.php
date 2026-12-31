@@ -6,6 +6,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Validation\ValidationException;
 use Modules\Business\Models\Business;
 use Modules\Hotel\Models\HotelBooking;
+use Modules\Hotel\Models\HotelCompany;
 use Modules\Hotel\Models\HotelRoom;
 use Modules\Hotel\Models\HotelRoomType;
 use Modules\Hotel\Models\HotelSeason;
@@ -28,11 +29,12 @@ class HotelAvailabilityService
     /**
      * Every room type with its free rooms and price per night.
      * The price is the special price of the night, else the season's, else the one of the type.
+     * A company pays its own price instead of the season's or the one of the type, but gets the special price when that is lower.
      * A room that is out of order is left out tonight only: it may be repaired by the next stay.
      *
-     * @return list<array{type: HotelRoomType, rooms: int, nights: array<string, array{free: int, booked: int, price: float, normal: float, special: ?float}>}>
+     * @return list<array{type: HotelRoomType, rooms: int, nights: array<string, array{free: int, booked: int, price: float, normal: float, company: ?float, special: ?float}>}>
      */
-    public function forDates(int $businessId, string $from, string $to, string $today, ?int $exceptBooking = null): array
+    public function forDates(int $businessId, string $from, string $to, string $today, ?int $exceptBooking = null, ?HotelCompany $company = null): array
     {
         $types = HotelRoomType::where('business_id', $businessId)->orderBy('price_per_night')->orderBy('name')->get();
         $rooms = HotelRoom::where('business_id', $businessId)->get(['room_type_id', 'condition'])->groupBy('room_type_id');
@@ -43,7 +45,7 @@ class HotelAvailabilityService
         $booked = $this->booked($businessId, $from, $to, $today, $exceptBooking);
         $nights = $this->nights($from, $to);
 
-        return $types->map(function (HotelRoomType $type) use ($rooms, $seasons, $specials, $booked, $nights, $today): array {
+        return $types->map(function (HotelRoomType $type) use ($rooms, $seasons, $specials, $booked, $nights, $today, $company): array {
             $own = $rooms->get($type->id, collect());
             $broken = $own->where('condition', 'out_of_order')->count();
             $perNight = [];
@@ -51,13 +53,15 @@ class HotelAvailabilityService
                 $taken = $booked[$type->id][$night] ?? 0;
                 $season = $seasons->first(fn (HotelSeason $s) => $s->start_date->format('Y-m-d') <= $night && $s->end_date->format('Y-m-d') >= $night);
                 $normal = (float) ($season?->prices->firstWhere('room_type_id', $type->id) ?? $type)->price_per_night;
+                $agreed = $company?->priceOf((int) $type->id, $normal);
                 $special = $specials[$type->id.'|'.$night] ?? null;
-                $special = $special !== null && $special < $normal ? $special : null; // never dearer than normal
+                $special = $special !== null && $special < ($agreed ?? $normal) ? $special : null; // never dearer than without it
                 $perNight[$night] = [
                     'free'    => $own->count() - ($night === $today ? $broken : 0) - $taken,
                     'booked'  => $taken,
-                    'price'   => $special ?? $normal,
+                    'price'   => $special ?? $agreed ?? $normal,
                     'normal'  => $normal,
+                    'company' => $agreed,
                     'special' => $special,
                 ];
             }
@@ -67,9 +71,9 @@ class HotelAvailabilityService
     }
 
     /** forDates() as [room type id => ...]. @return array<int, array<string, mixed>> */
-    public function byType(int $businessId, string $from, string $to, string $today, ?int $exceptBooking = null): array
+    public function byType(int $businessId, string $from, string $to, string $today, ?int $exceptBooking = null, ?HotelCompany $company = null): array
     {
-        return collect($this->forDates($businessId, $from, $to, $today, $exceptBooking))->keyBy(fn (array $t) => $t['type']->id)->all();
+        return collect($this->forDates($businessId, $from, $to, $today, $exceptBooking, $company))->keyBy(fn (array $t) => $t['type']->id)->all();
     }
 
     /**

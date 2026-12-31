@@ -122,7 +122,7 @@
           </div>
         </div>
         <div class="mac-scroll rso-scroll">
-          <div class="rso-error" role="alert" style="display:none"></div>
+          <div class="rso-error mac-alert" role="alert" style="display:none"></div>
           <div data-list><div class="rso-empty"><i class="fa fa-spinner fa-spin"></i> Loading dishes...</div></div>
         </div>
         <div class="po-aim-footer mac-footer"><button type="button" class="po-btn-primary" data-close>Done</button></div>

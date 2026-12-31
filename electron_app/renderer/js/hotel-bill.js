@@ -5,7 +5,7 @@
 // Server side: Modules/Hotel BillApiController. Load after hotel-bookings.js.
 window.HotelBill = (() => {
   const { errorOf, plural, today, nightsBetween, niceDate, withAddOns } = window.HotelTab;
-  const { balanceOf, METHODS, roomsText } = window.HotelBookings;
+  const { balanceOf, METHODS, roomsText, roomLine } = window.HotelBookings;
   const SHORT = { day: 'numeric', month: 'short' };
   const win = $('#hbl-window');
   let w = null;    // { bill, step, onClose, charge, meal, type, paper, dishes, left }
@@ -67,7 +67,7 @@ window.HotelBill = (() => {
         const due = balanceOf(b), closed = ['cancelled', 'no_show'].includes(b.status);
         const rooms = b.stays.length ? `${b.stays.length === 1 ? 'Room' : 'Rooms'} ${roomsText(b)} · ` : '';
         return `${top('fa-receipt', b.guest.name, formatMoney(b.bill_total), `${rooms}${niceDate(b.check_in, SHORT)} - ${niceDate(b.check_out, SHORT)}${b.sale_number ? ` · ${b.sale_number}` : ''}`)}
-          <div class="hbk-cols"><div><div class="hbk-group">${b.lines.map(l => row(`${l.rooms} x ${l.type_name}, ${nights}`, formatMoney(l.total))).join('')}
+          <div class="hbk-cols"><div><div class="hbk-group">${b.lines.map(l => roomLine(l, `, ${nights}`)).join('')}
             ${b.package_name ? row(b.package_name, formatMoney(b.package_total)) : ''}</div>
           <div class="hbk-head">Extra charges</div>
           <div class="hbk-group">${charges.map(c => `<div class="hbk-sum-row hbl-charge"><div class="htl-info"><div>${escHtml(c.name)}</div>
