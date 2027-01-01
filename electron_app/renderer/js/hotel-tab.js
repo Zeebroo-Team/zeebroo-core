@@ -113,12 +113,12 @@ window.HotelTab = (() => {
     _sbSync(); // copies the numbers to the sidebar
   }
 
-  /** Any answer but a fresh one hides the numbers, so nobody acts on old ones. */
+  /** Any answer but a fresh one hides the numbers, so nobody acts on old ones. Runs again once the plan's features are loaded (app.js). */
   async function refreshAlerts() {
     const seq = ++alertSeq;
     const id = state.config?.business_id ?? null;
     if (id !== alertsOf) { alertsOf = id; paintAlerts({}); }
-    if (!id || !hasFeature('hotel_management') || !Object.keys(ALERTS).some(allowed)) { paintAlerts({}); return; }
+    if (!id || !_feat.applied || !hasFeature('hotel_management') || !Object.keys(ALERTS).some(allowed)) { paintAlerts({}); return; }
     const res = await API.hotelAlerts(today()).catch(() => ({ status: 0 }));
     if (seq === alertSeq) paintAlerts(res.status === 200 && !res.offline ? res.body?.data || {} : {});
   }
