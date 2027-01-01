@@ -1096,7 +1096,7 @@ $('#bs-about-body').innerHTML = `
     <div>
       <div class="bs-about-name">Zeebroo POS</div>
       <div class="bs-about-ver">Version 1.0.0 — Desktop Edition</div>
-      <div class="bs-about-copy">&copy; 2026 Zeebroo. All rights reserved.</div>
+      <div class="bs-about-copy">&copy; ${new Date().getFullYear()} Zeebroo. All rights reserved.</div>
     </div>
   </div>
   <div>
@@ -13535,6 +13535,8 @@ async function openAboutModal() {
   _rstPoWinShow($('#about-modal-overlay'));
 
   // Version
+  const copyEl = $('#about-copyright');
+  if (copyEl) copyEl.textContent = `© 2024 - ${new Date().getFullYear()} Zeebroo`;
   const verEl = $('#about-version');
   if (window.electronAPI && window.electronAPI.appVersion) {
     try {
@@ -14666,6 +14668,9 @@ let _updateModalForced = false; // true = mandatory update, Later/✕ disabled
 let _updateRequired    = false; // a mandatory update is published for this PC
 let _updateWaitTimer   = null;  // waiting for the open sale to finish
 let _updatePollTimer   = null;
+let _updateOffer       = null;  // version of the normal (skippable) update in the window
+let _updateOfferTimer  = null;  // waiting to show it: sale still open, or reminder time
+let _updateDownloading = false;
 
 // While a mandatory update is showing, the app's shortcuts must not work behind it.
 function _updateBlockKeys(e) {
@@ -14723,7 +14728,9 @@ function _updateMustWait() {
 function _updateEnforce() {
   clearTimeout(_updateWaitTimer);
   if (!_updateRequired || _updateModalForced) return;
-  if (_updateMustWait() || $('#update-modal-overlay').style.display !== 'none') {
+  // An open window is left alone, except a normal update offer: the mandatory one replaces it
+  const busy = $('#update-modal-overlay').style.display !== 'none' && (!_updateOffer || _updateDownloading);
+  if (_updateMustWait() || busy) {
     _updateWaitTimer = setTimeout(_updateEnforce, 5000);
     return;
   }
@@ -14731,12 +14738,103 @@ function _updateEnforce() {
 }
 let _updateLastRes = null;
 
+// A newer version this PC can install, and the user may skip.
+function _updateIsOptional(release) {
+  return window.electronAPI.platform !== 'web'
+    && !!release?.version
+    && _semverGt(release.version, state.config?.app_version || '0.0.0')
+    && !!_updateDownloadUrl(release)
+    && !_updateIsRequired(release);
+}
+
+// The user's answer, kept on this PC for one version: { version, until } or { version, never: true }
+const _UPDATE_REMIND_KEY = 'zb_update_reminder';
+const _UPDATE_REMIND_OPTIONS = [['1', 'In 1 hour'], ['2', 'In 2 hours'], ['4', 'In 4 hours'], ['tomorrow', 'Tomorrow']];
+
+function _updateReminder(version) {
+  try {
+    const r = JSON.parse(localStorage.getItem(_UPDATE_REMIND_KEY));
+    return r?.version === version && (r.never || r.until > Date.now()) ? r : null;
+  } catch (_) { return null; }
+}
+
+// when: hours, 'tomorrow' (9 AM) or 'never'
+function _updateRemindSet(version, when) {
+  const at = new Date();
+  if (when === 'tomorrow') { at.setDate(at.getDate() + 1); at.setHours(9, 0, 0, 0); }
+  else if (when !== 'never') at.setTime(at.getTime() + Number(when) * 3600000);
+  localStorage.setItem(_UPDATE_REMIND_KEY, JSON.stringify(when === 'never' ? { version, never: true } : { version, until: at.getTime() }));
+  _updateOfferShow(); // starts the timer for the chosen time
+}
+
+// Show a normal update by itself: not during a sale, and not before the reminder time.
+function _updateOfferShow() {
+  clearTimeout(_updateOfferTimer);
+  const release = _updateLastRes?.body?.data;
+  if (!_updateIsOptional(release)) return;
+  const reminder = _updateReminder(release.version);
+  if (reminder?.never) return;
+  if (reminder) {
+    _updateOfferTimer = setTimeout(_updateOfferShow, reminder.until - Date.now() + 500);
+    return;
+  }
+  if (_updateMustWait() || _updateDownloading || $('#update-modal-overlay').style.display !== 'none') {
+    _updateOfferTimer = setTimeout(_updateOfferShow, 5000);
+    return;
+  }
+  openUpdateModal(_updateLastRes);
+}
+
+function _updateRemindMenu(open) {
+  const menu = $('#upd-remind-menu');
+  if (!menu) return;
+  menu.hidden = !open;
+  $('#upd-remind-btn').setAttribute('aria-expanded', String(open));
+  if (open) menu.querySelector('button').focus();
+}
+
+function _updateRemindWire() {
+  const wrap = $('#upd-remind');
+  if (!wrap) return;
+  const version = _updateOffer;
+  const choose = (when, msg) => {
+    _updateRemindSet(version, when);
+    _updateModalClose();
+    toast(msg, 'success');
+  };
+  $('#upd-remind-btn').addEventListener('click', () => _updateRemindMenu($('#upd-remind-menu').hidden));
+  wrap.querySelectorAll('[data-upd-remind]').forEach(b => b.addEventListener('click', () =>
+    choose(b.dataset.updRemind, `We will remind you ${b.textContent.trim().toLowerCase()}`)));
+  $('#upd-never-btn').addEventListener('click', () =>
+    choose('never', `v${version} will not be shown again. You can still update from Check for Updates.`));
+  wrap.addEventListener('keydown', e => {
+    if ($('#upd-remind-menu').hidden) return;
+    if (e.key === 'Escape') { // closes the menu only, not the window
+      e.preventDefault(); e.stopPropagation();
+      _updateRemindMenu(false);
+      $('#upd-remind-btn').focus();
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault(); e.stopPropagation();
+      const items = [...wrap.querySelectorAll('[data-upd-remind]')];
+      items[(items.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus();
+    }
+  });
+}
+
 function _updateModalClose() {
   if (_updateModalForced) return;
+  // Closed without an answer: ask again in 1 hour. An earlier answer still counts.
+  if (_updateOffer && !_updateReminder(_updateOffer)) _updateRemindSet(_updateOffer, 1);
   _rstPoWinHide($('#update-modal-overlay'));
 }
 $('#update-modal-close').addEventListener('click', _updateModalClose);
-$('#update-modal-overlay').addEventListener('click', e => { if (e.target === $('#update-modal-overlay')) _updateModalClose(); });
+$('#update-modal-overlay').addEventListener('click', e => {
+  if ($('#upd-remind-menu')?.hidden === false) { // a click outside closes the menu first
+    if (!e.target.closest('#upd-remind')) _updateRemindMenu(false);
+    return;
+  }
+  if (e.target === $('#update-modal-overlay')) _updateModalClose();
+});
 
 function _semverGt(a, b) {
   const pa = String(a).split('.').map(Number);
@@ -14762,6 +14860,7 @@ function _updateModalRender(bodyHtml, footerHtml) {
 async function openUpdateModal(prefetched = null) {
   // Reset to closable while we don't yet know if there's a mandatory update
   _updateModalForce(false);
+  _updateOffer = null;
 
   const closeBtn = '<button type="button" class="po-btn-ghost" id="update-later-btn">Close</button>';
   const stateMsg = (icon, title, text) => _updateModalRender(
@@ -14833,6 +14932,7 @@ async function openUpdateModal(prefetched = null) {
     if (_updateMustWait()) _updateEnforce();
     else _updateModalForce(true);
   }
+  _updateOffer = _updateIsOptional(release) ? latest : null;
 
   const leaveBtn = text => _updateModalForced
     ? '<button type="button" class="po-btn-ghost" id="update-quit-btn">Close App</button>'
@@ -14842,8 +14942,16 @@ async function openUpdateModal(prefetched = null) {
     (_updateModalForced ? `<div class="mac-callout upd-required"><i class="fa fa-triangle-exclamation"></i>
         <div><b>This is a mandatory update. You cannot skip it.</b>Zeebroo POS will stay locked until you install v${escHtml(latest)}. Click Download &amp; Install to continue.</div></div>` : '')
       + (dlUrl ? '' : '<div class="upd-note">No download available for your platform.</div>'),
-    leaveBtn(dlUrl ? 'Later' : 'Close')
+    (_updateOffer ? `<button type="button" class="upd-never" id="upd-never-btn" title="Do not show v${escHtml(latest)} again">Don't show again</button>
+        <div class="upd-remind" id="upd-remind">
+          <button type="button" class="po-btn-ghost" id="upd-remind-btn" aria-haspopup="menu" aria-expanded="false">Remind Me Later <i class="fa fa-chevron-down"></i></button>
+          <div class="upd-remind-menu" id="upd-remind-menu" role="menu" hidden>
+            ${_UPDATE_REMIND_OPTIONS.map(([when, label]) => `<button type="button" role="menuitem" data-upd-remind="${when}">${label}</button>`).join('')}
+          </div>
+        </div>` : leaveBtn(dlUrl ? 'Later' : 'Close'))
       + (dlUrl ? `<button type="button" class="po-btn-primary" id="update-download-btn"><i class="fa fa-download"></i> Download &amp; Install v${escHtml(latest)}</button>` : ''));
+
+  _updateRemindWire();
 
   if (!dlUrl) return;
 
@@ -14863,7 +14971,11 @@ async function openUpdateModal(prefetched = null) {
       if (pctEl) pctEl.textContent = pct + '%';
     });
 
-    const result = await window.electronAPI.downloadUpdate({ url: dlUrl, filename });
+    _updateDownloading = true;
+    let result;
+    try { result = await window.electronAPI.downloadUpdate({ url: dlUrl, filename }); }
+    catch (e) { result = { error: e.message }; }
+    _updateDownloading = false;
 
     if (result?.error) {
       _renderUpdateAvailable(
@@ -14892,8 +15004,8 @@ async function openUpdateModal(prefetched = null) {
   $('#update-download-btn')?.addEventListener('click', _startDownload);
 }
 
-// Silent background check after login and every 30 minutes. Only a mandatory update
-// opens the window by itself; other releases wait for "Check for Updates".
+// Silent background check after login and every 30 minutes. A mandatory update
+// locks the app; a normal one opens a window the user can postpone or hide.
 async function _autoCheckForUpdate() {
   if (window.electronAPI.platform === 'web') return;
   if (!_updatePollTimer) _updatePollTimer = setInterval(_autoCheckForUpdate, 30 * 60 * 1000);
@@ -14903,7 +15015,14 @@ async function _autoCheckForUpdate() {
     _updateRequired = _updateIsRequired(res.body.data);
     _updateLastRes  = res;
     if (_updateRequired) _updateEnforce();
-    else if (_updateModalForced) _updateModalForce(false); // no longer mandatory: let the user close it
+    else if (_updateModalForced && !_updateDownloading) openUpdateModal(res); // no longer mandatory: show it as a normal update
+    else {
+      if (_updateModalForced) {
+        _updateModalForce(false);
+        _updateOffer = _updateIsOptional(res.body.data) ? res.body.data.version : null;
+      }
+      _updateOfferShow();
+    }
   } catch (_) { /* silent — user can still check manually from the About modal */ }
 }
 $('#tpm-logout').addEventListener('click', _performSignOut);
