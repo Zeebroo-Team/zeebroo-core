@@ -1,0 +1,16 @@
+/* Food orders from the guest page (js/hotel-food-orders.js) and the button in the Restaurant POS. */
+.mac-window.hbk-window.hfo-window { width: 460px; }
+.hfo-items { margin-top: 12px; }
+.hfo-items .hbk-sum-row span { overflow-wrap: anywhere; min-width: 0; }
+.hfo-items .hbk-sum-row small { display: block; font-size: 11.5px; font-weight: 400; color: var(--mac-muted); }
+.hfo-items .hbk-sum-row b { flex-shrink: 0; }
+.hfo-step { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 10px 0; font-size: 12.5px; color: var(--mac-muted); }
+.hfo-warn i { margin-right: 4px; color: #ff9500; }
+.hfo-none { margin: 18px 0; text-align: center; }
+.hfo-pos { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; margin: 0 8px; padding: 5px 10px; border: 0; border-radius: 8px; font: inherit; font-size: 12.5px; font-weight: 600; color: #fff; background: #d70015; cursor: pointer; }
+.hfo-pos:hover { background: #b80012; }
+
+@media (max-width: 700px) {
+  .mac-window.hbk-window.hfo-window { width: auto; max-width: calc(100vw - 24px); }
+  .hfo-pos span { display: none; }
+}

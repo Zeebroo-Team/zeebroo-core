@@ -406,6 +406,10 @@ Route::middleware(['auth:sanctum', EnsureSubscriptionSettled::class, \Modules\Po
     Route::get ('grn-permissions',     [PosGrnPermissionApiController::class, 'show'])  ->name('grn-permissions.show');
     Route::put ('grn-permissions',     [PosGrnPermissionApiController::class, 'update'])->name('grn-permissions.update');
 
+    // Inventory → Print Setup: how purchase orders and GRNs print
+    Route::get ('purchase-print-setup', [\Modules\Pos\Http\Controllers\Api\PosPurchasePrintSetupApiController::class, 'show'])  ->name('purchase-print-setup.show');
+    Route::put ('purchase-print-setup', [\Modules\Pos\Http\Controllers\Api\PosPurchasePrintSetupApiController::class, 'update'])->name('purchase-print-setup.update');
+
     Route::get('grns', [PosGoodsReceiveNoteApiController::class, 'index'])->name('grns.index');
     Route::post('grns', [PosGoodsReceiveNoteApiController::class, 'storeDirect'])->name('grns.store-direct');
     Route::get('grns/{grn}', [PosGoodsReceiveNoteApiController::class, 'show'])->name('grns.show');

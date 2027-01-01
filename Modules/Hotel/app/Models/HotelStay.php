@@ -30,13 +30,33 @@ class HotelStay extends Model
     protected static function booted(): void
     {
         static::creating(function (self $stay): void {
-            $stay->guest_code ??= self::makeCode();
+            $stay->guest_code ??= self::makeCode($stay->usedCodes());
         });
     }
 
-    public static function makeCode(): string
+    /** @param list<string> $not codes that may not be used again */
+    public static function makeCode(array $not = []): string
     {
-        return str_pad((string) random_int(0, 9999), 4, '0', STR_PAD_LEFT);
+        do {
+            $code = str_pad((string) random_int(0, 9999), 4, '0', STR_PAD_LEFT);
+        } while (in_array($code, $not, true));
+
+        return $code;
+    }
+
+    /**
+     * Codes this stay may not get: of the last guests of its room, and of the last 1000 stays in the whole hotel.
+     * The hotel is needed because a guest who moves takes the code along, and the old room does not remember it.
+     *
+     * @return list<string>
+     */
+    public function usedCodes(): array
+    {
+        $room = self::where('room_id', $this->room_id)->whereNotNull('guest_code')->latest('id')->limit(10)->pluck('guest_code');
+        $hotel = self::whereIn('booking_id', HotelBooking::select('id')->where('business_id', $this->booking?->business_id))
+            ->whereNotNull('guest_code')->latest('id')->limit(1000)->pluck('guest_code');
+
+        return $room->concat($hotel)->unique()->values()->all();
     }
 
     /** False for the nights before the room was added to the booking. */

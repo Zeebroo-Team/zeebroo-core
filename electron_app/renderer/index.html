@@ -53,7 +53,6 @@
   <link rel="stylesheet" href="css/hotel-import.css">
   <link rel="stylesheet" href="css/hotel-housekeeping.css">
   <link rel="stylesheet" href="css/hotel-requests.css">
-  <link rel="stylesheet" href="css/hotel-guest-page.css">
   <link rel="stylesheet" href="css/hotel-messages.css">
   <link rel="stylesheet" href="css/hotel-empty-nights.css">
   <link rel="stylesheet" href="css/hotel-tours.css">
@@ -64,6 +63,8 @@
   <link rel="stylesheet" href="css/hotel-guide.css">
   <link rel="stylesheet" href="css/tab-guides.css">
   <link rel="stylesheet" href="css/menu-designer.css">
+  <link rel="stylesheet" href="css/hotel-guest-page.css">
+  <link rel="stylesheet" href="css/hotel-food-orders.css">
   <link rel="stylesheet" href="css/mail.css">
 <style>
 /* ── Mail: thread list ─────────────────────────────────────────────── */
@@ -4426,6 +4427,9 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
                 <i class="fa fa-money-check"></i> Cheques
               </button>
             </div>
+            <button class="ribbon-btn-lg" id="rb-inv-print-setup" title="Choose how purchase orders and GRNs print">
+              <i class="fa fa-print"></i>Print<br>Setup
+            </button>
           </div>
           <div class="ribbon-group-label">Purchasing</div>
         </div>
@@ -8165,6 +8169,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <option value="">All GRNs</option>
             <option value="product">Products</option>
             <option value="outsource">Outsourced</option>
+            <option value="hotel">Hotel items</option>
           </select>
           <button class="po-add-btn" id="grn-add-direct-btn" style="display:none" title="Add Goods Receive Note without a Purchase Order"><i class="fa fa-plus"></i> Add GRN</button>
           <button class="po-add-btn" id="grn-add-outsource-btn" style="display:none" title="Receive outsourced restaurant items, such as rolls and cakes"><i class="fa fa-truck-ramp-box"></i> Outsource GRN</button>
@@ -13299,6 +13304,8 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <!-- ── Table tabs bar ── -->
         <div class="rst-tbl-tabs-bar">
           <div id="rst-tbl-tabs-scroll" class="rst-tbl-tabs-scroll"><span class="rst-subnav-pill" id="rst-tbl-pill"></span></div>
+          <!-- Food that hotel guests ordered with the QR code in the room (js/hotel-food-orders.js) -->
+          <button class="hfo-pos" type="button" id="hfo-pos" title="Hotel guests ordered food from their room. Accept or decline it" style="display:none"><i class="fa fa-bell-concierge"></i><span>Room Orders</span><b></b></button>
           <button class="rgd-launch" type="button" data-rgd-tab="rst-pos" title="Guide - how to use Restaurant POS" aria-label="Open the Restaurant POS guide"><i class="fa fa-circle-question"></i></button>
         </div>
 
@@ -13962,6 +13969,8 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <i class="fa fa-magnifying-glass"></i>
             <input type="text" id="hto-search" maxlength="120" placeholder="Search guest, room, service, provider...">
           </div>
+          <!-- Tours and taxis that guests asked for with the QR code in the room (js/hotel-tour-requests.js) -->
+          <button type="button" class="hfo-pos" id="hta-btn" title="Guests asked for a tour or taxi from their room. Accept or decline it" style="display:none"><i class="fa fa-bell-concierge"></i><span>From Rooms</span><b></b></button>
           <button type="button" class="finance-create-btn" id="hto-add"><i class="fa fa-plus"></i> <span id="hto-add-label">Book for Guest</span></button>
         </div>
         <div class="rst-status-tabs" id="hto-tabs">
@@ -14029,6 +14038,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <i class="fa fa-magnifying-glass"></i>
             <input type="text" id="htl-search" placeholder="Search room, type, floor...">
           </div>
+          <button type="button" class="htl-btn" id="htl-buy" title="Buy umbrellas, towels or drinks, with or without a supplier, and see what you bought" style="display:none"><i class="fa fa-cart-shopping"></i> <span>Buy items</span></button>
           <button type="button" class="htl-btn" id="htl-empty" title="Find nights with free rooms and set a special price"><i class="fa fa-tag"></i> <span>Empty nights</span></button>
           <button type="button" class="htl-btn" id="htl-billing" title="Service charge, tax and text on the bill"><i class="fa fa-percent"></i> <span>Bill settings</span></button>
           <button type="button" class="htl-btn" id="htl-currency" title="Rates to take payments in USD and EUR"><i class="fa fa-money-bill-transfer"></i> <span>USD and EUR</span></button>
@@ -14065,6 +14075,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <button type="button" role="tab" data-hre-page="discounts" title="Discounts that were given">Discounts</button>
             <button type="button" role="tab" data-hre-page="tours" title="Tours and taxis, and what you earned from them">Tours &amp; Taxi</button>
             <button type="button" role="tab" data-hre-page="sources" title="Where your guests booked, and the commission">Booking Sources</button>
+            <button type="button" role="tab" data-hre-page="items" title="Umbrellas, towels and drinks you bought, lost or threw away">Items</button>
           </div>
           <select id="hre-period" class="rst-order-type-sel" title="Dates">
             <option value="today">Today</option>
@@ -21273,6 +21284,11 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <div class="isetup-hdr-sub">Configure template, paper size and print layout</div>
         </div>
       </div>
+      <!-- Print Setup (Inventory) only: which document is being set up -->
+      <div class="isetup-kind-seg" id="isetup-kind-seg" role="group" aria-label="Document" style="display:none">
+        <button type="button" data-pps-kind="po"><i class="fa fa-file-invoice"></i> Purchase Order</button>
+        <button type="button" data-pps-kind="grn"><i class="fa fa-truck-ramp-box"></i> GRN</button>
+      </div>
       <button class="isetup-close" id="isetup-close"><i class="fa fa-xmark"></i></button>
     </div>
 
@@ -21301,8 +21317,8 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <div class="isetup-field">
           <label class="isetup-lbl">Printer Type</label>
           <select id="isetup-printer" class="isetup-sel">
-            <option value="laser_a4">Laser / Inkjet — A4</option>
-            <option value="laser_a5">Laser / Inkjet — A5</option>
+            <option value="laser_a4">Laser / Inkjet - A4</option>
+            <option value="laser_a5">Laser / Inkjet - A5</option>
           </select>
         </div>
 
@@ -21361,7 +21377,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <span>Enable Letterhead</span>
             <input type="checkbox" id="isetup-lh-enabled" checked>
           </label>
-          <div class="isetup-hint">Overlays your Design Studio letterhead at the top of printed invoices.</div>
+          <div class="isetup-hint">Overlays your Design Studio letterhead at the top of the page.</div>
         </div>
 
         <div class="isetup-field">
@@ -21371,6 +21387,12 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <option value="top-left">Top-left corner</option>
             <option value="top-right">Top-right corner</option>
           </select>
+        </div>
+
+        <!-- Print Setup (Inventory) only: filled by js/purchase-print-setup.js -->
+        <div id="isetup-show-box" style="display:none">
+          <div class="isetup-sec-title" style="margin-top:20px"><i class="fa fa-eye"></i> Show on Print</div>
+          <div id="isetup-show-list"></div>
         </div>
 
         <!-- Custom data blocks (bank details, terms...) placed anywhere on the page -->
@@ -21461,13 +21483,13 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           </div>
           <div class="isetup-cd-grp-title">Position</div>
           <div class="isetup-field">
-            <label class="isetup-lbl" for="isetup-cd-pos">Where on the invoice</label>
+            <label class="isetup-lbl" for="isetup-cd-pos">Where on the page</label>
             <select id="isetup-cd-pos" class="isetup-sel">
               <option value="after-header">Below the header</option>
               <option value="before-items">Above the items table</option>
               <option value="after-items">Below the items table</option>
               <option value="after-totals">Below the totals</option>
-              <option value="bottom">Bottom of the invoice</option>
+              <option value="bottom">Bottom of the page</option>
               <option value="free">Free position (drag on preview)</option>
             </select>
           </div>
@@ -21556,7 +21578,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           </div>
           <select id="isetup-custom-starter" class="isetup-sel">
             <option value="">Start from a layout…</option>
-            <option value="blank">Blank skeleton</option>
+            <option value="blank">Simple layout</option>
           </select>
           <div class="isetup-hint">Images: copy a link in File Manager and use it in <code>&lt;img src="…"&gt;</code>, or use <b>Image</b> in the editor. Use <code>{{accent}}</code> to follow the colour below.</div>
         </div>
@@ -28080,6 +28102,48 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
   </div>
 </div>
 
+<!-- Tour or taxi that a hotel guest asks for: accept or decline (js/hotel-tour-requests.js) -->
+<div id="hta-modal" class="modal-overlay mac-overlay" style="display:none">
+  <div class="mac-window rst-pow-window hbk-window hfo-window" id="hta-window" role="dialog" aria-modal="true" aria-labelledby="hta-title">
+    <div class="mac-titlebar">
+      <div class="mac-title">
+        <span class="mac-title-icon"><i class="fa fa-taxi"></i></span>
+        <div style="min-width:0"><div class="mac-title-main" id="hta-title">Tour or Taxi Request</div></div>
+      </div>
+      <div class="mac-win-btns" style="margin-left:auto">
+        <button type="button" class="mac-close-btn mac-zoom-btn" data-mac-zoom title="Full screen"><i class="fa fa-expand"></i></button>
+        <button type="button" class="mac-close-btn" id="hta-close" data-mac-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
+      </div>
+    </div>
+    <div class="mac-scroll">
+      <div id="hta-form"></div>
+      <div id="hta-err" class="co-alert mac-alert" role="alert" style="display:none"></div>
+    </div>
+    <div class="po-aim-footer mac-footer" id="hta-footer"></div>
+  </div>
+</div>
+
+<!-- Food order of a hotel guest: accept or decline (js/hotel-food-orders.js) -->
+<div id="hfo-modal" class="modal-overlay mac-overlay" style="display:none">
+  <div class="mac-window rst-pow-window hbk-window hfo-window" id="hfo-window" role="dialog" aria-modal="true" aria-labelledby="hfo-title">
+    <div class="mac-titlebar">
+      <div class="mac-title">
+        <span class="mac-title-icon"><i class="fa fa-utensils"></i></span>
+        <div style="min-width:0"><div class="mac-title-main" id="hfo-title">Food Order</div></div>
+      </div>
+      <div class="mac-win-btns" style="margin-left:auto">
+        <button type="button" class="mac-close-btn mac-zoom-btn" data-mac-zoom title="Full screen"><i class="fa fa-expand"></i></button>
+        <button type="button" class="mac-close-btn" id="hfo-close" data-mac-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
+      </div>
+    </div>
+    <div class="mac-scroll">
+      <div id="hfo-form"></div>
+      <div id="hfo-err" class="co-alert mac-alert" role="alert" style="display:none"></div>
+    </div>
+    <div class="po-aim-footer mac-footer" id="hfo-footer"></div>
+  </div>
+</div>
+
 <!-- Guest request window: choose room, choose items, add to bill (js/hotel-requests.js) -->
 <div id="hrq-modal" class="modal-overlay mac-overlay" style="display:none">
   <div class="mac-window rst-pow-window hbk-window is-narrow" id="hrq-window" role="dialog" aria-modal="true" aria-labelledby="hrq-title" data-mac-glide>
@@ -28098,27 +28162,6 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
       <div id="hrq-err" class="co-alert mac-alert" role="alert" style="display:none"></div>
     </div>
     <div class="po-aim-footer mac-footer" id="hrq-footer"></div>
-  </div>
-</div>
-
-<!-- Guest page window: settings, QR codes to print (js/hotel-guest-page.js) -->
-<div id="hgp-modal" class="modal-overlay mac-overlay" style="display:none">
-  <div class="mac-window rst-pow-window hbk-window hgp-window" id="hgp-window" role="dialog" aria-modal="true" aria-labelledby="hgp-title" data-mac-glide>
-    <div class="mac-titlebar">
-      <div class="mac-title">
-        <span class="mac-title-icon"><i class="fa fa-qrcode"></i></span>
-        <div style="min-width:0"><div class="mac-title-main" id="hgp-title">Guest Page</div></div>
-      </div>
-      <div class="mac-win-btns" style="margin-left:auto">
-        <button type="button" class="mac-close-btn mac-zoom-btn" data-mac-zoom title="Full screen"><i class="fa fa-expand"></i></button>
-        <button type="button" class="mac-close-btn" id="hgp-close" data-mac-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
-      </div>
-    </div>
-    <div class="mac-scroll">
-      <div id="hgp-form"></div>
-      <div id="hgp-err" class="co-alert mac-alert" role="alert" style="display:none"></div>
-    </div>
-    <div class="po-aim-footer mac-footer" id="hgp-footer"></div>
   </div>
 </div>
 
@@ -28294,6 +28337,27 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
       <button type="button" class="po-btn-ghost" id="htl-cancel">Cancel</button>
       <button type="button" class="po-btn-primary" id="htl-save">Save</button>
     </div>
+  </div>
+</div>
+
+<!-- Stock window of one service or item (js/hotel-stock.js) -->
+<div id="hst-modal" class="modal-overlay mac-overlay" style="display:none">
+  <div class="mac-window rst-pow-window htl-window" id="hst-window" role="dialog" aria-modal="true" aria-labelledby="hst-title" data-mac-glide>
+    <div class="mac-titlebar">
+      <div class="mac-title">
+        <span class="mac-title-icon"><i class="fa fa-boxes-stacked"></i></span>
+        <div style="min-width:0"><div class="mac-title-main" id="hst-title">Stock</div></div>
+      </div>
+      <div class="mac-win-btns" style="margin-left:auto">
+        <button type="button" class="mac-close-btn mac-zoom-btn" data-mac-zoom title="Full screen"><i class="fa fa-expand"></i></button>
+        <button type="button" class="mac-close-btn" id="hst-close" data-mac-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
+      </div>
+    </div>
+    <div class="mac-scroll">
+      <div id="hst-form"></div>
+      <div id="hst-err" class="co-alert mac-alert" role="alert" style="display:none"></div>
+    </div>
+    <div class="po-aim-footer mac-footer" id="hst-footer"></div>
   </div>
 </div>
 
@@ -29943,12 +30007,17 @@ def zeebroo_webhook():
 <script src="js/hotel-tab.js"></script>
 <script src="js/hover-tip.js"></script>
 <script src="js/hotel-reports.js"></script>
+<script src="js/hotel-stock.js"></script>
+<script src="js/hotel-purchases.js"></script>
 <script src="js/hotel-rooms.js"></script>
 <script src="js/hotel-problems.js"></script>
 <script src="js/hotel-cleaning-history.js"></script>
 <script src="js/hotel-housekeeping.js"></script>
 <script src="js/hotel-requests.js"></script>
+<script src="js/hotel-food-orders.js"></script>
+<script src="js/hotel-tour-requests.js"></script>
 <script src="js/hotel-guest-page.js"></script>
+<script src="js/hotel-guest-designer.js"></script>
 <script src="js/hotel-calendar.js"></script>
 <script src="js/hotel-source.js"></script>
 <script src="js/hotel-currency.js"></script>
@@ -29987,6 +30056,7 @@ def zeebroo_webhook():
 <script src="js/guide-config.js"></script>
 <script src="js/guide.js"></script>
 <script src="js/restaurant-print-menu.js"></script>
+<script src="js/purchase-print-setup.js"></script>
 <script src="js/hotel-alerts.js"></script>
 <script src="js/hotel-guide.js"></script>
 <script src="js/guide-parts.js"></script>

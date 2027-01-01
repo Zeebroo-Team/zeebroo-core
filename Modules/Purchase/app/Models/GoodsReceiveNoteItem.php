@@ -24,6 +24,7 @@ class GoodsReceiveNoteItem extends Model
         'discount_percent',
         'serial_numbers',
         'menu_item_id',
+        'hotel_item_id',
         'item_name',
         'expires_on',
         'quantity_returned',

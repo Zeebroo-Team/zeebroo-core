@@ -67,6 +67,8 @@ beforeEach(function () {
         'Hotel/database/migrations/2026_12_31_190000_add_extra_guest_price_to_hotel.php',
         'Hotel/database/migrations/2026_12_31_200000_add_rooms_added_during_a_hotel_stay.php',
         'Hotel/database/migrations/2026_12_30_140000_create_hotel_bill_tables.php',
+        'Hotel/database/migrations/2027_01_01_100000_add_stock_to_hotel_charge_items.php',
+        'Hotel/database/migrations/2027_01_01_120000_add_cost_to_hotel_stock.php',
         'Hotel/database/migrations/2026_12_30_150000_create_hotel_payments_table.php',
         'Hotel/database/migrations/2026_12_31_150000_add_currency_to_hotel_payments.php',
         'Hotel/database/migrations/2026_12_31_160000_add_change_to_hotel_payments.php',
@@ -76,7 +78,10 @@ beforeEach(function () {
         'Hotel/database/migrations/2026_12_30_190000_create_hotel_room_problems_table.php',
         'Hotel/database/migrations/2026_12_31_170000_add_kind_to_hotel_charge_items.php',
         'Hotel/database/migrations/2026_12_31_180000_create_hotel_guest_requests_table.php',
+        'Hotel/database/migrations/2027_01_01_110000_add_item_to_hotel_guest_requests.php',
         'Hotel/database/migrations/2026_12_31_220000_add_guest_page_to_hotel_guest_requests.php',
+        'Hotel/database/migrations/2026_12_31_230000_add_food_to_hotel_guest_requests.php',
+        'Hotel/database/migrations/2026_12_31_240000_add_tour_to_hotel_guest_requests.php',
     ] as $file) {
         (require base_path("Modules/$file"))->up();
     }

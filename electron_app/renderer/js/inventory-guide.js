@@ -160,6 +160,8 @@
             how: ['Open Goods Receive and click Add GRN.', 'Add the products, how many came and the cost.', 'Click Record Receipt.'], next: 'The items are in your stock.' },
           { id: 'rb-inv-grn', show: hasButton('rb-inv-grn') && tab('grn'), icon: 'fa-money-bill-wave', name: 'Goods Receive', what: 'See what came, and pay the supplier.',
             how: ['Click Goods Receive.', 'Choose Payment pending to see what you still have to pay.', 'Click the pay button of the row and enter the amount.', 'Click Record Payment.'], next: 'It shows Paid when you paid all of it.' },
+          { id: 'rb-inv-print-setup', show: hasButton('rb-inv-print-setup'), icon: 'fa-print', name: 'Print Setup', what: 'How your printed purchase orders and GRNs look.',
+            how: ['Click Print Setup.', 'Choose Purchase Order or GRN on top.', 'Choose a template, the colour and the paper size. Custom HTML is for your own layout.', 'Turn off what you do not want to print, such as prices.', 'Look at the preview and click Save Setup.'], next: 'Every purchase order and GRN you print looks like this, on all your computers.' },
         ],
         legend: { title: 'What the status means', rows: [
           { color: '#6b7280', name: 'Draft', text: 'You did not order it yet.' },

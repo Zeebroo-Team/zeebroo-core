@@ -12,9 +12,9 @@ use Modules\Hotel\Models\HotelBookingCharge;
 /** Extra charges, the discount and payments on a guest's bill. Every change is kept in the bill history. */
 class HotelBillService
 {
-    public function __construct(private readonly HotelPaymentService $payments, private readonly HotelRestaurantService $restaurant, private readonly HotelSourceService $sources, private readonly HotelCurrencyService $currencies) {}
+    public function __construct(private readonly HotelPaymentService $payments, private readonly HotelRestaurantService $restaurant, private readonly HotelSourceService $sources, private readonly HotelCurrencyService $currencies, private readonly HotelStockService $stock) {}
 
-    /** @param array{name: string, price: float|string, quantity: float|string, stay_id?: ?int} $data */
+    /** @param array{name: string, price: float|string, quantity: float|string, stay_id?: ?int, item_id?: ?int} $data item_id: the item a guest asked for; without it the name decides */
     public function addCharge(Business $business, int $bookingId, array $data, string $today, ?string $by): HotelBooking
     {
         return $this->locked($business, $bookingId, function (HotelBooking $booking) use ($data, $today, $by): void {
@@ -24,7 +24,7 @@ class HotelBillService
                 $stay = $booking->stays->firstWhere('id', (int) $data['stay_id'])
                     ?? $this->fail('stay_id', 'This room is not part of the booking any more. Choose another room.');
             }
-            $this->saveCharge($booking, $this->makeCharge($data, $today, $stay?->room_name), $by);
+            $this->saveCharge($booking, $this->makeCharge($data, $today, $stay?->room_name), $by, $data['item_id'] ?? null);
         });
     }
 
@@ -46,18 +46,25 @@ class HotelBillService
     }
 
     /** Call inside a transaction. */
-    public function saveCharge(HotelBooking $booking, HotelBookingCharge $charge, ?string $by): void
+    public function saveCharge(HotelBooking $booking, HotelBookingCharge $charge, ?string $by, ?int $itemId = null): void
     {
         $booking->charges()->save($charge);
+        if (in_array($booking->status, ['checked_in', 'checked_out'], true)) { // before that, check-in takes it out of the stock
+            $this->stock->takeCharge($booking, $charge, $by, $itemId);
+        }
         $this->log($booking, "Added {$charge->name}: ".$this->money($charge->total), null, $by);
     }
 
-    public function removeCharge(Business $business, int $bookingId, int $chargeId, string $reason, ?string $by): HotelBooking
+    /** @param bool $restock false: the guest used it, so it does not go back into the stock */
+    public function removeCharge(Business $business, int $bookingId, int $chargeId, string $reason, ?string $by, bool $restock = true): HotelBooking
     {
-        return $this->locked($business, $bookingId, function (HotelBooking $booking) use ($chargeId, $reason, $by): void {
+        return $this->locked($business, $bookingId, function (HotelBooking $booking) use ($chargeId, $reason, $by, $restock): void {
             $charge = $booking->charges->firstWhere('id', $chargeId)
                 ?? $this->fail('charge', 'This charge was already removed.');
             $charge->delete();
+            if ($restock) {
+                $this->stock->undoCharge($charge, $reason, $by);
+            }
             $this->log($booking, "Removed {$charge->name}: ".$this->money($charge->total), $reason, $by);
         });
     }

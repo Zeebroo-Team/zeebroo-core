@@ -233,6 +233,9 @@ const API = (() => {
     // Quotation Setup — server copy used for CRM / emailed quotation PDFs
     quotationSetup:     ()       => request('GET',    '/quotation-setup'),
     saveQuotationSetup: (body)   => request('PUT',    '/quotation-setup', body),
+    // Inventory > Print Setup - how purchase orders and GRNs print: { po, grn }
+    purchasePrintSetup:     ()     => request('GET',  '/purchase-print-setup'),
+    savePurchasePrintSetup: (body) => request('PUT',  '/purchase-print-setup', body),
 
     // Sales Orders
     salesOrders:          (q, status, extra) => request('GET', `/sales-orders?q=${encodeURIComponent(q||'')}&status=${status||'all'}${_qsExtra(extra)}`),
@@ -784,6 +787,7 @@ const API = (() => {
     hotelGuestNews:      ()     => request('GET',  '/hotel/alerts/guest'), // what guests just sent
     hotelGuestPage:      ()     => request('GET',  '/hotel/guest-page'),
     hotelSaveGuestPage:  (body) => request('PUT',  '/hotel/guest-page', body),
+    hotelGuestPagePreview: (body) => request('POST', '/hotel/guest-page/preview', body), // unsaved changes as HTML
     hotelRoomCodes:      (rooms) => request('POST', '/hotel/guest-page/codes', { rooms }), // the address behind each QR code
     hotelNewRoomCode:    (roomId) => request('POST', `/hotel/guest-page/rooms/${roomId}/new-qr`, {}),
     hotelNewGuestCode:   (stayId) => request('POST', `/hotel/stays/${stayId}/guest-code`, {}),
@@ -806,6 +810,14 @@ const API = (() => {
     hotelCreateExtra:    (body)     => request('POST',   '/hotel/charge-items', body),
     hotelUpdateExtra:    (id, body) => request('PUT',    `/hotel/charge-items/${id}`, body),
     hotelDeleteExtra:    (id)       => request('DELETE', `/hotel/charge-items/${id}`),
+    // Stock of one item (js/hotel-stock.js)
+    hotelStock:          (id, params) => request('GET',  `/hotel/charge-items/${id}/stock?${new URLSearchParams(params)}`),
+    hotelStockChange:    (id, body) => request('POST',   `/hotel/charge-items/${id}/stock`, body), // { type: add | remove | count, quantity, reason }
+    hotelPurchaseItems:      ()          => request('GET',  '/hotel/purchases/items'),
+    hotelPurchases:          (f = {})    => request('GET',  `/hotel/purchases?page=${f.page || 1}${_qsExtra({ q: f.q, payment: f.payment, supplier_id: f.supplier_id, from: f.from, to: f.to, per_page: f.per_page })}`),
+    hotelPurchase:           (body)      => request('POST', '/hotel/purchases', body),
+    hotelPurchaseReturnable: (grnId)     => request('GET',  `/hotel/purchases/${grnId}/returnable`),
+    hotelPurchaseReturn:     (grnId, body) => request('POST', `/hotel/purchases/${grnId}/return`, body),
     // Tour and taxi desk (js/hotel-tours.js)
     hotelTours:              (params)   => request('GET',    `/hotel/tours?${new URLSearchParams(params)}`),
     hotelTourGuests:         (q)        => request('GET',    `/hotel/tours/guests?q=${encodeURIComponent(q)}`),
@@ -891,6 +903,10 @@ const API = (() => {
     // Guest requests (js/hotel-requests.js)
     hotelRequests:        (params) => request('GET', `/hotel/requests?${new URLSearchParams(params)}`), // page, per_page and q are for the finished ones
     hotelRequestAdd:      (body) => request('POST', '/hotel/requests', body), // { stay_id, items: [{ item_id, quantity }], note }
+    hotelFoodOrders:      () => request('GET', '/hotel/food-orders'), // food from the guest page that waits for an answer
+    hotelFoodOrderDo:     (id, what) => request('POST', `/hotel/food-orders/${id}/${what}`, {}), // accept | decline
+    hotelTourRequests:    () => request('GET', '/hotel/tour-requests'), // tours and taxis from the guest page that wait for an answer
+    hotelTourRequestDo:   (id, what, body) => request('POST', `/hotel/tour-requests/${id}/${what}`, body), // accept | decline
     hotelRequestDo: (id, what, body) => request('POST', `/hotel/requests/${id}/${what}`, body), // accept | give | finish | lost | cancel
     hotelMessages:       (bookingId)       => request('GET',  `/hotel/bookings/${bookingId}/messages`),
     hotelSendMessage:    (bookingId, body) => request('POST', `/hotel/bookings/${bookingId}/messages`, body),

@@ -11,10 +11,11 @@ class HotelBookingCharge extends Model
 
     protected $table = 'hotel_booking_charges';
 
-    protected $fillable = ['booking_id', 'name', 'price', 'quantity', 'total', 'room_name', 'charged_on'];
+    protected $fillable = ['booking_id', 'name', 'price', 'quantity', 'total', 'room_name', 'charged_on', 'item_id'];
 
     protected $casts = [
         'booking_id' => 'integer',
+        'item_id'    => 'integer', // taken from the stock of this item, see HotelStockService
         'price'      => 'decimal:2',
         'quantity'   => 'decimal:2',
         'total'      => 'decimal:2',

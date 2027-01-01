@@ -6,11 +6,11 @@ use App\Http\Controllers\Controller;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 use Modules\Business\Models\Business;
 use Modules\Purchase\Models\GoodsReceiveNote;
 use Modules\Purchase\Models\Supplier;
 use Modules\Purchase\Services\GrnPaymentSettlementService;
+use Modules\Purchase\Services\KindGrnService;
 use Modules\Restaurant\Http\Controllers\Concerns\PagesLists;
 use Modules\Restaurant\Http\Controllers\Concerns\ResolvesRestaurantBusiness;
 use Modules\Restaurant\Models\MenuItem;
@@ -29,6 +29,7 @@ class OutsourceApiController extends Controller
         private readonly OutsourceStockService $stock,
         private readonly OutsourceGrnService $grns,
         private readonly GrnPaymentSettlementService $payments,
+        private readonly KindGrnService $kinds,
     ) {}
 
     /** Every outsourced dish with its stock, batches and usual supplier. */
@@ -71,85 +72,19 @@ class OutsourceApiController extends Controller
     public function grns(Request $request): JsonResponse
     {
         $business = $this->businessOrAbort($request);
-        $f = $request->validate([
-            'q'           => ['nullable', 'string', 'max:120'],
-            'payment'     => ['nullable', Rule::in(['all', 'paid', 'partial', 'due'])],
-            'supplier_id' => ['nullable', 'integer'],
-            'from'        => ['nullable', 'date_format:Y-m-d'],
-            'to'          => ['nullable', 'date_format:Y-m-d'],
-            'page'        => ['nullable', 'integer', 'min:1'],
-        ]);
+        $filters  = $request->validate($this->kinds->listRules());
+        $sent     = $this->sentPageSize($request);
 
-        $query = GoodsReceiveNote::where('business_id', $business->id)->where('kind', GoodsReceiveNote::KIND_OUTSOURCE)
-            ->when($f['supplier_id'] ?? null, fn ($q, $id) => $q->where('supplier_id', $id))
-            ->when($f['from'] ?? null, fn ($q, $day) => $q->whereDate('received_date', '>=', $day))
-            ->when($f['to'] ?? null, fn ($q, $day) => $q->whereDate('received_date', '<=', $day));
-        if (($text = trim((string) ($f['q'] ?? ''))) !== '') {
-            $like = '%' . addcslashes($text, '%_\\') . '%';
-            $query->where(fn ($q) => $q->where('grn_number', 'like', $like)->orWhere('reference', 'like', $like)
-                ->orWhereHas('supplier', fn ($s) => $s->where('name', 'like', $like))
-                ->orWhereHas('items', fn ($i) => $i->where('item_name', 'like', $like)));
-        }
-
-        // Nothing is owed for a GRN that was rejected
-        $due = fn (GoodsReceiveNote $g) => $g->approval_status === 'rejected' ? 0.0 : $g->amountOutstanding();
-        $all = $query->withSum('ledgerTransactions as ledger_paid_total', 'amount')->orderByDesc('received_date')->orderByDesc('id')->get()
-            ->filter(fn (GoodsReceiveNote $g) => match ($f['payment'] ?? 'all') {
-                'paid'    => $g->paymentStatus() === GrnPaymentSettlementService::STATUS_PAID_FULL,
-                'partial' => $due($g) > 0 && $g->paymentStatus() === GrnPaymentSettlementService::STATUS_PAID_PARTIAL,
-                'due'     => $due($g) > 0,
-                default   => true,
-            })->values();
-
-        $sent  = $this->sentPageSize($request);
-        $size  = $sent ?? self::GRNS_PER_PAGE;
-        $pages = max(1, (int) ceil($all->count() / $size));
         // An older app adds page after page to its list, so it must not get the last one again
-        $page  = $sent ? min((int) ($f['page'] ?? 1), $pages) : (int) ($f['page'] ?? 1);
-        $rows  = $all->forPage($page, $size)->values()->load(['supplier', 'items']);
-
-        return response()->json([
-            'data' => $rows->map(fn (GoodsReceiveNote $g) => [
-                'id'              => (int) $g->id,
-                'grn_number'      => $g->grn_number,
-                'received_date'   => $g->received_date?->toDateString(),
-                'supplier_name'   => $g->supplier?->name,
-                'items'           => $g->items->map(fn ($i) => ['name' => $i->item_name, 'quantity' => (float) $i->quantity_received])->values(),
-                'total'           => round((float) $g->total, 2),
-                'outstanding'     => $due($g),
-                'payment_status'  => $g->paymentStatus(),
-                'approval_status' => $g->approval_status,
-            ])->values(),
-            'meta' => [
-                'count'       => $all->count(),
-                'total'       => round($all->reject(fn ($g) => $g->approval_status === 'rejected')->sum(fn ($g) => (float) $g->total), 2),
-                'outstanding' => round($all->sum($due), 2),
-                'page'        => $page,
-                'pages'       => $pages,
-                'per_page'    => $size,
-            ],
-        ]);
+        return response()->json($this->kinds->list($business, GoodsReceiveNote::KIND_OUTSOURCE, $filters, $sent ?? self::GRNS_PER_PAGE, $sent !== null));
     }
 
     public function storeGrn(Request $request): JsonResponse
     {
         $business = $this->businessOrAbort($request);
 
-        $data = $request->validate([
-            'supplier_id'          => ['nullable', 'integer', Rule::exists('suppliers', 'id')->where('business_id', $business->id)],
-            'branch_id'            => ['nullable', 'integer', Rule::exists('branches', 'id')->where('business_id', $business->id)],
-            'received_date'        => ['required', 'date_format:Y-m-d'],
-            'reference'            => ['nullable', 'string', 'max:120'],
-            'notes'                => ['nullable', 'string', 'max:5000'],
-            'payment_method'       => ['required', Rule::in(['cash', 'credit', 'cheque'])],
-            'payment_reference'    => ['nullable', 'string', 'max:120'],
-            'cheque_due_date'      => ['nullable', 'date'],
-            'payment_option'       => ['nullable', Rule::in(['full', 'partial'])],
-            'pay_amount'           => ['required_if:payment_option,partial', 'nullable', 'numeric', 'min:0.01'],
-            'deduct_account_id'    => ['nullable', 'integer'],
-            'payment_terms_days'   => ['nullable', 'integer', 'min:1', 'max:3650'],
+        $data = $request->validate($this->kinds->createRules($business) + [
             'tz'                   => ['nullable', 'string', 'max:64'],
-            'items'                => ['required', 'array', 'min:1', 'max:200'],
             'items.*.menu_item_id' => ['required', 'integer'],
             'items.*.quantity'     => ['required', 'numeric', 'min:0.001', 'max:9999999'],
             'items.*.unit_cost'    => ['required', 'numeric', 'min:0', 'max:99999999'],
@@ -207,13 +142,7 @@ class OutsourceApiController extends Controller
 
         $grn = $this->grns->returnItems($grn, $data['items']);
 
-        return response()->json(['data' => [
-            'id'              => (int) $grn->id,
-            'returned_total'  => round((float) $grn->returned_total, 2),
-            'total'           => round((float) $grn->total, 2),
-            'outstanding'     => $this->payments->amountOutstanding($grn),
-            'supplier_credit' => $grn->supplierCredit(),
-        ]]);
+        return response()->json(['data' => $this->kinds->returned($grn)]);
     }
 
     public function waste(Request $request, MenuItem $menuItem): JsonResponse

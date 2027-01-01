@@ -23,6 +23,7 @@ class HotelFrontDeskService
         private readonly HotelRestaurantService $restaurant,
         private readonly HotelSourceService $sources,
         private readonly HotelStayChangeService $changes,
+        private readonly HotelStockService $stock,
     ) {}
 
     /** @param list<int> $roomIds one room for every room that was booked */
@@ -51,6 +52,7 @@ class HotelFrontDeskService
                     'room_name' => $room->name, 'arrived_on' => $today]);
             }
             $booking->update(['status' => 'checked_in']);
+            $this->stock->takeCharges($booking);
         });
     }
 

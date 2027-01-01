@@ -53,6 +53,8 @@ beforeEach(function () {
         'Hotel/database/migrations/2026_12_31_200000_add_rooms_added_during_a_hotel_stay.php',
         'Hotel/database/migrations/2026_12_30_180000_create_hotel_cleanings_table.php',
         'Hotel/database/migrations/2026_12_30_140000_create_hotel_bill_tables.php',
+        'Hotel/database/migrations/2027_01_01_100000_add_stock_to_hotel_charge_items.php',
+        'Hotel/database/migrations/2027_01_01_120000_add_cost_to_hotel_stock.php',
         'Hotel/database/migrations/2026_12_30_150000_create_hotel_payments_table.php',
         'Hotel/database/migrations/2026_12_31_150000_add_currency_to_hotel_payments.php',
         'Hotel/database/migrations/2026_12_31_160000_add_change_to_hotel_payments.php',
@@ -60,8 +62,11 @@ beforeEach(function () {
         'Hotel/database/migrations/2026_12_30_170000_create_hotel_restaurant_bills_table.php',
         'Hotel/database/migrations/2026_12_31_170000_add_kind_to_hotel_charge_items.php',
         'Hotel/database/migrations/2026_12_31_180000_create_hotel_guest_requests_table.php',
+        'Hotel/database/migrations/2027_01_01_110000_add_item_to_hotel_guest_requests.php',
         'Hotel/database/migrations/2026_12_30_190000_create_hotel_room_problems_table.php',
         'Hotel/database/migrations/2026_12_31_220000_add_guest_page_to_hotel_guest_requests.php',
+        'Hotel/database/migrations/2026_12_31_230000_add_food_to_hotel_guest_requests.php',
+        'Hotel/database/migrations/2026_12_31_240000_add_tour_to_hotel_guest_requests.php',
     ] as $file) {
         (require base_path("Modules/$file"))->up();
     }
@@ -314,4 +319,119 @@ it('shows finished requests page by page, and searches all of them', function ()
     $after = hgrAct($towel['waiting'][0]['id'], 'finish', ['per_page' => 20, 'page' => 2])->assertOk()->json('data');
     expect($after['done_meta'])->toMatchArray(['total' => 122, 'current_page' => 2]);
     expect($this->getJson(HGR_API.'/requests')->json('data.done'))->toHaveCount(100); // an older app
+});
+
+// ── Stock ───────────────────────────────────────────────────────────────────
+
+/** Track the stock of an item from now on. */
+function hgrTrack(int $item, array $over = []): void
+{
+    $now = (array) DB::table('hotel_charge_items')->find($item);
+    test()->putJson(HGR_API."/charge-items/$item", $over + ['name' => $now['name'], 'kind' => $now['kind'], 'price' => $now['price'], 'track_stock' => true, 'stock' => 5])->assertOk();
+}
+
+function hgrStock(int $item): array
+{
+    return test()->getJson(HGR_API."/charge-items/$item/stock")->assertOk()->json('data');
+}
+
+/** In the hotel, and with guests. */
+function hgrCount(int $item): array
+{
+    return array_values(array_intersect_key(hgrStock($item)['item'], ['stock' => 1, 'with_guests' => 1]));
+}
+
+it('follows a borrowed item from the shelf to the guest and back, or lost', function () {
+    hgrTrack(3, ['low_stock' => 2]);
+    $id = hgrStay();
+    $iron = hgrAsk($id, [3 => 3])->json('data.waiting.0');
+    expect($iron['stock'])->toBe(5)->and(hgrCount(3))->toBe([5, 0]); // only asked
+    hgrAct($iron['id'], 'give')->assertOk();
+    expect(hgrCount(3))->toBe([2, 3])->and(hgrStock(3)['item']['is_low'])->toBeTrue();
+    hgrAct($iron['id'], 'lost', ['price' => 1500, 'quantity' => 1])->assertOk(); // the other two are back
+    expect(hgrCount(3))->toBe([4, 0])->and(hgrBill($id)['charges'][0]['from_stock'])->toBeFalse();
+
+    $again = hgrAsk($id, [3 => 1])->json('data.waiting.0.id');
+    hgrAct($again, 'give')->assertOk();
+    hgrAct($again, 'finish')->assertOk();
+    expect(hgrCount(3))->toBe([4, 0])
+        ->and(array_map(fn ($m) => [$m['type'], $m['change'], $m['quantity'], $m['stock_after'], $m['room_name']], array_reverse(hgrStock(3)['history'])))->toBe([
+            ['start', 5, 5, 5, null], ['give', -3, 3, 2, '101'], ['lost', 0, 1, 2, '101'], ['return', 2, 2, 4, '101'], ['give', -1, 1, 3, '101'], ['return', 1, 1, 4, '101'],
+        ]);
+});
+
+it('takes free items and paid items out of the stock once', function () {
+    hgrTrack(1);
+    hgrTrack(2);
+    $id = hgrStay();
+    [$drink, $towel, $gift] = [...hgrAsk($id, [1 => 2, 2 => 1])->json('data.waiting'), ...array_slice(hgrAsk($id, [1 => 1])->json('data.waiting'), 2)];
+    hgrAct($towel['id'], 'finish')->assertOk();
+    hgrAct($drink['id'], 'finish')->assertOk();
+    hgrAct($gift['id'], 'finish', ['price' => 0])->assertOk(); // free this time, but it is gone too
+    expect([hgrCount(1), hgrCount(2)])->toBe([[2, 0], [4, 0]]);
+
+    // Put on the bill by hand, and removed again: back in the stock, or used
+    $add = fn () => $this->postJson(HGR_API."/bookings/$id/charges", ['name' => 'laundry', 'price' => 500, 'quantity' => 1])->assertOk()->json('data.charges');
+    $charge = last($add());
+    expect($charge['from_stock'])->toBeTrue()->and(hgrCount(1))->toBe([1, 0]);
+    $this->postJson(HGR_API."/bookings/$id/charges/{$charge['id']}/remove", ['reason' => 'Mistake'])->assertOk();
+    expect(hgrCount(1))->toBe([2, 0]);
+    $this->postJson(HGR_API."/bookings/$id/charges/".last($add())['id'].'/remove', ['reason' => 'Complaint', 'restock' => false])->assertOk();
+    expect(hgrCount(1))->toBe([1, 0]);
+});
+
+it('takes the items of a booking at check-in, once', function () {
+    hgrTrack(1);
+    $id = hgrBook();
+    $this->postJson(HGR_API."/bookings/$id/charges", ['name' => 'Laundry', 'price' => 500, 'quantity' => 2])->assertOk();
+    expect(hgrCount(1))->toBe([5, 0]);
+    hgrDo($id, 'check-in', ['rooms' => [1]])->assertOk();
+    expect(hgrCount(1))->toBe([3, 0]);
+    hgrDo($id, 'undo-check-in')->assertOk();
+    hgrDo($id, 'check-in', ['rooms' => [2]])->assertOk();
+    expect(hgrCount(1))->toBe([3, 0]);
+});
+
+it('never stops the front desk, and never goes below zero', function () {
+    hgrTrack(3, ['stock' => 0]);
+    $id = hgrStay();
+    $iron = hgrAsk($id, [3 => 1])->assertOk()->json('data.waiting.0.id');
+    hgrAct($iron, 'give')->assertOk();
+    expect(hgrCount(3))->toBe([0, 1]);
+    hgrAct($iron, 'finish')->assertOk();
+    expect(hgrCount(3))->toBe([1, 0]);
+});
+
+it('adds, removes and counts stock by hand', function () {
+    $url = HGR_API.'/charge-items/3/stock';
+    $this->postJson($url, ['type' => 'add', 'quantity' => 5])->assertJsonValidationErrors('quantity'); // not tracked
+    $this->putJson(HGR_API.'/charge-items/3', ['name' => 'Iron', 'kind' => 'lend', 'track_stock' => true])->assertJsonValidationErrors('stock');
+    hgrTrack(3);
+    $this->postJson($url, ['type' => 'add', 'quantity' => 2])->assertOk()->assertJsonPath('data.item.stock', 7);
+    $this->postJson($url, ['type' => 'remove', 'quantity' => 1])->assertJsonValidationErrors('reason');
+    $this->postJson($url, ['type' => 'remove', 'quantity' => 8, 'reason' => 'Damaged'])->assertJsonValidationErrors('quantity');
+    $this->postJson($url, ['type' => 'remove', 'quantity' => 1, 'reason' => 'Damaged'])->assertOk()->assertJsonPath('data.item.stock', 6);
+    $this->postJson($url, ['type' => 'count', 'quantity' => 4])->assertOk()->assertJsonPath('data.item.stock', 4)->assertJsonPath('data.history.0.change', -2);
+    $this->postJson($url, ['type' => 'give', 'quantity' => 1])->assertJsonValidationErrors('type');
+    hgrTrack(3, ['stock' => 99]); // tracked already: saving the form does not change the number
+    expect(hgrCount(3))->toBe([4, 0]);
+    $this->putJson(HGR_API.'/charge-items/3', ['name' => 'Iron', 'price' => 1])->assertOk()->assertJsonPath('data.track_stock', true); // an older app
+
+    $this->withHeader('X-Business-Id', '4');
+    hgrActAs(2);
+    $this->getJson($url)->assertNotFound();
+    $this->postJson($url, ['type' => 'add', 'quantity' => 1])->assertNotFound();
+});
+
+it('links the requests that are open when the stock is added', function () {
+    $id = hgrStay();
+    $iron = hgrAsk($id, [3 => 1])->json('data.waiting.0.id');
+    hgrAct($iron, 'give')->assertOk();
+    $migration = require base_path('Modules/Hotel/database/migrations/2027_01_01_110000_add_item_to_hotel_guest_requests.php');
+    $migration->down();
+    $migration->up();
+    hgrTrack(3, ['stock' => 4]);
+    expect(hgrCount(3))->toBe([4, 1]);
+    hgrAct($iron, 'finish')->assertOk();
+    expect(hgrCount(3))->toBe([5, 0]);
 });

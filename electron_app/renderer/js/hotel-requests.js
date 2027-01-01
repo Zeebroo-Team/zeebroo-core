@@ -15,6 +15,8 @@ window.HotelRequests = (() => {
     free: () => 'Free',
     lend: () => 'Free - the guest gives it back',
   };
+  /** What is left in the hotel, for an item with stock. */
+  const left = i => i.stock == null ? '' : i.stock > 0 ? ` - ${i.stock} in hotel` : ' - none left';
   const EMPTY = {
     waiting: ['No open requests', 'When a guest calls for laundry, a towel or an iron, click New Request.'],
     given:   ['Nothing is with a guest', 'Items that guests must give back, such as an iron, show here.'],
@@ -116,6 +118,8 @@ window.HotelRequests = (() => {
 
   /** What it costs the guest: on the bill already, or when it is done. */
   function moneyHtml(r) {
+    if (r.food) return r.status === 'cancelled' ? twoLines('Not charged', '') : twoLines(formatMoney(r.price), 'Before service charge and tax');
+    if (r.tour) return r.status === 'cancelled' ? twoLines('Not charged', '') : twoLines(formatMoney(r.price), r.status === 'done' ? 'See Tours & Taxi' : 'Not booked yet');
     if (r.status === 'lost') return r.charged > 0 ? twoLines(formatMoney(r.charged), 'On the bill') : twoLines('Not charged', '');
     if (r.kind !== 'paid') return twoLines('Free', r.kind === 'lend' && isOpen(r) ? 'To give back' : '');
     if (r.status === 'cancelled') return twoLines('Not charged', '');
@@ -127,18 +131,20 @@ window.HotelRequests = (() => {
   function buttonsHtml(r) {
     const btn = (what, icon, text, hint, main = false) => `<button type="button" class="htl-btn${main ? ' is-main' : ''}" data-hrq="${what}" title="${hint}"><i class="fa ${icon}"></i> ${text}</button>`;
     if (r.status === 'given') return btn('lost', 'fa-triangle-exclamation', 'Lost', 'The item is lost or damaged') + btn('finish', 'fa-rotate-left', 'Returned', 'The guest gave it back', true);
+    if (r.tour) return btn('tour', 'fa-taxi', 'See request', 'Look at the tour or taxi, then accept or decline it', true);
+    if (r.food) return btn('food', 'fa-utensils', 'See order', 'Look at the food order, then accept or decline it', true);
     if (r.is_new) return btn('cancel', 'fa-xmark', 'Decline', 'The guest sees that it is not possible') + btn('accept', 'fa-check', 'Accept', 'The guest sees that you take care of it', true);
     return btn('cancel', 'fa-xmark', 'Cancel', 'The guest does not need it any more') + (r.kind === 'lend' ? btn('give', 'fa-hand-holding', 'Given', 'The guest has the item now', true) : btn('finish', 'fa-check', 'Done', r.kind === 'paid' ? 'It is done. The price goes on the bill' : 'It is done', true));
   }
 
   function rowHtml(r) {
-    const [tone, stage] = r.is_new ? ['next', 'New from room'] : r.from_guest && r.status === 'waiting' ? ['dirty', 'Accepted'] : STAGE[r.status];
+    const [tone, stage] = r.food && r.status === 'done' ? ['clean', 'Sent to kitchen'] : r.tour && r.status === 'done' ? ['clean', 'Booked'] : r.is_new ? ['next', 'New from room'] : r.from_guest && r.status === 'waiting' ? ['dirty', 'Accepted'] : STAGE[r.status];
     const who = (title, name, at) => `<td class="hpb-col-who" data-label="${title}"><div>${twoLines(when(at), name || '')}</div></td>`;
     const floor = floorLabel(r);
     return `<tr class="is-done" data-id="${r.id}">
       <td class="htl-col-room"><div><span class="htl-room-no" title="${escAttr(r.room_name)}">${escHtml(r.room_name)}</span><span>${twoLines(r.guest, r.guest_left && isOpen(r) ? 'Guest has left' : floor)}</span></div></td>
       <td class="hhk-col-status"><span class="htl-pill is-${tone}">${stage}</span></td>
-      <td class="hrq-item" data-label="Item"><div><b title="${escAttr(label(r))}">${escHtml(label(r))}</b>${r.note ? `<small class="hrq-note">${escHtml(r.note)}</small>` : ''}</div></td>
+      <td class="hrq-item" data-label="Item"><div><b title="${escAttr(label(r))}">${escHtml(label(r))}</b>${(r.food || []).map(f => `<small>${escHtml(`${f.quantity} x ${f.name}${f.options ? ` (${f.options})` : ''}`)}</small>`).join('')}${(r.tour || []).map(t => `<small>${escHtml(t)}</small>`).join('')}${r.note ? `<small class="hrq-note">${escHtml(r.note)}</small>` : ''}</div></td>
       <td data-label="Price"><div>${moneyHtml(r)}</div></td>
       ${who('Asked', r.asked_by, r.asked_at)}
       ${st.list === 'given' ? who('Given', r.given_by, r.given_at) : ''}
@@ -178,7 +184,7 @@ window.HotelRequests = (() => {
     const q = w.find.toLowerCase();
     return st.items.filter(i => i.name.toLowerCase().includes(q)).map(i => {
       const n = w.qty[i.id] || 0, name = escAttr(i.name);
-      return `<div class="hbk-sum-row hrq-pick${n ? ' is-on' : ''}"><div class="htl-info"><b>${escHtml(i.name)}</b><small>${escHtml(KIND[i.kind](i))}</small></div>
+      return `<div class="hbk-sum-row hrq-pick${n ? ' is-on' : ''}"><div class="htl-info"><b>${escHtml(i.name)}</b><small>${escHtml(KIND[i.kind](i) + left(i))}</small></div>
         <div class="hbk-stepper"><button type="button" data-item="${i.id}" data-step="-1" aria-label="Less ${name}"${n ? '' : ' disabled'}><i class="fa fa-minus"></i></button><b aria-live="polite">${n}</b>
           <button type="button" data-item="${i.id}" data-step="1" aria-label="More ${name}"${n >= 999 ? ' disabled' : ''}><i class="fa fa-plus"></i></button></div></div>`;
     }).join('') || '<div class="hbk-sum-row"><span>No item found</span></div>';
@@ -210,6 +216,7 @@ window.HotelRequests = (() => {
         <div class="rst-pow-grid"><label class="mac-field">Price<input type="number" class="po-field-input" id="hrq-price" min="0" step="0.01" value="${escAttr(w.request.price)}" data-wheel-blur></label>
         <label class="mac-field">Quantity<input type="number" class="po-field-input" id="hrq-qty" min="1" max="${w.lost ? w.request.quantity : 999}" step="1" value="${escAttr(w.request.quantity)}" data-wheel-blur></label></div>
         <div class="hbk-group"><div class="hbk-sum-row is-strong"><span>Goes on the bill</span><b id="hrq-total"></b></div></div>
+        ${!w.lost && notEnough(w.request) ? `<p class="htl-hint"><i class="fa fa-triangle-exclamation"></i> ${stockText(w.request)}</p>` : ''}
         ${w.lost ? `<p class="htl-hint">${w.request.guest_left ? 'The guest has left, so it cannot go on the bill. Use price 0 to close it.' : 'Use price 0 when the guest does not have to pay.'}${w.request.quantity > 1 ? ' Enter how many are lost. The others are marked as returned.' : ''}</p>` : ''}`,
       foot: () => button('close', 'Cancel') + button('charge', 'Add to bill', true),
       ready: () => paintTotal(),
@@ -323,15 +330,23 @@ window.HotelRequests = (() => {
   }
 
   // ── Buttons in the list ─────────────────────────────────────────────────
-  const needsWindow = (what, r) => what === 'lost' || (what === 'finish' && r.kind === 'paid');
+  const needsWindow = (what, r) => what === 'food' || what === 'tour' || what === 'lost' || (what === 'finish' && r.kind === 'paid');
+
+  /** The stock says there is not enough. The staff can go on: the number may be wrong. */
+  const notEnough = r => r.stock != null && r.stock < r.quantity;
+  const stockText = r => r.stock > 0 ? `The stock shows only ${r.stock} in the hotel.` : 'The stock shows none left in the hotel.';
 
   /** after: runs when the window closes, saved or not. */
   async function run(what, r, btn, after = null) {
     if (busy) return;
+    if (what === 'food') return window.HotelFood.open(r.id, after);
+    if (what === 'tour') return window.HotelTourAsk.open(r.id, after);
     if (needsWindow(what, r)) return open({ step: 'charge', request: r, lost: what === 'lost', after });
     if (what === 'cancel' && !await (r.is_new
       ? _rstAsk(`Decline ${short(r)}?`, `The guest in room ${r.room_name} sees that it is not possible. Nothing goes on the bill.`, 'Decline')
       : _rstAsk(`Cancel ${short(r)}?`, `Room ${r.room_name} will not get it, and nothing goes on the bill.`, 'Cancel request'))) return;
+    const leaves = what === 'give' || (what === 'finish' && r.status === 'waiting');
+    if (leaves && notEnough(r) && !await _rstAsk(`Give ${label(r)} anyway?`, `${stockText(r)} If you have it in your hand, go on, and count the stock later.`, 'Give it', false)) return;
     if (busy) return;
     busy = true;
     btn.disabled = true;
@@ -348,6 +363,9 @@ window.HotelRequests = (() => {
       loadList(true); // somebody else may have changed it
     }
   }
+
+  /** Something was answered in another window (js/hotel-food-orders.js, js/hotel-tour-requests.js). */
+  const refresh = () => { if (st.loaded && !busy) loadList(true); };
 
   /** What a guest still waits for or has to give back, for check-out. Null: it could not be loaded. */
   async function openOf(bookingId) {
@@ -417,5 +435,5 @@ window.HotelRequests = (() => {
     } else if (w.step === 'charge') act('charge', $('#hrq-footer .po-btn-primary'));
   });
 
-  return { load, reset, create, openOf, buttonsHtml, needsWindow, run, label: short };
+  return { load, reset, refresh, create, openOf, buttonsHtml, needsWindow, run, label: short };
 })();

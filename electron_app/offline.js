@@ -129,7 +129,7 @@ const hotelWarmPaths = today => [
 ];
 const HOTEL_BILL_MAX = 40; // bills of the guests in the hotel
 // Free rooms and prices are only true at the moment they are asked: never from an old copy.
-const HOTEL_ASK_NOW = /^\/hotel\/(availability|empty-nights|price-items|alerts|alerts\/guest|guest-page|bookings\/\d+\/(departure|guest-count|rooms)|stays\/\d+\/move)$/;
+const HOTEL_ASK_NOW = /^\/hotel\/(availability|empty-nights|price-items|alerts|alerts\/guest|guest-page|food-orders|tour-requests|bookings\/\d+\/(departure|guest-count|rooms)|stays\/\d+\/move)$/;
 // CRM: fetched only for businesses that can read /crm/projects. Paths must match api.js exactly.
 const CRM_WARM_PATHS = [
   '/crm/permissions/me', '/crm/contacts?q=', '/crm/tasks?filter=open', '/crm/tasks?filter=overdue', '/crm/tasks?filter=completed',
@@ -289,6 +289,8 @@ const ONLINE_ONLY_WRITES = new RegExp([
   '^/restaurant/sold-out(/|$)',
   // The food cost limit: the reports that use it are worked out on the server
   '^/restaurant/reports(/|$)',
+  // Purchase order / GRN print design: one per business, read by every PC
+  '^/purchase-print-setup$',
   // Hotel rooms: room numbers are checked on the server, and every PC reads them
   '^/hotel(/|$)',
   '^/mail/(send|sync|test|verify-credentials)$',

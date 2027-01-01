@@ -291,7 +291,7 @@ window.MenuDesigner = (() => {
         </select>
         <small>${isMain() ? 'One link that always shows the menus running now.' : `A link that shows only ${esc(target().name)}.`}</small>
       </div>
-      ${NAV.map(([group, items]) => `
+      <div class="mds-nav">${NAV.map(([group, items]) => `
         <div class="crm-rep-side-title">${group}</div>
         <div class="crm-rep-groups">
           ${items.map(([sec, icon, title, sub]) => `
@@ -299,9 +299,13 @@ window.MenuDesigner = (() => {
               <i class="fa ${icon}"></i>
               <span style="min-width:0;flex:1">${title}<small>${sub}</small></span>
             </button>`).join('')}
-        </div>`).join('')}`;
+        </div>`).join('')}</div>`;
     window.SearchSelect?.enhanceAll(byId('mds-side'));
     byId('mds-target').addEventListener('change', e => switchTarget(e.target.value));
+
+    const nav = byId('mds-side').querySelector('.mds-nav'), here = nav.querySelector('.active');
+    nav.scrollLeft = here.offsetLeft - (nav.clientWidth - here.offsetWidth) / 2; // on a small screen the menu is a row
+    win().querySelector('.mds-aside').classList.toggle('has-views', C.tab === 'print'); // there the small screen keeps the choice of preview
 
     const sections = { template: secTemplate, background: secBackground, colors: secColors, header: secHeader, items: secItems, publish: secPublish, qr: secQr, print: secPrint };
     const scroll = content.scrollTop;
@@ -693,21 +697,18 @@ window.MenuDesigner = (() => {
   }
 
   // ── QR code (SVG, so it stays sharp at any size) ──────────────────────────
-  // A light colour on white does not scan
-  const qrInk = () => (contrast(get('qr.color'), '#ffffff') < 3 ? '#111111' : get('qr.color'));
-  const qrWarning = () => (contrast(get('qr.color'), '#ffffff') < 3 ? note('This colour is too light to scan, so the code is drawn in black.') : '');
+  const tooLight = ink => contrast(ink, '#ffffff') < 3; // does not scan on white
+  const qrWarning = () => (tooLight(get('qr.color')) ? note('This colour is too light to scan, so the code is drawn in black.') : '');
   const qrLogo = () => (get('qr.logo') ? C.data.restaurant.logo_data : null);
 
-  // One module per unit, with the 4-module quiet zone around it
-  function qrSvgBody(text) {
-    const logo = qrLogo();
+  // One module per unit, with the 4-module quiet zone around it. Also draws the room cards (hotel-guest-page.js)
+  function drawQr(text, { color: wanted, shape, logo = null, dot = 0.44 }) {
     const qr = qrcode(0, logo ? 'H' : 'M'); // a logo covers some of the code, so it needs more repair data
     qr.addData(text);
     qr.make();
     const n = qr.getModuleCount();
     const size = n + 8;
-    const ink = qrInk();
-    const shape = get('qr.shape');
+    const ink = tooLight(wanted) ? '#111111' : wanted;
     const hole = logo ? Math.round(n * 0.23) | 1 : 0;
     const from = (n - hole) / 2;
     const covered = (r, c) => hole && r >= from && r < from + hole && c >= from && c < from + hole;
@@ -721,7 +722,7 @@ window.MenuDesigner = (() => {
         const x = c + 4, y = r + 4;
         if (shape === 'square') { path += `M${x} ${y}h1v1h-1z`; continue; }
         if (inEye(r, c)) continue;
-        if (shape === 'dots') { path += `M${x + 0.06} ${y + 0.5}a.44 .44 0 1 0 .88 0a.44 .44 0 1 0 -.88 0z`; continue; }
+        if (shape === 'dots') { path += `M${x + 0.5 - dot} ${y + 0.5}a${dot} ${dot} 0 1 0 ${dot * 2} 0a${dot} ${dot} 0 1 0 ${-dot * 2} 0z`; continue; }
         // Rounded: only corners without a neighbour
         const [t, b, l, ri] = [dark(r - 1, c), dark(r + 1, c), dark(r, c - 1), dark(r, c + 1)];
         const k = open_ => (open_ ? 0.5 : 0);
@@ -739,6 +740,8 @@ window.MenuDesigner = (() => {
         ${logo ? `<image href="${logo}" x="${at + 0.4}" y="${at + 0.4}" width="${hole - 0.8}" height="${hole - 0.8}" preserveAspectRatio="xMidYMid meet"/>` : ''}`,
     };
   }
+
+  const qrSvgBody = text => drawQr(text, { color: get('qr.color'), shape: get('qr.shape'), logo: qrLogo() });
 
   const qrSvg = () => {
     const { size, svg } = qrSvgBody(pageUrl());
@@ -1039,7 +1042,7 @@ window.MenuDesigner = (() => {
     const foot = byId('mds-foot-note');
     foot.classList.toggle('dirty', dirty);
     foot.innerHTML = dirty
-      ? '<i class="fa fa-circle"></i> Unsaved changes <kbd>Ctrl</kbd>+<kbd>S</kbd> to save'
+      ? '<i class="fa fa-circle"></i> Unsaved changes <span class="mds-key"><kbd>Ctrl</kbd>+<kbd>S</kbd> to save</span>'
       : target().saved ? '<i class="fa fa-circle-check"></i> All changes saved' : '';
     // A menu opened for the first time can be saved as it is
     const ready = dirty || !target().saved;
@@ -1114,5 +1117,5 @@ window.MenuDesigner = (() => {
     save();
   });
 
-  return { open };
+  return { open, drawQr, tooLight };
 })();

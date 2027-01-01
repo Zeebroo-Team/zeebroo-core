@@ -44,13 +44,13 @@ window.HotelGuide = (() => {
 
   // ── Pictures ──────────────────────────────────────────────────────────────
   // Front desk card: deskCard() in hotel-front-desk.js
-  const guestCard = (tone, status, from, rooms, acts, toPay) => {
+  const guestCard = (tone, status, from, rooms, acts, toPay, code = '') => {
     const week = { weekday: 'short', day: 'numeric', month: 'short' };
     const line = (label, value) => `<div class="htl-card-row"><span>${label}</span><b>${value}</b></div>`;
     return `<div class="htl-card hfd-card is-${tone}"><div class="htl-card-top"><span class="htl-card-ico">NP</span>
         <div class="htl-info"><div class="htl-card-name">Nimal Perera</div><div class="htl-card-sub">BK-0012 · 0771234567</div></div><span class="hbk-stage is-${tone}">${status}</span></div>
       <div class="hcl-tip-stay"><div><small>Arrives</small><b>${day(from, week)}</b></div><span>2 nights</span><div><small>Leaves</small><b>${day(from + 2, week)}</b></div></div>
-      <div class="hfd-facts">${tone === 'ready' ? line('Room', `<em class="hbk-room-no"><i class="fa fa-bed"></i>${rooms}</em>`) : line('Rooms', rooms)}${line('Guests', '2')}<div class="htl-card-row is-due"><span>To pay</span><b>${money(toPay)}</b></div></div>
+      <div class="hfd-facts">${tone === 'ready' ? line('Room', `<em class="hbk-room-no"><i class="fa fa-bed"></i>${rooms}</em>`) : line('Rooms', rooms)}${line('Guests', '2')}<div class="htl-card-row is-due"><span>To pay</span><b>${money(toPay)}</b></div>${code}</div>
       <div class="htl-card-acts">${acts}</div></div>`;
   };
 
@@ -129,6 +129,27 @@ window.HotelGuide = (() => {
   };
 
   // HTML.rooms in hotel-bookings.js
+  // The Beach template: guest-page.blade.php and the room card in hotel-guest-page.js
+  const guestPagePhone = () => {
+    const { size, svg } = window.MenuDesigner.drawQr('Example', { color: '#111111', shape: 'square' });
+    const head = small => `<div class="hgd-ph-head"><small>Your hotel</small><b>Room 101</b>${small ? `<small>${small}</small>` : ''}</div>`;
+    return block('The page on the phone of the guest', 'The guest scans the card in the room. No app and no sign-in.', `<div class="hgd-phones" inert>
+        <div>${num(1)}<div class="hgd-ph is-card">${head('')}<svg viewBox="0 0 ${size} ${size}" aria-hidden="true">${svg}</svg><b>Scan with your phone camera</b><small>Your 4-digit code: ask reception</small></div></div>
+        <div>${num(2)}<div class="hgd-ph">${head('')}<div class="hgd-ph-box"><b>Enter your 4-digit code</b><em>4 8 2 7</em><u>Continue</u></div><div class="hgd-ph-box">${row('Breakfast', '7 to 10 AM')}${row('Check-out', '11:00 AM')}</div></div></div>
+        <div>${num(3)}<div class="hgd-ph">${head('')}<div class="hgd-ph-box">${row('Wi-Fi', 'SeaView')}${row('Password', '12345678')}</div><div class="hgd-ph-items">${[['fa-bell-concierge', 'Ask for something'], ['fa-utensils', 'Order food'], ['fa-taxi', 'Tour or taxi'], ['fa-receipt', 'My bill']].map(([i, t]) => `<div class="hgd-ph-item is-tile"><i class="fa ${i}"></i><b>${t}</b></div>`).join('')}</div></div></div></div>`
+      + parts([
+        ['Card in the room', 'Print it once. The QR code stays the same for every guest.'],
+        ['The code', 'Every guest gets a new one at check-in, never the code of the last guest. It stops working at check-out.'],
+        ['The page', 'Wi-Fi, and a button for requests, food, taxis, the bill and problems. They ring at your desk.'],
+      ]));
+  };
+
+  // Some of TEMPLATES in GuestPageCatalog.php. bg, card, text, main colour, and the photo at the top as a colour
+  const guestPageTemplates = () => block('Ready designs for the guest page', 'Click Guest Page, then Template. Some have a photo: change it to your own in Photo, and move or zoom it there. The card in the room gets the same design.', `<div class="hgd-tpls" inert>${[
+    ['Grand', '#0f131b', '#171a21', '#f4ecdc', '#d4af6a', 'linear-gradient(#c9a77c, #0f131b)'], ['Ocean', '#e2f3f9', '#ffffff', '#0d3b4f', '#08789c', 'linear-gradient(#2f6fb5, #2fa9a5)'], ['Hills', '#eee8dc', '#fffefa', '#2c3a2b', '#3f6b35', 'linear-gradient(#aeb9bd, #4d8a3a)'],
+    ['Mac', 'linear-gradient(160deg, #ffd3b0, #f3b4d6, #9fc9ff)', '#ffffff', '#1d1d1f', '#0068da'], ['Zeebroo', '#e8effc', '#ffffff', '#0f172a', '#2563eb', '#2563eb'], ['Simple', '#ffffff', '#f3f6f5', '#1f2937', '#0d7a5f'], ['Spa', '#f5f1e8', '#fffdf9', '#45443b', '#5d6f52'], ['Night', '#15181c', '#23272e', '#f3f4f6', '#5eb1ff'],
+  ].map(([name, bg, p, t, a, top]) => `<div><span class="hgd-tpl" style="background:${bg};--p:${p};--t:${t};--a:${a}"><em style="background:${top || 'none'}"></em><s></s><u>${'<i></i>'.repeat(6)}</u></span>${name}</div>`).join('')}</div>`);
+
   const bookingWindow = () => {
     const step = (label, n, off) => `<label>${label} <span class="hbk-stepper"><button type="button"${off ? ' disabled' : ''}><i class="fa fa-minus"></i></button><b>${n}</b><button type="button"${off ? ' disabled' : ''}><i class="fa fa-plus"></i></button></span></label>`;
     const type = (name, info, price, steps, full) => `<div class="hbk-type${full ? ' is-full' : ''}"><div class="htl-info"><div class="hbk-type-name">${name}</div><small>${info} · up to 2 guests each</small></div>
@@ -242,8 +263,9 @@ window.HotelGuide = (() => {
       ['Lanka Travels', '4 stays', 'INV-0002', 'next', 'Unpaid', 72000, 72000], ['ABC Holdings', '2 stays', 'INV-0001', 'dirty', 'Part paid', 34000, 14000],
     ].map(([name, stays, ref, tone, text, total, left]) => `<tr><td>${two(name, stays)}</td><td>${two(ref)}</td><td>${pill(tone, text)}</td><td class="num">${money(total)}</td><td class="num">${money(left)}</td></tr>`).join('')}</tbody>`)));
 
-  const inHouse = () => block('The buttons on a guest card', 'After check-in the card is under In house.', `<div class="hgd-cols">
-      ${screen(`<div class="hgd-pad">${guestCard('ready', 'In house', -1, '101', btn('fa-right-from-bracket', 'Check out', 'is-wide') + num(1) + btn('fa-arrow-right-arrow-left') + num(2) + btn('fa-user-plus') + num(3) + btn('fa-bed') + num(4) + btn('fa-calendar-day') + num(5) + btn('fa-receipt') + num(6) + btn('fa-hand-holding') + num(7), 14485)}</div>`)}
+  const inHouse = () => block('The guest card during the stay', 'After check-in the card is under In house.', `<div class="hgd-cols">
+      ${screen(`<div class="hgd-pad">${guestCard('ready', 'In house', -1, '101', btn('fa-right-from-bracket', 'Check out', 'is-wide') + num(1) + ['fa-arrow-right-arrow-left', 'fa-user-plus', 'fa-bed', 'fa-calendar-day', 'fa-receipt', 'fa-hand-holding'].map((icon, i) => `<span class="hgd-pair">${btn(icon)}${num(i + 2)}</span>`).join(''), 14485,
+        `<div class="htl-card-row"><span>Guest page code</span><div class="hfd-codes"><button type="button" class="hfd-code">4827</button>${num(8)}</div></div>`)}</div>`)}
       <div class="hgd-one">${parts([
         ['Check out', 'Take the last payment and end the stay.'],
         ['Change room', 'Move the guest. Keep the price or charge the new room price.'],
@@ -252,6 +274,7 @@ window.HotelGuide = (() => {
         ['Change departure', 'Stay longer or leave earlier.'],
         ['Bill', 'Add charges, discount, payment or print.'],
         ['New guest request', 'The guest wants laundry, a towel or an iron.'],
+        ['Guest page code', 'Give it to the guest for the QR page. Click it to make a new one. Shows when the Guest Page is on.'],
       ])}</div></div>`);
 
   // The window in index.html (#rrs-modal), with cards() in restaurant-room-service.js
@@ -410,7 +433,7 @@ window.HotelGuide = (() => {
     {
       label: 'Set up', icon: 'fa-sliders', perm: ['hotel_rooms'], group: 'Rates', title: 'Set up your hotel',
       lead: 'Do this once before the first booking. You can change everything later.',
-      mock: () => setupPath() + priceExample() + extraGuestExample() + roomsScreen(),
+      mock: () => setupPath() + priceExample() + extraGuestExample() + roomsScreen() + guestPagePhone() + guestPageTemplates(),
       items: [
         { id: 'rb-hotel-types', icon: 'fa-layer-group', name: 'Room Types', what: 'Kinds of rooms with the same price, such as Deluxe or Twin.',
           how: ['Click Room Types, then Add Room Type.', 'Enter the name, the number of guests and the price per night.', 'To charge for extra guests, enter how many guests are in the price and the price of one more. Leave it empty when they are free.', 'Click Save.'], next: 'You can choose this type when you add a room. All its rooms use this price.' },
@@ -423,13 +446,13 @@ window.HotelGuide = (() => {
         { id: 'rb-hotel-seasons', icon: 'fa-calendar-days', name: 'Seasonal Rates', what: 'Other room prices between two dates, such as December.',
           how: ['Click Seasonal Rates, then Add Season.', 'Choose the first and last night.', 'Enter the season price for each room type. Leave it empty to keep the normal price.'], next: 'New bookings on those nights use the season price. Old bookings keep their price.' },
         { id: 'rb-hotel-extras', icon: 'fa-bell-concierge', name: 'Services & Items', what: 'What guests can ask for, such as laundry, a towel or an iron.',
-          how: ['Click Services & Items, then Add Item.', 'Choose the kind: a paid service, a free item, or a borrowed item that must come back.', 'Enter the name and the price. For a borrowed item it is the price if it is lost.', 'Click Save.'], next: 'Pick it in Guest Requests. A paid service is also in the list of Add charge on a guest\'s bill.' },
+          how: ['Click Services & Items, then Add Item.', 'Choose the kind: a paid service, a free item, or a borrowed item that must come back.', 'Enter the name and the price. For a borrowed item it is the price if it is lost.', 'For things you can count, such as umbrellas, turn on Track stock and enter how many are in the hotel now.', 'Click Save.', 'When you buy new ones, click Buy items on top. Choose the items, and enter how many and the cost of one. The stock goes up by itself.', 'The supplier is optional. Without one it is saved as paid. With one you can pay later, and send bad items back.', 'Click Stock on the card to see the history, count, or remove damaged ones. Use Add stock for items you did not buy.'], next: 'Pick it in Guest Requests. A paid service is also in the list of Add charge on a guest\'s bill. What you bought is also in Inventory, under Goods Receive.' },
         { id: 'rb-hotel-billing', icon: 'fa-percent', name: 'Bill Settings', what: 'Service charge, taxes and the text printed on the bill.',
           how: ['Click Bill Settings.', 'Enter the service charge and tick the taxes to add.', 'Add your tax number and a thank you text if you want.'], next: 'New bookings use these settings. Bookings you already have keep their price.' },
         { id: 'rb-hotel-currency', icon: 'fa-money-bill-transfer', name: 'USD and EUR', what: 'Take payments in USD or EUR, and print the bill in it.',
           how: ['Click USD and EUR.', 'Enter what 1 USD and 1 EUR cost today. Leave one empty when you do not use it.', 'Click Save. Change it when the rate changes.'], next: 'Payment, Advance and Check out show buttons to choose the currency. Old payments keep their rate.' },
-        { id: 'rb-hotel-guest-page', icon: 'fa-qrcode', name: 'Guest Page', what: 'A page for the phone of the guest: Wi-Fi password, requests and problems. The guest scans the QR code in the room.',
-          how: ['Click Guest Page and tick Guest page is on.', 'Choose what guests can ask for, and enter the Wi-Fi and the reception phone.', 'Click QR codes, choose the rooms and click Print. Put each card in its room.', 'At check-in, give the guest the 4-digit code you see on the screen.'], next: 'What a guest sends rings and shows in Guest Requests, or under Problems in Housekeeping. The code stops working at check-out.' },
+        { id: 'rb-hotel-guest-page', icon: 'fa-qrcode', name: 'Guest Page', what: 'A page for the phone of the guest: Wi-Fi password, hotel information, requests, food orders, tours and taxis, the bill, and problems. The guest scans the QR code in the room.',
+          how: ['Click Guest Page and pick a template. The preview shows the page on a phone.', 'Under Guest services choose what guests can ask for, and which quick buttons they see, such as Late check-out. You can add your own, such as Extra pillow. Under Hotel information enter the Wi-Fi and the reception phone.', 'With a restaurant, tick Order food. Guests see the menus that are made for Room Service, or all dishes when there is none.', 'Tick Book a tour or taxi to show your list from Tours & Taxi. Tick My bill when guests may see their bill. They cannot pay or change it there.', 'Under Publish turn on Guest page is on, then click Save changes.', 'Under QR codes choose the rooms, the colour and the shape of the code, then click Print. Put each card in its room.', 'At check-in, give the guest the 4-digit code you see on the screen. You find it again on the guest card under In house.'], next: 'What a guest sends rings and shows in Guest Requests, or under Problems in Housekeeping. The code stops working at check-out, and the next guest gets a different one. The QR card stays in the room.' },
         { id: 'rb-hotel-messages', icon: 'fa-envelope', name: 'Message Settings', what: 'Texts for the emails and WhatsApp messages to guests, check-in times and hotel rules.',
           how: ['Click Message Settings.', 'Set the check-in and check-out times and write the hotel rules.', 'Change the message texts if you want.'], next: 'The texts are filled in for you when you send a message from a booking.' },
       ],
@@ -500,7 +523,7 @@ window.HotelGuide = (() => {
         { id: 'rb-hotel-walkin', icon: 'fa-person-walking-luggage', name: 'Walk-in', what: 'For a guest who comes without a booking and wants a room now.',
           how: ['Click Walk-in and choose the departure date.', 'Choose the room and enter the guest.', 'Click Book and choose room.', 'Choose a clean room and click Check in.'], next: 'The guest is checked in and shows under In house.' },
         { id: 'rb-hotel-requests', icon: 'fa-hand-holding', name: 'Guest Requests', what: 'For a guest in a room who calls for laundry, a towel, an iron or something else.',
-          how: ['Click Guest Requests, then New Request.', 'Choose the room, then click + next to each item the guest wants.', 'Click Done when it is finished. For an iron, click Given, and Returned when it is back. If it does not come back, click Lost.', 'New from room means the guest sent it with the QR code. Click Accept or Decline, and the guest sees your answer.'], next: 'A paid service goes on the guest\'s bill when you click Done. Free and borrowed items are not charged. Check out shows what is still open.' },
+          how: ['Click Guest Requests, then New Request.', 'Choose the room, then click + next to each item the guest wants.', 'Click Done when it is finished. For an iron, click Given, and Returned when it is back. If it does not come back, click Lost.', 'New from room means the guest sent it with the QR code. Click Accept or Decline, and the guest sees your answer.', 'For a food order, click See order, then Accept. It goes to the kitchen as a Room Service order. The Restaurant POS shows a red Room Orders button for it too.', 'For a tour or taxi, click See request. Call the provider, check the price, choose how the guest pays, then click Accept. It goes to Tours & Taxi.'], next: 'The stock changes by itself: Given and Done take it out, Returned puts it back, and a lost one is gone. A paid service goes on the guest\'s bill when you click Done. Free and borrowed items are not charged. Check out shows what is still open.' },
       ],
       legend: { title: 'What the colours mean', rows: [
         { color: '#4e8ef7', name: 'Arrives today', text: 'Get the room ready and wait for the guest.' },
@@ -515,6 +538,7 @@ window.HotelGuide = (() => {
           { icon: 'fa-hand-holding-dollar', b: 'The guest cannot pay it all', s: 'Enter what is paid now. The rest goes on the guest\'s customer credit.' },
           { icon: 'fa-calendar-minus', b: 'The guest leaves early', s: 'Change the departure date first if you want to charge fewer nights.' },
           { icon: 'fa-rotate-left', b: 'Wrong check-in', s: 'Open the booking and click Undo check-in. This works on the same day.' },
+          { icon: 'fa-qrcode', b: 'Guest page code', s: 'Each room has its own code on the guest card. It moves with the guest to another room. Somebody else knows it? Click the code to make a new one.' },
         ],
         tip: 'After check-out the bill is saved as a sale and the room goes on the cleaning list by itself.',
       },
@@ -560,6 +584,7 @@ window.HotelGuide = (() => {
         icon: 'fa-lightbulb', title: 'Good to know', lead: 'The app keeps count of who owes money.',
         points: [
           { icon: 'fa-calendar-plus', b: 'Together with a room', s: 'On the last step of New Booking, or in a saved booking, click Add taxi or tour.' },
+          { icon: 'fa-qrcode', b: 'Asked from the room', s: 'Guests can ask for a taxi or tour with the QR code. Click the red From Rooms button to accept or decline.' },
           { icon: 'fa-bell', b: 'Alerts in the bell', s: 'About 1 hour before a trip, when it has no driver, and when it is not marked as done.' },
           { icon: 'fa-receipt', b: 'No extra tax', s: 'Tours on the room bill get no service charge, tax or discount.' },
           { icon: 'fa-phone', b: 'Call the provider yourself', s: 'The app does not send a message to the driver or the provider.' },
@@ -573,7 +598,7 @@ window.HotelGuide = (() => {
       lead: 'Pick a report, choose the dates and read the answer. You cannot break anything here.',
       mock: () => reportScreen() + reportList(),
       items: [
-        { id: 'rb-hotel-reports', icon: 'fa-chart-column', name: 'Reports', what: 'Rooms sold, income, payments, bookings, discounts, commission and where your guests booked.',
+        { id: 'rb-hotel-reports', icon: 'fa-chart-column', name: 'Reports', what: 'Rooms sold, income, payments, bookings, discounts, commission, where your guests booked, and items you bought or lost.',
           how: ['Click Reports and choose one on top.', 'Choose the dates.', 'Click Download to save it as PDF or CSV.'], next: 'The numbers update by themselves about every minute.' },
         { id: 'rb-hotel-refresh', icon: 'fa-arrows-rotate', group: 'Data', name: 'Refresh', what: 'Loads the open hotel page again.',
           how: ['Click Refresh when another person changed something and you do not see it yet.'], next: 'The page and the red numbers show the newest data.' },

@@ -355,7 +355,8 @@ class GoodsReceiveNoteService
 
     /**
      * Save a GRN without a purchase order from checked lines: products
-     * (createDirect) or outsourced dishes (Restaurant's OutsourceGrnService).
+     * (createDirect), outsourced dishes (Restaurant's OutsourceGrnService) or
+     * hotel items (Hotel's HotelPurchaseService).
      *
      * @param  list<array<string, mixed>>  $lines
      */
@@ -403,7 +404,7 @@ class GoodsReceiveNoteService
                     'line_total'         => $line['line_total'],
                     'sort_order'         => $index,
                     'serial_numbers'     => $line['serial_numbers'] ?? null,
-                ] + array_intersect_key($line, ['menu_item_id' => 1, 'item_name' => 1, 'expires_on' => 1]));
+                ] + array_intersect_key($line, ['menu_item_id' => 1, 'hotel_item_id' => 1, 'item_name' => 1, 'expires_on' => 1]));
             }
 
             $this->recalculateTotals($grn);

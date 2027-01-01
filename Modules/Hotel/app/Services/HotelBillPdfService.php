@@ -47,6 +47,14 @@ class HotelBillPdfService
         ])->render();
     }
 
+    /** What stands before and after a number, for a page that works out prices itself. @return array{before: string, after: string} */
+    public function moneyParts(Business $business): array
+    {
+        [$before, $after] = explode('1,234.50', $this->money($business, 1234.5)) + ['', ''];
+
+        return compact('before', 'after');
+    }
+
     public function money(Business $business, float $amount): string
     {
         $currency = trim((string) $business->getSetting('business.currency', ''));

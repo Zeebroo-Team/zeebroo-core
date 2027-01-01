@@ -17,6 +17,9 @@ class GoodsReceiveNote extends Model
     /** Ready-made dishes of the Restaurant module; its lines are menu items. Null = products. */
     public const KIND_OUTSOURCE = 'outsource';
 
+    /** Umbrellas, towels and soft drinks of the Hotel module; its lines are hotel items. */
+    public const KIND_HOTEL = 'hotel';
+
     protected $fillable = [
         'business_id',
         'branch_id',
@@ -120,6 +123,11 @@ class GoodsReceiveNote extends Model
     public function isOutsourced(): bool
     {
         return $this->kind === self::KIND_OUTSOURCE;
+    }
+
+    public function isHotel(): bool
+    {
+        return $this->kind === self::KIND_HOTEL;
     }
 
     /** Paid more than the total is now, because goods went back: the supplier owes this. */

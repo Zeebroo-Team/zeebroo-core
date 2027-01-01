@@ -121,7 +121,7 @@ window.HotelBill = (() => {
       html: () => {
         const { items, booking: b } = w.bill;
         return `${items.length ? `<div class="hbk-head">Price list</div><div class="hbk-packs hbl-items">${items.map(i => `<button type="button" class="hbk-pack" aria-pressed="false" data-item="${i.id}">
-            <i class="fa fa-circle"></i><b>${escHtml(i.name)}</b><small>${escHtml(formatMoney(i.price))}</small></button>`).join('')}</div>` : ''}
+            <i class="fa fa-circle"></i><b>${escHtml(i.name)}</b><small>${escHtml(formatMoney(i.price) + (i.stock == null ? '' : i.stock > 0 ? ` - ${i.stock} left` : ' - none left'))}</small></button>`).join('')}</div>` : ''}
           <div class="rst-pow-grid"><label class="mac-field rst-pow-full">${req(items.length ? 'Charge, or type another one' : 'Charge')}<input type="text" class="po-field-input" id="hbl-name" maxlength="80" autocomplete="off" placeholder="Laundry, minibar, airport pickup..."></label>
           <label class="mac-field">${req('Price')}<input type="number" class="po-field-input" id="hbl-price" min="0" step="0.01" placeholder="0.00" data-wheel-blur></label>
           <label class="mac-field">${req('Quantity')}<input type="number" class="po-field-input" id="hbl-qty" min="0.01" step="any" value="1" data-wheel-blur></label>
@@ -149,10 +149,11 @@ window.HotelBill = (() => {
     remove: {
       title: () => 'Remove Charge', size: 'is-narrow', focus: () => '#hbl-reason',
       html: () => top('fa-circle-minus', w.charge.name, formatMoney(w.charge.total)) + reasonHtml('', ['Entered by mistake', 'Guest did not use it', 'Complaint'])
+        + (w.charge.from_stock ? '<div class="rss-group"><label class="rss-row rss-check"><span class="rss-row-lbl">Put it back in the stock</span><input type="checkbox" id="hbl-restock" checked></label></div>' : '')
         + '<p class="htl-hint">The reason is kept in the bill history.</p>',
       footer: () => btn('back', 'Back') + btn('save', 'Remove', 'po-btn-primary'),
       check: () => val('#hbl-reason') ? '' : 'Enter a reason.',
-      send: b => API.hotelRemoveCharge(b.id, w.charge.id, { reason: val('#hbl-reason'), today: today() }),
+      send: b => API.hotelRemoveCharge(b.id, w.charge.id, { reason: val('#hbl-reason'), today: today(), ...(w.charge.from_stock ? { restock: $('#hbl-restock').checked } : {}) }),
       done: () => 'Charge removed',
     },
 

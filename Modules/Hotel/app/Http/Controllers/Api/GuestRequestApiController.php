@@ -8,12 +8,14 @@ use Modules\Business\Models\Business;
 use Modules\Hotel\Models\HotelChargeItem;
 use Modules\Hotel\Models\HotelGuestRequest;
 use Modules\Hotel\Models\HotelStay;
+use Modules\Hotel\Services\HotelFoodOrderService;
 use Modules\Hotel\Services\HotelGuestRequestService;
+use Modules\Hotel\Services\HotelTourRequestService;
 
 /** Hotel > Guest Requests. Every answer has all open requests and one page of the finished ones. */
 class GuestRequestApiController extends HotelApiController
 {
-    public function __construct(private readonly HotelGuestRequestService $requests) {}
+    public function __construct(private readonly HotelGuestRequestService $requests, private readonly HotelFoodOrderService $food, private readonly HotelTourRequestService $tours) {}
 
     public function index(Request $request): JsonResponse
     {
@@ -38,7 +40,12 @@ class GuestRequestApiController extends HotelApiController
     public function accept(Request $request, int $guestRequest): JsonResponse
     {
         $business = $this->staff($request);
-        $this->requests->accept($business, $guestRequest, $this->by($request));
+        // Food and tours have their own window; an older app does not know it and answers here
+        match (HotelGuestRequest::where('business_id', $business->id)->whereKey($guestRequest)->value('kind')) {
+            HotelGuestRequest::FOOD => $this->food->accept($business, $guestRequest, $this->by($request)),
+            HotelGuestRequest::TOUR => $this->tours->accept($business, $guestRequest, [], $this->today($request), $this->by($request)),
+            default => $this->requests->accept($business, $guestRequest, $this->by($request)),
+        };
 
         return $this->answer($request, $business);
     }
@@ -106,7 +113,7 @@ class GuestRequestApiController extends HotelApiController
                 'guest'   => $s->guestName(),
             ]),
             'items' => HotelChargeItem::where('business_id', $business->id)->orderBy('name')->get()
-                ->map(fn (HotelChargeItem $i) => ['id' => (int) $i->id, 'name' => $i->name, 'kind' => $i->kind, 'price' => (float) $i->price]),
+                ->map(fn (HotelChargeItem $i) => ['id' => (int) $i->id, 'name' => $i->name, 'kind' => $i->kind, 'price' => (float) $i->price, 'stock' => $i->inStock()]),
         ]]);
     }
 
@@ -124,9 +131,12 @@ class GuestRequestApiController extends HotelApiController
             'kind'       => $r->kind,
             'price'      => (float) $r->price,
             'quantity'   => $r->quantity,
+            'stock'      => $r->item?->inStock(), // null: not tracked
             'note'       => $r->note,
             'status'     => $r->status,
             'charged'    => $r->charged === null ? null : (float) $r->charged,
+            'food'       => $r->kind === HotelGuestRequest::FOOD ? $this->food->lines($r) : null,
+            'tour'       => $r->kind === HotelGuestRequest::TOUR ? $this->tours->lines($r) : null,
             'from_guest' => (bool) $r->from_guest, // sent from the guest page
             'is_new'     => $r->isNew(), // to accept or decline
             'asked_by'   => $r->asked_by,
