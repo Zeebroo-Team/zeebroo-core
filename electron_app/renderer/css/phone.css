@@ -50,6 +50,7 @@
   #tb-biz-wrap, #tb-branch-wrap { display: none !important; }
   body.phone-on-home .tb-right { flex: 1; }
   body.phone-on-home #tb-biz-wrap { display: block !important; order: -1; margin-right: auto; min-width: 0; }
+  body.phone-on-home #tb-biz-wrap[style*="none"] { visibility: hidden; } /* name not loaded yet */
   #tb-biz-btn { max-width: 100%; height: 40px; gap: 8px; padding: 0; border: 0; background: none; }
   #tb-biz-btn > i:first-child { display: none; }
   #tb-biz-name { max-width: none; min-width: 0; font-size: 22px; font-weight: 700; letter-spacing: -.02em; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -432,6 +433,15 @@
     color: var(--text); font: inherit; font-size: 12px; font-weight: 500; cursor: pointer;
   }
   .phone-quick .phone-ico { width: 56px; height: 56px; border-radius: 18px; font-size: 21px; }
+
+  /* Placeholders until the plan and permissions are known */
+  .phone-wait { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; animation: fp-pulse 1.4s ease-in-out infinite; }
+  .phone-wait i, .phone-wait b { background: var(--border); }
+  .phone-wait i { width: 56px; height: 56px; border-radius: 18px; }
+  .phone-wait b { width: 44px; height: 9px; margin: 3px 0; border-radius: 5px; }
+  #phone-tabbar .phone-wait { flex: 1; height: 62px; gap: 5px; }
+  #phone-tabbar .phone-wait i { width: 22px; height: 22px; border-radius: 7px; }
+  #phone-tabbar .phone-wait b { width: 34px; height: 7px; }
   .phone-h { display: flex; align-items: center; justify-content: space-between; margin: 26px 0 10px; font-size: 17px; font-weight: 700; letter-spacing: -.01em; color: var(--text); }
   .phone-h button { padding: 6px 0 6px 16px; border: 0; background: none; color: var(--accent); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
   .phone-empty { padding: 26px 20px; text-align: center; font-size: 14px; color: var(--text-muted); }
@@ -631,7 +641,7 @@
 }
 
 @media (max-width: 640px) and (prefers-reduced-motion: reduce) {
-  #phone-more, #ribbon #ribbon-body { animation: none !important; }
+  #phone-more, #ribbon #ribbon-body, .phone-wait { animation: none !important; }
 }
 
 @media (max-width: 350px) {

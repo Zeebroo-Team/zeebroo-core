@@ -163,8 +163,16 @@
   };
   const setTools = open => body.classList.toggle('phone-tools-open', open);
 
+  // Until the plan and permissions are known, sections and shortcuts are grey placeholders.
+  const loading = () => shell.classList.contains('features-loading');
+  const placeholders = count => Array.from({ length: count }, () => {
+    const box = el('span', { className: 'phone-wait' }, el('i'), el('b'));
+    box.setAttribute('aria-hidden', 'true');
+    return box;
+  });
+
   function sections() {
-    if (shell.classList.contains('features-loading')) return [];
+    if (loading()) return [];
     return [...nav.querySelectorAll('.sb-nav-item[data-tab]')]
       .filter(item => item.style.display !== 'none')
       .map(item => ({
@@ -199,11 +207,13 @@
       return b;
     };
     bar.replaceChildren(
+      ...(loading() ? placeholders(4) : []),
       ...main.map(s => button(s.icon, SHORT_NAMES[s.tab] || s.name, !open && s.active, () => goTo(s.tab), s.tab === 'pos' ? 'is-main' : '')),
       button('fa fa-grip', 'More', open || (!!active && !main.includes(active)), () => setMore(!open)),
     );
 
-    const onHome = active?.tab === 'home';
+    // Not from the section list: that is empty while loading, and the desktop Home would show.
+    const onHome = homePanel.classList.contains('active');
     const root = onHome && homeView() === overview;
     body.classList.toggle('phone-home-root', root);
     body.classList.toggle('phone-on-home', root && !open);
@@ -360,9 +370,9 @@
       el('div', { className: 'phone-hello', textContent: `${greeting} · ${date}` }),
       ...(todayFailed ? [] : [drawHero()]),
       ...drawNotices(),
-      el('div', { className: 'phone-quick' }, ...quick.map(([label, iconClass, color, , source]) => el('button', {
+      el('div', { className: 'phone-quick' }, ...(loading() ? placeholders(8) : quick.map(([label, iconClass, color, , source]) => el('button', {
         type: 'button', onclick: () => source.click(),
-      }, tint(iconClass, color), label))),
+      }, tint(iconClass, color), label)))),
       ...(!today ? [] : [
         heading('Recent sales', recent.length && can('sales') ? 'See all' : '', () => goTo('sales')),
         el('div', { className: 'phone-list' }, ...(recent.length

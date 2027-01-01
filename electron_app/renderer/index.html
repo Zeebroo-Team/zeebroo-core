@@ -3304,7 +3304,8 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 <script src="js/react-dom.min.js"></script>
 <script src="js/reactflow.umd.js"></script>
 </head>
-<body>
+<!-- phone-home-root: a phone never shows the desktop Home, also before js/phone.js has loaded (it updates this class) -->
+<body class="phone-home-root">
 
 <!-- ── Login Screen ──────────────────────────────────────────────────── -->
 <div id="login-screen">
