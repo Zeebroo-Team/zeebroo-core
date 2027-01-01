@@ -550,3 +550,109 @@
     }, 60);
   });
 })();
+
+
+/**
+ * Rows that scroll sideways (tabs, chips, totals): a < or > arrow on each side
+ * that has more to show. The arrows sit beside the row, not in it, because most
+ * rows are redrawn by their own page. Styles: .phone-arrow in css/phone.css.
+ */
+(() => {
+  const ROWS = [
+    '.fin-subnav', '.inv-subnav', '.home-subnav', '#pos-tabs', '#pos-mode-bar', '#category-filter', '#service-category-filter',
+    '#rst-pos-cats', '.rst-tbl-tabs-scroll', '#sal-txn-datebar', '.sal-datebar', '.sal-kpi-bar', '.pc-kpi-bar', '.qt-stats',
+    '.qt-chips', '.sinst-chips', '.po-status-filter', '.grn-payment-filter', '#inv-cat-filter', '.svc-chip-bar',
+    '.srp-reports', '.srp-tabs', '.crm-relation-bar .inv-tabs', '#crm-dash-range', '.crm-rep-ranges', '.crm-rep-side-scroll',
+    '.mac-side-list', '.psm-nav', '.osm-nav', '.mp-ib-nav', '.prod-modal-tabs', '.rst-mi-right-tabs', '.csv-step-track',
+    '.dim-steps', '#backstage-sidebar',
+  ].join(',');
+  const SIZE = 20; // same as .phone-arrow in css/phone.css
+  const arrows = new Map(); // row -> { left, right }
+  const watched = new WeakSet();
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+
+  function makeArrow(row, side) {
+    // Not a <button>: pages style the buttons beside their rows. Hidden from screen readers, which reach the whole row anyway.
+    const arrow = document.createElement('phone-arrow');
+    arrow.className = `phone-arrow is-${side}`;
+    arrow.setAttribute('aria-hidden', 'true');
+    arrow.innerHTML = `<i class="fa fa-chevron-${side}"></i>`;
+    arrow.style.setProperty('margin', '0', 'important');
+    arrow.addEventListener('mousedown', e => e.preventDefault()); // keep the focus where it is
+    arrow.addEventListener('click', e => {
+      e.stopPropagation(); // a click on the page scrolls the chosen tab back into sight
+      row.scrollBy({ left: (side === 'left' ? -0.7 : 0.7) * row.clientWidth, behavior: calm.matches ? 'auto' : 'smooth' });
+    });
+    return arrow;
+  }
+
+  function place(row) {
+    const pair = arrows.get(row);
+    if (!pair) return;
+    const max = row.scrollWidth - row.clientWidth;
+    const scrolls = PHONE_SCREEN.matches && row.clientWidth > SIZE * 3 && max > 4 && /auto|scroll/.test(getComputedStyle(row).overflowX);
+    const on = { left: scrolls && row.scrollLeft > 4, right: scrolls && row.scrollLeft < max - 4 };
+    for (const side of ['left', 'right']) {
+      pair[side].classList.toggle('is-on', on[side]);
+      row.classList.toggle(`phone-more-${side}`, on[side]);
+    }
+    if (!scrolls) return;
+    const css = getComputedStyle(row);
+    const top = parseFloat(css.paddingTop) || 0;
+    const bottom = parseFloat(css.paddingBottom) || 0;
+    const y = row.offsetTop + row.clientTop + top + (row.clientHeight - top - bottom - SIZE) / 2;
+    const gap = parseFloat(css.paddingLeft) >= 12 ? 8 : 0;
+    pair.left.style.top = pair.right.style.top = `${Math.round(y)}px`;
+    pair.left.style.left = `${row.offsetLeft + gap}px`;
+    pair.right.style.left = `${row.offsetLeft + row.offsetWidth - SIZE - gap}px`;
+  }
+
+  // Rows whose size, place or contents changed
+  const waiting = new Set();
+  const queue = row => {
+    if (!waiting.size) requestAnimationFrame(() => { const rows = [...waiting]; waiting.clear(); rows.forEach(place); });
+    waiting.add(row);
+  };
+  const sizes = new ResizeObserver(changes => {
+    for (const { target } of changes) {
+      if (arrows.has(target)) queue(target);
+      if (arrows.has(target.parentElement)) queue(target.parentElement);
+      for (const near of target.parentElement?.children || []) if (arrows.has(near)) queue(near);
+    }
+  });
+  const watch = node => { if (!watched.has(node) && node.nodeName !== 'PHONE-ARROW') { watched.add(node); sizes.observe(node); } };
+
+  function scan() {
+    for (const [row, pair] of arrows) {
+      if (row.isConnected && pair.left.parentElement === row.parentElement && pair.right.parentElement === row.parentElement) continue;
+      pair.left.remove();
+      pair.right.remove();
+      if (!row.isConnected) arrows.delete(row);
+    }
+    document.querySelectorAll(ROWS).forEach(row => {
+      let pair = arrows.get(row);
+      if (!pair) {
+        pair = { left: makeArrow(row, 'left'), right: makeArrow(row, 'right') };
+        arrows.set(row, pair);
+        if (!watched.has(row)) row.addEventListener('scroll', () => queue(row), { passive: true });
+      }
+      if (!pair.left.isConnected) {
+        row.parentElement.classList.add('phone-arrow-host');
+        row.after(pair.left, pair.right);
+      }
+      watch(row);
+      [...row.children, ...row.parentElement.children].forEach(watch);
+      queue(row);
+    });
+  }
+
+  let scanning = false;
+  const scanSoon = () => {
+    if (scanning || !PHONE_SCREEN.matches) return;
+    scanning = true;
+    requestAnimationFrame(() => { scanning = false; scan(); });
+  };
+  new MutationObserver(scanSoon).observe(document.body, { childList: true, subtree: true });
+  PHONE_SCREEN.addEventListener('change', () => { scanSoon(); arrows.forEach((_, row) => queue(row)); });
+  scanSoon();
+})();
