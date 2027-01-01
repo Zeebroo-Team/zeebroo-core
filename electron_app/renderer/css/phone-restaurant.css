@@ -1,0 +1,296 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   Restaurant on a phone: orders, tables, reservations, menus, menu items,
+   categories, kitchen, wastage, reports and their windows. Loaded after the
+   other phone files; the same 640px limit, so the desktop app is not touched.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+@media (max-width: 640px) {
+  #panel-restaurant > div, #panel-restaurant .finance-cards-wrap { background: var(--bg); }
+
+  /* ── Search with a + beside it, the filters share the row under it ── */
+  #panel-restaurant .finance-toolbar > .finance-search-wrap { flex: 1 1 calc(100% - 56px) !important; min-width: 0 !important; }
+  #panel-restaurant .finance-toolbar > .finance-create-btn {
+    order: 1; flex: 0 0 46px; width: 46px; height: 46px; padding: 0; gap: 0; justify-content: center; border-radius: 14px; font-size: 0;
+  }
+  #panel-restaurant .finance-toolbar > .finance-create-btn i { margin: 0; font-size: 17px; }
+  #panel-restaurant .finance-toolbar > :is(select, .ss) { order: 2; flex: 1 1 calc(50% - 5px); width: 0; min-width: 0; max-width: none; }
+  #panel-restaurant .finance-toolbar > .ss .ss-trigger { width: 100%; height: 42px; border-color: transparent; border-radius: 12px; }
+  #panel-restaurant .finance-toolbar > .rst-mi-status-tabs { order: 3; flex: 1 1 100%; gap: 3px; padding: 3px; border-radius: 12px; background: var(--surface3); }
+  #panel-restaurant .rst-mi-status-tab { flex: 1 1 0; height: 34px; padding: 0 6px; border: 0; border-radius: 9px; font-size: 13px; }
+
+  /* Status and date chips: one swipe row (arrows: js/phone.js) */
+  #panel-restaurant .rst-status-tabs { gap: 8px; padding: 0 16px 12px; border: 0; background: var(--bg); scrollbar-width: none; }
+  #panel-restaurant .rst-status-tabs::-webkit-scrollbar { display: none; }
+  #panel-restaurant .rst-status-tab { height: 34px; padding: 0 14px; border-color: transparent; border-radius: 17px; font-size: 13px; }
+  #panel-restaurant .rst-status-tab:not(.active) { background: var(--surface); }
+  #panel-restaurant .rst-tab-cnt { min-width: 18px; height: 18px; border-radius: 9px; font-size: 11px; }
+
+  /* ── Lists ── */
+  #panel-restaurant .finance-cards-area { gap: 10px; padding: 2px 16px 16px; }
+  #panel-restaurant :is(.rst-order-row, .rsv-row, .rst-mc-card, .rst-mi-card, .rwg-row) { border-color: transparent; border-radius: var(--card-r); box-shadow: var(--card-shadow); }
+  #panel-restaurant .finance-footer { height: auto; min-height: 0; padding: 6px 16px 10px; line-height: 1.4; }
+  #panel-restaurant .finance-footer:has(> .htl-pager:empty) { display: none; }
+  #panel-restaurant .htl-pager { gap: 8px; }
+  #panel-restaurant .htl-pager-nav button { min-width: 36px; height: 36px; border-radius: 10px; }
+  #panel-restaurant .htl-pager-size { margin-left: auto; gap: 0; font-size: 0; } /* the word Show would need a second row */
+  #panel-restaurant .htl-pager-size select { height: 36px; border-radius: 10px; }
+  #panel-restaurant :is(.rst-order-cust, .rst-order-table) { font-size: 13px; }
+  #panel-restaurant :is(.rst-order-time, .rst-order-type-lbl) { font-size: 12px; }
+  .rst-order-row > .rst-order-info:empty { display: none; }
+
+  /* ── Tables: two in a row. The floor plan is wider than a phone and is arranged on a bigger screen ── */
+  #rst-tables-view .rt-toolbar { padding: 0 16px 12px; border: 0; background: var(--bg); }
+  #rst-tables-view :is(.rt-legend, #rt-edit-btn) { display: none !important; } /* the strip below names the colours */
+  #rst-tables-view .rt-btn { height: 44px; border-radius: 12px; font-size: 14px; }
+  #rst-tables-view .rt-floor-wrap { padding: 2px 16px 16px; }
+  #rt-floor { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; gap: 10px; min-width: 0; min-height: 0; border: 0; background: none; }
+  #rt-floor > .rt-card { position: static; justify-content: center; min-width: 0; padding: 12px 8px; border-radius: var(--card-r); }
+  #rt-floor > .rt-card > svg { max-width: 100%; }
+  #rt-floor .rt-card-name { max-width: 100%; margin-top: 6px; overflow: hidden; text-overflow: ellipsis; font-size: 15px; }
+  #rt-floor .rt-card-cap { font-size: 12.5px; }
+  #rt-floor .rt-card-status { margin-top: 6px; padding: 3px 10px; font-size: 10.5px; }
+  #rt-floor .rbk-card { max-width: 100%; font-size: 12px; white-space: normal; text-align: center; }
+  #rt-floor > .rt-empty { position: static; grid-column: 1 / -1; padding: 70px 20px; transform: none; }
+  #rt-strip { flex-wrap: wrap; gap: 6px 16px; height: auto; padding: 8px 16px 10px; border: 0; background: var(--bg); font-size: 13px; }
+
+  /* ── Reservations and menus ── */
+  #panel-restaurant .rsv-name { white-space: normal; overflow-wrap: anywhere; font-size: 15px; }
+  #panel-restaurant .rsv-when { width: auto; }
+  #panel-restaurant .rsv-meta { gap: 4px 14px; margin-top: 5px; font-size: 13px; }
+  #panel-restaurant .rsv-notes { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; margin-top: 6px; white-space: normal; font-size: 13px; line-height: 1.4; }
+  #panel-restaurant .rsv-acts { flex-wrap: wrap; gap: 8px; margin-top: 2px; }
+  #panel-restaurant .rsv-acts .rsv-btn { min-width: 0; padding: 0 6px; border-radius: 12px; font-size: 13.5px; white-space: nowrap; }
+  #panel-restaurant .rsv-acts .rsv-btn:not(.primary) { border-color: transparent; background: var(--surface2); }
+  #panel-restaurant .rsv-acts .rsv-btn.icon { flex: 0 0 44px; padding: 0; }
+  #panel-restaurant .rsv-acts .rsv-btn.icon.danger { color: #ef4444; }
+  #rst-reservations-area .rsv-row > .rsv-info { grid-area: 1 / 2 / 2 / -1; }
+  #rst-reservations-area .rsv-row > .rst-status-badge { grid-area: 1 / 3; }
+  #rst-reservations-area .rsv-name { padding-right: 96px; }
+  #rst-reservations-area .rsv-acts:has([data-rsv-act="no_show"]) > .primary { flex-basis: 100%; } /* five buttons: two rows */
+  /* A menu has seven buttons: the two with words first, the icons under them */
+  #rmn-area .rsv-acts .rsv-btn:not(.icon) { order: -1; flex: 1 1 calc(50% - 4px); }
+  #rmn-area .rsv-acts .rsv-btn.icon { flex: 1 1 0; }
+  #rmn-area .rsv-row > .rsv-info { grid-area: 1 / 1 / 2 / -1; }
+  #rmn-area .rsv-row > .rmn-badge { grid-area: 1 / 2; align-self: start; }
+  #rmn-area .rsv-name { padding-right: 104px; }
+
+  /* ── Menu items: picture, name and price in a row ── */
+  #rst-menu-items-view > div:has(> #rst-mi-grid), #rst-menu-cats-view > div:has(> #rst-mc-grid) { padding: 2px 16px 16px !important; }
+  #rst-mi-grid, #rst-mc-grid { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  #rst-mi-grid > .rst-mi-card { display: grid; grid-template-columns: 76px minmax(0, 1fr); grid-template-rows: 1fr auto; gap: 6px 12px; padding: 12px; overflow: visible; }
+  #rst-mi-grid .rst-mi-card-thumb { grid-row: 1 / 3; width: 76px; height: 76px; border-radius: 12px; overflow: hidden; }
+  #rst-mi-grid .rst-mi-card-body { padding: 0; gap: 5px; }
+  #rst-mi-grid .rst-mi-card-name { white-space: normal; overflow-wrap: anywhere; font-size: 15px; }
+  #rst-mi-grid .rst-mi-card-cat { font-size: 10.5px; }
+  #rst-mi-grid .rst-mi-card-prep { font-size: 12px; }
+  #rst-mi-grid .rst-mi-card-tag { font-size: 11px; padding: 2px 8px; }
+  #rst-mi-grid .rst-mi-card-footer { padding: 0; border: 0; }
+  #rst-mi-grid .rst-mi-card-price { font-size: 15px; }
+  #rst-mi-grid .rst-mi-card-footer > div { gap: 8px !important; }
+  #rst-mi-grid .rst-mi-avail-badge { padding: 3px 8px; font-size: 10px; }
+  #rst-mi-grid .rst-mi-toggle-btn { width: 40px; height: 36px; border-color: transparent; border-radius: 10px; font-size: 14px; }
+  #rst-mc-grid .rst-mc-card-name { white-space: normal; overflow-wrap: anywhere; font-size: 15px; }
+  #rst-mc-grid :is(.rst-mc-card-desc, .rst-mc-card-meta) { font-size: 12.5px; }
+
+  /* ── Kitchen: the chips on one row, Live and refresh under them ── */
+  #rst-kitchen-view .kds-toolbar { flex-wrap: wrap; gap: 8px; padding: 0 16px 10px; border: 0; background: var(--bg); }
+  #rst-kitchen-view .kds-filter-tabs { flex: 1 1 100%; min-width: 0; gap: 8px; overflow: auto hidden; scrollbar-width: none; }
+  #rst-kitchen-view .kds-filter-tabs::-webkit-scrollbar { display: none; }
+  #rst-kitchen-view .kds-filter-tab { height: 36px; padding: 0 14px; border-color: transparent; border-radius: 18px; background: var(--surface); font-size: 13px; }
+  #rst-kitchen-view .kds-filter-tab.active { background: var(--accent); color: #fff; }
+  #rst-kitchen-view .kds-filter-tab.active .kds-tab-cnt { background: rgba(255,255,255,.28); }
+  #rst-kitchen-view .kds-toolbar-right { flex: 1 1 100%; }
+  #rst-kitchen-view :is(.kds-live-dot, .kds-last-updated) { font-size: 12.5px; }
+  #rst-kitchen-view .kds-icon-btn { width: 40px; height: 36px; margin-left: auto; border-color: transparent; border-radius: 12px; background: var(--surface); }
+  #kds-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 4px 16px 16px; }
+  #kds-grid .kds-ticket { border-radius: var(--card-r); }
+  #kds-grid .kds-ticket-hdr { flex-wrap: wrap; }
+  #kds-grid .kds-ticket-num { white-space: nowrap; font-size: 15px; }
+  #kds-grid :is(.kds-item-name, .kds-item-qty) { font-size: 15px; }
+  #kds-grid .kds-item-name { min-width: 0; overflow-wrap: anywhere; }
+  #kds-grid .kds-item-note { font-size: 12.5px; }
+  #kds-grid .kds-ticket-meta { font-size: 13px; }
+  #kds-grid .kds-btn { height: 44px; border-radius: 12px; font-size: 14px; }
+
+  /* ── Wastage ── */
+  #rwg-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 2px 16px 12px; }
+  #rwg-tiles .rwg-tile { border-color: transparent; border-radius: var(--card-r); box-shadow: var(--card-shadow); }
+  #rwg-tiles .rwg-tile b { white-space: normal; overflow-wrap: anywhere; line-height: 1.25; }
+  #rwg-list .rwg-row { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; gap: 8px 12px; padding: 14px 16px; }
+  #rwg-list .rwg-ico { grid-area: 1 / 1; width: 38px; height: 38px; }
+  #rwg-list .rwg-main { grid-area: 1 / 2; }
+  #rwg-list .rwg-title { white-space: normal; overflow-wrap: anywhere; font-size: 15px; }
+  #rwg-list .rwg-sub { flex-wrap: wrap; gap: 2px 10px; font-size: 12.5px; }
+  #rwg-list .rwg-value { grid-area: 1 / 3; align-self: start; min-width: 0; font-size: 15px; }
+  #rwg-list .rwg-reason { grid-area: 2 / 2; justify-self: start; max-width: 100%; font-size: 12px; }
+  #rwg-list .rwg-time { grid-area: 2 / 3; align-self: center; font-size: 12px; }
+  /* Own dates: under the chips, not at the far end of them */
+  #rwg-periods:has(> #rwg-custom:not([style*="none"])) { flex-wrap: wrap; gap: 6px; overflow: visible; }
+  #rwg-periods:has(> #rwg-custom:not([style*="none"])) > .rst-status-tab { height: 30px; padding: 0 9px; font-size: 12px; }
+  #rwg-custom, #rrp-custom { order: 5; flex: 1 1 100%; gap: 8px; margin: 0; font-size: 13px; }
+  :is(#rwg-custom, #rrp-custom) input { flex: 1 1 0; width: 0; height: 42px; padding: 0 10px; border-color: transparent; border-radius: 12px; }
+
+  /* ── Reports: dates, order type and download on one row ── */
+  #rst-reports-view #rrp-pages { flex: 1 1 100%; border-radius: 12px; }
+  #rst-reports-view #rrp-pages button { height: 34px; border-radius: 9px; font-size: 13px; }
+  #rst-reports-view .rrp-toolbar > :is(select, .ss) { flex: 1 1 0; }
+  #rst-reports-view .rrp-dl { order: 3; flex: 0 0 46px; }
+  #rrp-download { width: 46px; height: 42px; padding: 0; border-color: transparent; border-radius: 12px; font-size: 0; }
+  #rrp-download i { font-size: 15px; }
+  #rst-reports-view .rrp-dl-menu button { min-height: 44px; font-size: 14px; }
+  #rrp-live { order: 6; flex: 1 1 100%; margin: 0; }
+  #rrp-body { padding: 2px 16px 24px; }
+  #rrp-body .rst-status-tab { height: 32px; }
+  #rrp-body :is(.rrp-tile, .rrp-card) { border-color: transparent; border-radius: var(--card-r); box-shadow: var(--card-shadow); }
+  #rrp-body .rrp-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #rrp-body .rrp-tile b { font-size: 18px; }
+  #rrp-body .rrp-tile:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  #rrp-body .rrp-panels { grid-template-columns: minmax(0, 1fr); }
+  #rrp-body .rrp-target { margin: 0; flex: 1 1 100%; }
+
+  /* ── New Order: the menu picker on top, its categories in one swipe row ── */
+  .rom-window .rom-bar { flex-direction: column-reverse; align-items: stretch; gap: 10px; padding: 12px 16px; }
+  .rom-window .rom-bar .ss { width: 100%; }
+  .rom-window .rom-bar .ss-trigger { height: 42px; border-radius: 12px; }
+  .rom-window .rst-om-cat-tabs { flex-wrap: nowrap; gap: 8px; max-height: none; overflow: auto hidden; scrollbar-width: none; }
+  .rom-window .rst-om-cat-tabs::-webkit-scrollbar { display: none; }
+  .rom-window .rst-om-cat-tab { flex-shrink: 0; height: 36px; padding: 0 14px; border-radius: 18px; font-size: 13px; }
+  .rom-window .rst-om-cat-tab:not(.active) { background: var(--mac-panel); }
+  .rom-window .rst-om-type { height: 36px; font-size: 13.5px; }
+  .rom-window .rst-om-menu-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 14px 16px; }
+  .rom-window .rst-om-line-name { white-space: normal; overflow-wrap: anywhere; }
+  .rom-window :is(.rst-om-qty-btn, .rst-om-line-del) { width: 36px; height: 36px; }
+  .rom-window .rst-om-qty-val { min-width: 24px; font-size: 14px; }
+
+  /* ── An order's buttons ── */
+  #rst-od-actions { gap: 8px; }
+  #rst-od-actions > .rst-od-action-btn { flex: 1 1 40%; min-height: 46px; border-radius: 12px; font-size: 14px; }
+  #rst-od-modal .rst-od-item-name { min-width: 0; overflow-wrap: anywhere; }
+
+  /* ── Add and edit a menu item ── */
+  .rst-mi-modal-inner .rst-mi-modal-left { padding: 16px; }
+  .rst-mi-modal-inner .rst-mi-modal-right { padding: 16px; }
+  .rst-mi-modal-inner .rst-mi-img-thumb { flex-shrink: 0; width: 96px; height: 96px; }
+  .rst-mi-modal-inner .rst-mi-img-actions button { min-height: 36px; padding: 0 14px; border-radius: 10px; font-size: 13px; }
+  .rst-mi-modal-inner .rds-mi-open { min-height: 32px; font-size: 13px; }
+  .rst-mi-modal-inner .rst-mi-cat-check { min-height: 40px; font-size: 14px; }
+  .rst-mi-modal-inner .rst-mi-cat-check input { width: 18px; height: 18px; }
+  .rst-mi-modal-inner :is(.rds-prices-head, .rds-prices-row) { grid-template-columns: minmax(0, 1fr) 84px 84px; }
+  .rst-mi-modal-inner .rds-prices-name > span:last-child { white-space: normal; line-height: 1.25; }
+  .rst-mi-modal-inner .rds-prices-row input.rt-form-input { padding: 7px; }
+
+  /* ── Add and edit a menu ── */
+  .rmn-window .rmn-days button { height: 40px; border-radius: 10px; font-size: 12.5px; }
+  .rmn-window #rmn-times { gap: 12px; }
+  .rmn-window #rmn-times label { flex: 1 1 0; flex-direction: column; align-items: stretch; min-width: 0; padding: 8px 0; }
+  .rmn-window #rmn-times input { width: 100%; box-sizing: border-box; padding: 0 10px; }
+  .rmn-window .rmn-seg { width: 100%; }
+  .rmn-window .rmn-seg button { flex: 1 1 0; height: 34px; font-size: 13px; }
+  .rmn-window #rmn-item-search[style*="hidden"] { display: none; }
+  .rmn-window .rmn-item { gap: 8px; min-height: 44px; font-size: 14px; }
+  .rmn-window .rmn-item-name { white-space: normal; line-height: 1.3; }
+  .rmn-window .rmn-item input[type="number"] { width: 92px; }
+  .rmn-window .rmn-list input[type="checkbox"] { width: 18px; height: 18px; }
+  .rmn-window .rmn-grip { width: 32px; height: 40px; }
+
+  /* ── Kitchen Display Settings: the state of the screen, its button under it ── */
+  /* The small preview left no room for the settings: Big preview opens it. Customer Display has the same panel. */
+  .cdm-window .cdm-aside { flex-shrink: 0; padding: 10px 16px; overflow: visible; }
+  .cdm-window .cdm-aside > :not(.cdm-prev-head) { display: none !important; }
+  .cdm-window .cdm-prev-big-btn { min-height: 38px; padding: 0 14px; border-radius: 10px; }
+  .cdm-big-panel { width: calc(100vw - 24px); height: auto; max-height: calc(100dvh - 32px); border-radius: 18px; }
+  .cdm-big-head { flex-wrap: wrap; gap: 10px; }
+  .cdm-big-title { flex: 1 1 0; min-width: 0; }
+  .cdm-big-head .cdm-prev-chips { order: 3; flex: 1 1 100%; margin: 0; }
+  .cdm-big-head .cdm-chip { min-height: 34px; padding: 0 12px; }
+  .cdm-big-stage { flex: none; height: calc((100vw - 56px) * .5625 + 14px); } /* the screen takes its size from this */
+  .cdm-window .cdm-status { flex-wrap: wrap; }
+  .cdm-window .cdm-status > div { flex: 1 1 0; min-width: 0; }
+  .cdm-window .cdm-status > span:last-child { flex: 1 1 100%; margin: 0 !important; }
+  .cdm-window .cdm-status > span:last-child > button { flex: 1 1 0; justify-content: center; min-height: 42px; border-radius: 12px; }
+
+  /* ── Outsourced GRNs: search on its own row ── */
+  .ros-window .ros-filters { flex-wrap: wrap; }
+  .ros-window .ros-filters .rpr-seg, .ros-window .ros-filters [role="radiogroup"] { flex: 1 1 100%; }
+  .ros-window .ros-filters > .rso-search { flex: 1 1 100%; }
+  .ros-window .ros-filters > :is(.ss, .rss-select:not(.ss-native)) { flex: 1 1 0; width: 0; min-width: 0; }
+
+  /* ── Kitchen printers: the printer and its paper under the label ── */
+  .rkp-window .rss-row:has(> .rkp-printer) { flex-wrap: wrap; gap: 8px; padding-top: 10px; padding-bottom: 10px; }
+  .rkp-window .rkp-printer { flex: 1 1 100%; }
+  .rkp-window .rkp-printer .ss:not(:has(> [data-rkp-paper])) { flex: 1 1 0; width: 0; }
+  .rkp-window :is(.rkp-test, .rkp-icon-btn) { min-height: 40px; min-width: 40px; }
+  .rkp-window .rkp-cats { gap: 8px; }
+  .rkp-window .rkp-chip { min-height: 34px; padding: 0 12px; border-radius: 17px; font-size: 13px; }
+
+  /* ── Restaurant POS: tables and order types as pills ── */
+  .rst-tbl-tabs-bar { padding: 4px 16px 8px; border: 0; background: var(--bg); }
+  .rst-tbl-tabs-scroll { gap: 8px; }
+  #rst-tbl-pill { display: none; }
+  .rst-tbl-tab, .rst-tbl-add-hint { height: 36px; padding: 0 14px; border-radius: 18px; background: var(--surface); color: var(--text); font-size: 14px; }
+  .rst-tbl-tab.active, .has-pill > .rst-tbl-tab.active { background: var(--accent); color: #fff; }
+  .rst-tbl-tab.active .rst-tbl-dot { box-shadow: 0 0 0 2px #fff; }
+  .rst-tbl-tab.active .rst-tbl-cnt { background: #fff; color: var(--accent); }
+  .rst-tbl-tab.active .rst-tbl-part { background: rgba(255,255,255,.25); color: #fff; }
+
+  /* ── Restaurant POS menu: less above and below the dishes ── */
+  #rst-pos-search-bar { padding: 3px 16px 8px; border: 0; background: var(--bg); }
+  #rst-pos-search-bar > i { top: 17px; left: 28px; }
+  #rst-pos-search-bar .ss { flex-basis: 90px; }
+  #rst-pos-search { padding-left: 34px; border-radius: 12px; background: var(--surface); font-size: 16px; }
+  #rst-pos-cats { padding: 0 16px 8px; border: 0; background: var(--bg); }
+  #rst-pos-grid { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); padding: 4px 16px 12px; }
+  .rst-pos-card { padding: 10px; gap: 3px; border-radius: 14px; }
+  .rst-pos-card-icon { width: calc(100% + 20px); height: 64px; margin: -10px -10px 4px; font-size: 24px; }
+  .rst-pos-card-name { font-size: 14px; }
+  .rst-pos-card-cat { font-size: 11.5px; }
+  #phone-order-bar { height: 48px; margin: 6px 16px 10px; border-radius: 16px; }
+
+  /* ── Restaurant POS order: customer and phone share one row, so more dishes fit ── */
+  #rst-pos-cart-hdr { height: 52px; }
+  #rst-pos-cart-hdr :is(#roo-back, #roo-new, #rst-pos-move-btn) { width: 40px; height: 40px; }
+  .rst-pos-hdr-left { overflow: hidden; }
+  .rst-pos-field-row:has(> :is(#rst-pos-cust, #rst-pos-phone)) { position: relative; box-sizing: border-box; width: 56%; height: 56px; padding: 6px 4px 6px 12px; border: 0; }
+  .rst-pos-field-row:has(> #rst-pos-phone) { width: 44%; margin: -56px 0 0 56%; padding: 6px 12px 6px 4px; }
+  .rst-pos-field-row > :is(#rst-pos-cust, #rst-pos-phone) { width: 0; min-width: 0; padding-left: 32px; }
+  .rst-pos-field-row:has(> :is(#rst-pos-cust, #rst-pos-phone)) > .rst-pos-field-lbl { position: absolute; margin-left: 11px; min-width: 0; font-size: 0; pointer-events: none; }
+  .rst-pos-field-row:has(> :is(#rst-pos-cust, #rst-pos-phone)) > .rst-pos-field-lbl i { font-size: 13px; }
+  #rst-pos-room { min-height: 44px; font-size: 15px; }
+  .rds-card { height: 40px; border-radius: 10px; font-size: 12.5px; }
+
+  .rst-poi-row { border-radius: 12px; }
+  .rst-poi-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; font-size: 14px; }
+  .rst-poi-price { font-size: 13px; }
+  .rst-poi-qty-ctrl { gap: 2px; }
+  .rst-poi-qbtn { width: 36px; height: 36px; border-radius: 10px; font-size: 17px; }
+  .rst-poi-notes-input { height: 36px; padding: 0 10px; border-radius: 9px; font-size: 16px; }
+  .rst-poi-del { width: 40px; height: 40px; margin: 0 2px 0 -6px; border-radius: 10px; font-size: 15px; }
+  .rst-poi-row.ordered-row .rst-poi-del { opacity: 1; }
+  .rst-poi-status-badge { font-size: 11px; letter-spacing: 0; }
+  body:not(.dark) .rst-poi-status-badge.pending { color: #b45309; }
+  body:not(.dark) .rst-poi-status-badge.preparing { color: #4338ca; }
+  body:not(.dark) .rst-poi-status-badge.ready { color: #15803d; }
+  body:not(.dark) .rst-poi-status-badge.served { color: #475569; }
+
+  #rst-pos-footer { padding: 8px 16px; }
+  .rst-pos-charge-row:has(> * > .rst-pos-sc-toggle, > .rst-pos-sc-toggle) { min-height: 32px; }
+  .rst-pos-sc-toggle { min-height: 32px; padding: 0 12px; font-size: 13.5px; }
+
+  /* ── Restaurant payment: all ways to pay on one row, the total always in sight ── */
+  .rst-pay-methods { gap: 6px; }
+  .rst-pay-methods > #rst-pay-room { flex: 1 1 0; }
+  .rst-pay-methods > .rst-pay-method-btn:not(#rst-pay-app) { min-width: 0; padding: 0 2px; gap: 4px; }
+  .rst-pay-col-bill .rst-pay-summary { max-height: 132px; padding-bottom: 0; }
+  .rst-pay-summary-total { position: sticky; bottom: 0; padding-bottom: 8px; background: var(--surface2); }
+  .rst-pay-quick-btn { flex: 1 1 auto; min-width: 0; padding: 0 5px; }
+  .rst-pay-confirm-btn { color: #fff; }
+  .rcpt-toolbar-actions > button { min-height: 40px; }
+}
+
+/* Very narrow phones: words before icons, and a new dish's name gets its own line */
+@media (max-width: 359px) {
+  .rst-pos-hdr-left > .fa-utensils, .rst-pay-methods > .rst-pay-method-btn:not(#rst-pay-app) > i { display: none; }
+  .rst-poi-row1:has(> .rst-poi-qty-ctrl) { flex-wrap: wrap; justify-content: space-between; }
+  .rst-poi-row1:has(> .rst-poi-qty-ctrl) > .rst-poi-name { flex: 1 1 100%; }
+  .rds-card { font-size: 11px; gap: 3px; }
+}

@@ -69,6 +69,11 @@ function currencyPosition() {
   const v = state.receiptSettings?.currency_position;
   return v === 'before' ? 'before' : 'after';
 }
+// An amount the server already formatted ("1,250.00") with the business currency beside it
+function moneyTextFmt(text) {
+  const cur = state.currency || '';
+  return (currencyPosition() === 'before' ? `${cur} ${text}` : `${text} ${cur}`).trim();
+}
 function formatMoney(amount, opts = {}) {
   const { decimals = 2, currency = state.currency } = opts;
   const num = (Number(amount) || 0).toFixed(decimals);
@@ -2249,7 +2254,7 @@ let _prentalDateBar = null;   // rented date range (mountSalDateBar)
 async function loadRentalsList() {
   $('#prental-loading').style.display = '';
   $('#prental-body').innerHTML = '';
-  $('#prental-count').textContent = '—';
+  $('#prental-count').textContent = '-';
 
   const { from, to } = _prentalDateBar ? _prentalDateBar.range() : { from: '', to: '' };
   const res = await API.productRentals(_prental.search, _prental.status, { date_from: from, date_to: to, per_page: 100 });
@@ -2311,7 +2316,7 @@ function _prentalRenderList() {
   }
 
   const statusColors = { active: '#22c55e', overdue: '#ef4444', returned: '#3b82f6', cancelled: '#94a3b8' };
-  const fmtDate = d => d ? new Date(d + 'T00:00:00').toLocaleDateString(undefined, { month:'short', day:'numeric', year:'numeric' }) : '—';
+  const fmtDate = d => d ? new Date(d + 'T00:00:00').toLocaleDateString(undefined, { month:'short', day:'numeric', year:'numeric' }) : '-';
 
   let html = `<div class="qt-tbl-wrap"><table class="qt-tbl">
     <thead><tr>
@@ -2325,15 +2330,15 @@ function _prentalRenderList() {
     if (r.status === 'active' || r.status === 'overdue') {
       actions += `<button class="qt-act-btn subs-act-btn" data-prental-act="return" data-prental-id="${r.id}"><i class="fa fa-rotate-left"></i> Mark Returned</button>`;
     } else {
-      actions = '<span class="qt-tbl-muted" style="display:inline-flex;align-items:center;padding:5px 10px;font-size:11px;line-height:1.4">—</span>';
+      actions = '<span class="qt-tbl-muted" style="display:inline-flex;align-items:center;padding:5px 10px;font-size:11px;line-height:1.4">-</span>';
     }
     const duration = Number(r.duration_days) || 1;
     const total = formatMoney(parseFloat(r.total_amount || 0), {currency: cur});
     const totalTitle = `${formatMoney(parseFloat(r.daily_rate || 0), {currency: cur})} × ${escHtml(String(r.quantity ?? 1))} × ${duration}d`
       + (parseFloat(r.late_fee || r.projected_late_fee || 0) > 0 ? ` + ${formatMoney(parseFloat(r.late_fee || r.projected_late_fee || 0), {currency: cur})} late fee` : '');
     html += `<tr class="subs-row" data-prental-row="${r.id}" style="cursor:pointer">
-      <td class="qt-tbl-customer"><span class="qt-tbl-cust-wrap">${escHtml(r.customer_name || '—')}${r.customer_id ? `<button class="qt-tbl-cust-btn" data-prental-cust="${r.customer_id}" title="View customer"><i class="fa fa-address-card"></i></button>` : ''}</span></td>
-      <td>${escHtml(r.product_name || '—')}</td>
+      <td class="qt-tbl-customer"><span class="qt-tbl-cust-wrap">${escHtml(r.customer_name || '-')}${r.customer_id ? `<button class="qt-tbl-cust-btn" data-prental-cust="${r.customer_id}" title="View customer"><i class="fa fa-address-card"></i></button>` : ''}</span></td>
+      <td>${escHtml(r.product_name || '-')}</td>
       <td class="qt-tbl-amt">${escHtml(String(r.quantity ?? 1))}</td>
       <td class="qt-tbl-amt">${formatMoney(parseFloat(r.daily_rate || 0), {currency: cur})}</td>
       <td class="qt-tbl-muted">${fmtDate(r.rented_at)}</td>
@@ -2410,7 +2415,7 @@ async function _prentalRunAction(act, id, btn) {
 let _prentalReturnResolve = null;
 function _prentalOpenReturnConfirm(r) {
   const cur = state.currency || '';
-  const fmtDate = d => d ? new Date(d + 'T00:00:00').toLocaleDateString(undefined, { month:'short', day:'numeric', year:'numeric' }) : '—';
+  const fmtDate = d => d ? new Date(d + 'T00:00:00').toLocaleDateString(undefined, { month:'short', day:'numeric', year:'numeric' }) : '-';
 
   const daysLate    = Number(r?.days_late) || 0;
   const dailyRate   = parseFloat(r?.daily_rate || 0);
@@ -2477,7 +2482,7 @@ function _prentalOpenDetail(r) {
   const statusColors = { active: '#22c55e', overdue: '#ef4444', returned: '#3b82f6', cancelled: '#94a3b8' };
   const color = statusColors[r.status] || '#8b5cf6';
   const cur = state.currency || '';
-  const fmtDate = d => d ? new Date(d + 'T00:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '—';
+  const fmtDate = d => d ? new Date(d + 'T00:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '-';
 
   $('#prdm-product-name').textContent = r.product_name || 'Rental';
   $('#prdm-customer-name').textContent = r.customer_name || '';
@@ -2491,16 +2496,16 @@ function _prentalOpenDetail(r) {
     `<tr><td class="inv-dt-label">${escHtml(label)}</td><td class="inv-dt-val">${val}</td></tr>`).join('');
 
   const rentalRows = [
-    ['Product',    escHtml(r.product_name || '—') + (r.product_sku ? ` <span style="color:var(--text-muted)">(${escHtml(r.product_sku)})</span>` : '')],
+    ['Product',    escHtml(r.product_name || '-') + (r.product_sku ? ` <span style="color:var(--text-muted)">(${escHtml(r.product_sku)})</span>` : '')],
     ['Quantity',   escHtml(String(r.quantity ?? 1))],
     ['Daily Rate', formatMoney(parseFloat(r.daily_rate || 0), {currency: cur})],
-    ['Sale',       r.sale_number ? escHtml(r.sale_number) : '—'],
+    ['Sale',       r.sale_number ? escHtml(r.sale_number) : '-'],
   ];
 
   const custRows = [
-    ['Customer', escHtml(r.customer_name || '—')],
-    ['Phone',    escHtml(r.customer_phone || '—')],
-    ['Email',    escHtml(r.customer_email || '—')],
+    ['Customer', escHtml(r.customer_name || '-')],
+    ['Phone',    escHtml(r.customer_phone || '-')],
+    ['Email',    escHtml(r.customer_email || '-')],
   ];
 
   const duration = Number(r.duration_days) || 1;
@@ -46059,6 +46064,7 @@ function rowsHtmlBill(rows) {
 async function loadBillTransactionTab(billId) {
   const pane = $('#bd-pane-transactions');
   const res  = await API.bill(billId);
+  if (!_bdBill || String(_bdBill.id) !== String(billId)) return; // another bill was opened meanwhile
   if (res.status !== 200) {
     pane.innerHTML = `<div class="inv-pane-empty"><i class="fa fa-circle-exclamation"></i><p>Could not load schedule.</p></div>`;
     return;
@@ -46086,13 +46092,13 @@ async function loadBillTransactionTab(billId) {
   function amtCell(row) {
     if (row.amount_varies && !row.period_charge_declared)
       return `<span style="color:var(--text-muted);font-style:italic">Varies by usage</span>`;
-    return `LKR ${escHtml(row.amount_formatted)}`;
+    return escHtml(moneyTextFmt(row.amount_formatted));
   }
 
   const schedRows = schedule.map((row, i) => {
     const rowClass  = row.past_due_unpaid && !row.paid ? 'bd-sched-row-due' : '';
     const actionBtn = row.paid
-      ? `<span style="color:var(--text-muted);font-size:11px">—</span>`
+      ? `<span style="color:var(--text-muted);font-size:11px">-</span>`
       : `<button class="bd-pay-btn" data-due="${escHtml(row.due_ymd)}" data-amt="${escHtml(row.amount_formatted)}" data-varies="${row.amount_varies ? '1' : '0'}" data-outstanding="${row.outstanding_formatted}" data-needs-decl="${row.needs_period_charge_declaration ? '1' : '0'}">
            <i class="fa fa-money-bill-wave"></i> Make payment
          </button>`;
@@ -46101,7 +46107,7 @@ async function loadBillTransactionTab(billId) {
       <td class="bd-sched-cell">${escHtml(row.due_ymd)}</td>
       <td class="bd-sched-cell">${amtCell(row)}</td>
       <td class="bd-sched-cell">${statusBadge(row)}</td>
-      <td class="bd-sched-cell bd-sched-paid-col">${row.paid_total > 0 ? `LKR ${escHtml(row.paid_total_formatted)}` : '—'}</td>
+      <td class="bd-sched-cell bd-sched-paid-col">${row.paid_total > 0 ? escHtml(moneyTextFmt(row.paid_total_formatted)) : '-'}</td>
       <td class="bd-sched-cell">${actionBtn}</td>
     </tr>`;
   }).join('');
@@ -46131,10 +46137,10 @@ async function loadBillTransactionTab(billId) {
           <th>Account</th>
         </tr></thead>
         <tbody>${ledger.map(tx => `<tr>
-          <td class="bd-sched-cell">${escHtml(tx.created_at || '—')}</td>
-          <td class="bd-sched-cell">${escHtml(tx.occurrence_date || '—')}</td>
-          <td class="bd-sched-cell" style="text-align:right;font-weight:600">LKR ${parseFloat(tx.amount).toFixed(2)}</td>
-          <td class="bd-sched-cell">${escHtml(tx.account_name || '—')}${tx.bank_name ? ` <span style="color:var(--text-muted);font-size:11px">· ${escHtml(tx.bank_name)}</span>` : ''}</td>
+          <td class="bd-sched-cell">${escHtml(tx.created_at || '-')}</td>
+          <td class="bd-sched-cell">${escHtml(tx.occurrence_date || '-')}</td>
+          <td class="bd-sched-cell" style="text-align:right;font-weight:600">${escHtml(formatMoney(tx.amount))}</td>
+          <td class="bd-sched-cell">${escHtml(tx.account_name || '-')}${tx.bank_name ? ` <span style="color:var(--text-muted);font-size:11px">· ${escHtml(tx.bank_name)}</span>` : ''}</td>
         </tr>`).join('')}</tbody>
       </table>`
     : `<div class="inv-pane-empty" style="padding:24px 14px"><i class="fa fa-receipt"></i><p>No bill payments in the ledger yet. Record payments from the schedule above.</p></div>`;
@@ -46153,11 +46159,11 @@ async function loadBillTransactionTab(billId) {
     </div>`;
 
   // Wire up Make payment buttons
-  pane.addEventListener('click', e => {
+  // (replaces the handler of the bill that was open before)
+  pane.onclick = e => {
     const btn = e.target.closest('.bd-pay-btn');
-    if (!btn) return;
-    openBillPayModal(billId, btn.dataset);
-  });
+    if (btn) openBillPayModal(billId, btn.dataset);
+  };
 }
 
 // ── Bill pay modal ────────────────────────────────────────────────────────────
@@ -46167,10 +46173,15 @@ async function openBillPayModal(billId, rowData) {
   const modal = $('#bill-pay-modal');
   const { due, amt, varies, outstanding, needsDecl } = rowData;
 
+  // What is being paid: set before anything loads, so Confirm never uses an earlier bill
+  modal.dataset.billId = billId;
+  modal.dataset.due    = due;
+
   // Populate info blocks
-  $('#bpm-date').textContent        = due || '—';
-  $('#bpm-scheduled').textContent   = varies === '1' ? 'LKR Varies by usage' : `LKR ${amt}`;
-  $('#bpm-outstanding').textContent = outstanding !== '—' && outstanding ? `LKR ${outstanding}` : '(LKR) Enter period total above';
+  $('#bpm-date').textContent        = due || '-';
+  $('#bpm-scheduled').textContent   = varies === '1' ? 'Varies by usage' : moneyTextFmt(amt);
+  $('#bpm-outstanding').textContent = outstanding !== '—' && outstanding ? moneyTextFmt(outstanding) : 'Enter period total above';
+  $('#bpm-partial-label').textContent = state.currency ? `PARTIAL AMOUNT (${state.currency})` : 'PARTIAL AMOUNT';
 
   // Show/hide period charge field
   const chargeWrap = $('#bpm-period-charge-wrap');
@@ -46206,9 +46217,6 @@ async function openBillPayModal(billId, rowData) {
     if (cur) sel.value = cur;
   });
 
-  // Store context on modal
-  modal.dataset.billId = billId;
-  modal.dataset.due    = due;
 }
 
 // Modal close
@@ -46273,9 +46281,10 @@ $('#bpm-confirm-btn').addEventListener('click', async () => {
     toast(res.body?.message || 'Payment recorded.', 'success');
 
     // Reload the transactions tab
-    const txTab = $('#bd-pane-transactions');
-    txTab.innerHTML = `<div class="inv-pane-loading"><i class="fa fa-spinner fa-spin" style="font-size:22px;opacity:.4"></i></div>`;
-    loadBillTransactionTab(billId);
+    if (_bdBill && String(_bdBill.id) === String(billId)) {
+      $('#bd-pane-transactions').innerHTML = `<div class="inv-pane-loading"><i class="fa fa-spinner fa-spin" style="font-size:22px;opacity:.4"></i></div>`;
+      loadBillTransactionTab(billId);
+    }
 
     // Refresh hero overdue badge from server
     refreshBillDetailOverdue(billId);
@@ -49997,7 +50006,7 @@ function buildRentalCard(r) {
     ? `<span class="lm-badge rm-badge-overdue"><i class="fa fa-circle-exclamation"></i> Overdue</span>`
     : `<span class="lm-badge lm-badge-active"><i class="fa fa-circle"></i> Active</span>`;
 
-  let debitHtml = '<span class="lm-info-val lm-muted">—</span>';
+  let debitHtml = '<span class="lm-info-val lm-muted">-</span>';
   if (r.account_name) {
     const parts = [escHtml(r.account_name)];
     if (r.account_number)    parts.push(`<span class="lm-muted">${escHtml(r.account_number)}</span>`);
@@ -50007,14 +50016,14 @@ function buildRentalCard(r) {
     debitHtml = `<span class="lm-info-val lm-acct-val">${parts.join(' · ')}</span>`;
   }
 
-  const validUntil = r.agreement_valid_until_year ? `Until ${r.agreement_valid_until_year}` : '—';
+  const validUntil = r.agreement_valid_until_year ? `Until ${r.agreement_valid_until_year}` : '-';
 
   return `
     <div class="lm-card rm-card${isOverdue ? ' rm-card-overdue' : ''}" data-rental-id="${r.id}">
       <div class="lm-card-header">
         <div class="lm-card-icon rm-card-icon"><i class="fa fa-house"></i></div>
         <div class="lm-card-title-wrap">
-          <span class="lm-card-name">${escHtml(r.property_type || '—')}</span>
+          <span class="lm-card-name">${escHtml(r.property_type || '-')}</span>
           <div class="lm-card-pills">
             ${statusBadge}
             ${r.purpose ? `<span class="lm-pill rm-pill-purpose"><i class="fa fa-tag"></i> ${escHtml(r.purpose)}</span>` : ''}
@@ -50029,11 +50038,11 @@ function buildRentalCard(r) {
       <div class="lm-stats-row">
         <div class="lm-stat-block">
           <span class="lm-stat-block-label">RENT AMOUNT</span>
-          <span class="lm-stat-block-val${isOverdue ? ' rm-overdue-val' : ''}">${escHtml(r.recurring_cost_fmt || '—')}</span>
+          <span class="lm-stat-block-val${isOverdue ? ' rm-overdue-val' : ''}">${escHtml(r.recurring_cost_fmt || '-')}</span>
         </div>
         <div class="lm-stat-block">
           <span class="lm-stat-block-label">KEY MONEY</span>
-          <span class="lm-stat-block-val">${r.key_money_fmt ? escHtml(r.key_money_fmt) : '—'}</span>
+          <span class="lm-stat-block-val">${r.key_money_fmt ? escHtml(r.key_money_fmt) : '-'}</span>
         </div>
         <div class="lm-stat-block">
           <span class="lm-stat-block-label">VALID UNTIL</span>
@@ -50044,7 +50053,7 @@ function buildRentalCard(r) {
       <div class="lm-info-rows">
         <div class="lm-info-row">
           <span class="lm-info-key"><i class="fa fa-calendar-day"></i> First due</span>
-          <span class="lm-info-val">${r.due_date_fmt ? escHtml(r.due_date_fmt) : '—'}</span>
+          <span class="lm-info-val">${r.due_date_fmt ? escHtml(r.due_date_fmt) : '-'}</span>
         </div>
         <div class="lm-info-row">
           <span class="lm-info-key"><i class="fa fa-building-columns"></i> Debit account</span>
@@ -50101,8 +50110,21 @@ $('#rental-detail-back').addEventListener('click', () => {
   $('#rentals-list-view').style.display   = '';
 });
 
+// The rental that is open, and which of its tabs are loaded. The tab buttons are
+// shared by every rental, so they have one handler that reads these.
+let _rdRentalId = null;
+let _rdLoadedTabs = new Set();
+
+function _rdLoadTab(tab) {
+  const load = { schedule: loadRentalScheduleTab, bills: loadRentalBillsTab, land: loadRentalLandTab }[tab];
+  if (!load || _rdRentalId == null || _rdLoadedTabs.has(tab)) return;
+  _rdLoadedTabs.add(tab);
+  load(_rdRentalId);
+}
+
 $$('#rd-inv-tabs .inv-tab').forEach(tab => {
   tab.addEventListener('click', () => {
+    _rdLoadTab(tab.dataset.tab);
     $$('#rd-inv-tabs .inv-tab').forEach(t => t.classList.remove('active'));
     tab.classList.add('active');
     $$('.inv-tab-pane[id^="rd-pane-"]').forEach(p => p.classList.toggle('active', p.id === `rd-pane-${tab.dataset.tab}`));
@@ -50110,6 +50132,8 @@ $$('#rd-inv-tabs .inv-tab').forEach(tab => {
 });
 
 function openRentalDetailPage(r) {
+  _rdRentalId   = r.id;
+  _rdLoadedTabs = new Set();
   const cadence   = (RENTAL_REC_LABEL[r.recurring_type] || 'Recurring').toUpperCase();
   const isOverdue = Boolean(r.overdue);
 
@@ -50125,7 +50149,7 @@ function openRentalDetailPage(r) {
     <div class="inv-thumb-ph inv-thumb-lg" style="background:#fff7ed;color:#ea580c;font-size:28px">
       <i class="fa fa-house"></i>
     </div>`;
-  $('#rd-hero-name').textContent = r.property_type || '—';
+  $('#rd-hero-name').textContent = r.property_type || '-';
 
   const metaParts = [];
   if (r.purpose) metaParts.push(`<span><i class="fa fa-tag"></i> ${escHtml(r.purpose)}</span>`);
@@ -50144,7 +50168,7 @@ function openRentalDetailPage(r) {
     `<tr><td class="inv-dt-label">${escHtml(label)}</td><td class="inv-dt-val">${val}</td></tr>`).join('');
 
   const payRows = [
-    ['Rent amount',  `<strong>${escHtml(r.recurring_cost_fmt || '—')}</strong>`],
+    ['Rent amount',  `<strong>${escHtml(r.recurring_cost_fmt || '-')}</strong>`],
     ['Cadence',      escHtml(cadence)],
   ];
   if (r.due_date_fmt) payRows.push(['First due', escHtml(r.due_date_fmt)]);
@@ -50176,7 +50200,7 @@ function openRentalDetailPage(r) {
   const overdueAlert = isOverdue
     ? `<div class="bd-alert" style="margin-bottom:14px">
         <i class="fa fa-circle-exclamation"></i>
-        <div><strong>Rent overdue</strong> — A scheduled billing date has no ledger record. Record the payment to clear this alert.</div>
+        <div><strong>Rent overdue</strong> - A scheduled billing date has no ledger record. Record the payment to clear this alert.</div>
        </div>` : '';
 
   $('#rd-pane-overview').innerHTML = `
@@ -50212,18 +50236,7 @@ function openRentalDetailPage(r) {
     }
   });
 
-  // Lazy-load tabs (schedule / bills / land)
-  let _rdScheduleLoaded = false;
-  let _rdBillsLoaded    = false;
-  let _rdLandLoaded     = false;
-  $$('#rd-inv-tabs .inv-tab').forEach(tab => {
-    tab.addEventListener('click', () => {
-      const t = tab.dataset.tab;
-      if (t === 'schedule' && !_rdScheduleLoaded) { _rdScheduleLoaded = true; loadRentalScheduleTab(r.id); }
-      if (t === 'bills'    && !_rdBillsLoaded)    { _rdBillsLoaded    = true; loadRentalBillsTab(r.id); }
-      if (t === 'land'     && !_rdLandLoaded)     { _rdLandLoaded     = true; loadRentalLandTab(r.id); }
-    });
-  });
+  // The other tabs load when they are first opened (_rdLoadTab)
   const _rdSpinner = `<div class="inv-pane-loading"><i class="fa fa-spinner fa-spin" style="font-size:22px;opacity:.4"></i></div>`;
   $('#rd-pane-schedule').innerHTML = _rdSpinner;
   $('#rd-pane-bills').innerHTML    = _rdSpinner;
@@ -50234,6 +50247,7 @@ async function loadRentalScheduleTab(rentalId) {
   const pane = $('#rd-pane-schedule');
   pane.innerHTML = `<div class="inv-pane-loading"><i class="fa fa-spinner fa-spin" style="font-size:22px;opacity:.4"></i></div>`;
   const res = await API.rental(rentalId);
+  if (String(_rdRentalId) !== String(rentalId)) return; // another rental was opened meanwhile
   if (res.status !== 200) {
     pane.innerHTML = `<div class="inv-pane-empty"><i class="fa fa-circle-exclamation"></i><p>Could not load schedule.</p></div>`;
     return;
@@ -50254,7 +50268,7 @@ async function loadRentalScheduleTab(rentalId) {
   const schedRows = schedule.map(row => {
     const rowClass  = row.past_due_unpaid && !row.paid ? 'bd-sched-row-due' : '';
     const actionBtn = row.paid
-      ? `<span style="color:var(--text-muted);font-size:11px">—</span>`
+      ? `<span style="color:var(--text-muted);font-size:11px">-</span>`
       : `<button class="rd-pay-btn" data-due="${escHtml(row.due_ymd)}" data-amt="${escHtml(row.amount_formatted)}">
            <i class="fa fa-money-bill-wave"></i> Make payment
          </button>`;
@@ -50285,17 +50299,18 @@ async function loadRentalScheduleTab(rentalId) {
        </div>`
     : `<div class="inv-pane-empty"><i class="fa fa-calendar-days"></i><p>No billing dates generated yet. Set a due date or first installment date to see the schedule.</p></div>`;
 
-  pane.addEventListener('click', e => {
+  // Replaces the handler of the rental that was open before
+  pane.onclick = e => {
     const btn = e.target.closest('.rd-pay-btn');
-    if (!btn) return;
-    openRentalPayModal(rentalId, btn.dataset);
-  });
+    if (btn) openRentalPayModal(rentalId, btn.dataset);
+  };
 }
 
 async function loadRentalBillsTab(rentalId) {
   const pane = $('#rd-pane-bills');
   pane.innerHTML = `<div class="inv-pane-loading"><i class="fa fa-spinner fa-spin" style="font-size:22px;opacity:.4"></i></div>`;
   const res = await API.rental(rentalId);
+  if (String(_rdRentalId) !== String(rentalId)) return; // another rental was opened meanwhile
   if (res.status !== 200) {
     pane.innerHTML = `<div class="inv-pane-empty"><i class="fa fa-circle-exclamation"></i><p>Could not load linked bills.</p></div>`;
     return;
@@ -50326,7 +50341,7 @@ async function loadRentalBillsTab(rentalId) {
   pane.innerHTML = `
     <div class="inv-section">
       <div class="inv-section-title"><i class="fa fa-file-invoice-dollar"></i> Linked bills (${bills.length})</div>
-      <p style="padding:0 14px 8px;font-size:12px;color:var(--text-muted);line-height:1.5">Bills attached to this rental — utilities, services, charges. Payments are managed on each bill's own schedule.</p>
+      <p style="padding:0 14px 8px;font-size:12px;color:var(--text-muted);line-height:1.5">Bills attached to this rental - utilities, services, charges. Payments are managed on each bill's own schedule.</p>
       <div class="bd-sched-scroll">
         <table class="bd-sched-table">
           <thead><tr>
@@ -50345,6 +50360,7 @@ async function loadRentalLandTab(rentalId) {
   const pane = $('#rd-pane-land');
   pane.innerHTML = `<div class="inv-pane-loading"><i class="fa fa-spinner fa-spin" style="font-size:22px;opacity:.4"></i></div>`;
   const res = await API.rental(rentalId);
+  if (String(_rdRentalId) !== String(rentalId)) return; // another rental was opened meanwhile
   if (res.status !== 200) {
     pane.innerHTML = `<div class="inv-pane-empty"><i class="fa fa-circle-exclamation"></i><p>Could not load land details.</p></div>`;
     return;
@@ -50355,7 +50371,7 @@ async function loadRentalLandTab(rentalId) {
   const rowsHtml = rows => rows.map(([label, val]) =>
     `<tr><td class="inv-dt-label">${escHtml(label)}</td><td class="inv-dt-val">${val}</td></tr>`).join('');
 
-  const premiseRows = [['Property type', escHtml(d.property_type || '—')]];
+  const premiseRows = [['Property type', escHtml(d.property_type || '-')]];
   if (d.warehouse_name) premiseRows.push(['Branch / site', escHtml(d.warehouse_name)]);
   if (d.purpose)        premiseRows.push(['Purpose / use', escHtml(d.purpose)]);
   if (d.agreement_valid_until_year)
@@ -50383,7 +50399,7 @@ async function loadRentalLandTab(rentalId) {
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid var(--border)">
             <div class="rd-land-avatar">${escHtml(initial)}</div>
             <div>
-              <div style="font-size:13px;font-weight:700;color:var(--text)">${escHtml(landlord.name || '—')}</div>
+              <div style="font-size:13px;font-weight:700;color:var(--text)">${escHtml(landlord.name || '-')}</div>
               <div style="font-size:10px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.04em;margin-top:2px">Address book contact</div>
             </div>
           </div>
@@ -50430,8 +50446,8 @@ document.querySelectorAll('input[name="rpm-option"]').forEach(r => {
 async function openRentalPayModal(rentalId, rowData) {
   _rpmCurrentRentalId = rentalId;
   const { due, amt } = rowData;
-  $('#rpm-due-date').textContent = due || '—';
-  $('#rpm-amount').textContent   = amt ? `LKR ${amt}` : '—';
+  $('#rpm-due-date').textContent = due || '-';
+  $('#rpm-amount').textContent   = amt ? moneyTextFmt(amt) : '-';
   $('#rpm-opt-ledger').checked   = true;
   $('#rpm-account-wrap').style.display = '';
   $('#rpm-note').textContent = 'Creates a ledger row for this billing date and reduces the selected account balance by the rent amount.';
@@ -50463,7 +50479,8 @@ $('#rpm-confirm-btn').addEventListener('click', async () => {
   const btn = $('#rpm-confirm-btn');
   btn.disabled = true; btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Saving…';
 
-  const res = await _payAllowingOverdraft(b => API.payRental(_rpmCurrentRentalId, b), {
+  const rentalId = _rpmCurrentRentalId;
+  const res = await _payAllowingOverdraft(b => API.payRental(rentalId, b), {
     due_date:         $('#rpm-due-date').textContent,
     recording_option: isLedger ? 'ledger' : 'external',
     account_id:       accountId,
@@ -50471,9 +50488,7 @@ $('#rpm-confirm-btn').addEventListener('click', async () => {
   if (res.status === 200) {
     $('#rental-pay-modal').style.display = 'none';
     toast('Rent payment recorded', 'success');
-    const pane = $('#rd-pane-schedule');
-    pane.innerHTML = `<div class="inv-pane-loading"><i class="fa fa-spinner fa-spin" style="font-size:22px;opacity:.4"></i></div>`;
-    await loadRentalScheduleTab(_rpmCurrentRentalId);
+    if (String(_rdRentalId) === String(rentalId)) await loadRentalScheduleTab(rentalId);
   } else {
     const msg = res.body?.message || `Failed (${res.status})`;
     errEl.textContent = msg; errEl.style.display = '';
@@ -51024,8 +51039,17 @@ $('#loan-detail-back').addEventListener('click', () => {
 });
 
 // Tab switching
+// The loan that is open, and the one whose schedule is loaded. The tab buttons are
+// shared by every loan, so they have one handler that reads these.
+let _ldLoanId = null;
+let _ldScheduleFor = null;
+
 $$('#ld-inv-tabs .inv-tab').forEach(tab => {
   tab.addEventListener('click', () => {
+    if (tab.dataset.tab === 'schedule' && _ldLoanId != null && _ldScheduleFor !== _ldLoanId) {
+      _ldScheduleFor = _ldLoanId;
+      loadLoanScheduleTab(_ldLoanId);
+    }
     $$('#ld-inv-tabs .inv-tab').forEach(t => t.classList.remove('active'));
     tab.classList.add('active');
     $$('.inv-tab-pane[id^="ld-pane-"]').forEach(p => p.classList.toggle('active', p.id === `ld-pane-${tab.dataset.tab}`));
@@ -51033,6 +51057,8 @@ $$('#ld-inv-tabs .inv-tab').forEach(tab => {
 });
 
 function openLoanDetailPage(l) {
+  _ldLoanId      = l.id;
+  _ldScheduleFor = null;
   const todayStr  = new Date().toISOString().slice(0, 10);
   const completed = l.loan_ending_date && l.loan_ending_date < todayStr;
   const cadence   = (l.cadence_label || LOAN_REC_LABEL[l.recurring_type] || 'Recurring').toUpperCase();
@@ -51157,15 +51183,6 @@ function openLoanDetailPage(l) {
   });
 
   // Schedule tab (load on first click)
-  let _ldScheduleLoaded = false;
-  $$('#ld-inv-tabs .inv-tab').forEach(tab => {
-    if (tab.dataset.tab !== 'schedule') return;
-    tab.addEventListener('click', () => {
-      if (_ldScheduleLoaded) return;
-      _ldScheduleLoaded = true;
-      loadLoanScheduleTab(l.id);
-    }, { once: false });
-  });
   $('#ld-pane-schedule').innerHTML = `<div class="inv-pane-loading"><i class="fa fa-spinner fa-spin" style="font-size:22px;opacity:.4"></i></div>`;
 }
 
@@ -51173,6 +51190,7 @@ async function loadLoanScheduleTab(loanId) {
   const pane = $('#ld-pane-schedule');
   pane.innerHTML = `<div class="inv-pane-loading"><i class="fa fa-spinner fa-spin" style="font-size:22px;opacity:.4"></i></div>`;
   const res = await API.loan(loanId);
+  if (String(_ldLoanId) !== String(loanId)) return; // another loan was opened meanwhile
   if (res.status !== 200) {
     pane.innerHTML = `<div class="inv-pane-empty"><i class="fa fa-circle-exclamation"></i><p>Could not load schedule.</p></div>`;
     return;
@@ -51193,7 +51211,7 @@ async function loadLoanScheduleTab(loanId) {
   const schedRows = schedule.map(row => {
     const rowClass  = row.past_due_unpaid && !row.paid ? 'bd-sched-row-due' : '';
     const actionBtn = row.paid
-      ? `<span style="color:var(--text-muted);font-size:11px">—</span>`
+      ? `<span style="color:var(--text-muted);font-size:11px">-</span>`
       : `<button class="ld-pay-btn"
            data-due="${escHtml(row.due_ymd)}"
            data-amt="${escHtml(row.amount_formatted)}">
@@ -51226,11 +51244,11 @@ async function loadLoanScheduleTab(loanId) {
        </div>`
     : `<div class="inv-pane-empty"><i class="fa fa-calendar-days"></i><p>No installment dates generated yet.</p></div>`;
 
-  pane.addEventListener('click', e => {
+  // Replaces the handler of the loan that was open before
+  pane.onclick = e => {
     const btn = e.target.closest('.ld-pay-btn');
-    if (!btn) return;
-    openLoanPayModal(loanId, btn.dataset);
-  });
+    if (btn) openLoanPayModal(loanId, btn.dataset);
+  };
 }
 
 // ── Loan installment payment modal ────────────────────────────────────────────
@@ -51256,8 +51274,8 @@ async function openLoanPayModal(loanId, rowData) {
   _lpmCurrentLoanId = loanId;
   const { due, amt } = rowData;
 
-  $('#lpm-due-date').textContent = due || '—';
-  $('#lpm-amount').textContent   = amt ? `LKR ${amt}` : '—';
+  $('#lpm-due-date').textContent = due || '-';
+  $('#lpm-amount').textContent   = amt ? moneyTextFmt(amt) : '-';
   $('#lpm-opt-ledger').checked   = true;
   $('#lpm-account-wrap').style.display = '';
   $('#lpm-note').textContent = 'Creates a ledger row for this due date and reduces the selected account balance by the installment amount.';
@@ -51301,14 +51319,13 @@ $('#lpm-confirm-btn').addEventListener('click', async () => {
     account_id:       accountId,
   };
 
-  const res = await _payAllowingOverdraft(b => API.payLoan(_lpmCurrentLoanId, b), body);
+  const loanId = _lpmCurrentLoanId;
+  const res = await _payAllowingOverdraft(b => API.payLoan(loanId, b), body);
   if (res.status === 200) {
     $('#loan-pay-modal').style.display = 'none';
     toast('Installment recorded', 'success');
     // Reload schedule pane
-    const pane = $('#ld-pane-schedule');
-    pane.innerHTML = `<div class="inv-pane-loading"><i class="fa fa-spinner fa-spin" style="font-size:22px;opacity:.4"></i></div>`;
-    await loadLoanScheduleTab(_lpmCurrentLoanId);
+    if (String(_ldLoanId) === String(loanId)) await loadLoanScheduleTab(loanId);
   } else {
     const msg = res.body?.message || `Failed (${res.status})`;
     errEl.textContent = msg;
@@ -55966,7 +55983,7 @@ function _rstPayBuildQuick(total) {
   const suggestions = [total];
   [10, 50, 100, 500, 1000].forEach(mul => {
     const r = Math.ceil(total / mul) * mul;
-    if (r !== total && r <= total * 3 && suggestions.length < 4) suggestions.push(r);
+    if (!suggestions.includes(r) && r <= total * 3 && suggestions.length < 4) suggestions.push(r);
   });
   el.innerHTML = '';
   suggestions.slice(0, 4).forEach(amt => {

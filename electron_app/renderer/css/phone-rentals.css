@@ -1,0 +1,73 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   Rentals on a phone: Sales > Rental, POS > Rental and Finance > Rentals.
+   Loaded after the other phone files; the same 640px limit, so the desktop app
+   and normal browser windows are not touched.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+@media (max-width: 640px) {
+  /* ── Sales > Rental: name and status, product, dates, then the money ── */
+  #panel-sales #sal-rentals-view #prental-body .qt-tbl.phone-cards > tbody > tr { grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 10px 6px; }
+  #panel-sales #sal-rentals-view #prental-body .qt-tbl.phone-cards > tbody > tr > td:first-child { grid-area: 1 / 1 / 2 / 13; align-self: center; padding-right: 86px !important; font-size: 15px; font-weight: 600; } /* by place, not by name: a rental without a customer keeps its rows */
+  #panel-sales #sal-rentals-view #prental-body .qt-tbl.phone-cards > tbody > tr > td[data-th="Status"] { grid-area: 1 / 9 / 2 / 13; }
+  #panel-sales #sal-rentals-view #prental-body .qt-tbl.phone-cards > tbody > tr > td:nth-child(2) { grid-area: 2 / 1 / 3 / 13; margin-top: -4px; padding-right: 0 !important; font-size: 14px; font-weight: 400; }
+  #panel-sales #sal-rentals-view #prental-body .qt-tbl.phone-cards > tbody > tr > td:is(:first-child, :nth-child(2))::before { display: none; }
+  #panel-sales #sal-rentals-view #prental-body .qt-tbl.phone-cards > tbody > tr > td[data-th="Rented"]     { grid-area: 3 / 1 / 4 / 5; font-size: 13px; }
+  #panel-sales #sal-rentals-view #prental-body .qt-tbl.phone-cards > tbody > tr > td[data-th="Due"]        { grid-area: 3 / 5 / 4 / 9; font-size: 13px; }
+  #panel-sales #sal-rentals-view #prental-body .qt-tbl.phone-cards > tbody > tr > td[data-th="Duration"]   { grid-area: 3 / 9 / 4 / 13; font-size: 13px; }
+  #panel-sales #sal-rentals-view #prental-body .qt-tbl.phone-cards > tbody > tr > td[data-th="Qty"]        { grid-area: 4 / 1 / 5 / 3; font-size: 13px; }
+  #panel-sales #sal-rentals-view #prental-body .qt-tbl.phone-cards > tbody > tr > td[data-th="Daily Rate"] { grid-area: 4 / 3 / 5 / 8; font-size: 13px; }
+  #panel-sales #sal-rentals-view #prental-body .qt-tbl.phone-cards > tbody > tr > td[data-th="Total"]      { grid-area: 4 / 8 / 5 / 13; font-size: 13px; }
+  #prental-body .qt-tbl-cust-wrap { display: flex; min-width: 0; }
+  #prental-body .qt-tbl-cust-btn { flex: none; width: 38px; height: 36px; border: 0; border-radius: 10px; background: color-mix(in srgb, var(--accent) 12%, transparent); font-size: 14px; opacity: 1; } /* it only showed under a mouse */
+
+  /* ── Label and value lists: the same two columns in every section, nothing runs off the edge ── */
+  :is(#prental-detail-modal, #prental-return-modal, #rental-detail-view) .inv-detail-table { width: 100%; table-layout: fixed; }
+  :is(#prental-detail-modal, #prental-return-modal, #rental-detail-view) .inv-dt-label { width: 38%; white-space: normal; }
+  :is(#prental-detail-modal, #prental-return-modal, #rental-detail-view) .inv-dt-val { width: auto; max-width: none; white-space: normal; overflow-wrap: anywhere; }
+  #prental-return-modal .app-confirm-footer { padding-top: 14px; }
+
+  /* ── POS > Rental: the Rent Out window ── */
+  #pos-rental-product-name { font-size: 15px !important; white-space: normal !important; overflow-wrap: anywhere; }
+  #pos-rental-overlay .psm-field-row > div:has(> #pos-rental-pick-customer) { min-height: 48px; margin-top: 6px !important; padding: 4px 4px 4px 14px; box-sizing: border-box; border: 1px solid var(--border); border-radius: 12px; background: var(--surface2); }
+  #pos-rental-customer-name { flex: 1; min-width: 0; font-size: 15px !important; overflow-wrap: anywhere; }
+  #pos-rental-pick-customer { flex: none; min-height: 40px; padding: 0 16px; border: 0; border-radius: 10px; background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); font-size: 14px; }
+  #pos-rental-date { width: 100%; max-width: none !important; }
+  #pos-rental-price-hint { padding: 10px 14px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--text) !important; font-size: 14px !important; font-weight: 600; }
+  body.dark #pos-rental-date { color-scheme: dark; }
+  #pos-rental-price-hint:empty { display: none; }
+  /* The return date in the cart is never cut */
+  .cart-item .ci-badge--rental { max-width: 100%; height: auto; white-space: normal; overflow: visible; overflow-wrap: anywhere; line-height: 1.35; }
+
+  /* ── Finance > Rentals: the page scrolls as one, not in a small box under the totals ── */
+  #rentals-list-view { overflow: hidden auto; background: var(--bg); }
+  #rentals-list-view > * { flex-shrink: 0; }
+  #rentals-list-view > .finance-cards-wrap { flex: none; overflow: visible; }
+  #rentals-cards-area { gap: 10px; padding-top: 4px; }
+  #rentals-list-view > .finance-footer { padding-bottom: 40px; } /* clear of the round POS button */
+  /* The rent on a row of its own, so the amount is not broken over two lines */
+  #rentals-cards-area .lm-stats-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #rentals-cards-area .lm-stat-block:first-child { grid-column: 1 / -1; flex-direction: row; align-items: center; gap: 12px; border-right: 0; border-bottom: 1px solid var(--border-light); }
+  #rentals-cards-area .lm-stat-block:first-child .lm-stat-block-val { font-size: 16px; }
+  #rentals-cards-area .lm-stat-block-label { font-size: 11.5px; letter-spacing: 0; }
+  #rentals-cards-area .rm-card-overdue { border-width: 1px; }
+
+  /* One rental: how often it is paid is already in the badges */
+  #rd-hero-meta > :is(.inv-sep, span:last-child:not(:first-child)) { display: none; }
+  #rd-pane-bills .inv-section > p { padding-top: 12px !important; font-size: 12.5px !important; }
+  #panel-finance #rd-pane-bills .bd-sched-table.phone-cards > tbody > tr { grid-template-columns: repeat(3, minmax(0, auto)); justify-content: space-between; }
+  #rd-pane-land .rd-land-val { font-size: 14px; overflow-wrap: anywhere; }
+
+  /* ── Paying the rent (and a loan installment: the same window) ── */
+  .modal-overlay > .lpm-modal { padding: 0 !important; }
+  .lpm-body { padding: 16px 16px calc(20px + env(safe-area-inset-bottom)); overflow-y: auto; }
+  .lpm-radio-row { min-height: 44px; padding: 0; }
+  .lpm-radio-row input[type="radio"] { flex: none; width: 20px; height: 20px; }
+  .lpm-radio-label { font-size: 15px; }
+  .lpm-select { height: 46px; margin-top: 0; border-radius: 12px; font-size: 16px; text-overflow: ellipsis; }
+  .lpm-confirm-btn { min-height: 48px; border-radius: 13px; font-size: 15px; }
+  .lpm-note { font-size: 12.5px; }
+
+  /* ── Add Rental: long fields get the full width, so their text is not cut ── */
+  #rental-create-modal .bf-row-2:has(#rc-owner-email, #rc-owner-bank-acc-name) { grid-template-columns: minmax(0, 1fr); }
+  #rental-create-modal textarea.bf-input { border-radius: 12px; }
+}

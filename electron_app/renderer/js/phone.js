@@ -57,7 +57,8 @@
   const till = document.querySelector('.rst-pos-body');
   const items = document.getElementById('rst-pos-items');
   const total = document.getElementById('rst-pos-total');
-  if (!till || !items || !total) return;
+  const name = document.getElementById('rst-pos-hdr-name');
+  if (!till || !items || !total || !name) return;
 
   const bar = document.createElement('button');
   bar.type = 'button';
@@ -74,9 +75,11 @@
     if (lastCount && !count) document.body.classList.remove('phone-order-open');
     lastCount = count;
     const open = document.body.classList.contains('phone-order-open');
+    const tab = document.querySelector('#rst-tbl-tabs-scroll .rst-tbl-tab.active')?.dataset.tab;
+    const onTable = tab && !['takeaway', 'delivery', 'room_service'].includes(tab);
     bar.classList.toggle('is-empty', !open && !count);
     bar.querySelector('i').className = `fa ${open ? 'fa-chevron-left' : 'fa-utensils'}`;
-    bar.querySelector('.pcb-label').textContent = open ? 'Back to menu' : count ? `View order (${count})` : 'Open orders';
+    bar.querySelector('.pcb-label').textContent = open ? 'Back to menu' : count ? `View order (${count})` : onTable ? `Order for ${name.textContent}` : 'Open orders';
     bar.querySelector('.pcb-total').textContent = !open && count ? total.textContent : '';
   }
 
@@ -85,7 +88,8 @@
     render();
   });
   const watch = new MutationObserver(render);
-  [items, total].forEach(el => watch.observe(el, { childList: true, characterData: true, subtree: true }));
+  [items, total, name].forEach(el => watch.observe(el, { childList: true, characterData: true, subtree: true }));
+  watch.observe(document.body, { attributes: true, attributeFilter: ['class'] }); // opened or closed from elsewhere
   render();
 })();
 
@@ -572,7 +576,7 @@
 (() => {
   document.addEventListener('click', e => {
     if (!PHONE_SCREEN.matches) return;
-    const menu = e.target.closest?.('#inv-tabs, .prod-modal-tabs, .svc-chip-bar, .psm-nav, .osm-nav, #pm-detail-tabs, #panel-finance .inv-tabs, .srp-reports, .srp-tabs, #panel-hotel .htl-seg, #panel-hotel .rst-status-tabs, .rrp-pages, #panel-hr .inv-tabs, #panel-hr .att-presets'); // tabs of a settings window or inside a page
+    const menu = e.target.closest?.('#inv-tabs, .prod-modal-tabs, .svc-chip-bar, .psm-nav, .osm-nav, #pm-detail-tabs, #panel-finance .inv-tabs, .srp-reports, .srp-tabs, #panel-hotel .htl-seg, #panel-hotel .rst-status-tabs, .rrp-pages, #panel-hr .inv-tabs, #panel-hr .att-presets, #panel-restaurant .rst-status-tabs, .kds-filter-tabs, .mds-nav, .rst-mi-right-tabs'); // tabs of a settings window or inside a page
     setTimeout(() => {
       const bar = menu || document.querySelector('.content-panel.active > .fin-subnav, .content-panel.active > .inv-subnav, .content-panel.active > #pm-mine-view > .fin-subnav');
       const tab = bar?.querySelector('.active');
@@ -596,7 +600,7 @@
     '.qt-chips', '.sinst-chips', '.po-status-filter', '.grn-payment-filter', '#inv-cat-filter', '.svc-chip-bar', '.job-chipbar', '.jobst-flow', '.jd-window .crm-rep-groups',
     '.srp-reports', '.srp-tabs', '#panel-finance .inv-tabs', '.crm-relation-bar .inv-tabs', '.crm-pipe-filters', '#crm-dash-range', '.crm-dash-more', '.crm-dash-jump', '.crm-rep-ranges', '.crm-rep-side-scroll', '.crm-ws-tabs', '#crm-inq-tabs', '#crm-fu-status',
     '.mac-side-list', '.psm-nav', '.osm-nav', '.mp-ib-nav', '.mp-cal-stats', '.prod-modal-tabs', '.rst-mi-right-tabs', '.csv-step-track',
-    '.dim-steps', '#backstage-sidebar', '#panel-hotel .htl-seg', '#panel-hotel .rst-status-tabs', '.rrp-pages', '#ecom-ord-chips', '.ecom-gw-chips',
+    '.dim-steps', '#backstage-sidebar', '#panel-hotel .htl-seg', '#panel-hotel .rst-status-tabs', '.rrp-pages', '#panel-restaurant .rst-status-tabs', '.kds-filter-tabs', '#rst-om-cat-tabs', '.mds-nav', '#ecom-ord-chips', '.ecom-gw-chips',
     '#panel-hr .inv-tabs', '#panel-hr .att-presets', '#att-kpis', '#att-chips', '#dst-tpl-filters', '#dst-tpl-grid', '.dst-tips',
   ].join(',');
   const SIZE = 20; // same as .phone-arrow in css/phone.css
@@ -674,9 +678,9 @@
         row.after(pair.left, pair.right);
       }
       // These tabs are drawn again on every change: bring a newly chosen one into sight
-      if (row.matches('.crm-ws-tabs, #crm-inq-tabs, #crm-fu-status, .job-chipbar')) {
+      if (row.matches('.crm-ws-tabs, #crm-inq-tabs, #crm-fu-status, .job-chipbar, #rst-om-cat-tabs, .rst-tbl-tabs-scroll, #rst-pos-cats')) {
         const tab = row.querySelector('.active');
-        const chosen = tab ? [...row.querySelectorAll('button')].indexOf(tab) : -1;
+        const chosen = tab ? [...row.querySelectorAll('button, .rst-tbl-tab')].indexOf(tab) : -1;
         if (tab && row.clientWidth && chosen !== pair.chosen) {
           pair.chosen = chosen;
           const at = tab.getBoundingClientRect(), box = row.getBoundingClientRect();

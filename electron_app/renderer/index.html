@@ -3306,6 +3306,8 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 <link rel="stylesheet" href="css/phone-sales.css">
 <link rel="stylesheet" href="css/phone-design.css">
 <link rel="stylesheet" href="css/phone-services.css">
+<link rel="stylesheet" href="css/phone-restaurant.css">
+<link rel="stylesheet" href="css/phone-rentals.css">
 <link rel="stylesheet" href="css/phone-customers.css">
 <script src="js/react.min.js"></script>
 <script src="js/react-dom.min.js"></script>
@@ -7051,7 +7053,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <div id="prental-loading" style="display:none;padding:40px;text-align:center;color:var(--muted)"><i class="fa fa-spinner fa-spin"></i> Loading…</div>
           <div id="prental-body" style="flex:1;overflow-y:auto;padding:16px 20px"></div>
         </div>
-        <div class="finance-footer"><span id="prental-count">—</span></div>
+        <div class="finance-footer"><span id="prental-count">-</span></div>
       </div>
 
       <!-- Reverted Bills view -->
@@ -10248,17 +10250,17 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <div id="rentals-stats-bar" class="lm-stats-bar" style="display:none">
           <div class="lm-stat-item">
             <span class="lm-stat-label"><i class="fa fa-layer-group"></i> Total Properties</span>
-            <span class="lm-stat-val" id="rm-active-count">—</span>
+            <span class="lm-stat-val" id="rm-active-count">-</span>
           </div>
           <div class="lm-stat-sep"></div>
           <div class="lm-stat-item">
             <span class="lm-stat-label"><i class="fa fa-circle-exclamation"></i> Overdue</span>
-            <span class="lm-stat-val" id="rm-overdue-count">—</span>
+            <span class="lm-stat-val" id="rm-overdue-count">-</span>
           </div>
           <div class="lm-stat-sep"></div>
           <div class="lm-stat-item">
             <span class="lm-stat-label"><i class="fa fa-calendar-day"></i> Approx. Monthly Outflow</span>
-            <span class="lm-stat-val" id="rm-monthly-outflow">—</span>
+            <span class="lm-stat-val" id="rm-monthly-outflow">-</span>
           </div>
         </div>
         <div class="finance-cards-wrap">
@@ -10266,7 +10268,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <div class="finance-loading"><i class="fa fa-spinner fa-spin"></i> Loading rentals…</div>
           </div>
         </div>
-        <div class="finance-footer"><span id="rentals-count">—</span></div>
+        <div class="finance-footer"><span id="rentals-count">-</span></div>
       </div>
 
       <!-- ── Rental detail view ── -->
@@ -10284,7 +10286,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <div class="inv-thumb-ph inv-thumb-lg"><i class="fa fa-house"></i></div>
           </div>
           <div class="inv-hero-info">
-            <div class="inv-hero-name"   id="rd-hero-name">—</div>
+            <div class="inv-hero-name"   id="rd-hero-name">-</div>
             <div class="inv-hero-meta"   id="rd-hero-meta"></div>
             <div class="inv-hero-badges" id="rd-hero-badges"></div>
           </div>
@@ -20558,22 +20560,22 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
     <!-- Billing date info -->
     <div class="bpm-info-block">
       <div class="bpm-info-label">BILLING DATE</div>
-      <div class="bpm-info-value" id="bpm-date">—</div>
+      <div class="bpm-info-value" id="bpm-date">-</div>
     </div>
     <div class="bpm-info-block" style="margin-top:10px">
       <div class="bpm-info-label">SCHEDULED FOR THIS PERIOD</div>
-      <div class="bpm-info-value" id="bpm-scheduled">—</div>
+      <div class="bpm-info-value" id="bpm-scheduled">-</div>
     </div>
     <div class="bpm-info-block" style="margin-top:10px">
       <div class="bpm-info-label">STILL OUTSTANDING</div>
-      <div class="bpm-info-value" id="bpm-outstanding">—</div>
+      <div class="bpm-info-value" id="bpm-outstanding">-</div>
     </div>
 
     <!-- Period charge (usage-based only) -->
     <div id="bpm-period-charge-wrap" style="display:none;margin-top:16px">
       <label class="bpm-label">INVOICE OR METER TOTAL FOR THIS PERIOD</label>
       <input type="number" id="bpm-period-charge" class="bpm-input" placeholder="Enter this period's billed amount first" min="0.01" step="0.01">
-      <p class="bpm-hint">Locks in the cap for this billing date once you confirm payment — each new period needs its total when unpaid.</p>
+      <p class="bpm-hint">Locks in the cap for this billing date once you confirm payment - each new period needs its total when unpaid.</p>
     </div>
 
     <!-- Payment application -->
@@ -20591,7 +20593,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <input type="radio" name="bpm-option" value="partial">
           <span>
             <strong>Partial payment</strong>
-            <span class="bpm-radio-desc">Record less than the outstanding amount — you can add another payment later.</span>
+            <span class="bpm-radio-desc">Record less than the outstanding amount - you can add another payment later.</span>
           </span>
         </label>
         <label class="bpm-radio-row" id="bpm-split-radio-row">
@@ -20606,7 +20608,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 
     <!-- Partial amount -->
     <div id="bpm-partial-wrap" style="display:none;margin-top:14px">
-      <label class="bpm-label">PARTIAL AMOUNT (LKR)</label>
+      <label class="bpm-label" id="bpm-partial-label" for="bpm-partial-amount">PARTIAL AMOUNT</label>
       <input type="number" id="bpm-partial-amount" class="bpm-input" placeholder="0.00" min="0.01" step="0.01">
     </div>
 
@@ -20952,7 +20954,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         </div>
         <div class="bf-group" style="margin-top:12px">
           <label class="bf-label">REMIND BEFORE <span class="bf-opt">days before each recurring rent</span></label>
-          <input type="number" id="rc-remind" class="bf-input" placeholder="e.g. 7 — leave blank for none" min="0" max="366">
+          <input type="number" id="rc-remind" class="bf-input" placeholder="e.g. 7 - leave blank for none" min="0" max="366">
         </div>
         <div class="bf-row-2" style="margin-top:12px">
           <div class="bf-group">
@@ -21211,11 +21213,11 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
     <div class="lpm-body">
       <div class="lpm-info-block">
         <div class="lpm-info-label">BILLING DATE</div>
-        <div class="lpm-info-value" id="rpm-due-date">—</div>
+        <div class="lpm-info-value" id="rpm-due-date">-</div>
       </div>
       <div class="lpm-field-label" style="margin-top:16px">RENT AMOUNT</div>
       <div class="lpm-info-block lpm-amount-block">
-        <div class="lpm-amount-val" id="rpm-amount">—</div>
+        <div class="lpm-amount-val" id="rpm-amount">-</div>
       </div>
 
       <!-- Recording option -->
@@ -21226,7 +21228,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
       </label>
       <label class="lpm-radio-row">
         <input type="radio" name="rpm-option" value="external" id="rpm-opt-external">
-        <span class="lpm-radio-label">Already paid &mdash; no ledger entry</span>
+        <span class="lpm-radio-label">Already paid - no ledger entry</span>
       </label>
 
       <div id="rpm-account-wrap" style="margin-top:14px">
@@ -21256,13 +21258,13 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
       <!-- Due date -->
       <div class="lpm-info-block">
         <div class="lpm-info-label">DUE DATE</div>
-        <div class="lpm-info-value" id="lpm-due-date">—</div>
+        <div class="lpm-info-value" id="lpm-due-date">-</div>
       </div>
 
       <!-- Installment amount -->
       <div class="lpm-field-label" style="margin-top:16px">INSTALLMENT AMOUNT</div>
       <div class="lpm-info-block lpm-amount-block">
-        <div class="lpm-amount-val" id="lpm-amount">—</div>
+        <div class="lpm-amount-val" id="lpm-amount">-</div>
       </div>
 
       <!-- Recording option -->
@@ -21273,7 +21275,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
       </label>
       <label class="lpm-radio-row">
         <input type="radio" name="lpm-option" value="external" id="lpm-opt-external">
-        <span class="lpm-radio-label">Already paid &mdash; no ledger entry</span>
+        <span class="lpm-radio-label">Already paid - no ledger entry</span>
       </label>
 
       <!-- Debit account (shown only for ledger) -->
