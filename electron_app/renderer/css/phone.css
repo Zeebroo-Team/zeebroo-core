@@ -631,15 +631,69 @@
   .bbwz-card .bwz-track-line { margin: 0 8px; }
   .bbwz-card > .bwz-panel { padding: 18px 16px; }
 
-  /* ── Users and roles: the list, then its details below ── */
-  .um-body, .psm-roles-body { flex-direction: column; overflow-y: auto; }
-  .um-list-col { width: 100% !important; min-width: 0 !important; flex: none; border-right: 0; border-bottom: 1px solid var(--border); overflow: visible; }
-  .um-detail-col { flex: none; overflow: visible; padding: 16px; }
+  /* ── Users, roles and branches: the list, or the details of the one tapped (js/phone.js) ── */
+  .psm-panel.psm-panel--roles { padding: 0; }
+  .psm-roles-body { flex-direction: column; min-height: 0; }
+  .psm-roles-body > .um-list-col { flex: 1 1 0; width: 100%; min-width: 0; min-height: 0; border-right: 0; }
+  .psm-roles-body > .um-detail-col { display: none; min-height: 0; }
+  .psm-roles-body.phone-detail > .um-list-col, .psm-panel--roles:has(> .psm-roles-body.phone-detail) > .psm-roles-toolbar { display: none; }
+  .psm-roles-body.phone-detail > .um-detail-col { display: block; }
+  .psm-roles-body.phone-detail > .phone-po-back {
+    display: flex; align-items: center; gap: 8px; flex: none; min-height: 44px; padding: 0 16px;
+    border: 0; border-bottom: 1px solid var(--border-light); background: var(--surface); color: var(--accent); font: inherit; font-size: 15px; font-weight: 600;
+  }
+  .um-detail-header, .um-detail-actions { flex-wrap: wrap; }
+  .um-detail-email { overflow-wrap: anywhere; }
+  /* Roles and branches: the name gets the full width, Edit goes below it */
+  :is(.um-detail-header, .um-role-detail-header):has(> .um-role-edit-btn) { flex-wrap: wrap; gap: 12px 16px; }
+  :is(.um-detail-header, .um-role-detail-header):has(> .um-role-edit-btn) > :is(.um-detail-meta, .um-role-detail-meta) { flex: 1 1 calc(100% - 68px); }
+  :is(.um-detail-header, .um-role-detail-header) > .um-role-edit-btn { min-height: 38px; margin-left: auto; }
+  /* Users and invitations: the badge goes below the name, the buttons are full width */
+  .um-detail-header:not(:has(> .um-role-edit-btn)) { align-items: flex-start; gap: 10px 16px; }
+  .um-detail-header:not(:has(> .um-role-edit-btn)) > .um-detail-meta { flex: 1 1 calc(100% - 68px); }
+  .um-detail-header:not(:has(> .um-role-edit-btn)) > .um-detail-meta + div { margin-left: 68px; }
+  .um-detail-name { overflow-wrap: anywhere; }
+  .um-detail-actions > :is(.btn-primary, .btn-secondary, .um-remove-btn) { flex: 1 1 100%; min-height: 44px; margin-left: 0; border-radius: 10px; font-size: 14px; font-weight: 600; }
   .um-toolbar, .psm-roles-toolbar { flex-wrap: wrap; gap: 10px; }
   .um-toolbar-right { width: 100%; }
   .um-search { flex: 1; min-width: 0; }
   .um-search input { width: 100%; }
   .um-add-btn { white-space: nowrap; }
+
+  /* ── Settings tabs ── */
+  #psm-tab-business .psm-field-2col { margin-bottom: 14px; }
+  #psm-tab-cashiers .psm-field-row > div + div { margin-top: 12px; }
+  .dm-cards-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* Tax rules: the name on its own line */
+  .psm-tr-form-grid { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
+  .psm-tr-form-grid > :first-child { grid-column: 1 / -1; }
+  .psm-tax-rule-row { grid-template-columns: minmax(0, 1fr) auto auto auto; }
+  .psm-tr-act { width: 36px; height: 36px; }
+  .psm-tr-add-btn, .psm-tr-btn-save, .psm-tr-btn-cancel { min-height: 36px; }
+  /* Counters, departments and positions: the name, its details below, buttons on the right */
+  .psm-counter-item { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 2px 8px; }
+  .psm-counter-item-name, .psm-counter-item-branch { grid-column: 1; overflow-wrap: anywhere; }
+  .psm-counter-item-name:has(+ .psm-counter-item-del) { grid-row: 1 / span 2; }
+  .psm-counter-item-toggle { grid-column: 2; grid-row: 1 / span 2; }
+  .psm-counter-item-del { grid-column: 3; grid-row: 1 / span 2; }
+  .psm-cashier-info { overflow-wrap: anywhere; }
+  :is(.psm-counter-item-toggle, .psm-counter-item-del, .psm-cashier-toggle, .psm-cashier-edit-btn, .psm-cashier-del-btn) { min-width: 36px; min-height: 36px; }
+  /* HR working days: day, breaks and hours on top, the two times below. A day off is one line. */
+  .psm-hr-sched-head { display: none; }
+  .psm-hr-day { display: flex; flex-wrap: wrap; gap: 8px 12px; padding: 10px 12px; }
+  .psm-hr-day-name { flex: 1 1 auto; }
+  .psm-hr-day-breaks::before { content: 'Breaks: '; }
+  .psm-hr-day > .psm-input { order: 1; flex: 1 1 40%; width: auto; min-width: 0; }
+  .psm-hr-day--off > :is(.psm-input, .psm-hr-day-breaks) { display: none; }
+  /* HR breaks: name, then the two times, then the days */
+  .psm-hr-brk { display: flex; flex-wrap: wrap; }
+  .psm-hr-brk > .psm-switch { flex: none; }
+  .psm-hr-brk > :is(.psm-hr-brk-name-fixed, [data-hr-brk-field="name"]) { flex: 1 1 calc(100% - 112px); width: auto; min-width: 0; }
+  .psm-hr-brk > .psm-hr-brk-rm { flex: 0 0 36px; min-width: 0; min-height: 36px; padding: 0; }
+  .psm-hr-brk > [type="time"] { order: 1; flex: 1 1 40%; width: auto; min-width: 0; }
+  .psm-hr-brk-days { order: 2; flex: 1 1 auto; gap: 5px; }
+  .psm-hr-brk-day { width: 32px; height: 32px; }
+  .psm-hr-brk-dur { order: 3; }
 
   .qap-input-prefixed { padding-left: 46px !important; }
 

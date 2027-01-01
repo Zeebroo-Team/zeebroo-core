@@ -40032,7 +40032,13 @@ function _renderPsmCounterList() {
   el.querySelectorAll('.psm-counter-item-del').forEach(btn => {
     btn.addEventListener('click', async () => {
       const id = parseInt(btn.dataset.counterId);
-      if (!confirm('Delete this counter?')) return;
+      const ok = await appConfirm({
+        minimal: true, danger: true,
+        title: 'Delete this counter?',
+        message: `"${_counters.find(x => x.id === id)?.name || 'This counter'}" will be deleted.`,
+        confirmText: 'Delete', cancelText: 'Cancel',
+      });
+      if (!ok) return;
       await API.counterDelete(id);
       await loadPsmCounters();
     });
@@ -40129,7 +40135,13 @@ function _renderPsmCashierList() {
     btn.addEventListener('click', async () => {
       const id = parseInt(btn.dataset.cashierId);
       const c  = _cashiers.find(x => x.id === id);
-      if (!confirm(`Delete cashier "${c?.name}"?`)) return;
+      const ok = await appConfirm({
+        minimal: true, danger: true,
+        title: 'Delete this cashier?',
+        message: `"${c?.name}" will be deleted.`,
+        confirmText: 'Delete', cancelText: 'Cancel',
+      });
+      if (!ok) return;
       const res = await API.cashierDelete(id);
       if (res.status !== 200) { toast('Failed to delete cashier', 'error'); return; }
       if (_cashierEditId === id) _psmCashierResetForm();
@@ -67357,7 +67369,7 @@ async function submitDsCreate() {
   function renderInviteDetail(inv, detailId) {
     const detail = $(`#${detailId}`);
     if (!detail) return;
-    const fmt = d => d ? new Date(d).toLocaleString() : '—';
+    const fmt = d => d ? new Date(d).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '-';
     const expired = inv.status === 'expired';
 
     detail.innerHTML = `
@@ -67366,7 +67378,7 @@ async function submitDsCreate() {
         <div class="um-detail-meta">
           <div class="um-detail-name">${_esc(inv.name || inv.email)}</div>
           ${inv.name ? `<div class="um-detail-email">${_esc(inv.email)}</div>` : ''}
-          <div class="um-detail-email">${inv.has_account ? 'Already has a Zeebroo account — will join on accept' : 'No Zeebroo account yet — will set a password on accept'}</div>
+          <div class="um-detail-email">${inv.has_account ? 'Already has a Zeebroo account - will join on accept' : 'No Zeebroo account yet - will set a password on accept'}</div>
           <div class="um-detail-joined"><i class="fa fa-paper-plane"></i> Sent ${fmt(inv.sent_at)}${inv.invited_by ? ' by ' + _esc(inv.invited_by) : ''}</div>
         </div>
         <div>${_statusBadgeHtml(expired ? 'expired' : 'pending')}</div>
@@ -67376,7 +67388,7 @@ async function submitDsCreate() {
         <div class="um-detail-section-title">Invitation</div>
         <div class="um-invite-facts">
           <div><span>Role</span><strong>${_esc(inv.role_name || inv.role)}</strong></div>
-          <div><span>Status</span><strong>${expired ? 'Expired — not accepted' : 'Waiting for acceptance'}</strong></div>
+          <div><span>Status</span><strong>${expired ? 'Expired - not accepted' : 'Waiting for acceptance'}</strong></div>
           <div><span>${expired ? 'Expired' : 'Expires'}</span><strong>${fmt(inv.expires_at)}</strong></div>
           <div><span>Permissions</span><strong>${(inv.permissions || []).length} features</strong></div>
         </div>
@@ -67412,7 +67424,13 @@ async function submitDsCreate() {
   }
 
   async function cancelInvite(inv) {
-    if (!confirm(`Cancel the invitation for ${inv.email}? The link in their email will stop working.`)) return;
+    const ok = await appConfirm({
+      minimal: true, danger: true,
+      title: 'Cancel this invitation?',
+      message: `The link in the email sent to ${inv.email} will stop working.`,
+      confirmText: 'Yes, cancel it', cancelText: 'Cancel',
+    });
+    if (!ok) return;
     const res = await API.usersInviteCancel(inv.id);
     if (res.status === 200) {
       toast('Invitation cancelled.', 'success');
@@ -67438,7 +67456,7 @@ async function submitDsCreate() {
     const detail = $(`#${detailId}`);
     if (!detail) return;
 
-    const joined = user.joined_at ? new Date(user.joined_at).toLocaleDateString() : '—';
+    const joined = user.joined_at ? new Date(user.joined_at).toLocaleDateString() : '-';
     const isOwner = user.is_owner;
 
     // Find the role object to detect full-access (null permissions)
@@ -67496,7 +67514,7 @@ async function submitDsCreate() {
 
       <div class="um-detail-section">
         <div class="um-detail-section-title">Role</div>
-        <div style="font-size:13px;color:var(--text)">${user.role === 'owner' ? 'Business Owner — full access, cannot be changed.' : user.role.charAt(0).toUpperCase() + user.role.slice(1)}</div>
+        <div style="font-size:13px;color:var(--text)">${user.role === 'owner' ? 'Business Owner - full access, cannot be changed.' : user.role.charAt(0).toUpperCase() + user.role.slice(1)}</div>
       </div>
 
       ${permHtml}
@@ -67787,7 +67805,13 @@ async function submitDsCreate() {
   // ── Remove ──────────────────────────────────────────────────────────────
 
   async function removeUser(user) {
-    if (!confirm(`Remove ${user.name} (${user.email}) from this business? They will lose access immediately.`)) return;
+    const ok = await appConfirm({
+      minimal: true, danger: true,
+      title: 'Remove this user?',
+      message: `${user.name} (${user.email}) will lose access to this business immediately.`,
+      confirmText: 'Remove', cancelText: 'Cancel',
+    });
+    if (!ok) return;
 
     const res = await API.usersRemove(user.id);
     if (res.status === 200) {
@@ -67797,7 +67821,7 @@ async function submitDsCreate() {
       const detail = $(`#${ids.detailId}`);
       if (detail) detail.innerHTML = '<div class="um-detail-empty"><i class="fa fa-user-shield"></i><p>Select a user to view their role and permissions</p></div>';
     } else {
-      alert(res.body?.message || 'Failed to remove user.');
+      toast(res.body?.message || 'Failed to remove user.', 'error');
     }
   }
 
@@ -68328,7 +68352,13 @@ async function submitDsCreate() {
   }
 
   async function deleteRole(role) {
-    if (!confirm(`Delete the "${role.name}" role? Members using it will be moved to Staff.`)) return;
+    const ok = await appConfirm({
+      minimal: true, danger: true,
+      title: 'Delete this role?',
+      message: `Members using "${role.name}" will be moved to Staff.`,
+      confirmText: 'Delete', cancelText: 'Cancel',
+    });
+    if (!ok) return;
     const res = await API.rolesDelete(role.id);
     if (res.status === 200) {
       closeEditRoleModal();
@@ -68338,7 +68368,7 @@ async function submitDsCreate() {
       const detail = $(`#${ids.detailId}`);
       if (detail) detail.innerHTML = '<div class="um-detail-empty"><i class="fa fa-shield-halved"></i><p>Select a role to view and edit its permissions</p></div>';
     } else {
-      alert(res.body?.message || 'Failed to delete role.');
+      toast(res.body?.message || 'Failed to delete role.', 'error');
     }
   }
 
@@ -68687,7 +68717,13 @@ async function submitDsCreate() {
   // ── Remove ──────────────────────────────────────────────────────────────
 
   async function removeBranch(branch) {
-    if (!confirm(`Delete the "${branch.name}" branch? This cannot be undone.`)) return;
+    const ok = await appConfirm({
+      minimal: true, danger: true,
+      title: 'Delete this branch?',
+      message: `"${branch.name}" will be deleted. This cannot be undone.`,
+      confirmText: 'Delete', cancelText: 'Cancel',
+    });
+    if (!ok) return;
 
     const res = await API.branchRemove(branch.id);
     if (res.status === 200) {
@@ -68695,7 +68731,7 @@ async function submitDsCreate() {
       const detail = $('#psm-branches-detail');
       if (detail) detail.innerHTML = '<div class="um-detail-empty"><i class="fa fa-code-branch"></i><p>Select a branch to view its details</p></div>';
     } else {
-      alert(res.body?.message || 'Failed to delete branch.');
+      toast(res.body?.message || 'Failed to delete branch.', 'error');
     }
   }
 

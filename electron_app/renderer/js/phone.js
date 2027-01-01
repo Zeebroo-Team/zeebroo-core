@@ -484,6 +484,28 @@
     list.addEventListener('click', e => { if (e.target.closest('tbody tr') && !e.target.closest('button')) setTimeout(show); });
   });
 
+  // The same for users, roles and branches in Settings and the setup wizard
+  document.querySelectorAll('.psm-roles-body').forEach(body => {
+    const list = body.querySelector(':scope > .um-list-col');
+    const pane = body.querySelector(':scope > .um-detail-col');
+    if (!list || !pane) return;
+    let listTop = 0;
+    const back = document.createElement('button');
+    back.type = 'button';
+    back.className = 'phone-po-back';
+    back.innerHTML = '<i class="fa fa-chevron-left"></i> Back to the list';
+    back.onclick = () => { body.classList.remove('phone-detail'); list.scrollTop = listTop; };
+    body.prepend(back);
+
+    const show = () => body.classList.toggle('phone-detail', !!pane.children.length && !pane.querySelector(':scope > .um-detail-empty'));
+    new MutationObserver(show).observe(pane, { childList: true });
+    list.addEventListener('click', e => {
+      if (!e.target.closest('.um-user-card, .um-role-card')) return;
+      listTop = list.scrollTop;
+      setTimeout(() => { show(); pane.scrollTop = 0; });
+    }, true);
+  });
+
   // ── Tables: name each cell after its column, so a row can be read as a card ──
   // Left alone: small tables, wide sheets, tables with a phone layout of their own, and printed pages.
   const SKIP = '.sal-tbl, #inv-list-view .inv-table, .sal-items-tbl, [contenteditable] table, [class*="preview"] table, [class*="rcpt"] table, [class*="invoice"] table';
@@ -539,10 +561,11 @@
 
 /** Section tabs scroll sideways: keep the chosen one in sight. */
 (() => {
-  document.addEventListener('click', () => {
+  document.addEventListener('click', e => {
     if (!PHONE_SCREEN.matches) return;
+    const menu = e.target.closest?.('.psm-nav, .osm-nav'); // the tabs of a settings window
     setTimeout(() => {
-      const bar = document.querySelector('.content-panel.active > .fin-subnav, .content-panel.active > .inv-subnav');
+      const bar = menu || document.querySelector('.content-panel.active > .fin-subnav, .content-panel.active > .inv-subnav');
       const tab = bar?.querySelector('.active');
       if (!tab?.offsetWidth) return;
       const to = tab.getBoundingClientRect().left - bar.getBoundingClientRect().left + bar.scrollLeft - (bar.clientWidth - tab.offsetWidth) / 2;

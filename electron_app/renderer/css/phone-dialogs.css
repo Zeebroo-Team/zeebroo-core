@@ -71,6 +71,14 @@
   /* The room on the left is for an icon; these have none. */
   .prod-modal-pane .po-field > .po-field-input,
   .prod-modal-pane .po-field > div:not(:has(> .po-fi)) > .po-field-input { padding-left: 14px; }
+  :is(#um-add-modal, #um-edit-modal, #um-role-create-modal, #um-role-edit-modal, #branch-add-modal, #branch-edit-modal) .po-field-input { padding-left: 14px; }
+  /* Users, roles and branches in Settings */
+  .um-placement { grid-template-columns: minmax(0, 1fr); }
+  #um-re-delete { align-items: center; gap: 6px; }
+  :is(#um-rc-all, #um-rc-none, #um-re-all, #um-re-none) { min-height: 34px; padding: 0 12px !important; }
+  #crm-perms-modal .crm-perms-rel-head { flex-wrap: wrap; }
+  #crm-perms-modal .crm-perms-rel-name { white-space: normal; }
+  #crm-perms-modal .crm-perms-rel-head select.po-field-input { flex: 1 1 100%; }
   .mac-overlay .rst-pow-grid { gap: 12px; }
   .mac-field:has(> #rsv-at), .mac-field:has(> #rsv-duration) { grid-column: 1 / -1; } /* a date and a time need the full row */
   .hbk-pack small, .hen-gap .htl-info small { white-space: normal; overflow: visible; }
