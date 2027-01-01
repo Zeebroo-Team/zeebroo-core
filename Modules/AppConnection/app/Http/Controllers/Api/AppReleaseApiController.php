@@ -23,6 +23,7 @@ class AppReleaseApiController extends Controller
             'release_date' => ['required', 'date'],
             'channel'      => ['required', 'in:stable,beta,alpha,rc'],
             'is_latest'    => ['boolean'],
+            'is_mandatory' => ['boolean'],
             'notes'        => ['nullable', 'array'],
             'notes.*'      => ['string'],
             'windows_url'  => ['nullable', 'url'],
@@ -55,10 +56,12 @@ class AppReleaseApiController extends Controller
     }
 
     // ?app=main|lite — defaults to main so existing desktop clients keep working unchanged
+    // mandatory_version: apps older than this are stopped until they update (null = nobody is)
     public function latest(Request $request): JsonResponse
     {
         try {
             $release = AppRelease::latestStable($this->requestedApp($request, AppRelease::APP_MAIN));
+            $release?->setAttribute('mandatory_version', $release->mandatoryVersion());
         } catch (\Exception $e) {
             $release = null;
         }

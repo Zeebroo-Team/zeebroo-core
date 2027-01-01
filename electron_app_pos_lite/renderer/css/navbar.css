@@ -1913,6 +1913,10 @@ textarea.isw-sel { resize: vertical; min-height: 90px; line-height: 1.5; }
 .bp-rte-foot { display: none; }
 
 /* ── Check for updates window ───────────────────────────────────────────── */
+/* The app behind is blurred, same as the main desktop app */
+#upd-backdrop { background: rgba(0, 0, 0, 0.22); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+/* Mandatory update: above every other window and lock */
+.bm-backdrop.upd-required, body.sl-locked .bm-backdrop.upd-required { z-index: 100002; }
 .upd-card { width: 440px; }
 .upd-state { text-align: center; padding: 14px 0 4px; }
 .upd-state-icon { display: block; margin-bottom: 12px; font-size: 34px; color: var(--bm-accent, #4f46e5); }

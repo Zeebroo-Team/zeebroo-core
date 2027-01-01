@@ -437,11 +437,27 @@
     return { res, release: res?.body?.data || null, current: cfg.app_version || '0.0.0' };
   }
 
+  // mandatory_version is the newest mandatory release, so skipping one still counts.
+  // A PC with no download for its system is never stopped.
+  function updateRequired(release, current) {
+    return !!release?.mandatory_version
+      && versionGt(release.mandatory_version, current)
+      && versionGt(release.version, current)
+      && !!releaseDownloadUrl(release);
+  }
+
+  // A cart with items (pos.js), or an open checkout, refund, receipt or installment window.
+  function saleInProgress() {
+    if (typeof cart !== 'undefined' && Array.isArray(cart) && cart.length) return true;
+    return !!document.querySelector('#checkout-modal.show, #receipt-modal.show, #refund-modal.show, .ins-overlay');
+  }
+
   async function openUpdateWindow(prefetched) {
     if ($('upd-backdrop')) return;
 
     const returnFocusTo = document.activeElement;
     let busy = false; // downloading — keep the window open until it finishes
+    let forced = false; // mandatory update: cannot be closed
     const el = document.createElement('div');
     el.className = 'bm-backdrop';
     el.id = 'upd-backdrop';
@@ -464,18 +480,34 @@
     const body = el.querySelector('#upd-body');
 
     function close() {
-      if (busy) return;
-      document.removeEventListener('keydown', onKey, true);
+      if (busy || forced) return;
+      window.removeEventListener('keydown', onKey, true);
       el.classList.remove('open');
       setTimeout(() => el.remove(), 200);
       if (returnFocusTo && returnFocusTo.focus) returnFocusTo.focus();
     }
     function onKey(e) {
+      if (forced) {
+        // The screen's shortcuts must not work behind a mandatory update
+        e.stopImmediatePropagation();
+        if (e.key !== 'Tab') return;
+        e.preventDefault();
+        const btns = [...body.querySelectorAll('button')];
+        if (btns.length) btns[(btns.indexOf(document.activeElement) + (e.shiftKey ? -1 : 1) + btns.length) % btns.length].focus();
+        return;
+      }
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
     }
+    function setForced(on) {
+      forced = on;
+      el.classList.toggle('upd-required', on);
+      el.querySelector('.bm-close').style.display = on ? 'none' : '';
+      if (on && !el.contains(document.activeElement)) document.activeElement?.blur?.();
+    }
+    el._setForced = setForced;
     el.querySelector('.bm-close').addEventListener('click', close);
     el.addEventListener('mousedown', (e) => { if (e.target === el) close(); });
-    document.addEventListener('keydown', onKey, true);
+    window.addEventListener('keydown', onKey, true);
     requestAnimationFrame(() => el.classList.add('open'));
 
     const stateHtml = (icon, tone, title, sub) => `
@@ -489,6 +521,7 @@
       body.innerHTML = stateHtml('fa-spinner fa-spin', '', t('Checking for updates…'), '');
       const { res, release, current } = prefetched || await fetchLatestRelease();
       prefetched = null; // "Try again" always re-fetches
+      if (res?.status === 200 && res.body) saveUpdateCheck({ res, release, current });
 
       if (!res || res.status === 0 || res.status >= 500) {
         body.innerHTML = stateHtml('fa-triangle-exclamation', 'warn', t('Could not check for updates'),
@@ -504,6 +537,13 @@
         return;
       }
 
+      // With a sale still open the user can close this and finish it first;
+      // enforceUpdate() brings the window back after that.
+      if (updateRequired(release, current)) {
+        mandatory = { res, release, current };
+        if (saleInProgress()) enforceUpdate();
+        else setForced(true);
+      }
       renderAvailable(release, current);
     }
 
@@ -525,8 +565,9 @@
         </div>
         ${notes}
         ${extra || `
+          ${forced ? `<div class="upd-hint">${t('This update is required to continue using Zeebroo POS Lite.')}</div>` : ''}
           <div class="upd-foot">
-            <button class="bm-btn bm-btn-outline" type="button" data-upd="later">${t('Later')}</button>
+            ${forced ? '' : `<button class="bm-btn bm-btn-outline" type="button" data-upd="later">${t('Later')}</button>`}
             ${dlUrl
               ? `<button class="bm-btn bm-btn-primary" type="button" data-upd="download"><i class="fa-solid fa-download"></i> ${t('Download & install')} v${esc(release.version)}</button>`
               : `<span class="upd-hint">${t('No download is available for your operating system yet.')}</span>`}
@@ -566,7 +607,7 @@
         renderAvailable(release, current, `
           <div class="bm-alert" style="margin:14px 0 0"><i class="fa-solid fa-circle-exclamation"></i> ${t('Download failed')}: ${esc(result?.error || '')}</div>
           <div class="upd-foot">
-            <button class="bm-btn bm-btn-outline" type="button" data-upd="later">${t('Close')}</button>
+            ${forced ? '' : `<button class="bm-btn bm-btn-outline" type="button" data-upd="later">${t('Close')}</button>`}
             <button class="bm-btn bm-btn-primary" type="button" data-upd="download"><i class="fa-solid fa-rotate-right"></i> ${t('Try again')}</button>
           </div>`);
         return;
@@ -591,6 +632,47 @@
   }
 
   window.openUpdateWindow = () => openUpdateWindow();
+
+  // The mandatory update this PC still needs ({ res, release, current }), or null
+  let mandatory = null;
+  let enforceTimer = null;
+
+  // Show the locked update window as soon as no sale is open.
+  function enforceUpdate() {
+    clearTimeout(enforceTimer);
+    if (!mandatory || document.querySelector('#upd-backdrop.upd-required')) return;
+    if (saleInProgress() || $('upd-backdrop')) {
+      enforceTimer = setTimeout(enforceUpdate, 5000);
+      return;
+    }
+    openUpdateWindow(mandatory);
+  }
+
+  // Background check on app start and every 30 minutes. Every screen is its own page, so
+  // the last answer is kept in sessionStorage (it lives as long as the main window).
+  // Only a mandatory update opens the window by itself.
+  const UPDATE_KEY = 'zb-update-check';
+  function saveUpdateCheck(latest, at = Date.now()) {
+    const saved = { at, latest };
+    try { sessionStorage.setItem(UPDATE_KEY, JSON.stringify(saved)); } catch (_) {}
+    return saved;
+  }
+  async function backgroundUpdateCheck() {
+    try {
+      let saved = null;
+      try { saved = JSON.parse(sessionStorage.getItem(UPDATE_KEY) || 'null'); } catch (_) {}
+      if (!saved || Date.now() - saved.at >= 30 * 60 * 1000) {
+        const latest = await fetchLatestRelease();
+        if (latest.res?.status === 200 && latest.res.body) saved = saveUpdateCheck(latest);
+        else if (saved) saved = saveUpdateCheck(saved.latest); // offline: keep what we know, ask again later
+        else return;
+      }
+      const { release, current } = saved.latest;
+      mandatory = updateRequired(release, current) ? saved.latest : null;
+      if (mandatory) enforceUpdate();
+      else $('upd-backdrop')?._setForced(false); // no longer mandatory: let the user close it
+    } catch (_) { /* silent — still available from the profile menu */ }
+  }
 
   // ── Billing & Payments window ───────────────────────────────────────────
   // Subscription status + invoice history/detail, backed by the same
@@ -5342,20 +5424,10 @@ ${opts.editable ? `.icd-blk{cursor:move;user-select:none}.icd-blk:hover{outline:
     });
   }
 
-  // Background check once per app launch (sessionStorage lives as long as the
-  // main window) — only pops the window when a newer Lite release exists.
-  // Dismissable, so a cashier mid-sale is never locked out of the POS.
-  try {
-    if (!sessionStorage.getItem('zb-update-checked')) {
-      sessionStorage.setItem('zb-update-checked', '1');
-      setTimeout(async () => {
-        try {
-          const latest = await fetchLatestRelease();
-          if (latest.release && versionGt(latest.release.version, latest.current)) openUpdateWindow(latest);
-        } catch (_) { /* silent — still available from the profile menu */ }
-      }, 2500);
-    }
-  } catch (_) {}
+  // Mandatory update check (see backgroundUpdateCheck above). The one minute timer only
+  // asks the server when the last answer is 30 minutes old.
+  setTimeout(backgroundUpdateCheck, 2500);
+  setInterval(backgroundUpdateCheck, 60 * 1000);
   $('um-reload').addEventListener('click', () => { window.location.reload(); });
   $('um-restart').addEventListener('click', async () => { setOpen(false); await window.electronAPI.restartApp(); });
   $('um-logout').addEventListener('click', async () => { setOpen(false); await window.electronAPI.logout(); });

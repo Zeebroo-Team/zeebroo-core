@@ -73,6 +73,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   onDownloadProgress: (cb)              => ipcRenderer.on('download-progress', (_e, pct) => cb(pct)),
   openPath:         (p)                  => ipcRenderer.invoke('open-path', p),
   showInFolder:     (p)                  => ipcRenderer.invoke('show-in-folder', p),
+  quit:             ()                   => ipcRenderer.invoke('app-quit'),
   restartApp:       ()                   => ipcRenderer.invoke('restart-app'),
   openExternal:    (url)                => ipcRenderer.invoke('open-external', url),
   copyToClipboard: (text)               => ipcRenderer.invoke('clipboard-write-text', text),

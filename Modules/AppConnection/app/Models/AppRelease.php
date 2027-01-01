@@ -20,6 +20,7 @@ class AppRelease extends Model
         'release_date',
         'channel',
         'is_latest',
+        'is_mandatory',
         'notes',
         'windows_url',
         'macos_url',       // Apple Silicon (arm64)
@@ -30,6 +31,7 @@ class AppRelease extends Model
     protected $casts = [
         'release_date' => 'date',
         'is_latest'    => 'boolean',
+        'is_mandatory' => 'boolean',
         'notes'        => 'array',
     ];
 
@@ -37,5 +39,18 @@ class AppRelease extends Model
     {
         return static::where('app', $app)->where('channel', 'stable')->where('is_latest', true)->first()
             ?? static::where('app', $app)->where('channel', 'stable')->orderByDesc('release_date')->orderByDesc('id')->first();
+    }
+
+    /**
+     * The newest mandatory version up to this release. An app older than it must update,
+     * even when this release itself is optional (the user skipped a mandatory one).
+     */
+    public function mandatoryVersion(): ?string
+    {
+        return static::where('app', $this->app)->where('channel', $this->channel)->where('is_mandatory', true)
+            ->pluck('version')
+            ->filter(fn (string $version) => version_compare($version, $this->version, '<='))
+            ->sort('version_compare')
+            ->last();
     }
 }

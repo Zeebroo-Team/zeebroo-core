@@ -1051,6 +1051,7 @@ window.I18N_DICTS = window.I18N_DICTS || {};
     "New version": "නව අනුවාදය",
     "Released": "නිකුත් කළේ",
     "Later": "පසුව",
+    "This update is required to continue using Zeebroo POS Lite.": "Zeebroo POS Lite දිගටම භාවිතා කිරීමට මෙම යාවත්කාලීනය අවශ්‍ය වේ.",
     "Download & install": "බාගත කර ස්ථාපනය කරන්න",
     "No download is available for your operating system yet.": "ඔබගේ මෙහෙයුම් පද්ධතිය සඳහා තවම බාගැනීමක් නොමැත.",
     "Downloading": "බාගත කරමින්",

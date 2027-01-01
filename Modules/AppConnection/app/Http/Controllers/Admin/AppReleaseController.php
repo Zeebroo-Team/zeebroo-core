@@ -84,6 +84,7 @@ class AppReleaseController extends Controller
             'release_date' => ['required', 'date'],
             'channel'      => ['required', 'in:stable,beta,alpha,rc'],
             'is_latest'    => ['boolean'],
+            'is_mandatory' => ['boolean'],
             'notes'        => ['nullable', 'string'],
             'windows_url'  => ['nullable', 'url', 'max:512'],
             'macos_url'       => ['nullable', 'url', 'max:512'],
@@ -92,7 +93,8 @@ class AppReleaseController extends Controller
         ]);
 
         // Unchecked checkbox isn't submitted — treat as false so edits can un-mark latest
-        $data['is_latest'] = !empty($data['is_latest']);
+        $data['is_latest']    = !empty($data['is_latest']);
+        $data['is_mandatory'] = !empty($data['is_mandatory']);
 
         // Parse notes textarea → array
         $data['notes'] = collect(explode("\n", $data['notes'] ?? ''))

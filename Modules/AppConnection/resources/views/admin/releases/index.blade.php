@@ -50,6 +50,10 @@
 .arl-latest-pill{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:999px;
     font-size:11px;font-weight:700;background:color-mix(in srgb,#22c55e 14%,transparent);color:#15803d;}
 
+/* ── mandatory badge ── */
+.arl-mandatory-pill{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:999px;
+    font-size:11px;font-weight:700;background:color-mix(in srgb,#ef4444 14%,transparent);color:#dc2626;}
+
 /* ── platform links ── */
 .arl-plat{display:flex;gap:6px;flex-wrap:wrap;}
 .arl-plat-link{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:8px;
@@ -82,23 +86,24 @@
 .arl-empty-sub{margin:0;font-size:13px;color:var(--muted);}
 
 /* ── modal ── */
-.arl-modal-overlay{position:fixed;inset:0;z-index:340;display:none;align-items:flex-start;justify-content:center;padding:20px;box-sizing:border-box;overflow-y:auto;}
+.arl-modal-overlay{position:fixed;inset:0;z-index:340;display:none;align-items:center;justify-content:center;padding:20px;box-sizing:border-box;}
 .arl-modal-overlay.is-open{display:flex;}
 .arl-modal-backdrop{position:fixed;inset:0;background:rgba(2,6,23,.55);backdrop-filter:blur(4px);cursor:pointer;}
 :is(html[data-theme="light"],html[data-theme="light_blue"]) .arl-modal-backdrop{background:rgba(17,24,39,.42);}
-.arl-modal-shell{position:relative;z-index:1;width:100%;max-width:500px;margin:auto 0;border-radius:18px;border:1px solid var(--border);
+.arl-modal-shell{position:relative;z-index:1;width:100%;max-width:960px;max-height:calc(100vh - 40px);max-height:calc(100dvh - 40px);
+    display:flex;flex-direction:column;overflow:hidden;border-radius:18px;border:1px solid var(--border);
     background:var(--card);box-shadow:0 24px 56px rgba(0,0,0,.28);}
-.arl-modal-head{padding:20px 22px 16px;border-bottom:1px solid var(--border);display:flex;align-items:flex-start;justify-content:space-between;gap:12px;}
+.arl-modal-shell form{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;margin:0;}
+.arl-modal-head{flex-shrink:0;padding:14px 22px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:12px;}
 .arl-modal-title{margin:0 0 3px;font-size:18px;font-weight:800;letter-spacing:-.02em;}
 .arl-modal-sub{margin:0;font-size:13px;color:var(--muted);}
 .arl-modal-close{width:34px;height:34px;border-radius:10px;border:1px solid var(--border);background:transparent;
     color:var(--text);cursor:pointer;display:grid;place-items:center;font-size:18px;line-height:1;padding:0;font-family:inherit;flex-shrink:0;}
 .arl-modal-close:hover{background:color-mix(in srgb,#ef4444 8%,transparent);border-color:color-mix(in srgb,#ef4444 35%,var(--border));}
-.arl-modal-body{padding:20px 22px;}
-.arl-modal-foot{padding:14px 22px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:10px;}
-.arl-field{margin-bottom:16px;}
-.arl-field:last-child{margin-bottom:0;}
-.arl-field label{display:block;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin-bottom:6px;}
+.arl-modal-body{flex:1 1 auto;min-height:0;overflow-y:auto;padding:20px 22px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:26px;}
+.arl-modal-foot{flex-shrink:0;padding:12px 22px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:10px;}
+.arl-field{min-width:0;}
+.arl-field label{display:block;font-size:13px;font-weight:600;text-transform:none;letter-spacing:0;color:var(--text);margin-bottom:6px;}
 .arl-field input,.arl-field select,.arl-field textarea{width:100%;box-sizing:border-box;padding:10px 13px;border-radius:11px;
     border:1px solid var(--border);background:color-mix(in srgb,var(--card) 94%,transparent);color:var(--text);font-size:14px;font-family:inherit;}
 .arl-field input:focus,.arl-field select:focus,.arl-field textarea:focus{outline:none;
@@ -106,30 +111,66 @@
 .arl-field textarea{resize:vertical;min-height:72px;}
 .arl-field-hint{margin:5px 0 0;font-size:11.5px;color:var(--muted);}
 .arl-field-err{margin:5px 0 0;font-size:12px;font-weight:600;color:#ef4444;}
-.arl-field-row{display:grid;grid-template-columns:1fr 1fr;gap:14px;}
+.arl-col{display:flex;flex-direction:column;gap:16px;min-width:0;}
+.arl-pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;}
+.arl-field input,.arl-field select{height:42px;}
+.arl-notes-field{display:flex;flex-direction:column;flex:1 1 auto;}
+.arl-notes-field textarea{flex:1 1 auto;min-height:120px;resize:none;}
+.arl-group-title{margin:0 0 6px;font-size:13px;font-weight:600;color:var(--text);}
+.arl-group{border:1px solid var(--border);border-radius:12px;overflow:hidden;background:color-mix(in srgb,var(--card) 94%,transparent);}
 .arl-cancel-btn{padding:9px 18px;border-radius:10px;border:1px solid var(--border);background:transparent;
     color:var(--text);font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;}
 .arl-cancel-btn:hover{background:color-mix(in srgb,var(--border) 40%,transparent);}
 .arl-submit-btn{padding:9px 22px;border-radius:10px;border:none;background:var(--btn-bg);color:#fff;
     font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;display:inline-flex;align-items:center;gap:7px;}
 .arl-submit-btn:hover{background:var(--btn-hover);color:#111827;}
-.arl-check-row{display:flex;align-items:center;gap:9px;padding:10px 13px;border-radius:11px;
-    border:1px solid var(--border);background:color-mix(in srgb,var(--card) 94%,transparent);cursor:pointer;}
-.arl-check-row input[type=checkbox]{width:15px;height:15px;accent-color:var(--primary);cursor:pointer;flex-shrink:0;}
-.arl-check-row span{font-size:13.5px;color:var(--text);}
+.arl-opt{display:flex;align-items:center;gap:14px;margin:0;padding:10px 14px;cursor:pointer;}
+.arl-opt + .arl-opt,.arl-link + .arl-link{border-top:1px solid color-mix(in srgb,var(--border) 70%,transparent);}
+.arl-opt:hover{background:color-mix(in srgb,var(--border) 22%,transparent);}
+.arl-opt-main{flex:1 1 auto;min-width:0;}
+.arl-opt-title{display:block;font-size:13.5px;font-weight:600;color:var(--text);}
+.arl-opt-text{display:block;margin-top:1px;font-size:12px;line-height:1.4;font-weight:400;color:var(--muted);}
+.arl-opt-text a{color:var(--primary);}
+.arl-opt input[type=checkbox]{appearance:none;-webkit-appearance:none;position:relative;flex-shrink:0;width:38px;height:22px;margin:0;padding:0;
+    border:none;border-radius:999px;background:color-mix(in srgb,var(--muted) 40%,var(--card));cursor:pointer;transition:background .16s;}
+.arl-opt input[type=checkbox]::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;
+    background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .16s;}
+.arl-opt input[type=checkbox]:checked{background:var(--primary);}
+.arl-opt input[type=checkbox]:checked::after{transform:translateX(16px);}
+.arl-opt input[type=checkbox]:focus-visible{outline:2px solid var(--primary);outline-offset:2px;}
+
+.arl-link{display:grid;grid-template-columns:190px minmax(0,1fr);align-items:center;}
+.arl-link label{display:flex;align-items:center;gap:9px;margin:0;padding:0 0 0 14px;font-size:13px;font-weight:600;color:var(--text);white-space:nowrap;}
+.arl-link label i{width:16px;text-align:center;font-size:15px;color:var(--muted);}
+.arl-link label small{display:block;margin-top:1px;font-size:11.5px;font-weight:400;color:var(--muted);}
+.arl-link-guide{display:flex;gap:8px;margin:0 0 8px;font-size:12px;line-height:1.45;color:var(--muted);}
+.arl-link-guide i{margin-top:2px;color:var(--primary);}
+.arl-link input{width:100%;height:48px;box-sizing:border-box;margin:0;padding:0 14px;border:none;border-radius:0;background:transparent;
+    color:var(--text);font-size:13px;font-family:inherit;outline:none;box-shadow:none;}
+.arl-link:focus-within{background:color-mix(in srgb,var(--primary) 7%,transparent);box-shadow:inset 3px 0 0 var(--primary);}
+.arl-link .arl-field-err{grid-column:1 / -1;margin:0;padding:0 14px 9px;}
+@media (prefers-reduced-motion:reduce){.arl-opt input[type=checkbox],.arl-opt input[type=checkbox]::after{transition:none;}}
 
 /* ── responsive ── */
+@media (max-width:820px){
+  .arl-modal-body{grid-template-columns:minmax(0,1fr);gap:18px;}
+}
 @media (max-width:640px){
   .arl-wrap{max-width:100%;}
   .arl-header{gap:12px;}
   .arl-add-btn{width:100%;justify-content:center;}
-  .arl-field-row{grid-template-columns:1fr;gap:0;}
+  .arl-link{grid-template-columns:minmax(0,1fr);}
+  .arl-link label{padding-top:9px;}
+  .arl-link input{height:36px;padding-left:39px;}
   .arl-modal-overlay{padding:12px;}
-  .arl-modal-shell{max-width:100%;}
+  .arl-modal-shell{max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);}
   .arl-modal-body{padding:16px;}
-  .arl-modal-head{padding:16px 16px 12px;}
+  .arl-modal-head{padding:12px 16px;}
   .arl-modal-foot{padding:12px 16px;flex-wrap:wrap;}
-  .arl-modal-foot button{flex:1;justify-content:center;}
+  .arl-modal-foot button{flex:1;justify-content:center;white-space:nowrap;}
+}
+@media (max-width:360px){
+  .arl-pair{grid-template-columns:minmax(0,1fr);}
 }
 </style>
 
@@ -199,6 +240,11 @@
               @if($release->is_latest)
                 <div style="margin-top:4px">
                   <span class="arl-latest-pill"><i class="fa fa-circle-check" style="font-size:10px"></i> Latest</span>
+                </div>
+              @endif
+              @if($release->is_mandatory)
+                <div style="margin-top:4px">
+                  <span class="arl-mandatory-pill" title="Older apps are stopped until they update"><i class="fa fa-lock" style="font-size:10px"></i> Mandatory</span>
                 </div>
               @endif
             </td>
@@ -272,6 +318,7 @@
                         data-release-date="{{ $release->release_date?->toDateString() }}"
                         data-channel="{{ $release->channel }}"
                         data-is-latest="{{ $release->is_latest ? '1' : '0' }}"
+                        data-is-mandatory="{{ $release->is_mandatory ? '1' : '0' }}"
                         data-notified="{{ $release->users_notified_at ? '1' : '0' }}"
                         data-notes="{{ implode("\n", $release->notes ?? []) }}"
                         data-windows-url="{{ $release->windows_url }}"
@@ -321,7 +368,7 @@
         <h2 class="arl-modal-title" id="arl-modal-title">{{ $arlIsEditReopen ? 'Edit Release' : 'New Release' }}</h2>
         <p class="arl-modal-sub" id="arl-modal-sub">{{ $arlIsEditReopen ? 'Update this desktop app version.' : 'Publish a new desktop app version.' }}</p>
       </div>
-      <button class="arl-modal-close" type="button" id="arl-modal-close">
+      <button class="arl-modal-close" type="button" id="arl-modal-close" title="Close" aria-label="Close">
         <i class="fa fa-xmark"></i>
       </button>
     </div>
@@ -332,93 +379,104 @@
       <input type="hidden" name="_release_id" id="arl-form-release-id" value="{{ old('_release_id') }}">
       <div class="arl-modal-body">
 
-        <div class="arl-field">
-          <label>App <span style="color:#ef4444">*</span></label>
-          <select name="app" id="arl-f-app">
-            @foreach($apps as $appKey => $appLabel)
-              <option value="{{ $appKey }}" {{ old('app', $app) === $appKey ? 'selected' : '' }}>{{ $appLabel }}</option>
-            @endforeach
-          </select>
-          <p class="arl-field-hint">Each app has its own versions and its own "latest" release.</p>
-          @error('app')<p class="arl-field-err">{{ $message }}</p>@enderror
-        </div>
-
-        <div class="arl-field-row">
-          <div class="arl-field">
-            <label>Version <span style="color:#ef4444">*</span></label>
-            <input type="text" name="version" id="arl-f-version" value="{{ old('version', '5.0.0') }}"
-                   placeholder="e.g. 5.1.0" required>
-            @error('version')<p class="arl-field-err">{{ $message }}</p>@enderror
+        {{-- Left: details --}}
+        <div class="arl-col">
+          <div class="arl-pair">
+            <div class="arl-field">
+              <label for="arl-f-app">App <span style="color:#ef4444">*</span></label>
+              <select name="app" id="arl-f-app">
+                @foreach($apps as $appKey => $appLabel)
+                  <option value="{{ $appKey }}" {{ old('app', $app) === $appKey ? 'selected' : '' }}>{{ $appLabel }}</option>
+                @endforeach
+              </select>
+              @error('app')<p class="arl-field-err">{{ $message }}</p>@enderror
+            </div>
+            <div class="arl-field">
+              <label for="arl-f-channel">Channel <span style="color:#ef4444">*</span></label>
+              <select name="channel" id="arl-f-channel">
+                @foreach(['stable','beta','alpha','rc'] as $ch)
+                  <option value="{{ $ch }}" {{ old('channel','stable') === $ch ? 'selected' : '' }}>{{ ucfirst($ch) }}</option>
+                @endforeach
+              </select>
+              @error('channel')<p class="arl-field-err">{{ $message }}</p>@enderror
+            </div>
           </div>
-          <div class="arl-field">
-            <label>Release Date <span style="color:#ef4444">*</span></label>
-            <input type="date" name="release_date" id="arl-f-release-date" value="{{ old('release_date', now()->toDateString()) }}" required>
-            @error('release_date')<p class="arl-field-err">{{ $message }}</p>@enderror
+          <div class="arl-pair">
+            <div class="arl-field">
+              <label for="arl-f-version">Version <span style="color:#ef4444">*</span></label>
+              <input type="text" name="version" id="arl-f-version" value="{{ old('version', '5.0.0') }}" placeholder="e.g. 5.1.0" required>
+              @error('version')<p class="arl-field-err">{{ $message }}</p>@enderror
+            </div>
+            <div class="arl-field">
+              <label for="arl-f-release-date">Release date <span style="color:#ef4444">*</span></label>
+              <input type="date" name="release_date" id="arl-f-release-date" value="{{ old('release_date', now()->toDateString()) }}" required>
+              @error('release_date')<p class="arl-field-err">{{ $message }}</p>@enderror
+            </div>
+          </div>
+          <div class="arl-field arl-notes-field">
+            <label for="arl-f-notes">Release notes</label>
+            <textarea name="notes" id="arl-f-notes" rows="4"
+                      placeholder="Write one note per line">{{ old('notes') }}</textarea>
+            <p class="arl-field-hint">Each line is shown as a point in the app's update window.</p>
+            @error('notes')<p class="arl-field-err">{{ $message }}</p>@enderror
           </div>
         </div>
 
-        <div class="arl-field">
-          <label>Channel <span style="color:#ef4444">*</span></label>
-          <select name="channel" id="arl-f-channel">
-            @foreach(['stable','beta','alpha','rc'] as $ch)
-              <option value="{{ $ch }}" {{ old('channel','stable') === $ch ? 'selected' : '' }}>
-                {{ ucfirst($ch) }}
-              </option>
-            @endforeach
-          </select>
-          @error('channel')<p class="arl-field-err">{{ $message }}</p>@enderror
-        </div>
-
-        <div class="arl-field">
-          <label class="arl-check-row" style="text-transform:none;letter-spacing:0;font-weight:normal;cursor:pointer">
-            <input type="checkbox" name="is_latest" id="arl-f-is-latest" value="1" {{ old('is_latest',1) ? 'checked' : '' }}>
-            <span><strong>Mark as latest</strong> — this version will appear in the app's update checker</span>
-          </label>
-        </div>
-
-        <div class="arl-field" id="arl-notify-field">
-          <label class="arl-check-row" style="text-transform:none;letter-spacing:0;font-weight:normal;cursor:pointer">
-            <input type="checkbox" name="notify_users" id="arl-f-notify" value="1" {{ old('notify_users', $arlIsEditReopen ? 0 : 1) ? 'checked' : '' }}>
-            <span><strong>Email users</strong> — announce this release using the <a href="{{ route('admin.automated-emails.edit', 'new_release') }}" target="_blank">New release</a> template (sent once per release)</span>
-          </label>
-        </div>
-
-        <div class="arl-field">
-          <label>Release Notes</label>
-          <textarea name="notes" id="arl-f-notes" rows="4"
-                    placeholder="One note per line, e.g.&#10;Added About modal with live version info&#10;Fixed update download progress bar">{{ old('notes') }}</textarea>
-          <p class="arl-field-hint">One bullet point per line. Shown inside the desktop app update prompt.</p>
-          @error('notes')<p class="arl-field-err">{{ $message }}</p>@enderror
-        </div>
-
-        <div class="arl-field">
-          <label><i class="fa fa-brands fa-windows" style="width:14px;text-align:center"></i> Windows Download URL</label>
-          <input type="url" name="windows_url" id="arl-f-windows-url" value="{{ old('windows_url') }}"
-                 placeholder="https://downloads.sourceforge.net/…/Zeebroo POS-Setup-5.0.0-x64.exe">
-          @error('windows_url')<p class="arl-field-err">{{ $message }}</p>@enderror
-        </div>
-
-        <div class="arl-field">
-          <label><i class="fa fa-brands fa-apple" style="width:14px;text-align:center"></i> macOS (Apple Silicon) Download URL</label>
-          <input type="url" name="macos_url" id="arl-f-macos-url" value="{{ old('macos_url') }}"
-                 placeholder="https://downloads.sourceforge.net/…/Zeebroo POS-5.0.0-arm64.zip">
-          <p class="arl-field-hint">The <strong>-arm64.zip</strong> build, for M1/M2/M3/M4 Macs.</p>
-          @error('macos_url')<p class="arl-field-err">{{ $message }}</p>@enderror
-        </div>
-
-        <div class="arl-field">
-          <label><i class="fa fa-brands fa-apple" style="width:14px;text-align:center"></i> macOS (Intel) Download URL</label>
-          <input type="url" name="macos_intel_url" id="arl-f-macos-intel-url" value="{{ old('macos_intel_url') }}"
-                 placeholder="https://downloads.sourceforge.net/…/Zeebroo POS-5.0.0-x64.zip">
-          <p class="arl-field-hint">The <strong>-x64.zip</strong> build, for Macs with an Intel processor.</p>
-          @error('macos_intel_url')<p class="arl-field-err">{{ $message }}</p>@enderror
-        </div>
-
-        <div class="arl-field">
-          <label><i class="fa fa-brands fa-linux" style="width:14px;text-align:center"></i> Linux Download URL</label>
-          <input type="url" name="linux_url" id="arl-f-linux-url" value="{{ old('linux_url') }}"
-                 placeholder="https://downloads.sourceforge.net/…/Zeebroo POS-5.0.0-x64.AppImage">
-          @error('linux_url')<p class="arl-field-err">{{ $message }}</p>@enderror
+        {{-- Right: switches + download links --}}
+        <div class="arl-col">
+          <div>
+            <p class="arl-group-title">Options</p>
+            <div class="arl-group">
+              <label class="arl-opt">
+                <span class="arl-opt-main">
+                  <span class="arl-opt-title">Mark as latest</span>
+                  <span class="arl-opt-text">Shown to users in "Check for Updates"</span>
+                </span>
+                <input type="checkbox" role="switch" name="is_latest" id="arl-f-is-latest" value="1" {{ old('is_latest',1) ? 'checked' : '' }}>
+              </label>
+              <label class="arl-opt">
+                <span class="arl-opt-main">
+                  <span class="arl-opt-title">Mandatory update</span>
+                  <span class="arl-opt-text">App stops until updated. Stable channel with a download link only</span>
+                </span>
+                <input type="checkbox" role="switch" name="is_mandatory" id="arl-f-is-mandatory" value="1" {{ old('is_mandatory') ? 'checked' : '' }}>
+              </label>
+              <label class="arl-opt" id="arl-notify-field">
+                <span class="arl-opt-main">
+                  <span class="arl-opt-title">Email users</span>
+                  <span class="arl-opt-text">Sent once, using the <a href="{{ route('admin.automated-emails.edit', 'new_release') }}" target="_blank">New release</a> template</span>
+                </span>
+                <input type="checkbox" role="switch" name="notify_users" id="arl-f-notify" value="1" {{ old('notify_users', $arlIsEditReopen ? 0 : 1) ? 'checked' : '' }}>
+              </label>
+            </div>
+          </div>
+          <div>
+            <p class="arl-group-title">Download links</p>
+            <p class="arl-link-guide" id="arl-link-guide"><i class="fa fa-circle-info"></i>
+              <span>Upload the installer file online, then paste its <strong>direct download link</strong> here. The app downloads the update from it. Leave a row empty if you have no file for it.</span></p>
+            <div class="arl-group">
+              <div class="arl-link">
+                <label for="arl-f-windows-url"><i class="fa fa-brands fa-windows"></i> <span>Windows<small>File ends with .exe</small></span></label>
+                <input type="url" name="windows_url" id="arl-f-windows-url" value="{{ old('windows_url') }}" placeholder="Paste link here, https://...">
+                @error('windows_url')<p class="arl-field-err">{{ $message }}</p>@enderror
+              </div>
+              <div class="arl-link">
+                <label for="arl-f-macos-url"><i class="fa fa-brands fa-apple"></i> <span>Mac M-series<small>M1 or newer, -arm64.zip</small></span></label>
+                <input type="url" name="macos_url" id="arl-f-macos-url" value="{{ old('macos_url') }}" placeholder="Paste link here, https://...">
+                @error('macos_url')<p class="arl-field-err">{{ $message }}</p>@enderror
+              </div>
+              <div class="arl-link">
+                <label for="arl-f-macos-intel-url"><i class="fa fa-brands fa-apple"></i> <span>Mac Intel<small>Older Macs, -x64.zip</small></span></label>
+                <input type="url" name="macos_intel_url" id="arl-f-macos-intel-url" value="{{ old('macos_intel_url') }}" placeholder="Paste link here, https://...">
+                @error('macos_intel_url')<p class="arl-field-err">{{ $message }}</p>@enderror
+              </div>
+              <div class="arl-link">
+                <label for="arl-f-linux-url"><i class="fa fa-brands fa-linux"></i> <span>Linux<small>File ends with .AppImage</small></span></label>
+                <input type="url" name="linux_url" id="arl-f-linux-url" value="{{ old('linux_url') }}" placeholder="Paste link here, https://...">
+                @error('linux_url')<p class="arl-field-err">{{ $message }}</p>@enderror
+              </div>
+            </div>
+          </div>
         </div>
 
       </div>
@@ -454,6 +512,7 @@
   var releaseDateEl = document.getElementById('arl-f-release-date');
   var channelEl     = document.getElementById('arl-f-channel');
   var isLatestEl    = document.getElementById('arl-f-is-latest');
+  var isMandatoryEl = document.getElementById('arl-f-is-mandatory');
   var notifyEl      = document.getElementById('arl-f-notify');
   var notifyField   = document.getElementById('arl-notify-field');
   var notesEl       = document.getElementById('arl-f-notes');
@@ -462,7 +521,7 @@
   var macosIntelEl  = document.getElementById('arl-f-macos-intel-url');
   var linuxEl       = document.getElementById('arl-f-linux-url');
 
-  function openModal() { modal.classList.add('is-open'); modal.scrollTop = 0; document.body.style.overflow = 'hidden'; }
+  function openModal() { modal.classList.add('is-open'); modal.querySelector('.arl-modal-body').scrollTop = 0; document.body.style.overflow = 'hidden'; }
   function closeModal() { modal.classList.remove('is-open'); document.body.style.overflow = ''; }
 
   function setCreateMode() {
@@ -479,6 +538,7 @@
     releaseDateEl.value = new Date().toISOString().slice(0, 10);
     channelEl.value = 'stable';
     isLatestEl.checked = true;
+    isMandatoryEl.checked = false;
     notifyField.style.display = '';
     notifyEl.checked = true;
     notesEl.value = '';
@@ -519,6 +579,7 @@
       releaseDateEl.value = btn.getAttribute('data-release-date');
       channelEl.value = btn.getAttribute('data-channel');
       isLatestEl.checked = btn.getAttribute('data-is-latest') === '1';
+      isMandatoryEl.checked = btn.getAttribute('data-is-mandatory') === '1';
       // Already announced releases can't be emailed again.
       notifyField.style.display = btn.getAttribute('data-notified') === '1' ? 'none' : '';
       notifyEl.checked = false;

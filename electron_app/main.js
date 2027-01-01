@@ -422,6 +422,7 @@ ipcMain.handle('download-update', async (_e, { url, filename }) => {
 
 ipcMain.handle('open-path', (_e, filePath) => shell.openPath(filePath));
 ipcMain.handle('show-in-folder', (_e, filePath) => shell.showItemInFolder(filePath));
+ipcMain.handle('app-quit', () => app.quit());
 ipcMain.handle('restart-app', () => { app.relaunch(); app.exit(0); });
 ipcMain.handle('config-set', (_e, patch) => {
   config = { ...config, ...patch };

@@ -9433,7 +9433,7 @@ async function showApp() {
   // Load notification badge count, then poll for new ones
   refreshNotifBadge();
   if (!_notif.pollTimer) _notif.pollTimer = setInterval(refreshNotifBadge, 60000);
-  // Silently check for a new desktop app version, once the app has settled
+  // Check for a mandatory desktop app update, once the app has settled
   setTimeout(() => _autoCheckForUpdate(), 4000);
   await featuresReady;
 }
@@ -13532,8 +13532,7 @@ function _bkLockUpdate(p) {
 }
 
 async function openAboutModal() {
-  const overlay = $('#about-modal-overlay');
-  overlay.style.display = 'flex';
+  _rstPoWinShow($('#about-modal-overlay'));
 
   // Version
   const verEl = $('#about-version');
@@ -13569,7 +13568,7 @@ async function openAboutModal() {
 }
 
 function _closeAboutModal() {
-  $('#about-modal-overlay').style.display = 'none';
+  _rstPoWinHide($('#about-modal-overlay'));
 }
 
 $('#about-modal-close').addEventListener('click', _closeAboutModal);
@@ -14664,10 +14663,77 @@ $('#tpm-check-updates').addEventListener('click', () => {
 });
 
 let _updateModalForced = false; // true = mandatory update, Later/✕ disabled
+let _updateRequired    = false; // a mandatory update is published for this PC
+let _updateWaitTimer   = null;  // waiting for the open sale to finish
+let _updatePollTimer   = null;
+
+// While a mandatory update is showing, the app's shortcuts must not work behind it.
+function _updateBlockKeys(e) {
+  e.stopImmediatePropagation();
+  if (e.key !== 'Tab') return;
+  e.preventDefault();
+  const btns = [...$('#update-modal-footer').querySelectorAll('button')];
+  if (btns.length) btns[(btns.indexOf(document.activeElement) + (e.shiftKey ? -1 : 1) + btns.length) % btns.length].focus();
+}
+
+function _updateModalForce(on) {
+  _updateModalForced = on;
+  $('#update-modal-close').style.display = on ? 'none' : '';
+  $('#update-modal-overlay').classList.toggle('is-required', on);
+  $('#update-modal-title').textContent = on ? 'Mandatory Update' : 'Check for Updates';
+  $('#update-modal-overlay .mac-title-sub').textContent = on ? 'You must update to keep using the app' : 'Keep Zeebroo POS up to date';
+  $('#update-modal-overlay .mac-title-icon i').className = `fa ${on ? 'fa-triangle-exclamation' : 'fa-rotate'}`;
+  window.removeEventListener('keydown', _updateBlockKeys, true);
+  if (on) {
+    document.activeElement?.blur?.();
+    window.addEventListener('keydown', _updateBlockKeys, true);
+  }
+}
+
+// macos_url is the Apple Silicon build; Intel Macs need macos_intel_url (older releases only have macos_url)
+function _updateDownloadUrl(release) {
+  const platform = window.electronAPI.platform;
+  return platform === 'win32'  ? release.windows_url
+       : platform === 'darwin' ? (window.electronAPI.arch === 'x64' ? release.macos_intel_url || release.macos_url : release.macos_url)
+       : release.linux_url;
+}
+
+// mandatory_version is the newest mandatory release, so skipping one still counts.
+// The browser version has nothing to install, and a PC with no download is never stopped.
+function _updateIsRequired(release) {
+  const current = state.config?.app_version || '0.0.0';
+  return window.electronAPI.platform !== 'web'
+    && !!release?.mandatory_version
+    && _semverGt(release.mandatory_version, current)
+    && _semverGt(release.version, current)
+    && !!_updateDownloadUrl(release);
+}
+
+// A cart with items, a held sale (kept in memory only), a restaurant order not sent yet,
+// an open payment, installment or receipt window, or a running backup import.
+function _updateMustWait() {
+  return state.posTabs.some(t => t.cart.length)
+    || state.parkedSales.length > 0
+    || Object.values(_rstPos.carts).some(c => Object.values(c.cart || {}).some(i => i.status === 'new'))
+    || ['#checkout-modal', '#receipt-modal', '#rst-pay-modal', '#isl-sale-modal', '#isl-done-modal', '#isl-rcpt-modal'].some(id => $(id) && $(id).style.display !== 'none')
+    || !!_bk.locked;
+}
+
+// Show the locked update window as soon as no sale is open.
+function _updateEnforce() {
+  clearTimeout(_updateWaitTimer);
+  if (!_updateRequired || _updateModalForced) return;
+  if (_updateMustWait() || $('#update-modal-overlay').style.display !== 'none') {
+    _updateWaitTimer = setTimeout(_updateEnforce, 5000);
+    return;
+  }
+  openUpdateModal(_updateLastRes);
+}
+let _updateLastRes = null;
 
 function _updateModalClose() {
   if (_updateModalForced) return;
-  $('#update-modal-overlay').style.display = 'none';
+  _rstPoWinHide($('#update-modal-overlay'));
 }
 $('#update-modal-close').addEventListener('click', _updateModalClose);
 $('#update-modal-overlay').addEventListener('click', e => { if (e.target === $('#update-modal-overlay')) _updateModalClose(); });
@@ -14682,29 +14748,34 @@ function _semverGt(a, b) {
   return false;
 }
 
-async function openUpdateModal(force = false) {
-  const overlay = $('#update-modal-overlay');
-  const body    = $('#update-modal-body');
-  overlay.style.display = 'flex';
-  // Reset to closable while we don't yet know if there's a mandatory update
-  _updateModalForced = false;
-  $('#update-modal-close').style.display = '';
+// Fill the update window; it glides to the new size. Buttons go in the footer.
+function _updateModalRender(bodyHtml, footerHtml) {
+  macGlideSize($('#update-modal-overlay .mac-window'), () => {
+    $('#update-modal-body').innerHTML   = bodyHtml;
+    $('#update-modal-footer').innerHTML = footerHtml;
+  });
+  $('#update-later-btn')?.addEventListener('click', _updateModalClose);
+  $('#update-quit-btn')?.addEventListener('click', () => window.electronAPI.quit());
+}
 
-  body.innerHTML = `<div style="text-align:center;padding:20px 0;color:var(--text-muted)">
-    <i class="fa fa-spinner fa-spin" style="font-size:28px;margin-bottom:14px;display:block"></i>
-    Checking for updates…
-  </div>`;
+// prefetched: the release answer the background check already has
+async function openUpdateModal(prefetched = null) {
+  // Reset to closable while we don't yet know if there's a mandatory update
+  _updateModalForce(false);
+
+  const closeBtn = '<button type="button" class="po-btn-ghost" id="update-later-btn">Close</button>';
+  const stateMsg = (icon, title, text) => _updateModalRender(
+    `<div class="upd-state"><i class="fa ${icon}"></i>${title ? `<b>${title}</b>` : ''}${text}</div>`, closeBtn);
+
+  stateMsg('fa-spinner fa-spin', '', 'Checking for updates…');
+  _rstPoWinShow($('#update-modal-overlay'));
 
   const current = state.config?.app_version || '0.0.0';
-  const res     = await window.electronAPI.checkForUpdate();
+  const res     = prefetched || await window.electronAPI.checkForUpdate();
   const release = res?.body?.data;
 
   if (!res || res.status === 0) {
-    body.innerHTML = `<div style="text-align:center;padding:16px 0">
-      <i class="fa fa-triangle-exclamation" style="font-size:28px;color:#f59e0b;margin-bottom:12px;display:block"></i>
-      <div style="font-weight:600;margin-bottom:6px">Could not check for updates</div>
-      <div style="font-size:13px;color:var(--text-muted)">Please check your connection and try again.</div>
-    </div>`;
+    stateMsg('fa-triangle-exclamation is-warn', 'Could not check for updates', 'Please check your connection and try again.');
     return;
   }
 
@@ -14712,35 +14783,16 @@ async function openUpdateModal(force = false) {
 
   // No release record exists yet
   if (!release) {
-    body.innerHTML = `<div style="text-align:center;padding:16px 0">
-      <i class="fa fa-circle-info" style="font-size:36px;color:var(--accent);margin-bottom:12px;display:block"></i>
-      <div style="font-weight:700;font-size:16px;margin-bottom:6px">No release info available</div>
-      <div style="font-size:13px;color:var(--text-muted)">Running <strong>v${escHtml(current)}</strong>. No releases have been published yet.</div>
-    </div>`;
+    stateMsg('fa-circle-info', 'No release info available', `Running v${escHtml(current)}. No releases have been published yet.`);
     return;
   }
 
   const latest    = release.version;
   const hasUpdate = _semverGt(latest, current);
-  // macos_url is the Apple Silicon build; Intel Macs need macos_intel_url (older releases only have macos_url)
-  const dlUrl     = platform === 'win32'  ? release.windows_url
-                  : platform === 'darwin' ? (window.electronAPI.arch === 'x64' ? release.macos_intel_url || release.macos_url : release.macos_url)
-                  : release.linux_url;
-
-  const notes = Array.isArray(release.notes) && release.notes.length
-    ? `<div style="max-height:160px;overflow-y:auto;margin-top:8px;padding-right:4px">
-        <ul style="margin:0;padding-left:18px;font-size:13px;color:var(--text-muted)">
-          ${release.notes.map(n => `<li style="margin-bottom:4px">${escHtml(n)}</li>`).join('')}
-        </ul>
-       </div>`
-    : '';
+  const dlUrl     = _updateDownloadUrl(release);
 
   if (!hasUpdate) {
-    body.innerHTML = `<div style="text-align:center;padding:16px 0">
-      <i class="fa fa-circle-check" style="font-size:36px;color:#22c55e;margin-bottom:12px;display:block"></i>
-      <div style="font-weight:700;font-size:16px;margin-bottom:6px">You're up to date!</div>
-      <div style="font-size:13px;color:var(--text-muted)">Zeebroo POS <strong>v${escHtml(current)}</strong> is the latest version.</div>
-    </div>`;
+    stateMsg('fa-circle-check is-ok', "You're up to date!", `Zeebroo POS v${escHtml(current)} is the latest version.`);
     return;
   }
 
@@ -14748,65 +14800,60 @@ async function openUpdateModal(force = false) {
   const ext = platform === 'win32' ? 'exe' : platform === 'darwin' ? 'zip' : 'AppImage';
   const filename = `ZeebrooPOS-${latest}-${platform}.${ext}`;
 
-  function _renderUpdateAvailable(extraHtml = '') {
-    return `
-      <div style="display:flex;align-items:center;gap:14px;margin-bottom:18px">
-        <div style="width:48px;height:48px;border-radius:12px;background:var(--accent);display:flex;align-items:center;justify-content:center;flex-shrink:0">
-          <i class="fa fa-download" style="color:#fff;font-size:20px"></i>
-        </div>
+  const notes = Array.isArray(release.notes) && release.notes.length
+    ? `<ul class="upd-notes">${release.notes.map(n => `<li>${escHtml(n)}</li>`).join('')}</ul>`
+    : '';
+  const released = release.release_date
+    ? `<div class="tp-row"><span>Released</span><span>${escHtml(new Date(release.release_date).toLocaleDateString(undefined, { month:'short', day:'numeric', year:'numeric' }))}</span></div>`
+    : '';
+
+  function _renderUpdateAvailable(extraHtml, footerHtml) {
+    _updateModalRender(`
+      <div class="mac-hero">
+        <div class="mac-hero-icon"><i class="fa ${_updateModalForced ? 'fa-triangle-exclamation' : 'fa-download'}"></i></div>
         <div>
-          <div style="font-weight:700;font-size:16px">Update Available</div>
-          <div style="font-size:13px;color:var(--text-muted);margin-top:2px">Version <strong>v${escHtml(latest)}</strong> is ready to download</div>
+          <div class="mac-hero-name">${_updateModalForced ? 'Update Required' : 'Update Available'}</div>
+          <div class="mac-hero-sub">Version v${escHtml(latest)} ${_updateModalForced ? 'must be installed now' : 'is ready to download'}</div>
         </div>
       </div>
-      <div style="background:var(--surface2);border-radius:8px;padding:12px 14px;font-size:13px;margin-bottom:14px">
-        <div style="display:flex;justify-content:space-between;margin-bottom:4px">
-          <span style="color:var(--text-muted)">Installed</span>
-          <span style="font-weight:600">v${escHtml(current)}</span>
-        </div>
-        <div style="display:flex;justify-content:space-between">
-          <span style="color:var(--text-muted)">New version</span>
-          <span style="font-weight:700;color:#22c55e">v${escHtml(latest)}</span>
-        </div>
-        ${release.release_date ? `<div style="display:flex;justify-content:space-between;margin-top:4px"><span style="color:var(--text-muted)">Released</span><span>${escHtml(new Date(release.release_date).toLocaleDateString(undefined, { month:'short', day:'numeric', year:'numeric' }))}</span></div>` : ''}
+      <div class="tp-group">
+        <div class="tp-row"><span>Installed</span><span>v${escHtml(current)}</span></div>
+        <div class="tp-row"><span>New version</span><span class="upd-new">v${escHtml(latest)}</span></div>
+        ${released}
       </div>
       ${notes}
-      ${extraHtml}`;
+      ${extraHtml}`, footerHtml);
   }
 
-  // Auto-triggered checks (app launch / login) force the update through —
-  // no Later, no ✕ — as long as there's actually something to download.
-  if (force && dlUrl) {
-    _updateModalForced = true;
-    $('#update-modal-close').style.display = 'none';
+  // Mandatory update: no Later, no ✕. With a sale still open the user can close
+  // this and finish it first; _updateEnforce() brings the window back after that.
+  _updateRequired = _updateIsRequired(release);
+  _updateLastRes  = res;
+  if (_updateRequired) {
+    if (_updateMustWait()) _updateEnforce();
+    else _updateModalForce(true);
   }
 
-  body.innerHTML = _renderUpdateAvailable(`
-    ${_updateModalForced ? `<div style="font-size:12px;color:var(--text-muted);margin-top:14px">This update is required to continue using Zeebroo POS.</div>` : ''}
-    <div style="display:flex;gap:10px;margin-top:18px;justify-content:flex-end">
-      ${_updateModalForced ? '' : '<button class="po-btn-ghost" id="update-later-btn">Later</button>'}
-      ${dlUrl
-        ? `<button class="po-btn-primary" id="update-download-btn"><i class="fa fa-download"></i> Download &amp; Install v${escHtml(latest)}</button>`
-        : `<span style="font-size:12px;color:var(--text-muted)">No download available for your platform.</span>`}
-    </div>`);
+  const leaveBtn = text => _updateModalForced
+    ? '<button type="button" class="po-btn-ghost" id="update-quit-btn">Close App</button>'
+    : `<button type="button" class="po-btn-ghost" id="update-later-btn">${text}</button>`;
 
-  $('#update-later-btn')?.addEventListener('click', _updateModalClose);
+  _renderUpdateAvailable(
+    (_updateModalForced ? `<div class="mac-callout upd-required"><i class="fa fa-triangle-exclamation"></i>
+        <div><b>This is a mandatory update. You cannot skip it.</b>Zeebroo POS will stay locked until you install v${escHtml(latest)}. Click Download &amp; Install to continue.</div></div>` : '')
+      + (dlUrl ? '' : '<div class="upd-note">No download available for your platform.</div>'),
+    leaveBtn(dlUrl ? 'Later' : 'Close')
+      + (dlUrl ? `<button type="button" class="po-btn-primary" id="update-download-btn"><i class="fa fa-download"></i> Download &amp; Install v${escHtml(latest)}</button>` : ''));
 
   if (!dlUrl) return;
 
-  $('#update-download-btn')?.addEventListener('click', async () => {
+  async function _startDownload() {
     // Progress UI
-    body.innerHTML = _renderUpdateAvailable(`
-      <div style="margin-top:18px">
-        <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--text-muted);margin-bottom:6px">
-          <span>Downloading v${escHtml(latest)}…</span>
-          <span id="upd-pct">0%</span>
-        </div>
-        <div style="background:var(--surface2);border-radius:6px;height:8px;overflow:hidden">
-          <div id="upd-bar" style="height:100%;background:var(--accent);width:0%;transition:width .2s;border-radius:6px"></div>
-        </div>
-        <div style="font-size:11px;color:var(--text-muted);margin-top:8px" id="upd-status">Starting download…</div>
-      </div>`);
+    _renderUpdateAvailable(`
+      <div class="upd-progress">
+        <div><span>Downloading v${escHtml(latest)}…</span><span id="upd-pct">0%</span></div>
+        <div class="upd-track"><div id="upd-bar"></div></div>
+      </div>`, '');
 
     // Wire progress
     const offProgress = window.electronAPI.onDownloadProgress(pct => {
@@ -14819,32 +14866,19 @@ async function openUpdateModal(force = false) {
     const result = await window.electronAPI.downloadUpdate({ url: dlUrl, filename });
 
     if (result?.error) {
-      body.innerHTML = _renderUpdateAvailable(`
-        <div style="margin-top:14px;padding:10px 12px;background:#fef2f2;border-radius:8px;color:#b91c1c;font-size:13px">
-          <i class="fa fa-circle-exclamation"></i> Download failed: ${escHtml(result.error)}
-          <div style="margin-top:10px;display:flex;justify-content:flex-end;gap:8px">
-            <button class="po-btn-ghost" id="update-later-btn">Close</button>
-            <button class="po-btn-primary" id="update-download-btn"><i class="fa fa-rotate-right"></i> Retry</button>
-          </div>
-        </div>`);
-      // Re-wire retry and close
-      $('#update-later-btn')?.addEventListener('click', _updateModalClose);
-      $('#update-download-btn')?.addEventListener('click', () => openUpdateModal());
+      _renderUpdateAvailable(
+        `<div class="upd-msg is-error"><i class="fa fa-circle-exclamation"></i> Download failed: ${escHtml(result.error)}</div>`,
+        `${leaveBtn('Close')}<button type="button" class="po-btn-primary" id="update-download-btn"><i class="fa fa-rotate-right"></i> Retry</button>`);
+      $('#update-download-btn')?.addEventListener('click', _startDownload);
       return;
     }
 
     if (result?.path) {
       const isWin = platform === 'win32';
-      const isMac = platform === 'darwin';
-      body.innerHTML = _renderUpdateAvailable(`
-        <div style="margin-top:14px;padding:12px 14px;background:#f0fdf4;border-radius:8px;color:#15803d;font-size:13px">
-          <i class="fa fa-circle-check"></i> <strong>Download complete!</strong>
-          <div style="color:var(--text-muted);margin-top:4px;font-size:11px;word-break:break-all">${escHtml(result.path)}</div>
-        </div>
-        <div style="display:flex;gap:10px;margin-top:14px;justify-content:flex-end">
-          <button class="po-btn-ghost" id="upd-show-folder"><i class="fa fa-folder-open"></i> Show in Folder</button>
-          <button class="po-btn-primary" id="upd-install-btn"><i class="fa fa-bolt"></i> ${isWin ? 'Run Installer' : 'Open'}</button>
-        </div>`);
+      _renderUpdateAvailable(
+        `<div class="upd-msg is-ok"><i class="fa fa-circle-check"></i> Download complete!<small>${escHtml(result.path)}</small></div>`,
+        `<button type="button" class="po-btn-ghost" id="upd-show-folder"><i class="fa fa-folder-open"></i> Show in Folder</button>
+         <button type="button" class="po-btn-primary" id="upd-install-btn"><i class="fa fa-bolt"></i> ${isWin ? 'Run Installer' : 'Open'}</button>`);
 
       $('#upd-show-folder')?.addEventListener('click', () => {
         window.electronAPI.showInFolder(result.path);
@@ -14854,19 +14888,22 @@ async function openUpdateModal(force = false) {
         if (isWin) setTimeout(() => window.electronAPI.quit?.(), 1500);
       });
     }
-  });
+  }
+  $('#update-download-btn')?.addEventListener('click', _startDownload);
 }
 
-// Silent background check run after login — if a newer version is published,
-// pop the full "Check for Updates" dialog automatically so the user can't miss it.
+// Silent background check after login and every 30 minutes. Only a mandatory update
+// opens the window by itself; other releases wait for "Check for Updates".
 async function _autoCheckForUpdate() {
+  if (window.electronAPI.platform === 'web') return;
+  if (!_updatePollTimer) _updatePollTimer = setInterval(_autoCheckForUpdate, 30 * 60 * 1000);
   try {
-    const current = state.config?.app_version || '0.0.0';
-    const res     = await window.electronAPI.checkForUpdate();
-    const release = res?.body?.data;
-    if (!release || !_semverGt(release.version, current)) return;
-
-    openUpdateModal(true); // forced — triggered by app launch / login, not a manual check
+    const res = await window.electronAPI.checkForUpdate();
+    if (res?.status !== 200 || !res.body) return; // offline: keep what we know
+    _updateRequired = _updateIsRequired(res.body.data);
+    _updateLastRes  = res;
+    if (_updateRequired) _updateEnforce();
+    else if (_updateModalForced) _updateModalForce(false); // no longer mandatory: let the user close it
   } catch (_) { /* silent — user can still check manually from the About modal */ }
 }
 $('#tpm-logout').addEventListener('click', _performSignOut);
