@@ -589,7 +589,7 @@
     '.fin-subnav', '.inv-subnav', '.home-subnav', '#pos-tabs', '#pos-mode-bar', '#category-filter', '#service-category-filter',
     '#rst-pos-cats', '.rst-tbl-tabs-scroll', '#sal-txn-datebar', '.sal-datebar', '.sal-kpi-bar', '.pc-kpi-bar', '.qt-stats',
     '.qt-chips', '.sinst-chips', '.po-status-filter', '.grn-payment-filter', '#inv-cat-filter', '.svc-chip-bar',
-    '.srp-reports', '.srp-tabs', '.crm-relation-bar .inv-tabs', '#crm-dash-range', '.crm-rep-ranges', '.crm-rep-side-scroll',
+    '.srp-reports', '.srp-tabs', '.crm-relation-bar .inv-tabs', '.crm-pipe-filters', '#crm-dash-range', '.crm-dash-more', '.crm-dash-jump', '.crm-rep-ranges', '.crm-rep-side-scroll', '.crm-ws-tabs', '#crm-inq-tabs', '#crm-fu-status',
     '.mac-side-list', '.psm-nav', '.osm-nav', '.mp-ib-nav', '.prod-modal-tabs', '.rst-mi-right-tabs', '.csv-step-track',
     '.dim-steps', '#backstage-sidebar', '#panel-hotel .htl-seg', '#panel-hotel .rst-status-tabs', '.rrp-pages',
   ].join(',');
@@ -667,6 +667,16 @@
         row.parentElement.classList.add('phone-arrow-host');
         row.after(pair.left, pair.right);
       }
+      // These tabs are drawn again on every change: bring a newly chosen one into sight
+      if (row.matches('.crm-ws-tabs, #crm-inq-tabs, #crm-fu-status')) {
+        const tab = row.querySelector('.active');
+        const chosen = tab ? [...row.querySelectorAll('button')].indexOf(tab) : -1;
+        if (tab && row.clientWidth && chosen !== pair.chosen) {
+          pair.chosen = chosen;
+          const at = tab.getBoundingClientRect(), box = row.getBoundingClientRect();
+          row.scrollLeft += at.left - box.left - (box.width - at.width) / 2;
+        }
+      }
       watch(row);
       [...row.children, ...row.parentElement.children].forEach(watch);
       queue(row);
@@ -683,3 +693,11 @@
   PHONE_SCREEN.addEventListener('change', () => { scanSoon(); arrows.forEach((_, row) => queue(row)); });
   scanSoon();
 })();
+
+
+/** CRM form builder: on a phone the settings of a block are below the list, so a tapped block brings them into view. */
+document.getElementById('crm-builder-blocks')?.addEventListener('click', e => {
+  if (!PHONE_SCREEN.matches || !e.target.closest('.crm-block-row') || e.target.closest('.crm-block-del')) return;
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  document.getElementById('crm-builder-props')?.scrollIntoView({ block: 'start', behavior: calm ? 'auto' : 'smooth' });
+});

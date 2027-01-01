@@ -21,7 +21,7 @@
 
   /* Big windows: the whole screen. */
   :is(.modal-overlay, .mac-overlay, .bwz-overlay) > :is(.cm-shell, .po-modal-shell, .grn-modal-shell, .psm-shell, .prod-modal-shell, .rcpt-editor-shell,
-    .bc-main-box, .rst-mi-modal-inner, .osm, .rom-window, .isl-window, .ros-window:not(.rex-window), .rso-window, .rsk-count, .crm-lead-view-shell, .rfnd-shell),
+    .bc-main-box, .rst-mi-modal-inner, .osm, .rom-window, .isl-window, .ros-window:not(.rex-window), .rso-window, .rsk-count, .crm-lead-view-shell, .crm-hf-shell, .rfnd-shell),
   .modal-overlay > .po-aim-shell:has(> #feat-mgmt-grid-view),
   :is(.modal-overlay, .mac-overlay) > .mac-window:has(> .mac-split),
   #isetup-modal > .isetup-modal {
@@ -351,4 +351,147 @@
   .po-aim-footer > div { min-width: 0; max-width: 100%; }
   #crm-import-titlebar { gap: 6px; }
   #crm-import-titlebar > :not(.mac-win-btns) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+}
+
+/* ── CRM windows ── */
+@media (max-width: 640px) {
+  /* Tabs are one row that swipes (arrows: ROWS in js/phone.js) */
+  .crm-ws-tabs, .crm-lead-view-shell .crm-ws-tabs, #crm-inq-tabs, #crm-fu-status {
+    display: flex; flex: none; flex-wrap: nowrap; align-self: stretch; max-width: 100%; box-sizing: border-box; overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
+  }
+  :is(.crm-ws-tabs, #crm-inq-tabs, #crm-fu-status)::-webkit-scrollbar { display: none; }
+  .crm-ws-tab, #crm-inq-tabs .crm-inbox-tab { flex: none; min-height: 36px; white-space: nowrap; }
+  .crm-ws-tab { margin-bottom: 0; }
+
+  /* Steps of the import and new form windows: under the title */
+  :is(#crm-import-modal, #crm-form-modal) .mac-titlebar { flex-wrap: wrap; }
+  :is(#crm-import-modal, #crm-form-modal) .mac-titlebar > .mac-title { flex: 1 1 0; }
+  :is(#crm-import-modal, #crm-form-modal) .mac-titlebar > .crm-imp-steps { order: 3; flex: 1 1 100%; margin: 0; }
+  :is(#crm-import-modal, #crm-form-modal) .crm-imp-steps > span { flex: 1 1 auto; padding: 5px 4px; text-align: center; }
+
+  /* History flow: title and close, then the two views, then the source */
+  #crm-history-flow-modal > .crm-hf-shell { animation: none; }
+  .crm-hf-titlebar { flex-wrap: wrap; height: auto; padding: 8px 12px 10px 16px; gap: 8px; }
+  .crm-hf-titlebar > .mac-title { flex: 1 1 0; }
+  .crm-hf-titlebar > .mac-win-btns { order: 1; }
+  .crm-hf-views { order: 2; flex: 1 1 100%; box-sizing: border-box; }
+  .crm-hf-views > .crm-hf-view { flex: 1 1 0; min-height: 34px; justify-content: center; }
+  .crm-hf-popup { order: 3; flex: 1 1 0; min-width: 0; max-width: none; height: 38px; }
+  .crm-hf-summary { order: 4; margin-left: 0; flex: 0 1 auto; max-width: 50%; }
+  .crm-hf-refresh { order: 5; width: 38px; height: 38px; }
+  .crm-hf-panel, .crm-hf-panel.open, .crm-hf-panel-inner { width: 100%; }
+  .crm-hf-panel { border-left: 0; }
+  .crm-hf-panel-close { width: 40px; height: 40px; top: 4px; right: 6px; }
+
+  /* Stages: the name on its own line, status and buttons below it */
+  #crm-stages-automation-row { flex-wrap: wrap !important; }
+  #crm-stages-automation-row > div { flex: 1 1 100% !important; }
+  #crm-stages-automation-row > button { flex: 1 1 100%; min-height: 40px; justify-content: center; }
+  #crm-stages-automation-status { white-space: normal !important; }
+  #crm-stages-modal div:has(> .crm-stg-search) { flex-wrap: wrap; }
+  #crm-stages-modal .crm-stg-search { flex: 1 1 100%; width: auto; margin: 0; }
+  #crm-stages-list .crm-stage-row { flex-wrap: wrap; padding: 10px 2px; }
+  #crm-stages-list .crm-stg-main { flex: 1 1 calc(100% - 100px); }
+  #crm-stages-list .crm-stg-status { margin-right: auto; }
+  #crm-stages-list .crm-card-btn { min-width: 36px; min-height: 36px; justify-content: center; }
+
+  /* Quotation approvals */
+  .crm-appr-list { padding-left: 16px !important; padding-right: 16px !important; }
+  .crm-appr-head { flex-wrap: wrap; gap: 6px 8px; }
+  .crm-appr-num, .crm-appr-status { white-space: nowrap; }
+  .crm-appr-lead { flex: 1 1 100%; margin: 0; text-align: left; }
+  .crm-appr-lead strong { white-space: normal; }
+  .crm-appr-arrow { transform: none; flex-direction: row; justify-content: flex-start; gap: 10px; padding-left: 11px; font-size: 11.5px; }
+  .crm-appr-arrow i { transform: rotate(90deg); }
+  .crm-appr-name { white-space: normal; }
+  .crm-appr-foot { gap: 12px 20px; }
+  .crm-appr-actions { flex: 1 1 100%; flex-wrap: wrap; margin: 0; }
+  .crm-appr-actions button { flex: 1 1 auto; min-height: 40px; justify-content: center; }
+
+  /* Follow-ups: the buttons under the text, which needs the width */
+  .crm-fu-row { grid-template-columns: 34px minmax(0, 1fr); }
+  .crm-fu-actions { grid-column: 2; align-self: start; }
+  .crm-fu-actions button { min-width: 44px; min-height: 40px; justify-content: center; }
+  .crm-fu-actions .po-btn-primary { flex: 1 1 auto; }
+  .crm-fu-lead { text-align: left; }
+  .crm-fu-log .crm-fu-field { display: block; }
+  .crm-fu-log .crm-fu-field > :is(.po-field-input, .mac-combo) { width: 100%; margin-top: 4px; box-sizing: border-box; }
+
+  /* Delivery terms: the text on its own line */
+  .crm-dlv-add { align-items: stretch; }
+  .crm-dlv-row { flex-wrap: wrap; }
+  .crm-dlv-row > .crm-dlv-label { flex: 1 1 calc(100% - 30px); }
+  .crm-dlv-row > .crm-dlv-active { margin-left: 28px; min-height: 36px; }
+  .crm-dlv-row > .crm-dlv-btns { margin-left: auto; gap: 6px; }
+  .crm-dlv-btns .po-btn-ghost { min-width: 40px; min-height: 36px; justify-content: center; }
+
+  /* Daily inquiries */
+  .crm-inq-metrics .crm-inq-tile { padding: 14px 8px 14px 10px; }
+  #crm-inq-date-wrap[style*="hidden"] { display: none; }
+  .crm-inq-h { flex-wrap: wrap; }
+  .crm-inq-h > button { flex: 1 1 100%; margin: 0; min-height: 40px; justify-content: center; }
+
+  /* Org structure and departments: fields that do not fit beside their label go under it */
+  #crm-org-modal .mac-row { flex-wrap: wrap; }
+  #crm-org-modal .mac-row > .mac-row-label { min-width: 0 !important; flex: 1 1 170px !important; }
+  #crm-org-modal .mac-inline:has(select) { flex: 1 1 100%; min-width: 0; }
+  #crm-org-modal .mac-inline > select { flex: 1 1 0; width: 0 !important; min-width: 0 !important; }
+  #crm-org-modal .mac-row--fields > .mac-row-label { flex: 1 1 100% !important; }
+  #crm-org-modal .mac-row--fields > select { flex: 1 1 0; width: auto !important; min-width: 0; }
+  #crm-org-modal .mac-row--fields > :is(.cat-combo, input[type="text"]) { flex: 1 1 100% !important; width: auto !important; }
+  #crm-org-modal .mac-row--fields > .mac-switch-label { margin-right: auto; }
+  #crm-org-modal .mac-row :is(.po-btn-primary, .po-btn-ghost) { min-width: 44px; min-height: 40px; justify-content: center; }
+  #crm-dept-modal .mac-row > .mac-row-label:not(:has(small), .mac-row-label--icon) { flex-shrink: 0; min-width: 62px; }
+
+  /* Report: the totals are a card with names, like the rows */
+  #crm-report-modal table.phone-cards > tfoot > tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; padding: 14px 16px; }
+  #crm-report-modal table.phone-cards > tfoot td { min-width: 0; background: none; text-align: left !important; overflow-wrap: anywhere; }
+  #crm-report-modal table.phone-cards > tfoot td:first-child { grid-column: 1 / -1; }
+  #crm-report-modal table.phone-cards > tfoot td + td::before { content: attr(data-th); display: block; margin-bottom: 3px; font-size: 11.5px; font-weight: 500; color: var(--text-muted); }
+
+  /* Follow-ups and quotations inside a lead */
+  .crm-fut-row > .crm-fut-main { flex: 1 1 calc(100% - 60px); }
+  .crm-fut-row > .crm-fut-acts { flex: 1 1 100%; padding-left: 58px; }
+  .crm-fut-acts > button { min-height: 38px; justify-content: center; }
+  .crm-fut-acts > button:not(.crm-fut-x) { flex: 1 1 auto; }
+  .crm-fut-acts > .crm-fut-x { width: 38px; height: 38px; flex: none; }
+  .crm-lead-view-shell .crm-fm-seg { max-width: 100%; flex-wrap: wrap; }
+  .crm-lead-view-shell .crm-fm-seg > button { white-space: nowrap; }
+  .crm-qtd-hero { flex-wrap: wrap; }
+  .crm-qtd-hero-main { flex: 1 1 calc(100% - 66px); }
+  .crm-qtd-num { white-space: nowrap; }
+  .crm-qtd-total { flex: 1 1 100%; flex-direction: row; align-items: baseline; justify-content: space-between; }
+  .crm-lead-view-shell .crm-qt-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+  /* Quotation editor: two fields a row */
+  #crm-qt-edit-modal .crm-qtx-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #crm-qt-edit-modal .crm-qtx-fields > :is([style*="span"], label:has(+ .crm-qt-field)) { grid-column: 1 / -1 !important; }
+
+  #crm-qt-edit-modal .crm-qt-table > tbody > tr > td:first-child { grid-column: 1 / -1; }
+  #crm-qt-edit-modal .crm-qt-table > tbody > tr > td:nth-child(6) { grid-column: auto; line-height: 1.4; }
+  #crm-qt-edit-modal .crm-qt-table > tbody > tr > td:nth-child(6)::before { display: block; font-weight: 500; }
+  #crm-qt-edit-modal .crm-qt-table .crm-qtx-del { width: 100%; min-height: 40px; border-radius: 10px; color: #ff3b30; background: rgba(255, 59, 48, .1); }
+
+  /* Lead: one field a row, search takes what is left */
+  .crm-lead-view-shell .crm-lead-view-grid--edit { grid-template-columns: minmax(0, 1fr); }
+  .crm-tlf-tools { flex: 1 1 100%; min-width: 0; margin: 0; }
+  .crm-tlf-tools > .crm-fm-search { flex: 1 1 0; width: auto; min-width: 0; }
+
+  /* Lead messages */
+  .crm-chat-find { flex-wrap: wrap; }
+  .crm-chat-find-q { flex: 1 1 100%; max-width: none; }
+  .crm-chat-find-date { margin-left: 0; min-height: 34px; }
+  .crm-msg-menu { width: min(280px, calc(100vw - 72px)); }
+  .crm-chat-meta { flex-wrap: wrap; }
+  .crm-chat-meta > span { white-space: nowrap; }
+}
+
+@media (max-width: 350px) {
+  #crm-stages-list .crm-stage-row { gap: 8px 3px; }
+  #crm-stages-list .crm-card-btn { min-width: 31px; padding-left: 0; padding-right: 0; }
+  .crm-inq-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .crm-hf-summary { display: none; }
+  #crm-assign-modal div:has(> .crm-assign-search) { flex-wrap: wrap; }
+  #crm-assign-modal .crm-assign-search { flex: 1 1 100%; }
+  #crm-qt-edit-modal .crm-qtx-fields > label:has(> input[type="date"]) { grid-column: 1 / -1; }
 }
