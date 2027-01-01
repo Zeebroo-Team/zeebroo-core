@@ -607,7 +607,7 @@
     '.srp-reports', '.srp-tabs', '#panel-finance .inv-tabs', '.crm-relation-bar .inv-tabs', '.crm-pipe-filters', '#crm-dash-range', '.crm-dash-more', '.crm-dash-jump', '.crm-rep-ranges', '.crm-rep-side-scroll', '.crm-ws-tabs', '#crm-inq-tabs', '#crm-fu-status',
     '.mac-side-list', '.psm-nav', '.osm-nav', '.mp-ib-nav', '.mp-cal-stats', '.prod-modal-tabs', '.rst-mi-right-tabs', '.csv-step-track',
     '.dim-steps', '#backstage-sidebar', '#panel-hotel .htl-seg', '.htl-tools', '#panel-hotel .rst-status-tabs', '.rrp-pages', '#panel-restaurant .rst-status-tabs', '.kds-filter-tabs', '#rst-om-cat-tabs', '.mds-nav', '#ecom-ord-chips', '.ecom-gw-chips',
-    '#panel-hr .inv-tabs', '#panel-hr .att-presets', '#att-kpis', '#att-chips', '.mail-cat-chips', '#dst-tpl-filters', '#dst-tpl-grid', '.dst-tips',
+    '#panel-hr .inv-tabs', '#panel-hr .att-presets', '#att-kpis', '#att-chips', '.mail-cat-chips', '.crm-lead-view-shell .crm-fm-bar > .crm-fm-seg:first-child', '#crm-inbox-modal .crm-inbox-tabs', '#dst-tpl-filters', '#dst-tpl-grid', '.dst-tips',
   ].join(',');
   const SIZE = 20; // same as .phone-arrow in css/phone.css
   const arrows = new Map(); // row -> { left, right }
@@ -684,7 +684,7 @@
         row.after(pair.left, pair.right);
       }
       // These tabs are drawn again on every change: bring a newly chosen one into sight
-      if (row.matches('.crm-ws-tabs, #crm-inq-tabs, #crm-fu-status, .job-chipbar, #rst-om-cat-tabs, .rst-tbl-tabs-scroll, #rst-pos-cats')) {
+      if (row.matches('.crm-ws-tabs, .crm-fm-seg, #crm-inbox-modal .crm-inbox-tabs, #crm-inq-tabs, #crm-fu-status, .job-chipbar, #rst-om-cat-tabs, .rst-tbl-tabs-scroll, #rst-pos-cats')) {
         const tab = row.querySelector('.active');
         const chosen = tab ? [...row.querySelectorAll('button, .rst-tbl-tab')].indexOf(tab) : -1;
         if (tab && row.clientWidth && chosen !== pair.chosen) {

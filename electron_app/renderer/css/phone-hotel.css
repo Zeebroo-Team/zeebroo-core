@@ -68,7 +68,7 @@
   /* ── Lists: the same edges as the toolbar ── */
   #panel-hotel .finance-cards-area { padding: 2px 16px 16px; }
   #panel-hotel .finance-cards-area .htl-hint { margin: 2px 0 10px; }
-  #panel-hotel .htl-card-name { white-space: normal; overflow-wrap: anywhere; }
+  #panel-hotel :is(.htl-card-name, .htl-card-sub) { white-space: normal; overflow-wrap: anywhere; }
   #panel-hotel :is(.htl-card, .htl-table) .htl-btn.is-icon { width: 40px; height: 40px; border-radius: 10px; font-size: 14px; }
   #panel-hotel .finance-footer { height: auto; min-height: 0; padding: 6px 16px 10px; line-height: 1.4; }
   #panel-hotel .finance-footer:has(> .htl-pager:only-child:empty) { display: none; }
@@ -82,6 +82,7 @@
   #htv-page .htv-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   #htv-page .htv-card { flex-direction: column; align-items: flex-start; gap: 10px; }
   #htv-page .htv-card .htv-card-text { flex: none; width: 100%; }
+  #htv-page .htv-card-text :is(span, small) { white-space: normal; }
   #htv-page .htv-card .htv-go { display: none; }
   #htv-page .htv-card:last-child:nth-child(odd) { grid-column: 1 / -1; flex-direction: row; align-items: center; }
   #htv-page .htv-card:last-child:nth-child(odd) .htv-card-text { flex: 1; width: auto; }
@@ -89,7 +90,7 @@
   /* ── Front desk: a phone has no hover, so the small buttons show their name ── */
   #hfd-list .htl-card-acts { gap: 8px; }
   #hfd-list .htl-btn.is-wide { height: 44px; border-radius: 12px; font-size: 14px; }
-  #hfd-list .htl-btn.is-icon {
+  #panel-hotel #hfd-list .htl-btn.is-icon {
     display: flex; flex: 1 1 calc(33.333% - 6px); flex-direction: column; align-items: center; justify-content: center; gap: 6px;
     width: auto; min-width: 0; height: 58px; padding: 0 4px; border-radius: 12px; font-size: 15px;
   }

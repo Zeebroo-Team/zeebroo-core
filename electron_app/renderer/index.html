@@ -429,6 +429,11 @@ body.dark .crm-imp-st.skipped,body.dark .crm-imp-st.queued,body.dark .crm-imp-st
 #panel-crm{--mac-accent:#007aff;--mac-panel:#fff;--mac-line:rgba(0,0,0,.08);--mac-muted:#6e6e73;--mac-text:#1d1d1f;--mac-fill:rgba(118,118,128,.12);--mac-ctl:#fff;--mac-page:#f5f5f7;
   font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
 body.dark #panel-crm{--mac-accent:#0a84ff;--mac-panel:rgba(255,255,255,.05);--mac-line:rgba(255,255,255,.09);--mac-muted:#98989d;--mac-text:#f5f5f7;--mac-fill:rgba(118,118,128,.24);--mac-ctl:#4a4a50;--mac-page:transparent}
+body.dark #panel-crm{--card:var(--surface2)} /* nothing else sets --card: without it the cards stay white under light text */
+body.dark #panel-crm .crm-relation-bar{background:var(--surface)}
+body.dark #panel-crm .svc-form-btn:not(.svc-form-btn--primary){background:var(--surface3);color:var(--text)}
+body.dark #crm-relation-pane-pipeline .crm-col{background:var(--surface);border-color:var(--border)}
+body.dark #crm-relation-pane-pipeline .crm-card{border-color:var(--border)}
 #panel-crm > .fin-subnav{align-items:center;gap:2px;padding:10px 16px;background:var(--surface);border-bottom:1px solid var(--mac-line)}
 #panel-crm > .fin-subnav .fin-subnav-btn{padding:5px 14px;border:0;border-radius:7px;font-size:13px;font-weight:500;color:var(--mac-muted);transition:background .15s,color .15s}
 #panel-crm > .fin-subnav .fin-subnav-btn:hover{background:var(--mac-fill);color:var(--mac-text)}
@@ -3310,6 +3315,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 <link rel="stylesheet" href="css/phone-rentals.css">
 <link rel="stylesheet" href="css/phone-customers.css">
 <link rel="stylesheet" href="css/phone-mail.css">
+<link rel="stylesheet" href="css/phone-crm.css">
 <link rel="stylesheet" href="css/phone-hotel.css">
 <script src="js/react.min.js"></script>
 <script src="js/react-dom.min.js"></script>
@@ -14159,7 +14165,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <button class="pm-ov-viewall-btn" id="crm-ov-guide-toggle" title="Show or hide these first steps"><span>Hide guide</span> <i class="fa fa-chevron-up"></i></button>
           </div>
           <div id="crm-ov-guide-body">
-            <div class="crm-guide-intro">A lead travels through five steps, from setup to a won sale. Each step below shows <strong>what happens</strong>, <strong>who usually does it</strong> and the <strong>ribbon button</strong> to use — click a button to jump straight there.</div>
+            <div class="crm-guide-intro">A lead travels through five steps, from setup to a won sale. Each step below shows <strong>what happens</strong>, <strong>who usually does it</strong> and the <strong>ribbon button</strong> to use - click a button to jump straight there.</div>
 
             <div class="crm-guide-flow">
               <div class="crm-guide-step">
@@ -14246,7 +14252,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
               </div>
             </div>
             <div class="pm-tip-card">
-              <div class="pm-tip-icon"><i class="fa fa-wpforms"></i></div>
+              <div class="pm-tip-icon"><i class="fa fa-rectangle-list"></i></div>
               <div class="pm-tip-body">
                 <div class="pm-tip-title">Capture leads with Forms</div>
                 <div class="pm-tip-desc">Publish a form for a relation and new leads drop straight into its pipeline.</div>
@@ -14328,7 +14334,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <div class="inv-hero inv-hero--collapsible" id="crm-relation-hero">
             <div class="inv-hero-img" id="crm-relation-hero-img"><div class="inv-thumb-ph inv-thumb-lg"><i class="fa fa-handshake"></i></div></div>
             <div class="inv-hero-info">
-              <div class="inv-hero-name" id="crm-relation-hero-name">—</div>
+              <div class="inv-hero-name" id="crm-relation-hero-name">-</div>
               <div class="inv-hero-meta" id="crm-relation-hero-meta"></div>
               <div class="inv-hero-badges" id="crm-relation-hero-badges"></div>
             </div>
@@ -14412,7 +14418,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
               </div>
               <div id="crm-customdata-empty" style="display:none;flex-direction:column;align-items:center;gap:10px;padding:36px 0;text-align:center">
                 <i class="fa fa-database" style="font-size:34px;color:var(--text-muted)"></i>
-                <p style="color:var(--text-muted);font-size:13px;margin:0">No custom data entries yet — submissions from a Custom Data Entry form will show up here.</p>
+                <p style="color:var(--text-muted);font-size:13px;margin:0">No custom data entries yet - submissions from a Custom Data Entry form will show up here.</p>
               </div>
             </div>
 
@@ -14449,7 +14455,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
               </div>
               <div id="crm-relation-contacts-empty" style="display:none;flex-direction:column;align-items:center;gap:10px;padding:36px 0;text-align:center">
                 <i class="fa fa-address-book" style="font-size:34px;color:var(--text-muted)"></i>
-                <p style="color:var(--text-muted);font-size:13px;margin:0">No contacts yet for this relation — leads added to this pipeline will show up here.</p>
+                <p style="color:var(--text-muted);font-size:13px;margin:0">No contacts yet for this relation - leads added to this pipeline will show up here.</p>
               </div>
             </div>
 
@@ -14579,7 +14585,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <p class="crm-builder-left-head">Add block</p>
             <button class="crm-builder-add-btn" data-addblock="heading" title="Add a title to the form"><i class="fa fa-heading" style="width:14px;text-align:center;color:var(--accent)"></i> Heading</button>
             <button class="crm-builder-add-btn" data-addblock="text" title="Add some words that explain the form"><i class="fa fa-align-left" style="width:14px;text-align:center;color:var(--accent)"></i> Text</button>
-            <button class="crm-builder-add-btn" data-addblock="field" title="Add a question about the lead, such as name or phone"><i class="fa fa-input-text" style="width:14px;text-align:center;color:var(--accent)"></i> Field</button>
+            <button class="crm-builder-add-btn" data-addblock="field" title="Add a question about the lead, such as name or phone"><i class="fa fa-i-cursor" style="width:14px;text-align:center;color:var(--accent)"></i> Field</button>
             <button class="crm-builder-add-btn" data-addblock="divider" title="Add a line between two parts"><i class="fa fa-minus" style="width:14px;text-align:center;color:var(--accent)"></i> Divider</button>
             <div style="margin-top:8px;border-top:1px solid var(--border);padding-top:8px">
               <p class="crm-builder-left-head">Custom field</p>
@@ -17339,7 +17345,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
       </div>
       <div class="mac-scroll" style="padding:16px 18px" id="crm-profile-body">
         <!-- Admins only (shown when GET crm/profiles succeeds): pick anyone in the business -->
-        <div id="crm-profile-admin" style="display:none;margin:0 0 14px;padding:10px 12px;border:1px solid var(--border,#e2e8f0);border-radius:8px;background:var(--surface-2,#f8fafc)">
+        <div id="crm-profile-admin" style="display:none;margin:0 0 14px;padding:10px 12px;border:1px solid var(--border,#e2e8f0);border-radius:8px;background:var(--surface2,#f8fafc)">
           <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
             <span style="font-weight:600"><i class="fa fa-user-shield"></i> Person</span>
             <small class="crm-ws-muted" id="crm-profile-people-count" style="margin-left:auto"></small>
@@ -17355,7 +17361,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <label>Mobile<input class="po-field-input" id="crm-profile-phone" maxlength="40" autocomplete="off" placeholder="07X XXX XXXX"><small class="crm-ws-muted" data-profile-src="phone" style="font-size:11.5px"></small></label>
         </div>
         <div style="margin-top:16px">
-          <div style="font-weight:600;margin-bottom:6px">Signature <small class="crm-ws-muted" style="font-weight:400">— PNG / JPG up to 1 MB; a transparent PNG prints best. Kept private: only admins can see it in the File Manager.</small></div>
+          <div style="font-weight:600;margin-bottom:6px">Signature <small class="crm-ws-muted" style="font-weight:400">- PNG / JPG up to 1 MB; a transparent PNG prints best. Kept private: only admins can see it in the File Manager.</small></div>
           <div id="crm-profile-sig"></div>
         </div>
         <div style="margin-top:16px">
@@ -17898,13 +17904,13 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <div class="crm-fm-seg crm-fut-chs" id="crm-ws-fu-chs"></div>
         </div>
         <div class="mac-field">
-          <span>Who <small class="crm-fu-who-hint">— pick several to plan one for each</small></span>
+          <span>Who <small class="crm-fu-who-hint">- pick several to plan one for each</small></span>
           <select id="crm-ws-fu-user" multiple hidden></select>
           <button type="button" class="mac-popup" id="crm-ws-fu-user-btn" style="height:30px"></button>
         </div>
         <label class="mac-field">
           <span>About</span>
-          <textarea id="crm-ws-fu-notes" class="po-field-input" rows="3" maxlength="2000" placeholder="What to follow up on — e.g. Check if they reviewed the quotation" style="resize:vertical"></textarea>
+          <textarea id="crm-ws-fu-notes" class="po-field-input" rows="3" maxlength="2000" placeholder="What to follow up on - e.g. Check if they reviewed the quotation" style="resize:vertical"></textarea>
         </label>
         <div class="crm-tk-hint">Follow-ups are also planned automatically when a quotation is sent.</div>
       </div>
@@ -17979,7 +17985,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;min-height:28px">
             <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.05em;white-space:nowrap">
               <input type="checkbox" id="crm-stages-select-all" title="Select all deletable stages">
-              Current Stages — drag to reorder
+              Current Stages - drag to reorder
             </label>
             <button class="po-btn-ghost" id="crm-stages-bulk-delete" title="Delete the stages you ticked" style="display:none;padding:4px 10px;font-size:12px;color:#ef4444;border-color:#fecaca">
               <i class="fa fa-trash"></i> Delete selected (<span id="crm-stages-selected-count">0</span>)
@@ -18002,7 +18008,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <div id="crm-stages-templates" class="crm-stg-templates"></div>
         <button type="button" class="crm-stg-tpl crm-stg-tpl--custom" id="crm-stages-custom-btn">
           <span class="crm-stg-ico"><i class="fa fa-palette"></i></span>
-          <span class="crm-stg-tpl-text"><b>Custom stage</b><small>Your own name, colour, icon and note — pick which standard status it counts as.</small></span>
+          <span class="crm-stg-tpl-text"><b>Custom stage</b><small>Your own name, colour, icon and note - pick which standard status it counts as.</small></span>
           <i class="fa fa-plus crm-stg-tpl-add"></i>
         </button>
         <button type="button" class="po-btn-ghost" id="crm-stages-restore-btn" title="Put back the standard stages you deleted" style="width:100%;justify-content:center;font-size:12px">
@@ -18235,19 +18241,19 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
                   <div class="crm-stg-act-title"><i class="fa fa-flag-checkered"></i> When a lead is here, the deal is</div>
                   <div class="crm-stg-act-chips" id="crm-stage-form-outcome">
                     <label class="crm-stg-chk"><input type="radio" name="crm-stage-outcome" value="in_process" checked> Still open</label>
-                    <label class="crm-stg-chk"><input type="radio" name="crm-stage-outcome" value="on_hold"> Paused — can resume to the stage it came from</label>
-                    <label class="crm-stg-chk"><input type="radio" name="crm-stage-outcome" value="won"> Won — closes the lead as a win</label>
-                    <label class="crm-stg-chk"><input type="radio" name="crm-stage-outcome" value="lost"> Lost — closes it and asks for a lost reason</label>
+                    <label class="crm-stg-chk"><input type="radio" name="crm-stage-outcome" value="on_hold"> Paused - can resume to the stage it came from</label>
+                    <label class="crm-stg-chk"><input type="radio" name="crm-stage-outcome" value="won"> Won - closes the lead as a win</label>
+                    <label class="crm-stg-chk"><input type="radio" name="crm-stage-outcome" value="lost"> Lost - closes it and asks for a lost reason</label>
                   </div>
                 </div>
                 <div class="crm-stg-act">
                   <div class="crm-stg-act-title"><i class="fa fa-shield-halved"></i> Rules</div>
-                  <label class="crm-stg-chk" style="align-self:flex-start"><input type="checkbox" id="crm-stage-form-needs-approval"> Must be approved — when staff move a lead here, the department head approves first</label>
-                  <label class="crm-stg-chk" style="align-self:flex-start"><input type="checkbox" id="crm-stage-form-locks-lead"> Lock the lead — only the head or an admin can edit or move it while it is here</label>
-                  <label class="crm-stg-chk" style="align-self:flex-start"><input type="checkbox" id="crm-stage-form-no-skip"> No skipping — leads can enter only from the stage right before it (going back is fine)</label>
+                  <label class="crm-stg-chk" style="align-self:flex-start"><input type="checkbox" id="crm-stage-form-needs-approval"> Must be approved - when staff move a lead here, the department head approves first</label>
+                  <label class="crm-stg-chk" style="align-self:flex-start"><input type="checkbox" id="crm-stage-form-locks-lead"> Lock the lead - only the head or an admin can edit or move it while it is here</label>
+                  <label class="crm-stg-chk" style="align-self:flex-start"><input type="checkbox" id="crm-stage-form-no-skip"> No skipping - leads can enter only from the stage right before it (going back is fine)</label>
                 </div>
                 <div class="crm-stg-act">
-                  <div class="crm-stg-act-title"><i class="fa fa-list-check"></i> Checklist before leaving <span class="crm-stg-act-hint" style="font-weight:400">— every item must be ticked before the lead can move on</span></div>
+                  <div class="crm-stg-act-title"><i class="fa fa-list-check"></i> Checklist before leaving <span class="crm-stg-act-hint" style="font-weight:400">- every item must be ticked before the lead can move on</span></div>
                   <textarea id="crm-stage-form-checklist" class="po-field-input" rows="3" placeholder="One item per line, e.g.&#10;Site measurements taken&#10;Photos uploaded&#10;Customer signed the visit form"></textarea>
                 </div>
               </div>
@@ -18278,7 +18284,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
                   <input type="color" id="crm-stage-form-color" value="#64748b" title="Pick any colour" class="crm-stg-color">
                 </div>
               </div>
-              <label class="mac-field">Note for the team <span class="crm-stg-act-hint" style="font-weight:400">— optional, shown under the stage name</span>
+              <label class="mac-field">Note for the team <span class="crm-stg-act-hint" style="font-weight:400">- optional, shown under the stage name</span>
                 <textarea id="crm-stage-form-desc" class="po-field-input" rows="4" maxlength="255" placeholder="When should a lead be moved here? e.g. &quot;Customer agreed to a site visit date&quot;"></textarea>
               </label>
             </div>
@@ -18292,7 +18298,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <div class="crm-stg-step3">
           <div class="crm-stg-step-intro">
             <b>What should happen automatically when a lead is moved into this stage?</b>
-            <span>All optional — switch on only what you need. Leave everything off for a plain stage.</span>
+            <span>All optional - switch on only what you need. Leave everything off for a plain stage.</span>
           </div>
 
           <div class="crm-stg-auto">
@@ -18342,7 +18348,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <div class="crm-stg-auto">
             <div class="crm-stg-auto-head">
               <span class="crm-stg-behave-ico"><i class="fa fa-user-plus"></i></span>
-              <span class="crm-stg-behave-text"><b>Add people to the lead</b><small>The people picked join the lead. The owner stays — if there is none, the first one picked becomes the owner.</small></span>
+              <span class="crm-stg-behave-text"><b>Add people to the lead</b><small>The people picked join the lead. The owner stays - if there is none, the first one picked becomes the owner.</small></span>
               <label class="psm-switch"><input type="checkbox" id="crm-stage-form-assign-on" data-stage-auto="assign"><span class="psm-switch-track"></span></label>
             </div>
             <div class="crm-stg-auto-body" id="crm-stage-form-assign-body">
@@ -18491,7 +18497,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
     <div class="po-aim-shell" style="width:min(560px, 94vw);max-height:85vh;display:flex;flex-direction:column">
       <div class="po-aim-header">
         <i class="fa fa-envelope" style="color:#7c3aed"></i>
-        <span>Send Email — <span id="crm-stage-mail-stage-name">Stage</span></span>
+        <span>Send Email - <span id="crm-stage-mail-stage-name">Stage</span></span>
         <button class="psm-close" id="crm-stage-mail-close" title="Close"><i class="fa fa-xmark"></i></button>
       </div>
       <div class="po-aim-body" style="flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:12px">
@@ -18502,7 +18508,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <div style="font-size:12px;color:var(--text-muted)">
           Configure a template once, then send it on demand to every lead currently sitting in this stage
           (<span id="crm-stage-mail-lead-count">0</span> lead<span id="crm-stage-mail-lead-count-s">s</span>).
-          This is a manual, one-off send — it does not fire automatically on stage changes.
+          This is a manual, one-off send - it does not fire automatically on stage changes.
         </div>
 
         <div class="po-field">
@@ -18546,7 +18552,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
     <div class="mac-window" style="width:600px;max-width:96vw;max-height:86vh">
       <div class="mac-titlebar">
         <div class="mac-title">
-          <span class="mac-title-icon"><i class="fa fa-wpforms"></i></span>
+          <span class="mac-title-icon"><i class="fa fa-rectangle-list"></i></span>
           <div style="min-width:0"><div class="mac-title-main">New Form</div><div class="mac-title-sub">Drops new leads into this pipeline</div></div>
         </div>
         <div class="crm-imp-steps" id="crm-form-wiz-steps">

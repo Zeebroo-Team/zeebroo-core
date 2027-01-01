@@ -46,7 +46,7 @@ class LeadStage extends Model
      */
     public const STATUS_GUIDE = [
         self::STATUS_NEW                 => ['fa-inbox',          'Fresh lead that nobody has picked up yet. Every new lead lands here first.', [
-            'Every new lead starts here — added by hand, imported or from the website',
+            'Every new lead starts here - added by hand, imported or from the website',
             'Waits in the Marketing inbox until someone picks it up',
             'Counts as an open lead in reports',
         ]],
@@ -55,14 +55,14 @@ class LeadStage extends Model
             'Can also be moved here by hand',
             'Counts as an open lead in reports',
         ]],
-        self::STATUS_CONTACTED           => ['fa-phone',          'First call, message or email done — the conversation has started.', [
+        self::STATUS_CONTACTED           => ['fa-phone',          'First call, message or email done - the conversation has started.', [
             'Moved here by hand after the first call, message or email',
-            'Nothing automatic — it marks progress',
+            'Nothing automatic - it marks progress',
             'Counts as an open lead in reports',
         ]],
         self::STATUS_IN_PROCESS          => ['fa-gears',          'Actively working the lead: meetings, site visits, gathering needs.', [
             'Moved here by hand while the work goes on',
-            'Nothing automatic — use it for meetings, visits, demos',
+            'Nothing automatic - use it for meetings, visits, demos',
             'Counts as an open lead in reports',
         ]],
         self::STATUS_QUOTATION_PREPARING => ['fa-file-pen',       'A quotation is being drafted for this lead.', [
@@ -77,26 +77,26 @@ class LeadStage extends Model
         ]],
         self::STATUS_QUOTATION_SENT      => ['fa-paper-plane',    'Automatic: the approved quotation has gone to the customer.', [
             'Lead moves here by itself when the approved quotation is sent',
-            'Lead score goes up — it shows as a warmer lead',
+            'Lead score goes up - it shows as a warmer lead',
             'Cannot be moved here by hand (unless you switch that off)',
         ]],
         self::STATUS_NEGOTIATION         => ['fa-handshake',      'Discussing price, terms or changes before the customer decides.', [
             'Lead moves here by itself when the customer asks for a discount',
             'Can also be moved here by hand',
-            'Lead score goes up — it shows as a warmer lead',
+            'Lead score goes up - it shows as a warmer lead',
         ]],
-        self::STATUS_ON_HOLD             => ['fa-circle-pause',   'Paused for now — the customer asked to wait or is not ready.', [
+        self::STATUS_ON_HOLD             => ['fa-circle-pause',   'Paused for now - the customer asked to wait or is not ready.', [
             'Turns on the "Put on hold" button on each lead',
-            'Remembers the stage it came from — "Resume" takes it back there',
-            'Still an open lead — not counted as lost',
+            'Remembers the stage it came from - "Resume" takes it back there',
+            'Still an open lead - not counted as lost',
         ]],
         self::STATUS_WON                 => ['fa-trophy',         'Deal closed. Counts as a win in reports and conversion rates.', [
-            'Closes the lead — it leaves the open list',
+            'Closes the lead - it leaves the open list',
             'Counts as a win; its deal value adds to won revenue',
             'Can be reopened later if needed',
         ]],
         self::STATUS_LOST                => ['fa-circle-xmark',   'Deal did not happen. A lost reason is always asked for.', [
-            'Closes the lead — it leaves the open list',
+            'Closes the lead - it leaves the open list',
             'Asks for a reason from your lost-reason list (can be made optional)',
             'Counts as a loss in reports; can be reopened later',
         ]],
@@ -118,7 +118,7 @@ class LeadStage extends Model
     public const BUILT_IN_BEHAVIOURS = [
         'lands_new'        => ['New leads land here', 'Every new lead starts in this stage, so it cannot be deleted while it is the only one.', [self::STATUS_NEW], false],
         'auto_from_assign' => ['Moves here when someone is assigned', 'A lead still in "New" moves here by itself as soon as someone is assigned to it.', [self::STATUS_ASSIGNED], true],
-        'workflow_only'    => ['Set by the quotation workflow only', 'Leads cannot be moved here by hand — the quotation workflow moves them. Switch off to allow moving by hand too.', self::RESERVED_STATUSES, true],
+        'workflow_only'    => ['Set by the quotation workflow only', 'Leads cannot be moved here by hand - the quotation workflow moves them. Switch off to allow moving by hand too.', self::RESERVED_STATUSES, true],
         'remember_from'    => ['Remembers where the lead paused', 'Keeps the stage the lead came from, so "Resume" takes it back there.', [self::STATUS_ON_HOLD], true],
         'closes_won'       => ['Closes the lead as won', 'Counts as a win in reports and conversion rates.', [self::STATUS_WON], false],
         'closes_lost'      => ['Closes the lead as lost', 'Counts as a loss in reports.', [self::STATUS_LOST], false],

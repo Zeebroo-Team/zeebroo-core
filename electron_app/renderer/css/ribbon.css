@@ -22888,6 +22888,7 @@ body.crm-deny-relations_delete .crm-relation-card:hover .crm-relation-attn { tra
 /* CRM: always white background */
 #crm-relation-tabs, #crm-relation-tab-body, #crm-overview-view,
 #crm-relation-view, #crm-contacts-view, #crm-tasks-view { background: #fff; }
+body.dark :is(#crm-relation-tabs, #crm-relation-tab-body, #crm-relation-view, #crm-contacts-view, #crm-tasks-view) { background: var(--bg); } /* white would hide the light text */
 
 /* Priority badges */
 .pm-priority { display: inline-flex; align-items: center; gap: 4px; font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 6px; text-transform: uppercase; letter-spacing: .04em; }

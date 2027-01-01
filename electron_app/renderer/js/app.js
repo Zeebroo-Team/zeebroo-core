@@ -70832,8 +70832,8 @@ async function submitDsCreate() {
 
   function _crmRenderDetailHero() {
     const relation = _crmProjects.find(p => p.id === _crmProjectId) || {};
-    const breadcrumb = $('#crm-relation-breadcrumb'); if (breadcrumb) breadcrumb.textContent = relation.name || '—';
-    const nameEl = $('#crm-relation-hero-name'); if (nameEl) nameEl.textContent = relation.name || '—';
+    const breadcrumb = $('#crm-relation-breadcrumb'); if (breadcrumb) breadcrumb.textContent = relation.name || '-';
+    const nameEl = $('#crm-relation-hero-name'); if (nameEl) nameEl.textContent = relation.name || '-';
     const metaEl = $('#crm-relation-hero-meta');
     if (metaEl) metaEl.innerHTML = relation.description ? `<span>${escHtml(relation.description)}</span>` : '';
     const count = relation.leads_count || 0;
@@ -70909,7 +70909,7 @@ async function submitDsCreate() {
         <div class="crm-rd-name">${key ? _crmSourceBadge(key) : '<span class="crm-rd-muted">No source</span>'}</div>
         ${bar(pct(r.count, totalLeads), escHtml(s?.color || '#94a3b8'))}
         <div class="crm-rd-num">${r.count}</div>
-        <div class="crm-rd-num${r.won ? '' : ' crm-rd-muted'}">${r.won ? `${r.won} <small>(${pct(r.won, r.count)}%)</small>` : '—'}</div>
+        <div class="crm-rd-num${r.won ? '' : ' crm-rd-muted'}">${r.won ? `${r.won} <small>(${pct(r.won, r.count)}%)</small>` : '-'}</div>
         <div class="crm-rd-num crm-rd-muted">${pct(r.count, totalLeads)}%</div>
         <i class="fa fa-chevron-right crm-rd-chev"${key ? '' : ' style="visibility:hidden"'}></i>
       </div>`;
@@ -70922,7 +70922,7 @@ async function submitDsCreate() {
         <div class="crm-rd-name"><span class="crm-rd-dot" style="background:${color}"></span><span class="crm-rd-ellipsis">${escHtml(c.name)}</span>${tag}</div>
         ${bar(pct(c.leads_count, totalLeads), color)}
         <div class="crm-rd-num${c.leads_count ? '' : ' crm-rd-muted'}">${c.leads_count}</div>
-        <div class="crm-rd-num${c.value_total ? '' : ' crm-rd-muted'}">${c.value_total ? formatMoney(c.value_total) : '—'}</div>
+        <div class="crm-rd-num${c.value_total ? '' : ' crm-rd-muted'}">${c.value_total ? formatMoney(c.value_total) : '-'}</div>
         <div class="crm-rd-num crm-rd-muted">${pct(c.leads_count, totalLeads)}%</div>
       </div>`;
     }).join('');
@@ -70958,7 +70958,7 @@ async function submitDsCreate() {
           <header class="crm-rd-card-head"><div><h4>Details</h4></div></header>
           <div class="crm-rd-desc">${relation.description ? escHtml(relation.description) : '<span class="crm-rd-muted">No description</span>'}</div>
           <div class="crm-rd-desc crm-rd-visibility"><span class="crm-rd-muted">Visible to</span> ${_crmRelationDeptChip(relation)}
-            <span class="crm-rd-muted">${relation.department?.name ? 'members of this department, plus admins and All Departments users' : 'admins and All Departments users only — assign it a department in Org Structure'}</span></div>
+            <span class="crm-rd-muted">${relation.department?.name ? 'members of this department, plus admins and All Departments users' : 'admins and All Departments users only - assign it a department in Org Structure'}</span></div>
         </section>
       </div>
     `;
@@ -71128,7 +71128,7 @@ async function submitDsCreate() {
   async function openCrmHistoryFlow() {
     if (!_crmProjectId) return;
     const relation = _crmProjects.find(p => p.id === _crmProjectId) || {};
-    $('#crm-history-flow-title').textContent = `History Flow — ${relation.name || 'Relation'}`;
+    $('#crm-history-flow-title').textContent = `History Flow - ${relation.name || 'Relation'}`;
     const modal = $('#crm-history-flow-modal');
     clearTimeout(_crmHfCloseTimer);
     _crmHfSetOrigin();
@@ -71508,7 +71508,7 @@ async function submitDsCreate() {
               `${j.steps.length} move${j.steps.length === 1 ? '' : 's'}${src ? ' · ' + src.label : ''}`))),
         h('div', { style: { marginTop: 6, fontSize: 10.5, display: 'flex', alignItems: 'center', gap: 5, color: j.exists ? T.text : '#b91c1c', fontWeight: 600 } },
           j.exists
-            ? [h('span', { key: 's', style: { width: 8, height: 8, borderRadius: 2, background: cur?.color || '#94a3b8' } }), `Now in ${cur?.name || '—'}`]
+            ? [h('span', { key: 's', style: { width: 8, height: 8, borderRadius: 2, background: cur?.color || '#94a3b8' } }), `Now in ${cur?.name || '-'}`]
             : [h('i', { key: 'i', className: 'fa fa-trash' }), 'Lead deleted'])
       );
     };
@@ -71537,7 +71537,7 @@ async function submitDsCreate() {
         h('div', { style: { marginTop: 3, fontSize: 9.5, fontWeight: 600, color: data.spent ? T.muted : 'transparent',
           display: 'flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap', overflow: 'hidden' } },
           h('i', { className: 'fa fa-hourglass-half', style: { fontSize: 8.5 } }),
-          h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis' } }, data.spent || '—'))
+          h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis' } }, data.spent || '-'))
       );
     };
 
@@ -71613,7 +71613,7 @@ async function submitDsCreate() {
       <div class="crm-hf-panel-sub">${s.is_won ? 'Won stage' : s.is_lost ? 'Lost stage' : s.deleted ? 'Stage no longer exists' : 'Pipeline stage'}</div>
       <div class="crm-hf-stats">
         <div class="crm-hf-stat"><b>${s.leads_count}</b><span>Leads here now</span></div>
-        <div class="crm-hf-stat"><b>${avgStay != null ? escHtml(_crmFmtDuration(avgStay)) : '—'}</b><span>Average stay</span></div>
+        <div class="crm-hf-stat"><b>${avgStay != null ? escHtml(_crmFmtDuration(avgStay)) : '-'}</b><span>Average stay</span></div>
         <div class="crm-hf-stat"><b>${entered}</b><span>Moves in</span></div>
         <div class="crm-hf-stat"><b>${left}</b><span>Moves out</span></div>
       </div>
@@ -71628,11 +71628,11 @@ async function submitDsCreate() {
     const fromChip = from ? _crmAuditStageChip(from) : '<span class="crm-audit-stage">New lead</span>';
     const toChip   = to ? _crmAuditStageChip(to) : '<span class="crm-audit-stage">Deleted</span>';
     _crmHfPanel(`<div class="crm-hf-panel-title">${fromChip}<i class="fa fa-arrow-right crm-audit-arrow"></i>${toChip}</div>
-      <div class="crm-hf-panel-sub">Last move ${t.last_at ? escHtml(_crmFmtDateTime(t.last_at)) : '—'}</div>
+      <div class="crm-hf-panel-sub">Last move ${t.last_at ? escHtml(_crmFmtDateTime(t.last_at)) : '-'}</div>
       <div class="crm-hf-stats">
         <div class="crm-hf-stat"><b>${t.count}</b><span>Moves</span></div>
         <div class="crm-hf-stat"><b>${t.leads_count}</b><span>Distinct leads</span></div>
-        <div class="crm-hf-stat" style="grid-column:1/-1"><b>${t.avg_duration_seconds != null && t.from_stage_id ? escHtml(_crmFmtDuration(t.avg_duration_seconds)) : '—'}</b><span>Average time before moving</span></div>
+        <div class="crm-hf-stat" style="grid-column:1/-1"><b>${t.avg_duration_seconds != null && t.from_stage_id ? escHtml(_crmFmtDuration(t.avg_duration_seconds)) : '-'}</b><span>Average time before moving</span></div>
       </div>
       ${_crmHfEntriesHtml(entries)}`);
   }
@@ -71644,10 +71644,10 @@ async function submitDsCreate() {
     const cur   = stageById.get(j.current_stage_id);
     const canOpen = j.exists && (_crmPipeline?.columns || []).some(c => (c.leads || []).some(l => l.id === j.lead.id));
     _crmHfPanel(`<div class="crm-hf-panel-title"><i class="fa fa-user" style="color:#7c3aed"></i>${escHtml(j.lead.name || 'Lead #' + j.lead.id)}</div>
-      <div class="crm-hf-panel-sub">${j.exists ? `Now in ${cur ? _crmAuditStageChip(cur) : '—'}` : '<span style="color:#b91c1c">Lead deleted</span>'}${j.lead.source ? ' ' + _crmSourceBadge(j.lead.source) : ''}</div>
+      <div class="crm-hf-panel-sub">${j.exists ? `Now in ${cur ? _crmAuditStageChip(cur) : '-'}` : '<span style="color:#b91c1c">Lead deleted</span>'}${j.lead.source ? ' ' + _crmSourceBadge(j.lead.source) : ''}</div>
       <div class="crm-hf-stats">
         <div class="crm-hf-stat"><b>${j.steps.length}</b><span>Stage moves</span></div>
-        <div class="crm-hf-stat"><b>${span != null ? escHtml(_crmFmtDuration(span) || '<1 min') : '—'}</b><span>First → last move</span></div>
+        <div class="crm-hf-stat"><b>${span != null ? escHtml(_crmFmtDuration(span) || '<1 min') : '-'}</b><span>First → last move</span></div>
       </div>
       ${canOpen ? `<button class="po-btn-primary" data-hf-open-lead="${j.lead.id}" style="width:100%;margin-bottom:12px"><i class="fa fa-id-card"></i> Open lead</button>` : ''}
       <div id="crm-hf-lead-details">${j.exists ? '<p class="crm-hf-hint"><i class="fa fa-spinner fa-spin"></i> Loading lead details…</p>' : ''}</div>
@@ -71688,7 +71688,7 @@ async function submitDsCreate() {
       e.employment_type && `<span><i class="fa fa-briefcase"></i>${escHtml(e.employment_type)}</span>`,
     ].filter(Boolean).join('');
     return `<div class="crm-hf-person">${avatar}<div class="crm-hf-person-main">
-      <div class="crm-hf-person-name">${escHtml(p.name || '—')}${tags.join('')}</div>
+      <div class="crm-hf-person-name">${escHtml(p.name || '-')}${tags.join('')}</div>
       ${role ? `<div class="crm-hf-person-role">${role}</div>` : (p.employee ? '' : '<div class="crm-hf-person-role">No HR employee record</div>')}
       ${meta ? `<div class="crm-hf-person-meta">${meta}</div>` : ''}${extra}</div></div>`;
   }
@@ -71760,7 +71760,7 @@ async function submitDsCreate() {
     </div>`;
 
     const history = s.assignment_history.length
-      ? s.assignment_history.map(h => `<div class="crm-hf-log">${escHtml(h.title)}${h.note ? ` — <em>${escHtml(h.note)}</em>` : ''}
+      ? s.assignment_history.map(h => `<div class="crm-hf-log">${escHtml(h.title)}${h.note ? ` - <em>${escHtml(h.note)}</em>` : ''}
           <small>${h.created_at ? escHtml(_crmFmtDateTime(h.created_at)) : ''}${h.by ? ` · by ${escHtml(h.by.name)}` : ''}</small></div>`).join('')
       : '<p class="crm-hf-hint">No assignment changes yet.</p>';
 
@@ -72097,8 +72097,8 @@ async function submitDsCreate() {
         _crmOpenChecklist(lead.id, `Finish the "${fromCol.name}" checklist before moving this lead on.`);
         return null;
       }
-      if (fromCol.locks_lead && !await appConfirm({ title: 'This lead is locked', message: `"${lead.name}" is locked in "${fromCol.name}" — staff can't edit or move it. As a head or admin you still can. Move it anyway?`, confirmText: '<i class="fa fa-lock-open"></i> Move anyway', icon: 'fa-lock' })) return null;
-      if (col.needs_approval && lead.can?.approve && !await appConfirm({ title: `"${col.name}" must be approved`, message: `Staff need approval to move leads here. You are an approver — approve and move "${lead.name}" now?`, confirmText: '<i class="fa fa-shield-halved"></i> Approve & move', icon: 'fa-shield-halved' })) return null;
+      if (fromCol.locks_lead && !await appConfirm({ title: 'This lead is locked', message: `"${lead.name}" is locked in "${fromCol.name}" - staff can't edit or move it. As a head or admin you still can. Move it anyway?`, confirmText: '<i class="fa fa-lock-open"></i> Move anyway', icon: 'fa-lock' })) return null;
+      if (col.needs_approval && lead.can?.approve && !await appConfirm({ title: `"${col.name}" must be approved`, message: `Staff need approval to move leads here. You are an approver - approve and move "${lead.name}" now?`, confirmText: '<i class="fa fa-shield-halved"></i> Approve & move', icon: 'fa-shield-halved' })) return null;
     }
     // A lost stage can have its lost reason switched off (Stage behaviour); older servers don't send the flag
     const lostStage = col.is_lost || col.system_key === 'lost';
@@ -72126,7 +72126,7 @@ async function submitDsCreate() {
     _crmChecklistLeadId = leadId;
     _crmChecklistDirty = false;
     const canTick = _crmLeadCan(lead, 'edit');
-    $('#crm-checklist-title').textContent = `${col.name} — ${lead.name}`;
+    $('#crm-checklist-title').textContent = `${col.name} - ${lead.name}`;
     const alertEl = $('#crm-checklist-alert');
     alertEl.textContent = notice || (canTick ? '' : 'Only someone who can edit this lead can tick items.');
     alertEl.style.display = alertEl.textContent ? '' : 'none';
@@ -72178,7 +72178,7 @@ async function submitDsCreate() {
     $$('#crm-move-reason-modal [data-move-field]').forEach(w => { w.style.display = fields.includes(w.dataset.moveField) ? '' : 'none'; });
     Object.values(_CRM_MOVE_FIELDS).forEach(([id]) => { $(id).value = ''; });
     $('#crm-move-follow-up').min = new Date().toLocaleDateString('en-CA');
-    sel.innerHTML = '<option value="">— Pick a reason —</option>'
+    sel.innerHTML = '<option value="">- Pick a reason -</option>'
       + (_crmPipeline?.lost_reasons || []).map(r => `<option value="${r.id}">${escHtml(r.label)}</option>`).join('');
     $('#crm-move-reason-text-label').textContent = lost ? 'Note (optional)' : reasonRequired ? 'Reason *' : 'Reason (optional)';
     $('#crm-move-reason-submit').innerHTML = `<i class="fa fa-check"></i> ${escHtml(submitLabel)}`;
@@ -72226,7 +72226,7 @@ async function submitDsCreate() {
   function _crmSourceFieldHtml(id, selected) {
     const sources = _crmPipeline?.sources || [];
     const unknown = !selected || !sources.some(s => s.key === selected)
-      ? `<option value=""${selected ? '' : ' selected'}>— Unknown —</option>` : '';
+      ? `<option value=""${selected ? '' : ' selected'}>- Unknown -</option>` : '';
     return `<div class="po-field">
       <label class="po-field-label">Lead Source</label>
       <select id="${id}" class="po-field-input" style="appearance:auto">${unknown}${
@@ -72407,14 +72407,14 @@ async function submitDsCreate() {
         <tbody>${rows.map(r => `
           <tr data-lead-id="${r.id}">
             <td><div class="crm-list-name">${escHtml(r.name)}${_crmUnreadBell(r)}</div>${r.is_customer ? `<div class="crm-card-customer-badge"><i class="fa fa-circle-check"></i> Already a Customer</div>` : ''}</td>
-            <td>${r.company ? escHtml(r.company) : '<span class="crm-list-sub">—</span>'}</td>
-            <td>${r.email ? `<div>${escHtml(r.email)}</div>` : ''}${r.phone ? `<div class="crm-list-sub">${escHtml(r.phone)}</div>` : ''}${!r.email && !r.phone ? '<span class="crm-list-sub">—</span>' : ''}</td>
-            <td>${_crmSourceBadge(r.source) || '<span class="crm-list-sub">—</span>'}</td>
+            <td>${r.company ? escHtml(r.company) : '<span class="crm-list-sub">-</span>'}</td>
+            <td>${r.email ? `<div>${escHtml(r.email)}</div>` : ''}${r.phone ? `<div class="crm-list-sub">${escHtml(r.phone)}</div>` : ''}${!r.email && !r.phone ? '<span class="crm-list-sub">-</span>' : ''}</td>
+            <td>${_crmSourceBadge(r.source) || '<span class="crm-list-sub">-</span>'}</td>
             <td>${stageCell(r)}</td>
-            <td>${_crmScoreBadge(r.score)}${_crmSuggestedHint(r) || (r.score ? '' : '<span class="crm-list-sub">—</span>')}</td>
-            <td>${_crmFollowUpBadge(r) || '<span class="crm-list-sub">—</span>'}</td>
-            <td>${_crmDealValue(r) ? formatMoney(_crmDealValue(r)) : '<span class="crm-list-sub">—</span>'}</td>
-            <td class="crm-list-sub">${r.created_at ? escHtml(new Date(r.created_at).toLocaleDateString()) : '—'}</td>
+            <td>${_crmScoreBadge(r.score)}${_crmSuggestedHint(r) || (r.score ? '' : '<span class="crm-list-sub">-</span>')}</td>
+            <td>${_crmFollowUpBadge(r) || '<span class="crm-list-sub">-</span>'}</td>
+            <td>${_crmDealValue(r) ? formatMoney(_crmDealValue(r)) : '<span class="crm-list-sub">-</span>'}</td>
+            <td class="crm-list-sub">${r.created_at ? escHtml(new Date(r.created_at).toLocaleDateString()) : '-'}</td>
             <td>${_crmCardActionsHtml(r)}</td>
           </tr>`).join('')}
         </tbody>
@@ -72947,8 +72947,9 @@ async function submitDsCreate() {
   function _populateStageSelect(selector, selectedId = null) {
     const sel = $(selector);
     if (!sel || !_crmPipeline) return;
-    // Reserved statuses are set by the quotation workflow; keep one only when the lead is already in it
-    const openStages = _crmPipeline.stages.filter(s => !s.is_won && !s.is_lost && (!s.is_reserved || s.id === selectedId));
+    // Won, Lost and the statuses set by the quotation workflow are only listed when the lead is already in one:
+    // without it the list would fall back to the first stage, and Save would move the lead there
+    const openStages = _crmPipeline.stages.filter(s => s.id === selectedId || (!s.is_won && !s.is_lost && !s.is_reserved));
     sel.innerHTML = openStages.map(s =>
       `<option value="${s.id}"${s.id === selectedId ? ' selected' : ''}>${escHtml(s.name)}</option>`
     ).join('');
@@ -73077,7 +73078,7 @@ async function submitDsCreate() {
       case 'lost':          title = `${who} marked${lead || ' this lead'} as lost ${move}`; break;
       case 'reopened':      title = `${who} reopened${lead} ${move}`; break;
       case 'deleted':       title = `${who} deleted${lead || ' this lead'}${e.from_stage ? ' from ' + _crmAuditStageChip(e.from_stage) : ''}`; break;
-      default:              title = `${who} — ${escHtml(e.event_label)}${lead}`;
+      default:              title = `${who} - ${escHtml(e.event_label)}${lead}`;
     }
 
     const [srcIcon, srcLabel] = _CRM_AUDIT_SOURCES[e.source] || (e.source ? ['fa-tag', e.source] : [null, null]);
@@ -73252,7 +73253,7 @@ async function submitDsCreate() {
     const icon = ic ? `<span class="crm-tlf-icon crm-tlf-icon--sm" style="--ic:${ic[2]}"><i class="fa ${ic[1]}"></i></span>` : '';
     const inline = path != null ? ` crm-lv-inline" data-lv-path="${path}" title="Double-click to edit` : '';
     return `<div class="crm-lead-view-item${ic ? ' crm-lead-view-item--ic' : ''}${inline}"><div class="crm-lead-view-label">${icon}${escHtml(label)}</div>`
-      + `<div class="crm-lead-view-value${empty ? ' crm-lead-view-value--empty' : ''}">${empty ? '—' : escHtml(String(value))}`
+      + `<div class="crm-lead-view-value${empty ? ' crm-lead-view-value--empty' : ''}">${empty ? '-' : escHtml(String(value))}`
       + `${path != null ? '<button type="button" class="crm-lv-edit-btn" title="Edit"><i class="fa fa-pen"></i></button>' : ''}</div></div>`;
   }
 
@@ -73273,7 +73274,7 @@ async function submitDsCreate() {
             ${stage ? `<span class="crm-lead-view-stage"><span class="crm-col-swatch" style="background:${escHtml(stage.color)}"></span>${escHtml(stage.name)}</span>` : ''}
             ${_crmScoreBadge(lead.score)}
             ${lead.is_customer ? (lead.customer_id
-              ? `<button type="button" class="crm-card-customer-badge" style="margin-top:0;cursor:pointer;border:none" data-crm-open-customer="${lead.customer_id}" title="Open the customer"><i class="fa fa-circle-check"></i> Customer — open</button>`
+              ? `<button type="button" class="crm-card-customer-badge" style="margin-top:0;cursor:pointer;border:none" data-crm-open-customer="${lead.customer_id}" title="Open the customer"><i class="fa fa-circle-check"></i> Customer - open</button>`
               : `<span class="crm-card-customer-badge" style="margin-top:0"><i class="fa fa-circle-check"></i> Already a Customer</span>`) : ''}
             <span><i class="fa fa-user-pen" style="margin-right:4px"></i>Entered by <strong>${escHtml(lead.created_by_name || 'Web form / unknown')}</strong></span>
             ${lead.created_at ? `<span><i class="fa fa-clock" style="margin-right:4px"></i>${escHtml(_crmFmtDateTime(lead.created_at))}</span>` : ''}
@@ -73303,7 +73304,7 @@ async function submitDsCreate() {
         <div class="po-field">
           <label class="po-field-label">Score</label>
           <select id="crm-lead-view-score" class="po-field-input" style="appearance:auto">
-            <option value="">— Not rated —</option>
+            <option value="">- Not rated -</option>
             ${(_crmPipeline?.scores || []).map(s => `<option value="${s.key}"${s.key === lead.score ? ' selected' : ''}>${escHtml(s.label)}</option>`).join('')}
           </select>
         </div>
@@ -73347,7 +73348,7 @@ async function submitDsCreate() {
       ${item('Score', (_crmPipeline?.scores || []).find(s => s.key === lead.score)?.label)}
       ${item('Division', (_crmPipeline?.divisions || []).find(d => d.id === lead.division_id)?.name)}
       ${item('Source', _crmSource(lead.source)?.label)}
-      ${(stage?.is_lost || stage?.system_key === 'lost') ? item('Lost Reason', [(_crmPipeline?.lost_reasons || []).find(r => r.id === lead.lost_reason_id)?.label, lead.lost_reason].filter(Boolean).join(' — ')) : ''}
+      ${(stage?.is_lost || stage?.system_key === 'lost') ? item('Lost Reason', [(_crmPipeline?.lost_reasons || []).find(r => r.id === lead.lost_reason_id)?.label, lead.lost_reason].filter(Boolean).join(' - ')) : ''}
       ${stage?.is_on_hold && lead.on_hold_from_stage_id ? item('On Hold From', (_crmPipeline?.stages || []).find(s => s.id === lead.on_hold_from_stage_id)?.name) : ''}
       ${item('Estimated Value', lead.estimated_value ? formatMoney(lead.estimated_value) : null)}
       ${item('Expected Close', lead.expected_close_date ? new Date(lead.expected_close_date).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : null)}`);
@@ -73358,7 +73359,7 @@ async function submitDsCreate() {
     const wsRow = (tab, icon, color, label, n, note = '') => _CRM_LEAD_TAB_KEYS[tab] && !_crmCan(_CRM_LEAD_TAB_KEYS[tab]) ? '' : `
       <button type="button" class="crm-lead-view-item crm-lv-link" data-ws-tab="${tab}">
         <span class="crm-lead-view-label"><span class="crm-tlf-icon crm-tlf-icon--sm" style="--ic:${color}"><i class="fa ${icon}"></i></span>${label}</span>
-        <span class="crm-lead-view-value${n ? '' : ' crm-lead-view-value--empty'}">${note}${n ?? '—'}<i class="fa fa-chevron-right crm-lv-chev"></i></span>
+        <span class="crm-lead-view-value${n ? '' : ' crm-lead-view-value--empty'}">${note}${n ?? '-'}<i class="fa fa-chevron-right crm-lv-chev"></i></span>
       </button>`;
 
     const rest = editing ? '' : `<div class="crm-lv-stack">
@@ -73610,7 +73611,7 @@ async function submitDsCreate() {
     const { lead, options: o } = _crmWon;
     const won = o.status === 'won';
     const made = new Set((o.documents || []).map(d => d.type));
-    $('#crm-won-title').textContent = won ? `Create from won lead — ${lead.name}` : `Mark won — ${lead.name}`;
+    $('#crm-won-title').textContent = won ? `Create from won lead - ${lead.name}` : `Mark won - ${lead.name}`;
     $('#crm-won-submit').innerHTML = won ? '<i class="fa fa-check"></i> Create' : '<i class="fa fa-trophy"></i> Mark Won';
     $('#crm-won-submit').disabled = !o.can?.win;
 
@@ -73618,23 +73619,23 @@ async function submitDsCreate() {
     const quoteSel = quotes.length
       ? `<select id="crm-won-quotation" class="po-field-input" style="appearance:auto">
           ${quotes.map((q, i) => `<option value="${q.id}"${i === 0 ? ' selected' : ''}>${escHtml(q.quote_number)}${q.version > 1 ? ` v${q.version}` : ''} · ${escHtml(formatMoney(q.total))} · ${q.status === 'accepted' ? 'accepted' : 'sent'}</option>`).join('')}
-          <option value="">— No quotation —</option>
+          <option value="">- No quotation -</option>
         </select>`
-      : '<div class="crm-ws-muted">No quotation was sent on this lead — an invoice or sales order needs one; a project does not.</div>';
+      : '<div class="crm-ws-muted">No quotation was sent on this lead - an invoice or sales order needs one; a project does not.</div>';
     const choices = (o.create_options || []).map((c, i) => {
       const needsQuote = c.key === 'invoice' || c.key === 'sales_order';
       const disabled = (needsQuote && !quotes.length) || made.has(c.key);
       const checked = !disabled && (won ? c.key !== 'none' && !made.has(c.key) : c.key === 'none');
       return `<label class="crm-won-choice${disabled ? ' is-disabled' : ''}">
         <input type="radio" name="crm-won-create" value="${c.key}"${disabled ? ' disabled' : ''}${checked ? ' checked' : ''}>
-        <span>${escHtml(c.label)}${made.has(c.key) ? ' <span class="crm-ws-muted">— already made</span>' : ''}</span>
+        <span>${escHtml(c.label)}${made.has(c.key) ? ' <span class="crm-ws-muted">- already made</span>' : ''}</span>
       </label>`;
     }).join('');
     const docs = (o.documents || []).map(d => `<div class="crm-won-doc"><i class="fa ${d.type === 'project' ? 'fa-diagram-project' : d.type === 'sales_order' ? 'fa-cart-shopping' : 'fa-file-invoice'}"></i>
         <strong>${escHtml(d.label)} ${escHtml(d.number)}</strong>${d.total != null ? ` · ${escHtml(formatMoney(d.total))}` : ''}${d.status ? ` <span class="crm-ws-muted">(${escHtml(d.status)})</span>` : ''}</div>`).join('');
 
     $('#crm-won-body').innerHTML = `
-      ${won ? '' : '<div class="crm-ws-muted">The lead is marked won and linked to its customer — the one with the same phone or email, or a new one.</div>'}
+      ${won ? '' : '<div class="crm-ws-muted">The lead is marked won and linked to its customer - the one with the same phone or email, or a new one.</div>'}
       <div class="po-field"><label class="po-field-label">Accepted quotation</label>${quoteSel}</div>
       <div class="po-field"><label class="po-field-label">Create</label><div class="crm-won-choices">${choices}</div></div>
       <div class="po-field" id="crm-won-project-wrap" style="display:none">
@@ -73693,7 +73694,7 @@ async function submitDsCreate() {
     return `<div class="po-field">
       <label class="po-field-label">Division</label>
       <select id="crm-lead-view-division" class="po-field-input" style="appearance:auto">
-        ${anyDivision || !lead.division_id ? '<option value="">— No division —</option>' : ''}
+        ${anyDivision || !lead.division_id ? '<option value="">- No division -</option>' : ''}
         ${divisions.map(d => `<option value="${d.id}"${d.id === lead.division_id ? ' selected' : ''}>${escHtml(d.name)}</option>`).join('')}
       </select>
     </div>`;
@@ -73800,7 +73801,7 @@ async function submitDsCreate() {
     return `<div class="po-field">
       <label class="po-field-label">Assigned To</label>
       <select id="crm-lead-view-assignee" class="po-field-input" style="appearance:auto">
-        <option value="">— Unassigned —</option>${stale}${options}
+        <option value="">- Unassigned -</option>${stale}${options}
       </select>
     </div>`;
   }
@@ -73961,7 +73962,7 @@ async function submitDsCreate() {
       ].filter(Boolean).join('');
       return `<div class="crm-lv-pr">${avatar}
         <div class="crm-lv-pr-main">
-          <div class="crm-lv-pr-name">${escHtml(p.name || '—')}<span class="crm-lv-role">${role}</span></div>
+          <div class="crm-lv-pr-name">${escHtml(p.name || '-')}<span class="crm-lv-role">${role}</span></div>
           ${info ? `<div class="crm-lv-pr-sub">${info}</div>` : ''}
         </div>
         <div class="crm-lv-pr-contact">${contact || '<span class="crm-ws-muted">No contact on file</span>'}</div>
@@ -74202,9 +74203,9 @@ async function submitDsCreate() {
             <button type="button" class="crm-chat-send" data-ws-msg-post title="Send (Enter)"><i class="fa fa-arrow-up"></i></button>
           </div>
         </div>
-        <div class="crm-chat-foot"><span><i class="fa fa-lock"></i> Internal — customers never see these</span><span><kbd>Enter</kbd> to send, <kbd>Shift</kbd>+<kbd>Enter</kbd> for a new line, <kbd>@</kbd> to mention</span></div>
+        <div class="crm-chat-foot"><span><i class="fa fa-lock"></i> Internal - customers never see these</span><span><kbd>Enter</kbd> to send, <kbd>Shift</kbd>+<kbd>Enter</kbd> for a new line, <kbd>@</kbd> to mention</span></div>
       </div>`
-      : '<div class="crm-chat-dock"><div class="crm-msg-banner"><i class="fa fa-lock"></i> You can read these messages but not post — that needs edit rights on the lead or membership of its department.</div></div>';
+      : '<div class="crm-chat-dock"><div class="crm-msg-banner"><i class="fa fa-lock"></i> You can read these messages but not post - that needs edit rights on the lead or membership of its department.</div></div>';
 
     const fileIcon = f => /pdf/.test(f.mime_type || '') ? ['fa-file-pdf', '#ff3b30'] : /sheet|excel|csv/.test(f.mime_type || '') ? ['fa-file-excel', '#34c759']
       : /word/.test(f.mime_type || '') ? ['fa-file-word', '#0a84ff'] : /zip|rar|7z/.test(f.mime_type || '') ? ['fa-file-zipper', '#ff9f0a'] : ['fa-file-lines', '#8e8e93'];
@@ -74275,7 +74276,7 @@ async function submitDsCreate() {
           </div>
         </div>`;
     });
-    const empty = `<div class="crm-msg-empty"><span><i class="fa fa-comments"></i></span><strong>No messages yet</strong><small>Start the conversation — notes here are shared with everyone working on this lead.</small></div>`;
+    const empty = `<div class="crm-msg-empty"><span><i class="fa fa-comments"></i></span><strong>No messages yet</strong><small>Start the conversation - notes here are shared with everyone working on this lead.</small></div>`;
     return `<div class="crm-chat">${find}${results}<div class="crm-chat-feed">${list || empty}</div>${composer}</div>`;
   }
 
@@ -74326,7 +74327,7 @@ async function submitDsCreate() {
   function _crmChatJumpToDay(key) {
     const sep = [...$$('#crm-ws-panel .crm-chat-day[data-ws-day]')].find(d => d.dataset.wsDay >= key);
     if (!sep) { toast('No messages on or after that date.', 'info'); return; }
-    if (sep.dataset.wsDay !== key) toast('No messages that day — showing the next day with messages.', 'info');
+    if (sep.dataset.wsDay !== key) toast('No messages that day - showing the next day with messages.', 'info');
     sep.scrollIntoView({ behavior: 'smooth', block: 'start' });
     const row = sep.nextElementSibling;
     if (!row?.matches('.crm-chat-row')) return;
@@ -74380,7 +74381,7 @@ async function submitDsCreate() {
     const res = await window.electronAPI.downloadFile(API.crmLeadAttachmentDownloadPath(lead.id, id), name);
     if (res?.canceled) return;
     if (res?.status !== 200) { toast(res?.message || 'Download failed', 'error'); return; }
-    toast(`Saved ${name} — click to show in folder`, 'info', () => window.electronAPI.showInFolder(res.savedPath));
+    toast(`Saved ${name} - click to show in folder`, 'info', () => window.electronAPI.showInFolder(res.savedPath));
   }
 
   /** Quick Look-style preview of an image in a message, with Download. */
@@ -74490,7 +74491,7 @@ async function submitDsCreate() {
             <span class="crm-fm-td">${escHtml(_crmFmDate(f.created_at))}</span>
             <span class="crm-fm-td crm-fm-num">${escHtml(f.size || '')}</span>
             <span class="crm-fm-td">${escHtml(k.label)}</span>
-            <span class="crm-fm-td">${escHtml(f.uploaded_by?.name || '—')}</span>
+            <span class="crm-fm-td">${escHtml(f.uploaded_by?.name || '-')}</span>
             <span class="crm-fm-td crm-fm-td--acts">${acts(f)}</span>
           </div>`;
         }).join('')}
@@ -74629,7 +74630,7 @@ async function submitDsCreate() {
     let body = '';
     if (!data.length) {
       body = `<div class="crm-tk-empty"><span class="crm-tk-empty-ic"><i class="fa fa-list-check"></i></span><strong>No tasks yet</strong>
-        <small>${canWork ? 'Click Add Task to plan the next step for this lead — a call back, a site visit, sending the quote.' : 'Tasks added to this lead will show up here.'}</small></div>`;
+        <small>${canWork ? 'Click Add Task to plan the next step for this lead - a call back, a site visit, sending the quote.' : 'Tasks added to this lead will show up here.'}</small></div>`;
     } else {
       if (show !== 'done') {
         const dueDay = t => (t.due_at ? _crmTkDue(t.due_at).day : null);
@@ -74657,7 +74658,7 @@ async function submitDsCreate() {
       <label class="crm-fu-field">Outcome <b>*</b>
         <select class="po-field-input" id="${prefix}-outcome-${f.id}">${_crmFuOptions(meta.outcomes, '', 'What came of it?')}</select></label>
       <label class="crm-fu-field">Channel
-        <select class="po-field-input" id="${prefix}-channel-${f.id}">${_crmFuOptions(meta.channels, f.channel || 'call', '— Channel —')}</select></label>
+        <select class="po-field-input" id="${prefix}-channel-${f.id}">${_crmFuOptions(meta.channels, f.channel || 'call', '- Channel -')}</select></label>
       <label class="crm-fu-field">Next follow-up <span>(optional)</span>
         <input type="datetime-local" class="po-field-input" id="${prefix}-next-${f.id}"></label>
       <label class="crm-fu-field crm-fu-field--wide">Notes
@@ -74721,7 +74722,7 @@ async function submitDsCreate() {
 
   function _crmFuTileHtml(iso, cls) {
     const d = iso ? new Date(iso) : null;
-    return `<span class="crm-fut-date${cls ? ` ${cls}` : ''}"><small>${d ? d.toLocaleDateString(undefined, { month: 'short' }) : '—'}</small><b>${d ? d.getDate() : ''}</b></span>`;
+    return `<span class="crm-fut-date${cls ? ` ${cls}` : ''}"><small>${d ? d.toLocaleDateString(undefined, { month: 'short' }) : '-'}</small><b>${d ? d.getDate() : ''}</b></span>`;
   }
 
   function _crmFuLeadRowHtml(f, meta) {
@@ -75392,7 +75393,7 @@ async function submitDsCreate() {
   }
 
   function _crmQtDate(d) {
-    return d ? new Date(d.length === 10 ? d + 'T00:00:00' : d).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '—';
+    return d ? new Date(d.length === 10 ? d + 'T00:00:00' : d).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '-';
   }
 
   // macOS system tints per quotation status (list icon tile + status capsule)
@@ -75450,7 +75451,7 @@ async function submitDsCreate() {
 
     // What should happen next — so the list says what to do, not just where things are
     const NEXT = { draft: ['fa-paper-plane', 'Submit it for approval'], returned: ['fa-pen', 'Make the requested changes'], pending_approval: ['fa-hourglass-half', 'Waiting for the department head'],
-      approved: ['fa-envelope', 'Ready to send to the customer'], sent: ['fa-comments', 'Waiting for the customer’s answer'], accepted: ['fa-circle-check', 'Won — create the invoice or order'] };
+      approved: ['fa-envelope', 'Ready to send to the customer'], sent: ['fa-comments', 'Waiting for the customer’s answer'], accepted: ['fa-circle-check', 'Won - create the invoice or order'] };
     const expiry = q => {
       if (!q.expiry_date || !['approved', 'sent'].includes(q.status)) return '';
       const days = Math.round((new Date(q.expiry_date + 'T00:00:00') - new Date(new Date().toDateString())) / 86400000);
@@ -75473,7 +75474,7 @@ async function submitDsCreate() {
             <span class="crm-qtl-status"><i></i>${escHtml(q.status_label)}</span>${old ? '' : expiry(q)}
             ${q.pending_revision ? '<span class="crm-qtl-warn"><i class="fa fa-code-pull-request"></i> Revision requested</span>' : ''}</span>
           <span class="crm-qtl-meta">${meta2(q)}</span>
-          ${!old && q.pending_revision ? `<span class="crm-qtl-next"><i class="fa fa-hourglass-half"></i> Revision waiting for the department head — ${escHtml(q.pending_revision.requested_by?.name || 'staff')}: ${escHtml(q.pending_revision.reason)}</span>`
+          ${!old && q.pending_revision ? `<span class="crm-qtl-next"><i class="fa fa-hourglass-half"></i> Revision waiting for the department head - ${escHtml(q.pending_revision.requested_by?.name || 'staff')}: ${escHtml(q.pending_revision.reason)}</span>`
             : !old && NEXT[q.status] ? `<span class="crm-qtl-next"><i class="fa ${NEXT[q.status][0]}"></i> ${NEXT[q.status][1]}</span>` : ''}
         </span>
         <span class="crm-qtl-amt">${_crmQtMoney(q.total)}</span>
@@ -75493,7 +75494,7 @@ async function submitDsCreate() {
     }).join('');
 
     const empty = `<div class="crm-tk-empty"><span class="crm-tk-empty-ic crm-qtl-empty-ic"><i class="fa fa-file-invoice-dollar"></i></span><strong>No quotations yet</strong>
-      <small>${meta.can_create ? 'Build a quotation from inventory — it goes for approval, then you can send it as a PDF.' : 'Quotations made for this lead will show up here.'}</small>
+      <small>${meta.can_create ? 'Build a quotation from inventory - it goes for approval, then you can send it as a PDF.' : 'Quotations made for this lead will show up here.'}</small>
       ${meta.can_create ? '<button type="button" class="crm-fm-upload" data-qt-new title="Write down products and prices for this lead" style="margin-top:8px"><i class="fa fa-plus"></i> New Quotation</button>' : ''}</div>`;
 
     const noMatch = `<div class="crm-tk-empty crm-tk-empty--sm"><strong>No matching quotations</strong><small>Nothing ${query ? `matches “${escHtml(s.q.trim())}”` : 'in this group'}.</small>
@@ -75541,9 +75542,9 @@ async function submitDsCreate() {
     const custom = !!v && !list.includes(v);
     return `<span class="crm-desig-pick" style="display:flex;flex-direction:column;gap:6px">
         <select class="po-field-input" data-desig-sel>
-          <option value=""${v ? '' : ' selected'}>— Select a position —</option>
+          <option value=""${v ? '' : ' selected'}>- Select a position -</option>
           ${list.map(p => `<option value="${escHtml(p)}"${p === v ? ' selected' : ''}>${escHtml(p)}</option>`).join('')}
-          <option value="${CRM_DESIG_CUSTOM}"${custom ? ' selected' : ''}>Other — type a custom designation…</option>
+          <option value="${CRM_DESIG_CUSTOM}"${custom ? ' selected' : ''}>Other - type a custom designation…</option>
         </select>
         <input class="po-field-input" maxlength="120" ${inputAttrs} value="${escHtml(v)}" autocomplete="off"
           placeholder="e.g. Head of Measuring Instruments" style="${custom ? '' : 'display:none'}">
@@ -75579,7 +75580,7 @@ async function submitDsCreate() {
   /** For a head about to approve: their signature, printed in "Approved By" on what they approve. */
   function _crmQtApproverSignatureHtml() {
     return `<div class="crm-qt-send">
-        <div class="crm-qtx-card-h"><i class="fa fa-signature"></i> My signature<small style="font-weight:400">Printed in "Approved By" with my name, designation and mobile on the quotations I approve — PNG / JPG up to 1 MB, a transparent PNG prints best</small></div>
+        <div class="crm-qtx-card-h"><i class="fa fa-signature"></i> My signature<small style="font-weight:400">Printed in "Approved By" with my name, designation and mobile on the quotations I approve - PNG / JPG up to 1 MB, a transparent PNG prints best</small></div>
         <div data-qt-sig-box>${_crmQtSignatureBoxHtml(_crmWs.quotations?.meta?.my_signature)}</div>
       </div>`;
   }
@@ -75624,8 +75625,8 @@ async function submitDsCreate() {
     btn.disabled = false;
     if (res.status === 200) {
       apply(res.body?.data?.signature);
-      toast(who === 'your' ? 'Signature saved — it prints in "Approved By" on quotations you approve'
-        : 'Signature saved — it prints in "Approved By" on quotations they approve', 'success');
+      toast(who === 'your' ? 'Signature saved - it prints in "Approved By" on quotations you approve'
+        : 'Signature saved - it prints in "Approved By" on quotations they approve', 'success');
     } else {
       toast(res.status === 413 ? 'Image is too large for the server.'
         : Object.values(res.body?.errors || {}).flat().join(' ') || res.body?.message || 'Could not upload the signature', 'error');
@@ -75648,7 +75649,7 @@ async function submitDsCreate() {
     return c?.id
       ? `<span class="crm-qt-cust-badge crm-qt-cust-badge--saved"><i class="fa fa-circle-check"></i> Saved customer</span>
          <button type="button" class="crm-ws-link" data-qt-cust-clear style="font-size:12px"><i class="fa fa-user-plus"></i> Use a new customer</button>`
-      : `<span class="crm-qt-cust-badge"><i class="fa fa-user-plus"></i> New customer — saved with the quotation</span>`;
+      : `<span class="crm-qt-cust-badge"><i class="fa fa-user-plus"></i> New customer - saved with the quotation</span>`;
   }
 
   /** Customer card: name with auto-suggest of saved customers, contact details, industry and the billing address. */
@@ -75665,7 +75666,7 @@ async function submitDsCreate() {
           <label>Industry <input class="po-field-input" maxlength="120" autocomplete="off" data-industry data-qt-c="industry" value="${escHtml(c.industry)}" placeholder="Search or type an industry…"></label>
           <div class="crm-qt-field" style="grid-column:span 3"><span style="display:flex;align-items:center;gap:8px"><label for="crm-qt-addr">Customer address</label>
             ${c.saved_address ? `<button type="button" class="crm-ws-link" data-qt-addr-fill style="margin-left:auto;font-size:12px;padding:0" title="${escHtml(c.saved_address)}"><i class="fa fa-rotate"></i> Use customer's address</button>` : ''}</span>
-            <textarea id="crm-qt-addr" class="po-field-input" rows="${Math.min(4, Math.max(1, String(f.customer_address || '').split('\n').length))}" maxlength="255" data-qt-h="customer_address" style="resize:vertical;min-height:32px" placeholder="${c.id ? 'No address on file for this customer — type one' : 'Street, city — printed on the quotation'}">${escHtml(f.customer_address || '')}</textarea></div>
+            <textarea id="crm-qt-addr" class="po-field-input" rows="${Math.min(4, Math.max(1, String(f.customer_address || '').split('\n').length))}" maxlength="255" data-qt-h="customer_address" style="resize:vertical;min-height:32px" placeholder="${c.id ? 'No address on file for this customer - type one' : 'Street, city - printed on the quotation'}">${escHtml(f.customer_address || '')}</textarea></div>
         </div>
       </section>`;
   }
@@ -75720,9 +75721,9 @@ async function submitDsCreate() {
 
   function _crmQtStockCellHtml(s, index) {
     const line = s.form?.lines[index];
-    if (!line || line.item_type !== 'product' || !line.product_id) return '<span class="crm-ws-muted">—</span>';
+    if (!line || line.item_type !== 'product' || !line.product_id) return '<span class="crm-ws-muted">-</span>';
     const st = (s.stock?.lines || []).find(x => x.index === index);
-    if (!st) return s.stock?.mode === 'off' ? '<span class="crm-ws-muted">—</span>' : '<i class="fa fa-spinner fa-spin crm-ws-muted"></i>';
+    if (!st) return s.stock?.mode === 'off' ? '<span class="crm-ws-muted">-</span>' : '<i class="fa fa-spinner fa-spin crm-ws-muted"></i>';
     return `<span class="crm-qt-stock${st.short ? ' crm-qt-stock--short' : ''}" title="${st.short ? `${_crmQtQty(st.requested)} quoted, ${_crmQtQty(st.available)} in stock` : 'In stock'}">
       ${st.short ? '<i class="fa fa-triangle-exclamation"></i> ' : ''}${_crmQtQty(st.available)} in stock</span>`;
   }
@@ -75730,7 +75731,7 @@ async function submitDsCreate() {
   function _crmQtStockWarnHtml(stock) {
     if (!stock?.has_shortage) return '';
     return stock.mode === 'block'
-      ? '<div class="crm-qt-banner crm-qt-banner--red"><i class="fa fa-ban"></i> Some lines ask for more than is in stock — this quotation cannot be saved until they fit.</div>'
+      ? '<div class="crm-qt-banner crm-qt-banner--red"><i class="fa fa-ban"></i> Some lines ask for more than is in stock - this quotation cannot be saved until they fit.</div>'
       : '<div class="crm-qt-banner crm-qt-banner--amber"><i class="fa fa-triangle-exclamation"></i> Some lines ask for more than is in stock.</div>';
   }
 
@@ -75760,7 +75761,7 @@ async function submitDsCreate() {
 
   function _crmQtPriceWarnHtml(form) {
     const n = (form?.lines || []).filter(_crmQtPriceChanged).length;
-    return n ? `<div class="crm-qt-banner crm-qt-banner--amber"><i class="fa fa-tag"></i> ${n} ${n === 1 ? 'price differs' : 'prices differ'} from the standard price — the approver will see ${n === 1 ? 'this change' : 'these changes'}.</div>` : '';
+    return n ? `<div class="crm-qt-banner crm-qt-banner--amber"><i class="fa fa-tag"></i> ${n} ${n === 1 ? 'price differs' : 'prices differ'} from the standard price - the approver will see ${n === 1 ? 'this change' : 'these changes'}.</div>` : '';
   }
 
   /** Standard prices from the stock check (product id → price): set list_price, and the price itself when locked or not changed by hand. */
@@ -75795,8 +75796,8 @@ async function submitDsCreate() {
     const percent = base > 0 ? _crmQtR2((t.discount + t.priceCut) / base * 100) : 0;
     const total = _crmQtR2(t.total);
     let html = '';
-    if (limit != null && percent > limit) html += `<div class="crm-qt-banner crm-qt-banner--amber"><i class="fa fa-percent"></i> Discount ${_crmQtQty(percent)}%${t.priceCut > 0 ? ` off the standard prices (including ${_crmQtMoney(t.priceCut)} in prices lowered below the catalog price)` : ''} is over the department's limit of ${_crmQtQty(limit)}% — it must be approved by the department head before it is sent.</div>`;
-    if (valueLimit != null && total > valueLimit) html += `<div class="crm-qt-banner crm-qt-banner--amber"><i class="fa fa-sack-dollar"></i> Total ${_crmQtMoney(total)} is over the department's limit of ${_crmQtMoney(valueLimit)} — it must be approved by the department head before it is sent.</div>`;
+    if (limit != null && percent > limit) html += `<div class="crm-qt-banner crm-qt-banner--amber"><i class="fa fa-percent"></i> Discount ${_crmQtQty(percent)}%${t.priceCut > 0 ? ` off the standard prices (including ${_crmQtMoney(t.priceCut)} in prices lowered below the catalog price)` : ''} is over the department's limit of ${_crmQtQty(limit)}% - it must be approved by the department head before it is sent.</div>`;
+    if (valueLimit != null && total > valueLimit) html += `<div class="crm-qt-banner crm-qt-banner--amber"><i class="fa fa-sack-dollar"></i> Total ${_crmQtMoney(total)} is over the department's limit of ${_crmQtMoney(valueLimit)} - it must be approved by the department head before it is sent.</div>`;
     return html;
   }
 
@@ -75827,9 +75828,9 @@ async function submitDsCreate() {
     // With a brand: its models, filtered here. Without one: any product, searched on the server by name / SKU.
     const modelCombo = p.brandId ? _crmQtComboHtml('model', {
       value: model ? model.label : '', placeholder: 'Choose a model',
-      searchPh: Array.isArray(models) ? `Search ${models.length} models — name, model no. or SKU` : 'Search', open: p.open === 'model',
+      searchPh: Array.isArray(models) ? `Search ${models.length} models - name, model no. or SKU` : 'Search', open: p.open === 'model',
       loading: models === 'loading' || models === undefined,
-      empty: models === 'error' ? 'Could not load the models — pick the brand again.' : 'No products for this brand.',
+      empty: models === 'error' ? 'Could not load the models - pick the brand again.' : 'No products for this brand.',
       items: Array.isArray(models) ? models.map(m => modelItem(m, false)) : [],
     }) : _crmQtComboHtml('model', {
       value: model ? model.label : '', placeholder: 'Search a product by name or SKU', remote: true, query: p.q,
@@ -75850,8 +75851,8 @@ async function submitDsCreate() {
           <div><dt>Delivery</dt><dd>${_crmQtDeliverySelectHtml(s, model)}</dd></div>
           <div><dt>Unit price</dt><dd>${_crmQtMoney(model.unit_sell_price)}</dd></div>
         </dl>
-        ${onQuote ? `<div class="crm-qtx-pick-dup">Already on this quotation (qty ${_crmQtQty(_crmQtNum(onQuote.quantity))}) — adding increases that line.</div>`
-          : _crmQtInfoNote(_crmQtPickInfo(s, model)) ? '<div class="crm-qtx-pick-note"><i class="fa fa-note-sticky"></i> Model, warranty and delivery go into the item\'s note — edit it there if needed.</div>' : ''}
+        ${onQuote ? `<div class="crm-qtx-pick-dup">Already on this quotation (qty ${_crmQtQty(_crmQtNum(onQuote.quantity))}) - adding increases that line.</div>`
+          : _crmQtInfoNote(_crmQtPickInfo(s, model)) ? '<div class="crm-qtx-pick-note"><i class="fa fa-note-sticky"></i> Model, warranty and delivery go into the item\'s note - edit it there if needed.</div>' : ''}
       </div>` : '';
 
     return `<div class="crm-qtx-pick">
@@ -76016,13 +76017,13 @@ async function submitDsCreate() {
         <td><div class="crm-qt-item">
           <span class="crm-qt-item-ic${l.item_type === 'product' && l.product_id ? '' : ' crm-qt-item-ic--custom'}"><i class="fa ${l.item_type === 'product' && l.product_id ? 'fa-box' : 'fa-pen'}"></i></span>
           <div class="crm-qt-item-main">
-          <input class="po-field-input crm-qt-item-name" data-qt-f="description" data-qt-i="${i}" maxlength="255" value="${escHtml(l.description || '')}" placeholder="${l.item_type === 'product' && l.product_id ? 'Item description' : 'Type the item or service — e.g. Installation, Delivery'}">
+          <input class="po-field-input crm-qt-item-name" data-qt-f="description" data-qt-i="${i}" maxlength="255" value="${escHtml(l.description || '')}" placeholder="${l.item_type === 'product' && l.product_id ? 'Item description' : 'Type the item or service - e.g. Installation, Delivery'}">
           <div class="crm-qt-note${l.notes || l._noteOpen ? ' open' : ''}">
             ${l.item_type === 'product' && l.product_id ? `<span class="crm-qt-sku">${escHtml(l.sku || 'Product')}</span>` : '<span class="crm-qt-sku crm-qt-sku--custom">Custom line</span>'}
             <button type="button" class="crm-qt-note-add" data-qt-note-open="${i}"><i class="fa fa-plus"></i> Note</button>
             <div class="crm-qt-note-box">
               <i class="fa fa-note-sticky"></i>
-              <textarea rows="${Math.min(6, Math.max(1, String(l.notes || '').split('\n').length))}" maxlength="1000" data-qt-f="notes" data-qt-i="${i}" placeholder="e.g. colour, size, delivery or warranty remark — printed under this item">${escHtml(l.notes || '')}</textarea>
+              <textarea rows="${Math.min(6, Math.max(1, String(l.notes || '').split('\n').length))}" maxlength="1000" data-qt-f="notes" data-qt-i="${i}" placeholder="e.g. colour, size, delivery or warranty remark - printed under this item">${escHtml(l.notes || '')}</textarea>
               <button type="button" class="crm-qt-note-clear" data-qt-note-clear="${i}" title="Remove note"><i class="fa fa-xmark"></i></button>
             </div>
           </div>
@@ -76060,14 +76061,14 @@ async function submitDsCreate() {
         <div class="crm-qtx-card-h"><i class="fa fa-list"></i> Items<small>${n}</small></div>
         <div class="crm-qt-table-wrap"><table class="crm-qt-table">
           <thead><tr><th>Item</th><th style="width:84px">Qty</th><th style="width:120px">Unit price</th><th style="width:104px">Discount</th><th style="width:80px">Tax %</th><th style="width:110px" class="crm-qt-right">Total</th><th style="width:120px">Stock</th><th style="width:40px"></th></tr></thead>
-          <tbody>${rows || `<tr><td colspan="8"><div class="crm-qtx-noitems"><i class="fa fa-box-open"></i> No lines yet — search inventory below or add a custom line.</div></td></tr>`}</tbody>
+          <tbody>${rows || `<tr><td colspan="8"><div class="crm-qtx-noitems"><i class="fa fa-box-open"></i> No lines yet - search inventory below or add a custom line.</div></td></tr>`}</tbody>
         </table></div>
         <div id="crm-qt-stock-warn" class="crm-qtx-pad">${_crmQtStockWarnHtml(s.stock)}</div>
         <div id="crm-qt-pick">${_crmQtPickHtml(s)}</div>
         <div class="crm-qt-add crm-qtx-add">
           <div class="crm-qtx-search">
             <i class="fa fa-magnifying-glass"></i>
-            <input id="crm-qt-product-search" type="search" autocomplete="off" placeholder="Add a product from inventory — search by name or SKU…">
+            <input id="crm-qt-product-search" type="search" autocomplete="off" placeholder="Add a product from inventory - search by name or SKU…">
             <div id="crm-qt-product-results" class="crm-lead-product-results crm-qt-results" style="display:none"></div>
           </div>
           <button type="button" class="crm-qtx-btn" data-qt-add-custom title="Add a line that is not in your products"><i class="fa fa-pen"></i> Custom Line</button>
@@ -76304,7 +76305,7 @@ async function submitDsCreate() {
     s.pick = { ...s.pick, modelId: '', found: null, qty: 1, open: null }; // keep the brand for the next model
     _crmRenderWsTab();
     _crmQtScheduleStock(lead);
-    toast(existing ? `${m.name} — quantity now ${_crmQtQty(existing.quantity)}` : `Added ${m.name}`, 'success');
+    toast(existing ? `${m.name} - quantity now ${_crmQtQty(existing.quantity)}` : `Added ${m.name}`, 'success');
     $('#crm-qt-pick [data-qt-combo-toggle="model"]')?.focus();
   }
 
@@ -76325,7 +76326,7 @@ async function submitDsCreate() {
         discount_amount: _crmQtNum(l.discount_amount), tax_rate: _crmQtNum(l.tax_rate),
       }));
     const cust = f.customer || _crmQtCustomerForm(null);
-    if (!cust.name.trim()) { $('#crm-qt-cust-name')?.focus(); return fail('Enter the customer name — pick a saved customer or type a new one.'); }
+    if (!cust.name.trim()) { $('#crm-qt-cust-name')?.focus(); return fail('Enter the customer name - pick a saved customer or type a new one.'); }
     if (!items.length) return fail('Add at least one line.');
     if (items.some(i => i.quantity <= 0)) return fail('Every line needs a quantity.');
 
@@ -76402,15 +76403,15 @@ async function submitDsCreate() {
     const stock = q.stock || {};
     const stockOf = idx => {
       const st = (stock.lines || []).find(x => x.index === idx);
-      return st ? `<span class="crm-qt-stock${st.short ? ' crm-qt-stock--short' : ''}">${st.short ? '<i class="fa fa-triangle-exclamation"></i> ' : ''}${_crmQtQty(st.available)}</span>` : '<span class="crm-ws-muted">—</span>';
+      return st ? `<span class="crm-qt-stock${st.short ? ' crm-qt-stock--short' : ''}">${st.short ? '<i class="fa fa-triangle-exclamation"></i> ' : ''}${_crmQtQty(st.available)}</span>` : '<span class="crm-ws-muted">-</span>';
     };
     const rows = (q.items || []).map((i, idx) => `<tr>
         <td>${idx + 1}</td>
-        <td>${escHtml(i.description || i.product_name || '—')}${i.sku ? `<div class="crm-ws-muted crm-qt-sub">${escHtml(i.sku)}</div>` : ''}${i.notes ? `<div class="crm-ws-muted crm-qt-sub crm-qt-note-view"><i class="fa fa-note-sticky"></i> ${escHtml(i.notes)}</div>` : ''}</td>
+        <td>${escHtml(i.description || i.product_name || '-')}${i.sku ? `<div class="crm-ws-muted crm-qt-sub">${escHtml(i.sku)}</div>` : ''}${i.notes ? `<div class="crm-ws-muted crm-qt-sub crm-qt-note-view"><i class="fa fa-note-sticky"></i> ${escHtml(i.notes)}</div>` : ''}</td>
         <td class="crm-qt-right">${_crmQtQty(i.quantity)}</td>
         <td class="crm-qt-right">${_crmQtMoney(i.unit_price)}${i.price_changed ? `<div class="crm-qt-std crm-qt-std--changed" title="Changed from the standard price">Std ${escHtml(_crmQtMoney(i.list_price))}</div>` : ''}</td>
-        ${lineDisc ? `<td class="crm-qt-right">${i.discount_amount > 0 ? '−' + _crmQtMoney(i.discount_amount) : '—'}</td>` : ''}
-        ${lineTax ? `<td class="crm-qt-right">${i.tax_amount > 0 ? `${_crmQtMoney(i.tax_amount)} <span class="crm-ws-muted">(${_crmQtQty(i.tax_rate)}%)</span>` : '—'}</td>` : ''}
+        ${lineDisc ? `<td class="crm-qt-right">${i.discount_amount > 0 ? '−' + _crmQtMoney(i.discount_amount) : '-'}</td>` : ''}
+        ${lineTax ? `<td class="crm-qt-right">${i.tax_amount > 0 ? `${_crmQtMoney(i.tax_amount)} <span class="crm-ws-muted">(${_crmQtQty(i.tax_rate)}%)</span>` : '-'}</td>` : ''}
         <td class="crm-qt-right">${_crmQtLineTotalHtml({ net: _crmQtNum(i.line_total), tax: _crmQtNum(i.tax_amount) })}</td>
         ${stock.mode !== 'off' ? `<td>${stockOf(idx)}</td>` : ''}
       </tr>`).join('');
@@ -76418,28 +76419,28 @@ async function submitDsCreate() {
     const banners = [];
     if (q.status === 'returned' && q.approval_comment) banners.push(`<div class="crm-qt-banner crm-qt-banner--amber"><i class="fa fa-rotate-left"></i> Returned for changes: ${escHtml(q.approval_comment)}</div>`);
     if (q.status === 'rejected' && q.approval_comment) banners.push(`<div class="crm-qt-banner crm-qt-banner--red"><i class="fa fa-circle-xmark"></i> Rejected: ${escHtml(q.approval_comment)}</div>`);
-    if (q.status === 'pending_approval') banners.push(`<div class="crm-qt-banner crm-qt-banner--purple"><i class="fa fa-hourglass-half"></i> Waiting for the department head's approval${q.submitted_by ? ` — submitted by ${escHtml(q.submitted_by.name)}` : ''}.</div>`);
-    if (q.approved_by && ['approved', 'sent', 'accepted'].includes(q.status)) banners.push(`<div class="crm-qt-banner crm-qt-banner--teal"><i class="fa fa-circle-check"></i> Approved by ${escHtml(q.approved_by.name)} ${q.approved_at ? escHtml(_crmFmtDateTime(q.approved_at)) : ''}${q.approval_comment ? ` — ${escHtml(q.approval_comment)}` : ''}</div>`);
-    if (q.is_superseded) banners.push(`<div class="crm-qt-banner crm-qt-banner--purple"><i class="fa fa-lock"></i> This version was replaced${q.superseded_by ? ` by <button type="button" class="crm-ws-link" data-qt-open="${q.superseded_by.id}">${escHtml(q.superseded_by.quote_number)}</button>` : ''} — it is kept read-only as history.</div>`);
+    if (q.status === 'pending_approval') banners.push(`<div class="crm-qt-banner crm-qt-banner--purple"><i class="fa fa-hourglass-half"></i> Waiting for the department head's approval${q.submitted_by ? ` - submitted by ${escHtml(q.submitted_by.name)}` : ''}.</div>`);
+    if (q.approved_by && ['approved', 'sent', 'accepted'].includes(q.status)) banners.push(`<div class="crm-qt-banner crm-qt-banner--teal"><i class="fa fa-circle-check"></i> Approved by ${escHtml(q.approved_by.name)} ${q.approved_at ? escHtml(_crmFmtDateTime(q.approved_at)) : ''}${q.approval_comment ? ` - ${escHtml(q.approval_comment)}` : ''}</div>`);
+    if (q.is_superseded) banners.push(`<div class="crm-qt-banner crm-qt-banner--purple"><i class="fa fa-lock"></i> This version was replaced${q.superseded_by ? ` by <button type="button" class="crm-ws-link" data-qt-open="${q.superseded_by.id}">${escHtml(q.superseded_by.quote_number)}</button>` : ''} - it is kept read-only as history.</div>`);
     // Revision control: issued quotations are locked; a change needs a revision request the head approves
     const pr = q.pending_revision;
-    if (pr) banners.push(`<div class="crm-qt-banner crm-qt-banner--purple"><i class="fa fa-code-pull-request"></i> <span>Revision requested by <b>${escHtml(pr.requested_by?.name || '—')}</b>${pr.requested_at ? ` on ${escHtml(_crmFmtDateTime(pr.requested_at))}` : ''} — waiting for the department head's decision.<br>Reason: ${escHtml(pr.reason)}</span></div>`);
+    if (pr) banners.push(`<div class="crm-qt-banner crm-qt-banner--purple"><i class="fa fa-code-pull-request"></i> <span>Revision requested by <b>${escHtml(pr.requested_by?.name || '-')}</b>${pr.requested_at ? ` on ${escHtml(_crmFmtDateTime(pr.requested_at))}` : ''} - waiting for the department head's decision.<br>Reason: ${escHtml(pr.reason)}</span></div>`);
     const lastRev = [...(q.revision_requests || [])].pop();
     if (!pr && lastRev?.status === 'rejected' && !q.is_superseded) banners.push(`<div class="crm-qt-banner crm-qt-banner--red"><i class="fa fa-ban"></i> Revision request rejected${lastRev.decided_by ? ` by ${escHtml(lastRev.decided_by.name)}` : ''}${lastRev.decision_comment ? `: ${escHtml(lastRev.decision_comment)}` : ''}.</div>`);
     const ro = q.revision_of;
-    if (ro) banners.push(`<div class="crm-qt-banner crm-qt-banner--teal"><i class="fa fa-code-branch"></i> <span>Revision of v${ro.version} — requested by <b>${escHtml(ro.requested_by?.name || '—')}</b>, approved by <b>${escHtml(ro.decided_by?.name || '—')}</b>${ro.decided_at ? ` on ${escHtml(_crmFmtDateTime(ro.decided_at))}` : ''}${ro.revised_by ? `, changes by <b>${escHtml(ro.revised_by.name)}</b>` : ''}.<br>Reason: ${escHtml(ro.reason)}</span></div>`);
-    if (q.is_locked && !q.is_superseded && !pr && can.request_revision) banners.push(`<div class="crm-qt-banner"><i class="fa fa-lock"></i> This quotation has been issued and can no longer be edited. ${q.revision_auto_approve ? 'Make a new version to change it.' : 'To change it, request a revision — the department head must approve it first.'}</div>`);
-    if (q.within_limits) banners.push(`<div class="crm-qt-banner crm-qt-banner--teal"><i class="fa fa-circle-check"></i> Issued without approval — within the department's discount and value limits${q.approved_at ? ` (${escHtml(_crmFmtDateTime(q.approved_at))})` : ''}.</div>`);
-    if (q.discount?.over_limit && !q.is_superseded) banners.push(`<div class="crm-qt-banner crm-qt-banner--amber"><i class="fa fa-percent"></i> Discount ${_crmQtQty(q.discount.effective_percent ?? q.discount.percent)}%${q.discount.price_cut > 0 ? ` off the standard prices (including ${_crmQtMoney(q.discount.price_cut)} in prices lowered below the catalog price)` : ''} is over the department's limit of ${_crmQtQty(q.discount.limit)}%${['draft', 'returned'].includes(q.status) ? ' — it must be approved by the department head before it is sent' : ''}.</div>`);
+    if (ro) banners.push(`<div class="crm-qt-banner crm-qt-banner--teal"><i class="fa fa-code-branch"></i> <span>Revision of v${ro.version} - requested by <b>${escHtml(ro.requested_by?.name || '-')}</b>, approved by <b>${escHtml(ro.decided_by?.name || '-')}</b>${ro.decided_at ? ` on ${escHtml(_crmFmtDateTime(ro.decided_at))}` : ''}${ro.revised_by ? `, changes by <b>${escHtml(ro.revised_by.name)}</b>` : ''}.<br>Reason: ${escHtml(ro.reason)}</span></div>`);
+    if (q.is_locked && !q.is_superseded && !pr && can.request_revision) banners.push(`<div class="crm-qt-banner"><i class="fa fa-lock"></i> This quotation has been issued and can no longer be edited. ${q.revision_auto_approve ? 'Make a new version to change it.' : 'To change it, request a revision - the department head must approve it first.'}</div>`);
+    if (q.within_limits) banners.push(`<div class="crm-qt-banner crm-qt-banner--teal"><i class="fa fa-circle-check"></i> Issued without approval - within the department's discount and value limits${q.approved_at ? ` (${escHtml(_crmFmtDateTime(q.approved_at))})` : ''}.</div>`);
+    if (q.discount?.over_limit && !q.is_superseded) banners.push(`<div class="crm-qt-banner crm-qt-banner--amber"><i class="fa fa-percent"></i> Discount ${_crmQtQty(q.discount.effective_percent ?? q.discount.percent)}%${q.discount.price_cut > 0 ? ` off the standard prices (including ${_crmQtMoney(q.discount.price_cut)} in prices lowered below the catalog price)` : ''} is over the department's limit of ${_crmQtQty(q.discount.limit)}%${['draft', 'returned'].includes(q.status) ? ' - it must be approved by the department head before it is sent' : ''}.</div>`);
     const val = q.approval?.value;
-    if (val?.over_limit && !q.is_superseded) banners.push(`<div class="crm-qt-banner crm-qt-banner--amber"><i class="fa fa-sack-dollar"></i> Total ${_crmQtMoney(val.total)} is over the department's limit of ${_crmQtMoney(val.limit)}${['draft', 'returned'].includes(q.status) ? ' — it must be approved by the department head before it is sent' : ''}.</div>`);
+    if (val?.over_limit && !q.is_superseded) banners.push(`<div class="crm-qt-banner crm-qt-banner--amber"><i class="fa fa-sack-dollar"></i> Total ${_crmQtMoney(val.total)} is over the department's limit of ${_crmQtMoney(val.limit)}${['draft', 'returned'].includes(q.status) ? ' - it must be approved by the department head before it is sent' : ''}.</div>`);
     const noApproval = q.approval && !q.approval.required;
-    if (noApproval && can.submit) banners.push(`<div class="crm-qt-banner crm-qt-banner--teal"><i class="fa fa-circle-check"></i> Within the department's limits (discount ≤ ${_crmQtQty(q.approval.discount.limit)}%, total ≤ ${_crmQtMoney(val.limit)}) — no approval needed. Issue it and it is ready to send.</div>`);
+    if (noApproval && can.submit) banners.push(`<div class="crm-qt-banner crm-qt-banner--teal"><i class="fa fa-circle-check"></i> Within the department's limits (discount ≤ ${_crmQtQty(q.approval.discount.limit)}%, total ≤ ${_crmQtMoney(val.limit)}) - no approval needed. Issue it and it is ready to send.</div>`);
     const pc = q.price_changes || [];
-    if (pc.length && !q.is_superseded) banners.push(`<div class="crm-qt-banner crm-qt-banner--amber"><i class="fa fa-tag"></i> <span>${pc.length} ${pc.length === 1 ? 'price was' : 'prices were'} changed from the standard price${q.status === 'pending_approval' ? ' — check before approving' : ''}:
+    if (pc.length && !q.is_superseded) banners.push(`<div class="crm-qt-banner crm-qt-banner--amber"><i class="fa fa-tag"></i> <span>${pc.length} ${pc.length === 1 ? 'price was' : 'prices were'} changed from the standard price${q.status === 'pending_approval' ? ' - check before approving' : ''}:
       ${pc.map(c => `<br>${escHtml(c.description)}: ${_crmQtMoney(c.list_price)} → <b>${_crmQtMoney(c.unit_price)}</b>${c.change_percent != null ? ` (${c.change_percent > 0 ? '+' : ''}${_crmQtQty(c.change_percent)}%)` : ''}`).join('')}</span></div>`);
     const lastAsk = [...(q.responses || [])].reverse().find(r => r.response === 'discount_request');
-    if (lastAsk && q.status === 'sent') banners.push(`<div class="crm-qt-banner crm-qt-banner--amber"><i class="fa fa-handshake"></i> The customer asked for ${_crmQtQty(lastAsk.requested_discount)}% discount${lastAsk.notes ? ` — ${escHtml(lastAsk.notes)}` : ''}. Request a revision to change the price.</div>`);
+    if (lastAsk && q.status === 'sent') banners.push(`<div class="crm-qt-banner crm-qt-banner--amber"><i class="fa fa-handshake"></i> The customer asked for ${_crmQtQty(lastAsk.requested_discount)}% discount${lastAsk.notes ? ` - ${escHtml(lastAsk.notes)}` : ''}. Request a revision to change the price.</div>`);
     if (stock.has_shortage) banners.push(_crmQtStockWarnHtml(stock));
 
     const btn = (cond, attr, icon, label, kind = '') => cond ? `<button type="button" class="crm-qtx-btn${kind ? ` crm-qtx-btn--${kind}` : ''}" ${attr}><i class="fa ${icon}"></i> ${label}</button>` : '';
@@ -76468,12 +76469,12 @@ async function submitDsCreate() {
     const approvers = q.approvers || [];
     const submitForm = s.submit ? `<div class="crm-qt-send" id="crm-qt-submit">
         <div class="crm-qtx-card-h"><i class="fa fa-paper-plane"></i> Submit ${escHtml(q.quote_number)} for approval</div>
-        ${approvers.length ? `<div class="crm-ws-muted">Email these heads a link to approve or reject it — they don't need to sign in. The first one to decide settles it.</div>
+        ${approvers.length ? `<div class="crm-ws-muted">Email these heads a link to approve or reject it - they don't need to sign in. The first one to decide settles it.</div>
         <div class="crm-qt-approvers">${approvers.map(a => `
           <label class="crm-qt-approver"><input type="checkbox" data-qt-approver="${a.id}"${s.submit.ids.includes(a.id) ? ' checked' : ''}>
             <span class="crm-qt-approver-main"><b>${escHtml(a.name)}</b><small>${escHtml(a.email)}</small></span>
             <span class="crm-qt-approver-role">${escHtml(a.role)}</span></label>`).join('')}</div>`
-        : `<div class="crm-qt-banner crm-qt-banner--amber"><i class="fa fa-triangle-exclamation"></i> No division or department head with an email is set for this lead — an admin will have to approve it in the CRM.</div>`}
+        : `<div class="crm-qt-banner crm-qt-banner--amber"><i class="fa fa-triangle-exclamation"></i> No division or department head with an email is set for this lead - an admin will have to approve it in the CRM.</div>`}
         <label class="crm-qt-field"><span>Note for the approver <span class="crm-ws-muted">(optional)</span></span>
           <textarea class="po-field-input" id="crm-qt-submit-comment" rows="3" maxlength="2000" style="resize:vertical" placeholder="Why this price, anything to check…">${escHtml(s.submit.comment || '')}</textarea></label>
         <div class="crm-qt-actions">
@@ -76510,7 +76511,7 @@ async function submitDsCreate() {
         </div>
         <div class="crm-qt-grid">
           <label data-qt-resp-for="discount_request"${r.response === 'discount_request' ? '' : ' style="display:none"'}>Discount asked (%) *<input class="po-field-input crm-qt-numin" type="number" min="0.01" max="100" step="any" id="crm-qt-resp-discount" value="${escHtml(String(r.requested_discount ?? ''))}" data-wheel-blur></label>
-          <label data-qt-resp-for="reject" style="grid-column:span 2${r.response === 'reject' ? '' : ';display:none'}">Lost reason *<select class="po-field-input" id="crm-qt-resp-lost"><option value="">— Pick a reason —</option>${lostReasons.map(x => `<option value="${x.id}"${+r.lost_reason_id === x.id ? ' selected' : ''}>${escHtml(x.label)}</option>`).join('')}</select></label>
+          <label data-qt-resp-for="reject" style="grid-column:span 2${r.response === 'reject' ? '' : ';display:none'}">Lost reason *<select class="po-field-input" id="crm-qt-resp-lost"><option value="">- Pick a reason -</option>${lostReasons.map(x => `<option value="${x.id}"${+r.lost_reason_id === x.id ? ' selected' : ''}>${escHtml(x.label)}</option>`).join('')}</select></label>
           <label style="grid-column:1/-1">Notes<textarea class="po-field-input" id="crm-qt-resp-notes" rows="3" maxlength="2000" style="resize:vertical" placeholder="What exactly did they say?">${escHtml(r.notes || '')}</textarea></label>
         </div>
         <div class="crm-ws-muted" id="crm-qt-resp-hint">${{
@@ -76530,7 +76531,7 @@ async function submitDsCreate() {
         title: `${a.label}${a.version > 1 ? ` (v${a.version})` : ''}`, by: a.by?.name, body: a.comment })),
       ...(q.responses || []).map(x => ({ at: x.at, icon: { accept: 'fa-handshake', reject: 'fa-thumbs-down', discount_request: 'fa-percent' }[x.response] || 'fa-comment',
         color: { accept: '#34c759', reject: '#ff3b30', discount_request: '#ff9f0a' }[x.response] || '#8e8e93',
-        title: `${x.label}${x.requested_discount != null ? ` — ${_crmQtQty(x.requested_discount)}%` : ''}`, by: x.by?.name, body: x.notes })),
+        title: `${x.label}${x.requested_discount != null ? ` - ${_crmQtQty(x.requested_discount)}%` : ''}`, by: x.by?.name, body: x.notes })),
       ...(q.dispatches || []).map(d => ({ at: d.sent_at || d.at, icon: d.status === 'failed' ? 'fa-triangle-exclamation' : 'fa-envelope-circle-check', color: d.status === 'failed' ? '#ff3b30' : '#0a84ff',
         title: `${d.status === 'sent' ? 'Sent' : d.status === 'failed' ? 'Could not send' : 'Queued'} by ${d.channel} to ${d.to}${d.cc?.length ? ` (cc ${d.cc.join(', ')})` : ''}`, by: d.by?.name, body: d.status === 'failed' ? d.error : d.subject })),
       // Revision requests on this version: asked (who, why) and the decision (who, comment)
@@ -76647,7 +76648,7 @@ async function submitDsCreate() {
             return `<td class="crm-qt-right">${fmt(f, cur[f])}</td>`;
           }).join('');
           const label = { added: '<i class="fa fa-plus"></i> Added', removed: '<i class="fa fa-minus"></i> Removed', changed: '<i class="fa fa-pen"></i> Changed' }[l.status];
-          return `<tr class="crm-qt-diff-${l.status}"><td>${label}</td><td>${escHtml(l.description || '—')}</td>${cells}</tr>`;
+          return `<tr class="crm-qt-diff-${l.status}"><td>${label}</td><td>${escHtml(l.description || '-')}</td>${cells}</tr>`;
         }).join('')}</tbody></table>` : '<div class="crm-ws-muted" style="margin-top:4px">No line changes.</div>';
       const headerNames = { reference: 'Reference', expiry_date: 'Valid until', notes: 'Notes & terms' };
       const header = d.header.length ? `<div class="crm-ws-muted" style="margin-top:4px">${d.header.map(h => `${headerNames[h.field] || h.field} changed`).join(' · ')}</div>` : '';
@@ -76672,12 +76673,12 @@ async function submitDsCreate() {
           <span class="crm-qt-amt" style="margin-left:auto">${_crmQtMoney(v.total)}</span>
         </div>
         ${v.revision ? `<div class="crm-ws-muted" style="margin-top:3px"><i class="fa fa-code-branch"></i> ${[
-          `Requested by ${escHtml(v.revision.requested_by?.name || '—')}${v.revision.requested_at ? ` (${escHtml(_crmFmtDateTime(v.revision.requested_at))})` : ''}`,
-          `approved by ${escHtml(v.revision.decided_by?.name || '—')}${v.revision.decided_at ? ` (${escHtml(_crmFmtDateTime(v.revision.decided_at))})` : ''}`,
+          `Requested by ${escHtml(v.revision.requested_by?.name || '-')}${v.revision.requested_at ? ` (${escHtml(_crmFmtDateTime(v.revision.requested_at))})` : ''}`,
+          `approved by ${escHtml(v.revision.decided_by?.name || '-')}${v.revision.decided_at ? ` (${escHtml(_crmFmtDateTime(v.revision.decided_at))})` : ''}`,
           v.revision.revised_by ? `changes by ${escHtml(v.revision.revised_by.name)}${v.revision.revised_at ? ` (${escHtml(_crmFmtDateTime(v.revision.revised_at))})` : ''}` : 'not changed yet',
         ].join(' · ')}<div style="margin-left:16px">Reason: ${escHtml(v.revision.reason)}</div></div>` : ''}
-        ${(v.responses || []).map(x => `<div class="crm-ws-muted" style="margin-top:3px"><i class="fa fa-comments"></i> ${escHtml(x.label)}${x.requested_discount != null ? ` — ${_crmQtQty(x.requested_discount)}%` : ''}${x.notes ? `: ${escHtml(x.notes)}` : ''}</div>`).join('')}
-        ${v.diff ? `<details${v.is_current ? ' open' : ''}><summary>What changed from v${v.diff.from.version}${v.diff.changed ? '' : ' — nothing'}</summary>${diffHtml(v.diff)}</details>` : ''}
+        ${(v.responses || []).map(x => `<div class="crm-ws-muted" style="margin-top:3px"><i class="fa fa-comments"></i> ${escHtml(x.label)}${x.requested_discount != null ? ` - ${_crmQtQty(x.requested_discount)}%` : ''}${x.notes ? `: ${escHtml(x.notes)}` : ''}</div>`).join('')}
+        ${v.diff ? `<details${v.is_current ? ' open' : ''}><summary>What changed from v${v.diff.from.version}${v.diff.changed ? '' : ' - nothing'}</summary>${diffHtml(v.diff)}</details>` : ''}
       </div>`).join('')}</div>`;
   }
 
@@ -76727,7 +76728,7 @@ async function submitDsCreate() {
             <i class="fa fa-user" style="opacity:.45;font-size:11px"></i>
             <span style="flex:1;min-width:0">${escHtml(r.name)}${r.industry ? `<span class="qt-suggest-sku">${escHtml(r.industry)}</span>` : ''}</span>
             <span class="crm-ws-muted" style="font-size:12px">${escHtml([r.phone, r.email].filter(Boolean).join(' · '))}</span></div>`).join('')
-          : `<div style="padding:8px 10px;font-size:12px;color:var(--text-muted)"><i class="fa fa-user-plus"></i> No saved customer matches — “${escHtml(q)}” will be saved as a new customer.</div>`;
+          : `<div style="padding:8px 10px;font-size:12px;color:var(--text-muted)"><i class="fa fa-user-plus"></i> No saved customer matches - “${escHtml(q)}” will be saved as a new customer.</div>`;
         results.style.display = '';
       }, 220);
     } else if (el.id === 'crm-qt-product-search') {
@@ -76876,7 +76877,7 @@ async function submitDsCreate() {
       t.disabled = false;
       t.innerHTML = '<i class="fa fa-paper-plane"></i> Submit';
       if (res.status !== 200) { toast(_crmWsError(res, 'Could not submit the quotation.'), 'error'); return; }
-      if (res.body?.emailed?.failed?.length) toast(`Could not email ${res.body.emailed.failed.join(', ')} — they can still approve in the CRM.`, 'warning');
+      if (res.body?.emailed?.failed?.length) toast(`Could not email ${res.body.emailed.failed.join(', ')} - they can still approve in the CRM.`, 'warning');
       _crmQtAfterChange(lead, res);
     } else if (t.dataset.qtAct && s.detail) {
       const action = t.dataset.qtAct;
@@ -76886,7 +76887,7 @@ async function submitDsCreate() {
         return:  ['Return for changes', 'Return', 'What needs to change? *'],
         reject:  ['Reject quotation', 'Reject', 'Why is it rejected? *'],
       }[action];
-      const asked = _crmAskReason({ title: `${labels[0]} — ${s.detail.quote_number}`, reasonRequired: action === 'return' || action === 'reject', submitLabel: labels[1] });
+      const asked = _crmAskReason({ title: `${labels[0]} - ${s.detail.quote_number}`, reasonRequired: action === 'return' || action === 'reject', submitLabel: labels[1] });
       $('#crm-move-reason-text-label').textContent = labels[2];
       const extra = await asked;
       if (extra === null) return;
@@ -76934,7 +76935,7 @@ async function submitDsCreate() {
         submitLabel: auto ? 'Make new version' : 'Send request',
       });
       $('#crm-move-reason-text-label').textContent = 'What needs to change, and why? *';
-      if (ask) $('#crm-move-reason-text').value = `Customer asked for ${_crmQtQty(ask.requested_discount)}% discount${ask.notes ? ` — ${ask.notes}` : ''}`;
+      if (ask) $('#crm-move-reason-text').value = `Customer asked for ${_crmQtQty(ask.requested_discount)}% discount${ask.notes ? ` - ${ask.notes}` : ''}`;
       const extra = await asked;
       if (extra === null) return;
       t.disabled = true;
@@ -76955,7 +76956,7 @@ async function submitDsCreate() {
           submitLabel: action === 'approve' ? 'Approve' : 'Reject',
         });
         $('#crm-move-reason-text-label').textContent = action === 'approve'
-          ? `Comment (optional) — ${pr.requested_by?.name || 'Staff'} asked: “${pr.reason}”`
+          ? `Comment (optional) - ${pr.requested_by?.name || 'Staff'} asked: “${pr.reason}”`
           : 'Why is it rejected? *';
         const extra = await asked;
         if (extra === null) return;
@@ -76987,7 +76988,7 @@ async function submitDsCreate() {
       t.disabled = false;
       if (res?.canceled) return;
       if (res?.status !== 200) { toast(res?.message || 'Download failed', 'error'); return; }
-      toast(`Saved ${name} — click to show in folder`, 'info', () => window.electronAPI.showInFolder(res.savedPath));
+      toast(`Saved ${name} - click to show in folder`, 'info', () => window.electronAPI.showInFolder(res.savedPath));
     } else if (t.matches('[data-qt-send-open]') && s.detail) {
       const d = s.detail.send_defaults || {};
       s.send = { to: d.to || '', cc: [], subject: d.subject || '', message: d.message || '' };
@@ -77151,13 +77152,13 @@ async function submitDsCreate() {
           ${q.version > 1 ? `<span class="crm-appr-ver">v${q.version}</span>` : ''}
           <span class="crm-appr-status">Revision requested</span>
           <div class="crm-appr-lead">
-            <strong>${escHtml(r.lead?.company || r.lead?.name || '—')}</strong>
+            <strong>${escHtml(r.lead?.company || r.lead?.name || '-')}</strong>
             <span class="crm-ws-muted">${escHtml(r.lead?.project_name || '')}</span>
           </div>
         </div>
         <div class="crm-appr-note" style="margin-top:12px"><i class="fa fa-comment-dots"></i> <b>${escHtml(r.requested_by?.name || 'Staff')}</b>${r.requested_at ? ` <span class="crm-ws-muted">· ${escHtml(_crmFmtDateTime(r.requested_at))}</span>` : ''}: ${escHtml(r.reason)}</div>
         <div class="crm-appr-foot">
-          <div class="crm-appr-fig">Status<b>${escHtml(q.status_label || '—')}</b></div>
+          <div class="crm-appr-fig">Status<b>${escHtml(q.status_label || '-')}</b></div>
           <div class="crm-appr-fig crm-appr-fig--total">Total<b>${_crmQtMoney(q.total)}</b></div>
           <div class="crm-appr-actions">
             <button type="button" class="po-btn-ghost" data-appr-open="${q.id}" data-lead="${r.lead?.id}" data-project="${r.lead?.project_id}" title="Open the quotation first"><i class="fa fa-up-right-from-square"></i> Review</button>
@@ -77178,7 +77179,7 @@ async function submitDsCreate() {
         <div class="crm-appr-avatar">${escHtml(_crmInitials(name))}</div>
         <div class="crm-appr-party-body">
           <div class="crm-appr-label">${label}</div>
-          <div class="crm-appr-name">${escHtml(name || '—')}${sub ? ` <span class="crm-ws-muted" style="font-weight:400">· ${escHtml(sub)}</span>` : ''}</div>
+          <div class="crm-appr-name">${escHtml(name || '-')}${sub ? ` <span class="crm-ws-muted" style="font-weight:400">· ${escHtml(sub)}</span>` : ''}</div>
           <div class="crm-appr-dept"><i class="fa fa-sitemap"></i> ${escHtml(dept || 'No department')}</div>
         </div>
       </div>`;
@@ -77191,7 +77192,7 @@ async function submitDsCreate() {
           ${q.version > 1 ? `<span class="crm-appr-ver">v${q.version}</span>` : ''}
           <span class="crm-appr-status">Pending approval</span>
           <div class="crm-appr-lead">
-            <strong>${escHtml(q.lead?.company || q.lead?.name || '—')}</strong>
+            <strong>${escHtml(q.lead?.company || q.lead?.name || '-')}</strong>
             <span class="crm-ws-muted">${escHtml(q.lead?.project_name || '')}</span>
           </div>
         </div>
@@ -77204,7 +77205,7 @@ async function submitDsCreate() {
         <div class="crm-appr-foot">
           ${q.items_count != null ? `<div class="crm-appr-fig">Items<b>${q.items_count}</b></div>` : ''}
           ${q.subtotal != null ? `<div class="crm-appr-fig">Subtotal<b>${_crmQtMoney(q.subtotal)}</b></div>` : ''}
-          <div class="crm-appr-fig">Discount<b class="${d.over_limit ? 'crm-qt-stock--short' : ''}">${(d.effective_percent ?? d.percent) ? `${_crmQtQty(d.effective_percent ?? d.percent)}%` : '—'}</b>${d.price_cut > 0 ? 'incl. price cuts · ' : ''}${d.limit != null ? `limit ${_crmQtQty(d.limit)}%` : ''}</div>
+          <div class="crm-appr-fig">Discount<b class="${d.over_limit ? 'crm-qt-stock--short' : ''}">${(d.effective_percent ?? d.percent) ? `${_crmQtQty(d.effective_percent ?? d.percent)}%` : '-'}</b>${d.price_cut > 0 ? 'incl. price cuts · ' : ''}${d.limit != null ? `limit ${_crmQtQty(d.limit)}%` : ''}</div>
           ${q.price_changes?.length ? `<div class="crm-appr-fig" title="${escHtml(q.price_changes.map(c => `${c.description}: ${_crmQtMoney(c.list_price)} → ${_crmQtMoney(c.unit_price)}`).join('\n'))}">Price changes<b class="crm-qt-stock--short">${q.price_changes.length}</b>from standard</div>` : ''}
           <div class="crm-appr-fig crm-appr-fig--total">Total<b class="${q.value?.over_limit ? 'crm-qt-stock--short' : ''}">${_crmQtMoney(q.total)}</b>${q.value?.limit != null ? `limit ${_crmQtMoney(q.value.limit)}` : ''}</div>
           <div class="crm-appr-actions">
@@ -77320,7 +77321,7 @@ async function submitDsCreate() {
     if (!sel) return;
     const label = p => [p.name, p.designation, p.department, ...(p.leads || [])].filter(Boolean).join(' · ')
       + (p.has_employee ? '' : '  (no HR record)')
-      + (p.has_signature ? '  ✓ signature' : '  — no signature');
+      + (p.has_signature ? '  ✓ signature' : '  - no signature');
     sel.innerHTML = _crmProfilePeople.map(p =>
       `<option value="${p.is_me ? '' : p.user_id}">${escHtml(label(p))}${p.is_me ? ' (me)' : ''}</option>`).join('');
     sel.value = selectId ? String(selectId) : '';
@@ -77342,7 +77343,7 @@ async function submitDsCreate() {
     _crmProfileSetDesignation(_crmProfile.designation);
     _crmProfileRenderSources();
     _crmProfileRenderHrLink();
-    $('#crm-profile-title').textContent = me ? 'My Profile & Signature' : `Profile & Signature — ${_crmProfile.name || 'User'}`;
+    $('#crm-profile-title').textContent = me ? 'My Profile & Signature' : `Profile & Signature - ${_crmProfile.name || 'User'}`;
     const hrNote = _crmProfile.employee
       ? ` Name, position and mobile are ${me ? 'your' : 'their'} HR record: saving here updates HR → Employees and Settings → Users too.`
       : ` Values come from ${me ? 'your' : 'their'} HR record unless changed here.`;
@@ -77378,11 +77379,11 @@ async function submitDsCreate() {
       if (linked) {
         // Saved straight onto the HR record (server: CrmProfileService::save) — except a custom designation
         if (!v) {
-          hint.innerHTML = h ? `Empty — keeps the HR record: ${escHtml(h)}` : (k === 'name' ? 'Empty — uses the login name' : 'Not printed');
+          hint.innerHTML = h ? `Empty - keeps the HR record: ${escHtml(h)}` : (k === 'name' ? 'Empty - uses the login name' : 'Not printed');
         } else if (v === h) {
           hint.innerHTML = '<i class="fa fa-link"></i> Same as the HR record';
         } else if (k === 'designation' && !positions.includes(v.toLowerCase()) && v.toLowerCase() !== h.toLowerCase()) {
-          hint.innerHTML = '<i class="fa fa-pen"></i> Custom for quotations only — not an HR position'
+          hint.innerHTML = '<i class="fa fa-pen"></i> Custom for quotations only - not an HR position'
             + (h ? ` · HR: ${escHtml(h)} · <a href="#" data-profile-use-hr="${k}">Use HR value</a>` : '');
         } else {
           hint.innerHTML = '<i class="fa fa-arrows-rotate"></i> Saving updates the HR record'
@@ -77391,9 +77392,9 @@ async function submitDsCreate() {
         return;
       }
       if (!v) {
-        hint.innerHTML = h ? `Empty — uses HR record: ${escHtml(h)}` : (k === 'name' ? 'Empty — uses the login name' : 'Not printed');
+        hint.innerHTML = h ? `Empty - uses HR record: ${escHtml(h)}` : (k === 'name' ? 'Empty - uses the login name' : 'Not printed');
       } else if (h && v === h) {
-        hint.innerHTML = '<i class="fa fa-link"></i> From HR record — follows HR changes';
+        hint.innerHTML = '<i class="fa fa-link"></i> From HR record - follows HR changes';
       } else {
         hint.innerHTML = '<i class="fa fa-pen"></i> Custom for quotations'
           + (h ? ` · HR: ${escHtml(h)} · <a href="#" data-profile-use-hr="${k}">Use HR value</a>` : (_crmProfile?.employee ? ' · not set in HR' : ''));
@@ -77410,7 +77411,7 @@ async function submitDsCreate() {
     const cardStyle = 'padding:10px 12px;border:1px solid var(--border,#e2e8f0);border-radius:8px;font-size:12.5px;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center';
     if (!e) {
       box.innerHTML = `<div style="${cardStyle}"><i class="fa fa-circle-info" style="color:#f59e0b"></i>
-        <span>No HR employee record is linked to this login — link one in HR → Employees to fill these values automatically.</span></div>`;
+        <span>No HR employee record is linked to this login - link one in HR → Employees to fill these values automatically.</span></div>`;
       return;
     }
     const chip = (txt, color = '#2563eb') => `<span style="padding:2px 8px;border-radius:999px;background:${color}1a;color:${color};font-weight:600;font-size:11.5px">${txt}</span>`;
@@ -77507,7 +77508,7 @@ async function submitDsCreate() {
       const meta = _crmWs.quotations?.meta;
       if (meta) meta.prepared_by = { name: d.name, designation: d.designation, phone: d.phone };
     }
-    const msg = (me ? 'Profile saved — it prints on your quotations' : `Profile of ${d.name || 'this person'} saved — it prints on their quotations`)
+    const msg = (me ? 'Profile saved - it prints on your quotations' : `Profile of ${d.name || 'this person'} saved - it prints on their quotations`)
       + (d.employee ? ' (HR record updated)' : '');
     _crmProfileFeedback('saved', msg);
     toast(msg, 'success');
@@ -77587,7 +77588,7 @@ async function submitDsCreate() {
     $('#crm-dlv-add-row').style.display = can ? '' : 'none';
     $('#crm-dlv-count').textContent = `${_crmDlvRows.length} ${_crmDlvRows.length === 1 ? 'term' : 'terms'}${can ? '' : ' · view only'}`;
     const body = $('#crm-dlv-rows');
-    if (!_crmDlvRows.length) { body.innerHTML = _crmWsPanelHtml('No delivery terms yet — add the first one above.'); return; }
+    if (!_crmDlvRows.length) { body.innerHTML = _crmWsPanelHtml('No delivery terms yet - add the first one above.'); return; }
     const last = _crmDlvRows.length - 1;
     body.innerHTML = _crmDlvRows.map((t, i) => `
       <div class="crm-dlv-row${t.is_active ? '' : ' crm-dlv-row--off'}" data-dlv-id="${t.id}">
@@ -77885,7 +77886,7 @@ async function submitDsCreate() {
           return `<div class="crm-inq-tile${n ? '' : ' is-zero'}" style="--c:${c.color}">
             <span class="crm-inq-tile-lbl"><i class="fa ${c.icon}"></i>${escHtml(c.label)}</span>
             <b>${n}</b>
-            <small>${total ? `${share(n)}%` : '—'}</small>
+            <small>${total ? `${share(n)}%` : '-'}</small>
           </div>`;
         }).join('')}
       </div>
@@ -77906,7 +77907,7 @@ async function submitDsCreate() {
       return `<tr>
         <td><button type="button" class="crm-inq-link" data-inq-open-lead="${l.id}" data-project="${l.project_id}">${escHtml(l.name || 'Lead')}</button>${l.company ? `<div class="crm-inq-muted">${escHtml(l.company)}</div>` : ''}</td>
         <td class="crm-inq-muted">${escHtml(l.phone || '')}</td>
-        <td><span class="crm-inq-stage" style="--c:${escHtml(l.stage_color || '#94a3b8')}">${escHtml(l.stage || '—')}</span></td>
+        <td><span class="crm-inq-stage" style="--c:${escHtml(l.stage_color || '#94a3b8')}">${escHtml(l.stage || '-')}</span></td>
         <td><span class="crm-inq-cat" style="--c:${c.color}"><i class="fa ${c.icon}"></i> ${escHtml(c.label)}</span></td>
         <td class="crm-inq-muted">${escHtml(l.assigned_by || 'System')}${l.assigned_at ? ` · ${escHtml(new Date(l.assigned_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }))}` : ''}</td>
       </tr>`;
@@ -77982,7 +77983,7 @@ async function submitDsCreate() {
           <td class="crm-inq-muted">${a.created_at ? escHtml(new Date(a.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })) : ''}</td>
           <td>${escHtml(a.user.name)}</td>
           <td>${a.lead ? `<button type="button" class="crm-inq-link" data-inq-open-lead="${a.lead.id}" data-project="${a.lead.project_id}">${escHtml(a.lead.name || 'Lead')}</button> <span class="crm-inq-stage" style="--c:${escHtml(a.lead.color || '#94a3b8')}">${escHtml(a.lead.stage || '')}</span>` : '<span class="crm-inq-muted">Deleted lead</span>'}</td>
-          <td class="crm-inq-muted">${escHtml(a.department?.name || '—')}</td>
+          <td class="crm-inq-muted">${escHtml(a.department?.name || '-')}</td>
           <td class="crm-inq-muted">${escHtml(a.assigned_by?.name || 'System')}</td>
           <td>${a.released_at ? '<span class="crm-inq-badge" style="background:var(--mac-fill)">Taken back</span>' : a.over_limit ? '<span class="crm-inq-badge crm-inq-badge--over">Over limit</span>' : ''}</td>
         </tr>`).join('')}</tbody></table>` : _crmWsPanelHtml('Nothing was handed out on this day.')}
@@ -77997,7 +77998,7 @@ async function submitDsCreate() {
     const { data, meta } = res.body;
     const s = meta.settings || {};
     const how = !s.enabled
-      ? 'The automatic daily report is <b>off</b>' + (meta.can_edit_settings ? ' — turn it on under Settings.' : ' — an administrator can turn it on.')
+      ? 'The automatic daily report is <b>off</b>' + (meta.can_edit_settings ? ' - turn it on under Settings.' : ' - an administrator can turn it on.')
       : s.review
         ? `Made every day at <b>${escHtml(s.time)}</b> and kept as a draft until the head of department reviews and sends it.`
         : `Made and emailed every day at <b>${escHtml(s.time)}</b>; heads can review it and add a note afterwards.`;
@@ -78011,8 +78012,8 @@ async function submitDsCreate() {
           <td>${escHtml(r.department?.name || '')}</td>
           <td><span class="crm-inq-badge crm-inq-badge--${r.status}">${r.status === 'draft' ? 'Waiting for review' : r.status === 'sent' ? 'Sent' : 'Not sent'}</span></td>
           <td class="num"><b>${r.totals.total ?? 0}</b></td><td class="num">${r.totals.quotation ?? 0}</td><td class="num">${r.totals.sale ?? 0}</td><td class="num">${r.totals.pending ?? 0}</td>
-          <td class="crm-inq-muted">${r.reviewed_by ? escHtml(r.reviewed_by.name) : '—'}</td>
-          <td class="crm-inq-muted">${r.sent_at ? escHtml(new Date(r.sent_at).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })) : '—'}</td>
+          <td class="crm-inq-muted">${r.reviewed_by ? escHtml(r.reviewed_by.name) : '-'}</td>
+          <td class="crm-inq-muted">${r.sent_at ? escHtml(new Date(r.sent_at).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })) : '-'}</td>
           <td><button type="button" class="po-btn-ghost" style="padding:2px 10px;font-size:11.5px" data-inq-report="${r.id}">${r.can_manage && r.status !== 'sent' ? 'Review' : 'Open'}</button></td>
         </tr>`).join('')}</tbody></table>` : _crmWsPanelHtml('No reports in the last two weeks.')}
     </div>`;
@@ -78036,12 +78037,12 @@ async function submitDsCreate() {
         <table class="crm-inq-table"><thead><tr><th>Staff member</th><th class="num">Assigned</th>${cats.map(c => `<th class="num">${escHtml(c.label)}</th>`).join('')}<th class="num">Conv.</th></tr></thead><tbody>
           ${(d.users || []).map(u => `<tr><td>${escHtml(u.user.name)}${u.over_limit ? ` <span class="crm-inq-badge crm-inq-badge--over">${u.over_limit} over limit</span>` : ''}</td><td class="num"><b>${u.counts.total}</b></td>${cats.map(c => `<td class="num">${u.counts[c.key]}</td>`).join('')}<td class="num">${u.counts.conversion_rate}%</td></tr>`).join('')}
         </tbody><tfoot><tr><td>Department</td><td class="num">${totals.total ?? 0}</td>${cats.map(c => `<td class="num">${totals[c.key] ?? 0}</td>`).join('')}<td class="num">${totals.conversion_rate ?? 0}%</td></tr></tfoot></table>
-        <div class="crm-inq-muted">Figures as of ${r.generated_at ? escHtml(new Date(r.generated_at).toLocaleString()) : '—'}${r.sent_at ? ` · sent ${escHtml(new Date(r.sent_at).toLocaleString())}${r.sent_by ? ` by ${escHtml(r.sent_by.name)}` : ' automatically'} to ${escHtml((r.recipients || []).join(', '))}` : ''}${r.error ? ` · <span style="color:#dc2626">${escHtml(r.error)}</span>` : ''}</div>
+        <div class="crm-inq-muted">Figures as of ${r.generated_at ? escHtml(new Date(r.generated_at).toLocaleString()) : '-'}${r.sent_at ? ` · sent ${escHtml(new Date(r.sent_at).toLocaleString())}${r.sent_by ? ` by ${escHtml(r.sent_by.name)}` : ' automatically'} to ${escHtml((r.recipients || []).join(', '))}` : ''}${r.error ? ` · <span style="color:#dc2626">${escHtml(r.error)}</span>` : ''}</div>
       </div>
       <div class="crm-inq-card">
         <p class="crm-inq-h"><i class="fa fa-user-check"></i> Head of department's review ${r.reviewed_by ? `<small>· ${escHtml(r.reviewed_by.name)}, ${escHtml(new Date(r.reviewed_at).toLocaleString())}</small>` : ''}</p>
         ${r.can_manage ? `
-          <textarea class="po-field-input crm-inq-note" id="crm-inq-review-note" maxlength="5000" placeholder="Optional note for management — it is added to the email">${escHtml(r.review_note || '')}</textarea>
+          <textarea class="po-field-input crm-inq-note" id="crm-inq-review-note" maxlength="5000" placeholder="Optional note for management - it is added to the email">${escHtml(r.review_note || '')}</textarea>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <button type="button" class="po-btn-ghost" data-inq-review="${r.id}"><i class="fa fa-floppy-disk"></i> Save review</button>
             ${r.status !== 'sent' ? `<button type="button" class="po-btn-ghost" data-inq-refresh-report="${r.id}" title="Count the numbers again"><i class="fa fa-rotate"></i> Refresh figures</button>` : ''}
@@ -78280,9 +78281,9 @@ async function submitDsCreate() {
       </div>`).join('')}</div>`;
   }
 
-  const _crmDashPct = n => n == null ? '—' : `${(+n).toFixed(1).replace(/\.0$/, '')}%`;
+  const _crmDashPct = n => n == null ? '-' : `${(+n).toFixed(1).replace(/\.0$/, '')}%`;
   const _crmDashPl  = (n, word) => `${_crmDashNum(n)} ${word}${n === 1 ? '' : 's'}`;
-  const _crmDashDay = s => s ? new Date(`${s}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+  const _crmDashDay = s => s ? new Date(`${s}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '-';
 
   /** Grouped money; compact (245K / 1.2M) for headline figures from 100,000 up. html wraps the currency for smaller type. */
   function _crmDashMoney(n, { compact = false, html = false } = {}) {
@@ -78327,33 +78328,33 @@ async function submitDsCreate() {
       add(ch >= 0 ? 'good' : 'bad',
         `Revenue won is <b>${ch >= 0 ? 'up' : 'down'} ${Math.round(Math.abs(ch))}%</b> on the previous period (${money(k.won_value_in_range)} vs ${money(p.won_value_in_range)}).`);
     } else if (k.won_value_in_range) {
-      add('good', `<b>${money(k.won_value_in_range)}</b> won from ${_crmDashPl(k.won_in_range, 'deal')} — nothing was won in the previous period.`);
+      add('good', `<b>${money(k.won_value_in_range)}</b> won from ${_crmDashPl(k.won_in_range, 'deal')} - nothing was won in the previous period.`);
     } else {
       add('warn', 'No deals were closed won in this period.');
     }
     const top = d.staff.find(s => s.won_value > 0);
     if (top) {
       const share = k.won_value_in_range ? ` (${Math.round(top.won_value / k.won_value_in_range * 100)}% of revenue)` : '';
-      add('good', `<b>${escHtml(top.name)}</b> is the top performer — ${money(top.won_value)} from ${_crmDashPl(top.won, 'deal')}${share}.`);
+      add('good', `<b>${escHtml(top.name)}</b> is the top performer - ${money(top.won_value)} from ${_crmDashPl(top.won, 'deal')}${share}.`);
     }
     const src = d.by_source.filter(s => s.won > 0).sort((a, b) => b.won / b.leads - a.won / a.leads || b.won - a.won)[0];
     if (src) add('good', `<b>${escHtml(src.label)}</b> converts best: ${src.won} of ${_crmDashPl(src.leads, 'lead')} won (${_crmDashPct(src.won / src.leads * 100)}).`);
     if (k.past_due_deals) add('bad', `<b>${_crmDashPl(k.past_due_deals, 'open deal')}</b> worth ${money(k.past_due_deals_value)} ${k.past_due_deals === 1 ? 'is' : 'are'} past the expected close date.`);
-    if (k.overdue_follow_ups) add('bad', `<b>${_crmDashPl(k.overdue_follow_ups, 'follow-up')}</b> ${k.overdue_follow_ups === 1 ? 'is' : 'are'} overdue — customers are waiting for a call back.`);
+    if (k.overdue_follow_ups) add('bad', `<b>${_crmDashPl(k.overdue_follow_ups, 'follow-up')}</b> ${k.overdue_follow_ups === 1 ? 'is' : 'are'} overdue - customers are waiting for a call back.`);
     if (k.uncontacted_leads) add('warn', `<b>${_crmDashPl(k.uncontacted_leads, 'assigned lead')}</b> ${k.uncontacted_leads === 1 ? 'has' : 'have'} not been contacted yet.`);
-    if (k.unassigned_leads) add('warn', `<b>${_crmDashPl(k.unassigned_leads, 'open lead')}</b> ${k.unassigned_leads === 1 ? 'has' : 'have'} nobody assigned — assign ${k.unassigned_leads === 1 ? 'it' : 'them'} so they get followed up.`);
+    if (k.unassigned_leads) add('warn', `<b>${_crmDashPl(k.unassigned_leads, 'open lead')}</b> ${k.unassigned_leads === 1 ? 'has' : 'have'} nobody assigned - assign ${k.unassigned_leads === 1 ? 'it' : 'them'} so they get followed up.`);
     if (k.pending_approvals) add('warn', `<b>${_crmDashPl(k.pending_approvals, 'quotation')}</b> worth ${money(k.pending_approval_value)} ${k.pending_approvals === 1 ? 'is' : 'are'} waiting for approval.`);
     const lr = d.lost_reasons[0];
     if (lr) add('warn', `“${escHtml(lr.label)}” is the main reason deals are lost (${lr.leads} of ${k.lost_in_range}).`);
-    if (k.open_pipeline_count && !k.open_pipeline_value) add('warn', `None of the ${_crmDashPl(k.open_pipeline_count, 'open deal')} has an estimated value — the pipeline value cannot be measured.`);
-    if (!k.overdue_follow_ups && !k.past_due_deals) add('good', 'No overdue follow-ups or past-due deals — the pipeline is on schedule.');
+    if (k.open_pipeline_count && !k.open_pipeline_value) add('warn', `None of the ${_crmDashPl(k.open_pipeline_count, 'open deal')} has an estimated value - the pipeline value cannot be measured.`);
+    if (!k.overdue_follow_ups && !k.past_due_deals) add('good', 'No overdue follow-ups or past-due deals - the pipeline is on schedule.');
     return out.slice(0, 8);
   }
 
   function _crmDashRender() {
     const d = _crmDash.data;
     const k = d.kpis, p = d.previous || {}, f = d.filters || {}, o = d.options || {};
-    const hours = h => h == null ? '—' : h < 48 ? `${h} h` : `${(h / 24).toFixed(1)} d`;
+    const hours = h => h == null ? '-' : h < 48 ? `${h} h` : `${(h / 24).toFixed(1)} d`;
     const money = (v, compact = true) => _crmDashMoney(v, { compact, html: true });
     // Active filters as removable chips: [filter key, label]
     const scope = [
@@ -78413,7 +78414,7 @@ async function submitDsCreate() {
         <thead><tr><th>Customer</th><th>Won by</th><th>Closed</th><th class="${R}">Value</th></tr></thead>
         <tbody>${d.recent_wins.map(l => `<tr class="crm-dash-link" data-dash-lead="${l.id}" data-project="${l.project_id}" title="Open this lead">
           <td><strong>${escHtml(l.name)}</strong></td>
-          <td>${escHtml(l.owner || '—')}</td><td>${escHtml(_crmDashDay(l.closed_at))}</td>
+          <td>${escHtml(l.owner || '-')}</td><td>${escHtml(_crmDashDay(l.closed_at))}</td>
           <td class="${R}"><strong>${_crmDashMoney(l.value)}</strong></td></tr>`).join('')}</tbody></table>`
       : _crmWsPanelHtml('No deals won in this period.');
 
@@ -78467,7 +78468,7 @@ async function submitDsCreate() {
     const attCount = (n, label, tone, tip, icon) => `<div class="crm-dash-att-count${n ? ' crm-dash-att-count--' + tone : ''}" title="${escHtml(tip)}"><i class="fa ${icon}"></i><b>${_crmDashNum(n)}</b><span>${label}</span></div>`;
     const attRow = (a, tag, tone) => `<li class="crm-dash-att-row crm-dash-link" data-dash-lead="${a.lead_id}" data-project="${a.project_id}" title="Open this lead">
         <span class="crm-dash-avatar">${escHtml(_crmInitials(a.name || '?'))}</span>
-        <span class="crm-dash-att-main"><strong>${escHtml(a.name || '—')}</strong><span class="crm-dash-cell-sub">${escHtml(a.owner || 'Unassigned')}${a.phone ? ` · ${escHtml(a.phone)}` : ''}</span></span>
+        <span class="crm-dash-att-main"><strong>${escHtml(a.name || '-')}</strong><span class="crm-dash-cell-sub">${escHtml(a.owner || 'Unassigned')}${a.phone ? ` · ${escHtml(a.phone)}` : ''}</span></span>
         <span class="crm-dash-att-tag crm-dash-att-tag--${tone}">${tag}</span><i class="fa fa-chevron-right crm-dash-chev"></i></li>`;
     const urgent = (k.overdue_follow_ups || 0) + (k.past_due_deals || 0);
     const attentionHtml = `<div class="crm-dash-att-counts">
@@ -78547,9 +78548,9 @@ async function submitDsCreate() {
         ${hero('Revenue won', money(k.won_value_in_range), `${_crmDashPl(k.won_in_range, 'deal')} closed won`,
           _crmDashDelta(k.won_value_in_range, p.won_value_in_range),
           { tip: 'Deals closed as won in the period. Uses the accepted quotation total, otherwise the estimated value.', jump: 'crm-dash-s-team', icon: 'fa-sack-dollar', primary: true })}
-        ${hero('Open pipeline', k.open_pipeline_value ? money(k.open_pipeline_value) : '—',
+        ${hero('Open pipeline', k.open_pipeline_value ? money(k.open_pipeline_value) : '-',
           `${_crmDashPl(k.open_pipeline_count, 'open deal')}${k.open_pipeline_count && !k.open_pipeline_value ? ' · no values estimated' : ''}${k.past_due_deals ? ` · <span class="crm-dash-bad">${_crmDashNum(k.past_due_deals)} past due</span>` : ''}`,
-          '<span class="crm-dash-delta-vs">Live — all open deals in scope</span>',
+          '<span class="crm-dash-delta-vs">Live - all open deals in scope</span>',
           { tip: 'Sum of estimated values of every open deal right now, whatever its creation date.', jump: 'crm-dash-s-pipeline', icon: 'fa-layer-group' })}
         ${hero('Win rate', _crmDashPct(k.win_rate), `${_crmDashNum(k.won_in_range)} won · ${_crmDashNum(k.lost_in_range)} lost in the period`,
           _crmDashDelta(k.win_rate, p.win_rate, { pts: true }),
@@ -78566,13 +78567,13 @@ async function submitDsCreate() {
       </div>
 
       ${card('Sales efficiency', 'figures for the selected period unless marked live', `<div class="crm-dash-metrics">
-          ${metric('Avg deal size', k.avg_deal_value == null ? '—' : money(k.avg_deal_value), _crmDashDelta(k.avg_deal_value, p.avg_deal_value, { vs: false }), '', 'Revenue won ÷ deals won')}
+          ${metric('Avg deal size', k.avg_deal_value == null ? '-' : money(k.avg_deal_value), _crmDashDelta(k.avg_deal_value, p.avg_deal_value, { vs: false }), '', 'Revenue won ÷ deals won')}
           ${metric('Lead conversion', _crmDashPct(k.conversion_rate), _crmDashDelta(k.conversion_rate, p.conversion_rate, { pts: true, vs: false }), '', 'Leads created in the period that are now won ÷ all leads created in the period')}
           ${metric('Quotations sent', money(k.quotation_value_sent), `${_crmDashNum(k.quotations_sent)} sent · ${_crmDashNum(k.quotations_won)} accepted · ${_crmDashNum(k.quotations_lost)} rejected`, '', 'Latest quotation versions sent in the period')}
           ${metric('Pending approval', _crmDashNum(k.pending_approvals), k.pending_approvals ? `${_crmDashMoney(k.pending_approval_value, { compact: true })} waiting` : 'Nothing waiting', k.pending_approvals ? 'crm-dash-metric--warn' : '', 'Live: quotations waiting for a manager to approve')}
           ${metric('Overdue follow-ups', _crmDashNum(k.overdue_follow_ups), k.overdue_follow_ups ? 'Needs chasing' : 'All on time', k.overdue_follow_ups ? 'crm-dash-metric--bad' : '', 'Live: pending follow-ups past their due date')}
           ${metric('First response', hours(k.avg_response_hours), 'assignment → first contact', '', 'Average time from a lead being assigned to the first contact with the customer')}
-          ${metric('Sales cycle', k.avg_close_days == null ? '—' : `${k.avg_close_days} d`, 'created → won / lost', '', 'Average days from lead creation to won or lost, for deals closed in the period')}
+          ${metric('Sales cycle', k.avg_close_days == null ? '-' : `${k.avg_close_days} d`, 'created → won / lost', '', 'Average days from lead creation to won or lost, for deals closed in the period')}
           ${metric('Past-due deals', _crmDashNum(k.past_due_deals), k.past_due_deals ? `${_crmDashMoney(k.past_due_deals_value, { compact: true })} at risk` : 'None', k.past_due_deals ? 'crm-dash-metric--bad' : '', 'Live: open deals past their expected close date')}
         </div>`)}
 
@@ -78755,7 +78756,7 @@ async function submitDsCreate() {
     btn.disabled = false;
     if (res?.canceled) return;
     if (res?.status !== 200) { toast(res?.message || 'Export failed', 'error'); return; }
-    toast(`Saved ${name} — click to show in folder`, 'info', () => window.electronAPI.showInFolder(res.savedPath));
+    toast(`Saved ${name} - click to show in folder`, 'info', () => window.electronAPI.showInFolder(res.savedPath));
   }));
   window.addEventListener('resize', () => { if (_crmView === 'dashboard' && _crmDash.data) _crmDashTrendChart($('#crm-dash-trend'), _crmDash.data.trend, _crmDash.trendMode || 'revenue'); });
   $('#rb-crm-dashboard')?.addEventListener('click', () => { if (typeof activateTab === 'function') activateTab('crm'); switchCrmView('dashboard'); });
@@ -78834,7 +78835,7 @@ async function submitDsCreate() {
           <input type="text" id="crm-assign-search" autocomplete="off" placeholder="Search name, email, department or job title…"></div>
         <span class="crm-assign-count" id="crm-assign-count"></span>
       </div>` : ''}
-      <div class="crm-assign-list">${rows || _crmWsPanelHtml('Nobody in this department has a Zeebroo login yet — link the staff to users in HR.')}
+      <div class="crm-assign-list">${rows || _crmWsPanelHtml('Nobody in this department has a Zeebroo login yet - link the staff to users in HR.')}
         <div class="crm-assign-none" id="crm-assign-none" hidden>No one matches your search.</div></div>
       ${history ? `<details class="crm-assign-history"><summary>Assignment history (${data.history.length})</summary><div class="crm-ws-tl">${history}</div></details>` : ''}`;
     $('#crm-assign-save').disabled = !data.can_assign;
@@ -78897,7 +78898,7 @@ async function submitDsCreate() {
       if (res.status === 422 && res.body?.errors?.daily_limit && _crmAccess?.unrestricted) {
         const full = userIds.filter(id => !_crmAssign.data.assignees.some(a => a.id === id) && (_crmAssign.capacity?.[id]?.remaining ?? 1) < 1);
         if (full.length) {
-          const asked = await _crmAskReason({ title: 'Daily limit reached — grant an exception?', reasonRequired: true, submitLabel: 'Grant 1 extra & save' });
+          const asked = await _crmAskReason({ title: 'Daily limit reached - grant an exception?', reasonRequired: true, submitLabel: 'Grant 1 extra & save' });
           if (asked === null) return;
           for (const id of full) {
             const cap = _crmAssign.capacity[id];
@@ -78964,7 +78965,7 @@ async function submitDsCreate() {
         <td style="white-space:nowrap">${escHtml(r.subject_label)} #${r.subject_id}</td>
         <td><span class="crm-audit-ev" style="color:${color[r.event] || '#64748b'}">${escHtml(r.event_label)}</span></td>
         <td>${r.changes.map(c => `<div><strong>${escHtml(c.field)}</strong>: ${r.event === 'updated' ? `${val2(c.old)} → ` : ''}${val2(r.event === 'deleted' ? c.old : c.new)}</div>`).join('')}</td>
-        <td>${escHtml(r.ip || '—')}</td>
+        <td>${escHtml(r.ip || '-')}</td>
       </tr>`).join('') : `<tr><td colspan="6">${_crmWsPanelHtml('No audit entries match.')}</td></tr>`;
     $('#crm-audit-page').textContent = `Page ${meta.current_page} of ${meta.last_page} · ${meta.total} entries`;
     $('#crm-audit-prev').disabled = meta.current_page <= 1;
@@ -79042,7 +79043,7 @@ async function submitDsCreate() {
   }
 
   function _crmReportCell(type, v) {
-    if (v == null || v === '') return type === 'text' ? '' : '<span class="crm-rep-zero">—</span>';
+    if (v == null || v === '') return type === 'text' ? '' : '<span class="crm-rep-zero">-</span>';
     if (type !== 'text' && Number(v) === 0) return '<span class="crm-rep-zero">0</span>';
     if (type === 'money') return escHtml(_crmDashMoney(v));
     if (type === 'pct')   return `${v}%`;
@@ -79096,8 +79097,8 @@ async function submitDsCreate() {
     const row = d.group_by === 'period' ? { day: 'day', week: 'week', month: 'month', year: 'year' }[d.period] : per;
     const title = d.group_by === 'period' ? `${periodName} report` : label;
     const desc = {
-      kpi:              `How quickly and how well inquiries are handled — one row per ${row}. Inquiries are counted when they arrive; follow-ups and quotations when they are done.`,
-      sales:            `Leads received in the period and what came of them — one row per ${row}.`,
+      kpi:              `How quickly and how well inquiries are handled - one row per ${row}. Inquiries are counted when they arrive; follow-ups and quotations when they are done.`,
+      sales:            `Leads received in the period and what came of them - one row per ${row}.`,
       product:          'How often each product was asked for, quoted and sold.',
       customer_product: 'What each customer was quoted, item by item, and each item’s share of their quotes.',
       price:            'Quotations made in the period by how much discount they give, whether the discount was approved, and how many were sold.',
@@ -79112,7 +79113,7 @@ async function submitDsCreate() {
     const tile = (value, label, sub = '', tone = '') => `<div class="crm-rep-tile${tone ? ` crm-rep-tile--${tone}` : ''}"><b>${value}</b><span>${label}</span>${sub ? `<small>${sub}</small>` : ''}</div>`;
     const money = v => escHtml(_crmDashMoney(v || 0, { compact: true }));
     const num = v => _crmDashNum(v || 0);
-    const hours = v => v == null ? '—' : v < 48 ? `${v} h` : `${(v / 24).toFixed(1)} days`;
+    const hours = v => v == null ? '-' : v < 48 ? `${v} h` : `${(v / 24).toFixed(1)} days`;
     let tiles = [];
     if (d.view === 'kpi') {
       tiles = [
@@ -79178,7 +79179,7 @@ async function submitDsCreate() {
       .map(r => ({ label: r.label, value: Number(r[key]) || 0 }));
     if (rows.every(r => !r.value)) { box.innerHTML = ''; return; }
     const max = Math.max(1, ...rows.map(r => r.value));
-    const by = ordered || rows.length < 2 ? '' : ` — top ${rows.length}`;
+    const by = ordered || rows.length < 2 ? '' : ` - top ${rows.length}`;
     box.innerHTML = `<div class="crm-rep-chart-title">${escHtml(title)}${escHtml(by)}</div><div class="crm-dash-bars">${rows.map(r => `
       <div class="crm-dash-bar-row" title="${escHtml(r.label)}">
         <span class="crm-dash-bar-label">${escHtml(r.label)}</span>
@@ -79299,7 +79300,7 @@ async function submitDsCreate() {
     if (_crmRep.history !== customer) return;
     if (res.status !== 200) { box.innerHTML = _crmWsPanelHtml(escHtml(_crmWsError(res, 'Failed to load the customer history.'))); return; }
     const h = res.body.data, s = h.summary;
-    const day = v => v ? escHtml(_crmDashDay(v)) : '—';
+    const day = v => v ? escHtml(_crmDashDay(v)) : '-';
     const pill = (label, color) => `<span class="crm-rep-pill" style="--pill:${escHtml(color || '#94a3b8')}">${escHtml(label)}</span>`;
     const table = (title, head, rows, empty) => `<div class="crm-rep-history-title">${title}</div>
       <div class="crm-rep-card"><table class="crm-audit-table crm-rep-table">
@@ -79322,15 +79323,15 @@ async function submitDsCreate() {
         ${tile(escHtml(_crmDashMoney(s.sales_value, { compact: true })), 'sales value')}
       </div>
       ${table('Inquiry history', [['Date'], ['Contact'], ['Source'], ['Department'], ['Owner'], ['Status'], ['Estimated value', true]],
-        h.inquiries.map(i => `<tr><td>${day(i.date)}</td><td>${escHtml(i.contact || '—')}</td><td>${escHtml(i.source || '—')}</td>
-          <td>${escHtml(i.department || '—')}</td><td>${escHtml(i.owner || 'Unassigned')}</td><td>${pill(i.stage, i.stage_color)}</td>
+        h.inquiries.map(i => `<tr><td>${day(i.date)}</td><td>${escHtml(i.contact || '-')}</td><td>${escHtml(i.source || '-')}</td>
+          <td>${escHtml(i.department || '-')}</td><td>${escHtml(i.owner || 'Unassigned')}</td><td>${pill(i.stage, i.stage_color)}</td>
           <td class="r">${_crmReportCell('money', i.value || null)}</td></tr>`), 'No inquiries.')}
       ${table('Quotation history', [['Number'], ['Date'], ['Sent'], ['Status'], ['Discount', true], ['Total', true]],
         h.quotations.map(q => `<tr><td><strong>${escHtml(q.number || '#' + q.id)}</strong>${q.version > 1 ? ` <span class="crm-ws-muted">v${q.version}</span>` : ''}</td>
           <td>${day(q.date)}</td><td>${day(q.sent_at)}</td><td>${pill(q.status, q.status_color)}</td>
-          <td class="r">${q.discount_percent ? `${q.discount_percent}%` : '—'}</td><td class="r">${_crmReportCell('money', q.total)}</td></tr>`), 'No quotations.')}
+          <td class="r">${q.discount_percent ? `${q.discount_percent}%` : '-'}</td><td class="r">${_crmReportCell('money', q.total)}</td></tr>`), 'No quotations.')}
       ${table('Sales history', [['Closed'], ['Quotation'], ['Won by'], ['Value', true]],
-        h.sales.map(x => `<tr><td>${day(x.closed_at)}</td><td>${escHtml(x.quotation || '—')}</td><td>${escHtml(x.owner || '—')}</td>
+        h.sales.map(x => `<tr><td>${day(x.closed_at)}</td><td>${escHtml(x.quotation || '-')}</td><td>${escHtml(x.owner || '-')}</td>
           <td class="r"><strong>${_crmReportCell('money', x.value)}</strong></td></tr>`), 'No sales yet.')}`;
     $('#crm-report-summary').textContent = `Customer history · ${h.customer}`;
   }
@@ -79347,7 +79348,7 @@ async function submitDsCreate() {
     btn.disabled = false;
     if (res?.canceled) return;
     if (res?.status !== 200) { toast(res?.message || 'Export failed', 'error'); return; }
-    toast(`Saved ${name} — click to show in folder`, 'info', () => window.electronAPI.showInFolder(res.savedPath));
+    toast(`Saved ${name} - click to show in folder`, 'info', () => window.electronAPI.showInFolder(res.savedPath));
   }
 
   function _crmReportDlMenu(open) {
@@ -79700,10 +79701,10 @@ async function submitDsCreate() {
     tbody.innerHTML = contacts.map(c => `
       <tr data-crm-open-customer="${c.id}" style="cursor:pointer" title="Open customer">
         <td><strong>${escHtml(c.name)}</strong></td>
-        <td>${escHtml(c.phone || '—')}</td>
-        <td>${escHtml(c.email || '—')}</td>
-        <td>${c.open_tasks > 0 ? `<span class="crm-badge-open">${c.open_tasks}</span>` : '<span style="color:var(--text-muted)">—</span>'}</td>
-        <td style="color:var(--text-muted);font-size:11px">${c.last_activity ? new Date(c.last_activity).toLocaleDateString(undefined, {day:'numeric',month:'short',year:'numeric'}) : '—'}</td>
+        <td>${escHtml(c.phone || '-')}</td>
+        <td>${escHtml(c.email || '-')}</td>
+        <td>${c.open_tasks > 0 ? `<span class="crm-badge-open">${c.open_tasks}</span>` : '<span style="color:var(--text-muted)">-</span>'}</td>
+        <td style="color:var(--text-muted);font-size:11px">${c.last_activity ? new Date(c.last_activity).toLocaleDateString(undefined, {day:'numeric',month:'short',year:'numeric'}) : '-'}</td>
       </tr>`).join('');
   }
 
@@ -79735,8 +79736,8 @@ async function submitDsCreate() {
     const { data: d, tab } = _crmCust;
     const c = d.customer, s = d.summary;
     const money = v => Number(v || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    const date  = v => v ? new Date(v).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
-    const pill  = (text, color) => `<span style="font-size:11px;font-weight:600;padding:1px 8px;border-radius:999px;border:1px solid ${color || 'var(--border)'};color:${color || 'inherit'}">${escHtml(text || '—')}</span>`;
+    const date  = v => v ? new Date(v).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '-';
+    const pill  = (text, color) => `<span style="font-size:11px;font-weight:600;padding:1px 8px;border-radius:999px;border:1px solid ${color || 'var(--border)'};color:${color || 'inherit'}">${escHtml(text || '-')}</span>`;
     $('#crm-customer-title').textContent = c.name;
 
     const tabs = [
@@ -79751,9 +79752,9 @@ async function submitDsCreate() {
     const panels = {
       leads: () => _crmCustTable(['Lead', 'Relation', 'Status', 'Value', 'Created'], d.leads.map(l => `<tr>
           <td><strong>${escHtml(l.name)}</strong>${l.company ? `<div class="crm-ws-muted">${escHtml(l.company)}</div>` : ''}</td>
-          <td>${escHtml(l.relation || '—')}</td>
+          <td>${escHtml(l.relation || '-')}</td>
           <td>${pill(l.status_label, l.is_open ? '#7c3aed' : null)}</td>
-          <td>${l.estimated_value != null ? money(l.estimated_value) : '—'}</td>
+          <td>${l.estimated_value != null ? money(l.estimated_value) : '-'}</td>
           <td>${date(l.created_at)}</td></tr>`), 'No leads are linked to this customer.'),
       quotations: () => {
         // One row per quotation (its latest version); earlier versions open from "N versions"
@@ -79764,23 +79765,23 @@ async function submitDsCreate() {
         const table = _crmCustTable(['Number', 'Date', 'Status', 'Items', 'Total', 'Versions'], latest.map(q => `<tr>
           <td><strong>${escHtml(q.number)}</strong>${q.reference ? `<div class="crm-ws-muted">${escHtml(q.reference)}</div>` : ''}</td>
           <td>${date(q.date)}</td><td>${pill(q.status_label)}</td><td>${q.items_count}</td><td>${money(q.total)}</td>
-          <td>${q.versions > 1 ? `<button type="button" class="crm-ws-link" data-cust-qt-versions="${q.id}" title="See the older versions"><i class="fa fa-code-branch"></i> ${q.versions} versions</button>` : '<span class="crm-ws-muted">—</span>'}</td></tr>`), 'No quotations yet.');
+          <td>${q.versions > 1 ? `<button type="button" class="crm-ws-link" data-cust-qt-versions="${q.id}" title="See the older versions"><i class="fa fa-code-branch"></i> ${q.versions} versions</button>` : '<span class="crm-ws-muted">-</span>'}</td></tr>`), 'No quotations yet.');
         const history = !open ? '' : `<div class="crm-lead-view-section" style="display:flex;align-items:center;gap:8px">Version history
             <button type="button" class="po-btn-ghost" data-cust-qt-versions-close title="Close" style="margin-left:auto"><i class="fa fa-xmark"></i></button></div>
           ${open.loading ? _crmWsPanelHtml('<i class="fa fa-spinner fa-spin"></i> Loading…') : open.error ? _crmWsPanelHtml(escHtml(open.error)) : _crmQtVersionsHtml(open.rows)}`;
         return table + history;
       },
       orders: () => _crmCustTable(['Type', 'Number', 'Date', 'Status', 'Total'], d.orders.map(o => `<tr>
-          <td>${escHtml(o.type_label)}</td><td><strong>${escHtml(o.number || '—')}</strong></td>
+          <td>${escHtml(o.type_label)}</td><td><strong>${escHtml(o.number || '-')}</strong></td>
           <td>${date(o.date)}</td><td>${pill(o.status_label)}</td><td>${money(o.total)}</td></tr>`), 'No invoices, orders or POS sales yet.'),
       documents: () => _crmCustTable(['File', 'Lead', 'Size', 'Uploaded', ''], d.documents.map(f => `<tr>
           <td><i class="fa ${f.is_image ? 'fa-image' : 'fa-file'}"></i> ${escHtml(f.name)}</td>
-          <td>${escHtml(f.lead?.name || '—')}</td><td>${escHtml(f.size || '—')}</td>
-          <td>${escHtml(f.uploaded_by?.name || '—')}, ${date(f.created_at)}</td>
+          <td>${escHtml(f.lead?.name || '-')}</td><td>${escHtml(f.size || '-')}</td>
+          <td>${escHtml(f.uploaded_by?.name || '-')}, ${date(f.created_at)}</td>
           <td><button type="button" class="crm-ws-link" data-cust-file="${f.id}" data-cust-file-lead="${f.lead?.id}" data-cust-file-name="${escHtml(f.name)}"><i class="fa fa-download"></i> Download</button></td></tr>`), 'No files on this customer\'s leads.'),
       tasks: () => _crmCustTable(['Task', 'On', 'Due', 'Assigned', 'Status'], d.tasks.map(t => `<tr>
           <td>${escHtml(t.title)}</td><td>${escHtml(t.lead ? `Lead: ${t.lead.name}` : 'Customer')}</td>
-          <td>${date(t.due_at)}</td><td>${escHtml(t.assigned_to?.name || '—')}</td>
+          <td>${date(t.due_at)}</td><td>${escHtml(t.assigned_to?.name || '-')}</td>
           <td>${t.status === 'completed' ? pill('Done') : t.is_overdue ? pill('Overdue', '#ef4444') : pill('Open', '#7c3aed')}</td></tr>`), 'No follow-ups.'),
       timeline: () => d.timeline.length ? `<div class="crm-ws-tl">${d.timeline.map(e => `
           <div class="crm-ws-tl-item">
@@ -79830,7 +79831,7 @@ async function submitDsCreate() {
       const res = await window.electronAPI.downloadFile(API.crmLeadAttachmentDownloadPath(+fileBtn.dataset.custFileLead, +fileBtn.dataset.custFile), name);
       if (res?.canceled) return;
       if (res?.status !== 200) { toast(res?.message || 'Download failed', 'error'); return; }
-      toast(`Saved ${name} — click to show in folder`, 'info', () => window.electronAPI.showInFolder(res.savedPath));
+      toast(`Saved ${name} - click to show in folder`, 'info', () => window.electronAPI.showInFolder(res.savedPath));
     }
   });
   const _crmCloseCustomer = () => { _crmCust = null; $('#crm-customer-modal').style.display = 'none'; };
@@ -79870,11 +79871,11 @@ async function submitDsCreate() {
     tbody.innerHTML = tasks.map(t => {
       const statusClass = t.status === 'completed' ? 'crm-status-done' : (t.is_overdue ? 'crm-status-overdue' : '');
       const statusLabel = t.status === 'completed' ? 'Completed' : (t.is_overdue ? 'Overdue' : 'Pending');
-      const dueLabel    = t.due_at ? new Date(t.due_at).toLocaleDateString(undefined, {day:'numeric',month:'short'}) : '—';
+      const dueLabel    = t.due_at ? new Date(t.due_at).toLocaleDateString(undefined, {day:'numeric',month:'short'}) : '-';
       return `<tr>
         <td><input type="checkbox" class="crm-task-check" data-task-id="${t.id}" ${t.status === 'completed' ? 'checked' : ''}></td>
         <td style="max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${escHtml(t.title)}">${escHtml(t.title)}</td>
-        <td style="color:var(--text-muted);font-size:11px">${escHtml(t.subject_label || '—')}</td>
+        <td style="color:var(--text-muted);font-size:11px">${escHtml(t.subject_label || '-')}</td>
         <td style="color:var(--text-muted);font-size:11px;white-space:nowrap">${dueLabel}</td>
         <td><span class="${statusClass}">${statusLabel}</span></td>
         <td><button class="crm-card-btn crm-task-del-btn" data-task-id="${t.id}" title="Delete task" style="opacity:.7"><i class="fa fa-trash"></i></button></td>
@@ -81279,7 +81280,7 @@ else:
       const role = _crmPermsRoleOf(user);
       const roleName = escHtml(role?.name || user.role);
       note = user.customized
-        ? `<i class="fa fa-user-pen"></i><span>Custom settings for this user — changes to the <strong>${roleName}</strong> role don't apply. Reset to follow the role again.</span>`
+        ? `<i class="fa fa-user-pen"></i><span>Custom settings for this user - changes to the <strong>${roleName}</strong> role don't apply. Reset to follow the role again.</span>`
         : `<i class="fa fa-shield-halved"></i><span>Following the <strong>${roleName}</strong> role defaults. Saving here gives this user their own settings.</span>`;
     }
     const inherit = `<div class="crm-perms-inherit-note">${note}</div>`;
@@ -81664,7 +81665,7 @@ else:
           html += `<div class="cat-combo-item org-pick-item" data-i="0">
             <span class="crm-dept-avatar org-pick-empty-icon"><i class="fa fa-user-tie"></i></span>
             <span class="org-pick-main"><span class="org-pick-name">${escHtml(emptyLabel)}</span>
-              <span class="org-pick-sub">No one picked — the department's head runs it</span></span></div>`;
+              <span class="org-pick-sub">No one picked - the department's head runs it</span></span></div>`;
         }
         ordered.forEach(g => {
           html += `<div class="org-pick-group">${escHtml(g.id === _crmOrgDeptId ? `${g.name} · this department` : g.name)}<span>${g.people.length}</span></div>`;
@@ -81674,7 +81675,7 @@ else:
             html += `<div class="cat-combo-item org-pick-item" data-i="${i}"${places ? ` title="${escHtml(places)}"` : ''}>
               <span class="crm-dept-avatar">${escHtml(_crmInitials(u.name || '?'))}</span>
               <span class="org-pick-main">
-                <span class="org-pick-name">${escHtml(u.name || '—')}</span>
+                <span class="org-pick-name">${escHtml(u.name || '-')}</span>
                 <span class="org-pick-sub">${[u.job_title, u.email].filter(Boolean).map(escHtml).join(' · ') || '&nbsp;'}</span>
               </span>
               ${places.startsWith('Head of') ? '<span class="org-pick-tag org-pick-tag--here">Head</span>' : ''}
@@ -81748,7 +81749,7 @@ else:
   }
 
   function _crmOrgPeopleHtml(d) {
-    const person = p => p ? `${escHtml(p.name)}${p.user_name ? '' : ' <span class="crm-perms-muted">(no user)</span>'}` : '—';
+    const person = p => p ? `${escHtml(p.name)}${p.user_name ? '' : ' <span class="crm-perms-muted">(no user)</span>'}` : '-';
     const members = d.members || [];
     const taken = new Set(members.map(m => m.user_id));
     // Not already added, and not already HR staff of this department
@@ -81785,8 +81786,8 @@ else:
           </div>
           <div class="mac-row mac-muted-row" style="font-size:12px">
             <div style="line-height:1.6">
-              <div><i class="fa fa-user" style="width:16px"></i> <strong>Member</strong> — works ${escHtml(d.name)} leads like its own staff.</div>
-              <div><i class="fa fa-user-tie" style="width:16px"></i> <strong>Head</strong> — same powers as the department head: assigns leads, approves quotations and stage moves, and gets the head's alerts. One person can head several departments.</div>
+              <div><i class="fa fa-user" style="width:16px"></i> <strong>Member</strong> - works ${escHtml(d.name)} leads like its own staff.</div>
+              <div><i class="fa fa-user-tie" style="width:16px"></i> <strong>Head</strong> - same powers as the department head: assigns leads, approves quotations and stage moves, and gets the head's alerts. One person can head several departments.</div>
             </div>
           </div>
         </div>
@@ -81798,7 +81799,7 @@ else:
     const d = _crmOrg?.departments.find(x => x.id === _crmOrgDeptId);
     if (!d) { body.innerHTML = '<span class="crm-perms-muted">Select a department.</span>'; return; }
 
-    const person = p => p ? `${escHtml(p.name)}${p.user_name ? '' : ' <span class="crm-perms-muted">(no user)</span>'}` : '—';
+    const person = p => p ? `${escHtml(p.name)}${p.user_name ? '' : ' <span class="crm-perms-muted">(no user)</span>'}` : '-';
     const extraHeads = (d.members || []).filter(m => m.role === 'head').map(m => escHtml(m.user_name || ''));
     const linkable = _crmOrg.pipelines.filter(p => p.department_id === null);
     const s = d.settings;
@@ -81844,15 +81845,15 @@ else:
         <div class="mac-section-title">Settings</div>
         <div class="mac-group">
           <div class="mac-row">
-            <div class="mac-row-label">Marketing intake<small>Every new lead lands here first — only one department</small></div>
+            <div class="mac-row-label">Marketing intake<small>Every new lead lands here first - only one department</small></div>
             <input type="checkbox" class="mac-switch" id="crm-org-intake"${s.is_marketing_intake ? ' checked' : ''}>
           </div>
           <div class="mac-row">
-            <div class="mac-row-label">Discount approval limit<small>Quotations with a discount up to this % need no approval — over it, the head approves</small></div>
+            <div class="mac-row-label">Discount approval limit<small>Quotations with a discount up to this % need no approval - over it, the head approves</small></div>
             <div class="mac-inline"><input type="number" class="po-field-input" id="crm-org-discount" min="0" max="100" step="0.01" style="width:110px" placeholder="Not set" value="${s.discount_approval_limit_percent ?? ''}"> %</div>
           </div>
           <div class="mac-row">
-            <div class="mac-row-label">Quotation value limit<small>Quotations with a total up to this need no approval — over it, the head approves. Leave either limit empty and every quotation needs approval</small></div>
+            <div class="mac-row-label">Quotation value limit<small>Quotations with a total up to this need no approval - over it, the head approves. Leave either limit empty and every quotation needs approval</small></div>
             <div class="mac-inline"><input type="number" class="po-field-input" id="crm-org-value-limit" min="0" step="0.01" style="width:140px" placeholder="Not set" value="${s.quotation_value_approval_limit ?? ''}"></div>
           </div>
           <div class="mac-row">
@@ -81899,7 +81900,7 @@ else:
         <div class="mac-section-title">Lead quotations <span class="crm-perms-muted" style="font-weight:400">· whole business</span></div>
         <div class="mac-group">
           <div class="mac-row">
-            <div class="mac-row-label">When a line is over the stock<small>Stock is the quantity remaining across the product's stock batches — of the quotation's branch when branch mode is on</small></div>
+            <div class="mac-row-label">When a line is over the stock<small>Stock is the quantity remaining across the product's stock batches - of the quotation's branch when branch mode is on</small></div>
             <div class="mac-inline">
               <select class="po-field-input" id="crm-org-stock-check" style="width:200px">
                 ${[['warn', 'Warn, but allow saving'], ['block', 'Block saving'], ['off', 'Don\'t check stock']].map(([k, l]) =>
@@ -82120,7 +82121,7 @@ else:
         <span class="mac-hero-icon"><i class="fa fa-plus"></i></span>
         <div style="min-width:0;flex:1">
           <div class="mac-hero-name">New Department</div>
-          <div class="mac-hero-sub">Teams, divisions or sites — used when registering employees and routing CRM leads</div>
+          <div class="mac-hero-sub">Teams, divisions or sites - used when registering employees and routing CRM leads</div>
         </div>
       </div>
       <div class="mac-section">
@@ -82172,7 +82173,7 @@ else:
       <div class="mac-hero">
         <span class="mac-hero-icon"><i class="fa fa-building"></i></span>
         <div style="min-width:0;flex:1">
-          <div class="mac-hero-name">${escHtml(d.name || '—')}</div>
+          <div class="mac-hero-name">${escHtml(d.name || '-')}</div>
           <div class="mac-hero-sub">${d.head ? 'Head: ' + escHtml(d.head) : 'No head assigned'}${d.co_head ? ' · Co-head: ' + escHtml(d.co_head) : ''}</div>
         </div>
         <button type="button" class="po-btn-ghost" data-dept-org title="Choose which leads this team gets"><i class="fa fa-sitemap"></i> Org Structure</button>
@@ -82204,12 +82205,12 @@ else:
           ${employees.map(e => `<div class="mac-row" data-emp-search="${escHtml([e.name, e.employee_id, e.job_title, e.email, DEPT_TYPE_LABEL[e.employment_type] || e.employment_type].filter(Boolean).join(' ').toLowerCase())}">
             <div class="mac-row-label mac-row-label--icon">
               <span class="crm-dept-avatar">${escHtml(_crmInitials(e.name || '?'))}</span>
-              <span style="min-width:0"><strong>${escHtml(e.name || '—')}</strong>
+              <span style="min-width:0"><strong>${escHtml(e.name || '-')}</strong>
                 <small>${[e.employee_id ? '#' + escHtml(e.employee_id) : '', e.job_title ? escHtml(e.job_title) : ''].filter(Boolean).join(' · ') || '&nbsp;'}</small></span>
             </div>
             <span style="display:flex;align-items:center;gap:8px">
               ${canEditProfiles && e.user_id ? `<button type="button" class="po-btn-ghost" data-dept-profile="${e.user_id}" title="View / update ${escHtml(e.name || '')}'s profile & signature (printed on quotations)"><i class="fa fa-signature"></i> Profile</button>` : ''}
-              <span class="mac-pill">${escHtml(DEPT_TYPE_LABEL[e.employment_type] || e.employment_type || '—')}</span>
+              <span class="mac-pill">${escHtml(DEPT_TYPE_LABEL[e.employment_type] || e.employment_type || '-')}</span>
             </span>
           </div>`).join('') || '<div class="mac-row mac-muted-row">No one is in this department yet. Put people in it from Settings → Users (or HR Management).</div>'}
           ${employees.length ? '<div class="mac-row mac-muted-row" id="crm-dept-emp-empty" style="display:none">No matching employees</div>' : ''}
@@ -82252,9 +82253,9 @@ else:
       const q = (filter || '').trim().toLowerCase();
       const items = employees.filter(e => !q || [e.name, e.email, e.employee_id, e.job_title]
         .some(v => v && String(v).toLowerCase().includes(q)));
-      list.innerHTML = `<div class="cat-combo-item" data-id="" data-name="">— Not assigned —</div>`
+      list.innerHTML = `<div class="cat-combo-item" data-id="" data-name="">- Not assigned -</div>`
         + items.map(e => `<div class="cat-combo-item${String(e.id) === hidden.value ? ' active' : ''}" data-id="${e.id}" data-name="${escHtml(e.name || '')}">
-            ${escHtml(e.name || '—')}${e.job_title ? ' · ' + escHtml(e.job_title) : ''}
+            ${escHtml(e.name || '-')}${e.job_title ? ' · ' + escHtml(e.job_title) : ''}
             ${e.email ? `<div style="font-size:11px;opacity:.7">${escHtml(e.email)}</div>` : ''}
           </div>`).join('')
         + (!items.length && q ? '<div class="cat-combo-empty">No matching people</div>' : '');
@@ -82425,7 +82426,7 @@ else:
     _crmInbox = res.body.data;
     $('#crm-inbox-subtitle').textContent = _crmInbox.intake_project
       ? `Intake pipeline: ${_crmInbox.intake_project.name}`
-      : 'No intake pipeline set — new leads stay where they are entered';
+      : 'No intake pipeline set - new leads stay where they are entered';
     _crmRenderInboxTabs();
     _crmRenderInboxList();
     if (!_crmInbox.leads.some(l => l.id === _crmInboxLeadId)) _crmInboxLeadId = _crmInbox.leads[0]?.id ?? null;
@@ -82441,7 +82442,7 @@ else:
   function _crmRenderInboxList() {
     const list = $('#crm-inbox-list');
     if (!_crmInbox.leads.length) {
-      list.innerHTML = `<span class="crm-perms-muted">${_crmInboxQ ? 'No leads match your search.' : 'Nothing waiting — the inbox is empty.'}</span>`;
+      list.innerHTML = `<span class="crm-perms-muted">${_crmInboxQ ? 'No leads match your search.' : 'Nothing waiting - the inbox is empty.'}</span>`;
       return;
     }
     list.innerHTML = _crmInbox.leads.map(l => {
@@ -82451,7 +82452,7 @@ else:
         <span class="crm-perms-avatar">${escHtml(_crmInitials(l.name))}</span>
         <span class="crm-perms-user-info">
           <span class="crm-perms-user-name" style="display:block">${escHtml(l.name)}</span>
-          <span class="crm-perms-user-sub" style="display:block">${escHtml(l.phone || l.email || '—')} · ${escHtml(l.source_label || '')} · ${_crmAgo(l.created_at)}</span>
+          <span class="crm-perms-user-sub" style="display:block">${escHtml(l.phone || l.email || '-')} · ${escHtml(l.source_label || '')} · ${_crmAgo(l.created_at)}</span>
         </span>
         ${tag}
       </button>`;
@@ -82536,7 +82537,7 @@ else:
 
       ${can.forward ? `<div class="crm-org-box">
         <div class="crm-perms-section-title" style="margin:0">${l.in_intake ? 'Forward' : 'Move to another department'}</div>
-        ${l.in_intake ? '' : `<div class="crm-perms-muted"><i class="fa fa-circle-info"></i> Already forwarded — this lead is in the
+        ${l.in_intake ? '' : `<div class="crm-perms-muted"><i class="fa fa-circle-info"></i> Already forwarded - this lead is in the
           <strong>${escHtml(l.project?.name || '')}</strong> pipeline. It is here only to review the flag; use <em>Mark reviewed</em> or <em>Merge</em>.</div>`}
         ${targets.length ? `<div class="crm-inbox-grid">
           <label>Department<select class="po-field-input" id="crm-inbox-dept">
@@ -82707,7 +82708,7 @@ else:
     $('#crm-import-file').textContent = [
       _crmImpLocked ? `Into ${_crmImpLocked.name}` : '',
       _crmImp ? `${_crmImp.file_name} · ${_crmImp.format_label}` : '',
-    ].filter(Boolean).join(' — ');
+    ].filter(Boolean).join(' - ');
   }
 
   function _crmImpStatus(status) {
@@ -82737,7 +82738,7 @@ else:
           <td>${_crmAgo(i.created_at)}${i.user_name ? `<br><span class="crm-perms-muted">${escHtml(i.user_name)}</span>` : ''}</td>
           <td>${escHtml(i.file_name)}<br><span class="crm-perms-muted">${escHtml(i.format_label)} · ${i.total_rows} rows</span></td>
           <td>${escHtml(i.source_label || i.source)}</td>
-          <td>${i.groups ? _crmImpGroupsLabel(i.groups) : escHtml(i.project?.name || '—')}</td>
+          <td>${i.groups ? _crmImpGroupsLabel(i.groups) : escHtml(i.project?.name || '-')}</td>
           <td>${_crmImpStatus(i.status)}${i.error ? `<br><span class="crm-imp-warn">${escHtml(i.error)}</span>` : ''}</td>
           <td>${i.created_count}</td><td>${i.duplicate_count}</td><td>${i.skipped_count}</td><td>${i.failed_count}</td>
           <td>${i.has_error_rows ? `<button type="button" class="po-btn-ghost" data-imp-errors="${i.id}" title="Download the rows that failed"><i class="fa fa-download"></i> Errors</button>` : ''}</td>
@@ -82757,13 +82758,13 @@ else:
       <div class="crm-imp-help">
         <div><strong><span class="crm-imp-help-icon crm-imp-help-icon--plain"><i class="fa fa-file-csv"></i></span> CSV template</strong>
           Columns: name, phone, email, company, source, product_interest, date, notes. Each lead needs a phone or an email.
-          Optional department and division columns split the leads — without a department column you choose it.</div>
+          Optional department and division columns split the leads - without a department column you choose it.</div>
         <div><strong><span class="crm-imp-help-icon" style="--tile:#ea4335"><i class="fa-brands fa-google"></i></span> Google Forms</strong>
           Open the form's responses sheet → File → Download → CSV, and upload it as it is. Each question becomes a field or a line in the notes.</div>
         <div><strong><span class="crm-imp-help-icon" style="--tile:#1877f2"><i class="fa-brands fa-facebook-f"></i></span> Facebook / Instagram Lead Ads</strong>
           Meta Business Suite → Leads Center (or the page's Lead Ads forms) → Download CSV. Instagram leads are recognised from the platform column.</div>
       </div>
-      <div class="crm-imp-note"><i class="fa fa-circle-info"></i> Uploading a newer export of the same form only adds the new responses — rows imported before are skipped.</div>
+      <div class="crm-imp-note"><i class="fa fa-circle-info"></i> Uploading a newer export of the same form only adds the new responses - rows imported before are skipped.</div>
       <div class="mac-section">
         <div class="mac-section-title">Recent imports</div>
         ${history}
@@ -82832,7 +82833,7 @@ else:
 
     $('#crm-import-body').innerHTML = `
       <div class="crm-perms-muted">
-        <strong>${imp.total_rows.toLocaleString()}</strong> rows found. Detected as <strong>${escHtml(imp.format_label)}</strong> —
+        <strong>${imp.total_rows.toLocaleString()}</strong> rows found. Detected as <strong>${escHtml(imp.format_label)}</strong> -
         check what each column holds. Columns set to <em>Add to notes</em> are kept on the lead as “Column: answer”.
       </div>
       <div class="mac-section">
@@ -82883,7 +82884,7 @@ else:
     $('#crm-imp-split-why').textContent = dept && div ? 'The file has department and division columns'
       : dept ? 'The file has a department column' : 'The file has a division column but no department';
     $('#crm-imp-split-how').innerHTML = '<i class="fa fa-sitemap"></i> ' + (dept
-      ? 'Per department — you choose the department and relation for each in the next step'
+      ? 'Per department - you choose the department and relation for each in the next step'
       : 'You choose which department these leads belong to, and match the divisions, in the next step');
     const btn = $('#crm-import-footer [data-imp-preview]');
     if (btn) btn.innerHTML = split ? `Next: ${dept ? 'Departments' : 'Department & divisions'} <i class="fa fa-arrow-right"></i>` : '<i class="fa fa-eye"></i> Preview';
@@ -83089,7 +83090,7 @@ else:
       const nNew = state.filter(x => x.div === 'new').length, nMatch = state.filter(x => /^\d+$/.test(x.div)).length;
       const summary = [nMatch && `${nMatch} matched`, nNew && `${nNew} new`, state.length - nMatch - nNew && `${state.length - nMatch - nNew} without division`].filter(Boolean).join(' · ');
       return `<tr class="crm-imp-divrow"><td colspan="3"><div class="crm-imp-divs">
-        <div class="crm-imp-divs-head"><i class="fa fa-layer-group"></i> Divisions in ${escHtml(deptName || '')}<span class="crm-perms-muted">${count} — ${summary}</span></div>
+        <div class="crm-imp-divs-head"><i class="fa fa-layer-group"></i> Divisions in ${escHtml(deptName || '')}<span class="crm-perms-muted">${count} - ${summary}</span></div>
         ${g.divisions.map((v, j) => {
           const x = state[j];
           const known = x.div === 'new' && opts.some(o => o.name.toLowerCase() === x.name.trim().toLowerCase());
@@ -83107,10 +83108,10 @@ else:
               x.div === 'new' ? `<input class="po-field-input" data-imp-gdiv-name="${i}:${j}" maxlength="100" value="${escHtml(x.name)}" placeholder="Division name">` : ''}
               <span class="crm-imp-div-tag ${tag[0]}">${tag[1]}</span>
             </div>
-            ${known ? '<div class="crm-imp-warn"><i class="fa fa-triangle-exclamation"></i> This division already exists — choose it from the list.</div>' : ''}
+            ${known ? '<div class="crm-imp-warn"><i class="fa fa-triangle-exclamation"></i> This division already exists - choose it from the list.</div>' : ''}
           </div>`;
         }).join('')}
-        ${!d.can_create_divisions && state.some(x => !x.div) ? '<div class="crm-imp-divs-foot crm-perms-muted"><i class="fa fa-lock"></i> Only the business owner or an admin can create divisions — values without a match are imported without one.</div>' : ''}
+        ${!d.can_create_divisions && state.some(x => !x.div) ? '<div class="crm-imp-divs-foot crm-perms-muted"><i class="fa fa-lock"></i> Only the business owner or an admin can create divisions - values without a match are imported without one.</div>' : ''}
       </div></td></tr>`;
     };
 
@@ -83119,7 +83120,7 @@ else:
       const skip = c.dept === 'skip';
       const rels = _crmImpRelOptions(c.dept);
       const deptOpts = [
-        ['', '— No department —'],
+        ['', '- No department -'],
         ...d.departments.map(x => [String(x.id), x.name]),
         ...(d.can_create_departments && (g.value || whole || c.dept === 'new') && (!exact(g.value) || c.dept === 'new')
           ? [['new', g.value ? `+ Create department “${g.value}”` : '+ Create a new department']] : []),
@@ -83136,7 +83137,7 @@ else:
           ${c.dept === 'new' ? `<input class="po-field-input" data-imp-gdept-name="${i}" maxlength="100" value="${escHtml(c.deptName)}" placeholder="Department name">` : ''}
         </td>
         <td>${skip ? '<span class="crm-perms-muted">Not imported</span>' : `
-          ${relOpts.length ? `<select class="po-field-input" data-imp-grel="${i}">${relOpts.map(([v, l]) => `<option value="${v}"${v === c.rel ? ' selected' : ''}>${escHtml(l)}</option>`).join('')}</select>` : '<span class="crm-imp-warn">No relation you can import into — create one first.</span>'}
+          ${relOpts.length ? `<select class="po-field-input" data-imp-grel="${i}">${relOpts.map(([v, l]) => `<option value="${v}"${v === c.rel ? ' selected' : ''}>${escHtml(l)}</option>`).join('')}</select>` : '<span class="crm-imp-warn">No relation you can import into - create one first.</span>'}
           ${c.rel === 'new' ? `<input class="po-field-input" data-imp-grel-name="${i}" maxlength="150" value="${escHtml(c.relName)}" placeholder="Relation name">` : ''}`}
         </td>
       </tr>${divRow(g, i)}`;
@@ -83146,13 +83147,13 @@ else:
     $('#crm-import-body').innerHTML = `
       <div class="crm-perms-muted">
         ${whole
-          ? `<strong>${rows.toLocaleString()}</strong> rows. The file has no department column — <strong>choose which department these leads belong to</strong> and the relation they go into, or create them.`
+          ? `<strong>${rows.toLocaleString()}</strong> rows. The file has no department column - <strong>choose which department these leads belong to</strong> and the relation they go into, or create them.`
           : `<strong>${rows.toLocaleString()}</strong> rows in <strong>${d.groups.filter(g => g.value).length}</strong> departments.
-             Choose the department and relation each department's rows go into — or create them.`}
+             Choose the department and relation each department's rows go into - or create them.`}
         ${hasDivs ? 'The divisions in the file are matched to the department\'s divisions; create the ones it doesn\'t have yet.' : ''}
         New departments, relations and divisions are only created when you click Import.
       </div>
-      <div class="crm-imp-note"><i class="fa fa-circle-info"></i> Leads go straight into the relation chosen for their department (not the Marketing inbox). The name of a new relation is filled in for you — change it if you like.</div>
+      <div class="crm-imp-note"><i class="fa fa-circle-info"></i> Leads go straight into the relation chosen for their department (not the Marketing inbox). The name of a new relation is filled in for you - change it if you like.</div>
       <table class="crm-imp-table crm-imp-groups">
         <thead><tr><th style="width:24%">${whole ? 'Rows' : 'Department in file'}</th><th style="width:34%">Department</th><th>Relation</th></tr></thead>
         <tbody>${d.groups.map(row).join('')}</tbody>
@@ -83247,7 +83248,7 @@ else:
         <tbody>${groups.map(g => `<tr class="${g.key === _crmImpGroup ? 'sel' : ''}" data-imp-group="${escHtml(g.key)}" title="Show only these rows">
           <td>${deptOf(g)}</td>
           ${g.skip ? '<td colspan="2" class="crm-perms-muted">Not imported</td>' : `
-          <td>${escHtml(g.department_name || '—')}${g.new_department ? '<span class="crm-imp-new">new</span>' : ''}${divsOf(g)}</td>
+          <td>${escHtml(g.department_name || '-')}${g.new_department ? '<span class="crm-imp-new">new</span>' : ''}${divsOf(g)}</td>
           <td>${escHtml(g.relation_name)}${g.new_relation ? '<span class="crm-imp-new">new</span>' : ''}</td>`}
           <td>${g.totals.total}</td><td>${g.totals.ok}</td><td>${g.totals.duplicate}</td><td>${g.totals.error}</td><td>${g.totals.skipped}</td>
         </tr>`).join('')}</tbody></table>` : '';
@@ -83271,8 +83272,8 @@ else:
         <tbody>${shown.map(r => `<tr>
           <td class="crm-perms-muted">${r.row}</td>
           ${groups && !whole ? `<td>${byKey[r.group] ? deptOf(byKey[r.group]) : ''}</td>` : ''}
-          ${withDivs ? `<td>${escHtml(r.division || '—')}</td>` : ''}
-          <td>${escHtml(r.name || '—')}</td>
+          ${withDivs ? `<td>${escHtml(r.division || '-')}</td>` : ''}
+          <td>${escHtml(r.name || '-')}</td>
           <td>${escHtml(r.phone || '')}</td>
           <td>${escHtml(r.email || '')}</td>
           <td>${_crmImpStatus(r.status)}</td>
@@ -83315,7 +83316,7 @@ else:
     $('#crm-import-body').innerHTML = `
       <div style="display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600">${_crmImpStatus(i.status)} ${escHtml(i.file_name)}</div>
       ${running ? `<div class="crm-imp-progress"><div style="width:${pct}%"></div></div>
-        <span class="crm-perms-muted">${i.processed_rows.toLocaleString()} of ${i.total_rows.toLocaleString()} rows — running in the background. You can close this window; the result appears under Recent imports.</span>` : ''}
+        <span class="crm-perms-muted">${i.processed_rows.toLocaleString()} of ${i.total_rows.toLocaleString()} rows - running in the background. You can close this window; the result appears under Recent imports.</span>` : ''}
       ${i.status === 'failed' ? `<div class="svc-form-alert">${escHtml(i.error || 'The import failed.')}</div>` : ''}
       <div class="crm-imp-totals">
         ${total(i.created_count, 'new leads')}
@@ -83356,7 +83357,7 @@ else:
     const res = await window.electronAPI.downloadFile(path, name);
     if (res?.canceled) return;
     if (res?.status !== 200) { toast(res?.message || 'Download failed', 'error'); return; }
-    toast(`Saved ${name} — click to show in folder`, 'info', () => window.electronAPI.showInFolder(res.savedPath));
+    toast(`Saved ${name} - click to show in folder`, 'info', () => window.electronAPI.showInFolder(res.savedPath));
   }
 
   $('#crm-import-modal')?.addEventListener('click', async e => {
@@ -83530,10 +83531,10 @@ else:
     toggleEl.disabled = false;
     if (_pipelineFlow) {
       toggleEl.checked  = !!_pipelineFlow.is_active;
-      statusEl.textContent = `${_pipelineFlow.is_active ? 'Active' : 'Inactive'} — "${_pipelineFlow.name}"`;
+      statusEl.textContent = `${_pipelineFlow.is_active ? 'Active' : 'Inactive'} - "${_pipelineFlow.name}"`;
     } else {
       toggleEl.checked = false;
-      statusEl.textContent = 'No automation flow linked yet — click "Automation Flow" to create one.';
+      statusEl.textContent = 'No automation flow linked yet - click "Automation Flow" to create one.';
     }
   }
 
@@ -83558,7 +83559,7 @@ else:
     if (res.status === 200) {
       _pipelineFlow = res.body.data;
       toggleEl.checked = !!_pipelineFlow.is_active;
-      statusEl.textContent = `${_pipelineFlow.is_active ? 'Active' : 'Inactive'} — "${_pipelineFlow.name}"`;
+      statusEl.textContent = `${_pipelineFlow.is_active ? 'Active' : 'Inactive'} - "${_pipelineFlow.name}"`;
       toast(`Pipeline automation ${_pipelineFlow.is_active ? 'activated' : 'deactivated'}.`, 'success');
       _renderStagesList();
     } else {
@@ -83572,7 +83573,7 @@ else:
     statusEl.textContent = 'Creating automation flow…';
     const relationName = _crmProjects.find(p => p.id === _crmProjectId)?.name || `Relation #${_crmProjectId}`;
     const res = await API.automationCreate({
-      name: `Pipeline Automation — ${relationName}`,
+      name: `Pipeline Automation - ${relationName}`,
       description: 'Triggers when a lead changes stage in this pipeline.',
       trigger_type: PIPELINE_AUTOMATION_TRIGGER,
       trigger_config: { relation_id: _crmProjectId },
@@ -83581,10 +83582,10 @@ else:
     if (res.status === 201) {
       _pipelineFlow = res.body.data;
       $('#crm-stages-automation-toggle').checked = !!_pipelineFlow.is_active;
-      statusEl.textContent = `${_pipelineFlow.is_active ? 'Active' : 'Inactive'} — "${_pipelineFlow.name}"`;
+      statusEl.textContent = `${_pipelineFlow.is_active ? 'Active' : 'Inactive'} - "${_pipelineFlow.name}"`;
       _renderStagesList();
     } else {
-      statusEl.textContent = 'No automation flow linked yet — click "Automation Flow" to create one.';
+      statusEl.textContent = 'No automation flow linked yet - click "Automation Flow" to create one.';
       toast(res.body?.message || 'Failed to create automation flow.', 'error');
     }
   }
@@ -83746,7 +83747,7 @@ else:
     _renderStageTemplates();
     $('#crm-stages-footer-note').textContent = _stageListData.length ? 'Tip: double-click a stage to edit it' : '';
     if (_stageListData.length === 0) {
-      list.innerHTML = '<p style="font-size:12px;color:var(--text-muted);text-align:center;padding:10px 0">No stages yet — pick a template on the right to add one.</p>';
+      list.innerHTML = '<p style="font-size:12px;color:var(--text-muted);text-align:center;padding:10px 0">No stages yet - pick a template on the right to add one.</p>';
       _updateStageBulkBar();
       return;
     }
@@ -83903,7 +83904,7 @@ else:
     _stageBehaveId = s.id;
     const st = _crmStatus(_crmStageStatusKey(s));
     const lost = s.is_lost || s.system_key === 'lost';
-    $('#crm-stage-behave-title').textContent = `Stage behaviour — ${s.name}`;
+    $('#crm-stage-behave-title').textContent = `Stage behaviour - ${s.name}`;
     $('#crm-stage-behave-alert').style.display = 'none';
     $('#crm-stage-behave-built-hint').textContent = `What this stage does because it counts as “${st?.base_label || st?.label || s.status_label || 'its status'}”.`;
 
@@ -83916,7 +83917,7 @@ else:
             ? `<label class="psm-switch" title="Switch on or off"><input type="checkbox" data-behave-key="${b.key}"${b.on ? ' checked' : ''}><span class="psm-switch-track"></span></label>`
             : '<span class="crm-stg-behave-fixed" title="Part of what this status means - always on"><i class="fa fa-lock"></i> Always on</span>'}
         </div>`).join('')
-      : `<span class="crm-stg-act-hint">No built-in behaviour — it just counts as “${escHtml(st?.base_label || st?.label || 'its status')}” in reports. Add rules below.</span>`;
+      : `<span class="crm-stg-act-hint">No built-in behaviour - it just counts as “${escHtml(st?.base_label || st?.label || 'its status')}” in reports. Add rules below.</span>`;
 
     // Lost stages ask for a lost reason instead (built-in above), so the free-text one is hidden
     $('#crm-stage-behave-reason').checked = !!s.requires_reason || lost;
@@ -84127,29 +84128,29 @@ else:
   const _CRM_STATUS_FALLBACK = [
     ['new',                 'New',                 '#64748b', 'fa-inbox',          'Fresh lead that nobody has picked up yet. Every new lead lands here first.'],
     ['assigned',            'Assigned',            '#0ea5e9', 'fa-user-check',     'A team member now owns the lead but has not reached out yet.'],
-    ['contacted',           'Contacted',           '#3b82f6', 'fa-phone',          'First call, message or email done — the conversation has started.'],
+    ['contacted',           'Contacted',           '#3b82f6', 'fa-phone',          'First call, message or email done - the conversation has started.'],
     ['in_process',          'In Process',          '#6366f1', 'fa-gears',          'Actively working the lead: meetings, site visits, gathering needs.'],
     ['quotation_preparing', 'Quotation Preparing', '#8b5cf6', 'fa-file-pen',       'A quotation is being drafted for this lead.'],
     ['pending_approval',    'Pending Approval',    '#a855f7', 'fa-hourglass-half', 'Automatic: the quotation waits for a manager to approve it.', true],
     ['quotation_sent',      'Quotation Sent',      '#f59e0b', 'fa-paper-plane',    'Automatic: the approved quotation has gone to the customer.', true],
     ['negotiation',         'Negotiation',         '#f97316', 'fa-handshake',      'Discussing price, terms or changes before the customer decides.'],
-    ['on_hold',             'On Hold',             '#94a3b8', 'fa-circle-pause',   'Paused for now — the customer asked to wait or is not ready.'],
+    ['on_hold',             'On Hold',             '#94a3b8', 'fa-circle-pause',   'Paused for now - the customer asked to wait or is not ready.'],
     ['won',                 'Won',                 '#10b981', 'fa-trophy',         'Deal closed. Counts as a win in reports and conversion rates.'],
     ['lost',                'Lost',                '#ef4444', 'fa-circle-xmark',   'Deal did not happen. A lost reason is always asked for.'],
   ].map(([key, label, color, icon, description, reserved]) => ({ key, label, color, icon, description, reserved: !!reserved }));
   // What the system does with a lead in a stage of each status (mirrors LeadStage::STATUS_GUIDE[...][2])
   const _CRM_STATUS_EFFECTS = {
-    new:                 ['Every new lead starts here — added by hand, imported or from the website', 'Waits in the Marketing inbox until someone picks it up', 'Counts as an open lead in reports'],
+    new:                 ['Every new lead starts here - added by hand, imported or from the website', 'Waits in the Marketing inbox until someone picks it up', 'Counts as an open lead in reports'],
     assigned:            ['A lead in "New" moves here by itself when someone is assigned', 'Can also be moved here by hand', 'Counts as an open lead in reports'],
-    contacted:           ['Moved here by hand after the first call, message or email', 'Nothing automatic — it marks progress', 'Counts as an open lead in reports'],
-    in_process:          ['Moved here by hand while the work goes on', 'Nothing automatic — use it for meetings, visits, demos', 'Counts as an open lead in reports'],
+    contacted:           ['Moved here by hand after the first call, message or email', 'Nothing automatic - it marks progress', 'Counts as an open lead in reports'],
+    in_process:          ['Moved here by hand while the work goes on', 'Nothing automatic - use it for meetings, visits, demos', 'Counts as an open lead in reports'],
     quotation_preparing: ['Lead moves here by itself when a quotation is created or revised', 'Comes back here when a manager returns or rejects the quotation', 'Counts as an open lead in reports'],
     pending_approval:    ['Lead moves here by itself when a quotation is sent for approval', 'Managers see it in their approval queue', 'Cannot be moved here by hand (unless you switch that off)'],
-    quotation_sent:      ['Lead moves here by itself when the approved quotation is sent', 'Lead score goes up — it shows as a warmer lead', 'Cannot be moved here by hand (unless you switch that off)'],
-    negotiation:         ['Lead moves here by itself when the customer asks for a discount', 'Can also be moved here by hand', 'Lead score goes up — it shows as a warmer lead'],
-    on_hold:             ['Turns on the "Put on hold" button on each lead', 'Remembers the stage it came from — "Resume" takes it back there', 'Still an open lead — not counted as lost'],
-    won:                 ['Closes the lead — it leaves the open list', 'Counts as a win; its deal value adds to won revenue', 'Can be reopened later if needed'],
-    lost:                ['Closes the lead — it leaves the open list', 'Asks for a reason from your lost-reason list (can be made optional)', 'Counts as a loss in reports; can be reopened later'],
+    quotation_sent:      ['Lead moves here by itself when the approved quotation is sent', 'Lead score goes up - it shows as a warmer lead', 'Cannot be moved here by hand (unless you switch that off)'],
+    negotiation:         ['Lead moves here by itself when the customer asks for a discount', 'Can also be moved here by hand', 'Lead score goes up - it shows as a warmer lead'],
+    on_hold:             ['Turns on the "Put on hold" button on each lead', 'Remembers the stage it came from - "Resume" takes it back there', 'Still an open lead - not counted as lost'],
+    won:                 ['Closes the lead - it leaves the open list', 'Counts as a win; its deal value adds to won revenue', 'Can be reopened later if needed'],
+    lost:                ['Closes the lead - it leaves the open list', 'Asks for a reason from your lost-reason list (can be made optional)', 'Counts as a loss in reports; can be reopened later'],
   };
   _CRM_STATUS_FALLBACK.forEach(s => { s.effects = _CRM_STATUS_EFFECTS[s.key]; });
   // A status card's "what happens" lines; the business's own statuses behave like the one they count as
@@ -84167,8 +84168,8 @@ else:
   const _crmCustomStatuses = () => _crmPipeline?.custom_statuses || [];
   // "Custom": none of the statuses fit — the stage's behaviour is ticked in the form instead
   const _CRM_CUSTOM_STAGE = { key: 'custom', label: 'Custom', color: '#7c3aed', icon: 'fa-sliders',
-    description: 'None of these fit? Name it your way and tick how it behaves — approval, lock, won / lost, pause.',
-    effects: ['Nothing happens by itself — only what you tick below', 'Choose if it stays open, closes as won / lost, or pauses', 'Can need approval to enter, or lock the lead'] };
+    description: 'None of these fit? Name it your way and tick how it behaves - approval, lock, won / lost, pause.',
+    effects: ['Nothing happens by itself - only what you tick below', 'Choose if it stays open, closes as won / lost, or pauses', 'Can need approval to enter, or lock the lead'] };
   const _crmStatus = key => key === 'custom' ? _CRM_CUSTOM_STAGE
     : _crmStatuses().find(s => s.key === key) || _crmCustomStatuses().find(s => s.key === key) || null;
   // The status a stage shows: Custom, or its own status when it was made from one that still exists
@@ -84201,7 +84202,7 @@ else:
     // A template pre-fills its label as the name; switching status then renames it until the user types
     _stageForm.nameAuto     = (!editing && !src.name && !preset.custom) ? st.label : '';
 
-    $('#crm-stage-form-title').textContent = editing ? `Edit Stage — ${stage.name}` : (preset.custom ? 'Custom Stage' : 'Add Stage');
+    $('#crm-stage-form-title').textContent = editing ? `Edit Stage - ${stage.name}` : (preset.custom ? 'Custom Stage' : 'Add Stage');
     $('#crm-stage-form-title-icon').className = `fa ${editing ? 'fa-pen' : 'fa-plus'}`;
     $('#crm-stage-form-save').innerHTML = `<i class="fa fa-check"></i> ${editing ? 'Save Stage' : 'Add Stage'}`;
     $('#crm-stage-form-alert').style.display = 'none';
@@ -84320,9 +84321,9 @@ else:
       + (r.task ? flag('fa-square-check', `Creates a task: ${r.task.title} (due in ${r.task.due_days} day${r.task.due_days === 1 ? '' : 's'})`) : '')
       + (notifies ? flag('fa-bell', 'Notifies people when a lead moves here') : '')
       + (r.assign_user_ids?.length ? flag('fa-user-plus', `Assigns ${r.assign_user_ids.length} ${r.assign_user_ids.length === 1 ? 'person' : 'people'} to the lead`) : '')
-      + (r.needs_approval ? flag('fa-shield-halved', 'Must be approved — the head approves moves into this stage') : '')
-      + (r.locks_lead ? flag('fa-lock', 'Locks the lead — only the head or an admin can edit or move it here') : '')
-      + (r.no_skip ? flag('fa-arrow-right-to-bracket', 'No skipping — leads enter only from the stage before') : '')
+      + (r.needs_approval ? flag('fa-shield-halved', 'Must be approved - the head approves moves into this stage') : '')
+      + (r.locks_lead ? flag('fa-lock', 'Locks the lead - only the head or an admin can edit or move it here') : '')
+      + (r.no_skip ? flag('fa-arrow-right-to-bracket', 'No skipping - leads enter only from the stage before') : '')
       + (r.exit_checklist?.length ? flag('fa-clipboard-list', `Checklist before leaving: ${r.exit_checklist.join(', ')}`) : '')
       + (r.max_days ? flag('fa-stopwatch', `Flags leads here longer than ${r.max_days} day${r.max_days === 1 ? '' : 's'}`) : '');
   }
@@ -84415,7 +84416,7 @@ else:
       + card(_CRM_CUSTOM_STAGE).replace('class="crm-stg-tpl"', 'class="crm-stg-tpl crm-stg-tpl--custom-pick"')
       + '<div class="crm-stg-tpl-group">Your statuses</div>'
       + own.map(card).join('')
-      + `<button type="button" class="crm-stg-tpl crm-stg-tpl--new" data-cstatus-new><i class="fa fa-plus"></i> New status${own.length ? '' : ' — make your own, e.g. "Site Visit"'}</button>`;
+      + `<button type="button" class="crm-stg-tpl crm-stg-tpl--new" data-cstatus-new><i class="fa fa-plus"></i> New status${own.length ? '' : ' - make your own, e.g. "Site Visit"'}</button>`;
     $('#crm-stage-form-swatches').innerHTML = _STAGE_SWATCHES.map(c =>
       `<button type="button" class="crm-stg-swatch-btn" data-stage-swatch="${c}" style="background:${c}" title="${c}"></button>`).join('');
   }
@@ -84448,8 +84449,8 @@ else:
     const lost = base === 'lost';
     if (lost) reason.checked = true;
     reason.disabled = lost;
-    hint.textContent = lost ? '— lost stages always ask for a lost reason'
-      : base === 'on_hold' ? '— handy here, so the team knows why it is paused' : '';
+    hint.textContent = lost ? '- lost stages always ask for a lost reason'
+      : base === 'on_hold' ? '- handy here, so the team knows why it is paused' : '';
   }
   $('#crm-stage-form-outcome')?.addEventListener('change', _syncStageReasonHint);
 
@@ -84498,13 +84499,13 @@ else:
   function _openCustomStatus(st) {
     _cstatusEditing = st;
     _cstatusIcon = st?.icon || 'fa-star';
-    $('#crm-cstatus-title').textContent = st ? `Edit status — ${st.label}` : 'New status';
+    $('#crm-cstatus-title').textContent = st ? `Edit status - ${st.label}` : 'New status';
     $('#crm-cstatus-alert').style.display = 'none';
     $('#crm-cstatus-name').value = st?.label || '';
     $('#crm-cstatus-color').value = st?.color || '#6366f1';
     $('#crm-cstatus-desc').value = st?.note || '';
     $('#crm-cstatus-base').innerHTML = _crmStatuses().filter(s => !s.reserved).map(s =>
-      `<option value="${s.key}"${s.key === (st?.base_key || _crmBaseKey(_stageForm.status) || 'in_process') ? ' selected' : ''}>${escHtml(s.label)} — ${escHtml(s.description)}</option>`).join('');
+      `<option value="${s.key}"${s.key === (st?.base_key || _crmBaseKey(_stageForm.status) || 'in_process') ? ' selected' : ''}>${escHtml(s.label)} - ${escHtml(s.description)}</option>`).join('');
     $('#crm-cstatus-reason').checked = !!st?.requires_reason;
     // New: take the actions set in the stage form; edit: keep its own unless asked to replace them
     $('#crm-cstatus-rules').checked = !st;
@@ -84577,7 +84578,7 @@ else:
       return;
     }
     _closeCustomStatus();
-    toast(_cstatusEditing ? 'Status updated.' : `Status "${name}" created — it is now a template in every pipeline.`, 'success');
+    toast(_cstatusEditing ? 'Status updated.' : `Status "${name}" created - it is now a template in every pipeline.`, 'success');
     await _reloadCustomStatuses();
     // A new status is picked for the stage being made
     if (!_cstatusEditing && res.body?.data?.key) _setStageFormStatus(res.body.data.key);
@@ -84848,13 +84849,13 @@ else:
       const rows = g.leads.map(lead => {
         if (_crmCustomDataSourceFilter && (lead.source || '') !== _crmCustomDataSourceFilter) return '';
         const cells = fieldBlocks.map(b => _crmLeadFieldValue(b, lead));
-        const submitted = lead.created_at ? new Date(lead.created_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+        const submitted = lead.created_at ? new Date(lead.created_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '-';
         const searchText = [...cells, lead.stage_name, _crmSource(lead.source)?.label, submitted].join(' ').toLowerCase();
         if (q && !searchText.includes(q)) return '';
         return `
           <tr data-lead-id="${lead.id}" style="cursor:pointer">
-            ${cells.map(v => `<td>${v ? escHtml(v) : '<span style="color:var(--text-muted)">—</span>'}</td>`).join('')}
-            <td>${_crmSourceBadge(lead.source) || '<span style="color:var(--text-muted)">—</span>'}</td>
+            ${cells.map(v => `<td>${v ? escHtml(v) : '<span style="color:var(--text-muted)">-</span>'}</td>`).join('')}
+            <td>${_crmSourceBadge(lead.source) || '<span style="color:var(--text-muted)">-</span>'}</td>
             <td>${lead.stage_name ? escHtml(lead.stage_name) : '<span style="color:var(--text-muted)">Unstaged</span>'}</td>
             <td style="color:var(--text-muted);font-size:11px;white-space:nowrap">${submitted}</td>
             <td style="text-align:right"><button class="crm-card-btn" data-customdata-view="${lead.id}" title="View / edit"><i class="fa fa-pen"></i></button></td>
@@ -84968,13 +84969,13 @@ else:
       body.innerHTML = _crmRelationContacts.map(c => `
         <tr>
           <td><strong>${escHtml(c.name)}</strong>${c.is_customer ? ' <i class="fa fa-circle-check" style="color:var(--accent);font-size:10px" title="Existing customer"></i>' : ''}</td>
-          <td>${c.company ? escHtml(c.company) : '<span style="color:var(--text-muted)">—</span>'}</td>
-          <td>${c.phone ? escHtml(c.phone) : '<span style="color:var(--text-muted)">—</span>'}</td>
-          <td>${c.email ? escHtml(c.email) : '<span style="color:var(--text-muted)">—</span>'}</td>
-          <td>${_crmSourceBadge(c.source) || '<span style="color:var(--text-muted)">—</span>'}</td>
+          <td>${c.company ? escHtml(c.company) : '<span style="color:var(--text-muted)">-</span>'}</td>
+          <td>${c.phone ? escHtml(c.phone) : '<span style="color:var(--text-muted)">-</span>'}</td>
+          <td>${c.email ? escHtml(c.email) : '<span style="color:var(--text-muted)">-</span>'}</td>
+          <td>${_crmSourceBadge(c.source) || '<span style="color:var(--text-muted)">-</span>'}</td>
           <td>${c.stage_name ? escHtml(c.stage_name) : '<span style="color:var(--text-muted)">Unstaged</span>'}</td>
-          <td>${c.open_tasks > 0 ? `<span class="crm-badge-open">${c.open_tasks}</span>` : '<span style="color:var(--text-muted)">—</span>'}</td>
-          <td style="color:var(--text-muted);font-size:11px">${c.last_activity ? new Date(c.last_activity).toLocaleDateString(undefined, {day:'numeric',month:'short',year:'numeric'}) : '—'}</td>
+          <td>${c.open_tasks > 0 ? `<span class="crm-badge-open">${c.open_tasks}</span>` : '<span style="color:var(--text-muted)">-</span>'}</td>
+          <td style="color:var(--text-muted);font-size:11px">${c.last_activity ? new Date(c.last_activity).toLocaleDateString(undefined, {day:'numeric',month:'short',year:'numeric'}) : '-'}</td>
         </tr>`).join('');
     }
   }
@@ -85261,7 +85262,7 @@ else:
   function _blockSnippet(block) {
     if (block.type === 'heading') return escHtml(block.text || 'Heading');
     if (block.type === 'text')    return escHtml(block.text || 'Text block');
-    if (block.type === 'divider') return '————';
+    if (block.type === 'divider') return '----';
     if (block.type === 'field') {
       const fieldLabel = block.label || block.field || 'Field';
       const req = block.required ? ' *' : '';

@@ -1,0 +1,207 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   CRM on a phone: overview, relations, tasks, dashboard, one lead and the CRM
+   windows. Loaded after the other phone files; the same 640px limit, so the
+   desktop app is not touched.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+@media (max-width: 640px) {
+  /* ── Overview ── */
+  #crm-ov-stats > .pm-stat-tile:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  #crm-overview-view .pm-ov-viewall-btn { min-height: 36px; padding: 0 4px; }
+  #crm-overview-view .crm-guide-link { min-height: 34px; }
+
+  /* ── Relation cards: icon beside the name, delete in the corner (it only showed under a mouse) ── */
+  #panel-crm .crm-relation-card { display: grid; grid-template-columns: 42px minmax(0, 1fr); gap: 12px; align-items: center; }
+  #panel-crm .crm-relation-card-body { padding-right: 36px; }
+  #panel-crm .crm-relation-card-count { grid-column: 1 / -1; }
+  #panel-crm .crm-relation-card-delete { width: 36px; height: 36px; opacity: 1; }
+  #crm-relation-first-btn { min-height: 42px; }
+
+  /* ── One relation: back, its badge, then hide and delete as icons, so the bar stays one row ── */
+  .crm-relation-bar .crm-relation-dept { display: none !important; }
+  #crm-relation-hero-toggle, #crm-relation-delete-btn { flex: 0 0 40px !important; width: 40px; padding: 0 !important; justify-content: center; gap: 0; font-size: 0 !important; }
+  #crm-relation-hero-toggle > span { display: none; }
+  #crm-relation-hero-toggle i, #crm-relation-delete-btn i { font-size: 14px; }
+  #crm-relation-pane-pipeline :is(.crm-card-btn, .crm-col-more) { min-width: 34px; min-height: 34px; display: inline-flex; align-items: center; justify-content: center; }
+  #crm-relation-pane-history #crm-history-source { max-width: none !important; }
+
+  /* ── Contacts: an email needs more room than a phone number ── */
+  #crm-contacts-view table.phone-cards > tbody > tr { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
+
+  /* ── Tasks: the tick box before the name, delete after it ── */
+  #crm-tasks-view > .finance-toolbar { flex-wrap: nowrap; }
+  #crm-tasks-view .svc-chip-bar { flex: 1 1 0; width: auto; }
+  #crm-tasks-view .svc-chip { height: 36px; padding: 0 11px; }
+  #crm-tasks-new-btn { height: 38px; padding: 0 12px !important; }
+  #crm-tasks-table.phone-cards > tbody > tr:not(:has(> [colspan])) { grid-template-columns: 22px minmax(0, 1fr) minmax(0, 1fr) 38px; row-gap: 4px; align-items: center; }
+  #crm-tasks-table.phone-cards > tbody > tr > td:nth-child(1):not([colspan]) { grid-area: 1 / 1; line-height: 0; }
+  #crm-tasks-table.phone-cards > tbody > tr > td:nth-child(2) { grid-area: 1 / 2 / auto / 4; max-width: none !important; white-space: normal !important; overflow-wrap: anywhere; }
+  #crm-tasks-table.phone-cards > tbody > tr > td:nth-child(3) { grid-area: 2 / 2 / auto / -1; }
+  #crm-tasks-table.phone-cards > tbody > tr > td:nth-child(4) { grid-area: 3 / 2; }
+  #crm-tasks-table.phone-cards > tbody > tr > td:nth-child(5) { grid-area: 3 / 3 / auto / -1; }
+  #crm-tasks-table.phone-cards > tbody > tr > td:nth-child(6) { grid-area: 1 / 4; }
+  #crm-tasks-table .crm-task-check { width: 22px; height: 22px; margin: 0; }
+  #crm-tasks-table .crm-task-del-btn { width: 38px; height: 38px; padding: 0; }
+
+  /* ── Dashboard: the note under a card's title, not squeezed beside it ── */
+  #crm-dashboard-view .crm-dash-card-head { flex-wrap: wrap; gap: 4px 8px; }
+  #crm-dashboard-view .crm-dash-card-sub { font-weight: 400; }
+  #crm-dashboard-view .crm-dash-att-head button { min-height: 32px; }
+  #crm-dashboard-view .crm-dash-hero { padding: 16px; }
+  #crm-dashboard-view .crm-dash-hero-label { gap: 8px; line-height: 1.25; }
+  #crm-dashboard-view .crm-dash-card :is(.crm-dash-seg, .crm-fm-seg, .crm-seg) button { min-height: 32px; }
+
+  /* ── One lead: buttons and filters big enough to tap ── */
+  .crm-lead-view-body .po-btn-ghost, .crm-lead-view-body .crm-ws-assign-btn { min-height: 38px; }
+  .crm-lead-view-body > div > .po-btn-ghost { flex: 1 1 auto; justify-content: center; }
+  .crm-lead-view-head .crm-card-customer-badge { min-height: 24px; padding: 0 8px; }
+  .crm-lead-view-shell .crm-lv-edit-btn { min-width: 34px; min-height: 34px; margin: -8px -8px -8px 2px; opacity: .7; }
+  .crm-lead-view-shell .crm-tl-toggle { min-height: 34px; }
+  .crm-lead-view-shell .crm-ws-filter { min-height: 34px; padding: 0 14px; }
+  .crm-lead-view-shell .crm-fm-upload { height: 38px; padding: 0 14px; white-space: nowrap; }
+  .crm-lead-view-shell .crm-tk-del, .crm-lead-view-shell .crm-fm-act { min-width: 36px; min-height: 36px; }
+
+  /* A tab's filters: one swipe row, the search under it, then the lists and the button */
+  .crm-lead-view-shell .crm-fm-bar { gap: 8px; }
+  .crm-lead-view-shell .crm-fm-bar > .crm-fm-spacer, .crm-qtl-head > .crm-fm-spacer { display: none; }
+  .crm-lead-view-shell .crm-fm-seg { flex: 0 1 auto; flex-wrap: nowrap; min-width: 0; max-width: 100%; box-sizing: border-box; overflow-x: auto; scrollbar-width: none; }
+  .crm-lead-view-shell .crm-fm-seg::-webkit-scrollbar { display: none; }
+  .crm-lead-view-shell .crm-fm-seg > button { flex: none; height: 34px; }
+  .crm-lead-view-shell .crm-fm-seg--icons { flex: none; }
+  .crm-lead-view-shell .crm-fm-seg--icons > button { width: 36px; }
+  .crm-lead-view-shell .crm-fm-bar > .crm-fm-seg:first-child { order: -2; }
+  .crm-lead-view-shell .crm-fm-bar > phone-arrow { order: -2; }
+  .crm-lead-view-shell .crm-fm-bar > .crm-fm-search { order: -1; flex: 1 1 100%; width: auto; box-sizing: border-box; }
+  .crm-lead-view-shell :is(.crm-fm-search, .crm-fm-pop) { height: 38px; border-radius: 10px; }
+  .crm-lead-view-shell .crm-fm-bar > .crm-fm-pop { flex: 1 1 0; min-width: 0; }
+  .crm-lead-view-shell .crm-fm-bar > .crm-fm-pop > select { flex: 1 1 0; min-width: 0; max-width: none; text-overflow: ellipsis; }
+  .crm-qtl-head { flex-wrap: nowrap; align-items: flex-start; gap: 12px; }
+  .crm-qtl-head > .crm-qtl-head-txt { flex: 1 1 0; min-width: 0; }
+  .crm-qtl-head > button { flex: none; }
+
+  .crm-lead-view-shell .crm-lead-view-grid--edit .po-field-input:not(textarea) { min-height: 42px; border-radius: 10px; }
+
+  /* Messages: nothing above the tabs but the name, so the box to write in stays in sight */
+  #crm-lead-view-body:has(.crm-chat) > div:has(> .po-btn-ghost),
+  #crm-lead-view-body:has(.crm-chat) .crm-lead-view-sub > span:not(.crm-lead-view-stage) { display: none !important; }
+  #crm-lead-view-body:has(.crm-chat) > .crm-ws-panel { flex: 1 1 0; min-height: 300px; }
+  .crm-lead-view-shell .crm-chat { min-height: 0; }
+  .crm-lead-view-shell .crm-chat-find { flex-wrap: nowrap; padding: 8px 12px; gap: 8px; }
+  .crm-lead-view-shell .crm-chat-find-q { flex: 1 1 0; width: auto; min-width: 0; }
+  .crm-lead-view-shell .crm-chat-find-date { flex: none; width: auto; min-height: 38px; box-sizing: border-box; }
+  .crm-lead-view-shell .crm-chat-find-date > input { width: 128px; }
+  .crm-lead-view-shell .crm-chat-find-date > i { display: none; }
+  .crm-lead-view-shell .crm-chat-foot > span:last-child:not(:first-child) { display: none; } /* keyboard shortcuts */
+  .crm-lead-view-shell .crm-chat-act { min-height: 32px; padding: 0 3px; }
+
+  /* Quotations: the three totals side by side */
+  .crm-qtl-stats { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 8px !important; }
+  .crm-qtl-stat { padding: 10px; }
+  .crm-qtl-stat > span { display: none; }
+  .crm-qtl-stat > div { flex: 1; }
+  .crm-qtl-stat small { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .crm-qtl-stat b { font-size: 15px; white-space: normal; overflow-wrap: anywhere; }
+  .crm-qtl-more { min-height: 38px; }
+  .crm-qtx-actions > .crm-fm-spacer { display: none; }
+  .crm-qtx-actions > .crm-qtx-btn { flex: 1 1 calc(50% - 8px); min-height: 42px; justify-content: center; }
+  .crm-lead-view-shell .crm-qtx-back { min-height: 36px; }
+
+  /* ── Quotation editor ── */
+  #crm-qt-edit-modal .crm-qtx-card-h:has(> #crm-qt-cust-badge) { flex-wrap: wrap; }
+  #crm-qt-edit-modal #crm-qt-cust-badge { flex: 1 1 100%; margin: 0 !important; justify-content: space-between; white-space: nowrap; }
+  #crm-qt-edit-modal .crm-ws-link { min-height: 34px; white-space: nowrap; }
+  #crm-qt-edit-modal label:has(> [data-qt-c="email"]), #crm-qt-edit-modal label:has(> [data-qt-c="phone"]),
+  #crm-qt-edit-modal label:has(> [data-qt-h="prepared_by_phone"]), #crm-qt-edit-modal label:has(> [data-qt-remember]) { grid-column: 1 / -1; }
+  #crm-qt-edit-modal label:has(> [data-qt-remember]) { flex-direction: row !important; align-items: center !important; justify-content: flex-start; gap: 10px !important; min-height: 38px; padding: 0 !important; font-size: 13.5px; }
+  #crm-qt-edit-modal [data-qt-remember] { width: 20px; height: 20px; margin: 0; flex: none; }
+  #crm-qt-edit-modal .crm-qt-numin { text-align: left; }
+  #crm-qt-edit-modal .crm-qt-note-add { min-height: 34px; padding: 0 12px; }
+  #crm-qt-edit-modal .crm-qtc-btn { height: 44px; border-radius: 12px; }
+  #crm-qt-edit-modal .crm-qtx-btn { min-height: 40px; justify-content: center; }
+  /* Remove a line: in its corner, across from the word Item */
+  #crm-qt-edit-modal .crm-qt-table > tbody > tr { position: relative; }
+  #crm-qt-edit-modal .crm-qt-table > tbody > tr > td:last-child:has(> .crm-qtx-del) { position: absolute; top: 8px; right: 10px; width: auto; padding: 0; }
+  #crm-qt-edit-modal .crm-qt-table .crm-qtx-del { width: 34px; min-width: 34px; height: 34px; min-height: 34px; border-radius: 50%; font-size: 13px; }
+
+  /* ── Windows ── */
+  /* These fields have no icon, so no empty room for one */
+  :is(#crm-task-modal, #crm-lead-modal) .po-field > .po-field-input { padding-left: 14px; }
+  :is(#crm-inbox-modal, #crm-perms-modal, #crm-org-modal, #crm-dept-modal, #crm-report-modal) .mac-search input { height: 38px; border-radius: 10px; }
+
+  /* Refresh and Close share the width */
+  .mac-footer > :is(div, span):has(> :is(#crm-fu-refresh, #crm-inq-refresh, #crm-approvals-refresh)) { flex: 1 1 100%; }
+  :is(#crm-fu-refresh, #crm-fu-close-btn, #crm-inq-refresh, #crm-inq-close-btn, #crm-approvals-profile, #crm-approvals-refresh) { flex: 1 1 0; min-height: 44px; justify-content: center; border-radius: 12px; font-size: 14px; }
+  #crm-profile-modal .mac-footer > span:empty { display: none; }
+  .mac-footer > :is(#crm-profile-cancel, #crm-profile-save) { flex: 1 1 0; }
+
+  /* Filter tabs: one swipe row */
+  :is(#crm-inbox-modal, .mac-window:has(#crm-fu-refresh)) .crm-inbox-tabs { display: flex; flex-wrap: nowrap; max-width: 100%; box-sizing: border-box; overflow-x: auto; scrollbar-width: none; }
+  :is(#crm-inbox-modal, .mac-window:has(#crm-fu-refresh)) .crm-inbox-tabs::-webkit-scrollbar { display: none; }
+  :is(#crm-inbox-modal, .mac-window:has(#crm-fu-refresh)) .crm-inbox-tab { flex: 1 0 auto; min-height: 34px; white-space: nowrap; }
+  #crm-inbox-modal .mac-detail :is(.po-btn-primary, .po-btn-ghost) { min-height: 42px; justify-content: center; }
+  .crm-inq-link { min-height: 34px; }
+  :is(.crm-inq-body, #crm-org-modal .mac-detail) :is(.po-btn-primary, .po-btn-ghost) { min-height: 40px; }
+
+  /* Approvals: the four figures in two rows */
+  .crm-appr-foot { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .crm-appr-fig b { overflow-wrap: anywhere; }
+  .crm-appr-foot > .crm-appr-actions { grid-column: 1 / -1; }
+
+  /* My profile */
+  #crm-profile-hr > div { flex-wrap: nowrap !important; align-items: flex-start !important; }
+  #crm-profile-hr > div > span { flex: 1 1 0; min-width: 0; }
+  #crm-profile-hr > div > i { margin-top: 3px; }
+  #crm-profile-sig .crm-qtx-btn { min-height: 40px; }
+  #crm-dlv-add { height: auto; min-height: 44px; border-radius: 12px; }
+
+  /* Daily inquiries: the icon above its name, which was cut off */
+  .crm-inq-metrics .crm-inq-tile-lbl { flex-direction: column; align-items: flex-start; gap: 5px; white-space: normal; }
+
+  /* Report: everything scrolls together, or half the window is filters */
+  #crm-report-modal .crm-rep-detail { overflow-y: auto; }
+  #crm-report-modal .crm-rep-main { flex: none; overflow: visible; }
+  #crm-report-modal .crm-rep-main > .crm-rep-card { flex: none; max-height: none; overflow: visible; }
+  #crm-report-modal .crm-rep-card > div:has(> table) { max-height: none; overflow: visible; }
+  #crm-report-modal table.phone-cards :is(tfoot, tfoot tr, tfoot td) { position: static; }
+  #crm-report-modal .crm-rep-search { flex: 1 1 0; width: auto; min-width: 0; }
+  #crm-report-more { order: 1; min-height: 38px; }
+  #crm-report-ranges { order: 2; flex: 1 1 100%; }
+  #crm-report-ranges ~ phone-arrow { order: 2; }
+  #crm-report-modal .crm-rep-dates { order: 3; flex: 1 1 100%; display: flex; }
+  #crm-report-modal .crm-rep-dates > input { flex: 1 1 0; width: 0; min-width: 0; }
+  #crm-report-modal .crm-rep-toolbar button { min-height: 34px; }
+  #crm-report-modal .mac-footer > .crm-rep-foot-note { order: -1; }
+  #crm-report-modal .mac-footer > .crm-rep-dl { flex: 1 1 0; }
+  #crm-report-download { width: 100%; min-height: 48px; justify-content: center; border-radius: 14px; }
+  #crm-report-close-btn { flex: 1 1 0 !important; margin: 0 !important; }
+
+  /* Permissions, departments, import */
+  #crm-perms-modal .mac-sidebar button:not(.crm-perms-user) { min-height: 34px; }
+  #crm-perms-modal :is([data-perms-all], [data-perms-group]) { min-height: 32px; padding: 0 6px; }
+  #crm-dept-body .mac-row:has(> .mac-row-label > .mac-required) { flex-wrap: wrap; }
+  #crm-dept-body .mac-row:has(> .mac-row-label > .mac-required) > * { flex: 1 1 100%; width: auto; }
+  #crm-dept-body :is(.po-btn-primary, .po-btn-ghost) { min-height: 42px; }
+  #crm-dept-new-btn { min-height: 42px; }
+  .crm-imp-drop .crm-org-row { flex-direction: column; align-items: stretch; align-self: stretch; }
+  .crm-imp-drop .crm-org-row > button { min-height: 44px; justify-content: center; }
+
+  /* Stages: the number of leads beside the name, all buttons on one row */
+  #crm-stages-list .crm-stage-row { gap: 8px 6px; }
+  #crm-stages-list .crm-stg-main { flex: 1 1 0; min-width: 140px; }
+  #crm-stages-list .crm-stage-row > :is(.crm-stg-status, .crm-card-btn) { order: 2; }
+  #crm-stages-list .crm-stg-status { display: block; max-width: 100px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #crm-stages-list .crm-stg-status i { margin-right: 4px; }
+  #crm-stages-list .crm-stage-row::after { content: ''; order: 1; flex: 1 0 100%; height: 0; margin-top: -8px; }
+  #crm-stages-footer-note { display: none; } /* "double-click a stage": the pencil does it here */
+}
+
+/* The smallest phones */
+@media (max-width: 350px) {
+  #crm-stages-list .crm-stage-row { gap: 8px 2px; }
+  #crm-stages-list .crm-stg-main { min-width: 90px; }
+  #crm-stages-list .crm-stg-status { max-width: 84px; }
+  .crm-lead-view-shell .crm-chat-find { flex-wrap: wrap; }
+  .crm-lead-view-shell .crm-chat-find-q { flex: 1 1 100%; }
+  .crm-lead-view-shell .crm-tk-wrap .crm-fm-upload { flex: 1 1 auto; justify-content: center; }
+  #crm-qt-edit-modal #crm-qt-cust-badge { gap: 4px !important; letter-spacing: -.01em; }
+}
