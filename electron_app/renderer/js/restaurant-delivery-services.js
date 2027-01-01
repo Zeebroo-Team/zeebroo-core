@@ -541,7 +541,7 @@ window.RstDelivery = (() => {
   $('#rds-mi-open')?.addEventListener('click', () => $('.rst-mi-right-tab[data-tab="prices"]')?.click());
 
   return {
-    OWN, take, open, priced, posItems, sync, repriceCart, orderFields, fromOrder, serviceOf, isMarketCart, appOf,
+    OWN, take, open, priceOf, priced, posItems, sync, repriceCart, orderFields, fromOrder, serviceOf, isMarketCart, appOf,
     omReset, omSync, omPricing, omService, omFields, repriceLines, isMarket,
     editor: { load: miLoad, collect: miCollect },
   };

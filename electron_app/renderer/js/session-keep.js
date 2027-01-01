@@ -30,18 +30,31 @@ window.SessionKeep = (() => {
     try { value ? store.setItem(name, JSON.stringify(value)) : store.removeItem(name); } catch (_) { /* storage full or blocked */ }
   }
 
+  /** Keep a value for this sign-in, business and branch. null = nothing to keep. */
+  function put(name, value) {
+    if (!login) return;
+    const all = read(cartStore(), name);
+    const carts = all?.login === login ? all.carts : {};
+    if (value) carts[cartKey] = value;
+    else delete carts[cartKey];
+    write(cartStore(), name, Object.keys(carts).length ? { login, carts } : null);
+  }
+
+  /** What was kept for this sign-in, business and branch, or null. */
+  function take(name) {
+    const all = read(cartStore(), name);
+    if (all && all.login !== login) write(cartStore(), name, null); // somebody else's
+    return (all?.login === login && all.carts?.[cartKey]) || null;
+  }
+  const drop = name => write(cartStore(), name, null);
+
   // ── Carts ───────────────────────────────────────────────────────────────
   function save() {
     if (!login) return;
+    window.RstOrderKeep?.save();
     state.posTabs.forEach(t => { if (!t.cart.length) t._paying = false; }); // paid or cleared
-    const all = read(cartStore(), CARTS);
-    const carts = all?.login === login ? all.carts : {};
-    if (state.parkedSales.length || state.posTabs.some(t => t.cart.length || t._customer)) {
-      carts[cartKey] = { tabs: state.posTabs, active: state.activePosTabId, parked: state.parkedSales };
-    } else {
-      delete carts[cartKey];
-    }
-    write(cartStore(), CARTS, Object.keys(carts).length ? { login, carts } : null);
+    const any = state.parkedSales.length || state.posTabs.some(t => t.cart.length || t._customer);
+    put(CARTS, any ? { tabs: state.posTabs, active: state.activePosTabId, parked: state.parkedSales } : null);
   }
 
   /** Put back the carts of the business and branch that is open now. Leaves no cart when there are none. */
@@ -50,9 +63,8 @@ window.SessionKeep = (() => {
     const [business, signIn] = _featCacheTag().split(':');
     login = signIn;
     cartKey = `${business}:${state.config?.branch_id || 0}`;
-    const all = read(cartStore(), CARTS);
-    if (all && all.login !== login) write(cartStore(), CARTS, null); // somebody else's
-    const kept = all?.login === login ? all.carts?.[cartKey] : null;
+    const kept = take(CARTS);
+    window.RstOrderKeep?.restore();
 
     state.parkedSales   = kept?.parked || [];
     state._nextParkedId = Math.max(0, ...state.parkedSales.map(p => p.id)) + 1;
@@ -74,8 +86,9 @@ window.SessionKeep = (() => {
     checkRun++;
     checking = 0;
     state.parkedSales = [];
-    write(cartStore(), CARTS, null);
+    drop(CARTS);
     write(sessionStorage, PLACE, null);
+    window.RstOrderKeep?.forget();
   }
 
   // ── Prices and stock may have changed ───────────────────────────────────
@@ -299,6 +312,7 @@ window.SessionKeep = (() => {
 
   return {
     save, restore, forget, openPlace, confirmPlace,
+    put, take, drop, // for js/restaurant-order-keep.js
     isChecking: () => checking > 0 && Date.now() - checking < CHECK_MS,
   };
 })();

@@ -26,6 +26,7 @@
   let loading   = null;
   // A list asked for before a send or a payment is out of date when it arrives
   let holds = 0, version = 0;
+  let era = 0; // counts reset()
   const paidHere = new Set(); // order ids, so an old offline copy does not bring them back
 
   const cents     = v => Math.round((Number(v) || 0) * 100) / 100;
@@ -45,19 +46,34 @@
     return () => { if (!done) { done = true; holds--; version++; } };
   }
 
+  /** Another business, or signed out. Lists still on their way are for the old one: dropped (see version). */
+  function reset() {
+    version++;
+    era++;
+    listOpen  = false;
+    firstLoad = true;
+    loading   = null;
+    tablesLoading.clear();
+    paidHere.clear();
+  }
+
   // ── Reading the server's list ────────────────────────────────────────────
   function load() {
-    loading ||= readList().finally(() => { loading = null; });
+    if (!loading) {
+      const mine = readList().finally(() => { if (loading === mine) loading = null; });
+      loading = mine;
+    }
     return loading;
   }
 
   async function readList() {
+    const started = era;
     for (let attempt = 0; attempt < 3; attempt++) {
       if (holds || paying()) return;
       const at = version;
       await findUploaded();
       const list = await fetchAll();
-      if (!list) return;
+      if (!list || started !== era) return;
       if (holds || paying()) return;
       if (at === version) { apply(list); return; }
     }
@@ -109,17 +125,18 @@
     const key = String(id);
     if (tablesLoading.has(key)) return;
     tablesLoading.add(key);
+    const started = era;
     try {
       for (let attempt = 0; attempt < 3; attempt++) {
         if (holds || paying()) return;
         const at = version;
         await findUploaded();
         const res = await API.rstTableOrders(id);
-        if (res.status !== 200 || holds || paying()) return;
+        if (res.status !== 200 || started !== era || holds || paying()) return;
         if (at === version) { applyTable(key, res); return; }
       }
     } finally {
-      tablesLoading.delete(key);
+      if (started === era) tablesLoading.delete(key);
     }
   }
 
@@ -184,7 +201,7 @@
     if (firstLoad) {
       firstLoad = false;
       const draft = isCounter(_rstPos.activeTab) && !billId(_rstPos.activeTab) ? _rstPosGetCart() : null;
-      if (draft && !Object.keys(draft.cart).length && !draft.custName && !draft.custPhone && !draft.delAddress) {
+      if (draft && !Object.keys(draft.cart).length && !draft.custName && !draft.custPhone && !draft.delAddress && !draft.stayId) {
         opened(_rstPos.activeTab, false);
       }
     }
@@ -507,6 +524,6 @@
   $('#roo-new')?.addEventListener('click', () => compose(_rstPosBaseTab(_rstPos.activeTab)));
 
   window.RstOpenOrders = {
-    load, loadTable, tick, render, itemRemoved, ordersChanged, refresh, hold, opened, beforeAdd, summary, billId, sent, closeBill, markSaved, takePayment,
+    load, loadTable, reset, tick, render, itemRemoved, ordersChanged, refresh, hold, opened, beforeAdd, summary, billId, sent, closeBill, markSaved, takePayment,
   };
 })();

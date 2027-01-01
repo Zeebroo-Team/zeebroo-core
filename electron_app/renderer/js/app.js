@@ -34391,6 +34391,9 @@ function _bizSwRefreshAll() {
     case 'pos':
       loadProducts();
       break;
+    case 'rst-pos':
+      rstPosInit();
+      break;
     case 'sales':
       if (_sal.view === 'quotes') loadQuotesList(); else loadSalesList();
       break;
@@ -54550,8 +54553,9 @@ async function _rstPosSaveDelivery(c = _rstPosGetCart()) {
 /** Tables, menu, charges and receipt settings, once per session. */
 async function _rstPosLoadSetup() {
   if (_rst.bootstrapLoaded) return;
+  const run = _rst.run;
   const res = await API.rstBootstrap();
-  if (res.status !== 200) return;
+  if (res.status !== 200 || run !== _rst.run) return; // another business was opened meanwhile
   const d = res.body?.data || {};
   _rst.tables          = d.tables     || [];
   _rst.menuCats        = d.categories || [];
@@ -54566,8 +54570,11 @@ async function _rstPosLoadSetup() {
 async function rstPosInit() {
   if (!_rst.bootstrapLoaded) {
     $('#rst-pos-grid').innerHTML = '<div class="finance-loading"><i class="fa fa-spinner fa-spin"></i> Loading menu…</div>';
+    const run = _rst.run;
     await _rstPosLoadSetup();
+    if (run !== _rst.run) return;
   }
+  window.RstOrderKeep?.fitTables();
   _rstPos.currency = _rst.currency;
   const currEl = $('#rst-pos-currency');
   if (currEl) currEl.textContent = _rstPos.currency;
@@ -54576,7 +54583,7 @@ async function rstPosInit() {
   _rst.tables.filter(t => t.status === 'occupied').forEach(t => window.RstOpenOrders.loadTable(t.id));
   // Open takeaway and delivery orders, also those from before a restart or from other tills
   window.RstOpenOrders.load();
-  window.RstSoldOut.load();
+  const soldOut = window.RstSoldOut.load();
   window.RstBookings.load();
 
   _rstPos.activeCatId = 0;
@@ -54584,6 +54591,7 @@ async function rstPosInit() {
   window.RstProducts?.init(); // Menu / Products switch: opens on the side used last
   _rstPosRenderTabBar();
   _rstPosSwitchTab(_rstPos.activeTab, { stay: true });
+  window.RstOrderKeep?.check(soldOut); // orders from before a refresh (js/restaurant-order-keep.js)
 
   // Per-item kitchen-status poll every 5 s
   clearInterval(_rstPos.pollTimer);
@@ -54691,6 +54699,7 @@ function _rstPosKitchenOf(orderStatus, itemStatus) {
 
 // ── Tab bar ───────────────────────────────────────────────────────────────────
 function _rstPosRenderTabBar() {
+  window.RstOrderKeep?.save();
   const scroll = $('#rst-tbl-tabs-scroll');
   if (!scroll) return;
   // Keep the highlight: it may still be sliding while the tabs are redrawn
@@ -55043,6 +55052,7 @@ function _rstPosRenderCart() {
   const itemsEl  = $('#rst-pos-items');
   const footerEl = $('#rst-pos-footer');
   const emptyEl  = $('#rst-pos-empty');
+  window.RstOrderKeep?.save();
   if (!itemsEl) return;
   window.rstPrintMenuSync?.();
   window.RstOpenOrders.render();
@@ -55452,6 +55462,7 @@ $('#rst-pos-submit')?.addEventListener('click', async () => {
   const btn     = $('#rst-pos-submit');
   const alertEl = $('#rst-pos-alert');
   if (alertEl) alertEl.style.display = 'none';
+  if (window.RstOrderKeep?.isChecking()) { toast('Checking your saved order. Try again in a moment.', 'info'); return; }
 
   const cartObj = _rstPosGetCart();
   const { cart, custPhone } = cartObj;
@@ -55508,6 +55519,8 @@ $('#rst-pos-submit')?.addEventListener('click', async () => {
 
   // The list of open orders must not be redrawn from the server halfway through this
   const release = window.RstOpenOrders.hold();
+  const run = _rst.run;
+  window.RstOrderKeep?.sending(cartObj, newEntries, !!canAddToExisting);
   let res;
   if (canAddToExisting) {
     res = await API.rstAddItems(existing.id, itemsPayload);
@@ -55538,6 +55551,8 @@ $('#rst-pos-submit')?.addEventListener('click', async () => {
   release();
   btn.disabled = false;
   btn.querySelector('i').className = 'fa fa-paper-plane';
+  if (run !== _rst.run) return; // another business was opened: the question comes when this one is opened again
+  window.RstOrderKeep?.answered(cartObj, res);
 
   const ok = canAddToExisting ? res.status === 200 : res.status === 201;
   if (ok && !canAddToExisting) {
