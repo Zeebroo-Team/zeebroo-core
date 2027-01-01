@@ -15,6 +15,8 @@ window.HotelRequests = (() => {
     free: () => 'Free',
     lend: () => 'Free - the guest gives it back',
   };
+  /** What is left in the hotel, for an item with stock. */
+  const left = i => i.stock == null ? '' : i.stock > 0 ? ` - ${i.stock} in hotel` : ' - none left';
   const EMPTY = {
     waiting: ['No open requests', 'When a guest calls for laundry, a towel or an iron, click New Request.'],
     given:   ['Nothing is with a guest', 'Items that guests must give back, such as an iron, show here.'],
@@ -182,7 +184,7 @@ window.HotelRequests = (() => {
     const q = w.find.toLowerCase();
     return st.items.filter(i => i.name.toLowerCase().includes(q)).map(i => {
       const n = w.qty[i.id] || 0, name = escAttr(i.name);
-      return `<div class="hbk-sum-row hrq-pick${n ? ' is-on' : ''}"><div class="htl-info"><b>${escHtml(i.name)}</b><small>${escHtml(KIND[i.kind](i))}</small></div>
+      return `<div class="hbk-sum-row hrq-pick${n ? ' is-on' : ''}"><div class="htl-info"><b>${escHtml(i.name)}</b><small>${escHtml(KIND[i.kind](i) + left(i))}</small></div>
         <div class="hbk-stepper"><button type="button" data-item="${i.id}" data-step="-1" aria-label="Less ${name}"${n ? '' : ' disabled'}><i class="fa fa-minus"></i></button><b aria-live="polite">${n}</b>
           <button type="button" data-item="${i.id}" data-step="1" aria-label="More ${name}"${n >= 999 ? ' disabled' : ''}><i class="fa fa-plus"></i></button></div></div>`;
     }).join('') || '<div class="hbk-sum-row"><span>No item found</span></div>';
@@ -214,6 +216,7 @@ window.HotelRequests = (() => {
         <div class="rst-pow-grid"><label class="mac-field">Price<input type="number" class="po-field-input" id="hrq-price" min="0" step="0.01" value="${escAttr(w.request.price)}" data-wheel-blur></label>
         <label class="mac-field">Quantity<input type="number" class="po-field-input" id="hrq-qty" min="1" max="${w.lost ? w.request.quantity : 999}" step="1" value="${escAttr(w.request.quantity)}" data-wheel-blur></label></div>
         <div class="hbk-group"><div class="hbk-sum-row is-strong"><span>Goes on the bill</span><b id="hrq-total"></b></div></div>
+        ${!w.lost && notEnough(w.request) ? `<p class="htl-hint"><i class="fa fa-triangle-exclamation"></i> ${stockText(w.request)}</p>` : ''}
         ${w.lost ? `<p class="htl-hint">${w.request.guest_left ? 'The guest has left, so it cannot go on the bill. Use price 0 to close it.' : 'Use price 0 when the guest does not have to pay.'}${w.request.quantity > 1 ? ' Enter how many are lost. The others are marked as returned.' : ''}</p>` : ''}`,
       foot: () => button('close', 'Cancel') + button('charge', 'Add to bill', true),
       ready: () => paintTotal(),
@@ -329,6 +332,10 @@ window.HotelRequests = (() => {
   // ── Buttons in the list ─────────────────────────────────────────────────
   const needsWindow = (what, r) => what === 'food' || what === 'tour' || what === 'lost' || (what === 'finish' && r.kind === 'paid');
 
+  /** The stock says there is not enough. The staff can go on: the number may be wrong. */
+  const notEnough = r => r.stock != null && r.stock < r.quantity;
+  const stockText = r => r.stock > 0 ? `The stock shows only ${r.stock} in the hotel.` : 'The stock shows none left in the hotel.';
+
   /** after: runs when the window closes, saved or not. */
   async function run(what, r, btn, after = null) {
     if (busy) return;
@@ -338,6 +345,8 @@ window.HotelRequests = (() => {
     if (what === 'cancel' && !await (r.is_new
       ? _rstAsk(`Decline ${short(r)}?`, `The guest in room ${r.room_name} sees that it is not possible. Nothing goes on the bill.`, 'Decline')
       : _rstAsk(`Cancel ${short(r)}?`, `Room ${r.room_name} will not get it, and nothing goes on the bill.`, 'Cancel request'))) return;
+    const leaves = what === 'give' || (what === 'finish' && r.status === 'waiting');
+    if (leaves && notEnough(r) && !await _rstAsk(`Give ${label(r)} anyway?`, `${stockText(r)} If you have it in your hand, go on, and count the stock later.`, 'Give it', false)) return;
     if (busy) return;
     busy = true;
     btn.disabled = true;

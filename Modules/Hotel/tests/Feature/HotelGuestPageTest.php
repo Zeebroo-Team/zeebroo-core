@@ -65,6 +65,7 @@ beforeEach(function () {
         'Hotel/database/migrations/2026_12_31_200000_add_rooms_added_during_a_hotel_stay.php',
         'Hotel/database/migrations/2026_12_30_180000_create_hotel_cleanings_table.php',
         'Hotel/database/migrations/2026_12_30_140000_create_hotel_bill_tables.php',
+        'Hotel/database/migrations/2027_01_01_100000_add_stock_to_hotel_charge_items.php',
         'Hotel/database/migrations/2026_12_30_150000_create_hotel_payments_table.php',
         'Hotel/database/migrations/2026_12_31_150000_add_currency_to_hotel_payments.php',
         'Hotel/database/migrations/2026_12_31_160000_add_change_to_hotel_payments.php',
@@ -72,6 +73,7 @@ beforeEach(function () {
         'Hotel/database/migrations/2026_12_30_170000_create_hotel_restaurant_bills_table.php',
         'Hotel/database/migrations/2026_12_31_170000_add_kind_to_hotel_charge_items.php',
         'Hotel/database/migrations/2026_12_31_180000_create_hotel_guest_requests_table.php',
+        'Hotel/database/migrations/2027_01_01_110000_add_item_to_hotel_guest_requests.php',
         'Hotel/database/migrations/2026_12_30_190000_create_hotel_room_problems_table.php',
         'Hotel/database/migrations/2026_12_31_220000_add_guest_page_to_hotel_guest_requests.php',
         'Hotel/database/migrations/2026_12_31_230000_add_food_to_hotel_guest_requests.php',
@@ -237,6 +239,19 @@ it('takes a written request, shows a declined one, and refuses what is not offer
     expect($row)->toMatchArray(['name' => 'Other request', 'kind' => 'free', 'note' => 'Wake-up call at 6 AM']);
     $this->postJson(HGP_API."/requests/{$row['id']}/cancel")->assertOk();
     expect(hgpPhone($stay)->getJson("$url/state")->json('data.requests.0.status'))->toBe('declined');
+});
+
+it('offers only what is in stock', function () {
+    DB::table('hotel_charge_items')->where('id', 2)->update(['track_stock' => true, 'stock' => 2]);
+    DB::table('hotel_charge_items')->where('id', 3)->update(['track_stock' => true, 'stock' => 0]);
+    hgpOn(['item_ids' => [1, 2, 3]]);
+    $stay = hgpStay();
+    $url = hgpUrl();
+    $items = collect(hgpPhone($stay)->getJson("$url/state")->json('data.items'))->pluck('left', 'id')->all();
+    expect([$items[1], $items[2], $items[3]])->toBe([null, 2, 0]);
+    hgpPhone($stay)->postJson("$url/requests", ['items' => [['id' => 2, 'quantity' => 3]]])->assertJsonValidationErrors('items');
+    hgpPhone($stay)->postJson("$url/requests", ['items' => [['id' => 3, 'quantity' => 1]]])->assertJsonValidationErrors('items');
+    hgpPhone($stay)->postJson("$url/requests", ['items' => [['id' => 2, 'quantity' => 2]]])->assertOk();
 });
 
 it('stops a guest who sends too many requests', function () {

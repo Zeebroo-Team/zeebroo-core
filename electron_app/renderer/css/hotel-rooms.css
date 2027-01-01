@@ -127,6 +127,21 @@ body.dark .htl-card { --fill: rgba(118, 118, 128, .24); box-shadow: 0 0 0 .5px r
 /* Only the status is coloured, everything else is theme blue */
 .htl-state::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #34c759; }
 .htl-state.is-next::before { background: var(--accent); }
+/* Stock of a service or item (js/hotel-stock.js) */
+.htl-state.is-low { color: #dc2626; }
+.htl-state.is-low::before { background: #ff3b30; }
+body.dark .htl-state.is-low { color: #ff6961; }
+.hbk-sum-row.hst-move { align-items: center; }
+.hst-move .htl-info b { display: block; text-align: left; font-weight: 500; white-space: normal; }
+.hst-move small { display: block; font-size: 11.5px; color: var(--mac-muted); overflow-wrap: anywhere; }
+.hst-n { flex-shrink: 0; text-align: right; }
+.hst-n b { font-weight: 700; }
+.hst-n .is-in { color: #248a3d; }
+.hst-n .is-out { color: #dc2626; }
+body.dark .hst-n .is-in { color: #30d158; }
+body.dark .hst-n .is-out { color: #ff6961; }
+#hst-form .mac-field { margin-bottom: 14px; }
+#hst-form .hst-chips { margin: -6px 0 14px; }
 .htl-state.is-past::before { background: var(--text-light); }
 .htl-card-acts { display: flex; gap: 8px; margin-top: auto; }
 .htl-card .htl-btn { height: 30px; border: 0; border-radius: 8px; background: var(--fill); transition: background .13s, color .13s; }

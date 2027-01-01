@@ -101,7 +101,8 @@ window.HotelRooms = (() => {
       packages: ['package', 'fa-mug-saucer', 'No packages yet', 'Add what guests can take with the room, such as Bed & Breakfast or Half Board.', packageCard],
       extras:   ['item', 'fa-bell-concierge', 'No services or items yet', 'Add what guests can ask for, such as laundry, a towel or an iron. You then pick it in Guest Requests.', extraCard],
     }[st.view];
-    $('#htl-footer').textContent = rows.length ? plural(rows.length, word) : '';
+    const low = st.view === 'extras' ? rows.filter(x => x.is_low).length : 0;
+    $('#htl-footer').textContent = rows.length ? plural(rows.length, word) + (low ? ` · ${low} low on stock` : '') : '';
     list.innerHTML = rows.length ? `<div class="htl-cards">${rows.map(row).join('')}</div>` : emptyHtml(icon, title, escHtml(text));
   }
 
@@ -196,7 +197,11 @@ window.HotelRooms = (() => {
     lend: { icon: 'fa-hand-holding', name: 'Borrowed item', small: 'Must come back', card: 'Free, the guest gives it back', ideas: ['Iron', 'Hair dryer', 'Adapter', 'Umbrella'] },
   };
   const kindOf = x => KINDS[x.kind] || KINDS.paid;
-  const extraCard = x => cardHtml(x, 'extra', kindOf(x).icon, kindOf(x).card, cardRow(x.kind === 'lend' ? 'If lost or damaged' : 'Price', `<b>${x.price > 0 ? escHtml(formatMoney(x.price)) : x.kind === 'lend' ? 'No price set' : 'Free'}</b>`));
+  const stockRow = x => cardRow('Stock', `<b class="htl-state ${x.is_low ? 'is-low' : 'is-ok'}">${x.stock ? `${x.stock} in hotel` : 'None left'}${x.with_guests ? `, ${x.with_guests} with guests` : ''}</b>`);
+  const stockActs = () => `<button type="button" class="htl-btn" data-htl-act="stock-add" title="New items came to the hotel"><i class="fa fa-plus"></i> Add stock</button>
+    <button type="button" class="htl-btn" data-htl-act="stock-view" title="History, count, and remove damaged items"><i class="fa fa-boxes-stacked"></i> Stock</button>`;
+  const extraCard = x => cardHtml(x, 'extra', kindOf(x).icon, kindOf(x).card, cardRow(x.kind === 'lend' ? 'If lost or damaged' : 'Price', `<b>${x.price > 0 ? escHtml(formatMoney(x.price)) : x.kind === 'lend' ? 'No price set' : 'Free'}</b>`)
+    + (x.track_stock ? stockRow(x) : ''), x.track_stock ? stockActs() : '');
 
   // ── Card actions ────────────────────────────────────────────────────────
   async function setStatus(room, btn) {
@@ -333,13 +338,23 @@ window.HotelRooms = (() => {
         ${win.item ? '' : chips(KINDS[kind].ideas.filter(n => !st.extras.some(x => x.name.toLowerCase() === n.toLowerCase())))}
         ${kind === 'paid' ? priceField('Price', d.price) : kind === 'lend' ? `<label class="mac-field rst-pow-full">Price if lost or damaged (optional)
           <input type="number" class="po-field-input" id="htl-f-price" min="0" step="0.01" placeholder="0.00" value="${escAttr(d.price || '')}" data-wheel-blur></label>` : ''}</div>
+        <div class="rss-group"><label class="rss-row rss-check"><span class="rss-row-lbl">Track stock</span><input type="checkbox" id="htl-f-track"${d.track_stock ? ' checked' : ''}></label></div>
+        ${d.track_stock ? `<div class="rst-pow-grid hrq-item-grid">${win.item?.track_stock ? '' : `<label class="mac-field">${req('In the hotel now')}
+            <input type="number" class="po-field-input" id="htl-f-stock" min="0" max="99999" step="1" placeholder="0" value="${escAttr(d.stock ?? '')}" data-wheel-blur></label>`}
+          <label class="mac-field">Low stock at (optional)
+            <input type="number" class="po-field-input" id="htl-f-low" min="0" max="99999" step="1" placeholder="e.g. 2" value="${escAttr(d.low_stock ?? '')}" data-wheel-blur></label></div>
+          <p class="htl-hint">${win.item?.track_stock ? 'To change the number, use Add stock or Stock on the card.' : 'Do not count what guests have now.'}</p>` : '<p class="htl-hint">For things you can count, such as umbrellas, towels or soft drinks. Not for a service such as laundry.</p>'}
         ${win.item ? '<p class="htl-hint">Bills and requests you already have do not change.</p>' : ''}`;
       },
       read: () => {
         const kind = $('#htl-form [data-kind].is-on').dataset.kind;
-        return { name: val('htl-f-name'), kind, price: kind === 'paid' ? num('htl-f-price') : kind === 'lend' ? num('htl-f-price') ?? 0 : 0 };
+        const track = $('#htl-f-track').checked;
+        return { name: val('htl-f-name'), kind, price: kind === 'paid' ? num('htl-f-price') : kind === 'lend' ? num('htl-f-price') ?? 0 : 0,
+          track_stock: track, low_stock: $('#htl-f-low') ? num('htl-f-low') : win.item?.low_stock ?? null, ...($('#htl-f-stock') ? { stock: num('htl-f-stock') } : {}) };
       },
-      check: b => !b.name ? 'Enter a name.' : b.price === null || b.price < 0 ? 'Enter the price. Use 0 when it is free.' : '',
+      check: b => !b.name ? 'Enter a name.' : b.price === null || b.price < 0 ? 'Enter the price. Use 0 when it is free.'
+        : b.track_stock && 'stock' in b && !(Number.isInteger(b.stock) && b.stock >= 0) ? 'Enter how many are in the hotel now, as a whole number.'
+        : b.low_stock !== null && !(Number.isInteger(b.low_stock) && b.low_stock >= 0) ? 'Low stock must be a whole number.' : '',
     },
     billing: {
       title: 'Bill Settings', icon: 'fa-percent', narrow: true, focus: '#htl-f-service',
@@ -476,6 +491,7 @@ window.HotelRooms = (() => {
     if (!item || btn?.disabled) return;
     if (act === 'delete') remove(VIEWS[st.view].form, item, btn);
     else if (act === 'status') setStatus(item, btn);
+    else if (act === 'stock-add' || act === 'stock-view') window.HotelStock.open(item.id, act === 'stock-add' ? 'add' : 'view', btn, load);
     else if (!e.target.closest('.htl-cond')) openWindow(VIEWS[st.view].form, item);
   });
   $('#htl-billing').addEventListener('click', () => { if (st.billing) openWindow('billing', st.billing); });
@@ -504,6 +520,13 @@ window.HotelRooms = (() => {
     $('#htl-f-price')?.focus();
   });
   $('#htl-form').addEventListener('change', e => {
+    if (e.target.id === 'htl-f-track') { // the stock fields come and go, what was typed stays
+      const now = FORMS.extra.read();
+      macGlideSize($('#htl-window'), () => { $('#htl-form').innerHTML = FORMS.extra.html(now); });
+      ($('#htl-f-stock') || $('#htl-f-track')).focus({ preventScroll: true });
+      showError('');
+      return;
+    }
     if (e.target.id !== 'htl-f-type' || e.target.value !== 'new') return;
     win.back = { item: win.item, draft: { ...FORMS.room.read(), room_type_id: win.item?.room_type_id ?? null } };
     fillWindow('type', null, {}, 'htl-slide-next');

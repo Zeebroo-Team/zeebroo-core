@@ -166,7 +166,7 @@ header{margin-bottom:16px}header img{max-height:56px;margin-bottom:8px}
       <div class="card" id="items"@if ($after && ! $sample['items']) hidden @endif>
         @if ($after) @foreach ($sample['items'] as $i)
         <div class="row"><div><b>{{ $i['name'] }}</b><small>{{ match (true) { $i['kind'] === 'lend' => 'Free - please give it back'.($i['price'] ? ". If lost: {$i['price']}" : ''), (bool) $i['price'] => "{$i['price']} - goes on your bill", default => 'Free' } }}</small></div>
-          <div class="step"><button type="button" disabled>-</button><output>0</output><button type="button">+</button></div></div>
+          @if ($i['left'] === 0)<small>Not available</small>@else<div class="step"><button type="button" disabled>-</button><output>0</output><button type="button">+</button></div>@endif</div>
         @endforeach @endif
       </div>
       @if ($info['quick']['ask'])
@@ -337,21 +337,23 @@ header{margin-bottom:16px}header img{max-height:56px;margin-bottom:8px}
     Object.keys(qty).forEach(id => { if (!data.items.some(i => String(i.id) === id)) delete qty[id]; });
     $('items').hidden = !data.items.length;
     $('items').replaceChildren(...data.items.map(i => {
+      const most = i.left ?? 20; // what the hotel has now
+      if (qty[i.id] > most) qty[i.id] = most;
       const text = i.kind === 'paid' ? (i.price ? `${i.price} - goes on your bill` : 'Free') : i.kind === 'lend' ? `Free - please give it back${i.price ? `. If lost: ${i.price}` : ''}` : 'Free';
       const out = el('output', { 'aria-label': `${i.name}: how many` }, String(qty[i.id] || 0));
       const less = el('button', { type: 'button', 'aria-label': `Less ${i.name}`, disabled: !qty[i.id] }, '-');
-      const more = el('button', { type: 'button', 'aria-label': `More ${i.name}` }, '+');
+      const more = el('button', { type: 'button', 'aria-label': `More ${i.name}`, disabled: (qty[i.id] || 0) >= most }, '+');
       const add = by => {
-        qty[i.id] = Math.min(20, Math.max(0, (qty[i.id] || 0) + by));
+        qty[i.id] = Math.min(most, Math.max(0, (qty[i.id] || 0) + by));
         out.textContent = qty[i.id];
         paintCount();
         less.disabled = !qty[i.id];
-        more.disabled = qty[i.id] >= 20;
+        more.disabled = qty[i.id] >= most;
         say('');
       };
       less.addEventListener('click', () => add(-1));
       more.addEventListener('click', () => add(1));
-      return el('div', { class: 'row' }, el('div', {}, el('b', {}, i.name), el('small', {}, text)), el('div', { class: 'step' }, less, out, more));
+      return el('div', { class: 'row' }, el('div', {}, el('b', {}, i.name), el('small', {}, text)), most ? el('div', { class: 'step' }, less, out, more) : el('small', {}, 'Not available'));
     }));
     paintCount();
     $('cost').hidden = !(data.extra_tax && data.items.some(i => i.kind === 'paid' && i.price));

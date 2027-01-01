@@ -113,7 +113,7 @@ class GuestRequestApiController extends HotelApiController
                 'guest'   => $s->guestName(),
             ]),
             'items' => HotelChargeItem::where('business_id', $business->id)->orderBy('name')->get()
-                ->map(fn (HotelChargeItem $i) => ['id' => (int) $i->id, 'name' => $i->name, 'kind' => $i->kind, 'price' => (float) $i->price]),
+                ->map(fn (HotelChargeItem $i) => ['id' => (int) $i->id, 'name' => $i->name, 'kind' => $i->kind, 'price' => (float) $i->price, 'stock' => $i->inStock()]),
         ]]);
     }
 
@@ -131,6 +131,7 @@ class GuestRequestApiController extends HotelApiController
             'kind'       => $r->kind,
             'price'      => (float) $r->price,
             'quantity'   => $r->quantity,
+            'stock'      => $r->item?->inStock(), // null: not tracked
             'note'       => $r->note,
             'status'     => $r->status,
             'charged'    => $r->charged === null ? null : (float) $r->charged,

@@ -20,7 +20,7 @@ class HotelGuestRequestService
     /** What a guest wrote without choosing an item. */
     public const OTHER = 'Other request';
 
-    public function __construct(private readonly HotelBillService $bills) {}
+    public function __construct(private readonly HotelBillService $bills, private readonly HotelStockService $stock) {}
 
     /** The oldest is first: that guest waits longest. @return Collection<int, HotelGuestRequest> */
     public function open(Business $business, string $status): Collection
@@ -102,8 +102,11 @@ class HotelGuestRequestService
             $known = HotelChargeItem::where('business_id', $business->id)->whereIn('id', array_column($items, 'item_id'))->get()->keyBy('id');
             foreach ($items as $line) {
                 $item = $known->get((int) $line['item_id']) ?? $this->fail('items', 'One of the items was deleted. Close this window and try again.');
+                if ($max !== null && $item->track_stock && $line['quantity'] > $item->stock) { // only guests are stopped, the staff know better
+                    $this->fail('items', $item->stock > 0 ? "{$item->name}: only {$item->stock} left. Ask for less, or call reception." : "{$item->name} is not available now. Please call reception.");
+                }
                 HotelGuestRequest::create($own + [
-                    'name' => $item->name, 'kind' => $item->kind, 'price' => $item->kind === 'free' ? 0 : $item->price,
+                    'item_id' => $item->id, 'name' => $item->name, 'kind' => $item->kind, 'price' => $item->kind === 'free' ? 0 : $item->price,
                     'quantity' => $line['quantity'],
                 ]);
             }
@@ -120,6 +123,7 @@ class HotelGuestRequestService
             }
             $this->ensure($request, 'waiting');
             $request->update(['status' => 'given', 'given_at' => now(), 'given_by' => $by]);
+            $this->stock->take($request->item_id, 'give', $request->quantity, $request->roomName(), $by);
         });
     }
 
@@ -142,7 +146,12 @@ class HotelGuestRequestService
             if ($request->kind === 'paid') {
                 $request->price = $data['price'] ?? $request->price;
                 $request->quantity = $data['quantity'] ?? $request->quantity;
-                $this->charge($business, $request, $request->name, (float) $request->price, $request->quantity, $today, $by);
+                $this->charge($business, $request, $request->name, (float) $request->price, $request->quantity, $today, $by, $request->item_id);
+            }
+            if ($request->kind === 'lend') {
+                $this->stock->giveBack($request->item_id, $request->quantity, $request->roomName(), $by);
+            } elseif ((float) $request->charged <= 0) { // what goes on the bill is taken there
+                $this->stock->take($request->item_id, 'use', $request->quantity, $request->roomName(), $by);
             }
             $this->close($request, 'done', $by);
         });
@@ -163,16 +172,20 @@ class HotelGuestRequestService
             }
             $end = ' (lost or damaged)';
             $this->charge($business, $request, mb_substr($request->name, 0, 80 - mb_strlen($end)).$end, $price, $quantity, $today, $by);
+            $this->stock->lose($request->item_id, $quantity, $request->roomName(), $by);
+            if ($quantity < $request->quantity) {
+                $this->stock->giveBack($request->item_id, $request->quantity - $quantity, $request->roomName(), $by);
+            }
             $this->close($request, 'lost', $by);
         });
     }
 
     /** Refused when the bill is closed: then nothing is saved on the request either. */
-    private function charge(Business $business, HotelGuestRequest $request, string $name, float $price, int $quantity, string $today, ?string $by): void
+    private function charge(Business $business, HotelGuestRequest $request, string $name, float $price, int $quantity, string $today, ?string $by, ?int $itemId = null): void
     {
         $total = round($price * $quantity, 2);
         if ($total > 0) {
-            $this->bills->addCharge($business, $request->booking_id, ['name' => $name, 'price' => $price, 'quantity' => $quantity, 'stay_id' => $request->stay_id], $today, $by);
+            $this->bills->addCharge($business, $request->booking_id, ['name' => $name, 'price' => $price, 'quantity' => $quantity, 'stay_id' => $request->stay_id, 'item_id' => $itemId], $today, $by);
         }
         $request->charged = $total;
     }
@@ -194,7 +207,7 @@ class HotelGuestRequestService
 
     private function query(Business $business): Builder
     {
-        return HotelGuestRequest::with(['booking.customer', 'stay.room'])->where('business_id', $business->id);
+        return HotelGuestRequest::with(['booking.customer', 'stay.room', 'item'])->where('business_id', $business->id);
     }
 
     private function find(Business $business, int $id): HotelGuestRequest

@@ -4,6 +4,7 @@ namespace Modules\Hotel\Http\Controllers\Api;
 
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Modules\Business\Models\Business;
 use Modules\Hotel\Models\HotelChargeItem;
@@ -15,22 +16,25 @@ use Modules\Hotel\Models\HotelSpecialPrice;
 use Modules\Hotel\Services\HotelCurrencyService;
 use Modules\Hotel\Services\HotelRateService;
 use Modules\Hotel\Services\HotelSettingsService;
+use Modules\Hotel\Services\HotelStockService;
 
 /** Room types, seasonal rates, packages, and the services and items guests can ask for. */
 class RateApiController extends HotelApiController
 {
-    public function __construct(private readonly HotelRateService $rates, private readonly HotelSettingsService $settings, private readonly HotelCurrencyService $currencies) {}
+    public function __construct(private readonly HotelRateService $rates, private readonly HotelSettingsService $settings, private readonly HotelCurrencyService $currencies, private readonly HotelStockService $stock) {}
 
     public function index(Request $request): JsonResponse
     {
         $business = $this->business($request);
         $id = $business->id;
+        $items = HotelChargeItem::where('business_id', $id)->orderBy('name')->get();
+        $withGuests = $this->stock->withGuests($items->where('track_stock', true)->modelKeys());
 
         return response()->json(['data' => [
             'types'    => HotelRoomType::where('business_id', $id)->orderBy('price_per_night')->orderBy('name')->get()->map($this->formatType(...)),
             'seasons'  => HotelSeason::with('prices')->where('business_id', $id)->orderBy('start_date')->get()->map($this->formatSeason(...)),
             'packages' => HotelPackage::where('business_id', $id)->orderBy('price')->orderBy('name')->get()->map($this->formatPackage(...)),
-            'extras'   => HotelChargeItem::where('business_id', $id)->orderBy('name')->get()->map($this->formatItem(...)),
+            'extras'   => $items->map(fn (HotelChargeItem $i) => $this->formatItem($i, $withGuests[$i->id] ?? 0)),
             'billing'  => $this->settings->get($business),
             'currency' => $this->formatCurrency($business),
             // Special prices of tonight (empty night filler)
@@ -149,7 +153,7 @@ class RateApiController extends HotelApiController
     public function storeItem(Request $request): JsonResponse
     {
         $business = $this->business($request);
-        $item = HotelChargeItem::create($this->validatedItem($request, $business) + ['business_id' => $business->id]);
+        $item = $this->saveItem($request, $business, new HotelChargeItem(['business_id' => $business->id]));
 
         return response()->json(['data' => $this->formatItem($item)], 201);
     }
@@ -157,10 +161,23 @@ class RateApiController extends HotelApiController
     public function updateItem(Request $request, int $item): JsonResponse
     {
         $business = $this->business($request);
-        $model = HotelChargeItem::where('business_id', $business->id)->findOrFail($item);
-        $model->update($this->validatedItem($request, $business, $model));
+        $model = $this->saveItem($request, $business, HotelChargeItem::where('business_id', $business->id)->findOrFail($item));
 
-        return response()->json(['data' => $this->formatItem($model)]);
+        return response()->json(['data' => $this->formatItem($model, $this->stock->withGuests([$model->id])[$model->id] ?? 0)]);
+    }
+
+    private function saveItem(Request $request, Business $business, HotelChargeItem $item): HotelChargeItem
+    {
+        [$data, $stock] = $this->validatedItem($request, $business, $item->exists ? $item : null);
+
+        return DB::transaction(function () use ($request, $item, $data, $stock): HotelChargeItem {
+            $item->fill($data)->save();
+            if ($stock) {
+                $this->stock->setUp($item, $stock, $this->by($request));
+            }
+
+            return $item;
+        });
     }
 
     public function destroyItem(Request $request, int $item): JsonResponse
@@ -223,7 +240,7 @@ class RateApiController extends HotelApiController
         ], ['name.unique' => 'You already have a package with this name.'], ['price' => 'extra price']);
     }
 
-    /** @return array<string, mixed> */
+    /** @return array{0: array<string, mixed>, 1: array<string, mixed>|null} the item, and its stock (null from an older app) */
     private function validatedItem(Request $request, Business $business, ?HotelChargeItem $item = null): array
     {
         $data = $request->validate([
@@ -231,10 +248,16 @@ class RateApiController extends HotelApiController
                 Rule::unique('hotel_charge_items', 'name')->where('business_id', $business->id)->ignore($item?->id)],
             'kind'  => ['nullable', Rule::in(HotelChargeItem::KINDS)], // an older app does not send it
             'price' => [Rule::requiredIf(($request->input('kind') ?? $item?->kind ?? 'paid') === 'paid'), 'nullable', 'numeric', 'min:0', 'max:99999999'],
-        ], ['name.unique' => 'You already have a service or item with this name.']);
+            'track_stock' => ['nullable', 'boolean'],
+            'stock'       => [Rule::requiredIf($request->boolean('track_stock') && ! $item?->track_stock), 'nullable', 'integer', 'min:0', 'max:'.HotelChargeItem::STOCK_MAX],
+            'low_stock'   => ['nullable', 'integer', 'min:0', 'max:'.HotelChargeItem::STOCK_MAX],
+        ], ['stock.required' => 'Enter how many are in the hotel now.', 'name.unique' => 'You already have a service or item with this name.']);
         $kind = $data['kind'] ?? $item?->kind ?? 'paid';
 
-        return ['name' => $data['name'], 'kind' => $kind, 'price' => $kind === 'free' ? 0 : ($data['price'] ?? 0)];
+        return [
+            ['name' => $data['name'], 'kind' => $kind, 'price' => $kind === 'free' ? 0 : ($data['price'] ?? 0)],
+            isset($data['track_stock']) ? ['track_stock' => (bool) $data['track_stock'], 'stock' => $data['stock'] ?? null, 'low_stock' => $data['low_stock'] ?? null] : null,
+        ];
     }
 
     // ── Answers ─────────────────────────────────────────────────────────────
@@ -280,8 +303,8 @@ class RateApiController extends HotelApiController
     }
 
     /** @return array<string, mixed> */
-    private function formatItem(HotelChargeItem $i): array
+    private function formatItem(HotelChargeItem $i, int $withGuests = 0): array
     {
-        return ['id' => (int) $i->id, 'name' => $i->name, 'kind' => $i->kind, 'price' => (float) $i->price];
+        return ['id' => (int) $i->id, 'name' => $i->name, 'kind' => $i->kind, 'price' => (float) $i->price] + $i->stockInfo($withGuests);
     }
 }

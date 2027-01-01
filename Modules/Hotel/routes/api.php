@@ -18,6 +18,7 @@ use Modules\Hotel\Http\Controllers\Api\OverviewApiController;
 use Modules\Hotel\Http\Controllers\Api\RateApiController;
 use Modules\Hotel\Http\Controllers\Api\ReportApiController;
 use Modules\Hotel\Http\Controllers\Api\RoomApiController;
+use Modules\Hotel\Http\Controllers\Api\StockApiController;
 use Modules\Hotel\Http\Controllers\Api\RoomProblemApiController;
 use Modules\Hotel\Http\Controllers\Api\TourApiController;
 use Modules\Hotel\Http\Controllers\Api\TourRequestApiController;
@@ -185,6 +186,10 @@ Route::middleware(['auth:sanctum', EnsureSubscriptionSettled::class, EnsureFeatu
         Route::post('/empty-nights',         [EmptyNightApiController::class, 'store'])->name('empty-nights.store');
         Route::post('/empty-nights/remove',  [EmptyNightApiController::class, 'remove'])->name('empty-nights.remove');
         Route::put('/empty-nights/settings', [EmptyNightApiController::class, 'saveSettings'])->name('empty-nights.settings');
+
+        // Stock of one item in Services & Items
+        Route::get('/charge-items/{item}/stock',  [StockApiController::class, 'show'])->whereNumber('item')->name('charge-items.stock');
+        Route::post('/charge-items/{item}/stock', [StockApiController::class, 'store'])->whereNumber('item')->name('charge-items.stock.store');
 
         // Room types, seasonal rates, packages, the services and items guests can ask for, and the bill settings
         Route::get('/rates', [RateApiController::class, 'index'])->name('rates.index');

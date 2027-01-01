@@ -28319,6 +28319,27 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
   </div>
 </div>
 
+<!-- Stock window of one service or item (js/hotel-stock.js) -->
+<div id="hst-modal" class="modal-overlay mac-overlay" style="display:none">
+  <div class="mac-window rst-pow-window htl-window" id="hst-window" role="dialog" aria-modal="true" aria-labelledby="hst-title" data-mac-glide>
+    <div class="mac-titlebar">
+      <div class="mac-title">
+        <span class="mac-title-icon"><i class="fa fa-boxes-stacked"></i></span>
+        <div style="min-width:0"><div class="mac-title-main" id="hst-title">Stock</div></div>
+      </div>
+      <div class="mac-win-btns" style="margin-left:auto">
+        <button type="button" class="mac-close-btn mac-zoom-btn" data-mac-zoom title="Full screen"><i class="fa fa-expand"></i></button>
+        <button type="button" class="mac-close-btn" id="hst-close" data-mac-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
+      </div>
+    </div>
+    <div class="mac-scroll">
+      <div id="hst-form"></div>
+      <div id="hst-err" class="co-alert mac-alert" role="alert" style="display:none"></div>
+    </div>
+    <div class="po-aim-footer mac-footer" id="hst-footer"></div>
+  </div>
+</div>
+
 <!-- Add / Edit Menu window (js/restaurant-menus.js) -->
 <div id="rst-menu-modal" class="modal-overlay mac-overlay" style="display:none">
   <div class="mac-window rst-pow-window rmn-window" data-mac-glide>
@@ -29965,6 +29986,7 @@ def zeebroo_webhook():
 <script src="js/hotel-tab.js"></script>
 <script src="js/hover-tip.js"></script>
 <script src="js/hotel-reports.js"></script>
+<script src="js/hotel-stock.js"></script>
 <script src="js/hotel-rooms.js"></script>
 <script src="js/hotel-problems.js"></script>
 <script src="js/hotel-cleaning-history.js"></script>

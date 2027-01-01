@@ -48,9 +48,9 @@ class BillApiController extends HotelApiController
     public function removeCharge(Request $request, int $booking, int $charge): JsonResponse
     {
         $business = $this->staff($request);
-        $reason = $request->validate(['reason' => ['required', 'string', 'max:200']])['reason'];
+        $data = $request->validate(['reason' => ['required', 'string', 'max:200'], 'restock' => ['nullable', 'boolean']]);
 
-        return $this->answer($request, $this->bills->removeCharge($business, $booking, $charge, $reason, $this->by($request)));
+        return $this->answer($request, $this->bills->removeCharge($business, $booking, $charge, $data['reason'], $this->by($request), (bool) ($data['restock'] ?? true)));
     }
 
     public function removeRestaurantBill(Request $request, int $booking, int $bill): JsonResponse
@@ -172,6 +172,7 @@ class BillApiController extends HotelApiController
                 'total'      => (float) $c->total,
                 'room_name'  => $c->room_name,
                 'charged_on' => $c->charged_on->format('Y-m-d'),
+                'from_stock' => $c->item_id !== null,
             ])->values(),
             'restaurant' => $this->restaurant->details($booking),
             // Without the commission: that is for the tour desk only
@@ -200,7 +201,7 @@ class BillApiController extends HotelApiController
             'printed' => $this->settings->printed($business), // extra lines on the printed bill
             'items'   => HotelChargeItem::where('business_id', $booking->business_id)->orderBy('name')->get()
                 ->reject(fn (HotelChargeItem $i) => in_array($i->kind, ['free', 'lend'], true))->values() // nothing to charge
-                ->map(fn (HotelChargeItem $i) => ['id' => (int) $i->id, 'name' => $i->name, 'price' => (float) $i->price]),
+                ->map(fn (HotelChargeItem $i) => ['id' => (int) $i->id, 'name' => $i->name, 'price' => (float) $i->price, 'stock' => $i->inStock()]),
         ]]);
     }
 }

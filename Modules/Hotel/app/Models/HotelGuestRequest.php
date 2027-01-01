@@ -18,7 +18,7 @@ class HotelGuestRequest extends Model
     protected $table = 'hotel_guest_requests';
 
     protected $fillable = [
-        'business_id', 'booking_id', 'stay_id', 'room_name', 'name', 'kind', 'price', 'quantity', 'note', 'status',
+        'business_id', 'booking_id', 'stay_id', 'item_id', 'room_name', 'name', 'kind', 'price', 'quantity', 'note', 'status',
         'charged', 'asked_by', 'given_at', 'given_by', 'closed_at', 'closed_by',
         'from_guest', 'accepted_at', 'accepted_by', 'food', 'restaurant_order_id', 'tour', 'hotel_tour_id',
     ];
@@ -26,6 +26,7 @@ class HotelGuestRequest extends Model
     protected $casts = [
         'booking_id' => 'integer',
         'stay_id'    => 'integer',
+        'item_id'    => 'integer', // null: written by the guest, food, a tour, or an old request
         'price'      => 'decimal:2',
         'quantity'   => 'integer',
         'charged'    => 'decimal:2',
@@ -47,6 +48,11 @@ class HotelGuestRequest extends Model
     public function stay(): BelongsTo
     {
         return $this->belongsTo(HotelStay::class, 'stay_id');
+    }
+
+    public function item(): BelongsTo
+    {
+        return $this->belongsTo(HotelChargeItem::class, 'item_id');
     }
 
     /** Sent by a guest, and nobody has looked at it yet. */

@@ -422,12 +422,13 @@ class HotelGuestPageService
         return ((array) $business->getSetting(self::KEY, []))['timezone'] ?? null;
     }
 
-    /** @param list<int> $ids @return list<array{id: int, name: string, kind: string, price: string|null}> */
+    /** @param list<int> $ids @return list<array{id: int, name: string, kind: string, price: string|null, left: int|null}> left: null when there is no limit */
     private function offered(Business $business, array $ids): array
     {
         return $this->allItems($business)->whereIn('id', $ids)->map(fn (HotelChargeItem $i) => [
             'id' => (int) $i->id, 'name' => $i->name, 'kind' => $i->kind,
             'price' => $i->kind !== 'free' && (float) $i->price > 0 ? $this->pdf->money($business, (float) $i->price) : null,
+            'left' => $i->inStock() === null ? null : min(20, $i->inStock()),
         ])->values()->all();
     }
 

@@ -806,6 +806,9 @@ const API = (() => {
     hotelCreateExtra:    (body)     => request('POST',   '/hotel/charge-items', body),
     hotelUpdateExtra:    (id, body) => request('PUT',    `/hotel/charge-items/${id}`, body),
     hotelDeleteExtra:    (id)       => request('DELETE', `/hotel/charge-items/${id}`),
+    // Stock of one item (js/hotel-stock.js)
+    hotelStock:          (id, params) => request('GET',  `/hotel/charge-items/${id}/stock?${new URLSearchParams(params)}`),
+    hotelStockChange:    (id, body) => request('POST',   `/hotel/charge-items/${id}/stock`, body), // { type: add | remove | count, quantity, reason }
     // Tour and taxi desk (js/hotel-tours.js)
     hotelTours:              (params)   => request('GET',    `/hotel/tours?${new URLSearchParams(params)}`),
     hotelTourGuests:         (q)        => request('GET',    `/hotel/tours/guests?q=${encodeURIComponent(q)}`),
