@@ -87753,6 +87753,15 @@ const TeamProfile = (() => {
     myTaskAll:       [],
   };
 
+  // Asks before something is deleted or removed. One question at a time.
+  let _pmAsking = false;
+  async function _pmAsk(title, message, confirmText = 'Delete') {
+    if (_pmAsking) return false;
+    _pmAsking = true;
+    try { return await appConfirm({ minimal: true, danger: true, title, message, confirmText, cancelText: 'Cancel' }); }
+    finally { _pmAsking = false; }
+  }
+
   // ── View switcher ───────────────────────────────────────────────────────────
   function switchPmView(view, { load = true } = {}) {
     // My Projects is its own ribbon tab now — keep old 'mine' callers working.
@@ -88079,7 +88088,7 @@ const TeamProfile = (() => {
   async function _pmRemoveMember(uid) {
     const u = pm.members.find(x => +x.id === uid);
     if (!u) return;
-    if (!confirm(`Remove ${u.name} from this project?` + (u.total_tasks ? `\nThey will be taken off their ${u.total_tasks} task(s).` : ''))) return;
+    if (!await _pmAsk('Remove team member?', `${u.name} will be removed from this project.` + (u.total_tasks ? ` They will be taken off their ${u.total_tasks} task(s).` : ''), 'Remove')) return;
     try {
       const res = await API.pmMemberRemove(pm.detailProjectId, uid);
       if (res.status >= 400) throw new Error(res.body?.message || 'Remove failed');
@@ -88253,9 +88262,9 @@ const TeamProfile = (() => {
         colEl.querySelector('.pm-col-edit')?.addEventListener('click', () => openPmStatusModal(projectId, col));
         colEl.querySelector('[data-del]')?.addEventListener('click', async () => {
           const msg = col.tasks.length
-            ? `Delete stage "${col.label}"? Its ${col.tasks.length} task(s) will be moved to Not Defined.`
-            : `Delete stage "${col.label}"?`;
-          if (!confirm(msg)) return;
+            ? `"${col.label}" will be deleted. Its ${col.tasks.length} task(s) will be moved to Not Defined.`
+            : `"${col.label}" will be deleted.`;
+          if (!await _pmAsk('Delete stage?', msg)) return;
           try {
             const r = await API.pmStatusDeleteKey(projectId, col.status);
             if (r.status >= 400) throw new Error(r.body?.message || 'Delete failed');
@@ -88518,7 +88527,7 @@ const TeamProfile = (() => {
     });
     card.querySelector('button[data-delete-tid]').addEventListener('click', async function (ev) {
       ev.stopPropagation();
-      if (!confirm('Delete task "' + t.title + '"?')) return;
+      if (!await _pmAsk('Delete task?', `"${t.title}" will be deleted.`)) return;
       try { await API.pmTaskDelete(t.id); loadPmBoard(); } catch (e) { toast('Delete failed: ' + e, 'error'); }
     });
     // Click anywhere else on the card → task detail
@@ -88734,6 +88743,7 @@ const TeamProfile = (() => {
 
     const close = () => { overlay.remove(); document.removeEventListener('keydown', onKey); };
     const onKey = e => {   // only when no other modal (e.g. Edit Milestone) is stacked on top
+      if (e.defaultPrevented || $('#app-confirm-modal')?.style.display === 'flex') return;   // Esc answers the question first
       if (e.key === 'Escape' && overlay === [...document.querySelectorAll('.pm-modal-overlay')].pop()) close();
     };
     document.addEventListener('keydown', onKey);
@@ -89070,7 +89080,7 @@ const TeamProfile = (() => {
       let res;
       if (act === 'delete') {
         const n = _pmMsProgress(m.id).total;
-        if (!confirm(`Delete milestone "${m.name}"?` + (n ? `\nIts ${n} task(s) will be kept under "No Milestone".` : ''))) return;
+        if (!await _pmAsk('Delete milestone?', `"${m.name}" will be deleted.` + (n ? ` Its ${n} task(s) will be kept under "No Milestone".` : ''))) return;
         res = await API.pmMilestoneDelete(m.id);
       } else if (act === 'complete') {
         res = await API.pmMilestoneComplete(m.id);
@@ -89381,7 +89391,7 @@ const TeamProfile = (() => {
         const tid = +this.dataset.deleteTid;
         const row = this.closest('[data-tid]');
         const title = row?.dataset.title || row?.querySelector('td:nth-child(2)')?.textContent || 'this task';
-        if (!confirm('Delete task "' + title + '"?')) return;
+        if (!await _pmAsk('Delete task?', `"${title}" will be deleted.`)) return;
         try { await API.pmTaskDelete(tid); reload(); } catch (e) { toast('Delete failed: ' + e, 'error'); }
       });
     });
@@ -89865,7 +89875,7 @@ const TeamProfile = (() => {
   $('#pm-detail-delete-btn')?.addEventListener('click', async () => {
     const p = pm.detailProject;
     if (!p) return;
-    if (!confirm(`Delete project "${p.name}"? This cannot be undone.`)) return;
+    if (!await _pmAsk('Delete project?', `"${p.name}" will be deleted. This cannot be undone.`)) return;
     try {
       const res = await API.pmProjectDelete(p.id);
       if (res.status >= 400) throw new Error(res.body?.message || 'Delete failed');
