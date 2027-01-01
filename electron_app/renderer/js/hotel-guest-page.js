@@ -21,8 +21,32 @@ window.HotelGuestPage = (() => {
     nature: '.in{inset:6mm;border-radius:12mm 3mm;background:var(--p)}.qr{border-radius:6mm 2mm}.top h1,.scan{color:var(--a)}',
     heritage: '.in{inset:5mm;padding-top:9mm;border:2px solid var(--a);border-radius:45mm 45mm 2mm 2mm;outline:1px solid var(--a);outline-offset:-7px;background:var(--p)}.top h1,.scan{color:var(--a)}',
     night: '.in{inset:6mm;border-radius:4mm;border-top:2mm solid var(--a);background:var(--p)}',
+    grand: '.in{inset:5mm;border:1px solid var(--a)}.cover{height:27mm}.pic .in{padding-top:29mm}.top span{color:var(--a);text-transform:uppercase;letter-spacing:.2em;font-size:11px}.top h1{font-size:28px;font-weight:500}.scan{color:var(--a)}',
+    villa: '.in{background:var(--p)}.top h1,.scan{color:var(--a)}',
+    forest: '.in{inset:6mm;border-radius:6mm;background:color-mix(in srgb,var(--p) 72%,transparent)}.scan{color:var(--a)}',
+    ocean: '.in{background:var(--p)}.scan{padding:1.5mm 4mm;font-size:13px;white-space:nowrap;border-radius:99px;background:var(--a);color:var(--on)}',
+    hills: '.in{background:var(--p)}.cover{inset:4mm 4mm auto;width:calc(100% - 8mm);border-radius:3mm}.pic .in{padding-top:39mm}.top h1,.scan{color:var(--a)}',
+    safari: '.top h1{text-transform:uppercase}.top span,.scan{color:var(--a)}',
+    mac: '.top img{max-height:10mm}.qr{width:50mm;height:50mm}.in{inset:6mm;padding-top:10mm;border-radius:4mm;background:radial-gradient(circle at 6mm 4mm,#ff5f57 1.3mm,transparent 1.4mm),radial-gradient(circle at 10.5mm 4mm,#febc2e 1.3mm,transparent 1.4mm),radial-gradient(circle at 15mm 4mm,#28c840 1.3mm,transparent 1.4mm),linear-gradient(rgba(0,0,0,.06),rgba(0,0,0,.06)) 0 0/100% 8mm no-repeat,var(--p)}',
+    ios: '.in{inset:6mm;border-radius:9mm;background:var(--p)}.qr{border-radius:5mm}.scan{color:var(--a)}',
+    zeebroo: '.in{padding-top:0;justify-content:flex-start;background:var(--p)}.top{width:calc(100% + 8mm);margin:0 -4mm 4mm;padding:5mm 6mm;color:var(--on);background:repeating-linear-gradient(115deg,rgba(255,255,255,.1) 0 4mm,transparent 4mm 10mm),var(--a)}.top img{padding:1.5mm;border-radius:3mm;background:#fff}.scan{color:var(--a)}',
+    simple: '.top h1{font-size:30px;font-weight:800}.scan{padding:1.5mm 4mm;font-size:13px;white-space:nowrap;border-radius:3mm;background:var(--a);color:var(--on)}',
+    decent: '.in{inset:5mm;border-top:2mm solid var(--a);border-radius:3mm;background:var(--p)}.top h1,.scan{color:var(--a)}',
+    business: '.in{padding-top:0;justify-content:flex-start;background:var(--p)}.top{width:calc(100% + 8mm);margin:0 -4mm 4mm;padding:5mm 6mm;background:var(--a);color:var(--on)}.top img{padding:1.5mm;border-radius:2mm;background:#fff}',
+    spa: '.in{inset:6mm;border-radius:14mm;background:var(--p)}.qr{border-radius:6mm}.top h1{font-size:31px;font-weight:500}.top h1,.scan{color:var(--a)}',
     minimal: '.in{align-items:flex-start;text-align:left}.top{align-items:flex-start;width:100%;padding-bottom:3mm;border-bottom:3px solid var(--t)}.top h1{font-size:38px;font-weight:800;letter-spacing:-.03em}.qr{margin-left:-4mm}',
   };
+
+  /** The photo of a design, or null. page: it is behind the whole page. The same rules are in GuestPageCatalog::look(). */
+  function photoOf(d, options) {
+    const t = options.templates.find(x => x.key === d.template), { use } = d.photo;
+    const url = use === 'none' ? null : use === 'own' ? d.header.cover_url : use === 'template' ? t.photo : options.photos.find(p => p.key === use).url;
+    if (!url || (t.page && (d.background.type !== 'ready' || d.background.ready !== t.design.background.ready))) return null;
+    return { url, page: t.page };
+  }
+
+  /** The background is the photo of the template itself: it is drawn apart, or left out. */
+  const pageBlank = (d, options) => !!options.templates.find(t => t.key === d.template).page && photoOf({ ...d, photo: { ...d.photo, use: 'template' } }, options) !== null;
 
   /**
    * A4, four cards on a page, to cut out, in the design of the guest page.
@@ -33,8 +57,10 @@ window.HotelGuestPage = (() => {
     const d = page.card.style === 'plain' ? null : page.design, head = page.design?.header || { show_logo: true, show_name: true, name: '' };
     const can = [page.wifi_password || page.wifi_name ? 'Wi-Fi password' : '', page.food ? 'order food' : '', page.requests ? 'towels, laundry and more' : '', page.tours ? 'book a tour or taxi' : '', page.bill ? 'see your bill' : '', page.problems ? 'report a problem' : ''].filter(Boolean).join(', ');
     const photo = d?.background.type === 'image' && d.background.image_url;
-    const bg = !d ? '' : `<div class="bg">${photo ? `<img src="${escAttr(photo)}" alt=""><i></i>` : ''}</div>`;
-    const card = r => `<section>${bg}<div class="in"><div class="top">${head.show_logo && s.receipt_logo_url ? `<img src="${escAttr(s.receipt_logo_url)}" alt="">` : ''}${head.show_name ? `<span>${escHtml(head.name.trim() || hotel.name)}</span>` : ''}
+    const pic = d && photoOf(d, options), cover = pic && !pic.page && pic.url, place = d && `style="object-position:${d.photo.x}% ${d.photo.y}%;transform:scale(${d.photo.zoom / 100});transform-origin:${d.photo.x}% ${d.photo.y}%"`;
+    const bg = !d ? '' : `<div class="bg">${photo ? `<img src="${escAttr(photo)}" alt=""><i></i>`
+      : pic?.page ? `<img src="${escAttr(pic.url)}" alt="" ${place}><i style="background:${pic.page};opacity:${Math.min(1, d.photo.shade / 50)}"></i><i style="background:#000;opacity:${Math.max(0, (d.photo.shade - 50) / 70)}"></i>` : ''}</div>`;
+    const card = r => `<section${cover ? ' class="pic"' : ''}>${bg}<div class="in${can.length > 80 ? ' full' : ''}">${cover ? `<div class="cover"><img src="${escAttr(cover)}" alt="" ${place}></div>` : ''}<div class="top">${head.show_logo && s.receipt_logo_url ? `<img class="logo" src="${escAttr(s.receipt_logo_url)}" alt="">` : ''}${head.show_name ? `<span>${escHtml(head.name.trim() || hotel.name)}</span>` : ''}
       <h1${r.name.length > 9 ? ' class="long"' : ''}>Room ${escHtml(r.name)}</h1></div><div class="qr">${qrSvg(r.url, page.card)}</div><b class="scan">Scan with your phone camera</b><p>${escHtml(can ? can[0].toUpperCase() + can.slice(1) : 'Hotel information')}</p>
       <p class="code">Your 4-digit code: ask reception</p></div></section>`;
     const pages = [];
@@ -43,8 +69,8 @@ window.HotelGuestPage = (() => {
     const bright = hex => [[1, .299], [3, .587], [5, .114]].reduce((sum, [i, part]) => sum + parseInt(hex.slice(i, i + 2), 16) * part, 0); // 0 to 255
     const look = !d ? '' : `section{color:${d.colors.text};--t:${d.colors.text};--a:${d.colors.accent};--p:${d.colors.panel};--on:${bright(d.colors.accent) > 160 ? '#111' : '#fff'};font-family:"${font.body}","Segoe UI",Arial,sans-serif}
 h1{font-family:"${font.head}",${font.kind}}.top,section p{color:inherit}
-.bg,.bg img,.bg i{position:absolute;inset:0;width:100%;height:100%}.bg{background:${d.background.type === 'ready' ? options.backgrounds.find(x => x.key === d.background.ready).css : d.background.color}}.bg img{object-fit:cover}.bg i{background:${d.background.color};opacity:${d.background.shade / 100}}
-.in{padding:4mm}.top{gap:4px;margin-bottom:2mm}.top img{max-height:12mm}.qr{margin-bottom:2mm;border-radius:3mm;overflow:hidden}${bright(d.colors.panel) < 110 ? '.top img{padding:1.5mm;border-radius:3mm;background:#fff}' : ''}${CARD_CSS[d.template]}`;
+.bg,.bg img,.bg i{position:absolute;inset:0;width:100%;height:100%}.bg{overflow:hidden;background:${pageBlank(d, options) ? d.colors.panel : d.background.type === 'ready' ? options.backgrounds.find(x => x.key === d.background.ready).css : d.background.color}}.bg img{object-fit:cover}.bg i{background:${d.background.color};opacity:${d.background.shade / 100}}
+.in{padding:4mm}.top{gap:4px;margin-bottom:2mm}.top img{max-height:12mm}.qr{margin-bottom:2mm;border-radius:3mm;overflow:hidden}${bright(d.colors.panel) < 110 ? '.top img{padding:1.5mm;border-radius:3mm;background:#fff}' : ''}.cover{position:absolute;inset:0 0 auto;width:100%;height:33mm;overflow:hidden}.cover img{display:block;width:100%;height:100%;object-fit:cover}.pic .in{justify-content:flex-start;padding-top:36mm}.pic .top .logo{display:none}.pic .qr{width:50mm;height:50mm}.in.full .qr{width:48mm;height:48mm}.pic .in.full .qr{width:46mm;height:46mm}${CARD_CSS[d.template]}`;
     return `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Room QR codes</title>${font ? `<link rel="stylesheet" href="https://fonts.googleapis.com/css2?${escAttr(font.q)}&amp;display=swap">` : ''}<style>
 @page{size:A4;margin:0}*{box-sizing:border-box;margin:0;padding:0}
 body{width:${geom.wPx}px;background:#fff;color:#111827;font:13px/1.4 Inter,"Segoe UI",Arial,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
@@ -132,5 +158,5 @@ ${look}
   // ── Wiring ──────────────────────────────────────────────────────────────
   timer = setTimeout(watch, 5000);
 
-  return { tell, newCode, watch, cards, print };
+  return { tell, newCode, watch, cards, print, photoOf };
 })();

@@ -324,6 +324,39 @@ it('draws every template before and after the code, without a real guest', funct
     expect($this->getJson(HGP_API.'/guest-page')->json('data.settings'))->toMatchArray(['enabled' => false, 'design' => null]); // nothing was saved
 })->with(array_keys(\Modules\Hotel\Support\GuestPageCatalog::TEMPLATES));
 
+it('has the pictures of every template, and a photo of the hotel takes the place of the example', function () {
+    $options = \Modules\Hotel\Support\GuestPageCatalog::options();
+    $files = collect($options['templates'])->flatMap(fn (array $t) => [$t['thumb'], $t['photo']])->push($options['standard_thumb'])->filter();
+    expect($files)->toHaveCount(count($options['templates']) + 1 + 6);
+    $files->each(fn (string $url) => expect(public_path(ltrim(parse_url($url, PHP_URL_PATH), '/')))->toBeFile());
+    expect(collect($options['templates'])->flatMap(fn (array $t) => $t['in'])->unique()->sort()->values()->all())->toBe(collect($options['groups'])->pluck('key')->sort()->values()->all());
+
+    $html = fn (array $header) => $this->postJson(HGP_API.'/guest-page/preview', hgpDraft(['view' => 'before', 'design' => ['template' => 'villa', 'header' => $header]]))->assertOk()->json('data.html');
+    expect($html([]))->toContain('hotel-guest/villa.webp')
+        ->and($html(['cover_url' => 'https://cdn.example/own.jpg']))->toContain('https://cdn.example/own.jpg')->not->toContain('villa.webp');
+});
+
+it('lets the hotel choose and adjust the photo of a template', function () {
+    $html = fn (string $template, array $photo, array $over = []) => $this->postJson(HGP_API.'/guest-page/preview', hgpDraft(['view' => 'after', 'design' => $over + ['template' => $template, 'photo' => $photo]]))->assertOk()->json('data.html');
+    expect($html('ocean', ['use' => 'hills', 'x' => 20, 'y' => 80, 'zoom' => 150, 'height' => 'large', 'shade' => 70]))->toContain('hotel-guest/hills.webp')->not->toContain('ocean.webp')
+        ->toContain('--px:20%;--py:80%;--pz:1.5;--pd:0.7;--ph:1.35;')
+        ->and($html('ocean', ['use' => 'none']))->not->toContain('.webp')->toContain('Room 101')
+        ->and($html('modern', []))->not->toContain('.webp')->and($html('modern', ['use' => 'villa']))->toContain('villa.webp');
+
+    // Forest has it behind the whole page, until another background is chosen
+    $own = ['header' => ['cover_url' => 'https://cdn.example/own.jpg']];
+    expect($html('forest', []))->toContain('<img class="ph" src="'.asset('images/hotel-guest/forest.webp'))->not->toContain('class="cover')
+        ->and($html('forest', ['use' => 'own'], $own))->toContain('own.jpg')->not->toContain('forest.webp')
+        ->and($html('forest', ['use' => 'none']))->not->toContain('.webp')
+        ->and($html('forest', [], ['background' => ['type' => 'ready', 'ready' => 'night']] + $own + ['x' => 1]))->toContain('own.jpg')
+        ->and($html('forest', [], ['background' => ['type' => 'color', 'color' => '#112233']]))->not->toContain('.webp');
+
+    $clean = fn (array $d) => hgpOn(['design' => $d + ['template' => 'grand']])['settings']['design']['photo'];
+    expect($clean(['photo' => ['use' => '../x', 'x' => 500, 'zoom' => 1, 'height' => 'x;}', 'shade' => 'a']]))->toBe(['use' => 'template', 'x' => 100, 'y' => 50, 'zoom' => 100, 'height' => 'medium', 'shade' => 50])
+        ->and($clean(['photo' => ['use' => 'own']])['use'])->toBe('template') // there is no own photo
+        ->and($clean($own)['use'])->toBe('own'); // saved before the photo could be adjusted
+});
+
 it('keeps only safe values in a design', function () {
     $design = hgpOn(['design' => [
         'template' => 'nope', 'font' => 'x"}', 'text_scale' => 900, 'colors' => ['text' => 'red;}</style>', 'accent' => '#ABCDEF'], 'extra' => 1,

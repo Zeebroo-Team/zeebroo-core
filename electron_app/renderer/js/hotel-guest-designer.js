@@ -23,6 +23,7 @@ window.HotelGuestDesigner = (() => {
   const NAV = [
     ['Look', [
       ['template', 'fa-swatchbook', 'Template', 'Ready designs to start from', 'after'],
+      ['photo', 'fa-camera', 'Photo', 'Your photo, position, zoom', 'after'],
       ['background', 'fa-image', 'Background', 'Ready, colour or your photo', 'after'],
       ['colors', 'fa-palette', 'Colours & text', 'Colours, font, text size', 'after'],
     ]],
@@ -46,7 +47,8 @@ window.HotelGuestDesigner = (() => {
   const win = () => document.querySelector(`#${MODAL_ID} .mac-window`);
 
   const C = {
-    part: null,                         // the part of the page that was turned on last: the preview shows it open
+    part: null,                         // the service that is open in the preview. Null: the home screen
+    group: '',                          // filter above the templates
     data: null, live: null, work: null, // live: saved settings, work: what is on screen
     lastDesign: null,                   // comes back when the standard look was only a try
     tab: 'template', view: 'after', picked: new Set(), pages: {},
@@ -76,7 +78,7 @@ window.HotelGuestDesigner = (() => {
   // ── Window ────────────────────────────────────────────────────────────────
   async function open() {
     if (isOpen()) return;
-    Object.assign(C, { tab: 'template', view: 'after', part: null, pages: {}, work: null, lastDesign: null });
+    Object.assign(C, { tab: 'template', view: 'after', part: null, group: '', pages: {}, work: null, lastDesign: null });
     let el = byId(MODAL_ID);
     if (!el) {
       el = document.createElement('div');
@@ -237,6 +239,7 @@ window.HotelGuestDesigner = (() => {
     if (C.tab === tab) return;
     C.tab = tab;
     C.view = NAV_FLAT.find(n => n[0] === tab)[4];
+    C.part = tab === 'info' ? 'info' : null;
     renderSection();
     byId('hgp-content').scrollTop = 0;
   }
@@ -344,6 +347,8 @@ window.HotelGuestDesigner = (() => {
     const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p);
     return (x + 0.05) / (y + 0.05);
   }
+  const tpl = () => C.data.options.templates.find(t => t.key === design().template);
+  const photoNow = () => (C.work.design ? window.HotelGuestPage.photoOf(C.work.design, C.data.options) : null);
   const readyBg = key => C.data.options.backgrounds.find(b => b.key === key);
 
   function colorWarning() {
@@ -356,10 +361,12 @@ window.HotelGuestDesigner = (() => {
   }
   const warningHtml = () => `<div data-color-warning>${colorWarning() ? note(colorWarning()) : ''}</div>`;
 
+  const photoWarning = () => ((tpl().over || tpl().page) && get('photo.shade') < 30 ? note('The text on the photo can be hard to read. Make the photo darker.') : '');
   const qrWarning = () => (window.MenuDesigner.tooLight(get('card.color')) ? note('This colour is too light to scan, so the code is drawn in black.') : '');
 
   // ── Sections ──────────────────────────────────────────────────────────────
-  const card = (key, on, art, name, hint) => `<button type="button" class="cdm-tp${on ? ' on' : ''}" data-tpl="${key}" aria-pressed="${on}">${art}<b>${esc(name)}</b><small>${esc(hint)}</small></button>`;
+  const inGroup = t => !C.group || t.in.includes(C.group);
+  const card = (key, on, thumb, name, hint) => `<button type="button" class="cdm-tp${on ? ' on' : ''}" data-tpl="${key}" aria-pressed="${on}"><img class="hgp-thumb" src="${escAttr(thumb)}" alt="" loading="lazy"><b>${esc(name)}</b><small>${esc(hint)}</small></button>`;
   const roomTiles = () => [...C.data.rooms].sort(byFloor).map(r => {
     const on = C.picked.has(r.id);
     return `<button type="button" class="hbk-pack${on ? ' is-on' : ''}" aria-pressed="${on}" data-room="${r.id}"><i class="fa ${on ? 'fa-circle-check' : 'fa-circle'}"></i><b>${esc(r.name)}</b><small>${esc(floorLabel(r) || 'Room')}</small></button>`;
@@ -369,13 +376,52 @@ window.HotelGuestDesigner = (() => {
     template: () => `
       <section class="jt-sec">
         ${secHead('fa-swatchbook', 'Template', 'Pick a design to start from. You can change every part of it after.')}
-        <div class="cdm-tps mds-tps">
-          ${C.data.options.templates.map(({ key, name, hint, design: d }) => card(key, C.work.design?.template === key,
-            `<span class="hgp-art is-${key}${d.layout === 'grid' ? ' grid' : ''}" style="background:${escAttr(readyBg(d.background.ready).css)};--p:${d.colors.panel};--t:${d.colors.text};--a:${d.colors.accent}"><em></em><s></s><u><i></i><i></i><i></i><i></i></u></span>`, name, hint)).join('')}
-          ${card('', !C.work.design, '<span class="hgp-art is-standard" style="background:#f2f2f7;--p:#fff;--t:#1c1c1e;--a:#0067d6"><em></em><s></s><u><i></i><i></i><i></i><i></i></u></span>', 'Standard', 'Plain, no design')}
+        <div class="cdm-cats hgp-groups" role="group" aria-label="Show">${[{ key: '', name: 'All' }, ...C.data.options.groups].map(g => `<button type="button" class="cdm-cat${C.group === g.key ? ' on' : ''}" data-group="${g.key}" aria-pressed="${C.group === g.key}">${esc(g.name)} <small>${g.key ? C.data.options.templates.filter(t => t.in.includes(g.key)).length : C.data.options.templates.length + 1}</small></button>`).join('')}</div>
+        <div class="cdm-tps mds-tps hgp-tps">
+          ${C.data.options.templates.filter(inGroup).map(t => {
+            const on = C.work.design?.template === t.key, box = card(t.key, on, t.thumb, t.name, t.hint);
+            return on && t.photo ? `<div class="hgp-tp-own">${box}<button type="button" class="po-btn-ghost" data-go="photo" title="Use a photo of your hotel"><i class="fa fa-camera"></i> Change photo</button></div>` : box;
+          }).join('')}
+          ${C.group ? '' : card('', !C.work.design, C.data.options.standard_thumb, 'Standard', 'Plain, no design')}
         </div>
         <small class="bp-help">Changing the template keeps your texts, photos and settings.</small>
       </section>`,
+
+    photo: () => {
+      const { use } = get('photo'), own = get('header.cover_url'), t = tpl(), now = photoNow();
+      const tile = (key, on, url, name) => `<button type="button" class="mds-bg${on ? ' on' : ''}" data-photo="${key}" aria-pressed="${on}"><span${url ? ` style="background:url('${escAttr(url.replace(/'/g, '%27').replace(/\\/g, '%5C'))}') center / cover"` : ' class="hgp-none"'}>${url ? '' : '<i class="fa fa-ban"></i>'}</span><b>${esc(name)}</b></button>`;
+      const chosen = !now ? 'none' : use === 'template' ? t.key : use;
+      return `
+      <section class="jt-sec">
+        ${secHead('fa-camera', 'Photo', t.page ? 'The photo behind the whole page, and on the room card.' : 'The photo at the top of the page, and on the room card.')}
+        ${standardNote()}
+        <div class="bp-img-pick wide">
+          <div class="bp-img-box">${own ? `<img src="${escAttr(own)}" alt="">` : '<span><i class="fa fa-camera"></i>No photo yet</span>'}</div>
+          <div class="bp-img-actions">
+            <b>My photo</b><small>${t.page ? 'A tall photo works best, 1080 x 1920 or larger.' : 'A wide photo works best, 1600 x 900 or larger.'}</small>
+            <span>
+              <button type="button" class="po-btn-ghost" data-photo-own><i class="fa fa-upload"></i> ${own ? 'Change' : 'Choose photo'}</button>
+              ${own ? '<button type="button" class="po-btn-ghost bp-danger-ghost" data-photo-remove><i class="fa fa-trash"></i> Remove</button>' : ''}
+            </span>
+          </div>
+        </div>
+        <div class="hgp-sub"><b>Photo on the page</b></div>
+        <div class="mds-bgs">
+          ${own ? tile('own', chosen === 'own', own, 'My photo') : ''}
+          ${C.data.options.photos.map(p => tile(p.key, chosen === p.key, p.url, p.key === t.key ? `${p.name} (template)` : p.name)).join('')}
+          ${tile('none', chosen === 'none', '', 'No photo')}
+        </div>
+      </section>
+      ${now ? `<section class="jt-sec">
+        ${secHead('fa-crop-simple', 'Adjust the photo', 'Drag the circle to the part that must always show.')}
+        <div class="hgp-focus" id="hgp-focus" tabindex="0" role="group" aria-label="Part of the photo that always shows. Move it with the arrow keys"><img src="${escAttr(now.url)}" alt="" draggable="false"><i></i></div>
+        ${range('photo.zoom', 'Zoom', 100, 250, 5)}
+        ${t.page ? '' : seg('photo.height', 'Height', [['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']])}
+        ${range('photo.shade', 'Darkness', 0, 100, 5)}
+        <div data-photo-warning>${photoWarning()}</div>
+        <div class="hgp-reset"><button type="button" class="po-btn-ghost" data-photo-reset title="Centre, no zoom, normal height and darkness"><i class="fa fa-rotate-left"></i> Reset adjustments</button></div>
+      </section>` : ''}`;
+    },
 
     background: () => {
       const type = get('background.type');
@@ -427,7 +473,7 @@ window.HotelGuestDesigner = (() => {
           <label class="svc-form-label" for="hgp-welcome">Welcome text</label>
           <textarea class="svc-form-input" id="hgp-welcome" data-k="header.welcome" rows="3" maxlength="300" placeholder="e.g. Welcome! We are happy to have you here.">${esc(get('header.welcome'))}</textarea>
         </div>
-        ${imagePick('header.cover_url', 'Cover photo', 'A wide photo across the top, 1600 x 600 is best. Optional.', 'fa-panorama')}
+        <small class="bp-help">The photo at the top is in Photo.</small>
       </section>`,
 
     services: () => `
@@ -503,6 +549,7 @@ window.HotelGuestDesigner = (() => {
       if (inp.dataset.k === 'header.show_name') { renderSection(); return; }
       if (inp.type === 'range') inp.parentElement.querySelector('output').textContent = `${inp.value}%`;
       if (inp.type === 'color') colorChanged(el, inp.dataset.k);
+      if (inp.dataset.k.startsWith('photo.')) photoMoved(el);
       changed();
     });
     on('[data-swatch]', 'click', b => {
@@ -514,6 +561,22 @@ window.HotelGuestDesigner = (() => {
     on('[data-seg]', 'click', b => { set(b.dataset.seg, b.dataset.val); renderSection(); });
     on('[data-font]', 'click', b => { set('font', b.dataset.font); renderSection(); });
     on('[data-tpl]', 'click', b => { applyTemplate(b.dataset.tpl); renderSection(); });
+    on('[data-group]', 'click', b => { C.group = b.dataset.group; renderSection(); byId('hgp-content').querySelector(`[data-group="${C.group}"]`).focus({ preventScroll: true }); });
+    on('[data-photo]', 'click', b => { usePhoto(b.dataset.photo); renderSection(); });
+    on('[data-photo-own]', 'click', () => openImgPicker((_id, url) => {
+      if (!url || !isOpen()) return;
+      set('header.cover_url', url);
+      usePhoto('own');
+      Object.assign(C.work.design.photo, { x: 50, y: 50, zoom: 100 }); // these were for the photo before
+      renderSection();
+    }));
+    on('[data-photo-remove]', 'click', () => {
+      set('header.cover_url', '');
+      if (get('photo.use') === 'own') usePhoto('template');
+      renderSection();
+    });
+    on('[data-photo-reset]', 'click', () => { set('photo', { ...clone(tpl().design.photo), use: get('photo.use') }); renderSection(); });
+    if (byId('hgp-focus')) bindFocus(el, byId('hgp-focus'));
     on('[data-bg]', 'click', b => { pickReadyBg(b.dataset.bg); renderSection(); });
     on('[data-img]', 'click', b => openImgPicker((_id, url) => {
       if (!url || !isOpen()) return;
@@ -543,6 +606,50 @@ window.HotelGuestDesigner = (() => {
     if (byId('hgp-rooms')) paintRooms();
   }
 
+  /** key: own, none, template or a ready photo. */
+  function usePhoto(key) {
+    set('photo.use', key === tpl().key ? 'template' : key);
+    // Another background takes the place of a photo behind the page: bring the photo back
+    if (tpl().page) Object.assign(C.work.design.background, { type: 'ready', ready: tpl().design.background.ready });
+  }
+
+  /** Shows at once in the preview. The page from the server follows a moment later. */
+  function photoMoved(el) {
+    const { x, y, zoom, shade } = get('photo');
+    const dot = byId('hgp-focus')?.querySelector('i');
+    if (dot) { dot.style.left = `${x}%`; dot.style.top = `${y}%`; }
+    const warn = el.querySelector('[data-photo-warning]');
+    if (warn) warn.innerHTML = photoWarning();
+    if (C.view === 'card') return;
+    document.querySelectorAll('#hgp-stage iframe, .cdm-big-stage iframe').forEach(f => {
+      const style = f.contentDocument?.documentElement?.style;
+      if (style) Object.entries({ '--px': `${x}%`, '--py': `${y}%`, '--pz': zoom / 100, '--pd': shade / 100 }).forEach(([k, v]) => style.setProperty(k, v));
+    });
+  }
+
+  function bindFocus(el, box) {
+    const move = (x, y) => {
+      const fit = v => Math.round(Math.min(100, Math.max(0, v)));
+      set('photo.x', fit(x));
+      set('photo.y', fit(y));
+      photoMoved(el);
+      changed();
+    };
+    const at = e => {
+      const r = box.getBoundingClientRect();
+      move((e.clientX - r.left) / r.width * 100, (e.clientY - r.top) / r.height * 100);
+    };
+    box.addEventListener('pointerdown', e => { if (e.button) return; box.setPointerCapture(e.pointerId); at(e); });
+    box.addEventListener('pointermove', e => { if (box.hasPointerCapture(e.pointerId)) at(e); });
+    box.addEventListener('keydown', e => {
+      const by = { ArrowLeft: [-2, 0], ArrowRight: [2, 0], ArrowUp: [0, -2], ArrowDown: [0, 2] }[e.key];
+      if (!by) return;
+      e.preventDefault();
+      move(get('photo.x') + by[0], get('photo.y') + by[1]);
+    });
+    photoMoved(el);
+  }
+
   function colorChanged(el, path) {
     el.querySelectorAll(`[data-swatch="${path}"]`).forEach(s => s.classList.toggle('on', s.dataset.val === get(path)));
     const warn = el.querySelector('[data-color-warning]');
@@ -561,6 +668,8 @@ window.HotelGuestDesigner = (() => {
       background: { ...next.background, image_url: cur.background.image_url, shade: cur.background.shade },
       text_scale: cur.text_scale,
       header: clone(cur.header),
+      // The own photo goes along. A ready one does not: the new template has its own
+      photo: cur.photo.use === 'own' ? { ...clone(cur.photo), shade: next.photo.shade } : next.photo,
     };
   }
 
@@ -636,7 +745,7 @@ window.HotelGuestDesigner = (() => {
     paint(null);
     byId('hgp-note').innerHTML = '<i class="fa fa-spinner fa-spin"></i> Updating...';
     C.timer = setTimeout(async () => {
-      const res = await API.hotelGuestPagePreview({ ...body(), view: C.view, tab: C.tab === 'info' ? 'info' : C.part }).catch(() => ({ status: 0 }));
+      const res = await API.hotelGuestPagePreview({ ...body(), view: C.view, tab: C.part }).catch(() => ({ status: 0 }));
       if (seq !== C.seq || !isOpen()) return;
       if (res.status !== 200) {
         byId('hgp-note').textContent = errorOf(res, 'Could not load the preview. Check the internet.');
@@ -645,7 +754,7 @@ window.HotelGuestDesigner = (() => {
       // A phone has no scroll bar
       paint(res.body.data.html.replace('</head>', '<style>::-webkit-scrollbar { width: 0; }</style></head>'));
       byId('hgp-note').textContent = isDirty() ? 'Showing your unsaved changes'
-        : C.view === 'before' ? 'What everyone with the QR code sees' : 'What the guest sees, with example requests';
+        : C.view === 'before' ? 'What everyone with the QR code sees' : 'Example. Click a button on the phone to open it';
     }, 250);
   }
 
@@ -673,12 +782,23 @@ window.HotelGuestDesigner = (() => {
       const top = doc.scrollingElement.scrollTop, font = d => d.querySelector('link[rel="stylesheet"]')?.href;
       if (font(doc) === font(next)) doc.querySelector('style').textContent = next.querySelector('style').textContent;
       else doc.head.innerHTML = next.head.innerHTML;
+      doc.documentElement.removeAttribute('style'); // from photoMoved: the new page has these values
       doc.body.className = next.body.className;
       doc.body.innerHTML = next.body.innerHTML;
       doc.scrollingElement.scrollTop = top;
       return;
     }
-    frame.onload = () => { frame.dataset.ready = '1'; };
+    frame.onload = () => {
+      frame.dataset.ready = '1';
+      // Scripts do not run in there: a click opens the service by asking the server for the page with it
+      frame.contentDocument.addEventListener('click', e => {
+        const go = e.target.closest('[data-tab]')?.dataset.tab, shut = e.target.closest('[data-close]') || e.target.id === 'sheet';
+        if (!go && !shut) return;
+        C.part = go || null;
+        drawPreview();
+      });
+      frame.contentDocument.addEventListener('submit', e => e.preventDefault());
+    };
     frame.srcdoc = html;
     fitFrame(stage);
   }

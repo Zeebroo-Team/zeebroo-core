@@ -5,6 +5,7 @@
     let menu = null, at = 0, loading = false, stale = false;
     let basket = []; // { dish, n, optionIds, picks, words, price }
     const opened = new Set(); // names of the groups that are open
+    let seen = false; // the order is on screen, so the button that goes to it is not needed
 
     const money = v => `${menu.money.before}${v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${menu.money.after}`;
     const dishes = () => menu.groups.flatMap(g => g.items);
@@ -130,8 +131,13 @@
         return el('div', { class: 'row' }, el('div', {}, el('b', {}, l.dish.name), l.words && el('small', {}, l.words), el('small', {}, money(l.price * l.n))),
           el('div', { class: 'step' }, less, el('output', {}, String(l.n)), more));
       }), el('div', { class: 'row', id: 'sum' }, el('span', {}, 'Total'), el('span', {}, basket.length ? money(total) : '')));
+      $('gobasket').hidden = !basket.length || seen;
+      $('gobasket').textContent = basket.length ? `See your order (${basket.reduce((n, l) => n + l.n, 0)}) - ${money(total)}` : '';
       $('foodcost').textContent = `${menu.extra ? 'Service charge and tax are added to this price. ' : ''}You can pay with your room bill.`;
     }
+
+    $('gobasket').addEventListener('click', () => $('basket').scrollIntoView({ behavior: 'smooth' }));
+    new IntersectionObserver(([x]) => { seen = x.isIntersecting; $('gobasket').hidden = !basket.length || seen; }, { root: $('body') }).observe($('basket'));
 
     $('food').addEventListener('submit', async e => {
       e.preventDefault();

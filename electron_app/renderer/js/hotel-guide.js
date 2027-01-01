@@ -133,23 +133,22 @@ window.HotelGuide = (() => {
   const guestPagePhone = () => {
     const { size, svg } = window.MenuDesigner.drawQr('Example', { color: '#111111', shape: 'square' });
     const head = small => `<div class="hgd-ph-head"><small>Your hotel</small><b>Room 101</b>${small ? `<small>${small}</small>` : ''}</div>`;
-    const item = (name, text, n) => `<div class="hgd-ph-item"><b>${name}</b><small>${text}</small><span><i>-</i>${n}<i>+</i></span></div>`;
     return block('The page on the phone of the guest', 'The guest scans the card in the room. No app and no sign-in.', `<div class="hgd-phones" inert>
         <div>${num(1)}<div class="hgd-ph is-card">${head('')}<svg viewBox="0 0 ${size} ${size}" aria-hidden="true">${svg}</svg><b>Scan with your phone camera</b><small>Your 4-digit code: ask reception</small></div></div>
         <div>${num(2)}<div class="hgd-ph">${head('')}<div class="hgd-ph-box"><b>Enter your 4-digit code</b><em>4 8 2 7</em><u>Continue</u></div><div class="hgd-ph-box">${row('Breakfast', '7 to 10 AM')}${row('Check-out', '11:00 AM')}</div></div></div>
-        <div>${num(3)}<div class="hgd-ph">${head('')}<div class="hgd-ph-box">${row('Wi-Fi', 'SeaView')}${row('Password', '12345678')}</div><div class="hgd-ph-items">${item('Extra Towel', 'Free', 2)}${item('Laundry', money(500), 0)}</div><u>Send to reception</u></div></div></div>`
+        <div>${num(3)}<div class="hgd-ph">${head('')}<div class="hgd-ph-box">${row('Wi-Fi', 'SeaView')}${row('Password', '12345678')}</div><div class="hgd-ph-items">${[['fa-bell-concierge', 'Ask for something'], ['fa-utensils', 'Order food'], ['fa-taxi', 'Tour or taxi'], ['fa-receipt', 'My bill']].map(([i, t]) => `<div class="hgd-ph-item is-tile"><i class="fa ${i}"></i><b>${t}</b></div>`).join('')}</div></div></div></div>`
       + parts([
         ['Card in the room', 'Print it once. The QR code stays the same for every guest.'],
         ['The code', 'Made at check-in. It stops working at check-out.'],
-        ['The page', 'Wi-Fi, requests, food, taxis, the bill and problems. They ring at your desk.'],
+        ['The page', 'Wi-Fi, and a button for requests, food, taxis, the bill and problems. They ring at your desk.'],
       ]));
   };
 
-  // TEMPLATES in GuestPageCatalog.php. The small pictures are .hgp-art in hotel-guest-page.css
-  const guestPageTemplates = () => block('Eight designs for the guest page', 'Click Guest Page, then Template. The card in the room gets the same design.', `<div class="hgd-tpls" inert>${[
-    ['classic', 'Classic', '#f4ead6', '#fffdf7', '#3b2f24', '#8c2f1b'], ['modern', 'Modern', '#e6eef8', '#ffffff', '#111827', '#2563eb', 1], ['beach', 'Beach', '#c5e8ef', '#ffffff', '#0b3c49', '#0b7285', 1], ['luxury', 'Luxury', '#0c0f16', '#141821', '#f1e9d8', '#c9a45c'],
-    ['nature', 'Nature', '#e3efd9', '#fbfdf8', '#23372a', '#2f6b3a', 1], ['heritage', 'Heritage', '#f1d9c0', '#fff8ef', '#43261a', '#a4472a'], ['night', 'Night', '#15181c', '#23272e', '#f3f4f6', '#5eb1ff'], ['minimal', 'Minimal', '#ffffff', '#ffffff', '#111111', '#111111'],
-  ].map(([key, name, bg, p, t, a, grid]) => `<div><span class="hgp-art is-${key}${grid ? ' grid' : ''}" style="background:${bg};--p:${p};--t:${t};--a:${a}"><em></em><s></s><u><i></i><i></i><i></i><i></i></u></span>${name}</div>`).join('')}</div>`);
+  // Some of TEMPLATES in GuestPageCatalog.php. bg, card, text, main colour, and the photo at the top as a colour
+  const guestPageTemplates = () => block('Ready designs for the guest page', 'Click Guest Page, then Template. Some have a photo: change it to your own in Photo, and move or zoom it there. The card in the room gets the same design.', `<div class="hgd-tpls" inert>${[
+    ['Grand', '#0f131b', '#171a21', '#f4ecdc', '#d4af6a', 'linear-gradient(#c9a77c, #0f131b)'], ['Ocean', '#e2f3f9', '#ffffff', '#0d3b4f', '#08789c', 'linear-gradient(#2f6fb5, #2fa9a5)'], ['Hills', '#eee8dc', '#fffefa', '#2c3a2b', '#3f6b35', 'linear-gradient(#aeb9bd, #4d8a3a)'],
+    ['Mac', 'linear-gradient(160deg, #ffd3b0, #f3b4d6, #9fc9ff)', '#ffffff', '#1d1d1f', '#0068da'], ['Zeebroo', '#e8effc', '#ffffff', '#0f172a', '#2563eb', '#2563eb'], ['Simple', '#ffffff', '#f3f6f5', '#1f2937', '#0d7a5f'], ['Spa', '#f5f1e8', '#fffdf9', '#45443b', '#5d6f52'], ['Night', '#15181c', '#23272e', '#f3f4f6', '#5eb1ff'],
+  ].map(([name, bg, p, t, a, top]) => `<div><span class="hgd-tpl" style="background:${bg};--p:${p};--t:${t};--a:${a}"><em style="background:${top || 'none'}"></em><s></s><u>${'<i></i>'.repeat(6)}</u></span>${name}</div>`).join('')}</div>`);
 
   const bookingWindow = () => {
     const step = (label, n, off) => `<label>${label} <span class="hbk-stepper"><button type="button"${off ? ' disabled' : ''}><i class="fa fa-minus"></i></button><b>${n}</b><button type="button"${off ? ' disabled' : ''}><i class="fa fa-plus"></i></button></span></label>`;

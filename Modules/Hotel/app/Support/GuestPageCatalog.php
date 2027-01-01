@@ -10,23 +10,60 @@ use Modules\Restaurant\Support\MenuDesignCatalog;
  */
 class GuestPageCatalog
 {
-    /** key => name, for whom, and the look it starts with */
+    /** The filters above the templates: key => name. A template is in every group of its 'in'. */
+    public const GROUPS = ['photo' => 'Photo', 'app' => 'App style', 'luxury' => 'Luxury', 'nature' => 'Nature', 'simple' => 'Simple'];
+
+    /**
+     * key => name, for whom, and the look it starts with.
+     * photo: comes with a photo (public/images/hotel-guest/{key}.webp), which the hotel can change in Photo. It is at the top,
+     * or behind the whole page with page. over: the title is on the photo.
+     * The photos are free for any use (CC0): grand rawpixel.com/image/6030393, villa rawpixel.com/image/6023165, forest wordpress.org/photos/photo/550681bceb,
+     * ocean stocksnap.io/photo/96AFABF754, hills wordpress.org/photos/photo/1006a27f7f, safari stocksnap.io/photo/U9WC0VGYWB.
+     * home: how the services are shown, rows or icons. Otherwise cards.
+     * The small pictures for the app are screenshots of the real page: public/images/hotel-guest/thumbs/{key}.webp. Make them again when a template changes.
+     */
     public const TEMPLATES = [
-        'classic'  => ['name' => 'Classic', 'hint' => 'Family hotels', 'ready' => 'paper', 'font' => 'playfair', 'layout' => 'list',
+        'grand'    => ['name' => 'Grand', 'hint' => '5-star hotels', 'in' => ['photo', 'luxury'], 'photo' => true, 'over' => true, 'ready' => 'midnight', 'font' => 'cormorant', 'layout' => 'list',
+            'text' => '#f4ecdc', 'accent' => '#d4af6a', 'panel' => '#171a21'],
+        'villa'    => ['name' => 'Villa', 'hint' => 'Private villas', 'in' => ['photo', 'luxury'], 'photo' => true, 'ready' => 'sand', 'font' => 'lora', 'layout' => 'list',
+            'text' => '#3d3327', 'accent' => '#8f5f35', 'panel' => '#fffdf9'],
+        'forest'   => ['name' => 'Forest', 'hint' => 'Forest and jungle hotels', 'in' => ['photo', 'nature'], 'photo' => true, 'page' => true, 'ready' => 'forest', 'font' => 'nunito', 'layout' => 'grid',
+            'text' => '#eef5ee', 'accent' => '#93d6a3', 'panel' => '#16261d'],
+        'ocean'    => ['name' => 'Ocean', 'hint' => 'Beach resorts', 'in' => ['photo', 'nature'], 'photo' => true, 'over' => true, 'ready' => 'shell', 'font' => 'poppins', 'layout' => 'grid',
+            'text' => '#0d3b4f', 'accent' => '#08789c', 'panel' => '#ffffff'],
+        'hills'    => ['name' => 'Hills', 'hint' => 'Hill country, tea estates', 'in' => ['photo', 'nature'], 'photo' => true, 'ready' => 'linen', 'font' => 'playfair', 'layout' => 'list',
+            'text' => '#2c3a2b', 'accent' => '#3f6b35', 'panel' => '#fffefa'],
+        'safari'   => ['name' => 'Safari', 'hint' => 'Safari lodges and camps', 'in' => ['photo', 'nature'], 'photo' => true, 'over' => true, 'ready' => 'dusk', 'font' => 'oswald', 'layout' => 'list',
+            'text' => '#f6eadb', 'accent' => '#e8a04c', 'panel' => '#33251a'],
+        'mac'      => ['name' => 'Mac', 'hint' => 'Inspired by macOS', 'in' => ['app', 'simple'], 'home' => 'icons', 'ready' => 'aurora', 'font' => 'inter', 'layout' => 'list',
+            'text' => '#1d1d1f', 'accent' => '#0068da', 'panel' => '#ffffff'],
+        'ios'      => ['name' => 'iPhone', 'hint' => 'Inspired by iOS', 'in' => ['app', 'simple'], 'home' => 'icons', 'ready' => 'bloom', 'font' => 'inter', 'layout' => 'list',
+            'text' => '#1c1c1e', 'accent' => '#0071e3', 'panel' => '#ffffff'],
+        'zeebroo'  => ['name' => 'Zeebroo', 'hint' => 'Like this app', 'in' => ['app'], 'ready' => 'zebra', 'font' => 'inter', 'layout' => 'grid',
+            'text' => '#0f172a', 'accent' => '#2563eb', 'panel' => '#ffffff'],
+        'simple'   => ['name' => 'Simple', 'hint' => 'Small hotels, guest houses', 'in' => ['simple'], 'home' => 'rows', 'ready' => 'white', 'font' => 'nunito', 'layout' => 'list',
+            'text' => '#1f2937', 'accent' => '#0d7a5f', 'panel' => '#f3f6f5'],
+        'decent'   => ['name' => 'Decent', 'hint' => 'Family hotels', 'in' => ['simple'], 'ready' => 'pearl', 'font' => 'lora', 'layout' => 'list',
+            'text' => '#22304a', 'accent' => '#2f4a7a', 'panel' => '#ffffff'],
+        'business' => ['name' => 'Professional', 'hint' => 'Business hotels', 'in' => ['simple'], 'home' => 'rows', 'ready' => 'mist', 'font' => 'inter', 'layout' => 'list',
+            'text' => '#16202e', 'accent' => '#12355b', 'panel' => '#ffffff'],
+        'spa'      => ['name' => 'Spa', 'hint' => 'Spa and wellness hotels', 'in' => ['luxury', 'nature'], 'ready' => 'sage', 'font' => 'cormorant', 'layout' => 'list',
+            'text' => '#45443b', 'accent' => '#5d6f52', 'panel' => '#fffdf9'],
+        'classic'  => ['name' => 'Classic', 'hint' => 'Family hotels', 'in' => ['simple'], 'ready' => 'paper', 'font' => 'playfair', 'layout' => 'list',
             'text' => '#3b2f24', 'accent' => '#8c2f1b', 'panel' => '#fffdf7'],
-        'modern'   => ['name' => 'Modern', 'hint' => 'City hotels', 'ready' => 'mist', 'font' => 'poppins', 'layout' => 'grid',
+        'modern'   => ['name' => 'Modern', 'hint' => 'City hotels', 'in' => ['simple'], 'ready' => 'mist', 'font' => 'poppins', 'layout' => 'grid',
             'text' => '#111827', 'accent' => '#2563eb', 'panel' => '#ffffff'],
-        'beach'    => ['name' => 'Beach', 'hint' => 'Seaside hotels', 'ready' => 'waves', 'font' => 'nunito', 'layout' => 'grid',
+        'beach'    => ['name' => 'Beach', 'hint' => 'Seaside hotels', 'in' => ['nature'], 'ready' => 'waves', 'font' => 'nunito', 'layout' => 'grid',
             'text' => '#0b3c49', 'accent' => '#0b7285', 'panel' => '#ffffff'],
-        'luxury'   => ['name' => 'Luxury', 'hint' => '5-star and boutique', 'ready' => 'midnight', 'font' => 'cormorant', 'layout' => 'list',
+        'luxury'   => ['name' => 'Luxury', 'hint' => '5-star and boutique', 'in' => ['luxury'], 'ready' => 'midnight', 'font' => 'cormorant', 'layout' => 'list',
             'text' => '#f1e9d8', 'accent' => '#c9a45c', 'panel' => '#141821'],
-        'nature'   => ['name' => 'Nature', 'hint' => 'Eco lodges, hill country', 'ready' => 'leaves', 'font' => 'lora', 'layout' => 'grid',
+        'nature'   => ['name' => 'Nature', 'hint' => 'Eco lodges, hill country', 'in' => ['nature'], 'ready' => 'leaves', 'font' => 'lora', 'layout' => 'grid',
             'text' => '#23372a', 'accent' => '#2f6b3a', 'panel' => '#fbfdf8'],
-        'heritage' => ['name' => 'Heritage', 'hint' => 'Villas and old houses', 'ready' => 'clay', 'font' => 'playfair', 'layout' => 'list',
+        'heritage' => ['name' => 'Heritage', 'hint' => 'Villas and old houses', 'in' => ['luxury'], 'ready' => 'clay', 'font' => 'playfair', 'layout' => 'list',
             'text' => '#43261a', 'accent' => '#a4472a', 'panel' => '#fff8ef'],
-        'night'    => ['name' => 'Night', 'hint' => 'Dark and simple', 'ready' => 'charcoal', 'font' => 'inter', 'layout' => 'list',
+        'night'    => ['name' => 'Night', 'hint' => 'Dark and simple', 'in' => ['simple', 'app'], 'ready' => 'charcoal', 'font' => 'inter', 'layout' => 'list',
             'text' => '#f3f4f6', 'accent' => '#5eb1ff', 'panel' => '#23272e'],
-        'minimal'  => ['name' => 'Minimal', 'hint' => 'Only what matters', 'ready' => 'white', 'font' => 'inter', 'layout' => 'list',
+        'minimal'  => ['name' => 'Minimal', 'hint' => 'Only what matters', 'in' => ['simple'], 'home' => 'rows', 'ready' => 'white', 'font' => 'inter', 'layout' => 'list',
             'text' => '#111111', 'accent' => '#111111', 'panel' => '#ffffff'],
     ];
 
@@ -34,12 +71,34 @@ class GuestPageCatalog
     private const HOTEL_BACKGROUNDS = [
         'clay' => ['name' => 'Clay', 'dark' => false, 'css' => 'radial-gradient(circle at 50% 100%, transparent 38%, rgba(164,71,42,.13) 38.5% 46%, transparent 46.5%) 0 0 / 64px 64px, linear-gradient(180deg, #f8e6d3, #edcfb2)'],
         'sand' => ['name' => 'Sand', 'dark' => false, 'css' => 'radial-gradient(130% 40% at 20% 100%, rgba(214,170,110,.35), transparent 70%), radial-gradient(130% 40% at 90% 88%, rgba(214,170,110,.22), transparent 70%), linear-gradient(180deg, #fdf8ee, #f3e3c5)'],
+        'shell'  => ['name' => 'Sea air', 'dark' => false, 'css' => 'radial-gradient(120% 40% at 50% 100%, rgba(8,120,156,.16), transparent 70%), linear-gradient(180deg, #ffffff, #e2f3f9)'],
+        'pearl'  => ['name' => 'Pearl', 'dark' => false, 'css' => 'linear-gradient(180deg, #f4f6f9, #e6eaf0)'],
+        'sage'   => ['name' => 'Sage', 'dark' => false, 'css' => 'radial-gradient(90% 45% at 0% 0%, rgba(147,166,132,.35), transparent 70%), radial-gradient(90% 45% at 100% 100%, rgba(205,183,150,.35), transparent 70%), #f5f1e8'],
+        'aurora' => ['name' => 'Aurora', 'dark' => false, 'css' => 'radial-gradient(70% 45% at 12% 8%, #ffd3b0, transparent 70%), radial-gradient(80% 50% at 95% 22%, #f3b4d6, transparent 70%), radial-gradient(90% 55% at 15% 95%, #9fc9ff, transparent 70%), radial-gradient(70% 50% at 95% 90%, #c3b5ff, transparent 70%), #e9e4fb'],
+        'bloom'  => ['name' => 'Bloom', 'dark' => false, 'css' => 'radial-gradient(75% 40% at 85% 5%, #bfe3ff, transparent 70%), radial-gradient(85% 45% at 0% 35%, #d9ecff, transparent 70%), radial-gradient(90% 45% at 80% 95%, #cfd6ff, transparent 70%), #f2f4fa'],
+        'zebra'  => ['name' => 'Zebra', 'dark' => false, 'css' => 'repeating-linear-gradient(115deg, rgba(37,99,235,.045) 0 16px, transparent 16px 44px), linear-gradient(180deg, #f6f9ff, #e8effc)'],
+        'dusk'   => ['name' => 'Dusk', 'dark' => true, 'css' => 'radial-gradient(90% 45% at 50% 0%, rgba(232,160,76,.25), transparent 70%), linear-gradient(180deg, #2a1d13, #17100a)'],
     ];
+
+    public const PHOTO_HEIGHTS = ['small' => .6, 'medium' => 1, 'large' => 1.35];
+
+    /** Backgrounds that are a photo: key => [name, shade over it] */
+    private const PHOTO_BACKGROUNDS = ['forest' => ['Forest', 'linear-gradient(180deg, rgba(8,20,14,.35), rgba(8,20,14,.72))']];
 
     /** @return array<string, array{name: string, dark: bool, css: string}> */
     public static function backgrounds(): array
     {
-        return MenuDesignCatalog::BACKGROUNDS + self::HOTEL_BACKGROUNDS;
+        $photos = [];
+        foreach (self::PHOTO_BACKGROUNDS as $key => [$name, $shade]) {
+            $photos[$key] = ['name' => $name, 'dark' => true, 'css' => "$shade, url(".self::file($key).') center / cover no-repeat'];
+        }
+
+        return MenuDesignCatalog::BACKGROUNDS + self::HOTEL_BACKGROUNDS + $photos;
+    }
+
+    private static function file(string $name): string
+    {
+        return asset("images/hotel-guest/$name.webp");
     }
 
     /** @return array<string, array<string, string>> */
@@ -54,7 +113,12 @@ class GuestPageCatalog
         $list = fn (array $all, \Closure $row) => array_map($row, array_keys($all), $all);
 
         return [
-            'templates'   => $list(self::TEMPLATES, fn (string $k, array $t) => ['key' => $k, 'name' => $t['name'], 'hint' => $t['hint'], 'design' => self::preset($k)]),
+            'groups'      => $list(self::GROUPS, fn (string $k, string $name) => ['key' => $k, 'name' => $name]),
+            'templates'   => $list(self::TEMPLATES, fn (string $k, array $t) => ['key' => $k, 'name' => $t['name'], 'hint' => $t['hint'], 'in' => $t['in'],
+                'photo' => empty($t['photo']) ? null : self::file($k),
+                'page' => empty($t['page']) ? null : self::PHOTO_BACKGROUNDS[$t['ready']][1], 'over' => ! empty($t['over']), 'thumb' => self::file("thumbs/$k"), 'design' => self::preset($k)]),
+            'photos'      => $list(array_filter(self::TEMPLATES, fn (array $t) => ! empty($t['photo'])), fn (string $k, array $t) => ['key' => $k, 'name' => $t['name'], 'url' => self::file($k)]),
+            'standard_thumb' => self::file('thumbs/standard'),
             'backgrounds' => $list(self::backgrounds(), fn (string $k, array $b) => ['key' => $k] + $b),
             'fonts'       => $list(self::fonts(), fn (string $k, array $f) => ['key' => $k] + $f), // the app draws the room card itself
         ];
@@ -73,6 +137,9 @@ class GuestPageCatalog
             'text_scale' => 100,
             'layout'     => $t['layout'],
             'header'     => ['show_logo' => true, 'show_name' => true, 'name' => '', 'welcome' => '', 'cover_url' => ''],
+            // use: template, own (header.cover_url), none, or the key of a ready photo. x and y: the part that always shows, in %.
+            // shade: 50 is the normal one where text is on the photo
+            'photo'      => ['use' => 'template', 'x' => 50, 'y' => 50, 'zoom' => 100, 'height' => 'medium', 'shade' => empty($t['over']) && empty($t['page']) ? 0 : 50],
         ];
     }
 
@@ -120,6 +187,17 @@ class GuestPageCatalog
             'welcome'   => $text($head['welcome'] ?? null, 300),
             'cover_url' => $image($head['cover_url'] ?? null),
         ];
+        $photo = $part('photo');
+        $own = $d['header']['cover_url'] !== '';
+        $use = $pick($photo['use'] ?? null, ['template', 'own', 'none', ...array_keys(array_filter(self::TEMPLATES, fn (array $t) => ! empty($t['photo'])))], $own ? 'own' : 'template');
+        $d['photo'] = [
+            'use'    => $use === 'own' && ! $own ? 'template' : $use,
+            'x'      => $int($photo['x'] ?? null, 0, 100, 50),
+            'y'      => $int($photo['y'] ?? null, 0, 100, 50),
+            'zoom'   => $int($photo['zoom'] ?? null, 100, 250, 100),
+            'height' => $pick($photo['height'] ?? null, array_keys(self::PHOTO_HEIGHTS), 'medium'),
+            'shade'  => $int($photo['shade'] ?? null, 0, 100, $d['photo']['shade']),
+        ];
 
         return $d;
     }
@@ -140,16 +218,31 @@ class GuestPageCatalog
         ['text' => $ink, 'accent' => $accent, 'panel' => $panel] = $design['colors'];
         $bg = $design['background'];
         $dark = $light($panel) < .18;
+        $t = self::TEMPLATES[$design['template']];
         $full = fn (string $url) => $url === '' ? null : (str_starts_with($url, '/') ? url($url) : $url);
+        $p = $design['photo'];
+        $photo = match ($p['use']) { // the same rules are in photoOf() in hotel-guest-page.js
+            'none'     => null,
+            'own'      => $full($design['header']['cover_url']),
+            'template' => empty($t['photo']) ? null : self::file($design['template']),
+            default    => self::file($p['use']),
+        };
+        // Behind the whole page, until the hotel chooses another background
+        $page = ! empty($t['page']);
+        $behind = $page && $bg['type'] === 'ready' && $bg['ready'] === $t['ready'];
 
         return [
             'key'    => $design['template'],
             'grid'   => $design['layout'] === 'grid',
             'font'   => self::fonts()[$design['font']],
-            'bg'     => $bg['type'] === 'ready' ? self::backgrounds()[$bg['ready']]['css'] : $bg['color'],
+            'bg'     => $behind ? $panel : ($bg['type'] === 'ready' ? self::backgrounds()[$bg['ready']]['css'] : $bg['color']),
             'photo'  => $bg['type'] === 'image' ? $full($bg['image_url']) : null,
             'shade'  => ['color' => $bg['color'], 'part' => $bg['shade'] / 100],
-            'cover'  => $full($design['header']['cover_url']),
+            'cover'  => $page ? null : $photo,
+            'behind' => $behind ? $photo : null,
+            'tint'   => $page ? self::PHOTO_BACKGROUNDS[$t['ready']][1] : null,
+            'over'   => ! empty($t['over']),
+            'home'   => $t['home'] ?? null,
             'dark'   => $dark,
             'vars'   => [
                 'card' => $panel, 'text' => $ink, 'accent' => $accent,
@@ -162,6 +255,11 @@ class GuestPageCatalog
                 'warn'   => $dark ? '#ffb340' : '#a15c00',
                 'bad'    => $dark ? '#ff8178' : '#c4271c',
                 's'      => $design['text_scale'] / 100,
+                'px'     => $p['x'].'%',
+                'py'     => $p['y'].'%',
+                'pz'     => $p['zoom'] / 100,
+                'pd'     => $p['shade'] / 100,
+                'ph'     => self::PHOTO_HEIGHTS[$p['height']],
             ],
         ];
     }

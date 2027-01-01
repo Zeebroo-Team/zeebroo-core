@@ -286,5 +286,6 @@ it('shows each part in the preview, and hotel info to everybody', function () {
         'problems' => true, 'tours' => true, 'bill' => true, 'item_ids' => [], 'breakfast' => '7 to 10 AM'])->assertOk()->json('data.html');
     expect($show('tour'))->toContain('77.00 per person')->toMatch('/id="tour">/')->toMatch('/id="ask" hidden/')->not->toContain('<script>')
         ->and($show('bill'))->toContain('To pay')->toMatch('/id="bill">/')->and($show('info'))->toMatch('/id="info">/')
-        ->and($show('bill', ['bill' => false]))->toMatch('/id="ask">/')->not->toContain('To pay')->and($show(null))->toMatch('/id="info" hidden/');
+        ->and($show('bill', ['bill' => false]))->toMatch('/id="sheet" class="sheet" hidden/')->not->toContain('To pay') // turned off: the home screen
+        ->and($show(null))->toMatch('/id="info" hidden/')->toMatch('/id="sheet" class="sheet" hidden/');
 });

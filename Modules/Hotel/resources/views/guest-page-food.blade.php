@@ -9,7 +9,6 @@
 .pick{flex:1 0 100%}.pick fieldset{border:0;padding:0;margin:0 0 14px;min-width:0}.pick legend{font-weight:600;padding:0;margin-bottom:4px}.pick legend span{color:var(--muted);font-weight:400;font-size:calc(14px*var(--s))}
 .pick label{display:flex;align-items:center;gap:12px;min-height:44px}.pick label span{flex:1;overflow-wrap:anywhere}.pick input{width:22px;height:22px;flex-shrink:0;accent-color:var(--accent)}
 #sum{font-weight:600}
-.msg.float{position:fixed;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:5;max-width:488px;margin:0 auto;border:1px solid var(--line);box-shadow:0 6px 24px rgba(0,0,0,.25)}
 </style>
 <form class="panel" id="food"@if (! $open) hidden @endif>
   <div id="dishes">
@@ -17,6 +16,7 @@
       @foreach (['Chicken Kottu', 'Vegetable Fried Rice'] as $name)<div class="row dish"><div class="what"><b>{{ $name }}</b><small>Example</small></div><button type="button" class="buy">Add</button></div>@endforeach
     </details>@endif
   </div>
+  <button type="button" class="main" id="gobasket" hidden></button>
   <section id="basket" hidden>
     <h2>Your order</h2>
     <div class="card" id="lines"></div>

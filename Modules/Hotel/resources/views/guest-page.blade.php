@@ -6,12 +6,19 @@
   $look = $info['look'] ?? null;
   $after = $preview === 'after';
   $hasInfo = $info && ($info['breakfast'] || $info['check_in'] || $info['check_out'] || $info['about'] || $info['rules']);
-  // tab: [what the hotel turned on, text]. Hotel info has no switch: everybody sees it, also before the code
-  $tabs = ['ask' => ['requests', 'Ask for something'], 'food' => ['food', 'Order food'], 'tour' => ['tours', 'Book a tour or taxi'],
-    'bill' => ['bill', 'My bill'], 'problem' => ['problems', 'Report a problem'], 'info' => [null, 'Hotel info']];
+  // After the code: a home screen with one button for each service, which opens in a window over the page.
+  // service: [what the hotel turned on, text, small text]. Hotel info has no switch: everybody sees it, also before the code
+  $tabs = ['ask' => ['requests', 'Ask for something', 'Send it to reception'], 'food' => ['food', 'Order food', 'Brought to your room'], 'tour' => ['tours', 'Book a tour or taxi', 'We arrange it for you'],
+    'bill' => ['bill', 'My bill', 'See it until now'], 'problem' => ['problems', 'Report a problem', 'We come and fix it'], 'info' => [null, 'Hotel info', 'Times, rules and more']];
   if (! $hasInfo) { unset($tabs['info']); }
   $on = $after ? array_keys(array_filter($tabs, fn ($t) => ! $t[0] || ! empty($sample['can'][$t[0]]))) : [];
-  $open = in_array($sample['tab'] ?? null, $on, true) ? $sample['tab'] : ($on[0] ?? null); // the tab on screen in the preview
+  $open = in_array($sample['tab'] ?? null, $on, true) ? $sample['tab'] : null; // the window that is open in the preview
+  $icon = fn (string $key) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'.[
+    'ask' => 'M4 17h16M5 17a7 7 0 0 1 14 0M12 10V7M10 7h4M3 20h18', 'food' => 'M7 3v18M4 3v4a3 3 0 0 0 6 0V3M17 21V3c-2 1-3 4-3 7v3h3',
+    'tour' => 'M5 13l1.6-4.6A2 2 0 0 1 8.5 7h7a2 2 0 0 1 1.9 1.4L19 13M3 17v-2a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2zM6 17v2M18 17v2M7 15h.01M17 15h.01', 'bill' => 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6',
+    'problem' => 'M14.7 6.3a4 4 0 0 0-5.2 5.2L4 17l3 3 5.5-5.5a4 4 0 0 0 5.2-5.2L15 12l-3-3z', 'info' => 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM12 11v5M12 8h.01',
+    'wifi' => 'M5 12.5a10 10 0 0 1 14 0M8 15.8a6 6 0 0 1 8 0M12 19h.01M2 9.2a14.5 14.5 0 0 1 20 0', 'phone' => 'M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a1 1 0 0 1-1 1A16 16 0 0 1 4 5a1 1 0 0 1 1-1z', 'close' => 'M6 6l12 12M18 6L6 18',
+  ][$key].'"/></svg>';
 @endphp
 <!DOCTYPE html>
 <html lang="en">
@@ -48,10 +55,24 @@ button,.btn{font:inherit;font-weight:600;border:0;border-radius:12px;min-height:
 .main{display:block;width:100%;background:var(--accent);color:var(--on);margin-top:12px}
 button:disabled{opacity:.5;cursor:default}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
-.tabs{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
-.tabs button{flex:1 1 29%;min-width:0;background:var(--card);color:var(--text);font-size:calc(15px*var(--s));padding:12px 6px;line-height:1.25}
-.tabs button[aria-pressed=true]{background:var(--accent);color:var(--on)}
-.tabs[data-n="4"] button{flex-basis:40%}
+.ic{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:12px;background:var(--soft);color:var(--accent)}.ic svg{width:24px;height:24px}
+#wifi{display:flex;align-items:center;gap:2px;padding-left:16px}#wifirows{flex:1;min-width:0}#wifi .row{min-height:44px;padding-block:9px}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+.tile{display:flex;flex-direction:column;align-items:flex-start;gap:10px;min-width:0;padding:16px 14px;text-align:left;border-radius:14px;background:var(--card);color:var(--text);line-height:1.25}
+.tile>span:last-child{min-width:0;overflow-wrap:anywhere}.tile b{display:block;font-weight:600}.tile small{display:block;margin-top:3px;font-weight:400;font-size:calc(13.5px*var(--s));color:var(--muted)}
+.tile:active{transform:scale(.98)}
+/* A service, over the page. On a wide screen it is a window in the middle */
+.sheet{position:fixed;inset:0;z-index:5;display:flex;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.45)}
+.win{display:flex;flex-direction:column;width:100%;max-width:560px;max-height:92vh;max-height:92dvh;border-radius:22px 22px 0 0;background:var(--soft);outline:0;overflow:hidden;box-shadow:0 -6px 40px rgba(0,0,0,.25)}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 12px 10px 20px;border-bottom:1px solid var(--line)}.bar h2{margin:0;font-size:calc(20px*var(--s))}
+.bar button{display:grid;place-items:center;flex:none;width:44px;height:44px;min-height:0;padding:0;border-radius:50%;background:var(--card);color:var(--text)}.bar svg{width:20px;height:20px}
+.body{overflow-y:auto;overscroll-behavior:contain;padding:0 16px calc(20px + env(safe-area-inset-bottom))}.win #info>h2{display:none}.win #info{margin-top:14px}
+#ask>.main,#problem>.main,#basket>.main,#tripform>.main,#gobasket{position:sticky;bottom:-8px;z-index:1;box-shadow:0 0 0 12px var(--soft)}
+html.lock{overflow:hidden}
+@media (min-width:700px){main{max-width:620px}.tiles{grid-template-columns:repeat(3,1fr)}.tiles[data-n="2"],.tiles[data-n="4"]{grid-template-columns:1fr 1fr}.sheet{align-items:center;padding:24px}.sheet .win{max-height:86vh;border-radius:18px}}
+@if (! $preview)
+@media (prefers-reduced-motion:no-preference){.sheet{animation:fade .18s}.win{animation:up .28s cubic-bezier(.2,.8,.2,1)}@keyframes fade{from{opacity:0}}@keyframes up{from{transform:translateY(60px);opacity:0}}}
+@endif
 .panel{margin-top:14px}
 .step{display:flex;align-items:center;gap:4px;flex-shrink:0}
 .step button{width:44px;height:44px;min-height:0;padding:0;border-radius:50%;background:var(--soft);color:var(--accent);font-size:calc(22px*var(--s));line-height:1}
@@ -64,94 +85,24 @@ textarea{margin-top:12px;min-height:84px;resize:vertical}
 .hint{color:var(--muted);font-size:calc(14px*var(--s));margin:10px 4px 0}
 .st{flex-shrink:0;font-size:calc(14px*var(--s));font-weight:600;color:var(--muted)}.st.ok{color:var(--ok)}.st.warn{color:var(--warn)}.st.bad{color:var(--bad)}
 .copy{min-height:44px;padding:8px 14px;background:var(--soft);color:var(--accent)}
-.call{display:block;margin-top:22px;background:var(--card);color:var(--accent)}
+.msg.float{position:fixed;left:16px;right:16px;top:calc(12px + env(safe-area-inset-top));z-index:6;max-width:488px;margin:0 auto;border:1px solid var(--line);box-shadow:0 8px 30px rgba(0,0,0,.28)}
+.more{display:block;width:100%;background:none;color:var(--accent)}
+.call{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:22px;background:var(--card);color:var(--accent)}.call svg{width:20px;height:20px}
 @if ($look)
-:root{@foreach ($look['vars'] as $k => $val)--{{ $k }}:{{ $val }};@endforeach--rad:14px;--btn:12px;--cb:0 solid transparent;--cs:none;color-scheme:{{ $look['dark'] ? 'dark' : 'light' }}}
-body{background:var(--card);font-family:"{{ $look['font']['body'] }}","Segoe UI",Roboto,"Noto Sans","Noto Sans Sinhala","Noto Sans Tamil",Arial,sans-serif}
-h1,h2{font-family:"{{ $look['font']['head'] }}","Noto Sans Sinhala","Noto Sans Tamil",{{ $look['font']['kind'] }};letter-spacing:0;overflow-wrap:anywhere}
-h1{font-size:calc(32px*var(--s))}h2{font-size:calc(20px*var(--s))}
-.bg{position:fixed;inset:0;z-index:-1;overflow:hidden;background:{!! $look['bg'] !!}}
-.bg img{display:block;width:100%;height:100%;object-fit:cover}.bg i{position:absolute;inset:0;background:{{ $look['shade']['color'] }};opacity:{{ $look['shade']['part'] }}}
-.cover{display:block;width:100%;height:200px;object-fit:cover}
-.card{border-radius:var(--rad);border:var(--cb);box-shadow:var(--cs)}
-button,.btn{border-radius:var(--btn)}textarea,input{border-radius:var(--btn)}.msg{border-radius:var(--rad)}
-.welcome{margin-top:6px;white-space:pre-line}
-/* Items as tiles */
-.grid #items{display:grid;grid-template-columns:1fr 1fr;gap:10px;background:none;border:0;box-shadow:none;border-radius:0;overflow:visible}
-.grid #items .row{flex-direction:column;align-items:stretch;gap:10px;padding:14px 8px 8px;background:var(--card);border-radius:var(--rad);border:var(--cb);box-shadow:var(--cs);text-align:center}
-.grid #items .step{justify-content:space-between}
-@if ($look['dark'])header img{padding:10px;border-radius:14px;background:#fff}@endif{{-- most logos are made for white paper --}}
-
-@switch($look['key'])
-@case('classic')
-:root{--rad:8px;--btn:8px;--cb:1px solid var(--line)}
-header{padding-bottom:18px;border-bottom:4px double var(--accent)}h1,h2{color:var(--accent)}h2{text-align:center}
-@break
-@case('modern')
-:root{--rad:18px;--btn:99px;--cs:0 6px 22px rgba(15,23,42,.08)}
-header{display:flex;align-items:center;gap:16px;padding:18px;text-align:left;background:var(--card);border-radius:22px;box-shadow:var(--cs)}
-header img{width:64px;height:64px;margin:0;flex-shrink:0}h1{font-size:calc(26px*var(--s))}textarea{border-radius:var(--rad)}
-@break
-@case('beach')
-:root{--rad:22px;--btn:99px;--cs:0 4px 16px rgba(11,60,73,.1)}
-header{margin:-28px -16px 26px;padding:30px 20px 46px;background:var(--accent);color:var(--on);border-radius:0 0 50% 50%/0 0 44px 44px}
-header p{color:inherit}header img{padding:8px;border-radius:18px;background:#fff}textarea{border-radius:var(--rad)}
-@break
-@case('luxury')
-:root{--rad:2px;--btn:2px;--cb:1px solid color-mix(in srgb,var(--accent) 45%,transparent)}
-header{padding:14px 0 22px}header .hotel{color:var(--accent);text-transform:uppercase;letter-spacing:.22em;font-size:calc(13px*var(--s))}
-h1{font-size:calc(44px*var(--s));font-weight:500}h1::after{content:"";display:block;width:90px;height:1px;margin:14px auto;background:var(--accent)}
-h2{text-align:center;color:var(--accent);font-weight:500;font-size:calc(25px*var(--s))}
-.tabs{gap:0;border-bottom:1px solid var(--line)}.tabs button,.tabs button[aria-pressed=true]{background:none;color:var(--text)}.tabs button[aria-pressed=true]{color:var(--accent);box-shadow:inset 0 -2px var(--accent)}
-.main,.call{text-transform:uppercase;letter-spacing:.08em;font-size:calc(14px*var(--s))}.call{border:var(--cb)}
-@break
-@case('nature')
-:root{--rad:22px 6px;--btn:16px 4px;--cb:1px solid var(--line)}
-header{display:flex;align-items:center;gap:16px;text-align:left}header img{width:76px;height:76px;margin:0;padding:8px;flex-shrink:0;border-radius:50%;background:#fff}
-h1,h2{color:var(--accent)}h2{padding-left:12px;border-left:4px solid var(--accent)}
-@break
-@case('heritage')
-:root{--rad:6px;--btn:6px;--cb:1px solid var(--line)}
-header{padding:52px 34px 24px;background:var(--card);border:2px solid var(--accent);border-radius:190px 190px 8px 8px;outline:1px solid var(--accent);outline-offset:-9px}
-.cover+main{padding-top:0}.cover+main header{position:relative;margin-top:-56px}
-h1{color:var(--accent)}h2{display:flex;align-items:center;gap:12px}h2::after{content:"";flex:1;height:1px;background:var(--accent)}.card{border-top:3px solid var(--accent)}
-.grid #items .row{border-top:3px solid var(--accent)}
-@break
-@case('night')
-:root{--rad:12px;--btn:10px}
-header{text-align:left}header img{margin:0 0 14px}h1{font-size:calc(30px*var(--s))}
-h2{font-size:calc(13px*var(--s));text-transform:uppercase;letter-spacing:.08em;font-weight:600}
-.tabs{gap:4px;padding:4px;border-radius:14px;background:var(--card)}.tabs button{background:none}
-@break
-@case('minimal')
-:root{--rad:0;--btn:0}
-header{text-align:left;margin-bottom:28px}header img{margin:0 0 18px}h1{font-size:calc(46px*var(--s));font-weight:800;letter-spacing:-.03em;line-height:1.05}
-.card{border-top:2px solid var(--text)}.row{padding-inline:4px}.pad{padding-inline:0}
-.tabs{gap:4px 20px}.tabs button,.tabs button[aria-pressed=true]{flex:0 0 auto;background:none;color:var(--muted);padding:12px 0}.tabs button[aria-pressed=true]{color:var(--text);box-shadow:inset 0 -3px var(--accent)}
-.grid #items .row{border:1px solid var(--line);padding-inline:8px}.call{border:2px solid var(--accent)}.msg{border:1px solid var(--line)}
-@break
-@endswitch
+@include('hotel::guest-page-templates')
 @endif
 </style>
 </head>
 <body class="{{ $look ? 't-'.$look['key'].($look['grid'] ? ' grid' : '') : '' }}">
 @if ($look)
-<div class="bg">@if ($look['photo'])<img src="{{ $look['photo'] }}" alt=""><i></i>@endif</div>
-@if ($look['cover'])<img class="cover" src="{{ $look['cover'] }}" alt="">@endif
+<div class="bg">@if ($look['photo'])<img src="{{ $look['photo'] }}" alt=""><i></i>@elseif ($look['behind'])<img class="ph" src="{{ $look['behind'] }}" alt=""><i class="tint"></i><i class="dim"></i>@endif</div>
+@if ($look['cover'])<div class="cover{{ $info && $look['over'] ? ' over' : '' }}"><img class="ph" src="{{ $look['cover'] }}" alt="">@if ($info && $look['over'])@include('hotel::guest-page-header')@endif</div>@endif
 @endif
 <main>
 @if (! $info)
   <header><h1>Page not available</h1><p style="margin-top:8px">Please call or visit reception.</p></header>
 @else
-  <header>
-    @if ($info['logo'])<img src="{{ $info['logo'] }}" alt="">@endif
-    <div>
-      @if ($info['show_name'])<p class="hotel">{{ $info['hotel'] }}</p>@endif
-      <h1>Room {{ $info['room'] }}</h1>
-      @if ($info['welcome'])<p class="welcome">{{ $info['welcome'] }}</p>@endif
-      <p id="leaves"@if (! $after) hidden @endif>@if ($after)Your stay is until {{ $sample['leaves'] }}@endif</p>
-    </div>
-  </header>
+  @if (! $look || ! $look['cover'] || ! $look['over'])@include('hotel::guest-page-header')@endif
 
   <form class="card pad" id="lock"@if ($preview !== 'before') hidden @endif>
     <label for="code"><b>Enter your 4-digit code</b><br><span style="color:var(--muted)">Reception gave it to you at check-in. With it you can send requests and see the Wi-Fi password.</span></label>
@@ -162,12 +113,28 @@ header{text-align:left;margin-bottom:28px}header img{margin:0 0 18px}h1{font-siz
 
   <div id="open"@if (! $after) hidden @endif>
     <div class="card" id="wifi"@if (! $after || ! $sample['wifi']) hidden @endif>
+      <span class="ic">{!! $icon('wifi') !!}</span><div id="wifirows">
       @if ($after) @foreach ($sample['wifi'] as $label => $value)<div class="row"><span class="k">{{ $label }}</span><b class="v">{{ $value }}</b></div>@endforeach @endif
+      </div>
     </div>
-    <div class="tabs" id="tabs" data-n="{{ count($on) }}"@if ($after && count($on) < 2) hidden @endif role="group" aria-label="What do you need?">
-      @foreach ($tabs as $key => [, $text])<button type="button" data-tab="{{ $key }}"@if ($after && ! in_array($key, $on, true)) hidden @elseif ($open === $key) aria-pressed="true"@endif>{{ $text }}</button>
+    <div class="tiles" id="tabs" data-n="{{ count($on) }}" role="group" aria-label="What do you need?">
+      @foreach ($tabs as $key => [, $text, $small])<button type="button" class="tile" data-tab="{{ $key }}"@if ($after && ! in_array($key, $on, true)) hidden @endif><span class="ic">{!! $icon($key) !!}</span><span><b>{{ $text }}</b><small>{{ $small }}</small></span></button>
       @endforeach
     </div>
+    <section id="mine"@if (! $after || ! $sample['mine']) hidden @endif><h2>Your requests</h2><div class="card" id="list">
+      @if ($after) @foreach ($sample['mine'] as $m)<div class="row"><div><b>{{ $m['name'] }}</b><small>Example</small></div><span class="st {{ $m['tone'] }}">{{ $m['status'] }}</span></div>@endforeach @endif
+    </div></section>
+  </div>
+
+  @if ($hasInfo && ! $after)@include('hotel::guest-page-info')@endif
+  @if ($info['phone'])<a class="btn call"@if (! $preview) href="tel:{{ preg_replace('/[^0-9+*#]/', '', $info['phone']) }}"@endif>{!! $icon('phone') !!}<span>Call reception: {{ $info['phone'] }}</span></a>@endif
+@endif
+</main>
+@if ($info)
+<div id="sheet" class="sheet"@if (! $open) hidden @endif>
+  <div class="win" id="win" role="dialog" aria-modal="true" aria-labelledby="title" tabindex="-1">
+    <div class="bar"><h2 id="title">{{ $open ? $tabs[$open][1] : '' }}</h2><button type="button" id="close" data-close aria-label="Close">{!! $icon('close') !!}</button></div>
+    <div class="body" id="body">
     <form class="panel" id="ask"@if ($open !== 'ask') hidden @endif>
       <div class="card" id="items"@if ($after && ! $sample['items']) hidden @endif>
         @if ($after) @foreach ($sample['items'] as $i)
@@ -176,7 +143,7 @@ header{text-align:left;margin-bottom:28px}header img{margin:0 0 18px}h1{font-siz
         @endforeach @endif
       </div>
       <textarea id="note" maxlength="300" aria-label="Note" placeholder="Something else, or a note. For example: wake-up call at 6 AM"></textarea>
-      <button class="main">Send to reception</button>
+      <button class="main" id="send">Send to reception</button>
       <p class="hint" id="cost" hidden></p>
     </form>
     {{-- In the preview only the open tab is needed --}}
@@ -186,27 +153,11 @@ header{text-align:left;margin-bottom:28px}header img{margin:0 0 18px}h1{font-siz
       <textarea id="wrong" maxlength="300" aria-label="What is wrong?" placeholder="What is wrong? For example: the air conditioner does not work" style="margin-top:0"></textarea>
       <button class="main">Report the problem</button>
     </form>
-    <section id="mine"@if (! $after || ! $sample['mine'] || in_array($open, ['bill', 'info'], true)) hidden @endif><h2>Your requests</h2><div class="card" id="list">
-      @if ($after) @foreach ($sample['mine'] as $m)<div class="row"><div><b>{{ $m['name'] }}</b><small>Example</small></div><span class="st {{ $m['tone'] }}">{{ $m['status'] }}</span></div>@endforeach @endif
-    </div></section>
+    @if ($hasInfo && $after)@include('hotel::guest-page-info')@endif
+    </div>
   </div>
-
-  @if ($hasInfo)
-  <section id="info"@if ($after && $open !== 'info') hidden @endif>
-  <h2>Hotel information</h2>
-  <div class="card">
-    @foreach (['Breakfast' => $info['breakfast'], 'Check-in from' => $info['check_in'], 'Check-out until' => $info['check_out']] as $label => $value)
-      @if ($value)<div class="row"><span class="k">{{ $label }}</span><span class="v">{{ $value }}</span></div>@endif
-    @endforeach
-    @foreach (['Good to know' => $info['about'], 'Hotel rules' => $info['rules']] as $label => $value)
-      @if ($value)<div class="row"><div><b>{{ $label }}</b><div class="text">{{ $value }}</div></div></div>@endif
-    @endforeach
-  </div>
-  </section>
-  @endif
-  @if ($info['phone'])<a class="btn call"@if (! $preview) href="tel:{{ preg_replace('/[^0-9+*#]/', '', $info['phone']) }}"@endif>Call reception: {{ $info['phone'] }}</a>@endif
+</div>
 @endif
-</main>
 @if ($info && ! $preview)
 <noscript><p class="msg" style="text-align:center">Turn on JavaScript to send a request, or call reception.</p></noscript>
 <script>
@@ -222,7 +173,9 @@ header{text-align:left;margin-bottom:28px}header img{margin:0 0 18px}h1{font-siz
   };
   const TABS = {!! json_encode(array_map(fn ($t) => $t[0], $tabs)) !!}; // tab: what the hotel turned on
   const qty = {};
-  let data = null, tab = null, busy = false, shown = '', seq = 0, hide = null;
+  const TITLES = {!! json_encode(array_map(fn ($t) => $t[1], $tabs)) !!};
+  const FEW = 4; // requests on the home screen, until the guest wants to see all
+  let data = null, tab = null, all = false, busy = false, shown = '', seq = 0, hide = null;
 
   /** Build an element. Text is always set as text, never as HTML. */
   function el(tag, attrs = {}, ...kids) {
@@ -248,9 +201,9 @@ header{text-align:left;margin-bottom:28px}header img{margin:0 0 18px}h1{font-siz
     : 'This did not work. Please call reception.';
 
   function say(text, tone = '') {
+    const floats = !!data; // after the code it stays on top of the screen, also over an open window
+    if (floats) document.body.append($('msg')); else $('lock').after($('msg'));
     $('msg').hidden = !text;
-    // These parts are long: there the message stays on screen for a moment, and the page does not jump
-    const floats = !!data && (tab === 'food' || tab === 'tour');
     $('msg').className = `msg ${tone}${floats ? ' float' : ''}`;
     $('msg').textContent = text;
     clearTimeout(hide);
@@ -259,32 +212,45 @@ header{text-align:left;margin-bottom:28px}header img{margin:0 0 18px}h1{font-siz
   }
 
   function show(next) {
-    const first = data === null;
     data = next;
     $('lock').hidden = !!data;
     $('open').hidden = !data;
-    if (!data && $('info')) $('info').hidden = false; // without the code there are no tabs
     $('leaves').hidden = !data;
-    if (!data) { shown = ''; Bill.clear(); return; }
+    const info = $('info'); // without the code it is on the page
+    if (info && !!data !== $('body').contains(info)) { if (data) $('body').append(info); else $('open').after(info); }
+    if (!data) { go(null); if (info) info.hidden = false; shown = ''; Bill.clear(); return; }
     const key = JSON.stringify(data);
     if (key === shown) return;
     shown = key;
     $('leaves').textContent = `Your stay is until ${data.leaves}`;
     paintWifi();
     const open = Object.keys(TABS).filter(t => !TABS[t] || data.can[TABS[t]]);
-    $('tabs').hidden = open.length < 2;
     $('tabs').dataset.n = open.length;
     document.querySelectorAll('[data-tab]').forEach(b => { b.hidden = !open.includes(b.dataset.tab); });
-    if (first || !open.includes(tab)) tab = open[0] ?? null;
+    if (tab && !open.includes(tab)) go(null); // the hotel turned it off
     paintItems();
     paintTab();
+  }
+
+  /** Open a service over the page, or close it with null. The Back button of the phone closes it too. */
+  function go(next, fromBack = false) {
+    if (next === tab) return;
+    const was = tab;
+    tab = next;
+    if (next && !was) history.pushState({ sheet: 1 }, '');
+    else if (!next && !fromBack) history.back();
+    paintTab();
+    if (next) { $('body').scrollTop = 0; $('win').focus(); } else document.querySelector(`[data-tab="${was}"]`).focus({ preventScroll: true });
   }
 
   function paintTab() {
     Object.keys(TABS).forEach(t => { $(t).hidden = t !== tab; });
     ({ food: Food, tour: Tour, bill: Bill })[tab]?.open();
-    document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tab === tab));
-    paintMine();
+    $('sheet').hidden = !tab;
+    $('title').textContent = TITLES[tab] || '';
+    document.querySelector('main').inert = !!tab;
+    document.documentElement.classList.toggle('lock', !!tab);
+    if (data) paintMine();
   }
 
   /** What to show when a part could not be loaded. */
@@ -309,7 +275,7 @@ header{text-align:left;margin-bottom:28px}header img{margin:0 0 18px}h1{font-siz
       }
       rows.push(row);
     }
-    $('wifi').replaceChildren(...rows);
+    $('wifirows').replaceChildren(...rows);
   }
 
   function paintItems() {
@@ -323,6 +289,7 @@ header{text-align:left;margin-bottom:28px}header img{margin:0 0 18px}h1{font-siz
       const add = by => {
         qty[i.id] = Math.min(20, Math.max(0, (qty[i.id] || 0) + by));
         out.textContent = qty[i.id];
+        paintCount();
         less.disabled = !qty[i.id];
         more.disabled = qty[i.id] >= 20;
         say('');
@@ -331,8 +298,14 @@ header{text-align:left;margin-bottom:28px}header img{margin:0 0 18px}h1{font-siz
       more.addEventListener('click', () => add(1));
       return el('div', { class: 'row' }, el('div', {}, el('b', {}, i.name), el('small', {}, text)), el('div', { class: 'step' }, less, out, more));
     }));
+    paintCount();
     $('cost').hidden = !(data.extra_tax && data.items.some(i => i.kind === 'paid' && i.price));
     $('cost').textContent = 'Service charge and tax may be added to prices.';
+  }
+
+  function paintCount() {
+    const n = Object.values(qty).reduce((a, b) => a + b, 0);
+    $('send').textContent = `Send to reception${n ? ` (${n})` : ''}`;
   }
 
   function paintMine() {
@@ -341,10 +314,12 @@ header{text-align:left;margin-bottom:28px}header img{margin:0 0 18px}h1{font-siz
       ...data.requests.map(r => ({ ...r, title: r.name, small: [...(r.food || []), ...(r.tour || []), r.note, r.price && (r.food ? `Total: ${r.price}` : `${r.price} on your bill`), ['declined', 'cancelled'].includes(r.status) && 'Please call reception'] })),
       ...data.problems.map(p => ({ ...p, title: 'Problem', small: [p.note] })),
     ].sort((a, b) => String(b.at).localeCompare(String(a.at)));
-    $('mine').hidden = !rows.length || tab === 'bill' || tab === 'info';
-    $('list').replaceChildren(...rows.map(r => el('div', { class: 'row' },
+    $('mine').hidden = !rows.length;
+    const more = el('button', { type: 'button', class: 'more' }, `Show all ${rows.length}`);
+    more.addEventListener('click', () => { all = true; paintMine(); });
+    $('list').replaceChildren(...rows.slice(0, all ? rows.length : FEW).map(r => el('div', { class: 'row' },
       el('div', {}, el('b', {}, r.title), ...r.small.filter(Boolean).map(t => el('small', {}, t)), el('small', {}, time(r.at))),
-      el('span', { class: `st ${STATUS[r.status][0]}` }, STATUS[r.status][1]))));
+      el('span', { class: `st ${STATUS[r.status][0]}` }, STATUS[r.status][1]))), ...(all || rows.length <= FEW ? [] : [more]));
   }
 
   /** quiet: the automatic refresh. */
@@ -373,7 +348,14 @@ header{text-align:left;margin-bottom:28px}header img{margin:0 0 18px}h1{font-siz
     busy = false;
     btn.disabled = false;
     btn.textContent = was;
-    if (res.status === 200) { done(); show(res.body.data); return; }
+    if (res.status === 200) {
+      const wasIn = !!data;
+      done();
+      if (wasIn) go(null); // back to the home screen, where the answer will come
+      show(res.body.data);
+      if (wasIn) $('mine').scrollIntoView({ block: 'nearest' });
+      return;
+    }
     if (res.status === 403) { show(null); say('Your code has changed or your stay has ended. Ask reception for the new code.', 'bad'); return; }
     say(errorOf(res), 'bad');
   }
@@ -388,7 +370,11 @@ header{text-align:left;margin-bottom:28px}header img{margin:0 0 18px}h1{font-siz
     if ($('code').value.length !== 4) return say('Enter the 4 numbers of your code.', 'bad');
     send(e.target, '/code', { code: $('code').value }, () => { $('code').value = ''; });
   });
-  $('tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) { tab = b.dataset.tab; say(''); paintTab(); } });
+  $('tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) { say(''); go(b.dataset.tab); } });
+  $('close').addEventListener('click', () => go(null));
+  $('sheet').addEventListener('mousedown', e => { if (e.target === $('sheet')) go(null); });
+  addEventListener('keydown', e => { if (e.key === 'Escape' && tab) go(null); });
+  addEventListener('popstate', () => go(null, true));
   $('ask').addEventListener('submit', e => {
     e.preventDefault();
     const items = Object.entries(qty).filter(([, n]) => n > 0).map(([id, n]) => ({ id: Number(id), quantity: n })), note = $('note').value.trim();
