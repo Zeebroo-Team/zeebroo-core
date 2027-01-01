@@ -1,0 +1,257 @@
+/**
+ * Dialogs on phones. Small ones are sheets from the bottom, big ones fill the
+ * screen, two-pane ones show one pane at a time, tables become cards.
+ * The !important rules beat widths set inline or in the <style> blocks of
+ * index.html, which load after this file.
+ */
+.phone-pane-back { display: none; }
+
+@media (max-width: 640px) {
+  /* ── The sheet ── */
+  :is(.modal-overlay, .mac-overlay, .pm-modal-overlay, .rst-pay-overlay, .qt-add-modal-overlay, .bwz-overlay:not(:has(> .bwz-card, > .bbwz-card))) {
+    align-items: flex-end !important; justify-content: center !important; padding: 0 !important;
+  }
+  :is(.modal-overlay, .mac-overlay, .pm-modal-overlay, .rst-pay-overlay, .qt-add-modal-overlay, .bwz-overlay:not(:has(> .bwz-card, > .bbwz-card))) > * {
+    width: 100% !important; min-width: 0 !important; max-width: none !important;
+    height: auto !important; min-height: 0 !important; max-height: calc(100dvh - 32px) !important;
+    margin: 0 !important; border: 0; border-radius: 22px 22px 0 0 !important;
+  }
+  :is(.modal-overlay, .pm-modal-overlay, .rst-pay-overlay, .qt-add-modal-overlay, .bwz-overlay:not(:has(> .bwz-card, > .bbwz-card))) > * { animation: phone-sheet-in .22s ease; }
+  .modal-overlay > .modal:not(.bill-modal-inner, .lpm-modal, .pf-modal-inner) { padding: 18px 16px calc(16px + env(safe-area-inset-bottom)); overflow-y: auto; }
+
+  /* Big windows: the whole screen. */
+  :is(.modal-overlay, .mac-overlay, .bwz-overlay) > :is(.cm-shell, .po-modal-shell, .grn-modal-shell, .psm-shell, .prod-modal-shell, .rcpt-editor-shell,
+    .bc-main-box, .rst-mi-modal-inner, .osm, .rom-window, .isl-window, .ros-window:not(.rex-window), .rso-window, .rsk-count, .crm-lead-view-shell, .rfnd-shell),
+  .modal-overlay > .po-aim-shell:has(> #feat-mgmt-grid-view),
+  :is(.modal-overlay, .mac-overlay) > .mac-window:has(> .mac-split),
+  #isetup-modal > .isetup-modal {
+    width: 100% !important; max-width: none !important; min-width: 0 !important;
+    height: 100dvh !important; max-height: none !important; border-radius: 0 !important;
+  }
+  #isetup-modal { padding: 0; }
+
+  /* ── Title, content and buttons ── */
+  :is(.modal-header, .po-aim-header, .po-modal-header, .grn-modal-header, .bill-modal-header, .svc-new-modal-header, .eod-modal-header, .cm-header,
+    .pf-modal-head, .rt-modal-hdr, .rst-mi-modal-hdr, .rst-od-hdr, .psm-header, .ci-popup-header, .so-confirm-header, .pq-header, .cust-header, .park-header,
+    .qap-header, .rfnd-header, .mac-titlebar, .isetup-hdr, .bc-main-header, .osm-header, .csv-import-header, .img-picker-header, .rst-pay-hdr, .lpm-header) {
+    min-height: 56px; height: auto; padding: 8px 12px 8px 16px; gap: 10px; font-size: 17px;
+  }
+  :is(.modal-title, .po-modal-title, .bill-modal-header h3, .svc-new-modal-title, .mac-title-main, .psm-header-text h2, .osm-title, .isetup-hdr-title, .bc-main-title, .app-confirm-title) {
+    font-size: 17px !important; letter-spacing: -.01em;
+  }
+  :is(.po-modal-subtitle, .mac-title-sub, .psm-header-text p, .isetup-hdr-sub, .bc-main-sub, .po-modal-header-icon, .psm-header-icon, .isetup-hdr-icon, .bc-main-header-icon) { display: none !important; }
+  .mac-title { min-width: 0; }
+  .mac-title-main { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mac-zoom-btn, .osm-max { display: none !important; } /* already full width */
+  :is(.po-aim-close, .psm-close, .mac-close-btn, .bill-modal-close, .co-close, .osm-close, .isetup-close, .modal-close, .eod-close) {
+    min-width: 40px; height: 40px; flex-shrink: 0; border-radius: 50%;
+  }
+  :is(.po-aim-body, .mac-form-body, .mac-window > .mac-scroll, .bill-modal-body, .svc-new-modal-body, .eod-modal-body, .so-confirm-body, .rt-modal-body, .modal-body) {
+    overflow-x: hidden; overscroll-behavior: contain; min-height: 0;
+  }
+  :is(.po-aim-footer, .mac-footer, .po-modal-footer, .grn-modal-footer, .bill-modal-footer, .svc-new-modal-footer, .eod-modal-footer, .modal-footer, .app-confirm-footer,
+    .ci-popup-footer, .so-confirm-footer, .rt-modal-footer, .rst-mi-modal-footer, .qap-footer, .psm-footer, .park-footer, .cust-footer, .osm-footer, .isetup-footer,
+    .bc-modal-footer, .dim-footer, .pex-footer, .rst-pay-foot, .epp-foot, .cm-form-actions) {
+    display: flex; flex-wrap: wrap; justify-content: stretch !important; gap: 10px !important;
+    height: auto !important; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)) !important;
+  }
+  :is(.po-aim-footer, .mac-footer, .po-modal-footer, .grn-modal-footer, .bill-modal-footer, .svc-new-modal-footer, .eod-modal-footer, .modal-footer, .app-confirm-footer,
+    .ci-popup-footer, .so-confirm-footer, .rt-modal-footer, .rst-mi-modal-footer, .qap-footer, .psm-footer, .park-footer, .cust-footer, .osm-footer, .isetup-footer,
+    .bc-modal-footer, .dim-footer, .pex-footer, .rst-pay-foot, .epp-foot, .cm-form-actions, .po-footer-right) > button {
+    flex: 1 1 auto; min-width: 0; height: auto; min-height: 48px; margin: 0; padding: 0 14px; justify-content: center;
+    border-radius: 14px; font-size: 15px; font-weight: 600;
+  }
+  :is(.mac-footer, .po-aim-footer, .osm-footer, .bill-modal-footer) > :is(span, small, p):not(:empty) { flex: 1 1 100%; }
+  .po-footer-right, .tp-foot-actions { flex: 1 1 auto; margin: 0; gap: 10px; }
+
+  /* Fields: tall enough to tap, two short ones per row at most. */
+  :is(.modal-overlay, .mac-overlay, .pm-modal-overlay, .bwz-overlay) :is(.po-field-input, .svc-form-input, .psm-input, .cm-form-input, .bf-input, .rt-input, .ss-trigger):not(textarea, [type="checkbox"], [type="radio"], [type="color"]) {
+    height: auto; min-height: 44px; border-radius: 12px;
+  }
+  .mac-overlay .rst-pow-grid { gap: 12px; }
+
+  .app-confirm-body { padding: 24px 20px 8px !important; }
+  .app-confirm-message { font-size: 15px !important; }
+  .app-confirm-cancel { background: var(--surface2) !important; color: var(--text) !important; }
+
+  /* ── List and detail windows: one pane at a time (js/phone.js adds Back) ── */
+  .cm-body { position: relative; }
+  .cm-list-pane, .cm-detail-pane { width: 100% !important; border-right: 0; }
+  .cm-detail-pane { display: none; }
+  .cm-body.phone-detail > .cm-list-pane { display: none; }
+  .cm-body.phone-detail > .cm-detail-pane { display: flex; }
+  .cm-shell:has(> .cm-body.phone-detail) .phone-pane-back {
+    display: flex; align-items: center; justify-content: center; width: 36px; height: 40px; margin-left: -12px; flex-shrink: 0;
+    border: 0; background: none; color: var(--accent); font-size: 18px;
+  }
+  .cm-header > i:first-of-type, .cm-shell:has(> .cm-body.phone-detail) .cm-new-btn { display: none; }
+  .cm-header > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cm-header :is(.cm-new-btn, .cm-report-btn) { display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; margin: 0 !important; padding: 0; flex-shrink: 0; border: 0; border-radius: 50%; font-size: 0; }
+  .cm-header :is(.cm-new-btn, .cm-report-btn) i { font-size: 15px; margin: 0; }
+  .cm-header .cm-new-btn { background: var(--accent); color: #fff; }
+  .cm-search-wrap, .cm-filter-wrap { padding: 12px 16px; border: 0; }
+  .cm-filter-wrap { padding-top: 0; }
+  .cm-search-icon, .cm-filter-icon { left: 30px; }
+  .cm-filter-icon { top: calc(50% - 6px); }
+  .cm-search-input, .cm-cat-filter { height: 44px; padding-left: 38px; border: 0; border-radius: 14px; }
+  .cm-list { padding: 0 8px 16px; }
+  .cm-item { gap: 12px; min-height: 60px; }
+  .cm-item-avatar { width: 42px; height: 42px; font-size: 16px; }
+  .cm-item-name { font-size: 15px; }
+  .cm-item-sub { font-size: 12.5px; }
+  .cm-page-btn { width: 40px; height: 40px; border-radius: 12px; }
+  .cm-dv-header { flex-wrap: wrap; padding: 16px; }
+  .cm-dv-fields { padding: 14px 16px; }
+  .cm-dv-history { padding: 0 16px 16px; }
+  :is(#cm-detail-view, #sm-detail-view, #um-detail-view, #sc-detail-view, #gc-detail-view, #gc-group-view, #cp-detail-view) { overflow-y: auto; }
+  .cm-dv-history { flex: none; overflow: visible; }
+
+  /* ── Side menu windows: the menu is a strip of pills on top ── */
+  .mac-split, .psm-layout, .osm-main { flex-direction: column !important; min-height: 0; }
+  .mac-split > .mac-sidebar, .psm-nav, .osm-nav {
+    width: 100% !important; max-width: none !important; height: auto !important; flex: none !important; min-width: 0;
+    border-right: 0 !important; border-bottom: 1px solid var(--border-light); padding: 10px 0 !important; gap: 8px;
+  }
+  .mac-split > .mac-sidebar > :not(.mac-side-list, .crm-rep-side-scroll) { margin-left: 16px !important; margin-right: 16px !important; }
+  .mac-side-list, .psm-nav, .osm-nav, .crm-rep-side-scroll, .crm-rep-groups {
+    display: flex; flex-direction: row !important; flex: none !important; gap: 8px !important; overflow-x: auto !important; overflow-y: hidden !important; scrollbar-width: none;
+  }
+  .mac-side-list, .psm-nav, .osm-nav, .crm-rep-side-scroll { padding: 0 16px !important; }
+  .psm-nav, .osm-nav { padding: 10px 16px !important; }
+  .crm-rep-groups { overflow: visible !important; }
+  .crm-rep-side-scroll { align-items: center; }
+  :is(.mac-side-list, .psm-nav, .osm-nav, .crm-rep-side-scroll)::-webkit-scrollbar { display: none; }
+  :is(.mac-side-item, .psm-nav-item, .osm-nav-btn, .crm-rep-group-btn) {
+    width: auto !important; max-width: 230px; flex: none !important; min-height: 38px; padding: 4px 14px !important; border-radius: 19px !important;
+    background: var(--surface2); font-size: 13.5px !important; white-space: nowrap;
+  }
+  .psm-nav-item.active, .osm-nav-btn.active { background: var(--accent); color: #fff; }
+  .osm-nav-btn.active i { color: #fff; }
+  :is(.mac-side-item, .crm-rep-group-btn) small, .mac-side-sub, .psm-nav-label, .cwa-side-foot, .crm-rep-side-title { display: none !important; }
+  .mac-split > :is(.mac-detail, .mac-scroll), .psm-content, .osm-body { width: 100% !important; flex: 1 1 0 !important; min-width: 0; min-height: 0; }
+  .mac-split > .mac-detail { padding: 16px !important; overflow-x: hidden; }
+  .psm-panel, .osm-body { padding: 16px; }
+  .crm-rep-ranges { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .crm-rep-ranges > button { flex-shrink: 0; min-height: 34px; }
+  .crm-rep-filterbar-row { flex-wrap: wrap; }
+
+  .jt-window .jt-side { display: flex !important; }
+  .crm-rep-side-scroll > .ecom-side-status { order: 9; flex: none; }
+  /* Full-screen windows have nothing to shine through. */
+  .mac-overlay > .mac-window { backdrop-filter: none !important; background: #f3f4f7 !important; }
+  body.dark .mac-overlay > .mac-window { background: #1c1c21 !important; }
+  .mac-split:has(> .crm-stg-guide) { display: block !important; overflow-y: auto; }
+  .mac-split > .crm-stg-guide { width: 100% !important; max-width: none; height: auto; border: 0; box-sizing: border-box; }
+
+  /* ── Windows with a form beside a list: one long page ── */
+  .po-modal-body, .grn-modal-body, .rst-mi-modal-body, .rcpt-body, .bc-main-content, .rom-body, .isl-body, .isl-pay-body, .isetup-body {
+    display: block !important; flex: 1 1 auto; min-height: 0; overflow-x: hidden !important; overflow-y: auto !important;
+  }
+  :is(.po-modal-body, .grn-modal-body, .rst-mi-modal-body, .rcpt-body, .bc-main-content, .rom-body, .isl-body, .isl-pay-body, .isetup-body) > * {
+    width: 100% !important; max-width: none !important; min-width: 0 !important; height: auto !important; max-height: none !important;
+    overflow: visible !important; border-left: 0 !important; border-right: 0 !important; box-sizing: border-box;
+  }
+  .po-items-header { padding: 14px 16px; border-top: 1px solid var(--border-light); }
+  .po-item-add-btn { min-height: 40px; border-radius: 12px; }
+  .po-items-scroll, .grn-items-scroll { overflow: visible; padding: 12px 16px; }
+
+  /* Two dates share a row only when both fit. */
+  :is(.po-aim-body, .bill-modal-body, .svc-new-modal-body, .mac-form-body) .po-field { min-width: 0; }
+  input[type="date"], input[type="time"], input[type="month"] { min-width: 0; max-width: 100%; }
+  .loan-lp-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .loan-lp-metric { border-bottom: 1px solid var(--border-light); }
+  :has(> .pf-type-btn) { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+  .rst-mi-right-tabs { overflow-x: auto; scrollbar-width: none; }
+  .rst-mi-right-tab { flex: none; min-width: 74px; }
+  :has(> #rmn-item-search) { flex-wrap: wrap; }
+  #rmn-item-search { width: 100%; }
+
+  /* Offline and sync */
+  .osm-hero { flex-wrap: wrap; padding: 16px; }
+  .osm-hero-stats { width: 100%; gap: 0; justify-content: space-between; }
+  .osm-hero-stat { text-align: left; }
+  .osm-head-status { position: static; transform: none; order: 2; margin-left: auto; margin-right: 44px; }
+  .osm-nav-btn { width: auto; }
+  .osm-search { min-width: 0; width: 100%; }
+  .osm-kv { grid-template-columns: 1fr; gap: 2px; }
+  .osm-kv dd { margin-bottom: 8px; }
+  .osm-cap-list { grid-template-columns: 1fr; }
+
+  /* Product and service windows */
+  .prod-modal-tabs { padding: 8px 12px; gap: 8px; border: 0; scrollbar-width: none; }
+  .prod-modal-tab { min-height: 36px; margin: 0; padding: 0 14px; border: 0; border-radius: 18px; background: var(--surface); }
+  .prod-modal-tab.active { background: var(--accent); color: #fff; }
+  .prod-modal-pane { padding: 16px; }
+
+  /* Import windows, invoice and label previews */
+  .csv-step-track { overflow-x: auto; scrollbar-width: none; }
+  #dump-import-overlay { padding: 0 !important; align-items: flex-end; }
+  .dim-card { width: 100% !important; max-width: none !important; max-height: calc(100dvh - 32px); border-radius: 22px 22px 0 0; }
+  .dim-steps { overflow-x: auto; scrollbar-width: none; }
+  .fm-search-wrap { width: 100%; }
+  .invp-hdr, .bc-preview-toolbar { flex-wrap: wrap; height: auto; gap: 8px; padding: 10px 12px; }
+  .invp-hdr-right, .bc-preview-actions, .rcpt-toolbar-actions { flex-wrap: wrap; max-width: 100%; }
+  .rcpt-editor-toolbar { flex-wrap: wrap; gap: 10px; }
+  .rcpt-lang-group { flex-wrap: wrap; }
+
+  /* Return and refund: recent sales, then the chosen sale instead of them */
+  .rfnd-body { display: block; overflow-y: auto; }
+  .rfnd-list-pane, .rfnd-detail-pane { width: 100%; border: 0; }
+  .rfnd-body:has(#rfnd-detail-empty:not([style*="none"])) .rfnd-detail-pane,
+  .rfnd-body:has(#rfnd-detail-empty[style*="none"]) .rfnd-list-pane { display: none; }
+
+  #feat-mgmt-grid-view { flex-direction: column !important; }
+  .cm-dv-actions { gap: 6px; padding: 12px 14px; }
+  .cm-dv-actions > button { flex: 1 1 auto; justify-content: center; min-width: 0; padding: 0 6px; }
+  .fm-toolbar { flex-wrap: wrap; gap: 10px; padding: 12px 16px; }
+  .fm-toolbar-hint { display: none; }
+  .fm-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 4px 16px 20px; }
+  .pf-modal-head-sub, .bill-save-hint { display: none !important; }
+  .bill-modal-footer > .bill-save-btn { order: 2; background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  /* Messages: above the tab bar, across the screen */
+  #toast-container { left: 16px; right: 16px; bottom: calc(100px + env(safe-area-inset-bottom)); align-items: stretch; }
+  .toast { max-width: none; padding: 14px 16px; border-radius: 14px; font-size: 14px; text-align: center; }
+
+  .crm-lv-cols { grid-template-columns: minmax(0, 1fr) !important; }
+  .crm-lead-view-value { min-width: 0; overflow-wrap: anywhere; }
+  .isetup-prev-bg { flex: none !important; height: 340px; }
+
+  /* Fields side by side share the width instead of pushing each other out */
+  :is(.bf-group, .mac-field, .so-confirm-field, .pq-cust-row, .bf-input, .po-field-input, .po-field) { min-width: 0; max-width: 100%; }
+
+  /* ── Tables: every row is a card (js/phone.js labels the cells) ── */
+  table.phone-cards, table.phone-cards > tbody { display: block !important; width: 100% !important; min-width: 0 !important; }
+  table.phone-cards > thead, table.phone-cards > colgroup { display: none !important; }
+  table.phone-cards > tbody > tr:not([style*="display: none"], [style*="display:none"]) {
+    display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; position: relative;
+    margin: 0 0 10px; padding: 14px 16px; border: 0; border-radius: var(--card-r); background: var(--surface); box-shadow: var(--card-shadow);
+  }
+  :is(.modal-overlay, .mac-overlay, .bwz-overlay) table.phone-cards > tbody > tr { background: var(--surface2) !important; box-shadow: none; }
+  table.phone-cards > tbody > tr > td:not([style*="display: none"], [style*="display:none"]) {
+    display: block; width: auto !important; min-width: 0; max-width: none !important; padding: 0 !important; border: 0 !important; background: none !important;
+    text-align: left !important; font-size: 14px; white-space: normal; overflow-wrap: anywhere;
+  }
+  table.phone-cards > tbody > tr > td[data-th]::before {
+    content: attr(data-th); display: block; margin-bottom: 3px; font-size: 11.5px; font-weight: 500; color: var(--text-muted); text-transform: none; letter-spacing: 0;
+  }
+  table.phone-cards > tbody > tr > td.phone-cell-title { grid-column: 1 / -1; font-size: 15px; font-weight: 600; }
+  table.phone-cards > tbody > tr > td.phone-cell-title::before { display: none; }
+  table.phone-cards > tbody > tr > td.phone-cell-wide { grid-column: 1 / -1; }
+  table.phone-cards > tbody > tr > td.phone-cell-empty { display: none !important; }
+  table.phone-cards > tbody > tr > td input:not([type="checkbox"], [type="radio"]), table.phone-cards > tbody > tr > td select { width: 100% !important; max-width: none; height: 42px; box-sizing: border-box; }
+  table.phone-cards > tfoot { display: block; }
+  table.phone-cards > tfoot > tr { display: flex; justify-content: space-between; gap: 12px; padding: 8px 4px; }
+  table.phone-cards > tfoot > tr > * { padding: 0 !important; border: 0 !important; }
+}
+
+@media (max-width: 640px) and (prefers-reduced-motion: reduce) {
+  :is(.modal-overlay, .pm-modal-overlay, .rst-pay-overlay, .qt-add-modal-overlay, .bwz-overlay) > * { animation: none !important; }
+}
+
+@media (max-width: 350px) {
+  .po-aim-footer, .po-aim-footer > div, .bc-main-preview-header, .rb-notif-filters, .dev-form-row { flex-wrap: wrap; }
+  .po-aim-footer > div { min-width: 0; max-width: 100%; }
+  #crm-import-titlebar { gap: 6px; }
+  #crm-import-titlebar > :not(.mac-win-btns) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+}

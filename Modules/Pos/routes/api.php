@@ -134,6 +134,7 @@ Route::middleware(['auth:sanctum', EnsureSubscriptionSettled::class, \Modules\Po
     // Free trial → real plan ("Choose your plan"); must work after the trial expired.
     Route::get ('auth/plan',                     [\Modules\Pos\Http\Controllers\Api\PosPlanApiController::class, 'index'])->name('auth.plan.index')->withoutMiddleware(EnsureSubscriptionSettled::class);
     Route::get ('auth/plan/{package}/preview',   [\Modules\Pos\Http\Controllers\Api\PosPlanApiController::class, 'preview'])->whereNumber('package')->name('auth.plan.preview')->withoutMiddleware(EnsureSubscriptionSettled::class);
+    Route::post('auth/plan/trial',               [\Modules\Pos\Http\Controllers\Api\PosPlanApiController::class, 'startTrial'])->name('auth.plan.trial')->withoutMiddleware(EnsureSubscriptionSettled::class);
     Route::post('auth/plan/{package}',           [\Modules\Pos\Http\Controllers\Api\PosPlanApiController::class, 'change'])->whereNumber('package')->name('auth.plan.change')->withoutMiddleware(EnsureSubscriptionSettled::class);
     Route::get ('businesses', [PosBusinessesApiController::class, 'index'])->name('businesses.index')->withoutMiddleware(EnsureSubscriptionSettled::class);
     Route::post('businesses', [PosBusinessesApiController::class, 'store'])->name('businesses.store')->withoutMiddleware(EnsureSubscriptionSettled::class);

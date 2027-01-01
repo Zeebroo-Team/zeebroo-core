@@ -16,6 +16,10 @@
                 <span class="pl-status pl-status--bad"><span class="pl-status-dot"></span> No plan selected</span>
                 <h1 class="pl-header-title">Choose a plan to continue</h1>
                 <p class="pl-header-sub">{{ $business->name }} does not have a plan yet. Pick the plan that fits your business to unlock Zeebroo. You continue right where you left off.</p>
+            @elseif($unpaid)
+                <span class="pl-status pl-status--bad"><span class="pl-status-dot"></span> Payment not completed</span>
+                <h1 class="pl-header-title">Choose how to continue</h1>
+                <p class="pl-header-sub">The {{ $business->package?->name }} plan for {{ $business->name }} has not been paid yet. Pick any plan below{{ $trialOffer ? ', or try it free first' : '' }}.</p>
             @elseif($expired)
                 <span class="pl-status pl-status--bad"><span class="pl-status-dot"></span> Free trial ended{{ $business->trial_ends_at ? ' on '.$business->trial_ends_at->format('d M Y') : '' }}</span>
                 <h1 class="pl-header-title">Your free trial has ended</h1>
@@ -44,6 +48,18 @@
             <p>Ask the owner of {{ $business->name }} to sign in and pick a plan.</p>
         </div>
     @else
+        @if($trialOffer)
+            <div class="pl-box pl-trial-offer">
+                <div>
+                    <h3><i class="fa fa-gift"></i> Try {{ $business->package->name }} free for {{ $trialOffer->trialDays() }} days</h3>
+                    <p>No card needed. Choose a plan before the trial ends to keep going.</p>
+                </div>
+                <form method="post" action="{{ route('plan.trial') }}">
+                    @csrf
+                    <button type="submit" class="pl-btn">Start free trial</button>
+                </form>
+            </div>
+        @endif
         <div class="pl-pkg-grid">
             @forelse($packages as $pkg)
                 @php

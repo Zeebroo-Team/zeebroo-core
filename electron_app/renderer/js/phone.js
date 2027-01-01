@@ -1,0 +1,524 @@
+/**
+ * Phone layout helpers (css/phone.css).
+ * POS: shows either the products or the cart, switched with a bar at the bottom.
+ * Navigation: a bottom tab bar and a More menu instead of the ribbon.
+ */
+(() => {
+  const body = document.getElementById('pos-body');
+  const total = document.getElementById('cart-total');
+  const badge = document.getElementById('cart-count-badge');
+  const items = document.getElementById('cart-items');
+  if (!body || !total || !badge || !items) return;
+
+  const bar = document.createElement('button');
+  bar.type = 'button';
+  bar.id = 'phone-cart-bar';
+  bar.innerHTML = '<i class="fa"></i><span class="pcb-label"></span><span class="pcb-total"></span>';
+  body.appendChild(bar);
+
+  const isOpen = () => document.body.classList.contains('phone-cart-open');
+
+  let lastCount = 0;
+
+  function render() {
+    const count = badge.style.display === 'none' ? 0 : Number(badge.textContent) || 0;
+    // Sold or emptied: go back to the products for the next customer.
+    if (lastCount && !count) document.body.classList.remove('phone-cart-open');
+    lastCount = count;
+    const open = isOpen();
+    bar.classList.toggle('is-empty', !open && !count);
+    bar.querySelector('i').className = `fa ${open ? 'fa-chevron-left' : 'fa-cart-shopping'}`;
+    bar.querySelector('.pcb-label').textContent = open
+      ? 'Back to products'
+      : count ? `View cart (${count})` : 'Cart is empty';
+    bar.querySelector('.pcb-total').textContent = !open && count ? total.textContent : '';
+  }
+
+  bar.addEventListener('click', () => {
+    document.body.classList.toggle('phone-cart-open');
+    render();
+  });
+
+  // The till redraws the cart itself; follow what it shows.
+  const watch = new MutationObserver(render);
+  [total, badge, items].forEach(el => watch.observe(el, {
+    childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['style'],
+  }));
+  render();
+
+})();
+
+/**
+ * Restaurant POS: the menu or the order, switched with the same kind of bar.
+ * The bar also works with no dishes picked: the order side holds the open
+ * takeaway and delivery orders and the customer's details.
+ */
+(() => {
+  const till = document.querySelector('.rst-pos-body');
+  const items = document.getElementById('rst-pos-items');
+  const total = document.getElementById('rst-pos-total');
+  if (!till || !items || !total) return;
+
+  const bar = document.createElement('button');
+  bar.type = 'button';
+  bar.id = 'phone-order-bar';
+  bar.innerHTML = '<i class="fa"></i><span class="pcb-label"></span><span class="pcb-total"></span>';
+  till.appendChild(bar);
+
+  let lastCount = 0;
+
+  function render() {
+    const count = [...items.querySelectorAll('.rst-poi-row .rst-poi-qty')]
+      .reduce((n, el) => n + (parseFloat(el.textContent.replace('×', '')) || 0), 0);
+    // Sent, paid or emptied: go back to the menu for the next order.
+    if (lastCount && !count) document.body.classList.remove('phone-order-open');
+    lastCount = count;
+    const open = document.body.classList.contains('phone-order-open');
+    bar.classList.toggle('is-empty', !open && !count);
+    bar.querySelector('i').className = `fa ${open ? 'fa-chevron-left' : 'fa-utensils'}`;
+    bar.querySelector('.pcb-label').textContent = open ? 'Back to menu' : count ? `View order (${count})` : 'Open orders';
+    bar.querySelector('.pcb-total').textContent = !open && count ? total.textContent : '';
+  }
+
+  bar.addEventListener('click', () => {
+    document.body.classList.toggle('phone-order-open');
+    render();
+  });
+  const watch = new MutationObserver(render);
+  [items, total].forEach(el => watch.observe(el, { childList: true, characterData: true, subtree: true }));
+  render();
+})();
+
+/**
+ * Header, bottom tab bar, More screen, Actions sheet and Home. All of them are
+ * views of what the desktop layout already has: sections and pages come from the
+ * side menu and actions are the ribbon's buttons, so features and permissions
+ * hide them here too.
+ */
+(() => {
+  const shell = document.getElementById('app-shell');
+  const nav = document.getElementById('sidebar-nav');
+  const ribbonBody = document.getElementById('ribbon-body');
+  const titlebar = document.getElementById('titlebar');
+  const tbRight = titlebar?.querySelector('.tb-right');
+  const bell = document.getElementById('rb-notif-wrap');
+  const homePanel = document.getElementById('panel-home');
+  if (!shell || !nav || !ribbonBody || !tbRight || !bell || !homePanel) return;
+
+  // The first four sections this user has go on the bar; the rest are under More.
+  const BAR_ORDER = ['home', 'pos', 'sales', 'inventory', 'rst-pos', 'restaurant', 'services', 'finance', 'crm', 'hr'];
+  const SHORT_NAMES = { inventory: 'Products', 'rst-pos': 'Rest. POS', projects: 'Projects' };
+  const COLORS = {
+    home: '#3b82f6', pos: '#2563eb', sales: '#16a34a', inventory: '#ea8a0c', finance: '#0d9488', hr: '#8b5cf6',
+    services: '#0891b2', design: '#db2777', restaurant: '#dc2626', 'rst-pos': '#e11d48', mail: '#4f46e5', crm: '#7c3aed',
+    automations: '#ca8a04', projects: '#0284c7', 'my-projects': '#059669', 'event-mgmt': '#c026d3', ecommerce: '#ea580c',
+  };
+
+  const body = document.body;
+  const el = (tag, props = {}, ...children) => {
+    const node = Object.assign(document.createElement(tag), props);
+    node.append(...children);
+    return node;
+  };
+  const icon = cls => el('i', { className: cls });
+  const tint = (cls, color) => {
+    const box = el('span', { className: 'phone-ico' }, icon(cls));
+    if (color) box.style.setProperty('--c', color);
+    return box;
+  };
+  const hidden = node => {
+    for (let n = node; n && n !== ribbonBody; n = n.parentElement) if (n.style.display === 'none') return true;
+    return !node;
+  };
+
+  // ── Header ──
+  const back = el('button', { id: 'phone-back', className: 'phone-head', type: 'button', hidden: true }, icon('fa fa-chevron-left'));
+  back.setAttribute('aria-label', 'Back');
+  const title = el('div', { id: 'phone-page-title', className: 'phone-head' });
+  const tools = el('button', { id: 'phone-tools-btn', className: 'phone-head', type: 'button', title: 'Actions' }, icon('fa fa-bolt'));
+  tools.setAttribute('aria-label', 'Actions');
+  titlebar.prepend(back, title);
+  tbRight.insertBefore(tools, document.getElementById('tb-profile-wrap'));
+
+  // The bell lives in the ribbon's tab row, which phones do not show.
+  const bellHome = document.createComment('notifications');
+  bell.before(bellHome);
+  const placeBell = () => (PHONE_SCREEN.matches ? tools.before(bell) : bellHome.after(bell));
+  placeBell();
+
+  const bar = el('nav', { id: 'phone-tabbar' });
+  bar.setAttribute('aria-label', 'Main menu');
+  const more = el('div', { id: 'phone-more' });
+  const home = el('div', { id: 'phone-home' });
+  homePanel.prepend(home);
+  shell.append(more, bar);
+
+  let moreSection = null; // section whose pages the More screen is listing
+  const moreOpen = () => body.classList.contains('phone-more-open');
+  const setMore = open => {
+    moreSection = null;
+    body.classList.toggle('phone-more-open', open);
+    if (open) drawMore();
+    draw();
+  };
+  const setTools = open => body.classList.toggle('phone-tools-open', open);
+
+  function sections() {
+    if (shell.classList.contains('features-loading')) return [];
+    return [...nav.querySelectorAll('.sb-nav-item[data-tab]')]
+      .filter(item => item.style.display !== 'none')
+      .map(item => ({
+        tab: item.dataset.tab,
+        name: item.querySelector('span').textContent,
+        icon: item.querySelector('i').className,
+        active: item.classList.contains('active'),
+      }));
+  }
+
+  const homeView = () => homePanel.querySelector('.home-tab-btn.active');
+  const overview = homePanel.querySelector('.home-tab-btn[data-home-view="overview"]');
+
+  function goTo(tab) {
+    setMore(false);
+    activateTab(tab);
+    if (tab === 'home' && overview?.style.display !== 'none') switchHomeView('overview');
+  }
+
+  function draw() {
+    const all = sections();
+    const open = moreOpen();
+    const main = BAR_ORDER.map(tab => all.find(s => s.tab === tab)).filter(Boolean).slice(0, 4);
+    const active = all.find(s => s.active);
+
+    // POS sits in the middle of the bar, as its main button.
+    const pos = main.findIndex(s => s.tab === 'pos');
+    if (pos > -1 && main.length === 4) main.splice(2, 0, ...main.splice(pos, 1));
+    const button = (iconClass, label, isActive, onclick, cls = '') => {
+      const b = el('button', { type: 'button', className: `${cls}${isActive ? ' active' : ''}`.trim(), onclick }, icon(iconClass), el('span', { textContent: label }));
+      if (isActive) b.setAttribute('aria-current', 'page');
+      return b;
+    };
+    bar.replaceChildren(
+      ...main.map(s => button(s.icon, SHORT_NAMES[s.tab] || s.name, !open && s.active, () => goTo(s.tab), s.tab === 'pos' ? 'is-main' : '')),
+      button('fa fa-grip', 'More', open || (!!active && !main.includes(active)), () => setMore(!open)),
+    );
+
+    const onHome = active?.tab === 'home';
+    const root = onHome && homeView() === overview;
+    body.classList.toggle('phone-home-root', root);
+    body.classList.toggle('phone-on-home', root && !open);
+    title.hidden = root && !open;
+    title.textContent = open
+      ? (moreSection ? moreSection.name : 'More')
+      : onHome ? (homeView()?.textContent.trim() || 'Home') : (active ? SHORT_NAMES[active.tab] || active.name : '');
+    back.hidden = open ? !moreSection : !(onHome && !root);
+    tools.hidden = open || onHome || !ribbonBody.querySelector('.ribbon-page.active button');
+    if (root && !homeLoaded) window.phoneHomeLoad();
+  }
+
+  back.addEventListener('click', () => {
+    if (moreOpen()) { moreSection = null; drawMore(); draw(); } else goTo('home');
+  });
+
+  // ── More ──
+  function drawMore() {
+    if (moreSection) {
+      more.replaceChildren(el('div', { className: 'phone-list' }, ...pagesOf(moreSection.tab).map(page => el('button', {
+        type: 'button',
+        className: 'phone-row',
+        onclick: () => { setMore(false); page.click(); },
+      }, el('span', { className: 'phone-row-main', textContent: page.textContent.trim() }), icon('fa fa-chevron-right')))));
+      more.scrollTop = 0;
+      return;
+    }
+    const row = (iconClass, label, onclick) => el('button', { type: 'button', className: 'phone-row', onclick },
+      tint(iconClass), el('span', { className: 'phone-row-main', textContent: label }), icon('fa fa-chevron-right'));
+    more.replaceChildren(
+      el('div', { className: 'phone-grid' }, ...sections().map(section => el('button', {
+        type: 'button',
+        className: 'phone-tile',
+        onclick: () => {
+          if (!pagesOf(section.tab).length) { goTo(section.tab); return; }
+          moreSection = section;
+          drawMore();
+          draw();
+        },
+      }, tint(section.icon, COLORS[section.tab]), section.name))),
+      el('div', { className: 'phone-list phone-more-extra' },
+        row('fa fa-building-columns', 'Bank accounts', () => {
+          setMore(false);
+          setTimeout(() => document.getElementById('tb-acct-btn').click()); // after this tap has closed other menus
+        }),
+        row('fa fa-folder-open', 'File menu', () => { setMore(false); openBackstage('new'); })),
+    );
+    more.scrollTop = 0;
+  }
+
+  function pagesOf(tab) {
+    return [...nav.querySelectorAll(`.sb-sub-nav[data-sub-of="${tab}"] .sb-sub-item`)].filter(row => row.style.display !== 'none');
+  }
+
+  // ── Actions sheet ──
+  tools.addEventListener('click', e => { e.stopPropagation(); setTools(true); });
+  // An action, or a tap beside the sheet, closes it. Switches and lists keep it open.
+  document.addEventListener('click', e => {
+    if (!body.classList.contains('phone-tools-open')) return;
+    if (!ribbonBody.contains(e.target) || e.target.closest('.ribbon-btn-lg, .ribbon-btn-sm')) setTools(false);
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    setTools(false);
+    if (moreOpen()) setMore(false);
+  });
+
+  // ── Home ──
+  // Each shortcut presses a ribbon button and is left out when that button is.
+  const QUICK = [
+    ['New sale', 'fa fa-cart-plus', '#2563eb', 'rb-home-new-sale'],
+    ['Add product', 'fa fa-box-open', '#ea8a0c', 'rb-add-product'],
+    ['Customers', 'fa fa-users', '#8b5cf6', 'rb-home-customers'],
+    ['Reports', 'fa fa-chart-line', '#16a34a', 'rb-home-analytics'],
+    ['Orders', 'fa fa-receipt', '#0891b2', 'rb-home-orders'],
+    ['Expenses', 'fa fa-file-invoice-dollar', '#dc2626', 'rb-home-expenses'],
+    ['Profit', 'fa fa-sack-dollar', '#0d9488', 'rb-home-profit'],
+    ['Suppliers', 'fa fa-truck', '#4f46e5', 'rb-home-suppliers'],
+  ];
+  const NOTICES = [
+    { bar: 'email-verify-bar', button: 'email-verify-bar-btn', icon: 'fa fa-envelope', color: '#2563eb', text: () => ['Verify your email', 'We sent you a 6-digit code'] },
+    {
+      bar: 'trial-bar', button: 'trial-bar-btn', icon: 'fa fa-gift', color: '#ea8a0c',
+      text: b => [`Free trial - ${b.querySelector('.trial-bar-pill')?.textContent || ''}`, 'Choose a plan to keep going'],
+    },
+  ];
+  const number = (n, digits = 0) => (Number(n) || 0).toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+
+  let homeLoaded = false;
+  let today = null;       // sales of today, null = not allowed or not loaded
+  let todayFailed = false;
+
+  window.phoneHomeLoad = async () => {
+    if (!PHONE_SCREEN.matches) return;
+    homeLoaded = true;
+    drawHome();
+    const res = await API.todaySummary();
+    todayFailed = res.status !== 200;
+    today = todayFailed ? null : res.body.data;
+    drawHome();
+  };
+
+  function drawNotices() {
+    const rows = NOTICES.filter(n => document.getElementById(n.bar)?.style.display === 'flex').map(n => {
+      const source = document.getElementById(n.button);
+      const [name, hint] = n.text(document.getElementById(n.bar));
+      const can = source.style.display !== 'none';
+      return el('button', { type: 'button', className: 'phone-row', disabled: !can, onclick: () => source.click() },
+        tint(n.icon, n.color),
+        el('span', { className: 'phone-row-main' }, el('b', { textContent: name }), el('small', { textContent: can ? hint : 'Ask your business owner to choose a plan' })),
+        ...(can ? [icon('fa fa-chevron-right')] : []));
+    });
+    return rows.length ? [el('div', { className: 'phone-list phone-notices' }, ...rows)] : [];
+  }
+
+  function drawHero() {
+    const sales = today?.sales || {};
+    const count = Number(sales.count) || 0;
+    const amount = number(sales.revenue, 2);
+    const hours = (sales.hourly || Array(24).fill({ revenue: 0 })).map(h => Number(h.revenue) || 0);
+    const top = Math.max(...hours, 1);
+    const stat = (value, label) => el('div', {}, el('b', { textContent: value }), el('small', { textContent: label }));
+    const chart = el('div', { className: 'phone-hours' }, ...hours.map(h => {
+      const column = el('span', { className: h ? 'has-sales' : '' });
+      column.style.height = `${Math.round((h / top) * 100)}%`;
+      return column;
+    }));
+    chart.setAttribute('aria-hidden', 'true');
+    return el('div', { className: 'phone-hero' },
+      el('div', { className: 'phone-hero-label', textContent: "Today's sales" }),
+      el('div', { className: `phone-hero-value${amount.length > 11 ? ' is-long' : ''}` },
+        today ? amount : '...', el('small', { textContent: state.currency || '' })),
+      chart,
+      el('div', { className: 'phone-hero-stats' },
+        stat(number(count), count === 1 ? 'Sale' : 'Sales'),
+        stat(number(sales.items_sold), 'Items sold'),
+        stat(number(count ? sales.revenue / count : 0), 'Average sale')));
+  }
+
+  function heading(text, action, onclick) {
+    return el('div', { className: 'phone-h' }, text, ...(action ? [el('button', { type: 'button', textContent: action, onclick })] : []));
+  }
+
+  function drawHome() {
+    const hour = new Date().getHours();
+    const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+    const date = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+    const quick = QUICK.map(q => [...q, document.getElementById(q[3])]).filter(q => !hidden(q[4]));
+    const recent = today?.recent_sales || [];
+    const products = today?.top_products || [];
+    const can = tab => sections().some(s => s.tab === tab);
+
+    home.replaceChildren(
+      el('div', { className: 'phone-hello', textContent: `${greeting} · ${date}` }),
+      ...(todayFailed ? [] : [drawHero()]),
+      ...drawNotices(),
+      el('div', { className: 'phone-quick' }, ...quick.map(([label, iconClass, color, , source]) => el('button', {
+        type: 'button', onclick: () => source.click(),
+      }, tint(iconClass, color), label))),
+      ...(!today ? [] : [
+        heading('Recent sales', recent.length && can('sales') ? 'See all' : '', () => goTo('sales')),
+        el('div', { className: 'phone-list' }, ...(recent.length
+          ? recent.slice(0, 5).map(s => el('button', {
+              type: 'button',
+              className: 'phone-row',
+              disabled: !can('sales'),
+              onclick: () => { goTo('sales'); _salSelectSale(Number(s.id)); },
+            },
+              tint('fa fa-receipt', '#16a34a'),
+              el('span', { className: 'phone-row-main' },
+                el('b', { textContent: s.sale_number }),
+                el('small', { textContent: `${new Date(s.sold_at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })} · ${s.items_count} ${Number(s.items_count) === 1 ? 'item' : 'items'}` })),
+              el('span', { className: 'phone-row-end', textContent: number(s.total, 2) })))
+          : [el('div', { className: 'phone-empty' }, 'No sales yet today.',
+              ...(can('pos') ? [el('button', { type: 'button', textContent: 'Start a sale', onclick: () => goTo('pos') })] : []))])),
+        ...(products.length ? [
+          heading('Top products today'),
+          el('div', { className: 'phone-list' }, ...products.slice(0, 5).map(p => el('div', { className: 'phone-row' },
+            tint('fa fa-box', '#ea8a0c'),
+            el('span', { className: 'phone-row-main' }, el('b', { textContent: p.name }), el('small', { textContent: `${number(p.qty)} sold` })),
+            el('span', { className: 'phone-row-end', textContent: number(p.revenue, 2) })))),
+        ] : []),
+      ]),
+    );
+  }
+
+  // ── Lists: filters stay behind one button ──
+  [['sal-list-view', '.finance-toolbar .finance-search-wrap'], ['inv-list-view', '.inv-toolbar .inv-search-wrap']].forEach(([id, selector]) => {
+    const view = document.getElementById(id);
+    const search = view?.querySelector(selector);
+    if (!search) return;
+    const btn = el('button', { type: 'button', className: 'phone-filter-btn', title: 'Filters' }, icon('fa fa-sliders'));
+    btn.setAttribute('aria-label', 'Filters');
+    btn.setAttribute('aria-expanded', 'false');
+    btn.onclick = () => btn.setAttribute('aria-expanded', String(view.classList.toggle('phone-filters-open')));
+    search.after(btn);
+  });
+
+  const searchBox = document.getElementById('product-search');
+  const searchHint = searchBox?.placeholder;
+  const setSearchHint = () => { if (searchBox) searchBox.placeholder = PHONE_SCREEN.matches ? 'Search products' : searchHint; };
+  setSearchHint();
+
+  // Section changes, and features, permissions or notices arriving.
+  const watch = new MutationObserver(draw);
+  const watched = { attributes: true, attributeFilter: ['class', 'style'] };
+  watch.observe(nav, { ...watched, subtree: true, childList: true });
+  watch.observe(shell, watched);
+  homePanel.querySelectorAll('.home-tab-btn').forEach(b => watch.observe(b, watched));
+  const watchHome = new MutationObserver(() => { if (homeLoaded) drawHome(); });
+  NOTICES.forEach(n => watchHome.observe(document.getElementById(n.bar), { ...watched, childList: true, subtree: true }));
+  watchHome.observe(shell, watched);
+  draw();
+
+  // Turning the phone or resizing the window across the limit
+  PHONE_SCREEN.addEventListener('change', () => {
+    setTools(false);
+    setMore(false);
+    placeBell();
+    setSearchHint();
+    applyPosLayout(state.config?.pos_layout);
+    _applyLayoutMode(state.config?.layout_mode || 'ribbon');
+    if (body.classList.contains('phone-home-root')) window.phoneHomeLoad();
+  });
+})();
+
+/**
+ * Dialogs and tables on phones. The styles are in css/phone-dialogs.css and only
+ * apply there; the classes and labels set here do nothing on wider screens.
+ */
+(() => {
+  // ── List and detail windows: a Back button, and which pane is on show ──
+  document.querySelectorAll('.cm-shell').forEach(shell => {
+    const body = shell.querySelector('.cm-body');
+    const pane = body?.querySelector('.cm-detail-pane');
+    const empty = pane?.querySelector('.cm-detail-empty');
+    if (!empty) return;
+    const back = document.createElement('button');
+    back.type = 'button';
+    back.className = 'phone-pane-back';
+    back.setAttribute('aria-label', 'Back to the list');
+    back.innerHTML = '<i class="fa fa-chevron-left"></i>';
+    back.onclick = () => body.classList.remove('phone-detail');
+    shell.querySelector('.cm-header').prepend(back);
+
+    const show = () => body.classList.toggle('phone-detail', empty.style.display === 'none');
+    // The view changed, or the item that was already open was tapped again
+    const watch = new MutationObserver(show);
+    [...pane.children].forEach(view => watch.observe(view, { attributes: true, attributeFilter: ['style'] }));
+    body.querySelector('.cm-list-pane').addEventListener('click', e => { if (e.target.closest('.cm-item')) setTimeout(show); });
+  });
+
+  // ── Tables: name each cell after its column, so a row can be read as a card ──
+  // Left alone: small tables, wide sheets, tables with a phone layout of their own, and printed pages.
+  const SKIP = '.sal-tbl, #inv-list-view .inv-table, .sal-items-tbl, [contenteditable] table, [class*="preview"] table, [class*="rcpt"] table, [class*="invoice"] table';
+
+  function label(table) {
+    const heads = [...(table.tHead?.rows[0]?.cells || [])];
+    if (table.tHead?.rows.length !== 1 || heads.length < 4 || heads.length > 12 || heads.some(h => h.colSpan > 1) || table.matches(SKIP)) return;
+    table.classList.add('phone-cards');
+    const names = heads.map(h => h.textContent.trim());
+    for (const tbody of table.tBodies) {
+      for (const row of tbody.rows) {
+        const cells = [...row.cells];
+        if (cells.length === 1) { cells[0].classList.add('phone-cell-wide'); continue; }
+        let titled = false;
+        cells.forEach((cell, i) => {
+          const text = cell.textContent.trim();
+          const control = cell.querySelector('input, select, button, img, a, svg');
+          cell.classList.toggle('phone-cell-empty', !control && (!text || text === '-' || text === '\u2014'));
+          if (names[i] && names[i] !== '#') cell.dataset.th = names[i];
+          // The first cell with words in it is the card's title.
+          const title = !titled && names[i] !== '#' && /[^\d\s.,-]/.test(text) && !cell.querySelector('input:not([type="checkbox"]), select');
+          cell.classList.toggle('phone-cell-title', title);
+          if (title) titled = true;
+          cell.classList.toggle('phone-cell-wide', !names[i] && !!cell.querySelector('button'));
+        });
+      }
+    }
+  }
+
+  const pending = new Set();
+  const flush = () => {
+    const tables = [...pending];
+    pending.clear();
+    if (PHONE_SCREEN.matches) tables.forEach(label);
+  };
+  const add = table => {
+    if (!table) return;
+    if (!pending.size) requestAnimationFrame(flush);
+    pending.add(table);
+  };
+  const all = () => document.querySelectorAll('table').forEach(add);
+  new MutationObserver(changes => {
+    if (!PHONE_SCREEN.matches) return;
+    for (const change of changes) {
+      add(change.target.closest?.('table'));
+      for (const node of change.addedNodes) if (node.nodeType === 1) node.querySelectorAll('table').forEach(add);
+      for (const node of change.addedNodes) if (node.nodeName === 'TABLE') add(node);
+    }
+  }).observe(document.body, { childList: true, subtree: true });
+  PHONE_SCREEN.addEventListener('change', all);
+  all();
+})();
+
+/** Section tabs scroll sideways: keep the chosen one in sight. */
+(() => {
+  document.addEventListener('click', () => {
+    if (!PHONE_SCREEN.matches) return;
+    setTimeout(() => {
+      const bar = document.querySelector('.content-panel.active > .fin-subnav, .content-panel.active > .inv-subnav');
+      const tab = bar?.querySelector('.active');
+      if (!tab?.offsetWidth) return;
+      const to = tab.getBoundingClientRect().left - bar.getBoundingClientRect().left + bar.scrollLeft - (bar.clientWidth - tab.offsetWidth) / 2;
+      bar.scrollTo({ left: to, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    }, 60);
+  });
+})();

@@ -114,6 +114,16 @@ class Payment extends Model
     }
 
     /**
+     * An unpaid first bill the owner walked away from by choosing another plan
+     * or the free trial. It is also marked as a plan change, so nothing is owed,
+     * and if Stripe still confirms it the business moves to the plan it paid for.
+     */
+    public function isSuperseded(): bool
+    {
+        return (bool) (($this->metadata ?? [])['superseded'] ?? false);
+    }
+
+    /**
      * What this payment paid for, line by line — shared by the billing screen
      * and the PDF receipt. Extra-user purchases and renewals that include extra
      * users carry their breakdown in metadata; anything else is one plan line.

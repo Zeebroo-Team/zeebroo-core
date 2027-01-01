@@ -141,6 +141,28 @@ class Business extends Model
             && ! $this->has_manual_features;
     }
 
+    /**
+     * Signed up straight onto a paid plan but never completed a payment for it
+     * (closed Stripe Checkout, card declined). The owner may still pick another
+     * plan or the free trial instead of being stuck with that one bill.
+     * A business that has ever paid is not in this state - a failed renewal
+     * must be settled as usual.
+     */
+    public function hasUnpaidFirstPlan(): bool
+    {
+        if ($this->package_id === null || $this->trial_ends_at !== null
+            || $this->has_unlimited_access || $this->has_manual_features) {
+            return false;
+        }
+
+        $subscriptions = $this->payments()->where('payment_type', Payment::TYPE_SUBSCRIPTION)->get();
+
+        return ! $subscriptions->contains(fn (Payment $p) => $p->isSucceeded() || $p->payment_status === Payment::STATUS_REFUNDED || $p->stripe_subscription_id !== null)
+            && $subscriptions->contains(fn (Payment $p) => ! $p->isPlanChange()
+                && (int) $p->package_id === (int) $this->package_id
+                && in_array($p->payment_status, [Payment::STATUS_PENDING, Payment::STATUS_FAILED, Payment::STATUS_CANCELED], true));
+    }
+
     /** Whole days left in an active trial (0 on the last day), or null when not on a running trial. */
     public function trialDaysLeft(): ?int
     {

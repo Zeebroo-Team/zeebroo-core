@@ -25,6 +25,8 @@
 .pl-box{border:1px solid var(--border);border-radius:14px;background:var(--card);padding:18px 20px;margin-bottom:16px;}
 .pl-box h3{margin:0 0 6px;font-size:15px;font-weight:800;}
 .pl-box p{margin:0 0 10px;font-size:13px;color:var(--muted);line-height:1.5;}
+.pl-trial-offer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px;border-color:color-mix(in srgb,#16a34a 45%,var(--border));background:color-mix(in srgb,#16a34a 7%,var(--card));}
+.pl-trial-offer p,.pl-trial-offer form{margin:0;}
 .pl-warn{border-color:color-mix(in srgb,#f59e0b 50%,var(--border));background:color-mix(in srgb,#f59e0b 7%,var(--card));}
 .pl-loss{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--border);font-size:13px;}
 .pl-loss:first-of-type{border-top:none;}

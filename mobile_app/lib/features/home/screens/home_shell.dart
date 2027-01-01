@@ -9,6 +9,7 @@ import '../../../core/offline/offline_sales.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../business/screens/select_business_screen.dart';
 import '../../notifications/screens/notifications_screen.dart';
+import '../../plan/trial_bar.dart';
 import '../../pos/models/pos_cart_item.dart';
 import '../../pos/screens/barcode_scanner_screen.dart';
 import '../../pos/screens/pos_screen.dart';
@@ -147,7 +148,14 @@ class _HomeShellState extends State<HomeShell> {
         onNotificationTap: _openNotifications,
       ),
       extendBody: true,
-      body: HomeContent(homeTapSignal: _homeTapSignal, salesRefreshSignal: _salesRefreshSignal),
+      body: Column(
+        children: [
+          const TrialBar(),
+          Expanded(
+            child: HomeContent(homeTapSignal: _homeTapSignal, salesRefreshSignal: _salesRefreshSignal),
+          ),
+        ],
+      ),
       bottomNavigationBar: GlassBottomNav(
         tabs: tabs,
         currentIndex: 0,

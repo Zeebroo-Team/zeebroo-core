@@ -126,6 +126,12 @@ class PosAuthApiController extends Controller
             }
         }
 
+        // The mobile app has no plan picker at sign-up. Without a package the new
+        // business would be locked straight away, so it starts on the free trial.
+        if (! $package && $platform === 'mobile') {
+            $package = Package::activeTrialFor($platform);
+        }
+
         $trialFeaturePackage = $this->paymentProvisioningService->resolveTrialFeaturePackage(
             $package, $validated['trial_package_id'] ?? null, $platform,
         );

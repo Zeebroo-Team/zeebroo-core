@@ -17,6 +17,7 @@
         ? $business->payments()
             ->where('payment_type', 'subscription')
             ->whereIn('payment_status', ['pending', 'failed', 'canceled'])
+            ->whereNull('metadata->superseded')
             ->latest()
             ->first()
         : null;
@@ -394,34 +395,26 @@ html.wh-intro-html-noscroll,html.wh-intro-html-noscroll body{overflow:hidden;hei
         #wizardStep2{
             max-width:900px;margin:0 auto;
         }
-        #wizardStep3,#wizardStep4,#wizardStep5,#wizardStep6,#wizardStep7{
+        #wizardStep3{
             max-width:1160px;margin:0 auto;
         }
-        .wiz-card-eyebrow{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--primary);margin:0 0 8px;text-align:center;}
         .wiz-card-title{font-size:clamp(26px,3.4vw,36px);font-weight:800;color:var(--text);margin:0 0 8px;line-height:1.2;letter-spacing:-.025em;text-align:center;}
         .wiz-card-sub{font-size:15.5px;color:var(--muted);margin:0 0 30px;line-height:1.55;text-align:center;}
 
         /* Fields */
         .wiz-field{margin-bottom:18px;}
         .wiz-field label{display:block;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--text);margin-bottom:7px;}
-        .wiz-input,.wiz-select,.wiz-textarea{
+        .wiz-input{
             width:100%;padding:15px 18px;border-radius:12px;
             border:1.5px solid var(--border);background:color-mix(in srgb,var(--card) 94%,transparent);
             color:var(--text);font-size:15.5px;font-family:inherit;
             outline:none;transition:border-color .2s,box-shadow .2s,background .2s;box-sizing:border-box;
         }
-        .wiz-input::placeholder,.wiz-textarea::placeholder{color:var(--muted);}
-        .wiz-input:focus,.wiz-select:focus,.wiz-textarea:focus{
+        .wiz-input::placeholder{color:var(--muted);}
+        .wiz-input:focus{
             border-color:var(--primary);background:var(--card);
             box-shadow:0 0 0 4px color-mix(in srgb,var(--primary) 12%,transparent);
         }
-        .wiz-select{
-            appearance:none;padding-right:40px;cursor:pointer;
-            background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%236b7280' d='M1 1l5 5 5-5'/%3E%3C/svg%3E");
-            background-repeat:no-repeat;background-position:right 16px center;background-color:color-mix(in srgb,var(--card) 94%,transparent);
-        }
-        .wiz-select:focus{background-color:var(--card);}
-        .wiz-textarea{resize:vertical;min-height:104px;max-height:min(180px,24vh);line-height:1.55;}
         .wiz-field-error{color:#ef4444;font-size:12.5px;margin-top:6px;}
 
         /* Buttons */
@@ -585,127 +578,6 @@ html.wh-intro-html-noscroll,html.wh-intro-html-noscroll body{overflow:hidden;hei
         .wiz-slide{animation:wizSlideIn .28s cubic-bezier(.4,0,.2,1) forwards;}
         .wiz-slide-back{animation:wizSlideBack .28s cubic-bezier(.4,0,.2,1) forwards;}
 
-        /* Feature selection grid (step 3) */
-        /* Step 3 two-column shell */
-        .wiz-feat-shell{display:flex;gap:20px;align-items:flex-start;}
-        .wiz-feat-main{flex:1;min-width:0;}
-        .wiz-feat-sidebar{
-            width:220px;flex-shrink:0;border-radius:14px;
-            border:1.5px solid var(--border);
-            background:color-mix(in srgb,var(--card) 96%,transparent);
-            overflow:hidden;position:sticky;top:16px;
-        }
-        @media(max-width:760px){.wiz-feat-shell{flex-direction:column;}.wiz-feat-sidebar{width:100%;position:static;}}
-        .wiz-feat-sidebar-head{
-            padding:12px 14px 10px;border-bottom:1px solid var(--border);
-            display:flex;align-items:center;justify-content:space-between;gap:8px;
-        }
-        .wiz-feat-sidebar-title{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--text);}
-        .wiz-feat-sidebar-count{
-            font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;
-            background:color-mix(in srgb,var(--primary) 14%,transparent);color:var(--primary);
-        }
-        .wiz-feat-sidebar-list{display:flex;flex-direction:column;padding:8px 0;}
-        .wiz-feat-sidebar-item{
-            display:flex;align-items:center;gap:10px;padding:8px 14px;
-            transition:background .15s;
-        }
-        .wiz-feat-sidebar-item--off{opacity:.38;}
-        .wiz-feat-sidebar-ico{
-            width:28px;height:28px;border-radius:8px;flex-shrink:0;
-            display:grid;place-items:center;font-size:12px;
-            background:color-mix(in srgb,var(--primary) 12%,transparent);
-            color:var(--primary);transition:background .18s,color .18s;
-        }
-        .wiz-feat-sidebar-item--off .wiz-feat-sidebar-ico{background:color-mix(in srgb,var(--muted) 10%,transparent);color:var(--muted);}
-        .wiz-feat-sidebar-info{flex:1;min-width:0;}
-        .wiz-feat-sidebar-name{display:block;font-size:12px;font-weight:700;color:var(--text);line-height:1.2;}
-        .wiz-feat-sidebar-status{display:flex;align-items:center;gap:4px;margin-top:2px;font-size:10px;font-weight:600;}
-        .wiz-feat-sidebar-status--on{color:var(--primary);}
-        .wiz-feat-sidebar-status--off{color:var(--muted);}
-        .wiz-feat-sidebar-status--req{color:#6366f1;}
-
-        .wiz-feat-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:8px;padding:3px;}
-        @media(max-width:700px){.wiz-feat-grid{grid-template-columns:repeat(2,1fr);}}
-        .wiz-feat-card{
-            position:relative;border:2px solid var(--border);border-radius:12px;overflow:hidden;cursor:pointer;
-            background:var(--card);transition:border-color .2s ease,box-shadow .2s ease,opacity .2s ease;user-select:none;
-            display:flex;flex-direction:column;
-        }
-        .wiz-feat-card:hover{border-color:color-mix(in srgb,var(--primary) 60%,var(--border));box-shadow:0 4px 14px -6px color-mix(in srgb,var(--primary) 18%,transparent);}
-        .wiz-feat-card--on{border-color:var(--primary);box-shadow:0 4px 14px -6px color-mix(in srgb,var(--primary) 28%,transparent);}
-        .wiz-feat-card:not(.wiz-feat-card--on){opacity:.52;filter:grayscale(.55);}
-        .wiz-feat-card--required{cursor:default;}
-        .wiz-feat-card--required:hover{box-shadow:0 4px 14px -6px color-mix(in srgb,var(--primary) 28%,transparent);}
-        /* Step 4 preview cards are locked to the selected package — not user-clickable */
-        .wiz-feat-card--locked{cursor:default;}
-        .wiz-feat-card--locked:hover{box-shadow:0 4px 14px -6px color-mix(in srgb,var(--primary) 28%,transparent);}
-        /* Image area */
-        .wiz-feat-img-wrap{position:relative;width:100%;aspect-ratio:16/10;flex-shrink:0;overflow:hidden;background:color-mix(in srgb,var(--primary) 6%,var(--bg));}
-        .wiz-feat-img{width:100%;height:100%;display:block;object-fit:cover;object-position:center;transition:transform .35s ease;}
-        .wiz-feat-card:hover .wiz-feat-img{transform:scale(1.04);}
-        .wiz-feat-img-overlay{position:absolute;inset:0;background:linear-gradient(to bottom,transparent 40%,rgba(0,0,0,.22));}
-        /* Check circle */
-        .wiz-feat-check{
-            position:absolute;top:6px;right:6px;width:18px;height:18px;border-radius:50%;
-            border:2px solid rgba(255,255,255,.7);background:rgba(255,255,255,.2);
-            display:grid;place-items:center;font-size:8px;color:transparent;
-            transition:background .2s,border-color .2s,color .2s;
-        }
-        .wiz-feat-card--on .wiz-feat-check{background:var(--primary);border-color:var(--primary);color:#fff;}
-        /* Body */
-        .wiz-feat-body{padding:8px 10px 10px;display:flex;flex-direction:column;gap:3px;flex:1;}
-        .wiz-feat-top{display:flex;align-items:flex-start;justify-content:space-between;gap:5px;}
-        .wiz-feat-name{font-size:11.5px;font-weight:700;color:var(--text);line-height:1.3;flex:1;}
-        .wiz-feat-badge{flex-shrink:0;font-size:8.5px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;padding:2px 6px;border-radius:999px;white-space:nowrap;background:color-mix(in srgb,var(--primary) 13%,transparent);color:var(--primary);}
-        .wiz-feat-card--required .wiz-feat-badge{background:color-mix(in srgb,#6366f1 13%,transparent);color:#6366f1;}
-        .wiz-feat-card:not(.wiz-feat-card--on) .wiz-feat-badge{background:color-mix(in srgb,var(--muted) 13%,transparent);color:var(--muted);}
-        .wiz-feat-desc{font-size:10.5px;color:var(--muted);line-height:1.4;margin:0;min-height:2.8em;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
-        .wiz-feat-detail-btn{
-            display:inline-flex;align-items:center;gap:4px;margin-top:auto;padding:3px 8px;
-            font-size:10px;font-weight:650;border-radius:6px;border:1px solid var(--border);
-            background:color-mix(in srgb,var(--card) 90%,transparent);color:var(--muted);
-            cursor:pointer;font-family:inherit;line-height:1.2;transition:.15s ease;
-        }
-        .wiz-feat-detail-btn:hover{color:var(--text);border-color:color-mix(in srgb,var(--primary) 45%,var(--border));background:color-mix(in srgb,var(--primary) 8%,transparent);}
-        /* Feature detail modal */
-        .wiz-feat-modal{position:fixed;inset:0;z-index:10000;display:none;align-items:center;justify-content:center;padding:clamp(12px,3vw,24px);box-sizing:border-box;}
-        .wiz-feat-modal.is-open{display:flex;}
-        .wiz-feat-modal__backdrop{position:absolute;inset:0;background:rgba(2,6,23,.62);backdrop-filter:blur(5px);cursor:pointer;}
-        :is(html[data-theme="light"],html[data-theme="light_blue"]) .wiz-feat-modal__backdrop{background:rgba(17,24,39,.45);}
-        .wiz-feat-modal__shell{
-            position:relative;z-index:1;width:100%;max-width:560px;border-radius:20px;
-            border:1px solid var(--border);background:var(--card);
-            box-shadow:0 28px 64px rgba(0,0,0,.34);
-            display:flex;flex-direction:column;
-            max-height:min(88vh,760px);
-        }
-        .wiz-feat-modal__img-wrap{
-            flex-shrink:0;width:100%;height:200px;overflow:hidden;border-radius:20px 20px 0 0;
-            background:color-mix(in srgb,var(--primary) 6%,var(--bg));
-        }
-        .wiz-feat-modal__img{width:100%;height:100%;display:block;object-fit:cover;}
-        .wiz-feat-modal__scroll{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;}
-        .wiz-feat-modal__body{padding:24px 26px 8px;}
-        .wiz-feat-modal__header{display:flex;align-items:flex-start;gap:14px;margin-bottom:16px;}
-        .wiz-feat-modal__icon{
-            width:48px;height:48px;flex-shrink:0;border-radius:13px;display:grid;place-items:center;
-            font-size:21px;color:var(--primary);
-            background:color-mix(in srgb,var(--primary) 12%,transparent);
-            border:1px solid color-mix(in srgb,var(--primary) 28%,var(--border));
-        }
-        .wiz-feat-modal__header-text{flex:1;min-width:0;}
-        .wiz-feat-modal__title{margin:0 0 5px;font-size:20px;font-weight:800;letter-spacing:-.025em;line-height:1.2;color:var(--text);}
-        .wiz-feat-modal__badge{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:700;background:color-mix(in srgb,#6366f1 13%,transparent);color:#6366f1;}
-        .wiz-feat-modal__desc{margin:0 0 22px;font-size:14px;line-height:1.7;color:var(--muted);}
-        .wiz-feat-modal__hl-title{margin:0 0 10px;font-size:10.5px;font-weight:780;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);}
-        .wiz-feat-modal__hl-list{margin:0 0 26px;padding:0;list-style:none;display:flex;flex-direction:column;gap:9px;}
-        .wiz-feat-modal__hl-item{display:flex;align-items:flex-start;gap:10px;font-size:13.5px;color:var(--text);line-height:1.45;font-weight:500;}
-        .wiz-feat-modal__hl-dot{width:22px;height:22px;border-radius:7px;display:grid;place-items:center;flex-shrink:0;margin-top:1px;font-size:10px;color:var(--primary);background:color-mix(in srgb,var(--primary) 12%,transparent);}
-        .wiz-feat-modal__foot{flex-shrink:0;padding:14px 26px;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:flex-end;gap:10px;}
-        .wiz-feat-modal__close-btn{padding:9px 20px;font-size:13px;font-weight:700;border-radius:10px;border:1px solid var(--border);background:transparent;color:var(--text);cursor:pointer;font-family:inherit;transition:.15s ease;}
-        .wiz-feat-modal__close-btn:hover{border-color:color-mix(in srgb,var(--primary) 45%,var(--border));background:color-mix(in srgb,var(--primary) 6%,transparent);}
-
         /* Category search bar (step 2) */
         .wiz-cat-search-wrap{position:relative;display:flex;align-items:center;margin-bottom:12px;}
         .wiz-cat-search-ico{position:absolute;left:14px;font-size:13.5px;color:var(--muted);pointer-events:none;}
@@ -756,11 +628,6 @@ html.wh-intro-html-noscroll,html.wh-intro-html-noscroll body{overflow:hidden;hei
         .wiz-cat-card--on .wiz-cat-check{opacity:1;transform:scale(1);}
         /* Card desc */
         .wiz-cat-desc{margin:0;padding:12px 20px 0;font-size:13px;color:var(--muted);line-height:1.5;}
-        /* Module chips */
-        .wiz-cat-modules{display:flex;flex-wrap:wrap;gap:5px;padding:8px 12px;border-bottom:1px solid var(--border);}
-        .wiz-cat-mod{font-size:10px;font-weight:700;letter-spacing:.02em;padding:3px 8px;border-radius:999px;background:color-mix(in srgb,var(--muted) 10%,transparent);color:var(--muted);transition:background .18s,color .18s;}
-        .wiz-cat-mod--on{background:color-mix(in srgb,var(--primary) 13%,transparent);color:var(--primary);}
-        .wiz-cat-card--on .wiz-cat-mod--on{background:color-mix(in srgb,var(--primary) 20%,transparent);}
         /* Card action buttons */
         .wiz-cat-actions{display:flex;gap:8px;padding:18px 20px 20px;margin-top:auto;}
         .wiz-cat-btn-select{
@@ -1048,68 +915,6 @@ html.wh-intro-html-noscroll,html.wh-intro-html-noscroll body{overflow:hidden;hei
         .wiz-cat-modal__footer{padding:14px 26px;border-top:1px solid var(--border);display:flex;gap:8px;flex-shrink:0;justify-content:flex-end;}
         .wiz-cat-modal__footer .wiz-btn-primary{margin-top:0;flex:0 0 auto;padding:9px 18px;font-size:13px;border-radius:9px;box-shadow:none;}
         .wiz-cat-modal__footer .wiz-btn-back{margin-top:0;padding:9px 16px;font-size:13px;border-radius:9px;}
-
-        /* Branch / location toggle (step 4) */
-        .wiz-branch-toggle-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 18px;border-radius:12px;border:1.5px solid var(--border);background:color-mix(in srgb,var(--card) 94%,transparent);margin-bottom:10px;}
-        .wiz-branch-toggle-lbl{font-size:14.5px;font-weight:700;color:var(--text);}
-        .wiz-branch-toggle-sub{font-size:12px;color:var(--muted);margin-top:3px;}
-        .wiz-switch{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;margin:0;padding:0;border:0;background:none;cursor:pointer;outline:none;-webkit-appearance:none;appearance:none;}
-        .wiz-switch:focus-visible .wiz-switch-track{outline:2px solid color-mix(in srgb,var(--primary) 55%,transparent);outline-offset:2px;}
-        .wiz-switch-track{position:relative;width:54px;height:30px;border-radius:999px;flex-shrink:0;background:color-mix(in srgb,var(--muted) 40%,var(--border));transition:background .2s ease;}
-        .wiz-switch[aria-checked="true"] .wiz-switch-track{background:#22c55e;}
-        .wiz-switch-knob{position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;box-sizing:border-box;background:#fff;border:1px solid color-mix(in srgb,var(--border) 80%,transparent);transition:left .22s ease;box-shadow:0 1px 2px rgba(0,0,0,.2);}
-        .wiz-switch[aria-checked="true"] .wiz-switch-knob{left:calc(100% - 3px - 24px);}
-        /* Step 5: Data Storage Cards */
-        .wiz-storage-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:16px;margin-bottom:20px;}
-        @media(max-width:560px){.wiz-storage-grid{grid-template-columns:1fr;}}
-        .wiz-storage-card{position:relative;border:2px solid var(--border);border-radius:18px;overflow:hidden;cursor:pointer;background:var(--card);display:flex;flex-direction:row;align-items:stretch;user-select:none;transition:border-color .22s,box-shadow .22s,transform .2s;}
-        .wiz-storage-card:hover{border-color:color-mix(in srgb,var(--primary) 50%,var(--border));box-shadow:0 8px 28px -6px color-mix(in srgb,var(--primary) 14%,transparent);transform:translateY(-2px);}
-        .wiz-storage-card--selected{border-color:var(--primary);border-width:2.5px;box-shadow:0 10px 36px -8px color-mix(in srgb,var(--primary) 28%,transparent);transform:translateY(-2px);}
-        .wiz-storage-card-body{padding:14px 14px 14px 16px;display:flex;flex-direction:column;flex:1;min-width:0;}
-        .wiz-storage-card-name{font-size:14px;font-weight:800;color:var(--text);letter-spacing:-.025em;line-height:1.2;margin-bottom:2px;}
-        .wiz-storage-card-sub{font-size:11px;color:var(--muted);font-weight:500;margin-bottom:9px;}
-        .wiz-storage-card-feats{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:5px;}
-        .wiz-storage-card-feats li{display:flex;align-items:center;gap:7px;font-size:11px;color:var(--muted);font-weight:500;line-height:1.3;}
-        .wiz-storage-card-feats li .sc-dot{width:15px;height:15px;border-radius:50%;flex-shrink:0;display:grid;place-items:center;font-size:7px;background:color-mix(in srgb,var(--muted) 10%,transparent);color:var(--muted);transition:background .22s,color .22s;}
-        .wiz-storage-card--selected .wiz-storage-card-feats li .sc-dot{background:color-mix(in srgb,var(--primary) 14%,transparent);color:var(--primary);}
-        .wiz-storage-card--selected .wiz-storage-card-feats li{color:var(--text);}
-        .wiz-storage-card-badge{display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;background:color-mix(in srgb,#22c55e 12%,transparent);color:#16a34a;align-self:flex-start;margin-top:8px;}
-        .wiz-storage-card-img{width:110px;flex-shrink:0;background:color-mix(in srgb,var(--muted) 6%,var(--card));display:flex;align-items:center;justify-content:center;border-left:1px solid var(--border);transition:background .22s,border-color .22s;}
-        .wiz-storage-card-img img{width:80%;height:80%;object-fit:contain;transition:transform .32s cubic-bezier(.4,0,.2,1);}
-        .wiz-storage-card:hover .wiz-storage-card-img img{transform:scale(1.08);}
-        .wiz-storage-card--selected .wiz-storage-card-img{background:color-mix(in srgb,var(--primary) 8%,var(--card));border-left-color:color-mix(in srgb,var(--primary) 25%,var(--border));}
-        .wiz-storage-check{position:absolute;top:9px;right:9px;z-index:2;width:20px;height:20px;border-radius:50%;border:2px solid color-mix(in srgb,var(--border) 70%,transparent);background:color-mix(in srgb,var(--card) 85%,transparent);backdrop-filter:blur(6px);display:grid;place-items:center;font-size:8px;color:transparent;transition:background .2s,border-color .2s,color .2s,box-shadow .2s;}
-        .wiz-storage-card--selected .wiz-storage-check{background:var(--primary);border-color:var(--primary);color:#fff;box-shadow:0 3px 10px color-mix(in srgb,var(--primary) 40%,transparent);}
-        @media(max-width:560px){.wiz-storage-grid{grid-template-columns:1fr;}.wiz-storage-card-img{width:90px;}}
-        .wiz-agreement-panel{border:1.5px solid color-mix(in srgb,var(--primary) 35%,var(--border));border-radius:14px;background:color-mix(in srgb,var(--primary) 4%,var(--card));overflow:hidden;margin-top:4px;}
-        .wiz-agreement-head{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid color-mix(in srgb,var(--primary) 20%,var(--border));}
-        .wiz-agreement-head-icon{width:36px;height:36px;flex-shrink:0;border-radius:10px;display:grid;place-items:center;font-size:15px;color:var(--primary);background:color-mix(in srgb,var(--primary) 12%,transparent);}
-        .wiz-agreement-head-title{font-size:14px;font-weight:800;color:var(--text);margin:0 0 2px;}
-        .wiz-agreement-head-sub{font-size:11.5px;color:var(--muted);margin:0;}
-        .wiz-agreement-body{max-height:160px;overflow-y:auto;padding:14px 16px;font-size:12.5px;line-height:1.65;color:var(--muted);}
-        .wiz-agreement-body p{margin:0 0 10px;}
-        .wiz-agreement-body p:last-child{margin:0;}
-        .wiz-agreement-foot{padding:12px 16px;border-top:1px solid color-mix(in srgb,var(--primary) 15%,var(--border));}
-        .wiz-agreement-check-row{display:flex;align-items:flex-start;gap:10px;cursor:pointer;}
-        .wiz-agreement-check-row input[type="checkbox"]{margin-top:2px;width:16px;height:16px;flex-shrink:0;cursor:pointer;accent-color:var(--primary);}
-        .wiz-agreement-check-lbl{font-size:13px;font-weight:600;color:var(--text);line-height:1.4;}
-        .wiz-agreement-err{display:none;margin-top:8px;padding:8px 12px;border-radius:8px;font-size:12px;font-weight:600;color:#dc2626;background:color-mix(in srgb,#ef4444 10%,transparent);border:1px solid color-mix(in srgb,#ef4444 25%,transparent);}
-        .wiz-agreement-err.is-visible{display:block;}
-        .wiz-vault-panel{border:1.5px solid var(--border);border-radius:14px;overflow:hidden;margin-top:4px;}
-        .wiz-vault-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;border-bottom:1px solid var(--border);}
-        .wiz-vault-head-info{flex:1;min-width:0;}
-        .wiz-vault-head-title{font-size:14px;font-weight:800;color:var(--text);margin:0 0 2px;}
-        .wiz-vault-head-sub{font-size:11.5px;color:var(--muted);margin:0;}
-        .wiz-vault-config-body{padding:14px 16px;display:flex;flex-direction:column;gap:12px;}
-        .wiz-vault-field label{display:block;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin-bottom:5px;}
-        .wiz-vault-field input,.wiz-vault-field select{width:100%;padding:10px 12px;border-radius:10px;border:1.5px solid var(--border);background:var(--card);color:var(--text);font-size:13px;font-family:inherit;outline:none;transition:border-color .2s,box-shadow .2s;box-sizing:border-box;}
-        .wiz-vault-field input:focus,.wiz-vault-field select:focus{border-color:var(--primary);box-shadow:0 0 0 3px color-mix(in srgb,var(--primary) 12%,transparent);}
-        .wiz-vault-field-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
-        @media(max-width:540px){.wiz-vault-field-row{grid-template-columns:1fr;}}
-        .wiz-vault-token-wrap{position:relative;}
-        .wiz-vault-token-wrap input{padding-right:38px;}
-        .wiz-vault-token-eye{position:absolute;right:10px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;color:var(--muted);font-size:13px;padding:4px;}
-        .wiz-vault-token-eye:hover{color:var(--text);}
         /* Storage Agreement Modal */
         .wiz-storage-modal{position:fixed;inset:0;z-index:600;display:flex;align-items:center;justify-content:center;padding:max(12px,2vw);box-sizing:border-box;}
         .wiz-storage-modal[hidden]{display:none;}
@@ -1127,7 +932,6 @@ html.wh-intro-html-noscroll,html.wh-intro-html-noscroll body{overflow:hidden;hei
         .wiz-storage-modal__body p{margin:0 0 12px;}
         .wiz-storage-modal__body p:last-child{margin:0;}
         .wiz-storage-modal__body strong{color:var(--text);}
-        .wiz-storage-modal__foot{padding:14px 20px;border-top:1px solid var(--border);flex-shrink:0;}
         .wiz-storage-modal__actions{display:flex;align-items:center;justify-content:flex-end;gap:10px;padding:14px 20px;border-top:1px solid var(--border);flex-shrink:0;}
         .wiz-storage-modal__actions .wiz-btn-primary{width:auto;flex:0 0 auto;margin-top:0;padding:10px 20px;font-size:14px;border-radius:10px;box-shadow:none;}
         .wiz-storage-modal__actions .wiz-btn-back{margin-top:0;padding:10px 18px;font-size:14px;border-radius:10px;}
@@ -1143,18 +947,11 @@ html.wh-intro-html-noscroll,html.wh-intro-html-noscroll body{overflow:hidden;hei
         .wiz-cancel-btn--danger{background:#dc2626;border-color:#dc2626;color:#fff;}
         .wiz-cancel-btn--danger:hover{background:#b91c1c;border-color:#b91c1c;}
         .wiz-cancel-btn[disabled]{opacity:.6;cursor:default;}
-        /* Step 7: Payment */
-        .wiz-pay-summary{border:1.5px solid var(--border);border-radius:14px;padding:16px 18px;background:var(--card);margin-bottom:16px;}
-        .wiz-pay-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:7px 0;font-size:13px;}
-        .wiz-pay-row-label{color:var(--muted);}
-        .wiz-pay-row-value{color:var(--text);font-weight:700;text-align:right;}
-        .wiz-pay-divider{height:1px;background:var(--border);margin:6px 0;}
-        .wiz-pay-row--total .wiz-pay-row-label{color:var(--text);font-weight:700;font-size:14.5px;}
-        .wiz-pay-row--total .wiz-pay-row-value{font-size:20px;color:var(--primary);}
-        .wiz-pay-cycle-badge{display:inline-flex;align-items:center;gap:6px;margin-top:10px;padding:6px 12px;border-radius:999px;background:color-mix(in srgb,var(--primary) 12%,transparent);color:var(--primary);font-size:11.5px;font-weight:700;}
-        .wiz-pay-gateway{border:1.5px dashed var(--border);border-radius:14px;padding:14px 16px;}
-        .wiz-pay-gateway-head{display:flex;align-items:center;gap:8px;font-size:13.5px;font-weight:700;color:var(--text);}
-        .wiz-pay-gateway-sub{margin:6px 0 0;font-size:12px;color:var(--muted);line-height:1.6;}
+        .wiz-agree{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px;margin-top:18px;font-size:13.5px;color:var(--text);}
+        .wiz-agree input{width:17px;height:17px;margin:0;accent-color:var(--primary);cursor:pointer;}
+        .wiz-agree label{cursor:pointer;margin:0;}
+        .wiz-agree-link,.wiz-agree-link:hover{padding:0;border:0;background:none;color:var(--text);font:inherit;font-weight:700;text-decoration:underline;cursor:pointer;transform:none;box-shadow:none;}
+        .wiz-agree-err{text-align:center;margin-top:8px;}
     </style>
 
     <div class="wiz-shell">
@@ -1175,26 +972,6 @@ html.wh-intro-html-noscroll,html.wh-intro-html-noscroll body{overflow:hidden;hei
                 <div class="wiz-step-item">
                     <div class="wiz-step-dot" id="wizDot3">3</div>
                     <span class="wiz-step-lbl" id="wizLbl3">Package</span>
-                </div>
-                <div class="wiz-step-connector" id="wizStepLine3"></div>
-                <div class="wiz-step-item">
-                    <div class="wiz-step-dot" id="wizDot4">4</div>
-                    <span class="wiz-step-lbl" id="wizLbl4">Features</span>
-                </div>
-                <div class="wiz-step-connector" id="wizStepLine4"></div>
-                <div class="wiz-step-item">
-                    <div class="wiz-step-dot" id="wizDot5">5</div>
-                    <span class="wiz-step-lbl" id="wizLbl5">Location</span>
-                </div>
-                <div class="wiz-step-connector" id="wizStepLine5"></div>
-                <div class="wiz-step-item">
-                    <div class="wiz-step-dot" id="wizDot6">6</div>
-                    <span class="wiz-step-lbl" id="wizLbl6">Storage</span>
-                </div>
-                <div class="wiz-step-connector" id="wizStepLine6"></div>
-                <div class="wiz-step-item">
-                    <div class="wiz-step-dot" id="wizDot7">7</div>
-                    <span class="wiz-step-lbl" id="wizLbl7">Payment</span>
                 </div>
                 <p class="wiz-footer-note"><i class="fa fa-lock" aria-hidden="true"></i> Your data is secure and private.</p>
             </div>
@@ -1351,7 +1128,7 @@ html.wh-intro-html-noscroll,html.wh-intro-html-noscroll body{overflow:hidden;hei
                     {{-- Step 3: Package selection --}}
                     <div id="wizardStep3" style="display:none;">
                         <h2 class="wiz-card-title">Choose your package</h2>
-                        <p class="wiz-card-sub">Pick the plan that fits your business - its features unlock automatically on the next step.</p>
+                        <p class="wiz-card-sub">Pick the plan that fits your business - you can change it any time.</p>
 
                         <input type="hidden" name="package_id" id="wizPackageIdInput" value="{{ old('package_id') }}">
                         <input type="hidden" name="trial_package_id" id="wizTrialPackageIdInput" value="{{ old('trial_package_id') }}">
@@ -1458,300 +1235,16 @@ html.wh-intro-html-noscroll,html.wh-intro-html-noscroll body{overflow:hidden;hei
                             @endforelse
                         </div>
                         <p class="wiz-pkg-foot-note">Prices are per business, billed monthly. Cancel or change package any time.</p>
-                    </div>
 
-                    {{-- Step 4: Feature preview (read-only, locked to the selected package) --}}
-                    <div id="wizardStep4" style="display:none;">
-                        <h2 class="wiz-card-title">What do you get?</h2>
-                        <p class="wiz-card-sub">These features are included in your selected package - they can't be edited here, but you can change packages any time from your account menu.</p>
-                        <div class="wiz-feat-shell">
-                            {{-- Left: search + grid --}}
-                            <div class="wiz-feat-main">
-                                <div class="wiz-cat-search-wrap" style="margin-bottom:14px;">
-                                    <i class="fa fa-magnifying-glass wiz-cat-search-ico" aria-hidden="true"></i>
-                                    <input type="text" id="wizFeatSearch" class="wiz-cat-search-input"
-                                        placeholder="Search features…" autocomplete="off" spellcheck="false">
-                                    <button type="button" id="wizFeatSearchClear" class="wiz-cat-search-clear" hidden aria-label="Clear search">
-                                        <i class="fa fa-xmark" aria-hidden="true"></i>
-                                    </button>
-                                </div>
-                                <p id="wizFeatNoResults" class="wiz-cat-noresults" hidden>No features match your search.</p>
-                                <div class="wiz-feat-grid">
-                                    @foreach($wizFeatureItems as $wizFeat)
-                                        @php $wizFeatOn = !empty($wizFeat['required']) || (bool) old('features.'.$wizFeat['key'], false); @endphp
-                                        <div class="wiz-feat-card wiz-feat-card--locked {{ !empty($wizFeat['required']) ? 'wiz-feat-card--required' : '' }} {{ $wizFeatOn ? 'wiz-feat-card--on' : '' }}"
-                                             data-feature="{{ $wizFeat['key'] }}"
-                                             role="checkbox" aria-checked="{{ $wizFeatOn ? 'true' : 'false' }}" aria-disabled="true">
-                                            <div class="wiz-feat-img-wrap">
-                                                <img src="{{ asset('features/' . $wizFeat['image']) }}"
-                                                     alt="{{ $wizFeat['label'] }}"
-                                                     class="wiz-feat-img"
-                                                     draggable="false">
-                                                <div class="wiz-feat-img-overlay" aria-hidden="true"></div>
-                                                <div class="wiz-feat-check" aria-hidden="true">
-                                                    <i class="fa fa-check"></i>
-                                                </div>
-                                            </div>
-                                            <div class="wiz-feat-body">
-                                                <div class="wiz-feat-top">
-                                                    <span class="wiz-feat-name">{{ $wizFeat['label'] }}</span>
-                                                    <span class="wiz-feat-badge">{{ !empty($wizFeat['required']) ? 'Required' : ($wizFeatOn ? 'Enabled' : 'Disabled') }}</span>
-                                                </div>
-                                                <p class="wiz-feat-desc">{{ $wizFeat['desc'] ?? '' }}</p>
-                                                <button type="button" class="wiz-feat-detail-btn"
-                                                    data-feat-label="{{ $wizFeat['label'] }}"
-                                                    data-feat-icon="{{ $wizFeat['icon'] }}"
-                                                    data-feat-img="{{ asset('features/' . $wizFeat['image']) }}"
-                                                    data-feat-fulldesc="{{ $wizFeat['fullDesc'] ?? ($wizFeat['desc'] ?? '') }}"
-                                                    data-feat-highlights="{{ json_encode($wizFeat['highlights'] ?? []) }}"
-                                                    data-feat-required="{{ !empty($wizFeat['required']) ? '1' : '0' }}"
-                                                    aria-label="View details for {{ $wizFeat['label'] }}">
-                                                    <i class="fa fa-circle-info" aria-hidden="true"></i> Details
-                                                </button>
-                                            </div>
-                                            @if(empty($wizFeat['required']))
-                                                <input type="checkbox" name="features[{{ $wizFeat['key'] }}]" value="1" @checked($wizFeatOn) style="position:absolute;opacity:0;pointer-events:none;width:0;height:0;">
-                                            @endif
-                                        </div>
-                                    @endforeach
-                                </div>
-                            </div>
-                            {{-- Right: enabled features panel --}}
-                            <div class="wiz-feat-sidebar">
-                                <div class="wiz-feat-sidebar-head">
-                                    <span class="wiz-feat-sidebar-title">Your setup</span>
-                                    <span class="wiz-feat-sidebar-count" id="wizFeatEnabledCount">0</span>
-                                </div>
-                                <div class="wiz-feat-sidebar-item" id="wizSidebarUsers" style="display:none;border-bottom:1px solid var(--border);">
-                                    <span class="wiz-feat-sidebar-ico"><i class="fa fa-users" aria-hidden="true"></i></span>
-                                    <span class="wiz-feat-sidebar-info">
-                                        <span class="wiz-feat-sidebar-name" id="wizSidebarUsersLabel"></span>
-                                        <span class="wiz-feat-sidebar-status wiz-feat-sidebar-status--on" id="wizSidebarUsersExtra"></span>
-                                    </span>
-                                </div>
-                                <div class="wiz-feat-sidebar-list" id="wizFeatSidebarList">
-                                    @foreach($wizFeatureItems as $wizFeat)
-                                        @php $wizFeatOn = !empty($wizFeat['required']) || (bool) old('features.'.$wizFeat['key'], false); @endphp
-                                        <div class="wiz-feat-sidebar-item {{ $wizFeatOn ? '' : 'wiz-feat-sidebar-item--off' }}"
-                                             id="wizSidebarItem_{{ $wizFeat['key'] }}">
-                                            <span class="wiz-feat-sidebar-ico">
-                                                <i class="fa {{ $wizFeat['icon'] }}" aria-hidden="true"></i>
-                                            </span>
-                                            <span class="wiz-feat-sidebar-info">
-                                                <span class="wiz-feat-sidebar-name">{{ $wizFeat['label'] }}</span>
-                                                <span class="wiz-feat-sidebar-status {{ !empty($wizFeat['required']) ? 'wiz-feat-sidebar-status--req' : ($wizFeatOn ? 'wiz-feat-sidebar-status--on' : 'wiz-feat-sidebar-status--off') }}"
-                                                      id="wizSidebarStatus_{{ $wizFeat['key'] }}">
-                                                    @if(!empty($wizFeat['required']))
-                                                        <i class="fa fa-lock" aria-hidden="true"></i> Required
-                                                    @elseif($wizFeatOn)
-                                                        <i class="fa fa-circle-check" aria-hidden="true"></i> Enabled
-                                                    @else
-                                                        <i class="fa fa-circle-xmark" aria-hidden="true"></i> Disabled
-                                                    @endif
-                                                </span>
-                                            </span>
-                                        </div>
-                                    @endforeach
-                                </div>
-                            </div>
+                        {{-- Location, branches and storage are set up later in the app; new workspaces start on online storage. --}}
+                        <input type="hidden" name="data_storage_type" value="online">
+                        <div class="wiz-agree">
+                            <input type="checkbox" name="data_agreement_accepted" id="wizAgree" value="1" @checked(old('data_agreement_accepted'))>
+                            <label for="wizAgree">I agree to the</label>
+                            <button type="button" class="wiz-agree-link" id="wizAgreeOpen">Data Storage Terms &amp; Conditions</button>
                         </div>
-                    </div>
-
-                    {{-- Step 5: Locations --}}
-                    <div id="wizardStep5" style="display:none;">
-                        <h2 class="wiz-card-title">Set up your first location</h2>
-                        <p class="wiz-card-sub">Tell us if you run multiple branches, then add your primary location.</p>
-
-                        <div class="wiz-field">
-                            <div class="wiz-branch-toggle-row">
-                                <div>
-                                    <div class="wiz-branch-toggle-lbl" id="wizMwLblOff">Single location</div>
-                                    <div class="wiz-branch-toggle-sub">Switch on if you operate multiple warehouses or branches</div>
-                                </div>
-                                <input type="hidden" name="multi_warehouse_branch" id="wiz-mw-val" value="0">
-                                <button type="button" class="wiz-switch" id="wiz-mw-switch" role="switch" aria-checked="false">
-                                    <span class="wiz-switch-track" aria-hidden="true"><span class="wiz-switch-knob"></span></span>
-                                </button>
-                            </div>
-                        </div>
-
-                        <div class="wiz-field">
-                            <label for="wiz-branch-name">Location name</label>
-                            <input id="wiz-branch-name" type="text" name="branch_name" value="{{ old('branch_name', old('name')) }}" maxlength="255" placeholder="e.g. Colombo HQ" required class="wiz-input">
-                            @error('branch_name')<div class="wiz-field-error">{{ $message }}</div>@enderror
-                        </div>
-                        <div class="wiz-field">
-                            <label for="wiz-branch-address">Address <span style="font-weight:500;text-transform:none;letter-spacing:0;color:var(--muted);">(optional)</span></label>
-                            <textarea id="wiz-branch-address" name="branch_address" maxlength="2000" placeholder="Street, city, postal code" class="wiz-textarea" style="min-height:64px;">{{ old('branch_address') }}</textarea>
-                        </div>
-                        <div style="display:flex;gap:10px;">
-                            <div class="wiz-field" style="flex:1;">
-                                <label for="wiz-branch-phone">Phone</label>
-                                <input id="wiz-branch-phone" type="text" name="branch_phone" value="{{ old('branch_phone') }}" maxlength="40" inputmode="tel" placeholder="+94 …" required class="wiz-input">
-                                <div class="wiz-field-error" id="wizBranchPhoneErr" style="{{ $errors->has('branch_phone') ? '' : 'display:none;' }}">{{ $errors->first('branch_phone') ?: 'Phone number is required.' }}</div>
-                            </div>
-                            <div class="wiz-field" style="flex:1;">
-                                <label for="wiz-branch-email">Email <span style="font-weight:500;text-transform:none;letter-spacing:0;color:var(--muted);">(optional)</span></label>
-                                <input id="wiz-branch-email" type="email" name="branch_email" value="{{ old('branch_email', auth()->user()->email) }}" maxlength="255" placeholder="branch@example.com" class="wiz-input">
-                            </div>
-                        </div>
-                        <input type="hidden" name="branch_is_active" value="1">
-                    </div>
-
-                    {{-- Step 6: Data Storage --}}
-                    <div id="wizardStep6" style="display:none;">
-                        <h2 class="wiz-card-title">Where should we store your data?</h2>
-                        <p class="wiz-card-sub">Choose how your business data is stored and protected.</p>
-
-                        <input type="hidden" name="data_storage_type" id="wizDataStorageType" value="online">
-                        <input type="hidden" name="data_agreement_accepted" id="wizDataAgreementAccepted" value="">
-                        <div class="wiz-storage-grid">
-                            {{-- Online Storage card --}}
-                            <div class="wiz-storage-card wiz-storage-card--selected" id="wizStorageOnlineCard" role="radio" aria-checked="true" tabindex="0" onclick="selectWizStorage('online')" onkeydown="if(event.key===' '||event.key==='Enter')selectWizStorage('online')">
-                                <div class="wiz-storage-check"><i class="fa fa-check" aria-hidden="true"></i></div>
-                                <div class="wiz-storage-card-body">
-                                    <div class="wiz-storage-card-name">Online Storage</div>
-                                    <div class="wiz-storage-card-sub">SociBiz Managed Cloud</div>
-                                    <ul class="wiz-storage-card-feats">
-                                        <li><span class="sc-dot"><i class="fa fa-check" aria-hidden="true"></i></span> Enterprise-grade security</li>
-                                        <li><span class="sc-dot"><i class="fa fa-check" aria-hidden="true"></i></span> Daily automated backups</li>
-                                        <li><span class="sc-dot"><i class="fa fa-check" aria-hidden="true"></i></span> 99.9% uptime reliability</li>
-                                        <li><span class="sc-dot"><i class="fa fa-check" aria-hidden="true"></i></span> End-to-end encryption</li>
-                                        <li><span class="sc-dot"><i class="fa fa-check" aria-hidden="true"></i></span> 24/7 expert support</li>
-                                    </ul>
-                                    <span class="wiz-storage-card-badge"><i class="fa fa-star" aria-hidden="true"></i> Recommended</span>
-                                </div>
-                                <div class="wiz-storage-card-img">
-                                    <img src="{{ asset('storage_hosting/online_storage.png') }}" alt="Online Storage illustration">
-                                </div>
-                            </div>
-                            {{-- Self-Hosted card --}}
-                            <div class="wiz-storage-card" id="wizStorageSelfCard" role="radio" aria-checked="false" tabindex="0" onclick="selectWizStorage('self_hosted')" onkeydown="if(event.key===' '||event.key==='Enter')selectWizStorage('self_hosted')">
-                                <div class="wiz-storage-check"><i class="fa fa-check" aria-hidden="true"></i></div>
-                                <div class="wiz-storage-card-body">
-                                    <div class="wiz-storage-card-name">Self-Hosted</div>
-                                    <div class="wiz-storage-card-sub">Your Own Server</div>
-                                    <ul class="wiz-storage-card-feats">
-                                        <li><span class="sc-dot"><i class="fa fa-check" aria-hidden="true"></i></span> Full control over your data</li>
-                                        <li><span class="sc-dot"><i class="fa fa-check" aria-hidden="true"></i></span> Stored on your infrastructure</li>
-                                        <li><span class="sc-dot"><i class="fa fa-check" aria-hidden="true"></i></span> Custom server configuration</li>
-                                        <li><span class="sc-dot"><i class="fa fa-check" aria-hidden="true"></i></span> Local or private cloud</li>
-                                    </ul>
-                                </div>
-                                <div class="wiz-storage-card-img">
-                                    <img src="{{ asset('storage_hosting/selft_hosted.png') }}" alt="Self-hosted storage illustration">
-                                </div>
-                            </div>
-                        </div>
-
-                        <div id="wizStorageNoSelErr" class="wiz-agreement-err" style="margin-bottom:8px;">Please select a storage option before continuing.</div>
-                        @error('data_storage_type')<div class="wiz-agreement-err is-visible" style="margin-bottom:8px;">{{ $message }}</div>@enderror
-                        @error('data_agreement_accepted')<div class="wiz-agreement-err is-visible" style="margin-bottom:8px;">{{ $message }}</div>@enderror
-
-                        {{-- Self-hosted selected: Data Vault Config --}}
-                        <div id="wizVaultPanel" class="wiz-vault-panel" style="display:none;">
-                            <div class="wiz-vault-head">
-                                <div class="wiz-vault-head-info">
-                                    <p class="wiz-vault-head-title">Data Vault Configuration</p>
-                                    <p class="wiz-vault-head-sub">Connect your self-hosted storage server.</p>
-                                </div>
-                                <button type="button" class="wiz-switch" id="wizVaultSwitch" role="switch" aria-checked="{{ old('vault_enabled') ? 'true' : 'false' }}" aria-label="Enable Data Vault">
-                                    <span class="wiz-switch-track" aria-hidden="true"><span class="wiz-switch-knob"></span></span>
-                                </button>
-                            </div>
-                            <input type="hidden" name="vault_enabled" id="wizVaultEnabled" value="{{ old('vault_enabled', '0') }}">
-                            <div class="wiz-vault-config-body" id="wizVaultConfigBody" style="{{ old('vault_enabled') ? '' : 'display:none;' }}">
-                                <div class="wiz-vault-field">
-                                    <label for="wizVaultUrl">Server URL</label>
-                                    <input type="url" name="vault_server_url" id="wizVaultUrl" placeholder="https://vault.yourserver.com" value="{{ old('vault_server_url') }}">
-                                </div>
-                                <div class="wiz-vault-field-row">
-                                    <div class="wiz-vault-field">
-                                        <label for="wizVaultToken">API Token</label>
-                                        <div class="wiz-vault-token-wrap">
-                                            <input type="password" name="vault_api_token" id="wizVaultToken" placeholder="••••••••••••" autocomplete="off">
-                                            <button type="button" class="wiz-vault-token-eye" id="wizVaultTokenEye" aria-label="Toggle token visibility">
-                                                <i class="fa fa-eye" id="wizVaultTokenEyeIco" aria-hidden="true"></i>
-                                            </button>
-                                        </div>
-                                    </div>
-                                    <div class="wiz-vault-field">
-                                        <label for="wizVaultBackup">Backup Frequency</label>
-                                        <select name="vault_backup_frequency" id="wizVaultBackup">
-                                            <option value="hourly" {{ old('vault_backup_frequency') === 'hourly' ? 'selected' : '' }}>Hourly</option>
-                                            <option value="daily" {{ old('vault_backup_frequency', 'daily') === 'daily' ? 'selected' : '' }}>Daily</option>
-                                            <option value="weekly" {{ old('vault_backup_frequency') === 'weekly' ? 'selected' : '' }}>Weekly</option>
-                                        </select>
-                                    </div>
-                                </div>
-                                <div class="wiz-vault-field">
-                                    <label for="wizVaultEncKey">Encryption Key <span style="font-weight:500;text-transform:none;letter-spacing:0;color:var(--muted);">(optional)</span></label>
-                                    <div class="wiz-vault-token-wrap">
-                                        <input type="password" name="vault_encryption_key" id="wizVaultEncKey" placeholder="Leave blank to auto-generate" autocomplete="off">
-                                        <button type="button" class="wiz-vault-token-eye" aria-label="Toggle key visibility" onclick="(function(b){var i=document.getElementById('wizVaultEncKey');i.type=i.type==='password'?'text':'password';b.querySelector('i').className=i.type==='password'?'fa fa-eye':'fa fa-eye-slash';})(this)">
-                                            <i class="fa fa-eye" aria-hidden="true"></i>
-                                        </button>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    {{-- Step 7: Payment --}}
-                    <div id="wizardStep7" style="display:none;">
-                        <h2 class="wiz-card-title">Confirm &amp; pay</h2>
-                        <p class="wiz-card-sub">Review your plan below, then complete payment to activate your subscription.</p>
-
-                        <div class="wiz-pay-summary" id="wizPaySummary">
-                            <div class="wiz-pay-row">
-                                <span class="wiz-pay-row-label">Business</span>
-                                <span class="wiz-pay-row-value" id="wizPaySummaryBusiness">-</span>
-                            </div>
-                            <div class="wiz-pay-row">
-                                <span class="wiz-pay-row-label">Category</span>
-                                <span class="wiz-pay-row-value" id="wizPaySummaryCategory">-</span>
-                            </div>
-                            <div class="wiz-pay-row">
-                                <span class="wiz-pay-row-label">Package</span>
-                                <span class="wiz-pay-row-value" id="wizPaySummaryPackage">-</span>
-                            </div>
-                            <div class="wiz-pay-row">
-                                <span class="wiz-pay-row-label">Users included</span>
-                                <span class="wiz-pay-row-value" id="wizPaySummaryUsers">-</span>
-                            </div>
-                            <div class="wiz-pay-row" id="wizPaySummaryExtraUserRow" style="display:none;">
-                                <span class="wiz-pay-row-label">Additional users</span>
-                                <span class="wiz-pay-row-value" id="wizPaySummaryExtraUser">-</span>
-                            </div>
-                            <div class="wiz-pay-row">
-                                <span class="wiz-pay-row-label">Data storage</span>
-                                <span class="wiz-pay-row-value" id="wizPaySummaryStorage">-</span>
-                            </div>
-                            <div class="wiz-pay-divider"></div>
-                            <div class="wiz-pay-row wiz-pay-row--total">
-                                <span class="wiz-pay-row-label">Total due today</span>
-                                <span class="wiz-pay-row-value" id="wizPaySummaryTotal">$0.00</span>
-                            </div>
-                            <div class="wiz-pay-cycle-badge" id="wizPaySummaryCycle">
-                                <i class="fa fa-rotate" aria-hidden="true"></i> Billed monthly - recurring subscription
-                            </div>
-                        </div>
-
-                        <div class="wiz-pay-gateway" id="wizPayGatewayNote">
-                            <div class="wiz-pay-gateway-head">
-                                <i class="fa fa-lock" aria-hidden="true"></i>
-                                <span>Secure payment powered by <strong>Stripe</strong></span>
-                            </div>
-                            <p class="wiz-pay-gateway-sub">You'll be redirected to Stripe's secure checkout to enter your card details. Your subscription renews automatically every month until you cancel.</p>
-                        </div>
-                        <div class="wiz-pay-gateway" id="wizPayFreeNote" style="display:none;">
-                            <div class="wiz-pay-gateway-head"><i class="fa fa-gift" aria-hidden="true"></i><span>No payment required</span></div>
-                            <p class="wiz-pay-gateway-sub" id="wizPayFreeNoteText">Your selected package is free - click Finish setup below to activate your workspace right away.</p>
-                        </div>
-
-                        @error('payment')
-                            <div class="wiz-field-error" style="margin-top:12px;">{{ $message }}</div>
-                        @enderror
+                        <div class="wiz-field-error wiz-agree-err" id="wizAgreeErr" role="alert" style="{{ $errors->has('data_agreement_accepted') ? '' : 'display:none;' }}">Please tick the box to agree before continuing.</div>
+                        @error('payment')<div class="wiz-field-error wiz-agree-err">{{ $message }}</div>@enderror
                     </div>
 
                     {{-- Fixed bottom action bar — outside the animated step divs so position:fixed
@@ -1780,44 +1273,8 @@ html.wh-intro-html-noscroll,html.wh-intro-html-noscroll body{overflow:hidden;hei
                                 <i class="fa fa-arrow-left" aria-hidden="true"></i> Back
                             </button>
                             <div class="wiz-pkg-summary" style="display:none;"></div>
-                            <button type="button" class="wiz-btn-primary" data-wiz-next="4">
-                                Continue <i class="fa fa-arrow-right" aria-hidden="true"></i>
-                            </button>
-                        </div>
-                        <div class="wiz-actions-row-inner" data-wiz-actions="4" style="display:none;">
-                            <button type="button" class="wiz-btn-back" data-wiz-back="3">
-                                <i class="fa fa-arrow-left" aria-hidden="true"></i> Back
-                            </button>
-                            <div class="wiz-pkg-summary" style="display:none;"></div>
-                            <button type="button" class="wiz-btn-primary" data-wiz-next="5">
-                                Continue <i class="fa fa-arrow-right" aria-hidden="true"></i>
-                            </button>
-                        </div>
-                        <div class="wiz-actions-row-inner" data-wiz-actions="5" style="display:none;">
-                            <button type="button" class="wiz-btn-back" data-wiz-back="4">
-                                <i class="fa fa-arrow-left" aria-hidden="true"></i> Back
-                            </button>
-                            <div class="wiz-pkg-summary" style="display:none;"></div>
-                            <button type="button" class="wiz-btn-primary" data-wiz-next="6">
-                                Continue <i class="fa fa-arrow-right" aria-hidden="true"></i>
-                            </button>
-                        </div>
-                        <div class="wiz-actions-row-inner" data-wiz-actions="6" style="display:none;">
-                            <button type="button" class="wiz-btn-back" data-wiz-back="5">
-                                <i class="fa fa-arrow-left" aria-hidden="true"></i> Back
-                            </button>
-                            <div class="wiz-pkg-summary" style="display:none;"></div>
-                            <button type="button" class="wiz-btn-primary" id="wizToPaymentBtn" data-wiz-next="7">
-                                Continue <i class="fa fa-arrow-right" aria-hidden="true"></i>
-                            </button>
-                        </div>
-                        <div class="wiz-actions-row-inner" data-wiz-actions="7" style="display:none;">
-                            <button type="button" class="wiz-btn-back" data-wiz-back="6">
-                                <i class="fa fa-arrow-left" aria-hidden="true"></i> Back
-                            </button>
-                            <div class="wiz-pkg-summary" style="display:none;"></div>
                             <button type="submit" class="wiz-btn-primary" id="wizFinishBtn">
-                                <span id="wizFinishBtnLabel">Proceed to payment</span> <i class="fa fa-arrow-right" id="wizFinishBtnIcon" aria-hidden="true"></i>
+                                <span id="wizFinishBtnLabel">Finish setup</span> <i class="fa fa-arrow-right" id="wizFinishBtnIcon" aria-hidden="true"></i>
                             </button>
                         </div>
                     </div>
@@ -1883,7 +1340,7 @@ html.wh-intro-html-noscroll,html.wh-intro-html-noscroll body{overflow:hidden;hei
     })();
     </script>
 
-    {{-- Step 5: Data Storage Agreement Modal (outside form — avoids wiz-card stacking context) --}}
+    {{-- Data storage terms, opened from the package step (outside form - avoids wiz-card stacking context) --}}
     <div id="wizStorageAgreementModal" class="wiz-storage-modal" hidden aria-modal="true" role="dialog" aria-labelledby="wizStorageAgreementTitle">
         <div class="wiz-storage-modal__backdrop" id="wizStorageAgreementBackdrop"></div>
         <div class="wiz-storage-modal__box">
@@ -1904,19 +1361,10 @@ html.wh-intro-html-noscroll,html.wh-intro-html-noscroll body{overflow:hidden;hei
                 <p><strong>Your rights:</strong> You may request a full export or deletion of your data at any time. We will never sell or share your data with third parties without your explicit consent.</p>
                 <p><strong>Uptime commitment:</strong> We target 99.9% monthly uptime. Scheduled maintenance windows are announced at least 48 hours in advance.</p>
             </div>
-            <div class="wiz-storage-modal__foot">
-                <label class="wiz-agreement-check-row">
-                    <input type="checkbox" id="wizStorageModalCheck">
-                    <span class="wiz-agreement-check-lbl">I have read and agree to the Data Storage Terms &amp; Conditions</span>
-                </label>
-                <div class="wiz-agreement-err" id="wizStorageModalErr">Please tick the box to agree before continuing.</div>
-            </div>
             <div class="wiz-storage-modal__actions">
-                <button type="button" class="wiz-btn-back" id="wizStorageAgreementCancelBtn">
-                    <i class="fa fa-arrow-left" aria-hidden="true"></i> Cancel
-                </button>
-                <button type="button" class="wiz-btn-primary" id="wizStorageAgreementConfirmBtn" disabled>
-                    <i class="fa fa-check" aria-hidden="true"></i> Agree &amp; Select
+                <button type="button" class="wiz-btn-back" id="wizStorageAgreementCancelBtn">Close</button>
+                <button type="button" class="wiz-btn-primary" id="wizStorageAgreementConfirmBtn">
+                    <i class="fa fa-check" aria-hidden="true"></i> I agree
                 </button>
             </div>
         </div>
@@ -1990,35 +1438,6 @@ html.wh-intro-html-noscroll,html.wh-intro-html-noscroll body{overflow:hidden;hei
                 </button>
                 <button type="button" class="wiz-btn-primary" id="wizCatModalSelectBtn">
                     <i class="fa fa-check" aria-hidden="true"></i> Select this category
-                </button>
-            </div>
-        </div>
-    </div>
-
-    {{-- Feature detail modal --}}
-    <div id="wizFeatModal" class="wiz-feat-modal" role="dialog" aria-modal="true" aria-labelledby="wizFeatModalTitle">
-        <div class="wiz-feat-modal__backdrop" id="wizFeatModalBackdrop"></div>
-        <div class="wiz-feat-modal__shell">
-            <div class="wiz-feat-modal__img-wrap">
-                <img id="wizFeatModalImg" src="" alt="" class="wiz-feat-modal__img">
-            </div>
-            <div class="wiz-feat-modal__scroll">
-                <div class="wiz-feat-modal__body">
-                    <div class="wiz-feat-modal__header">
-                        <div class="wiz-feat-modal__icon" id="wizFeatModalIcon" aria-hidden="true"></div>
-                        <div class="wiz-feat-modal__header-text">
-                            <h2 class="wiz-feat-modal__title" id="wizFeatModalTitle"></h2>
-                            <span id="wizFeatModalBadge" class="wiz-feat-modal__badge" style="display:none;"><i class="fa fa-lock" aria-hidden="true"></i> Required</span>
-                        </div>
-                    </div>
-                    <p class="wiz-feat-modal__desc" id="wizFeatModalDesc"></p>
-                    <p class="wiz-feat-modal__hl-title">What's included</p>
-                    <ul class="wiz-feat-modal__hl-list" id="wizFeatModalHlList"></ul>
-                </div>
-            </div>
-            <div class="wiz-feat-modal__foot">
-                <button type="button" class="wiz-feat-modal__close-btn" id="wizFeatModalCloseBtn">
-                    <i class="fa fa-arrow-left" aria-hidden="true"></i> Back
                 </button>
             </div>
         </div>
@@ -2972,50 +2391,6 @@ $wizFeatMetaForJs = array_values(array_map(function ($f) {
 <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
 
 <script>
-// Step 5 storage selection — global so onclick attributes can reach it
-var _wizStoragePendingType = 'online';
-
-var _wizStorageContent = {
-    online: {
-        title:    'Data Storage Agreement',
-        subtitle: 'SociBiz Online Storage - Terms & Conditions',
-        body:     '<p>By choosing SociBiz Online Storage, you agree that your business data - including transactions, employee records, customer information, and reports - will be stored securely on SociBiz servers.</p><p><strong>What we store:</strong> Business profiles, financial transactions, payroll data, customer records, product catalogues, sales history, and operational reports.</p><p><strong>How we protect it:</strong> All data is encrypted at rest (AES-256) and in transit (TLS 1.3). Daily automated backups are retained for 30 days. Access is restricted to your authenticated team members only.</p><p><strong>Your rights:</strong> You may request a full export or deletion of your data at any time. We will never sell or share your data with third parties without your explicit consent.</p><p><strong>Uptime commitment:</strong> We target 99.9% monthly uptime. Scheduled maintenance windows are announced at least 48 hours in advance.</p>',
-        label:    'I have read and agree to the Data Storage Terms &amp; Conditions',
-    },
-    self_hosted: {
-        title:    'Self-Hosted Data Agreement',
-        subtitle: 'SociBiz Self-Hosted - Data Responsibility Terms',
-        body:     '<p>By choosing Self-Hosted Storage, you take full responsibility for the security, integrity, availability, and backup of all business data stored on your own server or private infrastructure.</p><p><strong>Your responsibilities:</strong> You must ensure your server is properly secured with firewall rules, authentication controls, and access restrictions. Regular backups and a disaster recovery plan are entirely your obligation.</p><p><strong>Data Vault connection:</strong> Enabling the Data Vault connects your SociBiz workspace to your self-hosted server using the API token you provide. All data transmitted between SociBiz and your vault is encrypted in transit (TLS 1.3).</p><p><strong>Software maintenance:</strong> You are responsible for keeping your server software, OS, and dependencies up to date to prevent security vulnerabilities.</p><p><strong>Liability:</strong> SociBiz is not liable for any data loss, breach, or service unavailability arising from your self-hosted configuration. Support is limited to configuration guidance; SociBiz cannot access or manage your infrastructure directly.</p>',
-        label:    'I understand and accept responsibility for my self-hosted data',
-    },
-};
-
-function selectWizStorage(type) {
-    openWizStorageAgreementModal(type);
-}
-
-function openWizStorageAgreementModal(type) {
-    _wizStoragePendingType = type || 'online';
-    var content    = _wizStorageContent[_wizStoragePendingType] || _wizStorageContent.online;
-    var modal      = document.getElementById('wizStorageAgreementModal');
-    var titleEl    = document.getElementById('wizStorageAgreementTitle');
-    var subEl      = document.getElementById('wizStorageAgreementSubtitle');
-    var bodyEl     = document.getElementById('wizStorageAgreementBody');
-    var checkLbl   = modal ? modal.querySelector('.wiz-agreement-check-lbl') : null;
-    var check      = document.getElementById('wizStorageModalCheck');
-    var confirmBtn = document.getElementById('wizStorageAgreementConfirmBtn');
-    var errEl      = document.getElementById('wizStorageModalErr');
-    if (!modal) return;
-    if (titleEl)   titleEl.textContent  = content.title;
-    if (subEl)     subEl.textContent    = content.subtitle;
-    if (bodyEl)    bodyEl.innerHTML     = content.body;
-    if (checkLbl)  checkLbl.innerHTML   = content.label;
-    if (check)     check.checked        = false;
-    if (confirmBtn) confirmBtn.disabled = true;
-    if (errEl)     errEl.classList.remove('is-visible');
-    modal.hidden = false;
-    document.body.style.overflow = 'hidden';
-}
 (function () {
     const wizardForm = document.getElementById('businessWizardForm');
     if (!wizardForm) return;
@@ -3024,36 +2399,20 @@ function openWizStorageAgreementModal(type) {
         1: document.getElementById('wizardStep1'),
         2: document.getElementById('wizardStep2'),
         3: document.getElementById('wizardStep3'),
-        4: document.getElementById('wizardStep4'),
-        5: document.getElementById('wizardStep5'),
-        6: document.getElementById('wizardStep6'),
-        7: document.getElementById('wizardStep7'),
     };
     const dots = {
         1: document.getElementById('wizDot1'),
         2: document.getElementById('wizDot2'),
         3: document.getElementById('wizDot3'),
-        4: document.getElementById('wizDot4'),
-        5: document.getElementById('wizDot5'),
-        6: document.getElementById('wizDot6'),
-        7: document.getElementById('wizDot7'),
     };
     const lbls = {
         1: document.getElementById('wizLbl1'),
         2: document.getElementById('wizLbl2'),
         3: document.getElementById('wizLbl3'),
-        4: document.getElementById('wizLbl4'),
-        5: document.getElementById('wizLbl5'),
-        6: document.getElementById('wizLbl6'),
-        7: document.getElementById('wizLbl7'),
     };
     const lines = {
         1: document.getElementById('wizStepLine1'),
         2: document.getElementById('wizStepLine2'),
-        3: document.getElementById('wizStepLine3'),
-        4: document.getElementById('wizStepLine4'),
-        5: document.getElementById('wizStepLine5'),
-        6: document.getElementById('wizStepLine6'),
     };
     const actionGroups = wizardForm.querySelectorAll('[data-wiz-actions]');
 
@@ -3072,9 +2431,10 @@ function openWizStorageAgreementModal(type) {
             window.addEventListener('resize', syncWizActionsHeight);
         }
     }
-    let wizStorageAdvancePending = false;
+    let currentStep = 1;
 
     function setWizStep(num, goingBack) {
+        currentStep = num;
         Object.keys(steps).forEach(function (key) {
             const n = parseInt(key, 10);
             if (!steps[n]) return;
@@ -3112,13 +2472,9 @@ function openWizStorageAgreementModal(type) {
         });
     }
     const guideMessages = {
-        1: { step: 'Step 1 of 7', text: 'Hi there! What do you call your business? Use the name your customers already know.' },
-        2: { step: 'Step 2 of 7', text: 'Pick the category that best describes what you do - it helps me set up the right modules for you!' },
-        3: { step: 'Step 3 of 7', text: 'Pick a package - its features unlock automatically on the next step.' },
-        4: { step: 'Step 4 of 7', text: 'Here are the features included in your package. Required ones stay on - you can change plans any time later.' },
-        5: { step: 'Step 5 of 7', text: 'Almost done! Tell me where you operate - single location or multiple branches?' },
-        6: { step: 'Step 6 of 7', text: 'Choose how your data is stored - our secure cloud or your own server.' },
-        7: { step: 'Step 7 of 7', text: 'Last step! Review your total and complete payment to activate your monthly subscription.' },
+        1: { step: 'Step 1 of 3', text: 'Hi there! What do you call your business? Use the name your customers already know.' },
+        2: { step: 'Step 2 of 3', text: 'Pick the category that best describes what you do - it helps me set up the right modules for you!' },
+        3: { step: 'Step 3 of 3', text: 'Last step! Pick a package and your workspace is ready. You can change it any time.' },
     };
     function updateGuide(num) {
         if (!wizGuideBubble || !wizGuideBubbleText) return;
@@ -3168,58 +2524,6 @@ function openWizStorageAgreementModal(type) {
                     return;
                 }
             }
-            if (target === 4) {
-                const pkgInput = document.getElementById('wizPackageIdInput');
-                const pkgErr = document.getElementById('wizPkgNoSelErr');
-                if (pkgInput && !pkgInput.value) {
-                    if (pkgErr) pkgErr.style.display = 'block';
-                    const firstPkgCard = wizardForm.querySelector('.wiz-pkg-card');
-                    if (firstPkgCard) firstPkgCard.focus();
-                    return;
-                }
-                // Free trial needs the package to try.
-                const trialPkgInput = document.getElementById('wizTrialPackageIdInput');
-                const selCard = wizardForm.querySelector('.wiz-pkg-card[data-pkg-id="' + pkgInput.value + '"]');
-                if (selCard && selCard.classList.contains('wiz-pkg-card--trial') && trialPkgInput && !trialPkgInput.value) {
-                    if (typeof window.wizOpenTrialPicker === 'function') window.wizOpenTrialPicker();
-                    return;
-                }
-                if (pkgErr) pkgErr.style.display = 'none';
-            }
-            if (target === 5) {
-                const branchNameInput = document.getElementById('wiz-branch-name');
-                const bizNameInput = wizardForm.querySelector('input[name="name"]');
-                if (branchNameInput && bizNameInput && !branchNameInput.value.trim()) {
-                    branchNameInput.value = bizNameInput.value.trim();
-                }
-            }
-            if (target === 6) {
-                const phoneInput = document.getElementById('wiz-branch-phone');
-                const phoneErr = document.getElementById('wizBranchPhoneErr');
-                if (phoneInput && !phoneInput.value.trim()) {
-                    if (phoneErr) phoneErr.style.display = 'block';
-                    phoneInput.focus();
-                    return;
-                }
-                if (phoneErr) phoneErr.style.display = 'none';
-            }
-            if (target === 7) {
-                const typeInput = document.getElementById('wizDataStorageType');
-                const agreeInput = document.getElementById('wizDataAgreementAccepted');
-                if (!typeInput || !typeInput.value) {
-                    const noSelErr = document.getElementById('wizStorageNoSelErr');
-                    if (noSelErr) noSelErr.classList.add('is-visible');
-                    return;
-                }
-                if (typeInput.value === 'online' && (!agreeInput || agreeInput.value !== '1')) {
-                    wizStorageAdvancePending = true;
-                    openWizStorageAgreementModal('online');
-                    return;
-                }
-                if (typeof populateWizPaymentSummary === 'function') {
-                    populateWizPaymentSummary();
-                }
-            }
             setWizStep(target, false);
         });
     });
@@ -3239,59 +2543,7 @@ function openWizStorageAgreementModal(type) {
         });
     }
 
-    // Feature preview cards (step 4) — read-only, driven entirely by the package
-    // selected on step 3. Not user-clickable; see the package grid wiring below.
-    function isFeatureOn(card) {
-        return card.classList.contains('wiz-feat-card--on');
-    }
-    function toggleFeatureCard(card, forceOn) {
-        if (card.classList.contains('wiz-feat-card--required')) return;
-        const on = typeof forceOn === 'boolean' ? forceOn : !isFeatureOn(card);
-        card.classList.toggle('wiz-feat-card--on', on);
-        card.setAttribute('aria-checked', on ? 'true' : 'false');
-        const badge = card.querySelector('.wiz-feat-badge');
-        if (badge) badge.textContent = on ? 'Enabled' : 'Disabled';
-        const checkbox = card.querySelector('input[type="checkbox"]');
-        if (checkbox) checkbox.checked = on;
-    }
-    function refreshFeatSidebar() {
-        let count = 0;
-        wizardForm.querySelectorAll('.wiz-feat-card[data-feature]').forEach(function (card) {
-            const key = card.getAttribute('data-feature');
-            const on = card.classList.contains('wiz-feat-card--on');
-            const required = card.classList.contains('wiz-feat-card--required');
-            if (on) count++;
-            const item = document.getElementById('wizSidebarItem_' + key);
-            const status = document.getElementById('wizSidebarStatus_' + key);
-            if (!item) return;
-            item.classList.toggle('wiz-feat-sidebar-item--off', !on);
-            if (status) {
-                if (required) {
-                    status.className = 'wiz-feat-sidebar-status wiz-feat-sidebar-status--req';
-                    status.innerHTML = '<i class="fa fa-lock" aria-hidden="true"></i> Required';
-                } else if (on) {
-                    status.className = 'wiz-feat-sidebar-status wiz-feat-sidebar-status--on';
-                    status.innerHTML = '<i class="fa fa-circle-check" aria-hidden="true"></i> Enabled';
-                } else {
-                    status.className = 'wiz-feat-sidebar-status wiz-feat-sidebar-status--off';
-                    status.innerHTML = '<i class="fa fa-circle-xmark" aria-hidden="true"></i> Disabled';
-                }
-            }
-        });
-        const countBadge = document.getElementById('wizFeatEnabledCount');
-        if (countBadge) countBadge.textContent = count;
-    }
-    function applyPackageFeatures(featureKeys) {
-        const keys = featureKeys || [];
-        wizardForm.querySelectorAll('.wiz-feat-card[data-feature]').forEach(function (card) {
-            if (card.classList.contains('wiz-feat-card--required')) return;
-            toggleFeatureCard(card, keys.indexOf(card.getAttribute('data-feature')) !== -1);
-        });
-        refreshFeatSidebar();
-    }
-    refreshFeatSidebar();
-
-    // Package cards (step 3) → select + drive the step 4 feature preview
+    // Package cards (step 3) → select + footer summary
     const pkgInput = document.getElementById('wizPackageIdInput');
     if (pkgInput) {
         function escPkg(s) {
@@ -3339,23 +2591,18 @@ function openWizStorageAgreementModal(type) {
                 el.style.display = card ? 'flex' : 'none';
             });
 
-            // Features step sidebar: user allowance of the selected package.
-            const usersItem  = document.getElementById('wizSidebarUsers');
-            const usersLabel = document.getElementById('wizSidebarUsersLabel');
-            const usersExtra = document.getElementById('wizSidebarUsersExtra');
-            const usersText  = card ? (card.getAttribute('data-pkg-users-label') || '') : '';
-            const extraText  = card ? (card.getAttribute('data-pkg-extra-user-label') || '') : '';
-            if (usersItem) usersItem.style.display = usersText ? 'flex' : 'none';
-            if (usersLabel) usersLabel.textContent = usersText;
-            if (usersExtra) {
-                usersExtra.textContent = extraText;
-                usersExtra.style.display = extraText ? 'flex' : 'none';
-            }
         }
         const trialInput = document.getElementById('wizTrialPackageIdInput');
         function isTrialCard(card) { return !!card && card.classList.contains('wiz-pkg-card--trial'); }
         function pkgCardById(id) {
             return id ? wizardForm.querySelector('.wiz-pkg-card[data-pkg-id="' + id + '"]:not(.wiz-pkg-card--trial)') : null;
+        }
+
+        // The last button says what happens next: trial, free workspace or Stripe.
+        function updateFinishLabel(card) {
+            const label = document.getElementById('wizFinishBtnLabel');
+            const free = card.getAttribute('data-pkg-free') === '1';
+            if (label) label.textContent = isTrialCard(card) ? 'Start free trial' : (free ? 'Finish setup' : 'Continue to payment');
         }
 
         // Selecting the free trial first asks which package to try (see the
@@ -3379,10 +2626,8 @@ function openWizStorageAgreementModal(type) {
 
             const errEl = document.getElementById('wizPkgNoSelErr');
             if (errEl) errEl.style.display = 'none';
-            let features = [];
-            try { features = JSON.parse((tried || card).getAttribute('data-pkg-features') || '[]'); } catch (e) {}
-            applyPackageFeatures(features);
             updateWizPkgSummary(card, tried);
+            updateFinishLabel(card);
         }
 
         // Free trial picker: every other package, in full detail.
@@ -3611,91 +2856,6 @@ function openWizStorageAgreementModal(type) {
         }
     }
 
-    // Step 7 (Payment) summary — built from what was chosen on steps 1-6.
-    function populateWizPaymentSummary() {
-        const bizNameInput = wizardForm.querySelector('input[name="name"]');
-        const bizNameEl = document.getElementById('wizPaySummaryBusiness');
-        if (bizNameEl) bizNameEl.textContent = (bizNameInput && bizNameInput.value.trim()) || '-';
-
-        const catCard = wizardForm.querySelector('.wiz-cat-card--on');
-        const catNameEl = document.getElementById('wizPaySummaryCategory');
-        if (catNameEl) {
-            const catNameNode = catCard ? catCard.querySelector('.wiz-cat-name') : null;
-            catNameEl.textContent = catNameNode ? catNameNode.textContent.trim() : '-';
-        }
-
-        const pkgIdInput = document.getElementById('wizPackageIdInput');
-        const pkgCard = pkgIdInput && pkgIdInput.value
-            ? wizardForm.querySelector('.wiz-pkg-card[data-pkg-id="' + pkgIdInput.value + '"]')
-            : null;
-
-        const pkgNameEl   = document.getElementById('wizPaySummaryPackage');
-        const totalEl     = document.getElementById('wizPaySummaryTotal');
-        const cycleBadge  = document.getElementById('wizPaySummaryCycle');
-        const gatewayNote = document.getElementById('wizPayGatewayNote');
-        const freeNote    = document.getElementById('wizPayFreeNote');
-        const finishLabel = document.getElementById('wizFinishBtnLabel');
-        const finishIcon  = document.getElementById('wizFinishBtnIcon');
-
-        let isFree = true;
-        let amount = 0;
-        let pkgName = '-';
-        let symbol = '$';
-
-        if (pkgCard) {
-            pkgName = pkgCard.getAttribute('data-pkg-name') || '-';
-            isFree = pkgCard.getAttribute('data-pkg-free') === '1';
-            symbol = pkgCard.getAttribute('data-pkg-currency-symbol') || '$';
-            const price    = parseFloat(pkgCard.getAttribute('data-pkg-price') || '0');
-            const discAttr = pkgCard.getAttribute('data-pkg-discounted');
-            const disc     = discAttr ? parseFloat(discAttr) : null;
-            amount = (disc !== null && !isNaN(disc) && disc < price) ? disc : price;
-            if (amount <= 0) isFree = true;
-        }
-
-        const trialDays = pkgCard ? (pkgCard.getAttribute('data-pkg-trial-days') || '') : '';
-        const freeNoteText = document.getElementById('wizPayFreeNoteText');
-        if (freeNoteText) {
-            freeNoteText.textContent = trialDays
-                ? 'Your free trial runs for ' + trialDays + ' days with no card needed. Before it ends, choose a plan to keep going.'
-                : 'Your selected package is free - click Finish setup below to activate your workspace right away.';
-        }
-        const trialPkgInput = document.getElementById('wizTrialPackageIdInput');
-        const triedCard = trialDays && trialPkgInput && trialPkgInput.value
-            ? wizardForm.querySelector('.wiz-pkg-card[data-pkg-id="' + trialPkgInput.value + '"]:not(.wiz-pkg-card--trial)')
-            : null;
-        const triedName = triedCard ? (triedCard.getAttribute('data-pkg-name') || '') : '';
-        if (pkgNameEl) pkgNameEl.textContent = pkgCard
-            ? (pkgName + (trialDays ? ' (' + trialDays + '-day free trial' + (triedName ? ', trying ' + triedName + ' features' : '') + ')' : (isFree ? ' (Free)' : '')))
-            : '-';
-        if (freeNoteText && triedName) {
-            freeNoteText.textContent = 'Your free trial unlocks the ' + triedName + ' features for ' + trialDays
-                + ' days with no card needed. Before it ends, choose a plan to keep going.';
-        }
-
-        const usersEl       = document.getElementById('wizPaySummaryUsers');
-        const extraUserRow  = document.getElementById('wizPaySummaryExtraUserRow');
-        const extraUserEl   = document.getElementById('wizPaySummaryExtraUser');
-        const extraUserText = pkgCard ? (pkgCard.getAttribute('data-pkg-extra-user-label') || '') : '';
-        if (usersEl) usersEl.textContent = pkgCard ? (pkgCard.getAttribute('data-pkg-users-label') || '-') : '-';
-        if (extraUserEl) extraUserEl.textContent = extraUserText;
-        if (extraUserRow) extraUserRow.style.display = extraUserText ? 'flex' : 'none';
-        if (totalEl)   totalEl.textContent   = isFree ? (symbol + '0.00') : (symbol + amount.toFixed(2) + ' / mo');
-        if (cycleBadge)  cycleBadge.style.display  = isFree ? 'none'  : 'inline-flex';
-        if (gatewayNote) gatewayNote.style.display = isFree ? 'none'  : 'block';
-        if (freeNote)    freeNote.style.display    = isFree ? 'block' : 'none';
-        if (finishLabel) finishLabel.textContent   = isFree ? 'Finish setup' : 'Proceed to payment';
-        if (finishIcon)  finishIcon.className      = isFree ? 'fa fa-check' : 'fa fa-arrow-right';
-
-        const storageType = document.getElementById('wizDataStorageType');
-        const storageEl   = document.getElementById('wizPaySummaryStorage');
-        if (storageEl) {
-            storageEl.textContent = (storageType && storageType.value === 'self_hosted')
-                ? 'Self-Hosted (your own server)'
-                : 'Online Storage (SociBiz Cloud)';
-        }
-    }
-
     // Category card grid → select + details modal
     const categoryInput = document.getElementById('wizard-company-category');
     const wizCatModal = document.getElementById('wizCatModal');
@@ -3725,15 +2885,6 @@ function openWizStorageAgreementModal(type) {
 
         const wizFeatAllMeta = @json($wizFeatMetaForJs);
 
-        function applyCategoryRecommendation(slug) {
-            const recommended = categoryMap[slug] || ['account_management'];
-            wizardForm.querySelectorAll('.wiz-feat-card[data-feature]').forEach(function (card) {
-                if (card.classList.contains('wiz-feat-card--required')) return;
-                toggleFeatureCard(card, recommended.indexOf(card.getAttribute('data-feature')) !== -1);
-            });
-            refreshFeatSidebar();
-        }
-
         function selectCategory(slug) {
             categoryInput.value = slug;
             document.querySelectorAll('.wiz-cat-card').forEach(function (c) {
@@ -3744,7 +2895,6 @@ function openWizStorageAgreementModal(type) {
                 const ico = c.querySelector('.wiz-cat-btn-select i');
                 if (ico) ico.className = 'fa ' + (on ? 'fa-check' : 'fa-arrow-right');
             });
-            applyCategoryRecommendation(slug);
         }
 
         document.querySelectorAll('.wiz-cat-btn-select').forEach(function (btn) {
@@ -3837,10 +2987,6 @@ function openWizStorageAgreementModal(type) {
             if (e.key === 'Escape' && wizCatModal && !wizCatModal.hasAttribute('hidden')) closeCatModal();
         });
 
-        // Skip the category-based pre-suggestion once a package is selected — the
-        // package's feature list is authoritative and must not be overwritten.
-        if (categoryInput.value && !(pkgInput && pkgInput.value)) applyCategoryRecommendation(categoryInput.value);
-
         // Search bar filter
         const catSearchInput = document.getElementById('wizCatSearch');
         const catSearchClear = document.getElementById('wizCatSearchClear');
@@ -3868,223 +3014,82 @@ function openWizStorageAgreementModal(type) {
         }
     }
 
-    // Feature search (step 3)
-    const featSearchInput = document.getElementById('wizFeatSearch');
-    const featSearchClear = document.getElementById('wizFeatSearchClear');
-    const featNoResults   = document.getElementById('wizFeatNoResults');
-    if (featSearchInput) {
-        featSearchInput.addEventListener('input', function () {
-            const q = featSearchInput.value.trim().toLowerCase();
-            featSearchClear.hidden = q.length === 0;
-            let visible = 0;
-            document.querySelectorAll('.wiz-feat-card').forEach(function (card) {
-                const name = (card.querySelector('.wiz-feat-name')?.textContent || '').toLowerCase();
-                const desc = (card.querySelector('.wiz-feat-desc')?.textContent || '').toLowerCase();
-                const match = !q || name.includes(q) || desc.includes(q);
-                card.style.display = match ? '' : 'none';
-                if (match) visible++;
-            });
-            if (featNoResults) featNoResults.hidden = visible > 0;
-        });
-        featSearchClear.addEventListener('click', function () {
-            featSearchInput.value = '';
-            featSearchInput.dispatchEvent(new Event('input'));
-            featSearchInput.focus();
-        });
-    }
-
-    // Location toggle (step 4)
-    const mwSwitch = document.getElementById('wiz-mw-switch');
-    const mwVal = document.getElementById('wiz-mw-val');
-    const mwLblOff = document.getElementById('wizMwLblOff');
-    if (mwSwitch && mwVal) {
-        mwSwitch.addEventListener('click', function () {
-            const on = mwSwitch.getAttribute('aria-checked') !== 'true';
-            mwSwitch.setAttribute('aria-checked', on ? 'true' : 'false');
-            mwVal.value = on ? '1' : '0';
-            if (mwLblOff) mwLblOff.textContent = on ? 'Multiple locations' : 'Single location';
-        });
-    }
-
-    @if($errors->has('data_storage_type') || $errors->has('data_agreement_accepted') || $errors->has('vault_server_url') || $errors->has('vault_api_token'))
-        setWizStep(6, false);
-    @elseif($errors->has('branch_name') || $errors->has('branch_phone') || $errors->has('multi_warehouse_branch'))
-        setWizStep(5, false);
-    @elseif($errors->has('package_id'))
+    @if($errors->hasAny(['package_id', 'trial_package_id', 'data_agreement_accepted', 'payment']))
         setWizStep(3, false);
     @elseif($errors->has('company_category_slug'))
         setWizStep(2, false);
     @endif
 
-    // ── Step 5: vault switch ──────────────────────────────────────────
-    const wizVaultSwitch     = document.getElementById('wizVaultSwitch');
-    const wizVaultConfigBody = document.getElementById('wizVaultConfigBody');
-    const wizVaultEnabled    = document.getElementById('wizVaultEnabled');
-    if (wizVaultSwitch) {
-        wizVaultSwitch.addEventListener('click', function () {
-            const on = this.getAttribute('aria-checked') !== 'true';
-            this.setAttribute('aria-checked', on ? 'true' : 'false');
-            if (wizVaultEnabled)    wizVaultEnabled.value = on ? '1' : '0';
-            if (wizVaultConfigBody) wizVaultConfigBody.style.display = on ? '' : 'none';
-        });
-    }
-    const wizVaultTokenEye = document.getElementById('wizVaultTokenEye');
-    if (wizVaultTokenEye) {
-        wizVaultTokenEye.addEventListener('click', function () {
-            const inp = document.getElementById('wizVaultToken');
-            const ico = document.getElementById('wizVaultTokenEyeIco');
-            if (!inp) return;
-            inp.type = inp.type === 'password' ? 'text' : 'password';
-            if (ico) ico.className = inp.type === 'password' ? 'fa fa-eye' : 'fa fa-eye-slash';
-        });
-    }
-
-    // ── Step 5: storage agreement modal ──────────────────────────────
+    // ── Data storage terms ────────────────────────────────────────────
+    const agreeBox = document.getElementById('wizAgree');
+    const agreeErr = document.getElementById('wizAgreeErr');
+    agreeBox.addEventListener('change', function () { if (agreeBox.checked) agreeErr.style.display = 'none'; });
     (function () {
-        var modal      = document.getElementById('wizStorageAgreementModal');
-        var backdrop   = document.getElementById('wizStorageAgreementBackdrop');
-        var closeBtn   = document.getElementById('wizStorageAgreementClose');
-        var cancelBtn  = document.getElementById('wizStorageAgreementCancelBtn');
-        var confirmBtn = document.getElementById('wizStorageAgreementConfirmBtn');
-        var modalCheck = document.getElementById('wizStorageModalCheck');
-        var modalErr   = document.getElementById('wizStorageModalErr');
-        if (!modal) return;
-
-        function closeAgreementModal(cancelled) {
+        const modal = document.getElementById('wizStorageAgreementModal');
+        const openBtn = document.getElementById('wizAgreeOpen');
+        function close() {
             modal.hidden = true;
             document.body.style.overflow = '';
-            if (cancelled) wizStorageAdvancePending = false;
+            openBtn.focus();
         }
-
-        function confirmAgreement() {
-            if (!modalCheck || !modalCheck.checked) {
-                if (modalErr) modalErr.classList.add('is-visible');
-                return;
-            }
-            var type       = _wizStoragePendingType;
-            var typeInput  = document.getElementById('wizDataStorageType');
-            var agreeInput = document.getElementById('wizDataAgreementAccepted');
-            var onlineCard = document.getElementById('wizStorageOnlineCard');
-            var selfCard   = document.getElementById('wizStorageSelfCard');
-            var vaultEl    = document.getElementById('wizVaultPanel');
-            var noSelErr   = document.getElementById('wizStorageNoSelErr');
-            if (typeInput)  typeInput.value = type;
-            if (agreeInput) agreeInput.value = '1';
-            var isSelf = type === 'self_hosted';
-            if (onlineCard) { onlineCard.classList.toggle('wiz-storage-card--selected', !isSelf); onlineCard.setAttribute('aria-checked', isSelf ? 'false' : 'true'); }
-            if (selfCard)   { selfCard.classList.toggle('wiz-storage-card--selected',   isSelf);  selfCard.setAttribute('aria-checked',  isSelf ? 'true'  : 'false'); }
-            if (vaultEl)    vaultEl.style.display = isSelf ? '' : 'none';
-            if (isSelf) {
-                var vSwitch  = document.getElementById('wizVaultSwitch');
-                var vBody    = document.getElementById('wizVaultConfigBody');
-                var vEnabled = document.getElementById('wizVaultEnabled');
-                if (vSwitch)  vSwitch.setAttribute('aria-checked', 'true');
-                if (vBody)    vBody.style.display = '';
-                if (vEnabled) vEnabled.value = '1';
-            }
-            if (noSelErr) noSelErr.classList.remove('is-visible');
-            closeAgreementModal();
-            if (wizStorageAdvancePending) {
-                wizStorageAdvancePending = false;
-                if (typeof populateWizPaymentSummary === 'function') populateWizPaymentSummary();
-                setWizStep(7, false);
-            }
-        }
-
-        modalCheck && modalCheck.addEventListener('change', function () {
-            if (confirmBtn) confirmBtn.disabled = !this.checked;
-            if (modalErr)   modalErr.classList.toggle('is-visible', !this.checked);
+        openBtn.addEventListener('click', function () {
+            modal.hidden = false;
+            document.body.style.overflow = 'hidden';
+            document.getElementById('wizStorageAgreementConfirmBtn').focus();
         });
-        closeBtn   && closeBtn.addEventListener('click',   function () { closeAgreementModal(true); });
-        cancelBtn  && cancelBtn.addEventListener('click',  function () { closeAgreementModal(true); });
-        backdrop   && backdrop.addEventListener('click',   function () { closeAgreementModal(true); });
-        confirmBtn && confirmBtn.addEventListener('click', confirmAgreement);
+        ['wizStorageAgreementBackdrop', 'wizStorageAgreementClose', 'wizStorageAgreementCancelBtn'].forEach(function (id) {
+            document.getElementById(id).addEventListener('click', close);
+        });
+        document.getElementById('wizStorageAgreementConfirmBtn').addEventListener('click', function () {
+            agreeBox.checked = true;
+            agreeErr.style.display = 'none';
+            close();
+        });
         document.addEventListener('keydown', function (e) {
-            if (e.key === 'Escape' && !modal.hidden) closeAgreementModal(true);
+            if (e.key === 'Escape' && !modal.hidden) close();
         });
     })();
 
-    // ── Step 5: form submit guard ─────────────────────────────────────
+    // ── Submit guard ──────────────────────────────────────────────────
+    const finishBtn = document.getElementById('wizFinishBtn');
+    const setFinishBusy = function (busy) {
+        finishBtn.disabled = busy;
+        document.getElementById('wizFinishBtnIcon').className = busy ? 'fa fa-spinner fa-spin' : 'fa fa-arrow-right';
+    };
     wizardForm.addEventListener('submit', function (e) {
-        const typeInput = document.getElementById('wizDataStorageType');
-        if (!typeInput || typeInput.value === '') {
+        // Enter in a text field submits the form: treat it as "Continue" until the last step.
+        if (currentStep < 3) {
             e.preventDefault();
-            setWizStep(6, false);
-            const noSelErr = document.getElementById('wizStorageNoSelErr');
-            if (noSelErr) noSelErr.classList.add('is-visible');
+            const next = currentStep === 1 ? nextStepBtn : wizardForm.querySelector('[data-wiz-next="' + (currentStep + 1) + '"]');
+            if (next) next.click();
             return;
         }
-        if (typeInput.value === 'online') {
-            const agreeInput = document.getElementById('wizDataAgreementAccepted');
-            if (!agreeInput || agreeInput.value !== '1') {
-                e.preventDefault();
-                setWizStep(6, false);
-                openWizStorageAgreementModal();
-            }
+        const pkgVal = document.getElementById('wizPackageIdInput').value;
+        const pkgErr = document.getElementById('wizPkgNoSelErr');
+        if (!pkgVal) {
+            e.preventDefault();
+            pkgErr.style.display = 'block';
+            pkgErr.scrollIntoView({ block: 'center' });
+            return;
         }
+        // Free trial needs the package to try.
+        const selCard = wizardForm.querySelector('.wiz-pkg-card[data-pkg-id="' + pkgVal + '"]');
+        if (selCard && selCard.classList.contains('wiz-pkg-card--trial') && !document.getElementById('wizTrialPackageIdInput').value) {
+            e.preventDefault();
+            window.wizOpenTrialPicker();
+            return;
+        }
+        if (!agreeBox.checked) {
+            e.preventDefault();
+            agreeErr.style.display = 'block';
+            agreeBox.focus();
+            agreeErr.scrollIntoView({ block: 'center' });
+            return;
+        }
+        setFinishBusy(true);
     });
-
-    // ── Feature detail modal ──────────────────────────────────────────
-    (function () {
-        var modal     = document.getElementById('wizFeatModal');
-        var backdrop  = document.getElementById('wizFeatModalBackdrop');
-        var closeBtn  = document.getElementById('wizFeatModalCloseBtn');
-        var imgEl     = document.getElementById('wizFeatModalImg');
-        var iconEl    = document.getElementById('wizFeatModalIcon');
-        var badgeEl   = document.getElementById('wizFeatModalBadge');
-        var titleEl   = document.getElementById('wizFeatModalTitle');
-        var descEl    = document.getElementById('wizFeatModalDesc');
-        var hlList    = document.getElementById('wizFeatModalHlList');
-        if (!modal) return;
-
-        function openFeatModal(btn) {
-            var label      = btn.getAttribute('data-feat-label') || '';
-            var icon       = btn.getAttribute('data-feat-icon') || 'fa-star';
-            var img        = btn.getAttribute('data-feat-img') || '';
-            var fullDesc   = btn.getAttribute('data-feat-fulldesc') || '';
-            var required   = btn.getAttribute('data-feat-required') === '1';
-            var highlights = [];
-            try { highlights = JSON.parse(btn.getAttribute('data-feat-highlights') || '[]'); } catch (e) {}
-
-            imgEl.src = img;
-            imgEl.alt = label;
-            iconEl.innerHTML = '<i class="fa ' + icon + '" aria-hidden="true"></i>';
-            titleEl.textContent = label;
-            descEl.textContent  = fullDesc;
-            badgeEl.style.display = required ? 'inline-flex' : 'none';
-
-            hlList.innerHTML = '';
-            highlights.forEach(function (hl) {
-                var li = document.createElement('li');
-                li.className = 'wiz-feat-modal__hl-item';
-                li.innerHTML = '<span class="wiz-feat-modal__hl-dot"><i class="fa fa-check" aria-hidden="true"></i></span><span>' + hl + '</span>';
-                hlList.appendChild(li);
-            });
-
-            modal.classList.add('is-open');
-            document.body.style.overflow = 'hidden';
-            closeBtn && closeBtn.focus();
-        }
-
-        function closeFeatModal() {
-            modal.classList.remove('is-open');
-            document.body.style.overflow = '';
-        }
-
-        document.addEventListener('click', function (e) {
-            var btn = e.target.closest('.wiz-feat-detail-btn');
-            if (btn) {
-                e.stopPropagation();
-                openFeatModal(btn);
-            }
-        });
-
-        closeBtn && closeBtn.addEventListener('click', closeFeatModal);
-        backdrop && backdrop.addEventListener('click', closeFeatModal);
-        document.addEventListener('keydown', function (e) {
-            if (e.key === 'Escape' && modal.classList.contains('is-open')) closeFeatModal();
-        });
-    })();
+    // Back from Stripe can restore the page from cache with the button still busy.
+    window.addEventListener('pageshow', function (e) { if (e.persisted) setFinishBusy(false); });
 })();
 </script>
 @if($business && $hasBankAccountForBusiness)

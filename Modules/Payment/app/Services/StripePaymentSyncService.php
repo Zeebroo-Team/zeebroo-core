@@ -233,7 +233,8 @@ class StripePaymentSyncService
                 $target->update([
                     'payment_status' => Payment::STATUS_FAILED,
                     'failure_reason' => 'Stripe invoice payment failed for the first subscription charge.',
-                    'due_at' => $anchor->due_at ?? Payment::dueAtFor($anchor->business),
+                    // A declined plan change leaves the current plan as it was - nothing falls due.
+                    'due_at' => $anchor->isPlanChange() ? null : ($anchor->due_at ?? Payment::dueAtFor($anchor->business)),
                     'stripe_invoice_id' => $invoice->id,
                 ]);
             } else {

@@ -56,6 +56,7 @@ class GetStartedController extends Controller
         return view('business::get-started.billing', [
             'business' => $business,
             'package' => $business?->package,
+            'canSwitchPlan' => (bool) $business?->hasUnpaidFirstPlan(),
             'summary' => $business ? $this->subscriptionSummary->summarize($business, $request->user()) : null,
         ]);
     }
