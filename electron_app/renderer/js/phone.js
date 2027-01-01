@@ -515,6 +515,8 @@
     if (table.tHead?.rows.length !== 1 || heads.length < 4 || heads.length > 12 || heads.some(h => h.colSpan > 1) || table.matches(SKIP)) return;
     table.classList.add('phone-cards');
     const names = heads.map(h => h.textContent.trim());
+    const totals = table.tFoot?.rows[0]?.cells || [];
+    if (totals.length === names.length) [...totals].forEach((cell, i) => { cell.dataset.th = names[i]; });
     for (const tbody of table.tBodies) {
       for (const row of tbody.rows) {
         const cells = [...row.cells];
@@ -525,8 +527,8 @@
           const control = cell.querySelector('input, select, button, img, a, svg');
           cell.classList.toggle('phone-cell-empty', !control && (!text || text === '-' || text === '\u2014'));
           if (names[i] && names[i] !== '#') cell.dataset.th = names[i];
-          // The first cell with words in it is the card's title.
-          const title = !titled && names[i] !== '#' && /[^\d\s.,-]/.test(text) && !cell.querySelector('input:not([type="checkbox"]), select');
+          // The first cell with words in it is the card's title. A hotel room can be a number only.
+          const title = !titled && names[i] !== '#' && (/[^\d\s.,-]/.test(text) || cell.matches('.htl-col-room')) && !cell.querySelector('input:not([type="checkbox"]), select');
           cell.classList.toggle('phone-cell-title', title);
           if (title) titled = true;
           // Three or more buttons or dropdowns do not fit in half a card.
@@ -565,7 +567,7 @@
 (() => {
   document.addEventListener('click', e => {
     if (!PHONE_SCREEN.matches) return;
-    const menu = e.target.closest?.('.psm-nav, .osm-nav'); // the tabs of a settings window
+    const menu = e.target.closest?.('.psm-nav, .osm-nav, #panel-hotel .htl-seg, #panel-hotel .rst-status-tabs, .rrp-pages'); // tabs of a settings window or inside a page
     setTimeout(() => {
       const bar = menu || document.querySelector('.content-panel.active > .fin-subnav, .content-panel.active > .inv-subnav');
       const tab = bar?.querySelector('.active');
@@ -589,7 +591,7 @@
     '.qt-chips', '.sinst-chips', '.po-status-filter', '.grn-payment-filter', '#inv-cat-filter', '.svc-chip-bar',
     '.srp-reports', '.srp-tabs', '.crm-relation-bar .inv-tabs', '#crm-dash-range', '.crm-rep-ranges', '.crm-rep-side-scroll',
     '.mac-side-list', '.psm-nav', '.osm-nav', '.mp-ib-nav', '.prod-modal-tabs', '.rst-mi-right-tabs', '.csv-step-track',
-    '.dim-steps', '#backstage-sidebar',
+    '.dim-steps', '#backstage-sidebar', '#panel-hotel .htl-seg', '#panel-hotel .rst-status-tabs', '.rrp-pages',
   ].join(',');
   const SIZE = 20; // same as .phone-arrow in css/phone.css
   const arrows = new Map(); // row -> { left, right }

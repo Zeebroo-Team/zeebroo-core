@@ -16,11 +16,11 @@
 }
 body.dark .hcl-body { box-shadow: 0 0 0 1px var(--border-light), 0 6px 20px rgba(0, 0, 0, .25); }
 .hcl-body.is-loading { opacity: .5; }
-.hcl-grid { --line: color-mix(in srgb, var(--text) 7%, transparent); min-width: calc(180px + var(--days) * 40px); }
+.hcl-grid { --line: color-mix(in srgb, var(--text) 7%, transparent); --label: 180px; min-width: calc(var(--label) + var(--days) * 40px); }
 .hcl-row { display: flex; border-bottom: 1px solid var(--line); }
 .hcl-row:last-child { border-bottom: 0; }
 .hcl-label {
-  position: sticky; left: 0; z-index: 3; display: flex; align-items: flex-start; gap: 10px; width: 180px; flex-shrink: 0; padding: 12px;
+  position: sticky; left: 0; z-index: 3; display: flex; align-items: flex-start; gap: 10px; width: var(--label, 180px); flex-shrink: 0; padding: 12px;
   border-right: 1px solid var(--border-light); background: var(--surface); color: var(--text);
 }
 .hcl-label > i { display: grid; place-items: center; flex-shrink: 0; width: 34px; height: 34px; border-radius: 10px; font-size: 13px; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
@@ -63,10 +63,12 @@ body.dark .hcl-cell.is-full > span { color: #f87171; background: rgba(248, 113, 
   position: absolute; z-index: 1; top: calc(41px + var(--lane) * 36px); height: 30px; padding: 0 10px 0 4px;
   left: calc(var(--left) / var(--days) * 100% + 2px); width: calc(var(--span) / var(--days) * 100% - 4px);
   display: flex; align-items: center; gap: 7px; container-type: inline-size;
-  border: 0; border-radius: 9px; overflow: hidden; cursor: pointer;
+  border: 0; border-radius: 9px; overflow: clip; cursor: pointer;
   background: color-mix(in srgb, var(--tone) 17%, var(--surface)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone) 30%, transparent);
   color: var(--text); font: inherit; font-size: 12px; font-weight: 600; text-align: left; transition: background .13s, box-shadow .13s;
 }
+/* The name stays next to the room types while the days scroll under them */
+.hcl-who { position: sticky; left: calc(var(--label, 180px) + 4px); display: flex; align-items: center; gap: 7px; min-width: 0; font-weight: inherit; }
 .hcl-bar i {
   display: grid; place-items: center; flex-shrink: 0; width: 22px; height: 22px; border-radius: 7px;
   font-size: 9.5px; font-weight: 700; font-style: normal; color: #fff; background: color-mix(in srgb, var(--tone) 82%, #000);

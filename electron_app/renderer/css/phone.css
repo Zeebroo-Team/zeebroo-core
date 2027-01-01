@@ -424,7 +424,7 @@
   /* Restaurant, CRM, Mail and Online Store tabs: the same pills as every other section */
   .content-panel > .fin-subnav { background: var(--bg) !important; border: 0 !important; }
   .content-panel > .fin-subnav :is(.rst-subnav-track, .crm-subnav-track, .ecom-subnav-track) { gap: 8px !important; }
-  .content-panel > .fin-subnav :is(.rst-subnav-pill, .crm-subnav-pill, .ecom-subnav-pill) { display: none; }
+  .content-panel > .fin-subnav :is(.rst-subnav-pill, .crm-subnav-pill, .ecom-subnav-pill, .htl-subnav-pill) { display: none; }
   .content-panel > .fin-subnav .fin-subnav-btn {
     height: 36px; padding: 0 14px !important; border-radius: 18px !important; font-size: 13px !important; font-weight: 600 !important;
     background: var(--surface) !important; color: var(--text-muted) !important;
@@ -524,6 +524,37 @@
   table.phone-cards.hhk-table > tbody > tr.hhk-group { display: block !important; padding: 6px 4px 0 !important; background: none !important; box-shadow: none !important; }
   .hhk-table .hhk-group .htl-floor-head { flex-wrap: wrap; white-space: normal; }
   .hhk-table .hhk-group .htl-floor-head > span { white-space: normal; overflow: visible; }
+
+  /* ── Hotel: rows of buttons that are wider than the screen scroll sideways (arrows: js/phone.js) ── */
+  #panel-hotel :is(.htl-toolbar > .htl-seg, .hfd-tabs), .rrp-pages { max-width: 100%; min-width: 0; overflow: auto hidden; scrollbar-width: none; }
+  #panel-hotel .htl-toolbar > .htl-seg > *, .rrp-pages > * { flex-shrink: 0; white-space: nowrap; }
+  #panel-hotel .hfd-tabs { flex: 1 1 100%; }
+  #panel-hotel .hfd-tabs > .rst-status-tab { flex: 1 0 auto; padding-left: 8px; padding-right: 8px; }
+  #panel-hotel .htl-toolbar > .finance-create-btn { flex: 1 1 auto; justify-content: center; }
+  #hotel-rooms-view .htl-toolbar > .htl-btn { flex: 1 1 40%; justify-content: center; }
+
+  /* ── Hotel lists: cards on the grey page, like the other lists ── */
+  #panel-hotel > div, #panel-hotel .finance-cards-wrap { background: var(--bg); }
+  #panel-hotel > div > .rst-status-tabs, #panel-hotel .hhk-part > .rst-status-tabs { border: 0; background: var(--bg); }
+  .htl-rooms:has(> .phone-cards) { border: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible; }
+  .htl-table.phone-cards > tbody > tr { align-items: start; }
+  .htl-table.phone-cards .htl-col-room > div > span { min-width: 0; }
+  .htl-table.phone-cards .htl-col-room b { white-space: normal; overflow-wrap: anywhere; }
+  .htl-table.phone-cards td .hbk-room-nos { justify-content: flex-start; }
+
+  /* ── Hotel and restaurant reports: the totals are a card too ── */
+  .rrp-table-card:has(> .phone-cards) { border: 0; background: none; overflow: visible; }
+  .rrp-table.phone-cards > tfoot > tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; padding: 14px 16px; border-radius: var(--card-r); background: var(--surface); box-shadow: var(--card-shadow); }
+  .rrp-table.phone-cards > tfoot > tr > * { display: block; text-align: left; background: none; overflow-wrap: anywhere; white-space: normal; }
+  .rrp-table.phone-cards > tfoot > tr > :first-child { grid-column: 1 / -1; font-size: 15px; }
+  .rrp-table.phone-cards > tfoot > tr > :empty { display: none; }
+  .rrp-table.phone-cards > tfoot > tr > [data-th]:not(:first-child)::before { content: attr(data-th); display: block; margin-bottom: 3px; font-size: 11.5px; font-weight: 500; color: var(--text-muted); }
+
+  /* ── Hotel calendar: a narrow room type column, so more days fit ── */
+  #hcl-body .hcl-grid { --label: 104px; }
+  #hcl-body .hcl-label { padding: 12px 8px 12px 12px; }
+  #hcl-body .hcl-label > i { display: none; }
+  #hcl-body .hcl-label b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
 
   /* ── Restaurant till: the menu fills the screen, the order opens over it ── */
   .rst-pos-body { flex-direction: column; }

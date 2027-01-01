@@ -83,7 +83,7 @@ window.HotelCalendar = (() => {
       const text = `${b.guest.name}${names ? ` · ${names}` : ''}`;
       const about = `${text}, ${plural(b.lines.reduce((n, l) => n + l.guests, 0), 'guest')}, ${niceDate(b.check_in)} to ${niceDate(b.check_out)}`;
       return `<button type="button" class="hcl-bar is-${tone}${start < 0 ? ' from-before' : ''}${end >= st.days ? ' goes-on' : ''}" data-booking="${b.id}"
-        style="--left:${left};--span:${right - left};--lane:${lane}" title="${escAttr(about)}" aria-label="${escAttr(about)}"><i>${escHtml(window.HotelBookings.initials(b.guest.name))}</i><span>${escHtml(text)}</span><small>${plural(nightsBetween(b.check_in, b.check_out), 'night')}</small></button>`;
+        style="--left:${left};--span:${right - left};--lane:${lane}" title="${escAttr(about)}" aria-label="${escAttr(about)}"><strong class="hcl-who"><i>${escHtml(window.HotelBookings.initials(b.guest.name))}</i><span>${escHtml(text)}</span></strong><small>${plural(nightsBetween(b.check_in, b.check_out), 'night')}</small></button>`;
     })).join('');
     const cells = dates.map((d, i) => {
       const free = type.free[i];
@@ -179,7 +179,7 @@ window.HotelCalendar = (() => {
 
   $('#hcl-prev').addEventListener('click', () => move(addDays(st.from ?? today(), -7)));
   $('#hcl-next').addEventListener('click', () => move(addDays(st.from ?? today(), 7)));
-  $('#hcl-today').addEventListener('click', () => move(null));
+  $('#hcl-today').addEventListener('click', () => { $('#hcl-body').scrollLeft = 0; move(null); });
   $('#hcl-days').addEventListener('click', e => {
     const b = e.target.closest('[data-days]');
     if (!b) return;
