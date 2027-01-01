@@ -70,6 +70,7 @@
   }
   /* The room on the left is for an icon; these have none. */
   .prod-modal-pane .po-field > .po-field-input,
+  .prod-adv-card-fields .po-field-input,
   .prod-modal-pane .po-field > div:not(:has(> .po-fi)) > .po-field-input { padding-left: 14px; }
   :is(#um-add-modal, #um-edit-modal, #um-role-create-modal, #um-role-edit-modal, #branch-add-modal, #branch-edit-modal) .po-field-input { padding-left: 14px; }
   /* Users, roles and branches in Settings */
@@ -241,6 +242,29 @@
   .prod-modal-tab { min-height: 36px; margin: 0; padding: 0 14px; border: 0; border-radius: 18px; background: var(--surface); }
   .prod-modal-tab.active { background: var(--accent); color: #fff; }
   .prod-modal-pane { padding: 16px; }
+  .prod-adv-cards { grid-template-columns: minmax(0, 1fr); } /* icon, text and switch do not fit twice in a row */
+  .prod-batch-hdr { flex-wrap: wrap; gap: 8px; }
+  #prod-price-grid, #prod-loyalty-price-grid { align-items: end; } /* a label on two lines does not push its box down */
+  /* Variants: name and buttons on one row, the values under them (#var-section beats the styles variants.js adds) */
+  #var-section .var-section-hdr, #var-section .var-attr-row { flex-wrap: wrap; }
+  #var-section .var-section-hdr .var-link { margin-left: 0; padding-left: 0; min-height: 36px; }
+  #var-section .var-attr-row { gap: 10px; }
+  #var-section .var-attr-name { flex: 1 1 0; width: auto; min-width: 0; }
+  #var-section .var-attr-row > .var-chips { order: 1; flex: 1 1 100%; }
+  #var-section .var-mini { height: 36px; }
+  #var-section .var-mini.icon { width: 36px; }
+  #var-section .var-chip { min-height: 34px; padding: 4px 13px; font-size: 13px; }
+  #var-section .var-quick-title { flex-wrap: wrap; }
+  #var-section .var-quick-title span { flex: 1 1 100%; }
+  #var-section .var-bulk > .po-field { flex: 1 1 100px; }
+  #var-section .var-bulk input.po-field-input { width: 100%; }
+  #var-section .var-bulk > button { flex: 1 1 100%; justify-content: center; min-height: 44px; }
+  #var-section .var-grid-wrap { max-height: none; overflow: visible; border: 0; } /* scrolls with the page, not inside it */
+  #var-section .var-group-in { flex-wrap: wrap; overflow-wrap: normal; }
+  #var-section .var-group-in > em { flex: 1 1 100%; }
+  #var-section .var-grid td.var-c-sku { grid-column: 1 / -1; }
+  #var-section .var-grid .var-c-num input { text-align: left; }
+  #var-section .var-grid td.var-c-act input { width: 22px; height: 22px; }
   /* Save buttons fill their row instead of sitting to the right. */
   .po-aim-footer > div:has(> .po-btn-primary) { flex: 1 1 100%; }
   .po-aim-footer > div:has(> .po-btn-primary) > button { flex: 1 1 auto; justify-content: center; min-height: 44px; }
