@@ -661,6 +661,10 @@
   .um-add-btn { white-space: nowrap; }
 
   /* ── Settings tabs ── */
+  .psm-toggle-row + .psm-field-row, #psm-deposit-fields { padding-top: 12px; }
+  :is(#psm-logo-choose, #psm-logo-remove, #psm-add-user-btn, #psm-add-role-btn, #psm-add-branch-btn, #psm-org-dept-add, #psm-org-pos-add, #psm-mail-test-btn,
+    #psm-mail-verify-btn, #psm-mail-save, #psm-counter-add-btn, #psm-cashier-add-btn, #psm-printer-refresh, #um-rd-crm) { min-height: 38px; }
+  .psm-tr-rname { white-space: normal; overflow-wrap: anywhere; }
   #psm-tab-business .psm-field-2col { margin-bottom: 14px; }
   #psm-tab-cashiers .psm-field-row > div + div { margin-top: 12px; }
   .dm-cards-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

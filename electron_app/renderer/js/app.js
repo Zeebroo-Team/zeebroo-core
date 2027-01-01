@@ -26177,12 +26177,12 @@ async function _psmLoadPrinterSettings() {
 
   const sel = $('#psm-printer-name');
   if (sel) {
-    sel.innerHTML = '<option value="">— No printer selected (show system dialog) —</option>' +
+    sel.innerHTML = '<option value="">No printer selected (show system dialog)</option>' +
       printers.map(p =>
         `<option value="${escHtml(p.name)}"${p.name === cfg.name ? ' selected' : ''}>` +
         `${escHtml(p.displayName)}${p.isDefault ? ' (default)' : ''}</option>`
       ).join('');
-    if (!printers.length) sel.innerHTML += '<option disabled>No printers found — install your printer driver first</option>';
+    if (!printers.length) sel.innerHTML += '<option disabled>No printers found - install your printer driver first</option>';
   }
   const modeEl = $('#psm-printer-mode');
   if (modeEl) modeEl.value = cfg.mode === 'html' ? 'html' : 'escpos';
@@ -26196,15 +26196,15 @@ async function _psmLoadPrinterSettings() {
   _psmPrinterLoaded = true;
   if (statusEl) statusEl.textContent = printers.length
     ? `${printers.length} printer${printers.length > 1 ? 's' : ''} found`
-    : 'No printers found — install your XP-80T driver and reconnect USB';
+    : 'No printers found - install your XP-80T driver and reconnect USB';
 }
 
 function _psmUpdateModeHint() {
   const hint = $('#psm-printer-mode-hint');
   if (!hint) return;
   hint.textContent = $('#psm-printer-mode')?.value === 'html'
-    ? 'HTML Window prints through the Windows printer driver — uses the paper size set in the driver'
-    : 'ESC/POS sends raw commands directly — no Windows driver rendering conflicts';
+    ? 'HTML Window prints through the Windows printer driver - uses the paper size set in the driver'
+    : 'ESC/POS sends raw commands directly - no Windows driver rendering conflicts';
 }
 
 $('#psm-printer-mode')?.addEventListener('change', _psmUpdateModeHint);
@@ -26213,7 +26213,7 @@ $('#psm-printer-refresh')?.addEventListener('click', () => _psmLoadPrinterSettin
 $('#psm-printer-name')?.addEventListener('change', (e) => {
   const statusEl = $('#psm-printer-status');
   if (statusEl && _isVirtualPrinter(e.target.value)) {
-    statusEl.textContent = `"${e.target.value}" is a virtual printer — it saves a file and always asks for a file name. ` +
+    statusEl.textContent = `"${e.target.value}" is a virtual printer - it saves a file and always asks for a file name. ` +
       'Receipts will use HTML mode for it. Select your XP-80T for real, automatic printing.';
   }
 });
@@ -26239,8 +26239,8 @@ $('#psm-printer-save')?.addEventListener('click', async () => {
   toast('Printer settings saved', 'success');
   const statusEl = $('#psm-printer-status');
   if (statusEl) statusEl.textContent = cfg.name
-    ? `Saved — ${cfg.mode === 'escpos' ? 'ESC/POS direct' : 'HTML window'} → "${cfg.name}" (${cfg.paperWidth}mm)`
-    : 'Saved — no printer selected, system dialog will open when printing';
+    ? `Saved - ${cfg.mode === 'escpos' ? 'ESC/POS direct' : 'HTML window'} → "${cfg.name}" (${cfg.paperWidth}mm)`
+    : 'Saved - no printer selected, system dialog will open when printing';
 });
 
 $('#psm-printer-test')?.addEventListener('click', () => _printerTestPrint({
@@ -38763,7 +38763,7 @@ function _psmRenderTaxRules() {
       : parseFloat(r.value) + '%';
     const badge  = r.type === 'flat' ? 'Flat' : 'Percentage';
     return `<div class="psm-tax-rule-row">
-      <span class="psm-tr-rname">${escHtml(r.name || '—')}</span>
+      <span class="psm-tr-rname">${escHtml(r.name || '-')}</span>
       <span class="psm-tr-badge">${badge}</span>
       <span class="psm-tr-rval">${valStr}</span>
       <div class="psm-tr-racts">
@@ -39670,7 +39670,7 @@ function _psmHrRecalc() {
     const dur = $(`#psm-hr-brk-dur-${i}`);
     if (!dur) return;
     const s = _psmHrMinutes(b.start), e = _psmHrMinutes(b.end);
-    dur.textContent = (s !== null && e !== null && e > s) ? _psmHrFmtHours(e - s) : '—';
+    dur.textContent = (s !== null && e !== null && e > s) ? _psmHrFmtHours(e - s) : '-';
   });
 
   let weekMins = 0;
@@ -39684,11 +39684,11 @@ function _psmHrRecalc() {
     row?.classList.toggle('psm-hr-day--invalid', !!err);
     if (row) row.title = err;
     if (!hoursCell || !breaksCell) return;
-    if (!d.enabled) { hoursCell.textContent = 'Off'; breaksCell.textContent = '—'; return; }
+    if (!d.enabled) { hoursCell.textContent = 'Off'; breaksCell.textContent = '-'; return; }
     const active = _psmHrBreaks.filter(b => !_psmHrBreakError(b) && b.enabled && b.days.includes(key));
     const brkMins = active.reduce((sum, b) => sum + _psmHrMinutes(b.end) - _psmHrMinutes(b.start), 0);
     breaksCell.textContent = active.length ? _psmHrFmtHours(brkMins) : 'None';
-    if (err) { hoursCell.textContent = '—'; return; }
+    if (err) { hoursCell.textContent = '-'; return; }
     const mins = _psmHrMinutes(d.end) - _psmHrMinutes(d.start) - brkMins;
     weekMins += mins;
     hoursCell.textContent = _psmHrFmtHours(mins);
@@ -67561,18 +67561,19 @@ async function submitDsCreate() {
     const positions = pRes.status === 200 ? (pRes.body.data || []) : [];
 
     const dept = $(`#um-${prefix}-department`);
-    dept.innerHTML = '<option value="">— No department —</option>'
+    dept.innerHTML = '<option value="">No department</option>'
       + depts.map(d => `<option value="${d.id}">${_esc(d.name)}</option>`).join('');
     dept.value = departmentId ? String(departmentId) : '';
 
     const pos = $(`#um-${prefix}-position`);
-    pos.innerHTML = '<option value="">— No position —</option>'
+    pos.innerHTML = '<option value="">No position</option>'
       + positions.map(p => `<option value="${p.id}">${_esc(p.name)}</option>`).join('')
       + `<option value="${UM_NEW_POSITION}">+ New position…</option>`;
     pos.value = positionId ? String(positionId) : '';
     pos.dataset.prev = pos.value;
 
     $(`#um-${prefix}-new-position`).style.display = 'none';
+    $(`#um-${prefix}-new-position-error`).style.display = 'none';
     _umCheckPlacement(prefix);
   }
 
@@ -67592,6 +67593,7 @@ async function submitDsCreate() {
   function _umPositionChanged(prefix) {
     const pos = $(`#um-${prefix}-position`);
     const box = $(`#um-${prefix}-new-position`);
+    $(`#um-${prefix}-new-position-error`).style.display = 'none';
     if (pos.value !== UM_NEW_POSITION) { pos.dataset.prev = pos.value; box.style.display = 'none'; return; }
     box.style.display = '';
     $(`#um-${prefix}-new-position-name`).value = '';
@@ -67601,7 +67603,7 @@ async function submitDsCreate() {
   async function _umCreatePosition(prefix) {
     const input = $(`#um-${prefix}-new-position-name`);
     const name  = input.value.trim();
-    const errEl = $(`#um-${prefix}-error`);
+    const errEl = $(`#um-${prefix}-new-position-error`);
     if (!name) { input.focus(); return; }
     const btn = $(`#um-${prefix}-new-position-save`);
     btn.disabled = true;
@@ -67633,6 +67635,7 @@ async function submitDsCreate() {
         const pos = $(`#um-${prefix}-position`);
         pos.value = pos.dataset.prev || '';
         $(`#um-${prefix}-new-position`).style.display = 'none';
+        $(`#um-${prefix}-new-position-error`).style.display = 'none';
       }
     });
   });
@@ -67724,7 +67727,7 @@ async function submitDsCreate() {
       if (s.status === 200) {
         _umSeats = s.body?.data || null;
         window.openUserLimitModal(_umSeats, {
-          onPurchased: () => { errEl.style.display = 'none'; toast('Extra users added — you can send the invitation now.', 'success'); },
+          onPurchased: () => { errEl.style.display = 'none'; toast('Extra users added - you can send the invitation now.', 'success'); },
         });
       }
     } else {
@@ -68028,6 +68031,7 @@ async function submitDsCreate() {
     if (!el) return;
     el.textContent = msg;
     el.style.display = 'block';
+    el.scrollIntoView({ block: 'center' }); // the form can be longer than the screen
   }
 
   // ── Roles view ───────────────────────────────────────────────────────────
@@ -68197,7 +68201,7 @@ async function submitDsCreate() {
             ? 'Admins always have full access to every CRM function and stage.'
             : role.crm_customized
               ? 'Members follow this role\'s CRM defaults, unless a user has custom settings.'
-              : 'No CRM limits set — members get full CRM access unless a user has custom settings.'}</div>
+              : 'No CRM limits set - members get full CRM access unless a user has custom settings.'}</div>
           ${fullAccess || role.slug === 'admin' ? '' : `<button class="um-role-edit-btn" id="um-rd-crm"><i class="fa fa-user-shield"></i> CRM permissions</button>`}
         </div>
       </div>
@@ -68525,6 +68529,7 @@ async function submitDsCreate() {
     if (!el) return;
     el.textContent = msg;
     el.style.display = 'block';
+    el.scrollIntoView({ block: 'center' }); // the form can be longer than the screen
   }
 
   // ── Load + render list ──────────────────────────────────────────────────
@@ -68574,7 +68579,7 @@ async function submitDsCreate() {
     const detail = $('#psm-branches-detail');
     if (!detail) return;
 
-    const created = branch.created_at ? new Date(branch.created_at).toLocaleDateString() : '—';
+    const created = branch.created_at ? new Date(branch.created_at).toLocaleDateString() : '-';
 
     detail.innerHTML = `
       <div class="um-detail-header">
@@ -68592,8 +68597,8 @@ async function submitDsCreate() {
 
       <div class="um-detail-section">
         <div class="um-detail-section-title">Contact</div>
-        <div style="font-size:13px;color:var(--text)">Phone: ${escHtml(branch.phone || '—')}</div>
-        <div style="font-size:13px;color:var(--text);margin-top:4px">Email: ${escHtml(branch.email || '—')}</div>
+        <div style="font-size:13px;color:var(--text)">Phone: ${escHtml(branch.phone || '-')}</div>
+        <div style="font-size:13px;color:var(--text);margin-top:4px">Email: ${escHtml(branch.email || '-')}</div>
       </div>
 
       ${branch.description ? `

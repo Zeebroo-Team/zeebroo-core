@@ -76,6 +76,9 @@
   .um-placement { grid-template-columns: minmax(0, 1fr); }
   #um-re-delete { align-items: center; gap: 6px; }
   :is(#um-rc-all, #um-rc-none, #um-re-all, #um-re-none) { min-height: 34px; padding: 0 12px !important; }
+  :is(#branch-add-modal, #branch-edit-modal) .po-field-textarea { padding-left: 14px; }
+  .um-perm-tab { min-height: 36px; }
+  .um-pacg-all-btn { justify-content: center; min-width: 40px; min-height: 34px; }
   #crm-perms-modal .crm-perms-rel-head { flex-wrap: wrap; }
   #crm-perms-modal .crm-perms-rel-name { white-space: normal; }
   #crm-perms-modal .crm-perms-rel-head select.po-field-input { flex: 1 1 100%; }

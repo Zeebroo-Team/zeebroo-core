@@ -18640,9 +18640,9 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <div class="po-field">
           <label class="po-field-label">Role <span class="po-required">*</span></label>
           <select id="um-add-role" class="po-field-input">
-            <option value="staff">Staff — limited access</option>
-            <option value="manager">Manager — custom permissions</option>
-            <option value="admin">Admin — full access</option>
+            <option value="staff">Staff - limited access</option>
+            <option value="manager">Manager - custom permissions</option>
+            <option value="admin">Admin - full access</option>
           </select>
         </div>
         <div class="um-placement" id="um-add-placement">
@@ -18657,6 +18657,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
               <input type="text" class="po-field-input" id="um-add-new-position-name" maxlength="255" placeholder="New position name">
               <button type="button" class="po-btn-primary" id="um-add-new-position-save"><i class="fa fa-plus"></i> Add</button>
             </div>
+            <div id="um-add-new-position-error" class="um-error-msg" style="display:none"></div>
           </div>
           <div class="um-placement-warn" id="um-add-placement-warn" style="display:none"></div>
         </div>
@@ -18686,9 +18687,9 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <div class="po-field">
           <label class="po-field-label">Role <span class="po-required">*</span></label>
           <select id="um-edit-role" class="po-field-input">
-            <option value="staff">Staff — limited access</option>
-            <option value="manager">Manager — custom permissions</option>
-            <option value="admin">Admin — full access</option>
+            <option value="staff">Staff - limited access</option>
+            <option value="manager">Manager - custom permissions</option>
+            <option value="admin">Admin - full access</option>
           </select>
         </div>
         <div class="um-placement" id="um-edit-placement">
@@ -18703,6 +18704,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
               <input type="text" class="po-field-input" id="um-edit-new-position-name" maxlength="255" placeholder="New position name">
               <button type="button" class="po-btn-primary" id="um-edit-new-position-save"><i class="fa fa-plus"></i> Add</button>
             </div>
+            <div id="um-edit-new-position-error" class="um-error-msg" style="display:none"></div>
           </div>
           <div class="um-placement-warn" id="um-edit-placement-warn" style="display:none"></div>
         </div>
@@ -23092,8 +23094,8 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <div class="psm-field-row" id="psm-receipt-mode-row">
               <label class="psm-field-label" for="psm-receipt-mode">POS Receipt / Invoice Mode</label>
               <select id="psm-receipt-mode" class="psm-select">
-                <option value="bill">Bill Printing — thermal receipt after each sale</option>
-                <option value="invoice">Invoice — create &amp; print a formal invoice after each sale</option>
+                <option value="bill">Bill Printing - thermal receipt after each sale</option>
+                <option value="invoice">Invoice - create &amp; print a formal invoice after each sale</option>
               </select>
               <span class="psm-hint">Controls what is generated after a POS sale is completed</span>
             </div>
@@ -23130,7 +23132,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <div class="psm-field-row">
               <label class="psm-field-label" for="psm-stock-mode">Stock batch selection</label>
               <select id="psm-stock-mode" class="psm-select">
-                <option value="fifo">Automatic — First In, First Out (FIFO)</option>
+                <option value="fifo">Automatic - First In, First Out (FIFO)</option>
                 <option value="choose">Choose batch manually at checkout</option>
                 <option value="last_price">Use latest batch (last price update)</option>
               </select>
@@ -23168,9 +23170,9 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <div class="psm-field-row">
               <label class="psm-field-label" for="psm-purchasing-mode">Purchasing workflow</label>
               <select id="psm-purchasing-mode" class="psm-select">
-                <option value="po_only">Purchase Order workflow — create a Purchase Order first, then Goods Receive</option>
-                <option value="direct_only">Direct Goods Receive — receive goods without a Purchase Order</option>
-                <option value="both">Both — use Purchase Orders or receive goods directly</option>
+                <option value="po_only">Purchase Order workflow - create a Purchase Order first, then Goods Receive</option>
+                <option value="direct_only">Direct Goods Receive - receive goods without a Purchase Order</option>
+                <option value="both">Both - use Purchase Orders or receive goods directly</option>
               </select>
               <span class="psm-hint">Choose how stock is received from suppliers</span>
             </div>
@@ -23371,7 +23373,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
               <!-- rules list -->
               <div id="psm-tax-rules-list"></div>
               <div id="psm-tax-rules-empty" style="display:none;text-align:center;color:var(--text-muted);font-size:13px;padding:18px 0 6px">
-                <i class="fa fa-circle-info"></i> No tax rules yet — click <strong>Add Rule</strong> to get started.
+                <i class="fa fa-circle-info"></i> No tax rules yet - click <strong>Add Rule</strong> to get started.
               </div>
             </div>
           </div>
@@ -23649,7 +23651,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 
           <div class="psm-section">
             <div class="psm-section-label"><i class="fa fa-briefcase"></i> Positions</div>
-            <p class="psm-hint" style="margin:0 0 12px">Job titles such as Accountant or Sales Executive. A position is a person's job in the company — what they can do in the system comes from their <strong>Role</strong>.</p>
+            <p class="psm-hint" style="margin:0 0 12px">Job titles such as Accountant or Sales Executive. A position is a person's job in the company - what they can do in the system comes from their <strong>Role</strong>.</p>
             <div class="psm-org-add">
               <input type="text" id="psm-org-pos-name" class="psm-input" maxlength="255" placeholder="e.g. Sales Executive">
               <button class="psm-btn-save" id="psm-org-pos-add" style="width:auto;padding:6px 16px"><i class="fa fa-plus"></i> Add Position</button>
@@ -23834,7 +23836,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
               <label class="psm-field-label" for="psm-printer-name">Printer</label>
               <div style="display:flex;gap:6px;align-items:center">
                 <select id="psm-printer-name" class="psm-select" style="flex:1">
-                  <option value="">— No printer selected (show system dialog) —</option>
+                  <option value="">No printer selected (show system dialog)</option>
                 </select>
                 <button class="psm-btn-cancel" id="psm-printer-refresh" title="Refresh printer list" style="flex-shrink:0;padding:7px 10px">
                   <i class="fa fa-rotate"></i>
@@ -23846,17 +23848,17 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <div class="psm-field-row">
               <label class="psm-field-label" for="psm-printer-mode">Print Mode</label>
               <select id="psm-printer-mode" class="psm-select">
-                <option value="escpos">ESC/POS Direct — recommended for XP-80T &amp; all thermal printers</option>
-                <option value="html">HTML Window — for document / laser / inkjet printers</option>
+                <option value="escpos">ESC/POS Direct - recommended for XP-80T &amp; all thermal printers</option>
+                <option value="html">HTML Window - for document / laser / inkjet printers</option>
               </select>
-              <span class="psm-hint" id="psm-printer-mode-hint">ESC/POS sends raw commands directly — no Windows driver rendering conflicts</span>
+              <span class="psm-hint" id="psm-printer-mode-hint">ESC/POS sends raw commands directly - no Windows driver rendering conflicts</span>
             </div>
 
             <div class="psm-field-row">
               <label class="psm-field-label" for="psm-printer-paper">Paper Width</label>
               <select id="psm-printer-paper" class="psm-select">
-                <option value="80">80 mm — standard thermal roll (XP-80T)</option>
-                <option value="58">58 mm — small thermal roll</option>
+                <option value="80">80 mm - standard thermal roll (XP-80T)</option>
+                <option value="58">58 mm - small thermal roll</option>
               </select>
               <span class="psm-hint">Must match the paper roll loaded in your printer</span>
             </div>
@@ -23864,7 +23866,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <div class="psm-toggle-row">
               <div class="psm-toggle-info">
                 <span class="psm-toggle-name">Silent print</span>
-                <span class="psm-toggle-desc">Applies in HTML Window mode — ESC/POS always prints silently</span>
+                <span class="psm-toggle-desc">Applies in HTML Window mode - ESC/POS always prints silently</span>
               </div>
               <label class="psm-switch"><input type="checkbox" id="psm-printer-silent" checked><span class="psm-switch-track"></span></label>
             </div>
