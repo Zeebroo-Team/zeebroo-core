@@ -4424,6 +4424,9 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
                 <i class="fa fa-money-check"></i> Cheques
               </button>
             </div>
+            <button class="ribbon-btn-lg" id="rb-inv-print-setup" title="Choose how purchase orders and GRNs print">
+              <i class="fa fa-print"></i>Print<br>Setup
+            </button>
           </div>
           <div class="ribbon-group-label">Purchasing</div>
         </div>
@@ -21277,6 +21280,11 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <div class="isetup-hdr-sub">Configure template, paper size and print layout</div>
         </div>
       </div>
+      <!-- Print Setup (Inventory) only: which document is being set up -->
+      <div class="isetup-kind-seg" id="isetup-kind-seg" role="group" aria-label="Document" style="display:none">
+        <button type="button" data-pps-kind="po"><i class="fa fa-file-invoice"></i> Purchase Order</button>
+        <button type="button" data-pps-kind="grn"><i class="fa fa-truck-ramp-box"></i> GRN</button>
+      </div>
       <button class="isetup-close" id="isetup-close"><i class="fa fa-xmark"></i></button>
     </div>
 
@@ -21305,8 +21313,8 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <div class="isetup-field">
           <label class="isetup-lbl">Printer Type</label>
           <select id="isetup-printer" class="isetup-sel">
-            <option value="laser_a4">Laser / Inkjet — A4</option>
-            <option value="laser_a5">Laser / Inkjet — A5</option>
+            <option value="laser_a4">Laser / Inkjet - A4</option>
+            <option value="laser_a5">Laser / Inkjet - A5</option>
           </select>
         </div>
 
@@ -21365,7 +21373,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <span>Enable Letterhead</span>
             <input type="checkbox" id="isetup-lh-enabled" checked>
           </label>
-          <div class="isetup-hint">Overlays your Design Studio letterhead at the top of printed invoices.</div>
+          <div class="isetup-hint">Overlays your Design Studio letterhead at the top of the page.</div>
         </div>
 
         <div class="isetup-field">
@@ -21375,6 +21383,12 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <option value="top-left">Top-left corner</option>
             <option value="top-right">Top-right corner</option>
           </select>
+        </div>
+
+        <!-- Print Setup (Inventory) only: filled by js/purchase-print-setup.js -->
+        <div id="isetup-show-box" style="display:none">
+          <div class="isetup-sec-title" style="margin-top:20px"><i class="fa fa-eye"></i> Show on Print</div>
+          <div id="isetup-show-list"></div>
         </div>
 
         <!-- Custom data blocks (bank details, terms...) placed anywhere on the page -->
@@ -21465,13 +21479,13 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           </div>
           <div class="isetup-cd-grp-title">Position</div>
           <div class="isetup-field">
-            <label class="isetup-lbl" for="isetup-cd-pos">Where on the invoice</label>
+            <label class="isetup-lbl" for="isetup-cd-pos">Where on the page</label>
             <select id="isetup-cd-pos" class="isetup-sel">
               <option value="after-header">Below the header</option>
               <option value="before-items">Above the items table</option>
               <option value="after-items">Below the items table</option>
               <option value="after-totals">Below the totals</option>
-              <option value="bottom">Bottom of the invoice</option>
+              <option value="bottom">Bottom of the page</option>
               <option value="free">Free position (drag on preview)</option>
             </select>
           </div>
@@ -21560,7 +21574,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           </div>
           <select id="isetup-custom-starter" class="isetup-sel">
             <option value="">Start from a layout…</option>
-            <option value="blank">Blank skeleton</option>
+            <option value="blank">Simple layout</option>
           </select>
           <div class="isetup-hint">Images: copy a link in File Manager and use it in <code>&lt;img src="…"&gt;</code>, or use <b>Image</b> in the editor. Use <code>{{accent}}</code> to follow the colour below.</div>
         </div>
@@ -30037,6 +30051,7 @@ def zeebroo_webhook():
 <script src="js/guide-config.js"></script>
 <script src="js/guide.js"></script>
 <script src="js/restaurant-print-menu.js"></script>
+<script src="js/purchase-print-setup.js"></script>
 <script src="js/hotel-alerts.js"></script>
 <script src="js/hotel-guide.js"></script>
 <script src="js/guide-parts.js"></script>

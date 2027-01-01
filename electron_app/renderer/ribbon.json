@@ -214,7 +214,8 @@
             { "type": "stack", "items": [
               { "type": "sm", "id": "rb-inv-grn",           "icon": "fa-box-open",         "label": "Goods Receive" },
               { "type": "sm", "id": "rb-inv-cheques",       "icon": "fa-money-check",      "label": "Cheques" }
-            ]}
+            ]},
+            { "type": "lg", "id": "rb-inv-print-setup",  "icon": "fa-print",              "label": "Print Setup" }
           ]
         },
         {

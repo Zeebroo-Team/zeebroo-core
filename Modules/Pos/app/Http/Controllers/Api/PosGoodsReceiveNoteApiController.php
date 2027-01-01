@@ -369,6 +369,7 @@ class PosGoodsReceiveNoteApiController extends Controller
             'supplier_contact_name'  => $supplier?->contact_name,
             'supplier_email'         => $supplier?->email,
             'supplier_phone'         => $supplier?->phone,
+            'supplier_address'       => $supplier?->address,
             'items'       => ($g->relationLoaded('items') ? $g->items : collect())->map(fn ($item) => [
                 'id'                 => $item->id,
                 'product_id'         => $item->product_id,

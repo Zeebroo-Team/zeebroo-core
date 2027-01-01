@@ -289,6 +289,8 @@ const ONLINE_ONLY_WRITES = new RegExp([
   '^/restaurant/sold-out(/|$)',
   // The food cost limit: the reports that use it are worked out on the server
   '^/restaurant/reports(/|$)',
+  // Purchase order / GRN print design: one per business, read by every PC
+  '^/purchase-print-setup$',
   // Hotel rooms: room numbers are checked on the server, and every PC reads them
   '^/hotel(/|$)',
   '^/mail/(send|sync|test|verify-credentials)$',

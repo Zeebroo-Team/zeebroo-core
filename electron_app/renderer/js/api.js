@@ -232,6 +232,9 @@ const API = (() => {
     // Quotation Setup — server copy used for CRM / emailed quotation PDFs
     quotationSetup:     ()       => request('GET',    '/quotation-setup'),
     saveQuotationSetup: (body)   => request('PUT',    '/quotation-setup', body),
+    // Inventory > Print Setup - how purchase orders and GRNs print: { po, grn }
+    purchasePrintSetup:     ()     => request('GET',  '/purchase-print-setup'),
+    savePurchasePrintSetup: (body) => request('PUT',  '/purchase-print-setup', body),
 
     // Sales Orders
     salesOrders:          (q, status, extra) => request('GET', `/sales-orders?q=${encodeURIComponent(q||'')}&status=${status||'all'}${_qsExtra(extra)}`),

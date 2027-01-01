@@ -173,6 +173,12 @@ class PosPurchaseOrderApiController extends Controller
     private function formatDetail(Purchase $purchase): array
     {
         return array_merge($this->formatSummary($purchase), [
+            'reference'   => $purchase->reference,
+            // For the print: a custom HTML layout can show who to contact
+            'supplier_contact_name' => $purchase->supplier?->contact_name,
+            'supplier_address'      => $purchase->supplier?->address,
+            'supplier_phone'        => $purchase->supplier?->phone,
+            'supplier_email'        => $purchase->supplier?->email,
             'items_count' => $purchase->items->count(),
             'items'       => $purchase->items->map(fn (PurchaseItem $item) => [
                 'id'           => $item->id,

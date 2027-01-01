@@ -353,6 +353,7 @@ const _sbSubNavs = {
     { btn:'#rb-inv-units',     icon:'fa-ruler',         label:'Units' },
     { btn:'#rb-inv-suppliers', icon:'fa-building-user', label:'Suppliers' },
     { btn:'#rb-inv-serials',   icon:'fa-barcode',       label:'Serial Lookup' },
+    { btn:'#rb-inv-print-setup', icon:'fa-print',       label:'Print Setup' },
   ] },
   finance:   { tabs:'#panel-finance .fin-subnav-btn[data-fin]' },
   hr:        { tabs:'#panel-hr > .fin-subnav .fin-subnav-btn[data-hr]', extras:[
@@ -8697,6 +8698,7 @@ function applyFeatureVisibility() {
   // Inventory Purchasing group: POs vs GRN/Cheques
   btn('#rb-inv-grn',     inv_purchasing);
   btn('#rb-inv-cheques', inv_purchasing);
+  btn('#rb-inv-print-setup', inv_purchasing);
 
   // Sales Create group: invoice vs quotation are separate permissions
   grp('#rb-sal-new-invoice', sal_invoices || sal_quotations);
@@ -8906,6 +8908,7 @@ function applyFeatureVisibility() {
   // ingredient POs alone.
   btn('#rb-inv-grn',       (bf('stock_management') && mp('inv_btn_grn')) || inv_ingr_po); // GRNs of outsourced items
   btn('#rb-inv-cheques',   bf('stock_management') && mp('inv_btn_cheques'));
+  btn('#rb-inv-print-setup', bf('stock_management') && mp('inv_purchasing') && (mp('inv_btn_orders') || mp('inv_btn_grn')));
   btn('#rb-inv-suppliers', mp('inv_btn_suppliers') || inv_ingr_po); // restaurant suppliers too
   btn('#rb-inv-barcodes',  mp('inv_btn_barcodes'));
   // Sale Campaigns are product discount promotions — require product_management
@@ -19527,6 +19530,7 @@ function _poRenderDetail(po) {
 }
 
 async function _poPrint(po) {
+  if (await PurchasePrint.print('po', po)) return; // a design saved in Print Setup
   const lhFull = await _fetchLetterhead();
   await window.electronAPI.openPoPrint({ po, letterhead: lhFull, currency: state.currency, currencyPosition: currencyPosition() });
 }
@@ -20343,6 +20347,7 @@ function _grnRenderDetail(g) {
 }
 
 async function _grnPrint(g) {
+  if (await PurchasePrint.print('grn', g)) return; // a design saved in Print Setup
   const lhFull = await _fetchLetterhead();
   const rs = state.receiptSettings || {};
   await window.electronAPI.openGrnPrint({
@@ -35515,6 +35520,7 @@ const INV_COLOR_PRESETS = [
 // Setup saves its own quotation_* keys; any key not saved there yet falls back
 // to the Invoice Setup value, so quotations keep printing as before until edited.
 function _isetupGetCfg(kind = 'invoice') {
+  if (PurchasePrint.isKind(kind)) return PurchasePrint.cfg(kind);
   const c = state.config || {};
   const k = name => (kind === 'quotation' && c['quotation_' + name] !== undefined)
     ? c['quotation_' + name] : c['invoice_' + name];
@@ -35539,7 +35545,8 @@ function _isetupGetCfg(kind = 'invoice') {
   };
 }
 
-// Which setup the modal is editing — 'invoice' or 'quotation'
+// Which setup the modal is editing — 'invoice', 'quotation', or 'po' / 'grn'
+// (Inventory > Print Setup, see purchase-print-setup.js)
 let _isetupKind = 'invoice';
 
 // The sample preview templates are written with invoice wording; swap it for
@@ -36743,8 +36750,15 @@ function _isetupZoomAt(newZoom, pivotX, pivotY) {
 // Cached letterhead data URL for the invoice setup preview (reset on open)
 let _isetupLhDataUrl = null;
 
+// Shown while the Custom HTML card is selected and there is no HTML yet
+const QTPL_EMPTY_PREVIEW = `<!DOCTYPE html><html><body style="margin:0;font-family:Arial,sans-serif;color:#64748b;background:#fff">
+<div style="padding:120px 40px;text-align:center"><div style="font-size:42px;color:#cbd5e1">&lt;/&gt;</div>
+<div style="font-size:16px;font-weight:bold;color:#334155;margin-top:12px">No custom HTML yet</div>
+<div style="font-size:13px;margin-top:8px;line-height:1.5">Upload your own .html layout, write one with Edit HTML,<br>or start from a layout in the list on the right.</div></div></body></html>`;
+
 function _isetupUpdatePreview(keepView) {
-  const tpl    = _isetupResolveTpl(_isetupActiveTpl, _isetupActiveColor);
+  const purchase = PurchasePrint.isKind(_isetupKind);
+  const tpl    = purchase ? PurchasePrint.resolveTpl(_isetupKind, _isetupActiveTpl, _isetupActiveColor) : _isetupResolveTpl(_isetupActiveTpl, _isetupActiveColor);
   const live   = _isetupReadLive();
   const mg     = { top: live.mgTop, bot: live.mgBot, left: live.mgLeft, right: live.mgRight };
   const geom   = _isetupGeom(live);
@@ -36752,15 +36766,17 @@ function _isetupUpdatePreview(keepView) {
   if (!iframe) return;
   _isetupLastGeom = geom;
 
-  if (_isetupActiveTpl === 'custom') {
+  if (purchase) {
+    const lhOn = $('#isetup-lh-enabled')?.checked !== false;
+    const cfg  = { ...live, template: _isetupActiveTpl, color: _isetupActiveColor || '' };
+    if (_isetupActiveTpl === 'custom') cfg.customHtml = _isetupCustomHtml || '';
+    iframe.srcdoc = _isetupActiveTpl === 'custom' && !cfg.customHtml.trim() ? QTPL_EMPTY_PREVIEW : _isetupPreviewBlocks(PurchasePrint.preview(_isetupKind, cfg, lhOn ? _isetupLhDataUrl : null), tpl.accent, mg);
+  } else if (_isetupActiveTpl === 'custom') {
     // Custom HTML renders with sample data through the same engine as printing
     const ic = { ...live, color: _isetupActiveColor || '' };
     iframe.srcdoc = (_isetupCustomHtml || '').trim()
       ? _isetupPreviewBlocks(_qtplBuildDoc(_isetupCustomHtml, _qtplSampleInv(), ic, state.currency || ''), tpl.accent, mg)
-      : `<!DOCTYPE html><html><body style="margin:0;font-family:Arial,sans-serif;color:#64748b;background:#fff">
-<div style="padding:120px 40px;text-align:center"><div style="font-size:42px;color:#cbd5e1">&lt;/&gt;</div>
-<div style="font-size:16px;font-weight:bold;color:#334155;margin-top:12px">No custom HTML yet</div>
-<div style="font-size:13px;margin-top:8px;line-height:1.5">Upload your own .html quotation layout, write one with Edit HTML,<br>or start from the blank skeleton.</div></div></body></html>`;
+      : QTPL_EMPTY_PREVIEW;
   } else {
     // Temporarily borrow the module-level sentinels so _iTPL* functions render
     // with the live paper size / header layout / letterhead placement.
@@ -36803,10 +36819,15 @@ async function _isetupLoadLetterhead() {
   _isetupUpdatePreview();
 }
 
+// The template cards of the setup that is open
+function _isetupTemplates() {
+  return PurchasePrint.isKind(_isetupKind) ? PurchasePrint.templates(_isetupKind) : INV_TEMPLATES;
+}
+
 function _isetupRenderTpls() {
   const list = $('#isetup-tpl-list');
   if (!list) return;
-  list.innerHTML = INV_TEMPLATES.map(t => `
+  list.innerHTML = _isetupTemplates().map(t => `
     <div class="isetup-tpl-card${t.id === _isetupActiveTpl ? ' active' : ''}" data-tpl-id="${t.id}">
       <div class="isetup-tpl-swatch" style="background:${t.swatch}"></div>
       <div class="isetup-tpl-info">
@@ -36820,7 +36841,8 @@ function _isetupRenderTpls() {
 function _isetupRenderColors() {
   const list = $('#isetup-color-list');
   if (!list) return;
-  const tpl    = INV_TEMPLATES.find(t => t.id === _isetupActiveTpl) || INV_TEMPLATES[0];
+  const tpls   = _isetupTemplates();
+  const tpl    = tpls.find(t => t.id === _isetupActiveTpl) || tpls[0];
   const active = _isetupActiveColor || '';
   const opts   = [{ val: '', hex: tpl.accent, icon: 'fa-rotate-left', title: 'Template default' },
                   ...INV_COLOR_PRESETS.map(hex => ({ val: hex, hex, icon: '', title: hex }))];
@@ -36855,15 +36877,17 @@ function _isetupSyncThermalUI() {
 async function openInvoiceSetup(kind = 'invoice') {
   const modal = $('#isetup-modal');
   if (!modal) return;
-  _isetupKind = kind === 'quotation' ? 'quotation' : 'invoice';
+  const isBuy = PurchasePrint.isKind(kind);
+  _isetupKind = isBuy || kind === 'quotation' ? kind : 'invoice';
   const isQt = _isetupKind === 'quotation';
   if (isQt) await _qtSetupPull();
   const cfg = _isetupGetCfg(_isetupKind);
   _isetupActiveTpl   = cfg.template;
   _isetupActiveColor = cfg.color || null;
 
-  if ($('#isetup-hdr-title')) $('#isetup-hdr-title').textContent = isQt ? 'Quotation Setup' : 'Invoice Setup';
-  if ($('#isetup-hdr-icon'))  $('#isetup-hdr-icon').className    = isQt ? 'fa fa-file-circle-plus' : 'fa fa-file-invoice';
+  if ($('#isetup-hdr-title')) $('#isetup-hdr-title').textContent = isBuy ? 'Print Setup' : isQt ? 'Quotation Setup' : 'Invoice Setup';
+  if ($('#isetup-hdr-icon'))  $('#isetup-hdr-icon').className    = isBuy ? 'fa fa-print' : isQt ? 'fa fa-file-circle-plus' : 'fa fa-file-invoice';
+  PurchasePrint.syncWindow(_isetupKind);
 
   // Populate left panel
   if ($('#isetup-printer'))    $('#isetup-printer').value    = cfg.printer;
@@ -36885,7 +36909,9 @@ async function openInvoiceSetup(kind = 'invoice') {
   if (orientEl) orientEl.checked = true;
   _isetupSyncThermalUI();
 
+  clearTimeout(_isetupCodeTimer); // typing from the document that was open must not land here
   _isetupCustomHtml = cfg.customHtml || '';
+  _isetupFillFieldMenu();
   _isetupSetCoding(false);
 
   _isetupBlocks   = cfg.customBlocks.map(_icdNormalize);
@@ -36904,11 +36930,13 @@ async function openInvoiceSetup(kind = 'invoice') {
   if (lhEnabledEff) _isetupLoadLetterhead();
 }
 
-async function _isetupSave() {
-  const tpl   = _isetupActiveTpl;
+// What the window shows now, with the setting names used for saving
+function _isetupReadValues() {
+  // Saving right after typing: take the editor's text, the preview may still be waiting
+  if (document.querySelector('#isetup-modal .isetup-body.is-coding')) _isetupCustomHtml = $('#isetup-code-text')?.value ?? _isetupCustomHtml;
   const orient = document.querySelector('input[name="isetup-orient"]:checked')?.value || 'portrait';
-  const values = {
-    template:    tpl,
+  return {
+    template:    _isetupActiveTpl,
     color:       _isetupActiveColor || '',
     printer:     $('#isetup-printer')?.value    || 'laser_a4',
     paper:       $('#isetup-paper')?.value      || 'a4',
@@ -36923,6 +36951,12 @@ async function _isetupSave() {
     custom_html: _isetupCustomHtml || '',
     custom_blocks: _isetupBlocks.map(_icdNormalize).filter(_icdHasContent),
   };
+}
+
+async function _isetupSave() {
+  const tpl    = _isetupActiveTpl;
+  const values = _isetupReadValues();
+  if (PurchasePrint.isKind(_isetupKind)) { await PurchasePrint.save(values); return; }
   const isQt   = _isetupKind === 'quotation';
   const prefix = isQt ? 'quotation_' : 'invoice_';
   if (tpl === 'custom' && !values.custom_html.trim()) {
@@ -36979,7 +37013,7 @@ const ICD_POSITIONS = {
   'before-items': 'Above the items table',
   'after-items':  'Below the items table',
   'after-totals': 'Below the totals',
-  'bottom':       'Bottom of the invoice',
+  'bottom':       'Bottom of the page',
   'free':         'Free position',
 };
 // The layout spots a free block can be pinned to
@@ -37341,7 +37375,7 @@ function _isetupRenderBlockList() {
       <span class="isetup-cd-ico"><i class="fa ${_icdBlockIcon(b)}"></i></span>
       <div class="isetup-cd-info"><div class="isetup-cd-name">${escHtml(_icdBlockName(b))}</div><div class="isetup-cd-where">${escHtml(ICD_POSITIONS[b.pos])}${b.show ? '' : ' - hidden'}</div></div>
       <button type="button" class="isetup-cd-act" data-cd-act="up" title="Move up"${i === 0 ? ' disabled' : ''}><i class="fa fa-arrow-up"></i></button>
-      <button type="button" class="isetup-cd-act" data-cd-act="toggle" title="${b.show ? 'Hide on invoice' : 'Show on invoice'}"><i class="fa ${b.show ? 'fa-eye' : 'fa-eye-slash'}"></i></button>
+      <button type="button" class="isetup-cd-act" data-cd-act="toggle" title="${b.show ? 'Hide on print' : 'Show on print'}"><i class="fa ${b.show ? 'fa-eye' : 'fa-eye-slash'}"></i></button>
       <button type="button" class="isetup-cd-act is-danger" data-cd-act="del" title="Delete"><i class="fa fa-trash"></i></button>
     </div>`;
   }).join('');
@@ -37385,7 +37419,7 @@ function _isetupFillBlockEditor() {
     _isetupSigSizeLabel(b);
     $('#isetup-cd-sig-line').checked  = b.sig_line;
     const auto = $('#isetup-cd-sig-date option[value="auto"]');
-    if (auto) auto.textContent = _isetupKind === 'quotation' ? 'Quotation date' : 'Invoice date';
+    if (auto) auto.textContent = PurchasePrint.isKind(_isetupKind) ? PurchasePrint.dateLabel(_isetupKind) : _isetupKind === 'quotation' ? 'Quotation date' : 'Invoice date';
   }
   const nm = $('#isetup-cd-ed-name');
   if (nm) nm.textContent = 'Editing: ' + _icdBlockName(b);
@@ -37467,7 +37501,7 @@ $('#isetup-cd-tiles')?.addEventListener('click', e => {
   const tile = e.target.closest('[data-cd-preset]');
   if (!tile || tile.disabled || _isetupBlocks.length >= ICD_MAX_BLOCKS) return;
   const preset = ICD_PRESETS[tile.dataset.cdPreset] || ICD_PRESETS.blank;
-  const b = _icdNormalize(preset());
+  const b = _icdNormalize(PurchasePrint.preset(_isetupKind, tile.dataset.cdPreset) || preset());
   _isetupBlocks.push(b);
   _isetupSelectBlock(b.id);
   _isetupBlocksChanged(true);
@@ -37854,10 +37888,10 @@ const QTPL_FIELDS = [
   { group: 'Customer', items: [
     ['customer_name', 'Name'], ['customer_contact', 'Contact person'], ['customer_address', 'Address'], ['customer_phone', 'Phone'], ['customer_email', 'Email'],
   ] },
-  { group: 'Prepared by — wrap in {{#has_prepared_by}}', items: [
+  { group: 'Prepared by - wrap in {{#has_prepared_by}}', items: [
     ['prepared_by_name', 'Name'], ['prepared_by_designation', 'Designation'], ['prepared_by_phone', 'Contact number'],
   ] },
-  { group: 'Approved by — wrap in {{#has_approved_by}}', items: [
+  { group: 'Approved by - wrap in {{#has_approved_by}}', items: [
     ['__approved_block', '↳ Whole "Approved By" block (signature, name, designation, mobile)'],
     ['approved_by_signature', 'Signature image (inserts an <img> block)'],
     ['approved_by_name', 'Name'], ['approved_by_designation', 'Designation'], ['approved_by_phone', 'Mobile number'],
@@ -37869,7 +37903,7 @@ const QTPL_FIELDS = [
     ['subtotal', 'Subtotal'], ['discount', 'Discount'], ['tax_amount', 'Tax / VAT'], ['total', 'Grand total'],
     ['tax_rate', 'Tax rate %'], ['currency', 'Currency'],
   ] },
-  { group: 'Line items — inside {{#items}}', items: [
+  { group: 'Line items - inside {{#items}}', items: [
     ['no_padded', 'Line no. (01)'], ['name', 'Item name (1st line)'], ['details', 'Item details (other lines + note)'], ['note', 'Item note only'],
     ['qty', 'Quantity'], ['unit_price', 'Unit price'], ['net', 'Price after discount'], ['tax', 'Tax'], ['total', 'Line total incl. tax'],
   ] },
@@ -38065,7 +38099,12 @@ function _qtplWithApprovedBlock(html) {
 }
 
 function _qtplBuildDoc(html, inv, ic, cur) {
-  const out = _qtplRenderNodes(_qtplParse(_qtplWithApprovedBlock(_qtplSanitize(html))).children, [_qtplData(inv, ic, cur)]);
+  return _qtplRender(_qtplWithApprovedBlock(html), _qtplData(inv, ic, cur), ic);
+}
+
+// Fills a custom template with its data; purchase orders and GRNs bring their own data
+function _qtplRender(html, data, ic) {
+  const out = _qtplRenderNodes(_qtplParse(_qtplSanitize(html)).children, [data]);
   // Paper size from the setup goes first so the template's own @page can still override it
   const pageCss = `<style>${_isetupPageAtCss(_isetupGeom(ic))}</style>`;
   if (/<head\b[^>]*>/i.test(out)) return out.replace(/<head\b[^>]*>/i, h => h + pageCss);
@@ -38172,7 +38211,9 @@ function _isetupSyncCustomUI() {
 function _isetupSetCoding(on) {
   const body = document.querySelector('#isetup-modal .isetup-body');
   if (!body) return;
+  const was = body.classList.contains('is-coding');
   body.classList.toggle('is-coding', !!on);
+  if (was !== !!on) setTimeout(_isetupResetView, 0); // the preview column changed width
   if (on) {
     const ta = $('#isetup-code-text');
     if (ta) { ta.value = _isetupCustomHtml; ta.focus(); ta.setSelectionRange(0, 0); ta.scrollTop = 0; }
@@ -38205,18 +38246,26 @@ function _isetupApplyCustomHtml(html, msg) {
   if (msg) toast(msg, 'success');
 }
 
+// The "Insert field" menu of the HTML editor, for the document that is open
+function _isetupFillFieldMenu() {
+  const ph = $('#isetup-code-ph');
+  if (!ph) return;
+  const groups = PurchasePrint.isKind(_isetupKind) ? PurchasePrint.fields(_isetupKind) : QTPL_FIELDS;
+  ph.innerHTML = '<option value="">Insert field…</option>' +
+      '<option value="__items">↳ Line-item loop block</option>' +
+      groups.map(g => `<optgroup label="${escAttr(g.group)}">${g.items.map(([k, lbl]) =>
+        `<option value="${k}">${escHtml(lbl)}${k.startsWith('__') ? '' : ` - {{${k}}}`}</option>`).join('')}</optgroup>`).join('');
+}
+
 (function _isetupBindCustom() {
   const ph = $('#isetup-code-ph');
   if (ph) {
-    ph.innerHTML = '<option value="">Insert field…</option>' +
-      '<option value="__items">↳ Line-item loop block</option>' +
-      QTPL_FIELDS.map(g => `<optgroup label="${escAttr(g.group)}">${g.items.map(([k, lbl]) =>
-        `<option value="${k}">${escHtml(lbl)} — {{${k}}}</option>`).join('')}</optgroup>`).join('');
     ph.addEventListener('change', () => {
       const k = ph.value;
       ph.value = '';
       if (!k) return;
-      _isetupCodeInsert(k === '__items'
+      const own = PurchasePrint.fieldBlock(_isetupKind, k);
+      _isetupCodeInsert(own ? own : k === '__items'
         ? '{{#items}}\n<tr><td>{{no}}</td><td>{{name}}</td><td>{{qty}}</td><td>{{unit_price}}</td><td>{{total}}</td></tr>\n{{/items}}'
         : k === 'approved_by_signature'
           ? '{{#has_approved_by_signature}}<img src="{{approved_by_signature}}" alt="Signature" style="display:block;max-height:60px;max-width:180px;margin:4px 0">{{/has_approved_by_signature}}'
@@ -38276,12 +38325,12 @@ function _isetupApplyCustomHtml(html, msg) {
     const res = await window.electronAPI.readTextFile(pick.filePaths[0]);
     if (!res?.ok) { toast(res?.error || 'Could not read the file', 'error'); return; }
     if (!/<[a-z!][\s\S]*>/i.test(res.content || '')) { toast('That file does not look like HTML', 'error'); return; }
-    if (res.content.length > QTPL_MAX_HTML) { toast(`HTML template is too large (max ${QTPL_MAX_HTML.toLocaleString()} characters) — link images from File Manager instead of embedding them`, 'error'); return; }
-    _isetupApplyCustomHtml(res.content, `Loaded ${pick.filePaths[0].split(/[\\/]/).pop()} — Save Setup to keep it`);
+    if (res.content.length > QTPL_MAX_HTML) { toast(`HTML template is too large (max ${QTPL_MAX_HTML.toLocaleString()} characters) - link images from File Manager instead of embedding them`, 'error'); return; }
+    _isetupApplyCustomHtml(res.content, `Loaded ${pick.filePaths[0].split(/[\\/]/).pop()} - Save Setup to keep it`);
   });
 
   $('#isetup-custom-download')?.addEventListener('click', () => {
-    const name = (_isetupKind === 'quotation' ? 'quotation' : 'invoice') + '-template.html';
+    const name = ({ quotation: 'quotation', po: 'purchase-order', grn: 'grn' }[_isetupKind] || 'invoice') + '-template.html';
     const url  = URL.createObjectURL(new Blob([_isetupCustomHtml], { type: 'text/html' }));
     const a    = Object.assign(document.createElement('a'), { href: url, download: name });
     document.body.appendChild(a);
@@ -38293,14 +38342,15 @@ function _isetupApplyCustomHtml(html, msg) {
   $('#isetup-custom-starter')?.addEventListener('change', async e => {
     const key = e.target.value;
     e.target.value = '';
-    if (!QTPL_STARTERS[key]) return;
+    const starter = PurchasePrint.starter(_isetupKind) || QTPL_STARTERS[key];
+    if (!key || !starter) return;
     const ok = !(_isetupCustomHtml || '').trim() || await _isetupConfirm({
       title: 'Replace the current HTML?',
       message: 'Your current custom HTML in this setup will be replaced by the starter layout. Download it first if you want to keep a copy.',
       confirmText: '<i class="fa fa-rotate"></i> Replace',
       icon: 'fa-triangle-exclamation',
     });
-    if (ok) _isetupApplyCustomHtml(QTPL_STARTERS[key], 'Starter loaded — Save Setup to keep it');
+    if (ok) _isetupApplyCustomHtml(starter, 'Starter loaded - Save Setup to keep it');
   });
 })();
 

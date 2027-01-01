@@ -24678,6 +24678,18 @@ button.mp-row-del:hover { color: #dc2626; background: color-mix(in srgb, #dc2626
   cursor: pointer; font-size: 16px; color: var(--text-muted); display: flex; align-items: center; justify-content: center;
 }
 .isetup-close:hover { background: var(--surface2); color: var(--text); }
+/* Purchase Order | GRN switch (Inventory > Print Setup) */
+.isetup-kind-seg { display: flex; gap: 2px; padding: 3px; border-radius: 9px; background: var(--surface2); border: 1px solid var(--border); }
+.isetup-kind-seg button {
+  padding: 6px 16px; border: none; border-radius: 7px; background: none; cursor: pointer;
+  font-size: 12px; font-weight: 600; color: var(--text-muted); font-family: inherit; white-space: nowrap;
+}
+.isetup-kind-seg button i { margin-right: 5px; }
+.isetup-kind-seg button:hover { color: var(--text); }
+.isetup-kind-seg button.on { background: var(--surface); color: var(--accent); box-shadow: 0 1px 3px rgba(0,0,0,.16); }
+.isetup-kind-seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.isetup-show-row { padding: 5px 0; }
+.isetup-show-row.is-off { opacity: .45; cursor: default; }
 /* 3-column body */
 .isetup-body {
   display: grid; grid-template-columns: 290px 1fr 272px;
