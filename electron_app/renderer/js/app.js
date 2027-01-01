@@ -69015,7 +69015,7 @@ async function submitDsCreate() {
 
     _mailConvReplySubject = data.reply_subject || '';
 
-    $('#mail-conv-title').textContent    = data.contact_name || data.contact_email || '—';
+    $('#mail-conv-title').textContent    = data.contact_name || data.contact_email || '-';
     $('#mail-conv-subtitle').textContent = (data.contact_name && data.contact_name !== data.contact_email) ? data.contact_email : '';
 
     // Render chat bubbles
@@ -69026,7 +69026,7 @@ async function submitDsCreate() {
     } else {
       bubbles.innerHTML = msgs.map(m => {
         const isOut   = m.direction === 'outbound';
-        const sender  = isOut ? 'You' : (m.from_name || m.from_address || '—');
+        const sender  = isOut ? 'You' : (m.from_name || m.from_address || '-');
         let bodyHtml  = '';
         if (m.body_html) {
           bodyHtml = `<div class="chat-bubble__body">${m.body_html}</div>`;
@@ -69059,14 +69059,14 @@ async function submitDsCreate() {
           <div class="mail-conv-sidebar__title"><i class="fa fa-user"></i> Customer</div>
           <div style="font-size:13.5px;font-weight:700">${_esc2(c.name)}</div>
           <div style="font-size:12px;color:var(--text-muted);margin-top:3px">${_esc2(c.email || '')}</div>
-          ${c.phone ? `<div style="font-size:12px;color:var(--text-muted);margin-top:2px"><i class="fa fa-phone" style="font-size:10px"></i> ${_esc2(c.phone)}</div>` : ''}
+          ${c.phone ? `<div class="mail-conv-extra" style="font-size:12px;color:var(--text-muted);margin-top:2px"><i class="fa fa-phone" style="font-size:10px"></i> ${_esc2(c.phone)}</div>` : ''}
         </div>`;
     } else {
       sidebar.innerHTML = `
         <div class="mail-conv-sidebar__section">
           <div class="mail-conv-sidebar__title"><i class="fa fa-user"></i> Contact</div>
           <div style="font-size:12px;color:var(--text-muted)">${_esc2(data.contact_email || '')}</div>
-          <div style="font-size:11px;color:var(--text-muted);margin-top:6px">Not linked to a customer.</div>
+          <div class="mail-conv-extra" style="font-size:11px;color:var(--text-muted);margin-top:6px">Not linked to a customer.</div>
         </div>`;
     }
   }
@@ -69377,7 +69377,7 @@ async function submitDsCreate() {
       frag.appendChild(n);
     }
     wrap.insertBefore(frag, input);
-    input.placeholder = _mailToList.length ? '' : 'Type an email and press Enter, or pick contacts';
+    input.placeholder = _mailToList.length ? '' : PHONE_SCREEN.matches ? 'Add email' : 'Type an email and press Enter, or pick contacts';
   }
 
   // Turns whatever is typed/pasted in the To input into chips.
@@ -69416,6 +69416,9 @@ async function submitDsCreate() {
       input.focus();
     });
   })();
+
+  PHONE_SCREEN.addEventListener('change', renderMailTo);
+  renderMailTo();
 
   // Picker modal: Customers / Users / HR Staff (staff tab only when HR is enabled).
   const _mailRecip = { type: 'customers', q: '', rows: [], selected: new Map(), staffEnabled: false, seq: 0 };

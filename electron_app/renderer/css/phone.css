@@ -143,6 +143,7 @@
   .phone-row-main b { font-size: 14.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .phone-row-main small { font-size: 12.5px; color: var(--text-muted); }
   .phone-row-end { font-size: 14.5px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .phone-row-count { flex-shrink: 0; min-width: 22px; height: 22px; padding: 0 7px; box-sizing: border-box; border-radius: 11px; background: #dc2626; color: #fff; font-size: 12px; font-weight: 700; line-height: 22px; text-align: center; }
   .phone-row > .fa-chevron-right { font-size: 12px; color: var(--text-light); }
   .phone-more-extra { margin-top: 16px; }
   .phone-tile:active, .phone-quick button:active, .phone-row:active { opacity: .65; }
@@ -1341,16 +1342,6 @@
   .att-drawer-body { padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
   .att-drawer-body > .btn-secondary { flex-shrink: 0; justify-content: center; min-height: 46px; border-radius: 14px; }
 
-  /* ── Mail: write a message ── */
-  .mail-compose-scroll { padding: 4px 16px 20px !important; }
-  .mail-compose-toolbar { flex-wrap: wrap !important; }
-  .mail-compose-title { flex: 1 0 100% !important; }
-  .mail-compose-toolbar .mail-mac-btn { flex: 1 1 auto !important; justify-content: center !important; min-height: 40px !important; }
-  .mail-compose-field--tokens { flex-wrap: wrap !important; padding-block: 10px !important; }
-  .mail-compose-field--tokens .mail-token-chips { flex: 1 0 100% !important; }
-  .mail-compose-field--tokens .mail-compose-tokens-hint { order: -1 !important; margin-left: auto !important; }
-  .mail-compose-field--tokens .mail-compose-label { order: -2 !important; }
-
   /* ── Team inbox: folders on top, then the list or the open conversation ── */
   #mp-inbox-view > div:has(> .mp-ib-nav) { flex-direction: column; gap: 10px; }
   .mp-ib-nav { flex-direction: row; align-items: center; gap: 8px; width: auto; overflow: auto hidden; scrollbar-width: none; }
@@ -1466,7 +1457,6 @@
   #panel-hotel .hfd-tabs { flex: 1 1 100%; }
   #panel-hotel .hfd-tabs > .rst-status-tab { flex: 1 0 auto; padding-left: 8px; padding-right: 8px; }
   #panel-hotel .htl-toolbar > .finance-create-btn { flex: 1 1 auto; justify-content: center; }
-  #hotel-rooms-view .htl-toolbar > .htl-btn { flex: 1 1 40%; justify-content: center; }
 
   /* ── Hotel lists: cards on the grey page, like the other lists ── */
   #panel-hotel > div, #panel-hotel .finance-cards-wrap { background: var(--bg); }

@@ -241,7 +241,7 @@
         type: 'button',
         className: 'phone-row',
         onclick: () => { setMore(false); page.click(); },
-      }, el('span', { className: 'phone-row-main', textContent: page.textContent.trim() }), icon('fa fa-chevron-right')))));
+      }, el('span', { className: 'phone-row-main', textContent: page.querySelector('span').textContent.trim() }), ...countOf(page), icon('fa fa-chevron-right')))));
       more.scrollTop = 0;
       return;
     }
@@ -266,6 +266,12 @@
         row('fa fa-folder-open', 'File menu', () => { setMore(false); openBackstage('new'); })),
     );
     more.scrollTop = 0;
+  }
+
+  /** The number of a page, e.g. guests to check in. Not part of its name. */
+  function countOf(page) {
+    const badge = page.querySelector('.sb-sub-badge');
+    return badge && !badge.hidden && /\d/.test(badge.textContent) ? [el('span', { className: 'phone-row-count', textContent: badge.textContent })] : [];
   }
 
   function pagesOf(tab) {
@@ -600,8 +606,8 @@
     '.qt-chips', '.sinst-chips', '.po-status-filter', '.grn-payment-filter', '#inv-cat-filter', '.svc-chip-bar', '.job-chipbar', '.jobst-flow', '.jd-window .crm-rep-groups',
     '.srp-reports', '.srp-tabs', '#panel-finance .inv-tabs', '.crm-relation-bar .inv-tabs', '.crm-pipe-filters', '#crm-dash-range', '.crm-dash-more', '.crm-dash-jump', '.crm-rep-ranges', '.crm-rep-side-scroll', '.crm-ws-tabs', '#crm-inq-tabs', '#crm-fu-status',
     '.mac-side-list', '.psm-nav', '.osm-nav', '.mp-ib-nav', '.mp-cal-stats', '.prod-modal-tabs', '.rst-mi-right-tabs', '.csv-step-track',
-    '.dim-steps', '#backstage-sidebar', '#panel-hotel .htl-seg', '#panel-hotel .rst-status-tabs', '.rrp-pages', '#panel-restaurant .rst-status-tabs', '.kds-filter-tabs', '#rst-om-cat-tabs', '.mds-nav', '#ecom-ord-chips', '.ecom-gw-chips',
-    '#panel-hr .inv-tabs', '#panel-hr .att-presets', '#att-kpis', '#att-chips', '#dst-tpl-filters', '#dst-tpl-grid', '.dst-tips',
+    '.dim-steps', '#backstage-sidebar', '#panel-hotel .htl-seg', '.htl-tools', '#panel-hotel .rst-status-tabs', '.rrp-pages', '#panel-restaurant .rst-status-tabs', '.kds-filter-tabs', '#rst-om-cat-tabs', '.mds-nav', '#ecom-ord-chips', '.ecom-gw-chips',
+    '#panel-hr .inv-tabs', '#panel-hr .att-presets', '#att-kpis', '#att-chips', '.mail-cat-chips', '#dst-tpl-filters', '#dst-tpl-grid', '.dst-tips',
   ].join(',');
   const SIZE = 20; // same as .phone-arrow in css/phone.css
   const arrows = new Map(); // row -> { left, right }

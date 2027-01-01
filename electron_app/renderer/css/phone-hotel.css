@@ -1,0 +1,110 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   Hotel on a phone: overview, front desk, reservations, housekeeping, guest
+   requests, tours, companies, rooms, reports and their windows. Loaded after
+   the other phone files; the same 640px limit, so the desktop app is not touched.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+@media (max-width: 640px) {
+  /* ── Toolbars: search with the + beside it, so the list gets the room ── */
+  #panel-hotel .htl-toolbar input:placeholder-shown { text-overflow: ellipsis; }
+  #panel-hotel .htl-toolbar > .htl-seg { border: 0; border-radius: 12px; background: var(--surface3); }
+  #panel-hotel .htl-toolbar:not(:has(.hcl-nav)) > .htl-seg { flex: 1 1 100%; }
+  #panel-hotel .htl-toolbar > .htl-seg > * { flex: 1 0 auto; justify-content: center; min-height: 34px; padding: 0 12px; }
+  #panel-hotel .htl-toolbar > .finance-search-wrap:not([hidden]) { flex: 1 1 0; min-width: calc(100% - 56px); }
+  #panel-hotel .htl-toolbar > .finance-search-wrap:not([style*="none"], [hidden]) ~ .finance-create-btn:not(#hpb-report, #hfd-walkin),
+  #hotel-rooms-view .htl-toolbar > .finance-create-btn {
+    flex: 0 0 46px; width: 46px; height: 46px; padding: 0; gap: 0; justify-content: center; border-radius: 14px; font-size: 0;
+  }
+  #panel-hotel .htl-toolbar > .finance-search-wrap:not([style*="none"], [hidden]) ~ .finance-create-btn:not(#hpb-report, #hfd-walkin) :is(i, span),
+  #hotel-rooms-view .htl-toolbar > .finance-create-btn :is(i, span) { margin: 0; font-size: 0; }
+  #panel-hotel .htl-toolbar > .finance-search-wrap:not([style*="none"], [hidden]) ~ .finance-create-btn:not(#hpb-report, #hfd-walkin) i,
+  #hotel-rooms-view .htl-toolbar > .finance-create-btn i { font-size: 17px; }
+  /* Walk-in keeps its name: a + alone reads as a new booking */
+  #panel-hotel #hotel-desk-view .htl-toolbar > .finance-search-wrap { min-width: 0; }
+  #hotel-desk-view .htl-toolbar > #hfd-walkin { flex: none; height: 46px; margin: 0; padding: 0 14px; border-radius: 14px; }
+
+  /* Reservations: source and import share the row under the search */
+  #hotel-bookings-view .htl-toolbar > :is(#hbk-source, .ss, #hbk-import) { order: 2; flex: 1 1 0; width: 0; min-width: 0; max-width: none; height: 42px; margin: 0; }
+  #hotel-bookings-view .htl-toolbar > .ss .ss-trigger { width: 100%; height: 42px; border-color: transparent; border-radius: 12px; }
+  #hotel-bookings-view .htl-toolbar > #hbk-import { justify-content: center; padding: 0 8px; border-radius: 12px; white-space: nowrap; }
+
+  /* Tours asked for from a room: a new row, the + stays beside the search */
+  #hotel-tours-view .htl-toolbar > #hta-btn { order: 2; flex: 1 1 100%; justify-content: center; height: 42px; margin: 0; border-radius: 12px; }
+
+  /* Cleaning history: the dates use the whole row */
+  #hotel-housekeeping-view .htl-toolbar > .finance-search-wrap { min-width: 100%; }
+  #hotel-housekeeping-view .htl-toolbar > :is(#hch-period, .ss):not([hidden]) { flex: 1 1 100%; max-width: none; }
+  #hotel-housekeeping-view .htl-toolbar > .ss .ss-trigger { width: 100%; height: 42px; border-color: transparent; border-radius: 12px; }
+  #hotel-housekeeping-view .htl-toolbar > span:has(> #hch-custom:not([hidden])):not([hidden]) { flex: 1 1 100%; }
+  :is(#hch-custom, #hre-custom):not([hidden]) { display: flex; flex: 1 1 100%; gap: 8px; font-size: 13px; }
+  :is(#hch-custom, #hre-custom) input { flex: 1 1 0; width: 0; height: 42px; padding: 0 10px; border-color: transparent; border-radius: 12px; }
+  #hotel-housekeeping-view .hhk-daily:not([hidden]) { flex: 1 1 100%; min-height: 32px; font-size: 14px; }
+
+  /* Rooms & Rates: the settings are one row that scrolls sideways (arrows: js/phone.js) */
+  #hotel-rooms-view .htl-tools { order: 2; display: flex; flex: 1 1 100%; gap: 8px; min-width: 0; overflow: auto hidden; scrollbar-width: none; }
+  #hotel-rooms-view .htl-tools::-webkit-scrollbar { display: none; }
+  #hotel-rooms-view .htl-tools > .htl-btn { flex: none; height: 40px; padding: 0 14px; border-color: transparent; border-radius: 12px; font-size: 13px; white-space: nowrap; }
+  #hotel-rooms-view .htl-tools > .htl-btn i { margin-right: 5px; color: var(--accent); }
+  #hotel-rooms-view .htl-toolbar > #htl-search-wrap[style*="none"] ~ .htl-tools { order: 0; flex: 1 1 0; }
+  #hotel-rooms-view .htl-toolbar > #htl-search-wrap[style*="none"] ~ .htl-tools > .htl-btn { height: 46px; }
+
+  /* Reports: dates and download on one row, the time of the numbers under it */
+  #hotel-reports-view .rrp-toolbar > .rrp-pages { flex: 1 1 100%; }
+  #hotel-reports-view .rrp-toolbar > :is(select, .ss) { flex: 1 1 0; width: 0; min-width: 0; max-width: none; }
+  #hotel-reports-view .rrp-toolbar > .ss .ss-trigger { width: 100%; height: 42px; border-color: transparent; border-radius: 12px; }
+  #hotel-reports-view .rrp-dl { flex: none; }
+  #hre-download { height: 42px; padding: 0 14px; border-color: transparent; border-radius: 12px; }
+  #hotel-reports-view .rrp-dl-menu button { min-height: 44px; font-size: 14px; }
+  #hre-custom { order: 2; }
+  #hre-live { order: 3; flex: 1 1 100%; margin: 0; }
+  #hre-live:empty { display: none; }
+
+  /* ── Status chips: big enough for a finger ── */
+  #panel-hotel .rst-status-tabs:not(.hfd-tabs) { gap: 8px; padding: 0 16px 12px; scrollbar-width: none; }
+  #panel-hotel .rst-status-tabs:not(.hfd-tabs)::-webkit-scrollbar { display: none; }
+  #panel-hotel .rst-status-tabs:not(.hfd-tabs) > .rst-status-tab { height: 34px; padding: 0 14px; border-color: transparent; border-radius: 17px; font-size: 13px; }
+  #panel-hotel .rst-status-tabs:not(.hfd-tabs) > .rst-status-tab:not(.active) { background: var(--surface); }
+
+  /* ── Lists: the same edges as the toolbar ── */
+  #panel-hotel .finance-cards-area { padding: 2px 16px 16px; }
+  #panel-hotel .finance-cards-area .htl-hint { margin: 2px 0 10px; }
+  #panel-hotel .htl-card-name { white-space: normal; overflow-wrap: anywhere; }
+  #panel-hotel :is(.htl-card, .htl-table) .htl-btn.is-icon { width: 40px; height: 40px; border-radius: 10px; font-size: 14px; }
+  #panel-hotel .finance-footer { height: auto; min-height: 0; padding: 6px 16px 10px; line-height: 1.4; }
+  #panel-hotel .finance-footer:has(> .htl-pager:only-child:empty) { display: none; }
+  #panel-hotel .htl-pager { gap: 8px; }
+  #panel-hotel .htl-pager-nav button { min-width: 36px; height: 36px; border-radius: 10px; }
+  #panel-hotel .htl-pager-size { margin-left: auto; gap: 0; font-size: 0; } /* the word Show would need a second row */
+  #panel-hotel .htl-pager-size select { height: 36px; border-radius: 10px; }
+
+  /* ── Overview: number tiles two by two ── */
+  #htv-page { padding: 8px 16px 28px; }
+  #htv-page .htv-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  #htv-page .htv-card { flex-direction: column; align-items: flex-start; gap: 10px; }
+  #htv-page .htv-card .htv-card-text { flex: none; width: 100%; }
+  #htv-page .htv-card .htv-go { display: none; }
+  #htv-page .htv-card:last-child:nth-child(odd) { grid-column: 1 / -1; flex-direction: row; align-items: center; }
+  #htv-page .htv-card:last-child:nth-child(odd) .htv-card-text { flex: 1; width: auto; }
+
+  /* ── Front desk: a phone has no hover, so the small buttons show their name ── */
+  #hfd-list .htl-card-acts { gap: 8px; }
+  #hfd-list .htl-btn.is-wide { height: 44px; border-radius: 12px; font-size: 14px; }
+  #hfd-list .htl-btn.is-icon {
+    display: flex; flex: 1 1 calc(33.333% - 6px); flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+    width: auto; min-width: 0; height: 58px; padding: 0 4px; border-radius: 12px; font-size: 15px;
+  }
+  #hfd-list .htl-btn.is-icon::after { content: attr(aria-label); max-width: 100%; font-size: 11px; font-weight: 500; line-height: 1.15; white-space: normal; }
+  #hfd-list .hfd-code { min-height: 32px; padding: 3px 10px; }
+
+  /* ── Windows ── */
+  .hbk-stepper { border-radius: 10px; }
+  .hbk-stepper button { width: 42px; height: 38px; border-radius: 10px; font-size: 12px; }
+  .hbk-stepper b { min-width: 30px; font-size: 15px; }
+  /* The window scrolls: a second scroll inside it traps the finger */
+  .mac-window :is(.hto-picks, .hin-picks, .hin-stays, .hbl-items, .hco-prices, .hbk-packs.hgp-rooms) { max-height: none; overflow: visible; }
+
+  /* Guests in the hotel */
+  #htv-title { font-size: 15px; line-height: 1.25; white-space: normal; }
+  .htv-tools { padding: 12px 16px; }
+  .htv-tools input { flex: 1 1 100%; width: 100%; margin: 0; }
+}

@@ -132,6 +132,10 @@ body.dark :is(#panel-mail, .tgd-mail) .mail-compose-toolbar { background: #32323
 }
 :is(#panel-mail, .tgd-mail) .mail-compose-body::placeholder { color: color-mix(in srgb, var(--mac-muted) 70%, transparent); }
 
+/* Nothing in the window may shrink: a wrapped row (people, chips, files) would lie over the next one. The page scrolls instead. */
+#panel-mail .mail-compose-window { flex: 1 0 auto; }
+#panel-mail :is(.mail-compose-toolbar, .mail-compose-field, .mail-compose-attachments) { flex-shrink: 0; }
+
 /* To: recipient chips + inline input + Contacts picker button */
 :is(#panel-mail, .tgd-mail) .mail-compose-field--to { align-items: flex-start; padding: 5px 0; }
 :is(#panel-mail, .tgd-mail) .mail-compose-field--to .mail-compose-label { line-height: 30px; }

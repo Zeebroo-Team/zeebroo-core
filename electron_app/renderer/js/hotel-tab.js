@@ -174,6 +174,7 @@ window.HotelTab = (() => {
       b.style.display = allowed(b.dataset.hotel) ? '' : 'none';
     });
     movePill();
+    if (PHONE_SCREEN.matches) $('#htl-subnav-track .fin-subnav-btn.active').scrollIntoView({ inline: 'center', block: 'nearest' }); // also when opened from an alert
     Object.keys(VIEWS).forEach(v => { $(`#hotel-${v}-view`).style.display = v === view ? 'flex' : 'none'; });
     _sbSync();
     VIEWS[view].part().load();
