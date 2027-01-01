@@ -120,7 +120,7 @@ ${look}
     let next = IDLE_MS;
     try {
       const id = state.config?.business_id;
-      if (!id) next = LIVE_MS; // not signed in yet
+      if (!id || !_feat.applied) next = LIVE_MS; // not signed in yet, or the plan's features are still loading
       else if (!hasFeature('hotel_management')) { window.HotelFood.count(0); window.HotelTourAsk.count(0); }
       else if (['hotel_front_desk', 'hotel_housekeeping', 'rst_pos', 'hotel_tours'].some(hasMemberPerm)) {
         const res = await API.hotelGuestNews().catch(() => ({ status: 0 }));

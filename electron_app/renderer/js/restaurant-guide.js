@@ -6,8 +6,9 @@
    Nothing in here changes data or opens other screens. It only explains.
 
    - Opens by itself the first time each tab is opened (per business).
-   - "Remind me later" / close: shows again on the next sign-in.
-   - "Don't show again": never opens by itself again.
+   - Once shown, it never opens by itself again, however it is closed (X, Esc,
+     click outside, "Don't show again", or a refresh while it is open).
+   - Only "Remind me later" shows it again, the next time the app is opened.
    - The "Guide" ribbon button opens it any time.
 
    Icons are read from the real ribbon buttons, so the guide always shows the
@@ -607,9 +608,9 @@
     // `state` is a top-level const in app.js: shared script scope, not on window
     try { return (typeof state !== 'undefined' && state._bizId) || 'default'; } catch (_) { return 'default'; }
   }
-  // localStorage: 'seen' after finishing, 'never' after Don't show again.
+  // localStorage: 'seen' once shown, 'never' after Don't show again or close.
   function _rgdKey(tab) { return 'rst_guide_' + tab + '_' + _rgdBiz(); }
-  // sessionStorage: shown already this sign-in (Remind me later / close).
+  // sessionStorage: shown already this sign-in (Remind me later).
   function _rgdSessionKey(tab) { return 'rst_guide_session_' + tab + '_' + _rgdBiz(); }
 
   function _rgdEsc(s) {
@@ -649,7 +650,7 @@
         </div>
         <div class="rgd-footer">
           <div class="rgd-footer-dismiss">
-            <button class="rgd-link-btn" id="rgd-later" title="Close now and show again next time you sign in"><i class="fa fa-clock"></i> Remind me later</button>
+            <button class="rgd-link-btn" id="rgd-later" title="Close now and show again next time you open the app"><i class="fa fa-clock"></i> Remind me later</button>
             <button class="rgd-link-btn" id="rgd-never" title="Stop opening this guide by itself. You can still open it from the ? button at the right end of the tab bar."><i class="fa fa-eye-slash"></i> Don't show again</button>
           </div>
           <div class="rgd-footer-right">
@@ -661,7 +662,7 @@
       </div>`;
     document.body.appendChild(el);
 
-    el.querySelector('#rgd-close').addEventListener('click', () => _rgdClose('later'));
+    el.querySelector('#rgd-close').addEventListener('click', () => _rgdClose('never'));
     el.querySelector('#rgd-zoom').addEventListener('click', _rgdToggleZoom);
     // Double-click the title bar to zoom, like a macOS window
     el.querySelector('.rgd-titlebar').addEventListener('dblclick', e => { if (!e.target.closest('button')) _rgdToggleZoom(); });
@@ -677,10 +678,10 @@
       const b = e.target.closest('[data-rgd-step]');
       if (b) _rgdGo(Number(b.dataset.rgdStep));
     });
-    el.addEventListener('mousedown', e => { if (e.target === el) _rgdClose('later'); });
+    el.addEventListener('mousedown', e => { if (e.target === el) _rgdClose('never'); });
     document.addEventListener('keydown', e => {
       if (!_rgd.open) return;
-      if (e.key === 'Escape') { e.preventDefault(); _rgdClose('later'); }
+      if (e.key === 'Escape') { e.preventDefault(); _rgdClose('never'); }
       else if (e.key === 'ArrowRight' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '')) el.querySelector('#rgd-next').click();
       else if (e.key === 'ArrowLeft'  && _rgd.step > 0) _rgdGo(_rgd.step - 1);
     });
@@ -918,7 +919,11 @@
     el.querySelector('#rgd-brand-text').textContent = GUIDES[tab].title;
     el.querySelector('#rgd-brand-icon').className = 'fa ' + GUIDES[tab].brandIcon;
     el.style.display = 'flex';
-    try { sessionStorage.setItem(_rgdSessionKey(tab), '1'); } catch (_) {}
+    try {
+      sessionStorage.setItem(_rgdSessionKey(tab), '1');
+      // Saved now, not on close, so a refresh or restart does not show it again
+      if (!localStorage.getItem(_rgdKey(tab))) localStorage.setItem(_rgdKey(tab), 'seen');
+    } catch (_) {}
     _rgdGo(0, 'next');
     _rgdHideTip();
     if (!_rgdReduce()) {
@@ -939,7 +944,8 @@
     setTimeout(() => el.querySelector('#rgd-next')?.focus({ preventScroll: true }), 60);
   }
 
-  // how: 'later' (show again next sign-in), 'never', 'seen' (finished)
+  // how: 'later' (show again next time the app opens), 'never' (also X, Esc,
+  // click outside), 'seen' (finished)
   // The window shrinks into the ? button on the tab bar, then the button
   // glows and takes focus so the user sees where to open it again.
   function _rgdClose(how) {
@@ -948,6 +954,7 @@
     try {
       if (how === 'never') localStorage.setItem(_rgdKey(_rgd.tab), 'never');
       else if (how === 'seen') localStorage.setItem(_rgdKey(_rgd.tab), 'seen');
+      else localStorage.removeItem(_rgdKey(_rgd.tab));
     } catch (_) {}
     const el = _rgd.el, card = el.querySelector('.rgd-card');
     const launcher = _rgdLauncher(_rgd.tab);
@@ -997,8 +1004,8 @@
     _rgdTipTimer = setTimeout(_rgdHideTip, 3800);
   }
 
-  // Called by activateTab: opens once, unless finished, dismissed, or already
-  // shown this sign-in. Waits if another full-screen window is open.
+  // Called by activateTab: opens once, unless it was shown before. After
+  // Remind me later it waits for the next time the app is opened. Waits if another full-screen window is open.
   function rstGuideMaybeOpen(tab) {
     if (!GUIDES[tab] || _rgd.open) return;
     try {

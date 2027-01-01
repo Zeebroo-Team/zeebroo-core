@@ -494,7 +494,7 @@
   // A module outside the current package (403 feature_not_in_plan, api.js) — explain instead of failing silently.
   // Only when the user is on that module's own tab: background loads from other screens
   // (Home stats, badges, prefetch) just get no data - they shouldn't pop an error.
-  const FEATURE_TABS = { crm: 'crm', ecommerce: 'ecommerce', mail: 'mail', automation_editor: 'automations' };
+  const FEATURE_TABS = { crm: 'crm', ecommerce: 'ecommerce', mail: 'mail', automation_editor: 'automations', hotel_management: 'hotel' };
   let lastFeatureToast = 0;
   window.addEventListener('api-feature-not-in-plan', (e) => {
     const tab = FEATURE_TABS[e.detail?.feature];
