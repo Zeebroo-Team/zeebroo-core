@@ -67,6 +67,8 @@ class HotelGuestPageService
             'bill'     => (bool) ($saved['bill'] ?? false),
             // Paid services are chosen by hand: some, such as a late fee, are not for guests to order
             'item_ids' => array_values(array_intersect($items->pluck('id')->all(), $saved['item_ids'] ?? $items->where('kind', '!=', 'paid')->pluck('id')->all())),
+            'quick'    => GuestPageCatalog::quick($saved['quick'] ?? null),
+            'quick_own' => GuestPageCatalog::quickOwn($saved['quick_own'] ?? null),
             // Null: the standard look, until the hotel chooses a template
             'design'   => is_array($saved['design'] ?? null) ? GuestPageCatalog::clean($saved['design']) : null,
             'card'     => GuestPageCatalog::card($saved['card'] ?? null),
@@ -90,6 +92,8 @@ class HotelGuestPageService
             // The clock of the menus and taxis, when the business has no timezone of its own
             'timezone' => $data['timezone'] ?? $saved['timezone'] ?? null,
             'item_ids' => array_values(array_map('intval', $data['item_ids'] ?? [])),
+            'quick'    => GuestPageCatalog::quick($data['quick'] ?? $saved['quick'] ?? null), // an older desktop app does not send it
+            'quick_own' => GuestPageCatalog::quickOwn($data['quick_own'] ?? $saved['quick_own'] ?? null),
         ] + array_combine(self::TEXTS, array_map(fn (string $k) => $data[$k] ?? null, self::TEXTS)));
     }
 
@@ -152,10 +156,7 @@ class HotelGuestPageService
     {
         $stay = HotelStay::with('booking')->whereNull('left_on')
             ->whereHas('booking', fn ($q) => $q->where('business_id', $business->id)->where('status', 'checked_in'))->findOrFail($stayId);
-        do {
-            $code = HotelStay::makeCode();
-        } while ($code === $stay->guest_code);
-        $stay->update(['guest_code' => $code]);
+        $stay->update(['guest_code' => HotelStay::makeCode([$stay->guest_code, ...$stay->usedCodes()])]);
         foreach (array_keys(self::TRIES) as $limit) {
             RateLimiter::clear($this->tryKey($limit, $stay->room_id, $stay));
         }
@@ -236,6 +237,7 @@ class HotelGuestPageService
             'check_in'  => $time($house['check_in_time']),
             'check_out' => $time($house['check_out_time']),
             'rules'     => $house['rules'],
+            'quick'     => ['ask' => GuestPageCatalog::quickOf('requests', $settings['quick'] ?? null, $settings['quick_own'] ?? null), 'problem' => GuestPageCatalog::quickOf('problems', $settings['quick'] ?? null, $settings['quick_own'] ?? null)],
         ];
     }
 

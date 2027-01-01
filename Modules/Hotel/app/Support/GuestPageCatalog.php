@@ -2,6 +2,7 @@
 
 namespace Modules\Hotel\Support;
 
+use Illuminate\Support\Str;
 use Modules\Restaurant\Support\MenuDesignCatalog;
 
 /**
@@ -10,6 +11,54 @@ use Modules\Restaurant\Support\MenuDesignCatalog;
  */
 class GuestPageCatalog
 {
+    /** Buttons a guest taps in place of typing. key: [service, button, text it writes]. The hotel chooses which ones show. */
+    private const QUICK = [
+        'wake_up'   => ['requests', 'Wake-up call', 'Wake-up call at'],
+        'clean'     => ['requests', 'Clean my room', 'Clean my room'],
+        'bags'      => ['requests', 'Help with my bags', 'Help with my bags'],
+        'late_out'  => ['requests', 'Late check-out', 'Late check-out'],
+        'ac'        => ['problems', 'AC not working', 'AC not working'],
+        'hot_water' => ['problems', 'No hot water', 'No hot water'],
+        'wifi'      => ['problems', 'Wi-Fi not working', 'Wi-Fi not working'],
+        'tv'        => ['problems', 'TV not working', 'TV not working'],
+        'light'     => ['problems', 'Light not working', 'Light not working'],
+        'leak'      => ['problems', 'Water leak', 'Water leak'],
+        'noise'     => ['problems', 'Too much noise', 'Too much noise'],
+    ];
+
+    /** Quick buttons the hotel writes itself, for each service. */
+    public const QUICK_OWN_MOST = 8;
+
+    public const QUICK_OWN_LENGTH = 40;
+
+    /** The chosen quick buttons, only the ones that exist. Null, never chosen: all of them. @return list<string> */
+    public static function quick(mixed $keys): array
+    {
+        $all = array_keys(self::QUICK);
+
+        return is_array($keys) ? array_values(array_intersect($all, array_filter($keys, 'is_string'))) : $all;
+    }
+
+    /** The hotel's own quick buttons. Without commas: on the guest page a comma is between two requests. @return array{requests: list<string>, problems: list<string>} */
+    public static function quickOwn(mixed $own): array
+    {
+        $clean = fn (mixed $texts) => collect(is_array($texts) ? $texts : [])->filter(fn ($t) => is_string($t))
+            ->map(fn (string $t) => trim(mb_substr(Str::squish(str_replace(',', ' ', $t)), 0, self::QUICK_OWN_LENGTH)))
+            ->filter(fn (string $t) => $t !== '')->unique(fn (string $t) => mb_strtolower($t))->take(self::QUICK_OWN_MOST)->values()->all();
+
+        return ['requests' => $clean($own['requests'] ?? null), 'problems' => $clean($own['problems'] ?? null)];
+    }
+
+    /** The quick buttons of one service, the hotel's own ones last: button => text. @return array<string, string> */
+    public static function quickOf(string $service, mixed $keys, mixed $own = null): array
+    {
+        $mine = array_filter(array_intersect_key(self::QUICK, array_flip(self::quick($keys))), fn (array $q) => $q[0] === $service);
+
+        $own = self::quickOwn($own)[$service];
+
+        return array_column($mine, 2, 1) + array_combine($own, $own);
+    }
+
     /** The filters above the templates: key => name. A template is in every group of its 'in'. */
     public const GROUPS = ['photo' => 'Photo', 'app' => 'App style', 'luxury' => 'Luxury', 'nature' => 'Nature', 'simple' => 'Simple'];
 
@@ -113,6 +162,8 @@ class GuestPageCatalog
         $list = fn (array $all, \Closure $row) => array_map($row, array_keys($all), $all);
 
         return [
+            'quick'       => $list(self::QUICK, fn (string $k, array $q) => ['key' => $k, 'for' => $q[0], 'name' => $q[1]]),
+            'quick_own'   => ['most' => self::QUICK_OWN_MOST, 'length' => self::QUICK_OWN_LENGTH],
             'groups'      => $list(self::GROUPS, fn (string $k, string $name) => ['key' => $k, 'name' => $name]),
             'templates'   => $list(self::TEMPLATES, fn (string $k, array $t) => ['key' => $k, 'name' => $t['name'], 'hint' => $t['hint'], 'in' => $t['in'],
                 'photo' => empty($t['photo']) ? null : self::file($k),

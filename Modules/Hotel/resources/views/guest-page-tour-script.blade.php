@@ -60,7 +60,7 @@
         ['triptime', 'trippick', 'tripnote'].forEach(id => { $(id).value = ''; });
         shown = '';
         paint();
-        say('Sent. Reception will answer soon - you can see it below.', 'ok');
+        say('Sent. You see the answer in My requests.', 'ok');
       });
       if (!sent) open(true);
     });

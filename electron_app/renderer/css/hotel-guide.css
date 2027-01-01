@@ -18,6 +18,7 @@
 .hgd-screen .htl-card { cursor: default; }
 .hgd-cols .hgd-zoom { min-width: 0; zoom: .86; }
 .hgd-cols .htl-card-acts { flex-wrap: wrap; align-items: center; gap: 6px 4px; }
+.hgd-pair { flex: 0 0 calc((100% - 8px) / 3); display: flex; align-items: center; gap: 4px; } /* a button and its number stay on one line, three in a row */
 .hgd-screen .fin-subnav { flex-wrap: wrap; }
 .hgd-screen .him-rooms input.po-field-input { text-align: left; }
 .hgd-screen .mac-window { position: static; width: 100% !important; max-width: none; max-height: none; transform: none; animation: none; box-shadow: 0 0 0 1px var(--border); }

@@ -4,6 +4,7 @@ use App\Models\User;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Modules\Hotel\Models\HotelStay;
 use Modules\Pos\Http\Middleware\EnsureFeatureInPlan;
 use Modules\Pos\Http\Middleware\EnsureSubscriptionSettled;
 
@@ -274,6 +275,44 @@ it('closes the page of a guest after check-out and in the old room after a room 
     hgpPhone($stay)->postJson("$new/requests", ['note' => 'Hello'])->assertForbidden();
 });
 
+it('gives the next guest of the room another code than the last one', function () {
+    hgpOn();
+    $old = hgpStay();
+    $url = hgpUrl();
+    $bill = $this->getJson(HGP_API."/bookings/{$old->booking_id}/bill")->json('data.booking');
+    $this->postJson(HGP_API."/bookings/{$old->booking_id}/check-out", ['total' => $bill['bill_total'], 'paid_total' => 0, 'paid_amount' => $bill['bill_total'], 'paid_method' => 'cash'])->assertOk();
+    expect((new HotelStay(['room_id' => 1]))->usedCodes())->toBe([$old->guest_code]);
+    DB::table('hotel_rooms')->where('id', 1)->update(['condition' => 'clean']);
+
+    $new = hgpStay();
+    expect($new->guest_code)->not->toBe($old->guest_code)
+        ->and(hgpPhone($old)->getJson("$url/state")->json('data'))->toBeNull();
+    $this->postJson("$url/code", ['code' => $old->guest_code])->assertUnprocessable();
+    $this->postJson("$url/code", ['code' => $new->guest_code])->assertOk();
+});
+
+it('does not give the code of a guest who moved to the next guest of the old room', function () {
+    hgpOn();
+    $moved = hgpStay();
+    $this->postJson(HGP_API."/stays/{$moved->id}/move", ['room_id' => 2])->assertOk();
+    DB::table('hotel_rooms')->where('id', 1)->update(['condition' => 'clean']);
+    $next = new HotelStay(['room_id' => 1, 'booking_id' => $moved->booking_id]);
+    expect($next->usedCodes())->toBe([$moved->guest_code]); // while the guest is in the other room
+    DB::table('hotel_stays')->where('id', $moved->id)->update(['left_on' => '2026-12-30']);
+    expect($next->usedCodes())->toBe([$moved->guest_code]); // and after check-out from there
+
+    expect(hgpStay()->guest_code)->not->toBe($moved->guest_code);
+    $this->postJson(hgpUrl().'/code', ['code' => $moved->guest_code])->assertUnprocessable();
+});
+
+it('never makes a code that may not be used again', function () {
+    $all = array_map(fn (int $n) => str_pad((string) $n, 4, '0', STR_PAD_LEFT), range(0, 9999));
+    $free = array_splice($all, 40, 20);
+    foreach (range(1, 5) as $i) {
+        expect($free)->toContain(HotelStay::makeCode($all));
+    }
+});
+
 it('shows the code at the front desk, one for every room', function () {
     hgpOn();
     hgpStay([1, 2]);
@@ -396,4 +435,45 @@ it('has the business and the room in the web address, and old cards keep working
     $this->get($new)->assertOk()->assertSee('Room Garden Villa');
     $this->get('/sea-view-resort/hotel/garden-villa')->assertNotFound();          // no key
     $this->get('/sea-view-resort/hotel/garden-villa/aaaaaaaa')->assertNotFound(); // a guess
+});
+
+it('shows only the quick buttons the hotel chose', function () {
+    hgpOn();
+    $url = hgpUrl();
+    $saved = fn () => $this->getJson(HGP_API.'/guest-page')->json('data.settings.quick');
+    $all = array_column($this->getJson(HGP_API.'/guest-page')->json('data.options.quick'), 'key');
+    expect($saved())->toBe($all)->toContain('late_out', 'noise'); // never chosen: all of them
+    $this->get($url)->assertOk()->assertSee('data-text="Late check-out"', false)->assertSee('data-text="Too much noise"', false);
+
+    $this->putJson(HGP_API.'/guest-page', hgpDraft(['quick' => ['hot_water', 'wake_up', 'unknown']]))->assertOk()->assertJsonPath('data.settings.quick', ['wake_up', 'hot_water']);
+    $this->get($url)->assertOk()->assertSee('data-text="Wake-up call at"', false)->assertSee('data-text="No hot water"', false)
+        ->assertDontSee('Late check-out')->assertDontSee('Too much noise');
+    $this->putJson(HGP_API.'/guest-page', hgpDraft())->assertOk();
+    expect($saved())->toBe(['wake_up', 'hot_water']); // an older app does not send them
+
+    $html = $this->postJson(HGP_API.'/guest-page/preview', hgpDraft(['view' => 'after', 'tab' => 'ask', 'quick' => ['tv']]))->assertOk()->json('data.html');
+    expect($html)->toContain('data-text="TV not working"')->not->toContain('data-for="note"');
+
+    $this->putJson(HGP_API.'/guest-page', hgpDraft(['quick' => []]))->assertOk();
+    expect($saved())->toBe([]);
+    $this->get($url)->assertOk()->assertDontSee('class="quick"', false);
+});
+
+it('shows the quick buttons the hotel wrote itself', function () {
+    hgpOn();
+    $url = hgpUrl();
+    $own = fn () => $this->getJson(HGP_API.'/guest-page')->json('data.settings.quick_own');
+    expect($own())->toBe(['requests' => [], 'problems' => []]);
+
+    $this->putJson(HGP_API.'/guest-page', hgpDraft(['quick' => ['clean'], 'quick_own' => ['requests' => ['Extra pillow', ' extra  PILLOW ', 'Tea, coffee', ' '], 'problems' => ['Door <b>stuck</b>']]]))->assertOk();
+    expect($own())->toBe(['requests' => ['Extra pillow', 'Tea coffee'], 'problems' => ['Door <b>stuck</b>']]);
+    $this->get($url)->assertOk()->assertSeeInOrder(['data-text="Clean my room"', 'data-text="Extra pillow"', 'data-text="Tea coffee"', 'data-text="Door &lt;b&gt;stuck&lt;/b&gt;"'], false)->assertDontSee('<b>stuck', false);
+
+    $this->putJson(HGP_API.'/guest-page', hgpDraft())->assertOk(); // an older app does not send them
+    expect($own()['requests'])->toBe(['Extra pillow', 'Tea coffee']);
+    $this->putJson(HGP_API.'/guest-page', hgpDraft(['quick_own' => ['requests' => array_map(fn (int $i) => "Button $i", range(1, 9))]]))->assertUnprocessable();
+    $this->putJson(HGP_API.'/guest-page', hgpDraft(['quick_own' => ['problems' => [str_repeat('a', 41)]]]))->assertUnprocessable();
+
+    $html = $this->postJson(HGP_API.'/guest-page/preview', hgpDraft(['view' => 'after', 'tab' => 'problem', 'quick' => [], 'quick_own' => ['requests' => [], 'problems' => ['Broken chair']]]))->assertOk()->json('data.html');
+    expect($html)->toContain('data-text="Broken chair"')->not->toContain('data-for="note"');
 });

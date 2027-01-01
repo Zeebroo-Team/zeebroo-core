@@ -55,6 +55,11 @@ class GuestPageApiController extends HotelApiController
             'timezone'      => ['nullable', 'timezone:all_with_bc'], // of the PC, for the hours of the menus
             'item_ids'      => ['present', 'array', 'max:500'],
             'item_ids.*'    => ['integer'],
+            'quick'         => ['sometimes', 'array', 'max:50'],
+            'quick.*'       => ['string', 'max:40'],
+            'quick_own'     => ['sometimes', 'array:requests,problems'],
+            'quick_own.*'   => ['array', 'max:'.GuestPageCatalog::QUICK_OWN_MOST],
+            'quick_own.*.*' => ['nullable', 'string', 'max:'.GuestPageCatalog::QUICK_OWN_LENGTH],
             'wifi_name'     => ['nullable', 'string', 'max:80'],
             'wifi_password' => ['nullable', 'string', 'max:80'],
             'breakfast'     => ['nullable', 'string', 'max:120'],
@@ -62,7 +67,7 @@ class GuestPageApiController extends HotelApiController
             'about'         => ['nullable', 'string', 'max:1000'],
             'design'        => ['sometimes', 'nullable', 'array'], // GuestPageCatalog::clean() keeps only what it knows
             'card'          => ['sometimes', 'array'],
-        ], [], ['wifi_name' => 'Wi-Fi name', 'wifi_password' => 'Wi-Fi password', 'about' => 'other information']);
+        ], [], ['wifi_name' => 'Wi-Fi name', 'wifi_password' => 'Wi-Fi password', 'about' => 'other information', 'quick_own.*' => 'own quick buttons', 'quick_own.*.*' => 'quick button']);
     }
 
     /** The web address behind the QR code of each chosen room. */

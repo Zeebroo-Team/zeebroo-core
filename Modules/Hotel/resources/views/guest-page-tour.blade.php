@@ -21,6 +21,6 @@ select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--
     </div>
     <textarea id="tripnote" maxlength="300" aria-label="Note" placeholder="Note. For example: 3 large bags, a child seat"></textarea>
     <button class="main">Ask reception to book it</button>
-    <p class="hint">It is booked when reception accepts it. You see the answer here.</p>
+    <p class="hint">It is booked when reception accepts it. You see the answer in My requests.</p>
   </div>
 </form>

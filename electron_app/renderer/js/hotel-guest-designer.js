@@ -372,6 +372,23 @@ window.HotelGuestDesigner = (() => {
     return `<button type="button" class="hbk-pack${on ? ' is-on' : ''}" aria-pressed="${on}" data-room="${r.id}"><i class="fa ${on ? 'fa-circle-check' : 'fa-circle'}"></i><b>${esc(r.name)}</b><small>${esc(floorLabel(r) || 'Room')}</small></button>`;
   }).join('');
 
+  // The server can be older than the app: then there is nothing to choose
+  const quickOf = service => (C.work.quick ? C.data.options.quick || [] : []).filter(q => q.for === service);
+  const ownOf = service => C.work.quick_own?.[service] || [];
+  const quickCount = service => { const all = quickOf(service), own = ownOf(service).length; return `${all.filter(q => C.work.quick.includes(q.key)).length + own} of ${all.length + own} chosen`; };
+  const ownRows = service => ownOf(service).map((text, i) => `
+            <div class="jt-toggle-row cdm-toggle hgp-own"><span><b>${esc(text)}</b><small>Your own button</small></span>
+              <button type="button" class="po-btn-ghost bp-danger-ghost" data-own-remove="${service}" data-i="${i}" title="Remove this button" aria-label="Remove ${escAttr(text)}"><i class="fa fa-trash"></i></button></div>`).join('');
+  const ownAdd = service => (!C.work.quick_own ? '' : ownOf(service).length >= C.data.options.quick_own.most ? `<small class="bp-help">You have ${C.data.options.quick_own.most} buttons of your own. Remove one to add another.</small>` : `
+          <div class="hgp-own-add"><input type="text" class="svc-form-input" data-own="${service}" maxlength="${C.data.options.quick_own.length}" autocomplete="off" aria-label="Your own quick button" placeholder="${service === 'requests' ? 'Your own button, e.g. Extra pillow' : 'Your own button, e.g. Door does not lock'}">
+            <button type="button" class="po-btn-ghost" data-own-add="${service}" title="Add this button to the guest page"><i class="fa fa-plus"></i> Add</button></div>
+          <small class="bp-help hgp-own-error" data-own-error="${service}" role="alert"></small>`);
+  const quickBlock = (service, name) => (C.work[service] && quickOf(service).length ? `
+          <div class="hgp-sub"><b>Quick buttons in ${name}</b><small data-quick-count="${service}">${quickCount(service)}</small></div>
+          <div class="cdm-group">${quickOf(service).map(q => switchRow(`data-quick="${q.key}"`, C.work.quick.includes(q.key), q.name)).join('')}${ownRows(service)}</div>
+          ${ownAdd(service)}
+          <small class="bp-help">${service === 'requests' ? 'A guest taps a button in place of typing. Turn off what your hotel does not offer.' : 'A guest can always write another problem.'}</small>` : '');
+
   const SECTIONS = {
     template: () => `
       <section class="jt-sec">
@@ -491,6 +508,8 @@ window.HotelGuestDesigner = (() => {
           ${C.data.items.length ? `<div class="cdm-group">${C.data.items.map(i => switchRow(`data-item="${i.id}"`, C.work.item_ids.includes(i.id), i.name, KINDS[i.kind](i))).join('')}</div>`
             : note('No items yet. Add them in Services & Items, on the Hotel ribbon.')}
           ${C.work.design && C.data.items.length ? seg('layout', 'Show items as', [['list', 'List'], ['grid', 'Tiles']]) : ''}` : ''}
+        ${quickBlock('requests', 'Ask for something')}
+        ${quickBlock('problems', 'Report a problem')}
       </section>`,
 
     info: () => `
@@ -539,6 +558,21 @@ window.HotelGuestDesigner = (() => {
         ${seg('card.shape', 'QR code shape', [['square', 'Square'], ['rounded', 'Rounded'], ['dots', 'Dots']])}
       </section>`,
   };
+
+  /** Add what is typed in the box. False when it cannot be added; the reason is under the box. */
+  function addOwn(input) {
+    const service = input.dataset.own, text = input.value.replace(/[,\s]+/g, ' ').trim();
+    const error = byId('hgp-content').querySelector(`[data-own-error="${service}"]`);
+    const same = t => t.toLowerCase() === text.toLowerCase();
+    error.textContent = !text ? 'Write the text of the button first.'
+      : quickOf(service).some(q => same(q.name)) || ownOf(service).some(same) ? 'This button is already in the list.' : '';
+    if (error.textContent) { input.focus(); return false; }
+    C.work.quick_own[service].push(text);
+    C.part = PARTS[service];
+    renderSection();
+    byId('hgp-content').querySelector(`[data-own="${service}"]`)?.focus({ preventScroll: true }); // for the next one
+    return true;
+  }
 
   // ── Events ────────────────────────────────────────────────────────────────
   function bind(el) {
@@ -592,6 +626,24 @@ window.HotelGuestDesigner = (() => {
       C.work.item_ids = [...C.work.item_ids.filter(i => i !== id), ...(inp.checked ? [id] : [])].sort((a, b) => a - b);
       el.querySelector('.hgp-sub small').textContent = `${C.work.item_ids.length} of ${C.data.items.length} chosen`;
       changed();
+    });
+
+    on('[data-quick]', 'change', inp => {
+      const { key, for: service } = C.data.options.quick.find(q => q.key === inp.dataset.quick);
+      C.work.quick = C.data.options.quick.map(q => q.key).filter(k => (k === key ? inp.checked : C.work.quick.includes(k))); // always in the same order
+      el.querySelector(`[data-quick-count="${service}"]`).textContent = quickCount(service);
+      C.part = PARTS[service]; // the preview shows them
+      changed();
+    });
+
+    el.querySelectorAll('[data-own]').forEach(inp => inp.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); addOwn(inp); } }));
+    on('[data-own]', 'input', inp => { el.querySelector(`[data-own-error="${inp.dataset.own}"]`).textContent = ''; });
+    on('[data-own-add]', 'click', b => addOwn(el.querySelector(`[data-own="${b.dataset.ownAdd}"]`)));
+    on('[data-own-remove]', 'click', b => {
+      C.work.quick_own[b.dataset.ownRemove].splice(Number(b.dataset.i), 1);
+      C.part = PARTS[b.dataset.ownRemove];
+      renderSection();
+      byId('hgp-content').querySelector(`[data-own="${b.dataset.ownRemove}"]`)?.focus({ preventScroll: true });
     });
 
     on('[data-rooms]', 'click', b => roomsAct(b.dataset.rooms, b));
@@ -886,6 +938,11 @@ window.HotelGuestDesigner = (() => {
 
   async function save() {
     if (C.saving) return false;
+    // Typed, but Add was not clicked
+    for (const service of ['requests', 'problems']) {
+      const typed = byId('hgp-content')?.querySelector(`[data-own="${service}"]`);
+      if (typed?.value.trim() && !addOwn(typed)) return false;
+    }
     if (!isDirty()) return true;
     C.saving = true;
     clearTimeout(C.flashTimer);
