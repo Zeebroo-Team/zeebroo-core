@@ -18,6 +18,7 @@
 .cfm-side-star { align-self: center; color: #f59e0b; font-size: 11px; }
 .jt-nav-item.active .cfm-side-star { color: #fff; }
 .cfm-def-card { margin: 0 2px 6px; padding: 10px 8px 6px; border-radius: 12px; background: var(--mac-field, #fff); box-shadow: 0 0 0 .5px var(--mac-line), 0 1px 2px rgba(0,0,0,.04); }
+.cfm-def-phone { display: none; }
 .cfm-def-head { display: flex; align-items: center; gap: 6px; padding: 0 6px 6px; font-size: 12px; font-weight: 700; color: var(--mac-text); }
 .cfm-def-head > i { color: #f59e0b; font-size: 11px; }
 .cfm-def-off { margin-left: auto; font-size: 10.5px; font-weight: 600; color: #d97706; }
@@ -53,11 +54,12 @@
 .cfm-search input { flex: 1; border: 0; background: transparent; outline: none; font: inherit; font-size: 13px; color: var(--mac-text); }
 .cfm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
 .cfm-card {
-  --cf-accent: #2563eb; position: relative; display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 14px; cursor: pointer;
-  background: var(--mac-panel); box-shadow: 0 0 0 .5px var(--mac-line); transition: transform .15s, box-shadow .15s;
+  --cf-accent: #2563eb; position: relative; display: flex; flex-direction: column; gap: 10px; padding: 13px; border-radius: 14px; cursor: pointer;
+  border: 1px solid var(--mac-line); /* not a .5px shadow: Firefox leaves out one side of it at some window widths */
+  background: var(--mac-panel); transition: transform .15s, box-shadow .15s, border-color .15s;
 }
 .cfm-tpl { cursor: default; }
-.cfm-card:hover { transform: translateY(-2px); box-shadow: 0 0 0 .5px var(--mac-line), 0 10px 24px rgba(0,0,0,.1); }
+.cfm-card:hover { transform: translateY(-2px); box-shadow: 0 10px 24px rgba(0,0,0,.1); }
 .cfm-card.is-off { opacity: .7; }
 .cfm-card-top { display: flex; align-items: center; gap: 10px; }
 .cfm-card-ic { width: 38px; height: 38px; flex-shrink: 0; border-radius: 10px; display: flex; align-items: center; justify-content: center; color: var(--cf-accent); background: color-mix(in srgb, var(--cf-accent) 13%, transparent); }
@@ -92,7 +94,7 @@
 .cfm-grid { align-items: stretch; }
 .cfm-tpl:hover { transform: none; }
 .cfm-mine { cursor: pointer; }
-.cfm-mine:hover { box-shadow: 0 0 0 1px color-mix(in srgb, var(--cf-accent) 45%, transparent), 0 10px 24px rgba(0,0,0,.08); }
+.cfm-mine:hover { border-color: color-mix(in srgb, var(--cf-accent) 45%, transparent); box-shadow: 0 10px 24px rgba(0,0,0,.08); }
 .cfm-badge.added { align-self: flex-start; background: color-mix(in srgb, var(--cf-accent) 13%, transparent); color: var(--cf-accent); }
 .cfm-tpl .cfm-card-desc { min-height: 34px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .cfm-tpl .cfm-card-acts { margin-top: auto; }

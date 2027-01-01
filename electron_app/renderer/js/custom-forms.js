@@ -321,16 +321,9 @@
   }
 
   // ── Sidebar ───────────────────────────────────────────────────────────────
-  function renderSide() {
-    const side = document.getElementById('cfm-side');
-    if (!side) return;
-    const scroll = side.scrollTop;
-    const navBtn = (attr, icon, title, sub, active, extra = '') => `
-      <button type="button" class="crm-rep-group-btn jt-nav-item${active ? ' active' : ''}" ${attr}>
-        <i class="fa ${icon}"></i>
-        <span style="min-width:0;flex:1">${title}<small>${sub}</small></span>${extra}
-      </button>`;
-    // Which form each purpose uses by default - click a set one to open it
+  // Which form each purpose uses by default - click a set one to open it.
+  // In the sidebar; on a phone it sits under the list of forms instead (css/phone-dialogs.css).
+  function defaultsCard() {
     const defRows = purposes().filter(p => p.key !== 'general').map(p => {
       const def = forms().find(f => f.purpose === p.key && f.is_default);
       return `<button type="button" class="cfm-def-row${def ? '' : ' unset'}" ${def ? `data-form="${def.id}"` : 'disabled'}
@@ -340,12 +333,25 @@
         <span class="cfm-def-name">${def ? esc(def.name) : 'Not set'}</span>
       </button>`;
     }).join('');
-    side.innerHTML = `
+    return `
       <div class="cfm-def-card">
         <div class="cfm-def-head"><i class="fa fa-star"></i> Default forms
           ${F.offline ? '<span class="cfm-def-off"><i class="fa fa-wifi"></i> Offline</span>' : ''}</div>
         ${defRows || '<div class="cfm-def-empty">No defaults yet</div>'}
-      </div>
+      </div>`;
+  }
+
+  function renderSide() {
+    const side = document.getElementById('cfm-side');
+    if (!side) return;
+    const scroll = side.scrollTop, scrollX = side.scrollLeft;
+    const navBtn = (attr, icon, title, sub, active, extra = '') => `
+      <button type="button" class="crm-rep-group-btn jt-nav-item${active ? ' active' : ''}" ${attr}>
+        <i class="fa ${icon}"></i>
+        <span style="min-width:0;flex:1">${title}<small>${sub}</small></span>${extra}
+      </button>`;
+    side.innerHTML = `
+      ${defaultsCard()}
       <div class="crm-rep-side-title">Library</div>
       <div class="crm-rep-groups">
         ${navBtn('data-nav="forms"', 'fa-folder-open', 'My forms', 'Forms your team uses', F.view === 'forms', `<span class="bp-nav-badge cfm-nav-count">${forms().length}</span>`)}
@@ -365,6 +371,13 @@
         }).join('')}
       </div>` : ''}`;
     side.scrollTop = scroll;
+    // On a phone the menu is a strip that scrolls sideways: keep the chosen one in view
+    side.scrollLeft = scrollX;
+    const on = side.querySelector('.jt-nav-item.active');
+    if (on && side.scrollWidth > side.clientWidth) {
+      const a = on.getBoundingClientRect(), b = side.getBoundingClientRect();
+      if (a.left < b.left || a.right > b.right) side.scrollLeft += a.left - b.left - 16;
+    }
     side.querySelectorAll('[data-nav]').forEach(b => b.addEventListener('click', () => go(b.dataset.nav)));
     side.querySelectorAll('[data-form]').forEach(b => b.addEventListener('click', () => editForm(+b.dataset.form)));
     side.querySelector('[data-act="new"]')?.addEventListener('click', () => createForm());
@@ -468,7 +481,8 @@
         <label class="cfm-search"><i class="fa fa-magnifying-glass"></i><input type="search" id="cfm-search" placeholder="Search forms" value="${esc(F.search)}"></label>
       </div>
       <div class="cfm-grid" id="cfm-grid">${formCards()}</div>
-    </section>`;
+    </section>
+    <div class="cfm-def-phone">${defaultsCard()}</div>`;
   }
 
   // Numbered outline of a form: section name, "x1-2" when it repeats, field count
@@ -726,6 +740,8 @@
       if (peek) { previewTemplate(peek.dataset.tplPeek); return; }
       const gnav = e.target.closest('[data-gnav]');
       if (gnav) { go(gnav.dataset.gnav); return; }
+      const def = e.target.closest('[data-form]');
+      if (def) { editForm(+def.dataset.form); return; }
       const card = e.target.closest('[data-open]');
       if (card) editForm(+card.dataset.open);
     });
@@ -802,7 +818,7 @@
         <i class="fa fa-chevron-right"></i>
         <span class="cfe-step"><span class="cfm-tpl-num">2</span>Add the details to ask, section by section</span>
         <i class="fa fa-chevron-right"></i>
-        <span class="cfe-step"><span class="cfm-tpl-num">3</span>Save with the button below or <kbd>Ctrl</kbd>+<kbd>S</kbd></span>
+        <span class="cfe-step"><span class="cfm-tpl-num">3</span>Save with the button below<span class="cfe-keys">&nbsp;or <kbd>Ctrl</kbd>+<kbd>S</kbd></span></span>
       </div>` : ''}
       <section class="jt-sec">
         ${secHead('fa-tag', 'Basics', 'The form name and where it is used.')}
@@ -856,7 +872,7 @@
             <span class="jt-field-no">${i + 1}</span>
             <select class="svc-form-input jt-f-type"${ro}>${types(f)}</select>
             <input type="text" class="svc-form-input jt-f-label" maxlength="160" placeholder="Label, e.g. NIC number" value="${esc(f.label)}"${ro}>
-            <input type="checkbox" class="mac-switch jt-f-req c" title="Must be filled in"${f.required ? ' checked' : ''}${ro}>
+            <span class="jt-f-cap">Required</span><input type="checkbox" class="mac-switch jt-f-req c" title="Must be filled in"${f.required ? ' checked' : ''}${ro}>
             <div class="jt-field-actions">${edit ? `
               <button type="button" class="job-icon-btn" data-fact="up" title="Move up"${i === 0 ? ' disabled' : ''}><i class="fa fa-arrow-up"></i></button>
               <button type="button" class="job-icon-btn" data-fact="down" title="Move down"${i === s.fields.length - 1 ? ' disabled' : ''}><i class="fa fa-arrow-down"></i></button>

@@ -7546,9 +7546,10 @@ body.dark .att-flag.missing { color: #f87171; }
 .att-drawer {
   position: fixed; top: 0; right: 0; bottom: 0; width: 400px; max-width: 92vw; z-index: 901;
   background: var(--surface); border-left: 1px solid var(--border); box-shadow: -12px 0 30px rgba(0,0,0,.12);
-  transform: translateX(100%); transition: transform .18s ease; display: flex; flex-direction: column;
+  transform: translateX(100%); transition: transform .18s ease, visibility 0s linear .18s; display: flex; flex-direction: column;
+  visibility: hidden; /* closed: its shadow must not show along the right edge of the app */
 }
-.att-drawer.open { transform: translateX(0); }
+.att-drawer.open { transform: translateX(0); visibility: visible; transition-delay: 0s; }
 .att-drawer-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 16px 18px; border-bottom: 1px solid var(--border); }
 .att-drawer-body { padding: 16px 18px; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 14px; }
 .att-dsec-title { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--text-muted); margin-bottom: 6px; }
@@ -16778,6 +16779,8 @@ tr:hover .qt-tbl-cust-btn, .qt-tbl-cust-btn:focus-visible { opacity: 1; }
   letter-spacing: .03em;
 }
 .so-badge-lg { font-size: 13px; padding: 5px 14px; }
+/* On the blue header: white, like the quotation's label. The colour comes from an inline style. */
+.qt-doc-banner .so-badge { background: rgba(255,255,255,.2) !important; color: #fff !important; border-color: rgba(255,255,255,.35) !important; }
 
 /* Item editor rows in the form */
 .so-item-row {
@@ -16796,8 +16799,8 @@ tr:hover .qt-tbl-cust-btn, .qt-tbl-cust-btn:focus-visible { opacity: 1; }
 /* Reuse qt-doc layout classes for order detail document */
 .qt-doc { max-width: 780px; margin: 0 auto; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 28px 32px; }
 .qt-doc-banner { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 24px; }
-.qt-doc-banner-num { font-size: 22px; font-weight: 800; color: var(--text); }
-.qt-doc-banner-type { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-top: 2px; }
+.qt-doc-banner-num { font-size: 22px; font-weight: 800; color: #fff; }
+.qt-doc-banner-type { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: rgba(255,255,255,.85); margin-top: 2px; }
 .qt-doc-meta { display: flex; flex-wrap: wrap; gap: 20px 40px; margin-bottom: 24px; padding-bottom: 20px; border-bottom: 1px solid var(--border-light); }
 .qt-doc-meta-lbl { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-bottom: 3px; }
 .qt-doc-meta-val { font-size: 14px; color: var(--text); font-weight: 500; }
@@ -18269,6 +18272,7 @@ textarea.rt-form-input { resize: vertical; }
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
   gap: 14px; align-content: start;
+  grid-auto-rows: max-content; /* many orders: scroll, never squeeze the tickets */
 }
 .kds-empty {
   grid-column: 1 / -1; text-align: center;

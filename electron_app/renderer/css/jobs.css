@@ -367,6 +367,7 @@ body.dark .jt-window .svc-form-input { box-shadow: inset 0 0 0 .5px rgba(255,255
   padding: 8px 12px; background: var(--mac-side); border-bottom: 1px solid var(--mac-line);
   font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--mac-muted);
 }
+.jt-f-cap { display: none; } /* phones only, where the table head is hidden */
 .jt-fields-head .c, .jt-field-line .c { justify-self: center; text-align: center; }
 .jt-field {
   padding: 9px 12px; display: flex; flex-direction: column; gap: 8px; border-bottom: 1px solid var(--mac-line);

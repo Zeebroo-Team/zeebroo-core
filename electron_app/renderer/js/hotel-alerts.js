@@ -4,7 +4,7 @@
 // The alerts themselves: Modules/Hotel HotelNotificationService. app.js calls check() every minute.
 window.HotelAlerts = (() => {
   const TYPES = ['hotel_booking_new', 'hotel_arrival_late', 'hotel_checkout_late', 'hotel_tour_new', 'hotel_tour_soon', 'hotel_tour_no_driver', 'hotel_tour_not_done'];
-  const SEEN = 'hotel_alerts_seen', KEEP = 500, SHOW = 3;
+  const SEEN = 'hotel_alerts_seen', KEEP = 500;
   let checking = false;
 
   /** The date is part of it: a taxi moved to another time is announced again. */
@@ -28,8 +28,9 @@ window.HotelAlerts = (() => {
       const news = fresh.filter(n => !n.mine); // not what this user just booked
       // The most urgent first, and never a wall of pop-ups
       news.sort((a, b) => (b.type === 'hotel_tour_soon') - (a.type === 'hotel_tour_soon'));
-      news.slice(0, SHOW).forEach(n => toast(`${n.title} - ${n.message}`, 'info', () => _notifOpenFromRow(n.id, [n])));
-      if (news.length > SHOW) toast(`${news.length - SHOW} more hotel alerts - click to see all`, 'info', openNotificationsModal);
+      const show = PHONE_SCREEN.matches ? 1 : 3; // three of them cover half a phone screen
+      news.slice(0, show).forEach(n => toast(`${n.title} - ${n.message}`, 'info', () => _notifOpenFromRow(n.id, [n])));
+      if (news.length > show) toast(`${news.length - show} more hotel alerts - click to see all`, 'info', openNotificationsModal);
     } finally { checking = false; }
   }
 

@@ -9837,7 +9837,7 @@ function _bwzShowIntro(n) {
     $('#bwz-welcome-sub').textContent = biz
       ? `${greet} Let's get ${biz} ready to sell - sales, stock, money and people in one place.`
       : `${greet} Sales, stock, money and people in one place. Let's get you ready in a few minutes.`;
-    setTimeout(() => $('#bwz-welcome-next')?.focus(), 400);
+    setTimeout(() => $('#bwz-welcome-next')?.focus({ preventScroll: true }), 400);
   } else {
     const steps = [
       ['Bank account', 'Where your money lands'],
@@ -30612,13 +30612,16 @@ function drawSalesChart(canvasId, labels, series) {
   });
 
   // X labels — show every Nth to avoid crowding
-  const step = Math.ceil(n / 8);
   ctx.fillStyle  = colText;
   ctx.textAlign  = 'center';
   ctx.font       = '10px system-ui';
+  const wide = Math.max(...labels.map(l => ctx.measureText(l).width)) + 8;
+  const step = Math.max(Math.ceil(n / 8), Math.ceil(wide / gap));
+  const lastX = Math.min(PAD.left + gap * (n - 1) + gap / 2, w - wide / 2); // never cut off at the edge
   labels.forEach((lbl, i) => {
     if (i % step !== 0 && i !== n - 1) return;
-    const x = PAD.left + gap * i + gap / 2;
+    const x = i === n - 1 ? lastX : PAD.left + gap * i + gap / 2;
+    if (i !== n - 1 && lastX - x < wide) return; // would run into the last one
     ctx.fillText(lbl, x, h - PAD.bottom + 16);
   });
 }

@@ -4,7 +4,7 @@
  * The !important rules beat widths set inline or in the <style> blocks of
  * index.html, which load after this file.
  */
-.phone-pane-back { display: none; }
+.phone-pane-back, .phone-po-back { display: none; }
 
 @media (max-width: 640px) {
   /* ── The sheet ── */
@@ -68,7 +68,17 @@
   :is(.modal-overlay, .mac-overlay, .pm-modal-overlay, .bwz-overlay) :is(.po-field-input, .svc-form-input, .psm-input, .cm-form-input, .bf-input, .rt-input, .ss-trigger):not(textarea, [type="checkbox"], [type="radio"], [type="color"]) {
     height: auto; min-height: 44px; border-radius: 12px;
   }
+  /* The room on the left is for an icon; these have none. */
+  .prod-modal-pane .po-field > .po-field-input,
+  .prod-modal-pane .po-field > div:not(:has(> .po-fi)) > .po-field-input { padding-left: 14px; }
   .mac-overlay .rst-pow-grid { gap: 12px; }
+  .mac-field:has(> #rsv-at), .mac-field:has(> #rsv-duration) { grid-column: 1 / -1; } /* a date and a time need the full row */
+  .hbk-pack small, .hen-gap .htl-info small { white-space: normal; overflow: visible; }
+  .hbk-type { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; }
+  .hbk-type .htl-info :is(.hbk-type-name, small) { white-space: normal; }
+  .hbk-type-steps { grid-column: 1 / -1; }
+  .mac-window.mds-window #mds-side { flex-direction: column !important; align-items: stretch; gap: 10px !important; }
+  .mac-window.mds-window .mds-target label { white-space: nowrap; }
 
   .app-confirm-body { padding: 24px 20px 8px !important; }
   .app-confirm-message { font-size: 15px !important; }
@@ -136,6 +146,44 @@
   .crm-rep-filterbar-row { flex-wrap: wrap; }
 
   .jt-window .jt-side { display: flex !important; }
+  /* Section heads: buttons that do not fit beside the title go on their own row */
+  .jt-sec { padding: 16px; }
+  .jt-sec-head { flex-wrap: wrap; }
+  .jt-sec-head > .jt-sec-icon + div { flex: 1 1 150px !important; }
+  /* A field of a form: number and label, then type and the move / remove buttons, then the switches */
+  .jt-fields-head { display: none; }
+  .jt-field-line, .cfm-fields-table .jt-field-line { display: flex; flex-wrap: wrap; gap: 8px; }
+  .jt-field-line > .jt-field-no { width: 20px; flex: none; }
+  .jt-field-line > .jt-f-label { order: 1; flex: 1 1 calc(100% - 28px); width: auto; min-width: 0; }
+  .jt-field-line > .jt-f-type { order: 2; flex: 1 1 calc(100% - 150px); width: auto; min-width: 0; margin-left: 28px; }
+  .jt-field-line > .jt-field-actions { order: 3; flex: none; }
+  .jt-field-line > :is(.jt-f-cap, .jt-f-req, .jt-f-print) { order: 4; flex: none; }
+  .jt-f-cap { display: inline; font-size: 12px; color: var(--mac-muted); }
+  .jt-f-label + .jt-f-cap { margin-left: 28px; }
+  .jt-field > .jt-f-options { margin-left: 28px; width: calc(100% - 28px); }
+  .cfm-type-note { margin-left: 28px; }
+
+  /* Custom Form Manager */
+  #cfm-side > .cfm-def-card, #cfm-side > .cfm-side-new { display: none; }
+  .cfm-def-phone { display: block; }
+  .cfm-def-phone .cfm-def-card { margin: 0; padding: 14px 10px 8px; }
+  .cfm-def-phone .cfm-def-head { font-size: 15px; }
+  .cfm-def-phone .cfm-def-row { min-height: 44px; font-size: 14px; }
+  .cfm-head-btns, .cfm-empty-btns { width: 100%; gap: 10px; }
+  :is(.cfm-head-btns, .cfm-empty-btns) > button { flex: 1 1 auto; min-width: 0; min-height: 44px; padding: 0 10px; justify-content: center; border-radius: 12px; white-space: nowrap; }
+  .cfm-empty { padding: 20px 0 8px; }
+  .cfm-toolbar { flex-direction: column; align-items: stretch; }
+  .cfm-toolbar .bp-tpl-filter { margin-bottom: 0; }
+  .cfm-search { height: 44px; min-width: 0; border-radius: 12px; }
+  .cfm-search input { min-width: 0; }
+  .cfm-grid, .cfg-grid, .cfg-types, .cfg-guides, .cfg-steps { grid-template-columns: minmax(0, 1fr); }
+  .cfm-tpl .cfm-card-acts button { height: 40px; white-space: nowrap; }
+  .cfm-tpl .cfm-icon-act { width: 40px; }
+  .cfe-crumb { flex-wrap: wrap; }
+  .cfe-steps { flex-direction: column; align-items: flex-start; }
+  .cfe-steps > i, .cfe-keys { display: none; }
+  .cfe-add-row { flex-direction: column; }
+
   .crm-rep-side-scroll > .ecom-side-status { order: 9; flex: none; }
   /* Full-screen windows have nothing to shine through. */
   .mac-overlay > .mac-window { backdrop-filter: none !important; background: #f3f4f7 !important; }
@@ -182,6 +230,9 @@
   .prod-modal-tab { min-height: 36px; margin: 0; padding: 0 14px; border: 0; border-radius: 18px; background: var(--surface); }
   .prod-modal-tab.active { background: var(--accent); color: #fff; }
   .prod-modal-pane { padding: 16px; }
+  /* Save buttons fill their row instead of sitting to the right. */
+  .po-aim-footer > div:has(> .po-btn-primary) { flex: 1 1 100%; }
+  .po-aim-footer > div:has(> .po-btn-primary) > button { flex: 1 1 auto; justify-content: center; min-height: 44px; }
 
   /* Import windows, invoice and label previews */
   .csv-step-track { overflow-x: auto; scrollbar-width: none; }

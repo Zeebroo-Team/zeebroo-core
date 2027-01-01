@@ -466,6 +466,24 @@
     body.querySelector('.cm-list-pane').addEventListener('click', e => { if (e.target.closest('.cm-item')) setTimeout(show); });
   });
 
+  // The same for purchase orders, goods receive, stock audits and transfers
+  document.querySelectorAll('.po-body').forEach(body => {
+    const list = body.querySelector(':scope > .po-list-pane');
+    const pane = body.querySelector(':scope > .po-detail-pane');
+    const empty = pane?.querySelector(':scope > .po-detail-empty');
+    if (!list || !empty) return;
+    const back = document.createElement('button');
+    back.type = 'button';
+    back.className = 'phone-po-back';
+    back.innerHTML = '<i class="fa fa-chevron-left"></i> Back to the list';
+    back.onclick = () => body.classList.remove('phone-detail');
+    pane.prepend(back);
+
+    const show = () => body.classList.toggle('phone-detail', empty.style.display === 'none');
+    new MutationObserver(show).observe(empty, { attributes: true, attributeFilter: ['style'] });
+    list.addEventListener('click', e => { if (e.target.closest('tbody tr') && !e.target.closest('button')) setTimeout(show); });
+  });
+
   // ── Tables: name each cell after its column, so a row can be read as a card ──
   // Left alone: small tables, wide sheets, tables with a phone layout of their own, and printed pages.
   const SKIP = '.sal-tbl, #inv-list-view .inv-table, .sal-items-tbl, [contenteditable] table, [class*="preview"] table, [class*="rcpt"] table, [class*="invoice"] table';

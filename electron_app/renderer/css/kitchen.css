@@ -265,6 +265,7 @@ html, body {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--ticket-w) * var(--fs))), 1fr));
   gap: 12px; align-content: start;
+  grid-auto-rows: max-content; /* many orders: scroll, never squeeze the tickets */
 }
 #kds-grid::-webkit-scrollbar { width: 5px; }
 #kds-grid::-webkit-scrollbar-track { background: transparent; }

@@ -712,8 +712,8 @@
             <span class="jt-field-no">${i + 1}</span>
             <select class="svc-form-input jt-f-type">${types.map(([v, l]) => `<option value="${v}"${f.type === v ? ' selected' : ''}>${l}</option>`).join('')}</select>
             <input type="text" class="svc-form-input jt-f-label" placeholder="Label, e.g. Serial / IMEI" value="${esc(f.label)}">
-            <input type="checkbox" class="mac-switch jt-f-req c" title="Staff must fill this in"${f.required ? ' checked' : ''}>
-            <input type="checkbox" class="mac-switch jt-f-print c" title="Show this detail on the printed job ticket"${f.print ? ' checked' : ''}>
+            <span class="jt-f-cap">Required</span><input type="checkbox" class="mac-switch jt-f-req c" title="Staff must fill this in"${f.required ? ' checked' : ''}>
+            <span class="jt-f-cap">Print on bill</span><input type="checkbox" class="mac-switch jt-f-print c" title="Show this detail on the printed job ticket"${f.print ? ' checked' : ''}>
             <div class="jt-field-actions">
               <button type="button" class="job-icon-btn jt-f-up" title="Move up"${i === 0 ? ' disabled' : ''}><i class="fa fa-arrow-up"></i></button>
               <button type="button" class="job-icon-btn jt-f-down" title="Move down"${i === fs.length - 1 ? ' disabled' : ''}><i class="fa fa-arrow-down"></i></button>
