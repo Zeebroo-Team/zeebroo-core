@@ -497,7 +497,7 @@
     const dirty = isDirty();
     note.classList.toggle('dirty', dirty);
     note.innerHTML = dirty
-      ? '<i class="fa fa-circle"></i> Unsaved changes <kbd>Ctrl</kbd>+<kbd>S</kbd> to save'
+      ? '<i class="fa fa-circle"></i> Unsaved changes<span class="bp-save-keys"> <kbd>Ctrl</kbd>+<kbd>S</kbd> to save</span>'
       : `<i class="fa fa-circle-check"></i> All changes saved${S.page?.is_published ? ' - your page is live' : ''}`;
     syncSaveBtn(dirty);
   }
@@ -612,7 +612,7 @@
     if (side) {
       side.scrollTop = sideScroll;
       // Pager buttons can pick a tab that is off screen in the sidebar - bring it into view without jumping
-      side.querySelector('.jt-nav-item.active')?.scrollIntoView({ block: 'nearest' });
+      side.querySelector('.jt-nav-item.active')?.scrollIntoView({ block: 'nearest', inline: 'center' }); // on phones the tabs are a sideways strip
     }
     markDirty();
     mountLivePreviews(el);
@@ -1110,7 +1110,7 @@
     const rows = S.page.sections || [];
     return `
       <section class="jt-sec" data-sec="layout">
-        ${secHead('fa-layer-group', 'Page layout', 'Drag the blocks into the order you want and switch off anything you do not want to show. Your logo and name always come first.')}
+        ${secHead('fa-layer-group', 'Page layout', 'Drag the blocks or use the arrows to change the order, and switch off anything you do not want to show. Your logo and name always come first.')}
         <div class="bp-sort-list" id="bp-sections">
           <div class="bp-sort-row fixed">
             <span class="bp-grip"><i class="fa fa-lock"></i></span>
@@ -1243,11 +1243,11 @@
     const max = S.options.max_products;
     return `
       <section class="jt-sec" data-sec="products">
-        ${secHead('fa-box-open', 'Products', `Choose which products appear on your page and drag them into order. Up to ${max} products.`, `<span class="bp-count">${S.products.length} / ${max}</span>`)}
+        ${secHead('fa-box-open', 'Products', `Choose which products appear on your page and put them in order. Up to ${max} products.`, `<span class="bp-count">${S.products.length} / ${max}</span>`)}
         ${S.products.length ? `
           <div class="bp-prod-bar">
             <button type="button" class="po-btn-primary" data-bp-prod-pick${S.products.length >= max ? ' disabled title="You have reached the limit"' : ''}><i class="fa fa-plus"></i> Add products</button>
-            <span class="bp-help"><i class="fa fa-hand-pointer"></i> Drag rows to change the order on your page. Products with options show them as choices.</span>
+            <span class="bp-help"><i class="fa fa-hand-pointer"></i> Drag rows or use the arrows to change the order on your page. Products with options show them as choices.</span>
           </div>
           <div class="bp-sort-list" id="bp-products">${S.products.map((pr, i) => productRow(pr, i, S.products.length)).join('')}</div>`
           : `<button type="button" class="bp-banner-drop bp-prod-drop" data-bp-prod-pick>
