@@ -15,6 +15,7 @@ use Modules\Hotel\Http\Controllers\Api\HousekeepingApiController;
 use Modules\Hotel\Http\Controllers\Api\InvoiceApiController;
 use Modules\Hotel\Http\Controllers\Api\MessageApiController;
 use Modules\Hotel\Http\Controllers\Api\OverviewApiController;
+use Modules\Hotel\Http\Controllers\Api\PurchaseApiController;
 use Modules\Hotel\Http\Controllers\Api\RateApiController;
 use Modules\Hotel\Http\Controllers\Api\ReportApiController;
 use Modules\Hotel\Http\Controllers\Api\RoomApiController;
@@ -190,6 +191,13 @@ Route::middleware(['auth:sanctum', EnsureSubscriptionSettled::class, EnsureFeatu
         // Stock of one item in Services & Items
         Route::get('/charge-items/{item}/stock',  [StockApiController::class, 'show'])->whereNumber('item')->name('charge-items.stock');
         Route::post('/charge-items/{item}/stock', [StockApiController::class, 'store'])->whereNumber('item')->name('charge-items.stock.store');
+
+        // Buying those items: GRNs, also in Inventory > Goods Receive
+        Route::get('/purchases',        [PurchaseApiController::class, 'index'])->name('purchases.index');
+        Route::post('/purchases',       [PurchaseApiController::class, 'store'])->name('purchases.store');
+        Route::get('/purchases/items',  [PurchaseApiController::class, 'items'])->name('purchases.items');
+        Route::get('/purchases/{grn}/returnable', [PurchaseApiController::class, 'returnable'])->whereNumber('grn')->name('purchases.returnable');
+        Route::post('/purchases/{grn}/return',    [PurchaseApiController::class, 'giveBack'])->whereNumber('grn')->name('purchases.return');
 
         // Room types, seasonal rates, packages, the services and items guests can ask for, and the bill settings
         Route::get('/rates', [RateApiController::class, 'index'])->name('rates.index');

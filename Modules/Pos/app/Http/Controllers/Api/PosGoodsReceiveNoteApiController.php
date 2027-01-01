@@ -38,8 +38,8 @@ class PosGoodsReceiveNoteApiController extends Controller
 
         // People who only buy outsourced food for the restaurant see just those GRNs
         $kind = $request->query('kind');
-        if (in_array($kind, [GoodsReceiveNote::KIND_OUTSOURCE, 'product'], true)) {
-            $notes = $notes->filter(fn (GoodsReceiveNote $g) => $g->isOutsourced() === ($kind !== 'product'))->values();
+        if (in_array($kind, [GoodsReceiveNote::KIND_OUTSOURCE, GoodsReceiveNote::KIND_HOTEL, 'product'], true)) {
+            $notes = $notes->filter(fn (GoodsReceiveNote $g) => ($g->kind ?? 'product') === $kind)->values();
         }
 
         if ($limit) {
@@ -337,6 +337,7 @@ class PosGoodsReceiveNoteApiController extends Controller
             'po_number'       => $g->purchase?->po_number,
             'supplier_name'   => $g->resolvedSupplierName(),
             'is_outsourced'   => $g->isOutsourced(),
+            'is_hotel'        => $g->isHotel(),
             'received_date'   => $g->received_date?->format('Y-m-d'),
             'total'           => round((float) $g->total, 2),
             'payment_method'       => $g->payment_method,
@@ -373,7 +374,7 @@ class PosGoodsReceiveNoteApiController extends Controller
                 'product_id'         => $item->product_id,
                 'product_name'       => $item->product?->name ?? $item->purchaseItem?->product?->name ?? $item->item_name ?? '-',
                 'sku'                => $item->product?->sku,
-                // Outsourced dishes
+                // Outsourced dishes and hotel items
                 'menu_item_id'       => $item->menu_item_id,
                 'expires_on'         => $item->expires_on?->format('Y-m-d'),
                 'quantity_returned'  => round((float) $item->quantity_returned, 3),

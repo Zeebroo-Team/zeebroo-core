@@ -809,6 +809,11 @@ const API = (() => {
     // Stock of one item (js/hotel-stock.js)
     hotelStock:          (id, params) => request('GET',  `/hotel/charge-items/${id}/stock?${new URLSearchParams(params)}`),
     hotelStockChange:    (id, body) => request('POST',   `/hotel/charge-items/${id}/stock`, body), // { type: add | remove | count, quantity, reason }
+    hotelPurchaseItems:      ()          => request('GET',  '/hotel/purchases/items'),
+    hotelPurchases:          (f = {})    => request('GET',  `/hotel/purchases?page=${f.page || 1}${_qsExtra({ q: f.q, payment: f.payment, supplier_id: f.supplier_id, from: f.from, to: f.to, per_page: f.per_page })}`),
+    hotelPurchase:           (body)      => request('POST', '/hotel/purchases', body),
+    hotelPurchaseReturnable: (grnId)     => request('GET',  `/hotel/purchases/${grnId}/returnable`),
+    hotelPurchaseReturn:     (grnId, body) => request('POST', `/hotel/purchases/${grnId}/return`, body),
     // Tour and taxi desk (js/hotel-tours.js)
     hotelTours:              (params)   => request('GET',    `/hotel/tours?${new URLSearchParams(params)}`),
     hotelTourGuests:         (q)        => request('GET',    `/hotel/tours/guests?q=${encodeURIComponent(q)}`),

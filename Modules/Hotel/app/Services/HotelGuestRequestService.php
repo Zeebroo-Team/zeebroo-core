@@ -171,8 +171,8 @@ class HotelGuestRequestService
                 $this->fail('quantity', "The guest has only {$request->quantity} of these.");
             }
             $end = ' (lost or damaged)';
-            $this->charge($business, $request, mb_substr($request->name, 0, 80 - mb_strlen($end)).$end, $price, $quantity, $today, $by);
-            $this->stock->lose($request->item_id, $quantity, $request->roomName(), $by);
+            $charge = $this->charge($business, $request, mb_substr($request->name, 0, 80 - mb_strlen($end)).$end, $price, $quantity, $today, $by);
+            $this->stock->lose($request->item_id, $quantity, $request->roomName(), $by, $charge);
             if ($quantity < $request->quantity) {
                 $this->stock->giveBack($request->item_id, $request->quantity - $quantity, $request->roomName(), $by);
             }
@@ -180,14 +180,16 @@ class HotelGuestRequestService
         });
     }
 
-    /** Refused when the bill is closed: then nothing is saved on the request either. */
-    private function charge(Business $business, HotelGuestRequest $request, string $name, float $price, int $quantity, string $today, ?string $by, ?int $itemId = null): void
+    /** Refused when the bill is closed: then nothing is saved on the request either. @return ?int the charge on the bill */
+    private function charge(Business $business, HotelGuestRequest $request, string $name, float $price, int $quantity, string $today, ?string $by, ?int $itemId = null): ?int
     {
         $total = round($price * $quantity, 2);
         if ($total > 0) {
-            $this->bills->addCharge($business, $request->booking_id, ['name' => $name, 'price' => $price, 'quantity' => $quantity, 'stay_id' => $request->stay_id, 'item_id' => $itemId], $today, $by);
+            $booking = $this->bills->addCharge($business, $request->booking_id, ['name' => $name, 'price' => $price, 'quantity' => $quantity, 'stay_id' => $request->stay_id, 'item_id' => $itemId], $today, $by);
         }
         $request->charged = $total;
+
+        return isset($booking) ? (int) $booking->charges()->max('id') : null; // the newest one is ours
     }
 
     public function cancel(Business $business, int $id, ?string $by): void

@@ -8162,6 +8162,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <option value="">All GRNs</option>
             <option value="product">Products</option>
             <option value="outsource">Outsourced</option>
+            <option value="hotel">Hotel items</option>
           </select>
           <button class="po-add-btn" id="grn-add-direct-btn" style="display:none" title="Add Goods Receive Note without a Purchase Order"><i class="fa fa-plus"></i> Add GRN</button>
           <button class="po-add-btn" id="grn-add-outsource-btn" style="display:none" title="Receive outsourced restaurant items, such as rolls and cakes"><i class="fa fa-truck-ramp-box"></i> Outsource GRN</button>
@@ -14030,6 +14031,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <i class="fa fa-magnifying-glass"></i>
             <input type="text" id="htl-search" placeholder="Search room, type, floor...">
           </div>
+          <button type="button" class="htl-btn" id="htl-buy" title="Buy umbrellas, towels or drinks, with or without a supplier, and see what you bought" style="display:none"><i class="fa fa-cart-shopping"></i> <span>Buy items</span></button>
           <button type="button" class="htl-btn" id="htl-empty" title="Find nights with free rooms and set a special price"><i class="fa fa-tag"></i> <span>Empty nights</span></button>
           <button type="button" class="htl-btn" id="htl-billing" title="Service charge, tax and text on the bill"><i class="fa fa-percent"></i> <span>Bill settings</span></button>
           <button type="button" class="htl-btn" id="htl-currency" title="Rates to take payments in USD and EUR"><i class="fa fa-money-bill-transfer"></i> <span>USD and EUR</span></button>
@@ -14066,6 +14068,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <button type="button" role="tab" data-hre-page="discounts" title="Discounts that were given">Discounts</button>
             <button type="button" role="tab" data-hre-page="tours" title="Tours and taxis, and what you earned from them">Tours &amp; Taxi</button>
             <button type="button" role="tab" data-hre-page="sources" title="Where your guests booked, and the commission">Booking Sources</button>
+            <button type="button" role="tab" data-hre-page="items" title="Umbrellas, towels and drinks you bought, lost or threw away">Items</button>
           </div>
           <select id="hre-period" class="rst-order-type-sel" title="Dates">
             <option value="today">Today</option>
@@ -29987,6 +29990,7 @@ def zeebroo_webhook():
 <script src="js/hover-tip.js"></script>
 <script src="js/hotel-reports.js"></script>
 <script src="js/hotel-stock.js"></script>
+<script src="js/hotel-purchases.js"></script>
 <script src="js/hotel-rooms.js"></script>
 <script src="js/hotel-problems.js"></script>
 <script src="js/hotel-cleaning-history.js"></script>

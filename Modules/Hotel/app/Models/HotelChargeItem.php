@@ -14,9 +14,9 @@ class HotelChargeItem extends Model
 
     protected $table = 'hotel_charge_items';
 
-    protected $fillable = ['business_id', 'name', 'price', 'kind', 'track_stock', 'stock', 'low_stock'];
+    protected $fillable = ['business_id', 'name', 'price', 'kind', 'track_stock', 'stock', 'low_stock', 'cost'];
 
-    protected $casts = ['price' => 'decimal:2', 'track_stock' => 'boolean', 'stock' => 'integer', 'low_stock' => 'integer'];
+    protected $casts = ['price' => 'decimal:2', 'track_stock' => 'boolean', 'stock' => 'integer', 'low_stock' => 'integer', 'cost' => 'decimal:2'];
 
     /** What is in the hotel now. Null: the stock of this item is not tracked. */
     public function inStock(): ?int

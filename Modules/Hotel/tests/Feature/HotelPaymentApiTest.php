@@ -60,6 +60,7 @@ beforeEach(function () {
         'Hotel/database/migrations/2026_12_30_180000_create_hotel_cleanings_table.php',
         'Hotel/database/migrations/2026_12_30_140000_create_hotel_bill_tables.php',
         'Hotel/database/migrations/2027_01_01_100000_add_stock_to_hotel_charge_items.php',
+        'Hotel/database/migrations/2027_01_01_120000_add_cost_to_hotel_stock.php',
         'Hotel/database/migrations/2026_12_30_150000_create_hotel_payments_table.php',
         'Hotel/database/migrations/2026_12_31_150000_add_currency_to_hotel_payments.php',
         'Hotel/database/migrations/2026_12_31_160000_add_change_to_hotel_payments.php',

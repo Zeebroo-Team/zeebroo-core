@@ -1,6 +1,6 @@
 'use strict';
 
-// Hotel > Reports: overview, occupancy, income, room types, payments, bookings, discounts, tours and booking sources.
+// Hotel > Reports: overview, occupancy, income, room types, payments, bookings, discounts, tours, booking sources and items.
 // Server side: Modules/Hotel ReportApiController. Tiles, charts and tables are the ones of restaurant-reports.js.
 window.HotelReports = (() => {
   const { fmt, fmtTime, fmtDay, tilesHtml, chartHtml, barHtml, tableHtml, nextSort, moveTip } = window.RstReports.parts;
@@ -50,6 +50,7 @@ window.HotelReports = (() => {
     'bookings:new': ['No new bookings in this period', 'Try a longer period.'],
     'bookings:closed': ['No cancelled bookings or no-shows', 'Nothing was cancelled in this period.'],
     tours: ['No tours or taxis in this period', 'They show here when they are marked as done in Tours & Taxi.'],
+    items: ['No items bought or lost in this period', 'Items show here when they are bought, lost, removed or counted.'],
     sources: ['No finished bookings in this period', 'Bookings show here after check-out.'],
     discounts: ['No discounts in this period', 'Discounts given on hotel bills show here.'],
   };

@@ -20053,7 +20053,11 @@ async function _grnLoad() {
   const onlyOut = _grnOnlyOutsourced();
   if (onlyOut) { const add = $('#grn-add-direct-btn'); if (add) add.style.display = 'none'; }
   const kindSel = $('#grn-kind-filter');
-  if (kindSel) kindSel.style.display = !onlyOut && hasFeature('restaurant') ? '' : 'none';
+  if (kindSel) {
+    const has = { outsource: hasFeature('restaurant'), hotel: hasFeature('hotel_management') };
+    kindSel.style.display = !onlyOut && (has.outsource || has.hotel) ? '' : 'none';
+    [...kindSel.options].forEach(o => { o.hidden = o.value in has && !has[o.value]; });
+  }
   const res = await API.grns(_grn.q, _grn.payment, onlyOut ? 'outsource' : (kindSel?.value || ''));
   if (res.status !== 200) {
     tbody.innerHTML = `<tr><td colspan="7" class="inv-loading" style="color:#ef4444"><i class="fa fa-triangle-exclamation"></i> Failed to load</td></tr>`;
@@ -20093,7 +20097,7 @@ function _grnRenderList() {
   }
   tbody.innerHTML = _grn.list.map(g => `
     <tr class="po-row${_grn.activeGrnId === g.id ? ' po-row-active' : ''}" data-grn-id="${g.id}">
-      <td><strong>${g.grn_number}</strong>${g.is_outsourced ? '<span class="grn-out-badge">Outsourced</span>' : ''}</td>
+      <td><strong>${g.grn_number}</strong>${g.is_outsourced || g.is_hotel ? `<span class="grn-out-badge">${g.is_hotel ? 'Hotel' : 'Outsourced'}</span>` : ''}</td>
       <td>${g.po_number || '-'}</td>
       <td>${g.supplier_name || '—'}</td>
       <td>${g.received_date || '—'}</td>
@@ -20144,7 +20148,7 @@ function _grnShowDetail(show) {
 function _grnRenderDetail(g) {
   const cur = window._activeSession?.currency || '';
   $('#grn-dv-number').textContent = g.grn_number;
-  const origin = g.is_outsourced ? '<span class="grn-out-badge" style="margin-left:0">Outsourced</span>' : `PO: <strong>${g.po_number || '-'}</strong>`;
+  const origin = g.is_outsourced || g.is_hotel ? `<span class="grn-out-badge" style="margin-left:0">${g.is_hotel ? 'Hotel' : 'Outsourced'}</span>` : `PO: <strong>${g.po_number || '-'}</strong>`;
   $('#grn-dv-meta').innerHTML = `<span>${escHtml(g.supplier_name || '-')}</span> &nbsp;|&nbsp; ${origin} &nbsp;|&nbsp; ${g.received_date || '-'}`;
 
   // Actions
@@ -20189,11 +20193,12 @@ function _grnRenderDetail(g) {
     payBtn.addEventListener('click', () => _grnOpenPayModal(g.id, g));
     actDiv.appendChild(payBtn);
   }
-  if (g.is_outsourced && !['pending', 'rejected'].includes(g.approval_status) && window.RstOutsource.canBuy()) {
+  const giveBack = g.is_hotel ? g.supplier_name && window.HotelPurchases.canBuy() && window.HotelPurchases.returnGrn : g.is_outsourced && window.RstOutsource.canBuy() && window.RstOutsource.returnGrn;
+  if (giveBack && !['pending', 'rejected'].includes(g.approval_status)) {
     const backBtn = document.createElement('button');
     backBtn.className = 'po-dv-action-btn';
     backBtn.innerHTML = '<i class="fa fa-rotate-left"></i> Return to supplier';
-    backBtn.addEventListener('click', () => window.RstOutsource.returnGrn(g, () => { if (_grn.activeGrnId === g.id) _grnSelectGrn(g.id); }));
+    backBtn.addEventListener('click', () => giveBack(g, () => { if (_grn.activeGrnId === g.id) _grnSelectGrn(g.id); }));
     actDiv.appendChild(backBtn);
   }
   const printBtn = document.createElement('button');
@@ -20258,8 +20263,9 @@ function _grnRenderDetail(g) {
   const showUom    = !!li['uom'];
   const showDisc   = !!li['discount'];
   const showNgv    = !!li['net-gross'];   // show Gross + Net, hide Total
-  const out        = !!g.is_outsourced;   // dishes: Expires and Returned instead of SKU
-  let colCount = out ? 5 : 4; // Product, SKU, Qty, Unit Cost always present
+  const out        = !!g.is_outsourced || !!g.is_hotel; // dishes and hotel items: Returned instead of SKU
+  const exp        = !!g.is_outsourced;   // dishes: Expires too
+  let colCount = exp ? 5 : 4; // Product, SKU, Qty, Unit Cost always present
   if (showUc)  colCount++;
   if (showUom) colCount++;
   if (showDisc) colCount++;
@@ -20267,7 +20273,7 @@ function _grnRenderDetail(g) {
 
   // Rebuild header
   const theadTr = document.createElement('tr');
-  theadTr.innerHTML = (out ? '<th>Item</th><th>Expires</th><th>Qty</th><th>Returned</th><th>Unit Cost</th>' : '<th>Product</th><th>SKU</th><th>Qty</th><th>Unit Cost</th>')
+  theadTr.innerHTML = (out ? `<th>Item</th>${exp ? '<th>Expires</th>' : ''}<th>Qty</th><th>Returned</th><th>Unit Cost</th>` : '<th>Product</th><th>SKU</th><th>Qty</th><th>Unit Cost</th>')
     + (showUc   ? '<th>Unit/Case</th>' : '')
     + (showUom  ? '<th>UOM</th>'       : '')
     + (showDisc ? '<th>Disc %</th>'    : '')
@@ -20287,7 +20293,7 @@ function _grnRenderDetail(g) {
         const qtyStr = qty % 1 === 0 ? String(Math.round(qty)) : qty.toFixed(3).replace(/\.?0+$/,'');
         return '<tr>'
           + `<td>${escHtml(it.product_name || '-')}</td>`
-          + (out ? `<td>${it.expires_on ? escHtml(window.RstOutsource.niceDay(it.expires_on)) : '-'}</td>` : `<td>${it.sku || '-'}</td>`)
+          + (exp ? `<td>${it.expires_on ? escHtml(window.RstOutsource.niceDay(it.expires_on)) : '-'}</td>` : out ? '' : `<td>${it.sku || '-'}</td>`)
           + `<td style="text-align:right">${qtyStr}</td>`
           + (out ? `<td style="text-align:right">${it.quantity_returned > 0 ? window.RstOutsource.qty(it.quantity_returned) : '-'}</td>` : '')
           + `<td style="text-align:right">${formatMoney(cost, {currency: cur})}</td>`

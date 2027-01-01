@@ -11,6 +11,8 @@ use Modules\Hotel\Models\HotelBookingCharge;
 use Modules\Hotel\Models\HotelChargeItem;
 use Modules\Hotel\Models\HotelGuestRequest;
 use Modules\Hotel\Models\HotelStockMove;
+use Modules\Purchase\Models\GoodsReceiveNote;
+use Modules\Purchase\Models\GoodsReceiveNoteItem;
 
 /**
  * Stock of the services and items. The number of an item is what is in the hotel now, without what guests borrowed.
@@ -63,10 +65,33 @@ class HotelStockService
         $this->move($itemId, 'return', $quantity, $quantity, room: $room, by: $by);
     }
 
-    /** A guest lost it or broke it. It was out already, so only the history gets a line. */
-    public function lose(?int $itemId, int $quantity, ?string $room, ?string $by): void
+    /** A guest lost it or broke it. It was out already, so only the history gets a line. @param ?int $chargeId what the guest pays for it */
+    public function lose(?int $itemId, int $quantity, ?string $room, ?string $by, ?int $chargeId = null): void
     {
-        $this->move($itemId, 'lost', 0, $quantity, room: $room, by: $by);
+        $this->move($itemId, 'lost', 0, $quantity, room: $room, by: $by, more: ['charge_id' => $chargeId]);
+    }
+
+    // ── Purchases ───────────────────────────────────────────────────────────
+
+    /** The items of a purchase came in. Called when the GRN is saved, or later when it is approved. */
+    public function receive(GoodsReceiveNote $grn): void
+    {
+        foreach ($grn->items as $line) {
+            if ((float) $line->unit_cost > 0) { // a free one says nothing about the price
+                HotelChargeItem::whereKey($line->hotel_item_id)->update(['cost' => $line->unit_cost]);
+            }
+            $this->move($line->hotel_item_id, 'buy', (int) $line->quantity_received, reason: $this->origin($grn), by: auth()->user()?->name, more: ['unit_cost' => $line->unit_cost]);
+        }
+    }
+
+    public function sendBack(GoodsReceiveNote $grn, GoodsReceiveNoteItem $line, int $quantity, ?string $by): void
+    {
+        $this->move($line->hotel_item_id, 'sent_back', -$quantity, reason: $this->origin($grn), by: $by, more: ['unit_cost' => $line->unit_cost]);
+    }
+
+    private function origin(GoodsReceiveNote $grn): string
+    {
+        return mb_substr(implode(', ', array_filter([$grn->grn_number, $grn->supplier?->name])), 0, 200);
     }
 
     // ── The bill ────────────────────────────────────────────────────────────
@@ -111,22 +136,23 @@ class HotelStockService
         return HotelStockMove::where('business_id', $item->business_id)->where('item_id', $item->id)->orderByDesc('id');
     }
 
-    private function move(?int $itemId, string $type, int $change, ?int $quantity = null, ?string $reason = null, ?string $room = null, ?string $by = null): void
+    /** @param array{unit_cost?: string, charge_id?: ?int} $more */
+    private function move(?int $itemId, string $type, int $change, ?int $quantity = null, ?string $reason = null, ?string $room = null, ?string $by = null, array $more = []): void
     {
         if (! $itemId) {
             return;
         }
-        DB::transaction(function () use ($itemId, $type, $change, $quantity, $reason, $room, $by): void {
+        DB::transaction(function () use ($itemId, $type, $change, $quantity, $reason, $room, $by, $more): void {
             $item = HotelChargeItem::where('track_stock', true)->lockForUpdate()->find($itemId);
             if (! $item) {
                 return;
             }
             $before = $item->stock;
             $item->update(['stock' => max(0, $before + $change)]);
-            HotelStockMove::create([
+            HotelStockMove::create($more + [
                 'business_id' => $item->business_id, 'item_id' => $item->id, 'item_name' => $item->name, 'type' => $type,
                 'change' => $item->stock - $before, 'quantity' => $quantity ?? abs($change), 'stock_after' => $item->stock,
-                'reason' => $reason, 'room_name' => $room, 'user_name' => $by,
+                'reason' => $reason, 'room_name' => $room, 'user_name' => $by, 'unit_cost' => $item->cost,
             ]);
         });
     }

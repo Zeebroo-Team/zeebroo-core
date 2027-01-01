@@ -71,6 +71,7 @@ window.HotelRooms = (() => {
       b.setAttribute('aria-pressed', b.dataset.htlView === view);
     });
     $('#htl-search-wrap').style.display = view === 'rooms' ? '' : 'none';
+    $('#htl-buy').style.display = view === 'extras' ? '' : 'none';
     $('#htl-status-tabs').style.display = view === 'rooms' ? '' : 'none';
     $('#panel-hotel .htl-legend[data-for="rooms"]').hidden = view !== 'rooms';
     $('#htl-add-label').textContent = VIEWS[view].add;
@@ -494,6 +495,7 @@ window.HotelRooms = (() => {
     else if (act === 'stock-add' || act === 'stock-view') window.HotelStock.open(item.id, act === 'stock-add' ? 'add' : 'view', btn, load);
     else if (!e.target.closest('.htl-cond')) openWindow(VIEWS[st.view].form, item);
   });
+  $('#htl-buy').addEventListener('click', () => window.HotelPurchases.open());
   $('#htl-billing').addEventListener('click', () => { if (st.billing) openWindow('billing', st.billing); });
   $('#htl-currency').addEventListener('click', () => { if (st.currency) openWindow('currency', st.currency); });
   $('#htl-add').addEventListener('click', () => openWindow(VIEWS[st.view].form));

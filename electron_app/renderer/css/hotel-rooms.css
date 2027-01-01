@@ -76,7 +76,7 @@ body.touch-layout #panel-hotel .fin-subnav-btn { padding: 8px 18px; font-size: 1
 /* Switch between rooms, types, seasons and packages */
 .htl-toolbar { flex-wrap: wrap; }
 /* Settings of Rooms & Rates: only the icons when all of it does not fit on one line */
-@media (min-width: 861px) and (max-width: 1420px) { #hotel-rooms-view .htl-toolbar > .htl-btn > span { display: none; } }
+@media (min-width: 861px) and (max-width: 1420px) { #hotel-rooms-view .htl-toolbar > .htl-btn:not(#htl-buy) > span { display: none; } }
 .htl-seg {
   display: inline-flex; gap: 2px; padding: 3px; border-radius: 10px;
   background: color-mix(in srgb, var(--text) 6%, var(--surface)); border: 1px solid var(--border-light);

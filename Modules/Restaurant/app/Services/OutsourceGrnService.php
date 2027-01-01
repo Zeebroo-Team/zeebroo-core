@@ -4,13 +4,11 @@ namespace Modules\Restaurant\Services;
 
 use App\Models\User;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\Business\Models\Business;
-use Modules\Purchase\Models\ChequePayment;
 use Modules\Purchase\Models\GoodsReceiveNote;
 use Modules\Purchase\Services\GoodsReceiveNoteService;
-use Modules\Purchase\Services\GrnPaymentSettlementService;
+use Modules\Purchase\Services\KindGrnService;
 use Modules\Restaurant\Models\MenuItem;
 
 /**
@@ -21,7 +19,7 @@ class OutsourceGrnService
 {
     public function __construct(
         private readonly GoodsReceiveNoteService $grns,
-        private readonly GrnPaymentSettlementService $payments,
+        private readonly KindGrnService $kinds,
         private readonly OutsourceStockService $stock,
     ) {}
 
@@ -67,34 +65,6 @@ class OutsourceGrnService
      */
     public function returnItems(GoodsReceiveNote $grn, array $rows): GoodsReceiveNote
     {
-        return DB::transaction(function () use ($grn, $rows) {
-            $grn = GoodsReceiveNote::whereKey($grn->id)->lockForUpdate()->firstOrFail();
-            if (! $grn->isOutsourced() || ! $grn->stock_applied) {
-                throw ValidationException::withMessages(['items' => 'Nothing on this GRN can be returned.']);
-            }
-
-            $value = 0.0;
-            foreach (collect($rows)->sortBy('id') as $row) {
-                $line     = $grn->items()->whereKey((int) $row['id'])->lockForUpdate()->first();
-                $quantity = round((float) $row['quantity'], 3);
-                if (! $line || $quantity <= 0) {
-                    throw ValidationException::withMessages(['items' => 'Choose what to return.']);
-                }
-                $this->stock->takeForReturn($grn, $line, $quantity);
-                $line->update(['quantity_returned' => round((float) $line->quantity_returned + $quantity, 3)]);
-                $value += $quantity * (float) $line->unit_cost;
-            }
-
-            $grn->returned_total = round((float) $grn->returned_total + $value, 2);
-            $this->grns->recalculateTotals($grn);
-
-            // A cheque already written can't be more than what is owed now
-            $cheques = (float) $grn->chequePayments()->where('status', ChequePayment::STATUS_PENDING)->sum('amount');
-            if ($cheques > $this->payments->amountOutstanding($grn) + 0.005) {
-                throw ValidationException::withMessages(['items' => 'A cheque for this GRN is not cleared yet, and it is more than what would be left to pay. Clear the cheque first.']);
-            }
-
-            return $grn;
-        });
+        return $this->kinds->returnItems($grn, GoodsReceiveNote::KIND_OUTSOURCE, $rows, $this->stock->takeForReturn(...));
     }
 }

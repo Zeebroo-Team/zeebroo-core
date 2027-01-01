@@ -42,6 +42,7 @@ beforeEach(function () {
     (require base_path('Modules/Hotel/database/migrations/2026_12_31_170000_add_kind_to_hotel_charge_items.php'))->up();
     (require base_path('Modules/Hotel/database/migrations/2026_12_31_180000_create_hotel_guest_requests_table.php'))->up();
     (require base_path('Modules/Hotel/database/migrations/2027_01_01_100000_add_stock_to_hotel_charge_items.php'))->up();
+    (require base_path('Modules/Hotel/database/migrations/2027_01_01_120000_add_cost_to_hotel_stock.php'))->up();
     (require base_path('Modules/Hotel/database/migrations/2027_01_01_110000_add_item_to_hotel_guest_requests.php'))->up();
     hotelPosTables();
     (require base_path('Modules/Hotel/database/migrations/2026_12_30_150000_create_hotel_payments_table.php'))->up();

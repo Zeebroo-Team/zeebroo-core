@@ -73,6 +73,9 @@ class ProductStockLayerService
         if ($grn->isOutsourced()) {
             app(\Modules\Restaurant\Services\OutsourceStockService::class)->receive($grn);
         }
+        if ($grn->isHotel()) {
+            app(\Modules\Hotel\Services\HotelStockService::class)->receive($grn);
+        }
 
         $grn->stock_applied = true;
         $grn->save();

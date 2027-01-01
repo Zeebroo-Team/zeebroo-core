@@ -9,6 +9,7 @@ window.HotelStock = (() => {
   const WORDS = {
     start: ['Started', 1], add: ['Added', 1], remove: ['Removed', -1], count: ['Counted', 0], give: ['Given to a guest', -1], return: ['Returned', 1],
     lost: ['Lost or damaged by a guest', 0], use: ['Given to a guest, to keep', -1], bill: ['On the bill of a guest', -1], bill_undo: ['Taken off a bill', 1],
+    buy: ['Bought', 1], sent_back: ['Sent back to the supplier', -1],
   };
   const REASONS = ['Damaged', 'Lost', 'Expired', 'Used by the hotel'];
 
@@ -50,7 +51,8 @@ window.HotelStock = (() => {
     },
     add: {
       title: 'Add Stock', narrow: true, save: 'Add stock', least: 1, next: n => w.item.stock + n,
-      html: () => `${top('New items that came to the hotel')}${quantity('How many came', 1)}${note('Note (optional)', 'e.g. bought at the market')}${after()}`,
+      html: () => `${top('New items that came to the hotel')}${quantity('How many came', 1)}${note('Note (optional)', 'e.g. found in the store room')}${after()}
+        <p class="htl-hint">Did you pay for them? Use Buy items, so the cost is saved too.</p>`,
       done: n => `${n} x ${w.item.name} added`,
     },
     remove: {

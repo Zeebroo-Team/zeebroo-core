@@ -2,7 +2,7 @@
 
 // Restaurant outsourced items: dishes bought ready made (rolls, cakes). The
 // Outsourced tab of the menu item window, the stock left on the POS, the
-// Outsource GRN window and sending food back to the supplier.
+// GRN window and sending things back to the supplier (also for hotel items).
 // Server side: Modules/Restaurant OutsourceStockService / OutsourceGrnService.
 // The stock is shared by every till, so GRNs and returns need internet.
 window.RstOutsource = (() => {
@@ -212,15 +212,30 @@ window.RstOutsource = (() => {
     return { el, remove() { _rstPoWinHide(el); setTimeout(() => el.remove(), 220); } };
   }
 
-  /** After a GRN or a return: every screen that shows this stock. */
-  function refreshScreens() {
-    _rst.bootstrapLoaded = false; // the POS reads the menu again next time it opens
-    window.RstSoldOut?.load();
-    if ($('#rst-menu-items-view')?.style.display === 'flex' && _activeTab() === 'restaurant') rstMiLoad(_rstMi.q, _rstMi.status, _rstMi.catId, _rstMi.page);
+  // What the GRN window shows. The hotel opens it with its own items, see HotelPurchases in hotel-purchases.js.
+  const DISHES = {
+    icon: 'fa-truck-ramp-box', title: 'Outsourced GRNs', newTitle: 'New outsourced GRN', newButton: 'New GRN', saveButton: 'Save GRN', word: ['GRN', 'GRNs'], itemKey: 'menu_item_id',
+    empty: ['No outsourced GRNs yet', 'Press New GRN when a supplier brings ready-made food.'],
+    noItems: { title: 'No outsourced items yet', text: 'Open a dish in Menu Items, go to its Outsourced tab and switch it on.', button: 'Open Menu Items',
+      canOpen: () => hasMemberPerm('rst_menu'), open: () => { activateTab('restaurant'); switchRstView('menu-items'); } },
+    ask: 'What did the supplier bring?', searchLabel: 'Search outsourced items', noMatch: 'No outsourced item with that name.', denied: 'You do not have permission to receive outsourced items. Ask the owner to change your role.',
+    gone: 'Nothing of this GRN is left to return. It was sold, thrown away or already returned.', returnNote: 'It is not counted as waste.',
+    expiry: true, whole: false, needSupplier: false, canBuy, canPay: () => true,
+    api: { items: API.rstOutsourceItems, list: API.rstOutsourceGrns, save: API.rstOutsourceGrn, returnable: API.rstOutsourceReturnable, giveBack: API.rstOutsourceReturn },
+    /** After a GRN or a return: every screen that shows this stock. */
+    refresh() {
+      _rst.bootstrapLoaded = false; // the POS reads the menu again next time it opens
+      window.RstSoldOut?.load();
+      if ($('#rst-menu-items-view')?.style.display === 'flex' && _activeTab() === 'restaurant') rstMiLoad(_rstMi.q, _rstMi.status, _rstMi.catId, _rstMi.page);
+    },
+  };
+
+  function refreshScreens(kind) {
+    kind.refresh();
     if ($('#inv-grn-view')?.style.display === 'flex' && _activeTab() === 'inventory') _grnLoad();
   }
 
-  // ── Outsource GRN window: the saved GRNs, one GRN, and a new one ─────────
+  // ── GRN window: the saved GRNs, one GRN, and a new one ───────────────────
   // One window. Each screen is a fresh element, so its listeners go with it.
   let W = null;
   const PERIODS = [['', 'Any date'], ['today', 'Today'], ['7', 'Last 7 days'], ['month', 'This month'], ['custom', 'Choose dates']];
@@ -279,16 +294,17 @@ window.RstOutsource = (() => {
     if (W?.grn?.id === e.detail) showGrn(e.detail, 0);
   }
 
-  function open() {
+  /** kind: what is bought, see DISHES. */
+  function open(kind = DISHES) {
     if (W) return;
-    if (!canBuy()) { toast('You do not have permission to receive outsourced items. Ask the owner to change your role.', 'info'); return; }
-    const win = shell('ros-window', 'fa-truck-ramp-box', 'Outsourced GRNs', '', '', closeWindow);
-    W = { win, el: win.el, form: null, grn: null, asking: false, busy: false, seq: 0, suppliers: [], list: null, meta: null,
+    if (!kind.canBuy()) { toast(kind.denied, 'info'); return; }
+    const win = shell('ros-window', kind.icon, kind.title, '', '', closeWindow);
+    W = { kind, win, el: win.el, form: null, grn: null, asking: false, busy: false, seq: 0, suppliers: [], list: null, meta: null,
       f: { q: '', payment: '', supplier_id: '', period: '', from: '', to: '' } };
     window.addEventListener('grn-paid', onPaid);
     showList(0);
     const mine = W;
-    API.rstOutsourceItems().then(res => {
+    kind.api.items().then(res => {
       if (W !== mine || res.status !== 200) return;
       W.suppliers = res.body?.data?.suppliers || [];
       W.fillSuppliers?.();
@@ -301,9 +317,9 @@ window.RstOutsource = (() => {
   }
 
   function showList(dir) {
-    const { f } = W;
+    const { f, kind } = W;
     W.grn = null;
-    const view = screen('Outsourced GRNs', `
+    const view = screen(kind.title, `
       <div class="ros-filters">
         <label class="rso-search"><i class="fa fa-magnifying-glass"></i><input type="text" data-q placeholder="Search GRN, supplier, invoice or item..." aria-label="Search GRNs" value="${escAttr(f.q)}"></label>
         <select class="rss-select" data-by-supplier aria-label="Supplier"></select>
@@ -317,7 +333,7 @@ window.RstOutsource = (() => {
       <div data-list></div>`,
       `<div class="ros-total ros-list-sum" data-sum></div>
        <button type="button" class="po-btn-ghost" data-close>Close</button>
-       <button type="button" class="po-btn-primary" data-new><i class="fa fa-plus"></i> New GRN</button>`, dir);
+       <button type="button" class="po-btn-primary" data-new><i class="fa fa-plus"></i> ${kind.newButton}</button>`, dir);
     window.SearchSelect?.enhance(view.querySelector('[data-by-supplier]'), { search: true, searchText: 'Search suppliers...', emptyText: 'No suppliers found' });
     window.SearchSelect?.enhanceAll(view);
     const $in = sel => view.querySelector(sel);
@@ -341,7 +357,7 @@ window.RstOutsource = (() => {
       const { list, meta } = W;
       const filtered = f.q || f.payment || f.supplier_id || f.period;
       $in('[data-list]').innerHTML = !list.length
-        ? `<div class="ros-none"><i class="fa fa-truck-ramp-box"></i><b>${filtered ? 'No GRN matches these filters' : 'No outsourced GRNs yet'}</b>${filtered ? '' : '<p>Press New GRN when a supplier brings ready-made food.</p>'}</div>`
+        ? `<div class="ros-none"><i class="fa ${kind.icon}"></i><b>${filtered ? 'No GRN matches these filters' : kind.empty[0]}</b>${filtered ? '' : `<p>${kind.empty[1]}</p>`}</div>`
         : `<table class="ros-table ros-grns">
           <thead><tr><th>GRN</th><th>Supplier</th><th>Items</th><th class="r">Total</th><th class="r">Left to pay</th><th></th></tr></thead>
           <tbody>${list.map(g => {
@@ -354,8 +370,8 @@ window.RstOutsource = (() => {
               <td class="r">${g.outstanding > 0 ? escHtml(money(g.outstanding)) : '-'}</td>
               <td class="r">${statusBadges(g)}</td></tr>`;
           }).join('')}</tbody></table>
-          ${meta.count > 20 ? `<div class="htl-pager ros-pages">${HotelPager.html({ total: meta.count, current_page: meta.page, last_page: meta.pages, per_page: meta.per_page || list.length }, ['GRN', 'GRNs'])}</div>` : ''}`;
-      sum.innerHTML = `<span>${meta.count} GRN${meta.count === 1 ? '' : 's'}</span><span>Total <b>${escHtml(money(meta.total))}</b></span><span>To pay <b>${escHtml(money(meta.outstanding))}</b></span>`;
+          ${meta.count > 20 ? `<div class="htl-pager ros-pages">${HotelPager.html({ total: meta.count, current_page: meta.page, last_page: meta.pages, per_page: meta.per_page || list.length }, kind.word)}</div>` : ''}`;
+      sum.innerHTML = `<span>${meta.count} ${kind.word[meta.count === 1 ? 0 : 1]}</span><span>Total <b>${escHtml(money(meta.total))}</b></span><span>To pay <b>${escHtml(money(meta.outstanding))}</b></span>`;
     }
 
     async function load(page = 1) {
@@ -367,7 +383,7 @@ window.RstOutsource = (() => {
         return;
       }
       if (!W.list) $in('[data-list]').innerHTML = '<div class="rso-empty"><i class="fa fa-spinner fa-spin"></i> Loading GRNs...</div>';
-      const res = await API.rstOutsourceGrns({ q: f.q, payment: f.payment, supplier_id: f.supplier_id, ...days, page, per_page: HotelPager.size() });
+      const res = await kind.api.list({ q: f.q, payment: f.payment, supplier_id: f.supplier_id, ...days, page, per_page: HotelPager.size() });
       if (W !== mine || seq !== W.seq || !view.isConnected) return;
       if (res.status !== 200 || !res.body?.meta) {
         W.list = null;
@@ -428,7 +444,7 @@ window.RstOutsource = (() => {
 
   async function showGrn(id, dir) {
     if (W.busy) return;
-    const mine = W, from = W.el.querySelector('.ros-view');
+    const mine = W, { kind } = W, from = W.el.querySelector('.ros-view');
     W.busy = true;
     const res = await API.grn(id);
     mine.busy = false;
@@ -452,14 +468,15 @@ window.RstOutsource = (() => {
       g.supplier_credit > 0 ? ['Supplier owes you', escHtml(money(g.supplier_credit))] : null,
     ].filter(Boolean);
     const group = list => `<div class="rss-group">${list.map(([k, v]) => `<div class="rss-row"><span class="rss-row-lbl">${k}</span><b class="ros-val">${v}</b></div>`).join('')}</div>`;
-    const canPay = settled && g.amount_outstanding > 0;
+    const canPay = settled && g.amount_outstanding > 0 && kind.canPay();
+    const canReturn = settled && (g.supplier_name || !kind.needSupplier);
 
     const view = screen(g.grn_number, `
       ${g.approval_status === 'pending' ? '<div class="ros-notice">This GRN waits for approval in Inventory, under Goods Receive. Its stock is added after that.</div>' : ''}
       <div class="ros-cols"><div>${group(rows)}</div><div>${group(sums)}</div></div>
       <table class="ros-table">
-        <thead><tr><th>Item</th><th>Expires on</th><th class="r">Quantity</th><th class="r">Returned</th><th class="r">Cost each</th><th class="r">Total</th></tr></thead>
-        <tbody>${(g.items || []).map(i => `<tr><td><b>${escHtml(i.product_name)}</b></td><td>${i.expires_on ? escHtml(niceDay(i.expires_on)) : '-'}</td>
+        <thead><tr><th>Item</th>${kind.expiry ? '<th>Expires on</th>' : ''}<th class="r">Quantity</th><th class="r">Returned</th><th class="r">Cost each</th><th class="r">Total</th></tr></thead>
+        <tbody>${(g.items || []).map(i => `<tr><td><b>${escHtml(i.product_name)}</b></td>${kind.expiry ? `<td>${i.expires_on ? escHtml(niceDay(i.expires_on)) : '-'}</td>` : ''}
           <td class="r">${escHtml(qty(i.quantity_received))}</td><td class="r">${i.quantity_returned > 0 ? escHtml(qty(i.quantity_returned)) : '-'}</td>
           <td class="r">${escHtml(money(i.unit_cost))}</td><td class="r">${escHtml(money(i.line_total))}</td></tr>`).join('')}</tbody>
       </table>
@@ -467,7 +484,7 @@ window.RstOutsource = (() => {
       ${group(g.payments?.length ? g.payments.map(p => [`${p.date ? escHtml(niceDay(p.date)) : '-'}<span class="rss-dim">${escHtml(p.account || (p.is_expense ? 'Business expense' : ''))}</span>`, escHtml(money(p.amount))]) : [['No payments yet', '']])}`,
       `<button type="button" class="po-btn-ghost ros-print" data-print><i class="fa fa-print"></i> Print</button>
        <button type="button" class="po-btn-ghost" data-back>Back</button>
-       ${settled ? `<button type="button" class="${canPay ? 'po-btn-ghost' : 'po-btn-primary'}" data-return><i class="fa fa-rotate-left"></i> Return to supplier</button>` : ''}
+       ${canReturn ? `<button type="button" class="${canPay ? 'po-btn-ghost' : 'po-btn-primary'}" data-return><i class="fa fa-rotate-left"></i> Return to supplier</button>` : ''}
        ${canPay ? '<button type="button" class="po-btn-primary" data-pay-now><i class="fa fa-money-bill-wave"></i> Make payment</button>' : ''}`, dir);
     const foot = W.el.querySelector('.mac-footer');
     foot.querySelector('[data-back]').addEventListener('click', () => showList(-1));
@@ -475,20 +492,20 @@ window.RstOutsource = (() => {
       const done = _rstPoBtnBusy(e.currentTarget, 'Printing');
       try { await _grnPrint(g); } catch { toast('Could not print the GRN', 'error'); } finally { done(); }
     });
-    foot.querySelector('[data-return]')?.addEventListener('click', () => returnGrn(g, () => { if (W === mine && view.isConnected) showGrn(id, 0); }));
+    foot.querySelector('[data-return]')?.addEventListener('click', () => returnGrn(g, kind, () => { if (W === mine && view.isConnected) showGrn(id, 0); }));
     foot.querySelector('[data-pay-now]')?.addEventListener('click', () => _grnOpenPayModal(g.id, g));
   }
 
   async function showForm(btn) {
     if (W.busy) return;
-    const mine = W, from = W.el.querySelector('.ros-view');
+    const mine = W, { kind } = W, from = W.el.querySelector('.ros-view');
     W.busy = true;
-    const ready = _rstPoBtnBusy(btn, 'New GRN');
-    const res = await API.rstOutsourceItems();
+    const ready = _rstPoBtnBusy(btn, kind.newButton);
+    const res = await kind.api.items();
     mine.busy = false;
     ready();
     if (W !== mine || !from.isConnected) return;
-    if (res.status !== 200) { toast(errorOf(res, 'Could not load your outsourced items.'), 'error'); return; }
+    if (res.status !== 200) { toast(errorOf(res, 'Could not load your items.'), 'error'); return; }
 
     const { el } = W;
     const g = { items: res.body.data.items, suppliers: res.body.data.suppliers, needAccount: res.body.data.payment_source !== 'expense',
@@ -496,19 +513,20 @@ window.RstOutsource = (() => {
     const today = iso(new Date());
 
     if (!g.items.length) {
-      const none = screen('New outsourced GRN', `<div class="ros-none"><i class="fa fa-truck-ramp-box"></i><b>No outsourced items yet</b>
-        <p>Open a dish in Menu Items, go to its Outsourced tab and switch it on.</p>
-        ${hasMemberPerm('rst_menu') ? '<button type="button" class="po-btn-ghost" data-menu>Open Menu Items</button>' : ''}</div>`,
+      const { noItems } = kind;
+      const none = screen(kind.newTitle, `<div class="ros-none"><i class="fa ${kind.icon}"></i><b>${noItems.title}</b>
+        <p>${noItems.text}</p>
+        ${noItems.canOpen() ? `<button type="button" class="po-btn-ghost" data-menu>${noItems.button}</button>` : ''}</div>`,
         '<button type="button" class="po-btn-ghost" data-back>Back</button>', 1);
-      none.querySelector('[data-menu]')?.addEventListener('click', async () => { await closeWindow(); activateTab('restaurant'); switchRstView('menu-items'); });
+      none.querySelector('[data-menu]')?.addEventListener('click', async () => { await closeWindow(); noItems.open(); });
       el.querySelector('[data-back]').addEventListener('click', () => showList(-1));
       return;
     }
 
-    const body = screen('New outsourced GRN', '', `
+    const body = screen(kind.newTitle, '', `
       <div class="ros-total"><span>Total</span><strong data-total>${escHtml(money(0))}</strong></div>
       <button type="button" class="po-btn-ghost" data-back>Back</button>
-      <button type="button" class="po-btn-primary" data-save disabled><i class="fa fa-check"></i> Save GRN</button>`, 1);
+      <button type="button" class="po-btn-primary" data-save disabled><i class="fa fa-check"></i> ${kind.saveButton}</button>`, 1);
     W.form = g;
     const save = el.querySelector('[data-save]');
     const q = sel => body.querySelector(sel);
@@ -518,8 +536,8 @@ window.RstOutsource = (() => {
       <div class="rss-alert mac-alert" role="alert" data-alert style="display:none"></div>
       <div class="ros-form">
         <div class="ros-form-main">
-          <div class="rss-group-title">What did the supplier bring?</div>
-          <label class="rso-search ros-search"><i class="fa fa-magnifying-glass"></i><input type="text" data-search placeholder="Search items..." aria-label="Search outsourced items" autocomplete="off"></label>
+          <div class="rss-group-title">${kind.ask}</div>
+          <label class="rso-search ros-search"><i class="fa fa-magnifying-glass"></i><input type="text" data-search placeholder="Search items..." aria-label="${kind.searchLabel}" autocomplete="off"></label>
           <div class="ros-picks" data-results></div>
           <div data-lines></div>
         </div>
@@ -555,12 +573,12 @@ window.RstOutsource = (() => {
     function drawLines() {
       q('[data-lines]').innerHTML = g.lines.length ? `
         <table class="ros-table">
-          <thead><tr><th>Item</th><th class="r">Quantity</th><th class="r">Cost each</th><th>Expires on</th><th class="r">Total</th><th></th></tr></thead>
+          <thead><tr><th>Item</th><th class="r">Quantity</th><th class="r">Cost each</th>${kind.expiry ? '<th>Expires on</th>' : ''}<th class="r">Total</th><th></th></tr></thead>
           <tbody>${g.lines.map((l, i) => `<tr data-i="${i}">
             <td><b>${escHtml(l.item.name)}</b><small>${l.item.track_stock ? `${escHtml(qty(l.item.stock))} in stock` : 'Stock not tracked'}</small></td>
-            <td class="r"><input type="number" min="0" step="any" data-f="qty" value="${escAttr(l.qty)}" aria-label="${escAttr(l.item.name)}: quantity" data-wheel-blur></td>
+            <td class="r"><input type="number" min="0" step="${kind.whole ? 1 : 'any'}" data-f="qty" value="${escAttr(l.qty)}" aria-label="${escAttr(l.item.name)}: quantity" data-wheel-blur></td>
             <td class="r"><input type="number" min="0" step="0.01" data-f="cost" value="${escAttr(l.cost)}" placeholder="0.00" aria-label="${escAttr(l.item.name)}: cost each" data-wheel-blur></td>
-            <td><input type="date" data-f="expires" value="${escAttr(l.expires)}" min="${escAttr(date.value)}" aria-label="${escAttr(l.item.name)}: expires on" ${l.item.track_stock ? '' : 'disabled'}></td>
+            ${kind.expiry ? `<td><input type="date" data-f="expires" value="${escAttr(l.expires)}" min="${escAttr(date.value)}" aria-label="${escAttr(l.item.name)}: expires on" ${l.item.track_stock ? '' : 'disabled'}></td>` : ''}
             <td class="r" data-line-total></td>
             <td><button type="button" class="rds-icon-btn rds-icon-del" data-del title="Remove" aria-label="Remove ${escAttr(l.item.name)}"><i class="fa fa-xmark"></i></button></td>
           </tr>`).join('')}</tbody>
@@ -590,7 +608,7 @@ window.RstOutsource = (() => {
           <span><b>${escHtml(i.name)}</b><small>${on ? 'Added' : i.track_stock ? `${escHtml(qty(i.stock))} in stock` : 'Stock not tracked'}</small></span>
           <i class="fa ${on ? 'fa-check' : 'fa-plus'}"></i>
         </button>`;
-      }).join('') : '<div class="ros-hint">No outsourced item with that name.</div>';
+      }).join('') : `<div class="ros-hint">${kind.noMatch}</div>`;
     }
 
     function addItem(id) {
@@ -653,9 +671,16 @@ window.RstOutsource = (() => {
     });
 
     // ── Payment ──
+    // Nobody to owe: then it is paid now, all of it
+    const mustPay = () => kind.needSupplier && !q('[data-supplier]').value;
     const usesAccount = () => g.method === 'cheque' || (g.method === 'cash' && g.needAccount);
 
     function payment() {
+      if (mustPay()) {
+        if (g.method === 'credit') g.method = 'cash';
+        q('[data-paid]').value = '';
+      }
+      q('[data-m="credit"]').style.display = mustPay() ? 'none' : '';
       body.querySelectorAll('[data-m]').forEach(b => {
         b.classList.toggle('active', b.dataset.m === g.method);
         b.setAttribute('aria-checked', String(b.dataset.m === g.method));
@@ -663,14 +688,15 @@ window.RstOutsource = (() => {
       const showRow = (name, on) => body.querySelectorAll(`[data-row="${name}"]`).forEach(r => { r.style.display = on ? '' : 'none'; });
       showRow('account', usesAccount());
       showRow('cheque', g.method === 'cheque');
-      showRow('paid', g.method !== 'credit');
+      showRow('paid', g.method !== 'credit' && !mustPay());
       showRow('terms', g.method === 'credit');
       payNote();
     }
 
     function payNote() {
       const t = total(), paid = q('[data-paid]').value === '' ? t : round2(q('[data-paid]').value);
-      q('[data-pay-note]').textContent = g.method === 'credit' ? 'Nothing is paid now. Open the GRN later to pay it.'
+      q('[data-pay-note]').textContent = mustPay() ? 'It is saved as paid. To pay later, choose a supplier.'
+        : g.method === 'credit' ? 'Nothing is paid now. Open the GRN later to pay it.'
         : t > 0 && paid < t ? `${money(t - paid)} is left. Open the GRN later to pay it.`
         : 'Leave the amount empty if you paid all of it.';
     }
@@ -690,6 +716,7 @@ window.RstOutsource = (() => {
       if (g.saving) return;
       say('');
       for (const l of g.lines) {
+        if (kind.whole && Number(l.qty) > 0 && !Number.isInteger(Number(l.qty))) return say(`Enter ${l.item.name} as a whole number.`);
         if (!(Number(l.qty) >= 0.001)) return say(`Enter how many ${l.item.name} you received.`);
         if (l.cost === '' || !(Number(l.cost) >= 0)) return say(`Enter what one ${l.item.name} costs. Use 0 if it was free.`);
         if (l.expires && l.expires < date.value) return say(`${l.item.name} expires before it was received. Check the dates.`);
@@ -707,7 +734,7 @@ window.RstOutsource = (() => {
 
       g.saving = true;
       const done = _rstPoBtnBusy(save, 'Saving');
-      const out = await API.rstOutsourceGrn({
+      const out = await kind.api.save({
         supplier_id:   Number(q('[data-supplier]').value) || null,
         branch_id:     state.config?.branch_id || null,
         received_date: date.value,
@@ -723,7 +750,7 @@ window.RstOutsource = (() => {
           cheque_due_date:   g.method === 'cheque' ? q('[data-cheque-date]').value || null : null,
         }),
         items: g.lines.map(l => ({
-          menu_item_id: l.item.id, quantity: round3(l.qty), unit_cost: round2(l.cost), expires_on: l.item.track_stock && l.expires ? l.expires : null,
+          [kind.itemKey]: l.item.id, quantity: round3(l.qty), unit_cost: round2(l.cost), ...(kind.expiry ? { expires_on: l.item.track_stock && l.expires ? l.expires : null } : {}),
         })),
       });
       g.saving = false;
@@ -735,11 +762,12 @@ window.RstOutsource = (() => {
       Object.assign(W.f, { q: '', payment: '', supplier_id: '', period: '', from: '', to: '' }); // so the new one is on top
       showList(-1);
       toast(saved.approval_status === 'pending' ? `${saved.grn_number} saved. The stock is added once it is approved.` : `${saved.grn_number} saved and stock added`, 'success');
-      refreshScreens();
+      refreshScreens(kind);
     });
 
     window.SearchSelect?.enhance(q('[data-supplier]'), { placeholder: 'No supplier', search: true, searchText: 'Search suppliers...', emptyText: 'No suppliers found' });
     window.SearchSelect?.enhanceAll(body);
+    q('[data-supplier]').addEventListener('change', payment);
     drawLines();
     payment();
     loadAccounts();
@@ -749,7 +777,7 @@ window.RstOutsource = (() => {
   // ── Return to supplier ───────────────────────────────────────────────────
   let returning = false;
 
-  async function returnGrn(grn, onDone) {
+  async function returnGrn(grn, kind, onDone) {
     if (returning) return;
     returning = true;
     let rows = null, saving = false;
@@ -762,12 +790,12 @@ window.RstOutsource = (() => {
     const { el } = win;
     const body = el.querySelector('.ros-body'), save = el.querySelector('[data-save]');
 
-    const res = await API.rstOutsourceReturnable(grn.id);
+    const res = await kind.api.returnable(grn.id);
     if (!el.isConnected || !returning) return;
     rows = res.status === 200 ? res.body?.data : null;
     if (!rows) { body.innerHTML = `<div class="rso-empty">${escHtml(errorOf(res, 'Could not load this GRN. Close this window and try again.'))}</div>`; return; }
     if (!rows.some(r => r.returnable > 0)) {
-      body.innerHTML = '<div class="rso-empty">Nothing of this GRN is left to return. It was sold, thrown away or already returned.</div>';
+      body.innerHTML = `<div class="rso-empty">${kind.gone}</div>`;
       return;
     }
 
@@ -779,10 +807,10 @@ window.RstOutsource = (() => {
           <td><b>${escHtml(r.name)}</b>${r.returned > 0 ? `<small>${escHtml(qty(r.returned))} already returned</small>` : ''}</td>
           <td class="r">${escHtml(qty(r.received))}</td>
           <td class="r">${escHtml(qty(r.returnable))}</td>
-          <td class="r"><input type="number" min="0" max="${r.returnable}" step="any" placeholder="0" aria-label="${escAttr(r.name)}: how many to return" data-wheel-blur ${r.returnable > 0 ? '' : 'disabled'}></td>
+          <td class="r"><input type="number" min="0" max="${r.returnable}" step="${kind.whole ? 1 : 'any'}" placeholder="0" aria-label="${escAttr(r.name)}: how many to return" data-wheel-blur ${r.returnable > 0 ? '' : 'disabled'}></td>
         </tr>`).join('')}</tbody>
       </table>
-      <p class="rss-note ros-return-note">It leaves your stock and comes off what you owe${grn.supplier_name ? ` ${escHtml(grn.supplier_name)}` : ''}. It is not counted as waste.</p>`;
+      <p class="rss-note ros-return-note">It leaves your stock and comes off what you owe${grn.supplier_name ? ` ${escHtml(grn.supplier_name)}` : ''}. ${kind.returnNote}</p>`;
     const alertEl = body.querySelector('[data-alert]');
     const say = msg => { alertEl.textContent = msg || ''; alertEl.style.display = msg ? '' : 'none'; };
     const typed = () => rows.map(r => ({ r, input: body.querySelector(`tr[data-id="${r.id}"] input`) })).filter(x => x.input.value !== '' || x.input.validity.badInput);
@@ -790,30 +818,31 @@ window.RstOutsource = (() => {
     body.addEventListener('input', () => {
       const list = typed();
       const bad  = list.find(x => x.input.validity.badInput || Number(x.input.value) < 0 || round3(x.input.value) > x.r.returnable);
-      say(bad ? `Only ${qty(bad.r.returnable)} ${bad.r.name} can be returned.` : '');
+      const part = kind.whole && list.find(x => !Number.isInteger(Number(x.input.value)));
+      say(bad ? `Only ${qty(bad.r.returnable)} ${bad.r.name} can be returned.` : part ? 'Enter a whole number.' : '');
       el.querySelector('[data-total]').textContent = money(list.reduce((a, x) => a + round3(x.input.value) * x.r.unit_cost, 0));
-      save.disabled = !!bad || !list.some(x => round3(x.input.value) > 0);
+      save.disabled = !!bad || !!part || !list.some(x => round3(x.input.value) > 0);
     });
     save.addEventListener('click', async () => {
       if (saving) return;
       const items = typed().map(x => ({ id: x.r.id, quantity: round3(x.input.value) })).filter(x => x.quantity > 0);
       saving = true;
       const done = _rstPoBtnBusy(save, 'Returning');
-      const out  = await API.rstOutsourceReturn(grn.id, { items });
+      const out  = await kind.api.giveBack(grn.id, { items });
       saving = false;
       done();
       if (out.status !== 200 || out.offline) return say(errorOf(out, 'Could not save the return.'));
       close();
       const d = out.body.data;
       toast(d.supplier_credit > 0 ? `Returned. The supplier owes you ${money(d.supplier_credit)}.` : d.outstanding > 0 ? `Returned. ${money(d.outstanding)} is left to pay.` : 'Returned to the supplier', 'success');
-      refreshScreens();
+      refreshScreens(kind);
       onDone?.();
     });
     setTimeout(() => body.querySelector('input:not([disabled])')?.focus(), 60);
   }
 
-  $('#rb-rst-outsource')?.addEventListener('click', open);
-  $('#grn-add-outsource-btn')?.addEventListener('click', open);
+  $('#rb-rst-outsource')?.addEventListener('click', () => open());
+  $('#grn-add-outsource-btn')?.addEventListener('click', () => open());
 
-  return { open, returnGrn, canBuy, tag, left, skips, canAdd, miBadge, qty, niceDay, ui: { shell, iso, addDays, errorOf }, editor: { load: miLoad, collect: miCollect } };
+  return { open, returnGrn: (grn, onDone, kind = DISHES) => returnGrn(grn, kind, onDone), canBuy, tag, left, skips, canAdd, miBadge, qty, niceDay, ui: { shell, iso, addDays, errorOf }, editor: { load: miLoad, collect: miCollect } };
 })();
