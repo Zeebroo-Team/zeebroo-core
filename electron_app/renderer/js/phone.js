@@ -567,9 +567,9 @@
 (() => {
   document.addEventListener('click', e => {
     if (!PHONE_SCREEN.matches) return;
-    const menu = e.target.closest?.('.psm-nav, .osm-nav, #panel-hotel .htl-seg, #panel-hotel .rst-status-tabs, .rrp-pages'); // tabs of a settings window or inside a page
+    const menu = e.target.closest?.('.psm-nav, .osm-nav, #pm-detail-tabs, #panel-hotel .htl-seg, #panel-hotel .rst-status-tabs, .rrp-pages'); // tabs of a settings window or inside a page
     setTimeout(() => {
-      const bar = menu || document.querySelector('.content-panel.active > .fin-subnav, .content-panel.active > .inv-subnav');
+      const bar = menu || document.querySelector('.content-panel.active > .fin-subnav, .content-panel.active > .inv-subnav, .content-panel.active > #pm-mine-view > .fin-subnav');
       const tab = bar?.querySelector('.active');
       if (!tab?.offsetWidth) return;
       const to = tab.getBoundingClientRect().left - bar.getBoundingClientRect().left + bar.scrollLeft - (bar.clientWidth - tab.offsetWidth) / 2;
@@ -590,7 +590,7 @@
     '#rst-pos-cats', '.rst-tbl-tabs-scroll', '#sal-txn-datebar', '.sal-datebar', '.sal-kpi-bar', '.pc-kpi-bar', '.qt-stats',
     '.qt-chips', '.sinst-chips', '.po-status-filter', '.grn-payment-filter', '#inv-cat-filter', '.svc-chip-bar',
     '.srp-reports', '.srp-tabs', '.crm-relation-bar .inv-tabs', '.crm-pipe-filters', '#crm-dash-range', '.crm-dash-more', '.crm-dash-jump', '.crm-rep-ranges', '.crm-rep-side-scroll', '.crm-ws-tabs', '#crm-inq-tabs', '#crm-fu-status',
-    '.mac-side-list', '.psm-nav', '.osm-nav', '.mp-ib-nav', '.prod-modal-tabs', '.rst-mi-right-tabs', '.csv-step-track',
+    '.mac-side-list', '.psm-nav', '.osm-nav', '.mp-ib-nav', '.mp-cal-stats', '.prod-modal-tabs', '.rst-mi-right-tabs', '.csv-step-track',
     '.dim-steps', '#backstage-sidebar', '#panel-hotel .htl-seg', '#panel-hotel .rst-status-tabs', '.rrp-pages',
   ].join(',');
   const SIZE = 20; // same as .phone-arrow in css/phone.css

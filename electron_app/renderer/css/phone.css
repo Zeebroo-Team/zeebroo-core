@@ -435,19 +435,301 @@
   #auto-grid .auto-card-status { font-size: 11px; padding: 3px 9px; }
 
   /* Restaurant, CRM, Mail and Online Store tabs: the same pills as every other section */
-  .content-panel > .fin-subnav { background: var(--bg) !important; border: 0 !important; }
-  .content-panel > .fin-subnav :is(.rst-subnav-track, .crm-subnav-track, .ecom-subnav-track) { gap: 8px !important; }
-  .content-panel > .fin-subnav :is(.rst-subnav-pill, .crm-subnav-pill, .ecom-subnav-pill, .htl-subnav-pill) { display: none; }
-  .content-panel > .fin-subnav .fin-subnav-btn {
+  :is(.content-panel, [id="pm-mine-view"]) > .fin-subnav { background: var(--bg) !important; border: 0 !important; }
+  :is(.content-panel, [id="pm-mine-view"]) > .fin-subnav :is(.rst-subnav-track, .crm-subnav-track, .ecom-subnav-track) { gap: 8px !important; }
+  :is(.content-panel, [id="pm-mine-view"]) > .fin-subnav :is(.rst-subnav-pill, .crm-subnav-pill, .ecom-subnav-pill, .htl-subnav-pill) { display: none; }
+  :is(.content-panel, [id="pm-mine-view"]) > .fin-subnav .fin-subnav-btn {
     height: 36px; padding: 0 14px !important; border-radius: 18px !important; font-size: 13px !important; font-weight: 600 !important;
     background: var(--surface) !important; color: var(--text-muted) !important;
   }
-  .content-panel > .fin-subnav .fin-subnav-btn.active { background: var(--accent) !important; color: #fff !important; }
+  :is(.content-panel, [id="pm-mine-view"]) > .fin-subnav .fin-subnav-btn.active { background: var(--accent) !important; color: #fff !important; }
 
   .pm-welcome-card { flex-direction: column; align-items: flex-start; gap: 14px; padding: 20px; }
   .pm-welcome-body { width: 100%; }
   .pm-welcome-actions { flex-wrap: wrap; }
   .pm-welcome-actions > button { flex: 1 1 auto; justify-content: center; min-height: 44px; white-space: nowrap; }
+  /* ── Project Management: overview and list ── */
+  #pm-overview-view, #pm-projects-view { background: var(--bg); }
+  #pm-overview-view { padding: 4px 16px 24px !important; }
+  #pm-overview-view > * { flex-shrink: 0; }
+  #pm-overview-view .pm-welcome-card { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; gap: 12px; padding: 16px; border: 0; border-radius: var(--card-r); box-shadow: var(--card-shadow); }
+  #pm-overview-view .pm-welcome-icon { width: 44px; height: 44px; border-radius: 12px; font-size: 18px; }
+  #pm-overview-view .pm-welcome-body { display: contents; }
+  #pm-overview-view .pm-welcome-title { margin: 0; font-size: 17px; }
+  #pm-overview-view :is(.pm-welcome-desc, .pm-welcome-actions) { grid-column: 1 / -1; margin: 0; }
+  #pm-overview-view .pm-welcome-actions > button { flex: 1 1 0; padding: 0 8px; border-radius: 12px; font-size: 13.5px; }
+  #pm-overview-view .pm-stats-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  #pm-overview-view .pm-stat-tile { padding: 12px; border: 0; border-radius: var(--card-r); box-shadow: var(--card-shadow); }
+  #pm-overview-view .pm-stat-tile-label { font-size: 12px; }
+  #pm-overview-view .pm-tips-row { grid-template-columns: minmax(0, 1fr); gap: 0; border-radius: var(--card-r); background: var(--surface); box-shadow: var(--card-shadow); }
+  #pm-overview-view .pm-tip-card { border: 0; border-radius: 0; background: none; }
+  #pm-overview-view .pm-tip-card + .pm-tip-card { border-top: 1px solid var(--border-light); }
+  #pm-overview-view .pm-tip-title { font-size: 14px; }
+  #pm-overview-view .pm-tip-desc { font-size: 12.5px; }
+  #pm-overview-view .pm-ov-viewall-btn { min-height: 36px; }
+  #panel-projects .pm-projects-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  #panel-projects .pm-project-card { min-width: 0; overflow: hidden; border: 0; border-radius: var(--card-r); box-shadow: var(--card-shadow); }
+  #panel-projects .pm-project-card:hover { transform: none; }
+  #panel-projects .pm-project-card-thumb:has(> img[style*="display:none"], > img[style*="display: none"]) { display: none; } /* no picture: no empty box */
+  #panel-projects .pm-project-card-name { font-size: 15px; }
+  #panel-projects :is(.pm-project-card-client, .pm-project-card .pm-task-card-due, .pm-task-count, .pm-progress-pct) { font-size: 12.5px; }
+  #pm-projects-list .finance-search-wrap { flex: 1 1 100%; max-width: none !important; }
+  #pm-projects-list > .finance-toolbar + div { padding: 4px 16px 24px !important; }
+
+  /* One project: the whole page scrolls, only its tabs stay on top */
+  #pm-detail-view { overflow-y: auto; }
+  #pm-detail-view > * { flex-shrink: 0; }
+  #pm-detail-view .inv-detail-header { padding: 0 16px 10px; border: 0; background: none; }
+  #pm-detail-view .inv-back-btn { height: 36px; padding: 0; border: 0; background: none; color: var(--accent); font-size: 15px; }
+  #pm-detail-breadcrumb { display: none; } /* the name is right below */
+  #pm-detail-view .inv-detail-actions { margin-left: auto; }
+  #pm-detail-view .inv-detail-actions .cat-action-btn { height: 36px; padding: 0 12px; border-radius: 11px; font-size: 13px; }
+  #pm-detail-hero { align-items: center; gap: 12px; margin: 0 16px; padding: 14px; border: 0; border-radius: var(--card-r); box-shadow: var(--card-shadow); }
+  #pm-detail-hero .inv-hero-img { width: 52px; height: 52px; border-radius: 12px; }
+  #pm-detail-hero .inv-thumb-lg { font-size: 18px; }
+  #pm-detail-hero .inv-hero-info { min-width: 0; gap: 5px; }
+  #pm-detail-hero .inv-hero-name { font-size: 16px; white-space: normal; overflow-wrap: anywhere; }
+  #pm-detail-hero .inv-hero-meta { flex-wrap: wrap; gap: 2px 10px; }
+  #pm-detail-hero .inv-sep { display: none; }
+  #pm-detail-tabs { position: sticky; top: 0; z-index: 6; margin-top: 6px; padding: 0 10px; background: var(--bg); scrollbar-width: none; }
+  #pm-detail-tabs::-webkit-scrollbar { display: none; }
+  #pm-detail-tabs .inv-tab { flex: 1 0 auto; height: 44px; padding: 0 8px; }
+  #pm-detail-tab-body { flex: none; overflow: visible; }
+  #pm-detail-tab-body .inv-tab-pane { padding: 14px 16px 28px; }
+  #pm-detail-tab-body .inv-section { border: 0; border-radius: var(--card-r); box-shadow: var(--card-shadow); }
+  #pm-pane-dashboard .inv-detail-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #pm-pane-dashboard .inv-dt-val { overflow-wrap: anywhere; }
+  #pm-detail-tab-body .finance-toolbar { gap: 8px !important; padding: 0 0 12px !important; background: none; }
+  #pm-detail-tab-body .finance-toolbar > .svc-form-btn { flex: 1 1 auto !important; justify-content: center; margin: 0 !important; padding: 0 8px !important; font-size: 13px !important; white-space: nowrap; }
+  #pm-detail-tab-body .finance-toolbar > .svc-form-btn:not(.svc-form-btn--primary) { background: var(--surface); color: var(--text); box-shadow: var(--card-shadow); }
+
+  /* Team: picture, name and role, then the tasks and the remove button */
+  #pm-team-section table.phone-cards > tbody > tr { grid-template-columns: 34px minmax(0, 1fr) auto !important; gap: 4px 12px; align-items: center; margin: 0; border-radius: 0; box-shadow: none; }
+  #pm-team-section table.phone-cards > tbody > tr + tr { border-top: 1px solid var(--border-light); }
+  #pm-team-section table.phone-cards > tbody > tr > td::before { display: none !important; }
+  #pm-team-section table.phone-cards > tbody > tr > td:nth-child(1) { grid-area: 1 / 1; }
+  #pm-team-section table.phone-cards > tbody > tr > td:nth-child(2) { grid-area: 1 / 2; }
+  #pm-team-section table.phone-cards > tbody > tr > td:nth-child(3) { grid-area: 1 / 3; }
+  #pm-team-section table.phone-cards > tbody > tr > td:nth-child(4) { grid-area: 2 / 2; }
+  #pm-team-section table.phone-cards > tbody > tr > td:nth-child(5) { grid-area: 2 / 3; text-align: right !important; }
+
+  /* Board: one stage fills most of the screen, swipe for the next */
+  :is(#pm-board-columns, #mp-board-columns) { gap: 12px; margin: 0 -16px; padding: 0 16px 8px; scroll-snap-type: x proximity; scroll-padding: 0 16px; scrollbar-width: none; }
+  :is(#pm-board-columns, #mp-board-columns) .pm-kanban-col { flex: 0 0 82%; min-width: 0; max-height: none; border-radius: var(--card-r); scroll-snap-align: start; }
+  :is(#pm-board-columns, #mp-board-columns) .pm-kanban-col-head { padding: 6px 6px 6px 12px; font-size: 14px; }
+  :is(#pm-board-columns, #mp-board-columns) .pm-col-del { width: 32px; height: 34px; padding: 0; font-size: 13px; }
+  :is(#pm-board-columns, #mp-board-columns) .pm-task-card { border: 0; border-radius: 12px; padding: 12px; box-shadow: var(--card-shadow); }
+  :is(#pm-board-columns, #mp-board-columns) .pm-task-card-title { font-size: 14px; overflow-wrap: anywhere; }
+  :is(#pm-board-columns, #mp-board-columns) :is(.pm-task-card-assign, .pm-task-card-due) { font-size: 12px; }
+  :is(#pm-board-columns, #mp-board-columns) .pm-task-card-actions { flex-wrap: wrap; gap: 6px; }
+  :is(#pm-board-columns, #mp-board-columns) .pm-task-card-move { height: 38px; min-width: 38px; border-radius: 10px; font-size: 13px; }
+  :is(#pm-board-columns, #mp-board-columns) select.pm-task-card-move { flex: 1 1 calc(50% - 3px); min-width: 0; text-overflow: ellipsis; }
+
+  /* Tasks: the view, the buttons, then the stages */
+  #pm-pane-task .pm-subtabs { flex: 1 1 100%; }
+  #pm-pane-task .pm-subtab { flex: 1; justify-content: center; height: 40px; font-size: 13px; }
+  #pm-task-filter-chips { order: 2; }
+  #pm-pane-task .finance-toolbar > .svc-form-btn i { display: none; } /* three buttons on one row */
+
+  /* A milestone: its name, its state and progress, then its buttons */
+  #pm-task-groups .pm-ms-group { border-width: 0 0 0 4px; border-radius: var(--card-r); box-shadow: var(--card-shadow); }
+  .pm-ms-head { flex-wrap: wrap; gap: 8px; padding: 12px; }
+  .pm-ms-head .pm-ms-grip { display: none; } /* no dragging by touch: the arrows and the milestone list do it */
+  .pm-ms-head .pm-ms-toggle { width: 28px; height: 32px; font-size: 13px; }
+  .pm-ms-head .pm-ms-titlewrap { flex: 1 1 calc(100% - 90px); }
+  .pm-ms-head .pm-ms-name { font-size: 15px; white-space: normal; overflow-wrap: anywhere; }
+  .pm-ms-head .pm-ms-period { font-size: 12px; }
+  .pm-ms-head .pm-ms-prog { flex: 1 1 100px; width: auto; font-size: 12px; }
+  .pm-ms-head .pm-ms-actions { flex: 1 1 100%; gap: 6px; }
+  .pm-ms-head .pm-ms-actions button { flex: 1 1 0; width: auto; height: 36px; border-width: 1px; border-radius: 10px; font-size: 13px; }
+  #pm-task-groups .pm-ms-body { padding: 0 12px 4px; }
+
+  /* A task: the tick to complete it sits beside its name */
+  #pm-task-groups table.phone-cards > tbody > tr.pm-ms-task { margin: 0; padding: 14px 0; border-radius: 0; background: none; box-shadow: none; }
+  #pm-task-groups table.phone-cards > tbody > tr.pm-ms-task + tr { border-top: 1px solid var(--border-light); }
+  #pm-detail-view table.phone-cards > tbody > tr[data-tid] > td:has(> [data-toggle-tid]) { display: block !important; grid-area: 1 / 1; z-index: 1; width: 32px !important; }
+  #pm-detail-view table.phone-cards [data-toggle-tid] { padding: 8px 8px 8px 0; margin: -8px 0; font-size: 20px; }
+  #pm-detail-view table.phone-cards > tbody > tr[data-tid] > td.phone-cell-title { grid-row: 1; padding-left: 32px !important; }
+  :is(#pm-detail-view td, .pm-tlm-hdr) > .svc-form-btn:not(.svc-form-btn--primary) { background: var(--surface2); color: var(--text); }
+  #pm-pane-mytask table.phone-cards { margin: 0; }
+  #pm-detail-view table.phone-cards > tbody > tr[data-tid] > td { white-space: normal !important; }
+
+  /* Timeline: the dates are in each card, so their column goes */
+  #panel-projects .pm-tl, .pm-tl-modal .pm-tl { padding: 4px 0 16px; }
+  :is(#panel-projects, .pm-tl-modal) :is(.pm-tl-item, .pm-tl-today) { grid-template-columns: 30px minmax(0, 1fr); gap: 0 8px; }
+  :is(#panel-projects, .pm-tl-modal) .pm-tl-date { display: none; }
+  :is(#panel-projects, .pm-tl-modal) .pm-tl-card { min-width: 0; border-width: 0 0 0 4px; border-radius: var(--card-r); box-shadow: var(--card-shadow); }
+  #panel-projects .pm-tl-node { box-shadow: 0 0 0 4px var(--bg); }
+  .pm-tl-modal .pm-tl-card { background: var(--surface2); }
+  .pm-tl-modal .pm-tl-task { background: var(--surface); }
+  :is(#panel-projects, .pm-tl-modal) .pm-tl-prog { padding: 0 12px 10px; }
+  :is(#panel-projects, .pm-tl-modal) .pm-tl-tasks { gap: 8px; padding: 0 12px 12px; }
+  .pm-tl-tasks::before, .pm-tl-task::before { display: none; }
+  :is(#panel-projects, .pm-tl-modal) .pm-tl-task { gap: 6px 8px; padding: 10px 12px; border: 0; border-radius: 12px; }
+  .pm-tl-task .pm-tl-task-title { flex: 1 1 calc(100% - 40px); font-size: 14px; overflow-wrap: anywhere; }
+  .pm-tl-task .pm-tl-task-dot { padding: 6px 4px 6px 0; margin: -6px 0; font-size: 20px; }
+  .pm-tl-task .pm-tl-task-meta { font-size: 12px; }
+
+  /* The full timeline window: title and close on top, its buttons in a row below */
+  .pm-tl-modal .pm-tlm-hdr { flex-wrap: wrap; padding: 14px 16px 12px; }
+  .pm-tl-modal :is(.pm-tlm-icon, [data-tlm="max"]) { display: none; }
+  .pm-tl-modal .pm-tlm-titlewrap { flex: 1 1 calc(100% - 60px); }
+  .pm-tl-modal [data-tlm="close"] { width: 36px; height: 36px; }
+  .pm-tl-modal .pm-tlm-btn { order: 2; flex: 1 1 auto; justify-content: center; height: 38px; padding: 0 8px; border-radius: 12px; font-size: 13px; }
+  .pm-tl-modal .pm-tlm-bar { gap: 10px; }
+  .pm-tl-modal .pm-tlm-filters { flex-shrink: 1; }
+  .pm-tl-modal .pm-tlm-scroll { padding: 14px 16px 24px; }
+  .pm-tl-modal .pm-tlm-main { grid-template-columns: minmax(0, 1fr); }
+
+  /* ── My Projects: each view scrolls as one page ── */
+  #pm-mine-view, #mp-overview-view, #mp-tasks-view, #mp-board-view { background: var(--bg); }
+  #mp-tasks-view, #mp-board-view, #mp-calendar-view { overflow-y: auto !important; }
+  :is(#mp-tasks-view, #mp-board-view, #mp-calendar-view) > * { flex-shrink: 0; }
+  #mp-tasks-view > .finance-toolbar + .mp-delreq-banner + div { flex: none !important; overflow: visible !important; padding: 0 16px 24px !important; }
+  #pm-mine-view .finance-search-wrap { max-width: none !important; }
+  #pm-mine-view .mp-filter-select { min-width: 0; max-width: none; height: 42px; padding: 0 8px; border-radius: 12px; text-overflow: ellipsis; }
+  #pm-mine-view .finance-toolbar > .mp-filter-select { flex: 1 1 calc(50% - 4px); width: 0; }
+  #mp-task-add-btn { flex: 1 1 100%; justify-content: center; margin: 0 !important; font-size: 14px !important; }
+  #mp-board-hint { display: none; } /* no dragging by touch: each card has its stage button */
+  #mp-delreq-banner { margin-left: 16px; margin-right: 16px; }
+
+  /* Overview */
+  .mp-home { padding: 4px 16px 24px; gap: 14px; box-sizing: border-box; }
+  .mp-home-layout { grid-template-columns: minmax(0, 1fr); }
+  .mp-home-side { grid-template-columns: minmax(0, 1fr); }
+  .mp-home-grid { grid-template-columns: minmax(0, 1fr); }
+  .mp-w { border: 0; border-radius: var(--card-r); box-shadow: var(--card-shadow); }
+  .mp-w-link { min-height: 32px; font-size: 12.5px; }
+  .mp-home-pill { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; box-sizing: border-box; padding: 6px; border: 0; border-radius: var(--card-r); background: var(--surface); box-shadow: var(--card-shadow); }
+  .mp-home-pill-sep { display: none; }
+  .mp-home-pill-seg { min-height: 38px; padding: 6px 12px; font-size: 13px; }
+  .mp-week-cnt { font-size: 10px; text-align: center; }
+  /* A task: its name on top, the project and the date below */
+  .mp-w-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 4px 8px; padding: 10px 2px; }
+  .mp-w-row > .mp-check { grid-area: 1 / 1 / 3 / 2; padding: 8px 6px 8px 0; font-size: 20px; }
+  .mp-w-row > .mp-w-row-title { grid-area: 1 / 2 / 2 / 4; font-size: 14px; }
+  .mp-w-row > .mp-w-flag { grid-area: 1 / 4; }
+  .mp-w-row > .mp-w-chip { grid-area: 2 / 2; justify-self: start; max-width: 100%; box-sizing: border-box; font-size: 11.5px; }
+  .mp-w-row > .mp-w-due { grid-area: 2 / 3 / 3 / 5; min-width: 0; font-size: 12px; }
+  /* A project: name, then its three numbers, progress, team and date */
+  .mp-plist-head { display: none; }
+  .mp-prow { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 8px; padding: 12px 0 14px 12px; }
+  .mp-prow-main { grid-area: 1 / 1 / 2 / -1; padding-right: 40px; }
+  .mp-prow .mp-pcard-name { font-size: 14.5px; }
+  .mp-prow-num { text-align: left; font-size: 15px; }
+  .mp-prow-num::after { margin-left: 5px; font-size: 12px; font-weight: 500; color: var(--text-muted); }
+  .mp-prow-num:nth-child(2)::after { content: 'open'; }
+  .mp-prow-num:nth-child(3)::after { content: 'overdue'; }
+  .mp-prow-num:nth-child(4)::after { content: 'done'; }
+  .mp-prow .mp-pcard-progress { grid-column: 1 / -1; }
+  .mp-prow .mp-av-stack { grid-column: 1 / 3; }
+  .mp-prow > .mp-pcard-muted { justify-self: end; }
+  .mp-prow .mp-w-icon-btn { grid-area: 1 / 3; justify-self: end; width: 36px; height: 36px; font-size: 15px; opacity: 1; }
+
+  /* My Tasks: the tick beside the name, the bin in the corner, the stage on its own row */
+  #mp-tasks-table.phone-cards > tbody > tr.mp-task-row { background: var(--surface); }
+  #mp-tasks-table.phone-cards > tbody > tr > td:has(> [data-mp-toggle]) { display: block !important; grid-area: 1 / 1; z-index: 1; width: 32px !important; }
+  .mp-task-row > td:first-child::before { display: none; }
+  #mp-tasks-table [data-mp-toggle] { padding: 8px 8px 8px 0; margin: -8px 0; font-size: 20px; }
+  #mp-tasks-table.phone-cards > tbody > tr > td.phone-cell-title { grid-row: 1; padding: 0 40px 0 32px !important; }
+  #mp-tasks-table .phone-cell-title > div:first-child { font-size: 15px !important; }
+  #mp-tasks-table .phone-cell-title > div + div { margin-top: 3px; font-size: 12px !important; }
+  #mp-tasks-table.phone-cards > tbody > tr > td:has(.mp-status-pill) { grid-column: 1 / -1; }
+  #mp-tasks-table.phone-cards > tbody > tr > td:has(.mp-row-del) { grid-area: 1 / 2; justify-self: end; z-index: 1; margin: -8px -8px 0 0; }
+  #mp-tasks-table .mp-row-del { width: 38px; height: 38px; font-size: 14px; }
+  #pm-mine-view .mp-status-pill { height: 38px; max-width: 200px; border-radius: 10px; font-size: 13px; }
+  .mp-status-menu-item { min-height: 42px; font-size: 14px; }
+
+  /* Board */
+  #mp-board-columns { flex: none; margin: 0; padding-bottom: 24px; }
+  #mp-board-columns .pm-kanban-cards { overflow: visible; }
+
+  /* Calendar: title and new task, the view, search, filters; then the month with its day below */
+  .mp-cal-toolbar { gap: 10px 8px; padding: 0 16px 12px; }
+  .mp-cal-titlebox { order: 1; flex: 1 1 calc(100% - 60px); min-width: 0; }
+  .mp-cal-title { font-size: 18px; }
+  #mp-cal-add { order: 1; width: 42px; padding: 0 !important; justify-content: center; gap: 0; font-size: 0 !important; }
+  #mp-cal-add i { margin: 0; font-size: 16px; }
+  .mp-cal-navgroup { order: 2; }
+  .mp-cal-nav { min-width: 36px; height: 38px; }
+  .mp-cal-modes { order: 2; flex: 1 1 0; min-width: 0; }
+  .mp-cal-mode { flex: 1 1 0; justify-content: center; height: 34px; padding: 0 4px; }
+  .mp-cal-mode i { display: none; }
+  .mp-cal-filters { order: 3; flex: 1 1 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; }
+  .mp-cal-filters > .mp-cal-search { grid-column: 1 / -1; height: 46px; }
+  .mp-cal-filters .mp-filter-select { width: 100%; }
+  .mp-cal-toggle { justify-content: center; font-size: 13.5px; }
+  .mp-cal-toggle input { width: 20px; height: 20px; }
+  .mp-cal-statbar { padding: 0 0 12px; }
+  .mp-cal-stats { flex: 1 1 100%; flex-wrap: nowrap; gap: 8px; padding: 0 16px; overflow-x: auto; scrollbar-width: none; }
+  .mp-cal-stats::-webkit-scrollbar { display: none; }
+  .mp-cal-stat { flex: none; }
+  .mp-cal-stat--progress { min-width: 200px; }
+  .mp-cal-body { flex: none; flex-direction: column; padding: 0 16px 24px; }
+  .mp-cal-wrap { flex: none; overflow: visible; }
+  .mp-cal-side { width: auto; overflow: visible; border: 0; border-radius: var(--card-r); box-shadow: var(--card-shadow); }
+  .mp-cal-side-add { height: 42px; }
+  .mp-cal-body:has(.mp-cal-grid--week) > .mp-cal-side, .mp-cal-body:has(.mp-cal-agenda:not([style*="none"])) > .mp-cal-side { display: none; } /* these views list every task already */
+  .mp-cal-weekdays, .mp-cal-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .mp-cal-weekdays > div { padding: 2px 0 6px; text-align: center; letter-spacing: 0; }
+  .mp-cal-grid { flex: none; grid-template-rows: none !important; }
+  .mp-cal-grid:not(.mp-cal-grid--week) { grid-auto-rows: 54px; }
+  /* A day of the month: its number, and a dot for each task. Tap it to read them below. */
+  .mp-cal-grid:not(.mp-cal-grid--week) .mp-cal-day { align-items: center; padding: 4px 2px; }
+  .mp-cal-grid:not(.mp-cal-grid--week) .mp-cal-day-body { flex-flow: row wrap; align-content: flex-start; justify-content: center; width: 100%; pointer-events: none; }
+  .mp-cal-grid:not(.mp-cal-grid--week) .mp-cal-chip { width: 7px; height: 7px; padding: 0; border: 0; border-radius: 50%; background: var(--mp-chip-color); }
+  .mp-cal-grid:not(.mp-cal-grid--week) .mp-cal-chip--overdue { background: #ef4444; }
+  .mp-cal-grid:not(.mp-cal-grid--week) .mp-cal-deadline { width: 7px; height: 7px; padding: 0; border: 0; border-radius: 2px; background: #8b5cf6; }
+  .mp-cal-grid:not(.mp-cal-grid--week) :is(.mp-cal-chip, .mp-cal-deadline) > *, .mp-cal-chip::before,
+  .mp-cal-grid:not(.mp-cal-grid--week) :is(.mp-cal-weekno, .mp-cal-today-tag, .mp-cal-day-count, .mp-cal-day-load, .mp-cal-more) { display: none; }
+  .mp-cal-day--out .mp-cal-day-num { min-width: 0; font-size: 11px; }
+  /* The week: one day under the other */
+  .mp-cal-grid--week { grid-template-columns: minmax(0, 1fr); gap: 10px; border: 0; border-radius: 0; overflow: visible; }
+  .mp-cal-grid--week .mp-cal-day { border: 0; border-radius: var(--card-r); background: var(--surface); box-shadow: var(--card-shadow); }
+  .mp-cal-grid--week .mp-cal-wcol-head { flex-direction: row; gap: 8px; padding: 10px 14px; }
+  .mp-cal-grid--week .mp-cal-wcol-dow { font-size: 13px; }
+  .mp-cal-grid--week .mp-cal-wcol-sum { margin-left: auto; font-size: 12px; }
+  .mp-cal-grid--week .mp-cal-wcol-body { overflow: visible; padding: 10px; }
+  .mp-cal-grid--week .mp-cal-empty-day { display: none; }
+  .mp-cal-add-day { min-height: 38px; font-size: 13px; opacity: 1; }
+  .mp-cal-ag-group { border: 0; border-radius: var(--card-r); box-shadow: var(--card-shadow); overflow: hidden; }
+  .mp-cal-ag-head { flex-wrap: wrap; }
+  #mp-calendar-view .mp-cal-card-title { font-size: 14px; }
+  #mp-calendar-view .mp-cal-card-proj { font-size: 12px; }
+  #mp-calendar-view .mp-cal-card-meta { flex-wrap: wrap; font-size: 11.5px; }
+  #mp-calendar-view .mp-cal-card .mp-check { margin: -6px 0; padding: 6px 4px 6px 0; font-size: 20px; }
+  .mp-cal-card--row .mp-cal-card-top { flex: 1 1 100%; }
+
+  /* Achievements */
+  .mp-ach { padding: 4px 16px 24px; }
+  .mp-ach > * { flex-shrink: 0; }
+  .mp-ach-layout { grid-template-columns: minmax(0, 1fr); }
+  .mp-ach-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  :is(.mp-ach-stat, .mp-ach-card) { min-width: 0; border: 0; border-radius: var(--card-r); box-shadow: var(--card-shadow); }
+  .mp-ach-side { min-width: 0; }
+  .mp-ach-side .mp-ach-badges { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mp-ach-proj-head { flex-wrap: wrap; }
+  .mp-ach-proj-main { flex: 1 1 calc(100% - 120px); }
+  .mp-ach-proj-progress { flex: 1 1 100px; width: auto; }
+  .mp-ach-row { flex-wrap: wrap; }
+  .mp-ach-row-main { flex: 1 1 calc(100% - 40px); }
+  .mp-ach-row-title { white-space: normal; overflow-wrap: anywhere; font-size: 13.5px; }
+  .mp-ach-row-meta { font-size: 11.5px; }
+  .mp-ach-row-date { margin-left: auto; font-size: 11.5px; }
+
+  /* A task's window: its name first, then its details, then the files and comments */
+  #mp-detail-modal .mpd-body { display: flex; flex-direction: column; gap: 18px; padding: 18px 16px 24px; }
+  #mp-detail-modal .mpd-main { display: contents; }
+  #mp-detail-modal .mpd-title { order: -3; font-size: 19px; }
+  #mp-detail-modal .mpd-chips { order: -2; margin-top: -8px; }
+  #mp-detail-modal .mpd-side { flex: none; order: -1; padding: 16px 0; border-bottom: 1px solid var(--border); }
+  #mp-detail-modal .mpd-header { padding: 12px 10px 12px 16px; }
+  #mp-detail-modal .mpd-head-sep, #mp-detail-modal .mpd-head-sep ~ * { display: none; } /* the project and milestone are in the details */
+  #mp-detail-modal .mpd-icon-btn { width: 36px; height: 36px; }
+  #mp-detail-modal .mpd-status { height: 42px; }
+  #mp-detail-modal [data-cmt-main] { position: static; margin: 0; padding: 0; }
+  #mp-detail-modal .mp-cmt-reply-btn { opacity: 1; } /* it only showed under a mouse */
+
   .att-custom-range { width: 100%; height: 44px; box-sizing: border-box; }
   .att-date { flex: 1; min-width: 0; width: 0; }
 
@@ -631,6 +913,42 @@
   .mp-ib-list { width: 100%; min-width: 0; border: 0; }
   .mp-ib-split:not(:has(.mp-ib-row.is-open)) .mp-ib-reader,
   .mp-ib-split:has(.mp-ib-row.is-open) .mp-ib-list { display: none; }
+  /* Inbox */
+  .mp-ib { padding: 0 16px 12px; }
+  .mp-ib-nav { flex-shrink: 0; }
+  .mp-ib-compose { align-self: center; height: 38px; }
+  .mp-ib-projects:has(button) { display: flex; }
+  .mp-ib-folder { border-radius: 18px; background: var(--surface); }
+  .mp-ib-projects .mp-ib-folder { max-width: 180px; }
+  .mp-ib-main { border: 0; border-radius: var(--card-r); box-shadow: var(--card-shadow); }
+  .mp-ib-tool { min-width: 36px; height: 36px; }
+  .mp-ib-row { row-gap: 3px; padding: 12px 12px 12px 6px; }
+  .mp-ib-row-from { font-size: 14px; }
+  .mp-ib-row-line { flex-wrap: wrap; gap: 3px 6px; font-size: 13px; }
+  .mp-ib-row-subj { flex: 1 1 100%; max-width: none; }
+  .mp-ib-row-meta .mp-ib-proj { max-width: 130px; }
+  .mp-ib-rd-head { position: sticky; top: 0; z-index: 2; flex-wrap: wrap; padding: 8px 14px; background: var(--surface); }
+  .mp-ib-rd-actions { order: -1; flex: 1 1 100%; }
+  .mp-ib-rd-actions [data-ib-act="close"] { order: -1; margin-right: auto; }
+  .mp-ib-rd-subject { flex: 1 1 100%; font-size: 16px; }
+  .mp-ib-split:has(.mp-ib-row.is-open) { min-height: 0; }
+  .mp-ib-main:has(.mp-ib-row.is-open) > .mp-ib-toolbar { display: none; }
+  .mp-ib-msg-head { flex-wrap: wrap; }
+  .mp-ib-msg-time { flex: 1 1 100%; margin-left: 44px; }
+  .mp-ib-rd-msgs { padding: 8px 14px; }
+  .mp-ib-msg-body, .mp-ib-atts { margin-left: 0; }
+  .mp-ib-msg-body { font-size: 14.5px; }
+  .mp-ib-reply, .mp-ib-reply-start { margin: 6px 14px 16px; }
+  .mp-ib-reply-start button { height: 42px; }
+  /* A new message fills the screen */
+  .mp-ib-compose-win:not(.is-min), .mp-ib-compose-win.is-max { inset: 0; transform: none; width: 100%; max-width: none; height: 100dvh; border: 0; border-radius: 0; }
+  .mp-ib-compose-win .mp-ib-cw-head { min-height: 48px; border-radius: 0; font-size: 16px; }
+  .mp-ib-compose-win .mp-ib-cw-btn { width: 40px; height: 40px; font-size: 16px; }
+  .mp-ib-compose-win .mp-ib-cw-btn:not(:last-child) { display: none; } /* minimise and maximise */
+  .mp-ib-cw-row { min-width: 0; }
+  .mp-ib-cw-select { min-width: 0; width: 0; }
+  .mp-ib-cw-foot { padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
+  .mp-ib-send { min-height: 42px; }
 
   /* ── Restaurant tables and kitchen ── */
   .rt-toolbar { flex-wrap: wrap; padding: 10px 16px; }

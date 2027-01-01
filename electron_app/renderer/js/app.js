@@ -88707,7 +88707,7 @@ const TeamProfile = (() => {
         <div class="pm-modal-hdr pm-tlm-hdr">
           <span class="pm-tlm-icon"><i class="fa fa-timeline"></i></span>
           <div class="pm-tlm-titlewrap">
-            <div class="pm-modal-title">Project Timeline${pm.detailProject?.name ? ' — ' + esc(pm.detailProject.name) : ''}</div>
+            <div class="pm-modal-title">Project Timeline${pm.detailProject?.name ? ' - ' + esc(pm.detailProject.name) : ''}</div>
             <div class="pm-tlm-sub" id="pm-tlm-sub"></div>
           </div>
           <button class="svc-form-btn pm-tlm-btn" data-tlm="today" title="Scroll to today"><i class="fa fa-location-crosshairs"></i> Today</button>
@@ -89306,14 +89306,14 @@ const TeamProfile = (() => {
   async function loadPmMyTasksForProject(projectId = pm.detailProjectId) {
     const tbody = $('#pm-mytasks-body');
     if (!tbody || !projectId) return;
-    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:24px">Loading…</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:24px">Loading…</td></tr>';
     try {
       const res = await API.pmMyTasks('mine');
       if (res.status >= 400) throw new Error(res.body?.message || 'Load failed');
       pm.myTaskAll = (res.body?.data || []).filter(t => +t.project_id === +projectId);
       _renderPmMyTasksTable();
     } catch (e) {
-      tbody.innerHTML = `<tr><td colspan="6" style="color:#dc2626;padding:12px">${esc(String(e))}</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="7" style="color:#dc2626;padding:12px">${esc(String(e))}</td></tr>`;
     }
   }
 
@@ -89322,10 +89322,10 @@ const TeamProfile = (() => {
     if (!tbody) return;
     const list = pm.myTaskFilter === 'overdue' ? pm.myTaskAll.filter(t => t.is_overdue) : pm.myTaskAll;
     if (!list.length) {
-      tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:24px">No tasks assigned to you in this project.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:24px">No tasks assigned to you in this project.</td></tr>';
       return;
     }
-    tbody.innerHTML = list.map(t => _pmTaskRow(t, 6)).join('');
+    tbody.innerHTML = list.map(t => _pmTaskRow(t, 7)).join('');
     _bindTaskRowActions(tbody, () => loadPmMyTasksForProject());
   }
 
@@ -92769,7 +92769,7 @@ const MpInbox = (() => {
           <div class="mp-ib-row-time" title="${esc(longTime(t.last_message_at))}">${esc(shortTime(t.last_message_at))}</div>
           <div class="mp-ib-row-line">
             <span class="mp-ib-row-subj">${esc(t.subject)}</span>
-            <span class="mp-ib-row-snip">— ${t.last_message?.is_mine ? 'You: ' : ''}${esc(t.last_message?.snippet || '')}</span>
+            <span class="mp-ib-row-snip">- ${t.last_message?.is_mine ? 'You: ' : ''}${esc(t.last_message?.snippet || '')}</span>
             <span class="mp-ib-row-meta">
               ${t.attachments_count ? `<i class="fa fa-paperclip" title="${t.attachments_count} attachment${t.attachments_count === 1 ? '' : 's'}"></i>` : ''}
               ${ib.project ? '' : projChip(t.project)}
