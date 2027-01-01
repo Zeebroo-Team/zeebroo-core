@@ -401,7 +401,9 @@
   }
 
   // ── Lists: filters stay behind one button ──
-  [['sal-list-view', '.finance-toolbar .finance-search-wrap'], ['inv-list-view', '.inv-toolbar .inv-search-wrap']].forEach(([id, selector]) => {
+  [['sal-list-view', '.finance-toolbar .finance-search-wrap'], ['inv-list-view', '.inv-toolbar .inv-search-wrap'], ['sal-history-view', '.sal-hist-periods'],
+    ['sal-credits-view', '.finance-search-wrap'], ['sal-quotes-view', '.qt-search-wrap'], ['sal-invoices-view', '.qt-search-wrap'],
+    ...['so-list-view', 'sal-subscriptions-view', 'sal-rentals-view', 'sal-reverts-view', 'sal-cheques-view', 'sal-installments-view'].map(id => [id, '.finance-search-wrap'])].forEach(([id, selector]) => {
     const view = document.getElementById(id);
     const search = view?.querySelector(selector);
     if (!search) return;
@@ -411,6 +413,9 @@
     btn.onclick = () => btn.setAttribute('aria-expanded', String(view.classList.toggle('phone-filters-open')));
     search.after(btn);
   });
+
+  // A product opens at its top, not where the last one was left
+  document.getElementById('inv-tbody')?.addEventListener('click', () => { document.getElementById('inv-detail-view').scrollTop = 0; });
 
   const searchBox = document.getElementById('product-search');
   const searchHint = searchBox?.placeholder;
@@ -567,7 +572,7 @@
 (() => {
   document.addEventListener('click', e => {
     if (!PHONE_SCREEN.matches) return;
-    const menu = e.target.closest?.('.psm-nav, .osm-nav, #pm-detail-tabs, #panel-hotel .htl-seg, #panel-hotel .rst-status-tabs, .rrp-pages'); // tabs of a settings window or inside a page
+    const menu = e.target.closest?.('#inv-tabs, .prod-modal-tabs, .svc-chip-bar, .psm-nav, .osm-nav, #pm-detail-tabs, #panel-finance .inv-tabs, .srp-reports, .srp-tabs, #panel-hotel .htl-seg, #panel-hotel .rst-status-tabs, .rrp-pages, #panel-hr .inv-tabs, #panel-hr .att-presets'); // tabs of a settings window or inside a page
     setTimeout(() => {
       const bar = menu || document.querySelector('.content-panel.active > .fin-subnav, .content-panel.active > .inv-subnav, .content-panel.active > #pm-mine-view > .fin-subnav');
       const tab = bar?.querySelector('.active');
@@ -587,11 +592,12 @@
 (() => {
   const ROWS = [
     '.fin-subnav', '.inv-subnav', '.home-subnav', '#pos-tabs', '#pos-mode-bar', '#category-filter', '#service-category-filter',
-    '#rst-pos-cats', '.rst-tbl-tabs-scroll', '#sal-txn-datebar', '.sal-datebar', '.sal-kpi-bar', '.pc-kpi-bar', '.qt-stats',
-    '.qt-chips', '.sinst-chips', '.po-status-filter', '.grn-payment-filter', '#inv-cat-filter', '.svc-chip-bar',
-    '.srp-reports', '.srp-tabs', '.crm-relation-bar .inv-tabs', '.crm-pipe-filters', '#crm-dash-range', '.crm-dash-more', '.crm-dash-jump', '.crm-rep-ranges', '.crm-rep-side-scroll', '.crm-ws-tabs', '#crm-inq-tabs', '#crm-fu-status',
+    '#rst-pos-cats', '.rst-tbl-tabs-scroll', '#sal-txn-datebar', '.sal-datebar', '.sal-hist-periods', '.sal-kpi-bar', '.subs-stats-bar', '.pc-kpi-bar', '.qt-stats',
+    '.qt-chips', '.sinst-chips', '.po-status-filter', '.grn-payment-filter', '#inv-cat-filter', '.svc-chip-bar', '.job-chipbar', '.jobst-flow', '.jd-window .crm-rep-groups',
+    '.srp-reports', '.srp-tabs', '#panel-finance .inv-tabs', '.crm-relation-bar .inv-tabs', '.crm-pipe-filters', '#crm-dash-range', '.crm-dash-more', '.crm-dash-jump', '.crm-rep-ranges', '.crm-rep-side-scroll', '.crm-ws-tabs', '#crm-inq-tabs', '#crm-fu-status',
     '.mac-side-list', '.psm-nav', '.osm-nav', '.mp-ib-nav', '.mp-cal-stats', '.prod-modal-tabs', '.rst-mi-right-tabs', '.csv-step-track',
-    '.dim-steps', '#backstage-sidebar', '#panel-hotel .htl-seg', '#panel-hotel .rst-status-tabs', '.rrp-pages',
+    '.dim-steps', '#backstage-sidebar', '#panel-hotel .htl-seg', '#panel-hotel .rst-status-tabs', '.rrp-pages', '#ecom-ord-chips', '.ecom-gw-chips',
+    '#panel-hr .inv-tabs', '#panel-hr .att-presets', '#att-kpis', '#att-chips', '#dst-tpl-filters', '#dst-tpl-grid', '.dst-tips',
   ].join(',');
   const SIZE = 20; // same as .phone-arrow in css/phone.css
   const arrows = new Map(); // row -> { left, right }
@@ -668,7 +674,7 @@
         row.after(pair.left, pair.right);
       }
       // These tabs are drawn again on every change: bring a newly chosen one into sight
-      if (row.matches('.crm-ws-tabs, #crm-inq-tabs, #crm-fu-status')) {
+      if (row.matches('.crm-ws-tabs, #crm-inq-tabs, #crm-fu-status, .job-chipbar')) {
         const tab = row.querySelector('.active');
         const chosen = tab ? [...row.querySelectorAll('button')].indexOf(tab) : -1;
         if (tab && row.clientWidth && chosen !== pair.chosen) {
@@ -694,6 +700,29 @@
   scanSoon();
 })();
 
+
+/** HR: a page scrolls as a whole on a phone, so an employee, department, payroll or rule set opens at its top. */
+document.querySelectorAll('#employee-detail-view, #department-detail-view, #payroll-cycle-detail-view, #rule-set-detail-view, #template-page-view').forEach(view => {
+  let shown = false;
+  new MutationObserver(() => {
+    const now = view.style.display !== 'none';
+    if (now && !shown && PHONE_SCREEN.matches) {
+      view.scrollTop = 0;
+      const tabs = view.querySelector('.inv-tabs');
+      if (tabs) tabs.scrollLeft = 0;
+    }
+    shown = now;
+  }).observe(view, { attributes: true, attributeFilter: ['style'] });
+});
+
+/** HR > Attendance: the chosen period is in sight when the page opens. */
+document.querySelectorAll('#panel-hr .att-presets').forEach(row => {
+  new ResizeObserver(() => {
+    const tab = row.querySelector('.active');
+    if (!PHONE_SCREEN.matches || !tab?.offsetWidth) return;
+    row.scrollLeft += tab.getBoundingClientRect().left - row.getBoundingClientRect().left - (row.clientWidth - tab.offsetWidth) / 2;
+  }).observe(row);
+});
 
 /** CRM form builder: on a phone the settings of a block are below the list, so a tapped block brings them into view. */
 document.getElementById('crm-builder-blocks')?.addEventListener('click', e => {

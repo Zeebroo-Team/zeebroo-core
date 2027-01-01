@@ -1,0 +1,228 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   Services on a phone: requests, catalog, categories, repair jobs, job types,
+   job statuses and their windows. Loaded after the other phone files; the same
+   640px limit, so the desktop app is not touched.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+@media (max-width: 640px) {
+  #panel-services.active { background: var(--bg); }
+  .svc-subnav-group + .svc-subnav-group::before { display: none; }
+
+  /* ── Search with a + beside it, filters in one swipe row ── */
+  #panel-services .po-toolbar { flex-wrap: wrap; gap: 10px; padding: 0 16px 12px; border: 0; background: var(--bg); }
+  #panel-services .po-toolbar > .po-search-wrap { flex: 1 1 0; min-width: 0; max-width: none; }
+  #svc-catalog-view .finance-search-wrap { flex: 1 1 0; }
+  #btn-new-service, #btn-new-category, #jobs-new-btn, #jobtpl-new-btn {
+    flex: 0 0 46px !important; width: 46px; height: 46px !important; padding: 0; gap: 0; justify-content: center; border-radius: 14px !important; font-size: 0 !important;
+  }
+  :is(#btn-new-service, #btn-new-category, #jobs-new-btn, #jobtpl-new-btn) i { margin: 0; font-size: 17px; }
+  #svc-cat-status-filter { order: 3; }
+  #panel-services .job-hint { order: 3; flex: 1 1 100%; padding: 0 2px !important; font-size: 12.5px; line-height: 1.45; }
+  #jobst-new-btn { order: 4; flex: 1 1 100% !important; height: 46px !important; border-radius: 14px !important; font-size: 14px; }
+  #svc-chip-bar { gap: 8px; }
+  #svc-chip-bar > .svc-chip, :is(#jobs-chips, #jobs-pos-chips) > .job-chip { flex-shrink: 0; min-height: 34px; padding: 0 14px; border-color: transparent; border-radius: 17px; background: var(--surface); font-size: 13px; }
+  #svc-chip-bar > .svc-chip.active, :is(#jobs-chips, #jobs-pos-chips) > .job-chip.active { background: var(--accent); }
+  .job-chipbar { flex-wrap: nowrap; gap: 8px; padding: 0 16px 12px; border: 0; background: var(--bg); overflow-x: auto; scrollbar-width: none; }
+  .job-chipbar::-webkit-scrollbar, .jobst-flow::-webkit-scrollbar, #svc-chip-bar::-webkit-scrollbar { display: none; }
+  .jobst-flow { flex-wrap: nowrap; margin: 0 16px 12px; padding: 12px 14px; border-radius: var(--card-r); box-shadow: var(--card-shadow); overflow-x: auto; scrollbar-width: none; }
+  .jobst-flow > * { flex-shrink: 0; }
+
+  /* ── Lists: the last card clears the round POS button ── */
+  #panel-services .cat-body { padding: 2px 16px 48px; background: var(--bg); overflow-x: hidden; }
+  #panel-services .po-footer { padding: 6px 2px; border: 0; background: none; font-size: 12.5px; }
+  #panel-services .job-pager > button { min-width: 42px; height: 40px; justify-content: center; border-radius: 12px; }
+
+  /* Cards: number or name on the left, status in the corner, then the details, the buttons across the bottom */
+  #panel-services .phone-cards > tbody > tr:not(:has(> td[colspan])) { box-shadow: var(--card-shadow) !important; grid-auto-flow: dense; }
+  #panel-services .phone-cards > tbody > tr > td.phone-cell-title { grid-area: 1 / 1 / 2 / -1; align-self: center; padding-right: 112px !important; }
+  #panel-services .phone-cards > tbody > tr > td[data-th="Status"]:not(.phone-cell-title) { grid-area: 1 / 2; justify-self: end; align-self: start; text-align: right !important; }
+  #panel-services .phone-cards > tbody > tr > td[data-th="Status"]::before,
+  #panel-services .phone-cards > tbody > tr > td[data-th="Actions"]::before { display: none; }
+  #panel-services .phone-cards > tbody > tr > td[data-th="Actions"] { grid-column: 1 / -1; }
+  #panel-services .phone-cards > tbody > tr > td[data-th="Actions"]:not(:has(button, select)) { display: none !important; }
+  #panel-services .phone-cards td[data-th="Actions"] > div { display: flex !important; gap: 8px !important; margin-top: 2px; }
+  #panel-services .phone-cards td[data-th="Actions"] button { flex: 1 1 0; height: 42px; justify-content: center; border-radius: 12px; font-size: 13.5px; font-weight: 600; }
+  #panel-services .phone-cards td[data-th="Actions"] .cat-action-btn { border-color: transparent; background: var(--surface2); }
+  #panel-services .phone-cards td[data-th="Actions"] button.danger { flex: 0 0 48px; color: #ef4444; }
+  #panel-services .phone-cards .job-sub, #panel-services .phone-cards .svc-req-sub { font-size: 12px; }
+
+  /* Requests: what it is and for whom, each on a row of its own */
+  #svc-requests-view .phone-cards > tbody > tr > td:is([data-th="Service / Title"], [data-th="Customer"], [data-th="Project"]) { grid-column: 1 / -1; }
+  #svc-requests-view .phone-cards > tbody > tr > td[data-th="Service / Title"]::before { display: none; }
+  #svc-requests-view .svc-req-title { font-size: 15px; }
+  #svc-requests-view .phone-cards > tbody > tr > td:is([data-th="Scheduled"], [data-th="Amount"]) { font-size: 14px !important; }
+  #svc-requests-view .svc-action-btn { display: inline-flex; align-items: center; gap: 6px; }
+
+  /* Catalog: picture, name and price like a product */
+  #svc-catalog-view .phone-cards > tbody > tr.svc-itm-row { grid-template-columns: 44px minmax(0, 1fr) auto; gap: 4px 12px; }
+  #svc-catalog-view .svc-itm-row > td::before { display: none !important; }
+  #svc-catalog-view .svc-itm-row > td:nth-child(1) { grid-area: 1 / 1 / 3 / 2 !important; align-self: start !important; padding: 0 !important; }
+  #svc-catalog-view .svc-itm-row .svc-list-avatar { width: 44px; height: 44px; border-radius: 12px; }
+  #svc-catalog-view .svc-itm-row > td:nth-child(2) { grid-area: 1 / 2 !important; padding: 0 !important; }
+  #svc-catalog-view .svc-itm-row > td:nth-child(2) > div { font-size: 15px !important; font-weight: 600 !important; }
+  #svc-catalog-view .svc-itm-row > td[data-th="Status"] { grid-area: 1 / 3 !important; }
+  #svc-catalog-view .svc-itm-row > td[data-th="Duration"] { grid-area: 2 / 2; align-self: center; font-size: 13px !important; }
+  #svc-catalog-view .svc-itm-row > td[data-th="Price"] { grid-area: 2 / 3; text-align: right !important; font-size: 15px !important; }
+  #svc-catalog-view .svc-itm-row > td:is([data-th="Description"], [data-th="Categories"]) { grid-column: 1 / -1; margin-top: 4px; }
+  #svc-catalog-view .svc-itm-row > td[data-th="Description"] > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 13px !important; line-height: 1.45; }
+
+  /* Repair jobs */
+  #svc-jobs-view .phone-cards > tbody > tr > td:is([data-th="Customer"], [data-th="Job"]) { grid-column: 1 / -1; }
+  #svc-jobs-view .phone-cards > tbody > tr > td[data-th="Job"] { order: -1; font-size: 15px; font-weight: 600; }
+  #svc-jobs-view .phone-cards > tbody > tr > td[data-th="Job"]::before { display: none; }
+  #svc-jobs-view .phone-cards > tbody > tr > td[data-th="Job"] .job-sub { font-weight: 400; }
+  #svc-jobs-view .phone-cards > tbody > tr > td:is(.phone-cell-title, [data-th="Status"]) { order: -2; }
+  #svc-jobs-view .job-status-select { flex: 1 1 100%; order: -1; padding: 0 12px; border-color: transparent; border-radius: 12px; font-size: 14px; }
+  #svc-jobs-view .job-actions-cell > div { flex-wrap: wrap; }
+  #svc-jobs-view .job-collect { color: #fff; background: #16a34a !important; }
+  #svc-jobs-view .job-collect::after { content: 'Collect'; margin-left: 6px; }
+
+  /* Job types */
+  #svc-job-templates-view .phone-cards > tbody > tr > td[data-th="Status flow"] { grid-column: 1 / -1; }
+
+  /* Job statuses: the step and its name on top, the up and down buttons in the corner */
+  #svc-job-statuses-view .phone-cards > tbody > tr:not(:has(> td[colspan])) { grid-template-columns: 26px minmax(0, 1fr) auto; }
+  #svc-job-statuses-view .phone-cards > tbody > tr > td[data-th="Order"] { display: contents; }
+  #svc-job-statuses-view .phone-cards > tbody > tr > td[data-th="Order"]::before { display: none; }
+  #svc-job-statuses-view .jobst-order { display: contents; }
+  #svc-job-statuses-view .jobst-step { grid-area: 1 / 1; align-self: center; width: 26px; height: 26px; }
+  #svc-job-statuses-view .jobst-move { grid-area: 1 / 3; align-self: center; gap: 6px; }
+  #svc-job-statuses-view .jobst-move > button { width: 40px; height: 38px; border-color: transparent; border-radius: 12px; background: var(--surface2); font-size: 12px; }
+  #svc-job-statuses-view .phone-cards > tbody > tr > td[data-th="Status"] { grid-area: 1 / 2 !important; justify-self: start !important; align-self: center !important; padding: 0 !important; text-align: left !important; }
+  #svc-job-statuses-view .job-pill { white-space: normal; }
+  #svc-job-statuses-view .job-pill::before { flex-shrink: 0; }
+  #svc-job-statuses-view .phone-cards > tbody > tr > td[data-th="What it does"] { grid-column: 1 / -1; }
+  #svc-job-statuses-view .phone-cards > tbody > tr > td[data-th="What it does"]::before { display: none; }
+  #svc-job-statuses-view .phone-cards > tbody > tr > td[data-th="Active"] { grid-column: 1 / 3; }
+  #svc-job-statuses-view .phone-cards > tbody > tr > td:is([data-th="Active"], [data-th="Jobs"])::before { display: inline; margin-right: 8px; }
+  #svc-job-statuses-view .phone-cards > tbody > tr > td[data-th="Jobs"] { justify-self: end; }
+  #svc-job-statuses-view .phone-cards td[data-th="Actions"] > div { width: 100%; }
+
+  /* ── One service: Back, Edit and Delete on top, its name under them ── */
+  .svc-detail-header { flex-wrap: wrap; gap: 8px; height: auto; padding: 0 16px 12px; border: 0; background: var(--bg); }
+  .svc-detail-back { order: 1; height: 42px; margin-right: auto; padding: 0 12px 0 0; border: 0; background: none; color: var(--accent); font-size: 15px; }
+  #svc-detail-edit-btn { order: 2; height: 42px; padding: 0 18px; border-radius: 12px; font-size: 14px; }
+  #svc-detail-delete-btn { order: 3; width: 42px; height: 42px; padding: 0; justify-content: center; border-radius: 12px; color: #ef4444; background: var(--surface); }
+  .svc-detail-title-wrap { order: 4; flex: 1 1 100%; min-width: 0; align-items: flex-start; }
+  .svc-detail-title-wrap > div:last-child { min-width: 0; }
+  .svc-detail-avatar { flex-shrink: 0; }
+  .svc-detail-name { white-space: normal; overflow-wrap: anywhere; font-size: 17px; line-height: 1.3; }
+  #svc-detail-badge { margin-top: 4px; }
+  .svc-detail-meta { order: 5; flex: 1 1 100%; flex-wrap: wrap; margin: 0; }
+  .svc-detail-tabs { padding: 0 16px; background: var(--bg); }
+  .svc-detail-tab { flex: 1 1 0; min-height: 44px; justify-content: center; padding: 0 4px; font-size: 13.5px; }
+  .svc-detail-tabs + div { padding: 16px 16px 56px !important; background: var(--bg); }
+  .svc-detail-section { margin-bottom: 18px; }
+  .svc-detail-kv-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .svc-detail-kv-val { overflow-wrap: anywhere; }
+  :is(.svc-detail-desc-text, .svc-detail-kv-item, .svc-assign-row) { border: 0; border-radius: var(--card-r); background: var(--surface); box-shadow: var(--card-shadow); }
+  #svc-item-detail .svc-tab-search-wrap { height: 46px; box-sizing: border-box; border: 0; border-radius: 14px; background: var(--surface); box-shadow: var(--card-shadow); }
+  #svc-item-detail .svc-tab-search-wrap > input { height: 100%; }
+  .svc-assign-name { white-space: normal; overflow-wrap: anywhere; }
+  .svc-assign-qty-lbl { display: none; }
+  .svc-assign-qty-input { width: 64px; height: 40px; box-sizing: border-box; }
+  .svc-assign-remove { width: 40px; height: 40px; flex-shrink: 0; border-color: transparent; }
+  .svc-tab-result-item { min-height: 44px; display: flex; align-items: center; box-sizing: border-box; }
+
+  /* ── POS > Jobs ── */
+  #pos-jobs-section { background: var(--bg); }
+  .job-pos-bar { flex-wrap: wrap; gap: 10px; padding: 12px 16px; border: 0; background: var(--bg); }
+  .job-pos-bar > input { flex: 1 1 0; min-width: 0; height: 46px; padding: 0 14px; border: 0; border-radius: 14px; background: var(--surface); box-shadow: var(--card-shadow); }
+  .job-pos-bar > i { display: none; }
+  .job-pos-bar > .job-btn { flex: 0 0 46px; height: 46px; padding: 0; gap: 0; justify-content: center; border-radius: 14px; font-size: 0; }
+  .job-pos-bar > .job-btn i { font-size: 17px; }
+  .job-pos-bar > .sb-icon-btn { flex: 0 0 46px; height: 46px; border: 0; border-radius: 14px; background: var(--surface); box-shadow: var(--card-shadow); }
+  .job-grid { grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 2px 16px 20px; }
+  .job-card { gap: 8px; padding: 14px 16px; border: 0; border-radius: var(--card-r); box-shadow: var(--card-shadow); }
+  .job-card-title { font-size: 15px; }
+  .job-card :is(.job-card-cust, .job-card-meta, .job-card-money) { font-size: 13px; }
+  .job-card-money { flex-wrap: wrap; }
+  .job-card-actions > .job-btn { flex: 1 1 0; height: 42px; justify-content: center; border-radius: 12px; font-size: 13.5px; }
+
+  /* ── Windows ── */
+  .svc-new-modal-close { width: 40px; height: 40px; flex-shrink: 0; border-radius: 50%; }
+  #svc-new-req-modal .svc-new-modal-box > div:first-child { padding: 10px 12px 10px 16px !important; }
+  #panel-services .svc-new-modal-body, .ji-body { padding: 16px; }
+  .job-modal-box.intake .ji-body { padding-top: 0; }
+  #svc-new-req-modal .svc-new-modal-body > div:has(#svc-req-f-scheduled) { grid-template-columns: minmax(0, 1fr) !important; }
+  #svc-new-req-modal .svc-new-modal-body > div > .svc-form-group { min-width: 0; }
+  #svc-start-proj-client { padding-right: 46px !important; }
+  #svc-proj-client-add-trigger { width: 36px !important; height: 36px !important; border-radius: 10px !important; }
+
+  /* Service form */
+  #svc-new-modal .svc-form-prefix-wrap > .svc-form-input--prefix { padding-left: 52px !important; }
+  #svc-new-modal .svc-form-inline-add { min-height: 36px; padding: 0 2px; }
+  #svc-new-modal .svc-form-label-row { flex-wrap: wrap; gap: 2px 8px; }
+  #svc-new-modal .tag-input-wrap { min-height: 46px; box-sizing: border-box; border-radius: 12px; }
+  #svc-new-modal .tag-chip { min-height: 30px; font-size: 13px; }
+  #svc-new-modal .tag-chip-x { min-width: 28px; min-height: 28px; margin-right: -6px; font-size: 14px; }
+  #svc-new-modal .svc-prod-line-name { white-space: normal; overflow-wrap: anywhere; }
+  #svc-new-modal .svc-prod-line-remove { width: 40px; height: 40px; flex-shrink: 0; }
+  #svc-new-modal .svc-creq-row-main { flex-wrap: wrap; }
+  #svc-new-modal .svc-creq-row-main > .svc-creq-type { order: 1; flex: 1 1 0; width: 0 !important; min-width: 0; padding-left: 12px; }
+  #svc-new-modal .svc-creq-row-main > .svc-creq-remove { order: 2; }
+  #svc-new-modal .svc-creq-row-main > :is(.svc-creq-label, .svc-creq-key) { order: 3; flex: 1 1 100%; min-width: 0; padding-left: 14px; }
+  #svc-new-modal .svc-creq-options { box-sizing: border-box; padding-left: 14px; }
+
+  /* New job, and the job type form: long texts get the full width */
+  .job-modal-box.intake { max-width: none; }
+  .ji-cols { gap: 16px; }
+  .ji-main > .job-grid-2:not(.ji-side *), .jt-window .jt-sec[data-sec="basics"] > .job-grid-2 { grid-template-columns: minmax(0, 1fr); }
+  .job-modal-box.intake .job-grid-2 > *, .jt-window .job-grid-3 > * { min-width: 0; }
+  .ji-cust-search { flex-wrap: wrap; gap: 2px 8px; }
+  .ji-cust-search > .svc-form-input { flex: 1 1 100% !important; }
+  .ji-link-btn { height: 40px; padding: 0 4px; font-size: 13.5px; }
+  .job-modal-box.intake .job-seg button { min-height: 44px; }
+  .ji-footer > .ji-print { flex: 1 1 100%; min-height: 28px; font-size: 14px; }
+  .ji-print input { width: 18px; height: 18px; }
+  .job-cust-item { min-height: 44px; box-sizing: border-box; align-items: center; font-size: 14px; }
+
+  #job-tpl-modal .jt-sec-head > .po-btn-ghost { flex: 1 1 40%; min-height: 42px; justify-content: center; border-radius: 12px; font-size: 13.5px; }
+  #job-tpl-modal .jt-field-actions > button { width: 38px; height: 38px; font-size: 13px; }
+  #job-tpl-modal .jt-field-line > .jt-f-type { flex-basis: calc(100% - 180px); }
+
+  /* Status window: its body scrolls, the groups in it are not squeezed */
+  .jst-body > * { flex-shrink: 0; }
+  .jst-swatches { gap: 12px; }
+  .jst-swatches > * { width: 34px !important; height: 34px !important; }
+
+  /* ── One job: a short summary, its sections on their own row ── */
+  .jd-window .crm-rep-side-scroll { flex-wrap: wrap; gap: 10px !important; overflow: visible !important; }
+  .jd-window .jd-summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; flex: 1 1 100%; min-width: 0; box-sizing: border-box; padding: 12px 14px; }
+  .jd-window:not(.isl-detail-window) .jd-summary > .jd-sum-row { display: none; } /* the title and the page below show these */
+  .jd-window .jd-sum-cust { padding: 0; border: 0; }
+  .jd-window:not(.isl-detail-window) .jd-sum-due { display: flex; flex-direction: column; justify-content: center; padding: 0; background: none; text-align: right; }
+  .jd-window:not(.isl-detail-window) .jd-sum-due small { display: none; }
+  .jd-window .crm-rep-groups { flex: 1 1 100% !important; min-width: 0; margin: 0 -16px; padding: 0 16px; overflow-x: auto !important; scrollbar-width: none; }
+  .jd-window .crm-rep-groups::-webkit-scrollbar { display: none; }
+  .jd-window .jt-sec :is(.po-btn-ghost, .po-btn-primary) { min-height: 42px; justify-content: center; border-radius: 12px; font-size: 13.5px; }
+  .jd-window .jd-pay-line .job-seg { height: 44px; }
+  .jd-window .jd-link { min-height: 38px; }
+  .jd-window .jb-hint { margin: 0; }
+  .jd-window .jd-step { min-width: 84px; }
+  /* Footer: "Unsaved changes" takes no room until there are some */
+  .jd-window .mac-footer > #jd-dirty { order: -2; margin: 0; }
+  .jd-window .mac-footer > #jd-dirty[style*="hidden"] { display: none; }
+  .jd-window .mac-footer > button { flex: 1 1 calc(50% - 5px); }
+
+  /* Bill lines: what it is, then quantity and price, discount and Free, and the total */
+  .jd-window .jb-wrap { border: 0; }
+  .jd-window .jb-table.phone-cards > tbody > tr { padding: 14px; }
+  .jd-window .jb-table.phone-cards > tbody > tr > td:first-child { grid-column: 1 / -1; font-size: 14px; font-weight: 400; }
+  .jd-window .jb-table.phone-cards > tbody > tr:has(.jb-x) > td:first-child { padding-right: 46px !important; }
+  .jd-window .jb-table.phone-cards > tbody > tr > td:first-child::before { display: none; }
+  .jd-window .jb-table.phone-cards > tbody > tr > td.jb-c-x { position: absolute; top: 14px; right: 10px; }
+  .jd-window .jb-table.phone-cards > tbody > tr > td.jb-c-x::before { display: none; }
+  .jd-window .jb-x { width: 42px; height: 42px; }
+  .jd-window .jb-num { text-align: left; }
+  .jd-window .jb-meta { margin-left: 0; gap: 8px; font-size: 13px; }
+  .jd-window .jb-meta :is(.jb-wty, .jb-cost, .jb-take) { min-height: 36px; box-sizing: border-box; align-items: center; }
+  .jd-window .jb-table.phone-cards .jb-wty > input { width: 110px !important; height: 32px; }
+  .jd-window .jb-table.phone-cards .jb-cost > input { width: 92px !important; height: 36px; }
+  .jd-window .jb-table.phone-cards > tbody > tr > td.jb-c-free { grid-column: auto; align-self: end; }
+  .jd-window .jb-table.phone-cards > tbody > tr > td.jb-c-free::before { display: none; }
+  .jd-window .jb-free { width: 100%; height: 44px; border-radius: 12px; font-size: 14px; }
+  .jd-window .jb-table.phone-cards > tbody > tr > td.jb-total { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-end; gap: 8px; font-size: 16px; }
+  .jd-window .jb-table.phone-cards > tbody > tr > td.jb-total::before { margin: 0 auto 0 0; font-size: 13px; }
+  .jd-window .jb-drop-item { min-height: 44px; box-sizing: border-box; }
+}

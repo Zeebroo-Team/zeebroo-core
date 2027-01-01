@@ -2054,7 +2054,7 @@ function _subsRenderList() {
 
 async function _subsRunAction(act, id, btn) {
   const fns = { renew: API.renewSubscription, pause: API.pauseSubscription, resume: API.resumeSubscription, cancel: API.cancelSubscription, notify: API.notifySubscription };
-  if (act === 'cancel' && !confirm('Cancel this subscription? This cannot be undone.')) return false;
+  if (act === 'cancel' && !await appConfirm({ minimal: true, danger: true, title: 'Cancel this subscription?', message: 'This cannot be undone.', confirmText: 'Cancel Subscription', cancelText: 'Keep' })) return false;
   if (btn) btn.disabled = true;
   const res = await fns[act](id);
   if (res.status === 200) {
@@ -4045,7 +4045,7 @@ function _salHistRenderChart(chartData, dates) {
       .attr('r', 3).attr('fill', accent).attr('stroke', '#fff').attr('stroke-width', 1.5);
   }
 
-  const tickCount = data.length <= 7 ? data.length : (data.length <= 31 ? 6 : 8);
+  const tickCount = data.length <= 7 ? data.length : w < 400 ? 4 : (data.length <= 31 ? 6 : 8); // narrow: fewer dates, so they do not overlap
   const tickFmt   = data.length <= 7 ? d3.timeFormat('%a %-d') : d3.timeFormat('%b %-d');
   g.append('g').attr('transform', `translate(0,${h})`)
     .call(d3.axisBottom(xScale).ticks(tickCount).tickFormat(tickFmt))
@@ -4091,10 +4091,10 @@ function _salHistRenderTable(data) {
   _salWirePayButtons($('#sal-hist-table-wrap'), data, () => loadSalesHistory());
 }
 
-// Period buttons
-$$('.sal-period-btn').forEach(btn => {
+// Period buttons (History only: the other tabs' date bars use the same class)
+$$('.sal-hist-periods .sal-period-btn').forEach(btn => {
   btn.addEventListener('click', () => {
-    $$('.sal-period-btn').forEach(b => b.classList.remove('active'));
+    $$('.sal-hist-periods .sal-period-btn').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
     _salHist.period = btn.dataset.period;
     _salHist.page   = 1;
@@ -4118,12 +4118,17 @@ $('#sal-hist-payment').addEventListener('change', () => loadSalesHistory(1));
 // Refresh button
 $('#sal-hist-refresh').addEventListener('click', () => loadSalesHistory(1));
 
+// On a phone the page buttons are below the list: start the new page at its first sale
+function _salHistShowListTop() {
+  if (PHONE_SCREEN.matches) $('#sal-hist-table-wrap').scrollIntoView({ block: 'start' });
+}
+
 // Pagination
 $('#sal-hist-prev').addEventListener('click', () => {
-  if (_salHist.page > 1) loadSalesHistory(_salHist.page - 1);
+  if (_salHist.page > 1) loadSalesHistory(_salHist.page - 1).then(_salHistShowListTop);
 });
 $('#sal-hist-next').addEventListener('click', () => {
-  if (_salHist.page < _salHist.lastPage) loadSalesHistory(_salHist.page + 1);
+  if (_salHist.page < _salHist.lastPage) loadSalesHistory(_salHist.page + 1).then(_salHistShowListTop);
 });
 
 // ── Ribbon buttons ────────────────────────────────────────────────────────
@@ -4817,7 +4822,7 @@ async function _qtOpenDetail(id) {
     if (r.status === 200) { toast(`Quotation rejected`, 'info'); _qtOpenDetail(q.id); } else toast(r.body?.message || 'Error', 'error');
   });
   $('#qd-delete')?.addEventListener('click', async () => {
-    if (!confirm(`Delete ${q.quote_number}?`)) return;
+    if (!await appConfirm({ minimal: true, danger: true, title: `Delete quotation ${q.quote_number}?`, message: 'This cannot be undone.', confirmText: 'Delete', cancelText: 'Cancel' })) return;
     const r = await API.deleteQuotation(q.id);
     if (r.status === 200) { toast('Quotation deleted', 'info'); loadQuotesList(); }
     else toast(r.body?.message || 'Cannot delete', 'error');
@@ -5709,14 +5714,14 @@ async function _invOpenDetail(id) {
     else toast(r.body?.message || 'Error', 'error');
   });
   $('#invd-cancel')?.addEventListener('click', async () => {
-    if (!confirm(`Cancel invoice ${inv.invoice_number}?`)) return;
+    if (!await appConfirm({ minimal: true, danger: true, title: 'Cancel this invoice?', message: `${inv.invoice_number} will be marked as cancelled.`, confirmText: 'Cancel Invoice', cancelText: 'Keep' })) return;
     const r = await API.invoiceCancel(inv.id);
     if (r.status === 200) { toast('Invoice cancelled', 'info'); _invOpenDetail(inv.id); }
     else toast(r.body?.message || 'Error', 'error');
   });
   $('#invd-print')?.addEventListener('click', () => _invPrint(inv));
   $('#invd-delete')?.addEventListener('click', async () => {
-    if (!confirm(`Delete ${inv.invoice_number}?`)) return;
+    if (!await appConfirm({ minimal: true, danger: true, title: `Delete invoice ${inv.invoice_number}?`, message: 'This cannot be undone.', confirmText: 'Delete', cancelText: 'Cancel' })) return;
     const r = await API.deleteInvoice(inv.id);
     if (r.status === 200) { toast('Invoice deleted', 'info'); loadInvoicesList(); }
     else toast(r.body?.message || 'Error', 'error');
@@ -6270,7 +6275,7 @@ function _invAddLine(desc = '', qty = 1, price = 0, discType = 'pct', discValue 
     const lbl = escHtml(r.name) + (r.type === 'flat'
       ? ' (' + escHtml(cur) + parseFloat(r.value).toFixed(2) + ')'
       : ' ' + parseFloat(r.value) + '%');
-    const sel = r.type === taxType && String(r.value) === String(taxValue) ? ' selected' : '';
+    const sel = _lineTaxIsRule(r, taxType, taxValue) ? ' selected' : '';
     return `<option value="${ri}"${sel}>${lbl}</option>`;
   }).join('');
 
@@ -6891,7 +6896,7 @@ async function _soOpenDetail(id) {
   $('#sod-complete')?.addEventListener('click', () => _soAction(id, 'complete'));
   $('#sod-cancel')?.addEventListener('click',  () => _soAction(id, 'cancel'));
   $('#sod-delete')?.addEventListener('click',  async () => {
-    if (!confirm(`Delete order ${o.order_number}?`)) return;
+    if (!await appConfirm({ minimal: true, danger: true, title: `Delete order ${o.order_number}?`, message: 'This cannot be undone.', confirmText: 'Delete', cancelText: 'Cancel' })) return;
     const r = await API.deleteSalesOrder(id);
     if (r.status === 200) { toast('Order deleted', 'info'); loadSalesOrderList(); }
     else toast(r.body?.message || 'Failed to delete', 'error');
@@ -7113,18 +7118,8 @@ function _soSearchProducts(inputEl, idx) {
 
 function _soRenderItems() {
   const body = $('#so-items-body');
-  // Snapshot values from any existing inputs before re-render
-  $$('#so-items-body .qt-line-row').forEach(row => {
-    const idx = +row.dataset.idx;
-    if (_so.items[idx]) {
-      _so.items[idx].description    = row.querySelector('.so-item-desc')?.value ?? _so.items[idx].description;
-      _so.items[idx].quantity       = parseFloat(row.querySelector('.so-item-qty')?.value)   || _so.items[idx].quantity;
-      _so.items[idx].unit_price     = parseFloat(row.querySelector('.so-item-price')?.value) || _so.items[idx].unit_price;
-      _so.items[idx].discount_value = parseFloat(row.querySelector('.so-item-disc')?.value)  || 0;
-      _so.items[idx].tax_pct        = parseFloat(row.dataset.taxValue) || _so.items[idx].tax_pct || 0;
-    }
-  });
-
+  // _so.items is always up to date (every box writes to it), so nothing is read back from the screen:
+  // the boxes there can belong to a deleted line, or to the order opened before this one.
   const cur      = state.currency || '¤';
   const taxRules = Array.isArray(state.receiptSettings?.tax_rules)
     ? state.receiptSettings.tax_rules.filter(r => parseFloat(r.value || 0) > 0)
@@ -7141,7 +7136,7 @@ function _soRenderItems() {
       const lbl = escHtml(r.name) + (r.type === 'flat'
         ? ' (' + escHtml(cur) + parseFloat(r.value).toFixed(2) + ')'
         : ' ' + parseFloat(r.value) + '%');
-      const sel = r.type === taxType && String(r.value) === String(taxValue) ? ' selected' : '';
+      const sel = _lineTaxIsRule(r, taxType, taxValue) ? ' selected' : '';
       return `<option value="${ri}"${sel}>${lbl}</option>`;
     }).join('');
 
@@ -7180,19 +7175,19 @@ function _soRenderItems() {
   $$('#so-items-body .so-item-qty').forEach(el => {
     el.addEventListener('input', () => {
       _so.items[+el.dataset.idx].quantity = parseFloat(el.value) || 0;
-      _soRenderItems(); _soCalcTotals();
+      _soLineTyped(el);
     });
   });
   $$('#so-items-body .so-item-price').forEach(el => {
     el.addEventListener('input', () => {
       _so.items[+el.dataset.idx].unit_price = parseFloat(el.value) || 0;
-      _soRenderItems(); _soCalcTotals();
+      _soLineTyped(el);
     });
   });
   $$('#so-items-body .so-item-disc').forEach(el => {
     el.addEventListener('input', () => {
       _so.items[+el.dataset.idx].discount_value = parseFloat(el.value) || 0;
-      _soRenderItems(); _soCalcTotals();
+      _soLineTyped(el);
     });
   });
   $$('#so-items-body .so-item-disc-toggle').forEach(el => {
@@ -7218,6 +7213,20 @@ function _soRenderItems() {
   $$('#so-items-body .so-item-del').forEach(el => {
     el.addEventListener('click', () => { _so.items.splice(+el.dataset.idx, 1); _soRenderItems(); _soCalcTotals(); });
   });
+}
+
+// Typing in a line: only its total changes. Drawing the lines again would take the focus (and a phone's keyboard) away.
+function _soLineTyped(el) {
+  const row = el.closest('.qt-line-row');
+  row.querySelector('.qt-line-total').textContent = _soLineTotal(_so.items[+el.dataset.idx]).toFixed(2);
+  if (el.matches('.so-item-disc')) el.classList.toggle('has-val', (parseFloat(el.value) || 0) > 0);
+  _soCalcTotals();
+}
+
+// Is this the tax saved on the line? Settings say 'percentage' where a line says 'pct'.
+function _lineTaxIsRule(rule, taxType, taxValue) {
+  const pct = t => (t === 'percentage' ? 'pct' : t);
+  return pct(rule.type) === pct(taxType) && Number(rule.value) === Number(taxValue);
 }
 
 function _soLineTotal(item) {
@@ -15978,10 +15987,12 @@ async function loadOrdersView() {
   if (fromEl?.value) sales = sales.filter(s => (s.sold_at || s.created_at || '').slice(0,10) >= fromEl.value);
   if (toEl?.value)   sales = sales.filter(s => (s.sold_at || s.created_at || '').slice(0,10) <= toEl.value);
 
-  const salesCount = sales.length;
-  const salesRev   = sales.reduce((sum, s) => sum + parseFloat(s.total || 0), 0);
+  // Voided sales stay in the list, but are not counted
+  const counted    = sales.filter(s => !_isVoidSale(s));
+  const salesCount = counted.length;
+  const salesRev   = counted.reduce((sum, s) => sum + parseFloat(s.total || 0), 0);
   if ($('#hov-sales-count')) $('#hov-sales-count').textContent = salesCount;
-  if ($('#hov-sales-rev'))   $('#hov-sales-rev').textContent   = salesRev.toFixed(2);
+  if ($('#hov-sales-rev'))   $('#hov-sales-rev').textContent   = formatMoney(salesRev);
 
   if (!sales.length) {
     salesTbody.innerHTML = '<tr><td colspan="5" class="hov-empty">No sales found</td></tr>';
@@ -15989,10 +16000,11 @@ async function loadOrdersView() {
     salesTbody.innerHTML = sales.slice(0, 100).map(s => {
       const date  = (s.sold_at || s.created_at || '').slice(0, 10);
       const items = s.items_count ?? '—';
+      const voided = _isVoidSale(s);
       const pay   = s.payment_method || '—';
-      const total = parseFloat(s.total || 0).toFixed(2);
-      return `<tr>
-        <td>#${s.id}</td>
+      const total = escHtml(formatMoney(s.total));
+      return `<tr${voided ? ' class="hov-voided"' : ''}>
+        <td>#${s.id}${voided ? ' <span class="bs-sales-badge voided">Voided</span>' : ''}</td>
         <td>${date}</td>
         <td>${items}</td>
         <td>${pay}</td>
@@ -16017,7 +16029,7 @@ async function loadOrdersView() {
       const date     = (p.ordered_at || p.created_at || '').slice(0, 10);
       const supplier = p.supplier?.name || p.supplier_name || '—';
       const status   = p.status || 'draft';
-      const total    = parseFloat(p.total || 0).toFixed(2);
+      const total    = escHtml(formatMoney(p.total));
       return `<tr>
         <td>#${p.id}</td>
         <td>${supplier}</td>
@@ -16585,7 +16597,11 @@ function _expDrawSpider(canvasId, labels, values, colors) {
     const p = pt(i, 1.28);
     ctx.textAlign    = p.x < cx - 3 ? 'right' : p.x > cx + 3 ? 'left' : 'center';
     ctx.textBaseline = p.y < cy - 3 ? 'bottom' : p.y > cy + 3 ? 'top' : 'middle';
-    ctx.fillText(labels[i].replace(/_/g, ' '), p.x, p.y);
+    const text = labels[i].replace(/_/g, ' ');
+    const tw   = ctx.measureText(text).width;
+    // Long names stay inside the canvas
+    const x    = ctx.textAlign === 'right' ? Math.max(p.x, tw + 2) : ctx.textAlign === 'left' ? Math.min(p.x, size - tw - 2) : p.x;
+    ctx.fillText(text, x, p.y);
   }
 
   // Ring value hints (25%, 50%, 75%, 100%)
@@ -17316,7 +17332,7 @@ async function _homeActivityLoad() {
   const rows = (res.body?.data || []).slice(0, 50);
   if (!rows.length) { list.innerHTML = '<div class="inv-loading">No recent activity</div>'; return; }
   list.innerHTML = rows.map(s => {
-    const total  = parseFloat(s.total || 0).toFixed(2);
+    const total  = escHtml(formatMoney(s.total));
     const dt     = s.sold_at ? new Date(s.sold_at).toLocaleString(undefined, { month:'short', day:'numeric', hour:'2-digit', minute:'2-digit' }) : '';
     const ref    = s.sale_number || `#${s.id}`;
     const voided = _isVoidSale(s);
@@ -17325,8 +17341,8 @@ async function _homeActivityLoad() {
       profitHtml = '<div class="home-act-profit voided">Voided</div>';
     } else if (s.profit !== null && s.profit !== undefined) {
       const p = parseFloat(s.profit);
-      profitHtml = `<div class="home-act-profit ${p < 0 ? 'neg' : 'pos'}" title="Cost ${parseFloat(s.cost || 0).toFixed(2)}">
-        Profit ${p.toFixed(2)}${s.missing_cost ? ' <i class="fa fa-triangle-exclamation" title="Some items have no cost price recorded"></i>' : ''}
+      profitHtml = `<div class="home-act-profit ${p < 0 ? 'neg' : 'pos'}" title="Cost ${escHtml(formatMoney(s.cost))}">
+        Profit ${escHtml(formatMoney(p))}${s.missing_cost ? ' <i class="fa fa-triangle-exclamation" title="Some items have no cost price recorded"></i>' : ''}
       </div>`;
     }
     return `<div class="home-act-row clickable" data-act-sale-id="${s.id}" title="View sale details">
@@ -32745,7 +32761,7 @@ async function _cmSelectCustomer(id) {
   _cmRenderRentalAlert(0);
   _cmSetInstallmentCount(0);
   const pane = $('#cm-detail-view');
-  if (pane) pane.style.opacity = '.5';
+  if (pane) { pane.style.opacity = '.5'; requestAnimationFrame(() => { pane.scrollTop = 0; }); }
 
   const res = await API.customer(id);
   if (res.status !== 200) { _cmShowDetail(false); return; }
@@ -32831,6 +32847,12 @@ function _cmSwitchTab(tab) {
   const panel = tab === 'sales' ? $('#cm-dv-history') : $(`#cm-dv-panel-${tab}`);
   if (panel) panel.style.display = '';
   if (tab !== 'sales' && !_cm.tabLoaded[tab]) _cmLoadTabData(tab);
+  // On a phone the tabs scroll sideways under the details: bring the chosen one into sight
+  // (next frame: js/phone.js shows the details first when they were hidden)
+  if (PHONE_SCREEN.matches) requestAnimationFrame(() => {
+    if (tab === 'sales') { if ($('#cm-dv-tabs')) $('#cm-dv-tabs').scrollLeft = 0; }
+    else $('#cm-dv-tabs .cm-dv-tab.active')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  });
 }
 
 async function _cmLoadTabData(tab) {
@@ -33339,7 +33361,7 @@ async function _cmSave() {
   // Warn when the phone / email already belongs to another customer (saving stays possible)
   if (phone || email) {
     const dup = await API.customerDuplicates(phone, email, _cm.editingId).catch(() => ({ status: 0 }));
-    if (dup.status === 200 && dup.body?.data?.length && !confirm(`${dup.body.message}\n\nSave this customer anyway?`)) {
+    if (dup.status === 200 && dup.body?.data?.length && !await appConfirm({ minimal: true, title: 'Save this customer anyway?', message: dup.body.message, confirmText: 'Save Anyway', cancelText: 'Cancel' })) {
       btn.disabled = false; btn.innerHTML = '<i class="fa fa-check"></i> Save';
       return;
     }
@@ -33383,7 +33405,7 @@ async function _cmSave() {
 async function _cmDelete() {
   if (!_cm.selectedId) return;
   const c = _cm.list.find(x => x.id === _cm.selectedId);
-  if (!confirm(`Delete "${c?.name ?? 'this customer'}"? This cannot be undone.`)) return;
+  if (!await appConfirm({ minimal: true, danger: true, title: `Delete ${c?.name ?? 'this customer'}?`, message: 'This cannot be undone.', confirmText: 'Delete', cancelText: 'Cancel' })) return;
   const res = await API.deleteCustomer(_cm.selectedId);
   if (res.status !== 200 && res.status !== 204) { toast('Failed to delete', 'error'); return; }
   _cm.selectedId = null;
@@ -35204,6 +35226,7 @@ function _sawSetStep(n) {
 
   if (n === 3) _sawPrepItemsStep();
   if (n === 4) _sawPrepSummaryStep();
+  $('#sale-wizard .psw-body').scrollTop = 0; // the steps share one scroll position
 }
 
 function _sawPrepItemsStep() {
@@ -35312,7 +35335,7 @@ function _sawAddLine(desc = '', qty = 1, price = 0, discType = 'pct', discValue 
   const taxRules = Array.isArray(s.tax_rules) ? s.tax_rules.filter(r => parseFloat(r.value || 0) > 0) : [];
   const taxOpts  = taxRules.map((r, ri) => {
     const lbl = escHtml(r.name) + (r.type === 'flat' ? ' (' + escHtml(cur) + parseFloat(r.value).toFixed(2) + ')' : ' ' + parseFloat(r.value) + '%');
-    const sel = r.type === taxType && String(r.value) === String(taxValue) ? ' selected' : '';
+    const sel = _lineTaxIsRule(r, taxType, taxValue) ? ' selected' : '';
     return `<option value="${ri}"${sel}>${lbl}</option>`;
   }).join('');
 
@@ -35660,6 +35683,7 @@ async function _sawSave() {
     const msg = res.body?.errors ? Object.values(res.body.errors).flat().join(' ') : (res.body?.message || 'Failed to save.');
     alertEl.textContent   = msg;
     alertEl.style.display = '';
+    alertEl.scrollIntoView({ block: 'nearest' });
   }
 }
 
@@ -45391,6 +45415,11 @@ const BILL_CAT = {
 
 const BILL_REC_LABEL = { per_day: 'Per day', per_month: 'Per month', per_year: 'Per year' };
 
+/** Asks before a bill, loan, rental, property, modification, investment or budget is removed. */
+const _finConfirmRemove = (name, message = 'This cannot be undone.') => appConfirm({
+  minimal: true, danger: true, title: `Remove "${name}"?`, message, confirmText: 'Remove', cancelText: 'Cancel',
+});
+
 let financeSearchFilter = '';
 let _financeAllBills    = [];
 
@@ -45637,7 +45666,7 @@ $('#finance-cards-area').addEventListener('click', async e => {
   const card = btn.closest('.bill-card');
   const name = card?.querySelector('.bill-card-name')?.textContent || 'this bill';
 
-  if (!confirm(`Delete "${name}"? This cannot be undone.`)) return;
+  if (!await _finConfirmRemove(name)) return;
 
   btn.disabled = true;
   btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i>';
@@ -45747,7 +45776,7 @@ $('#bill-modal').addEventListener('click', e => { if (e.target === $('#bill-moda
 $('#bill-detail-back').addEventListener('click', () => {
   $('#bill-detail-view').style.display  = 'none';
   $('#finance-list-view').style.display = '';
-  $('.fin-subnav').style.display        = '';
+  $('#panel-finance > .fin-subnav').style.display = '';
 });
 
 // Tab switching — reuses inv-tab / inv-tab-pane classes
@@ -45802,7 +45831,7 @@ function openBillDetailPage(b) {
   const cached = _financeAllBills.find(x => String(x.id) === String(b.id)) || b;
 
   // Show detail, hide list + subnav
-  $('.fin-subnav').style.display        = 'none';
+  $('#panel-finance > .fin-subnav').style.display = 'none';
   $('#finance-list-view').style.display = 'none';
   $('#bill-detail-view').style.display  = 'flex';
 
@@ -46006,7 +46035,7 @@ function renderBillDetail(full) {
   $('#bd-pane-overview').innerHTML = html;
 
   $('#bd-delete-bill').addEventListener('click', async () => {
-    if (!confirm(`Delete "${full.name}"? This cannot be undone.`)) return;
+    if (!await _finConfirmRemove(full.name)) return;
     const btn = $('#bd-delete-bill');
     btn.disabled = true; btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i>';
     const res = await API.deleteBill(full.id);
@@ -47734,6 +47763,7 @@ function switchFinView(view) {
   $$('#panel-finance .fin-subnav-btn[data-fin]').forEach(b => {
     b.classList.toggle('active', b.dataset.fin === view);
   });
+  $('#panel-finance > .fin-subnav').style.display = ''; // hidden while one record is open
   $('#bill-detail-view').style.display           = 'none';
   $('#loan-detail-view').style.display           = 'none';
   $('#rental-detail-view').style.display         = 'none';
@@ -50035,7 +50065,7 @@ $('#rentals-cards-area').addEventListener('click', async e => {
     const id   = btn.dataset.rentalId;
     const card = btn.closest('.rm-card');
     const name = card?.querySelector('.lm-card-name')?.textContent || 'this rental';
-    if (!confirm(`Remove "${name}"? This cannot be undone.`)) return;
+    if (!await _finConfirmRemove(name)) return;
     btn.disabled = true; btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i>';
     const res = await API.deleteRental(id);
     if (res.status === 200) {
@@ -50067,7 +50097,7 @@ $('#rentals-search').addEventListener('input', e => {
 
 $('#rental-detail-back').addEventListener('click', () => {
   $('#rental-detail-view').style.display  = 'none';
-  $('.fin-subnav').style.display          = '';
+  $('#panel-finance > .fin-subnav').style.display = '';
   $('#rentals-list-view').style.display   = '';
 });
 
@@ -50083,7 +50113,7 @@ function openRentalDetailPage(r) {
   const cadence   = (RENTAL_REC_LABEL[r.recurring_type] || 'Recurring').toUpperCase();
   const isOverdue = Boolean(r.overdue);
 
-  $('.fin-subnav').style.display        = 'none';
+  $('#panel-finance > .fin-subnav').style.display = 'none';
   $('#rentals-list-view').style.display = 'none';
   $('#rental-detail-view').style.display= 'flex';
 
@@ -50168,7 +50198,7 @@ function openRentalDetailPage(r) {
     </div>`;
 
   $('#rd-delete-rental').addEventListener('click', async () => {
-    if (!confirm(`Remove "${r.property_type}"? This cannot be undone.`)) return;
+    if (!await _finConfirmRemove(r.property_type)) return;
     const btn = $('#rd-delete-rental');
     btn.disabled = true; btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i>';
     const res = await API.deleteRental(r.id);
@@ -50683,7 +50713,7 @@ $('#properties-cards-area').addEventListener('click', async e => {
   if (removeBtn) {
     const pid  = removeBtn.dataset.propertyId;
     const prop = _propertiesAll.find(p => String(p.id) === String(pid));
-    if (!confirm(`Remove "${prop?.property_name || 'this property'}"? This cannot be undone.`)) return;
+    if (!await _finConfirmRemove(prop?.property_name || 'this property')) return;
     removeBtn.innerHTML = '<i class="fa fa-spinner fa-spin"></i>';
     removeBtn.disabled = true;
     const res = await API.deleteProperty(pid);
@@ -50955,7 +50985,7 @@ $('#loans-cards-area').addEventListener('click', async e => {
   const id   = btn.dataset.loanId;
   const card = btn.closest('.lm-card');
   const name = card?.querySelector('.lm-card-name')?.textContent || 'this loan';
-  if (!confirm(`Remove "${name}"? This cannot be undone.`)) return;
+  if (!await _finConfirmRemove(name)) return;
   btn.disabled = true;
   btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i>';
   const res = await API.deleteLoan(id);
@@ -50989,7 +51019,7 @@ $('#loans-cards-area').addEventListener('click', e => {
 
 $('#loan-detail-back').addEventListener('click', () => {
   $('#loan-detail-view').style.display  = 'none';
-  $('.fin-subnav').style.display        = '';
+  $('#panel-finance > .fin-subnav').style.display = '';
   $('#loans-list-view').style.display   = '';
 });
 
@@ -51012,7 +51042,7 @@ function openLoanDetailPage(l) {
     : `${l.interest_rate}% APR`;
 
   // Show detail view, hide list + subnav
-  $('.fin-subnav').style.display       = 'none';
+  $('#panel-finance > .fin-subnav').style.display = 'none';
   $('#loans-list-view').style.display  = 'none';
   $('#loan-detail-view').style.display = 'flex';
 
@@ -51112,7 +51142,7 @@ function openLoanDetailPage(l) {
     </div>`;
 
   $('#ld-delete-loan').addEventListener('click', async () => {
-    if (!confirm(`Remove "${l.name}"? This cannot be undone.`)) return;
+    if (!await _finConfirmRemove(l.name)) return;
     const btn = $('#ld-delete-loan');
     btn.disabled = true; btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i>';
     const res = await API.deleteLoan(l.id);
@@ -51763,7 +51793,7 @@ $('#modifications-cards-area').addEventListener('click', async e => {
     const id   = btn.dataset.modId;
     const card = btn.closest('.mm-card');
     const name = card?.querySelector('.lm-card-name')?.textContent || 'this modification';
-    if (!confirm(`Remove "${name}"? This cannot be undone.`)) return;
+    if (!await _finConfirmRemove(name)) return;
     btn.disabled = true; btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i>';
     const res = await API.deleteModification(id);
     if (res.status === 200) {
@@ -51798,7 +51828,7 @@ $('#modifications-search').addEventListener('input', e => {
 
 $('#modification-detail-back').addEventListener('click', () => {
   $('#modification-detail-view').style.display  = 'none';
-  $('.fin-subnav').style.display                = '';
+  $('#panel-finance > .fin-subnav').style.display = '';
   $('#modifications-list-view').style.display   = '';
 });
 
@@ -51814,7 +51844,7 @@ $$('#md-inv-tabs .inv-tab').forEach(tab => {
 function openModificationDetailPage(m) {
   const typeLabel = MOD_TYPE_LABEL[m.assignment_type] || m.assignment_type || '—';
 
-  $('.fin-subnav').style.display             = 'none';
+  $('#panel-finance > .fin-subnav').style.display = 'none';
   $('#modifications-list-view').style.display= 'none';
   $('#modification-detail-view').style.display = 'flex';
 
@@ -51874,7 +51904,7 @@ function openModificationDetailPage(m) {
     </div>`;
 
   $('#md-delete-btn').addEventListener('click', async () => {
-    if (!confirm(`Remove "${m.name}"? This cannot be undone.`)) return;
+    if (!await _finConfirmRemove(m.name)) return;
     const btn = $('#md-delete-btn');
     btn.disabled = true; btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i>';
     const res = await API.deleteModification(m.id);
@@ -52204,7 +52234,7 @@ $('#investments-cards-area').addEventListener('click', async e => {
     const id   = rm.dataset.ivId;
     const card = rm.closest('.iv-card');
     const name = card?.querySelector('.lm-card-name')?.textContent || 'this investment';
-    if (!confirm(`Remove "${name}"? Its plan is deleted; ledger rows in Transactions are kept for history.`)) return;
+    if (!await _finConfirmRemove(name, 'Its plan is deleted. Ledger rows in Transactions are kept for history.')) return;
     rm.disabled = true; rm.innerHTML = '<i class="fa fa-spinner fa-spin"></i>';
     const res = await API.deleteInvestment(id);
     if (res.status === 200) {
@@ -52236,7 +52266,7 @@ let _ivDetailId = null;
 $('#investment-detail-back').addEventListener('click', () => {
   _ivDetailId = null;
   $('#investment-detail-view').style.display  = 'none';
-  $('.fin-subnav').style.display              = '';
+  $('#panel-finance > .fin-subnav').style.display = '';
   $('#investments-list-view').style.display   = '';
   loadInvestments();
 });
@@ -52252,7 +52282,7 @@ $('#ivd-inv-tabs').addEventListener('click', e => {
 async function openInvestmentDetailPage(listRow) {
   _ivDetailId = listRow.id;
 
-  $('.fin-subnav').style.display              = 'none';
+  $('#panel-finance > .fin-subnav').style.display = 'none';
   $('#investments-list-view').style.display  = 'none';
   $('#investment-detail-view').style.display = 'flex';
 
@@ -52344,7 +52374,7 @@ async function renderInvestmentOverview(id, fallback) {
     </div>`;
 
   $('#ivd-delete-btn').addEventListener('click', async () => {
-    if (!confirm(`Delete "${iv.name}"? This cannot be undone.`)) return;
+    if (!await _finConfirmRemove(iv.name)) return;
     const btn = $('#ivd-delete-btn');
     btn.disabled = true; btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i>';
     const r = await API.deleteInvestment(iv.id);
@@ -52730,7 +52760,7 @@ $('#budget-cards-area').addEventListener('click', async e => {
     const id   = btn.dataset.budgetId;
     const card = btn.closest('.bg-card');
     const name = card?.querySelector('.lm-card-name')?.textContent || 'this budget';
-    if (!confirm(`Remove "${name}"? This cannot be undone.`)) return;
+    if (!await _finConfirmRemove(name)) return;
     btn.disabled = true; btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i>';
     const res = await API.deleteBudget(id);
     if (res.status === 200) {
@@ -53227,12 +53257,12 @@ document.addEventListener('click', e => {
 
 $('#budget-detail-back').addEventListener('click', () => {
   $('#budget-detail-view').style.display = 'none';
-  $('.fin-subnav').style.display         = '';
+  $('#panel-finance > .fin-subnav').style.display = '';
   $('#budget-list-view').style.display   = '';
 });
 
 async function openBudgetDetailPage(b) {
-  $('.fin-subnav').style.display           = 'none';
+  $('#panel-finance > .fin-subnav').style.display = 'none';
   $('#budget-list-view').style.display     = 'none';
   $('#budget-detail-view').style.display   = 'flex';
 
@@ -53378,12 +53408,13 @@ $('#bgd-activate-btn').addEventListener('click', async () => {
 // Delete budget from detail page
 $('#bgd-delete-btn').addEventListener('click', async () => {
   if (!_currentBudget) return;
-  if (!confirm(`Remove "${_currentBudget.name}"? This cannot be undone.`)) return;
+  const budget = _currentBudget; // another budget can be opened while the dialog waits
+  if (!await _finConfirmRemove(budget.name)) return;
   const btn = $('#bgd-delete-btn');
   btn.disabled = true; btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i>';
-  const res = await API.deleteBudget(_currentBudget.id);
+  const res = await API.deleteBudget(budget.id);
   if (res.status === 200) {
-    _budgetsAll = _budgetsAll.filter(x => String(x.id) !== String(_currentBudget.id));
+    _budgetsAll = _budgetsAll.filter(x => String(x.id) !== String(budget.id));
     $('#budget-detail-back').click();
     renderBudgetCards();
     toast('Budget removed', 'success');
@@ -58344,9 +58375,9 @@ async function loadEmployees(search) {
   hrEmployees = body.data || [];
 
   $('#emp-total-count').textContent     = body.total_count     ?? hrEmployees.length;
-  $('#emp-full-time-count').textContent = body.full_time_count ?? '—';
-  $('#emp-part-time-count').textContent = body.part_time_count ?? '—';
-  $('#emp-contract-count').textContent  = body.contract_count  ?? '—';
+  $('#emp-full-time-count').textContent = body.full_time_count ?? '-';
+  $('#emp-part-time-count').textContent = body.part_time_count ?? '-';
+  $('#emp-contract-count').textContent  = body.contract_count  ?? '-';
 
   const q = (search || '').toLowerCase().trim();
   const filtered = q
@@ -58386,11 +58417,11 @@ function buildEmployeeCard(e) {
       <div class="lm-card-header">
         <div class="lm-card-icon" style="background:${color}20;color:${color}"><i class="fa fa-user"></i></div>
         <div class="lm-card-title-wrap">
-          <span class="lm-card-name">${escHtml(e.name || '—')}</span>
+          <span class="lm-card-name">${escHtml(e.name || '-')}</span>
           <div class="lm-card-pills">
             ${e.profile_complete === false
               ? '<span class="lm-pill" style="background:#dc262618;color:#dc2626" title="Added from Settings → Users. Open it to add NIC, bank and salary details."><i class="fa fa-circle-exclamation"></i> Incomplete profile</span>'
-              : `<span class="lm-pill" style="background:${color}18;color:${color}">${escHtml(e.type_label || e.employment_type || '—')}</span>`}
+              : `<span class="lm-pill" style="background:${color}18;color:${color}">${escHtml(e.type_label || e.employment_type || '-')}</span>`}
             ${meta ? `<span class="lm-pill" style="background:var(--sidebar-bg);color:var(--text-muted)">${meta}</span>` : ''}
             ${_empLeadershipBadgesHtml(e.leadership)}
             ${_empAccessBadgeHtml(e.system_access)}
@@ -58446,13 +58477,13 @@ function _renderEmployeeSummary(emp) {
   const typeColor = { full_time: '#4caf7d', part_time: '#f7a54e', contract: '#9c6ef7' };
   const color = typeColor[emp.employment_type] || '#90a4ae';
 
-  $('#emp-detail-name').textContent        = emp.name || '—';
+  $('#emp-detail-name').textContent        = emp.name || '-';
   $('#emp-detail-breadcrumb').textContent  = emp.name || 'Employee Detail';
   $('#emp-detail-meta').textContent        = [emp.employee_id ? '#' + emp.employee_id : '', emp.date_of_joining || ''].filter(Boolean).join(' · ');
   // Keep the System Access badge (added by the access tab) when re-rendering for the same employee
   const accessBadge = emp.id === _empDetailCurrent?.id ? ($('#emp-detail-badges .emp-access-badge')?.outerHTML || '') : '';
   $('#emp-detail-badges').innerHTML = [
-    `<span class="lm-badge" style="background:${color}20;color:${color};border:1px solid ${color}40">${escHtml(emp.type_label || emp.employment_type || '—')}</span>`,
+    `<span class="lm-badge" style="background:${color}20;color:${color};border:1px solid ${color}40">${escHtml(emp.type_label || emp.employment_type || '-')}</span>`,
     emp.department ? `<span class="lm-badge" style="background:var(--sidebar-bg);color:var(--text-muted)">${escHtml(emp.department)}</span>` : '',
     emp.job_title  ? `<span class="lm-badge" style="background:var(--sidebar-bg);color:var(--text-muted)">${escHtml(emp.job_title)}</span>`  : '',
     _empLeadershipBadgesHtml(emp.leadership, 'lm-badge'),
@@ -58473,16 +58504,16 @@ function _renderEmployeeSummary(emp) {
   const ovPane = $('#emp-pane-overview');
   ovPane.innerHTML = `
     <div style="padding:20px;display:grid;grid-template-columns:1fr 1fr;gap:16px">
-      ${empEditRow('Employee ID', '#' + escHtml(emp.employee_id || '—'), 'employee_id')}
-      ${empEditRow('Employment Type', escHtml(emp.type_label || '—'), 'employment_type')}
-      ${empEditRow('Department', escHtml(emp.department || '—'), 'department_id')}
-      ${empEditRow('Job Title', escHtml(emp.job_title || '—'), 'job_title_id')}
+      ${empEditRow('Employee ID', '#' + escHtml(emp.employee_id || '-'), 'employee_id')}
+      ${empEditRow('Employment Type', escHtml(emp.type_label || '-'), 'employment_type')}
+      ${empEditRow('Department', escHtml(emp.department || '-'), 'department_id')}
+      ${empEditRow('Job Title', escHtml(emp.job_title || '-'), 'job_title_id')}
       ${leadershipRow}
-      ${empEditRow('Basic Salary', emp.basic_salary_fmt ? escHtml(_hrMoney(emp.basic_salary_fmt)) : '—', 'basic_salary')}
-      ${empEditRow('Date of Joining', escHtml(emp.date_of_joining || '—'), 'date_of_joining')}
-      ${empDetailRow('Average Daily Salary', (emp.daily_rate_fmt ? escHtml(_hrMoney(emp.daily_rate_fmt)) : '—') + rateBasis)}
-      ${empDetailRow('Hourly Rate', (emp.hourly_rate_fmt ? escHtml(_hrMoney(emp.hourly_rate_fmt)) : '—') + rateBasis)}
-      ${empEditRow('Phone', escHtml(emp.phone_number || '—'), 'phone_number')}
+      ${empEditRow('Basic Salary', emp.basic_salary_fmt ? escHtml(_hrMoney(emp.basic_salary_fmt)) : '-', 'basic_salary')}
+      ${empEditRow('Date of Joining', escHtml(emp.date_of_joining || '-'), 'date_of_joining')}
+      ${empDetailRow('Average Daily Salary', (emp.daily_rate_fmt ? escHtml(_hrMoney(emp.daily_rate_fmt)) : '-') + rateBasis)}
+      ${empDetailRow('Hourly Rate', (emp.hourly_rate_fmt ? escHtml(_hrMoney(emp.hourly_rate_fmt)) : '-') + rateBasis)}
+      ${empEditRow('Phone', escHtml(emp.phone_number || '-'), 'phone_number')}
     </div>`;
 }
 
@@ -58550,11 +58581,11 @@ function _renderEmployeeAccess(pane, empId, a, roles, canManage) {
         <span class="emp-access-role-scope${r.permissions === null ? ' full' : ''}">${scope}</span>
       </button>`;
   }).join('');
-  const fmt = d => d ? new Date(d).toLocaleString() : '—';
+  const fmt = d => d ? new Date(d).toLocaleString() : '-';
 
   const head = {
     none:    { icon: 'fa-lock',         color: '#64748b', title: 'No system access',
-               text: 'This employee cannot sign in to the business yet. Give access to send them a team invitation by email — they choose their own password when they accept.' },
+               text: 'This employee cannot sign in to the business yet. Give access to send them a team invitation by email - they choose their own password when they accept.' },
     invited: { icon: 'fa-envelope',     color: '#d97706', title: a.invitation_expired ? 'Invitation expired' : 'Invitation sent',
                text: a.invitation_expired ? 'The invitation link has expired. Resend it to give them a new link.' : 'Waiting for the employee to accept the invitation in their email.' },
     active:  { icon: 'fa-circle-check', color: '#16a34a', title: 'Has system access',
@@ -58563,8 +58594,8 @@ function _renderEmployeeAccess(pane, empId, a, roles, canManage) {
 
   const info = `
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px">
-      ${empDetailRow('Sign-in email', escHtml(a.email || '—'))}
-      ${empDetailRow('Role', a.role_name ? escHtml(a.role_name) : '—')}
+      ${empDetailRow('Sign-in email', escHtml(a.email || '-'))}
+      ${empDetailRow('Role', a.role_name ? escHtml(a.role_name) : '-')}
       ${a.status === 'invited' ? empDetailRow('Invitation sent', escHtml(fmt(a.sent_at))) : ''}
       ${a.status === 'active' ? empDetailRow('Account status', escHtml(a.member_status || 'active')) : ''}
     </div>`;
@@ -58741,7 +58772,7 @@ function _empBillPopupHtml(b, full) {
   const isOneTime = b.payment_mode === 'one_time';
   const isPaid    = Boolean(b.is_fully_paid);
   const isOverdue = Boolean(b.is_overdue ?? b.overdue);
-  const dash      = '<span style="color:var(--text-muted)">—</span>';
+  const dash      = '<span style="color:var(--text-muted)">-</span>';
   const money     = v => escHtml(_hrMoney(_empBillMoney(v)));
   const yesNo     = v => v ? '<span class="inv-badge inv-badge-green">Yes</span>' : '<span class="inv-badge inv-badge-gray">No</span>';
   const t         = b.totals || {};
@@ -58768,7 +58799,7 @@ function _empBillPopupHtml(b, full) {
     ['Category', escHtml(catLabel)],
     ['Payment mode', isOneTime ? 'One-time' : 'Recurring'],
   ];
-  if (!isOneTime) rows.push(['Recurring type', escHtml(BILL_REC_LABEL[b.recurring_type] || b.recurring_type || '—')]);
+  if (!isOneTime) rows.push(['Recurring type', escHtml(BILL_REC_LABEL[b.recurring_type] || b.recurring_type || '-')]);
   rows.push([isOneTime ? 'Amount' : 'Amount per period', b.amount_varies_by_usage
     ? '<span style="color:var(--text-muted);font-style:italic">Variable (by usage)</span>'
     : `<strong>${money(b.recurring_cost)}</strong>`]);
@@ -58801,9 +58832,9 @@ function _empBillPopupHtml(b, full) {
             <td class="bd-sched-cell">${escHtml(r.due_ymd)}</td>
             <td class="bd-sched-cell">${r.amount_varies && !r.period_charge_declared ? '<span style="color:var(--text-muted);font-style:italic">Varies</span>' : escHtml(r.amount_formatted)}</td>
             <td class="bd-sched-cell">${status(r)}</td>
-            <td class="bd-sched-cell">${r.paid_total > 0 ? escHtml(r.paid_total_formatted) : '—'}</td>
+            <td class="bd-sched-cell">${r.paid_total > 0 ? escHtml(r.paid_total_formatted) : '-'}</td>
           </tr>`).join('')}</tbody></table></div>`
-      : `<div class="inv-pane-empty" style="padding:20px 14px"><p>No billing dates yet${isOneTime ? '' : ' — set a first installment date on the bill'}.</p></div>`;
+      : `<div class="inv-pane-empty" style="padding:20px 14px"><p>No billing dates yet${isOneTime ? '' : ' - set a first installment date on the bill'}.</p></div>`;
 
     const ledger = full.ledger || [];
     ledgerHtml = `
@@ -58812,10 +58843,10 @@ function _empBillPopupHtml(b, full) {
         ${ledger.length ? `<table class="bd-sched-table">
           <thead><tr><th>Date posted</th><th>Billing date</th><th style="text-align:right">Amount</th><th>Account</th></tr></thead>
           <tbody>${ledger.map(tx => `<tr>
-            <td class="bd-sched-cell">${escHtml(tx.created_at || '—')}</td>
-            <td class="bd-sched-cell">${escHtml(tx.occurrence_date || '—')}</td>
+            <td class="bd-sched-cell">${escHtml(tx.created_at || '-')}</td>
+            <td class="bd-sched-cell">${escHtml(tx.occurrence_date || '-')}</td>
             <td class="bd-sched-cell" style="text-align:right;font-weight:600">${money(tx.amount)}</td>
-            <td class="bd-sched-cell">${escHtml(tx.account_name || '—')}${tx.bank_name ? ` <span style="color:var(--text-muted);font-size:11px">· ${escHtml(tx.bank_name)}</span>` : ''}</td>
+            <td class="bd-sched-cell">${escHtml(tx.account_name || '-')}${tx.bank_name ? ` <span style="color:var(--text-muted);font-size:11px">· ${escHtml(tx.bank_name)}</span>` : ''}</td>
           </tr>`).join('')}</tbody></table>`
         : '<div class="inv-pane-empty" style="padding:20px 14px"><p>No payments recorded yet.</p></div>'}
       </div>`;
@@ -58909,7 +58940,7 @@ function fmtLeaveNum(n) {
 /** "2026-11-02 → 2026-11-06", "2026-11-10 · Morning half", "2026-11-11 · 08:30 · 1h". */
 function fmtLeaveWhen(r) {
   if (r.leave_type === 'short') {
-    return `${r.starts_on} · ${r.short_leave_start || '—'} · ${fmtLrMinutes(r.short_leave_minutes || 0)}`;
+    return `${r.starts_on} · ${r.short_leave_start || '-'} · ${fmtLrMinutes(r.short_leave_minutes || 0)}`;
   }
   if (r.is_half_day) return `${r.starts_on} · ${r.half_day_period === 'pm' ? 'Afternoon' : 'Morning'} half`;
   return r.starts_on === r.ends_on ? r.starts_on : `${r.starts_on} → ${r.ends_on}`;
@@ -58932,8 +58963,8 @@ function bindLeaveRowActions(container, onDone) {
       e.stopPropagation();
       const id  = parseInt(btn.dataset.id, 10);
       const act = btn.dataset.lvAct;
-      if (act === 'delete' && !confirm('Delete this leave record? The days go back to the employee\'s balance.')) return;
-      if (act === 'rejected' && !confirm('Reject this leave request?')) return;
+      if (act === 'delete' && !await appConfirm({ minimal: true, danger: true, title: 'Delete this leave record?', message: 'The days go back to the employee\'s balance.', confirmText: 'Delete', cancelText: 'Cancel' })) return;
+      if (act === 'rejected' && !await appConfirm({ minimal: true, danger: true, title: 'Reject this leave request?', message: 'It will be marked as rejected.', confirmText: 'Reject', cancelText: 'Cancel' })) return;
       btn.disabled = true;
       const r = act === 'delete' ? await API.deleteLeave(id) : await API.decideLeave(id, act);
       if (r.status === 200) {
@@ -58951,7 +58982,7 @@ function bindLeaveRowActions(container, onDone) {
 function buildEmpLeaveRuleCard(d) {
   const p = d.policy;
   if (!p) {
-    return `<div class="elv-rule"><div class="elv-rule-terms">No leave rule set up yet — using the system defaults. Create one in the <strong>Leave Rules</strong> tab.</div></div>`;
+    return `<div class="elv-rule"><div class="elv-rule-terms">No leave rule set up yet - using the system defaults. Create one in the <strong>Leave Rules</strong> tab.</div></div>`;
   }
   const source = d.policy_source === 'position'
     ? `from position ${escHtml(d.position || '')}`
@@ -58966,7 +58997,7 @@ function buildEmpLeaveRuleCard(d) {
   ].filter(Boolean).join(' · ');
   const eligibility = d.eligible_now
     ? ''
-    : `<div class="elv-rule-warn"><i class="fa fa-triangle-exclamation"></i> On probation — eligible from <strong>${escHtml(d.eligible_from)}</strong></div>`;
+    : `<div class="elv-rule-warn"><i class="fa fa-triangle-exclamation"></i> On probation - eligible from <strong>${escHtml(d.eligible_from)}</strong></div>`;
   return `
     <div class="elv-rule">
       <div class="elv-rule-name">${escHtml(p.name)} <span>· ${source}</span></div>
@@ -59061,7 +59092,7 @@ async function loadEmployeePersonalTab(empId) {
 }
 
 function _renderEmployeePersonal(e) {
-  const v   = x => escHtml(x || '—');
+  const v   = x => escHtml(x || '-');
   const ec  = e.emergency_contact || {};
   const bk  = e.bank || {};
   const sec = title => `<div style="grid-column:1/-1;font-size:12px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.06em;margin-top:6px">${title}</div>`;
@@ -59307,7 +59338,7 @@ async function loadEmployeeAttendanceTab(emp, month) {
     stat('Late',       e.late_count, e.late_minutes ? `${_attFmtWorked(e.late_minutes)} total` : 'on time', e.late_count ? '#d97706' : ''),
     stat('Hours',      _attFmtHours(e.worked_minutes), `avg ${_attFmtWorked(e.avg_worked_minutes || 0)} / day`),
     stat('Overtime',   _attFmtHours(e.overtime_minutes), `${c.overtime || 0} day${c.overtime === 1 ? '' : 's'}`),
-    stat('Attendance', rate == null ? '—' : rate + '%', e.missing_checkout ? `${e.missing_checkout} missing check-out` : 'present + paid leave', rc),
+    stat('Attendance', rate == null ? '-' : rate + '%', e.missing_checkout ? `${e.missing_checkout} missing check-out` : 'present + paid leave', rc),
   ].join('') : '';
 
   const jump = !rows.length && d.latest_date && d.latest_date.slice(0, 7) !== ym
@@ -59366,7 +59397,7 @@ function _empAttCalendar(m0, rows, workDays) {
         r.missing_checkout ? '<span class="eac-dot" style="background:#dc2626" title="No check-out"></span>' : '',
       ].join('');
       const tip  = works ? `${st.label} · ${_attFmtTime(r.check_in_at)} – ${_attFmtTime(r.check_out_at)}` : st.label;
-      cells += `<div class="eac-cell eac-has${iso === today ? ' eac-today' : ''}" data-att-id="${r.id}" style="--eac-c:${st.color}" title="${escHtml(tip)} — click for details">
+      cells += `<div class="eac-cell eac-has${iso === today ? ' eac-today' : ''}" data-att-id="${r.id}" style="--eac-c:${st.color}" title="${escHtml(tip)} - click for details">
         <div class="eac-top"><span class="eac-num">${day}</span><span class="eac-dots">${dots}</span></div>
         <div class="eac-status">${works ? _attFmtWorked(r.worked_minutes) : escHtml(st.label)}</div>
       </div>`;
@@ -59446,7 +59477,7 @@ async function loadDepartments(search) {
       e.stopPropagation();
       const id   = parseInt(btn.dataset.id, 10);
       const name = btn.dataset.name;
-      if (!confirm(`Delete department "${name}"? This cannot be undone.`)) return;
+      if (!await appConfirm({ minimal: true, danger: true, title: `Delete department "${name}"?`, message: 'This cannot be undone.', confirmText: 'Delete', cancelText: 'Cancel' })) return;
       btn.disabled = true;
       btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i>';
       const r = await API.deleteDepartment(id);
@@ -59472,7 +59503,7 @@ function buildDepartmentCard(d) {
       <div class="lm-card-header">
         <div class="lm-card-icon" style="background:#9c6ef720;color:#9c6ef7"><i class="fa fa-sitemap"></i></div>
         <div class="lm-card-title-wrap">
-          <span class="lm-card-name">${escHtml(d.name || '—')}</span>
+          <span class="lm-card-name">${escHtml(d.name || '-')}</span>
           <div class="lm-card-pills">
             <span class="lm-pill" style="background:#9c6ef718;color:#9c6ef7">${d.employees_count || 0} employee${(d.employees_count || 0) !== 1 ? 's' : ''}</span>
             ${salRange ? `<span class="lm-pill" style="background:var(--sidebar-bg);color:var(--text-muted)">${escHtml(salRange)}</span>` : ''}
@@ -59508,7 +59539,7 @@ async function openDepartmentDetailPage(dept) {
   $('#department-detail-view').style.display = 'flex';
 
   _deptDetailCurrent = dept;
-  $('#dept-detail-name').textContent       = dept.name || '—';
+  $('#dept-detail-name').textContent       = dept.name || '-';
   $('#dept-detail-breadcrumb').textContent = dept.name || 'Department Detail';
   $('#dept-detail-meta').textContent       = '';
   $('#dept-detail-badges').innerHTML       = '';
@@ -59540,9 +59571,9 @@ async function loadDepartmentDetail(deptId) {
 function _renderDepartmentDetail(d) {
   _deptDetailCurrent = d;
   const n = d.employees_count || 0;
-  $('#dept-detail-name').textContent = d.name || '—';
+  $('#dept-detail-name').textContent = d.name || '-';
   const metaLink = (label, id, name) => id
-    ? `${label}: <a href="#" class="dept-lead-profile" data-id="${id}" style="color:var(--accent);text-decoration:none">${escHtml(name || '—')}</a>` : '';
+    ? `${label}: <a href="#" class="dept-lead-profile" data-id="${id}" style="color:var(--accent);text-decoration:none">${escHtml(name || '-')}</a>` : '';
   $('#dept-detail-meta').innerHTML = [metaLink('Head', d.head_employee_id, d.head), metaLink('Co-head', d.co_head_employee_id, d.co_head)].filter(Boolean).join(' · ');
   $('#dept-detail-meta').querySelectorAll('.dept-lead-profile').forEach(a => a.addEventListener('click', e => {
     e.preventDefault();
@@ -59560,7 +59591,7 @@ function _renderDepartmentDetail(d) {
 }
 
 function _deptMoney(v) {
-  return v == null ? '—' : escHtml(_hrMoney(_empBillMoney(v)));
+  return v == null ? '-' : escHtml(_hrMoney(_empBillMoney(v)));
 }
 
 function _deptRangeText(d) {
@@ -59583,7 +59614,7 @@ function _renderDeptOverview(d) {
     t.full_time ? `${t.full_time} full time` : '',
     t.part_time ? `${t.part_time} part time` : '',
     t.contract  ? `${t.contract} contract`   : '',
-  ].filter(Boolean).join(' · ') || '—';
+  ].filter(Boolean).join(' · ') || '-';
   const range = _deptRangeText(d);
   // Head / Co-head card: name opens the employee profile popup, pencil opens the edit popup
   const leadCard = (role, label, id, name) => `
@@ -59594,13 +59625,13 @@ function _renderDeptOverview(d) {
           style="border:none;background:none;color:var(--text-muted);cursor:pointer;padding:2px 4px;font-size:13px"><i class="fa fa-pencil"></i></button>
       </div>
       <div style="font-size:15px;font-weight:600">${id
-        ? `<a href="#" class="dept-lead-profile" data-id="${id}" style="color:var(--accent);text-decoration:none">${escHtml(name || '—')}</a>`
+        ? `<a href="#" class="dept-lead-profile" data-id="${id}" style="color:var(--accent);text-decoration:none">${escHtml(name || '-')}</a>`
         : '<span style="color:var(--text-muted);font-weight:500">Not assigned</span>'}</div>
     </div>`;
 
   $('#dept-pane-overview').innerHTML = `
     <div style="padding:20px;display:grid;grid-template-columns:1fr 1fr;gap:16px">
-      ${empDetailRow('Department', escHtml(d.name || '—'))}
+      ${empDetailRow('Department', escHtml(d.name || '-'))}
       ${empDetailRow('Employees', `${d.employees_count || 0}<div style="font-size:11px;font-weight:500;color:var(--text-muted);margin-top:4px">${escHtml(mix)}</div>`)}
       ${leadCard('head', 'Head', d.head_employee_id, d.head)}
       ${leadCard('co_head', 'Co-head', d.co_head_employee_id, d.co_head)}
@@ -59632,7 +59663,7 @@ function openDeptLeadModal(d, role) {
 
   $('#dept-lead-title').textContent = isHead ? 'Edit Head' : 'Edit Co-head';
   $('#dept-lead-label').textContent = isHead ? 'HEAD' : 'CO-HEAD';
-  $('#dept-lead-select').innerHTML = '<option value="">— Not assigned —</option>' + members.map(e =>
+  $('#dept-lead-select').innerHTML = '<option value="">Not assigned</option>' + members.map(e =>
     `<option value="${e.id}"${e.id === current ? ' selected' : ''}${e.id === other ? ' disabled' : ''}>${escHtml(e.name)}${e.job_title ? ' · ' + escHtml(e.job_title) : ''}${e.id === other ? (isHead ? ' (co-head)' : ' (head)') : ''}</option>`).join('');
   _deptLeadAlert(members.length ? '' : 'Add employees to this department first.');
   $('#dept-lead-modal').style.display = '';
@@ -59712,7 +59743,7 @@ function _empProfileHtml(e) {
                  : dept && dept.co_head_employee_id === e.id ? 'Department co-head' : '';
 
   // "8 yrs 1 mo" since joining
-  let tenure = '—';
+  let tenure = '-';
   if (e.date_of_joining) {
     const j = new Date(e.date_of_joining), n = new Date();
     const m = (n.getFullYear() - j.getFullYear()) * 12 + n.getMonth() - j.getMonth() - (n.getDate() < j.getDate() ? 1 : 0);
@@ -59726,7 +59757,7 @@ function _empProfileHtml(e) {
 
   const money = f => f ? escHtml(_hrMoney(f)) : null;
   const row   = (label, val, full = false) =>
-    `<div class="epp-row${full ? ' full' : ''}"><dt>${label}</dt><dd${val ? '' : ' class="muted"'}>${val || '—'}</dd></div>`;
+    `<div class="epp-row${full ? ' full' : ''}"><dt>${label}</dt><dd${val ? '' : ' class="muted"'}>${val || '-'}</dd></div>`;
   const esc   = v => v ? escHtml(String(v)) : null;
   const ec    = e.emergency_contact || {};
   const bank  = e.bank || {};
@@ -59735,19 +59766,19 @@ function _empProfileHtml(e) {
     <div class="epp-head">
       <div class="epp-avatar" style="background:${color}1a;color:${color}">${escHtml(initials)}</div>
       <div style="min-width:0">
-        <div class="epp-name">${escHtml(e.name || '—')}</div>
-        <div class="epp-sub">${[e.job_title, e.department].filter(Boolean).map(escHtml).join(' · ') || '—'}</div>
+        <div class="epp-name">${escHtml(e.name || '-')}</div>
+        <div class="epp-sub">${[e.job_title, e.department].filter(Boolean).map(escHtml).join(' · ') || '-'}</div>
         <div class="epp-tags">
           ${e.employee_id ? `<span class="epp-tag">#${escHtml(e.employee_id)}</span>` : ''}
-          <span class="epp-tag" style="background:${color}1a;color:${color}">${escHtml(e.type_label || '—')}</span>
+          <span class="epp-tag" style="background:${color}1a;color:${color}">${escHtml(e.type_label || '-')}</span>
           ${role ? `<span class="epp-tag" style="background:#9c6ef71a;color:#7c3aed">${role}</span>` : ''}
         </div>
       </div>
     </div>
 
     <div class="epp-kpis">
-      <div class="epp-kpi"><span>Basic salary</span><b>${money(e.basic_salary_fmt) || '—'}</b></div>
-      <div class="epp-kpi"><span>Daily rate</span><b>${money(e.daily_rate_fmt) || '—'}</b></div>
+      <div class="epp-kpi"><span>Basic salary</span><b>${money(e.basic_salary_fmt) || '-'}</b></div>
+      <div class="epp-kpi"><span>Daily rate</span><b>${money(e.daily_rate_fmt) || '-'}</b></div>
       <div class="epp-kpi"><span>Service</span><b>${escHtml(tenure)}</b></div>
     </div>
 
@@ -59820,9 +59851,9 @@ function _renderDeptEmployees(d) {
         <div class="lm-card-header">
           <div class="lm-card-icon" style="background:${color}20;color:${color}"><i class="fa fa-user"></i></div>
           <div class="lm-card-title-wrap">
-            <span class="lm-card-name">${escHtml(e.name || '—')}</span>
+            <span class="lm-card-name">${escHtml(e.name || '-')}</span>
             <div class="lm-card-pills">
-              <span class="lm-pill" style="background:${color}18;color:${color}">${escHtml(DEPT_TYPE_LABEL[e.employment_type] || e.employment_type || '—')}</span>
+              <span class="lm-pill" style="background:${color}18;color:${color}">${escHtml(DEPT_TYPE_LABEL[e.employment_type] || e.employment_type || '-')}</span>
               ${meta ? `<span class="lm-pill" style="background:var(--sidebar-bg);color:var(--text-muted)">${meta}</span>` : ''}
               ${_deptRangePill(e.range_position)}
             </div>
@@ -59875,7 +59906,7 @@ function _renderDeptSalary(d) {
 
   pane.innerHTML = `
     <div style="padding:20px;display:flex;flex-direction:column;gap:16px">
-      ${_deptRangeCard(d, 'Monthly basic salary band for this department — indicative only.')}
+      ${_deptRangeCard(d, 'Monthly basic salary band for this department - indicative only.')}
       <div class="eas">
         ${stat('Lowest',  _deptMoney(s.lowest))}
         ${stat('Average', _deptMoney(s.average))}
@@ -60137,7 +60168,7 @@ async function populateEmpCreateDropdowns() {
   if (rolesRes.status === 200) {
     (rolesRes.body.data || []).forEach(r => {
       roleSel.insertAdjacentHTML('beforeend',
-        `<option value="${escHtml(r.slug)}"${r.slug === 'staff' ? ' selected' : ''}>${escHtml(r.name)}${r.permissions === null ? ' — full access' : ''}</option>`);
+        `<option value="${escHtml(r.slug)}"${r.slug === 'staff' ? ' selected' : ''}>${escHtml(r.name)}${r.permissions === null ? ' - full access' : ''}</option>`);
     });
   }
 
@@ -60373,7 +60404,7 @@ function buildPayrollCycleCard(c) {
     <div class="lm-info-rows">
       <div class="lm-info-row">
         <span class="lm-info-key"><i class="fa fa-calendar-range"></i> Pay period</span>
-        <span class="lm-info-val">${escHtml(c.period_start || '—')} → ${escHtml(c.period_end || '—')}</span>
+        <span class="lm-info-val">${escHtml(c.period_start || '-')} → ${escHtml(c.period_end || '-')}</span>
       </div>
       ${c.rule_set_name ? `<div class="lm-info-row">
         <span class="lm-info-key"><i class="fa fa-file-contract"></i> Rule set</span>
@@ -60437,7 +60468,7 @@ async function loadPayrollCycleDetail(cycleId) {
 
   const metaParts = [];
   metaParts.push(`<span><i class="fa fa-calendar-days"></i> ${escHtml(c.month_label)} ${c.year}</span>`);
-  if (c.period_start) metaParts.push(`<span><i class="fa fa-calendar-range"></i> ${escHtml(c.period_start)} → ${escHtml(c.period_end || '—')}</span>`);
+  if (c.period_start) metaParts.push(`<span><i class="fa fa-calendar-range"></i> ${escHtml(c.period_start)} → ${escHtml(c.period_end || '-')}</span>`);
   if (c.rule_set_name) metaParts.push(`<span><i class="fa fa-file-contract"></i> ${escHtml(c.rule_set_name)}</span>`);
   $('#pd-cycle-meta').innerHTML = metaParts.join('<span class="inv-sep">·</span>');
 
@@ -60486,10 +60517,10 @@ async function loadPayrollCycleDetail(cycleId) {
     </div>`;
 
   const detailRows = [
-    ['Cycle name',   escHtml(c.name || '—')],
+    ['Cycle name',   escHtml(c.name || '-')],
     ['Period',       `${escHtml(c.month_label)} ${c.year}`],
-    ['Pay period',   `${escHtml(c.period_start || '—')} → ${escHtml(c.period_end || '—')}`],
-    ['Rule set',     escHtml(c.rule_set_name || '—')],
+    ['Pay period',   `${escHtml(c.period_start || '-')} → ${escHtml(c.period_end || '-')}`],
+    ['Rule set',     escHtml(c.rule_set_name || '-')],
     ['Currency',     escHtml(cur)],
   ];
   if (c.computed_at)  detailRows.push(['Computed at',  escHtml(c.computed_at)]);
@@ -60707,7 +60738,7 @@ function renderPayrollEmployeesTab(cycle, items) {
 
     return `<tr class="inv-row">
       <td>${statusBadge}</td>
-      <td><strong>${escHtml(it.employee_name || '—')}</strong><br><span style="font-size:11px;color:var(--text-muted);font-family:monospace">${escHtml(it.employee_code || '')}</span>${_pdAttendanceNote(it)}</td>
+      <td><strong>${escHtml(it.employee_name || '-')}</strong><br><span style="font-size:11px;color:var(--text-muted);font-family:monospace">${escHtml(it.employee_code || '')}</span>${_pdAttendanceNote(it)}</td>
       <td class="inv-price" style="color:var(--text)">${fmtP(escHtml(it.basic_salary_fmt))}</td>
       <td class="inv-price" style="color:var(--text)">${fmtP(escHtml(it.overtime_amount_fmt))}</td>
       <td class="inv-price" style="color:var(--text)">${fmtP(escHtml(it.gross_earnings_fmt))}</td>
@@ -60776,12 +60807,12 @@ async function loadPayrollSalarySheet(cycleId) {
       const align = i === 0 ? 'left' : 'right';
       if (col.kind === 'employee') {
         const sub = row.employee_id ? `<div style="font-size:11px;color:var(--text-muted)">${escHtml(row.employee_id)}</div>` : '';
-        return `<td class="inv-row" style="text-align:${align}"><div style="font-weight:600">${escHtml(row.employee_name || '—')}</div>${sub}</td>`;
+        return `<td class="inv-row" style="text-align:${align}"><div style="font-weight:600">${escHtml(row.employee_name || '-')}</div>${sub}</td>`;
       }
       const val     = col.kind === 'money' ? values[col.key] : row[col.key];
       const num     = typeof val === 'number' ? val : (val !== null && val !== undefined && val !== '' && !isNaN(val) ? Number(val) : null);
       const isNum   = col.kind === 'money' && num !== null;
-      const display = (val === null || val === undefined || val === '') ? '—'
+      const display = (val === null || val === undefined || val === '') ? '-'
         : isNum ? num.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
         : escHtml(String(val));
       const isVar = col.src && col.src.t === 'variance';
@@ -60838,9 +60869,9 @@ function openPayrollPaymentModal(cycle) {
   totalEl.textContent = (cycle.currency || 'LKR') + ' ' + (s.net_pay_fmt || cycle.total_net_pay_fmt || '0.00');
 
   // Load accounts
-  accountSel.innerHTML = '<option value="">— loading accounts —</option>';
+  accountSel.innerHTML = '<option value="">Loading accounts...</option>';
   API.accounts().then(res => {
-    accountSel.innerHTML = '<option value="">— select account —</option>';
+    accountSel.innerHTML = '<option value="">Select account</option>';
     (res.body?.data || res.body || []).forEach(acc => {
       const opt = document.createElement('option');
       opt.value = acc.id;
@@ -60917,9 +60948,9 @@ $('#pc-month').addEventListener('change', _pcAutoFill);
 async function openPayrollCreateModal() {
   const rsSel = $('#pc-rule-set');
 
-  rsSel.innerHTML = '<option value="">— loading —</option>';
+  rsSel.innerHTML = '<option value="">Loading...</option>';
   const res = await API.payrollRuleSets();
-  rsSel.innerHTML = '<option value="">— select rule set —</option>';
+  rsSel.innerHTML = '<option value="">Select rule set</option>';
   (res.body?.data || []).forEach(rs => {
     const opt = document.createElement('option');
     opt.value       = rs.id;
@@ -61154,7 +61185,7 @@ async function loadRuleSets(search) {
         </div>
       </div>
       <div class="lm-info-rows">
-        <div class="lm-info-row"><span class="lm-info-key">Effective From</span><span class="lm-info-val">${rs.effective_from || '—'}</span></div>
+        <div class="lm-info-row"><span class="lm-info-key">Effective From</span><span class="lm-info-val">${rs.effective_from || '-'}</span></div>
       </div>`;
     card.addEventListener('click', () => openRuleSetDetail(rs.id));
     area.appendChild(card);
@@ -61216,7 +61247,7 @@ async function loadRuleSetDetail(id) {
         <div class="inv-detail-table">
           <div class="inv-row"><span class="inv-dt-label">Name</span><span class="inv-dt-val">${rs.name}</span></div>
           <div class="inv-row"><span class="inv-dt-label">Currency</span><span class="inv-dt-val">${rs.currency || 'LKR'}</span></div>
-          <div class="inv-row"><span class="inv-dt-label">Effective From</span><span class="inv-dt-val">${rs.effective_from || '—'}</span></div>
+          <div class="inv-row"><span class="inv-dt-label">Effective From</span><span class="inv-dt-val">${rs.effective_from || '-'}</span></div>
           <div class="inv-row"><span class="inv-dt-label">Effective To</span><span class="inv-dt-val">${rs.effective_to || 'Open-ended'}</span></div>
           <div class="inv-row"><span class="inv-dt-label">Default</span><span class="inv-dt-val">${rs.is_default ? 'Yes' : 'No'}</span></div>
           <div class="inv-row"><span class="inv-dt-label">Active</span><span class="inv-dt-val">${rs.is_active ? 'Yes' : 'No'}</span></div>
@@ -61279,7 +61310,7 @@ function renderRulesTab(rs, rules) {
       <td class="pr-rule-badges">
         <span class="inv-badge inv-badge-gray">${RS_MODE_LABEL[r.calculation_mode] || r.calculation_mode}</span>
       </td>
-      <td class="pr-rule-flags">${flags || '<span style="color:var(--text-muted);font-size:11px">—</span>'}</td>
+      <td class="pr-rule-flags">${flags || '<span style="color:var(--text-muted);font-size:11px">-</span>'}</td>
       <td class="pr-rule-actions">
         <button class="bd-danger-btn" style="padding:5px 10px" data-rule-id="${r.id}" data-rs-id="${rs.id}"><i class="fa fa-trash"></i></button>
       </td>
@@ -61312,7 +61343,7 @@ function renderRulesTab(rs, rules) {
 
   pane.querySelectorAll('[data-rule-id]').forEach(btn => {
     btn.addEventListener('click', async () => {
-      if (!confirm('Delete this rule?')) return;
+      if (!await appConfirm({ minimal: true, danger: true, title: 'Delete this rule?', message: 'This cannot be undone.', confirmText: 'Delete', cancelText: 'Cancel' })) return;
       btn.disabled = true;
       const res = await API.deletePayrollRule(btn.dataset.rsId, btn.dataset.ruleId);
       if (res.status === 200) {
@@ -61328,10 +61359,11 @@ function renderRulesTab(rs, rules) {
 
 async function rsDeleteCurrent() {
   if (!_currentRuleSet) return;
-  if (!confirm(`Delete rule set "${_currentRuleSet.name}"? This cannot be undone.`)) return;
+  const { id, name } = _currentRuleSet;
+  if (!await appConfirm({ minimal: true, danger: true, title: `Delete rule set "${name}"?`, message: 'This cannot be undone.', confirmText: 'Delete', cancelText: 'Cancel' })) return;
   const btn = document.getElementById('rsd-delete-rs-btn');
   if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Deleting…'; }
-  const res = await API.deletePayrollRuleSet(_currentRuleSet.id);
+  const res = await API.deletePayrollRuleSet(id);
   if (res.status === 200) {
     toast('Rule set deleted.', 'success');
     closeRuleSetDetail();
@@ -61654,7 +61686,7 @@ async function loadAllowanceTypes(search) {
       e.stopPropagation();
       const id   = parseInt(btn.dataset.id, 10);
       const name = btn.dataset.name;
-      if (!confirm(`Delete allowance type "${name}"? This cannot be undone.`)) return;
+      if (!await appConfirm({ minimal: true, danger: true, title: `Delete allowance type "${name}"?`, message: 'This cannot be undone.', confirmText: 'Delete', cancelText: 'Cancel' })) return;
       btn.disabled = true;
       btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i>';
       const r = await API.deleteAllowanceType(id);
@@ -61773,7 +61805,7 @@ async function loadLeaveRules(search) {
   const filtered = q ? _leaveRules.filter(r => r.name.toLowerCase().includes(q)) : _leaveRules;
 
   $('#lr-total-count').textContent  = _leaveRules.length;
-  $('#lr-default-name').textContent = _leaveRules.find(r => r.is_default)?.name || '—';
+  $('#lr-default-name').textContent = _leaveRules.find(r => r.is_default)?.name || '-';
 
   if (!filtered.length) {
     area.innerHTML = `<p style="color:var(--text-muted);text-align:center;padding:40px 0"><i class="fa fa-umbrella-beach" style="font-size:32px;display:block;margin-bottom:12px;opacity:.3"></i>${_leaveRules.length ? 'No leave rules match your search.' : 'No leave rules yet. Click <strong>Add Leave Rule</strong> to define annual, casual and short leave.'}</p>`;
@@ -61797,7 +61829,7 @@ async function loadLeaveRules(search) {
       e.stopPropagation();
       const id   = parseInt(btn.dataset.id, 10);
       const name = btn.dataset.name;
-      if (!confirm(`Delete leave rule "${name}"? This cannot be undone.`)) return;
+      if (!await appConfirm({ minimal: true, danger: true, title: `Delete leave rule "${name}"?`, message: 'This cannot be undone.', confirmText: 'Delete', cancelText: 'Cancel' })) return;
       btn.disabled = true;
       btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i>';
       const r = await API.deleteLeavePolicy(id);
@@ -61998,7 +62030,7 @@ async function loadPositions(search) {
       e.stopPropagation();
       const id   = parseInt(btn.dataset.id, 10);
       const name = btn.dataset.name;
-      if (!confirm(`Delete position "${name}"? This cannot be undone.`)) return;
+      if (!await appConfirm({ minimal: true, danger: true, title: `Delete position "${name}"?`, message: 'This cannot be undone.', confirmText: 'Delete', cancelText: 'Cancel' })) return;
       btn.disabled = true;
       btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i>';
       const r = await API.deletePosition(id);
@@ -62250,14 +62282,14 @@ function _attFillDepartments(depts) {
 }
 
 function _attFmtTime(dt) {
-  if (!dt) return '—';
+  if (!dt) return '-';
   const d = new Date(dt.replace(' ', 'T'));
   if (isNaN(d.getTime())) return dt;
   return d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
 }
 
 function _attFmtWorked(minutes) {
-  if (minutes === null || minutes === undefined) return '—';
+  if (minutes === null || minutes === undefined) return '-';
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
   return h ? `${h}h ${String(m).padStart(2, '0')}m` : `${m}m`;
@@ -62283,7 +62315,7 @@ function _attAvatar(name, key) {
 
 function _attEmpCell(r) {
   const sub = [r.employee_id ? '#' + r.employee_id : '', r.department, r.job_title].filter(Boolean).map(escHtml).join(' · ');
-  return `<div class="att-emp">${_attAvatar(r.employee_name, r.employee_key)}<div><div class="att-emp-name">${escHtml(r.employee_name || 'Unknown')}</div><div class="att-emp-sub">${sub || '—'}</div></div></div>`;
+  return `<div class="att-emp">${_attAvatar(r.employee_name, r.employee_key)}<div><div class="att-emp-name">${escHtml(r.employee_name || 'Unknown')}</div><div class="att-emp-sub">${sub || '-'}</div></div></div>`;
 }
 
 function _attStatusPill(r) {
@@ -62300,11 +62332,11 @@ function _attFlags(r) {
   if (r.overtime_minutes > 0)    f.push(`<span class="att-flag ot" title="Worked beyond scheduled hours">OT ${_attFmtWorked(r.overtime_minutes)}</span>`);
   if (r.missing_checkout)        f.push('<span class="att-flag missing">No check-out</span>');
   if (r.missing_checkin)         f.push('<span class="att-flag missing">No check-in</span>');
-  return f.length ? `<div class="att-flags">${f.join('')}</div>` : '<span class="att-muted">—</span>';
+  return f.length ? `<div class="att-flags">${f.join('')}</div>` : '<span class="att-muted">-</span>';
 }
 
 function _attWorkedCell(r) {
-  if (r.worked_minutes == null) return '<span class="att-muted">—</span>';
+  if (r.worked_minutes == null) return '<span class="att-muted">-</span>';
   const pct = r.expected_minutes ? Math.min(100, Math.round(r.worked_minutes / r.expected_minutes * 100)) : 100;
   const color = pct >= 100 ? '#16a34a' : pct >= 75 ? '#d97706' : '#dc2626';
   const title = r.expected_minutes ? `${pct}% of scheduled ${_attFmtWorked(r.expected_minutes)}` : 'No schedule for this day';
@@ -62413,7 +62445,7 @@ function _attRenderBody() {
     const emps = d.employees || [];
     if (!emps.length) { area.innerHTML = _attEmptyState(); footer.textContent = '0 employees'; _attBindEmpty(); return; }
     area.innerHTML = _attEmployeeTable(emps);
-    footer.textContent = `${emps.length} employee${emps.length === 1 ? '' : 's'} · ${_attRangeLabel(_att.from, _att.to)} — click a row to see their daily records`;
+    footer.textContent = `${emps.length} employee${emps.length === 1 ? '' : 's'} · ${_attRangeLabel(_att.from, _att.to)} - click a row to see their daily records`;
     $$('#att-cards-area .att-row').forEach(tr => tr.addEventListener('click', () => {
       _att.backView = 'employees';
       $('#att-search').value = tr.dataset.code || tr.dataset.name;
@@ -62427,7 +62459,7 @@ function _attRenderBody() {
 
   area.innerHTML = _attRecordTable(_attSorted(rows));
   footer.textContent = d.total_count > rows.length
-    ? `Showing ${rows.length} of ${d.total_count} records — narrow the date range or filter to see the rest`
+    ? `Showing ${rows.length} of ${d.total_count} records - narrow the date range or filter to see the rest`
     : `${d.total_count} record${d.total_count === 1 ? '' : 's'} · click a row for details`;
 
   $$('#att-cards-area th[data-sort]').forEach(th => th.addEventListener('click', () => {
@@ -62484,8 +62516,8 @@ function _attRecordTable(rows) {
 function _attOffNote(r) {
   const note = r.leave_note ? ` · “${escHtml(r.leave_note)}”` : '';
   switch (r.status) {
-    case 'paid_leave':   return `<span class="att-offnote"><i class="fa fa-circle-check"></i>Approved leave — counted as paid${note}</span>`;
-    case 'unpaid_leave': return `<span class="att-offnote"><i class="fa fa-circle-minus"></i>Approved leave — unpaid${note}</span>`;
+    case 'paid_leave':   return `<span class="att-offnote"><i class="fa fa-circle-check"></i>Approved leave - counted as paid${note}</span>`;
+    case 'unpaid_leave': return `<span class="att-offnote"><i class="fa fa-circle-minus"></i>Approved leave - unpaid${note}</span>`;
     case 'absent':       return `<span class="att-offnote" style="color:#dc2626"><i class="fa fa-circle-exclamation"></i>No check-in on a scheduled work day</span>`;
     case 'holiday':      return '<span class="att-offnote"><i class="fa fa-calendar-day"></i>Public holiday</span>';
     case 'weekend':      return '<span class="att-offnote"><i class="fa fa-mug-hot"></i>Weekly day off</span>';
@@ -62529,9 +62561,9 @@ function _attEmployeeTable(emps) {
       <td class="num">${e.late_count ? `<span class="att-flag late">${e.late_count}× · ${_attFmtWorked(e.late_minutes)}</span>` : '<span class="att-muted">0</span>'}</td>
       <td class="num">${e.missing_checkout ? `<span class="att-flag missing">${e.missing_checkout}</span>` : '<span class="att-muted">0</span>'}</td>
       <td class="num"><b>${_attFmtHours(e.worked_minutes)}</b></td>
-      <td class="num">${e.avg_worked_minutes ? _attFmtWorked(e.avg_worked_minutes) : '—'}</td>
-      <td class="num">${e.overtime_minutes ? `<span class="att-flag ot">${_attFmtWorked(e.overtime_minutes)}</span>` : '<span class="att-muted">—</span>'}</td>
-      <td class="num"><span class="att-rate" style="color:${rc}">${rate == null ? '—' : rate + '%'}</span>
+      <td class="num">${e.avg_worked_minutes ? _attFmtWorked(e.avg_worked_minutes) : '-'}</td>
+      <td class="num">${e.overtime_minutes ? `<span class="att-flag ot">${_attFmtWorked(e.overtime_minutes)}</span>` : '<span class="att-muted">-</span>'}</td>
+      <td class="num"><span class="att-rate" style="color:${rc}">${rate == null ? '-' : rate + '%'}</span>
         <div class="att-bar"><span style="width:${rate || 0}%;background:${rc}"></span></div></td>
     </tr>`;
   }).join('')}</tbody></table>`;
@@ -62562,13 +62594,13 @@ function _attOpenDrawer(r) {
       ${cell('Check out' + (r.scheduled_end ? ` · sched. ${_attFmtSched(r.scheduled_end)}` : ''), _attFmtTime(r.check_out_at), r.missing_checkout ? '#dc2626' : '')}
       ${cell('Worked', _attFmtWorked(r.worked_minutes))}
       ${cell('Scheduled', r.expected_minutes ? _attFmtWorked(r.expected_minutes) : 'Day off')}
-      ${cell('Late by', r.late_minutes ? _attFmtWorked(r.late_minutes) : '—', r.late_minutes ? '#d97706' : '')}
-      ${cell('Left early by', r.early_leave_minutes ? _attFmtWorked(r.early_leave_minutes) : '—', r.early_leave_minutes ? '#ea580c' : '')}
-      ${cell('Overtime', r.overtime_minutes ? _attFmtWorked(r.overtime_minutes) : '—', r.overtime_minutes ? '#7c3aed' : '')}
-      ${cell('Completion', r.expected_minutes && r.worked_minutes != null ? Math.round(r.worked_minutes / r.expected_minutes * 100) + '%' : '—')}
+      ${cell('Late by', r.late_minutes ? _attFmtWorked(r.late_minutes) : '-', r.late_minutes ? '#d97706' : '')}
+      ${cell('Left early by', r.early_leave_minutes ? _attFmtWorked(r.early_leave_minutes) : '-', r.early_leave_minutes ? '#ea580c' : '')}
+      ${cell('Overtime', r.overtime_minutes ? _attFmtWorked(r.overtime_minutes) : '-', r.overtime_minutes ? '#7c3aed' : '')}
+      ${cell('Completion', r.expected_minutes && r.worked_minutes != null ? Math.round(r.worked_minutes / r.expected_minutes * 100) + '%' : '-')}
     </div></div>`;
     body += _attTimeline(r);
-    if (r.missing_checkout) body += `<div class="att-flag missing" style="padding:8px 10px;border-radius:8px;font-size:12px"><i class="fa fa-triangle-exclamation"></i> No check-out recorded — worked hours can't be calculated. Re-upload the CSV row with a check-out time to fix it.</div>`;
+    if (r.missing_checkout) body += `<div class="att-flag missing" style="padding:8px 10px;border-radius:8px;font-size:12px"><i class="fa fa-triangle-exclamation"></i> No check-out recorded - worked hours can't be calculated. Re-upload the CSV row with a check-out time to fix it.</div>`;
   } else {
     body += `<div class="att-dcell" style="border-left:3px solid ${st.color}"><div class="k">Status</div><div class="v">${escHtml(st.label || r.status)}</div>
       ${r.leave_type ? `<div class="att-emp-sub" style="margin-top:4px">Leave type: ${escHtml(EMP_LEAVE_LABELS?.[r.leave_type] || r.leave_type)}</div>` : ''}
@@ -62577,9 +62609,9 @@ function _attOpenDrawer(r) {
 
   const SOURCES = { csv_import: 'CSV import', excel_import: 'Excel import', manual: 'Manual entry', absence_check: 'Missing-attendance check', leave: 'Leave request', biometric: 'Biometric device' };
   body += `<div><div class="att-dsec-title">Record</div><div class="att-dlist">
-    <div><span>Source</span><span>${escHtml(SOURCES[r.source] || r.source || '—')}</span></div>
-    <div><span>Recorded by</span><span>${escHtml(r.recorded_by || '—')}</span></div>
-    <div><span>Last updated</span><span>${escHtml(r.updated_at || '—')}</span></div>
+    <div><span>Source</span><span>${escHtml(SOURCES[r.source] || r.source || '-')}</span></div>
+    <div><span>Recorded by</span><span>${escHtml(r.recorded_by || '-')}</span></div>
+    <div><span>Last updated</span><span>${escHtml(r.updated_at || '-')}</span></div>
     ${r.notes ? `<div><span>Notes</span><span>${escHtml(r.notes)}</span></div>` : ''}
   </div></div>
   <button class="btn-secondary" id="att-drawer-emp"><i class="fa fa-user"></i> All records for ${escHtml(r.employee_name || 'this employee')}</button>`;
@@ -62609,7 +62641,7 @@ function _attTimeline(r) {
   const ws = inM ?? sS ?? lo, we = outM ?? (inM != null ? inM + 2 : hi);
   const work = `<div class="work" style="left:${pos(ws)}%;width:${Math.max(1, pos(we) - pos(ws))}%;${outM == null ? 'background:repeating-linear-gradient(45deg,#dc2626,#dc2626 4px,#fca5a5 4px,#fca5a5 8px)' : ''}"></div>`;
   const hh = m => _attFmtSched(`${String(Math.floor(m / 60) % 24).padStart(2, '0')}:00`);
-  return `<div><div class="att-dsec-title">Day timeline <span style="text-transform:none;font-weight:500">— green: worked · dashed: scheduled</span></div>
+  return `<div><div class="att-dsec-title">Day timeline <span style="text-transform:none;font-weight:500">- green: worked · dashed: scheduled</span></div>
     <div class="att-timeline">${sched}${work}</div>
     <div class="att-timeline-axis"><span>${hh(lo)}</span><span>${hh(Math.round((lo + hi) / 120) * 60)}</span><span>${hh(hi)}</span></div></div>`;
 }
@@ -62741,8 +62773,8 @@ async function loadLeaveList() {
 
   const rows = res.body.data || [];
   const counts = res.body.counts || {};
-  $('#lv-pending-count').textContent = counts.pending ?? '—';
-  $('#lv-today-count').textContent   = counts.on_leave_today ?? '—';
+  $('#lv-pending-count').textContent = counts.pending ?? '-';
+  $('#lv-today-count').textContent   = counts.on_leave_today ?? '-';
   setLeavePendingBadge(counts.pending || 0);
 
   if (!rows.length) {
@@ -63179,9 +63211,9 @@ function _attCsvShowPreview(rows) {
       : `<span style="color:#10b981;font-size:11px"><i class="fa fa-circle-check"></i> OK</span>`;
     return `<tr class="${isErr ? 'csv-row-error' : ''}">
       <td style="color:var(--text-muted)">${r._rowNum}</td>
-      <td><strong>${escHtml(r.employee_id || '—')}</strong></td>
-      <td style="color:var(--text-muted)">${escHtml(r.check_in || '—')}</td>
-      <td style="color:var(--text-muted)">${escHtml(r.check_out || '—')}</td>
+      <td><strong>${escHtml(r.employee_id || '-')}</strong></td>
+      <td style="color:var(--text-muted)">${escHtml(r.check_in || '-')}</td>
+      <td style="color:var(--text-muted)">${escHtml(r.check_out || '-')}</td>
       <td>${status}</td>
     </tr>`;
   }).join('');
@@ -63282,7 +63314,7 @@ $('#att-csv-import-btn')?.addEventListener('click', async () => {
   if (errors && errors.length) {
     errWrap.style.display = '';
     $('#att-csv-result-errors-list').innerHTML = errors.map(e =>
-      `<div class="csv-result-error-row"><b>Row ${e.row}${e.employee_id ? ' — ' + escHtml(String(e.employee_id)) : ''}:</b><span>${escHtml(e.message)}</span></div>`
+      `<div class="csv-result-error-row"><b>Row ${e.row}${e.employee_id ? ' - ' + escHtml(String(e.employee_id)) : ''}:</b><span>${escHtml(e.message)}</span></div>`
     ).join('');
   } else {
     errWrap.style.display = 'none';
@@ -63320,7 +63352,7 @@ const AG_ACTIONS = [
   ['sick',   'Sick leave (deduct)'],
   ['unpaid', 'Unpaid leave (no pay)'],
   ['absent', 'Absent (no pay)'],
-  ['skip',   'Skip — decide later'],
+  ['skip',   'Skip - decide later'],
 ];
 let _agRows = [];
 
@@ -63378,7 +63410,7 @@ async function findAttendanceGaps() {
       <div class="ag-emp">
         <div class="ag-emp-head">
           <div>
-            <span class="ag-emp-name">${escHtml(r.employee_name || '—')}</span>
+            <span class="ag-emp-name">${escHtml(r.employee_name || '-')}</span>
             ${r.employee_code ? `<span class="ag-emp-meta"> #${escHtml(r.employee_code)}</span>` : ''}
             <div class="ag-emp-meta">${r.policy_name ? 'Rule: ' + escHtml(r.policy_name) + ' · ' : ''}${bal}</div>
           </div>
@@ -63402,7 +63434,7 @@ async function applyAttendanceGaps() {
     const action = el.querySelector('.ag-action').value;
     if (action !== 'skip') items.push({ employee_id: r.employee_id, date: d.date, action });
   });
-  if (!items.length) { toast('Nothing to apply — every day is set to Skip.', 'error'); return; }
+  if (!items.length) { toast('Nothing to apply - every day is set to Skip.', 'error'); return; }
 
   const btn = $('#ag-apply-btn');
   btn.disabled = true;
@@ -63609,7 +63641,7 @@ async function svcStartWithProject(requestId) {
   _svcStart.requestId = requestId;
   _svcStart.request   = r;
 
-  const label = r ? (r.request_number ? `${r.request_number} — ` : '') + (r.title || '') : '';
+  const label = r ? (r.request_number ? `${r.request_number} - ` : '') + (r.title || '') : '';
   $('#svc-start-req-label').textContent = label;
 
   // Show or hide PM option cards based on feature flag
@@ -63650,7 +63682,7 @@ $('#svc-start-opt-project')?.addEventListener('click', () => {
 $('#svc-start-opt-task')?.addEventListener('click', async () => {
   const r   = _svcStart.request;
   const sel = $('#svc-start-task-project');
-  sel.innerHTML = '<option value="">— Select project —</option>';
+  sel.innerHTML = '<option value="">Select project</option>';
   const res = await API.pmProjects();
   if (res.status === 200) {
     (res.body?.data || []).forEach(p => {
@@ -63660,7 +63692,7 @@ $('#svc-start-opt-task')?.addEventListener('click', async () => {
       sel.appendChild(opt);
     });
   }
-  const svcName = r?.service_item?.name ? ` — ${r.service_item.name}` : '';
+  const svcName = r?.service_item?.name ? ` - ${r.service_item.name}` : '';
   $('#svc-start-task-title').value = (r?.title || '') + svcName;
   $('#svc-start-task-alert').style.display = 'none';
   _svcStartShow('task');
@@ -63887,16 +63919,16 @@ async function loadSvcCatalog() {
   tbody.innerHTML = items.map(i => {
     const color   = _svcItmColor(i.name);
     const initial = i.name.trim().charAt(0).toUpperCase();
-    const cats    = (i.categories || []).map(c => `<span class="svc-itm-dur">${escHtml(c)}</span>`).join('') || '<span style="color:var(--text-light)">—</span>';
+    const cats    = (i.categories || []).map(c => `<span class="svc-itm-dur">${escHtml(c)}</span>`).join('') || '<span style="color:var(--text-light)">-</span>';
     const dur     = i.duration_label && i.duration_label !== '—'
       ? escHtml(i.duration_label)
-      : '<span style="color:var(--text-light)">—</span>';
+      : '<span style="color:var(--text-light)">-</span>';
     const badge   = i.is_active
       ? `<span class="svc-cat-badge svc-cat-badge--active"><i class="fa fa-circle" style="font-size:6px"></i> Active</span>`
       : `<span class="svc-cat-badge svc-cat-badge--inactive"><i class="fa fa-circle" style="font-size:6px"></i> Inactive</span>`;
     const desc    = i.description
       ? `<span style="color:var(--text-muted);font-size:12px">${escHtml(i.description)}</span>`
-      : '<span style="color:var(--text-light)">—</span>';
+      : '<span style="color:var(--text-light)">-</span>';
 
     const featuredStar = i.is_featured
       ? `<span title="Featured" style="color:#f59e0b;margin-left:5px"><i class="fa fa-star" style="font-size:11px"></i></span>`
@@ -63979,7 +64011,7 @@ function _svcOpenItemDetail(id) {
     $('#svc-detail-desc').textContent = d.description || 'No description provided.';
     $('#svc-detail-kv').innerHTML = `
       <div class="svc-detail-kv-item"><span class="svc-detail-kv-key">Price</span><span class="svc-detail-kv-val">${formatMoney(parseFloat(d.price), {currency: cur})}</span></div>
-      <div class="svc-detail-kv-item"><span class="svc-detail-kv-key">Duration</span><span class="svc-detail-kv-val">${escHtml(d.duration_label || '—')}</span></div>
+      <div class="svc-detail-kv-item"><span class="svc-detail-kv-key">Duration</span><span class="svc-detail-kv-val">${escHtml(d.duration_label && d.duration_label !== '—' ? d.duration_label : '-')}</span></div>
       <div class="svc-detail-kv-item"><span class="svc-detail-kv-key">Status</span><span class="svc-detail-kv-val">${d.is_active ? 'Active' : 'Inactive'}</span></div>
       <div class="svc-detail-kv-item"><span class="svc-detail-kv-key">Featured</span><span class="svc-detail-kv-val" style="${d.is_featured ? 'color:#f59e0b' : ''}">${d.is_featured ? '<i class="fa fa-star"></i> Yes' : 'No'}</span></div>
       <div class="svc-detail-kv-item"><span class="svc-detail-kv-key">Employees</span><span class="svc-detail-kv-val">${d.employees.length}</span></div>
@@ -64841,7 +64873,7 @@ $$('#svc-cat-status-filter [data-svc-cat-status]').forEach(btn => {
 
 // ── Delete helpers ────────────────────────────────────────────────────────────
 async function _svcDeleteItem(id, name) {
-  if (!confirm(`Delete "${name}"?\n\nThis cannot be undone.`)) return;
+  if (!await appConfirm({ minimal: true, danger: true, title: `Delete "${name}"?`, message: 'This cannot be undone.', confirmText: 'Delete', cancelText: 'Cancel' })) return;
   const btn = $('#svc-detail-delete-btn');
   if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i>'; }
   const res = await API.deleteServiceItem(id);
@@ -64857,7 +64889,7 @@ async function _svcDeleteItem(id, name) {
 }
 
 async function _svcDeleteCategory(id, name) {
-  if (!confirm(`Delete category "${name}"?\n\nThis cannot be undone.`)) return;
+  if (!await appConfirm({ minimal: true, danger: true, title: `Delete category "${name}"?`, message: 'This cannot be undone.', confirmText: 'Delete', cancelText: 'Cancel' })) return;
   const res = await API.deleteServiceCategory(id);
   if (res.status === 200) {
     toast('Category deleted', 'success');
@@ -65046,7 +65078,7 @@ async function openNewRequestModal() {
 
   // Populate service dropdown
   const svcSel = $('#svc-req-f-service');
-  svcSel.innerHTML = '<option value="">— None —</option>';
+  svcSel.innerHTML = '<option value="">None</option>';
   _svcReqPriceMap = {};
   const catRes = await API.serviceMgmtCatalog('');
   if (catRes.status === 200) {
@@ -65064,7 +65096,7 @@ async function openNewRequestModal() {
   const projSel = $('#svc-req-f-project');
   const pmOn    = state.features?.has('project_management');
   projRow.style.display = pmOn ? '' : 'none';
-  projSel.innerHTML = '<option value="">— None —</option>';
+  projSel.innerHTML = '<option value="">None</option>';
   if (pmOn) {
     const projRes = await API.pmProjects();
     if (projRes.status === 200) {
@@ -65546,7 +65578,7 @@ const DS_TEMPLATES = [
         { type: 'circle', left: 900, top: -60, radius: 220, fill: '#ede9fe' },
         { type: 'textbox', text: 'LIVE WEBINAR', left: 80, top: 100, width: 600, fontSize: 20, fontWeight: 'bold', fill: '#7c3aed', fontFamily: 'Inter' },
         { type: 'textbox', text: 'Growing Your Business in 2026', left: 80, top: 150, width: 800, fontSize: 48, fontWeight: 'bold', fill: '#1f2430', fontFamily: 'Montserrat' },
-        { type: 'textbox', text: 'Join us live — Thursday, 7 PM', left: 80, top: 260, width: 600, fontSize: 20, fill: '#4b4560', fontFamily: 'Inter' },
+        { type: 'textbox', text: 'Join us live - Thursday, 7 PM', left: 80, top: 260, width: 600, fontSize: 20, fill: '#4b4560', fontFamily: 'Inter' },
         { type: 'rect', left: 80, top: 340, width: 220, height: 60, fill: '#7c3aed', rx: 30, ry: 30 },
         { type: 'textbox', text: 'REGISTER', left: 80, top: 358, width: 220, fontSize: 16, fontWeight: 'bold', fill: '#ffffff', fontFamily: 'Inter', textAlign: 'center' },
       ],
@@ -65679,7 +65711,7 @@ const DS_TEMPLATES = [
         { type: 'textbox', text: 'MINS', left: 540, top: 555, width: 180, fontSize: 15, fill: '#6b7280', fontFamily: 'Inter', textAlign: 'center' },
         { type: 'textbox', text: '09', left: 750, top: 480, width: 180, fontSize: 60, fontWeight: 'bold', fill: '#d97706', fontFamily: 'Montserrat', textAlign: 'center' },
         { type: 'textbox', text: 'SECS', left: 750, top: 555, width: 180, fontSize: 15, fill: '#6b7280', fontFamily: 'Inter', textAlign: 'center' },
-        { type: 'textbox', text: "Don't miss out — grab your discount before time runs out.", left: 140, top: 780, width: 800, fontSize: 22, fill: '#374151', fontFamily: 'Inter', textAlign: 'center' },
+        { type: 'textbox', text: "Don't miss out - grab your discount before time runs out.", left: 140, top: 780, width: 800, fontSize: 22, fill: '#374151', fontFamily: 'Inter', textAlign: 'center' },
       ],
     }),
   },
@@ -65690,7 +65722,7 @@ const DS_TEMPLATES = [
       objects: [
         { type: 'textbox', text: 'BOGO', left: 0, top: 260, width: 1080, fontSize: 170, fontWeight: 'bold', fill: '#ffffff', fontFamily: 'Montserrat', textAlign: 'center' },
         { type: 'textbox', text: 'BUY ONE, GET ONE FREE', left: 0, top: 500, width: 1080, fontSize: 36, fontWeight: 'bold', fill: 'rgba(255,255,255,.9)', fontFamily: 'Inter', textAlign: 'center' },
-        { type: 'textbox', text: 'Limited time offer — in-store and online', left: 0, top: 560, width: 1080, fontSize: 20, fill: 'rgba(255,255,255,.75)', fontFamily: 'Inter', textAlign: 'center' },
+        { type: 'textbox', text: 'Limited time offer - in-store and online', left: 0, top: 560, width: 1080, fontSize: 20, fill: 'rgba(255,255,255,.75)', fontFamily: 'Inter', textAlign: 'center' },
         { type: 'rect', left: 390, top: 660, width: 300, height: 70, fill: '#f59e0b', rx: 35, ry: 35 },
         { type: 'textbox', text: 'SHOP NOW', left: 390, top: 682, width: 300, fontSize: 22, fontWeight: 'bold', fill: '#111827', fontFamily: 'Inter', textAlign: 'center' },
       ],
@@ -65849,7 +65881,7 @@ function _dsRenderStudioList(searchText) {
     btn.addEventListener('click', async () => {
       const id    = parseInt(btn.dataset.id, 10);
       const title = btn.dataset.title;
-      if (!confirm(`Delete "${title}"? This cannot be undone.`)) return;
+      if (!await appConfirm({ minimal: true, danger: true, title: `Delete "${title}"?`, message: 'This cannot be undone.', confirmText: 'Delete', cancelText: 'Cancel' })) return;
       btn.disabled = true;
       const res = await API.deleteDesign(id);
       if (res.status === 200) {
@@ -65959,7 +65991,7 @@ async function loadDesigns() {
     btn.addEventListener('click', async () => {
       const id    = parseInt(btn.dataset.id, 10);
       const title = btn.dataset.title;
-      if (!confirm(`Delete "${title}"? This cannot be undone.`)) return;
+      if (!await appConfirm({ minimal: true, danger: true, title: `Delete "${title}"?`, message: 'This cannot be undone.', confirmText: 'Delete', cancelText: 'Cancel' })) return;
       btn.disabled = true;
       const res = await API.deleteDesign(id);
       if (res.status === 200) {
@@ -66125,6 +66157,7 @@ $('#dst-tpl-grid')?.addEventListener('click', e => {
 $$('#dst-tpl-filters .dst-tpl-filter').forEach(btn => {
   btn.addEventListener('click', () => {
     $$('#dst-tpl-filters .dst-tpl-filter').forEach(b => b.classList.toggle('active', b === btn));
+    $('#dst-tpl-grid').scrollLeft = 0; // a sideways row on phones
     const type = btn.dataset.tplFilter;
     $$('#dst-tpl-grid .dst-tpl-card').forEach(card => {
       card.style.display = (type === 'all' || card.dataset.tplType === type) ? '' : 'none';
@@ -66219,7 +66252,7 @@ $('#ds-ctx-email').addEventListener('click', async () => {
 
   _dsEmailDesign = design;
   $('#ds-email-design-name').textContent = design.title || 'Untitled';
-  $('#ds-email-subject').value  = `${design.title || 'Design'} — from us`;
+  $('#ds-email-subject').value  = `${design.title || 'Design'} - from us`;
   $('#ds-email-addr').value     = '';
   $('#ds-email-body').value     = '';
   $('#ds-email-alert').style.display = 'none';
@@ -66234,7 +66267,7 @@ $('#ds-ctx-email').addEventListener('click', async () => {
       _dsEmailCustomers = (cr.body?.data || []).filter(c => c.email);
     }
   }
-  sel.innerHTML = '<option value="">— Select a customer —</option>' +
+  sel.innerHTML = '<option value="">Select a customer</option>' +
     _dsEmailCustomers.map(c => `<option value="${escHtml(c.email)}">${escHtml(c.name)} (${escHtml(c.email)})</option>`).join('');
 
   $('#ds-email-modal').style.display = 'flex';
@@ -66378,7 +66411,8 @@ $('#rb-design-business-card')?.addEventListener('click',   () => { activateTab('
 
 function openDsCreateModal() {
   $('#ds-modal-title').value  = '';
-  $('#ds-modal-type').value   = _dsActiveType !== 'all' && _dsActiveType !== 'custom' ? _dsActiveType : '';
+  // Only the types the box offers; any other view (Design Studio, All, Proposals) starts as Custom
+  $('#ds-modal-type').value   = [...$('#ds-modal-type').options].some(o => o.value === _dsActiveType) ? _dsActiveType : '';
   $('#ds-modal-preset').value = '';
   _dsApplyTypeDefaults($('#ds-modal-type').value);
   showDsError('');
@@ -66505,7 +66539,7 @@ async function submitDsCreate() {
         e.stopPropagation();
         const group = btn.dataset.group;
         const title = btn.dataset.title;
-        if (!confirm(`Delete proposal "${title}" and all its pages? This cannot be undone.`)) return;
+        if (!await appConfirm({ minimal: true, danger: true, title: `Delete proposal "${title}"?`, message: 'All its pages are deleted too. This cannot be undone.', confirmText: 'Delete', cancelText: 'Cancel' })) return;
         btn.disabled = true;
         const res = await API.deleteProposal(group);
         if (res.status === 200) {
@@ -66552,7 +66586,7 @@ async function submitDsCreate() {
   function buildProposalCard(p) {
     const savedCount  = p.pages?.filter(pg => pg.has_canvas).length || 0;
     const totalCount  = p.pages?.length || 0;
-    const updatedDate = p.updated_at ? p.updated_at.split(' ')[0] : '—';
+    const updatedDate = p.updated_at ? p.updated_at.split(' ')[0] : '-';
     const clientBadge = p.client
       ? `<span class="ds-card-type-badge" style="background:#7c3aed15;color:#7c3aed;border:1px solid #7c3aed25">
            <i class="fa fa-user"></i> ${escHtml(p.client)}

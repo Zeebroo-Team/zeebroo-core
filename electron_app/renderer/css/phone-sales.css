@@ -1,0 +1,139 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   Sales on a phone: details, cards and windows. Loaded after the other phone
+   files; the same 640px limit, so the desktop app is not touched. The lists and
+   forms themselves are in phone.css.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+@media (max-width: 640px) {
+  /* ── Lists ── */
+  #panel-sales .sal-datebar > .sal-period-btn { height: 32px; padding: 0 13px; border-radius: 16px; }
+  #panel-sales .sinst-chips > .sinst-chip { min-height: 32px; }
+
+  /* Cards: the number on the left, its status (or a cheque's amount) in the corner, long names on a row of their own */
+  #panel-sales :is(.qt-tbl, .sal-tbl).phone-cards > tbody > tr { grid-auto-flow: dense; }
+  #panel-sales :is(.qt-tbl, .sal-tbl).phone-cards > tbody > tr > td.phone-cell-title { grid-area: 1 / 1 / 2 / 3; min-width: 0; align-self: center; overflow-wrap: anywhere; }
+  #panel-sales :is(.qt-tbl, #sinst-body .sal-tbl, #schq-body .sal-tbl).phone-cards > tbody > tr > td.phone-cell-title { padding-right: 104px !important; } /* room for the corner */
+  #panel-sales :is(.qt-tbl, #sinst-body .sal-tbl).phone-cards > tbody > tr > td[data-th="Status"],
+  #schq-body .sal-tbl.phone-cards > tbody > tr > td[data-th="Amount"] { grid-area: 1 / 2; align-self: center; text-align: right !important; }
+  #panel-sales :is(.qt-tbl, #sinst-body .sal-tbl).phone-cards > tbody > tr > td[data-th="Status"]::before,
+  #schq-body .sal-tbl.phone-cards > tbody > tr > td[data-th="Amount"]::before { display: none; }
+  #schq-body .sal-tbl.phone-cards > tbody > tr > td[data-th="Amount"] { font-size: 16px; }
+  #panel-sales :is(.qt-tbl, .sal-tbl).phone-cards > tbody > tr > td:is([data-th="Customer"], [data-th="Product"], [data-th="Reason"]):not(.phone-cell-title),
+  #schq-body .sal-tbl.phone-cards > tbody > tr > td[data-th="Status"] { grid-column: 1 / -1; }
+  #panel-sales .srv-row-note { max-width: none; white-space: normal; }
+
+  /* Overdue plan: the red line runs down the whole card, not beside its number */
+  #sinst-body .sal-tbl tr.sinst-overdue { box-shadow: inset 3px 0 0 #ef4444 !important; }
+  #sinst-body .sal-tbl tr.sinst-overdue td { background: none; box-shadow: none; }
+
+  /* Pay, Claim and Bounced: full-width buttons under the card */
+  #panel-sales .phone-cards > tbody > tr > td:is(:has(> [data-pay]), :has(> .schq-actions), :has(> .sal-pay-btn)) { grid-column: 1 / -1; }
+  #sinst-body [data-pay], #sal-credits-body .phone-cards .sal-pay-btn { width: 100%; height: 40px; margin: 4px 0 0; justify-content: center; border-radius: 12px; font-size: 13.5px; }
+  #sinst-body [data-pay] { color: var(--accent); border-color: var(--accent); }
+  #schq-body .schq-actions { display: flex; gap: 8px; margin-top: 4px; }
+  #schq-body .schq-btn { height: 40px; justify-content: center; border-radius: 12px; font-size: 13.5px; }
+  #schq-body .schq-btn--claim { flex: 1; }
+  #schq-body .schq-btn--bounce { flex: 0 0 48px; }
+  #sal-credits-body .pc-pay-all { height: 36px; padding: 0 14px; border-radius: 12px; font-size: 13px; }
+
+  /* ── One quotation, invoice or order ── */
+  #panel-sales .qt-topbar > .qt-back-btn { height: 36px; padding: 0; border: 0; background: none; box-shadow: none; color: var(--accent); font-size: 15px; font-weight: 500; }
+  #panel-sales [id$="-detail-actions"] { display: grid; grid-template-columns: repeat(auto-fit, minmax(98px, 1fr)); flex: 1 1 100%; gap: 8px; margin: 0; }
+  #panel-sales [id$="-detail-actions"]:empty { display: none; }
+  #panel-sales [id$="-detail-actions"] > button { min-width: 0; height: 42px; margin: 0; padding: 0 6px; justify-content: center; border-radius: 13px; font-size: 12.5px; white-space: nowrap; }
+  #panel-sales [id$="-detail-actions"] > button:not(.accent, [style*="border"]) { border-color: transparent; background: var(--surface); box-shadow: var(--card-shadow); }
+
+  /* Its items: plain rows with a line between them, no card inside a card */
+  #panel-sales .qt-doc-items-wrap { border: 0; border-radius: 0; overflow: visible; }
+  #panel-sales table.phone-cards:has(> tbody > tr > .qt-item-n) > tbody > tr {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8px 12px !important; margin: 0 !important; padding: 14px 0 !important;
+    border: 0 !important; border-bottom: 1px solid var(--border-light) !important; border-radius: 0 !important; background: none !important; box-shadow: none !important;
+  }
+  #panel-sales table.phone-cards:has(> tbody > tr > .qt-item-n) > tbody > tr > td.qt-item-n { display: none !important; }
+  #panel-sales table.phone-cards:has(> tbody > tr > .qt-item-n) > tbody > tr > td:nth-child(2) { grid-column: 1 / -1; font-size: 14.5px; font-weight: 600; }
+  #panel-sales table.phone-cards:has(> tbody > tr > .qt-item-n) > tbody > tr > td:nth-child(2)::before { display: none; }
+  #panel-sales table.phone-cards:has(> tbody > tr > .qt-item-n) > tbody > tr > td:last-child { display: flex !important; grid-column: 1 / -1; align-items: baseline; justify-content: space-between; font-weight: 700; }
+  #panel-sales table.phone-cards:has(> tbody > tr > .qt-item-n) > tbody > tr > td:last-child::before { margin: 0; }
+  #panel-sales table.phone-cards:has(> tbody > tr > .qt-item-n) > tbody > tr:last-child { border-bottom: 0 !important; }
+  #so-detail-body table.phone-cards:has(.qt-item-n), #sinv-detail-body table.phone-cards:has(.qt-item-n) { padding: 0 16px; box-sizing: border-box; }
+  .qt-doc-info > .qt-doc-meta { margin: 0; padding: 0; border: 0; } /* one line under the dates, not two */
+  #panel-sales .qt-doc-totals-wrap { display: block; }
+  #panel-sales .qt-doc-totals { width: 100%; align-items: stretch; box-sizing: border-box; }
+  #panel-sales .qt-doc-totals > .qt-doc-total-line { width: 100%; box-sizing: border-box; }
+
+  /* ── One sale ── */
+  #sal-detail-body .sal-totals + .sal-section-title, #sal-detail-body .sal-totals + * > .sal-section-title:first-child, #srv-detail-body .sal-section-title { margin-top: 22px; }
+  #sal-detail-body .sal-section-title:has(> .sal-pay-btn) { align-items: center; }
+  #sal-detail-pay-btn { height: 36px; padding: 0 14px; border-radius: 12px; font-size: 13px; }
+
+  /* ── Reverted bill window ── */
+  #srv-detail-body .sal-detail-meta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; }
+  #srv-detail-body .sal-items-tbl, #srv-detail-body .sal-items-tbl tbody { display: block; }
+  #srv-detail-body .sal-items-tbl thead { display: none; }
+  #srv-detail-body .sal-items-tbl tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; padding: 12px 0; border-bottom: 1px solid var(--border-light); }
+  #srv-detail-body .sal-items-tbl td { display: block; padding: 0; border: 0; text-align: left; overflow-wrap: anywhere; }
+  #srv-detail-body .sal-items-tbl td:first-child { grid-column: 1 / -1; font-size: 14.5px; font-weight: 600; }
+  #srv-detail-body .sal-items-tbl td:first-child .td-muted { font-size: 12px; font-weight: 500; }
+  #srv-detail-body .sal-items-tbl td:nth-child(n+2)::before { display: block; margin-bottom: 2px; font-size: 11.5px; font-weight: 500; color: var(--text-muted); }
+  #srv-detail-body .sal-items-tbl td:nth-child(2)::before { content: 'Sold'; }
+  #srv-detail-body .sal-items-tbl td:nth-child(3)::before { content: 'Returned before'; }
+  #srv-detail-body .sal-items-tbl td:nth-child(4)::before { content: 'Restocked'; }
+  #srv-detail-body .sal-items-tbl td:nth-child(5)::before { content: 'Unit price'; }
+  #srv-detail-body .sal-items-tbl td:last-child { display: flex; grid-column: 1 / -1; align-items: baseline; justify-content: space-between; }
+  #srv-detail-body .sal-items-tbl td:last-child::before { content: 'Total'; margin: 0; }
+
+  /* ── Cheque, recurring sale and rental windows ── */
+  #schq-overlay .po-field-input { padding-left: 12px; text-align: left; }
+  #sdm-actions:empty, #prdm-actions:empty { display: none !important; }
+  :is(#sdm-actions, #prdm-actions) > button { flex: 1 1 0; height: 44px; justify-content: center; border-radius: 13px; font-size: 13.5px; }
+
+  /* ── Add product to a quotation ── */
+  .qt-add-modal-close { width: 38px; height: 38px; }
+  .qt-add-modal-footer { gap: 10px; padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+  .qt-add-modal-footer > button { flex: 1 1 0; height: 46px; justify-content: center; border-radius: 14px; font-size: 14px; }
+
+  /* ── Installment plan window: a short summary, then its sections on their own row ── */
+  .isl-detail-window .crm-rep-side-scroll { flex-wrap: wrap; gap: 10px !important; overflow: visible !important; }
+  .isl-detail-window .jd-summary { flex: 1 1 100%; min-width: 0; box-sizing: border-box; }
+  .isl-detail-window .jd-summary > .jd-sum-row:is(:nth-child(2), :nth-child(3)) { display: none; } /* Overview below repeats these */
+  .isl-detail-window .jd-sum-due { display: grid; grid-template-columns: auto 1fr; align-items: baseline; }
+  .isl-detail-window .jd-sum-due b { text-align: right; }
+  .isl-detail-window .jd-sum-due small { grid-column: 1 / -1; }
+  .isl-detail-window .crm-rep-groups { flex: 1 1 100% !important; min-width: 0; margin: 0 -16px; padding: 0 16px; overflow-x: auto !important; scrollbar-width: none; }
+  .isl-detail-window .crm-rep-groups::-webkit-scrollbar { display: none; }
+  .isl-detail-window .crm-rep-groups > :last-child { margin-right: 16px; }
+  .isl-pay-plan-top > :last-child { flex-shrink: 0; white-space: nowrap; }
+  .isl-pay-plan-top { align-items: flex-start; }
+  #isl-p-change { justify-content: flex-start; }
+
+  /* ── Report window ── */
+  #sal-report-modal .crm-rep-search input { height: 42px; border-radius: 12px; }
+  #sal-report-modal .crm-rep-detail { overflow-y: auto; } /* the filters scroll away with the rows, or half the screen is filters */
+  #sal-report-modal :is(.crm-rep-filterbar, .crm-rep-main) { flex: none !important; height: auto; overflow: visible; }
+  #sal-report-hint { display: none; } /* about column headings, which a phone does not show */
+  #sal-report-modal table.phone-cards :is(tbody, tfoot) > tr > td { border-right: 0 !important; box-shadow: none !important; } /* the frozen first column's edge */
+  #sal-report-modal table.phone-cards > tfoot > tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; padding: 14px 16px; }
+  #sal-report-modal table.phone-cards > tfoot td { min-width: 0; background: none; text-align: left !important; overflow-wrap: anywhere; }
+  #sal-report-modal table.phone-cards > tfoot td:first-child { grid-column: 1 / -1; }
+  #sal-report-modal table.phone-cards > tfoot td + td::before { content: attr(data-th); display: block; margin-bottom: 3px; font-size: 11.5px; font-weight: 500; color: var(--text-muted); }
+  #sal-report-modal table.phone-cards > tfoot td + td:empty { display: none; }
+  #sal-report-modal .crm-rep-dates { flex: 1 1 100%; }
+  #sal-report-modal .crm-rep-dates > input { flex: 1 1 0; min-width: 0; }
+  #sal-report-modal .crm-rep-toolbar { margin-left: 0; padding-left: 0; }
+  #sal-report-modal :is(.crm-rep-more, .crm-rep-chart-toggle) { height: 38px; padding: 0 14px; border-radius: 12px; }
+  .sal-rep-footer { flex-wrap: wrap; }
+  .sal-rep-footer > .crm-rep-foot-note { flex: 1 1 100%; margin: 0; }
+  .sal-rep-footer > .crm-rep-foot-note:empty { display: none; }
+  .sal-rep-footer > #sal-report-close-btn, .sal-rep-footer > .crm-rep-dl { flex: 1 1 0 !important; min-width: 0; margin: 0; }
+  #sal-report-download { width: 100%; justify-content: center; }
+
+  /* ── Invoice preview: three equal buttons, zoom floats over the page ── */
+  #inv-preview-modal .invp-hdr { padding-right: 60px; }
+  #inv-preview-modal .invp-hdr-left { min-height: 38px; }
+  #inv-preview-modal .invp-hdr-right { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); flex: 1 1 100%; width: 100%; max-width: none; margin-right: -48px; }
+  #inv-preview-modal .invp-hdr-right { min-width: calc(100% + 48px); }
+  #inv-preview-modal .invp-hdr-right > button:not(.invp-btn-close), #invp-share { width: 100%; height: 40px; padding: 0 6px; justify-content: center; border-radius: 12px; }
+  #inv-preview-modal .invp-btn-close { position: absolute; top: 10px; right: 12px; width: 38px; height: 38px; }
+  #inv-preview-modal .invp-zoom-bar { position: absolute; z-index: 3; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%); gap: 4px; padding: 5px; border-radius: 16px; background: rgba(30, 41, 59, .94); }
+  #inv-preview-modal .invp-zoom-btn { width: 40px; height: 38px; border-radius: 11px; }
+}

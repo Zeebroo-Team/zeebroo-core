@@ -42,6 +42,84 @@
   :is(.po-modal-subtitle, .mac-title-sub, .psm-header-text p, .isetup-hdr-sub, .bc-main-sub, .po-modal-header-icon, .psm-header-icon, .isetup-hdr-icon, .bc-main-header-icon) { display: none !important; }
   .mac-title { min-width: 0; }
   .mac-title-main { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* ── Add Products to Website: the list fills the sheet, the price goes under the name ── */
+  #ecom-add-modal > .ecom-add-window { height: calc(100dvh - 32px) !important; } /* same height while searching */
+  #ecom-add-modal .mac-form-body { padding: 12px 16px; gap: 10px !important; overflow: hidden; }
+  #ecom-add-modal .mac-form-body > :not(.ecom-pick-list) { flex-shrink: 0; }
+  #ecom-add-modal .mac-form-body > div:first-child { flex-direction: column; align-items: stretch !important; }
+  #ecom-add-modal .mac-search { flex: none !important; }
+  #ecom-add-modal .mac-search input { height: 44px; padding-left: 34px; border-radius: 12px; }
+  #ecom-add-modal .mac-search i { left: 12px; font-size: 13px; }
+  #ecom-add-cat { width: 100% !important; }
+  #ecom-add-modal .ecom-add-all { align-self: stretch; min-height: 32px; padding-left: 14px; font-size: 14px; }
+  #ecom-add-modal .ecom-pick-list { flex: 1 1 0; min-height: 0; max-height: none; overscroll-behavior: contain; }
+  #ecom-add-modal .ecom-pick-row { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; gap: 3px 12px; min-height: 56px; padding: 10px 6px 10px 14px; font-size: 14px; overflow-wrap: anywhere; }
+  #ecom-add-modal .ecom-pick-row > :is(input, .ecom-thumb) { grid-row: 1 / 3; }
+  #ecom-add-modal .ecom-pick-row > span:not(.ecom-thumb) > div { margin-top: 2px; font-size: 12px !important; }
+  #ecom-add-modal .ecom-pick-row > .ecom-num { grid-area: 2 / 3; text-align: left; white-space: normal; font-size: 13px; }
+  #ecom-add-modal .ecom-pick-row > .ecom-pick-arrow { grid-area: 1 / 4 / 3 / 5; width: 44px; height: 44px; font-size: 14px; }
+  #ecom-add-modal .ecom-pick-row.ecom-pick-var { padding-left: 30px; font-size: 13.5px; }
+
+  /* ── Edit Online Product: one scrolling form, the variant price goes under its name ── */
+  #ecom-lm-product { display: block !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12.5px; } /* which product this is */
+  #ecom-lst-modal .mac-form-body { padding: 14px 16px 20px; }
+  #ecom-lst-modal .mac-form-body > * { flex-shrink: 0; }
+  #ecom-lm-alert { position: sticky; top: 0; z-index: 2; background: color-mix(in srgb, #ef4444 12%, var(--surface)); } /* seen from anywhere in the form */
+  #ecom-lst-modal .ecom-lm-vars { max-height: none; overflow: hidden; border-radius: 12px; background: var(--mac-panel); }
+  #ecom-lst-modal .ecom-lm-vars-all { min-height: 36px; padding: 0 4px 0 16px; font-size: 14px; }
+  #ecom-lst-modal .ecom-lm-vars .ecom-pick-row { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 3px 12px; min-height: 56px; padding: 10px 14px; font-size: 14px; overflow-wrap: anywhere; }
+  #ecom-lst-modal .ecom-pick-row > :is(input, .ecom-thumb) { grid-row: 1 / 3; }
+  #ecom-lst-modal .ecom-pick-row > span:not(.ecom-thumb) > div { margin-top: 2px; font-size: 12px !important; font-weight: 400; }
+  #ecom-lst-modal .ecom-pick-row > .ecom-num { grid-area: 2 / 3; text-align: left; font-size: 13px; }
+  #ecom-lst-modal .ecom-lm-vars-note { font-size: 12.5px; font-weight: 400; }
+  #ecom-lst-modal .mac-switch-label { min-height: 40px; font-size: 14px; }
+
+  /* ── Web order window ── */
+  #ecom-order-modal :is(.ecom-om-icon, #ecom-om-tag) { display: none; } /* room for the order number; the status is in Order progress */
+  #ecom-om-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  #ecom-order-modal .ecom-om-body { padding: 12px 16px 20px; gap: 12px; }
+  #ecom-order-modal .ecom-om-grid { gap: 12px; }
+  #ecom-order-modal .ecom-om-col { display: contents; }
+  #ecom-order-modal .ecom-om-card:has(> .ecom-om-timeline) { order: 1; } /* Activity last, after what can be changed */
+  #ecom-order-modal :is(.ecom-om-items, .ecom-om-timeline) { max-height: none; }
+  #ecom-order-modal .ecom-om-route { gap: 14px; }
+  #ecom-order-modal .ecom-om-party { align-items: flex-start; }
+  #ecom-order-modal .ecom-om-party-body { flex: 1; }
+  #ecom-order-modal .ecom-om-name { font-size: 15px; }
+  #ecom-order-modal .ecom-om-name .ecom-om-ellipsis { white-space: normal; overflow-wrap: anywhere; }
+  #ecom-order-modal .ecom-om-name.is-wrap > .ecom-om-copy { order: 1; }
+  #ecom-order-modal .ecom-om-contact { flex-direction: column; gap: 6px; font-size: 13.5px; }
+  #ecom-order-modal .ecom-om-contact a { display: flex; align-items: baseline; gap: 6px; white-space: normal; overflow-wrap: anywhere; min-width: 0; }
+  #ecom-order-modal .ecom-om-arrow { order: 1; flex-direction: row; gap: 5px; padding-left: 50px; color: var(--mac-muted); font-size: 12.5px; font-weight: 500; }
+  #ecom-order-modal .ecom-om-arrow i { display: none; }
+  #ecom-om-placed:not(:empty)::before { content: 'Placed '; }
+  #ecom-order-modal .ecom-om-copy { opacity: .75; }
+  #ecom-order-modal .ecom-om-copy:not(.ecom-om-input-copy > *) { position: relative; }
+  #ecom-order-modal .ecom-om-copy::before { content: ''; position: absolute; inset: -6px; } /* easier to tap */
+
+  #ecom-order-modal .ecom-om-figs { flex-direction: column; align-items: stretch; gap: 9px; }
+  #ecom-order-modal .ecom-om-fig { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0; font-size: 13px; }
+  #ecom-order-modal .ecom-om-fig b { margin: 0; font-size: 14px; }
+  #ecom-order-modal .ecom-om-fig.is-total { padding-top: 10px; border-top: 1px solid var(--mac-line); }
+  #ecom-order-modal .ecom-om-fig.is-total b { font-size: 18px; }
+
+  /* Order progress: one step under the other, so the names and times have room */
+  #ecom-order-modal .ecom-om-steps { padding: 8px 12px; }
+  #ecom-order-modal .ecom-om-stepper { grid-template-columns: minmax(0, 1fr); }
+  #ecom-order-modal .ecom-om-step { flex-direction: row; gap: 14px; min-height: 50px; padding: 4px 6px; text-align: left; }
+  #ecom-order-modal .ecom-om-step:not(:first-child)::before { top: -7px; left: 22.5px; right: auto; width: 3px; height: 14px; }
+  #ecom-order-modal .ecom-om-step-dot { flex: 0 0 36px; }
+  #ecom-order-modal .ecom-om-step-label { flex: 1; font-size: 14px; }
+  #ecom-order-modal .ecom-om-step-time { font-size: 12px; text-align: right; }
+  #ecom-order-modal .ecom-om-cancel-btn { min-height: 36px; margin: -6px -8px -6px auto; font-size: 13px; }
+
+  #ecom-order-modal .ecom-om-item { align-items: flex-start; }
+  #ecom-order-modal .ecom-om-item-main b { white-space: normal; overflow-wrap: anywhere; }
+  #ecom-order-modal .ecom-om-seg-btn { min-height: 38px; padding: 0 4px; }
+  #ecom-order-modal .ecom-om-ref { flex-wrap: wrap; }
+  #ecom-order-modal .ecom-om-ref code { overflow-wrap: anywhere; }
+
   .mac-zoom-btn, .osm-max { display: none !important; } /* already full width */
   :is(.po-aim-close, .psm-close, .mac-close-btn, .bill-modal-close, .co-close, .osm-close, .isetup-close, .modal-close, .eod-close) {
     min-width: 40px; height: 40px; flex-shrink: 0; border-radius: 50%;
@@ -73,6 +151,35 @@
   .prod-adv-card-fields .po-field-input,
   .prod-modal-pane .po-field > div:not(:has(> .po-fi)) > .po-field-input { padding-left: 14px; }
   :is(#um-add-modal, #um-edit-modal, #um-role-create-modal, #um-role-edit-modal, #branch-add-modal, #branch-edit-modal) .po-field-input { padding-left: 14px; }
+  /* Inventory windows: no empty room for an icon that is not there, and choices big enough to tap */
+  :is(#po-add-item-modal, #grn-modal, #grn-direct-modal, #grn-pay-modal, #chq-clear-modal, #audit-modal, #transfer-modal, #cat-modal, #discount-modal, #brand-modal, #country-modal)
+    .po-field-input:not(.po-fi ~ .po-field-input) { padding-left: 14px; }
+  :is(.grn-method-btn, .disc-type-btn) { min-height: 42px; }
+  .grn-method-btn { border-radius: 12px; }
+  .po-add-sup-btn { min-height: 32px; padding: 0 14px; }
+  :is(.grn-settings-btn, #prod-modal-settings-btn) { width: 40px; height: 40px; }
+  #transfer-modal .po-field > div:has(> #transfer-f-add-line) { flex-wrap: wrap; }
+  #transfer-modal .po-field > div > div:has(> #transfer-f-product-search) { flex: 1 1 100% !important; }
+  #transfer-f-qty { flex: 1; max-width: none !important; }
+  #transfer-f-add-line { flex: 1; justify-content: center; }
+  :is(.bc-view-tab, #bc-print-btn, #bc-pick-add) { min-height: 38px; border-radius: 10px; }
+  .bc-pick-layers { width: 38px; height: 38px; }
+  .bc-pick-meta { flex-wrap: wrap; }
+  .bc-pick-meta > * { white-space: nowrap; }
+  /* Receive Goods: columns turned off in its settings stay off */
+  .grn-items-table:not(.grn-show-uc) td.grn-col-uc, .grn-items-table:not(.grn-show-uom) td.grn-col-uom,
+  .grn-items-table:not(.grn-show-disc) td.grn-col-disc, .grn-items-table:not(.grn-show-ngv) td:is(.grn-col-gross, .grn-col-net),
+  .grn-items-table.grn-show-ngv td.grn-th-total { display: none !important; }
+  /* New purchase order: each item is its name with the remove button, quantity and cost, then its total */
+  #po-form-items-tbody > tr > td:nth-child(1) { display: none; }
+  #po-form-items-tbody > tr > td:nth-child(2) { grid-area: 1 / 1 / 2 / 3; padding-right: 44px !important; }
+  #po-form-items-tbody > tr > td:nth-child(2)::before { display: none; }
+  #po-form-items-tbody .po-row-product-name { font-size: 15px; font-weight: 600; white-space: normal; }
+  #po-form-items-tbody > tr > td:nth-child(5) { display: flex; justify-content: space-between; grid-column: 1 / -1; font-size: 15px; font-weight: 700; }
+  #po-form-items-tbody > tr > td:nth-child(5)::before { content: 'Total'; display: block; margin: 0; font-size: 13px; }
+  #po-form-items-tbody > tr > td:nth-child(6) { grid-area: 1 / 2; justify-self: end; z-index: 1; margin: -8px -8px 0 0; }
+  #po-form-items-tbody .po-item-del-btn { display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; font-size: 15px; }
+
   /* Users, roles and branches in Settings */
   .um-placement { grid-template-columns: minmax(0, 1fr); }
   #um-re-delete { align-items: center; gap: 6px; }
@@ -174,6 +281,122 @@
   .jt-f-label + .jt-f-cap { margin-left: 28px; }
   .jt-field > .jt-f-options { margin-left: 28px; width: calc(100% - 28px); }
   .cfm-type-note { margin-left: 28px; }
+
+  /* Store Setup (Online Store > Customize) */
+  :is(#ecom-setup-modal, #ecom-design-modal) .ecom-side-status { display: none; } /* the switch is in Website, the link and Take Offline on the dashboard */
+  :is(#ecom-setup-modal, #ecom-design-modal) .ecom-grid2 { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  :is(#ecom-setup-modal, #ecom-design-modal) .po-field > .po-field-label:has(+ .ecom-check) { display: none; } /* empty label, only there to line up two columns */
+  :is(#ecom-setup-modal, #ecom-design-modal) .ecom-check { min-height: 32px; font-size: 13.5px; }
+  :is(#ecom-setup-modal, #ecom-design-modal) :is(.ecom-switch, .ecom-check > strong) { flex-shrink: 0; }
+  #ecom-setup-modal .ecom-slug { flex-direction: column; border-radius: 12px; }
+  #ecom-setup-modal .ecom-slug span { max-width: none; padding: 7px 10px; border-right: 0; border-bottom: 1px solid var(--border); }
+  #ecom-setup-modal .ecom-slug input.po-field-input { flex: none; }
+  #ecom-setup-modal .ecom-img-pick .svc-form-btn { min-height: 34px; }
+  :is(#ecom-setup-modal, #ecom-design-modal) .jt-sec-head { align-items: flex-start; }
+  #ecom-setup-modal .jt-sec-head > .ecom-pg-sample { flex: 1 1 100%; justify-content: center; height: 42px; border-radius: 12px; font-size: 14px; }
+  :is(#ecom-setup-modal, #ecom-design-modal) .ecom-ai-btn { min-height: 34px; }
+  #ecom-setup-modal .ecom-pg-head { flex-wrap: wrap; }
+  #ecom-setup-modal .ecom-pg-head .ecom-pg-tools { flex: 1 1 100%; }
+  #ecom-setup-modal .ecom-pg-tools > button { flex: 1 1 0; justify-content: center; height: 36px; white-space: nowrap; }
+  #ecom-setup-modal .ecom-own-page-head { flex-wrap: wrap; }
+  #ecom-setup-modal .ecom-own-page-head > i { display: none; }
+  #ecom-setup-modal .ecom-own-page-head .ecom-op-title { flex: 1 1 calc(100% - 52px); min-width: 0; }
+  #ecom-setup-modal .ecom-own-page-head .ecom-ai-btn { order: 1; }
+  :is(#ecom-setup-modal, #ecom-design-modal) .ecom-blk-btn { width: 40px; height: 40px; }
+  :is(#ecom-setup-modal, #ecom-design-modal) .bp-rte-btn { width: 34px; height: 36px; font-size: 14px; }
+  /* A checkout field: question, type, then Required and the move / remove buttons */
+  :is(#ecom-setup-modal, #ecom-design-modal) .ecom-cf-head { grid-template-columns: minmax(0, 1fr) 40px 40px 40px; gap: 8px 4px; }
+  :is(#ecom-setup-modal, #ecom-design-modal) .ecom-cf-head > i { display: none; }
+  :is(#ecom-setup-modal, #ecom-design-modal) .ecom-cf-head > :is(.ecom-cf-label, .ecom-cf-type) { grid-column: 1 / -1; }
+  :is(#ecom-setup-modal, #ecom-design-modal) .ecom-cf-extra { flex-direction: column; padding-left: 0; }
+  :is(#ecom-setup-modal, #ecom-design-modal) .ecom-cf-extra > .po-field-input { flex: none; }
+  #ecom-setup-modal div:has(> #ecom-pay-offline-save) { flex-wrap: wrap; margin-top: 4px; }
+  #ecom-setup-modal :is(#ecom-pay-offline-save, #ecom-pay-offline-alert) { flex: 1 1 100%; justify-content: center; }
+  #ecom-pay-offline-save { height: 44px; border-radius: 12px; }
+
+  /* Store Setup: payment gateways */
+  #ecom-setup-modal .ecom-gw-bar { flex-direction: column; align-items: stretch; flex-wrap: nowrap; }
+  #ecom-setup-modal .ecom-gw-chips { flex: none; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  #ecom-setup-modal .ecom-gw-chips::-webkit-scrollbar { display: none; }
+  #ecom-setup-modal .ecom-gw-chip { flex-shrink: 0; height: 34px; padding: 0 13px; }
+  #ecom-setup-modal .ecom-gw-search { width: 100%; }
+  #ecom-setup-modal .ecom-gw-search input { height: 42px; border-radius: 12px; box-sizing: border-box; }
+  #ecom-setup-modal .ecom-gw-head { flex-wrap: wrap; gap: 10px 12px; }
+  #ecom-setup-modal .ecom-gw-title p { white-space: normal; }
+  #ecom-setup-modal .ecom-gw-head:has([data-gw-quick]) > .ecom-gw-title { flex: 1 1 calc(100% - 48px); }
+  #ecom-setup-modal .ecom-gw-head:has([data-gw-quick]) > .ecom-gw-actions { flex: 1 1 100%; }
+  #ecom-setup-modal .ecom-gw-onoff { width: auto; min-height: 36px; }
+  #ecom-setup-modal .ecom-gw-onoff ~ .ecom-gw-btn { margin-left: auto; }
+  #ecom-setup-modal .ecom-gw-actions > .ecom-gw-pill { order: 1; }
+  #ecom-setup-modal .ecom-gw-actions > .ecom-gw-btn { order: 2; }
+  #ecom-setup-modal .ecom-gw-btn { min-height: 36px; }
+  #ecom-setup-modal .ecom-gw-foot { flex-wrap: wrap; }
+  #ecom-setup-modal .ecom-gw-foot > button { flex: 1 1 auto; justify-content: center; height: 42px; border-radius: 12px; }
+  #ecom-setup-modal .ecom-gw-foot > .svc-form-alert { flex: 1 1 100%; }
+
+  /* Website Design: options and live preview take turns, two cards per row, buttons under the name in lists */
+  #ecom-design-modal .ecom-dview { display: flex; position: sticky; top: -16px; z-index: 5; margin-bottom: 12px; background: #e3e3e8; box-shadow: 0 4px 12px rgba(0, 0, 0, .1); }
+  body.dark #ecom-design-modal .ecom-dview { background: #3a3a3f; }
+  #ecom-design-modal .ecom-dview > button { flex: 1 1 0; justify-content: center; min-height: 36px; font-size: 14px; }
+  #ecom-design-modal .ecom-build:not(.show-preview) > .ecom-build-prev, #ecom-design-modal .ecom-build.show-preview > .ecom-build-main { display: none; }
+  #ecom-design-modal .ecom-pv-src button span { max-width: 110px; }
+  #ecom-design-modal :is(.ecom-tpl-grid, .ecom-look-grid) { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px; }
+  #ecom-design-modal .ecom-tpl-info { padding: 8px 10px 10px; }
+  #ecom-design-modal .ecom-look-sample { padding: 0 10px; gap: 8px; }
+  #ecom-design-modal .ecom-look-sample .btn { width: 32px; }
+  #ecom-design-modal .ecom-swatches { gap: 10px; }
+  #ecom-design-modal .ecom-swatches button { width: 34px; height: 34px; }
+  #ecom-design-modal .svc-form-btn { min-height: 36px; justify-content: center; }
+  /* The uploaded template: name, then the switch and its buttons */
+  #ecom-design-modal .ecom-ctpl-status { flex-wrap: wrap; }
+  #ecom-design-modal .ecom-ctpl-status > div { flex: 1 1 calc(100% - 52px) !important; }
+  #ecom-design-modal .ecom-ctpl-status > div > small { white-space: normal; }
+  #ecom-design-modal .ecom-ctpl-use { margin-right: auto; }
+  /* Homepage sections, badges, reviews and questions */
+  #ecom-design-modal :is(.ecom-blk-row, .ecom-qa-head) { flex-wrap: wrap; }
+  #ecom-design-modal .ecom-blk-name { flex: 1 1 calc(100% - 120px); }
+  #ecom-design-modal .ecom-blk-name small { white-space: normal; }
+  #ecom-design-modal .ecom-blk-edit { order: 1; }
+  #ecom-design-modal :is(.ecom-blk-tools, .ecom-qa-tools) { order: 2; flex: 1 1 100%; justify-content: flex-end; opacity: 1; }
+  #ecom-design-modal .ecom-blk-tools .ecom-switch { order: -1; margin: 0 auto 0 42px; }
+  #ecom-design-modal .ecom-qa-txt { flex: 1 1 calc(100% - 80px); }
+  #ecom-design-modal .ecom-qa-head:has(.ecom-qa-warn:not([hidden])) .ecom-qa-txt { flex-basis: calc(100% - 170px); }
+  #ecom-design-modal .ecom-qa-chev { order: 1; }
+  #ecom-design-modal .ecom-qa-list { max-height: none; }
+  #ecom-design-modal .ecom-blk-add { grid-template-columns: minmax(0, 1fr); }
+  /* Popups inside the window come up from the bottom, like the other windows */
+  #ecom-design-modal .ecom-pop-wrap { padding: 0; align-items: flex-end; border-radius: 0; }
+  #ecom-design-modal .ecom-pop { max-width: none; max-height: calc(100% - 24px); border-radius: 18px 18px 0 0; }
+  #ecom-design-modal .ecom-pop-lg { height: calc(100% - 24px); }
+  /* Chat box */
+  #ecom-design-modal .ecom-chat-seg { display: flex; width: 100%; box-sizing: border-box; }
+  #ecom-design-modal .ecom-chat-seg > button { flex: 1 1 0 !important; min-height: 36px; }
+  /* Slider: picture on top, then the text, then the buttons */
+  #ecom-design-modal #ecom-sld-add { flex: 1 1 100%; height: 42px; justify-content: center; border-radius: 12px; }
+  #ecom-design-modal .ecom-slide-row { flex-direction: column; align-items: stretch; gap: 10px; }
+  #ecom-design-modal .ecom-slide-thumb { width: 100%; }
+  #ecom-design-modal .ecom-slide-meta { flex: none; font-size: 13px; overflow-wrap: anywhere; }
+  #ecom-design-modal .ecom-slide-actions { gap: 6px; }
+  #ecom-design-modal .ecom-slide-actions > .ecom-switch { margin-right: auto; }
+  #ecom-design-modal .ecom-slide-actions > .crm-card-btn { width: 40px; height: 40px; font-size: 14px; }
+  /* Footer: the eye at the top opens the website and the cross closes, so the row stays short */
+  #ecom-design-modal #ecom-tpl-preview, #ecom-design-reset:not([style*="none"]) ~ #ecom-design-cancel { display: none; }
+  #ecom-design-modal #ecom-tpl-save { order: 1; }
+
+  #ecom-design-modal .jt-nav-item { scroll-margin: 0 16px; }
+  #ecom-design-modal .bp-phone-frame { width: min(270px, 100%); box-sizing: border-box; }
+  #ecom-design-modal .ecom-img-pick { flex-wrap: wrap; }
+  #ecom-design-modal .ecom-qa-sub { white-space: normal; }
+  #ecom-design-modal .ecom-chat-colour input[type="color"] { height: 36px; }
+
+  /* Add / Edit Slide, and the template check / export window */
+  #ecom-sld-modal .ecom-slide-prev { flex-shrink: 0; }
+  #ecom-sld-modal .ecom-grid2 { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  #ecom-sld-modal .po-field-input { padding-left: 14px; }
+  #ecom-sm-upload { flex: 1; justify-content: center; min-height: 42px; border-radius: 12px; font-size: 14px !important; }
+  #ecom-ctpl-modal .ecom-ctpl-opts { grid-template-columns: minmax(0, 1fr); }
+
+  @media (max-width: 340px) { #ecom-design-modal > .mac-window > .mac-titlebar .mac-title-icon { display: none; } }
 
   /* Custom Form Manager */
   #cfm-side > .cfm-def-card, #cfm-side > .cfm-side-new { display: none; }
@@ -305,6 +528,21 @@
 
   /* Fields side by side share the width instead of pushing each other out */
   :is(.bf-group, .mac-field, .so-confirm-field, .pq-cust-row, .bf-input, .po-field-input, .po-field) { min-width: 0; max-width: 100%; }
+
+  /* HR: Missing Attendance, and labels of two lines beside labels of one */
+  #ag-modal .ag-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  #ag-modal .ag-filters > .bf-group:nth-child(3) { grid-column: 1 / -1; }
+  #ag-find-btn { grid-column: 1 / -1; justify-content: center; min-height: 44px; border-radius: 12px; }
+  #ag-modal .gl-override { flex: 1 0 100%; margin: 0 !important; }
+  #ag-modal .ag-emp-head > .lm-pill { flex-shrink: 0; white-space: nowrap; }
+  #ag-modal .ag-bulk { flex-wrap: wrap; }
+  #ag-modal .ag-bulk > span { flex: 1 1 100%; }
+  #ag-modal .ag-bulk > label { display: flex; flex: 1 1 100%; align-items: center; gap: 12px; white-space: nowrap; }
+  #ag-modal #ag-bulk-action { flex: 1 1 0; width: auto !important; min-width: 0; margin: 0 !important; }
+  #ag-modal .ag-day { grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 10px 14px 12px; }
+  #ag-modal .ag-day select { width: 100%; max-width: none; }
+  #payroll-recompute-modal .bf-row-2 { align-items: end; }
+  #payroll-payment-modal div[style*="--bg-subtle"] { background: var(--surface2) !important; }
 
   /* ── Tables: every row is a card (js/phone.js labels the cells) ── */
   table.phone-cards, table.phone-cards > tbody { display: block !important; width: 100% !important; min-width: 0 !important; }

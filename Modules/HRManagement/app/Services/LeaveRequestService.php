@@ -53,7 +53,7 @@ final class LeaveRequestService
         if ($end->lt($start)) {
             $errors['ends_on'] = 'End date must be on or after the start date.';
         } elseif ($start->year !== $end->year) {
-            $errors['ends_on'] = 'Leave cannot cross into a new year — split it into two requests.';
+            $errors['ends_on'] = 'Leave cannot cross into a new year - split it into two requests.';
         }
 
         if ($isShort) {

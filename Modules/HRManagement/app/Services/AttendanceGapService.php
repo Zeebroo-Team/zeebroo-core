@@ -139,7 +139,7 @@ final class AttendanceGapService
                         'ends_on'        => $item['date'],
                         'status'         => LeaveRequest::STATUS_APPROVED,
                         'allow_override' => $allowOverride,
-                        'note'           => 'No attendance record — marked from missing attendance check',
+                        'note'           => 'No attendance record - marked from missing attendance check',
                     ], $by);
                 }
                 $applied++;
@@ -221,7 +221,7 @@ final class AttendanceGapService
             'work_date'           => $date,
             'status'              => AttendanceRecord::STATUS_ABSENT,
             'source'              => 'absence_check',
-            'notes'               => 'No attendance record — marked absent (no pay)',
+            'notes'               => 'No attendance record - marked absent (no pay)',
             'recorded_by_user_id' => $by->id,
         ]);
     }

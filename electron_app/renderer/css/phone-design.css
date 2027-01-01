@@ -1,0 +1,112 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   Design on a phone: Design Studio, the lists and their windows. Loaded after the
+   other phone files; the same 640px limit, so the desktop app is not touched.
+   The editor is its own page: its phone styles are in editor.html.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+@media (max-width: 640px) {
+  #panel-design { background: var(--bg) !important; }
+
+  /* ── Design Studio: one page that scrolls down only ── */
+  #ds-studio-view { overflow: hidden auto !important; overscroll-behavior: contain; padding-bottom: 32px; background-image: none; }
+  #ds-studio-view > * { order: 3; }
+  #ds-studio-view > .dst-hero { order: 0; }
+  #ds-studio-view > .dst-section:has(> #dst-shortcuts) { order: 1; }
+  #ds-studio-view > #dst-recent-section { order: 2; } /* your own designs before the templates */
+
+  .dst-hero { margin: 0 16px; padding: 20px 16px; border-radius: var(--card-r); }
+  .dst-hero::after { display: none; }
+  .dst-hero-content { width: 100%; }
+  .dst-hero-title { font-size: 20px; }
+  .dst-hero-sub { margin-bottom: 14px; font-size: 12.5px; line-height: 1.45; text-wrap: balance; }
+  .dst-hero-search { height: 44px; padding: 0 16px; }
+  .dst-hero-search input { min-width: 0; }
+
+  .dst-section { padding: 20px 16px 0; }
+  .dst-section-title { margin-bottom: 12px; font-size: 15px; }
+  .dst-see-all { min-height: 36px; font-size: 13px; }
+
+  .dst-shortcuts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .dst-shortcut { min-width: 0; height: 80px; padding-left: 14px; }
+  .dst-shortcut-text { max-width: calc(100% - 64px); }
+  .dst-shortcut-desc { display: none; }
+  .dst-shortcut-photo { right: 12px; width: 42px; height: 52px; }
+  .dst-shortcut-photo-back { right: 15px; width: 40px; height: 48px; }
+
+  /* Filters, templates and tips: one row each, swiped sideways (arrows: js/phone.js) */
+  .dst-tpl-filters, .dst-tpl-grid, .dst-tips { display: flex; flex-wrap: nowrap; margin: 0 -16px; padding: 2px 16px 10px; overflow: auto hidden; scrollbar-width: none; }
+  :is(.dst-tpl-filters, .dst-tpl-grid, .dst-tips)::-webkit-scrollbar { display: none; }
+  .dst-tpl-filters > *, .dst-tpl-grid > *, .dst-tips > * { flex-shrink: 0; }
+  .dst-tpl-filter { height: 34px; padding: 0 14px; }
+  .dst-tpl-grid { gap: 12px; }
+  .dst-tpl-card { width: 138px; border-color: var(--border-light); }
+  .dst-tpl-card:hover { transform: none; }
+  .dst-tpl-overlay { display: none; }
+  .dst-tips { gap: 14px; padding-top: 12px; }
+  .dst-tip-note { width: 220px; }
+
+  .dst-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .dst-stat-card { padding: 12px; }
+  .dst-quote-board { padding: 26px 20px; }
+  .dst-quote-text { font-size: 17px; }
+
+  /* ── Lists: the whole page scrolls, not a small box at its end ── */
+  #panel-design #ds-list-view { overflow: hidden auto !important; overscroll-behavior: contain; }
+  #ds-list-view > * { flex-shrink: 0; }
+  #ds-list-view > .lm-stats-bar { display: none; } /* the same totals are in Design Studio */
+  #ds-list-view > .finance-cards-wrap { flex: none; overflow: visible; }
+  #ds-list-view #ds-cards-area { height: auto; overflow: visible; }
+  #ds-list-view > .finance-footer { padding-bottom: 32px; border: 0; background: none; }
+  #ds-list-view > .finance-toolbar { flex-wrap: nowrap; }
+  #ds-list-view > .finance-toolbar > .finance-search-wrap { flex: 1 1 0; min-width: 0; }
+  #ds-list-view > .finance-toolbar > button { flex-shrink: 0; white-space: nowrap; }
+
+  /* Letterhead and Business Profile: two rows, only in All Designs */
+  .ds-singletons { flex-direction: column; gap: 10px; padding: 4px 16px 12px; border: 0; background: none; }
+  #panel-design:not(:has(.fin-subnav-btn[data-ds="all"].active)) .ds-singletons { display: none !important; }
+  .ds-singleton-card { flex: none; border-color: transparent; border-radius: var(--card-r); box-shadow: var(--card-shadow); }
+  .ds-singleton-title { font-size: 14.5px; }
+  .ds-singleton-sub { font-size: 12px; }
+  .ds-singleton-badge { padding: 5px 10px; font-size: 11.5px; }
+
+  #panel-design :is(#ds-cards-area, #dst-recent-area, #ds-proposals-area) { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  #panel-design :is(#ds-cards-area .ds-card, .ds-proposal-card) { border-color: transparent; border-radius: var(--card-r); box-shadow: var(--card-shadow); }
+  #panel-design :is(.ds-card, .ds-proposal-card):hover { transform: none; }
+  #panel-design .ds-card-body { gap: 6px; padding: 14px 14px 10px; }
+  #panel-design .ds-card-title { font-size: 15px; white-space: normal; overflow-wrap: anywhere; }
+  #panel-design :is(.ds-card-type-badge, .ds-card-pill) { font-size: 11.5px; }
+  #panel-design .ds-card-footer { padding: 8px 10px 8px 14px; }
+  #panel-design .ds-card-date { font-size: 12.5px; }
+  #panel-design :is(.ds-open-btn, .ds-delete-btn) { width: 40px; height: 40px; border-radius: 12px; font-size: 14px; }
+  #panel-design .ds-prop-edit-btn { height: 40px; padding: 0 16px; border-radius: 12px; font-size: 13.5px; }
+  #panel-design .ds-empty { padding: 32px 20px; }
+  #panel-design .ds-empty-sub, .ds-proposals-empty-sub { font-size: 13.5px; }
+  #panel-design :is(.ds-empty-btn, .ds-proposals-empty button) { min-height: 44px; border-radius: 12px; font-size: 14px; }
+
+  #ds-proposals-view > .finance-toolbar > div { display: none !important; } /* the tab above already says it */
+  #ds-proposals-view > .finance-toolbar + div { padding: 4px 16px 32px !important; overscroll-behavior: contain; }
+
+  /* ── New design ── */
+  #ds-create-modal .bill-section { padding: 16px 16px 12px; }
+  #ds-create-modal .bsec-hdr { display: none; } /* the fields have their own names */
+  #ds-modal-size-row { margin-top: 14px; }
+
+  /* ── New project proposal ── */
+  #ds-prop-modal .svc-new-modal-body { padding: 16px; }
+  #ds-prop-modal .svc-new-modal-body > * { flex-shrink: 0; }
+  #ds-prop-modal .ds-gen-tab { flex: 1 1 0; height: 42px; justify-content: center; border-radius: 12px; font-size: 13.5px; }
+  #ds-prop-modal .ds-prop-page-preview { min-width: 0; padding: 10px 12px; }
+
+  /* ── Send design as email ── */
+  .ds-email-body { flex: 1; min-height: 0; max-height: none; padding: 16px; }
+  .ds-email-body > * { flex-shrink: 0; }
+  .ds-email-row { flex-direction: column; align-items: stretch; }
+  .ds-email-row > :is(select, input) { flex: none !important; }
+  .ds-email-or { align-self: center; }
+  .ds-email-input, .ds-email-select { height: 44px; border-radius: 12px; }
+  .ds-email-hd-text { min-width: 0; }
+  .ds-email-hd-text p { overflow-wrap: anywhere; }
+  .ds-email-ft { padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); }
+  .ds-email-ft > button { flex: 1 1 0; height: 46px; justify-content: center; border-radius: 13px; font-size: 15px; font-weight: 600; }
+  .ds-email-ft > .ds-email-btn-send { flex-grow: 1.6; }
+}

@@ -308,7 +308,22 @@ const Ecom = (() => {
 
   const designOpen = () => macIsOpen('#ecom-design-modal');
 
+  // Phones show the options or the live preview, one at a time (Design / Preview buttons).
+  // On bigger screens both are always visible and this changes nothing.
+  let designTop = 0; // where the options were scrolled to, for coming back from the preview
+  function designView(view) {
+    const build = $('#ecom-design-modal .ecom-build');
+    const c = $('#ecom-design-content');
+    const preview = view === 'preview';
+    if (!build || build.classList.contains('show-preview') === preview) return;
+    if (preview && c) designTop = c.scrollTop;
+    build.classList.toggle('show-preview', preview);
+    $$('#ecom-design-modal [data-dview]').forEach(b => b.classList.toggle('active', b.dataset.dview === view));
+    if (c && PHONE_SCREEN.matches) c.scrollTop = preview ? 0 : designTop;
+  }
+
   function designSection(sec) {
+    designView('design');
     if (sec === 'template') sec = 'style'; // old name
     if (!BUILD_SECS.includes(sec) && sec !== 'slider') sec = 'style';
     s.designSec = sec;
@@ -627,6 +642,7 @@ const Ecom = (() => {
     box.innerHTML = `
       <div class="ecom-mr-bar">
         <div class="ecom-mr-group">
+          <button type="button" class="ecom-mr-back" data-md="back" title="Back to the inbox"><i class="fa fa-chevron-left"></i> Inbox</button>
           ${m.email ? '<button type="button" class="ecom-mail-ico" data-md="mail" title="Reply by email" aria-label="Reply by email"><i class="fa fa-reply"></i></button>' : ''}
           ${canWa ? `<button type="button" class="ecom-mail-ico is-wa" data-md="wa" data-wa="${esc(waNo)}" title="Reply on WhatsApp" aria-label="Reply on WhatsApp"><i class="fa-brands fa-whatsapp"></i></button>` : ''}
           ${m.phone ? '<button type="button" class="ecom-mail-ico" data-md="tel" title="Copy phone number" aria-label="Copy phone number"><i class="fa fa-copy"></i></button>' : ''}
@@ -713,6 +729,7 @@ const Ecom = (() => {
     const m = s.msgCurrent;
     if (!m || m.id !== s.msgSel) return;
     const act = b.dataset.md;
+    if (act === 'back') { s.msgSel = null; renderMessageList(); renderMessageDetail(null); }
     if (act === 'read') setMessageRead(m, !m.is_read);
     if (act === 'del')  deleteMessage(m);
     if (act === 'mail') {
@@ -1220,7 +1237,8 @@ const Ecom = (() => {
     renderLmVars();
     alertEl('#ecom-lm-alert', '');
     macShow($('#ecom-lst-modal'));
-    setTimeout(() => $('#ecom-lm-price')?.focus(), 80);
+    $('#ecom-lst-modal .mac-form-body').scrollTop = 0; // not where the last product was left
+    if (!PHONE_SCREEN.matches) setTimeout(() => $('#ecom-lm-price')?.focus(), 80); // on phones the keyboard would cover the form
   }
 
   function renderLmVars() {
@@ -1293,7 +1311,7 @@ const Ecom = (() => {
     macShow($('#ecom-add-modal'));
     loadCategories();
     loadCandidates();
-    setTimeout(() => $('#ecom-add-search')?.focus(), 80);
+    if (!PHONE_SCREEN.matches) setTimeout(() => $('#ecom-add-search')?.focus(), 80); // on phones the keyboard would cover the list
   }
 
   // Each search sends a request; only the newest one may draw the list, or a slow older reply
@@ -2210,7 +2228,7 @@ const Ecom = (() => {
       setMain(main, `
         <div id="ecom-ctpl-panel">${ctplPanelHtml()}</div>
         <div class="jt-sec">
-          <div class="jt-sec-head"><span class="jt-sec-icon"><i class="fa fa-wand-magic-sparkles"></i></span><div style="flex:1;min-width:0"><h4>Quick start</h4><p>Pick a ready-made design. It sets every part and a matching brand colour - you can still change each part (list on the left) and the colour (below).</p></div></div>
+          <div class="jt-sec-head"><span class="jt-sec-icon"><i class="fa fa-wand-magic-sparkles"></i></span><div style="flex:1;min-width:0"><h4>Quick start</h4><p>Pick a ready-made design. It sets every part and a matching brand colour - you can still change each part (from the menu) and the colour (below).</p></div></div>
           ${styles.length ? `<h5 class="ecom-qs-title"><i class="fa fa-swatchbook"></i> Styles <small>Modern, minimal, professional and more - fit any shop</small></h5>${qsGrid(styles)}` : ''}
           <h5 class="ecom-qs-title"><i class="fa fa-store"></i> Made for your kind of shop <small>Electronics, grocery, pharmacy, fashion and more</small></h5>
           ${qsGrid(shops)}
@@ -3863,6 +3881,7 @@ const Ecom = (() => {
     } else if (key === 'upload') {
       await uploadCustomTemplate(btn);
     } else if (key === 'preview' && t) {
+      designView('preview');
       reloadTemplatePreview(true);
     } else if (key === 'export') {
       openExport();
@@ -4029,7 +4048,7 @@ const Ecom = (() => {
     if (!b || b.disabled) return;
     const what = b.dataset.ctplWin;
     if (what === 'close') ctplClose();
-    else if (what === 'preview') { ctplClose(); reloadTemplatePreview(true); }
+    else if (what === 'preview') { ctplClose(); reloadTemplatePreview(true); designView('preview'); }
     else if (what === 'upload') uploadCustomTemplate(b);
     else if (what === 'export') runExport(b);
     else if (what === 'use') {
@@ -4539,6 +4558,8 @@ const Ecom = (() => {
     design?.addEventListener('click', e => {
       const nav = e.target.closest('.jt-nav-item[data-dsec]');
       if (nav) designSection(nav.dataset.dsec);
+      const view = e.target.closest('[data-dview]');
+      if (view) designView(view.dataset.dview);
     });
     design?.addEventListener('mousedown', e => { if (e.target === design) closeDesign(); });
     $('#ecom-design-close')?.addEventListener('click',  closeDesign);

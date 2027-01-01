@@ -340,7 +340,7 @@ window.GUIDE_CONFIG = {
         { "type": "wait_visible", "selector": "#home-view-payroll" },
         { "type": "walk_to",      "selector": "#prl-refresh" },
         { "type": "highlight",    "selector": "#prl-refresh" },
-        { "type": "bubble",       "text": "This is the Payroll view — a summary of your payroll cycles and employee payment status. Hit Refresh to reload.", "wait": 3500 },
+        { "type": "bubble",       "text": "This is the Payroll view - a summary of your payroll cycles and employee payment status. Hit Refresh to reload.", "wait": 3500 },
         { "type": "unhighlight",  "selector": "#prl-refresh" }
       ]
     },
@@ -1450,7 +1450,7 @@ window.GUIDE_CONFIG = {
         { "type": "wait_visible", "selector": "#payroll-list-view" },
         { "type": "walk_to",      "selector": "#payroll-add-btn" },
         { "type": "highlight",    "selector": "#payroll-add-btn" },
-        { "type": "bubble",       "text": "Payroll Cycles tracks each monthly pay run — Draft → Computed → Finalized. The stats bar shows how many cycles are in each state. Click New Cycle to start a pay run.", "wait": 5000 },
+        { "type": "bubble",       "text": "Payroll Cycles tracks each monthly pay run - Draft → Computed → Finalized. The stats bar shows how many cycles are in each state. Click New Cycle to start a pay run.", "wait": 5000 },
         { "type": "unhighlight",  "selector": "#payroll-add-btn" }
       ]
     },
@@ -1490,7 +1490,7 @@ window.GUIDE_CONFIG = {
         { "type": "wait_visible", "selector": "#rule-sets-list-view" },
         { "type": "walk_to",      "selector": "#rs-add-btn" },
         { "type": "highlight",    "selector": "#rs-template-btn" },
-        { "type": "bubble",       "text": "Rule Sets define how salaries are calculated — base pay, allowances, deductions, and overtime. Click Install Template to load a ready-made set, or New Rule Set to build your own.", "wait": 5000 },
+        { "type": "bubble",       "text": "Rule Sets define how salaries are calculated - base pay, allowances, deductions, and overtime. Click Install Template to load a ready-made set, or New Rule Set to build your own.", "wait": 5000 },
         { "type": "unhighlight",  "selector": "#rs-template-btn" },
         { "type": "highlight",    "selector": "#rs-add-btn" }
       ]
@@ -1510,7 +1510,7 @@ window.GUIDE_CONFIG = {
         { "type": "wait_visible", "selector": "#allowance-types-view" },
         { "type": "walk_to",      "selector": "#at-add-btn" },
         { "type": "highlight",    "selector": "#at-add-btn" },
-        { "type": "bubble",       "text": "Allowance Types defines the categories of extra pay your employees can receive — transport, meals, housing, and so on. These types are used when building Rule Sets. Click Add Allowance Type to create a new one.", "wait": 5500 },
+        { "type": "bubble",       "text": "Allowance Types defines the categories of extra pay your employees can receive - transport, meals, housing, and so on. These types are used when building Rule Sets. Click Add Allowance Type to create a new one.", "wait": 5500 },
         { "type": "unhighlight",  "selector": "#at-add-btn" }
       ]
     },
@@ -1597,7 +1597,7 @@ window.GUIDE_CONFIG = {
         { "type": "bubble",       "text": "The header shows the rule set name, currency, effective date, and how many rules it contains.", "wait": 3500 },
         { "type": "unhighlight",  "selector": "#rs-hero-name" },
         { "type": "highlight",    "selector": "#rs-inv-tabs" },
-        { "type": "bubble",       "text": "The Overview tab shows a summary. The Rules tab lists every individual calculation rule — base salary, allowances, deductions, overtime — and lets you add, edit, or remove them.", "wait": 5500 },
+        { "type": "bubble",       "text": "The Overview tab shows a summary. The Rules tab lists every individual calculation rule - base salary, allowances, deductions, overtime - and lets you add, edit, or remove them.", "wait": 5500 },
         { "type": "unhighlight",  "selector": "#rs-inv-tabs" },
         { "type": "highlight",    "selector": "#rs-back-btn" },
         { "type": "bubble",       "text": "Click the back arrow to return to the Rule Sets list.", "wait": 3000 },

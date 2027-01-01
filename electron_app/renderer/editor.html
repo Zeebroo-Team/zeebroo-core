@@ -33,6 +33,8 @@ input,select,button,textarea { font-family: inherit; font-size: inherit; }
   --muted: var(--text-muted);
 }
 
+body.dark { --accent-light: rgba(99,102,241,.2); --accent-dark: #a5b4fc; }
+
 /* ── LAYOUT ── */
 .ds-editor { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
 .ds-body   { display: flex; flex: 1; min-height: 0; overflow: hidden; }
@@ -644,6 +646,134 @@ input.dsp-slider { width: 100%; accent-color: var(--accent); cursor: pointer; }
 }
 /* reuse ribbon.css .guide-ctx-item / .guide-ctx-icon / .guide-ctx-sep /
    .guide-ctx-group-label — they are already loaded via ribbon.css */
+
+/* ── Phone: the canvas fills the screen, the two side panels open as a sheet above a bar of tools.
+   Keep the 640px in step with PHONE below. ── */
+.ds-phone-bar, .ds-sheet-head { display: none; }
+@media (max-width: 640px) {
+  .ds-editor { height: 100dvh; }
+
+  .dst { height: auto; flex-wrap: wrap; gap: 8px; padding: 8px 12px; }
+  .dst-left, .dst-right { display: contents; }
+  .dst-sep { display: none; }
+  .dst-back { width: 40px; height: 40px; padding: 0; justify-content: center; border: 0; font-size: 0; }
+  .dst-back i { font-size: 17px; }
+  .dst-title { flex: 1 1 0; min-width: 0; max-width: none; height: 40px; padding: 0 4px; text-align: left; text-overflow: ellipsis; }
+  .dst-btn-sec, .dst-btn-pri { height: 40px; border-radius: 11px; font-size: 14px; }
+  .dst-export-wrap > .dst-btn-sec { width: 40px; padding: 0; font-size: 0; }
+  .dst-export-wrap > .dst-btn-sec > i { font-size: 15px; }
+  .dst-export-wrap > .dst-btn-sec > .fa-chevron-down { display: none; }
+  .dst-export-wrap:not(.open) > .dst-export-menu { display: none; } /* a tap opens it, there is no hover */
+  .dst-export-wrap.open > .dst-export-menu { display: block; min-width: 210px; }
+  .dst-export-item { min-height: 44px; font-size: 14.5px; }
+  .dst-center { order: 9; flex: 1 1 100%; gap: 8px; justify-content: flex-start; margin: 0 -12px; padding: 0 12px; overflow: auto hidden; scrollbar-width: none; }
+  .dst-center::-webkit-scrollbar { display: none; }
+  .dst-group { flex-shrink: 0; border-radius: 11px; }
+  .dst-group .dst-btn-icon { width: 36px; height: 34px; font-size: 14px; }
+
+  .ds-body { flex-direction: column; }
+  .ds-canvas-column { order: 1; }
+  .ds-canvas-area { padding: 12px; }
+  .ds-canvas-wrap { margin: auto; } /* in the middle; a zoomed design still scrolls from its edge */
+  .ds-pages-bar { padding: 6px 12px; }
+  .ds-pages-inner { align-items: center; }
+  .ds-pages-scroll { padding: 6px 0 4px 6px; }
+  .ds-page-preview { width: 36px; height: 46px; font-size: 14px; }
+  .ds-page-num { margin-top: 2px; font-size: 10px; }
+  .ds-page-add { width: 52px; height: 62px; font-size: 15px; }
+  .ds-page-thumb .ds-page-del, .ds-page-thumb .ds-page-dup { display: none; }
+  .ds-page-thumb.active { margin: 0 12px; }
+  .ds-page-thumb.active :is(.ds-page-del, .ds-page-dup) { display: flex; width: 26px; height: 26px; font-size: 11px; }
+  .ds-page-thumb.active .ds-page-del { top: 50%; right: -16px; transform: translateY(-50%); color: #dc2626; }
+  .ds-page-thumb.active .ds-page-dup { top: 50%; left: -16px; transform: translateY(-50%); }
+
+  .ds-phone-bar {
+    order: 3; display: flex; flex-shrink: 0; padding: 0 4px env(safe-area-inset-bottom);
+    background: var(--surface); border-top: 1px solid var(--border-light);
+  }
+  .ds-phone-bar button {
+    flex: 1 1 0; min-width: 0; height: 56px; border: 0; background: none; color: var(--text-muted);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
+    font-size: 11px; font-weight: 600; cursor: pointer;
+  }
+  .ds-phone-bar i { font-size: 18px; }
+  .ds-phone-bar button.on { color: var(--accent); }
+  .ds-phone-bar button[data-sheet="props"]:disabled { opacity: .4; }
+
+  .dsl, .dsr { display: none; order: 2; width: 100%; height: min(46%, 340px); border: 0; border-radius: 16px 16px 0 0; box-shadow: 0 -6px 24px rgba(0,0,0,.14); z-index: 2; }
+  body[data-sheet="content"] .dsl, body[data-sheet="images"] .dsl,
+  body[data-sheet="props"] .dsr, body[data-sheet="layers"] .dsr, body[data-sheet="ai"] .dsr { display: flex; }
+  body[data-sheet] .ds-pages-bar { display: none !important; } /* room for the canvas */
+  .dsl-tabs, .dsr-tabs { display: none; }
+  .ds-sheet-head { display: flex; align-items: center; flex-shrink: 0; min-height: 46px; padding: 0 6px 0 16px; font-size: 15px; font-weight: 700; border-bottom: 1px solid var(--border-light); }
+  .ds-sheet-head button { width: 44px; height: 44px; margin-left: auto; border: 0; background: none; color: var(--text-muted); font-size: 16px; cursor: pointer; }
+  .dsl-body, .dsr-body { overscroll-behavior: contain; }
+
+  /* Easier to hit with a finger; phones zoom in on fields with text under 16px */
+  :is(.dsl, .dsr, .dst, .ds-apm-modal) :is(input:not([type="checkbox"], [type="range"], [type="color"]), select) { font-size: 16px; }
+  .dsl-accord-hdr { min-height: 48px; padding: 8px 16px; }
+  .dsl-accord-label { font-size: 14.5px; }
+  .dsl-accord-body { padding: 4px 16px 14px; }
+  .dsl-shapes { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .dsl-shape { letter-spacing: 0; font-size: 10.5px; text-transform: none; }
+  .dsl-text { min-height: 48px; }
+  .dsl-text-lbl { margin-bottom: 4px; font-size: 12px; }
+  .dsl-native-color { width: 42px; height: 42px; }
+  .dsl-color-hex { min-width: 0; height: 42px; }
+  .dsl-swatches { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
+  .dsl-swatch { width: 100%; height: 36px; border-radius: 9px; }
+  .dsl-gradients { grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  .dsl-img-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .dsl-upload p { font-size: 12.5px; }
+
+  .dsr-pane:not(.dsr-pane-ai, #dsrp-layers) { padding: 14px 16px; }
+  #dsrp-layers { padding: 0; }
+  .dsp-sec-title { font-size: 12px; letter-spacing: 0; text-transform: none; }
+  .dsp-row { gap: 10px; margin-bottom: 10px; }
+  .dsp-lbl, .dsp-lbl-w { font-size: 12px; text-transform: none; }
+  .dsp-inp, .dsp-chex, .dsp-font-sel { min-width: 0; height: 40px; border-radius: 10px; }
+  .dsp-inp-sm { max-width: none; }
+  .dsp-inp-xs { max-width: 64px; }
+  .dsp-cswatch { width: 40px; height: 40px; border-radius: 10px; }
+  .ds-no-fill { min-height: 40px; font-size: 13px; }
+  .ds-no-fill input { width: 18px; height: 18px; }
+  .dsp-slide-hdr, .dsp-slide-hdr span { font-size: 12.5px; text-transform: none; }
+  .dsp-slider { height: 32px; }
+  .dsp-toggles { flex: 1; gap: 8px; }
+  .dsp-tog { flex: 1 1 0; height: 40px; border-radius: 10px; font-size: 15px; }
+  .dsp-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .dsp-act { height: 42px; border-radius: 10px; font-size: 12px; }
+  .dsl-layer { min-height: 46px; padding: 0 6px 0 16px; }
+  .dsl-layer-name { font-size: 14px; }
+  .dsl-layer-vis { width: 44px; height: 44px; font-size: 14px; }
+  .dsai-char-preview { padding: 12px; }
+  .dsai-char-img { display: none; }
+  .dsai-char-sub, .dsai-section-title { font-size: 12.5px; letter-spacing: 0; text-transform: none; }
+  .dsai-open-btn { min-height: 42px; font-size: 14px; }
+  .dsai-quick-btn { min-height: 64px; font-size: 12.5px; }
+
+  /* The floating helper covers the canvas: only while you talk to it (AI > button) */
+  #guide-char-wrap:not(:has(> #guide-bubble[style*="block"])) { display: none !important; }
+  #guide-char-wrap { inset: auto 16px 72px auto !important; }
+  #guide-bubble { bottom: calc(100% + 16px) !important; top: auto !important; left: auto !important; right: 0 !important; width: min(300px, calc(100vw - 32px)); }
+
+  .ds-apm-overlay { align-items: flex-end; }
+  .ds-apm-modal { width: 100%; max-height: calc(100dvh - 32px); border: 0; border-radius: 22px 22px 0 0; padding-bottom: env(safe-area-inset-bottom); }
+  .ds-apm-title { font-size: 17px; }
+  .ds-apm-close { width: 40px; height: 40px; font-size: 14px; }
+  .ds-apm-options { flex-direction: column; gap: 10px; padding: 16px; }
+  .ds-apm-opt { flex: none !important; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 14px; padding: 12px 14px; align-items: center; text-align: left; }
+  .ds-apm-opt-icon { grid-row: 1 / 3; }
+  .ds-apm-opt-label { align-self: end; font-size: 14.5px; }
+  .ds-apm-opt-sub { align-self: start; font-size: 12.5px; }
+  .ds-apm-back-btn { min-height: 40px; padding: 0 14px; font-size: 13.5px; }
+  .ds-apm-inv-input { min-width: 0; height: 40px; }
+  .ds-apm-inv-item { flex-wrap: wrap; gap: 4px 12px; padding: 12px 16px; }
+  .ds-apm-inv-num, .ds-apm-inv-cust { font-size: 14px; }
+  .ds-apm-inv-amount { font-size: 13.5px; }
+  .ds-pdf-modal { min-width: 0; width: calc(100% - 48px); padding: 32px 24px; }
+  .ds-toast { bottom: 76px; max-width: calc(100vw - 32px); white-space: normal; text-align: center; }
+}
 </style>
 </head>
 <body>
@@ -711,6 +841,7 @@ input.dsp-slider { width: 100%; accent-color: var(--accent); cursor: pointer; }
 
   <!-- LEFT PANEL -->
   <div class="dsl">
+    <div class="ds-sheet-head"><span></span><button type="button" aria-label="Close" onclick="phoneSheet('')"><i class="fa fa-xmark"></i></button></div>
     <div class="dsl-tabs">
       <button class="dsl-tab on" data-tab="content" onclick="switchLeftTab('content',this)">
         <i class="fa fa-layer-group"></i> Content
@@ -907,8 +1038,18 @@ input.dsp-slider { width: 100%; accent-color: var(--accent); cursor: pointer; }
     </div>
   </div>
 
+  <!-- PHONE: opens the panels as a sheet -->
+  <div class="ds-phone-bar" id="dsPhoneBar">
+    <button type="button" data-sheet="content" aria-label="Add shapes, text or a background"><i class="fa fa-plus"></i>Add</button>
+    <button type="button" data-sheet="images" aria-label="Images"><i class="fa fa-images"></i>Images</button>
+    <button type="button" data-sheet="props" aria-label="Edit the selected item" disabled><i class="fa fa-sliders"></i>Edit</button>
+    <button type="button" data-sheet="layers" aria-label="Layers"><i class="fa fa-layer-group"></i>Layers</button>
+    <button type="button" data-sheet="ai" aria-label="AI assistant"><i class="fa fa-wand-magic-sparkles"></i>AI</button>
+  </div>
+
   <!-- RIGHT PANEL -->
   <div class="dsr">
+    <div class="ds-sheet-head"><span></span><button type="button" aria-label="Close" onclick="phoneSheet('')"><i class="fa fa-xmark"></i></button></div>
     <div class="dsr-tabs">
       <button class="dsr-tab on" data-rtab="props"  onclick="switchRightTab('props',this)">
         <i class="fa fa-sliders"></i> Properties
@@ -1251,7 +1392,7 @@ window.addEventListener('DOMContentLoaded', async function() {
             currentPage = Math.min(_proposalStartPage, pages.length - 1);
 
             document.getElementById('dsTitleInput').value = _proposalTitle;
-            document.title = _proposalTitle + ' — Design Studio';
+            document.title = _proposalTitle + ' - Design Studio';
         } else {
             // ── Single-page / company-profile ─────────────────────────
             designId   = d.id   ?? null;
@@ -1260,7 +1401,7 @@ window.addEventListener('DOMContentLoaded', async function() {
             designType = d.type   ?? '';
             canvasJson = d.canvas_json ?? null;
             document.getElementById('dsTitleInput').value = d.title ?? 'Untitled Design';
-            document.title = (d.title ?? 'Untitled Design') + ' — Design Studio';
+            document.title = (d.title ?? 'Untitled Design') + ' - Design Studio';
         }
     }
     isMultiPage = isMultiPage || (designType === 'company-profile');
@@ -1293,7 +1434,7 @@ if (window.electronAPI && window.electronAPI.onDesignChanged) {
     window.electronAPI.onDesignChanged(function(d) {
         if (d && Array.isArray(d.autoApplyCommands) && d.autoApplyCommands.length > 0) {
             console.log('[AI poster] design-changed: applying commands to existing window, count =', d.autoApplyCommands.length);
-            document.title = (d.title || 'Untitled Design') + ' — Design Studio';
+            document.title = (d.title || 'Untitled Design') + ' - Design Studio';
             window.__dsApplyAiCommands(d.autoApplyCommands)
                 .then(function() { console.log('[AI poster] design-changed: done'); })
                 .catch(function(e) { console.error('[AI poster] design-changed: failed:', e); });
@@ -1330,6 +1471,7 @@ function initEditor() {
 
     document.getElementById('dsPagesBar').style.display = '';
     document.getElementById('dsPageInd').style.display  = '';
+    initPhone();
 
     function afterLoad() {
         inHistory = false;
@@ -1426,6 +1568,77 @@ function switchRightTab(name, btn) {
 }
 function toggleAccord(id) {
     document.getElementById('accord-' + id).classList.toggle('open');
+}
+
+/* ──────────────────────────────────────────────────────────────
+   PHONE
+   ────────────────────────────────────────────────────────────── */
+var PHONE = window.matchMedia('(max-width: 640px)');
+var SHEET_TITLES = { content: 'Add', images: 'Images', props: 'Edit', layers: 'Layers', ai: 'AI assistant' };
+
+// Opens one panel above the tool bar; '' closes it.
+function phoneSheet(name) {
+    var left = name === 'content' || name === 'images';
+    if (name) {
+        if (left) switchLeftTab(name, document.querySelector('.dsl-tab[data-tab="' + name + '"]'));
+        else      switchRightTab(name, document.querySelector('.dsr-tab[data-rtab="' + name + '"]'));
+        document.querySelector((left ? '.dsl' : '.dsr') + ' > .ds-sheet-head > span').textContent = SHEET_TITLES[name];
+        document.body.dataset.sheet = name;
+    } else {
+        delete document.body.dataset.sheet;
+    }
+    document.querySelectorAll('#dsPhoneBar button').forEach(function(b){ b.classList.toggle('on', b.dataset.sheet === name); });
+    // The canvas has less or more room now: show the whole design, unless the user has zoomed
+    if (PHONE.matches && zoomFitted) edZoomFit();
+    requestAnimationFrame(function(){ canvas.calcOffset(); });
+}
+
+function initPhone() {
+    document.getElementById('dsPhoneBar').addEventListener('click', function(e){
+        var b = e.target.closest('button');
+        if (b) phoneSheet(document.body.dataset.sheet === b.dataset.sheet ? '' : b.dataset.sheet);
+    });
+
+    // Edit needs something selected
+    var editBtn = document.querySelector('#dsPhoneBar [data-sheet="props"]');
+    function syncEdit() {
+        editBtn.disabled = !canvas.getActiveObject();
+        if (editBtn.disabled && document.body.dataset.sheet === 'props') phoneSheet('');
+    }
+    canvas.on('selection:created', syncEdit);
+    canvas.on('selection:updated', syncEdit);
+    canvas.on('selection:cleared', syncEdit);
+
+    // Something was added: close the sheet to show it
+    canvas.on('object:added', function(){
+        var open = document.body.dataset.sheet;
+        if (!inHistory && PHONE.matches && (open === 'content' || open === 'images')) phoneSheet('');
+    });
+
+    // A finger on an empty part moves a zoomed design, instead of drawing a selection box
+    var area = document.getElementById('dsCanvasArea'), pan = null;
+    function syncSelection() { canvas.selection = !PHONE.matches; }
+    function point(e) { return (e.touches && e.touches[0]) || e; }
+    syncSelection();
+    PHONE.addEventListener('change', syncSelection);
+    canvas.on('mouse:down', function(opt){
+        if (!PHONE.matches || opt.target) return;
+        var p = point(opt.e);
+        pan = { x: p.clientX, y: p.clientY, left: area.scrollLeft, top: area.scrollTop };
+    });
+    canvas.on('mouse:move', function(opt){
+        if (!pan) return;
+        var p = point(opt.e);
+        area.scrollLeft = pan.left + pan.x - p.clientX;
+        area.scrollTop  = pan.top  + pan.y - p.clientY;
+    });
+    canvas.on('mouse:up', function(){ pan = null; });
+
+    // Export menu: tap to open, tap anywhere to close
+    document.addEventListener('click', function(e){
+        var wrap = document.querySelector('.dst-export-wrap');
+        wrap.classList.toggle('open', !!e.target.closest('.dst-export-wrap > .dst-btn-sec') && !wrap.classList.contains('open'));
+    });
 }
 
 /* ──────────────────────────────────────────────────────────────
@@ -2384,7 +2597,9 @@ function edAlignVCenter() { var o=getActive(); if(o){ canvas.centerObjectV(o); o
 /* ──────────────────────────────────────────────────────────────
    ZOOM
    ────────────────────────────────────────────────────────────── */
+var zoomFitted = true; // false once the user has zoomed
 function setZoom(level) {
+    zoomFitted = false;
     level = Math.max(0.1, Math.min(5, level));
     currentZoom = level;
     canvas.setZoom(level);
@@ -2396,7 +2611,9 @@ function edZoomIn()  { setZoom(currentZoom * 1.25); }
 function edZoomOut() { setZoom(currentZoom / 1.25); }
 function edZoomFit() {
     var area = document.getElementById('dsCanvasArea');
-    setZoom(Math.min((area.clientWidth-56)/designW, (area.clientHeight-56)/designH, 1));
+    var gap  = PHONE.matches ? 26 : 56;
+    setZoom(Math.min((area.clientWidth-gap)/designW, (area.clientHeight-gap)/designH, 1));
+    zoomFitted = true;
 }
 
 /* ──────────────────────────────────────────────────────────────
@@ -2428,6 +2645,7 @@ function selectLayerObj(idx) {
     document.querySelectorAll('.dsr-pane').forEach(function(p){ p.classList.remove('on'); });
     document.querySelector('[data-rtab="props"]').classList.add('on');
     document.getElementById('dsrp-props').classList.add('on');
+    if (PHONE.matches) phoneSheet('props');
 }
 function toggleLayerVis(e, idx) {
     e.stopPropagation();
@@ -2564,7 +2782,7 @@ function edExportPdf() {
             requestAnimationFrame(function() { canvas.calcOffset(); });
             setBar(100);
             doc.save(title + '.pdf');
-            showToast('PDF exported — ' + total + (total === 1 ? ' page' : ' pages'), 'ok');
+            showToast('PDF exported - ' + total + (total === 1 ? ' page' : ' pages'), 'ok');
             setTimeout(function() { overlay.classList.remove('on'); setBar(0); }, 600);
         };
 
@@ -2583,7 +2801,7 @@ function edExportPdf() {
    ────────────────────────────────────────────────────────────── */
 function edSave() {
     if (isProposal) { edSaveProposal(); return; }
-    if (!designId) { showToast('No design ID — cannot save.', 'err'); return; }
+    if (!designId) { showToast('No design ID - cannot save.', 'err'); return; }
 
     var btn = document.getElementById('dsSaveBtn');
     btn.disabled = true;
@@ -2598,7 +2816,7 @@ function edSave() {
     .then(function(res) {
         if (res.status >= 200 && res.status < 300) {
             showToast('Design saved!', 'ok');
-            document.title = body.title + ' — Design Studio';
+            document.title = body.title + ' - Design Studio';
         } else {
             throw new Error((res.body && res.body.message) || 'Server error ' + res.status);
         }
@@ -2632,7 +2850,7 @@ function edSaveProposal() {
             showToast(failed.length + ' page(s) failed to save.', 'err');
         } else {
             showToast('All ' + pages.length + ' pages saved!', 'ok');
-            document.title = _proposalTitle + ' — Design Studio';
+            document.title = _proposalTitle + ' - Design Studio';
         }
     }).catch(function(err) {
         showToast('Save failed: ' + (err.message || 'please try again.'), 'err');
@@ -3004,7 +3222,7 @@ function dsaiExecuteCommand(cmd) {
     <img id="guide-char-img" src="img/animtors.gif" alt="AI design assistant" draggable="false">
     <button id="guide-char-dismiss" title="Hide assistant"><i class="fa fa-xmark"></i></button>
     <!-- Voice Worker active mic badge -->
-    <div id="ds-voice-badge" title="Voice Worker active — click to stop" style="display:none"><i class="fa fa-microphone"></i></div>
+    <div id="ds-voice-badge" title="Voice Worker active - click to stop" style="display:none"><i class="fa fa-microphone"></i></div>
   </div>
 </div>
 

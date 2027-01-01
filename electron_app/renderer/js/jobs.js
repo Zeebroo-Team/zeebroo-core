@@ -177,7 +177,19 @@
   // Left nav jumps to a section; the active item follows the scroll.
   function bindSectionNav(el, content) {
     const navBtns = [...el.querySelectorAll('.jt-nav-item')];
-    const setActive = sec => navBtns.forEach(b => b.classList.toggle('active', b.dataset.sec === sec));
+    let shown = null;
+    const setActive = sec => {
+      navBtns.forEach(b => b.classList.toggle('active', b.dataset.sec === sec));
+      // On a phone the sections are one swipe row: keep the current one in sight
+      const btn = navBtns.find(b => b.dataset.sec === sec);
+      if (sec === shown || !btn || !PHONE_SCREEN.matches) return;
+      shown = sec;
+      let bar = btn.parentElement;
+      while (bar && bar !== el && bar.scrollWidth <= bar.clientWidth + 1) bar = bar.parentElement;
+      if (!bar || bar === el) return;
+      const at = btn.getBoundingClientRect(), box = bar.getBoundingClientRect();
+      bar.scrollLeft += at.left - box.left - (box.width - at.width) / 2;
+    };
     navBtns.forEach(b => b.addEventListener('click', () => {
       const target = content.querySelector(`.jt-sec[data-sec="${b.dataset.sec}"]`);
       if (target) content.scrollTo({ top: target.offsetTop - 12, behavior: 'smooth' });

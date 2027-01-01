@@ -3302,6 +3302,11 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 <!-- Web app on a phone -->
 <link rel="stylesheet" href="css/phone.css">
 <link rel="stylesheet" href="css/phone-dialogs.css">
+<link rel="stylesheet" href="css/phone-finance.css">
+<link rel="stylesheet" href="css/phone-sales.css">
+<link rel="stylesheet" href="css/phone-design.css">
+<link rel="stylesheet" href="css/phone-services.css">
+<link rel="stylesheet" href="css/phone-customers.css">
 <script src="js/react.min.js"></script>
 <script src="js/react-dom.min.js"></script>
 <script src="js/reactflow.umd.js"></script>
@@ -6548,14 +6553,16 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 
         <!-- Period selector -->
         <div class="sal-period-bar">
+          <div class="sal-hist-periods">
           <button class="sal-period-btn active" data-period="30">30 days</button>
           <button class="sal-period-btn" data-period="7">7 days</button>
           <button class="sal-period-btn" data-period="90">90 days</button>
           <button class="sal-period-btn" data-period="month">This Month</button>
           <button class="sal-period-btn" data-period="custom">Custom</button>
+          </div>
           <div class="sal-date-range" id="sal-date-range" style="display:none">
             <input type="date" id="sal-hist-date-from" class="sal-date-input">
-            <span style="color:var(--text-muted);font-size:12px">—</span>
+            <span style="color:var(--text-muted);font-size:12px">-</span>
             <input type="date" id="sal-hist-date-to" class="sal-date-input">
             <button class="sal-date-apply" id="sal-hist-date-apply"><i class="fa fa-check"></i> Apply</button>
           </div>
@@ -10657,22 +10664,22 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <div class="lm-stats-bar">
           <div class="lm-stat-item">
             <span class="lm-stat-label"><i class="fa fa-users"></i> Total</span>
-            <span class="lm-stat-val" id="emp-total-count">—</span>
+            <span class="lm-stat-val" id="emp-total-count">-</span>
           </div>
           <div class="lm-stat-sep"></div>
           <div class="lm-stat-item">
             <span class="lm-stat-label"><i class="fa fa-user-tie"></i> Full Time</span>
-            <span class="lm-stat-val" id="emp-full-time-count">—</span>
+            <span class="lm-stat-val" id="emp-full-time-count">-</span>
           </div>
           <div class="lm-stat-sep"></div>
           <div class="lm-stat-item">
             <span class="lm-stat-label"><i class="fa fa-user-clock"></i> Part Time</span>
-            <span class="lm-stat-val" id="emp-part-time-count">—</span>
+            <span class="lm-stat-val" id="emp-part-time-count">-</span>
           </div>
           <div class="lm-stat-sep"></div>
           <div class="lm-stat-item">
             <span class="lm-stat-label"><i class="fa fa-file-signature"></i> Contract</span>
-            <span class="lm-stat-val" id="emp-contract-count">—</span>
+            <span class="lm-stat-val" id="emp-contract-count">-</span>
           </div>
         </div>
 
@@ -10701,7 +10708,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <div class="inv-thumb-ph inv-thumb-lg"><i class="fa fa-user"></i></div>
           </div>
           <div class="inv-hero-info">
-            <div class="inv-hero-name"   id="emp-detail-name">—</div>
+            <div class="inv-hero-name"   id="emp-detail-name">-</div>
             <div class="inv-hero-meta"   id="emp-detail-meta"></div>
             <div class="inv-hero-badges" id="emp-detail-badges"></div>
           </div>
@@ -10746,7 +10753,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <div class="lm-stats-bar">
           <div class="lm-stat-item">
             <span class="lm-stat-label"><i class="fa fa-sitemap"></i> Departments</span>
-            <span class="lm-stat-val" id="dept-total-count">—</span>
+            <span class="lm-stat-val" id="dept-total-count">-</span>
           </div>
         </div>
 
@@ -10774,7 +10781,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <div class="inv-thumb-ph inv-thumb-lg" style="color:#9c6ef7"><i class="fa fa-sitemap"></i></div>
           </div>
           <div class="inv-hero-info">
-            <div class="inv-hero-name"   id="dept-detail-name">—</div>
+            <div class="inv-hero-name"   id="dept-detail-name">-</div>
             <div class="inv-hero-meta"   id="dept-detail-meta"></div>
             <div class="inv-hero-badges" id="dept-detail-badges"></div>
           </div>
@@ -10815,7 +10822,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <div class="lm-stats-bar">
           <div class="lm-stat-item">
             <span class="lm-stat-label"><i class="fa fa-coins"></i> Allowance Types</span>
-            <span class="lm-stat-val" id="at-total-count">—</span>
+            <span class="lm-stat-val" id="at-total-count">-</span>
           </div>
         </div>
 
@@ -10844,12 +10851,12 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <div class="lm-stats-bar">
           <div class="lm-stat-item">
             <span class="lm-stat-label"><i class="fa fa-umbrella-beach"></i> Leave Rules</span>
-            <span class="lm-stat-val" id="lr-total-count">—</span>
+            <span class="lm-stat-val" id="lr-total-count">-</span>
           </div>
           <div class="lm-stat-sep"></div>
           <div class="lm-stat-item">
             <span class="lm-stat-label"><i class="fa fa-star"></i> Default Rule</span>
-            <span class="lm-stat-val" id="lr-default-name">—</span>
+            <span class="lm-stat-val" id="lr-default-name">-</span>
           </div>
         </div>
 
@@ -10878,7 +10885,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <div class="lm-stats-bar">
           <div class="lm-stat-item">
             <span class="lm-stat-label"><i class="fa fa-id-badge"></i> Positions</span>
-            <span class="lm-stat-val" id="pos-total-count">—</span>
+            <span class="lm-stat-val" id="pos-total-count">-</span>
           </div>
         </div>
 
@@ -10908,7 +10915,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <div class="att-range-bar">
             <div class="att-period">
               <button class="att-nav-btn" id="att-range-prev" title="Previous period"><i class="fa fa-chevron-left"></i></button>
-              <div class="att-range-label" id="att-range-label">—</div>
+              <div class="att-range-label" id="att-range-label">-</div>
               <button class="att-nav-btn" id="att-range-next" title="Next period"><i class="fa fa-chevron-right"></i></button>
             </div>
             <div class="att-presets" role="tablist">
@@ -11003,12 +11010,12 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <div class="lm-stats-bar">
             <div class="lm-stat-item">
               <span class="lm-stat-label"><i class="fa fa-clock"></i> Pending Approval</span>
-              <span class="lm-stat-val" id="lv-pending-count">—</span>
+              <span class="lm-stat-val" id="lv-pending-count">-</span>
             </div>
             <div class="lm-stat-sep"></div>
             <div class="lm-stat-item">
               <span class="lm-stat-label"><i class="fa fa-umbrella-beach"></i> On Leave Today</span>
-              <span class="lm-stat-val" id="lv-today-count">—</span>
+              <span class="lm-stat-val" id="lv-today-count">-</span>
             </div>
           </div>
 
@@ -11038,17 +11045,17 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <div class="lm-stats-bar" id="payroll-stats-bar">
           <div class="lm-stat-item">
             <span class="lm-stat-label"><i class="fa fa-pen-to-square"></i> Draft</span>
-            <span class="lm-stat-val" id="payroll-draft-count">—</span>
+            <span class="lm-stat-val" id="payroll-draft-count">-</span>
           </div>
           <div class="lm-stat-sep"></div>
           <div class="lm-stat-item">
             <span class="lm-stat-label"><i class="fa fa-calculator"></i> Computed</span>
-            <span class="lm-stat-val" id="payroll-computed-count">—</span>
+            <span class="lm-stat-val" id="payroll-computed-count">-</span>
           </div>
           <div class="lm-stat-sep"></div>
           <div class="lm-stat-item">
             <span class="lm-stat-label"><i class="fa fa-lock"></i> Finalized</span>
-            <span class="lm-stat-val" id="payroll-finalized-count">—</span>
+            <span class="lm-stat-val" id="payroll-finalized-count">-</span>
           </div>
         </div>
 
@@ -11076,7 +11083,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <div class="inv-thumb-ph inv-thumb-lg"><i class="fa fa-money-check-dollar"></i></div>
           </div>
           <div class="inv-hero-info">
-            <div class="inv-hero-name"   id="pd-cycle-name">—</div>
+            <div class="inv-hero-name"   id="pd-cycle-name">-</div>
             <div class="inv-hero-meta"   id="pd-cycle-meta"></div>
             <div class="inv-hero-badges" id="pd-cycle-badges"></div>
           </div>
@@ -11129,7 +11136,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <div class="inv-thumb-ph inv-thumb-lg"><i class="fa fa-sliders"></i></div>
           </div>
           <div class="inv-hero-info">
-            <div class="inv-hero-name"   id="rs-hero-name">—</div>
+            <div class="inv-hero-name"   id="rs-hero-name">-</div>
             <div class="inv-hero-meta"   id="rs-hero-meta"></div>
             <div class="inv-hero-badges" id="rs-hero-badges"></div>
           </div>
@@ -11388,13 +11395,13 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
               <div class="svc-form-group">
                 <label class="svc-form-label">Service</label>
                 <select id="svc-req-f-service" class="svc-form-input">
-                  <option value="">— None —</option>
+                  <option value="">None</option>
                 </select>
               </div>
               <div class="svc-form-group" id="svc-req-f-project-row">
                 <label class="svc-form-label"><i class="fa fa-diagram-project" style="margin-right:4px;opacity:.6"></i>Project</label>
                 <select id="svc-req-f-project" class="svc-form-input">
-                  <option value="">— None —</option>
+                  <option value="">None</option>
                 </select>
               </div>
             </div>
@@ -11532,7 +11539,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
               <div class="svc-form-group">
                 <label class="svc-form-label">Select Project <span class="svc-form-req">*</span></label>
                 <select id="svc-start-task-project" class="svc-form-input">
-                  <option value="">— Select project —</option>
+                  <option value="">Select project</option>
                 </select>
               </div>
 
@@ -11622,7 +11629,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
                 <div class="po-field">
                   <label class="po-field-label">Price <span class="po-required">*</span></label>
                   <div class="svc-form-prefix-wrap">
-                    <span class="svc-form-prefix" id="svc-form-currency">—</span>
+                    <span class="svc-form-prefix" id="svc-form-currency">-</span>
                     <input type="number" id="svc-form-price" class="po-field-input svc-form-input--prefix" placeholder="0.00" min="0" step="0.01">
                   </div>
                 </div>
@@ -11633,14 +11640,14 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
                 <div class="po-field">
                   <label class="po-field-label">Cost Price</label>
                   <div class="svc-form-prefix-wrap">
-                    <span class="svc-form-prefix" id="svc-form-currency-cost">—</span>
+                    <span class="svc-form-prefix" id="svc-form-currency-cost">-</span>
                     <input type="number" id="svc-form-cost-price" class="po-field-input svc-form-input--prefix" placeholder="0.00" min="0" step="0.01">
                   </div>
                 </div>
                 <div class="po-field">
                   <label class="po-field-label">Wholesale Price</label>
                   <div class="svc-form-prefix-wrap">
-                    <span class="svc-form-prefix" id="svc-form-currency-wholesale">—</span>
+                    <span class="svc-form-prefix" id="svc-form-currency-wholesale">-</span>
                     <input type="number" id="svc-form-wholesale-price" class="po-field-input svc-form-input--prefix" placeholder="0.00" min="0" step="0.01">
                   </div>
                 </div>
@@ -11975,7 +11982,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
     </div>
 
     <!-- ── Design Studio Panel ──────────────────────────────────── -->
-    <div class="content-panel" id="panel-design" style="flex-direction:column;background:#fff">
+    <div class="content-panel" id="panel-design" style="flex-direction:column;background:var(--surface)">
 
       <!-- Type filter subnav -->
       <div class="fin-subnav">
@@ -12005,7 +12012,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           </div>
           <div class="dst-hero-content">
             <div class="dst-hero-title">What will you design today?</div>
-            <div class="dst-hero-sub">Letterheads, business cards, social posts and proposals — all in one place.</div>
+            <div class="dst-hero-sub">Letterheads, business cards, social posts and proposals - all in one place.</div>
             <div class="dst-hero-search">
               <i class="fa fa-magnifying-glass"></i>
               <input type="text" id="dst-hero-search" placeholder="Search your designs…">
@@ -12681,7 +12688,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <div class="dst-stats">
             <div class="dst-stat-card" style="--dst-a:#6366f1">
               <div class="dst-stat-icon"><i class="fa fa-layer-group"></i></div>
-              <div><div class="dst-stat-val" id="dst-total-count">—</div><div class="dst-stat-label">Total Designs</div></div>
+              <div><div class="dst-stat-val" id="dst-total-count">-</div><div class="dst-stat-label">Total Designs</div></div>
             </div>
             <div class="dst-stat-card" style="--dst-a:#ec4899">
               <div class="dst-stat-icon"><i class="fa fa-share-nodes"></i></div>
@@ -12713,11 +12720,11 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <div class="dst-tips">
             <div class="dst-tip-note dst-tip-yellow">
               <span class="dst-tip-pin"></span>
-              <p>Keep your palette to 3 colors — it reads cleaner and prints truer.</p>
+              <p>Keep your palette to 3 colors - it reads cleaner and prints truer.</p>
             </div>
             <div class="dst-tip-note dst-tip-pink">
               <span class="dst-tip-pin"></span>
-              <p>White space isn't empty — it's what makes the important things stand out.</p>
+              <p>White space isn't empty - it's what makes the important things stand out.</p>
             </div>
             <div class="dst-tip-note dst-tip-blue">
               <span class="dst-tip-pin"></span>
@@ -12725,15 +12732,15 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             </div>
             <div class="dst-tip-note dst-tip-green">
               <span class="dst-tip-pin"></span>
-              <p>Save often — every version is a new sheet in your sketchbook.</p>
+              <p>Save often - every version is a new sheet in your sketchbook.</p>
             </div>
             <div class="dst-tip-note dst-tip-purple">
               <span class="dst-tip-pin"></span>
-              <p>Contrast draws the eye — let one element be the loudest thing on the page.</p>
+              <p>Contrast draws the eye - let one element be the loudest thing on the page.</p>
             </div>
             <div class="dst-tip-note dst-tip-orange">
               <span class="dst-tip-pin"></span>
-              <p>Flip it upside down — mistakes hide in familiar shapes, not unfamiliar ones.</p>
+              <p>Flip it upside down - mistakes hide in familiar shapes, not unfamiliar ones.</p>
             </div>
           </div>
         </div>
@@ -12747,40 +12754,40 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
               <svg class="dst-chalk-doodle dst-chalk-3" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M24 6C13 6 5 14 6 24c1 8 8 10 11 8 2-1 1-4-1-5-2-1-2-4 1-5 8-2 17 2 21-4 3-4 0-9-5-11-2-1-5-1-8-1z"/></svg>
             </div>
             <p class="dst-quote-text">&ldquo;Design is intelligence made visible.&rdquo;</p>
-            <span class="dst-quote-author">— Alina Wheeler</span>
+            <span class="dst-quote-author">Alina Wheeler</span>
           </div>
         </div>
 
-      </div>
-
-      <!-- Singleton designs — one per business, always at the top -->
-      <div class="ds-singletons" style="display:none">
-        <div class="ds-singleton-card" id="ds-singleton-letterhead">
-          <div class="ds-singleton-icon" style="background:#6366f120;color:#6366f1"><i class="fa fa-file-lines"></i></div>
-          <div class="ds-singleton-info">
-            <div class="ds-singleton-title">Letterhead</div>
-            <div class="ds-singleton-sub">Official document template for your business</div>
-          </div>
-          <div class="ds-singleton-right">
-            <span class="ds-singleton-badge ds-singleton-badge-new" id="ds-singleton-status-letterhead"><i class="fa fa-plus"></i> Create</span>
-            <i class="fa fa-arrow-right ds-singleton-arrow"></i>
-          </div>
-        </div>
-        <div class="ds-singleton-card" id="ds-singleton-company-profile">
-          <div class="ds-singleton-icon" style="background:#0ea5e920;color:#0ea5e9"><i class="fa fa-building"></i></div>
-          <div class="ds-singleton-info">
-            <div class="ds-singleton-title">Business Profile</div>
-            <div class="ds-singleton-sub">Showcase your business with a professional profile</div>
-          </div>
-          <div class="ds-singleton-right">
-            <span class="ds-singleton-badge ds-singleton-badge-new" id="ds-singleton-status-company-profile"><i class="fa fa-plus"></i> Create</span>
-            <i class="fa fa-arrow-right ds-singleton-arrow"></i>
-          </div>
-        </div>
       </div>
 
       <!-- ── Designs list view ── -->
       <div id="ds-list-view" style="display:none;flex-direction:column;flex:1;overflow:hidden">
+
+        <!-- Singleton designs — one per business, always at the top -->
+        <div class="ds-singletons" style="display:none">
+          <div class="ds-singleton-card" id="ds-singleton-letterhead">
+            <div class="ds-singleton-icon" style="background:#6366f120;color:#6366f1"><i class="fa fa-file-lines"></i></div>
+            <div class="ds-singleton-info">
+              <div class="ds-singleton-title">Letterhead</div>
+              <div class="ds-singleton-sub">Official document template for your business</div>
+            </div>
+            <div class="ds-singleton-right">
+              <span class="ds-singleton-badge ds-singleton-badge-new" id="ds-singleton-status-letterhead"><i class="fa fa-plus"></i> Create</span>
+              <i class="fa fa-arrow-right ds-singleton-arrow"></i>
+            </div>
+          </div>
+          <div class="ds-singleton-card" id="ds-singleton-company-profile">
+            <div class="ds-singleton-icon" style="background:#0ea5e920;color:#0ea5e9"><i class="fa fa-building"></i></div>
+            <div class="ds-singleton-info">
+              <div class="ds-singleton-title">Business Profile</div>
+              <div class="ds-singleton-sub">Showcase your business with a professional profile</div>
+            </div>
+            <div class="ds-singleton-right">
+              <span class="ds-singleton-badge ds-singleton-badge-new" id="ds-singleton-status-company-profile"><i class="fa fa-plus"></i> Create</span>
+              <i class="fa fa-arrow-right ds-singleton-arrow"></i>
+            </div>
+          </div>
+        </div>
 
         <!-- toolbar -->
         <div class="finance-toolbar">
@@ -12797,7 +12804,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <div class="lm-stats-bar">
           <div class="lm-stat-item">
             <span class="lm-stat-label"><i class="fa fa-layer-group"></i> Total Designs</span>
-            <span class="lm-stat-val" id="ds-total-count">—</span>
+            <span class="lm-stat-val" id="ds-total-count">-</span>
           </div>
           <div class="lm-stat-item lm-stat-sep-before">
             <span class="lm-stat-label"><i class="fa fa-share-nodes"></i> Social Media</span>
@@ -12927,7 +12934,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <!-- Title -->
           <div class="bill-section">
             <div class="bsec-hdr">
-              <span class="bsec-icon" style="--si:#6366f120;--sb:#6366f1"><i class="fa fa-pen"></i></span>
+              <span class="bsec-icon" style="--si:#6366f1;--sb:#6366f120"><i class="fa fa-pen"></i></span>
               <span class="bsec-title">Design Title</span>
             </div>
             <div class="bf-group">
@@ -12939,7 +12946,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <!-- Type + Preset -->
           <div class="bill-section">
             <div class="bsec-hdr">
-              <span class="bsec-icon" style="--si:#0ea5e920;--sb:#0ea5e9"><i class="fa fa-shapes"></i></span>
+              <span class="bsec-icon" style="--si:#0ea5e9;--sb:#0ea5e920"><i class="fa fa-shapes"></i></span>
               <span class="bsec-title">Type &amp; Size</span>
             </div>
             <div class="bf-row-2">
@@ -12949,6 +12956,8 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
                   <option value="">Custom</option>
                   <option value="social-media">Social Media</option>
                   <option value="business-card">Business Card</option>
+                  <option value="sales-campaign">Sales Campaign</option>
+                  <option value="hire-designer">Hire a Designer</option>
                 </select>
               </div>
               <div>
@@ -16042,6 +16051,11 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
 
         <div class="mac-detail jt-content ecom-settings ecom-setup-content" id="ecom-design-content">
           <section class="ecom-sec active" data-dpane="build">
+            <!-- Phones: the options and the live preview take turns (hidden on bigger screens) -->
+            <div class="crm-rep-ranges bp-seg ecom-dview" role="group" aria-label="Show">
+              <button type="button" class="active" data-dview="design"><i class="fa fa-sliders"></i> Design</button>
+              <button type="button" data-dview="preview"><i class="fa fa-eye"></i> Preview</button>
+            </div>
             <div class="ecom-build">
               <div class="ecom-build-main">
                 <div id="ecom-tpl-alert" class="svc-form-alert" style="display:none"></div>
@@ -19388,7 +19402,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <input type="text" id="dc-name" class="bf-input" placeholder="e.g. Operations, Finance" maxlength="255">
         </div>
         <p style="font-size:12px;color:var(--text-muted);margin:8px 0 0">
-          Teams, divisions, or sites — used when registering employees. Names are unique per business.
+          Teams, divisions, or sites - used when registering employees. Names are unique per business.
         </p>
       </div>
     </div>
@@ -19475,7 +19489,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           </div>
         </div>
         <p style="font-size:12px;color:var(--text-muted);margin:8px 0 0">
-          Monthly basic salary band for this department — indicative only. Leave a field empty for no limit.
+          Monthly basic salary band for this department - indicative only. Leave a field empty for no limit.
         </p>
       </div>
     </div>
@@ -19536,7 +19550,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
     </div>
     <div class="bill-modal-body">
      <div class="bill-section" style="padding-bottom:20px">
-      <p class="bf-hint" style="margin:0 0 10px">Working days where an employee has <strong>no attendance record and no leave</strong>. Choose what each day should be — paid leave is deducted from the employee's balance.</p>
+      <p class="bf-hint" style="margin:0 0 10px">Working days where an employee has <strong>no attendance record and no leave</strong>. Choose what each day should be - paid leave is deducted from the employee's balance.</p>
       <div class="ag-filters">
         <div class="bf-group" style="margin:0">
           <label class="bf-label">FROM</label>
@@ -19557,7 +19571,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <span id="ag-count"></span>
         <label>Set all to
           <select id="ag-bulk-action" class="bf-input" style="width:auto;display:inline-block;margin-left:6px">
-            <option value="">— choose —</option>
+            <option value="">Choose</option>
             <option value="suggested">Suggested</option>
             <option value="casual">Casual leave</option>
             <option value="annual">Annual leave</option>
@@ -20006,7 +20020,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <div class="bf-group">
             <label class="bf-label">COMPONENT TYPE <span class="bf-req">*</span></label>
             <select id="rc-type" class="bf-input">
-              <option value="">— select —</option>
+              <option value="">Select</option>
               <option value="earning">Earning</option>
               <option value="deduction">Deduction</option>
               <option value="statutory">Statutory</option>
@@ -20018,7 +20032,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <div class="bf-group">
             <label class="bf-label">CALCULATION MODE <span class="bf-req">*</span></label>
             <select id="rc-mode" class="bf-input">
-              <option value="">— select —</option>
+              <option value="">Select</option>
               <option value="fixed">Fixed Amount</option>
               <option value="percentage">Percentage</option>
               <option value="slab">Progressive Slab</option>
@@ -20121,7 +20135,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <div class="bf-group">
             <label class="bf-label">MONTH <span class="bf-req">*</span></label>
             <select id="pc-month" class="bf-input">
-              <option value="">— select month —</option>
+              <option value="">Select month</option>
               <option value="1">January</option>
               <option value="2">February</option>
               <option value="3">March</option>
@@ -20160,7 +20174,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <div class="bf-group">
           <label class="bf-label">PAYROLL RULE SET <span class="bf-req">*</span></label>
           <select id="pc-rule-set" class="bf-input">
-            <option value="">— select rule set —</option>
+            <option value="">Select rule set</option>
           </select>
           <p class="bf-hint">Controls how earnings and deductions are calculated for this cycle.</p>
         </div>
@@ -20301,12 +20315,12 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
           <div>
             <label class="bf-label">Deduct From Account <span class="bf-req">*</span></label>
             <select id="pp-account" class="bf-input">
-              <option value="">— select account —</option>
+              <option value="">Select account</option>
             </select>
           </div>
           <div style="margin-top:10px;padding:12px;background:var(--bg-subtle,#f8f9fa);border-radius:8px;display:flex;align-items:center;justify-content:space-between">
             <span style="font-size:13px;color:var(--text-muted)"><i class="fa fa-coins"></i> Total Net Pay</span>
-            <strong id="pp-total-net" style="font-size:16px;color:var(--accent)">—</strong>
+            <strong id="pp-total-net" style="font-size:16px;color:var(--accent)">-</strong>
           </div>
         </div>
       </div>
@@ -23925,7 +23939,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
       <div class="ds-email-hd-icon"><i class="fa fa-envelope"></i></div>
       <div class="ds-email-hd-text">
         <h3>Send Design as Email</h3>
-        <p id="ds-email-design-name">—</p>
+        <p id="ds-email-design-name">-</p>
       </div>
       <button class="psm-close" id="ds-email-close"><i class="fa fa-xmark"></i></button>
     </div>
@@ -23936,7 +23950,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
       <span class="ds-email-label">Recipient</span>
       <div class="ds-email-row">
         <select id="ds-email-customer" class="ds-email-select" style="flex:1">
-          <option value="">— Select a customer —</option>
+          <option value="">Select a customer</option>
         </select>
         <span class="ds-email-or">or</span>
         <input type="email" id="ds-email-addr" class="ds-email-input" placeholder="Enter email address" style="flex:1">
@@ -29069,7 +29083,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         </div>
 
         <div id="saw-new-item-form" class="qt-card" style="display:none;margin-top:10px;padding:14px">
-          <p class="psw-hint" style="margin:0 0 10px">Choose what you're creating — it opens the full form, then adds it to this sale.</p>
+          <p class="psw-hint" style="margin:0 0 10px">Choose what you're creating - it opens the full form, then adds it to this sale.</p>
           <div class="saw-newitem-type">
             <button type="button" class="saw-newitem-type-btn" id="saw-newitem-open-product"><i class="fa fa-box"></i> New Product</button>
             <button type="button" class="saw-newitem-type-btn" id="saw-newitem-open-service"><i class="fa fa-screwdriver-wrench"></i> New Service</button>
@@ -29105,7 +29119,7 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <div class="qt-field" id="saw-payment-wrap" style="display:none">
               <label class="qt-label">Payment Method</label>
               <select id="saw-f-payment" class="qt-select">
-                <option value="">— Select method —</option>
+                <option value="">Select method</option>
                 <option value="cash">Cash</option>
                 <option value="card">Card</option>
                 <option value="bank_transfer">Bank Transfer</option>
