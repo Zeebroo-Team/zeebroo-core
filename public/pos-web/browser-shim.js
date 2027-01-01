@@ -45,8 +45,61 @@
   // token the user is already signed in, so that login form would only flash
   // for a moment. Cover the page with a loader instead, and take it away once
   // the app has picked a screen (it sets #login-screen's inline display).
+
+  // A grey outline of the app, shown while it opens (a refresh). The sizes follow
+  // --titlebar-h, --tabroW-h, --ribbon-body-h and --statusbar-h in css/ribbon.css,
+  // and the 640px is PHONE_SCREEN in js/app.js.
+  function skeletonHtml() {
+    function bars(n, cls) { return new Array(n + 1).join('<i class="' + cls + '"></i>'); }
+    var sidebar = readConfig().layout_mode === 'sidebar';
+    var cashier = false; // a cashier has no ribbon (the app keeps its last /me answer here)
+    try { cashier = !!readJson('zb_features_cache', null).me.body.data.is_cashier; } catch (_) {}
+    var card = '<div class="sk-card"><i class="sk-icon"></i><i class="sk-line"></i><i class="sk-line sk-short"></i></div>';
+
+    return '<div class="sk-top"><i class="sk-logo"></i><i class="sk-name"></i><span></span><i class="sk-pill sk-wide"></i><i class="sk-pill"></i><i class="sk-round"></i></div>' +
+      (cashier ? '' :
+        (sidebar ? '' : '<div class="sk-tabs">' + bars(9, 'sk-tab') + '</div>') +
+        '<div class="sk-ribbon' + (sidebar ? ' sk-low' : '') + '">' + bars(8, 'sk-tool') + '</div>') +
+      '<div class="sk-main">' +
+        (sidebar && !cashier ? '<div class="sk-side">' + bars(10, 'sk-nav') + '</div>' : '') +
+        '<div class="sk-body"><div class="sk-grid">' + new Array(11).join(card) + '</div></div>' +
+      '</div>' +
+      '<div class="sk-status"></div>';
+  }
+
+  function skeletonCss(dark) {
+    var bg = dark ? '#1a1b2e' : '#f0f2f5', surface = dark ? '#22233a' : '#fff';
+    var line = dark ? '#353658' : '#e5e7eb', bone = dark ? '#33344c' : '#e4e7ed';
+    return '#zb-boot.zb-skel{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:0;background:' + bg + '}' +
+      '#zb-boot.zb-skel *{box-sizing:border-box}' +
+      '.zb-skel i{display:block;flex-shrink:0;border-radius:6px;background:' + bone + ';animation:zb-pulse 1.4s ease-in-out infinite alternate}' +
+      '.zb-skel .sk-top,.zb-skel .sk-tabs,.zb-skel .sk-ribbon{display:flex;align-items:center;flex-shrink:0;padding:0 12px;overflow:hidden;background:' + surface + '}' +
+      '.zb-skel .sk-top{height:40px;gap:10px}.zb-skel .sk-top span{flex:1}' +
+      '.zb-skel .sk-logo{width:28px;height:28px}.zb-skel .sk-name{width:84px;height:12px}' +
+      '.zb-skel .sk-pill{width:110px;height:24px;border-radius:12px}.zb-skel .sk-wide{width:160px}' +
+      '.zb-skel .sk-round{width:26px;height:26px;border-radius:50%}' +
+      '.zb-skel .sk-tabs{height:32px;gap:24px}.zb-skel .sk-tab{width:58px;height:11px}' +
+      '.zb-skel .sk-ribbon{height:98px;gap:26px;border-top:1px solid ' + line + ';border-bottom:1px solid ' + line + '}' +
+      '.zb-skel .sk-tool{width:52px;height:56px}' +
+      '.zb-skel .sk-low{height:44px}.zb-skel .sk-low .sk-tool{width:84px;height:22px}' +
+      '.zb-skel .sk-main{flex:1;min-height:0;display:flex}' +
+      '.zb-skel .sk-side{width:248px;flex-shrink:0;padding:18px 14px;overflow:hidden;background:' + surface + ';border-right:1px solid ' + line + '}' +
+      '.zb-skel .sk-nav{height:18px;margin-bottom:18px}' +
+      '.zb-skel .sk-body{flex:1;min-width:0;padding:18px;overflow:hidden}' +
+      '.zb-skel .sk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px}' +
+      '.zb-skel .sk-card{height:136px;padding:14px;border:1px solid ' + line + ';border-radius:10px;background:' + surface + '}' +
+      '.zb-skel .sk-icon{width:32px;height:32px;margin-bottom:18px}' +
+      '.zb-skel .sk-line{width:80%;height:11px;margin-bottom:10px}.zb-skel .sk-short{width:50%}' +
+      '.zb-skel .sk-status{height:22px;flex-shrink:0;background:#4e8ef7}' +
+      '@keyframes zb-pulse{from{opacity:1}to{opacity:.5}}' +
+      '@media (max-width:640px){.zb-skel .sk-tabs,.zb-skel .sk-ribbon,.zb-skel .sk-side,.zb-skel .sk-pill,.zb-skel .sk-status{display:none}' +
+        '.zb-skel .sk-top{height:56px;background:' + bg + '}.zb-skel .sk-grid{grid-template-columns:1fr 1fr}}' +
+      '@media (prefers-reduced-motion:reduce){.zb-skel i{animation:none}}';
+  }
+
   // showLoader(text) covers the page and returns a finish() that removes it.
-  function showLoader(text) {
+  // With skeleton it shows the outline of the app, and the text is only read aloud.
+  function showLoader(text, skeleton) {
     var dark = !!readConfig().dark_mode;
     var root = document.documentElement;
     root.classList.add('zb-booting');
@@ -63,15 +116,22 @@
       '#zb-boot .zb-dots::after{content:"";animation:zb-dots 1.2s steps(4,end) infinite}' +
       '@keyframes zb-spin{to{transform:rotate(360deg)}}' +
       '@keyframes zb-dots{0%{content:""}25%{content:"."}50%{content:".."}75%{content:"..."}}' +
-      '@media (prefers-reduced-motion:reduce){#zb-boot .zb-ring{animation-duration:2.4s}#zb-boot .zb-dots::after{animation:none;content:"..."}}';
+      '@media (prefers-reduced-motion:reduce){#zb-boot .zb-ring{animation-duration:2.4s}#zb-boot .zb-dots::after{animation:none;content:"..."}}' +
+      (skeleton ? skeletonCss(dark) : '');
     (document.head || root).appendChild(style);
 
     var overlay = document.createElement('div');
     overlay.id = 'zb-boot';
     overlay.setAttribute('role', 'status');
     overlay.setAttribute('aria-live', 'polite');
-    overlay.innerHTML = '<div class="zb-ring"></div><div class="zb-dots"></div>';
-    overlay.lastChild.textContent = text;
+    if (skeleton) {
+      overlay.className = 'zb-skel';
+      overlay.setAttribute('aria-label', text);
+      overlay.innerHTML = skeletonHtml();
+    } else {
+      overlay.innerHTML = '<div class="zb-ring"></div><div class="zb-dots"></div>';
+      overlay.lastChild.textContent = text;
+    }
     (document.body || root).appendChild(overlay);
 
     var finished = false;
@@ -89,7 +149,9 @@
     try { signingIn = new URL(location.href).searchParams.has('handoff'); } catch (_) {}
     if (!signingIn && !readConfig().token) return;
 
-    var finish = showLoader(signingIn ? 'Signing you in to Zeebroo POS' : 'Opening Zeebroo POS');
+    // The kitchen screen, customer display and print pages look nothing like the app
+    var mainPage = /\/pos-app(\/|\/index\.html)?$/.test(location.pathname);
+    var finish = signingIn ? showLoader('Signing you in to Zeebroo POS') : showLoader('Opening Zeebroo POS', mainPage);
 
     // Never leave the user stuck behind the loader.
     setTimeout(finish, 20000);

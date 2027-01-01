@@ -58,6 +58,29 @@ it('gives every script and style an address that changes with the file', functio
     $this->get('/pos-app/'.$found[1][0])->assertOk();
 });
 
+it('lets the browser keep a script at its current address without asking again', function () {
+    $time = filemtime(base_path('electron_app/renderer/js/api.js'));
+
+    $cache = $this->get("/pos-app/js/api.js?v=$time")->assertOk()->headers->get('Cache-Control');
+    expect($cache)->toContain('max-age=31536000')
+        ->and($cache)->toContain('immutable')
+        ->and($cache)->toContain('private');
+
+    // An old page asking for an old version must not store today's file for a year.
+    expect($this->get('/pos-app/js/api.js?v='.($time - 1))->headers->get('Cache-Control'))->toContain('no-cache');
+});
+
+it('sends the page compressed when the browser accepts gzip', function () {
+    $res = $this->get('/pos-app', ['Accept-Encoding' => 'gzip, deflate, br']);
+
+    $res->assertOk();
+    expect($res->headers->get('Content-Encoding'))->toBe('gzip')
+        ->and($res->headers->get('Vary'))->toContain('Accept-Encoding')
+        ->and(gzdecode($res->getContent()))->toContain('pos-web/browser-shim.js');
+
+    expect($this->get('/pos-app')->headers->has('Content-Encoding'))->toBeFalse();
+});
+
 it('returns 404 for missing files, path traversal and disallowed types', function (string $path) {
     $this->get($path)->assertNotFound();
 })->with([

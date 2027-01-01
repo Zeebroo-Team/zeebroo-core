@@ -7611,6 +7611,7 @@ function setFeaturesLoading(on) {
 }
 
 function showLogin() {
+  window.SessionKeep?.forget();
   setFeaturesLoading(false);
   _featStopRetry();
   window.electronAPI.narrowAuth?.();
@@ -9388,6 +9389,7 @@ async function showApp() {
     $('#status-branch').innerHTML = `<i class="fa fa-code-branch"></i> Branch #${state.config.branch_id}`;
   }
   // Init first POS session tab if needed
+  window.SessionKeep?.restore(); // the carts from before a refresh (js/session-keep.js)
   if (!state.posTabs.length) addPosTab();
   updateParkedBadge();
   // Start on Home tab; load products in background for POS
@@ -9398,8 +9400,8 @@ async function showApp() {
   if (typeof window.rbcInit === 'function') window.rbcInit();
   // Apply saved Home sub-nav tab visibility (user-customizable tabs)
   if (typeof window.hscInit === 'function') window.hscInit();
-  // Give one frame for layout + title update before activating Home
-  requestAnimationFrame(() => activateTab('home'));
+  // Give one frame for layout + title update before opening Home, or the tab from before a refresh
+  requestAnimationFrame(() => { if (window.SessionKeep) SessionKeep.openPlace(); else activateTab('home'); });
   // Check if bank account / billing onboarding is needed
   _checkBankOnboarding();
   // Warn if the business's subscription payment is pending/failed
@@ -9420,6 +9422,7 @@ async function showApp() {
   // a slow/offline server must never reveal every tab. loadFeatures() clears
   // the skeleton itself once applied, and keeps retrying while offline.
   const featuresReady = loadFeatures().catch(() => {});
+  featuresReady.then(() => window.SessionKeep?.confirmPlace());
   // Kitchen display: open it if this PC opens it on start (needs the restaurant feature)
   featuresReady.then(() => window.KitchenDisplay?.onAppReady());
   // Apply the business's saved Display Theme setting (light/dark/inherit)
@@ -11526,6 +11529,7 @@ async function _ctbUpdateToday() {
 // Logout from cashier session
 $('#ctb-logout').addEventListener('click', async () => {
   _ctbStopClock();
+  window.SessionKeep?.forget();
   await window.electronAPI.setConfig({ token: null, business_id: null, branch_id: null });
   state.config = await window.electronAPI.getConfig();
   state.posTabs = []; state.activePosTabId = null; state._nextPosTabId = 1;
@@ -13703,6 +13707,7 @@ async function _subscriptionLockCheckSwitch(paymentId) {
 async function _performSignOut() {
   closeProfileMenu();
   _syncStop();
+  window.SessionKeep?.forget();
   await window.electronAPI.setConfig({ token: null, business_id: null, branch_id: null });
   state.config = await window.electronAPI.getConfig();
   state.posTabs = []; state.activePosTabId = null; state._nextPosTabId = 1;
@@ -32267,6 +32272,7 @@ function updateParkedBadge() {
   if (badge) badge.textContent = state.parkedSales.length || '';
   badge && (badge.style.display = state.parkedSales.length ? '' : 'none');
   window.tposRefresh?.(); // Touch layout "Held sales" tile badge
+  window.SessionKeep?.save();
 }
 
 function openParkedSalesModal() {
@@ -32366,6 +32372,17 @@ function _loyaltyCartPrice(loyalty, customer, retailPrice, wholesalePrice) {
   return Math.round(base * 100) / 100;
 }
 
+// The prices of a cart line for a customer (null = walk-in), before the manual % on the line:
+// loyalty = loyalty price or null, unit = what one costs, list = shown as Subtotal.
+function _cartLinePrices(item, customer) {
+  const isWholesale = customer?.customer_type === 'wholesale' && item._wholesalePrice != null;
+  const loyalty = _loyaltyCartPrice(item._loyalty, customer, item._retailPrice, item._wholesalePrice);
+  const unit    = loyalty ?? (isWholesale ? item._wholesalePrice : item._retailPrice);
+  // List price: catalog price for retail, wholesale price for wholesale
+  const listP   = isWholesale ? item._wholesalePrice : (item._originalPrice ?? item._retailPrice);
+  return { loyalty, unit, list: Math.max(listP ?? unit, unit) };
+}
+
 // Re-prices the items already in the cart for the active tab's customer.
 // Runs when a customer is picked, changed or removed after products were added:
 //  - loyalty products  -> loyalty price / offer (walk-in goes back to normal)
@@ -32376,7 +32393,6 @@ function _applyCustomerPricing() {
   const tab = activeTab();
   if (!tab) return;
   const customer    = tab._customer || null;
-  const isWholesale = customer?.customer_type === 'wholesale';
   let changed = false;
   let loyaltyCount = 0;
   const blocked = [];
@@ -32386,14 +32402,7 @@ function _applyCustomerPricing() {
     if (item._retailPrice == null) return;
     if (customer && item._loyalty?.offer === 'not_for_sale') { blocked.push(item); return; }
 
-    const loyaltyP = _loyaltyCartPrice(item._loyalty, customer, item._retailPrice, item._wholesalePrice);
-    const normalP  = (isWholesale && item._wholesalePrice != null) ? item._wholesalePrice : item._retailPrice;
-    const unitP    = loyaltyP != null ? loyaltyP : normalP;
-    // List price shown as Subtotal: catalog price for retail, wholesale price for wholesale
-    const listP    = (isWholesale && item._wholesalePrice != null)
-      ? item._wholesalePrice
-      : (item._originalPrice ?? item._retailPrice);
-    const baseP    = Math.max(listP ?? unitP, unitP);
+    const { loyalty: loyaltyP, unit: unitP, list: baseP } = _cartLinePrices(item, customer);
     const pct      = item._discountPct > 0 ? item._discountPct : 0;
     const finalP   = pct ? parseFloat((unitP * (1 - pct / 100)).toFixed(2)) : unitP;
 
@@ -32463,6 +32472,7 @@ function renderCartCustomer() {
     bar.innerHTML = '';
   }
   window.tposRefresh?.(); // Touch layout customer card
+  window.SessionKeep?.save();
 }
 
 // Optional one-shot hook fired when the customer modal closes, whether a
@@ -34363,11 +34373,11 @@ function _bizSwRefreshAll() {
   Object.assign(_fmg, { folderId: null, folders: [], files: [], breadcrumbs: [], q: '' });
   $('#fmg-search').value = '';
 
-  // Reset POS carts — they belong to the old business
-  state.posTabs          = [];
-  state.activePosTabId   = null;
-  state._nextPosTabId    = 1;
-  addPosTab();
+  // The POS carts belong to the old business: show the ones of the new business
+  SessionKeep.restore();
+  if (!state.posTabs.length) addPosTab();
+  renderCartCustomer();
+  updateParkedBadge();
 
   // Re-run whichever tab is currently visible
   const activeTabName = $('.ribbon-tab.active')?.dataset.tab || 'home';
@@ -41563,6 +41573,7 @@ function renderPosTabBar() {
   const nameEl = $('#cart-session-name');
   const tab = activeTab();
   if (nameEl && tab) nameEl.textContent = tab.name;
+  window.SessionKeep?.save();
 }
 
 $('#pos-tab-add').addEventListener('click', () => addPosTab());
@@ -42342,6 +42353,7 @@ function renderCart() {
   const empty  = _cartEmptyEl;
   // Customer display (second monitor) mirrors the cart - js/customer-display-manager.js
   window.CustomerDisplay?.cartChanged();
+  window.SessionKeep?.save();
 
   if (!cart.length) {
     empty.style.display = '';
@@ -43403,6 +43415,7 @@ function _coNumpadKey(key) {
 function openCheckout() {
   const tab = activeTab();
   if (!tab || !tab.cart.length) { toast('Cart is empty', 'error'); return; }
+  if (window.SessionKeep?.isChecking()) { toast('Checking the prices in your saved cart. Try again in a moment.', 'info'); return; }
   // Quotation mode: checkout saves a quotation instead of recording a sale
   if (state.posQuoteMode) { openPosQuoteModal(); return; }
   _coSubtotal = _coComputeSubtotal();
@@ -44049,7 +44062,13 @@ $('#checkout-confirm').addEventListener('click', async () => {
     },
   };
 
+  // A refresh before the answer: nobody knows if the sale was saved, so the kept cart asks (js/session-keep.js)
+  if (tab) tab._paying = true;
+  window.SessionKeep?.save();
   const res = await API.checkout(body);
+  // No answer (a refresh cancels the request too) or a server error: still unknown
+  if (tab) tab._paying = !res.status || res.status >= 500;
+  window.SessionKeep?.save();
 
   btn.disabled = false;
   btn.innerHTML = '<i class="fa fa-check"></i> Complete sale';
