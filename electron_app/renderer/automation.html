@@ -322,6 +322,42 @@ input,select,button,textarea { font-family:inherit; font-size:inherit; }
 .ae-step-body   { flex:1; min-width:0; }
 .ae-step-label  { font-size:12px; font-weight:600; }
 .ae-step-detail { font-size:11px; color:var(--text-muted); margin-top:2px; word-break:break-all; }
+
+/* ── Phone: steps to add in a row on top, the canvas, and the settings as a sheet from the bottom.
+   Keep the 640px in step with PHONE below. ── */
+.ae-insp-close { display:none; }
+@media (max-width:640px) {
+  .ae { height:100dvh; }
+  .ae-topbar { height:auto; flex-wrap:wrap; gap:8px; padding:8px 12px; }
+  .ae-topbar > .fa-bolt, .ae-topbar > .ae-sep, .ae-topbar > div:not(.ae-sep) { display:none; }
+  #ae-back { order:-3; }
+  .ae-title { order:-2; flex:1 1 0; min-width:0; max-width:none; font-size:16px; }
+  #ae-status-pill { order:-1; }
+  .ae-topbar .ae-btn { height:40px; min-width:40px; justify-content:center; }
+  #ae-runlog-btn, #ae-toggle-active, #ae-save { flex:1 1 auto; padding:0 8px; white-space:nowrap; }
+
+  .ae-body { flex-direction:column; position:relative; min-height:0; }
+  .ae-sidebar { width:100%; flex-direction:row; gap:8px; padding:8px 12px; overflow:auto hidden; scrollbar-width:none; border-right:0; border-bottom:1px solid var(--border); }
+  .ae-sidebar::-webkit-scrollbar { display:none; }
+  .ae-sidebar-section, .ae-pal-desc { display:none; }
+  .ae-palette-item { flex-shrink:0; gap:8px; height:40px; margin:0; padding:0 12px 0 6px; border-radius:10px; background:var(--surface2); white-space:nowrap; }
+  .ae-canvas-wrap { min-height:0; }
+  #ae-minimap { display:none; }
+  .ae-zoom-btn { width:40px; height:40px; border-radius:10px; }
+
+  /* Easier to hit with a finger */
+  .drawflow .drawflow-node :is(.input, .output)::after { content:''; position:absolute; inset:-13px; }
+
+  .ae-inspector { position:absolute; left:0; right:0; bottom:0; z-index:30; width:auto; max-height:70%; border-left:0; border-radius:16px 16px 0 0; box-shadow:0 -8px 32px rgba(0,0,0,.2); padding-bottom:env(safe-area-inset-bottom); }
+  .ae-inspector:has(> #ae-insp-empty-view[style*="flex;"]), .ae-inspector:has(> #ae-insp-empty-view[style*="display: flex"]) { display:none; }
+  #ae-insp-node-view, #ae-insp-conn-view { min-height:0; }
+  .ae-insp-close { display:flex; align-items:center; justify-content:center; width:40px; height:40px; margin:-10px -10px -10px auto; border:0; background:none; color:var(--text-muted); font-size:16px; cursor:pointer; }
+  .ae-insp-foot > button { min-height:40px; padding:0 16px; }
+  .ae-field :is(input, select, textarea) { width:100%; min-height:42px; font-size:16px; } /* phones zoom in on smaller text */
+  .ae-field input:is([type="checkbox"], [type="radio"]) { width:auto; min-height:0; }
+  .ae-sample-var-row { flex-wrap:wrap; }
+  .ae-sample-var-desc { flex:1 1 100%; order:5; }
+}
 </style>
 </head>
 <body>
@@ -432,6 +468,7 @@ input,select,button,textarea { font-family:inherit; font-size:inherit; }
         <div class="ae-insp-hdr">
           <i class="fa fa-sliders"></i>
           <span id="ae-insp-title">Settings</span>
+          <button class="ae-insp-close" type="button" aria-label="Close settings"><i class="fa fa-xmark"></i></button>
         </div>
         <div class="ae-insp-body" id="ae-insp-body"></div>
         <div class="ae-insp-foot">
@@ -440,7 +477,7 @@ input,select,button,textarea { font-family:inherit; font-size:inherit; }
         </div>
       </div>
       <div id="ae-insp-conn-view" style="display:none;flex-direction:column;flex:1;overflow:hidden">
-        <div class="ae-insp-hdr"><i class="fa fa-link"></i> Connection</div>
+        <div class="ae-insp-hdr"><i class="fa fa-link"></i> Connection<button class="ae-insp-close" type="button" aria-label="Close"><i class="fa fa-xmark"></i></button></div>
         <div class="ae-insp-body" style="color:var(--text-muted);font-size:12px">
           <p style="margin:0">This connection links two nodes. Delete it to remove it.</p>
         </div>
@@ -1223,8 +1260,29 @@ function _updateZoomPct() {
 }
 $q('#ae-zoom-in').addEventListener('click', () => { editor.zoom_in(); _updateZoomPct(); });
 $q('#ae-zoom-out').addEventListener('click', () => { editor.zoom_out(); _updateZoomPct(); });
+// Phones: the whole flow on the screen. Saved positions are usually outside a small canvas.
+const PHONE = window.matchMedia('(max-width: 640px)');
+function _fitToScreen() {
+  const nodes = [...dfEl.querySelectorAll('.drawflow-node')];
+  const w = dfEl.clientWidth, h = dfEl.clientHeight, gap = 24;
+  if (!nodes.length || !w || !h) { editor.zoom_reset(); return; }
+  const x0 = Math.min(...nodes.map(n => n.offsetLeft)), x1 = Math.max(...nodes.map(n => n.offsetLeft + n.offsetWidth));
+  const y0 = Math.min(...nodes.map(n => n.offsetTop)),  y1 = Math.max(...nodes.map(n => n.offsetTop + n.offsetHeight));
+  const zoom = Math.max(editor.zoom_min, Math.min(1, (w - gap * 2) / (x1 - x0), (h - gap * 2) / (y1 - y0)));
+  editor.zoom = editor.zoom_last_value = zoom;
+  editor.canvas_x = (w / 2 - (x0 + x1) / 2) * zoom; // the canvas scales around its centre
+  editor.canvas_y = (h / 2 - (y0 + y1) / 2) * zoom;
+  editor.zoom_refresh();
+}
+// Where a tapped step goes on a phone: under the lowest one, or in the middle of an empty canvas.
+function _phoneSpot() {
+  const nodes = [...dfEl.querySelectorAll('.drawflow-node')];
+  if (!nodes.length) return { x: dfEl.clientWidth / 2 - 100, y: 40 };
+  const last = nodes.reduce((a, b) => (b.offsetTop + b.offsetHeight > a.offsetTop + a.offsetHeight ? b : a));
+  return { x: last.offsetLeft, y: last.offsetTop + last.offsetHeight + 50 };
+}
 $q('#ae-fit').addEventListener('click', () => {
-  editor.zoom_reset();
+  if (PHONE.matches) _fitToScreen(); else editor.zoom_reset();
   _updateZoomPct();
 });
 
@@ -1536,7 +1594,30 @@ editor.on('connectionRemoved',  () => _renderMinimap());
 editor.on('nodeMoved',          () => _renderMinimap());
 
 // ── Inspector button events ────────────────────────────────────────────────
-$q('#ae-insp-apply').addEventListener('click', _applyInspector);
+// The sheet opens under the finger: the tap that opened it must not also press what is in it.
+const inspEl = $q('.ae-inspector');
+let inspTimer = null;
+dfEl.addEventListener('touchstart', () => {
+  clearTimeout(inspTimer);
+  if (PHONE.matches) inspEl.style.pointerEvents = 'none';
+}, { capture: true, passive: true });
+['touchend', 'touchcancel'].forEach(type => document.addEventListener(type, () => {
+  clearTimeout(inspTimer);
+  inspTimer = setTimeout(() => { inspEl.style.pointerEvents = ''; }, 350);
+}, { capture: true, passive: true }));
+
+// Closes the phone sheet. Drawflow must forget the selection too, or tapping the same step again does nothing.
+function _closeInspector() {
+  [editor.node_selected, editor.connection_selected].forEach(el => el?.classList.remove('selected'));
+  editor.node_selected = editor.connection_selected = null;
+  _selectedNodeId = _selectedConn = null;
+  _showInspectorEmpty();
+}
+$q('#ae-insp-apply').addEventListener('click', () => {
+  _applyInspector();
+  if (PHONE.matches) _closeInspector();
+});
+document.querySelectorAll('.ae-insp-close').forEach(b => b.addEventListener('click', _closeInspector));
 $q('#ae-insp-delete').addEventListener('click', () => {
   if (!_selectedNodeId) return;
   _pushUndo();
@@ -1633,6 +1714,13 @@ document.querySelectorAll('.ae-palette-item[draggable]').forEach(item => {
     e.dataTransfer.effectAllowed = 'copy';
   });
   item.addEventListener('click', () => {
+    if (PHONE.matches) {
+      const spot = _phoneSpot();
+      _addNode(item.dataset.ntype, spot.x, spot.y, {}, item.dataset.preset || null);
+      _fitToScreen();
+      _updateZoomPct();
+      return;
+    }
     // Click = add at canvas centre
     const rect = dfEl.getBoundingClientRect();
     _addNode(item.dataset.ntype, rect.left + rect.width / 2, rect.top + rect.height / 2, {}, item.dataset.preset || null);
@@ -1973,6 +2061,7 @@ async function init() {
              triggerConfig, null);
   }
 
+  if (PHONE.matches) _fitToScreen();
   _updateZoomPct();
   _showInspectorEmpty();
 }

@@ -421,6 +421,19 @@
   .finance-toolbar > :is(button, select) { min-height: 42px; border-radius: 12px; }
   .finance-toolbar > :is(.po-btn-primary, .po-btn-ghost) { flex: 1 1 auto; justify-content: center; }
 
+  /* Automations: the header already has the title, so only the search and the guide button stay */
+  .auto-search-bar { gap: 10px; padding: 0 16px 12px; border: 0; background: var(--bg); }
+  .auto-search-bar > :is(i, span) { display: none; }
+  .auto-search-bar > .inv-search-wrap { max-width: none !important; margin: 0 !important; }
+  .auto-search-bar > .rgd-launch { margin: 0; }
+  #panel-automations > .auto-search-bar + div { padding: 0 !important; }
+  #auto-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 4px 16px 24px; overflow: visible; }
+  #auto-grid .auto-card { min-width: 0; padding: 16px; border-color: transparent; border-radius: var(--card-r); box-shadow: var(--card-shadow); }
+  #auto-grid .auto-card--selected { border-color: #f59e0b; box-shadow: 0 0 0 3px rgba(245,158,11,.2); }
+  #auto-grid .auto-card-name { font-size: 15px; overflow-wrap: anywhere; }
+  #auto-grid :is(.auto-card-trigger, .auto-card-desc, .auto-card-meta) { font-size: 12.5px; }
+  #auto-grid .auto-card-status { font-size: 11px; padding: 3px 9px; }
+
   /* Restaurant, CRM, Mail and Online Store tabs: the same pills as every other section */
   .content-panel > .fin-subnav { background: var(--bg) !important; border: 0 !important; }
   .content-panel > .fin-subnav :is(.rst-subnav-track, .crm-subnav-track, .ecom-subnav-track) { gap: 8px !important; }
