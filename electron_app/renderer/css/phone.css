@@ -311,6 +311,20 @@
     display: flex; align-items: center; gap: 8px; flex-shrink: 0; height: 44px; padding: 0 16px; border: 0;
     background: var(--bg); color: var(--accent); font: inherit; font-size: 15px;
   }
+  /* Purchase orders for ingredients: the same */
+  #rst-po-view { background: var(--bg); }
+  #rst-po-view > .rst-po-list-pane { width: 100%; min-width: 0; border: 0; }
+  #rst-po-view .rst-po-list-scroll { padding: 4px 16px 24px; }
+  #rst-po-view > .rst-po-detail-pane { display: none; min-width: 0; }
+  #rst-po-view.phone-detail > .rst-po-list-pane, :has(> #rst-po-view.phone-detail:not([style*="none"])) > .po-toolbar { display: none; }
+  #rst-po-view.phone-detail > .rst-po-detail-pane { display: flex; }
+  #rst-po-view.phone-detail .phone-po-back {
+    display: flex; align-items: center; gap: 8px; flex-shrink: 0; height: 44px; padding: 0 16px; border: 0;
+    background: var(--bg); color: var(--accent); font: inherit; font-size: 15px;
+  }
+  #rst-po-view .rst-po-detail-pane .po-table { border: 0; }
+  #rst-po-detail-body > div:first-child { flex-wrap: wrap; }
+  #rst-po-dv-actions > button { min-height: 38px; }
   .po-dv-header, .grn-dv-sticky-header { flex-wrap: wrap; }
   .po-dv-actions { flex-flow: row wrap; align-items: center; width: 100%; }
   .po-dv-actions > button { min-height: 38px; }

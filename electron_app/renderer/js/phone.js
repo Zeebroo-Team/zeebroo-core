@@ -467,10 +467,10 @@
   });
 
   // The same for purchase orders, goods receive, stock audits and transfers
-  document.querySelectorAll('.po-body').forEach(body => {
-    const list = body.querySelector(':scope > .po-list-pane');
-    const pane = body.querySelector(':scope > .po-detail-pane');
-    const empty = pane?.querySelector(':scope > .po-detail-empty');
+  document.querySelectorAll('.po-body, #rst-po-view').forEach(body => {
+    const list = body.querySelector(':scope > :is(.po-list-pane, .rst-po-list-pane)');
+    const pane = body.querySelector(':scope > :is(.po-detail-pane, .rst-po-detail-pane)');
+    const empty = pane?.querySelector(':scope > :is(.po-detail-empty, #rst-po-detail-empty)');
     if (!list || !empty) return;
     const back = document.createElement('button');
     back.type = 'button';
@@ -508,7 +508,7 @@
 
   // ── Tables: name each cell after its column, so a row can be read as a card ──
   // Left alone: small tables, wide sheets, tables with a phone layout of their own, and printed pages.
-  const SKIP = '.sal-tbl, #inv-list-view .inv-table, .sal-items-tbl, [contenteditable] table, [class*="preview"] table, [class*="rcpt"] table, [class*="invoice"] table';
+  const SKIP = '.sal-tbl:has(tr[data-sal-id]), .rgd-main .sal-tbl, #inv-list-view .inv-table, .sal-items-tbl, [contenteditable] table, [class*="preview"] table, [class*="rcpt"] table, [class*="invoice"] table';
 
   function label(table) {
     const heads = [...(table.tHead?.rows[0]?.cells || [])];
@@ -529,7 +529,9 @@
           const title = !titled && names[i] !== '#' && /[^\d\s.,-]/.test(text) && !cell.querySelector('input:not([type="checkbox"]), select');
           cell.classList.toggle('phone-cell-title', title);
           if (title) titled = true;
-          cell.classList.toggle('phone-cell-wide', !names[i] && !!cell.querySelector('button'));
+          // Three or more buttons or dropdowns do not fit in half a card.
+          const buttons = cell.querySelectorAll('button, select').length;
+          cell.classList.toggle('phone-cell-wide', buttons > 2 || (!names[i] && !!cell.querySelector('button')));
         });
       }
     }

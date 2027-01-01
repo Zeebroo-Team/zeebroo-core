@@ -326,6 +326,17 @@
   table.phone-cards > tbody > tr > td.phone-cell-wide { grid-column: 1 / -1; }
   table.phone-cards > tbody > tr > td.phone-cell-empty { display: none !important; }
   table.phone-cards > tbody > tr > td input:not([type="checkbox"], [type="radio"]), table.phone-cards > tbody > tr > td select { width: 100% !important; max-width: none; height: 42px; box-sizing: border-box; }
+  /* Buttons in the rows of a list are big enough for a finger */
+  td :is(.cat-action-btn, .svc-act-btn, .svc-form-btn, .crm-card-btn, .po-dv-action-btn, .grn-pay-row-btn, .chq-clear-btn, .job-icon-btn, .isl-icon-btn,
+    .rds-icon-btn, .rst-poi-del, .prod-batch-del, .po-btn-ghost, .po-btn-primary, .cwa-btn, .qt-tbl-cust-btn,
+    .sal-pay-btn, .bd-pay-btn, .bd-danger-btn, .grn-item-remove-btn, .crm-qtx-del, .crm-qt-note-clear, .jb-x) { min-width: 38px; min-height: 36px; flex-shrink: 0; justify-content: center; white-space: nowrap; }
+  .crm-qtx .crm-qt-table .crm-qtx-del, .mp-task-row .mp-row-del { opacity: 1; } /* they only showed under a mouse */
+  /* Ingredients: the buttons fill the bottom row of the card, the toolbar buttons fill theirs */
+  #rst-ingr-table > tbody > tr > td:has(> div > .rst-ingr-action-btn)::before { display: none; }
+  #rst-ingr-table .rst-ingr-action-btn { flex: 1 1 auto; justify-content: center; min-width: 44px; min-height: 40px; border-radius: 10px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+  #rst-ingr-table .rex-day.is-none { padding-left: 0; }
+  #rst-ingredients-view .rsk-count-btn { flex: 1 1 0; justify-content: center; padding: 0 10px; }
+  #rst-ingredients-view .finance-create-btn { flex: 1 1 100%; justify-content: center; min-height: 44px; }
   table.phone-cards > tfoot { display: block; }
   table.phone-cards > tfoot > tr { display: flex; justify-content: space-between; gap: 12px; padding: 8px 4px; }
   table.phone-cards > tfoot > tr > * { padding: 0 !important; border: 0 !important; }
