@@ -62,6 +62,8 @@ beforeEach(function () {
         'Hotel/database/migrations/2026_12_31_180000_create_hotel_guest_requests_table.php',
         'Hotel/database/migrations/2026_12_30_190000_create_hotel_room_problems_table.php',
         'Hotel/database/migrations/2026_12_31_220000_add_guest_page_to_hotel_guest_requests.php',
+        'Hotel/database/migrations/2026_12_31_230000_add_food_to_hotel_guest_requests.php',
+        'Hotel/database/migrations/2026_12_31_240000_add_tour_to_hotel_guest_requests.php',
     ] as $file) {
         (require base_path("Modules/$file"))->up();
     }

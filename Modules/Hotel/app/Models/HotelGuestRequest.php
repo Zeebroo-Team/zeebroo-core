@@ -9,12 +9,18 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /** One item a guest asked for: waiting, given (only what must come back), done, lost or cancelled. */
 class HotelGuestRequest extends Model
 {
+    /** A food order from the guest page, see HotelFoodOrderService. */
+    public const FOOD = 'food';
+
+    /** A tour or taxi from the guest page, see HotelTourRequestService. */
+    public const TOUR = 'tour';
+
     protected $table = 'hotel_guest_requests';
 
     protected $fillable = [
         'business_id', 'booking_id', 'stay_id', 'room_name', 'name', 'kind', 'price', 'quantity', 'note', 'status',
         'charged', 'asked_by', 'given_at', 'given_by', 'closed_at', 'closed_by',
-        'from_guest', 'accepted_at', 'accepted_by',
+        'from_guest', 'accepted_at', 'accepted_by', 'food', 'restaurant_order_id', 'tour', 'hotel_tour_id',
     ];
 
     protected $casts = [
@@ -27,6 +33,10 @@ class HotelGuestRequest extends Model
         'closed_at'  => 'datetime',
         'from_guest' => 'boolean', // sent from the guest page
         'accepted_at' => 'datetime',
+        'food'       => 'array', // the dishes of a food order
+        'restaurant_order_id' => 'integer',
+        'tour'       => 'array', // the service, day, time, people and pickup of a tour or taxi
+        'hotel_tour_id' => 'integer',
     ];
 
     public function booking(): BelongsTo

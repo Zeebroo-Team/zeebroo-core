@@ -291,12 +291,17 @@ class MenuDesignService
         return $days . ', ' . ($menu->start_time ? $clock($menu->start_time) . ' - ' . $clock($menu->end_time) : 'all day');
     }
 
-    /** The restaurant's clock: its own timezone, else the one of the till that saved the design. */
-    private function now(Business $business): \DateTimeInterface
+    /**
+     * The restaurant's clock: its own timezone, else the one of the till that saved the design.
+     *
+     * @param ?string $fallback a timezone to use when neither is known
+     */
+    public function now(Business $business, ?string $fallback = null): \DateTimeInterface
     {
         $tz = $this->validTimezone($business->getSetting('business.timezone', ''))
             ?? $this->validTimezone(MenuDesign::where('business_id', $business->id)
                 ->whereNotNull('timezone')->latest('updated_at')->value('timezone'))
+            ?? $this->validTimezone($fallback)
             ?? (string) config('app.timezone');
 
         return now()->setTimezone($tz);

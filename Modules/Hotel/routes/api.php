@@ -7,6 +7,7 @@ use Modules\Hotel\Http\Controllers\Api\BookingApiController;
 use Modules\Hotel\Http\Controllers\Api\BookingImportApiController;
 use Modules\Hotel\Http\Controllers\Api\CompanyApiController;
 use Modules\Hotel\Http\Controllers\Api\EmptyNightApiController;
+use Modules\Hotel\Http\Controllers\Api\FoodOrderApiController;
 use Modules\Hotel\Http\Controllers\Api\FrontDeskApiController;
 use Modules\Hotel\Http\Controllers\Api\GuestPageApiController;
 use Modules\Hotel\Http\Controllers\Api\GuestRequestApiController;
@@ -19,6 +20,7 @@ use Modules\Hotel\Http\Controllers\Api\ReportApiController;
 use Modules\Hotel\Http\Controllers\Api\RoomApiController;
 use Modules\Hotel\Http\Controllers\Api\RoomProblemApiController;
 use Modules\Hotel\Http\Controllers\Api\TourApiController;
+use Modules\Hotel\Http\Controllers\Api\TourRequestApiController;
 use Modules\Hotel\Http\Controllers\Api\WebsitePayoutApiController;
 use Modules\Hotel\Services\HotelReportService;
 use Modules\Pos\Http\Middleware\EnsureFeatureInPlan;
@@ -46,6 +48,7 @@ Route::middleware(['auth:sanctum', EnsureSubscriptionSettled::class, EnsureFeatu
         // The guest page behind the QR code in a room (the page itself: routes/guest.php)
         Route::get('/guest-page', [GuestPageApiController::class, 'show'])->name('guest-page.show');
         Route::put('/guest-page', [GuestPageApiController::class, 'update'])->name('guest-page.update');
+        Route::post('/guest-page/preview', [GuestPageApiController::class, 'preview'])->name('guest-page.preview');
         Route::post('/guest-page/codes', [GuestPageApiController::class, 'codes'])->name('guest-page.codes');
         Route::post('/guest-page/rooms/{room}/new-qr', [GuestPageApiController::class, 'renew'])->whereNumber('room')->name('guest-page.renew');
         Route::post('/stays/{stay}/guest-code', [GuestPageApiController::class, 'newCode'])->whereNumber('stay')->name('stays.guest-code');
@@ -101,6 +104,14 @@ Route::middleware(['auth:sanctum', EnsureSubscriptionSettled::class, EnsureFeatu
         foreach (['accept', 'give', 'finish', 'lost', 'cancel'] as $action) {
             Route::post("/requests/{guestRequest}/$action", [GuestRequestApiController::class, $action])->whereNumber('guestRequest')->name("requests.$action");
         }
+
+        // Food that guests order on the guest page: it waits for an answer of the staff
+        Route::get('/food-orders', [FoodOrderApiController::class, 'index'])->name('food-orders.index');
+        Route::post('/food-orders/{food}/accept', [FoodOrderApiController::class, 'accept'])->whereNumber('food')->name('food-orders.accept');
+        Route::post('/food-orders/{food}/decline', [FoodOrderApiController::class, 'decline'])->whereNumber('food')->name('food-orders.decline');
+        Route::get('/tour-requests', [TourRequestApiController::class, 'index'])->name('tour-requests.index');
+        Route::post('/tour-requests/{ask}/accept', [TourRequestApiController::class, 'accept'])->whereNumber('ask')->name('tour-requests.accept');
+        Route::post('/tour-requests/{ask}/decline', [TourRequestApiController::class, 'decline'])->whereNumber('ask')->name('tour-requests.decline');
 
         // The guest's bill
         Route::get('/bookings/{booking}/bill',        [BillApiController::class, 'show'])->whereNumber('booking')->name('bookings.bill');

@@ -50,3 +50,34 @@
 @keyframes mds-copied-pop { 40% { transform: scale(1.06); } }
 @keyframes mds-copied-tick { from { transform: scale(0) rotate(-45deg); } }
 @media (prefers-reduced-motion: reduce) { .mac-window .po-btn-ghost.mds-copied, .mds-copied i { animation: none; } }
+
+/* Small screen, also for the Guest Page window of the hotel: the menu is a row on top, the settings get the height,
+   and the preview opens with its button */
+.mds-nav { display: contents; }
+@media (max-width: 900px) {
+  .mac-window.mds-window .jt-side { display: flex; width: auto; max-height: none; flex-shrink: 0; border-right: 0; border-bottom: 1px solid var(--mac-line); }
+  .mac-window.mds-window .crm-rep-side-scroll { gap: 8px; min-width: 0; padding: 8px 12px; overflow: visible; }
+  .mac-window.mds-window .mds-nav { position: relative; display: flex; gap: 4px; overflow: auto hidden; scrollbar-width: none; }
+  .mac-window.mds-window .mds-nav::-webkit-scrollbar { display: none; }
+  .mac-window.mds-window .mds-nav :is(.crm-rep-side-title, small) { display: none; }
+  .mac-window.mds-window .mds-nav .crm-rep-groups { flex-flow: row nowrap; gap: 4px; }
+  .mac-window.mds-window .mds-nav .crm-rep-group-btn { width: auto; min-height: 44px; padding: 6px 14px 6px 8px; white-space: nowrap; }
+  .mac-window.mds-window .mds-target { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; padding: 0 4px; }
+  .mac-window.mds-window .mds-target small { display: none; }
+  .mac-window.mds-window .cdm-main { flex-direction: column; min-height: 0; overflow: hidden; }
+  .mac-window.mds-window .cdm-content { min-height: 0; }
+  .mac-window.mds-window .cdm-aside { width: auto; padding: 8px 18px; overflow: visible; border-top: 1px solid var(--mac-line); }
+  .mac-window.mds-window :is(.cdm-aside:not(.has-views) .cdm-prev-chips, .mds-stage, .mds-key) { display: none; }
+  .mac-window.mds-window .cdm-prev-big-btn { min-height: 40px; padding-inline: 14px; }
+  .cdm-big-panel.mds-big-panel { width: 96vw; height: 94vh; height: 94dvh; }
+}
+@media (max-width: 700px) {
+  .mac-window.cdm-window.mds-window { height: 94vh; height: 94dvh; max-height: none; }
+  .mac-window.mds-window .bp-content { padding: 12px; }
+  .mac-window.mds-window .jt-foot-note { white-space: nowrap; }
+  .mac-window.mds-window :is(input:not([type=range]), textarea, select).svc-form-input { font-size: 16px; } /* smaller text makes an iPhone zoom in */
+  .mac-window.mds-window .jt-toggle-row:has(.bp-seg) { flex-wrap: wrap; } /* long choices go under their name */
+  .mac-window.mds-window .bp-seg button { padding-inline: 8px; }
+  .mds-dl { flex-wrap: wrap; }
+  .mds-dl > div:first-child { flex-basis: 150px; }
+}

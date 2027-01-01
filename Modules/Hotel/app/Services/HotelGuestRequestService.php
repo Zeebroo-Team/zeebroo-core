@@ -132,6 +132,12 @@ class HotelGuestRequestService
     {
         $this->locked($business, function () use ($business, $id, $data, $today, $by): void {
             $request = $this->find($business, $id);
+            if ($request->kind === HotelGuestRequest::FOOD) {
+                $this->fail('request', 'Accept or decline this food order.');
+            }
+            if ($request->kind === HotelGuestRequest::TOUR) {
+                $this->fail('request', 'Accept or decline this tour or taxi.');
+            }
             $this->ensure($request, $request->kind === 'lend' ? 'given' : 'waiting');
             if ($request->kind === 'paid') {
                 $request->price = $data['price'] ?? $request->price;

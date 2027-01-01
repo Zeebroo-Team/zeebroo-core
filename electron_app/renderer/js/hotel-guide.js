@@ -129,6 +129,28 @@ window.HotelGuide = (() => {
   };
 
   // HTML.rooms in hotel-bookings.js
+  // The Beach template: guest-page.blade.php and the room card in hotel-guest-page.js
+  const guestPagePhone = () => {
+    const { size, svg } = window.MenuDesigner.drawQr('Example', { color: '#111111', shape: 'square' });
+    const head = small => `<div class="hgd-ph-head"><small>Your hotel</small><b>Room 101</b>${small ? `<small>${small}</small>` : ''}</div>`;
+    const item = (name, text, n) => `<div class="hgd-ph-item"><b>${name}</b><small>${text}</small><span><i>-</i>${n}<i>+</i></span></div>`;
+    return block('The page on the phone of the guest', 'The guest scans the card in the room. No app and no sign-in.', `<div class="hgd-phones" inert>
+        <div>${num(1)}<div class="hgd-ph is-card">${head('')}<svg viewBox="0 0 ${size} ${size}" aria-hidden="true">${svg}</svg><b>Scan with your phone camera</b><small>Your 4-digit code: ask reception</small></div></div>
+        <div>${num(2)}<div class="hgd-ph">${head('')}<div class="hgd-ph-box"><b>Enter your 4-digit code</b><em>4 8 2 7</em><u>Continue</u></div><div class="hgd-ph-box">${row('Breakfast', '7 to 10 AM')}${row('Check-out', '11:00 AM')}</div></div></div>
+        <div>${num(3)}<div class="hgd-ph">${head('')}<div class="hgd-ph-box">${row('Wi-Fi', 'SeaView')}${row('Password', '12345678')}</div><div class="hgd-ph-items">${item('Extra Towel', 'Free', 2)}${item('Laundry', money(500), 0)}</div><u>Send to reception</u></div></div></div>`
+      + parts([
+        ['Card in the room', 'Print it once. The QR code stays the same for every guest.'],
+        ['The code', 'Made at check-in. It stops working at check-out.'],
+        ['The page', 'Wi-Fi, requests, food, taxis, the bill and problems. They ring at your desk.'],
+      ]));
+  };
+
+  // TEMPLATES in GuestPageCatalog.php. The small pictures are .hgp-art in hotel-guest-page.css
+  const guestPageTemplates = () => block('Eight designs for the guest page', 'Click Guest Page, then Template. The card in the room gets the same design.', `<div class="hgd-tpls" inert>${[
+    ['classic', 'Classic', '#f4ead6', '#fffdf7', '#3b2f24', '#8c2f1b'], ['modern', 'Modern', '#e6eef8', '#ffffff', '#111827', '#2563eb', 1], ['beach', 'Beach', '#c5e8ef', '#ffffff', '#0b3c49', '#0b7285', 1], ['luxury', 'Luxury', '#0c0f16', '#141821', '#f1e9d8', '#c9a45c'],
+    ['nature', 'Nature', '#e3efd9', '#fbfdf8', '#23372a', '#2f6b3a', 1], ['heritage', 'Heritage', '#f1d9c0', '#fff8ef', '#43261a', '#a4472a'], ['night', 'Night', '#15181c', '#23272e', '#f3f4f6', '#5eb1ff'], ['minimal', 'Minimal', '#ffffff', '#ffffff', '#111111', '#111111'],
+  ].map(([key, name, bg, p, t, a, grid]) => `<div><span class="hgp-art is-${key}${grid ? ' grid' : ''}" style="background:${bg};--p:${p};--t:${t};--a:${a}"><em></em><s></s><u><i></i><i></i><i></i><i></i></u></span>${name}</div>`).join('')}</div>`);
+
   const bookingWindow = () => {
     const step = (label, n, off) => `<label>${label} <span class="hbk-stepper"><button type="button"${off ? ' disabled' : ''}><i class="fa fa-minus"></i></button><b>${n}</b><button type="button"${off ? ' disabled' : ''}><i class="fa fa-plus"></i></button></span></label>`;
     const type = (name, info, price, steps, full) => `<div class="hbk-type${full ? ' is-full' : ''}"><div class="htl-info"><div class="hbk-type-name">${name}</div><small>${info} · up to 2 guests each</small></div>
@@ -410,7 +432,7 @@ window.HotelGuide = (() => {
     {
       label: 'Set up', icon: 'fa-sliders', perm: ['hotel_rooms'], group: 'Rates', title: 'Set up your hotel',
       lead: 'Do this once before the first booking. You can change everything later.',
-      mock: () => setupPath() + priceExample() + extraGuestExample() + roomsScreen(),
+      mock: () => setupPath() + priceExample() + extraGuestExample() + roomsScreen() + guestPagePhone() + guestPageTemplates(),
       items: [
         { id: 'rb-hotel-types', icon: 'fa-layer-group', name: 'Room Types', what: 'Kinds of rooms with the same price, such as Deluxe or Twin.',
           how: ['Click Room Types, then Add Room Type.', 'Enter the name, the number of guests and the price per night.', 'To charge for extra guests, enter how many guests are in the price and the price of one more. Leave it empty when they are free.', 'Click Save.'], next: 'You can choose this type when you add a room. All its rooms use this price.' },
@@ -428,8 +450,8 @@ window.HotelGuide = (() => {
           how: ['Click Bill Settings.', 'Enter the service charge and tick the taxes to add.', 'Add your tax number and a thank you text if you want.'], next: 'New bookings use these settings. Bookings you already have keep their price.' },
         { id: 'rb-hotel-currency', icon: 'fa-money-bill-transfer', name: 'USD and EUR', what: 'Take payments in USD or EUR, and print the bill in it.',
           how: ['Click USD and EUR.', 'Enter what 1 USD and 1 EUR cost today. Leave one empty when you do not use it.', 'Click Save. Change it when the rate changes.'], next: 'Payment, Advance and Check out show buttons to choose the currency. Old payments keep their rate.' },
-        { id: 'rb-hotel-guest-page', icon: 'fa-qrcode', name: 'Guest Page', what: 'A page for the phone of the guest: Wi-Fi password, requests and problems. The guest scans the QR code in the room.',
-          how: ['Click Guest Page and tick Guest page is on.', 'Choose what guests can ask for, and enter the Wi-Fi and the reception phone.', 'Click QR codes, choose the rooms and click Print. Put each card in its room.', 'At check-in, give the guest the 4-digit code you see on the screen.'], next: 'What a guest sends rings and shows in Guest Requests, or under Problems in Housekeeping. The code stops working at check-out.' },
+        { id: 'rb-hotel-guest-page', icon: 'fa-qrcode', name: 'Guest Page', what: 'A page for the phone of the guest: Wi-Fi password, hotel information, requests, food orders, tours and taxis, the bill, and problems. The guest scans the QR code in the room.',
+          how: ['Click Guest Page and pick a template. The preview shows the page on a phone.', 'Under Guest services choose what guests can ask for. Under Hotel information enter the Wi-Fi and the reception phone.', 'With a restaurant, tick Order food. Guests see the menus that are made for Room Service, or all dishes when there is none.', 'Tick Book a tour or taxi to show your list from Tours & Taxi. Tick My bill when guests may see their bill. They cannot pay or change it there.', 'Under Publish turn on Guest page is on, then click Save changes.', 'Under QR codes choose the rooms, the colour and the shape of the code, then click Print. Put each card in its room.', 'At check-in, give the guest the 4-digit code you see on the screen.'], next: 'What a guest sends rings and shows in Guest Requests, or under Problems in Housekeeping. The code stops working at check-out.' },
         { id: 'rb-hotel-messages', icon: 'fa-envelope', name: 'Message Settings', what: 'Texts for the emails and WhatsApp messages to guests, check-in times and hotel rules.',
           how: ['Click Message Settings.', 'Set the check-in and check-out times and write the hotel rules.', 'Change the message texts if you want.'], next: 'The texts are filled in for you when you send a message from a booking.' },
       ],
@@ -500,7 +522,7 @@ window.HotelGuide = (() => {
         { id: 'rb-hotel-walkin', icon: 'fa-person-walking-luggage', name: 'Walk-in', what: 'For a guest who comes without a booking and wants a room now.',
           how: ['Click Walk-in and choose the departure date.', 'Choose the room and enter the guest.', 'Click Book and choose room.', 'Choose a clean room and click Check in.'], next: 'The guest is checked in and shows under In house.' },
         { id: 'rb-hotel-requests', icon: 'fa-hand-holding', name: 'Guest Requests', what: 'For a guest in a room who calls for laundry, a towel, an iron or something else.',
-          how: ['Click Guest Requests, then New Request.', 'Choose the room, then click + next to each item the guest wants.', 'Click Done when it is finished. For an iron, click Given, and Returned when it is back. If it does not come back, click Lost.', 'New from room means the guest sent it with the QR code. Click Accept or Decline, and the guest sees your answer.'], next: 'A paid service goes on the guest\'s bill when you click Done. Free and borrowed items are not charged. Check out shows what is still open.' },
+          how: ['Click Guest Requests, then New Request.', 'Choose the room, then click + next to each item the guest wants.', 'Click Done when it is finished. For an iron, click Given, and Returned when it is back. If it does not come back, click Lost.', 'New from room means the guest sent it with the QR code. Click Accept or Decline, and the guest sees your answer.', 'For a food order, click See order, then Accept. It goes to the kitchen as a Room Service order. The Restaurant POS shows a red Room Orders button for it too.', 'For a tour or taxi, click See request. Call the provider, check the price, choose how the guest pays, then click Accept. It goes to Tours & Taxi.'], next: 'A paid service goes on the guest\'s bill when you click Done. Free and borrowed items are not charged. Check out shows what is still open.' },
       ],
       legend: { title: 'What the colours mean', rows: [
         { color: '#4e8ef7', name: 'Arrives today', text: 'Get the room ready and wait for the guest.' },
@@ -560,6 +582,7 @@ window.HotelGuide = (() => {
         icon: 'fa-lightbulb', title: 'Good to know', lead: 'The app keeps count of who owes money.',
         points: [
           { icon: 'fa-calendar-plus', b: 'Together with a room', s: 'On the last step of New Booking, or in a saved booking, click Add taxi or tour.' },
+          { icon: 'fa-qrcode', b: 'Asked from the room', s: 'Guests can ask for a taxi or tour with the QR code. Click the red From Rooms button to accept or decline.' },
           { icon: 'fa-bell', b: 'Alerts in the bell', s: 'About 1 hour before a trip, when it has no driver, and when it is not marked as done.' },
           { icon: 'fa-receipt', b: 'No extra tax', s: 'Tours on the room bill get no service charge, tax or discount.' },
           { icon: 'fa-phone', b: 'Call the provider yourself', s: 'The app does not send a message to the driver or the provider.' },

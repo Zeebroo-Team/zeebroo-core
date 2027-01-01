@@ -1,189 +1,70 @@
 'use strict';
 
-// Hotel: the guest page behind the QR code in a room. One window: what is on the page, then the QR codes to print.
-// Also tells the staff, with a sound, when a guest sends something from the page.
+// Hotel: the guest page behind the QR code in a room. Here: the printed room cards, the 4-digit code of the guest,
+// and the sound and pop-up when a guest sends something. The window with its design and settings: hotel-guest-designer.js.
 // Server side: Modules/Hotel GuestPageApiController. The page itself: resources/views/guest-page.blade.php.
 window.HotelGuestPage = (() => {
-  const { errorOf, plural, byFloor, floorLabel } = window.HotelTab;
-  const KINDS = { paid: i => i.price > 0 ? `${formatMoney(i.price)}, goes on the bill` : 'Free', free: () => 'Free', lend: () => 'The guest gives it back' };
-  let w = null; // { step, settings, items, rooms, picked: Set of room ids }
-  let busy = false;
-
-  // ── Window ──────────────────────────────────────────────────────────────
-  const button = (act, text, main) => `<button type="button" class="${main ? 'po-btn-primary' : 'po-btn-ghost'}" data-hgp="${act}">${text}</button>`;
-  const check = (key, on, name, small = '') => `<label class="rss-row rss-check"><span class="htl-info"><b>${escHtml(name)}</b>${small ? `<small>${escHtml(small)}</small>` : ''}</span><input type="checkbox" ${key}${on ? ' checked' : ''}></label>`;
-  const text = (key, label, max, hint) => `<label class="mac-field">${label}<input type="text" class="po-field-input" data-text="${key}" maxlength="${max}" autocomplete="off" placeholder="${hint}" value="${escAttr(w.settings[key] ?? '')}"></label>`;
-
-  const tiles = () => [...w.rooms].sort(byFloor).map(r => {
-    const on = w.picked.has(r.id);
-    return `<button type="button" class="hbk-pack${on ? ' is-on' : ''}" aria-pressed="${on}" data-room="${r.id}"><i class="fa ${on ? 'fa-circle-check' : 'fa-circle'}"></i><b>${escHtml(r.name)}</b><small>${escHtml(floorLabel(r) || 'Room')}</small></button>`;
-  }).join('');
-
-  const STEPS = {
-    settings: {
-      title: 'Guest Page',
-      html: () => {
-        const s = w.settings;
-        return `<div class="rss-group">${check('data-set="enabled"', s.enabled, 'Guest page is on', 'Guests scan the QR code in their room to open it')}</div>
-          <div class="rss-group-title">What guests can do</div>
-          <div class="rss-group">${check('data-set="requests"', s.requests, 'Ask for something', 'Comes to Guest Requests. You accept or decline it')}
-            ${check('data-set="problems"', s.problems, 'Report a problem', 'Comes to Housekeeping, under Problems')}</div>
-          <div id="hgp-items"${s.requests ? '' : ' hidden'}><div class="rss-group-title">What guests can ask for</div>
-            <div class="rss-group hgp-items">${w.items.map(i => check(`data-item="${i.id}"`, s.item_ids.includes(i.id), i.name, KINDS[i.kind](i))).join('')
-              || '<div class="rss-row rss-empty">No items yet. Add them in Rooms &amp; Rates, under Services &amp; Items.</div>'}</div></div>
-          <div class="rss-group-title">Shown after the guest enters the code</div>
-          <div class="rst-pow-grid">${text('wifi_name', 'Wi-Fi name', 80, 'e.g. SeaView Guest')}${text('wifi_password', 'Wi-Fi password', 80, 'Leave empty when there is none')}</div>
-          <div class="rss-group-title">Shown to everyone who scans the QR code</div>
-          <div class="rst-pow-grid">${text('phone', 'Reception phone', 40, 'e.g. 011 234 5678')}${text('breakfast', 'Breakfast', 120, 'e.g. 7 to 10 AM, ground floor')}
-            <label class="mac-field rst-pow-full">Other information<textarea class="po-field-input" data-text="about" rows="2" maxlength="1000" placeholder="Pool hours, parking...">${escHtml(s.about ?? '')}</textarea></label></div>
-          <p class="htl-hint">Check-in and check-out times and hotel rules come from Message settings.</p>`;
-      },
-      foot: () => button('close', 'Cancel') + button('codes', 'QR codes') + button('save', 'Save', true),
-    },
-    codes: {
-      title: 'QR Codes',
-      html: () => `<p class="htl-hint hgp-lead">Print a card for each room. The QR code stays the same for every guest. The 4-digit code changes at each check-in.</p>
-        ${w.settings.enabled ? '' : '<p class="htl-hint hgp-lead"><i class="fa fa-triangle-exclamation"></i> The guest page is off now. Guests cannot open it until you turn it on.</p>'}
-        <div class="hgp-head"><div class="hbk-head" id="hgp-count"></div><button type="button" class="htl-btn" data-hgp="all" id="hgp-all" title="Choose every room, or none"></button></div>
-        <div class="hbk-packs hpb-packs" id="hgp-rooms">${tiles()}</div>`,
-      foot: () => button('back', 'Back') + '<button type="button" class="po-btn-ghost" data-hgp="renew" id="hgp-renew" title="The old QR code of this room stops working">New QR code</button>' + button('print', 'Print', true),
-      ready: () => paintPicked(),
-    },
-  };
-
-  function paintPicked() {
-    $('#hgp-count').textContent = `${plural(w.picked.size, 'room')} chosen`;
-    $('#hgp-all').textContent = w.picked.size === w.rooms.length ? 'Choose none' : 'Choose all';
-    $('#hgp-renew').style.display = w.picked.size === 1 ? '' : 'none';
-    $('#hgp-footer .po-btn-primary').disabled = !w.picked.size;
-  }
-
-  function draw(slide = '') {
-    const step = STEPS[w.step];
-    $('#hgp-title').textContent = step.title;
-    $('#hgp-form').className = slide;
-    $('#hgp-form').innerHTML = step.html();
-    $('#hgp-footer').innerHTML = step.foot();
-    step.ready?.();
-    showError('');
-  }
-
-  function go(step, slide) {
-    w.step = step;
-    macGlideSize($('#hgp-window'), () => draw(slide));
-  }
-
-  function showError(msg) {
-    $('#hgp-err').textContent = msg;
-    $('#hgp-err').style.display = msg ? '' : 'none';
-    if (msg) $('#hgp-err').scrollIntoView({ block: 'nearest' });
-  }
-
-  async function open(btn) {
-    if (busy) return;
-    busy = true;
-    const icon = btn.querySelector('i'), was = icon.className;
-    icon.className = 'fa fa-spinner fa-spin';
-    const res = await API.hotelGuestPage().catch(() => ({ status: 0 }));
-    busy = false;
-    icon.className = was;
-    if (res.status !== 200 || res.offline) { toast(errorOf(res, 'Could not load the guest page'), 'error'); return; }
-    const { settings, items, rooms } = res.body.data;
-    w = { step: 'settings', settings, saved: JSON.stringify(settings), items, rooms, picked: new Set(rooms.map(r => r.id)) };
-    draw();
-    _rstPoWinShow($('#hgp-modal'));
-  }
-
-  function close() {
-    if (busy) return;
-    _rstPoWinHide($('#hgp-modal'));
-    w = null;
-  }
-
-  /** What is on screen goes into w.settings, so it is still there after Back. */
-  function read() {
-    const s = w.settings;
-    $$('#hgp-form [data-set]').forEach(i => { s[i.dataset.set] = i.checked; });
-    $$('#hgp-form [data-text]').forEach(i => { s[i.dataset.text] = i.value.trim() || null; });
-    s.item_ids = [...$$('#hgp-form [data-item]:checked')].map(i => Number(i.dataset.item));
-  }
-
-  /** Runs one call from the window, with a spinner in its button. Null: it failed and the error is on screen. */
-  async function send(btn, label, call) {
-    busy = true;
-    showError('');
-    const restore = _rstPoBtnBusy(btn, label);
-    let res;
-    try { res = await call(); } catch { res = { status: 0 }; } finally { busy = false; restore(); }
-    if (res.status === 200) return res.body.data;
-    showError(errorOf(res, 'This did not work. Try again.'));
-    return null;
-  }
-
-  async function save(btn) {
-    read();
-    const data = await send(btn, 'Saving...', () => API.hotelSaveGuestPage(w.settings));
-    if (!data) return false;
-    w.settings = data.settings;
-    w.saved = JSON.stringify(data.settings);
-    watch(); // it may be on now
-    return true;
-  }
-
-  async function act(what, btn) {
-    if (busy || !w) return;
-    if (what === 'close') close();
-    else if (what === 'save') { if (await save(btn)) close(); }
-    else if (what === 'codes') {
-      if (!w.rooms.length) return showError('Add a room first, in Rooms & Rates.');
-      read();
-      if (JSON.stringify(w.settings) !== w.saved && !await save(btn)) return; // nothing typed gets lost
-      go('codes', 'htl-slide-next');
-    } else if (what === 'back') go('settings', 'htl-slide-back');
-    else if (what === 'all') {
-      w.picked = new Set(w.picked.size === w.rooms.length ? [] : w.rooms.map(r => r.id));
-      $('#hgp-rooms').innerHTML = tiles();
-      paintPicked();
-    } else if (what === 'print') {
-      const rooms = await send(btn, 'Printing...', () => API.hotelRoomCodes([...w.picked]));
-      if (rooms) await print(rooms);
-    } else if (what === 'renew') {
-      const room = w.rooms.find(r => w.picked.has(r.id));
-      if (!await _rstAsk(`New QR code for room ${room.name}?`, 'The card in the room stops working. Print the new card and put it there.', 'Make new QR code')) return;
-      const data = await send(btn, 'Please wait...', () => API.hotelNewRoomCode(room.id));
-      if (data) await print([data]);
-    }
-  }
+  const { errorOf } = window.HotelTab;
 
   // ── Printed cards ───────────────────────────────────────────────────────
-  function qrSvg(url) {
-    const qr = qrcode(0, 'M');
-    qr.addData(url);
-    qr.make();
-    return qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+  function qrSvg(url, card) {
+    const { size, svg } = window.MenuDesigner.drawQr(url, { ...card, dot: 0.52 }); // a long address makes small dots: full ones scan better
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}">${svg}</svg>`;
   }
 
-  /** A4, four cards on a page, to cut out. */
-  async function print(rooms) {
+  // The shape of each template on paper. The page has the same ones in guest-page.blade.php (.t-key)
+  const CARD_CSS = {
+    classic: '.in{inset:4mm;border:4px double var(--a)}.top h1{color:var(--a)}',
+    modern: '.in{inset:6mm;border-radius:6mm;background:var(--p)}.scan{padding:1.5mm 4mm;font-size:13px;white-space:nowrap;border-radius:99px;background:var(--a);color:var(--on)}',
+    beach: '.in{padding-top:0}.top{width:calc(100% + 8mm);margin:0 -4mm 2mm;padding:5mm 8mm 7mm;background:var(--a);color:var(--on);border-radius:0 0 50% 50%/0 0 9mm 9mm}.top img{padding:1.5mm;border-radius:3mm;background:#fff}.in{justify-content:flex-start}',
+    luxury: '.in{inset:5mm;border:1px solid var(--a)}.top span{color:var(--a);text-transform:uppercase;letter-spacing:.2em;font-size:11px}.top h1{font-size:32px;font-weight:500}.top h1::after{content:"";display:block;width:22mm;height:1px;margin:2mm auto 0;background:var(--a)}.scan{color:var(--a)}',
+    nature: '.in{inset:6mm;border-radius:12mm 3mm;background:var(--p)}.qr{border-radius:6mm 2mm}.top h1,.scan{color:var(--a)}',
+    heritage: '.in{inset:5mm;padding-top:9mm;border:2px solid var(--a);border-radius:45mm 45mm 2mm 2mm;outline:1px solid var(--a);outline-offset:-7px;background:var(--p)}.top h1,.scan{color:var(--a)}',
+    night: '.in{inset:6mm;border-radius:4mm;border-top:2mm solid var(--a);background:var(--p)}',
+    minimal: '.in{align-items:flex-start;text-align:left}.top{align-items:flex-start;width:100%;padding-bottom:3mm;border-bottom:3px solid var(--t)}.top h1{font-size:38px;font-weight:800;letter-spacing:-.03em}.qr{margin-left:-4mm}',
+  };
+
+  /**
+   * A4, four cards on a page, to cut out, in the design of the guest page.
+   * rooms: [{ name, url }], page: the settings, data: { options, hotel } from the server.
+   */
+  function cards(rooms, page, { options, hotel }) {
     const s = state.receiptSettings || {}, geom = _isetupGeom({ paper: 'a4' });
-    const can = [w.settings.wifi_password || w.settings.wifi_name ? 'Wi-Fi password' : '', w.settings.requests ? 'towels, laundry and more' : '', w.settings.problems ? 'report a problem' : ''].filter(Boolean).join(', ');
-    const card = r => `<section><div class="hotel">${s.receipt_logo_url ? `<img src="${escAttr(s.receipt_logo_url)}" alt="">` : ''}<span>${escHtml(s.business_name || state._bizName || '')}</span></div>
-      <h1>Room ${escHtml(r.name)}</h1><div class="qr">${qrSvg(r.url)}</div><b>Scan with your phone camera</b><p>${escHtml(can ? can[0].toUpperCase() + can.slice(1) : 'Hotel information')}</p>
-      <p class="code">Your 4-digit code: ask reception</p></section>`;
+    const d = page.card.style === 'plain' ? null : page.design, head = page.design?.header || { show_logo: true, show_name: true, name: '' };
+    const can = [page.wifi_password || page.wifi_name ? 'Wi-Fi password' : '', page.food ? 'order food' : '', page.requests ? 'towels, laundry and more' : '', page.tours ? 'book a tour or taxi' : '', page.bill ? 'see your bill' : '', page.problems ? 'report a problem' : ''].filter(Boolean).join(', ');
+    const photo = d?.background.type === 'image' && d.background.image_url;
+    const bg = !d ? '' : `<div class="bg">${photo ? `<img src="${escAttr(photo)}" alt=""><i></i>` : ''}</div>`;
+    const card = r => `<section>${bg}<div class="in"><div class="top">${head.show_logo && s.receipt_logo_url ? `<img src="${escAttr(s.receipt_logo_url)}" alt="">` : ''}${head.show_name ? `<span>${escHtml(head.name.trim() || hotel.name)}</span>` : ''}
+      <h1${r.name.length > 9 ? ' class="long"' : ''}>Room ${escHtml(r.name)}</h1></div><div class="qr">${qrSvg(r.url, page.card)}</div><b class="scan">Scan with your phone camera</b><p>${escHtml(can ? can[0].toUpperCase() + can.slice(1) : 'Hotel information')}</p>
+      <p class="code">Your 4-digit code: ask reception</p></div></section>`;
     const pages = [];
     for (let i = 0; i < rooms.length; i += 4) pages.push(`<div class="page">${rooms.slice(i, i + 4).map(card).join('')}</div>`);
-    const html = `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Room QR codes</title><style>
+    const font = d && options.fonts.find(f => f.key === d.font);
+    const bright = hex => [[1, .299], [3, .587], [5, .114]].reduce((sum, [i, part]) => sum + parseInt(hex.slice(i, i + 2), 16) * part, 0); // 0 to 255
+    const look = !d ? '' : `section{color:${d.colors.text};--t:${d.colors.text};--a:${d.colors.accent};--p:${d.colors.panel};--on:${bright(d.colors.accent) > 160 ? '#111' : '#fff'};font-family:"${font.body}","Segoe UI",Arial,sans-serif}
+h1{font-family:"${font.head}",${font.kind}}.top,section p{color:inherit}
+.bg,.bg img,.bg i{position:absolute;inset:0;width:100%;height:100%}.bg{background:${d.background.type === 'ready' ? options.backgrounds.find(x => x.key === d.background.ready).css : d.background.color}}.bg img{object-fit:cover}.bg i{background:${d.background.color};opacity:${d.background.shade / 100}}
+.in{padding:4mm}.top{gap:4px;margin-bottom:2mm}.top img{max-height:12mm}.qr{margin-bottom:2mm;border-radius:3mm;overflow:hidden}${bright(d.colors.panel) < 110 ? '.top img{padding:1.5mm;border-radius:3mm;background:#fff}' : ''}${CARD_CSS[d.template]}`;
+    return `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Room QR codes</title>${font ? `<link rel="stylesheet" href="https://fonts.googleapis.com/css2?${escAttr(font.q)}&amp;display=swap">` : ''}<style>
 @page{size:A4;margin:0}*{box-sizing:border-box;margin:0;padding:0}
 body{width:${geom.wPx}px;background:#fff;color:#111827;font:13px/1.4 Inter,"Segoe UI",Arial,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .page{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:138mm 138mm;gap:5mm;padding:7mm;height:296mm;overflow:hidden;break-after:page}.page:last-child{break-after:auto}
-section{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:6mm;border:1px dashed #9ca3af;border-radius:4mm;text-align:center;overflow:hidden}
-.hotel{display:flex;flex-direction:column;align-items:center;gap:6px;font-weight:600;color:#374151}.hotel img{max-width:38mm;max-height:15mm;object-fit:contain}
-h1{margin:3mm 0;font-size:26px;line-height:1.15;overflow-wrap:anywhere}.qr{width:52mm;height:52mm;margin-bottom:4mm}.qr svg{display:block;width:100%;height:100%}
-section>b{font-size:15px}section p{margin-top:4px;color:#4b5563}.code{padding-top:4px;font-weight:600}
-</style></head><body>${pages.join('')}</body></html>`;
+section{position:relative;border:1px dashed #9ca3af;border-radius:4mm;overflow:hidden}
+.in{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:6mm;text-align:center;overflow:hidden}
+.top{display:flex;flex-direction:column;align-items:center;gap:6px;margin-bottom:3mm;font-weight:600;color:#374151}.top img{max-width:38mm;max-height:15mm;object-fit:contain}
+h1{font-size:26px;line-height:1.15;color:#111827;overflow-wrap:anywhere}section h1{color:inherit}.qr{flex:none;width:54mm;height:54mm;margin-bottom:3mm;background:#fff}.qr svg{display:block;width:100%;height:100%}
+.scan{font-size:15px}section p{margin-top:4px;color:#4b5563}.code{padding-top:4px;font-weight:600}
+${look}
+.top h1.long{display:-webkit-box;max-width:100%;overflow:hidden;font-size:19px;letter-spacing:0;-webkit-box-orient:vertical;-webkit-line-clamp:2}</style></head><body>${pages.join('')}</body></html>`;
+  }
+
+  /** Returns what went wrong, or null. */
+  async function print(rooms, page, data) {
+    const geom = _isetupGeom({ paper: 'a4' });
     try {
-      await window.electronAPI.openInvoicePrint({ html, number: '', docLabel: 'Room QR codes', filename: rooms.length === 1 ? `QR code room ${rooms[0].name}` : 'Room QR codes', width: geom.wPx, height: geom.hPx });
-    } catch (err) { showError(`Could not print. ${err?.message || 'Try again.'}`); }
+      await window.electronAPI.openInvoicePrint({ html: cards(rooms, page, data), number: '', docLabel: 'Room QR codes', filename: rooms.length === 1 ? `QR code room ${rooms[0].name}` : 'Room QR codes', width: geom.wPx, height: geom.hPx });
+      return null;
+    } catch (err) { return `Could not print. ${err?.message || 'Try again.'}`; }
   }
 
   // ── The code of the guest (Front Desk) ──────────────────────────────────
@@ -214,12 +95,17 @@ section>b{font-size:15px}section p{margin-top:4px;color:#4b5563}.code{padding-to
     try {
       const id = state.config?.business_id;
       if (!id) next = LIVE_MS; // not signed in yet
-      else if (hasFeature('hotel_management') && ['hotel_front_desk', 'hotel_housekeeping'].some(hasMemberPerm)) {
+      else if (!hasFeature('hotel_management')) { window.HotelFood.count(0); window.HotelTourAsk.count(0); }
+      else if (['hotel_front_desk', 'hotel_housekeeping', 'rst_pos', 'hotel_tours'].some(hasMemberPerm)) {
         const res = await API.hotelGuestNews().catch(() => ({ status: 0 }));
         if (seq !== watchSeq) return;
         if (res.status !== 200 || res.offline) next = LIVE_MS * 3;
         else if (id !== state.config?.business_id) next = 0;
-        else if (res.body.data.enabled) { next = LIVE_MS; announce(id, res.body.data.news); }
+        else {
+          window.HotelFood.count(res.body.data.food || 0);
+          window.HotelTourAsk.count(res.body.data.tours || 0);
+          if (res.body.data.enabled) { next = LIVE_MS; announce(id, res.body.data.news); }
+        }
       }
     } finally { if (seq === watchSeq) timer = setTimeout(watch, next); }
   }
@@ -231,34 +117,20 @@ section>b{font-size:15px}section p{margin-top:4px;color:#4b5563}.code{padding-to
     if (!fresh.length) return;
     localStorage.setItem(SEEN, JSON.stringify([...old, ...fresh.map(keyOf)].slice(-KEEP)));
     try { const a = new Audio('sounds/bell_kitchen.mp3'); a.volume = .7; a.play().catch(() => {}); } catch { /* no sound */ }
-    fresh.slice(0, SHOW).forEach(n => toast(`Room ${n.room}: ${n.kind === 'problem' ? 'problem - ' : ''}${n.text}`, 'info', () => show(n.kind)));
+    fresh.slice(0, SHOW).forEach(n => toast(`Room ${n.room}: ${{ problem: 'problem - ', food: 'food order - ', tour: 'tour or taxi - ' }[n.kind] || ''}${n.text}`, 'info', () => show(n.kind, n.id)));
     if (fresh.length > SHOW) toast(`${fresh.length - SHOW} more from guests - click to see all`, 'info', () => show(fresh[SHOW].kind));
     window.HotelTab.refreshAlerts();
   }
 
-  function show(kind) {
+  function show(kind, id = null) {
+    if (kind === 'food') { window.HotelFood.open(id); return; }
+    if (kind === 'tour') { window.HotelTourAsk.open(id); return; }
     window.HotelTab.go(kind === 'problem' ? 'housekeeping' : 'requests');
     if (kind === 'problem') $('#hhk-seg [data-part="problems"]').click();
   }
 
   // ── Wiring ──────────────────────────────────────────────────────────────
-  $('#htl-guest-page').addEventListener('click', e => open(e.currentTarget));
-  $('#rb-hotel-guest-page')?.addEventListener('click', e => open(e.currentTarget));
-  $('#hgp-close').addEventListener('click', close);
-  $('#hgp-modal').addEventListener('mousedown', e => { if (e.target.id === 'hgp-modal') close(); });
-  $('#hgp-window').addEventListener('click', e => {
-    const b = e.target.closest('[data-hgp]'), tile = e.target.closest('[data-room]');
-    if (b) act(b.dataset.hgp, b);
-    else if (tile && !busy) {
-      const id = Number(tile.dataset.room);
-      if (!w.picked.delete(id)) w.picked.add(id);
-      $('#hgp-rooms').innerHTML = tiles();
-      $(`#hgp-rooms [data-room="${id}"]`).focus({ preventScroll: true });
-      paintPicked();
-    }
-  });
-  $('#hgp-form').addEventListener('change', e => { if (e.target.dataset.set === 'requests') $('#hgp-items').hidden = !e.target.checked; });
   timer = setTimeout(watch, 5000);
 
-  return { tell, newCode, watch };
+  return { tell, newCode, watch, cards, print };
 })();

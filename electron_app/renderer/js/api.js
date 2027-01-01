@@ -783,6 +783,7 @@ const API = (() => {
     hotelGuestNews:      ()     => request('GET',  '/hotel/alerts/guest'), // what guests just sent
     hotelGuestPage:      ()     => request('GET',  '/hotel/guest-page'),
     hotelSaveGuestPage:  (body) => request('PUT',  '/hotel/guest-page', body),
+    hotelGuestPagePreview: (body) => request('POST', '/hotel/guest-page/preview', body), // unsaved changes as HTML
     hotelRoomCodes:      (rooms) => request('POST', '/hotel/guest-page/codes', { rooms }), // the address behind each QR code
     hotelNewRoomCode:    (roomId) => request('POST', `/hotel/guest-page/rooms/${roomId}/new-qr`, {}),
     hotelNewGuestCode:   (stayId) => request('POST', `/hotel/stays/${stayId}/guest-code`, {}),
@@ -890,6 +891,10 @@ const API = (() => {
     // Guest requests (js/hotel-requests.js)
     hotelRequests:        (params) => request('GET', `/hotel/requests?${new URLSearchParams(params)}`), // page, per_page and q are for the finished ones
     hotelRequestAdd:      (body) => request('POST', '/hotel/requests', body), // { stay_id, items: [{ item_id, quantity }], note }
+    hotelFoodOrders:      () => request('GET', '/hotel/food-orders'), // food from the guest page that waits for an answer
+    hotelFoodOrderDo:     (id, what) => request('POST', `/hotel/food-orders/${id}/${what}`, {}), // accept | decline
+    hotelTourRequests:    () => request('GET', '/hotel/tour-requests'), // tours and taxis from the guest page that wait for an answer
+    hotelTourRequestDo:   (id, what, body) => request('POST', `/hotel/tour-requests/${id}/${what}`, body), // accept | decline
     hotelRequestDo: (id, what, body) => request('POST', `/hotel/requests/${id}/${what}`, body), // accept | give | finish | lost | cancel
     hotelMessages:       (bookingId)       => request('GET',  `/hotel/bookings/${bookingId}/messages`),
     hotelSendMessage:    (bookingId, body) => request('POST', `/hotel/bookings/${bookingId}/messages`, body),

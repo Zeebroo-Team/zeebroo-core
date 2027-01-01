@@ -53,7 +53,6 @@
   <link rel="stylesheet" href="css/hotel-import.css">
   <link rel="stylesheet" href="css/hotel-housekeeping.css">
   <link rel="stylesheet" href="css/hotel-requests.css">
-  <link rel="stylesheet" href="css/hotel-guest-page.css">
   <link rel="stylesheet" href="css/hotel-messages.css">
   <link rel="stylesheet" href="css/hotel-empty-nights.css">
   <link rel="stylesheet" href="css/hotel-tours.css">
@@ -64,6 +63,8 @@
   <link rel="stylesheet" href="css/hotel-guide.css">
   <link rel="stylesheet" href="css/tab-guides.css">
   <link rel="stylesheet" href="css/menu-designer.css">
+  <link rel="stylesheet" href="css/hotel-guest-page.css">
+  <link rel="stylesheet" href="css/hotel-food-orders.css">
   <link rel="stylesheet" href="css/mail.css">
 <style>
 /* ── Mail: thread list ─────────────────────────────────────────────── */
@@ -13295,6 +13296,8 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
         <!-- ── Table tabs bar ── -->
         <div class="rst-tbl-tabs-bar">
           <div id="rst-tbl-tabs-scroll" class="rst-tbl-tabs-scroll"><span class="rst-subnav-pill" id="rst-tbl-pill"></span></div>
+          <!-- Food that hotel guests ordered with the QR code in the room (js/hotel-food-orders.js) -->
+          <button class="hfo-pos" type="button" id="hfo-pos" title="Hotel guests ordered food from their room. Accept or decline it" style="display:none"><i class="fa fa-bell-concierge"></i><span>Room Orders</span><b></b></button>
           <button class="rgd-launch" type="button" data-rgd-tab="rst-pos" title="Guide - how to use Restaurant POS" aria-label="Open the Restaurant POS guide"><i class="fa fa-circle-question"></i></button>
         </div>
 
@@ -13958,6 +13961,8 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
             <i class="fa fa-magnifying-glass"></i>
             <input type="text" id="hto-search" maxlength="120" placeholder="Search guest, room, service, provider...">
           </div>
+          <!-- Tours and taxis that guests asked for with the QR code in the room (js/hotel-tour-requests.js) -->
+          <button type="button" class="hfo-pos" id="hta-btn" title="Guests asked for a tour or taxi from their room. Accept or decline it" style="display:none"><i class="fa fa-bell-concierge"></i><span>From Rooms</span><b></b></button>
           <button type="button" class="finance-create-btn" id="hto-add"><i class="fa fa-plus"></i> <span id="hto-add-label">Book for Guest</span></button>
         </div>
         <div class="rst-status-tabs" id="hto-tabs">
@@ -28076,6 +28081,48 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
   </div>
 </div>
 
+<!-- Tour or taxi that a hotel guest asks for: accept or decline (js/hotel-tour-requests.js) -->
+<div id="hta-modal" class="modal-overlay mac-overlay" style="display:none">
+  <div class="mac-window rst-pow-window hbk-window hfo-window" id="hta-window" role="dialog" aria-modal="true" aria-labelledby="hta-title">
+    <div class="mac-titlebar">
+      <div class="mac-title">
+        <span class="mac-title-icon"><i class="fa fa-taxi"></i></span>
+        <div style="min-width:0"><div class="mac-title-main" id="hta-title">Tour or Taxi Request</div></div>
+      </div>
+      <div class="mac-win-btns" style="margin-left:auto">
+        <button type="button" class="mac-close-btn mac-zoom-btn" data-mac-zoom title="Full screen"><i class="fa fa-expand"></i></button>
+        <button type="button" class="mac-close-btn" id="hta-close" data-mac-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
+      </div>
+    </div>
+    <div class="mac-scroll">
+      <div id="hta-form"></div>
+      <div id="hta-err" class="co-alert mac-alert" role="alert" style="display:none"></div>
+    </div>
+    <div class="po-aim-footer mac-footer" id="hta-footer"></div>
+  </div>
+</div>
+
+<!-- Food order of a hotel guest: accept or decline (js/hotel-food-orders.js) -->
+<div id="hfo-modal" class="modal-overlay mac-overlay" style="display:none">
+  <div class="mac-window rst-pow-window hbk-window hfo-window" id="hfo-window" role="dialog" aria-modal="true" aria-labelledby="hfo-title">
+    <div class="mac-titlebar">
+      <div class="mac-title">
+        <span class="mac-title-icon"><i class="fa fa-utensils"></i></span>
+        <div style="min-width:0"><div class="mac-title-main" id="hfo-title">Food Order</div></div>
+      </div>
+      <div class="mac-win-btns" style="margin-left:auto">
+        <button type="button" class="mac-close-btn mac-zoom-btn" data-mac-zoom title="Full screen"><i class="fa fa-expand"></i></button>
+        <button type="button" class="mac-close-btn" id="hfo-close" data-mac-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
+      </div>
+    </div>
+    <div class="mac-scroll">
+      <div id="hfo-form"></div>
+      <div id="hfo-err" class="co-alert mac-alert" role="alert" style="display:none"></div>
+    </div>
+    <div class="po-aim-footer mac-footer" id="hfo-footer"></div>
+  </div>
+</div>
+
 <!-- Guest request window: choose room, choose items, add to bill (js/hotel-requests.js) -->
 <div id="hrq-modal" class="modal-overlay mac-overlay" style="display:none">
   <div class="mac-window rst-pow-window hbk-window is-narrow" id="hrq-window" role="dialog" aria-modal="true" aria-labelledby="hrq-title" data-mac-glide>
@@ -28094,27 +28141,6 @@ body.dark .crm-rd-th{background:rgba(255,255,255,.03)}
       <div id="hrq-err" class="co-alert mac-alert" role="alert" style="display:none"></div>
     </div>
     <div class="po-aim-footer mac-footer" id="hrq-footer"></div>
-  </div>
-</div>
-
-<!-- Guest page window: settings, QR codes to print (js/hotel-guest-page.js) -->
-<div id="hgp-modal" class="modal-overlay mac-overlay" style="display:none">
-  <div class="mac-window rst-pow-window hbk-window hgp-window" id="hgp-window" role="dialog" aria-modal="true" aria-labelledby="hgp-title" data-mac-glide>
-    <div class="mac-titlebar">
-      <div class="mac-title">
-        <span class="mac-title-icon"><i class="fa fa-qrcode"></i></span>
-        <div style="min-width:0"><div class="mac-title-main" id="hgp-title">Guest Page</div></div>
-      </div>
-      <div class="mac-win-btns" style="margin-left:auto">
-        <button type="button" class="mac-close-btn mac-zoom-btn" data-mac-zoom title="Full screen"><i class="fa fa-expand"></i></button>
-        <button type="button" class="mac-close-btn" id="hgp-close" data-mac-close title="Close (Esc)"><i class="fa fa-xmark"></i></button>
-      </div>
-    </div>
-    <div class="mac-scroll">
-      <div id="hgp-form"></div>
-      <div id="hgp-err" class="co-alert mac-alert" role="alert" style="display:none"></div>
-    </div>
-    <div class="po-aim-footer mac-footer" id="hgp-footer"></div>
   </div>
 </div>
 
@@ -29944,7 +29970,10 @@ def zeebroo_webhook():
 <script src="js/hotel-cleaning-history.js"></script>
 <script src="js/hotel-housekeeping.js"></script>
 <script src="js/hotel-requests.js"></script>
+<script src="js/hotel-food-orders.js"></script>
+<script src="js/hotel-tour-requests.js"></script>
 <script src="js/hotel-guest-page.js"></script>
+<script src="js/hotel-guest-designer.js"></script>
 <script src="js/hotel-calendar.js"></script>
 <script src="js/hotel-source.js"></script>
 <script src="js/hotel-currency.js"></script>

@@ -86,6 +86,28 @@ body.dark .hgd-n, body.dark .rgd-many .rgd-part-num { background: #fff; color: #
 .hgd-badges b { display: block; font-size: 12.5px; color: var(--text); }
 .hgd-badges > div > div > span { font-size: 12px; line-height: 1.4; color: var(--text-muted); }
 
+/* Guest page: the card and the phone. Fixed colours, because they are the colours of the template */
+.hgd-phones { display: grid; grid-template-columns: repeat(3, minmax(0, 200px)); justify-content: space-around; gap: 18px; margin-bottom: 14px; }
+.hgd-phones > div { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.hgd-ph { flex: 1; box-sizing: border-box; width: 100%; min-height: 268px; padding: 0 10px 12px; display: flex; flex-direction: column; gap: 9px; overflow: hidden; border: 6px solid #15181e; border-radius: 24px; background: linear-gradient(#eefafc, #b9e3ec); color: #0b3c49; font-size: 11px; }
+.hgd-ph.is-card { align-items: center; gap: 5px; border: 1px dashed #9ca3af; border-radius: 10px; text-align: center; }
+.hgd-ph.is-card svg { width: 128px; margin: 6px 0 4px; border-radius: 8px; }
+.hgd-ph small { font-size: 10px; }
+.hgd-ph-head { align-self: stretch; margin: 0 -10px 3px; padding: 12px 8px 15px; display: flex; flex-direction: column; text-align: center; background: #0b7285; color: #fff; border-radius: 0 0 50% 50% / 0 0 16px 16px; }
+.hgd-ph-head b { font-size: 16px; }
+.hgd-ph-box, .hgd-ph-item { padding: 7px 9px; border-radius: 11px; background: #fff; }
+.hgd-ph .hgd-row { padding: 4px 0; color: #4f717b; }
+.hgd-ph .hgd-row + .hgd-row { border-color: #dbe5e8; }
+.hgd-ph .hgd-row > b { color: #0b3c49; }
+.hgd-ph em { display: block; margin: 7px 0; padding: 5px; border-radius: 9px; background: #e9eff0; font-size: 15px; font-style: normal; font-weight: 600; text-align: center; }
+.hgd-ph u { display: block; padding: 7px; border-radius: 99px; background: #0b7285; color: #fff; font-weight: 600; text-align: center; text-decoration: none; }
+.hgd-ph-items { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+.hgd-ph-item { display: flex; flex-direction: column; gap: 2px; text-align: center; }
+.hgd-ph-item span { display: flex; align-items: center; justify-content: space-between; margin-top: auto; padding-top: 4px; font-weight: 600; }
+.hgd-ph-item i { width: 18px; height: 18px; border-radius: 50%; background: #e9eff0; color: #0b7285; font-style: normal; line-height: 17px; }
+.hgd-tpls { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 12px; font-size: 12px; font-weight: 600; text-align: center; color: var(--text); }
+.hgd-tpls .hgp-art { margin-bottom: 5px; padding: 11px 8px 0; aspect-ratio: 3 / 4; }
+
 /* Buttons that open to show how to use them */
 details.rgd-item { padding: 0; }
 details.rgd-item > summary { display: flex; align-items: center; gap: 11px; margin: 0; padding: 8px 12px; border-radius: 12px; list-style: none; cursor: pointer; }
@@ -116,5 +138,7 @@ details.rgd-item[open] .hgd-more { transform: rotate(90deg); }
   .hgd-cols, .hgd-cols.is-even, .hgd-badges, .rgd-many :is(.rgd-parts, .rgd-chips) { grid-template-columns: 1fr; }
   .rgd-many .rgd-panel { padding: 18px 16px; }
   .hgd-open { padding-left: 14px; }
+  .hgd-phones { grid-template-columns: minmax(0, 220px); }
+  .hgd-tpls { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 .hgd-steps + .hgd-sum { margin-top: 12px; }

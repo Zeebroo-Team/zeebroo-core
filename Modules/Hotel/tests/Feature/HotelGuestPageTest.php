@@ -73,6 +73,8 @@ beforeEach(function () {
         'Hotel/database/migrations/2026_12_31_180000_create_hotel_guest_requests_table.php',
         'Hotel/database/migrations/2026_12_30_190000_create_hotel_room_problems_table.php',
         'Hotel/database/migrations/2026_12_31_220000_add_guest_page_to_hotel_guest_requests.php',
+        'Hotel/database/migrations/2026_12_31_230000_add_food_to_hotel_guest_requests.php',
+        'Hotel/database/migrations/2026_12_31_240000_add_tour_to_hotel_guest_requests.php',
     ] as $file) {
         (require base_path("Modules/$file"))->up();
     }
@@ -209,7 +211,7 @@ it('sends a request to the front desk, which accepts it', function () {
 
     $row = $this->getJson(HGP_API.'/requests')->assertOk()->json('data.waiting.0');
     expect($row)->toMatchArray(['room_name' => '101', 'name' => 'Laundry', 'quantity' => 2, 'price' => 500, 'from_guest' => true, 'is_new' => true, 'asked_by' => 'Guest']);
-    expect($this->getJson(HGP_API.'/alerts/guest')->assertOk()->json('data'))->toBe(['enabled' => true, 'news' => [['key' => "r{$row['id']}", 'kind' => 'request', 'room' => '101', 'text' => 'Laundry']]]);
+    expect($this->getJson(HGP_API.'/alerts/guest')->assertOk()->json('data'))->toBe(['enabled' => true, 'food' => 0, 'tours' => 0, 'news' => [['key' => "r{$row['id']}", 'kind' => 'request', 'room' => '101', 'text' => 'Laundry']]]);
 
     expect($this->postJson(HGP_API."/requests/{$row['id']}/accept")->assertOk()->json('data.waiting.0.is_new'))->toBeFalse();
     $this->postJson(HGP_API."/requests/{$row['id']}/accept")->assertUnprocessable();
@@ -291,4 +293,74 @@ it('is only for staff with the permission, and only for their own hotel', functi
     $this->postJson(HGP_API."/stays/{$stay->id}/guest-code")->assertNotFound();
     $this->postJson(HGP_API.'/guest-page/rooms/1/new-qr')->assertNotFound();
     expect($this->postJson(HGP_API.'/guest-page/codes', ['rooms' => [1]])->assertOk()->json('data'))->toBe([]);
+});
+
+/** The body of a preview or a save, as the desktop window sends it. */
+function hgpDraft(array $over = []): array
+{
+    return $over + ['enabled' => true, 'requests' => true, 'problems' => true, 'item_ids' => [1, 2], 'wifi_name' => 'SeaView', 'wifi_password' => 'secret-wifi',
+        'breakfast' => null, 'phone' => '011 222', 'about' => null];
+}
+
+it('keeps the standard look until a template is saved, and an older app does not remove it', function () {
+    hgpOn();
+    $url = hgpUrl();
+    expect($this->getJson(HGP_API.'/guest-page')->json('data.settings.design'))->toBeNull();
+    $this->get($url)->assertOk()->assertDontSee('class="bg"', false);
+
+    hgpOn(['design' => ['template' => 'luxury', 'header' => ['name' => 'Sea View Resort', 'welcome' => 'Welcome <b>home</b>']]]);
+    $this->get($url)->assertOk()->assertSee('t-luxury', false)->assertSee('Sea View Resort')->assertSee('Welcome &lt;b&gt;home', false)->assertDontSee('secret-wifi');
+    expect(hgpOn()['settings']['design']['template'])->toBe('luxury')              // no design sent
+        ->and(hgpOn(['design' => null])['settings']['design'])->toBeNull();        // back to the standard look
+});
+
+it('draws every template before and after the code, without a real guest', function (string $template) {
+    hgpStay();
+    foreach (['before', 'after'] as $view) {
+        $html = $this->postJson(HGP_API.'/guest-page/preview', hgpDraft(['view' => $view, 'design' => ['template' => $template]]))->assertOk()->json('data.html');
+        expect($html)->toContain("t-$template")->toContain('Room 101')->not->toContain('<script')->not->toContain('Nimal')->not->toContain('href="tel:');
+        expect(str_contains($html, 'secret-wifi'))->toBe($view === 'after')->and(str_contains($html, 'Laundry'))->toBe($view === 'after');
+    }
+    expect($this->getJson(HGP_API.'/guest-page')->json('data.settings'))->toMatchArray(['enabled' => false, 'design' => null]); // nothing was saved
+})->with(array_keys(\Modules\Hotel\Support\GuestPageCatalog::TEMPLATES));
+
+it('keeps only safe values in a design', function () {
+    $design = hgpOn(['design' => [
+        'template' => 'nope', 'font' => 'x"}', 'text_scale' => 900, 'colors' => ['text' => 'red;}</style>', 'accent' => '#ABCDEF'], 'extra' => 1,
+        'background' => ['type' => 'image', 'image_url' => 'javascript:alert(1)', 'color' => 'url(x)'], 'header' => ['cover_url' => '//evil.example/x.png', 'name' => ['a']],
+    ]])['settings']['design'];
+    expect($design)->toMatchArray(['template' => 'modern', 'font' => 'poppins', 'text_scale' => 140])->not->toHaveKey('extra')
+        ->and($design['colors'])->toBe(['text' => '#111827', 'accent' => '#abcdef', 'panel' => '#ffffff'])
+        ->and($design['background'])->toMatchArray(['image_url' => '', 'color' => '#ffffff'])
+        ->and($design['header'])->toMatchArray(['cover_url' => '', 'name' => '']);
+});
+
+it('shows the preview only to staff who may change the page', function () {
+    DB::table('business_members')->insert(['user_id' => 7, 'business_id' => 3, 'role' => 'staff', 'permissions' => json_encode(['hotel_front_desk']), 'status' => 'active']);
+    hgpActAs(7);
+    $this->postJson(HGP_API.'/guest-page/preview', hgpDraft(['view' => 'after']))->assertForbidden();
+});
+
+it('saves the look of the room card, also with the standard look, and only safe values', function () {
+    expect(hgpOn()['settings']['card'])->toBe(['style' => 'design', 'color' => '#111111', 'shape' => 'square']);
+    $card = ['style' => 'plain', 'color' => '#1e3a8a', 'shape' => 'dots'];
+    expect(hgpOn(['card' => $card])['settings'])->toMatchArray(['card' => $card, 'design' => null])
+        ->and(hgpOn()['settings']['card'])->toBe($card) // an older app sends no card
+        ->and(hgpOn(['card' => ['style' => 'x', 'color' => 'red;}', 'shape' => ['a']]])['settings']['card'])->toBe(['style' => 'design', 'color' => '#111111', 'shape' => 'square']);
+});
+
+it('has the business and the room in the web address, and old cards keep working', function () {
+    hgpOn();
+    $url = hgpUrl();
+    expect($url)->toMatch('#^/sea-view/hotel/101/[a-z0-9]{8}$#');
+    $this->get('/room/'.DB::table('hotel_rooms')->where('id', 1)->value('qr_token'))->assertRedirect($url); // the first printed cards
+
+    DB::table('business_public_pages')->insert(['business_id' => 3, 'slug' => 'sea-view-resort']);
+    DB::table('hotel_rooms')->where('id', 1)->update(['name' => 'Garden Villa']);
+    $new = '/sea-view-resort/hotel/garden-villa/'.substr($url, -8);
+    expect(hgpUrl())->toBe($new);
+    $this->get($url)->assertRedirect($new);
+    $this->get($new)->assertOk()->assertSee('Room Garden Villa');
+    $this->get('/sea-view-resort/hotel/garden-villa')->assertNotFound();          // no key
+    $this->get('/sea-view-resort/hotel/garden-villa/aaaaaaaa')->assertNotFound(); // a guess
 });
